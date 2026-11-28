@@ -14,7 +14,7 @@ public class ParserDiagnosticWordingTests
     [InlineData("{ x = 1", "Expected '}' but found end of input.")]
     [InlineData("F(x) = x\nF({ 1 )", "Expected '}' but found ')'.")]
     [InlineData("[1, 2", "Expected ']' but found end of input.")]
-    [InlineData("F() = 1\nF()", "Unexpected ')' in a pattern.")]
+    [InlineData("F(x,) = x\nF(1)", "Unexpected ')' in a pattern.")]
     // A stray '=' names the token and then states the declaration-head line rule
     // (the one repair for `A` newline `= 1` and `Foo` newline `(x) = x + 1`).
     [InlineData("= 1", "Unexpected '='. A declaration head cannot be assembled across a physical newline. Keep `Name =` together, or keep a clause head's name and '(' together and its closing ')' and '=' together. A pattern list inside already-open parentheses and the body after '=' may span lines; deconstruction targets and '=' must share a line.")]
@@ -36,7 +36,7 @@ public class ParserDiagnosticWordingTests
     {
         string[] sources =
         [
-            "(1, 2", "{ x = 1", "[1", "F() = 1", "= 1", "1 ]", "public = 1", "1,", ", 1", "1,, 2",
+            "(1, 2", "{ x = 1", "[1", "F(x,) = 1", "F(,) = 1", "= 1", "1 ]", "public = 1", "1,", ", 1", "1,, 2",
             "F(x) = x\nF({ 1 )", "open Math Pi", "div = 1", "A = 1 )", "1 ; 2", "~", "x = *", "F(", "1 + @",
         ];
         foreach (var source in sources)
@@ -95,7 +95,7 @@ public class ParserDiagnosticWordingTests
     // end position, a one-character token spans [c, c + 1).
     [InlineData("(1", "Expected ')' but found end of input.", 3, 3)]
     [InlineData("public = 1", "Unexpected 'public'.", 1, 7)]
-    [InlineData("F() = 1", "Unexpected ')' in a pattern.", 3, 4)]
+    [InlineData("F(x,) = 1", "Unexpected ')' in a pattern.", 5, 6)]
     [InlineData("[1, 2)", "Expected ']' but found ')'.", 6, 7)]
     public void UnexpectedTokenWording_PreservesCodeAndSpan(string source, string message, int column, int endColumn)
     {

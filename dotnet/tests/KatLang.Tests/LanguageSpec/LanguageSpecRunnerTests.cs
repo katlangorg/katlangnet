@@ -465,6 +465,14 @@ public class LanguageSpecRunnerTests
             "family-collector-name-is-never-repeated",
             "family-renamed-collecting-heads-are-duplicates",
             "family-collector-only-sequence-pattern-and-the-singleton-rule",
+            // The explicitly empty parameter list (Q-46, decided 2026-11-28): an unbound name under the closed
+            // empty list, a lone bare reference it cannot forward to, two `F()` clauses and `F()` beside a
+            // clause of another arity are front-end rejections. In Lean, CoreTests `EmptyParameterLists`
+            // checks the duplicate and arity errors of the two-clause groups; closedness is C#-only (PAR-04).
+            "empty-parameter-list-rejects-a-misspelled-name",
+            "empty-parameter-list-bare-forwarding-is-closed",
+            "two-empty-parameter-lists-are-duplicate-heads",
+            "empty-parameter-list-beside-a-parameter-clause-is-an-arity-mismatch",
         ];
         string[] expectedModelDivergences =
         [

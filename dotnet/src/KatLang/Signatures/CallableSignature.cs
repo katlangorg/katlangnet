@@ -271,6 +271,16 @@ internal sealed record CallableSignature
             : $"{name}({string.Join(", ", displayNames)})";
     }
 
+    /// <summary>
+    /// The head of a declaration whose parameter list is WRITTEN AND EMPTY (Q-46: <c>F() = body</c>), as
+    /// editor signature information shows it: <c>F()</c>. The parentheses are the written fact
+    /// <see cref="HasExplicitParameterList"/> records for a list with no pattern, which
+    /// <see cref="FormatDisplayText(string, IEnumerable{string})"/> cannot show: it renders a callable
+    /// with no parameter as its bare name, the head of <c>F = body</c>. Editor display only. A run-time
+    /// diagnostic names its callee through <see cref="DisplayText"/> and keeps the bare name.
+    /// </summary>
+    public static string FormatWrittenEmptyListDisplayText(string name) => $"{name}()";
+
     public string? ValidateMessage()
     {
         if (!HasAtMostOneCollectingParameter)

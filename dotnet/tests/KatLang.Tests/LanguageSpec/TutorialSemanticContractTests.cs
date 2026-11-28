@@ -181,6 +181,48 @@ public class TutorialSemanticContractTests
         return diagnostic;
     }
 
+    // ── "An Empty Parameter List" (Q-46) ──
+
+    [Fact]
+    public void AnEmptyParameterList_TakesNoInput_AndRejectsAMisspelledName()
+    {
+        // "Writing `()` after the name states that the definition takes no input", and it "is used like any
+        // property without parameters: read as `UnitPrice`, or called as `UnitPrice()`".
+        const string closed = "BasePrice = 100\nUnitPrice() = BasePrice + 5\nPairPrice = UnitPrice + UnitPrice\n";
+        var unitPrice = Assert.IsType<Algorithm.User>(PropertyOf(SourceProvenance.ParseValid(closed + "PairPrice").Root, "UnitPrice").Value);
+        Assert.True(unitPrice.HasExplicitParameterList);
+        Assert.Empty(unitPrice.Params);
+        Assert.Equal("210", Display(closed + "PairPrice"));
+        Assert.Equal("105\n105", Display(closed + "UnitPrice\nUnitPrice()"));
+
+        // "This program is rejected: `BasePrce` is not defined ... The error is reported at the definition,
+        // even though the program never uses `UnitPrice`."
+        var rejected = FrontEndRejection(
+            "BasePrice = 100\nUnitPrice() = BasePrce + 5\nBasePrice",
+            DiagnosticCode.UndeclaredIdentifier, KatLangErrorCode.UndeclaredIdentifier);
+        Assert.Equal(new SourceSpan(2, 15, 2, 23), rejected.Span);
+
+        // A bare value reference in PairPrice lifts BasePrce. An explicit argument supplies that input.
+        const string inferring = "BasePrice = 100\nUnitPrice = BasePrce + 5\nPairPrice = UnitPrice + UnitPrice\n";
+        var root = SourceProvenance.ParseValid(inferring + "BasePrice").Root;
+        Assert.Equal(["BasePrce"], PropertyOf(root, "UnitPrice").Value.Params);
+        Assert.Equal(["BasePrce"], PropertyOf(root, "PairPrice").Value.Params);
+        RunFailure(inferring + "PairPrice", KatLangErrorCode.ArityMismatch);
+        Assert.Equal("6", Display(inferring + "UnitPrice(1)"));
+
+        // "The list rules out inputs of the helper's own; the helper still uses the parameters of the algorithm
+        // it belongs to" (Local Definitions).
+        const string invoice = "Invoice(amount) = {\n    Total() = amount\n    Total()\n}\nInvoice(7)";
+        var total = PropertyOf(PropertyOf(SourceProvenance.ParseValid(invoice).Root, "Invoice").Value, "Total");
+        Assert.Empty(total.Value.Params);
+        Assert.Equal(PropertyExposure.LocalOnlyCapturedAncestorParameters, total.Exposure);
+        Assert.Equal("7", Display(invoice));
+
+        // Reading and Calling: "`Answer() = 42` defines the same property ...; either definition can be read or called."
+        Assert.Equal("42\n42", Display("Answer() = 42\n\nAnswer\nAnswer()"));
+        Assert.Equal("42\n42", Display("Answer = 42\n\nAnswer\nAnswer()"));
+    }
+
     [Fact]
     public void ClauseFamily_RejectsDisagreeingTopLevelArities_BeforeAnythingRuns()
     {

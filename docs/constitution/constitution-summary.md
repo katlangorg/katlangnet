@@ -1,5 +1,7 @@
 # KatLang Semantic Constitution: law summary
 
+> **Q-46, the explicitly empty parameter list — 2026-11-28 (ONE owner decision of 2026-11-28, recorded and implemented by the task whose brief states it; no law title changed, no law added, retired or renumbered; ONE registry status change, Q-46 RESOLVED BY DECISION; uncommitted over `main` @ `4cb53c9b`):** the law headings and markers follow `constitution.md`. CALL-05, PAT-01 and SYN-09 lose their *(Open Q-46)* markers: a written parameter list is complete and may be empty, a single `F() = body` declares an ordinary algorithm with zero parameters, and a zero-arity clause family stays a host-built shape. CALL-05 keeps *(Open Q-58, Q-42)*, two independent questions. SYN-09 keeps *(C#-only)*: the head is a rule of the C# parser, and Lean has no parser. PAR-04, which states the closed list, already carried *(C#-only)* and no open marker.
+
 > **Q-48, equal written output-row counts in a conditional algorithm — 2026-11-28 (ONE owner decision of 2026-11-28, recorded from the brief of the task that records it; no law title changed, no law added, retired or renumbered; ONE registry status change, Q-48 RESOLVED BY DECISION; uncommitted over `main` @ `ec7471a9`):** the law headings and markers follow `constitution.md`. PAT-03 loses its *(Open Q-48)* marker, because the owner keeps the rule that every clause of one conditional algorithm declares the same number of top-level output rows, counted as written. PAT-03 gains no *C#-only* marker: Lean's pre-evaluation validation and the C# front end both enforce the rule.
 
 > **Q-49, the reachability warning after a catch-all — 2026-11-28 (ONE owner decision, recorded from the brief of the task that records and implements it; no law title changed, no law added, retired or renumbered; ONE registry status change, Q-49 RESOLVED BY DECISION; uncommitted over `main` @ `aac4b59d`):** the law headings and markers follow `constitution.md`. PAT-02 loses its *(Open Q-49)* marker: in a written clause family, each later, nonduplicate clause of the same arity after an unconditional catch-all gets one non-blocking `UnreachableClauseAfterCatchAll` warning, while every clause is kept and dispatch still selects the first match. PAT-02 gains no *C#-only* marker: the law is first-match dispatch, which Lean models, and the warning is one of the front end's static diagnostics, which are C#-only under FORMAL-02.
@@ -61,7 +63,7 @@ Derived from the headings of `constitution.md`, which is the one maintained edit
 - **CALL-02** A user call forms one argument supply before any binding decision: each non-spread slot supplies a suspended computation of the caller, evaluated only if its value is demanded
 - **CALL-03** A builtin callee forms its supply like every call; the builtin decides which non-spread slots it demands, and in what order
 - **CALL-04** Arity counts supplied items, and a fixed parameter binds its item unchanged in every call form
-- **CALL-05** A zero-argument value demand is accepted exactly when an ordinary zero-argument call can bind the callable *(Open Q-46, Q-58, Q-42)*
+- **CALL-05** A zero-argument value demand is accepted exactly when an ordinary zero-argument call can bind the callable *(Open Q-58, Q-42)*
 - **CALL-06** A written argument slot is evaluated at most once, on its first value demand, and that outcome is final for the call; a slot whose value is never demanded is never evaluated
 - **PAR-01** A parameter binds on the value channel, the algorithm channel, or both, and owns its name on every channel
 - **PAR-02** (retired: merged into RES-07) *(Open Q-42)*
@@ -232,7 +234,7 @@ Derived from the headings of `constitution.md`, which is the one maintained edit
 
 ## PAT — Clause families and parameter patterns
 
-- **PAT-01** A same-name clause group is classified as a whole: one literal-free binder/group clause is an ordinary algorithm, anything else is a clause family *(Open Q-46)*
+- **PAT-01** A same-name clause group is classified as a whole: one literal-free binder/group clause is an ordinary algorithm, anything else is a clause family
 - **PAT-02** A family call selects the first matching clause in written order; no match is NoMatchingBranch
 - **PAT-03** A family has one outer call interface: every clause takes the same number of argument slots and writes the same number of output rows
 - **PAT-04** A clause head is the complete input specification of its branch
@@ -265,7 +267,7 @@ Derived from the headings of `constitution.md`, which is the one maintained edit
 - **SYN-06** Parentheses group syntax: a one-slot, non-spread group IS its content, so `E ≡ (E) ≡ ((E))` everywhere *(C#-only)*
 - **SYN-07** On one physical line only a comma separates slots; a newline separates slots only where a list is open across lines; `;` is not KatLang syntax *(C#-only)*
 - **SYN-08** Grammar role has priority across physical newlines *(C#-only)*
-- **SYN-09** A call is written only as a same-line `(` or `{` after a callable name or argumentless dot edge; juxtaposition never calls and never multiplies *(C#-only Open Q-46)*
+- **SYN-09** A call is written only as a same-line `(` or `{` after a callable name or argumentless dot edge; juxtaposition never calls and never multiplies *(C#-only)*
 - **SYN-10** Declarations are line-anchored: each begins a line, its head never spans lines, and a head is never an operand *(C#-only)*
 - **SYN-11** Star roles are syntactic; a line-final star is classified by attachment *(C#-only)*
 - **SYN-12** Markers and special prefix roles require attachment; binary operators retain ordinary spacing *(C#-only)*

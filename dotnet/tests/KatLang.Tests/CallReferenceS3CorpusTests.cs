@@ -460,12 +460,16 @@ public class CallReferenceS3CorpusTests
         Assert.Equal(1, fresh.Admissions);
     }
 
-    /// <summary>The research fixtures that are deliberately invalid syntax stay parse errors, not runtime cases.</summary>
+    /// <summary>
+    /// The research fixtures that are deliberately invalid syntax stay parse errors, not runtime cases. The former
+    /// fourth fixture, <c>A() = R.Algorithm</c>, is valid source since Q-46 (an explicitly empty parameter list):
+    /// <c>RuntimeCallableAliasCorpusTests.AnEmptyParameterListOverTheProjection_IsAClosedDefinition_NotARuntimeAlias</c>
+    /// pins what it means.
+    /// </summary>
     [Theory]
     [InlineData(Q + "Use(x) = 9.(x.Algorithm)\nR = Capture(Take(Use(R.Arguments*)))\nR.Invoke()")]
     [InlineData("Bad = min([])\nUse(p) = 3.p.G\nUse(Bad.Algorithm)")]
     [InlineData("R = if(aflag(), Capture(Square(5)), 0)\nBox = { A = R.Algorithm }\n9.(Box.A)")]
-    [InlineData("R = Capture(Square(5))\nA() = R.Algorithm\nA(9)")]
     public void FrontEndProbes_AreParseErrors(string source)
     {
         var probe = new Probe(new Case("probe", source, "", "", "", ""));

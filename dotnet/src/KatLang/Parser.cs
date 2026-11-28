@@ -1813,7 +1813,10 @@ public sealed class Parser
             // ERRORS: a warning is advice about valid source and never marks a head as recovered.
             var headDiagnosticsStart = _diagnostics.ReportedErrorCount;
             Expect(TokenKind.LParen);
-            var pattern = ParsePattern();
+            // AN EXPLICITLY EMPTY PARAMETER LIST (Q-46): `F() = body` writes the complete list of ZERO
+            // parameters, the head's own argument list with no item. Whole-group classification
+            // (Algorithm.ElaborateClauseGroup) decides what it declares, like every other head.
+            var pattern = AtEmptyClauseHeadList() ? new Pattern.SequenceValue([]) : ParsePattern();
             SynchronizeToClauseHeadClose(headCloseIndex, headDiagnosticsStart);
             Expect(TokenKind.RParen);
 
@@ -3686,8 +3689,24 @@ public sealed class Parser
     }
 
     /// <summary>
-    /// Parses a clause-head pattern for ordinary recursive parameter patterns
-    /// or conditional algorithm branches. The head's items are comma-separated; the
+    /// Whether the clause head being parsed has a WRITTEN EMPTY parameter list (Q-46, owner decision
+    /// 2026-11-28): the next token the grammar sees after the head's <c>(</c> is the head's own
+    /// <c>)</c> (<c>F() = 1</c>, <c>F( ) = 1</c>, a newline or a comment between them). Such a head is
+    /// the head's argument list with no item, <c>SequenceValue []</c> (Lean:
+    /// <c>Pattern.plainClauseParameterPatterns?</c> reads it as <c>some []</c>), never a pattern item:
+    /// the nested <c>F(())</c> is one empty-sequence pattern and <c>F([])</c> one empty-list pattern.
+    /// A character the lexer reported between the parentheses is invisible to the grammar here as
+    /// everywhere (<see cref="IsSkippedByGrammar"/>): the list needs no item, so the character stands
+    /// in for none, and <c>F(@) = 1</c> is the lexer's report plus the declaration <c>F() = 1</c>.
+    /// The head still counts as recovered (<see cref="HasLexicalErrorInHead"/>), so it takes part in
+    /// no cross-clause check.
+    /// </summary>
+    private bool AtEmptyClauseHeadList() => Current.Kind == TokenKind.RParen;
+
+    /// <summary>
+    /// Parses a NONEMPTY clause-head pattern for ordinary recursive parameter patterns
+    /// or conditional algorithm branches (an empty head never reaches it, see
+    /// <see cref="AtEmptyClauseHeadList"/>). The head's items are comma-separated; the
     /// head's own argument list is a top-level <see cref="Pattern.SequenceValue"/> when it
     /// has more than one item or its lone item is a structural pattern (so <c>F((x, y))</c>
     /// is <c>SequenceValue[SequenceValue[x, y]]</c> and <c>F([x])</c> is
@@ -4175,7 +4194,7 @@ public sealed class Parser
     /// atom becomes a unique spanless recovery binder, which declares no source name,
     /// and recovery never leaves the head: a closing delimiter is reported and left in
     /// place — the head's own <c>)</c> or a nested pattern group's closes its construct
-    /// (<c>F() = 1</c> reports once instead of consuming the head's <c>)</c>); an opening
+    /// (<c>F(x,) = 1</c> reports once instead of consuming the head's <c>)</c>); an opening
     /// <c>{</c> is reported and skipped together with the rest of its group, which the
     /// head encloses (<c>F({a, b}) = …</c> keeps its <c>)</c>, its <c>=</c>, and its body);
     /// any other token is reported and skipped alone. A missing item a reported character

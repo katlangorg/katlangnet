@@ -77,6 +77,45 @@ public class SemanticModelTests
     }
 
     [Fact]
+    public void WrittenEmptyParameterList_IsKeptInSignatureInformation_AndDeclaresNoParameter()
+    {
+        // Q-46: `UnitPrice() = …` has a written, empty parameter list; `Plain = …` has none.
+        var model = BuildModel("BasePrice = 100\nUnitPrice() = BasePrice + 5\nPlain = BasePrice + 5\nUnitPrice, UnitPrice(), Plain");
+
+        // The declaration: one plain signature with no parameter, shown with its written parentheses.
+        var declared = PropertyAt(model, 2, 1);
+        AssertPropertySignature(declared, "UnitPrice()");
+        var signature = Assert.Single(declared.Signatures);
+        Assert.Equal(PropertyCallStyle.Plain, signature.CallStyle);
+        Assert.Equal("UnitPrice()", signature.DisplayText);
+        Assert.Empty(signature.Parameters);
+        Assert.False(declared.SupportsLexicalDotCall);
+
+        // The read and the call resolve to that one declaration and show the same head.
+        foreach (var column in new[] { 1, 12 })
+        {
+            var reference = ResolutionAt(model, 4, column);
+            Assert.Equal(IdentifierClassification.PropertyReference, reference.Classification);
+            AssertSpan(reference.ResolvedDeclaration!.Span, 2, 1, 2, 10);
+            Assert.Equal("UnitPrice()", reference.ResolvedProperty!.DisplaySignature);
+        }
+
+        // The closed empty list declares no parameter: its body's name is the root property, and no
+        // parameter is visible inside it.
+        Assert.Equal(IdentifierClassification.PropertyReference, ResolutionAt(model, 2, 15).Classification);
+        Assert.DoesNotContain(
+            model.GetVisibleSymbolsAt(new SourcePosition(2, 15)),
+            static symbol => symbol.Classification is IdentifierClassification.ExplicitParameterReference
+                or IdentifierClassification.ExplicitParameterDefinition
+                or IdentifierClassification.ImplicitParameterReference);
+
+        // A declaration without a list has no signature and shows its bare name.
+        var plain = SingleProperty(model, "Plain");
+        AssertPropertySignature(plain, "Plain");
+        Assert.Empty(plain.Signatures);
+    }
+
+    [Fact]
     public async Task RecoveredClause_DeferredModulePreparationPreservesTheCleanSignature()
     {
         var downloads = 0;

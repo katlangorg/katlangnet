@@ -1994,11 +1994,15 @@ public static class SemanticModelBuilder
             var signatures = new List<PropertySignatureInfo>(surface.Signatures.Count);
             foreach (var (callStyle, parameters) in surface.Signatures)
             {
+                // A target's WRITTEN EMPTY parameter list (Q-46) is shown under the alias's name, as every
+                // target surface is: `Shown = Rate` over `Rate() = 21` displays `Shown()`.
                 signatures.Add(new PropertySignatureInfo(
                     callStyle,
                     () => callStyle == PropertyCallStyle.Dot
                         ? FormatReceiverInjectedSignature(name, surface.ReceiverName, parameters)
-                        : CallableSignature.FormatDisplayText(name, parameters.Select(static parameter => parameter.DisplayName)),
+                        : surface.HasWrittenEmptyList && parameters.Count == 0
+                            ? CallableSignature.FormatWrittenEmptyListDisplayText(name)
+                            : CallableSignature.FormatDisplayText(name, parameters.Select(static parameter => parameter.DisplayName)),
                     parameters));
             }
 
@@ -2018,7 +2022,8 @@ public static class SemanticModelBuilder
             PropertyCallStyle PreferredCallStyle,
             bool SupportsLexicalDotCall,
             string ReceiverName,
-            PropertyAliasTargetInfo AliasTarget);
+            PropertyAliasTargetInfo AliasTarget,
+            bool HasWrittenEmptyList);
 
         private static AliasSurface BuildAliasSurface(ImplicitArgumentResolver.AliasTarget target)
         {
@@ -2035,7 +2040,8 @@ public static class SemanticModelBuilder
                 targetSurface.PreferredCallStyle,
                 targetSurface.SupportsLexicalDotCall,
                 plain.Count > 0 ? plain[0].Name : string.Empty,
-                new PropertyAliasTargetInfo(target.DisplayName, targetDisplay));
+                new PropertyAliasTargetInfo(target.DisplayName, targetDisplay),
+                HasWrittenEmptyList: target.Algorithm is Algorithm.User { HasExplicitParameterList: true, ParameterPatterns.Count: 0 });
 
             static SharedPropertyParameterList Share(IReadOnlyList<PropertyParameterInfo> parameters)
                 => parameters as SharedPropertyParameterList ?? new SharedPropertyParameterList([.. parameters]);
@@ -2173,7 +2179,17 @@ public static class SemanticModelBuilder
             bool documentLocalSpans)
         {
             if (signature.ParameterPatterns.Count == 0)
-                return [];
+            {
+                // A WRITTEN EMPTY parameter list (Q-46: `F() = body`) is signature information of its own:
+                // one plain signature with no parameter, shown with its written parentheses. A property
+                // with no written list has no signature to show, and nothing takes a dot receiver.
+                return signature.HasExplicitParameterList
+                    ? SafeReadOnlyCollection.Over(new PropertySignatureInfo[]
+                    {
+                        new(PropertyCallStyle.Plain, CallableSignature.FormatWrittenEmptyListDisplayText(signature.Name), []),
+                    })
+                    : [];
+            }
 
             var bindingPlan = CallableBindingPlan.FromSignature(signature);
             var useFlatParameters = bindingPlan.TryGetFlatFixedLayout(out _)

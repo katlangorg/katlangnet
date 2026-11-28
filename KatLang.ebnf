@@ -186,13 +186,27 @@ CollectingBinding        = "*" BindingIdentifier ;
                         F(*values) is the degenerate lone-collecting-binding
                         case. *)
 
-ClauseDefinition = [ "public" ] Identifier "(" Pattern ")" [ OutputSpreadMarker ] "=" OutputBundle ;
+ClauseDefinition = [ "public" ] Identifier "(" [ Pattern ] ")" [ OutputSpreadMarker ] "=" OutputBundle ;
                      (* Clause-style definition: Name(pattern) = body.
                         The output-spreading marker belongs to the whole family:
                         every clause carries it (`F(0)* = …`, `F(n)* = …`) or none
                         does; the head's ")", the marker and the "=" share a line.
                         Recognized only in definition position;
                         in expression position Name(...) remains an ordinary call.
+                        A WRITTEN PARAMETER LIST IS COMPLETE AND MAY BE EMPTY:
+                        `F() = body` declares an ordinary algorithm with zero
+                        parameters. Like every written list it is closed, so a
+                        name in the body that nothing defines is the error
+                        UndeclaredIdentifier, never an inferred parameter, while
+                        `F = body` keeps inferring. The parentheses belong to the
+                        declaration only: `F` reads the property value and `F()`
+                        calls it freshly, whichever way it was declared. The
+                        whole same-name group is classified as below, so two
+                        `F()` clauses are duplicate heads and `F()` beside a
+                        clause with a pattern violates the family's one arity:
+                        no valid family is selected with zero arguments. An
+                        empty list is no pattern: `F(())` and `F([])` each have
+                        ONE pattern, the empty sequence or the empty list.
                         Public visibility is family-level: every clause in a
                         same-name family must either include `public` or omit it.
                         KatLang supports recursive parameter patterns in ordinary

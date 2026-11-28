@@ -164,7 +164,8 @@ public class ForwardedCallableChannelTests
     [InlineData(true)]
     public void HostBuiltZeroArityFamily_ForwardedAsMapper_IsInvokedAsTheFamily(bool withItems)
     {
-        // `Fam() = 7` has no surface spelling (a clause head needs a pattern), and a family's
+        // No valid source declares a zero-arity FAMILY (Q-46): a lone `Fam() = 7` is an ordinary
+        // algorithm, and a second clause is a duplicate head or an arity mismatch. A family's
         // branches share one arity, so a host-built zero-arity family accepts ONLY zero
         // supplied values: it is demand-eligible (value 7) and therefore bound on both
         // channels. As a mapper the FAMILY is invoked — rejected for one supplied item

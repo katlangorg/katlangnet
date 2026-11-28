@@ -645,8 +645,30 @@ public class RuntimeCallableAliasCorpusTests
         await File.WriteAllTextAsync(Environment.GetEnvironmentVariable(CycleMarkerVariable)!, id);
     }
 
-    /// <summary>The research's deliberately invalid shapes stay parse errors: <c>A() = R.Algorithm</c> (RA9/G11).</summary>
+    /// <summary>
+    /// The research's RA9/G11 shape after Q-46 (owner decision 2026-11-28): <c>A() = R.Algorithm</c> is valid
+    /// source, a CLOSED definition with zero parameters. A runtime-target alias is an OPEN body, so <c>A</c> is
+    /// none: its own signature refuses the argument of <c>A(9)</c>, the ordinary <c>ArityMismatch</c> decided
+    /// before anything is demanded (no trace), on every engine. The open <c>A = R.Algorithm</c> is the alias
+    /// and forwards the call to <c>Square</c>.
+    /// </summary>
     [Fact]
-    public void AnEmptyParameterListOverTheProjection_StaysAParseError()
-        => Assert.True(Parser.Parse(Lib + "R = Capture(Square(5))\nA() = R.Algorithm\nA(9)").HasErrors);
+    public async Task AnEmptyParameterListOverTheProjection_IsAClosedDefinition_NotARuntimeAlias()
+    {
+        var closed = new Case("RA9-closed-empty-list", "R = Capture(Square(5))\nA() = R.Algorithm\nA(9)", "err ArityMismatch", "");
+        var modes = new[] { Sync(closed, optimized: false), Sync(closed, optimized: true), await Bounded(() => Async(closed)) };
+        Assert.All(modes, observed =>
+        {
+            Assert.Equal("err ArityMismatch", observed.Outcome);
+            Assert.StartsWith("Callable `A` expects 0 arguments, but was called with 1 argument.", observed.Diagnostic, StringComparison.Ordinal);
+            Assert.Equal("", observed.Traces);
+        });
+        Assert.Equal(modes[0].Steps, modes[1].Steps);
+        Assert.Equal(modes[0].Steps, modes[2].Steps);
+
+        var open = new Case("RA9-open-alias", "R = Capture(Square(5))\nA = R.Algorithm\nA(9)", "ok 81", "9");
+        var forwarded = Sync(open, optimized: false);
+        Assert.Equal("ok 81", forwarded.Outcome);
+        Assert.Equal("9", forwarded.Traces);
+    }
 }

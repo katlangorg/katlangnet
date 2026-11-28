@@ -14,16 +14,16 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 824
-- excluded parse-level cases (Lean has no surface parser): 95
+- specification surface cases: 836
+- excluded parse-level cases (Lean has no surface parser): 99
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 705
-- probe observations (checked by surface runners): 1732
+- Lean-guarded cases: 713
+- probe observations (checked by surface runners): 1752
 - internal-node cases live in the semantic-explorer corpus, not here: see
   lean/SemanticExplorerCases.lean
 - cache-publication pilot (KL-06): 4 cases guard their published zero-argument cache entries
   (2 with entries, 2 with an empty cache; 2 of them fail);
-  the other 701 programs have no cache observation, which is not an empty cache;
+  the other 709 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -3789,7 +3789,49 @@ def case_decon_target_calls_reuse_the_shared_source : Expr :=
   .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.call (.resolve "tick") []), .num 20]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])] [(.call (.resolve "a") []), (.call (.resolve "a") []), .resolve "b"])
 #guard obs case_decon_target_calls_reuse_the_shared_source == "ok raw=S[1, 1, 20] n=3"
 
--- 705 canonical Lean-guarded specification cases.
+-- empty-parameter-list-declares-zero-parameters [name-resolution]: BasePrice = 100 \n UnitPrice() = BasePrice + 5 \n PairPrice = UnitPrice + UnitPrice \n PairPrice
+def case_empty_parameter_list_declares_zero_parameters : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "BasePrice" (alg [] [] [] [.num 100]), privateProp "PairPrice" (alg [] [] [] [(.binary .add (.resolve "UnitPrice") (.resolve "UnitPrice"))]), privateProp "UnitPrice" (alg [] [] [] [(.binary .add (.resolve "BasePrice") (.num 5))])] [.resolve "PairPrice"])
+#guard obs case_empty_parameter_list_declares_zero_parameters == "ok raw=210 n=1"
+
+-- inferred-definition-turns-a-misspelled-name-into-a-parameter [name-resolution]: BasePrice = 100 \n UnitPrice = BasePrce + 5 \n PairPrice = UnitPrice + UnitPrice \n PairPrice(1)
+def case_inferred_definition_turns_a_misspelled_name_into_a_parameter : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "BasePrice" (alg [] [] [] [.num 100]), privateProp "UnitPrice" (alg ["BasePrce"] [] [] [(.binary .add (.param "BasePrce") (.num 5))]), privateProp "PairPrice" (alg ["BasePrce"] [] [] [(.binary .add (.call (.resolve "UnitPrice") [.param "BasePrce"]) (.call (.resolve "UnitPrice") [.param "BasePrce"]))])] [(.call (.resolve "PairPrice") [.num 1])])
+#guard obs case_inferred_definition_turns_a_misspelled_name_into_a_parameter == "ok raw=12 n=1"
+
+-- empty-parameter-list-reads-an-enclosing-parameter [name-resolution]: Invoice(amount) = { \n     Total() = amount \n     Total() \n } \n Invoice(7)
+def case_empty_parameter_list_reads_an_enclosing_parameter : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Invoice" (alg ["amount"] [] [{ (privateLocalProp "Total" (.localCapturedAncestorParams ["amount"]) (alg [] [] [] [.param "amount"])) with requiredOwnerDepths := some [("amount", some 0)] }] [(.call (.resolve "Total") [])])] [(.call (.resolve "Invoice") [.num 7])])
+#guard obs case_empty_parameter_list_reads_an_enclosing_parameter == "ok raw=7 n=1"
+
+-- empty-parameter-list-read-is-cached-and-call-is-fresh [arithmetic]: Next() = tick() \n Next, Next, Next()
+def case_empty_parameter_list_read_is_cached_and_call_is_fresh : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Next" (alg [] [] [] [(.call (.resolve "tick") [])])] [.resolve "Next", .resolve "Next", (.call (.resolve "Next") [])])
+#guard obs case_empty_parameter_list_read_is_cached_and_call_is_fresh == "ok raw=S[1, 1, 2] n=3"
+
+-- empty-parameter-list-accepts-no-argument [errors]: Next() = tick() \n Next(1 / 0)
+def case_empty_parameter_list_accepts_no_argument : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Next" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.call (.resolve "Next") [(.binary .div (.num 1) (.num 0))])])
+#guard obs case_empty_parameter_list_accepts_no_argument == "err arity"
+
+#guard errorObs case_empty_parameter_list_accepts_no_argument == .matched (some { kind := "arity", names := [], counts := [0, 1] })
+-- empty-parameter-list-never-gains-a-lifted-parameter [name-resolution]: Inc(x) = x + 1 \n K() = Inc + 1 \n K
+def case_empty_parameter_list_never_gains_a_lifted_parameter : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "K" (alg [] [] [] [(.binary .add (.resolve "Inc") (.num 1))])] [.resolve "K"])
+#guard obs case_empty_parameter_list_never_gains_a_lifted_parameter == "err arity"
+
+#guard errorObs case_empty_parameter_list_never_gains_a_lifted_parameter == .matched (some { kind := "arity", names := [], counts := [1, 0] })
+-- empty-parameter-list-is-not-an-empty-pattern [empty-and-singleton]: S(()) = 'sequence' \n L([]) = 'list' \n Z() = 'none' \n S(()), L([]), Z()
+def case_empty_parameter_list_is_not_an_empty_pattern : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "S" (algWithParameterPatterns [.sequenceValue []] [] [] [.stringLiteral "sequence"]), privateProp "L" (algWithParameterPatterns [.listValue []] [] [] [.stringLiteral "list"]), privateProp "Z" (alg [] [] [] [.stringLiteral "none"])] [(.call (.resolve "S") [(.emptySequence 0)]), (.call (.resolve "L") [(.listLiteral [])]), (.call (.resolve "Z") [])])
+#guard obs case_empty_parameter_list_is_not_an_empty_pattern == "ok raw=S['sequence', 'list', 'none'] n=3"
+
+-- empty-parameter-list-composes-with-public-and-output-spreading [access-boundaries]: open Lib \n Lib = { \n     public Pair()* = 1, 2 \n } \n Add(a, b) = a + b \n Add(Pair())
+def case_empty_parameter_list_composes_with_public_and_output_spreading : Expr :=
+  .algorithmExpr (alg [] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "Pair" (alg [] [] [] [.num 1, .num 2])] []), privateProp "Add" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))])] [(.call (.resolve "Add") [(.sequenceSpread (.call (.resolve "Pair") []))])])
+#guard obs case_empty_parameter_list_composes_with_public_and_output_spreading == "ok raw=3 n=1"
+
+-- 713 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4501,9 +4543,17 @@ def specCaseIds : List String := [
   "hunt-forwarding-property-is-never-a-source",
   "selective-collector-take-zero-demands-no-element",
   "selective-collector-take-count-error-precedes-elements",
-  "decon-target-calls-reuse-the-shared-source"
+  "decon-target-calls-reuse-the-shared-source",
+  "empty-parameter-list-declares-zero-parameters",
+  "inferred-definition-turns-a-misspelled-name-into-a-parameter",
+  "empty-parameter-list-reads-an-enclosing-parameter",
+  "empty-parameter-list-read-is-cached-and-call-is-fresh",
+  "empty-parameter-list-accepts-no-argument",
+  "empty-parameter-list-never-gains-a-lifted-parameter",
+  "empty-parameter-list-is-not-an-empty-pattern",
+  "empty-parameter-list-composes-with-public-and-output-spreading"
 ]
-#guard specCaseIds.length == 705
+#guard specCaseIds.length == 713
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards

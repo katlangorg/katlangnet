@@ -92,6 +92,14 @@ public class AlgorithmPayloadReviewTests
         Assert.Equal(["missing"], Assert.IsType<Algorithm.User>(inferred).Params);
         Assert.True(CallableSignature.FromUserAlgorithm("F", written).HasExplicitParameterList);
         Assert.False(CallableSignature.FromUserAlgorithm("F", body).HasExplicitParameterList);
-        Assert.True(Parser.Parse("F() = 1").HasErrors);
+
+        // Q-46 (owner decision 2026-11-28): source writes the same closed empty list the host builds.
+        var parsed = SourceProvenance.ParseValid("F() = 1");
+        var fromSource = Assert.IsType<Algorithm.User>(Assert.Single(parsed.Root.Properties).Value);
+        Assert.True(fromSource.HasExplicitParameterList);
+        Assert.Empty(fromSource.ParameterPatterns);
+        Assert.Contains(
+            SourceProvenance.ParseAllowingDiagnostics("F() = missing").Diagnostics,
+            d => d.Code == DiagnosticCode.UndeclaredIdentifier);
     }
 }

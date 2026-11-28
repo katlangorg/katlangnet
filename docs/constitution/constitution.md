@@ -2,6 +2,8 @@
 
 **Status: draft for human review. This document is not authoritative in itself.**
 
+> **Q-46 — resolved by owner decision on 2026-11-28.** A written parameter list is complete and may be empty: a single `F() = body` declares an ordinary algorithm with zero parameters, and `F = body` keeps the inference rules. PAT-01 states the classification and why a zero-arity clause family stays a host-built shape, PAR-04 the closed list and the reason for writing it, SYN-09 the head and the read and call forms, and CALL-05 the zero-argument demand. [Conformance cases](../../conformance/features/explicit-empty-parameter-lists.json) · [ExplicitEmptyParameterListTests](../../dotnet/tests/KatLang.Tests/ExplicitEmptyParameterListTests.cs)
+
 > **Q-48 — resolved by owner decision on 2026-11-28.** Every clause in a conditional algorithm declares the same number of top-level output rows. PAT-03(d) records why the owner retained the written layout as part of the algorithm's interface. The clause-dispatch case `conditional-clauses-share-top-level-output-arity` and the validation tests cover a mismatch. [Conformance cases](../../conformance/features/clause-dispatch.json) · [ConditionalBranchArityValidationTests](../../dotnet/tests/KatLang.Tests/ConditionalBranchArityValidationTests.cs)
 
 > **Q-49, the reachability warning after a catch-all — 2026-11-28 (ONE owner decision, recorded from the brief of the task that records and implements it; PAT-02's *Open Q-49* note becomes a dated *Resolved* note, its last bullet is restated, three qualifications are added and its example paragraph is extended, and its law-index marker is cleared, in step with `constitution-summary.md`; no law title changed, no law added, retired or renumbered; ONE registry status change, Q-49 RESOLVED BY DECISION; the C# front end gains one static diagnostic with a new public diagnostic code; no change in Lean, in the evaluator or in dispatch; uncommitted over `main` @ `aac4b59d`):** **in a written clause family, each later, nonduplicate clause of the same arity after an unconditional catch-all gets one non-blocking warning.** A catch-all has a plain binder in every top-level argument position, with each name occurring exactly once, and it is recognized from the written head alone. A repeated name imposes a compatibility check, and a literal, a list pattern and a sequence pattern impose constraints, so a head with one is no catch-all. The warning has the stable diagnostic code `UnreachableClauseAfterCatchAll` and severity `Warning`. It underlines the later declaration head, from the family name through its closing parenthesis, and identifies the earlier catch-all by its head and source line: "This clause is unreachable because the earlier 'Describe(x)' clause on line 1 matches every argument." A head match-equivalent to an earlier one, binder renamings included, keeps `DuplicateBranchPattern` and gets no warning, even when another catch-all precedes both copies. Every branch, its order and its body are retained: the warning is advisory, dispatch still selects the first match, and the author decides whether to edit the source. With `Describe(x) = 'any'` / `Describe(0) = 'zero'`, the second declaration gets one warning, parsing succeeds, and `Describe(0)` and `Describe(1 / 0)` are both `'any'`. With the two declarations reversed there is no warning, `Describe(0)` is `'zero'`, and `Describe(1 / 0)` is `DivisionByZero`, raised while the literal is matched (PAT-07). This difference in argument demand is why reordering remains an author decision. General pattern-coverage analysis, automatic reordering and run-time diagnostics for host-built trees are outside the decision. Until this decision a clause after a catch-all was accepted with no diagnostic, and only match-equivalent heads were reported. Pins: [UnreachableClauseAfterCatchAllTests](../../dotnet/tests/KatLang.Tests/UnreachableClauseAfterCatchAllTests.cs), whose `ConstitutionExamples_HoldAsWritten` holds PAT-02's example. History: `decision-lineages.md` § Q-49.
@@ -137,7 +139,7 @@ Superseded spellings and laws (`;` joins, `...`, `spread(x)`, receiver segments,
 | CALL-02 | A user call forms one argument supply before any binding decision: each non-spread slot supplies a suspended computation of the caller, evaluated only if its value is demanded |  |
 | CALL-03 | A builtin callee forms its supply like every call; the builtin decides which non-spread slots it demands, and in what order |  |
 | CALL-04 | Arity counts supplied items, and a fixed parameter binds its item unchanged in every call form |  |
-| CALL-05 | A zero-argument value demand is accepted exactly when an ordinary zero-argument call can bind the callable | Open Q-46, Q-58, Q-42 |
+| CALL-05 | A zero-argument value demand is accepted exactly when an ordinary zero-argument call can bind the callable | Open Q-58, Q-42 |
 | CALL-06 | A written argument slot is evaluated at most once, on its first value demand, and that outcome is final for the call; a slot whose value is never demanded is never evaluated |  |
 | PAR-01 | A parameter binds on the value channel, the algorithm channel, or both, and owns its name on every channel |  |
 | PAR-02 | (retired: merged into RES-07) | Open Q-42 |
@@ -332,7 +334,7 @@ Superseded spellings and laws (`;` joins, `...`, `spread(x)`, receiver segments,
 
 | Law | Statement | Marker |
 | --- | --- | --- |
-| PAT-01 | A same-name clause group is classified as a whole: one literal-free binder/group clause is an ordinary algorithm, anything else is a clause family | Open Q-46 |
+| PAT-01 | A same-name clause group is classified as a whole: one literal-free binder/group clause is an ordinary algorithm, anything else is a clause family |  |
 | PAT-02 | A family call selects the first matching clause in written order; no match is NoMatchingBranch |  |
 | PAT-03 | A family has one outer call interface: every clause takes the same number of argument slots and writes the same number of output rows |  |
 | PAT-04 | A clause head is the complete input specification of its branch |  |
@@ -369,7 +371,7 @@ Superseded spellings and laws (`;` joins, `...`, `spread(x)`, receiver segments,
 | SYN-06 | Parentheses group syntax: a one-slot, non-spread group IS its content, so `E ≡ (E) ≡ ((E))` everywhere | C#-only |
 | SYN-07 | On one physical line only a comma separates slots; a newline separates slots only where a list is open across lines; `;` is not KatLang syntax | C#-only |
 | SYN-08 | Grammar role has priority across physical newlines | C#-only |
-| SYN-09 | A call is written only as a same-line `(` or `{` after a callable name or argumentless dot edge; juxtaposition never calls and never multiplies | C#-only Open Q-46 |
+| SYN-09 | A call is written only as a same-line `(` or `{` after a callable name or argumentless dot edge; juxtaposition never calls and never multiplies | C#-only |
 | SYN-10 | Declarations are line-anchored: each begins a line, its head never spans lines, and a head is never an operand | C#-only |
 | SYN-11 | Star roles are syntactic; a line-final star is classified by attachment | C#-only |
 | SYN-12 | Markers and special prefix roles require attachment; binary operators retain ordinary spacing | C#-only |
@@ -498,6 +500,7 @@ E, count(E), (E, 5), (E*, 5), E == [], Coll(E), Coll(E*), [E]
 **Qualifications**
 - The split between `NoProgramOutput` and `MissingOutput` is host API. The law is only that no output is not a success.
 - A clause family is outside the before-evaluation rejection. A branch whose body has no output parses, and selecting it is the run-time `MissingOutput`: `F(0) = { Q = 2 }` / `F(0)` is `MissingOutput`, while `F(x) = { Q = 2 }` / `5` is `ExplicitParametersRequireOutput`.
+- An empty written parameter list declares no parameter (PAT-01), so the rejection does not apply to it: `F() = { Q = 2 }` / `5` gives `5` and `F() = { Q = 2 }` / `F.Q` gives `2`, as with `F = { Q = 2 }`, and reading `F` itself is `MissingOutput`.
 - A parameter rejects an output-less argument only when it demands it. `Coll(*xs) = 7` / `Coll({ X = 1 })` gives `7`, while `Coll(*xs) = xs` / `Coll({ X = 1 })` and `P((a, b)) = 7` / `P({ X = 1 })` are `MissingOutput`.
 
 ```katlang
@@ -1190,11 +1193,12 @@ Cardinality is decided before any argument is demanded, and only an explicit spr
 
 ### CALL-05 — A zero-argument value demand is accepted exactly when an ordinary zero-argument call can bind the callable
 
-*Open: whether "a written parameter list is never empty" is deliberate law and the zero-arity family arm host-only (Q-46); whether open-provider eligibility is deliberately stricter than this law (Q-58); the error category of a bare root name (Q-42, PAR-03).*
+*Resolved (Q-46, owner decision 2026-11-28): a written parameter list may be empty, and the accepting family arm stays a host-built shape, because no valid source family has a zero-arity clause (PAT-01).*
+*Open: whether open-provider eligibility is deliberately stricter than this law (Q-58); the error category of a bare root name (Q-42, PAR-03).*
 
 - Several reads demand a callable's value with no arguments supplied: a bare reference in value position, a parameter read as a value whose supplied computation is a bare callable reference (its cell's one VALUE demand is that reference's own demand; NEED-01, NEED-02), a builtin value slot (the `if` condition or branch, the `repeat` count, `atoms`, `range`, a collection argument), and the `.string` receiver.
-- **Acceptance (user algorithms).** A demand of a user algorithm is accepted if and only if an ordinary call supplying zero arguments could bind it: the ordinary binder accepts the empty supply, that is, the minimum supplied slot count is 0 (no top-level pattern, or only a top-level collector). A syntactically empty parameter list is not the test. An accepted demand evaluates through the ordinary binder against the empty supply.
-- **Clause families.** A family is not accepted or rejected on a parameter list. It is accepted only through a clause of top-level arity 0, and only an accepted demand dispatches it against the empty supply. Source cannot write such a clause (`F()` is not a clause head), so every demand of a source family is rejected before any dispatch, as `NoMatchingBranch` (PAT-11), never `ArityMismatch`. The explicit call `Fam()` is different: its empty supply fails the family's cardinality check, which is `ArityMismatch` (CALL-01, NEED-05).
+- **Acceptance (user algorithms).** A demand of a user algorithm is accepted if and only if an ordinary call supplying zero arguments could bind it: the ordinary binder accepts the empty supply, that is, the minimum supplied slot count is 0 (no top-level pattern, or only a top-level collector). A lone `F() = body` has zero patterns (PAT-01). For `F = body`, apply the same test to its completed signature after inference (PAR-03, PAR-07). An accepted demand evaluates through the ordinary binder against the empty supply.
+- **Clause families.** A family is not accepted or rejected on a parameter list. It is accepted only through a clause of top-level arity 0, and only an accepted demand dispatches it against the empty supply. No valid source family has such a clause: a lone `F()` clause is an ordinary algorithm, and a group that holds `F()` beside another clause is rejected by the front end (PAT-01). Every demand of a source family is therefore rejected before any dispatch, as `NoMatchingBranch` (PAT-11), never `ArityMismatch`. The explicit call `Fam()` is different: its empty supply fails the family's cardinality check, which is `ArityMismatch` (CALL-01, NEED-05).
 - **Rejection report.** The callee body is never entered. The report depends on the demanded callable and on how the demand was written:
   - a user algorithm reached through a name, a parameter or a dot reference: `ArityMismatch` at the reference, reporting the true minimum supplied-slot count (a property reference also carries the property context);
   - a written brace block demanded as a value (`count({x + 1})`): `UnresolvedImplicitParams` over the block's own inferred parameters;
@@ -1208,7 +1212,7 @@ Cardinality is decided before any argument is demanded, and only an explicit spr
 - Eligibility and the rejection report are all this law decides. Whether a bare demand reads the property cache, and why `A()` is fresh, is PROP's rule (PROP-04, PROP-06).
 - Whether a bare reference reaches this law is the front end's lifting decision (PAR-07), and it asks this law's question: a reference to a callable this law accepts is never lifted, so it reaches the law, and the cache, in every position except the lone written row of a non-root body, which is an alias or bare forwarding (FWD-02, FWD-03): `Only(*xs) = xs` / `A(xs) = Only` / `A(5)` is `L[5]`, the call `Only(xs)`. A callable that requires supplied arguments is still lifted where PAR-07 lifts. `Roll(*xs) = randomInt(1, 1000000)` / `Roll == Roll` is `true` for every seed. The lifting predicate and this law's acceptance are one rule.
 - The `open` provider rule uses "empty parameter list", not this law: a collecting-only library cannot be opened (MOD-04).
-- The accepting family arm (a zero-arity clause) is reachable only through host-built ASTs.
+- The accepting family arm (a zero-arity clause) is reachable only through host-built ASTs: no valid source family has a zero-arity clause (PAT-01).
 
 ```katlang
 Only(*xs) = xs
@@ -1216,6 +1220,8 @@ Answer = 42
 Only, Only(), count(Only), Answer, Answer()
 ```
 ⇒ `S[L[], L[], 0, 42, 42]`
+
+`Answer() = 42` / `Answer, Answer()` gives `S[42, 42]` too: both declarations give `Answer` a zero-argument signature, so it can be read or called.
 
 Rejected demands of user algorithms, each `ArityMismatch`:
 - `Head(x, *rest) = x` / `Head` is `ArityMismatch`, reporting the minimum 1, and so are `Tail(*rest, z) = z` / `Tail` and `P((*xs)) = xs` / `P`: a structural pattern binds one supplied value, it never accepts none.
@@ -1407,11 +1413,12 @@ P = {
 
 *C#-only by design.*
 
-- A written parameter list `F(p1, …) = body` is the complete input specification of F's own level.
+- A written parameter list `F(p1, …) = body` is the complete input specification of F's own level. The list may be empty: `F() = body` declares zero parameters and is closed in the same way (PAT-01).
+- **Why an empty list is written.** Writing `()` lets an author declare that gaining an input would be a bug. In an inferring definition a misspelled dependency becomes a parameter (PAR-03) and can propagate into inferring formulas that read it (PAR-07). Under `()` it is `UndeclaredIdentifier` at the misspelling.
 - No name is promoted there. A free name that nothing binds is the front-end error `UndeclaredIdentifier`, which blocks evaluation whether or not F is ever called. That includes the fallback name of a dot edge whose fallback is statically certain (DOT-05); a MAY-selected fallback name is not a written-name use.
 - Nested levels without a list of their own still infer (PAR-03).
 - Clause-branch patterns are closed in the same way (PAT-04).
-- An explicit parameter list is closed. Bare forwarding may reuse compatible existing bindings by name but never introduces a new binding into that list. If F's body is one written row that is a bare reference to a callable declaring parameters, that row is bare forwarding (FWD-02): each callee parameter is supplied from an existing binding of the same name, one of F's own top-level parameters of that name (for a callee capture, a top-level capture, collecting or not, the source binding's kind deciding any re-spread, FWD-01; for a structural callee pattern, only a top-level pattern with the same contract), or, for a name F binds nowhere, an accessible enclosing parameter binding. A callee parameter nothing supplies makes the definition the front-end error `UnforwardableParameter`, never a renamed, positional or added parameter. A parameter of F that the callee does not need stays unused.
+- An explicit parameter list is closed. Bare forwarding may reuse compatible existing bindings by name but never introduces a new binding into that list. If F's body is one written row that is a bare reference to a callable declaring parameters, that row is bare forwarding (FWD-02): each callee parameter is supplied from an existing binding of the same name, one of F's own top-level parameters of that name (for a callee capture, a top-level capture, collecting or not, the source binding's kind deciding any re-spread, FWD-01; for a structural callee pattern, only a top-level pattern with the same contract), or, for a name F binds nowhere, an accessible enclosing parameter binding. A missing collecting parameter receives no arguments. Any other parameter that cannot be supplied gives `UnforwardableParameter` (FWD-02). A parameter of F that the callee does not need stays unused.
 - Otherwise a bare reference inside F, in a formula, to a property that requires supplied arguments is forwarded (PAR-07) only when every parameter the callee needs is available by name as a parameter binding at the reference: F's own list, or an accessible parameter of an enclosing owner, which forwarding reuses exactly as an inferring body does. Nothing is ever added to F's list, by either route. In a formula, a list consisting only of one collecting parameter may also forward by shape to one grouped collecting callee stream (FWD-02).
 - Otherwise the reference stays bare. It is the ordinary zero-argument VALUE demand (CALL-05), rejected only when a consumer actually demands it at run time; an uncalled definition, an unselected branch or an unused argument never runs it (NEED-05), unless the reference is the operand of an explicit spread, which supply formation evaluates whatever the callee later demands (NEED-07).
 - No position diagnoses a blocked reference statically, a registry-strict Math argument included (NEED-05): static roles decide elaboration, never a proof that a demand executes. Directly written undeclared names and invalid forwarding structure (`UnforwardableParameter`, `UnforwardableCallable`) stay static.
@@ -1419,6 +1426,7 @@ P = {
 
 **Qualifications**
 - Closedness does not change runtime lookup of visible properties: `x = 10` / `F(y) = y + x` / `F(2)` gives `12`.
+- Closedness applies to the definition's own inputs, for an empty list as for any other. Its body still reads visible properties and enclosing parameters, and a nested definition without a list keeps its own inference: `Invoice(amount) = { Total() = amount ⏎ Total() }` / `Invoice(7)` gives `7`, where `Total` accepts zero arguments of its own and reads `amount` from the enclosing call, and `P() = { Q = z + 1 ⏎ Q(5) }` / `P` gives `6`.
 - Grace under a closed list is an error (PAR-06).
 - No position statically rejects a blocked forwarding: `Speed = distance / time` / `Q(m) = m * Speed` / `1` gives `1`, `Speed = distance / time` / `Q(m) = abs(Speed)` / `1` gives `1`, and each fails only if its demand executes. Even an eager condition, `A = x + 1` / `K(y) = if(abs(A) > 0, 1, 2)` / `1`, gives `1` until `K` is called.
 
@@ -1442,7 +1450,18 @@ F(2)
 
 The nested `G` still infers `z`.
 
+```katlang
+BasePrice = 100
+UnitPrice() = BasePrice + 5
+PairPrice = UnitPrice + UnitPrice
+PairPrice
+```
+⇒ `210`
+
+With `BasePrce` in place of `BasePrice` in the body of `UnitPrice`, the program is `UndeclaredIdentifier` at the misspelling, even if `UnitPrice` is never used. Written without the list, `UnitPrice = BasePrce + 5` infers `BasePrce`, and so does `PairPrice`: with no such binding in scope the misspelling is a parameter of both.
+
 - `F(x) = x + y` / `F(1)` is `UndeclaredIdentifier`.
+- `Inc(x) = x + 1` / `A() = Inc` / `A()` is `UnforwardableParameter`: the empty list has no parameter named `x`, and none is added (FWD-02), while `Inc(x) = x + 1` / `A = Inc` / `A(4)` gives `5` through the transparent alias (FWD-03). `Inc(x) = x + 1` / `K() = Inc + 1` / `1` gives `1`, and reading `K` is `ArityMismatch`, at `Inc`.
 - `Speed = distance / time` / `KE(m, d, t) = m * Speed ^ 2 / 2` / `KE(2, 10, 5)` is `ArityMismatch`, at run time.
 - `A = q + 1` / `F(x) = Math.Abs(A)` / `F(7)` is `ArityMismatch`, raised when `Math.Abs` demands its argument; `A = q + 1` / `F(x) = trace(x) + Math.Abs(A)` / `F(7)` traces `7` first, `A = q + 1` / `F(x) = if(true, 0, Math.Abs(A))` / `F(7)` gives `0`, and with no call of `F` the program is valid.
 - `Cnt(*ys) = ys.count` / `H(k) = abs(Cnt) + k` / `H(5)` gives `5`: `Cnt` accepts zero supplied arguments, so it is no forwarding candidate.
@@ -5755,12 +5774,14 @@ KatLang has two pattern languages that share one surface syntax, `Name(pattern) 
 
 ### PAT-01 — A same-name clause group is classified as a whole: one literal-free binder/group clause is an ordinary algorithm, anything else is a clause family
 
-*Open: whether "a written parameter list is never empty" is deliberate law, and whether the zero-arity family arm is host-only (Q-46).*
+*Resolved (Q-46, owner decision 2026-11-28): a written parameter list is complete and may be empty. A lone `F()` clause is an ordinary algorithm with zero parameters, and a zero-arity clause family stays a host-built shape (the last three bullets). Until then `F()` was not a clause head.*
 
 - **One group.** All clause definitions `Name(pattern) = body` with the same name in one algorithm body form one clause group, whether or not they are contiguous and whatever declarations or rows sit between them. The group is one declaration with one visibility: its clauses must agree on `public` (SYN-04).
-- **Ordinary algorithm.** The group elaborates to an ordinary algorithm if and only if it has exactly one clause whose head consists only of binders (fixed `x`, collecting `*xs` or `meta x`) and nested structural patterns, sequence `(…)` or list `[…]` alike (PAT-06). That head becomes the algorithm's closed explicit parameter-pattern list (PAR-04).
+- **Ordinary algorithm.** The group elaborates to an ordinary algorithm if and only if it has exactly one clause whose head consists only of binders (fixed `x`, collecting `*xs` or `meta x`) and nested structural patterns, sequence `(…)` or list `[…]` alike (PAT-06). That head becomes the algorithm's closed explicit parameter-pattern list (PAR-04). A head with no item qualifies: it holds no literal, and its list is empty.
 - **Clause family.** Every other group is a clause family as a whole: a group of two or more clauses, or a single clause with a number, string or Boolean literal anywhere in its head. A clause is never classified on its own.
-- **No empty head.** `F()` is not a clause head; it is a parse error.
+- **Empty head.** `F()` is a clause head whose argument list has no item. A lone `F() = body` is an ordinary algorithm with zero parameters and a closed list (PAR-04). It accepts exactly zero arguments: `F` requests its property value and `F()` invokes it freshly (SYN-09, PROP-06). `F = body` is the same kind of definition with inference left on (PAR-03).
+- **No zero-arity family in source.** Two `F()` clauses have match-equivalent heads, which is `DuplicateBranchPattern` (PAT-02), and `F()` beside a clause of another arity is `BranchArityMismatch` (PAT-03). A family needs a second clause or a literal; a head with no item holds no literal, and a second clause either repeats the head or changes the arity. So no valid source family is selected with zero arguments. A family with a zero-arity clause exists only as a host-built tree, where it keeps accepting the empty supply (CALL-05).
+- **An empty list is no pattern.** `F(())` and `F([])` each have one input pattern, the empty sequence or the empty list (PAT-05, PAT-06).
 
 **Qualifications**
 - Classification is observable: adding a clause, or a literal, to a definition changes how its existing clause behaves. These aspects differ:
@@ -5785,6 +5806,8 @@ Area((2, 3)), Kind(0), Kind(B)
 ⇒ `S[6, 'zero', 'other']`
 
 `Area` is ordinary, and `Kind` is one family even though `B` separates its clauses. `Area((w, h)) = w * h` / `Area([2, 3])` is `TypeMismatch`, while `Area((w, h)) = w * h` / `Area(0) = 0` / `Area([2, 3])` is `NoMatchingBranch`. A literal anywhere makes a single clause a family: `F((0, y)) = y` / `F((0, 5))` gives `5`, and `F((0, y)) = y` / `F([0, 5])` is `NoMatchingBranch`.
+
+`F() = 1` / `F() = 2` / `F()` is `DuplicateBranchPattern`, and `F() = 0` / `F(x) = x` / `F(1)` is `BranchArityMismatch`. `S(()) = 'sequence'` / `L([]) = 'list'` / `Z() = 'none'` / `S(()), L([]), Z()` gives `S['sequence', 'list', 'none']`, and `S(()) = 'sequence'` / `S()` and `Z() = 'none'` / `Z(())` are `ArityMismatch`.
 
 ### PAT-02 — A family call selects the first matching clause in written order; no match is NoMatchingBranch
 
@@ -6097,7 +6120,7 @@ The second `x` conflicts as soon as it is visited, so `(a, b)` is never inspecte
   - used as a `map`/`filter`/`reduce` callback, where each invocation binds the element (and, for `reduce`, the accumulator) as ordinary arguments through ordinary family dispatch and returns its ordinary call result (HO-02, HO-03);
   - reached by dot fallback: `5.Fact` is `Fact(5)` (DOT-03).
 - **One value.** A family call result, direct or as a `map`/`reduce` callback (HO-03), crosses the call value boundary and is one value (VAL-06).
-- **Zero-argument demand.** A family that reaches a run-time zero-argument value demand is accepted only through a clause of top-level arity 0 (CALL-05). No source clause has a zero-arity head, so the demand is rejected before any dispatch, as `NoMatchingBranch`. Such a demand is a bare root row (the root clause of PAR-07), a value slot under a closed parameter list or in a clause branch whose bindings do not supply the family's parameter names (NEED-05, PAR-07), or a parameter or collected item bound to the family and read as a value.
+- **Zero-argument demand.** A family that reaches a run-time zero-argument value demand is accepted only through a clause of top-level arity 0 (CALL-05). No valid source family has a clause with a zero-arity head (PAT-01), so the demand is rejected before any dispatch, as `NoMatchingBranch`. Such a demand is a bare root row (the root clause of PAR-07), a value slot under a closed parameter list or in a clause branch whose bindings do not supply the family's parameter names (NEED-05, PAR-07), or a parameter or collected item bound to the family and read as a value.
 - **Formula lifting.** In an inferring formula a bare family in a VALUE role is not demanded but lifted (PAR-07): a nameable family becomes a call that forwards its binder names (at the root, an unresolved implicit parameter), and an unnameable one is `UnliftableClauseFamily`.
 - **Explicit call.** `Fact()` is an ordinary call supplying zero slots, which no clause head accepts: the cardinality `ArityMismatch` (NEED-05).
 - **A collector slot.** A family supplied to a collecting parameter is collected like any argument (VAR-03): collecting it demands nothing, re-spreading the slice keeps it callable, and reading the collected list is the family's zero-argument demand, so `NoMatchingBranch`.
@@ -6669,13 +6692,13 @@ Q, F(1 -2)
 ### SYN-09 — A call is written only as a same-line `(` or `{` after a callable name or argumentless dot edge; juxtaposition never calls and never multiplies
 
 *C#-only by design.*
-*Open: whether "a written parameter list is never empty" (R5 below) is deliberate law, and whether a zero-arity family arm is host-only (Q-46).*
+*Resolved (Q-46, owner decision 2026-11-28): a written parameter list may be empty (the last bullet). Until then `F() = …` was malformed.*
 
 - A `(` or `{` on the same physical line directly after a callable target starts that target's argument list; whitespace between them is allowed. The callable targets are a name, a graced name, an argumentless dot edge (a member reference), and a redundantly grouped one of these (SYN-06).
 - Nothing else is callable in syntax. After a number, a call result (a dot call with arguments included), an operator expression, a selection (`A[0](1)`), a list, a capture or a block, a same-line `(` or `{` is an unseparated item (SYN-07): never a call, never implicit multiplication.
 - `F { e }` passes exactly one brace-algorithm argument: `F{e}` is `F({e})` (ALGHO).
 - `A` (a property read) and `A()` (an explicit zero-argument call) are distinct forms (PROP-06).
-- A written parameter list is never empty: `F() = …` is malformed.
+- A written parameter list may be empty. `F() = …` is a declaration head with no parameter, recognized where every clause head is (SYN-10): the name and `(` share a line, `)` and `=` share a line, and only whitespace, a newline or a comment may stand between the parentheses. What it declares is PAT-01's classification. The parentheses of a declaration do not choose the observation: `A` and `A()` remain the two distinct forms of the previous bullet, whichever way a definition that accepts zero arguments was written.
 
 ```katlang
 F(x) = x * 2
@@ -6686,8 +6709,10 @@ F {
 ```
 ⇒ `S[6, 8, 10, 6, 12]`
 
-- `Mk(1)()`, `F(1)(2)` and `(1 + 2)(3)` are `UnseparatedSameLineItem`: a call result is not callable in syntax. `2(3)` is the same error. `F() = 1` is `UnexpectedToken`.
-- `A = 3` / `A(), A` gives `S[3, 3]`.
+- `Mk(1)()`, `F(1)(2)` and `(1 + 2)(3)` are `UnseparatedSameLineItem`: a call result is not callable in syntax. `2(3)` is the same error. `F(,) = 1` and `F(x,) = x` are `UnexpectedToken`: a separator with a missing item is not an empty list.
+- `A = 3` / `A(), A` gives `S[3, 3]`, and so does `A() = 3` / `A(), A`.
+- `Next() = tick()` / `Next, Next, Next()` gives `S[1, 1, 2]`: the two reads observe one tick and the call a fresh one (PROP-06). `Next() = tick()` / `Next(1)` is `ArityMismatch`.
+- `F()` newline `= 1` is `UnexpectedToken`, a split head (SYN-10), and `F() == 1` is a comparison of a call, never a declaration.
 - With `Mk(k) = k + 1` and `a = 1`, `a.Mk()` gives `2` and `a.Mk()()` is `UnseparatedSameLineItem`, like `Mk(1)()`: an argument-bearing dot result is not callable in syntax (DOT-09).
 - `(Box.G)(2)` is a call on the argumentless edge `Box.G`, so it is the member call `Box.G(2)` (SYN-06, DOT-09).
 

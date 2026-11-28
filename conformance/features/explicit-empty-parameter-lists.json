@@ -1,0 +1,266 @@
+[
+  {
+    "id": "empty-parameter-list-declares-zero-parameters",
+    "category": "name-resolution",
+    "source": "BasePrice = 100\nUnitPrice() = BasePrice + 5\nPairPrice = UnitPrice + UnitPrice\nPairPrice",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "210"
+      }
+    ],
+    "expectedRaw": "210",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "BasePrice = 100\nUnitPrice() = BasePrice + 5\nUnitPrice(), UnitPrice",
+        "expectedNeutral": "ok raw=S[105, 105] n=2"
+      },
+      {
+        "source": "BasePrice = 100\nUnitPrice = BasePrice + 5\nPairPrice = UnitPrice + UnitPrice\nPairPrice",
+        "expectedNeutral": "ok raw=210 n=1"
+      }
+    ],
+    "includeInGeneratorPrompt": true,
+    "explanation": "A written parameter list is complete and may be empty: `UnitPrice() = BasePrice + 5` declares an ordinary algorithm with zero parameters. Its body still reads the visible property `BasePrice`, and it is read (`UnitPrice`) or called (`UnitPrice()`) like a property declared without the parentheses.",
+    "notes": "Q-46 (owner decision 2026-11-28). The second probe is the same program declared without the list: with every name defined, the two spellings give the same result."
+  },
+  {
+    "id": "empty-parameter-list-rejects-a-misspelled-name",
+    "category": "errors",
+    "source": "BasePrice = 100\nUnitPrice() = BasePrce + 5\nBasePrice",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "UndeclaredIdentifier",
+    "expectedParseDiagnosticFragment": "Identifier 'BasePrce' is used in an explicitly parameterized algorithm",
+    "includeInGeneratorPrompt": true,
+    "explanation": "Writing `()` declares that the definition takes no input, so gaining one is an error: the misspelled `BasePrce` is reported at the definition, whether or not `UnitPrice` is ever used. Without the parentheses the same misspelling would silently become a parameter.",
+    "notes": "Q-46: a front-end rejection (PAR-04 closedness of a written list), so no elaborated Lean program exists. The inferring counterpart is `inferred-definition-turns-a-misspelled-name-into-a-parameter`."
+  },
+  {
+    "id": "inferred-definition-turns-a-misspelled-name-into-a-parameter",
+    "category": "name-resolution",
+    "source": "BasePrice = 100\nUnitPrice = BasePrce + 5\nPairPrice = UnitPrice + UnitPrice\nPairPrice(1)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "12"
+      }
+    ],
+    "expectedRaw": "12",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "BasePrice = 100\nUnitPrice = BasePrce + 5\nPairPrice = UnitPrice + UnitPrice\nPairPrice",
+        "expectedNeutral": "err arity"
+      },
+      {
+        "source": "BasePrice = 100\nUnitPrice = BasePrce + 5\nUnitPrice(1)",
+        "expectedNeutral": "ok raw=6 n=1"
+      }
+    ],
+    "explanation": "A definition without a parameter list infers its parameters. The misspelled `BasePrce` names nothing, so it becomes a parameter of `UnitPrice`, and formula lifting carries it into `PairPrice`, which now needs one argument too: `PairPrice(1)` is `(1 + 5) + (1 + 5)`. Declaring `UnitPrice() = ...` turns the same misspelling into an error at the definition.",
+    "notes": "Q-46: the contrast that motivates the explicitly empty parameter list (`empty-parameter-list-rejects-a-misspelled-name`)."
+  },
+  {
+    "id": "empty-parameter-list-reads-an-enclosing-parameter",
+    "category": "name-resolution",
+    "source": "Invoice(amount) = {\n    Total() = amount\n    Total()\n}\nInvoice(7)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "7"
+      }
+    ],
+    "expectedRaw": "7",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "P() = {\n    Q = z + 1\n    Q(5)\n}\nP",
+        "expectedNeutral": "ok raw=6 n=1"
+      },
+      {
+        "source": "Outer(rate) = {\n    Fee() = rate * 2\n    Net(gross) = gross - Fee\n    Net(200)\n}\nOuter(25)",
+        "expectedNeutral": "ok raw=150 n=1"
+      }
+    ],
+    "explanation": "An empty parameter list closes the definition's own inputs only. `Total` takes zero arguments of its own and reads `amount` from the enclosing call of `Invoice`, exactly as any nested definition captures an enclosing parameter.",
+    "notes": "Q-46. First probe: a nested definition without a list keeps its own inference (`Q` infers `z`) under an empty written list."
+  },
+  {
+    "id": "empty-parameter-list-read-is-cached-and-call-is-fresh",
+    "category": "arithmetic",
+    "source": "Next() = tick()\nNext, Next, Next()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "1\n1\n2"
+      }
+    ],
+    "expectedRaw": "S[1, 1, 2]",
+    "expectedEmittedCount": 3,
+    "probes": [
+      {
+        "source": "Next = tick()\nNext, Next, Next()",
+        "expectedNeutral": "ok raw=S[1, 1, 2] n=3"
+      },
+      {
+        "source": "Next() = tick()\nNext(), Next, Next(), Next",
+        "expectedNeutral": "ok raw=S[1, 1, 2, 1] n=4"
+      },
+      {
+        "source": "Twice(f) = f() + f()\nNext() = tick()\nTwice(Next)",
+        "expectedNeutral": "ok raw=3 n=1"
+      }
+    ],
+    "explanation": "The parentheses of the declaration do not choose how it is used. `Next` requests the ordinary property value, so the two reads observe the same tick, and `Next()` invokes the algorithm freshly and observes the next one. A definition written `Next = tick()` behaves the same.",
+    "notes": "Q-46 with PROP-04/PROP-06 and CACHE-PUB-1: the first read publishes the entry, the call is fresh and replaces nothing."
+  },
+  {
+    "id": "empty-parameter-list-accepts-no-argument",
+    "category": "errors",
+    "source": "Next() = tick()\nNext(1 / 0)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "arity",
+    "expectedErrorPayload": {
+      "kind": "arity",
+      "names": [],
+      "counts": [
+        0,
+        1
+      ]
+    },
+    "probes": [
+      {
+        "source": "Next() = tick()\n5.Next",
+        "expectedNeutral": "err arity"
+      }
+    ],
+    "explanation": "A definition with an empty parameter list accepts exactly zero arguments. Supplying one is the ordinary arity error, decided before the argument is evaluated (no division by zero), and an extension call supplies its receiver, so `5.Next` is `Next(5)`.",
+    "notes": "Q-46 with CALL-02/NEED-05: cardinality is checked before any ordinary argument demand."
+  },
+  {
+    "id": "empty-parameter-list-bare-forwarding-is-closed",
+    "category": "name-resolution",
+    "source": "Inc(x) = x + 1\nA() = Inc\n\nA()",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "UnforwardableParameter",
+    "expectedParseDiagnosticFragment": "is forwarded by name here, but its parameter 'x'",
+    "probes": [
+      {
+        "source": "Inc(x) = x + 1\nA = Inc\nA(4)",
+        "expectedNeutral": "ok raw=5 n=1"
+      },
+      {
+        "source": "Wrap(x) = {\n    Inc(x) = x + 1\n    A() = Inc\n    A()\n}\nWrap(4)",
+        "expectedNeutral": "ok raw=5 n=1"
+      }
+    ],
+    "explanation": "`A = Inc` is a transparent alias: `A` is `Inc`. `A() = Inc` is not. Its written list is closed, so the bare reference is forwarding by name, and no parameter named `x` exists to hand to `Inc`: the definition is rejected instead of gaining `x`. Call it explicitly (`A() = Inc(1)`) or drop the parentheses to alias it.",
+    "notes": "Q-46 with FWD-02/PAR-04: a front-end rejection, so no elaborated Lean program exists. Second probe: an accessible enclosing parameter named `x` supplies the forward."
+  },
+  {
+    "id": "empty-parameter-list-never-gains-a-lifted-parameter",
+    "category": "name-resolution",
+    "source": "Inc(x) = x + 1\nK() = Inc + 1\nK",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "arity",
+    "expectedErrorPayload": {
+      "kind": "arity",
+      "names": [],
+      "counts": [
+        1,
+        0
+      ]
+    },
+    "probes": [
+      {
+        "source": "Inc(x) = x + 1\nK() = Inc + 1\n1",
+        "expectedNeutral": "ok raw=1 n=1"
+      },
+      {
+        "source": "Inc(x) = x + 1\nK = Inc + 1\nK(4)",
+        "expectedNeutral": "ok raw=6 n=1"
+      }
+    ],
+    "explanation": "Formula lifting never adds a parameter to a written list, an empty one included. Inside `K() = Inc + 1` the reference stays a plain read of `Inc`, which needs an argument, so reading `K` fails at `Inc`. Nothing is rejected until that read runs (first probe), and without the parentheses `K` infers `x` (second probe).",
+    "notes": "Q-46 with PAR-04/PAR-07: a closed list keeps a blocked reference as a run-time zero-argument value demand (CALL-05)."
+  },
+  {
+    "id": "two-empty-parameter-lists-are-duplicate-heads",
+    "category": "conditionals",
+    "source": "F() = 1\nF() = 2\nF()",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "DuplicateBranchPattern",
+    "expectedParseDiagnosticFragment": "Duplicate branch pattern for conditional algorithm 'F'",
+    "explanation": "All definitions of one name are classified together. Two `F()` clauses are a group of two clauses with the same head, which is a duplicate: a name cannot be defined twice by writing empty parentheses on both definitions.",
+    "notes": "Q-46 with PAT-01/PAT-02: a front-end rejection. The Lean model reports the same pair as `duplicateBranchPattern` (CoreTests `EmptyParameterLists`)."
+  },
+  {
+    "id": "empty-parameter-list-beside-a-parameter-clause-is-an-arity-mismatch",
+    "category": "conditionals",
+    "source": "F() = 0\nF(x) = x\nF(1)",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "BranchArityMismatch",
+    "expectedParseDiagnosticFragment": "Expected 0 (from first branch), but branch 2 has arity 1",
+    "explanation": "The clauses of one family share one input arity. `F()` takes zero arguments and `F(x)` one, so the pair is rejected. No valid program has a clause family that is selected with zero arguments: a single `F()` is an ordinary definition, and any second clause is either a duplicate or an arity mismatch.",
+    "notes": "Q-46 with PAT-03: a front-end rejection. The Lean model reports the same pair as `branchArityMismatch` (CoreTests `EmptyParameterLists`)."
+  },
+  {
+    "id": "empty-parameter-list-is-not-an-empty-pattern",
+    "category": "empty-and-singleton",
+    "source": "S(()) = 'sequence'\nL([]) = 'list'\nZ() = 'none'\nS(()), L([]), Z()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "sequence\nlist\nnone"
+      }
+    ],
+    "expectedRaw": "S['sequence', 'list', 'none']",
+    "expectedEmittedCount": 3,
+    "probes": [
+      {
+        "source": "S(()) = 'sequence'\nS()",
+        "expectedNeutral": "err arity"
+      },
+      {
+        "source": "Z() = 'none'\nZ(())",
+        "expectedNeutral": "err arity"
+      },
+      {
+        "source": "L([]) = 'list'\nL(())",
+        "expectedNeutral": "err type"
+      }
+    ],
+    "explanation": "`Z()` has no parameter. `S(())` and `L([])` each have one: a pattern that accepts only the empty sequence, or only the empty list. So `S` and `L` need one argument and `Z` accepts none.",
+    "notes": "Q-46 with PAT-05/PAT-06: the head's own parentheses are its argument list, never a sequence pattern."
+  },
+  {
+    "id": "empty-parameter-list-composes-with-public-and-output-spreading",
+    "category": "access-boundaries",
+    "source": "open Lib\nLib = {\n    public Pair()* = 1, 2\n}\nAdd(a, b) = a + b\nAdd(Pair())",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "3"
+      }
+    ],
+    "expectedRaw": "3",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "Lib = {\n    public Rate() = 21\n}\nLib.Rate + Lib.Rate()",
+        "expectedNeutral": "ok raw=42 n=1"
+      },
+      {
+        "source": "Prices() = {\n    public Rate = 21\n}\nPrices.Rate",
+        "expectedNeutral": "ok raw=21 n=1"
+      },
+      {
+        "source": "Prices() = {\n    public Rate = 21\n}\nPrices",
+        "expectedNeutral": "err missingOutput"
+      }
+    ],
+    "explanation": "A head with an empty list takes the same modifiers as any written head: `public` before the name, and the output-spreading marker directly after the closing parenthesis. `Pair()` therefore supplies its two rows as two arguments of `Add`.",
+    "notes": "Q-46. Last two probes: a definition with an empty written list may be a container without output (VAL-05 requires an output only of a list that declares a parameter pattern), and reading it as a value is the ordinary missing-output error."
+  }
+]

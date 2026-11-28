@@ -217,7 +217,8 @@ public class MalformedSourceRecoveryTests(ITestOutputHelper output)
     [Theory]
     [InlineData("F((a)) = a\nNext = 1\nNext", "[SingletonSequencePattern] 1:3-1:6 " + Parser.SingletonSequencePatternDiagnostic)]
     [InlineData("F({a}) = a\nNext = 1\nNext", "[UnexpectedToken] 1:3-1:4 Unexpected '{' in a pattern.")]
-    [InlineData("F() = 1\nNext = 1\nNext", "[UnexpectedToken] 1:3-1:4 Unexpected ')' in a pattern.")]
+    [InlineData("F(x,) = x\nNext = 1\nNext", "[UnexpectedToken] 1:5-1:6 Unexpected ')' in a pattern.")]
+    [InlineData("F(,) = 1\nNext = 1\nNext", "[UnexpectedToken] 1:3-1:4 Unexpected ',' in a pattern.")]
     [InlineData("F(x +) = x\nNext = 1\nNext", "[UnexpectedToken] 1:5-1:6 Expected ')' but found '+'.")]
     [InlineData("F(1 + 2) = 3\nNext = 1\nNext", "[UnexpectedToken] 1:5-1:6 Expected ')' but found '+'.")]
     [InlineData("F(a.b) = 3\nNext = 1\nNext", "[UnexpectedToken] 1:4-1:5 Expected ')' but found '.'.")]
@@ -394,8 +395,10 @@ public class MalformedSourceRecoveryTests(ITestOutputHelper output)
     // Where the grammar needs a piece exactly where a reported character stands — an operand
     // before a closer, a comma, the end of input, or an operator; a member name; an open
     // target; a pattern item; the comma between two items — the character IS that piece:
-    // filled without a second report. A clause head that needed such a fill is a recovered
-    // head, so it poisons no family check (`F(@) = 1` beside `F(x) = x`).
+    // filled without a second report. A clause head that holds a reported character is a
+    // recovered head, whether the character filled an item (`F(x, @) = x`) or stood between
+    // the parentheses of an empty list, which needs no item (`F(@) = 1`, Q-46), so it poisons
+    // no family check (`F(@) = 1` beside `F(x) = x`).
     [Theory]
     [InlineData("(1 + @)")]
     [InlineData("F(x, y) = x\nF(1, @)")]
@@ -676,7 +679,7 @@ public class MalformedSourceRecoveryTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("F() = {", 1, 1, 1, 2)]      // only the spanless recovery binder: the clause name
+    [InlineData("F(,) = {", 1, 1, 1, 2)]     // only the spanless recovery binder: the clause name
     [InlineData("F(,x) = { }", 1, 4, 1, 5)]  // the first WRITTEN parameter
     [InlineData("F(x) = { }", 1, 3, 1, 4)]
     public void ExplicitParametersWithoutOutput_IsAlwaysPositioned(string source, int line, int column, int endLine, int endColumn)

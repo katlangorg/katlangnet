@@ -98,6 +98,18 @@ versus:
 
 Avoid `Name(x) = body` when `Name = body` would infer exactly the same parameter list in the same order and every explicit parameter is used normally.
 
+An explicit parameter list may be EMPTY. `Name() = body` declares a property that takes no input, and its list is closed like any other: a name in the body that nothing defines is an error at the definition, never an inferred parameter. Use it for a definition that must not gain an input (a constant, a total computed from other properties), so that a misspelled or missing name is reported at the definition. Without the list, the name can become an inferred input and spread to callers through formula lifting. It is read as `Name` and called as `Name()` exactly like `Name = body`: the parentheses of the definition do not decide how it is used, and a supplied argument is an arity error. Keep plain `Name = body` for formulas that are meant to infer their inputs. For `Inc(x) = x + 1`, use `A = Inc` to give the algorithm another name. Writing `A() = Inc` forwards by name and reports `UnforwardableParameter` if no enclosing parameter supplies `x`. Write `Name()` on ONE definition of a name only: two `F()` definitions are duplicates, and `F()` beside `F(x)` or `F(0)` is an arity error, so a conditional algorithm never has a clause without a pattern. `F(())` and `F([])` are different: each takes ONE argument, the empty sequence or the empty list.
+
+Teaching contrast:
+    BasePrice = 100
+    UnitPrice() = BasePrce + 5
+    # error: BasePrce is not defined, and UnitPrice() takes no input
+
+versus:
+    BasePrice = 100
+    UnitPrice = BasePrce + 5
+    # accepted: UnitPrice now takes BasePrce as an input
+
 Properties that accept zero supplied arguments have two access modes:
 - `Fun` reuses its cached property-style value within the applicable cache scope. Use this form when cached property-style reuse is desired. WHERE a cached value lives is decided by where the property is DECLARED, never by what its definition uses. A property declared INSIDE an algorithm is computed afresh in every call of that algorithm — a `map` callback's call, a loop round and an explicit `B()` are calls too — whether or not its definition uses the call's parameters, and all reads inside one call (from a nested callback, a helper, an `open`, a path such as `F.A`) share that call's value: `F(x) = { T = tick() ⏎ T + x }` gives `F(1), F(2)` = `2, 4`. A property declared outside every called algorithm (a top-level constant, a library member) has one cached result for the whole evaluation wherever it is read from — repeated calls, `map` callbacks, loop iterations, `open` — so an expensive constant such as `Big = range(1, 100000).sum` referenced inside `F(x) = Big + x` is computed once; hoist a value out of the algorithm when ONE computation for the whole run is wanted, and keep it inside when each call needs its own (a random roll per trial). Read from outside every call by its path (`F.A`), an inner property that uses no parameter is one value for the run, apart from every call's. Structural and opened reads of the same declaration share an entry. Independent runs have fresh caches; failed evaluations are never stored. A recursive property that reads itself (directly or through other properties) caches the value its OUTERMOST successful qualifying evaluation computes (a read or explicit zero-supply invocation): the inner reads evaluate afresh and return their own results, and every later read reuses the outermost result. The cached value belongs to the resolved property, never to its name: a property that shadows another one with the same name is a different property with its own cached value. How the value is consumed does not matter: a builtin operation in either spelling (`sum(A)`, `A.sum`, `count(A)`, `if(c, A, B)`, `A.string`, a loop's starting state, `reduce`'s starting accumulator), a user algorithm's argument (and the parameter it binds, however far it is forwarded), a selection, a list element, and a callback body that reads `A` all receive the ONE cached value, so a random- or host-backed `A` is drawn once per run no matter how many consumers read it. Only an explicit invocation evaluates the body again: `A()`, calling an algorithm that was passed along (`f()`), or a builtin that calls its argument as a callback or loop step.
 - ZERO-ARGUMENT VALUE DEMAND FOLLOWS ACTUAL CALL ARITY: a callable may be read as a zero-argument VALUE exactly when an ordinary call with no arguments can bind it, never merely because it declares no parameter. A collecting parameter requires no supplied argument, so with `Only(*xs) = xs` both `Only` and `Only()` are the empty list `[]`, and the bare name works in every zero-argument value position (an output row, an `if` branch, `count(Only)` and `Only.count`, an ordinary parameter that reads its argument, a member read such as `Obj.M`, and inside redundant parentheses). A required parameter is still required: `Head(first, *rest)`, `Tail(*rest, last)`, `Pair(x, y)` and `P((x, y))` each need at least one supplied value, so `Head()` and a bare `Head` are the same arity error. Where a callable is consumed as an ALGORITHM (a `map`/`filter` callback, a loop step, a higher-order argument) it is still the callable: `map((1, 2), Only)` is `[[1], [2]]`, also when passed on through a parameter (with `Apply(f, xs) = xs.map(f)`, `Apply(Only, [1, 2])` is `[[1], [2]]`), while a value position that reads the parameter, such as `count(f)`, reads `[]`. Bare `Only` is a property-style read that reuses its cached value; `Only()` is an explicit call that runs the body each time.
@@ -1231,7 +1243,7 @@ Many(), Many(()), Many((), 3), Many([(1, 2)]*)
 
 === BEGIN GENERATED: katlang-spec-examples (DO NOT EDIT BY HAND) ===
 
-Verified reference examples (185 of the 824-case canonical language specification,
+Verified reference examples (187 of the 836-case canonical language specification,
 conformance/cases.json). Every program and expected
 output below is executed against the KatLang engine and (where representable)
 guarded against the Lean model on every build. Treat these as ground truth for the
@@ -3364,6 +3376,24 @@ Regenerate this block from the repo root with:
 
   Displays:
     (55, 89)
+
+[empty-parameter-list-declares-zero-parameters] A written parameter list is complete and may be empty: `UnitPrice() = BasePrice + 5` declares an ordinary algorithm with zero parameters. Its body still reads the visible property `BasePrice`, and it is read (`UnitPrice`) or called (`UnitPrice()`) like a property declared without the parentheses.
+
+    BasePrice = 100
+    UnitPrice() = BasePrice + 5
+    PairPrice = UnitPrice + UnitPrice
+    PairPrice
+
+  Displays:
+    210
+
+[empty-parameter-list-rejects-a-misspelled-name] Writing `()` declares that the definition takes no input, so gaining one is an error: the misspelled `BasePrce` is reported at the definition, whether or not `UnitPrice` is ever used. Without the parentheses the same misspelling would silently become a parameter.
+
+    BasePrice = 100
+    UnitPrice() = BasePrce + 5
+    BasePrice
+
+  Rejected by the parser: "Identifier 'BasePrce' is used in an explicitly parameterized algorithm ..."
 
 === END GENERATED: katlang-spec-examples ===
 

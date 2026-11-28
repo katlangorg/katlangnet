@@ -820,6 +820,18 @@ versus:
     Add(x) = x + y
     # error: y is not part of the closed explicit parameter list
 
+An explicit parameter list may be EMPTY. `Name() = body` declares a property that takes no input, and its list is closed like any other: a name in the body that nothing defines is an error at the definition, never an inferred parameter. Use it for a definition that must not gain an input (a constant, a total computed from other properties), so that a misspelled or missing name is reported at the definition. Without the list, the name can become an inferred input and spread to callers through formula lifting. It is read as `Name` and called as `Name()` exactly like `Name = body`: the parentheses of the definition do not decide how it is used, and a supplied argument is an arity error. Keep plain `Name = body` for formulas that are meant to infer their inputs. For `Inc(x) = x + 1`, use `A = Inc` to give the algorithm another name. Writing `A() = Inc` forwards by name and reports `UnforwardableParameter` if no enclosing parameter supplies `x`. Write `Name()` on ONE definition of a name only: two `F()` definitions are duplicates, and `F()` beside `F(x)` or `F(0)` is an arity error, so a conditional algorithm never has a clause without a pattern. `F(())` and `F([])` are different: each takes ONE argument, the empty sequence or the empty list.
+
+    BasePrice = 100
+    UnitPrice() = BasePrce + 5
+    # error: BasePrce is not defined, and UnitPrice() takes no input
+
+versus:
+
+    BasePrice = 100
+    UnitPrice = BasePrce + 5
+    # accepted: UnitPrice now takes BasePrce as an input
+
 ## Collecting Explicit Parameters
 
 Use one explicit collecting parameter — a prefix star directly attached to the parameter name, as in `*values` — when a user-defined helper should consume an item supply. "Collecting parameter" is the canonical construct term; "variadic" describes only a callable that has one.
@@ -1702,7 +1714,7 @@ Many(), Many(()), Many((), 3), Many([(1, 2)]*)
 
 === BEGIN GENERATED: katlang-spec-examples (DO NOT EDIT BY HAND) ===
 
-Verified reference examples (185 of the 824-case canonical language specification,
+Verified reference examples (187 of the 836-case canonical language specification,
 conformance/cases.json). Every program and expected
 output below is executed against the KatLang engine and (where representable)
 guarded against the Lean model on every build. Treat these as ground truth for the
@@ -3835,6 +3847,24 @@ Regenerate this block from the repo root with:
 
   Displays:
     (55, 89)
+
+[empty-parameter-list-declares-zero-parameters] A written parameter list is complete and may be empty: `UnitPrice() = BasePrice + 5` declares an ordinary algorithm with zero parameters. Its body still reads the visible property `BasePrice`, and it is read (`UnitPrice`) or called (`UnitPrice()`) like a property declared without the parentheses.
+
+    BasePrice = 100
+    UnitPrice() = BasePrice + 5
+    PairPrice = UnitPrice + UnitPrice
+    PairPrice
+
+  Displays:
+    210
+
+[empty-parameter-list-rejects-a-misspelled-name] Writing `()` declares that the definition takes no input, so gaining one is an error: the misspelled `BasePrce` is reported at the definition, whether or not `UnitPrice` is ever used. Without the parentheses the same misspelling would silently become a parameter.
+
+    BasePrice = 100
+    UnitPrice() = BasePrce + 5
+    BasePrice
+
+  Rejected by the parser: "Identifier 'BasePrce' is used in an explicitly parameterized algorithm ..."
 
 === END GENERATED: katlang-spec-examples ===
 

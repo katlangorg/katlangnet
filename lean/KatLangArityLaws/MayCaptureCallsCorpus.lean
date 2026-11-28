@@ -23,10 +23,10 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 4657
-- guarded: 4513 (697 may capture calls, 3816 cannot)
-- excluded: 144
-  language-spec: 824 programs, 705 guarded (89 may capture calls), 95 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
+- corpus programs: 4669
+- guarded: 4521 (697 may capture calls, 3824 cannot)
+- excluded: 148
+  language-spec: 836 programs, 713 guarded (89 may capture calls), 99 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2821 programs, 2808 guarded (131 may capture calls), 13 excluded: the source does not parse (Lean has no surface parser)
   explorer-internal: 19 programs, 19 guarded (0 may capture calls)
   generated: 744 programs, 735 guarded (365 may capture calls), 9 excluded: invalid front-end programs (Lean has no surface front end)
@@ -753,6 +753,14 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_selective_collector_take_zero_demands_no_element == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_selective_collector_take_count_error_precedes_elements == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_target_calls_reuse_the_shared_source == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_empty_parameter_list_declares_zero_parameters == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_inferred_definition_turns_a_misspelled_name_into_a_parameter == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_empty_parameter_list_reads_an_enclosing_parameter == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_empty_parameter_list_read_is_cached_and_call_is_fresh == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_empty_parameter_list_accepts_no_argument == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_empty_parameter_list_never_gains_a_lifted_parameter == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_empty_parameter_list_is_not_an_empty_pattern == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_empty_parameter_list_composes_with_public_and_output_spreading == false
 
 /-- The guarded programs of this corpus, listed by the loop that emits the guards above; the
     expected totals are computed independently from the corpus partition and from C#'s verdicts. -/
@@ -1461,9 +1469,17 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_hunt_forwarding_property_is_never_a_source,
   LanguageSpecCases.case_selective_collector_take_zero_demands_no_element,
   LanguageSpecCases.case_selective_collector_take_count_error_precedes_elements,
-  LanguageSpecCases.case_decon_target_calls_reuse_the_shared_source
+  LanguageSpecCases.case_decon_target_calls_reuse_the_shared_source,
+  LanguageSpecCases.case_empty_parameter_list_declares_zero_parameters,
+  LanguageSpecCases.case_inferred_definition_turns_a_misspelled_name_into_a_parameter,
+  LanguageSpecCases.case_empty_parameter_list_reads_an_enclosing_parameter,
+  LanguageSpecCases.case_empty_parameter_list_read_is_cached_and_call_is_fresh,
+  LanguageSpecCases.case_empty_parameter_list_accepts_no_argument,
+  LanguageSpecCases.case_empty_parameter_list_never_gains_a_lifted_parameter,
+  LanguageSpecCases.case_empty_parameter_list_is_not_an_empty_pattern,
+  LanguageSpecCases.case_empty_parameter_list_composes_with_public_and_output_spreading
 ]
-#guard languageSpecPrograms.length == 705
+#guard languageSpecPrograms.length == 713
 #guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 89
 
 /-! ## explorer -/
@@ -9142,5 +9158,5 @@ def plannedLoopTempPrograms : List Expr := [
 #guard plannedLoopTempPrograms.length == 36
 #guard (plannedLoopTempPrograms.filter Expr.mayCaptureCalls).length == 36
 
--- 4513 gate guards over 4657 corpus programs.
+-- 4521 gate guards over 4669 corpus programs.
 end KatLang.MayCaptureCallsCorpus

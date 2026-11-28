@@ -341,7 +341,7 @@ Answer()
 
 [Open in Playground](https://katlang.org/#1/_KNbdaiEd1d1)
 
-The parentheses belong to the call, not to the definition: a property without parameters is defined without them, so `Answer() = 42` is an error.
+The definition needs no parentheses for this. `Answer() = 42` defines the same property with an [empty parameter list](#an-empty-parameter-list); either definition can be read or called.
 
 The two forms differ only for a calculation that can give a different result each time. KatLang evaluates a property when it is first read, and later reads during the run reuse that value, while an explicit call evaluates the property anew.
 
@@ -497,6 +497,36 @@ KeepFirst(42, 999)
 [Open in Playground](https://katlang.org/#1/-yb4O2IAej)
 
 Inferred parameters keep short formulas short; explicit lists document the inputs of larger algorithms.
+
+### An Empty Parameter List
+
+An explicit list may be empty. Writing `()` after the name states that the definition takes no input:
+
+<!-- spec:empty-parameter-list-declares-zero-parameters -->
+```
+BasePrice = 100
+UnitPrice() = BasePrice + 5
+PairPrice = UnitPrice + UnitPrice
+PairPrice
+```
+
+**Result:** `210`
+
+[Open in Playground](https://katlang.org/#1/_UJGVA3NkE6Fx0kGYXBrwRWKB1_B-SkBsFP--tdAG02q--4)
+
+`UnitPrice` is used like any property without parameters: read as `UnitPrice`, or called as `UnitPrice()`. The empty list is closed like every explicit list, and that is its purpose. Suppose `BasePrice` is misspelled in the definition:
+
+```
+BasePrice = 100
+UnitPrice() = BasePrce + 5
+BasePrice
+```
+
+[Open in Playground](https://katlang.org/#1/-WkZUDbFf0G5WUzNgYYixlyhZgebqaxitT)
+
+This program is rejected: `BasePrce` is not defined, and it cannot become a parameter of a definition that declares it has none. The error is reported at the definition, even though the program never uses `UnitPrice`.
+
+Without the parentheses the same misspelling is accepted. `UnitPrice = BasePrce + 5` takes `BasePrce` as a parameter, and `PairPrice = UnitPrice + UnitPrice` would infer that same parameter. Calling `UnitPrice(1)` supplies the input explicitly. An empty list keeps a misspelled name from turning a value into a formula that needs an input.
 
 ### Undefined Names in the Program
 
@@ -2643,6 +2673,21 @@ Fresh(i) = {
 
 Each call of `Fixed` runs `tick()` once and reads that one `T` twice; each call of `Fresh` runs it twice. This matters most for random numbers: a helper `Roll = randomInt(1, 7)` inside `Trial(i)` gives each call of `Trial` one roll, which every use of `Roll` in that call reads.
 
+A local helper may have an [empty parameter list](#an-empty-parameter-list). The list rules out inputs of the helper's own; the helper still uses the parameters of the algorithm it belongs to:
+
+<!-- spec:empty-parameter-list-reads-an-enclosing-parameter -->
+```
+Invoice(amount) = {
+    Total() = amount
+    Total()
+}
+Invoice(7)
+```
+
+**Result:** `7`
+
+[Open in Playground](https://katlang.org/#1/_fHOc9UNvI3k5KW4xH9pOimzcj9gDdT)
+
 ### How Names Are Found
 
 KatLang looks up a name starting in the algorithm where it is written and then in each enclosing algorithm, outward; the first algorithm that declares the name, as a property or as a parameter, provides it. A nested definition therefore hides an outer one with the same name:
@@ -3426,7 +3471,7 @@ Without the parentheses, `X = A*` followed by the row `X` prints the same `(1, 2
 
 ### Common Mistakes
 
-- **A misspelled name becomes a parameter.** An undefined name is inferred as a parameter, so a typo shows up as a missing argument ([Undefined Names in the Program](#undefined-names-in-the-program)).
+- **A misspelled name becomes a parameter.** An undefined name is inferred as a parameter, so a typo shows up as a missing argument ([Undefined Names in the Program](#undefined-names-in-the-program)). A definition with a parameter list, even an empty one, reports the name instead ([An Empty Parameter List](#an-empty-parameter-list)).
 - **A misspelled member falls back to a call.** `Math` has no member `Ceiling`, so `Math.Ceiling(2.1)` means `Ceiling(Math, 2.1)`; as nothing named `Ceiling` is defined, the name becomes a parameter, and the error message suggests `Math.Ceil`.
 - **Parameters follow first appearance.** `Ratio = b / a` takes `b` first; use an explicit parameter list or Grace to change the order.
 - **A built-in name is not a parameter.** In `PerItem = total / count`, `count` is the built-in operation, which hands on its own input, so the parameters are `PerItem(total, collection)`, and `PerItem(100, 4)` quietly gives `100` instead of `25`: a single number counts as one item. Choose another name, such as `items`, or list the parameters: `PerItem(total, count) = total / count`.
@@ -3503,6 +3548,7 @@ Postfix forms bind tighter than every operator above them, `^` included.
 |---|---|
 | `Name = expression` | Define a property |
 | `Name(a, b) = expression` | Define a property with an explicit parameter list |
+| `Name() = expression` | Define a property with an empty parameter list: it takes no input, and every name in it must be defined |
 | `Name(0) = expression` | One clause of a conditional algorithm: a literal in the head, or several definitions of one name, make clauses |
 | `Name(a, b)* = expression` | A call of `Name` spreads its results wherever a written `*` would |
 | `a, b` | Separate outputs, arguments, or items |

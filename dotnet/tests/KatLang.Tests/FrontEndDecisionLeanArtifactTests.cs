@@ -102,7 +102,9 @@ public class FrontEndDecisionLeanArtifactTests
     }
 
     private const int ExpectedExplorerSyntaxErrors = 7;
-    private const int ExpectedSpecSyntaxErrors = 41;
+    // 43 since Q-46 (2026-11-28): `two-empty-parameter-lists-are-duplicate-heads` and
+    // `empty-parameter-list-beside-a-parameter-clause-is-an-arity-mismatch` are parser rejections.
+    private const int ExpectedSpecSyntaxErrors = 43;
     private const int ExpectedSemanticGeneratedSyntaxErrors = 4;
     private const int ExpectedTutorialSyntaxErrors = 3;
     private const int ExpectedTutorialUnresolvedLoads = 2;

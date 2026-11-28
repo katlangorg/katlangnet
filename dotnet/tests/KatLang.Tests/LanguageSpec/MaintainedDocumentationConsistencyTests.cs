@@ -537,6 +537,14 @@ public class MaintainedDocumentationConsistencyTests
             @"\bdoes\s+not\s+check\s+whether\s+a\s+clause\s+can\s+ever\s+be\s+chosen\b|\bno\s+(?:other\s+)?reachability\s+(?:check|analysis|diagnostic)\s+exists\b|\bclause\s+after\s+a\s+catch-all\s+is\s+accepted\s+and\s+never\s+used\b|\bonly\s+structural\s+duplicates\s+are\s+diagnosed\b",
             "a clause after a catch-all receiving no diagnostic (superseded by Q-49: it gets the `UnreachableClauseAfterCatchAll` warning)"
         },
+        // The explicitly empty parameter list (Q-46, decided 2026-11-28): a written parameter list is complete and may
+        // be empty, and a single `F() = body` declares an ordinary algorithm with zero parameters. So no current text
+        // says that a written list is never empty, that `F()` is no clause head or an empty head a parse error, that
+        // a clause head needs a pattern, or that a definition written with empty parentheses is an error.
+        {
+            @"\bwritten\s+parameter\s+list\s+is\s+never\s+empty\b|\bF\(\)`?\s+is\s+not\s+a\s+clause\s+head\b|\bempty\s+head\b[^.;\r\n]{0,30}\bis\s+a\s+parse\s+error\b|\bclause\s+head\s+needs\s+a\s+pattern\b|`\w+\(\)\s*=\s*1`\s+is\s+(?:malformed|an\s+error)\b",
+            "an empty written parameter list refused (superseded 2026-11-28 by Q-46: `F() = body` declares an ordinary algorithm with zero parameters)"
+        },
     };
 
     [Theory]

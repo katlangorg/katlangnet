@@ -116,6 +116,9 @@ public class DifferentialObservationTests
     {
         var cases = LanguageSpecCorpus.AllCases().Where(c => c.ExpectedErrorPayload is not null).ToArray();
         Assert.Equal(new[] { "binding-failure-outranks-repeated-name-conflict", "decon-arity-over", "decon-arity-under",
+            // Q-46 (2026-11-28): an argument to a declaration with an empty parameter list, and the run-time demand a
+            // closed empty list keeps for a reference it cannot supply.
+            "empty-parameter-list-accepts-no-argument", "empty-parameter-list-never-gains-a-lifted-parameter",
             "fixed-call-preserves-boundaries", "fixed-empty-spread-zero-items", "grouped-runtime-member-value-arity", "need-closed-core-demand-is-runtime",
             "need-container-call-checks-cardinality-first", "need-selected-signature-payload", "need-variadic-minimum-payload",
             "need-wrong-arity-precedes-cell-demand", "output-spread-builtin-argument-is-spread-too", "output-spread-marked-call-as-loop-receiver",
@@ -162,6 +165,7 @@ public class DifferentialObservationTests
             Assert.True(kinds.GetValueOrDefault(kind) >= minimum, $"Supplementary {kind} guards shrank below {minimum}.");
         var canonical = LanguageSpecArtifactsTests.GenerateArtifact();
         // Declaration-level output spreading (2026-11-14): 13 -> 15, the two output-spread-* error-payload cases.
-        Assert.Equal(15, canonical.Split('\n').Count(l => l.StartsWith("#guard errorObs ", StringComparison.Ordinal)));
+        // The explicitly empty parameter list (Q-46, 2026-11-28): 15 -> 17, its two error-payload cases.
+        Assert.Equal(17, canonical.Split('\n').Count(l => l.StartsWith("#guard errorObs ", StringComparison.Ordinal)));
     }
 }

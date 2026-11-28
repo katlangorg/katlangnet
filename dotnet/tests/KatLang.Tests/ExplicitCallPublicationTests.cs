@@ -201,8 +201,8 @@ public class ExplicitCallPublicationTests
     [Fact]
     public async Task ClauseFamily_ZeroArityBranch_Qualifies()
     {
-        // DEFENSIVE, HOST-BUILT: a zero-arity clause family has no surface spelling (a clause head needs
-        // a pattern). Its one `()` clause accepts zero supplied values, so `Fam()` is its qualifying
+        // DEFENSIVE, HOST-BUILT: no valid source declares a zero-arity clause family (Q-46: a lone `Fam() = …`
+        // is an ordinary algorithm). Its one `()` clause accepts zero supplied values, so `Fam()` is its qualifying
         // zero-supply invocation (here through the flat-binder arm) and establishes Fam's entry.
         var family = new Algorithm.Conditional(null, [],
             [new CondBranch(new Pattern.SequenceValue([]), new Algorithm.User(null, [], [], [],
