@@ -730,6 +730,8 @@ macro "disc_tac" : tactic => `(tactic| without_info_trees ((try disc_unfold_rec)
   | (with_reducible apply disc_lookupOpenProperties)
   | (with_reducible apply disc_lookupOpenPropertiesInParentChain)
   | (with_reducible apply EvalBody.terminalAccess_disciplined rec hrec)
+  | (with_reducible apply EvalBody.unpackedHead_disciplined rec hrec)
+  | (with_reducible apply EvalBody.bindUserHead_disciplined rec hrec)
   | (with_reducible apply EvalBody.staticReferenceTerminal_disciplined rec hrec)
   | (with_reducible apply EvalBody.transparentCollectorSlice_disciplined rec hrec)
   | (with_reducible apply EvalBody.transparentRetainedCell_disciplined rec hrec)
@@ -945,6 +947,18 @@ theorem EvalBody.evalAlgOutputCountedCore_disciplined (rec : EvalRec) (hrec : �
 theorem EvalBody.terminalAccess_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (t : AliasTerminal) (ctx : EvalCtx) (env : ValEnv) :
     Disciplined (EvalBody.terminalAccess rec t ctx env) := by
   unfold EvalBody.terminalAccess; disc_tac
+
+/-- The unpacking of an argument view (`EvalBody.unpackedHead`, issue #207): the right-hand side's
+    VALUE, the view's supply, the cardinality gate and one Ready cell per target. -/
+theorem EvalBody.unpackedHead_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (patterns : List NeedPattern) (cells : List Nat) :
+    Disciplined (EvalBody.unpackedHead rec patterns cells) := by
+  unfold EvalBody.unpackedHead needCardinalityGate NeedBinder.cardinalityGate; disc_tac
+
+/-- The head of a user algorithm over its supply (`EvalBody.bindUserHead`): the unpacked head, then
+    the binder. Proved once and used by the ordinary call and the loop step. -/
+theorem EvalBody.bindUserHead_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (patterns : List NeedPattern) (cells : List Nat) :
+    Disciplined (EvalBody.bindUserHead rec patterns cells) := by
+  unfold EvalBody.bindUserHead; disc_tac
 
 theorem EvalBody.evalZeroArgumentDemandOutputCounted_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
     Disciplined (EvalBody.evalZeroArgumentDemandOutputCounted rec a ctx env) := by

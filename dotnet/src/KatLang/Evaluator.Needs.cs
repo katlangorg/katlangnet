@@ -1223,8 +1223,10 @@ public static partial class Evaluator
             => family ? EvalResult<NeedEnv?>.Ok(null) : error;
 
         // Allocation of an ACCEPTED level (NeedSourceRange), pushed last-first so the pop
-        // order is the written left-to-right order.
-        void PushLevel(IReadOnlyList<NeedPattern> level, IReadOnlyList<NeedCell> cells, bool topLevel = false)
+        // order is the written left-to-right order. `positionList` (issue #207): the level is an
+        // argument view's positions, whose collector binds the LIST of its positions
+        // (PositionListCell) and forces none of them.
+        void PushLevel(IReadOnlyList<NeedPattern> level, IReadOnlyList<NeedCell> cells, bool topLevel = false, bool positionList = false)
         {
             var collector = -1;
             for (var i = 0; i < level.Count; i++) if (level[i].Collecting) { collector = i; break; }
@@ -1237,7 +1239,7 @@ public static partial class Evaluator
                 {
                     var slice = new NeedCell[length];
                     for (var j = 0; j < length; j++) slice[j] = cells[start + j];
-                    cell = CollectorCell(slice, ctx);
+                    cell = positionList ? PositionListCell(slice, ctx.Budget) : CollectorCell(slice, ctx);
                 }
                 else
                 {
@@ -1347,6 +1349,21 @@ public static partial class Evaluator
             }
             var outcome = asynchronous ? await cell.DemandAsync().ConfigureAwait(FoldTrampoline.CaptureFoldContext) : cell.Demand();
             if (outcome.IsError) return outcome.Error;
+            // THE UNPACKING RECEIVER OVER AN ARGUMENT VIEW (issue #207, Q-84): a head that is exactly
+            // the unpacking receiver, over the one cell whose VALUE is `R.Arguments`, reads the view
+            // as the list of its effective argument positions (the plan's ONE sticky supply, as
+            // `count(V)` reads it: route resolution and an explicit spread run here, no ordinary
+            // argument VALUE does). The list branch below then checks the cardinality and binds the
+            // targets to those positions. No local is added: the opened list replaces the outcome.
+            // A receiver that is not the whole head (a host-built tree only) keeps the view as one
+            // item, as Lean does. Lean: `EvalBody.unpackedHead` (`unpackingHead?`).
+            if (pattern.Unpacking && slot == 0 && patterns.Count == 1 && IsArgumentView(outcome.Value.Value))
+            {
+                outcome = asynchronous
+                    ? await ArgumentViewPositionListAsync((Result.CallReference)outcome.Value.Value, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
+                    : ArgumentViewPositionList((Result.CallReference)outcome.Value.Value, ctx);
+                if (outcome.IsError) return outcome.Error;
+            }
             var inspected = outcome.Value.Value;
             if (pattern.Literal is { } literal)
             {
@@ -1372,7 +1389,7 @@ public static partial class Evaluator
                 var positionCells = new NeedCell[found];
                 for (var position = 0; position < found; position++)
                     positionCells[position] = PositionCell(positions.Slot(position), ctx.Budget);
-                PushLevel(pattern.Children!, positionCells);
+                PushLevel(pattern.Children!, positionCells, positionList: positions is ArgumentViewPositions);
                 continue;
             }
 
@@ -1422,6 +1439,17 @@ public static partial class Evaluator
             // (Q-36; Lean: the helper call's binder). Its own missing output keeps its blame, so the
             // target's read names the target exactly as an ordinary assignment's does (F3 parity).
             if (inspected.IsError) return NestDeconstructionSourceFailure(inspected.Error);
+            // An ARGUMENT VIEW right-hand side (issue #207) is unpacked into its positions, so its
+            // supply is prepared here for the same reason: a route or spread failure of the captured
+            // call belongs to the right-hand side, never to the assignment pattern's count. The
+            // binder's own preparation afterwards reads the plan's recorded outcome.
+            if (IsArgumentView(inspected.Value.Value))
+            {
+                inspected = asynchronous
+                    ? await ArgumentViewPositionListAsync((Result.CallReference)inspected.Value.Value, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
+                    : ArgumentViewPositionList((Result.CallReference)inspected.Value.Value, ctx);
+                if (inspected.IsError) return NestDeconstructionSourceFailure(inspected.Error);
+            }
         }
         var bindings = await BindAcceptedNeedPatterns(patterns, supply.Value, ctx, asynchronous, family: false).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
         if (bindings.IsError)

@@ -1028,6 +1028,8 @@ macro "pres_tac" : tactic => `(tactic| without_info_trees ((try pres_unfold_rec)
   | (with_reducible apply pres_lookupOpenProperties)
   | (with_reducible apply pres_lookupOpenPropertiesInParentChain)
   | (with_reducible apply EvalBody.terminalAccess_pres rec hrec)
+  | (with_reducible apply EvalBody.unpackedHead_pres rec hrec)
+  | (with_reducible apply EvalBody.bindUserHead_pres rec hrec)
   | (with_reducible apply EvalBody.staticReferenceTerminal_pres rec hrec)
   | (with_reducible apply EvalBody.transparentCollectorSlice_pres rec hrec)
   | (with_reducible apply EvalBody.transparentRetainedCell_pres rec hrec)
@@ -1233,6 +1235,18 @@ theorem EvalBody.evalAlgOutputCountedCore_pres (rec : EvalRec) (hrec : ∀ c, Pr
 theorem EvalBody.terminalAccess_pres (rec : EvalRec) (hrec : ∀ c, Preserves R (rec c)) (t : AliasTerminal) (ctx : EvalCtx) (env : ValEnv) :
     Preserves R (EvalBody.terminalAccess rec t ctx env) := by
   unfold EvalBody.terminalAccess; pres_tac
+
+/-- The unpacking of an argument view (`EvalBody.unpackedHead`, issue #207): the right-hand side's
+    VALUE, the view's supply, the cardinality gate and one Ready cell per target. -/
+theorem EvalBody.unpackedHead_pres (rec : EvalRec) (hrec : ∀ c, Preserves R (rec c)) (patterns : List NeedPattern) (cells : List Nat) :
+    Preserves R (EvalBody.unpackedHead rec patterns cells) := by
+  unfold EvalBody.unpackedHead needCardinalityGate NeedBinder.cardinalityGate; pres_tac
+
+/-- The head of a user algorithm over its supply (`EvalBody.bindUserHead`): the unpacked head, then
+    the binder. Proved once and used by the ordinary call and the loop step. -/
+theorem EvalBody.bindUserHead_pres (rec : EvalRec) (hrec : ∀ c, Preserves R (rec c)) (patterns : List NeedPattern) (cells : List Nat) :
+    Preserves R (EvalBody.bindUserHead rec patterns cells) := by
+  unfold EvalBody.bindUserHead; pres_tac
 
 theorem EvalBody.evalZeroArgumentDemandOutputCounted_pres (rec : EvalRec) (hrec : ∀ c, Preserves R (rec c)) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
     Preserves R (EvalBody.evalZeroArgumentDemandOutputCounted rec a ctx env) := by

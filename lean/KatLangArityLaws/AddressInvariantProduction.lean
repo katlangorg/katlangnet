@@ -260,19 +260,27 @@ theorem production_bindNeedPatterns (patterns : List NeedPattern) (cells : List 
       (fun r h => OptEnvValid r h) :=
   bindNeedPatterns_spec production_channelsSpec (fun _ h => h) (fun _ _ g v => ValidAddresses.mono g v)
 
+/-- **Production head binder** (`bindUserHead`: the unpacking of an argument view, issue #207, then
+    the binder at `bindingChannels`): from valid supplied cells, a valid callee need environment —
+    over the cells themselves, or over the Ready cells of an unpacked view's positions. -/
+theorem production_bindUserHead (patterns : List NeedPattern) (cells : List Nat) :
+    SoundOver Inv (fun h => ValidAddresses h cells) (bindUserHead patterns cells) (fun r h => OptEnvValid r h) :=
+  bindUserHead_app (rec := evalUnbounded) production_recSound_all (fun _ h => h)
+    (fun _ _ g v => ValidAddresses.mono g v)
+
 /-- The user-call instantiation (`evalNeedUserSupplyOutput`, the explicit zero-supply invocation). -/
 theorem production_user_binder (callee : Algorithm) (cells : List Nat) :
     SoundOver Inv (fun h => ValidAddresses h cells)
-      (bindNeedPatterns bindingChannels ((Algorithm.parameterPatterns callee).map NeedPattern.ofParameter) cells)
+      (bindUserHead ((Algorithm.parameterPatterns callee).map NeedPattern.ofParameter) cells)
       (fun r h => OptEnvValid r h) :=
-  production_bindNeedPatterns _ cells false
+  production_bindUserHead _ cells
 
 /-- The loop-step instantiation (`runNeedStepWith` over the state cells' addresses). -/
 theorem production_loop_step_binder (step : Algorithm) (cells : List Nat) :
     SoundOver Inv (fun h => ValidAddresses h cells)
-      (bindNeedPatterns bindingChannels ((Algorithm.parameterPatterns step).map NeedPattern.ofParameter) cells)
+      (bindUserHead ((Algorithm.parameterPatterns step).map NeedPattern.ofParameter) cells)
       (fun r h => OptEnvValid r h) :=
-  production_bindNeedPatterns _ cells false
+  production_bindUserHead _ cells
 
 /-- The META-builtin instantiation (`applyBuiltinCounted`'s `while`/`repeat` binding). -/
 theorem production_meta_builtin_binder (b : Builtin) (cells : List Nat) :

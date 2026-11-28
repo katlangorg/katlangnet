@@ -202,9 +202,9 @@ theorem pilot_resolveAliasChase (fc pr : Bool) (parent : Option ScopeCtx) (opens
 theorem pilot_evalNeedUserSupply (callee : Algorithm) (cells : List Nat) (ctx : EvalCtx) (env : ValEnv)
     (s : EvalState)
     (vcBind : ∀ t, Agree K t
-      (withNestedMissingOutput (bindNeedPatterns rec.bindingChannels
+      (withNestedMissingOutput (EvalBody.bindUserHead rec
         ((Algorithm.parameterPatterns callee).map NeedPattern.ofParameter) cells))
-      (withNestedMissingOutput (bindNeedPatterns (K.guard rec).bindingChannels
+      (withNestedMissingOutput (EvalBody.bindUserHead (K.guard rec)
         ((Algorithm.parameterPatterns callee).map NeedPattern.ofParameter) cells)) (fun _ _ => True))
     (vcContext : ∀ bindings t, Agree K t (needBindingContext ctx bindings) (needBindingContext ctx bindings)
       (fun _ _ => True))

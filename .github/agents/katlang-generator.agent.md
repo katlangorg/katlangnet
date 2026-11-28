@@ -590,7 +590,7 @@ Unless numeric coding was explicitly part of the user's request.
 - `R.Invoke()` runs the captured call again (fresh each time, in the place it was written, with the same arguments). `R.Invoke` without `()` and `R.Invoke(args)` are errors.
 - Only a written call `F(args)` can be captured — not a number, a property read, a bare algorithm name or a dot call. `meta` is valid only before a plain, top-level parameter name of a written parameter list (never `meta *xs`, never inside a pattern, never in a clause family).
 - A call reference never leaves the program: never make one a final output; output a value computed from it, such as `R.Invoke()`.
-- `R.Arguments` is a lazy view of the captured call's arguments: `R.Arguments.count` (computes no argument), `R.Arguments[0]` (zero-based; computes only the selected argument), `.first`, `.last`, and `F(R.Arguments*)`, which passes the ORIGINAL arguments to another call (unused ones are never computed). It is not a list: never `sum(R.Arguments)`, `map(R.Arguments, …)` or `[R.Arguments*]` — select the values you need. `Arguments` is a property: never `R.Arguments()`. Like the reference, a view is never a final output.
+- `R.Arguments` is a lazy view of the captured call's arguments: `R.Arguments.count` (computes no argument), `R.Arguments[0]` (zero-based; computes only the selected argument), `.first`, `.last`, and `F(R.Arguments*)`, which passes the ORIGINAL arguments to another call (unused ones are never computed). It is not a list: never `sum(R.Arguments)`, `map(R.Arguments, …)` or `[R.Arguments*]` — select the values you need, or unpack them. Assignment deconstruction unpacks a view like a list: `first, *rest = R.Arguments` binds the arguments in order, computes nothing until a name is read, computes only the argument a name reads, and makes `rest` a list of the remaining, still-uncomputed arguments (`rest[0]` computes one of them); the number of names must fit the number of arguments, and an argument that is itself a sequence or list stays one item. A plain `saved = R.Arguments` keeps the view, `[R.Arguments]` is a list holding the view, and `a, b = R.Arguments*` is an error. `Arguments` is a property: never `R.Arguments()`. Like the reference, a view is never a final output.
 - `R.Algorithm` is the captured call's algorithm as a callable, WITHOUT its arguments: `R.Algorithm(8)` (or `(R.Algorithm)(8)`) calls it afresh with exactly the new arguments, `Apply(R.Algorithm, 7)` and `[1, 2, 3].map(R.Algorithm)` pass it on, and `R.Algorithm(R.Arguments*)` calls it with the ORIGINAL arguments. With `R.Arguments*` it rebuilds the captured call and drives a loop directly: `R.Algorithm(R.Arguments*).while`; inside a wrapper, `Loop(meta operation) = operation.Algorithm(operation.Arguments*).while` then `Step(0).Loop`. `R.Algorithm()` supplies NO arguments (it never repeats the captured ones — that is `R.Invoke()`), and bare `R.Algorithm` is the algorithm read as a value (an arity error for an algorithm that needs arguments). `A = R.Algorithm` names it: `A` is an alias of the captured algorithm, so `A(8)` calls it afresh and `[1, 2].map(A)` passes it; bare `A` is its value.
 - Do not use `meta` for ordinary higher-order code: pass the algorithm itself (`Apply(f, x) = f(x)`). Use `meta` only when the task needs to hold a specific call and run it later.
 
@@ -1714,7 +1714,7 @@ Many(), Many(()), Many((), 3), Many([(1, 2)]*)
 
 === BEGIN GENERATED: katlang-spec-examples (DO NOT EDIT BY HAND) ===
 
-Verified reference examples (187 of the 836-case canonical language specification,
+Verified reference examples (188 of the 849-case canonical language specification,
 conformance/cases.json). Every program and expected
 output below is executed against the KatLang engine and (where representable)
 guarded against the Lean model on every build. Treat these as ground truth for the
@@ -3865,6 +3865,19 @@ Regenerate this block from the repo root with:
     BasePrice
 
   Rejected by the parser: "Identifier 'BasePrce' is used in an explicitly parameterized algorithm ..."
+
+[decon-argument-view-binds-its-argument-positions] Assignment deconstruction unpacks an argument view into the captured call's arguments, in order, by the same allocation as a list: `firstArg` is the first argument and `others` collects the rest as one list. Nothing is computed until a target is read, and reading `firstArg` computes only the first argument, so the failing second argument (`1 / 0`) stays suspended. The view may be written directly (`= R.Arguments`) or stored first (`V`).
+
+    Capture(meta op) = op
+    F(a, b) = 0
+    R = Capture(F(10, 1 / 0))
+
+    V = R.Arguments
+    firstArg, *others = V
+    firstArg
+
+  Displays:
+    10
 
 === END GENERATED: katlang-spec-examples ===
 

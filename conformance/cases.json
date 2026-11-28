@@ -68,6 +68,7 @@
     "features/callback-and-operand-evaluation.json",
     "features/forwarding-by-name.json",
     "features/collector-and-deconstruction-demand.json",
-    "features/explicit-empty-parameter-lists.json"
+    "features/explicit-empty-parameter-lists.json",
+    "features/argument-view-deconstruction.json"
   ]
 }

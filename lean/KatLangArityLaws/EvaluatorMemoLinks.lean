@@ -1287,6 +1287,8 @@ macro "link_tac" : tactic => `(tactic| without_info_trees ((try link_unfold_rec)
   | (with_reducible apply link_lookupOpenProperties)
   | (with_reducible apply link_lookupOpenPropertiesInParentChain)
   | (with_reducible apply EvalBody.terminalAccess_linkDisc rec hrec)
+  | (with_reducible apply EvalBody.unpackedHead_linkDisc rec hrec)
+  | (with_reducible apply EvalBody.bindUserHead_linkDisc rec hrec)
   | (with_reducible apply EvalBody.staticReferenceTerminal_linkDisc rec hrec)
   | (with_reducible apply EvalBody.transparentCollectorSlice_linkDisc rec hrec)
   | (with_reducible apply EvalBody.transparentRetainedCell_linkDisc rec hrec)
@@ -1495,6 +1497,18 @@ theorem EvalBody.evalAlgOutputCountedCore_linkDisc (rec : EvalRec) (hrec : ∀ c
 theorem EvalBody.terminalAccess_linkDisc (rec : EvalRec) (hrec : ∀ c, LinkDisc (rec c)) (t : AliasTerminal) (ctx : EvalCtx) (env : ValEnv) :
     LinkDisc (EvalBody.terminalAccess rec t ctx env) := by
   unfold EvalBody.terminalAccess; link_tac
+
+/-- The unpacking of an argument view (`EvalBody.unpackedHead`, issue #207): the right-hand side's
+    VALUE, the view's supply, the cardinality gate and one Ready cell per target. -/
+theorem EvalBody.unpackedHead_linkDisc (rec : EvalRec) (hrec : ∀ c, LinkDisc (rec c)) (patterns : List NeedPattern) (cells : List Nat) :
+    LinkDisc (EvalBody.unpackedHead rec patterns cells) := by
+  unfold EvalBody.unpackedHead needCardinalityGate NeedBinder.cardinalityGate; link_tac
+
+/-- The head of a user algorithm over its supply (`EvalBody.bindUserHead`): the unpacked head, then
+    the binder. Proved once and used by the ordinary call and the loop step. -/
+theorem EvalBody.bindUserHead_linkDisc (rec : EvalRec) (hrec : ∀ c, LinkDisc (rec c)) (patterns : List NeedPattern) (cells : List Nat) :
+    LinkDisc (EvalBody.bindUserHead rec patterns cells) := by
+  unfold EvalBody.bindUserHead; link_tac
 
 theorem EvalBody.evalZeroArgumentDemandOutputCounted_linkDisc (rec : EvalRec) (hrec : ∀ c, LinkDisc (rec c)) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
     LinkDisc (EvalBody.evalZeroArgumentDemandOutputCounted rec a ctx env) := by

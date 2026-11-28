@@ -2,6 +2,8 @@
 
 **Status: draft for human review. This document is not authoritative in itself.**
 
+> **Q-84 — resolved by owner decision; implemented on 2026-11-28 (issue #207).** Assignment deconstruction unpacks an argument view into its effective argument positions, one level, in index order, by the ordinary allocation. Nothing is prepared until a target is read, the count is checked before any argument is computed, a fixed target reads its position's value as selection would, and the collecting target is a list of positions that are still suspended. VAR-05 states the rule, CR-12 the view's boundary and SEQ-03 the opener. [Conformance cases](../../conformance/features/argument-view-deconstruction.json) · [ArgumentViewDeconstructionTests](../../dotnet/tests/KatLang.Tests/ArgumentViewDeconstructionTests.cs)
+
 > **Q-46 — resolved by owner decision on 2026-11-28.** A written parameter list is complete and may be empty: a single `F() = body` declares an ordinary algorithm with zero parameters, and `F = body` keeps the inference rules. PAT-01 states the classification and why a zero-arity clause family stays a host-built shape, PAR-04 the closed list and the reason for writing it, SYN-09 the head and the read and call forms, and CALL-05 the zero-argument demand. [Conformance cases](../../conformance/features/explicit-empty-parameter-lists.json) · [ExplicitEmptyParameterListTests](../../dotnet/tests/KatLang.Tests/ExplicitEmptyParameterListTests.cs)
 
 > **Q-48 — resolved by owner decision on 2026-11-28.** Every clause in a conditional algorithm declares the same number of top-level output rows. PAT-03(d) records why the owner retained the written layout as part of the algorithm's interface. The clause-dispatch case `conditional-clauses-share-top-level-output-arity` and the validation tests cover a mismatch. [Conformance cases](../../conformance/features/clause-dispatch.json) · [ConditionalBranchArityValidationTests](../../dotnet/tests/KatLang.Tests/ConditionalBranchArityValidationTests.cs)
@@ -180,7 +182,7 @@ Superseded spellings and laws (`;` joins, `...`, `spread(x)`, receiver segments,
 | CR-9 | The view's supply |  |
 | CR-10 | Count and selection |  |
 | CR-11 | The cell-preserving spread |  |
-| CR-12 | Boundaries | Open Q-84 |
+| CR-12 | Boundaries |  |
 | CR-13 | The callee cell |  |
 | CR-14 | The `.Algorithm` intrinsic |  |
 | CR-15 | The link |  |
@@ -195,7 +197,7 @@ Superseded spellings and laws (`;` joins, `...`, `spread(x)`, receiver segments,
 | VAR-02 | One collector per pattern level; fixed positions bind from both ends first and the collector takes the exact middle |  |
 | VAR-03 | A collecting binding preserves its cells for re-spread, selective reads demand only the needed cells, and a whole read demands every cell |  |
 | VAR-04 | No binder carries supply provenance: binding sees only the supplied items |  |
-| VAR-05 | Assignment deconstruction is the explicit unpacking receiver | Open Q-84 |
+| VAR-05 | Assignment deconstruction is the explicit unpacking receiver |  |
 | VAR-06 | Deconstruction declares properties of the enclosing algorithm; its right-hand side is one row of that body, successfully evaluated at most once | Open Q-70 |
 | FWD-01 | Forwarding collected arguments re-spreads the collector's own cells: spread(collect(S)) = S |  |
 | FWD-02 | Bare forwarding reuses existing compatible bindings by name, and a written call means what it writes; every synthesized call forwards bindings unchanged and rebuilds each structural pattern as its own kind | C#-only Open Q-44 |
@@ -719,14 +721,14 @@ A = 1, 2
 - The in-language openers are exactly: the spread marker `v*` (SUP-02); assignment deconstruction's unpacking receiver (VAR-05); the selection receiver's position view, which only chooses positions (SEQ-05); the post-binding view of a collection builtin's bound `collection` argument (COLL); and structural parameter patterns (PAT-06, PAT-08). `atoms` (COLL) is a separate recursive numeric projection, not an opener.
 - Each opener opens exactly one boundary. The first four are kind-blind: they share one one-level view in which a sequence value or a list offers its immediate elements and any other value is itself, one item. They expose the same one-level shape for a sequence and a list with the same elements. A list may still have deferred positions (SEQ-02).
 - A structural pattern is kind-specific: a sequence pattern opens only a sequence value and a list pattern only a list, and neither treats a scalar as a one-item structure (PAT-06).
-- An argument view `R.Arguments` is not read as one item: selection, `count`, `first` and `last` read its argument cells as positions (SEQ-05), a spread transports or refuses it (SUP-02), and every other collection builtin refuses it as its whole collection (`TypeMismatch`).
+- An argument view `R.Arguments` is not read as one item: selection, `count`, `first` and `last` read its argument cells as positions (SEQ-05), assignment deconstruction unpacks those positions into its targets (VAR-05), a spread transports or refuses it (SUP-02), and every other collection builtin refuses it as its whole collection (`TypeMismatch`).
 
 **Qualifications**
 - Opening is never recursive: `count([1, [2], 3])` is `3`, and `Coll([[1, 2]]*)` supplies the one list `[1, 2]`.
 - Deconstruction opens the one value its right-hand side captures. `x, *xs = [[1, 2]]` gives `xs = []`, while `x, *xs = (A*)` with `A = [[1, 2]]` gives `xs = [2]`. The difference comes from capture normalization of the spread supply (SUP-06), not from a kind asymmetry.
 - The host numeric projection (`RunFlat`, `RunResult.Success.Atoms`) sees through both kinds recursively; it is outside the language and never feeds back into evaluation.
 
-*Open: whether assignment deconstruction should treat an `R.Arguments` view as one opaque item (today) or refuse it like a value-position spread (Q-84).*
+*Resolved (Q-84, owner decision recorded from issue #207 and implemented 2026-11-28): assignment deconstruction neither keeps an `R.Arguments` view as one opaque item nor refuses it. It unpacks the view into its effective argument positions (VAR-05).*
 
 ```katlang
 S = 1, 2
@@ -2039,7 +2041,7 @@ Box.V, (Box.V)(), Box.V
 - A collector's ordinary VALUE demand materializes all its cells left to right into one exact eager list, preserving nested and empty values as elements. An empty slice yields `[]`.
 - Every consumer of that VALUE (`.sum`, `.skip`, `.map`, a list or capture element, a structural pattern, an output row, a result boundary) receives the complete list: `F(*xs) = xs` / `F(1, 1 / 0)` is `DivisionByZero`, and a written list holding a collector's spread items holds their values (`F(*xs) = [xs*][0]` / `F(10, 1 / 0)` is `DivisionByZero`).
 - Five observers read a retained collector's slice instead of its VALUE (owner-approved November 2026, `772d936e`): `count` reads its length and demands no element; `first` and `last` check that a position exists and demand only that element; postfix selection validates each selector before it demands its one element; and `take` validates its count before it demands exactly its prefix. They reach the slice through a transparent reference too, while a brace carrier is a computed value that they read whole. `CountItems(*xs) = xs.count` / `CountItems(1 / 0)` is `1`, and `F(*xs) = xs[1], xs[1]` / `F(tick(), tick())` is `S[1, 1]`.
-- A list's own positions are a different rule (SEQ-02, COLL-04): they are evaluated on demand wherever the list goes, while a collector's VALUE contains all its top-level items. Nested lists keep their own positions.
+- A list's own positions are a different rule (SEQ-02, COLL-04): they are evaluated on demand wherever the list goes, while a collector's VALUE contains all its top-level items. Nested lists keep their own positions. The collecting target of a deconstructed argument view is such a list of positions, not a collector (VAR-05).
 - A collector passed without opening is one collection-valued computation. A capture demands it when forming the slot. A list literal holding it in an ordinary slot demands it when that position is read (SEQ-02). A spread in either construct reads it during construction (SUP-02).
 
 **Qualifications**
@@ -2384,12 +2386,13 @@ R = Capture(F(1, 2))
 
 ### CR-12 — Boundaries
 
-*Open: whether assignment deconstruction treats an argument view as one opaque value or refuses it (Q-84). Today the view is one item.*
+*Resolved (Q-84, owner decision recorded from issue #207 and implemented 2026-11-28): assignment deconstruction unpacks an argument view into its effective argument positions (VAR-05). Until then it bound the view as one item.*
 
 - A view obeys CR-4 and CR-6 unchanged. It is opaque and has no text: run results and host-operation arguments and returns refuse it at any depth, and `.string` rejects it as a non-number.
+- Assignment deconstruction reads a view's supply, as selection, `count`, `first`, `last` and the argument spread do: it unpacks the view's positions into its targets (VAR-05). Everything else keeps the view whole. A plain definition retains it, a fixed parameter binds it as one value, and a list or sequence that contains it is opened as that list or sequence.
 
 **Qualifications**
-- *C#-only:* every view operation (obtaining, preparing, counting, selecting, spreading) passes the run-ownership check before plan work and again after it, so foreign, ended, cancelled, resource-terminal and required-source-failed runs are refused.
+- *C#-only:* every view operation (obtaining, preparing, counting, selecting, spreading, unpacking) passes the run-ownership check before plan work and again after it, so foreign, ended, cancelled, resource-terminal and required-source-failed runs are refused.
 
 ```katlang
 Capture(meta op) = op
@@ -2398,6 +2401,18 @@ R = Capture(F(1, 2))
 [1, [R.Arguments]]
 ```
 ⇒ `TypeMismatch`
+
+```katlang
+Capture(meta op) = op
+F(a, b) = 0
+R = Capture(F(1, 2))
+V = R.Arguments
+saved = V
+x, *rest = [V]
+*all = V
+saved == V, x == V, count(rest), all
+```
+⇒ `S[true, true, 0, L[1, 2]]`
 
 ### CR-13 — The callee cell
 
@@ -2615,7 +2630,7 @@ F(0, 9), F(0, 1, 2), F(0, (1, 2), 3, 4), G((1, 2))
 *Resolved (audit finding A-2, owner decision November 2026): a transparent reference to a retained collector cell is a known slice, written as a name or as an accessible member path. With `Coll(*ys) = 0`, `F(*xs) = { A = xs` / `Coll(A*) }` makes `F(1 / 0)` `0`, as does `Box = { public A = xs` / `0 }` with `Coll(Box.A*)`, in C# and Lean alike. This changed the earlier behavior of both, where it was `DivisionByZero`. `Pass(A)` supplies one argument. A later `v*` inside `Pass(v)` can still reach that slice (NEED-07).*
 
 - A collecting binding `*name` at the top level of a parameter list binds an exact slice of the supplied argument cells (NEED-01): the cells VAR-02 allocates to it, in supply order.
-- A nested structural collector (`F((x, *r))`, `F((*xs))`, `F([*xs])`) and a deconstruction collector (`x, *r = …`) instead collect elements of a value that their pattern (NEED-04) or the unpacking receiver (VAR-05) has demanded: a sequence's elements are values, and a list's are its positions, collected as VALUE-only computations that run when read (SEQ-02). A collector of those positions retains their slice. Each opened child supplies only its value (NEED-04): `P((x, *r)) = x` / `K(z) = P((1, 1 / z))` / `K(0)` is `DivisionByZero`, while `P(x, *r) = x` / `K(z) = P(1, 1 / z)` / `K(0)` is `1`, and `P([a, *rest]) = rest.count` / `P([1, 1 / 0, 1 / 0])` is `2`.
+- A nested structural collector (`F((x, *r))`, `F((*xs))`, `F([*xs])`) and a deconstruction collector (`x, *r = …`) instead collect elements of a value that their pattern (NEED-04) or the unpacking receiver (VAR-05) has demanded: a sequence's elements are values, and a list's are its positions, collected as VALUE-only computations that run when read (SEQ-02). A collector of those positions retains their slice. A deconstruction collector over an argument view is instead one list of the view's positions, and reading it materializes none of them (VAR-05). Each opened child supplies only its value (NEED-04): `P((x, *r)) = x` / `K(z) = P((1, 1 / z))` / `K(0)` is `DivisionByZero`, while `P(x, *r) = x` / `K(z) = P(1, 1 / z)` / `K(0)` is `1`, and `P([a, *rest]) = rest.count` / `P([1, 1 / 0, 1 / 0])` is `2`.
 - Collecting and re-spreading a retained slice demand no element. A selective observer demands the cells it needs (NEED-07).
 - **Collecting.** Binding the slice demands no element's VALUE and projects no element's CALLABLE identity. An unused collected argument is never evaluated, whether it is a callable that requires arguments, a failing calculation or an output-less block.
 - **Re-spreading a known slice.** `name*`, where the parameter binding retains a collector cell (of the current body or an enclosing one, or transported whole through a fixed parameter), transfers the original cells into the new supply without forcing them (NEED-07, NEED-08). A name that reaches such a parameter through transparent references only (`A = xs`, `B = A`, FWD-03) is the same known slice.
@@ -2676,17 +2691,22 @@ Coll((1, 2)*, 3), Coll(1, 2, 3), P.Coll, Coll(P), Fwd(P), Fwd(P*), F(P*, 3), F(1
 ### VAR-05 — Assignment deconstruction is the explicit unpacking receiver
 
 *Resolved (Q-51, owner decision 2026-11-28): a written spread right-hand side that opens one level beyond the bare value is intended, because the binding follows from the value supplied. The spread only contributes items to the ordinary capture of step 1, and step 2's one opener opens the captured value, so naming that value first binds the same targets; no receiver reopens a spread-produced item (SUP-03).*
-*Open: whether an argument view is one opaque item or is refused as a right-hand side (Q-84).*
+*Resolved (Q-84, owner decision recorded from issue #207 and implemented 2026-11-28): an argument view is neither one opaque item nor a refused right-hand side. Assignment deconstruction unpacks its effective argument positions lazily, in Lean and C# alike. This changed the earlier behavior of both, where the view was one item: `x, y = R.Arguments` / `x` was `ArityMismatch` and `*all = R.Arguments` / `count(all)` was `1`.*
 
 - This rule covers `t1, …, tn = RHS` (flat targets, at most one of them `*name`) and the lone form `*name = RHS`. Binding happens in three steps:
   1. The right-hand side's rows are captured into one value by ordinary capture.
-  2. That one value is opened by exactly one level. A sequence value or list value opens to its immediate items. Any other value (number, string, Boolean) supplies itself as one item.
+  2. That one value is opened by exactly one level. A sequence value or list value opens to its immediate items. An argument view opens to its effective argument positions, in index order. Any other value (number, string, Boolean) supplies itself as one item.
   3. The opened items are allocated by VAR-02. Without a collector the count must match exactly. Fixed targets take items from both ends, and a collecting target collects the rest exactly, never reopening an item.
 - This opening belongs to deconstruction alone. A call never unpacks an argument this way: `Coll(A)` collects `[A]`, while `*all = A` binds A's items.
 - The receiver is its own construct: each target elaborates to a helper whose one parameter is the unpacking receiver, one receiver shared by every target of the deconstruction, never a written sequence pattern. So the structural kind law (PAT-06) does not apply to it: it opens a lone sequence or list and takes a scalar as one item.
 - It demands the right-hand side's value, so a right-hand side without output is its own `MissingOutput`.
 - There is no bracketed deconstruction target (`[x, y] = …`), and none is added for symmetry: the unpacking receiver already accepts both kinds.
 - A written spread on the right-hand side contributes its immediate items to the capture in step 1 (SUP-06). If it contributes the only item, capture returns that item itself and step 2 opens it: a list or sequence exposed by singleton capture supplies its immediate elements to the targets. `x, y = A*` therefore opens one level deeper than `x, y = A` when `A`'s only element is itself structured, and binds exactly what `P = A*` / `x, y = P` binds. Several spread items are captured as one sequence of those items, each kept whole.
+- **An argument view is unpacked lazily.** When the captured value is an argument view `R.Arguments`, step 2 opens it to the positions `count` counts (CR-10): the plan's effective supplied cells, explicit spreads and an extension's receiver included. A list or sequence held in a position stays one value. The rule applies to the runtime value, so a view stored in a property, passed as an argument or returned by a call is unpacked like one written in place.
+  - An unused deconstruction leaves the supply unprepared. Once a target is needed, the view's one shared supply establishes the cardinality (CR-9): route resolution and an explicit spread among the captured arguments run then, once for every observer, and can have effects or fail, as they do for `count(V)`. The captured target is never invoked to obtain its arguments.
+  - A wrong target count is the usual assignment `ArityMismatch`, raised before any ordinary positional value is demanded.
+  - A fixed target observes its position's VALUE as selection would (CR-10). Reading it is the original cell's one VALUE demand, so the target, `V[i]`, the original VALUE and every `Invoke()` share one memoized success or failure and its source blame. The target has no CALLABLE identity.
+  - The collecting target takes the exact slice between the fixed targets as one list of positions (SEQ-02), not as a collector that materializes them (NEED-07). Binding and counting it read no position, selecting one reads that position alone, and a whole read reads them all.
 
 **Qualifications**
 - Deconstruction heads are flat. `x, (y, z) = 1, (2, 3)` is a parse error; deeper structure needs a patterned helper such as `F((x, (y, z)))` or, for lists, `F([x, [y, z]])` (PAT-06).
@@ -2694,7 +2714,9 @@ Coll((1, 2)*, 3), Coll(1, 2, 3), P.Coll, Coll(P), Fwd(P), Fwd(P*), F(P*, 3), F(1
 - Two collecting targets are `InvalidCollectingBinding`.
 - A count mismatch is reported only when a target is used (VAR-06).
 - Unpacking a list checks kind and cardinality before binding targets. Checking a filtered list's cardinality can run predicates. Each fixed target then demands its bound position when read (SEQ-02): `a, b = [trace(1), 1 / 0]` / `a` is `1` after `[trace(1)]`. A right-hand side that reads a collecting binding demands that collector's VALUE first, which runs every collected computation (NEED-07).
-- An argument view is today neither a sequence nor a list, so it is one item: `Capture(meta op) = op` / `F(a, b) = a + b` / `R = Capture(F(1, 2))` / `x, y = R.Arguments` / `x` is `ArityMismatch`, and `Capture(meta op) = op` / `F(a, b) = a + b` / `R = Capture(F(1, 2))` / `*all = R.Arguments` / `count(all)` is `1`. Spreading the view on the right-hand side is the value-position `TypeMismatch` (CR-11): `Capture(meta op) = op` / `F(a, b) = a + b` / `R = Capture(F(1, 2))` / `x, y = R.Arguments*` / `x` is `TypeMismatch`.
+- Unpacking a view is local to assignment deconstruction. An argument spread `Forward(V*)` still transports the original cells and their callability, and spreading the view on the right-hand side is still the value-position `TypeMismatch` (CR-11): `Capture(meta op) = op` / `F(a, b) = a + b` / `R = Capture(F(1, 2))` / `x, y = R.Arguments*` / `x` is `TypeMismatch`. A plain `saved = V` retains the view, and `all = [V]` is a list containing the view itself: `Capture(meta op) = op` / `F(a, b) = a + b` / `R = Capture(F(1, 2))` / `V = R.Arguments` / `all = [V]` / `count(all), all[0][1]` is `S[1, 2]`.
+- A list's own collecting target is unchanged and still materializes its whole slice when it is read (NEED-07): `a, *r = [1, 1 / 0, 5]` / `r[1]` is `DivisionByZero`, while the collecting target of a view leaves a failing position that nobody selects suspended.
+- *C#-only:* unpacking passes the view's run-ownership checks (CR-12), and the collected list reserves its positions on its first VALUE demand, as a collecting binding's list does (RUN-03).
 
 ```katlang
 Coll(*xs) = xs
@@ -2707,6 +2729,18 @@ x, y, z, all, Coll(A), a, b
 ⇒ `S[1, L[S[2, 3]], 4, L[1, S[2, 3], 4], L[L[1, S[2, 3], 4]], 7, L[]]`
 
 `x, y = [(1, 2)]` / `x + y` is `ArityMismatch`, while `x, y = ([(1, 2)]*)` / `x + y` is `3`. With `Points = [(10, 20)]`, naming the captured value first binds the same coordinates: `Point = Points*` / `x, y = Point` / `x, y` is `S[10, 20]`, like `x, y = Points*` / `x, y`. With `Points = [(10, 20), (30, 40)]`, `x, y = Points*` / `x, y` is `S[S[10, 20], S[30, 40]]`: the two spread items are captured as one sequence, and each target binds a whole pair. `*f = [[1, 2]]` / `f` is `L[L[1, 2]]`, one level only, and `*a = ()` / `a` is `L[]`.
+
+```katlang
+Capture(meta op) = op
+F(a, b) = 0
+R = Capture(F(10, 1 / 0))
+V = R.Arguments
+firstArg, *others = V
+firstArg
+```
+⇒ `10`
+
+With only the final row changed to `others[0]`, the program is `DivisionByZero` from the captured second argument, as `V[1]` is. `Capture(meta op) = op` / `F(a, b, c) = 0` / `R = Capture(F(10, 1 / 0, 30))` / `first, *others = R.Arguments` / `others[1], count(others)` is `S[30, 2]`: the failing position beside the selected one stays suspended. `Capture(meta op) = op` / `F(a, b, c) = 0` / `R = Capture(F(1 / 0, 2, 3))` / `a, b = R.Arguments` / `a` is `ArityMismatch`, not `DivisionByZero`. `Capture(meta op) = op` / `F(a, b) = 0` / `R = Capture(F(tick(), 5))` / `V = R.Arguments` / `a, b = V` / `a, V[0], a, tick()` is `S[1, 1, 1, 2]`: the target and the view share the argument's one execution. `Capture(meta op) = op` / `Pack(*items) = 0` / `R = Capture(Pack(1, (2, 3), [4, 5], 6))` / `a, b, *rest = R.Arguments` / `a, b, rest` is `S[1, S[2, 3], L[L[4, 5], 6]]`, and `Capture(meta op) = op` / `Zero() = 7` / `R = Capture(Zero())` / `*all = R.Arguments` / `all` is `L[]`.
 
 ### VAR-06 — Deconstruction declares properties of the enclosing algorithm; its right-hand side is one row of that body, successfully evaluated at most once
 
@@ -5969,7 +6003,7 @@ This rule owns the structural kind law for both pattern languages (PAT-01).
 
 **Qualifications**
 - A host-built tree carrying a singleton sequence pattern is `IllegalInEval` before evaluation (FORMAL-08). The whole-value spelling is `F(x)`; the one-element-list spelling is `F([x])`.
-- Assignment deconstruction is not a written pattern. `x, *y, z = RHS` is the unpacking receiver (VAR-05): it opens a lone sequence or list right-hand side and treats a scalar as one item. It is not subject to this rule, and there is no bracketed deconstruction target.
+- Assignment deconstruction is not a written pattern. `x, *y, z = RHS` is the unpacking receiver (VAR-05): it opens a lone sequence or list right-hand side, unpacks an argument view into its positions and treats a scalar as one item. It is not subject to this rule, and there is no bracketed deconstruction target.
 
 ```katlang
 Kind([]) = 0

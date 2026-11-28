@@ -225,7 +225,11 @@ theorem List.repr_eq_reprFormatList {α : Type} [Repr α] (l : List α) (n : Nat
     of either kind is split while a scalar is one target's value
     (`x, *rest = 1` binds `rest = []`). It has no delimiter that could select a
     value kind, so it opens both kinds alike; the kind-specific structural
-    patterns never do. (The algebra's `CoreArityAlgebra.bindDeconstruct` /
+    patterns never do. ONE value is neither opened by that view nor bound as one
+    item: an ARGUMENT VIEW `R.Arguments` (issue #207, Q-84). When the receiver is
+    the whole head over one supplied cell — the only shape elaboration produces —
+    a view right-hand side is unpacked into its effective argument positions one
+    step before the binder (`EvalBody.unpackedHead`, `viewTargetValues`). (The algebra's `CoreArityAlgebra.bindDeconstruct` /
     `openLoneStructure` is this receiver.) The right-hand side is demanded as an
     ORDINARY value, so a right-hand side without output is its own missing-output
     failure — never a spread failure.
@@ -2016,19 +2020,19 @@ inductive Result where
   -- plan address, a different object (`argView a ≠ callRef a`). Obtaining it runs nothing:
   -- no target, no supply preparation, no argument VALUE. Its operations are `count`
   -- (prepares the plan's ONE sticky supply, demands no argument), selection / `first` /
-  -- `last` (prepare, then demand ONLY the selected cells) and the supply spread `F(V*)`,
-  -- which TRANSPORTS the plan's original cells (`NeedSupply.slot`, `SpreadSupply.cells`).
+  -- `last` (prepare, then demand ONLY the selected cells), the supply spread `F(V*)`,
+  -- which transports the original cells, and assignment deconstruction, which binds their
+  -- VALUEs on demand (`EvalBody.unpackedHead`).
   -- Like a call reference it is opaque (no CALLABLE, members, number, Boolean, text,
   -- ordering), equal only to itself (`Result.beq`), and never leaves its run
   -- (`containsCallRef`). C#: `Result.CallReference` with `IsArgumentView`.
   | argView : Nat -> Result
   -- DEFERRED LIST ITEM (lazy collections, issue #204, November 2026): one POSITION of a list
   -- whose value is the VALUE of the need cell at this address, not yet read into the list.
-  -- It occurs ONLY as a direct item of a `listValue` (a list literal's non-constant element, a
-  -- `map` position, a discovered `filter` position) and in the Ready cell a structural
-  -- pattern binds such an item to; it is never a value in hand: every operation that takes
-  -- an item out of a list reads the position (`forcePosition`, one VALUE demand of the cell,
-  -- memoized like every cell), and a Ready cell holding one IS that position
+  -- It occurs as a direct item of a `listValue` and in the Ready cell for a position bound by
+  -- a structural pattern or by assignment deconstruction of a list or argument view.
+  -- Taking an item out of a list reads the position (`forcePosition`, one memoized VALUE demand
+  -- of the cell), and a Ready cell holding one IS that position
   -- (`NeedDemand.suspendedValue`). The list's cardinality and kind never depend on it.
   -- C#: a `Result.ListValue` position that is still a `NeedCell`.
   | deferred : Nat -> Result
@@ -5040,7 +5044,7 @@ def argumentViewSpreadMessage : String :=
 
 /-- A collection builtin other than `count`, `first` and `last` over an argument view. -/
 def argumentViewUnsupportedMessage (builtinName : String) : String :=
-  s!"An argument view supports only `count`, `first`, `last`, selection and an argument spread, not `{builtinName}`."
+  s!"To use an argument view with `{builtinName}`, unpack its positions into a list first, for example with `*items = R.Arguments`."
 
 /-- Refuse a value that contains a call reference with `message` (`typeMismatch`); every
     reference-free value passes unchanged. -/
@@ -9016,6 +9020,37 @@ def needLevelSources {α : Type} (patterns : List NeedPattern) (cells : List α)
   let extra := cells.length + 1 - patterns.length
   (List.range patterns.length).map (needSourceAt collector? extra cells)
 
+/-- A head that is EXACTLY the unpacking receiver over ONE supplied cell: its targets and that
+    cell. Every assignment deconstruction's helper call has this shape (VAR-05: one synthesized
+    parameter, applied to the hoisted right-hand side); no other head has it. -/
+def unpackingHead? : List NeedPattern → List Nat → Option (List NeedPattern × Nat)
+  | [.unpack targets], [cell] => some (targets, cell)
+  | _, _ => none
+
+/-- A target of an unpacked argument view as the binder it is bound through: a collecting target
+    has already been ALLOCATED its slice (`viewTargetValues`), so it binds its one cell as a fixed
+    name does; every other pattern is itself. -/
+def NeedPattern.fixedBinder : NeedPattern → NeedPattern
+  | .bind name _ => .bind name
+  | pattern => pattern
+
+/-- WHAT EACH TARGET OF AN UNPACKED ARGUMENT VIEW IS BOUND FROM (issue #207, Q-84; VAR-05), one
+    value per target, in target order. `positions` are the view's effective argument cells, in
+    index order. They are allocated by THE allocation of a pattern level (`needLevelSources`,
+    VAR-02): a fixed target takes its one position, from the front or the back, as a DEFERRED item
+    over that cell — the Ready cell holding it IS the position (`NeedDemand.suspendedValue`), so
+    reading the target is the original cell's one VALUE demand, with no callable identity, plan
+    or slice — and the collecting target takes the exact slice between them as ONE LIST of
+    deferred items: binding and reading that list read no position, selecting one reads that
+    position's own cell, and a whole read reads them all (issue #204). A structured argument is
+    one position and is never opened. C#: `Evaluator.PositionCell` / `PositionListCell` over
+    `ArgumentViewPositions`. -/
+def viewTargetValues (targets : List NeedPattern) (positions : List Nat) : List CountedResult :=
+  (needLevelSources targets (positions.map Result.deferred)).filterMap fun
+    | .cell position => some (position, Result.valueCount position)
+    | .collector slice => some (Result.listValue slice, 1)
+    | .missing => none
+
 /-- The names a head binds more than once, at any depth: every occurrence of one of them
     is an inspecting occurrence (NEED-04). -/
 def needRepeatedNames (patterns : List NeedPattern) : List Ident :=
@@ -12059,6 +12094,52 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
         | none => rec.evalNeedFamilySupply callee (cells.map Prod.fst) ctx env calleeName
       | _ => rec.evalNeedUserSupply callee (cells.map Prod.fst) ctx env
 
+  /-- THE UNPACKING OF AN ARGUMENT VIEW (issue #207, Q-84; VAR-05): the head and the supply a user
+      algorithm's head is bound from. Every head but one is returned unchanged with its supply. A
+      head that is exactly the unpacking receiver over one cell (`unpackingHead?`: an assignment
+      deconstruction's helper call) first has its right-hand side's VALUE demanded, as the binder
+      demands it. When that value is an argument view `argView plan`, the view is unpacked into
+      its effective argument positions instead of being bound as one item:
+      1. the positions are the plan's ONE sticky supply (`argumentViewCells`: the recorded
+         preparation, or exactly one formation — route resolution and an explicit spread run
+         here, exactly as for `count(V)`; no ordinary argument VALUE is demanded and the captured
+         target is never dispatched);
+      2. THE cardinality gate judges the targets against the number of positions
+         (`needCardinalityGate`): a wrong count is the assignment's `arityMismatch` before any
+         position is read;
+      3. each target is allocated its value by the ordinary allocation (`viewTargetValues`: a
+         position, or the list of a collector's positions) and every such value becomes one Ready
+         cell; the head returned binds those cells as fixed names (`NeedPattern.fixedBinder`).
+      Nothing here reads a position: a target's first VALUE demand is its original cell's, whose
+      memoized value or failure every other reader of the view shares.
+
+      Every other value — a sequence, a list, a scalar, a list that merely contains a view — keeps
+      the head and the supply as they are (the binder's own demand of the cell is then a memo
+      read). A view spread in an argument position still transports its cells
+      (`NeedPlan.viewSupply`), and a view spread in a value position is still refused.
+      C#: the argument-view step of `Evaluator.BindAcceptedNeedPatterns`. -/
+  def EvalBody.unpackedHead (rec : EvalRec) (patterns : List NeedPattern) (cells : List Nat) : EvalM (List NeedPattern × List Nat) := do
+    match unpackingHead? patterns cells with
+    | some (targets, cell) =>
+      let (value, _) <- rec.demandNeedRecursive cell
+      match value with
+      | .argView plan =>
+        let positions <- rec.argumentViewCells plan
+        let _ <- needCardinalityGate targets positions.length false (pure (some ()))
+        let opened <- (viewTargetValues targets (positions.map Prod.fst)).mapM readyNeed
+        pure (targets.map NeedPattern.fixedBinder, opened)
+      | _ => pure (patterns, cells)
+    | none => pure (patterns, cells)
+
+  /-- THE HEAD OF A USER ALGORITHM OVER ITS FORMED SUPPLY: the ONE inspecting binder
+      (`bindNeedPatterns` at the evaluator's channels) over the head and the supply
+      `EvalBody.unpackedHead` returns — the written head and its supply, or, for an assignment
+      deconstruction whose right-hand side is an argument view, its targets over that view's
+      positions (issue #207). The ordinary call and the loop step bind through it. -/
+  def EvalBody.bindUserHead (rec : EvalRec) (patterns : List NeedPattern) (cells : List Nat) : EvalM (Option NeedEnv) := do
+    let (head, supply) <- EvalBody.unpackedHead rec patterns cells
+    bindNeedPatterns rec.bindingChannels head supply
+
   /-- The user invocation BEFORE its value boundary: the binder, the output check, the fresh binding
       context and the body's own counted output (or a value view's binding-cell demand). The
       ordinary call re-counts it (`evalNeedUserSupply`); a qualifying zero-supply invocation
@@ -12067,7 +12148,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
   def EvalBody.evalNeedUserSupplyOutput (rec : EvalRec) (callee : Algorithm) (cells : List Nat) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult := do
     let patterns := (Algorithm.parameterPatterns callee).map NeedPattern.ofParameter
     -- An argument the binder inspects is a SUBORDINATE computation of the call (Q-36).
-    let some bindings <- withNestedMissingOutput (bindNeedPatterns (rec.bindingChannels) patterns cells) | throw Error.badArity
+    let some bindings <- withNestedMissingOutput (EvalBody.bindUserHead rec patterns cells) | throw Error.badArity
     if (Algorithm.output callee).isEmpty then throw (Error.missingOutput .own)
     let next <- needBindingContext ctx bindings
     if let some address ← valueViewCell? callee ctx then
@@ -12152,7 +12233,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
         let target <- rec.resolveAliasTarget step ctx
         again target
     | .mk _ _ _ _ _ _ => do
-        let some bindings <- bindNeedPatterns (rec.bindingChannels)
+        let some bindings <- EvalBody.bindUserHead rec
             ((Algorithm.parameterPatterns step).map NeedPattern.ofParameter) (cells.map Prod.fst)
           | throw Error.badArity
         let next <- needBindingContext ctx bindings
@@ -14723,6 +14804,12 @@ def productionPlanRoute : NeedPlan.Route :=
     definition. -/
 def bindingChannels : NeedChannels :=
   NeedChannels.shell evalSuppliedAt productionPlanRoute demandNeedRecursive projectNeedWrittenAt
+
+/-- The head binder of the ordinary user call and the user loop step, at the production answer:
+    `EvalBody.bindUserHead evalUnbounded` — the unpacking of an argument view
+    (`EvalBody.unpackedHead`, issue #207), then the ONE binder at `bindingChannels`. -/
+def bindUserHead (patterns : List NeedPattern) (cells : List Nat) : EvalM (Option NeedEnv) :=
+  EvalBody.bindUserHead evalUnbounded patterns cells
 
 /-- META projection of a supplied cell (CallReference M1.5); since S1 the binder's `meta`
     capture reaches it through `NeedPlan.reference`. -/

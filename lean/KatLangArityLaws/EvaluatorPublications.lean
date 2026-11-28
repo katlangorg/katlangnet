@@ -1320,6 +1320,8 @@ macro "pub_tac" : tactic => `(tactic| without_info_trees ((try pub_unfold_rec) <
   | (with_reducible apply pub_lookupOpenProperties)
   | (with_reducible apply pub_lookupOpenPropertiesInParentChain)
   | (with_reducible apply EvalBody.terminalAccess_pubDisc rec hrec hres)
+  | (with_reducible apply EvalBody.unpackedHead_pubDisc rec hrec hres)
+  | (with_reducible apply EvalBody.bindUserHead_pubDisc rec hrec hres)
   | (with_reducible apply EvalBody.staticReferenceTerminal_pubDisc rec hrec hres)
   | (with_reducible apply EvalBody.transparentCollectorSlice_pubDisc rec hrec hres)
   | (with_reducible apply EvalBody.transparentRetainedCell_pubDisc rec hrec hres)
@@ -1528,6 +1530,18 @@ theorem EvalBody.evalAlgOutputCountedCore_pubDisc (rec : EvalRec) (hrec : ∀ c,
 theorem EvalBody.terminalAccess_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (t : AliasTerminal) (ctx : EvalCtx) (env : ValEnv) :
     PubDisc (EvalBody.terminalAccess rec t ctx env) := by
   unfold EvalBody.terminalAccess; pub_tac
+
+/-- The unpacking of an argument view (`EvalBody.unpackedHead`, issue #207): the right-hand side's
+    VALUE, the view's supply, the cardinality gate and one Ready cell per target. -/
+theorem EvalBody.unpackedHead_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (patterns : List NeedPattern) (cells : List Nat) :
+    PubDisc (EvalBody.unpackedHead rec patterns cells) := by
+  unfold EvalBody.unpackedHead needCardinalityGate NeedBinder.cardinalityGate; pub_tac
+
+/-- The head of a user algorithm over its supply (`EvalBody.bindUserHead`): the unpacked head, then
+    the binder. Proved once and used by the ordinary call and the loop step. -/
+theorem EvalBody.bindUserHead_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (patterns : List NeedPattern) (cells : List Nat) :
+    PubDisc (EvalBody.bindUserHead rec patterns cells) := by
+  unfold EvalBody.bindUserHead; pub_tac
 
 theorem EvalBody.evalZeroArgumentDemandOutputCounted_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
     PubDisc (EvalBody.evalZeroArgumentDemandOutputCounted rec a ctx env) := by

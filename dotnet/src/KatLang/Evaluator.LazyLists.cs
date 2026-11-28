@@ -1195,6 +1195,53 @@ public static partial class Evaluator
     }
 
     /// <summary>
+    /// THE POSITIONS OF AN ARGUMENT VIEW as the unpacking receiver reads them (issue #207, Q-84):
+    /// the plan's original supplied cells, in index order, every one found from the start and none
+    /// read. Transient — the list never leaves the binder, which binds each target to a stored
+    /// position over its cell (<see cref="PositionCell"/>) and a collecting target to the list of
+    /// its slice (<see cref="PositionListCell"/>). Lean: the <c>deferred</c> items
+    /// <c>viewTargetValues</c> allocates over <c>argumentViewCells</c>.
+    /// </summary>
+    private sealed class ArgumentViewPositions(IReadOnlyList<NeedCell> cells) : LazyList(reserved: true)
+    {
+        internal override int Discovered => cells.Count;
+        internal override bool IsExhausted => true;
+        internal override ValueTask<EvalError?> Discover(int wanted, bool asynchronous) => default;
+        internal override object Slot(int index) => cells[index];
+        internal override object? PeekSlot(int index) => cells[index];
+        internal override Result? ValueAt(int index) => null;
+    }
+
+    /// <summary>
+    /// THE CELL A COLLECTING TARGET BINDS OVER AN ARGUMENT VIEW'S POSITIONS (issue #207, Q-84): its
+    /// VALUE is the list of exactly those positions, in order, evaluated on demand — binding and
+    /// reading the list force no position, selecting one reads that position's own cell (its
+    /// memoized value or failure, shared with the view) and a whole read reads them all. The list
+    /// is built, and its positions reserved, on the cell's first VALUE demand, as a collecting
+    /// binding's list is. It is a value: no slice, plan or callable identity travels with it.
+    /// Lean: the Ready cell holding the <c>listValue</c> of a collector's deferred positions
+    /// (<c>viewTargetValues</c>).
+    /// </summary>
+    private static NeedCell PositionListCell(IReadOnlyList<NeedCell> positions, EvaluationBudget budget)
+        => positions.Count == 0
+            ? NeedCell.Ready(new CountedResult(Result.ListValue.TakeOwnership([]), 1))
+            : new NeedCell(new PositionList(positions, budget), budget, budget.CancellationToken);
+
+    /// <summary>The computation of <see cref="PositionListCell"/>: one reservation, then the list over the positions.</summary>
+    private sealed class PositionList(IReadOnlyList<NeedCell> positions, EvaluationBudget budget) : NeedComputation
+    {
+        internal override EvalResult<CountedResult> Evaluate()
+        {
+            if (budget.TryReserveCollection(positions.Count) is { } refused) return refused;
+            var slots = new object[positions.Count];
+            for (var index = 0; index < slots.Length; index++) slots[index] = positions[index];
+            return EvalResult<CountedResult>.Ok(new CountedResult(DeferredList(new KnownSlots(slots), budget), 1));
+        }
+
+        internal override ValueTask<EvalResult<CountedResult>> EvaluateAsync() => new(Evaluate());
+    }
+
+    /// <summary>
     /// A result for tests and tools that call an internal evaluator entry point instead of a run:
     /// the outcome with its value materialized, exactly as a run materializes its result
     /// (<see cref="MaterializeRunOutput(EvalResult{CountedResult}, EvalCtx)"/>).

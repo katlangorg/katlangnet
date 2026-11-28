@@ -14,16 +14,16 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 836
+- specification surface cases: 849
 - excluded parse-level cases (Lean has no surface parser): 99
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 713
-- probe observations (checked by surface runners): 1752
+- Lean-guarded cases: 726
+- probe observations (checked by surface runners): 1790
 - internal-node cases live in the semantic-explorer corpus, not here: see
   lean/SemanticExplorerCases.lean
 - cache-publication pilot (KL-06): 4 cases guard their published zero-argument cache entries
   (2 with entries, 2 with an empty cache; 2 of them fail);
-  the other 709 programs have no cache observation, which is not an empty cache;
+  the other 722 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -3831,7 +3831,73 @@ def case_empty_parameter_list_composes_with_public_and_output_spreading : Expr :
   .algorithmExpr (alg [] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "Pair" (alg [] [] [] [.num 1, .num 2])] []), privateProp "Add" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))])] [(.call (.resolve "Add") [(.sequenceSpread (.call (.resolve "Pair") []))])])
 #guard obs case_empty_parameter_list_composes_with_public_and_output_spreading == "ok raw=3 n=1"
 
--- 713 canonical Lean-guarded specification cases.
+-- decon-argument-view-binds-its-argument-positions [deconstruction]: Capture(meta op) = op \n F(a, b) = 0 \n R = Capture(F(10, 1 / 0)) \n  \n V = R.Arguments \n firstArg, *others = V \n firstArg
+def case_decon_argument_view_binds_its_argument_positions : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.num 10, (.binary .div (.num 1) (.num 0))])])]), privateProp "V" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "V"]), privateProp "firstArg" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "firstArg" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "firstArg"])) [.resolve "$deconstruct$0"])]), privateProp "others" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "firstArg" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "others"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b"] [] [] [.num 0])] [.resolve "firstArg"])
+#guard obs case_decon_argument_view_binds_its_argument_positions == "ok raw=10 n=1"
+
+-- decon-argument-view-collected-position-fails-as-its-argument [errors]: Capture(meta op) = op \n F(a, b) = 0 \n R = Capture(F(10, 1 / 0)) \n  \n V = R.Arguments \n firstArg, *others = V \n others[0]
+def case_decon_argument_view_collected_position_fails_as_its_argument : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.num 10, (.binary .div (.num 1) (.num 0))])])]), privateProp "V" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "V"]), privateProp "firstArg" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "firstArg" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "firstArg"])) [.resolve "$deconstruct$0"])]), privateProp "others" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "firstArg" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "others"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b"] [] [] [.num 0])] [(.index (.resolve "others") [.num 0])])
+#guard obs case_decon_argument_view_collected_position_fails_as_its_argument == "err div0"
+
+-- decon-argument-view-binds-each-fixed-target [deconstruction]: Add(x, y) = x + y \n Capture(meta op) = op \n R = Capture(Add(10, 20)) \n  \n V = R.Arguments \n a, b = V \n a, b, R.Invoke()
+def case_decon_argument_view_binds_each_fixed_target : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Add") [.num 10, .num 20])])]), privateProp "V" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "V"]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [.resolve "a", .resolve "b", (.dotCall (.resolve "R") "Invoke" (some []))])
+#guard obs case_decon_argument_view_binds_each_fixed_target == "ok raw=S[10, 20, 30] n=3"
+
+-- decon-argument-view-lone-collector-lists-every-position [deconstruction]: Add(x, y) = x + y \n Capture(meta op) = op \n R = Capture(Add(10, 20)) \n  \n V = R.Arguments \n *all = V \n all, count(all)
+def case_decon_argument_view_lone_collector_lists_every_position : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Add") [.num 10, .num 20])])]), privateProp "V" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "V"]), privateProp "all" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "all", kind := .collecting }]] [] [] [.param "all"])) [.resolve "$deconstruct$0"])]), privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [.resolve "all", (.call (.resolve "count") [.resolve "all"])])
+#guard obs case_decon_argument_view_lone_collector_lists_every_position == "ok raw=S[L[10, 20], 2] n=2"
+
+-- decon-argument-view-empty-view [empty-and-singleton]: Capture(meta op) = op \n Zero() = 7 \n R = Capture(Zero()) \n  \n *all = R.Arguments \n all, count(all), R.Invoke()
+def case_decon_argument_view_empty_view : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Zero") [])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "all" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "all", kind := .collecting }]] [] [] [.param "all"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Zero" (alg [] [] [] [.num 7])] [.resolve "all", (.call (.resolve "count") [.resolve "all"]), (.dotCall (.resolve "R") "Invoke" (some []))])
+#guard obs case_decon_argument_view_empty_view == "ok raw=S[L[], 0, 7] n=3"
+
+-- decon-argument-view-prefix-collector-suffix [deconstruction]: Capture(meta op) = op \n Pack(*items) = 0 \n R = Capture(Pack(1, 2, 3, 4, 5, 6)) \n  \n a, b, *middle, y, z = R.Arguments \n a, b, middle, y, z
+def case_decon_argument_view_prefix_collector_suffix : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, .num 2, .num 3, .num 4, .num 5, .num 6])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "middle", kind := .collecting }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "middle", kind := .collecting }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "middle" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "middle", kind := .collecting }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "middle"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "middle", kind := .collecting }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "middle", kind := .collecting }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [.resolve "a", .resolve "b", .resolve "middle", .resolve "y", .resolve "z"])
+#guard obs case_decon_argument_view_prefix_collector_suffix == "ok raw=S[1, 2, L[3, 4], 5, 6] n=5"
+
+-- decon-argument-view-keeps-a-structured-argument-whole [item-supply-vs-value]: Capture(meta op) = op \n Pack(*items) = 0 \n R = Capture(Pack(1, (2, 3), [4, 5], 6)) \n  \n a, b, *rest = R.Arguments \n a, b, rest
+def case_decon_argument_view_keeps_a_structured_argument_whole : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, (.capture [.num 2, .num 3]), (.listLiteral [.num 4, .num 5]), .num 6])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "rest" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "rest"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [.resolve "a", .resolve "b", .resolve "rest"])
+#guard obs case_decon_argument_view_keeps_a_structured_argument_whole == "ok raw=S[1, S[2, 3], L[L[4, 5], 6]] n=3"
+
+-- decon-argument-view-wrong-count-precedes-arguments [errors]: Capture(meta op) = op \n F(a, b, c) = 0 \n R = Capture(F(1 / 0, 2, 3)) \n  \n a, b = R.Arguments \n a
+def case_decon_argument_view_wrong_count_precedes_arguments : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0)), .num 2, .num 3])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b", "c"] [] [] [.num 0])] [.resolve "a"])
+#guard obs case_decon_argument_view_wrong_count_precedes_arguments == "err arity"
+
+#guard errorObs case_decon_argument_view_wrong_count_precedes_arguments == .matched (some { kind := "arity", names := [], counts := [2, 3] })
+-- decon-argument-view-target-shares-the-arguments-one-evaluation [arithmetic]: Capture(meta op) = op \n F(a, b) = 0 \n R = Capture(F(tick(), 5)) \n  \n V = R.Arguments \n a, b = V \n a, V[0], a, tick()
+def case_decon_argument_view_target_shares_the_arguments_one_evaluation : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [(.call (.resolve "tick") []), .num 5])])]), privateProp "V" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "V"]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b"] [] [] [.num 0])] [.resolve "a", (.index (.resolve "V") [.num 0]), .resolve "a", (.call (.resolve "tick") [])])
+#guard obs case_decon_argument_view_target_shares_the_arguments_one_evaluation == "ok raw=S[1, 1, 1, 2] n=4"
+
+-- decon-argument-view-collector-leaves-other-positions-suspended [deconstruction]: Capture(meta op) = op \n F(a, b, c) = 0 \n R = Capture(F(10, 1 / 0, 30)) \n  \n first, *others = R.Arguments \n others[1], count(others), first
+def case_decon_argument_view_collector_leaves_other_positions_suspended : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.num 10, (.binary .div (.num 1) (.num 0)), .num 30])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "first" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "first" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "first"])) [.resolve "$deconstruct$0"])]), privateProp "others" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "first" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "others"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b", "c"] [] [] [.num 0])] [(.index (.resolve "others") [.num 1]), (.call (.resolve "count") [.resolve "others"]), .resolve "first"])
+#guard obs case_decon_argument_view_collector_leaves_other_positions_suspended == "ok raw=S[30, 2, 10] n=3"
+
+-- decon-argument-view-unused-leaves-the-supply-unprepared [empty-visible-vs-spread]: Capture(meta op) = op \n Pack(*items) = 0 \n R = Capture(Pack(1, (1 / 0)*)) \n  \n x, y = R.Arguments \n 7
+def case_decon_argument_view_unused_leaves_the_supply_unprepared : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, (.sequenceSpread (.binary .div (.num 1) (.num 0)))])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [.num 7])
+#guard obs case_decon_argument_view_unused_leaves_the_supply_unprepared == "ok raw=7 n=1"
+
+-- decon-argument-view-leaves-spread-and-plain-uses-unchanged [item-supply-vs-value]: Capture(meta op) = op \n Inc(z) = z + 1 \n F(a, f) = 0 \n Use(x, f) = f(1) + x \n R = Capture(F(5, Inc)) \n  \n V = R.Arguments \n a, f = V \n Use(V*), a
+def case_decon_argument_view_leaves_spread_and_plain_uses_unchanged : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.num 5, .resolve "Inc"])])]), privateProp "V" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "V"]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "f" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "f" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "f" }]] [] [] [.param "f"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Inc" (alg ["z"] [] [] [(.binary .add (.param "z") (.num 1))]), privateProp "F" (alg ["a", "f"] [] [] [.num 0]), privateProp "Use" (alg ["x", "f"] [] [] [(.binary .add (.call (.param "f") [.num 1]) (.param "x"))])] [(.call (.resolve "Use") [(.sequenceSpread (.resolve "V"))]), .resolve "a"])
+#guard obs case_decon_argument_view_leaves_spread_and_plain_uses_unchanged == "ok raw=S[7, 5] n=2"
+
+-- decon-argument-view-stored-in-a-member [access-boundaries]: Capture(meta op) = op \n F(a, b) = tick() \n Box = { public Saved = Capture(F(tick(), 2)).Arguments } \n  \n a, b = Box.Saved \n a, b, tick()
+def case_decon_argument_view_stored_in_a_member : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Saved" (alg [] [] [] [(.dotCall (.call (.resolve "Capture") [(.call (.resolve "F") [(.call (.resolve "tick") []), .num 2])]) "Arguments" none)])] []), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "Box") "Saved" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b"] [] [] [(.call (.resolve "tick") [])])] [.resolve "a", .resolve "b", (.call (.resolve "tick") [])])
+#guard obs case_decon_argument_view_stored_in_a_member == "ok raw=S[1, 2, 2] n=3"
+
+-- 726 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4551,9 +4617,22 @@ def specCaseIds : List String := [
   "empty-parameter-list-accepts-no-argument",
   "empty-parameter-list-never-gains-a-lifted-parameter",
   "empty-parameter-list-is-not-an-empty-pattern",
-  "empty-parameter-list-composes-with-public-and-output-spreading"
+  "empty-parameter-list-composes-with-public-and-output-spreading",
+  "decon-argument-view-binds-its-argument-positions",
+  "decon-argument-view-collected-position-fails-as-its-argument",
+  "decon-argument-view-binds-each-fixed-target",
+  "decon-argument-view-lone-collector-lists-every-position",
+  "decon-argument-view-empty-view",
+  "decon-argument-view-prefix-collector-suffix",
+  "decon-argument-view-keeps-a-structured-argument-whole",
+  "decon-argument-view-wrong-count-precedes-arguments",
+  "decon-argument-view-target-shares-the-arguments-one-evaluation",
+  "decon-argument-view-collector-leaves-other-positions-suspended",
+  "decon-argument-view-unused-leaves-the-supply-unprepared",
+  "decon-argument-view-leaves-spread-and-plain-uses-unchanged",
+  "decon-argument-view-stored-in-a-member"
 ]
-#guard specCaseIds.length == 713
+#guard specCaseIds.length == 726
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards

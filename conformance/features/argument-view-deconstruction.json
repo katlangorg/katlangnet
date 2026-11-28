@@ -1,0 +1,372 @@
+[
+  {
+    "id": "decon-argument-view-binds-its-argument-positions",
+    "category": "deconstruction",
+    "source": "Capture(meta op) = op\nF(a, b) = 0\nR = Capture(F(10, 1 / 0))\n\nV = R.Arguments\nfirstArg, *others = V\nfirstArg",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "10"
+      }
+    ],
+    "expectedRaw": "10",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "Capture(meta op) = op\nF(a, b) = 0\nR = Capture(F(10, 1 / 0))\nfirstArg, *others = R.Arguments\nfirstArg",
+        "expectedNeutral": "ok raw=10 n=1"
+      },
+      {
+        "source": "Capture(meta op) = op\nF(a, b) = 0\nR = Capture(F(10, 1 / 0))\nV = R.Arguments\nfirstArg, *others = V\ncount(V), V[0], count(others)",
+        "expectedNeutral": "ok raw=S[2, 10, 1] n=3"
+      }
+    ],
+    "includeInGeneratorPrompt": true,
+    "explanation": "Assignment deconstruction unpacks an argument view into the captured call's arguments, in order, by the same allocation as a list: `firstArg` is the first argument and `others` collects the rest as one list. Nothing is computed until a target is read, and reading `firstArg` computes only the first argument, so the failing second argument (`1 / 0`) stays suspended. The view may be written directly (`= R.Arguments`) or stored first (`V`).",
+    "notes": "Issue #207, Q-84 (VAR-05, CR-12). Until this decision the view was one opaque item: `firstArg` was the view itself and the program ended in a type error."
+  },
+  {
+    "id": "decon-argument-view-collected-position-fails-as-its-argument",
+    "category": "errors",
+    "source": "Capture(meta op) = op\nF(a, b) = 0\nR = Capture(F(10, 1 / 0))\n\nV = R.Arguments\nfirstArg, *others = V\nothers[0]",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "div0",
+    "probes": [
+      {
+        "source": "Capture(meta op) = op\nF(a, b) = 0\nR = Capture(F(10, 1 / 0))\nV = R.Arguments\nV[1]",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Capture(meta op) = op\nF(a, b) = 0\nR = Capture(F(10, 1 / 0))\nV = R.Arguments\nfirstArg, *others = V\nothers",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Capture(meta op) = op\nF(a, b) = 0\nR = Capture(F(10, 1 / 0))\nV = R.Arguments\nfirstArg, *others = V\ncount(others)",
+        "expectedNeutral": "ok raw=1 n=1"
+      }
+    ],
+    "explanation": "A collected position is the captured argument itself. Selecting it computes that argument, so `others[0]` reports the division by zero of the second argument, exactly as `V[1]` does. Counting the collected list reads no position.",
+    "notes": "Issue #207, Q-84: the failing-tail variant of `decon-argument-view-binds-its-argument-positions`, with only the final row changed."
+  },
+  {
+    "id": "decon-argument-view-binds-each-fixed-target",
+    "category": "deconstruction",
+    "source": "Add(x, y) = x + y\nCapture(meta op) = op\nR = Capture(Add(10, 20))\n\nV = R.Arguments\na, b = V\na, b, R.Invoke()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "10\n20\n30"
+      }
+    ],
+    "expectedRaw": "S[10, 20, 30]",
+    "expectedEmittedCount": 3,
+    "probes": [
+      {
+        "source": "Add(x, y) = x + y\nCapture(meta op) = op\nR = Capture(Add(10, 20))\na, b = R.Arguments\nb, a",
+        "expectedNeutral": "ok raw=S[20, 10] n=2"
+      },
+      {
+        "source": "Add(x, y) = x + y\nCapture(meta op) = op\nE = Capture(5.Add(1))\nx, y = E.Arguments\nx, y",
+        "expectedNeutral": "ok raw=S[5, 1] n=2"
+      }
+    ],
+    "explanation": "With as many fixed targets as the view has arguments, each target is bound to the argument at its position. The targets are the call's effective arguments: for an extension call `5.Add(1)` the receiver is the first one.",
+    "notes": "Issue #207, Q-84 with CR-9 (the effective supply of an extension call includes its receiver)."
+  },
+  {
+    "id": "decon-argument-view-lone-collector-lists-every-position",
+    "category": "deconstruction",
+    "source": "Add(x, y) = x + y\nCapture(meta op) = op\nR = Capture(Add(10, 20))\n\nV = R.Arguments\n*all = V\nall, count(all)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "[10, 20]\n2"
+      }
+    ],
+    "expectedRaw": "S[L[10, 20], 2]",
+    "expectedEmittedCount": 2,
+    "probes": [
+      {
+        "source": "Add(x, y) = x + y\nCapture(meta op) = op\nR = Capture(Add(10, 20))\nV = R.Arguments\nall = [V]\ncount(all), all[0][1]",
+        "expectedNeutral": "ok raw=S[1, 20] n=2"
+      },
+      {
+        "source": "Add(x, y) = x + y\nCapture(meta op) = op\nR = Capture(Add(10, 20))\nsaved = R.Arguments\ncount(saved), saved[1]",
+        "expectedNeutral": "ok raw=S[2, 20] n=2"
+      },
+      {
+        "source": "Add(x, y) = x + y\nCapture(meta op) = op\nR = Capture(Add(10, 20))\nV = R.Arguments\na, *rest = [V]\ncount(rest), a[1]",
+        "expectedNeutral": "ok raw=S[0, 20] n=2"
+      },
+      {
+        "source": "Box = { public G(x) = x * 2 }\nCapture(meta op) = op\nM = Capture(Box.G(2))\n*all = M.Arguments\nall",
+        "expectedNeutral": "ok raw=L[2] n=1"
+      }
+    ],
+    "explanation": "A lone collecting target collects the view's arguments as one list, one element per argument. A plain definition (`saved = R.Arguments`) keeps the view, and `all = [V]` builds a list whose one element is the view itself. Deconstructing such a list opens the list, not the view inside it.",
+    "notes": "Issue #207, Q-84. Before the decision `*all = V` collected the view itself as one element."
+  },
+  {
+    "id": "decon-argument-view-empty-view",
+    "category": "empty-and-singleton",
+    "source": "Capture(meta op) = op\nZero() = 7\nR = Capture(Zero())\n\n*all = R.Arguments\nall, count(all), R.Invoke()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "[]\n0\n7"
+      }
+    ],
+    "expectedRaw": "S[L[], 0, 7]",
+    "expectedEmittedCount": 3,
+    "probes": [
+      {
+        "source": "Capture(meta op) = op\nZero() = 7\nR = Capture(Zero())\na, *rest = R.Arguments\na",
+        "expectedNeutral": "err arity"
+      },
+      {
+        "source": "Capture(meta op) = op\nZero() = 7\nR = Capture(Zero())\na, *rest = R.Arguments\n1",
+        "expectedNeutral": "ok raw=1 n=1"
+      }
+    ],
+    "explanation": "A call written without arguments has an empty view. A lone collecting target binds the empty list, and a fixed target has no argument to bind, which is the ordinary assignment arity error once a target is read.",
+    "notes": "Issue #207, Q-84 with VAR-06 (a count mismatch is reported only when a target is used)."
+  },
+  {
+    "id": "decon-argument-view-prefix-collector-suffix",
+    "category": "deconstruction",
+    "source": "Capture(meta op) = op\nPack(*items) = 0\nR = Capture(Pack(1, 2, 3, 4, 5, 6))\n\na, b, *middle, y, z = R.Arguments\na, b, middle, y, z",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "1\n2\n[3, 4]\n5\n6"
+      }
+    ],
+    "expectedRaw": "S[1, 2, L[3, 4], 5, 6]",
+    "expectedEmittedCount": 5,
+    "probes": [
+      {
+        "source": "Capture(meta op) = op\nPack(*items) = 0\nR = Capture(Pack(1, 2, 3, 4))\na, b, *middle, y, z = R.Arguments\na, b, middle, y, z",
+        "expectedNeutral": "ok raw=S[1, 2, L[], 3, 4] n=5"
+      },
+      {
+        "source": "Capture(meta op) = op\nPack(*items) = 0\nR = Capture(Pack(1, 2, 3))\n*init, z = R.Arguments\ninit, z",
+        "expectedNeutral": "ok raw=S[L[1, 2], 3] n=2"
+      },
+      {
+        "source": "Capture(meta op) = op\nPack(*items) = 0\nR = Capture(Pack(1, 2, 3))\na, b, *middle, y, z = R.Arguments\na",
+        "expectedNeutral": "err arity"
+      },
+      {
+        "source": "Capture(meta op) = op\nPack(*items) = 0\nR = Capture(Pack(1, (2, 3)*, 4))\na, *middle, z = R.Arguments\na, middle, z",
+        "expectedNeutral": "ok raw=S[1, L[2, 3], 4] n=3"
+      }
+    ],
+    "explanation": "Fixed targets take arguments from the front and from the back, and the collecting target takes exactly the arguments between them as a list, possibly none. An explicit spread written in the captured call contributes its items as separate arguments.",
+    "notes": "Issue #207, Q-84 with VAR-02's allocation and CR-10 (explicit spreads count as supplied cells)."
+  },
+  {
+    "id": "decon-argument-view-keeps-a-structured-argument-whole",
+    "category": "item-supply-vs-value",
+    "source": "Capture(meta op) = op\nPack(*items) = 0\nR = Capture(Pack(1, (2, 3), [4, 5], 6))\n\na, b, *rest = R.Arguments\na, b, rest",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "1\n(2, 3)\n[[4, 5], 6]"
+      }
+    ],
+    "expectedRaw": "S[1, S[2, 3], L[L[4, 5], 6]]",
+    "expectedEmittedCount": 3,
+    "probes": [
+      {
+        "source": "Capture(meta op) = op\nPack(*items) = 0\nR = Capture(Pack((1, 2)))\na, b = R.Arguments\na",
+        "expectedNeutral": "err arity"
+      },
+      {
+        "source": "Capture(meta op) = op\nPack(*items) = 0\nR = Capture(Pack((1, 2)))\npair = R.Arguments[0]\na, b = pair\na, b",
+        "expectedNeutral": "ok raw=S[1, 2] n=2"
+      },
+      {
+        "source": "Capture(meta op) = op\nPack(*items) = 0\nR = Capture(Pack([1, 2]))\n*all = R.Arguments\nall",
+        "expectedNeutral": "ok raw=L[L[1, 2]] n=1"
+      }
+    ],
+    "explanation": "Unpacking opens the view one level only: each argument is one item, whatever it holds. A sequence or list written as one argument stays one value, so `Pack((1, 2))` has one argument and cannot bind two targets. Select the argument first to open it.",
+    "notes": "Issue #207, Q-84: a list or sequence held in a position stays one value (VAR-01, SUP-03)."
+  },
+  {
+    "id": "decon-argument-view-wrong-count-precedes-arguments",
+    "category": "errors",
+    "source": "Capture(meta op) = op\nF(a, b, c) = 0\nR = Capture(F(1 / 0, 2, 3))\n\na, b = R.Arguments\na",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "arity",
+    "expectedErrorPayload": {
+      "kind": "arity",
+      "names": [],
+      "counts": [
+        2,
+        3
+      ]
+    },
+    "probes": [
+      {
+        "source": "Capture(meta op) = op\nF(a, b, c) = 0\nR = Capture(F(1 / 0, 2, 3))\na, b, c, d = R.Arguments\na",
+        "expectedNeutral": "err arity"
+      },
+      {
+        "source": "Capture(meta op) = op\nF(a, b, c) = 0\nR = Capture(F(1 / 0, 2, 3))\na, b, c, *d, e = R.Arguments\na",
+        "expectedNeutral": "err arity"
+      },
+      {
+        "source": "Capture(meta op) = op\nF(a, b, c) = 0\nR = Capture(F(1 / 0, 2, 3))\na, b = R.Arguments\n7",
+        "expectedNeutral": "ok raw=7 n=1"
+      },
+      {
+        "source": "Capture(meta op) = op\nF(a, b, c) = 0\nR = Capture(F(1 / 0, 2, 3))\na, b, c = R.Arguments\na",
+        "expectedNeutral": "err div0"
+      }
+    ],
+    "explanation": "The number of targets is checked against the number of arguments before any argument is computed: two targets cannot bind three arguments, and the report is the ordinary assignment arity error, not the division by zero of the first argument. As for every deconstruction, the mismatch is reported only when a target is read.",
+    "notes": "Issue #207, Q-84 with NEED-05: cardinality comes before any ordinary positional VALUE demand. The last probe has the right count, so reading `a` computes the failing first argument."
+  },
+  {
+    "id": "decon-argument-view-target-shares-the-arguments-one-evaluation",
+    "category": "arithmetic",
+    "source": "Capture(meta op) = op\nF(a, b) = 0\nR = Capture(F(tick(), 5))\n\nV = R.Arguments\na, b = V\na, V[0], a, tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "1\n1\n1\n2"
+      }
+    ],
+    "expectedRaw": "S[1, 1, 1, 2]",
+    "expectedEmittedCount": 4,
+    "probes": [
+      {
+        "source": "Capture(meta op) = op\nF(a, b) = 0\nR = Capture(F(tick(), 5))\nV = R.Arguments\na, b = V\nV[0], a, tick()",
+        "expectedNeutral": "ok raw=S[1, 1, 2] n=3"
+      },
+      {
+        "source": "Capture(meta op) = op\nF(a, b) = a\nR = Capture(F(tick(), 5))\na, b = R.Arguments\nR.Invoke(), a, R.Arguments[0], tick()",
+        "expectedNeutral": "ok raw=S[1, 1, 1, 2] n=4"
+      },
+      {
+        "source": "Capture(meta op) = op\nF(a, b) = tick()\nR = Capture(F(1, 2))\na, b = R.Arguments\na, b, tick()",
+        "expectedNeutral": "ok raw=S[1, 2, 1] n=3"
+      }
+    ],
+    "explanation": "A target and the view observe one and the same argument computation. `tick()` counts executions: the argument runs once, whether the target or `V[0]` reads it first, and the final `tick()` is the second execution in the run. Unpacking never runs the captured call itself.",
+    "notes": "Issue #207, Q-84 with NEED-02 (one evaluation per supplied cell) and CR-9 (the target is never dispatched). Third probe: `F`'s body would tick, and the final `tick()` is still the first."
+  },
+  {
+    "id": "decon-argument-view-collector-leaves-other-positions-suspended",
+    "category": "deconstruction",
+    "source": "Capture(meta op) = op\nF(a, b, c) = 0\nR = Capture(F(10, 1 / 0, 30))\n\nfirst, *others = R.Arguments\nothers[1], count(others), first",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "30\n2\n10"
+      }
+    ],
+    "expectedRaw": "S[30, 2, 10]",
+    "expectedEmittedCount": 3,
+    "probes": [
+      {
+        "source": "Capture(meta op) = op\nF(a, b, c) = 0\nR = Capture(F(10, 1 / 0, 30))\nfirst, *others = R.Arguments\nothers[0]",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Capture(meta op) = op\nF(a, b, c) = 0\nR = Capture(F(10, 1 / 0, 30))\nfirst, *others = R.Arguments\nothers",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Capture(meta op) = op\nF(a, b, c) = 0\nR = Capture(F(10, tick(), 30))\nV = R.Arguments\nfirst, *others = V\nothers[0], V[1], others, tick()",
+        "expectedNeutral": "ok raw=S[1, 1, L[1, 30], 2] n=4"
+      }
+    ],
+    "explanation": "The collecting target is a list of the collected arguments, each still suspended. Selecting one computes only that argument: `others[1]` is `30` while the failing `1 / 0` beside it is never computed, and `count(others)` computes none. Reading the whole list computes every collected argument, so it reports the failure.",
+    "notes": "Issue #207, Q-84 with SEQ-02 (a list's positions are read on demand). Third probe: a collected position, the view and the whole list share the argument's one execution."
+  },
+  {
+    "id": "decon-argument-view-unused-leaves-the-supply-unprepared",
+    "category": "empty-visible-vs-spread",
+    "source": "Capture(meta op) = op\nPack(*items) = 0\nR = Capture(Pack(1, (1 / 0)*))\n\nx, y = R.Arguments\n7",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "7"
+      }
+    ],
+    "expectedRaw": "7",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "Capture(meta op) = op\nPack(*items) = 0\nR = Capture(Pack(1, (1 / 0)*))\nx, y = R.Arguments\nx",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Capture(meta op) = op\nPack(*items) = 0\nR = Capture(Pack(1, (1 / 0)*))\ncount(R.Arguments)",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Capture(meta op) = op\nPack(*items) = 0\nR = Capture(Pack((tick(), tick())*))\nx, y = R.Arguments\ntick(), x, y, count(R.Arguments), tick()",
+        "expectedNeutral": "ok raw=S[1, 2, 3, 2, 4] n=5"
+      }
+    ],
+    "explanation": "A deconstruction nobody reads does nothing, so the captured call's arguments are not even counted. Reading a target counts them, which opens an explicit spread written among them, exactly as `count(R.Arguments)` does: here that spread fails. The spread runs once for every observer of the view.",
+    "notes": "Issue #207, Q-84 with CR-9 (the plan's one sticky preparation). Third probe: the spread's two ticks run when `x` is first read, after the row before it, and `count` reads the recorded preparation."
+  },
+  {
+    "id": "decon-argument-view-leaves-spread-and-plain-uses-unchanged",
+    "category": "item-supply-vs-value",
+    "source": "Capture(meta op) = op\nInc(z) = z + 1\nF(a, f) = 0\nUse(x, f) = f(1) + x\nR = Capture(F(5, Inc))\n\nV = R.Arguments\na, f = V\nUse(V*), a",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "7\n5"
+      }
+    ],
+    "expectedRaw": "S[7, 5]",
+    "expectedEmittedCount": 2,
+    "probes": [
+      {
+        "source": "Capture(meta op) = op\nInc(z) = z + 1\nF(a, f) = 0\nR = Capture(F(5, Inc))\nV = R.Arguments\na, f = V*\na",
+        "expectedNeutral": "err type"
+      },
+      {
+        "source": "Capture(meta op) = op\nInc(z) = z + 1\nF(a, f) = 0\nR = Capture(F(5, Inc))\na, f = R.Arguments\nf(1)",
+        "expectedNeutral": "err arity"
+      },
+      {
+        "source": "Capture(meta op) = op\nInc(z) = z + 1\nF(a, f) = 0\nR = Capture(F(5, Inc))\na, f = R.Arguments\nf",
+        "expectedNeutral": "err arity"
+      }
+    ],
+    "explanation": "Unpacking changes assignment deconstruction only. Spreading the view into a call (`Use(V*)`) still hands over the original arguments, so the callable `Inc` stays callable there. A spread on the right-hand side of a deconstruction (`a, f = V*`) is still an error. A target holds its argument's value, as `V[1]` would, so `f` is not callable.",
+    "notes": "Issue #207, Q-84 with CR-11. Third probe: the value of the argument `Inc` is its own zero-argument demand, an arity error."
+  },
+  {
+    "id": "decon-argument-view-stored-in-a-member",
+    "category": "access-boundaries",
+    "source": "Capture(meta op) = op\nF(a, b) = tick()\nBox = { public Saved = Capture(F(tick(), 2)).Arguments }\n\na, b = Box.Saved\na, b, tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "1\n2\n2"
+      }
+    ],
+    "expectedRaw": "S[1, 2, 2]",
+    "expectedEmittedCount": 3,
+    "probes": [
+      {
+        "source": "Capture(meta op) = op\nF(a, b) = 0\nK(z) = { R = Capture(F(z, z + 1))\n  a, b = R.Arguments\n  a * 10 + b }\nK(1), K(5)",
+        "expectedNeutral": "ok raw=S[12, 56] n=2"
+      },
+      {
+        "source": "Capture(meta op) = op\nF(a, b) = 0\nPick(v) = { a, b = v\n  b }\nR = Capture(F(1, 2))\nPick(R.Arguments)",
+        "expectedNeutral": "ok raw=2 n=1"
+      }
+    ],
+    "explanation": "The rule follows the value, not the way it is written: a view read from a member, passed as an argument or computed inside a call is unpacked like one written in place.",
+    "notes": "Issue #207, Q-84: the rule applies to the runtime value, including a view stored in a property."
+  }
+]

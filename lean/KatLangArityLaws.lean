@@ -1342,7 +1342,11 @@ matches the items element-by-element — so `x, y, z = A` unpacks a stored seque
 `A`. This opening is deconstruction-specific: the written structural patterns open only their
 own kind. In production the unpacking level is `bindNeedOne`'s `.unpack` arm, whose nested level
 is `bindNeedLevel` itself (`nested_unpack_level_is_bind_need_level`), after the right-hand side's
-VALUE demand; a flat call pattern binds whole supply cells
+VALUE demand. (An ARGUMENT VIEW right-hand side never reaches that arm: since issue #207 it is
+unpacked into its argument positions one step BEFORE the binder, `EvalBody.unpackedHead`, which
+hands the binder fixed targets over Ready cells allocated by the same `needLevelSources` —
+`KatLangArityLaws/ArgumentViewUnpacking.lean`. This section is about every other right-hand
+side.) A flat call pattern binds whole supply cells
 (`call_binder_rejects_unaccepted_supply_before_any_effect`,
 `need_level_sources_around_the_collector`). The receiver is not a written structural pattern —
 it has no delimiter to select a kind — so it opens both kinds alike; the end-to-end contrast

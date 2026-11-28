@@ -23,10 +23,10 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 4669
-- guarded: 4521 (697 may capture calls, 3824 cannot)
+- corpus programs: 4682
+- guarded: 4534 (710 may capture calls, 3824 cannot)
 - excluded: 148
-  language-spec: 836 programs, 713 guarded (89 may capture calls), 99 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
+  language-spec: 849 programs, 726 guarded (102 may capture calls), 99 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2821 programs, 2808 guarded (131 may capture calls), 13 excluded: the source does not parse (Lean has no surface parser)
   explorer-internal: 19 programs, 19 guarded (0 may capture calls)
   generated: 744 programs, 735 guarded (365 may capture calls), 9 excluded: invalid front-end programs (Lean has no surface front end)
@@ -761,6 +761,19 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_empty_parameter_list_never_gains_a_lifted_parameter == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_empty_parameter_list_is_not_an_empty_pattern == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_empty_parameter_list_composes_with_public_and_output_spreading == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_argument_view_binds_its_argument_positions == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_argument_view_collected_position_fails_as_its_argument == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_argument_view_binds_each_fixed_target == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_argument_view_lone_collector_lists_every_position == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_argument_view_empty_view == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_argument_view_prefix_collector_suffix == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_argument_view_keeps_a_structured_argument_whole == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_argument_view_wrong_count_precedes_arguments == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_argument_view_target_shares_the_arguments_one_evaluation == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_argument_view_collector_leaves_other_positions_suspended == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_argument_view_unused_leaves_the_supply_unprepared == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_argument_view_leaves_spread_and_plain_uses_unchanged == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_argument_view_stored_in_a_member == true
 
 /-- The guarded programs of this corpus, listed by the loop that emits the guards above; the
     expected totals are computed independently from the corpus partition and from C#'s verdicts. -/
@@ -1477,10 +1490,23 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_empty_parameter_list_accepts_no_argument,
   LanguageSpecCases.case_empty_parameter_list_never_gains_a_lifted_parameter,
   LanguageSpecCases.case_empty_parameter_list_is_not_an_empty_pattern,
-  LanguageSpecCases.case_empty_parameter_list_composes_with_public_and_output_spreading
+  LanguageSpecCases.case_empty_parameter_list_composes_with_public_and_output_spreading,
+  LanguageSpecCases.case_decon_argument_view_binds_its_argument_positions,
+  LanguageSpecCases.case_decon_argument_view_collected_position_fails_as_its_argument,
+  LanguageSpecCases.case_decon_argument_view_binds_each_fixed_target,
+  LanguageSpecCases.case_decon_argument_view_lone_collector_lists_every_position,
+  LanguageSpecCases.case_decon_argument_view_empty_view,
+  LanguageSpecCases.case_decon_argument_view_prefix_collector_suffix,
+  LanguageSpecCases.case_decon_argument_view_keeps_a_structured_argument_whole,
+  LanguageSpecCases.case_decon_argument_view_wrong_count_precedes_arguments,
+  LanguageSpecCases.case_decon_argument_view_target_shares_the_arguments_one_evaluation,
+  LanguageSpecCases.case_decon_argument_view_collector_leaves_other_positions_suspended,
+  LanguageSpecCases.case_decon_argument_view_unused_leaves_the_supply_unprepared,
+  LanguageSpecCases.case_decon_argument_view_leaves_spread_and_plain_uses_unchanged,
+  LanguageSpecCases.case_decon_argument_view_stored_in_a_member
 ]
-#guard languageSpecPrograms.length == 713
-#guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 89
+#guard languageSpecPrograms.length == 726
+#guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 102
 
 /-! ## explorer -/
 
@@ -9158,5 +9184,5 @@ def plannedLoopTempPrograms : List Expr := [
 #guard plannedLoopTempPrograms.length == 36
 #guard (plannedLoopTempPrograms.filter Expr.mayCaptureCalls).length == 36
 
--- 4521 gate guards over 4669 corpus programs.
+-- 4534 gate guards over 4682 corpus programs.
 end KatLang.MayCaptureCallsCorpus

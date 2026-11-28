@@ -653,7 +653,9 @@ theorem runNeedWhileRound_unfolds (step : Algorithm) (ctx : EvalCtx) (env : ValE
         (fun target => runNeedWhileRound target ctx env cells stepName) step ctx env cells stepName).runState s :=
   (production_unfolds (.runNeedWhileRound step ctx env cells stepName) s hc).symm
 
-/-- A user step: the one binder over the state cells' addresses (a binder reads no written slot),
+/-- A user step: the head binder over the state cells' addresses (`bindUserHead`: the one binder,
+    after the unpacking step that leaves every head but an assignment deconstruction's unchanged; a
+    binder reads no written slot),
     ONE fresh binding context, then exactly ONE production `whileVerdictSlots` of the step body
     with the bound context, entered as an ACTUAL CALL (`EvalCtx.enteringInvocation`): the round
     owns the bindings of the step's inner properties. -/
@@ -663,7 +665,7 @@ theorem runNeedWhileRound_user (p : Option ScopeCtx) (pp : List ParameterPattern
     (hc : ProductionCompletes (runNeedWhileRound (.mk p pp o pr out d) ctx env cells stepName) s) :
     (runNeedWhileRound (.mk p pp o pr out d) ctx env cells stepName).runState s =
       (do
-        let some bindings ← bindNeedPatterns bindingChannels
+        let some bindings ← bindUserHead
             ((Algorithm.parameterPatterns (.mk p pp o pr out d)).map NeedPattern.ofParameter) (cells.map Prod.fst)
           | throw Error.badArity
         let next ← needBindingContext ctx bindings

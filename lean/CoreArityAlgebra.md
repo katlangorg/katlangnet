@@ -190,6 +190,14 @@ counterexample in the extraction, while `CoreTests/CollectingBindings.lean`
 (`deconSpreadCaptureCanOpenSingletonStructuredElementFurther`) and
 `CollectingBindingTests.cs` pin the authoritative Lean/C# surface behavior.
 
+The extraction's values are atoms, sequences and lists. An ARGUMENT VIEW
+(`R.Arguments`, a call reference's lazy view) is outside it: since issue #207
+the full model unpacks a view right-hand side into its argument positions in a
+step BEFORE the binder (`EvalBody.unpackedHead`, laws in
+`KatLangArityLaws/ArgumentViewUnpacking.lean`), by the same allocation
+(`needLevelSources`) this algebra's `bindPats` extracts. Nothing below is a
+statement about a view.
+
 `openLoneStructure` models a common one-boundary transformation applied after
 a receiver has selected one structured value: in the full model it appears as
 the deconstruction receiver's opening (`(Result.structureItems? value).getD

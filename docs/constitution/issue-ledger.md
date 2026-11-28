@@ -554,7 +554,7 @@ Each chain lists the decision steps in order (A proposes → B refines → C reg
 
 **Steps:** #126 416e9c7 2026-06-19 proposes/implements `x, y..., z = RHS` via one shared matcher with singleton-boundary normalization (also for calls), lone rest banned -> e6c2bdc 07-11 removes call-side normalization -> #134 d202b74 07-16 lone list opens too -> #138 ab7d2f5 07-18 rest = exact list -> #139 eab2468 07-24 reverses lone-rest ban, respells `...name` -> #140 73648e9 07-29 respells `*name` -> d14f4a7 09-13 doc clarification -> F3 f9615af 09-22 synthetic $deconstruct frames diagnostically transparent -> C-full 702e7d7 09-23 reaffirms calls never open -> open #157 pending (static arity)
 
-**Surviving semantics:** The RHS is evaluated once as a row of the enclosing body, captured, and a lone sequence or list opens exactly ONE level; then the ordinary prefix/collector/suffix binder applies with at most one collecting target (collects an exact list); a scalar RHS is one item; heads are flat (no nested patterns/literals); a call with the same supply never opens it.
+**Surviving semantics:** The RHS is evaluated once as a row of the enclosing body, captured, and a lone sequence or list opens exactly ONE level; then the ordinary prefix/collector/suffix binder applies with at most one collecting target (collects an exact list); a scalar RHS is one item; heads are flat (no nested patterns/literals); a call with the same supply never opens it. *(2026-11-28, current-rule pointer: since the owner decision recorded that day (Q-84, RESOLVED BY DECISION) an argument-view right-hand side `R.Arguments` is unpacked into its effective argument positions, lazily, instead of being one item; `constitution.md` VAR-05, `open-questions.md` Q-84.)*
 
 ### Area: booleans-conditions
 

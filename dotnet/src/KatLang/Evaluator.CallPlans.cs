@@ -755,6 +755,30 @@ public static partial class Evaluator
     }
 
     /// <summary>
+    /// ARGUMENT VIEW <paramref name="view"/> READ AS THE LIST OF ITS POSITIONS (issue #207, Q-84): what
+    /// assignment deconstruction's unpacking receiver opens when its right-hand side is a view. The
+    /// positions are the cells <see cref="PrepareArgumentView"/> returns — the plan's ONE sticky supply,
+    /// with its route resolution, ownership checks and explicit spreads — in index order
+    /// (<see cref="ArgumentViewPositions"/>). No cell is demanded, copied or re-formed, and the captured
+    /// target is never dispatched. The list is transient: only the binder reads it.
+    /// Lean: the positions <c>EvalBody.unpackedHead</c> reads through <c>argumentViewCells</c>.
+    /// </summary>
+    private static EvalResult<CountedResult> ArgumentViewPositionList(Result.CallReference view, EvalCtx ctx)
+    {
+        var cells = PrepareArgumentView(view, ctx);
+        if (cells.IsError) return cells.Error;
+        return EvalResult<CountedResult>.Ok(new CountedResult(Result.ListValue.Deferred(new ArgumentViewPositions(cells.Value)), 1));
+    }
+
+    /// <summary>MIRROR OF <see cref="ArgumentViewPositionList"/> — keep in lock-step.</summary>
+    private static async ValueTask<EvalResult<CountedResult>> ArgumentViewPositionListAsync(Result.CallReference view, EvalCtx ctx)
+    {
+        var cells = await PrepareArgumentViewAsync(view, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        if (cells.IsError) return cells.Error;
+        return EvalResult<CountedResult>.Ok(new CountedResult(Result.ListValue.Deferred(new ArgumentViewPositions(cells.Value)), 1));
+    }
+
+    /// <summary>
     /// A loop's initial state (META-S3-3): the captured plan's ONE sticky supply — exactly the
     /// <see cref="Cells"/> <see cref="PrepareArgumentView"/> returns — together with the slot WRITTEN for each
     /// cell in the captured call (<see cref="Sources"/>, parallel to the cells; <c>null</c> when the recorded
@@ -1607,7 +1631,7 @@ public static partial class Evaluator
 
     /// <summary>A collection builtin other than <c>count</c>, <c>first</c> and <c>last</c> over an argument view.</summary>
     internal static string ArgumentViewUnsupportedMessage(string builtinName)
-        => $"An argument view supports only `count`, `first`, `last`, selection and an argument spread, not `{builtinName}`.";
+        => $"To use an argument view with `{builtinName}`, unpack its positions into a list first, for example with `*items = R.Arguments`.";
 
     /// <summary>
     /// Whether <paramref name="value"/> CONTAINS a call reference at any depth of its sequence and list

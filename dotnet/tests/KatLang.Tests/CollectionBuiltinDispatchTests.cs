@@ -61,7 +61,7 @@ public class CollectionBuiltinDispatchTests
         { "range(1, 10).filter(IsBig).count, count(filter(range(1, 4), IsBig))", "ok (9, 3)", "", true },
         // An argument view is read by count/first/last and refused by every other collection builtin.
         { "First(meta op) = first(op.Arguments)\nInspect(Add(trace(1), 2)), First(Add(trace(5), 6))", "ok (2, 5)", "5", false },
-        { "Total(meta op) = sum(op.Arguments)\nTotal(Add(trace(1), 2))", "err TypeMismatch | while evaluating call to Total: while evaluating call to sum: Type mismatch: An argument view supports only `count`, `first`, `last`, selection and an argument spread, not `sum`. @[23:18, 23:35)", "", false },
+        { "Total(meta op) = sum(op.Arguments)\nTotal(Add(trace(1), 2))", "err TypeMismatch | while evaluating call to Total: while evaluating call to sum: Type mismatch: To use an argument view with `sum`, unpack its positions into a list first, for example with `*items = R.Arguments`. @[23:18, 23:35)", "", false },
     };
 
     [Theory]

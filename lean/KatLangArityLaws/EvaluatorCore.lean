@@ -975,8 +975,61 @@ theorem EvalBody.evalSuppliedCallCounted_mono (origin : CalleeOrigin) (callee : 
   have := EvalBody.originBinding?_mono origin ctx
   unfold EvalBody.evalSuppliedCallCounted; mono_tac
 
+/-- The unpacking of an argument view (issue #207): the right-hand side's VALUE and the view's
+    supply are evaluator answers; the rest is fixed. -/
+theorem EvalBody.unpackedHead_mono (patterns : List NeedPattern) (cells : List Nat) :
+    monotone (fun rec : EvalRec => EvalBody.unpackedHead rec patterns cells) := by
+  unfold EvalBody.unpackedHead needCardinalityGate NeedBinder.cardinalityGate; mono_tac
+
+/-- The head of a user algorithm over its supply: the unpacked head, then the binder. -/
+theorem EvalBody.bindUserHead_mono (patterns : List NeedPattern) (cells : List Nat) :
+    monotone (fun rec : EvalRec => EvalBody.bindUserHead rec patterns cells) := by
+  have := EvalBody.unpackedHead_mono
+  unfold EvalBody.bindUserHead; mono_tac
+
+/-- A head is the unpacking receiver over one cell exactly when it is written so. -/
+theorem unpackingHead?_eq_some_iff (patterns : List NeedPattern) (cells : List Nat)
+    (targets : List NeedPattern) (cell : Nat) :
+    unpackingHead? patterns cells = some (targets, cell) ↔ patterns = [.unpack targets] ∧ cells = [cell] := by
+  constructor
+  · intro h
+    unfold unpackingHead? at h
+    split at h
+    · cases h; exact ⟨rfl, rfl⟩
+    · cases h
+  · rintro ⟨rfl, rfl⟩; rfl
+
+/-- The empty supply (the zero-argument demand, an explicit zero-supply call) is never unpacked. -/
+theorem unpackingHead?_empty_supply (patterns : List NeedPattern) : unpackingHead? patterns [] = none := by
+  unfold unpackingHead?
+  split
+  · rename_i h; cases h
+  · rfl
+
+/-- EVERY OTHER HEAD IS RETURNED UNCHANGED, with no effect: a head that is not exactly the
+    unpacking receiver over one cell is never inspected by the unpacking step. -/
+theorem EvalBody.unpackedHead_ordinary (rec : EvalRec) (patterns : List NeedPattern) (cells : List Nat)
+    (h : unpackingHead? patterns cells = none) :
+    EvalBody.unpackedHead rec patterns cells = pure (patterns, cells) := by
+  unfold EvalBody.unpackedHead; rw [h]
+
+/-- …so such a head is bound by the ONE binder at the evaluator's channels, exactly as before
+    issue #207: the unpacking of an argument view is a conservative extension of every call whose
+    head is not an assignment deconstruction's. -/
+theorem EvalBody.bindUserHead_ordinary (rec : EvalRec) (patterns : List NeedPattern) (cells : List Nat)
+    (h : unpackingHead? patterns cells = none) :
+    EvalBody.bindUserHead rec patterns cells = bindNeedPatterns rec.bindingChannels patterns cells := by
+  unfold EvalBody.bindUserHead
+  rw [EvalBody.unpackedHead_ordinary rec patterns cells h]
+  rfl
+
+/-- The production head binder is the core's head binder at the production answer. -/
+theorem bindUserHead_is_core (patterns : List NeedPattern) (cells : List Nat) :
+    bindUserHead patterns cells = EvalBody.bindUserHead evalUnbounded patterns cells := rfl
+
 theorem EvalBody.evalNeedUserSupplyOutput_mono (callee : Algorithm) (cells : List Nat) (ctx : EvalCtx) (env : ValEnv) :
     monotone (fun rec : EvalRec => EvalBody.evalNeedUserSupplyOutput rec callee cells ctx env) := by
+  have := EvalBody.bindUserHead_mono
   unfold EvalBody.evalNeedUserSupplyOutput; mono_tac
 
 theorem EvalBody.evalNeedUserSupply_mono (callee : Algorithm) (cells : List Nat) (ctx : EvalCtx) (env : ValEnv) :
@@ -998,10 +1051,12 @@ theorem EvalBody.argumentNeed_mono (arg : ResolvedArgumentAlgorithm) (ctx : Eval
 
 theorem EvalBody.runNeedStepSlots_mono (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String) :
     monotone (fun rec : EvalRec => EvalBody.runNeedStepSlots rec step ctx env cells stepName) := by
+  have := EvalBody.bindUserHead_mono
   unfold EvalBody.runNeedStepSlots EvalBody.runNeedStepWith; mono_tac
 
 theorem EvalBody.runNeedWhileRound_mono (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String) :
     monotone (fun rec : EvalRec => EvalBody.runNeedWhileRound rec step ctx env cells stepName) := by
+  have := EvalBody.bindUserHead_mono
   unfold EvalBody.runNeedWhileRound EvalBody.runNeedStepWith; mono_tac
 
 theorem EvalBody.evalAlgOutputSlots_mono (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :

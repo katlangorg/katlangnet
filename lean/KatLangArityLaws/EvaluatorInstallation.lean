@@ -339,7 +339,32 @@ theorem family_callback_installs (rec : EvalRec) (callee : Algorithm) (args : Li
       let cells <- args.mapM readyNeed
       rec.evalNeedFamilySupply callee cells ctx env calleeName) : EvalM CountedResult) := rfl
 
-/-- **The user supplied-call arm binds through the ONE binder at the evaluator's channels**, checks
+/-- **The head binder is the unpacking step, then the ONE binder at the evaluator's channels**
+    (issue #207). On every head but an assignment deconstruction's the unpacking step is `pure`
+    (`EvaluatorCore.EvalBody.bindUserHead_ordinary`). -/
+theorem user_head_binds (rec : EvalRec) (patterns : List NeedPattern) (cells : List Nat) :
+    EvalBody.bindUserHead rec patterns cells = ((do
+      let (head, supply) <- EvalBody.unpackedHead rec patterns cells
+      bindNeedPatterns rec.bindingChannels head supply) : EvalM (Option NeedEnv)) := rfl
+
+/-- **The unpacking of an argument view calls the view's supply, THE cardinality gate and the
+    ordinary allocation** (issue #207, Q-84): over the unpacking receiver and one cell, the
+    right-hand side's VALUE; for a view, `argumentViewCells`, `needCardinalityGate` and one Ready
+    cell per value of `viewTargetValues`, bound as fixed names; for every other value, the head
+    and the supply as they are. -/
+theorem view_unpacking_installs (rec : EvalRec) (targets : List NeedPattern) (cell : Nat) :
+    EvalBody.unpackedHead rec [.unpack targets] [cell] = ((do
+      let (value, _) <- rec.demandNeedRecursive cell
+      match value with
+      | .argView plan =>
+        let positions <- rec.argumentViewCells plan
+        let _ <- needCardinalityGate targets positions.length false (pure (some ()))
+        let opened <- (viewTargetValues targets (positions.map Prod.fst)).mapM readyNeed
+        pure (targets.map NeedPattern.fixedBinder, opened)
+      | _ => pure ([.unpack targets], [cell])) : EvalM (List NeedPattern × List Nat)) := rfl
+
+/-- **The user supplied-call arm binds through the head binder — the ONE binder at the evaluator's
+    channels after the unpacking step** (`user_head_binds`), checks
     the output, enters a fresh binding context and evaluates the body AS AN ACTUAL CALL (the
     invocation mark `EvalCtx.enteringInvocation`: the body's entry records the activation that owns
     the call's inner bindings — or demands a value view's binding cell); the ordinary driver turns
@@ -348,7 +373,7 @@ theorem user_supply_binds (rec : EvalRec) (callee : Algorithm) (cells : List Nat
     (env : ValEnv) :
     EvalBody.evalNeedUserSupplyOutput rec callee cells ctx env = ((do
       let patterns := (Algorithm.parameterPatterns callee).map NeedPattern.ofParameter
-      let some bindings <- withNestedMissingOutput (bindNeedPatterns (rec.bindingChannels) patterns cells)
+      let some bindings <- withNestedMissingOutput (EvalBody.bindUserHead rec patterns cells)
         | throw Error.badArity
       if (Algorithm.output callee).isEmpty then throw (Error.missingOutput .own)
       let next <- needBindingContext ctx bindings
@@ -375,7 +400,7 @@ theorem family_supply_selects (rec : EvalRec) (callee : Algorithm) (cells : List
       let result <- rec.evalAlgOutputCounted body next values
       pure (reCountValueBoundary result)) : EvalM CountedResult) := rfl
 
-/-- A user LOOP STEP binds its state cells through the same binder at the same channels and reads
+/-- A user LOOP STEP binds its state cells through the same head binder (`user_head_binds`) and reads
     its body as the actual call a round is (the invocation mark). -/
 theorem user_step_binds {α : Type} (rec : EvalRec) (read : Algorithm → EvalCtx → ValEnv → EvalM α)
     (atomic : CountedResult → EvalM α) (again : Algorithm → EvalM α)
@@ -383,7 +408,7 @@ theorem user_step_binds {α : Type} (rec : EvalRec) (read : Algorithm → EvalCt
     (o : List Expr) (d : Option PropertyIdentity) (ctx : EvalCtx) (env : ValEnv)
     (cells : List NeedSupply.Sourced) (stepName : String) :
     EvalBody.runNeedStepWith rec read atomic again (.mk p pp op pr o d) ctx env cells stepName = ((do
-      let some bindings <- bindNeedPatterns (rec.bindingChannels)
+      let some bindings <- EvalBody.bindUserHead rec
           ((Algorithm.parameterPatterns (.mk p pp op pr o d)).map NeedPattern.ofParameter) (cells.map Prod.fst)
         | throw Error.badArity
       let next <- needBindingContext ctx bindings

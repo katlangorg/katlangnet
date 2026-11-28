@@ -202,7 +202,7 @@
         "expectedNeutral": "err type"
       }
     ],
-    "explanation": "An argument view supports only `count`, `first`, `last`, selection and spreading into an argument list. Other collection operations and a spread inside a list or sequence are errors rather than a hidden computation of every argument: select the values you need, e.g. `[R.Arguments[0], R.Arguments[1]]`. `Arguments` is a property, so `R.Arguments()` is an error, and like the reference a view cannot be a program result."
+    "explanation": "An argument view supports only `count`, `first`, `last`, selection, spreading into an argument list and unpacking by assignment deconstruction. Other collection operations and a spread inside a list or sequence are errors rather than a hidden computation of every argument: select the values you need, e.g. `[R.Arguments[0], R.Arguments[1]]`. `Arguments` is a property, so `R.Arguments()` is an error, and like the reference a view cannot be a program result."
   },
   {
     "id": "arguments-is-not-an-extension-call",

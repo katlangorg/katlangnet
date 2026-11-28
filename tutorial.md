@@ -3291,6 +3291,25 @@ R.Arguments.count, First(R.Arguments*)
 
 An argument view is not a list: `.first` and `.last` work, but other collection operations such as `sum(R.Arguments)` are errors.
 
+Deconstruction unpacks a view into the captured call's arguments, the way it unpacks a list:
+
+<!-- spec:decon-argument-view-binds-its-argument-positions -->
+```
+Capture(meta op) = op
+F(a, b) = 0
+R = Capture(F(10, 1 / 0))
+
+V = R.Arguments
+firstArg, *others = V
+firstArg
+```
+
+**Result:** `10`
+
+[Open in Playground](https://katlang.org/#1/_KIyadNd_-itdgixdjZ2QdpMlezDd3deu-cUZYQhDTMqzK)
+
+Nothing is computed until one of the names is used. `firstArg` computes only the first argument. `others` is a list of the remaining arguments, each still waiting to be computed: `others[0]` computes the second one and reports its division by zero, exactly as `V[1]` does. An argument that is itself a sequence or a list stays one item. A plain definition such as `saved = V` keeps the view, and `all = [V]` makes a list whose one element is the view.
+
 ### Calling a Captured Call's Algorithm
 
 `.Algorithm` is the captured call's algorithm itself, without its arguments. Calling it runs that algorithm afresh with exactly the arguments you give it, while `R.Invoke()` still runs the captured call:
@@ -3590,7 +3609,7 @@ Postfix forms bind tighter than every operator above them, `^` included.
 | `tick` | `tick()` | The run's counter after adding one: `1`, `2`, `3`, … for each time the call actually runs |
 | `string` | `number.string` | The number as text (dot form only) |
 | `Invoke` | `reference.Invoke()` | Runs the call a `meta` parameter captured (dot form only) |
-| `Arguments` | `reference.Arguments` | A view of the captured call's arguments: `count`, `[i]`, `first`, `last`, and `F(reference.Arguments*)` (dot form only) |
+| `Arguments` | `reference.Arguments` | A view of the captured call's arguments: `count`, `[i]`, `first`, `last`, `F(reference.Arguments*)`, and unpacking with `a, *rest = reference.Arguments` (dot form only) |
 | `Algorithm` | `reference.Algorithm` | The captured call's algorithm: pass it on, or call it with new arguments, as in `reference.Algorithm(8)` (dot form only) |
 | `Math` | `Math.Sqrt(2)`, `sqrt(2)` | Mathematical functions and constants (see [Math Functions](#math-functions)) |
 

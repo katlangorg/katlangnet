@@ -115,7 +115,9 @@ public class DifferentialObservationTests
     public async Task CanonicalPayloadsAgreeOnAllEvaluatorAndPublicRoutes()
     {
         var cases = LanguageSpecCorpus.AllCases().Where(c => c.ExpectedErrorPayload is not null).ToArray();
-        Assert.Equal(new[] { "binding-failure-outranks-repeated-name-conflict", "decon-arity-over", "decon-arity-under",
+        Assert.Equal(new[] { "binding-failure-outranks-repeated-name-conflict", "decon-argument-view-wrong-count-precedes-arguments",
+            // Issue #207 / Q-84 (2026-11-28): the line above, a deconstructed argument view's wrong target count.
+            "decon-arity-over", "decon-arity-under",
             // Q-46 (2026-11-28): an argument to a declaration with an empty parameter list, and the run-time demand a
             // closed empty list keeps for a reference it cannot supply.
             "empty-parameter-list-accepts-no-argument", "empty-parameter-list-never-gains-a-lifted-parameter",
@@ -166,6 +168,7 @@ public class DifferentialObservationTests
         var canonical = LanguageSpecArtifactsTests.GenerateArtifact();
         // Declaration-level output spreading (2026-11-14): 13 -> 15, the two output-spread-* error-payload cases.
         // The explicitly empty parameter list (Q-46, 2026-11-28): 15 -> 17, its two error-payload cases.
-        Assert.Equal(17, canonical.Split('\n').Count(l => l.StartsWith("#guard errorObs ", StringComparison.Ordinal)));
+        // A deconstructed argument view's wrong target count (issue #207, Q-84, 2026-11-28): 17 -> 18.
+        Assert.Equal(18, canonical.Split('\n').Count(l => l.StartsWith("#guard errorObs ", StringComparison.Ordinal)));
     }
 }

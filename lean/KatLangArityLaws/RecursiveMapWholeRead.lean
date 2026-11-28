@@ -613,7 +613,12 @@ theorem userSupplyF (ctxC : EvalCtx) (X : Nat) (s t : EvalState) (r : CountedRes
             | throw Error.badArity
           let next <- needBindingContext ctxC bindings
           (evalFuel j).evalAlgOutputCounted FW { next with enteringInvocation := true } [])
-        pure (reCountValueBoundary result)) := rfl
+        pure (reCountValueBoundary result)) := by
+      -- The head `[x]` is no unpacking receiver, so the head binder is the binder (issue #207).
+      have hhead : unpackingHead? [NeedPattern.ofParameter xPattern] [X] = none := by
+        simp [NeedPattern.ofParameter, xPattern, unpackingHead?]
+      rw [← EvalBody.bindUserHead_ordinary (evalFuel j) [NeedPattern.ofParameter xPattern] [X] hhead]
+      rfl
     rw [hbody]
     refine Ev.bind ?_ (Ev.pure _ _)
     refine Ev.bind (Ev.withNested (Ev.of_eq (bindX _ X s))) ?_

@@ -834,12 +834,14 @@ theorem shared_agreement (A : EvalRec → EvalM Activation) (hA : monotone A) (s
 abbrev calleePatterns (a : Algorithm) : List NeedPattern :=
   (Algorithm.parameterPatterns a).map NeedPattern.ofParameter
 
-/-- A user activation over a supply: the one binder, one fresh binding context, marked as the
+/-- A user activation over a supply: the head binder (`EvalBody.bindUserHead`: the one binder, after
+    the unpacking step of issue #207, which both the loop step and the ordinary call run), one fresh
+    binding context, marked as the
     ACTUAL CALL it is (`EvalCtx.enteringInvocation`: the body's entry records the activation that
     owns the call's inner bindings — the loop round and the ordinary call alike). -/
 def userActivation (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List Nat) (rec : EvalRec) :
     EvalM Activation :=
-  bindNeedPatterns rec.bindingChannels (calleePatterns a) cells >>= fun o =>
+  EvalBody.bindUserHead rec (calleePatterns a) cells >>= fun o =>
     match o with
     | some bindings => needBindingContext ctx bindings >>= fun next =>
         pure (a, { next with enteringInvocation := true }, ValEnv.shadow env (Algorithm.params a))
@@ -849,10 +851,14 @@ theorem monotone_binder (patterns : List NeedPattern) (cells : List Nat) (family
     monotone (fun rec : EvalRec => bindNeedPatterns rec.bindingChannels patterns cells family) := by
   mono_tac
 
+theorem monotone_head (patterns : List NeedPattern) (cells : List Nat) :
+    monotone (fun rec : EvalRec => EvalBody.bindUserHead rec patterns cells) :=
+  EvalBody.bindUserHead_mono patterns cells
+
 theorem monotone_userActivation (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List Nat) :
     monotone (userActivation a ctx env cells) := by
   unfold userActivation
-  exact (monotone_bind _ _ _ (monotone_binder _ _ _) (monotone_const _))
+  exact (monotone_bind _ _ _ (monotone_head _ _) (monotone_const _))
 
 /-- A user step with written output, passing the body checks, without a value view. -/
 structure UserStep (a : Algorithm) : Prop where
@@ -882,7 +888,7 @@ theorem user_loop_body (a : Algorithm) (h : UserStep a) (ctx : EvalCtx) (env : V
   show (EvalBody.runNeedStepSlots rec _ ctx env cells name).runState s = _
   simp only [EvalBody.runNeedStepSlots, EvalBody.runNeedStepWith, loopRead, userActivation,
     EvalM.bind_runState]
-  rcases (bindNeedPatterns rec.bindingChannels _ (cells.map Prod.fst)).runState s with ⟨_ | (_ | b), t⟩
+  rcases (EvalBody.bindUserHead rec _ (cells.map Prod.fst)).runState s with ⟨_ | (_ | b), t⟩
   · rfl
   · rfl
   · simp only [EvalM.bind_runState]
@@ -899,7 +905,7 @@ theorem user_ordinary_body (a : Algorithm) (h : UserStep a) (ctx : EvalCtx) (env
   show (EvalBody.evalNeedUserSupply rec _ cells ctx env).runState s = _
   simp only [EvalBody.evalNeedUserSupply, EvalBody.evalNeedUserSupplyOutput, ordinaryRead, userActivation,
     EvalM.bind_runState, nested_run]
-  rcases (bindNeedPatterns rec.bindingChannels _ cells).runState s with ⟨_ | (_ | b), t⟩
+  rcases (EvalBody.bindUserHead rec _ cells).runState s with ⟨_ | (_ | b), t⟩
   · rfl
   · rfl
   · dsimp only
@@ -910,7 +916,7 @@ theorem user_ordinary_body (a : Algorithm) (h : UserStep a) (ctx : EvalCtx) (env
 /-- The rows of a user step are at value boundaries on this run: for each completed binding from
     `s`, its body, entered in that binding's context as an actual call, satisfies `BoundedRows`. -/
 def UserRowsBounded (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List Nat) (s : EvalState) : Prop :=
-  ∀ b t next u, (bindNeedPatterns bindingChannels (calleePatterns a) cells).runState s = (.ok (some b), t) →
+  ∀ b t next u, (bindUserHead (calleePatterns a) cells).runState s = (.ok (some b), t) →
     (needBindingContext ctx b).runState t = (.ok next, u) →
     BoundedRows (enteredCtx a { next with enteringInvocation := true } u)
       (ValEnv.shadow env (Algorithm.params a)) a.output
@@ -923,12 +929,12 @@ theorem user_activation_domain (a : Algorithm) (h : UserStep a) (ctx : EvalCtx) 
   have hn : NotBuiltin a := by
     obtain ⟨_, _, _, _, _, _, _, rfl⟩ := h.user
     intro b hb; cases hb
-  rcases completedAt_bind_inv (B := fun rec => bindNeedPatterns rec.bindingChannels (calleePatterns a) cells)
+  rcases completedAt_bind_inv (B := fun rec => EvalBody.bindUserHead rec (calleePatterns a) cells)
     (K := fun _ o => match o with
       | some bindings => needBindingContext ctx bindings >>= fun next =>
           pure (a, { next with enteringInvocation := true }, ValEnv.shadow env (Algorithm.params a))
       | none => throw Error.badArity) hp with ⟨o, t₁, hb, hrest⟩ | ⟨_, _, he, _⟩
-  · have hbp := hb.production (monotone_binder _ _ _)
+  · have hbp := hb.production (monotone_head _ _)
     cases o with
     | none =>
       obtain ⟨hr, k, hk⟩ := hrest

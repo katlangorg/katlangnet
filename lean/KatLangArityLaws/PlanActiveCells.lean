@@ -1258,6 +1258,8 @@ macro "act_tac" : tactic => `(tactic| without_info_trees ((try act_unfold_rec) <
   | (with_reducible apply act_lookupOpenProperties)
   | (with_reducible apply act_lookupOpenPropertiesInParentChain)
   | (with_reducible apply EvalBody.terminalAccess_actDisc rec hrec)
+  | (with_reducible apply EvalBody.unpackedHead_actDisc rec hrec)
+  | (with_reducible apply EvalBody.bindUserHead_actDisc rec hrec)
   | (with_reducible apply EvalBody.staticReferenceTerminal_actDisc rec hrec)
   | (with_reducible apply EvalBody.transparentCollectorSlice_actDisc rec hrec)
   | (with_reducible apply EvalBody.transparentRetainedCell_actDisc rec hrec)
@@ -1466,6 +1468,18 @@ theorem EvalBody.evalAlgOutputCountedCore_actDisc (rec : EvalRec) (hrec : ∀ c,
 theorem EvalBody.terminalAccess_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) (t : AliasTerminal) (ctx : EvalCtx) (env : ValEnv) :
     ActDisc (EvalBody.terminalAccess rec t ctx env) := by
   unfold EvalBody.terminalAccess; act_tac
+
+/-- The unpacking of an argument view (`EvalBody.unpackedHead`, issue #207): the right-hand side's
+    VALUE, the view's supply, the cardinality gate and one Ready cell per target. -/
+theorem EvalBody.unpackedHead_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) (patterns : List NeedPattern) (cells : List Nat) :
+    ActDisc (EvalBody.unpackedHead rec patterns cells) := by
+  unfold EvalBody.unpackedHead needCardinalityGate NeedBinder.cardinalityGate; act_tac
+
+/-- The head of a user algorithm over its supply (`EvalBody.bindUserHead`): the unpacked head, then
+    the binder. Proved once and used by the ordinary call and the loop step. -/
+theorem EvalBody.bindUserHead_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) (patterns : List NeedPattern) (cells : List Nat) :
+    ActDisc (EvalBody.bindUserHead rec patterns cells) := by
+  unfold EvalBody.bindUserHead; act_tac
 
 theorem EvalBody.evalZeroArgumentDemandOutputCounted_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
     ActDisc (EvalBody.evalZeroArgumentDemandOutputCounted rec a ctx env) := by

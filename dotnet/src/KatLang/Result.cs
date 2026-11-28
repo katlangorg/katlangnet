@@ -411,9 +411,10 @@ public closed record Result
     /// ARGUMENT VIEW, <c>R.Arguments</c> (an internal facet, <see cref="IsArgumentView"/>; Lean
     /// <c>Result.argView</c>): the lazy, read-only view of the captured call's ORIGINAL effective
     /// argument cells. A view and its reference are different values (<c>R == R.Arguments</c> is
-    /// false), a view is never invocable, and it obeys every boundary above. Its operations are
-    /// <c>count</c>, selection, <c>first</c>/<c>last</c> and the argument spread
-    /// <c>F(R.Arguments*)</c>, which transports the original cells.</para>
+    /// false), a view is never invocable, and it obeys every boundary above. <c>count</c> reads its
+    /// cardinality. Selection and <c>first</c>/<c>last</c> read individual positions.
+    /// Assignment deconstruction binds those positions lazily. The argument spread
+    /// <c>F(R.Arguments*)</c> transports the original cells.</para>
     /// </summary>
     public sealed record CallReference : Result
     {

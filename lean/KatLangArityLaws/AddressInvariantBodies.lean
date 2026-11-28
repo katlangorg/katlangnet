@@ -444,6 +444,82 @@ theorem terminalAccess_app {rec : EvalRec} (hrec : RecSound rec) {t : AliasTermi
 
 attribute [ht_spec] terminalAccess_app
 
+/-- A source of a pattern level holds only supplied cells. -/
+theorem needSourceAt_items_mem {α : Type} (collector? : Option Nat) (extra : Nat) (cells : List α) (index : Nat) :
+    ∀ x ∈ (needSourceAt collector? extra cells index).items, x ∈ cells := by
+  intro x m
+  unfold needSourceAt at m
+  split at m
+  · exact List.mem_of_mem_drop (List.mem_of_mem_take m)
+  · split at m
+    · rename_i cell hcell
+      simp only [NeedSource.items, List.mem_singleton] at m
+      subst m
+      exact List.mem_of_getElem? hcell
+    · cases m
+
+/-- WHAT AN UNPACKED ARGUMENT VIEW BINDS ITS TARGETS FROM IS VALID (issue #207): every value
+    `viewTargetValues` allocates mentions only the view's positions — one as a deferred item, or a
+    collector's slice of them as one list. -/
+theorem viewTargetValues_valid {h : Array NeedCell} {positions : List Nat} (v : ValidAddresses h positions)
+    (targets : List NeedPattern) : CRLV h (viewTargetValues targets positions) := by
+  intro x m
+  unfold viewTargetValues needLevelSources at m
+  obtain ⟨source, ms, hx⟩ := List.mem_filterMap.mp m
+  obtain ⟨i, _, rfl⟩ := List.mem_map.mp ms
+  have hitems := needSourceAt_items_mem
+    (List.findIdx? NeedPattern.isCollecting targets)
+    ((positions.map Result.deferred).length + 1 - targets.length) (positions.map Result.deferred) i
+  have hdef : ∀ y, y ∈ positions.map Result.deferred → RV h y := by
+    intro y my
+    obtain ⟨c, mc, rfl⟩ := List.mem_map.mp my
+    exact RV.deferred (v c mc)
+  cases hs : needSourceAt (List.findIdx? NeedPattern.isCollecting targets)
+      ((positions.map Result.deferred).length + 1 - targets.length) (positions.map Result.deferred) i with
+  | cell item =>
+    rw [hs] at hx hitems
+    cases hx
+    exact hdef item (hitems item (by simp [NeedSource.items]))
+  | collector slice =>
+    rw [hs] at hx hitems
+    cases hx
+    exact RV.list (fun y my => hdef y (hitems y (by simpa [NeedSource.items] using my)))
+  | missing =>
+    rw [hs] at hx
+    cases hx
+
+attribute [ht_lemmas] viewTargetValues_valid
+
+/-- The unpacking of an argument view (`EvalBody.unpackedHead`, issue #207): from valid supplied
+    cells, a valid supply — the cells themselves, or the Ready cells of the view's positions. -/
+theorem unpackedHead_spec {rec : EvalRec} (hrec : RecSound rec) (patterns : List NeedPattern) (cells : List Nat)
+    {P : Array NeedCell → Prop} (_hP : HMono P) (hreq : ∀ h, P h → ValidAddresses h cells) :
+    SoundI P (EvalBody.unpackedHead rec patterns cells) (fun r h => ValidAddresses h r.2) := by
+  unfold EvalBody.unpackedHead needCardinalityGate NeedBinder.cardinalityGate
+  ht_tac
+
+theorem unpackedHead_app {rec : EvalRec} (hrec : RecSound rec) {patterns : List NeedPattern} {cells : List Nat}
+    {P : Array NeedCell → Prop} (hreq : ∀ h, P h → ValidAddresses h cells) :
+    SoundI P (EvalBody.unpackedHead rec patterns cells) (fun r h => ValidAddresses h r.2) :=
+  fun hP => unpackedHead_spec hrec patterns cells hP hreq hP
+
+attribute [ht_spec] unpackedHead_app
+
+/-- The head binder of the ordinary call and the loop step (`EvalBody.bindUserHead`): from valid
+    supplied cells, a valid callee need environment. -/
+theorem bindUserHead_spec {rec : EvalRec} (hrec : RecSound rec) (patterns : List NeedPattern) (cells : List Nat)
+    {P : Array NeedCell → Prop} (_hP : HMono P) (hreq : ∀ h, P h → ValidAddresses h cells) :
+    SoundI P (EvalBody.bindUserHead rec patterns cells) (fun r h => OptEnvValid r h) := by
+  unfold EvalBody.bindUserHead
+  ht_tac
+
+theorem bindUserHead_app {rec : EvalRec} (hrec : RecSound rec) {patterns : List NeedPattern} {cells : List Nat}
+    {P : Array NeedCell → Prop} (hreq : ∀ h, P h → ValidAddresses h cells) :
+    SoundI P (EvalBody.bindUserHead rec patterns cells) (fun r h => OptEnvValid r h) :=
+  fun hP => bindUserHead_spec hrec patterns cells hP hreq hP
+
+attribute [ht_spec] bindUserHead_app
+
 theorem RALV.head' {h : Array NeedCell} {x : ResolvedArgumentAlgorithm} {xs : List ResolvedArgumentAlgorithm}
     (v : RALV h (x :: xs)) : RAV h x := v x List.mem_cons_self
 theorem RALV.tail' {h : Array NeedCell} {x : ResolvedArgumentAlgorithm} {xs : List ResolvedArgumentAlgorithm}
