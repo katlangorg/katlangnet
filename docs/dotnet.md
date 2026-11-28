@@ -11,12 +11,13 @@ dotnet add package KatLang
 1. [Running a program](#running-a-program)
 2. [Configuring a run](#configuring-a-run)
 3. [Parsing, editor tooling and the evaluator layer](#parsing-editor-tooling-and-the-evaluator-layer)
-4. [Plain-text output formatting](#plain-text-output-formatting)
-5. [Loading modules safely](#loading-modules-safely)
-6. [Reproducible randomness](#reproducible-randomness)
-7. [Decimal places: minimum, maximum, source and host](#decimal-places-minimum-maximum-source-and-host)
-8. [Observing intermediate property values](#observing-intermediate-property-values)
-9. [Code links](#code-links)
+4. [Warnings](#warnings)
+5. [Plain-text output formatting](#plain-text-output-formatting)
+6. [Loading modules safely](#loading-modules-safely)
+7. [Reproducible randomness](#reproducible-randomness)
+8. [Decimal places: minimum, maximum, source and host](#decimal-places-minimum-maximum-source-and-host)
+9. [Observing intermediate property values](#observing-intermediate-property-values)
+10. [Code links](#code-links)
 ## Running a program
 
 The simplest embedding call returns a structured result; render it explicitly:
@@ -120,9 +121,21 @@ else
 
 `ParseResult.Diagnostics` keeps the first `SourceProcessingLimits.MaxDiagnosticCount` diagnostics in reporting order (1000 by default). If any are omitted, it adds one unpositioned `DiagnosticCountExceeded` entry with the highest omitted severity. `RunResult.ParseFailure.Errors` contains only the error-severity entries of that list, so it includes the marker only if an error was omitted. A conditional branch that loads modules on demand applies the same bound when selected. If materialization fails, its evaluation error carries the error messages.
 
-Every diagnostic has a `Severity`, and only an error blocks: `ParseResult.HasErrors` is true exactly when the list holds an error, and the engine runs a program whose only diagnostics are warnings. KatLang reports one warning, `DiagnosticCode.UnreachableClauseAfterCatchAll`, on a clause written after a catch-all clause of the same conditional algorithm (`F(x) = …` followed by `F(0) = …`): the later clause is kept, and no call ever selects it. The warning underlines the later clause's head and names the catch-all and its line. Warnings are in `ParseResult.Diagnostics`, so parse the source to show them; a `RunResult` carries errors only.
+Every diagnostic has a `Severity`, and only an error blocks: `ParseResult.HasErrors` is true exactly when the list holds an error, and the engine runs a program whose only diagnostics are warnings. [Warnings](#warnings) describes the one warning KatLang reports and where a host reads it.
 
 `RunResult` and `ParseResult` are library-produced snapshots with readable payloads and deconstruction, not publicly constructible result containers. Use `Result` variant constructors to return values from host operations. The advanced AST is an elaborated semantic representation, not a deeply immutable syntax DTO: `ScopeCtx` describes lexical parent declarations, while runtime activation state stays internal. Host-built AST collections must not be mutated during evaluation or analysis. All four evaluator families support host operations; the `RunFlat` families apply a bounded numeric projection and intentionally discard strings, Booleans, and structure.
+
+## Warnings
+
+KatLang reports one warning, `DiagnosticCode.UnreachableClauseAfterCatchAll`, on a clause written after a catch-all clause of the same conditional algorithm (`F(x) = …` followed by `F(0) = …`): the later clause is kept, and no call ever selects it. The warning underlines the later clause's head and names the catch-all and its line. A warning never stops a program: a parse whose only diagnostics are warnings has no errors, and the program runs as written.
+
+**A host reads warnings from the parse.** `Parser.Parse` and `Parser.ParseAsync` return a `ParseResult`. Its `Diagnostics` list contains retained warnings and errors in parse order. Read each diagnostic’s `Severity`, `Code`, `Message` and optional `Span`. Q-49 has severity `DiagnosticSeverity.Warning`. The parse’s own diagnostic-limit marker has no span and takes the highest omitted severity.
+
+`KatLangEngine.Run` and `RunAsync` evaluate after a warning-only parse. Execution can still fail. A successful run returns `Success` or `NoProgramOutput`, and `ParseFailure.Errors` contains only parse errors. No `RunResult` variant delivers warnings, and the host needs no warning event or callback. Running the engine alone processes the root source once. If a host independently calls `Parser.ParseAsync` and `KatLangEngine.RunAsync`, each call runs the front end and downloads its eager modules.
+
+**Warnings of loaded modules.** With `RunOptions.DownloadCode`, `Parser.ParseAsync` can fetch eager imports such as `Lib = load('…')` or `open '…'`. After a module’s source parses without errors, the loader forwards its retained warnings with their code and severity. The span points to the load in the document the host parsed, including the outer load for a nested import. The message begins with `[while loading <url>]` and the catch-all line it names belongs to the module. Reusing a cached module emits no further warning. A syntax error in the module prevents its warnings from being forwarded.
+
+A module loaded only when evaluation selects a conditional branch falls outside the completed parse. The host receives no warning from that module. A shadowed clause written directly in the parsed source is visible even inside a branch that never runs.
 
 ## Plain-text output formatting
 
