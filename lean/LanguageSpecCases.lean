@@ -14,16 +14,16 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 820
+- specification surface cases: 824
 - excluded parse-level cases (Lean has no surface parser): 95
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 701
-- probe observations (checked by surface runners): 1721
+- Lean-guarded cases: 705
+- probe observations (checked by surface runners): 1732
 - internal-node cases live in the semantic-explorer corpus, not here: see
   lean/SemanticExplorerCases.lean
 - cache-publication pilot (KL-06): 4 cases guard their published zero-argument cache entries
   (2 with entries, 2 with an empty cache; 2 of them fail);
-  the other 697 programs have no cache observation, which is not an empty cache;
+  the other 701 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -521,6 +521,11 @@ def case_logical_left_operand_is_judged_first : Expr :=
   .algorithmExpr (alg [] [] [] [(.binary .and (.num 1) (.comparison (.binary .div (.num 1) (.num 0)) [{ op := .gt, operand := (.num 0) }]))])
 #guard obs case_logical_left_operand_is_judged_first == "err type"
 
+-- xor-binds-between-or-and-and [arithmetic]: true or false xor true \n true xor true and false
+def case_xor_binds_between_or_and_and : Expr :=
+  .algorithmExpr (alg [] [] [] [(.binary .or (.boolLiteral true) (.binary .xor (.boolLiteral false) (.boolLiteral true))), (.binary .xor (.boolLiteral true) (.binary .and (.boolLiteral true) (.boolLiteral false)))])
+#guard obs case_xor_binds_between_or_and_and == "ok raw=S[true, true] n=2"
+
 -- power-unary-precedence [arithmetic]: -2 ^ 2 \n (-2) ^ 2 \n 2 ^ 3 ^ 2
 def case_power_unary_precedence : Expr :=
   .algorithmExpr (alg [] [] [] [(.unary .minus (.binary .pow (.num 2) (.num 2))), (.binary .pow (.unary .minus (.num 2)) (.num 2)), (.binary .pow (.num 2) (.binary .pow (.num 3) (.num 2)))])
@@ -892,6 +897,16 @@ def case_decon_unpacks_stored_value : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1, .num 2, .num 3]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "A"]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "y"])
 #guard obs case_decon_unpacks_stored_value == "ok raw=2 n=1"
 
+-- decon-named-spread-intermediate-binds-its-element [deconstruction]: Points = [(10, 20)] \n Point = Points* \n x, y = Point \n x, y
+def case_decon_named_spread_intermediate_binds_its_element : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Points" (alg [] [] [] [(.listLiteral [(.capture [.num 10, .num 20])])]), privateProp "Point" (alg [] [] [] [(.sequenceSpread (.resolve "Points"))]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "Point"]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x", .resolve "y"])
+#guard obs case_decon_named_spread_intermediate_binds_its_element == "ok raw=S[10, 20] n=2"
+
+-- decon-list-spread-binds-each-whole-item [deconstruction]: x, y = [(10, 20), (30, 40)]* \n x, y
+def case_decon_list_spread_binds_each_whole_item : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.sequenceSpread (.listLiteral [(.capture [.num 10, .num 20]), (.capture [.num 30, .num 40])]))]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x", .resolve "y"])
+#guard obs case_decon_list_spread_binds_each_whole_item == "ok raw=S[S[10, 20], S[30, 40]] n=2"
+
 -- decon-tutorial-full [deconstruction]: A = 1, 2, 3, 4, 5 \n  \n x, *y, z = A \n x \n y \n z
 def case_decon_tutorial_full : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1, .num 2, .num 3, .num 4, .num 5]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "A"]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "x", .resolve "y", .resolve "z"])
@@ -1228,6 +1243,11 @@ def case_family_collecting_heads_fixed_and_collecting_are_distinct : Expr :=
 def case_family_nested_collector_fallback_and_demand : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Deep" (.conditional none [] [⟨.sequenceValue [.sequenceValue [.litString "pair", .listValue [.bind "x", .sequenceValue [.bind "first", .bind "others" true]]]], (alg [] [] [] [.param "others"])⟩, ⟨.sequenceValue [.sequenceValue [.bind "tag", .listValue [.bind "x", .bind "more" true]]], (alg [] [] [] [.param "more"])⟩, ⟨.bind "other", (alg [] [] [] [.stringLiteral "fallback"])⟩])] [(.call (.resolve "Deep") [(.capture [.stringLiteral "pair", (.listLiteral [.num 1, (.capture [.num 2, .num 3, .num 4])])])]), (.call (.resolve "Deep") [(.capture [.stringLiteral "other", (.listLiteral [.num 1, (.capture [.num 2, .num 3])])])]), (.call (.resolve "Deep") [(.capture [.stringLiteral "pair", (.listLiteral [.num 1, .num 2, .num 3])])]), (.call (.resolve "Deep") [(.capture [.stringLiteral "pair", .num 7])]), (.call (.resolve "Deep") [(.capture [.stringLiteral "none", (.listLiteral [(.binary .div (.num 1) (.num 0)), .num 9])])])])
 #guard obs case_family_nested_collector_fallback_and_demand == "ok raw=S[L[3, 4], L[S[2, 3]], L[2, 3], 'fallback', L[9]] n=5"
+
+-- family-nested-collector-forwards-the-whole-slot [conditionals]: Target([head, *items]) = items.count \n F([]) = 0 \n F([head, *items]) = Target \n  \n F([1, 2, 3])
+def case_family_nested_collector_forwards_the_whole_slot : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Target" (algWithParameterPatterns [.listValue [.capture { name := "head" }, .capture { name := "items", kind := .collecting }]] [] [] [(.dotCall (.param "items") "count" none)]), privateProp "F" (.conditional none [] [⟨.sequenceValue [.listValue []], (alg [] [] [] [.num 0])⟩, ⟨.sequenceValue [.listValue [.bind "head", .bind "items" true]], (alg [] [] [] [(.call (.resolve "Target") [(.listLiteral [.param "head", (.sequenceSpread (.param "items"))])])])⟩])] [(.call (.resolve "F") [(.listLiteral [.num 1, .num 2, .num 3])])])
+#guard obs case_family_nested_collector_forwards_the_whole_slot == "ok raw=2 n=1"
 
 -- wrapped-pair-collapses [sequence-construction]: ((1, 2))
 def case_wrapped_pair_collapses : Expr :=
@@ -3769,7 +3789,7 @@ def case_decon_target_calls_reuse_the_shared_source : Expr :=
   .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.call (.resolve "tick") []), .num 20]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])] [(.call (.resolve "a") []), (.call (.resolve "a") []), .resolve "b"])
 #guard obs case_decon_target_calls_reuse_the_shared_source == "ok raw=S[1, 1, 20] n=3"
 
--- 701 canonical Lean-guarded specification cases.
+-- 705 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -3832,6 +3852,7 @@ def specCaseIds : List String := [
   "logical-and-or-short-circuit",
   "logical-short-circuit-skips-effects",
   "logical-left-operand-is-judged-first",
+  "xor-binds-between-or-and-and",
   "power-unary-precedence",
   "not-binds-below-comparisons",
   "comparison-chains-compare-adjacent-pairs",
@@ -3905,6 +3926,8 @@ def specCaseIds : List String := [
   "decon-arity-under",
   "decon-arity-over",
   "decon-unpacks-stored-value",
+  "decon-named-spread-intermediate-binds-its-element",
+  "decon-list-spread-binds-each-whole-item",
   "decon-tutorial-full",
   "decon-lone-collecting",
   "variadic-grouped-and-spread",
@@ -3972,6 +3995,7 @@ def specCaseIds : List String := [
   "literal-clause-sequence-pattern-collects-between-fixed-positions",
   "family-collecting-heads-fixed-and-collecting-are-distinct",
   "family-nested-collector-fallback-and-demand",
+  "family-nested-collector-forwards-the-whole-slot",
   "wrapped-pair-collapses",
   "pair-of-pairs-preserved",
   "pair-then-empty-preserved",
@@ -4479,7 +4503,7 @@ def specCaseIds : List String := [
   "selective-collector-take-count-error-precedes-elements",
   "decon-target-calls-reuse-the-shared-source"
 ]
-#guard specCaseIds.length == 701
+#guard specCaseIds.length == 705
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards

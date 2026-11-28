@@ -2846,11 +2846,19 @@ public sealed class Parser
     /// targets, which demands the right-hand side as an ordinary VALUE (so a right-hand
     /// side without output is that missing output) and binds the targets as one flat
     /// pattern list (fixed prefix and suffix, at most one collector) against its
-    /// ONE-LEVEL items: a lone sequence or list value is opened one level and any other
-    /// value is one item (Python-style: <c>x, y, z = A</c> splits a stored sequence or
-    /// list <c>A</c>, and <c>x, *rest = 1</c> binds <c>rest = []</c>). It has no delimiter
+    /// ONE-LEVEL items. The value is the hoisted property's ordinary capture of the
+    /// right-hand side's rows: a written spread contributes its immediate items, and a
+    /// capture of one item is that item itself. The receiver then opens the captured
+    /// value one level: a sequence or list value supplies its immediate items and any
+    /// other value is one item (Python-style: <c>x, y, z = A</c> splits a stored sequence
+    /// or list <c>A</c>, and <c>x, *rest = 1</c> binds <c>rest = []</c>). It has no delimiter
     /// that could select a value kind, so it opens both kinds alike; the kind-specific
-    /// structural patterns never do. Explicit <c>x, y, z = A*</c> supplies the same items.
+    /// structural patterns never do. So <c>x, y = A*</c> binds exactly what
+    /// <c>P = A*</c> / <c>x, y = P</c> binds: the same items as <c>x, y = A</c>, unless
+    /// <c>A</c> is a one-element list whose element is itself a sequence or list, which
+    /// the spread exposes and the receiver opens one level further (Q-51: with
+    /// <c>A = [(1, 2)]</c>, <c>x, y = A*</c> binds 1 and 2, while <c>x, y = A</c> has one
+    /// item for two targets).
     /// This unpacking is deconstruction-specific and does not change ordinary calls,
     /// which still pass <c>A</c> as one argument unless <c>A*</c> is written.
     /// Synthetic constructs carry no source spans; only the target property names are

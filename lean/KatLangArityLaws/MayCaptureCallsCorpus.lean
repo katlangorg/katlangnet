@@ -23,10 +23,10 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 4653
-- guarded: 4509 (697 may capture calls, 3812 cannot)
+- corpus programs: 4657
+- guarded: 4513 (697 may capture calls, 3816 cannot)
 - excluded: 144
-  language-spec: 820 programs, 701 guarded (89 may capture calls), 95 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
+  language-spec: 824 programs, 705 guarded (89 may capture calls), 95 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2821 programs, 2808 guarded (131 may capture calls), 13 excluded: the source does not parse (Lean has no surface parser)
   explorer-internal: 19 programs, 19 guarded (0 may capture calls)
   generated: 744 programs, 735 guarded (365 may capture calls), 9 excluded: invalid front-end programs (Lean has no surface front end)
@@ -103,6 +103,7 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_logical_and_or_short_circuit == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_logical_short_circuit_skips_effects == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_logical_left_operand_is_judged_first == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_xor_binds_between_or_and_and == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_power_unary_precedence == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_not_binds_below_comparisons == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_comparison_chains_compare_adjacent_pairs == false
@@ -176,6 +177,8 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_arity_under == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_arity_over == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_unpacks_stored_value == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_named_spread_intermediate_binds_its_element == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_list_spread_binds_each_whole_item == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_tutorial_full == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_lone_collecting == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_variadic_grouped_and_spread == false
@@ -243,6 +246,7 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_literal_clause_sequence_pattern_collects_between_fixed_positions == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_family_collecting_heads_fixed_and_collecting_are_distinct == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_family_nested_collector_fallback_and_demand == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_family_nested_collector_forwards_the_whole_slot == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_wrapped_pair_collapses == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_pair_of_pairs_preserved == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_pair_then_empty_preserved == false
@@ -808,6 +812,7 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_logical_and_or_short_circuit,
   LanguageSpecCases.case_logical_short_circuit_skips_effects,
   LanguageSpecCases.case_logical_left_operand_is_judged_first,
+  LanguageSpecCases.case_xor_binds_between_or_and_and,
   LanguageSpecCases.case_power_unary_precedence,
   LanguageSpecCases.case_not_binds_below_comparisons,
   LanguageSpecCases.case_comparison_chains_compare_adjacent_pairs,
@@ -881,6 +886,8 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_decon_arity_under,
   LanguageSpecCases.case_decon_arity_over,
   LanguageSpecCases.case_decon_unpacks_stored_value,
+  LanguageSpecCases.case_decon_named_spread_intermediate_binds_its_element,
+  LanguageSpecCases.case_decon_list_spread_binds_each_whole_item,
   LanguageSpecCases.case_decon_tutorial_full,
   LanguageSpecCases.case_decon_lone_collecting,
   LanguageSpecCases.case_variadic_grouped_and_spread,
@@ -948,6 +955,7 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_literal_clause_sequence_pattern_collects_between_fixed_positions,
   LanguageSpecCases.case_family_collecting_heads_fixed_and_collecting_are_distinct,
   LanguageSpecCases.case_family_nested_collector_fallback_and_demand,
+  LanguageSpecCases.case_family_nested_collector_forwards_the_whole_slot,
   LanguageSpecCases.case_wrapped_pair_collapses,
   LanguageSpecCases.case_pair_of_pairs_preserved,
   LanguageSpecCases.case_pair_then_empty_preserved,
@@ -1455,7 +1463,7 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_selective_collector_take_count_error_precedes_elements,
   LanguageSpecCases.case_decon_target_calls_reuse_the_shared_source
 ]
-#guard languageSpecPrograms.length == 701
+#guard languageSpecPrograms.length == 705
 #guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 89
 
 /-! ## explorer -/
@@ -9134,5 +9142,5 @@ def plannedLoopTempPrograms : List Expr := [
 #guard plannedLoopTempPrograms.length == 36
 #guard (plannedLoopTempPrograms.filter Expr.mayCaptureCalls).length == 36
 
--- 4509 gate guards over 4653 corpus programs.
+-- 4513 gate guards over 4657 corpus programs.
 end KatLang.MayCaptureCallsCorpus

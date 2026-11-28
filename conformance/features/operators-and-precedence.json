@@ -202,6 +202,35 @@
     "explanation": "The left operand of `and` and `or` must be a Boolean, and that is checked before the right operand is evaluated: `1 and …` is a type error whatever `…` is. A right operand is checked only when it is evaluated, so `true and 1` is a type error while `false and 1` is `false`."
   },
   {
+    "id": "xor-binds-between-or-and-and",
+    "category": "arithmetic",
+    "source": "true or false xor true\ntrue xor true and false",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "true\ntrue"
+      }
+    ],
+    "expectedRaw": "S[true, true]",
+    "expectedEmittedCount": 2,
+    "probes": [
+      {
+        "source": "(true or false) xor true",
+        "expectedNeutral": "ok raw=false n=1"
+      },
+      {
+        "source": "(true xor true) and false",
+        "expectedNeutral": "ok raw=false n=1"
+      },
+      {
+        "source": "true or false xor 1 / 0 > 0",
+        "expectedNeutral": "ok raw=true n=1"
+      }
+    ],
+    "explanation": "`xor` binds less tightly than `and` and more tightly than `or` (`or` < `xor` < `and`), so each side of an exclusive choice can be a conjunction, and the whole choice can be one alternative of a disjunction. `true or false xor true` is `true or (false xor true)`, which is `true`, while the other grouping `(true or false) xor true` is `false`. `true xor true and false` is `true xor (true and false)`, which is `true`, while `(true xor true) and false` is `false`. The short circuit applies to the grouped expression: in `true or false xor 1 / 0 > 0` the whole exclusive choice is the right operand of `or`, so it is never evaluated.",
+    "notes": "Q-57 (owner decision 2026-11-27). `Parser.BinaryOperatorPrecedence` gives `or` 1, `xor` 2 and `and` 3. Lean has no parser: its program is derived from the tree the C# parser built, and its guard checks that tree's value."
+  },
+  {
     "id": "power-unary-precedence",
     "category": "arithmetic",
     "source": "-2 ^ 2\n(-2) ^ 2\n2 ^ 3 ^ 2",

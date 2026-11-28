@@ -546,5 +546,30 @@
       }
     ],
     "explanation": "A collector may stand below a second structural level, and the clauses are tried in written order over the same argument. A clause whose literal, kind or length does not match is skipped and the next one is tried; the catch-all takes what no structural clause matches. Matching demands only what a pattern inspects: a list position that a plain name or the collector takes stays unread (`Deep(('none', [1 / 0, 9]))`, and `rest.count` in `Size`), while a position a literal inspects is demanded, and its failure aborts dispatch instead of falling through to a later clause."
+  },
+  {
+    "id": "family-nested-collector-forwards-the-whole-slot",
+    "category": "conditionals",
+    "source": "Target([head, *items]) = items.count\nF([]) = 0\nF([head, *items]) = Target\n\nF([1, 2, 3])",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "2"
+      }
+    ],
+    "expectedRaw": "2",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "Target([head, *items]) = items.count\nG([head, *items]) = Target\nG([1, 2, 3])",
+        "expectedNeutral": "ok raw=2 n=1"
+      },
+      {
+        "source": "Target([head, *items]) = items.count\nF([]) = 0\nF([head, *items]) = Target(items)\nF([1, 2, 3])",
+        "expectedNeutral": "ok raw=1 n=1"
+      }
+    ],
+    "explanation": "Bare forwarding hands a callee the body's WHOLE argument positions, in a clause branch exactly as in an ordinary definition. The branch `F([head, *items]) = Target` forwards its whole list argument, because `Target`'s parameter is the same pattern `[head, *items]`: `F([1, 2, 3])` calls `Target([1, 2, 3])`, whose `items` is `[2, 3]`, so the result is `2`, as with the ordinary definition `G([head, *items]) = Target`. The nested collecting name `items` belongs to the branch and is no outer slot. Passing it instead, as the explicit call `Target(items)` does, gives `1`. Nor can it alone supply a callee's top-level collecting parameter: with `Count(*items) = items.count`, the branch `F([head, *items]) = Count` is the front-end error `UnforwardableParameter`, as `G([head, *items]) = Count` is.",
+    "notes": "Q-47 (owner decision 2026-11-27). Lean `Pattern.bareForwardingOwn` and `bareForwardingArgument`; C# `BareForwardingSources.OfBranchHead` and `ImplicitArgumentResolver.BareForwardingArgument`. `ClauseFamilyCollectingPatternTests.BareForwarding_SeesWholeOuterSlots_InABranchAsInAnOrdinaryBody` runs the family and its ordinary-definition control on six execution routes and pins the refusal's diagnostic codes against the same control."
   }
 ]

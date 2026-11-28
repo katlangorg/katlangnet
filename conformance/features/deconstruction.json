@@ -230,6 +230,64 @@
     "includeInGeneratorPrompt": true
   },
   {
+    "id": "decon-named-spread-intermediate-binds-its-element",
+    "category": "deconstruction",
+    "source": "Points = [(10, 20)]\nPoint = Points*\nx, y = Point\nx, y",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "10\n20"
+      }
+    ],
+    "expectedRaw": "S[10, 20]",
+    "expectedEmittedCount": 2,
+    "probes": [
+      {
+        "source": "Points = [(10, 20)]\nx, y = Points*\nx, y",
+        "expectedNeutral": "ok raw=S[10, 20] n=2"
+      },
+      {
+        "source": "Points = [(10, 20)]\nPoint = Points*\nPoint",
+        "expectedNeutral": "ok raw=S[10, 20] n=1"
+      },
+      {
+        "source": "Points = [(10, 20)]\nx, y = Points\nx",
+        "expectedNeutral": "err arity"
+      }
+    ],
+    "explanation": "Assignment deconstruction captures the right-hand side's rows into one value by ordinary capture, then opens that value one level. Naming the captured value first changes nothing: `Point = Points*` captures the one spread item, so `Point` is the pair `(10, 20)` itself, and `x, y = Point` opens it into `x = 10` and `y = 20`, exactly as the inline `x, y = Points*` does. The opener stops after one level: `x, y = Points` opens only the outer list, whose one element is the pair, so two targets receive one value and the read of `x` is an `ArityMismatch`.",
+    "notes": "Q-51 (owner decision 2026-11-28), VAR-05. Lean `NeedBinder.bindOne` (the `.unpack` branch, `Result.spreadItems`); C# `Evaluator.BindAcceptedNeedPatterns` over the one `UnpackingParameterPattern` of `Parser.AddDeconstructionProperties`."
+  },
+  {
+    "id": "decon-list-spread-binds-each-whole-item",
+    "category": "deconstruction",
+    "source": "x, y = [(10, 20), (30, 40)]*\nx, y",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(10, 20)\n(30, 40)"
+      }
+    ],
+    "expectedRaw": "S[S[10, 20], S[30, 40]]",
+    "expectedEmittedCount": 2,
+    "probes": [
+      {
+        "source": "Points = [(10, 20), (30, 40)]\nx, y = Points*\nx, y",
+        "expectedNeutral": "ok raw=S[S[10, 20], S[30, 40]] n=2"
+      },
+      {
+        "source": "x, y = [(10, 20), (30, 40)]\nx, y",
+        "expectedNeutral": "ok raw=S[S[10, 20], S[30, 40]] n=2"
+      },
+      {
+        "source": "a, b, c, d = [(10, 20), (30, 40)]*\na",
+        "expectedNeutral": "err arity"
+      }
+    ],
+    "explanation": "A written spread contributes its immediate items to the capture of the right-hand side. Two spread items are captured as one sequence of those items, each kept whole, and deconstruction opens that sequence one level: `x` is the pair `(10, 20)` and `y` the pair `(30, 40)`. Nothing reopens a spread-produced item, so four targets do not receive the four numbers: against the two pairs they are an `ArityMismatch`. The bare list `x, y = [(10, 20), (30, 40)]` binds the same pairs, because deconstruction opens the list itself one level.",
+    "notes": "Q-51 (owner decision 2026-11-28), VAR-05 and SUP-03."
+  },
+  {
     "id": "decon-tutorial-full",
     "category": "deconstruction",
     "source": "A = 1, 2, 3, 4, 5\n\nx, *y, z = A\nx\ny\nz",
