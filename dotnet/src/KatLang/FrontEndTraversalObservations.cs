@@ -981,6 +981,47 @@ internal sealed class FrontEndTraversalObservations
     internal void RecordSummaryMemberHolderComparisonEntries(long entries)
         => SummaryMemberHolderComparisonEntries = checked(SummaryMemberHolderComparisonEntries + entries);
 
+    /// <summary>
+    /// SELF-READING MEMBERS: later evaluations of a member that forms a component of its own by reading itself whose copied
+    /// expansion equals, in content and reference order, the member's own seed folded. Count the choice before observing the
+    /// expansion's cancellation checkpoint.
+    /// </summary>
+    public long SummaryMemberSelfDominatingReads { get; private set; }
+
+    /// <summary>
+    /// SELF-READING MEMBERS: the own seeds those evaluations folded in place where the copied change test folded them (each
+    /// held parts), and the entries those seeds hold once folded — the flat width the member publishes.
+    /// </summary>
+    public long SummaryMemberSelfReadFolds { get; private set; }
+
+    /// <summary>The entries of the seeds counted by <see cref="SummaryMemberSelfReadFolds"/>, once folded.</summary>
+    public long SummaryMemberSelfReadFoldEntries { get; private set; }
+
+    /// <summary>Positions checked in a flat self-reading member's producing record, including entries indexed on a miss.</summary>
+    public long SummaryMemberSelfReadProofEntries { get; private set; }
+
+    internal void RecordSummaryMemberSelfReadProofEntries(int entries)
+        => SummaryMemberSelfReadProofEntries = checked(SummaryMemberSelfReadProofEntries + entries);
+
+    /// <summary>
+    /// SELF-READING MEMBERS: later evaluations of a member that forms a component of its own by reading itself that took the
+    /// copied expansion, because their own seed does not provably equal it (also counted in
+    /// <see cref="SummaryMemberExpansions"/>).
+    /// </summary>
+    public long SummaryMemberSelfReadCopies { get; private set; }
+
+    internal void RecordSummaryMemberSelfReadCopy()
+        => SummaryMemberSelfReadCopies = checked(SummaryMemberSelfReadCopies + 1);
+
+    internal void RecordSummaryMemberSelfDominatingRead()
+        => SummaryMemberSelfDominatingReads = checked(SummaryMemberSelfDominatingReads + 1);
+
+    internal void RecordSummaryMemberSelfReadFold(int entries)
+    {
+        SummaryMemberSelfReadFolds = checked(SummaryMemberSelfReadFolds + 1);
+        SummaryMemberSelfReadFoldEntries = checked(SummaryMemberSelfReadFoldEntries + entries);
+    }
+
     /// <summary>Entries copied from small flat members by holding expansions, including duplicate inputs.</summary>
     public long MemberEntriesCopied { get; private set; }
     internal void RecordMemberEntriesCopied(int entries) => MemberEntriesCopied += entries;

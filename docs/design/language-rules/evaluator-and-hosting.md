@@ -1211,7 +1211,7 @@ Residuals.
 
 - A chord's first re-evaluation copies the holder that closes the chord (the remaining evaluation folds above), and distinct-holder chords copy on every re-evaluation. Removing that would need held re-evaluations with exact widths. MIXED-CYCLE COMPLETE SEEDS measured holding on re-evaluations and rejected it, with the change test it had then.
 - Ordered holders that the looser bound used to materialize early now stay unfolded. Each copying reader folds them, and ordered expansions fold under their own budgets where they used to hold. In the pre-review campaign over 8,000 generated chorded levels the exposure pass allocated 1.57 % less in total, but 201 of them allocate up to 0.97 % more. Over the eight corpora measured per program (73,979 valid programs), each corpus's total changes by −1.58 % to +0.02 %, and 1,028 programs allocate more than 0.1 % more, none more than 0.97 %. In one of the ten levels where a budget reads a replaced holder, the budget folds visit more entries (`MemberBudgetFoldEntries` 174 → 220) with the same held parts.
-- Members that read themselves (single-member cycles outside mixed components) still fold in their change tests: 2,000,964 entries at K = 2,000 in the self-reads control.
+- After CHORDED CYCLES, the self-reads control still folded 2,000,964 entries in change tests at K = 2,000. SELF-READING MEMBERS below accounts for those folds and their replacement.
 
 Pre-review differential evidence. The nine corpora of ORDERED HOLDING (88,914 programs) and two new generated sets of chorded levels (8,000 and 4,000) were used: forward chords of varying reach, backward reads, members without requirements of their own, wide own sets, a few paths and escaping names, closing references or none, enclosing owners, readers and navigated block cycles, in three declaration orders. Dominating reads occur in 13,412 programs, kept holders without a fold in 8,974, and budget reads of a replaced holder in 20.
 
@@ -1244,3 +1244,107 @@ The last one failed no test at first, but it reorders published references in 17
 - 150 generated chorded levels;
 - cancellation at the first dominating read;
 - the exact work bound on three fixtures.
+
+SELF-READING MEMBERS (November 28 2026, over `095d8f50`; C# exposure implementation only — no classification, requirement, diagnostic kind, value or Lean rule changes). A member that reads itself, as in the self-reads control `P1 = P1 + p1 + Lib.X`, `Pi = Pi + P(i-1) + pi` (output `PK`), forms a component of its own. The member solve evaluates it twice. The first evaluation reads its own seed still empty and makes a share of its predecessor: a flat copy when the predecessor holds at most eight entries, otherwise the share holds it by reference. The second evaluation reads that share and the predecessor. It was a full expansion, because a cycle member holds nothing: it copied both seeds' own sets into a new flat seed and folded what they held. Its change test then folded the share in place to find it equal. That is three passes over the member's width. At K = 500 / 1,000 / 2,000 the exposure pass allocated 36.2 / 109.8 / 363.5 MB on `095d8f50`.
+
+Attribution at K = 2,000, from a scratch copy-by-site probe and a solving-thread allocation probe (one pass each):
+
+| Site | Entries | MB |
+| --- | --- | --- |
+| Exploration: the second evaluations' copied expansions | 2,003,070 union and 2,000,964 fold entries | 150.9 |
+| Change tests: the in-place fold of each first-evaluation share | 2,000,964 fold entries | 149.8 |
+| First-evaluation shares | — | 1.4 |
+| Rest of the member solve (records, readers, checkpoints) | — | 11.8 |
+| Outside the member solve (settlement, the output and other consumers) | 20,002 union and 46,003 constructor entries, no fold | 49.7 |
+
+At K = 2,000, the logical final width of the shares that fold (P9 … PK) is 2,002,956 entries. Each Pi holds its i parameters and Lib.X. Folding visits 2,000,964 predecessor entries and adds them to the 1,992 existing parameter entries. P1 carries the path in its base, and P2 … P8 copy small predecessors.
+
+THE OWN SEED (`SolveMemberSeeds.TrySelfDominatingRead`). A later evaluation of a member that reads itself and forms a component of its own takes its current seed S instead of the copied expansion when all of the following hold:
+
+- Its base reads only members of the level and carries no reference of its own: no path, no escaping or opened name. The copied expansion then writes the own sets of the member seeds it reads in the base's order, holds their parts, unites the base's requirements qualified here, and folds what it holds at the end, depth first in absorption order.
+- S is nonempty, no ordered holder and has no visible name. Its own sets hold the base's requirements as the level qualifies them (`SummarySeed.HoldsQualifiedRequirementsOf`).
+- Every other nonempty seed read is one of three seeds. The first is the seed S's share took (the share record, `TryShareMemberSeed`'s `sharedRead`). The second, for a flat S, is a read of the expansion that produced S, and then no read before S carries a reference in its own sets. The third, for an S that holds parts, is S's first part, and then S's own sets carry no reference when that part is read before S.
+
+For a flat S, the solver checks each dependency against the producing record at the same position. On a positional miss it indexes the record once by seed identity. Reordered reads and aliases therefore have the same containment test, with work linear in the number of reads.
+
+S contains each such seed: a share unites its delta with the seed it took, an expansion unites what it read, a holder holds its parts. So the union's content is S's. Its references are S's folded, in that order and with those bound owners, because every reference the union writes is one S's content was united from:
+
+- A share's delta carries no reference. It holds the seed it took as its one part, or copies that seed's own sets and holds its parts. So, read before or after S, the union writes that seed's own references, and folds what S holds where S's own fold writes it.
+- A flat S writes every reference first when no read before it carries one. Every later write narrows nothing.
+- A first part is written before or after S's own sets and folded depth first where S's own fold does.
+
+The copied change test folds an S that holds parts in place and finds it equal to the flat union (`SetEquals`). The evaluation therefore records the choice, observes the copied expansion's one summary-channel checkpoint and its reads, and then folds S in place exactly as that change test did. The member takes a new seed over S's sets (`WithSharedOwnSets`), a seed object of its own as the copied expansion was, with that one's content, reference order and flat shape. The change test finds equal content and keeps S. When reuse cannot be proved, the existing expansion runs. Its later copies include bases with a path or an escaping name (`SummaryMemberSelfReadCopies`). The existing share and cache routes still run first, including on a first evaluation with an empty self-read.
+
+THE SHARE RECORD AND THE SCHEDULE. The record keeps, per self-reading member, the share it made last and the one nonempty seed that share took. It is not kept when that seed is the member's own: while it is the one nonempty read, the share decides. On the ranked schedule a member's predecessor has converged before its first evaluation, so the share holds or copies its final seed. The former first-in, first-out schedule (`MemberSolveInDiscoveryOrderForTesting`) evaluates every first evaluation before the second ones. There the shares copy small, unfolded predecessors, and only the record proves containment. With it both schedules take the same own seeds, and `MixedCycleMemberScheduleTests` still finds the self-reads control's expansions equal under both. A dependency that changes between two evaluations (a mixed cycle read before it converged, on the former schedule) is a seed the share did not take: the evaluation copies, finds the change, and the next evaluation takes the flat seed that copy made.
+
+IDENTITY, MUTABILITY AND PHYSICAL ORDER. The member keeps S, folded as before. A member whose base has the same content reuses the evaluation's expansion record, as before, and gets the new seed: a distinct object that shares S's sets. Neither changes afterwards, and consumers clone member seeds before they accumulate. That reused seed iterates its required names and owner-qualified parameters in S's order rather than the union's. Consumers read them as sets. A self-reading member inside a mixed component of several members is not covered: the mixed-cycle routes decide it, unchanged.
+
+Measured as in CHORDED CYCLES: a Release scratch harness, `DOTNET_TieredCompilation=0`, `DOTNET_JitObjectStackAllocation=0`, median of three, decimal MB allocated by the exposure pass, `095d8f50` → this change:
+
+| Shape (K = 500 / 1,000 / 2,000) | Exposure pass MB |
+| --- | --- |
+| Self-reads control: `Pi = Pi + P(i-1) + pi` | 36.2 / 109.8 / 363.5 → 25.7 / 70.2 / 212.7 |
+| Self-read after the predecessor: `Pi = P(i-1) + Pi + pi` | 31.7 / 92.1 / 294.1 → 25.7 / 70.2 / 212.7 |
+| Two predecessors, flat own seeds: `Pi = Pi + P(i-1) + P(i-2) + pi` | 31.2 / 82.6 / 240.6 → 25.3 / 61.0 / 159.8 |
+| Unequal members: by i mod 3 the self-read after the predecessor, with two predecessors, or with a path of their own | 31.5 / 85.9 / 259.5 → 27.5 / 71.3 / 205.2 |
+| The control with readers `Ri = Pi + Lib.Y` | 47.7 / 132.6 / 406.4 → 37.2 / 93.0 / 255.6 |
+| The control inside a block `L`, read as `L.Pi + Lib.Y` | 46.0 / 121.7 / 355.7 → 38.3 / 93.2 / 247.5 |
+| Path-bearing bases: `Pi = Pi + P(i-1) + Lib.Y + pi` (falls back) | 31.4 / 82.5 / 241.2 → unchanged |
+| The 26 shapes of MIXED-CYCLE SCHEDULE, ORDERED HOLDING and CHORDED CYCLES, and the self-path control | unchanged within 0.0009 % |
+
+On every shape and width the following are those of `095d8f50`: static work, member evaluations and reader notifications, settlement frames, seed-part work and level evaluations, the summary checkpoints and the whole checkpoint sequence, small-member copies, fold-budget entries, complete seeds, dominating reads, and the metadata hash.
+
+At K = 2,000 the self-reads control now allocates 213.0 MB in the allocation probe:
+
+- The in-place folds take 149.2 MB. They visit 2,000,964 predecessor entries and produce the same 2,002,956 published entries as the former change tests.
+- The change tests take 0.3 MB, the copied expansions 2 KB, the shares 1.4 MB and the rest of the solve 12.4 MB.
+- Outside the solve, 49.7 MB is unchanged.
+- The probe counts 37 evaluation-union entries, the 2,000,964 entries of the own-seed folds and no change-test fold. Consumer unions, folds and constructor entries are those of `095d8f50`.
+
+Expansion entries stay at four for every K (2,003,002 before), so the work beyond the published width no longer grows with it. Allocation still grows quadratically, from that width alone: the members publish flat seeds. In the navigated shape the readers allocate 127.6 KB more outside the solve (64 B per member), and the solve 255 KB less for the same objects: the copied change test's set getters created empty own sets on the member seed, and now the readers that ask for them create them. The two-predecessor shape keeps the copies of its first evaluations (4,000,000 union entries), because a cycle member's first evaluation still holds nothing.
+
+Differential evidence (scratch harnesses; none of it is committed). The corpora are the eleven of CHORDED CYCLES (100,914 programs) and two new generated sets of self-reading levels (12,000 and 6,000). The new sets have members that read themselves first, last or anywhere, sometimes twice. They also have predecessors of every width, paths, escaping and opened names, owner and outer parameters, mixed cycles, readers and navigation from outside, in both declaration orders. Own seeds are taken in 43,504 evaluations of 15,479 programs, 1,804 of them with an in-place fold (1,258 programs), and 50,627 later evaluations in 14,401 programs take the copied fallback.
+
+- In separate processes against `095d8f50`, all 118,914 programs matched on the fields CHORDED CYCLES compares: outcome digest, evaluations, notifications, frames, part work, level evaluations and notifications, summary computations, key characters, navigation, complete seeds, bound entries, share folds and path shares, small-member copies and the plain parts held, the summary checkpoints, the whole checkpoint sequence and static work.
+- The end-to-end records were byte-identical too: ordered diagnostics, the sharing-blind elaborated-tree digest and, for 65,914 programs, the run outcome under MaxSteps 100,000 and seed 7.
+- In process, production was compared with the seam on 94,914 programs. Diagnostics, metadata, static work, settlement frames, evaluations and the checkpoint sequence agree. So do all 6,042,262 summaries in content, reference order and whole part structure.
+- Per-program exposure allocation changes by −0.29 % in total on each generated set and by +0.01 % or less on the general, cycle-dense and chorded corpora. No program allocates more than 0.1 % more when it is measured again in a fresh process. A few runs differ by up to 800 B between processes on both builds. Programs without a self-reading member pay the two references the solve now captures: 16 B on every control shape.
+
+Ten hand-written mutants were run against `SelfReadingMemberTests`, and five fail it:
+
+- a flat own seed without the containment test;
+- a holder whose reads are not its first part;
+- no share record;
+- no checkpoint;
+- a flat own seed without the order test of the reads before it.
+
+The other five change nothing observable:
+
+- The base's requirements are always in an own seed this base produced.
+- The reads are already recorded by the member's first evaluation.
+- A holder's own sets carry no reference while its first part is read before it, since its share's delta carries none.
+- A share record is never consulted for another seed once the member's seed changed.
+- A fold before the checkpoint is invisible after a cancellation.
+
+The flat containment mutant passed every test at first. A genuine dependency change with a small dependency, which the share copies, is now its witness.
+
+`SelfReadingMemberTests` compares production with the solve as before (`SelfReadingMembersCopiedForTesting`), under the ranked and the former schedule. Each comparison covers outcome, schedule, checkpoint sequence, frames, part work, level evaluations, navigation, static work, every other member-solve route's decisions, and every summary's content, reference order and whole part structure. The class pins:
+
+- the own seeds, folds and copies of the self-reads control in both operand orders, with fold entries equal to the published widths and expansion entries constant across K;
+- linear proof work for one flat member with 24 and 96 distinct predecessors;
+- the retained storage;
+- the reused expansion that shares a member's sets;
+- the path-bearing fallbacks;
+- the genuine dependency change at two widths, and the self-read inside a mixed cycle;
+- the former schedule;
+- five controls without self-reading members, exactly;
+- 160 generated levels;
+- cancellation at the first own seed that folds;
+- the exact work bound in both operand orders.
+
+Residuals.
+
+- The published flat width (K² / 2 entries) is now the cost. Keeping self-reading members' seeds as shares would change the published part structure, which this rule keeps.
+- Bases with a path or an escaping name of their own still copy on their later evaluation (the path-bearing control: 6,010,993 union entries at K = 2,000).
+- So does a flat own seed after a read that carries a reference in its own sets, a case that no reachable ranked solve orders differently.
+- First evaluations of self-reading members hold nothing, so a member that reads several wide predecessors copies them once.
