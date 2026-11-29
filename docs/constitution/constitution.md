@@ -2,6 +2,8 @@
 
 **Status: draft for human review. This document is not authoritative in itself.**
 
+> **Q-60 — resolved by owner decision (recorded 2026-11-29).** `F(x) = load('…')` is legal and keeps the loaded module inside the definition. The written definition owns `x`, and its single output row holds the module as one nested block, so calling `F` returns the module's output. The module keeps its own scope and members. Loading passes no implicit argument, establishes no parameter renaming and adds no members to `F`, and an unused parameter is valid. The same ownership applies to the selected clause of a conditional algorithm. The module-holder form `Catalog = load('…')` is unchanged. The decision confirms the loader’s behavior. Editor navigation now follows the same ownership rule while a module is unavailable. Q-62 stays open. [ModuleCapabilityTransparencyTests](../../dotnet/tests/KatLang.Tests/ModuleCapabilityTransparencyTests.cs) · [BranchLazyModuleLoadingTests](../../dotnet/tests/KatLang.Tests/BranchLazyModuleLoadingTests.cs)
+
 > **Q-42 — resolved by owner decision on 2026-11-28 (implemented and recorded 2026-11-29).** A missing inferred input of the program root stops the run when evaluation reaches the first output row that requires it. Earlier rows run in written order, with their failures and effects, and a failed run returns no output. Both error categories stay: a bare root row naming a parameterized callable is that callable's own `ArityMismatch`, and a root formula over it lifts the input and is `UnresolvedImplicitParams` when its row is reached. PAR-03 states the rule and what a row requires, RUN-07 where the failure stands among static and dynamic errors, CALL-05 the two categories and PAR-07 the root clause. [Conformance cases](../../conformance/features/root-input-row-order.json) · [RootInputRowOrderTests](../../dotnet/tests/KatLang.Tests/RootInputRowOrderTests.cs)
 
 > **Q-58 — resolved by owner decision on 2026-11-28 (recorded 2026-11-29).** MOD-04 requires an empty effective parameter list on the final provider after signature completion. Even a collector that accepts zero arguments counts, because `open` makes no call. Under MOD-02 an otherwise eligible provider with zero public members contributes zero names without a diagnostic. The review found one discrepancy with MOD-04: Lean and C# admitted a lone `F([])` or `F(())`, whose one written input binds no name. It was repaired on 2026-11-29 in Lean and C# together, and such a provider is now `IllegalInOpen` (MOD-04).
@@ -249,7 +251,7 @@ MOD-04 requires an empty effective parameter list on the final provider. A colle
 | MOD-04 | An open provider must need no call, and opening it neither activates nor evaluates it |  |
 | MOD-05 | `open` provides exactly the provider's own public members, and only to the opening body and its nested scopes |  |
 | MOD-06 | Opened members keep their definition site; inline open targets and every loaded module are rooted at the prelude |  |
-| MOD-07 | `load('url')` is a static source directive that splices a separately parsed module as the one prelude-rooted declaration of its canonical URL, and module elaboration transforms nothing else; `open 'url'` is `open load('url')` | C#-only Open Q-60 Open Q-62 |
+| MOD-07 | `load('url')` is a static source directive that splices a separately parsed module as the one prelude-rooted declaration of its canonical URL, and module elaboration transforms nothing else; `open 'url'` is `open load('url')` | C#-only Open Q-62 |
 | MOD-08 | A module has hygiene of its own: its free names resolve against the module itself and the prelude, never at the load site |  |
 | MOD-09 | One module per canonical URL per compiled program: every load and every open of it is the same declaration | C#-only |
 | MOD-10 | A clause branch that owns a load materializes its modules only when selected, and then means exactly what eager elaboration would have produced | C#-only |
@@ -4117,7 +4119,7 @@ The named provider reads `X` at its definition site. The inline target sees the 
 ### MOD-07 — `load('url')` is a static source directive that splices a separately parsed module as the one prelude-rooted declaration of its canonical URL, and module elaboration transforms nothing else; `open 'url'` is `open load('url')`
 
 *C#-only by design.*
-*Open: whether `F(y) = load(u)` should merge the module into the definition (Q-60). Today it stays one nested block.*
+*Resolved (Q-60, owner decision recorded 2026-11-29): `F(y) = load(u)` does not merge the module into the definition. The written definition owns its parameter and holds the module as one nested block (the bullet on definitions with a written parameter list). The decision confirms the behavior this law already stated.*
 *Open: whether a binding named `load` should be prohibited or warned about (Q-62). Today it is neither, and `load` is not a keyword.*
 
 - A call written `load(<one string literal>)` is a front-end directive, not a function.
@@ -4134,9 +4136,16 @@ The named provider reads `X` at its definition site. The inline target sees the 
   - A body with no parameter patterns, explicit parameter list, declarations or opens, and exactly one written directive is the module, just as SYN-05 makes `P = { … }` the block itself. `P = { load(u) }` and `P = (load(u))` have the same body after the parser's one merge and redundant-group erasure.
   - The module's declared members are `P`'s members (structural dot reaches the private ones), and its output rows are `P`'s value.
   - The written directive decides this, never the elaborated shape. A written `P = { { … } }` keeps both boundaries. A directive inside a written nested block is replaced where it stands, so `P = { { load(u) } }` means `P = { { { <module text> } } }`.
+- **Definitions with a written parameter list.** `F(x) = load(u)` is legal. The written definition owns `x`, and its single output row holds the loaded module as one nested block, so calling `F` returns the module's output.
+  - The module keeps its own scope and members (MOD-08). It is the one declaration of its canonical URL, the declaration a holder of that URL holds (MOD-09).
+  - Loading passes no implicit argument, establishes no parameter renaming and adds no members to `F`. An unused parameter is valid.
+  - `F.Member` is therefore a structural miss and follows the ordinary dot rules (DOT-01, DOT-03).
+  - The same ownership applies to the selected clause of a conditional algorithm: the clause owns the names its patterns bind, and its body holds the module (MOD-10).
+  - To pass an argument to a module member, hold the module and write the call: `Catalog = load(u)` / `Catalog.Price(x)`.
 
 **Qualifications**
-- The body merge excludes explicit parameter lists and deconstruction sources; explicit definitions and clause branches retain their own bodies. `F(y) = load(u)` keeps the module as one nested block output, which is `F(y) = { { <module> } }`.
+- The body merge excludes explicit parameter lists and deconstruction sources; explicit definitions and clause branches retain their own bodies. `F(y) = load(u)` keeps the module as one nested block output, which is `F(y) = { { <module> } }`. The written list excludes the merge whatever it contains: an explicitly empty one (PAT-01) does too, so `F() = load(u)` is `F() = { { <module> } }`.
+- A local definition can hold a module used in arithmetic. `Price(x) = { UnitPrice = load(u) ⏎ x * UnitPrice }` multiplies its output by `x`. Writing `Price(x) = x * load(u)` instead places the directive in a runtime operand and gives `InvalidLoadDirective`.
 - `UnboundLoadReference` is judged in every elaborated unit, a selected deferred unit at its materialization boundary. A provisional elaboration withholds it (MOD-11), a never-selected deferred unit is not judged, and a host-built tree that skipped source processing keeps the evaluator's `UnknownName`.
 - A written bare `load` that reaches two different providers at one open level keeps the run-time `AmbiguousOpen`.
 - Which nested positions inherit definition context is a C# detail: nested blocks, capture and list items, spreads, Grace and argumentless dot receivers do.
@@ -4154,6 +4163,13 @@ Written nesting. With a module `blk.kat` holding `public X = 1` and the row `5`,
 - `P = load('…blk.kat')` with the row `P.X, P` means what `X(a) = 100` / `P = { public X = 1 ⏎ 5 }` / `P.X, P` means, which is `S[1, 5]`.
 - `P = { { load('…blk.kat') } }` with the row `P.X, P` means what `X(a) = 100` / `P = { { { public X = 1 ⏎ 5 } } }` / `P.X, P` means, which is `S[100, 5]`: `P.X` falls back to `X(a)`.
 - `F(y) = load('…pp2.kat')`, with a module holding `public P = 7` and the row `3, 4`, reads `F.P` as `F(y) = { { public P = 7 ⏎ 3, 4 } }` / `F.P` does, which is `UnresolvedImplicitParams`, while `F(y) = { public P = 7 ⏎ 3, 4 }` / `F.P` is `7`.
+
+A holder beside a parameterized definition. With a module `catalog.kat` holding `public Currency = 'EUR'` and the row `10`:
+
+- `Catalog = load('…catalog.kat')` / `Quote(x) = load('…catalog.kat')` / `Currency(item) = 'fallback'` with the rows `Catalog.Currency`, `Quote.Currency` and `Quote(3)` gives `'EUR'`, `'fallback'` and `10`. Reading `Catalog` and calling `Quote(3)` each yield `10`. The member rows distinguish the definitions: `Quote` declares no `Currency`, so `Quote.Currency` is the call `Currency(Quote)`. Had loading copied the module's members into `Quote`, that row would be `'EUR'`.
+- `Price(0) = 0` / `Price(x) = load('…catalog.kat')` / `Price(3)` is `10`: the selected clause returns the fixed price.
+- `Price(0) = 0` / `Price(x) = { UnitPrice = load('…catalog.kat') ⏎ x * UnitPrice }` / `Price(3)` is `30`: the clause that owns the quantity uses it explicitly.
+- In each of the two programs, a fresh run of `Price(0)` is `0` with no download (MOD-10).
 
 ### MOD-08 — A module has hygiene of its own: its free names resolve against the module itself and the prelude, never at the load site
 

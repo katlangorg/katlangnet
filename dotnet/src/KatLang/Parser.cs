@@ -1318,16 +1318,7 @@ public sealed class Parser
     /// </summary>
     private Algorithm WithOutputSpreadMarker(Algorithm body, OutputSpreadMarker marker)
     {
-        if (body is Algorithm.User
-            {
-                IsAssignmentDeconstructionSource: false,
-                HasExplicitParameterList: false,
-                ParameterPatterns.Count: 0,
-                Opens.Count: 0,
-                Properties.Count: 0,
-                Output: [var row],
-            }
-            && row.TryGetUnresolvedLoadArguments(out _))
+        if (ModuleLoader.IsModuleHolderDefinition(body))
         {
             ReportOutputSpreadMarkerOnModuleHolder(marker);
             return body;

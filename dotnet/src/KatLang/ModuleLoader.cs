@@ -1318,7 +1318,14 @@ internal sealed partial class ModuleLoader
     /// </para>
     /// </summary>
     private static Algorithm MergeLoadDirectiveBody(Algorithm written, Algorithm elaborated)
-        => written is Algorithm.User
+        => IsModuleHolderDefinition(written)
+            && elaborated is Algorithm.User { Output: [Expr.AlgorithmExpr(var module)] }
+                ? module
+                : elaborated;
+
+    /// <summary>Whether a property body would become the module if its written directive were fulfilled.</summary>
+    internal static bool IsModuleHolderDefinition(Algorithm body)
+        => body is Algorithm.User
             {
                 IsAssignmentDeconstructionSource: false,
                 HasExplicitParameterList: false,
@@ -1327,10 +1334,7 @@ internal sealed partial class ModuleLoader
                 Properties.Count: 0,
                 Output: [var writtenRow],
             }
-            && writtenRow.TryGetUnresolvedLoadArguments(out _)
-            && elaborated is Algorithm.User { Output: [Expr.AlgorithmExpr(var module)] }
-                ? module
-                : elaborated;
+            && writtenRow.TryGetUnresolvedLoadArguments(out _);
 
     // ── B2c: deferred module regions ────────────────────────────────────────
 

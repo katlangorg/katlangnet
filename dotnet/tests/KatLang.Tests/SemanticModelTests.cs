@@ -1982,6 +1982,36 @@ public class SemanticModelTests
     }
 
     [Fact]
+    public void MissingModule_OnlyTheHolderCanSupplyMembers()
+    {
+        var parsed = Parser.Parse(
+            """
+            open Quote
+            Catalog = load('https://modules.example/catalog.kat')
+            Quote() = load('https://modules.example/catalog.kat')
+            Currency(item) = 'fallback'
+            Catalog.Currency
+            Quote.Currency
+            quantity
+            """);
+        Assert.Equal(
+            [DiagnosticCode.LoadElaborationUnavailable, DiagnosticCode.LoadElaborationUnavailable],
+            parsed.Diagnostics.Select(diagnostic => diagnostic.Code));
+        var model = SemanticModelBuilder.Build(parsed);
+
+        var fromHolder = ResolutionAt(model, 5, 9);
+        Assert.Equal(IdentifierClassification.DeferredModuleReference, fromHolder.Classification);
+        Assert.Null(fromHolder.ResolvedDeclaration);
+
+        var fromQuote = ResolutionAt(model, 6, 7);
+        Assert.Equal(IdentifierClassification.PropertyReference, fromQuote.Classification);
+        Assert.Equal(new SourceSpan(4, 1, 4, 9), fromQuote.ResolvedDeclaration?.Span);
+
+        // Opening Quote contributes its own empty namespace, even before the module is available.
+        Assert.Equal(IdentifierClassification.ImplicitParameterReference, ResolutionAt(model, 7, 1).Classification);
+    }
+
+    [Fact]
     public void Build_OrdinaryPropertyInfo_ExposesExplicitParametersAndHoverResolution()
     {
         var model = BuildModel(

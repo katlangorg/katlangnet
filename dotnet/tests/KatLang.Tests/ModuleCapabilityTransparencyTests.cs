@@ -43,6 +43,12 @@ public class ModuleCapabilityTransparencyTests
     private const string BlockModuleText = "public X = 1\n5";
     private const string LibModuleText = "public Z = 41";
 
+    // Q-60: the decision's module. Its host is outside the default allow-list, so the server that
+    // serves it names the host a run may load from.
+    private const string CatalogHost = "modules.example";
+    private const string CatalogModule = "https://modules.example/catalog.kat";
+    private const string CatalogModuleText = "public Currency = 'EUR'\n10";
+
     // A module whose own text writes a nested property block: module content keeps its written
     // structure exactly like document content does.
     private const string NestedModuleText =
@@ -127,6 +133,9 @@ public class ModuleCapabilityTransparencyTests
 
         public Dictionary<string, int> Fetches { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>The hosts a run over this server may load from; null keeps the default allow-list.</summary>
+        public IReadOnlyList<string>? AllowedHosts { get; init; }
+
         public ValueTask<string> Download(string url, CancellationToken cancellationToken)
         {
             Fetches[url] = Fetches.GetValueOrDefault(url) + 1;
@@ -149,6 +158,9 @@ public class ModuleCapabilityTransparencyTests
         (NestedModule, NestedModuleText),
         (PairModule, "10, 20"),
         (MembersModule, "public P = 7\n3, 4"));
+
+    private static ModuleServer CatalogModules()
+        => new((CatalogModule, CatalogModuleText)) { AllowedHosts = [CatalogHost] };
 
     private static HostOperations HostOperationsFor(List<string> hostCalls, bool withAsyncOperation)
     {
@@ -183,6 +195,7 @@ public class ModuleCapabilityTransparencyTests
             RandomSeed = Seed,
             HostOperations = HostOperationsFor(hostCalls, asyncOperation),
             DownloadCode = downloader,
+            AllowedHosts = downloader is null ? null : modules.AllowedHosts,
         };
     }
 
@@ -688,6 +701,126 @@ public class ModuleCapabilityTransparencyTests
         Assert.True(spliced.IsModuleElaborated);
     }
 
+    // ── Q-60: an explicitly parameterized definition keeps the loaded module inside it ──────
+
+    // The decision's program. `Catalog` is a module holder: the module's members are its members.
+    // `Quote(x)` owns `x`, and its one row holds the module as a nested block. `Catalog` and `Quote(3)` give 10,
+    // so only the member rows tell the two structures apart: `Quote` declares no `Currency`, and
+    // `Quote.Currency` is the ordinary structural miss, the call `Currency(Quote)`.
+    private const string HolderBesideParameterizedDefinition = $"""
+        Catalog = load('{CatalogModule}')
+        Quote(x) = load('{CatalogModule}')
+        Currency(item) = 'fallback'
+
+        Catalog.Currency
+        Quote.Currency
+        Quote(3)
+        """;
+
+    // The same program with the module text written where each directive stands.
+    private const string HolderBesideParameterizedDefinitionInline = """
+        Catalog = {
+            public Currency = 'EUR'
+            10
+        }
+        Quote(x) = {
+            {
+                public Currency = 'EUR'
+                10
+            }
+        }
+        Currency(item) = 'fallback'
+
+        Catalog.Currency
+        Quote.Currency
+        Quote(3)
+        """;
+
+    [Fact]
+    public async Task ParameterizedDefinition_HoldsTheModuleAsOneNestedBlock_BesideAHolderOfTheSameModule()
+    {
+        ParseClean(HolderBesideParameterizedDefinitionInline, ParseOptions());
+        var oracle = await ObserveAsync(Route.EngineSync, HolderBesideParameterizedDefinitionInline, CatalogModules());
+        // Had loading copied the module's members into `Quote`, the second row would be 'EUR'.
+        AssertOk(oracle, "S['EUR', 'fallback', 10]");
+
+        foreach (var route in DownloaderRoutes)
+        {
+            var modules = CatalogModules();
+            AssertSameObservation(
+                oracle, await ObserveAsync(route, HolderBesideParameterizedDefinition, modules), route.ToString());
+            // Two directives name one canonical URL: one fetch, one module (MOD-09).
+            Assert.Equal(1, Assert.Single(modules.Fetches).Value);
+        }
+    }
+
+    [Fact]
+    public async Task ParameterizedDefinition_OwnsItsParameter_AndGainsNoMemberOfTheModuleItHolds()
+    {
+        foreach (var suspending in new[] { false, true })
+        {
+            var modules = CatalogModules();
+            var parsed = await ParseCleanAsync(HolderBesideParameterizedDefinition, new RunOptions
+            {
+                HostOperations = HostOperationsFor([], withAsyncOperation: false),
+                DownloadCode = suspending ? modules.DownloadSuspending : modules.Download,
+                AllowedHosts = modules.AllowedHosts,
+            });
+            Algorithm Value(string name) => Assert.Single(parsed.Root.Properties, p => p.Name == name).Value;
+
+            // The holder IS the module, so the module's declarations are the holder's members.
+            var catalog = Assert.IsType<Algorithm.User>(Value("Catalog"));
+            Assert.True(catalog.IsModuleElaborated);
+            var currency = Assert.Single(catalog.Properties);
+            Assert.Equal("Currency", currency.Name);
+            Assert.True(currency.IsPublic);
+
+            // The parameterized definition is the body that was written: its own closed list `(x)`,
+            // no member and no open, and one output row that is the module, nested.
+            var quote = Assert.IsType<Algorithm.User>(Value("Quote"));
+            Assert.False(quote.IsModuleElaborated);
+            Assert.True(quote.HasExplicitParameterList);
+            Assert.Equal(["x"], quote.Params);
+            Assert.Empty(quote.Properties);
+            Assert.Empty(quote.Opens);
+            var held = Assert.IsType<Expr.AlgorithmExpr>(Assert.Single(quote.Output)).Algorithm;
+            Assert.True(held.IsModuleRoot);
+
+            // The nested module is the declaration the holder holds: the definition's parameter
+            // reached nothing in it, and it gained no parameter of its own.
+            Assert.NotNull(catalog.Declaration);
+            Assert.Same(catalog.Declaration, held.Declaration);
+            Assert.Empty(held.Params);
+            Assert.Equal(1, Assert.Single(modules.Fetches).Value);
+        }
+    }
+
+    [Fact]
+    public async Task ParameterizedDefinition_RefusesADirectiveWrittenAsAnArithmeticOperand()
+    {
+        // The directive belongs on the right-hand side of a definition. An operand is a runtime
+        // position whoever owns the other operand, so the program is refused before anything is
+        // fetched; a local `UnitPrice = load(...)` is the valid spelling.
+        var source = $"Price(x) = x * load('{CatalogModule}')\nPrice(3)";
+        SourceProvenance.ParseSyntaxValidRoot(source);
+        foreach (var suspending in new[] { false, true })
+        {
+            var modules = CatalogModules();
+            var options = new RunOptions
+            {
+                DownloadCode = suspending ? modules.DownloadSuspending : modules.Download,
+                AllowedHosts = modules.AllowedHosts,
+            };
+            var parsed = await Parser.ParseAsync(source, options);
+            Assert.Equal(
+                [DiagnosticCode.InvalidLoadDirective],
+                parsed.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
+            var failure = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(source, options));
+            Assert.Equal(KatLangErrorCode.InvalidLoadDirective, Assert.Single(failure.Errors).Code);
+            Assert.Empty(modules.Fetches);
+        }
+    }
+
     // ── Test F: branch-lazy (deferred) module regions ───────────────────────────────────────
 
     private const string NestedBranchBody = """
@@ -752,6 +885,9 @@ public class ModuleCapabilityTransparencyTests
     [InlineData("P = { { $LOAD } }", "P = { { $MODULE } }", false)]
     [InlineData("P(x) = $LOAD", "P(x) = { $MODULE }", false)]
     [InlineData("P(*xs) = $LOAD", "P(*xs) = { $MODULE }", false)]
+    // Q-60 with Q-46: a WRITTEN parameter list excludes the merge even when it is empty. This is the
+    // one row the explicit-list test of the merge alone decides (the two rows above also have a pattern).
+    [InlineData("P() = $LOAD", "P() = { $MODULE }", false)]
     [InlineData("P = { K = 9\n$LOAD }", "P = { K = 9\n$MODULE }", false)]
     [InlineData("P = { $LOAD\nK = 9 }", "P = { $MODULE\nK = 9 }", false)]
     [InlineData("P = { open { public K = 9 }\n$LOAD }", "P = { open { public K = 9 }\n$MODULE }", false)]

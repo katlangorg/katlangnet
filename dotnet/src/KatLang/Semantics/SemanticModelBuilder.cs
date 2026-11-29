@@ -182,7 +182,7 @@ public static class SemanticModelBuilder
         // front end publishes a provisional elaboration around each one whose module is missing
         // — unavailable or refused (FrontEndPipeline.FinalizeElaboration) — and the builder
         // models it like a deferred module region's unmaterialized load
-        // (OwnsDeferredModuleOpen, IsDeferredModulePlaceholder).
+        // (OwnsDeferredModuleOpen, ModuleLoader.IsModuleHolderDefinition).
         try
         {
             var context = AnalyzedStaticStructures.ForBoundAst(elaboratedRoot, hostOperations,
@@ -855,12 +855,12 @@ public static class SemanticModelBuilder
             if (expression.OpenTargetHead(out _) is Expr.Resolve head
                 && ElaboratedScopeLookup.SelectOwnedDeclaration(propertyScope, head.Name, ElaboratedScopeLookup.OwnParameterBindings.Instance)
                     .TryGetProperty(out _, out var declared)
-                && IsDeferredModulePlaceholder(declared.Property.Value)) return true;
+                && ModuleLoader.IsModuleHolderDefinition(declared.Property.Value)) return true;
 
             while (true)
             {
                 if (ElaboratedScopeLookup.ResolveOpenTarget(propertyScope, expression) is { } target
-                    && IsDeferredModulePlaceholder(target))
+                    && ModuleLoader.IsModuleHolderDefinition(target))
                     return true;
 
                 if (expression is not Expr.DotCall dotCall || !dotCall.IsCoreOpenForm())
@@ -869,16 +869,6 @@ public static class SemanticModelBuilder
                 expression = dotCall.Target;
             }
         }
-
-        /// <summary>
-        /// The shape <c>X = load('url')</c> keeps while its module is not in the tree — inside a
-        /// deferred module region, or in a provisional elaboration whose module is missing: a wrapper
-        /// whose single output row is the still-unresolved load directive (module elaboration
-        /// would have replaced the wrapper by the loaded module itself).
-        /// </summary>
-        private static bool IsDeferredModulePlaceholder(Algorithm algorithm)
-            => algorithm is Algorithm.User { Params.Count: 0, Opens.Count: 0, Properties.Count: 0, Output: [var single] }
-                && single.TryGetUnresolvedLoadArguments(out _);
 
         /// <summary>
         /// Classification of a bare name that resolved to NO lexical symbol: indeterminate when
@@ -935,7 +925,7 @@ public static class SemanticModelBuilder
             var deferred = unwrapped is Expr.Resolve resolve
                 ? IsDeferredLexicalReference(scope, resolve.Name)
                     || (ResolveLexicalProperty(scope, resolve.Name)?.AlgorithmValue is { } algorithm
-                        && IsDeferredModulePlaceholder(algorithm))
+                        && ModuleLoader.IsModuleHolderDefinition(algorithm))
                 : unwrapped is Expr.Param parameter
                     ? ClassifyParameterReference(scope, parameter.Name, out _) == IdentifierClassification.DeferredModuleReference
                     : unwrapped is Expr.DotCall dotCall
@@ -1555,7 +1545,7 @@ public static class SemanticModelBuilder
                 // The receiver is the unmaterialized placeholder of `X = load('url')` (a deferred
                 // module region's, or a missing module's): the module may define the member, and
                 // the model never loads it — indeterminate, never a hard error.
-                if (IsDeferredModulePlaceholder(targetAlgorithm))
+                if (ModuleLoader.IsModuleHolderDefinition(targetAlgorithm))
                     return (IdentifierClassification.DeferredModuleReference, null, null);
 
                 // A structural miss: a dot intrinsic's name selects the intrinsic, every other member

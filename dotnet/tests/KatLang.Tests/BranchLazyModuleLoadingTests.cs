@@ -1171,6 +1171,100 @@ public class BranchLazyModuleLoadingTests
         Assert.Empty(modules.Fetches);
     }
 
+    // ── Q-60: a selected clause keeps the loaded module inside the body that owns its parameter ──
+
+    private const string CatalogModule = "https://modules.example/catalog.kat";
+
+    // The decision's two clause families. In the first the catch-all clause is exactly the
+    // directive; in the second it holds the module in a local definition and uses its own `x`.
+    private const string DirectiveClause =
+        $"Price(0) = 0\nPrice(x) = load('{CatalogModule}')\n";
+
+    private const string LocalHolderClause =
+        $"Price(0) = 0\nPrice(x) = {{\n    UnitPrice = load('{CatalogModule}')\n    x * UnitPrice\n}}\n";
+
+    private static CountingModules CatalogModules()
+        => new((CatalogModule, "public Currency = 'EUR'\n10"));
+
+    // The module's host is outside the default allow-list, so each run names it.
+    private static RunOptions CatalogOptions(CountingModules modules, bool suspending = false)
+    {
+        // Genuinely suspends source processing before the module arrives.
+        async ValueTask<string> DownloadSuspending(string url, CancellationToken cancellationToken)
+        {
+            await Task.Yield();
+            return await modules.Download(url, cancellationToken);
+        }
+
+        Func<string, CancellationToken, ValueTask<string>> download = suspending ? DownloadSuspending : modules.Download;
+        return new() { DownloadCode = download, AllowedHosts = ["modules.example"] };
+    }
+
+    [Theory]
+    [InlineData(DirectiveClause, "10", false)]
+    [InlineData(DirectiveClause, "10", true)]
+    [InlineData(LocalHolderClause, "30", false)]
+    [InlineData(LocalHolderClause, "30", true)]
+    public async Task ClauseThatOwnsItsParameter_ReturnsTheModuleOutput_AndTheLiteralClauseLoadsNothing(
+        string family, string selected, bool suspending)
+    {
+        // A fresh run that selects the literal clause performs no module work (MOD-10).
+        var unselected = CatalogModules();
+        var zero = await KatLangEngine.RunAsync(family + "Price(0)", CatalogOptions(unselected, suspending));
+        Assert.Equal("0", Display(Assert.IsType<RunResult.Success>(zero)));
+        Assert.Empty(unselected.Fetches);
+
+        // A fresh run that selects the catch-all clause loads the module once: the directive
+        // clause returns the module's output, and the local holder multiplies it by the quantity
+        // the clause itself owns.
+        var modules = CatalogModules();
+        var result = await KatLangEngine.RunAsync(family + "Price(3)", CatalogOptions(modules, suspending));
+        Assert.Equal(selected, Display(Assert.IsType<RunResult.Success>(result)));
+        Assert.Equal(1, modules[CatalogModule]);
+    }
+
+    [Fact]
+    public async Task DirectiveClause_MaterializesAsItsOwnBodyHoldingTheModule_NeverAsTheModule()
+    {
+        var modules = CatalogModules();
+        var parsed = await Parser.ParseAsync(DirectiveClause + "Price(3)", CatalogOptions(modules));
+        Assert.Empty(parsed.Diagnostics);
+        Assert.Empty(modules.Fetches);
+        var region = Region(parsed.Root, "Price", 1);
+
+        var result = await Evaluator.RunFlatAsync(new Expr.AlgorithmExpr(parsed.Root));
+
+        Assert.False(result.IsError, result.IsError ? result.Error.ToString() : null);
+        Assert.Equal([10m], result.Value);
+        Assert.Equal(1, modules[CatalogModule]);
+
+        // The clause body is what was written: no member and no open of its own, and one output
+        // row that is the module, nested. The module's `Currency` stays the module's.
+        Assert.True(region.TryGetMaterialized(out var body));
+        Assert.False(body!.IsModuleRoot);
+        Assert.Empty(body.Properties);
+        Assert.Empty(body.Opens);
+        var held = Assert.IsType<Expr.AlgorithmExpr>(Assert.Single(body.Output)).Algorithm;
+        Assert.True(held.IsModuleRoot);
+        Assert.Equal("Currency", Assert.Single(held.Properties).Name);
+    }
+
+    [Fact]
+    public async Task ArithmeticOperandDirective_InAClauseThatOwnsItsParameter_IsRefusedWhenSelected()
+    {
+        // `x * load(...)` is no spelling of the local holder: an operand is a runtime position.
+        var modules = CatalogModules();
+        var family = $"Price(0) = 0\nPrice(x) = x * load('{CatalogModule}')\n";
+
+        var zero = await KatLangEngine.RunAsync(family + "Price(0)", CatalogOptions(modules));
+        Assert.Equal("0", Display(Assert.IsType<RunResult.Success>(zero)));
+
+        var selected = await KatLangEngine.RunAsync(family + "Price(3)", CatalogOptions(modules));
+        var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(selected).Errors);
+        Assert.Equal(KatLangErrorCode.InvalidLoadDirective, error.Code);
+        Assert.Empty(modules.Fetches);
+    }
+
     [Fact]
     public async Task ParseErrorsInsideADeadBranch_StayParseTimeErrors()
     {
