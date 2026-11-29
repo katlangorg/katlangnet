@@ -2,6 +2,8 @@
 
 **Status: draft for human review. This document is not authoritative in itself.**
 
+> **Q-83 — resolved by owner decision, existing behavior confirmed (recorded 2026-11-29).** A qualifying explicit zero-supply call `B()` of an ordinary property runs its body in a fresh invocation. When it owns an empty entry and succeeds, it establishes its output as the value of `B`. A later bare `B` reads that output, and further explicit calls run freshly and keep it. A local-only member `V` that `B()` evaluates belongs to that call. A structural `B.V` inside the enclosing invocation of `F` reads `V` in the declaring invocation, and all such reads there share one value. Calling `F` again creates a new owning invocation, even with the same argument, and publishing `B()`'s output publishes none of its local entries into the declaring invocation. So with `B = { V = k + tick() ⏎ V + 0 }` inside `F(k)`, the rows `B.V, B(), B, B.V` of `F(0)` give `S[1, 2, 2, 1]` (PROP-06). The second part of Q-83, about calls through a runtime-target alias, is superseded by M4★ OD-E (FWD-03, FWD-04). PROP-06 keeps its separate open question about anonymous inline carriers. [ParameterlessOwnerEntryContextTests](../../dotnet/tests/KatLang.Tests/ParameterlessOwnerEntryContextTests.cs) · [PropertyCacheConsumers.lean](../../lean/CoreTests/PropertyCacheConsumers.lean) · [Conformance cases](../../conformance/features/property-cache.json)
+
 > **R-1, the `open`-target rule — owner decision of 2026-11-29 (Option C of `docs/design/r1-open-target-owner-decision-brief-2026-11.md`), implemented the same day, Lean first (PROP-08's retained-cell bullet and its host contract restated, one example sentence added; no law title changed, no law added, retired or renumbered; no Q, PV or X status change, Q-59 stays OPEN; uncommitted over `main` @ `c3359b09`):** when an evaluation inside a retained runtime-alias cell's computation uses a name selected through the opens, the cell records, before the provided member's own access, every admitted local-only step of every target of every level the lookup consulted — nearest level first, through the deciding one; targets in resolution order, two differently written targets of one provider each with its own walk; each path's steps in traversal order, dotted steps and the steps of crossed transparent references alike. A failed lookup (an ambiguity, a refused target, an unknown name), a re-read that uses nothing, a level beyond the deciding one and an exported step record nothing. With `open Box.Sub` and a local-only `Sub`, a falsely exported sibling is refused in both row orders — `LocalOnlyProperty` for the alias when the row established the cell, and for `Sub` of `Box` at the target when the sibling's own evaluation did, as its own use of the name is — while a correctly classified program keeps its values (`evaluator-and-hosting.md` § Detached evaluation of exported properties; HP-20h/i and HP-22a…s, compared with Lean; `DetachedExportedEvaluationTests` §§ 5c and 5d). Formal ledger row R-1 keeps no open qualification; that its notes are all of a cell's input reads stays unproved.
 
 > **Q-60 — resolved by owner decision (recorded 2026-11-29).** `F(x) = load('…')` is legal and keeps the loaded module inside the definition. The written definition owns `x`, and its single output row holds the module as one nested block, so calling `F` returns the module's output. The module keeps its own scope and members. Loading passes no implicit argument, establishes no parameter renaming and adds no members to `F`, and an unused parameter is valid. The same ownership applies to the selected clause of a conditional algorithm. The module-holder form `Catalog = load('…')` is unchanged. The decision confirms the loader’s behavior. Editor navigation now follows the same ownership rule while a module is unavailable. Q-62 stays open. [ModuleCapabilityTransparencyTests](../../dotnet/tests/KatLang.Tests/ModuleCapabilityTransparencyTests.cs) · [BranchLazyModuleLoadingTests](../../dotnet/tests/KatLang.Tests/BranchLazyModuleLoadingTests.cs)
@@ -268,7 +270,7 @@ MOD-04 requires an empty effective parameter list on the final provider. A colle
 | PROP-03 | (retired: merged into RES-10) |  |
 | PROP-04 | A zero-parameter property is evaluated at most once for each resolved binding in its owning invocation: once per actual call of the owner around it, once per run where no call owns it |  |
 | PROP-05 | How a property's value is consumed never causes its body to run again |  |
-| PROP-06 | Only property-style reads reuse the entry: an explicit call invokes afresh and never reads or replaces it, a zero-supply call may only establish an empty one, and freshness is local | Open Q-83 Open |
+| PROP-06 | Only property-style reads reuse the entry: an explicit call invokes afresh and never reads or replaces it, a zero-supply call may only establish an empty one, and freshness is local | Open |
 | PROP-07 | Cache identity is the resolved binding, never the spelling or the access path |  |
 | PROP-08 | Storage follows the declaring binding and its owning invocation: every actual call of an owner has fresh inner bindings, reads in one call share them, and a binding no call owns is one value per run; exposure decides accessibility and detachment, never lifetime | Open Q-59 |
 | PROP-09 | A binding's entry is created only by its outermost evaluation, and only if it succeeds; the entry is final for the run |  |
@@ -4401,7 +4403,7 @@ One draw describes every consumer: `Data = randomInt(1, 10), randomInt(1, 10), r
 
 ### PROP-06 — Only property-style reads reuse the entry: an explicit call invokes afresh and never reads or replaces it, a zero-supply call may only establish an empty one, and freshness is local
 
-*Open: whether an entry that an explicit zero-supply call establishes may hold a value computed from that call's own local-only members (Q-83).*
+*Resolved (Q-83, owner decision recorded 2026-11-29): an entry that an owning explicit zero-supply call establishes holds that call's output, computed from the call's own local-only members, while a structural read of such a member in the declaring invocation reads that invocation's own value (the qualification on the entry such a call establishes, and the example below). The decision confirms the behavior this law already stated; [ParameterlessOwnerEntryContextTests](../../dotnet/tests/KatLang.Tests/ParameterlessOwnerEntryContextTests.cs) and the [Lean guard](../../lean/CoreTests/PropertyCacheConsumers.lean) of § Q83 pin the example, and the [property-cache cases](../../conformance/features/property-cache.json) pin its call-first and carrier controls. The question's second part, whether calls through a runtime-target alias share the callee's local-only entries through its binding cell, lost its premise when aliases ceased to own entries (M4★ OD-E; FWD-03, FWD-04).*
 
 *Open: whether an inline carrier counts as an anonymous block for publication. An explicit call through a carrier may establish its target's empty entry, while an anonymous block never establishes one, and `{ A }` is both. Today `A = tick()` / `Call0(f) = f()` / `Call0({ A }), A` is `S[1, 2]`, while a named carrier `B = { A }` / `Call0(B), A` gives `S[1, 1]`. No decision or test pins the difference (audit finding A-1).*
 
@@ -4420,7 +4422,7 @@ One draw describes every consumer: `Data = randomInt(1, 10), randomInt(1, 10), r
 - A runtime reference whose target has a callable identity behaves the same way. A value-only runtime reference has nothing to invoke: its zero-supply call answers its binding cell's one value, never a rerun, and publishes nothing.
 - An explicit deconstruction-target call `a()` freshly invokes the target's projection wrapper. It never reads a's own entry, and an `a()` that finds that entry empty establishes it. The wrapper reads the separately cached shared right-hand side and does not request a fresh evaluation of it, though a first target call can cause the right-hand side's first demand. Successful source caching stays per run for exported sources and per owner activation for local-only sources, under PROP-09. C# may reuse its shared binding, and Lean may rebind the same cached source (VAR-06).
 - A parameterless owner called explicitly binds a fresh activation, so its local-only properties are recomputed. This holds however the zero-supply call is reached, a META `R.Algorithm()` from a root row included. A property-style read of the owner instead inherits its declaring activation (PROP-08), so `B + B.V` evaluates `V` once and `B() + B.V` evaluates it twice.
-- An entry that such a call establishes holds a value computed from the call's own locals, so a later bare read can disagree with the declaring activation's member (Q-83, the example below).
+- An entry that such a call establishes holds the call's output, which it computed from its own local-only members (Q-83). A later bare read returns that output. A structural read of a member in the declaring invocation (`B.V` in the call of `F` that declares `B`) reads the declaring invocation's own value, which every such read there shares, so it can differ from the output (the example below). Publishing the call's output publishes none of the call's local entries into the declaring invocation, and another call of `F`, even with the same argument, is a new owning invocation (PROP-08).
 - A forwarding carrier is not such an owner: it binds no activation of its own (PROP-08), so `B() + B.V` evaluates `V` once when `V` is its forwarding target.
 
 ```katlang
@@ -4463,33 +4465,21 @@ F(0)
 ```
 ⇒ `S[S[1, 1], S[1, 1], S[2, 2]]`
 
-The open case. `B()` establishes `B`'s entry from its own locals, and `B.V` then draws in the declaring activation:
+A call establishes its output, and its locals stay its own (Q-83). The first `B.V` establishes `1` for `V` in this call of `F`. The fresh `B()` obtains `2` from its own `V` and establishes `2` for `B`. The bare `B` reads `2`, and the final `B.V` still reads `1`:
 
 ```katlang
 F(k) = {
   B = {
-    V = k + randomInt(1, 1000000)
+    V = k + tick()
     V + 0
   }
-  B() * 0, B == B.V
+  B.V, B(), B, B.V
 }
 F(0)
 ```
-⇒ `S[0, false]`
+⇒ `S[1, 2, 2, 1]`
 
-With `V` as the lone row, `B` is a forwarding carrier of `V`, and the same program gives `true` in the last place:
-
-```katlang
-F(k) = {
-  B = {
-    V = k + randomInt(1, 1000000)
-    V
-  }
-  B() * 0, B == B.V
-}
-F(0)
-```
-⇒ `S[0, true]`
+The call-first order is the canonical case `hunt-cache-explicit-owner-call-binds-fresh-activation`: `F(y) = { O = { public V = y * 0 + tick() ⏎ V + 0 } ⏎ O(), O, O.V }` / `F(1)` is `S[1, 1, 2]`, since `O()` establishes `O`'s entry from its own `V` and `O.V` then evaluates `V` in the declaring invocation. With `V` as the lone row, `B` is a structural forwarding carrier of `V` that owns no entry (FWD-03), and `B(), B, B.V` gives `S[1, 1, 1]`: `B()` is `V`'s fresh call at `B`'s declaring activation, and it establishes the entry that the bare `B` and `B.V` read (the canonical case `hunt-cache-carrier-call-uses-declaring-activation`).
 
 ### PROP-07 — Cache identity is the resolved binding, never the spelling or the access path
 

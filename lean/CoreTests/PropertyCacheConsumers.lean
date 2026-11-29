@@ -716,6 +716,54 @@ def d1ReentrantValue : Expr :=
 end CacheOwnerD1
 
 --------------------------------------------------------------------------------
+-- Q-83 (owner decision, recorded 2026-11-29): a fresh call may establish a property's
+-- output while its locals belong to that call
+--------------------------------------------------------------------------------
+-- The decision confirms the existing behavior. A qualifying explicit zero-supply call `B()`
+-- runs `B`'s body in a fresh invocation with a binding context of its own (CACHE-OWNER-D2)
+-- and, finding `B`'s entry empty, establishes its OUTPUT as `B`'s value (CACHE-PUB-1). The
+-- local-only `V` evaluated inside the call belongs to that call: its entry is keyed on the
+-- call's context and never reaches the declaring invocation of `F`, where every structural
+-- `B.V` reads `V` and all of them share one value (CACHE-OWNER-D1). The tree has the shape
+-- of the generated `case_hunt_cache_explicit_owner_call_binds_fresh_activation`
+-- (`LanguageSpecCases.lean`, the call-first rows `O(), O, O.V`, `S[1, 1, 2]`) with the
+-- member-first rows of the owner's acceptance example; `tick()` makes the values
+-- observable. The C# twin on six routes is `ParameterlessOwnerEntryContextTests` § 4.
+
+section Q83
+open KatLang
+
+/-- `F(k) = { B = { V = k + tick() ⏎ V + 0 } ⏎ B.V, B(), B, B.V } ⏎ F(0)` -/
+def q83MemberFirst : Expr :=
+  let exposure := PropExposure.localCapturedAncestorParams ["k"]
+  let v := privateLocalProp "V" exposure
+    (alg [] [] [] [.binary .add (param "k") (.call (resolve "tick") [])])
+  let b := privateLocalProp "B" exposure
+    (alg [] [] [{ v with requiredOwnerDepths := some [("k", some 1)] }]
+      [.binary .add (resolve "V") (num 0)])
+  let memberRead := Expr.dotCall (resolve "B") "V" none
+  let f := privateProp "F"
+    (alg ["k"] [] [{ b with requiredOwnerDepths := some [("k", some 0)] }]
+      [memberRead, .call (resolve "B") [], resolve "B", memberRead])
+  .algorithmExpr (alg [] [] [f] [.call (resolve "F") [num 0]])
+
+-- Observe one sequence and the three entries in the same run. The two values of V locate
+-- its declaring and call contexts independently of their numeric identities or storage order.
+#guard match runResultWithState q83MemberFirst with
+  | .ok (value, state) =>
+    let entries := state.zeroArgPropertyCache
+    let contexts (name : Ident) (n : Int) := entries.filterMap fun (key, output) =>
+      if key.propertyName == name && output.1 == .atom n then key.bindingContext else none
+    match contexts "V" 1, contexts "V" 2, contexts "B" 2 with
+    | [declaring], [called], [owner] =>
+      value == .sequenceValue [.atom 1, .atom 2, .atom 2, .atom 1] &&
+        entries.length == 3 && owner == declaring && called != declaring
+    | _, _, _ => false
+  | .error _ => false
+
+end Q83
+
+--------------------------------------------------------------------------------
 -- COLLECT-CACHE-1: a READ of a collecting-only owner inherits the declaring context
 --------------------------------------------------------------------------------
 -- `Only(*xs)` accepts zero supplied arguments, so a bare `Only` is a PROPERTY-STYLE

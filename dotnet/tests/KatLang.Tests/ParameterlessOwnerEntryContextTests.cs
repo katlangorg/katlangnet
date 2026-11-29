@@ -338,6 +338,67 @@ public class ParameterlessOwnerEntryContextTests
         }
     }
 
+    // Q-83 (owner decision, recorded 2026-11-29; existing behavior confirmed): a qualifying explicit B() runs
+    // B's body in a fresh invocation and, finding B's entry empty, establishes its OUTPUT as B's value. The
+    // local-only V evaluated inside the call belongs to that call. A structural B.V reads V in the declaring
+    // invocation of F, and every such read there shares one value. Q83OwnerB keeps the row V + 0, so B is an
+    // ordinary owner; with the lone row V it would be a forwarding carrier of V (the canonical case
+    // hunt-cache-carrier-call-uses-declaring-activation: O(), O, O.V is (1, 1, 1)). The member-first order
+    // below complements the call-first canonical case hunt-cache-explicit-owner-call-binds-fresh-activation
+    // (O(), O, O.V is (1, 1, 2)). Lean: CoreTests/PropertyCacheConsumers.lean § Q83.
+    private const string Q83OwnerB = "B = {\n    V = k + tick()\n    V + 0\n}";
+
+    private const string Q83MemberFirstRows = "B.V, B(), B, B.V";
+
+    [Fact]
+    public async Task Q83_AFreshCallEstablishesTheOwnersOutput_WhileItsLocalsStayItsOwn()
+    {
+        // The first B.V establishes 1 for V in this call of F. The fresh B() obtains 2 from its own V and
+        // establishes 2 for B. The bare B reads 2. The final B.V still reads 1. The whole ordered value is
+        // asserted, so a regression in either B or B.V changes it.
+        var oracle = await ObserveAsync(F(Q83OwnerB, Q83MemberFirstRows, "F(0)"));
+        Assert.True(oracle.Kind == "ok", oracle.ToString());
+        Assert.Equal("S[1, 2, 2, 1]", oracle.Value);
+        Assert.Empty(oracle.HostCalls);
+    }
+
+    [Fact]
+    public async Task Q83_TheCallsOwnVIsAnotherKey_AndOnlyTheCallsOutputReachesTheDeclaringInvocation()
+    {
+        // At the property-cache seam, on the generic, optimized and async twin routes: the two B.V reads
+        // request ONE V key, carrying the binding identity of F's invocation that B's own key carries too;
+        // the V read inside B() is a second key, with the call's own identity. The two V reads that miss
+        // evaluate V's body. The bare B hits the entry established by the explicit call.
+        foreach (var path in new[] { 0, 1, 2 })
+        {
+            var cache = new RecordingCache();
+            var program = Program(F(Q83OwnerB, Q83MemberFirstRows, "F(0)"));
+            var (result, _) = path == 2
+                ? await AsyncEvaluationHarness.Complete(Evaluator.RunCountedObservedAsync(program, zeroArgPropertyResultCache: cache,
+                    hostOperations: Operations([], suspending: true)))
+                : Evaluator.RunCountedObserved(program, enableOptimizations: path == 1, zeroArgPropertyResultCache: cache,
+                    hostOperations: Operations([], suspending: false));
+
+            Assert.True(result.IsOk, result.IsOk ? null : result.Error.ToString());
+            Assert.Equal("S[1, 2, 2, 1]", SixRouteAgreement.Neutral(result.Value.Value));
+            Assert.Equal(1, result.Value.EmittedCount);
+
+            var bKey = ZeroArgPropertyCacheKey.FromExecution(Assert.Single(cache.Requests, static request => request.Binding.Name == "B"));
+            var vReads = cache.Requests.Where(static request => request.Binding.Name == "V").ToArray();
+            Assert.All(vReads, static read => Assert.Equal(PropertyExposure.LocalOnlyCapturedAncestorParameters, read.Binding.Exposure));
+            var vKeys = vReads.Select(ZeroArgPropertyCacheKey.FromExecution).ToArray();
+            var comparer = ZeroArgPropertyCacheKeyComparer.Instance;
+            var declaring = vKeys[0];
+            Assert.Equal(declaring, vKeys[^1], comparer);
+            Assert.Same(bKey.ValueEnvironmentIdentity, declaring.ValueEnvironmentIdentity);
+            var callKey = Assert.Single(vKeys.Distinct(comparer), key => !comparer.Equals(key, declaring));
+            Assert.NotSame(declaring.ValueEnvironmentIdentity, callKey.ValueEnvironmentIdentity);
+            Assert.Equal(2, cache.Evaluations["V"]);
+            Assert.False(cache.Evaluations.ContainsKey("B"));
+            Assert.Equal(3, cache.PublishedCount);
+        }
+    }
+
     [Fact]
     public async Task AReentrantRead_PublishesOnlyTheOutermostOwnersResult()
     {
