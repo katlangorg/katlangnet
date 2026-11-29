@@ -1,0 +1,321 @@
+[
+  {
+    "id": "root-input-earlier-failing-row-wins",
+    "category": "errors",
+    "source": "A = x + 1\n1 / 0\nA + 0",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "div0",
+    "expectedErrorPayload": {
+      "kind": "div0",
+      "names": [],
+      "counts": []
+    },
+    "probes": [
+      {
+        "source": "1 / 0\nx + 1",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "A = x + 1\n1 + 1\n1 / 0\nA + 0",
+        "expectedNeutral": "err div0"
+      }
+    ],
+    "explanation": "Output rows run in written order. `x` is an input of the program, because the formula `A + 0` needs the `x` that `A` requires, and nothing supplies it. That missing input stops the program only when evaluation reaches the first row that requires it. The row `1 / 0` comes earlier and requires no input, so its division by zero is the program's failure.",
+    "notes": "Q-42, owner decision of 2026-11-28 (PAR-03, RUN-07). Until then a root with a missing inferred input was rejected before any row ran, and this program reported the missing `x`."
+  },
+  {
+    "id": "root-input-stops-at-the-requiring-row",
+    "category": "errors",
+    "source": "A = x + 1\nA + 0\n1 / 0",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "unresolvedImplicitParams",
+    "expectedErrorPayload": {
+      "kind": "unresolvedImplicitParams",
+      "names": [
+        "x"
+      ],
+      "counts": []
+    },
+    "probes": [
+      {
+        "source": "x + 1\n1 / 0",
+        "expectedNeutral": "err unresolvedImplicitParams"
+      },
+      {
+        "source": "A = x + 1\n1 + 1\nA + 0\n1 / 0",
+        "expectedNeutral": "err unresolvedImplicitParams"
+      }
+    ],
+    "explanation": "The same rows in the other order. The first row requires the missing input `x`, so the program stops there, and the division in the next row is never reached.",
+    "notes": "Q-42: the swapped variant of `root-input-earlier-failing-row-wins`."
+  },
+  {
+    "id": "root-input-rows-report-their-own-inputs",
+    "category": "errors",
+    "source": "x + 1\ny + 2",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "unresolvedImplicitParams",
+    "expectedErrorPayload": {
+      "kind": "unresolvedImplicitParams",
+      "names": [
+        "x"
+      ],
+      "counts": []
+    },
+    "probes": [
+      {
+        "source": "y + 2\nx + 1",
+        "expectedNeutral": "err unresolvedImplicitParams"
+      }
+    ],
+    "explanation": "The program has two missing inputs, `x` and `y`, used by different rows. The first row that requires an input stops the program and reports its own input, `x`. The later row's `y` is not part of that report.",
+    "notes": "Q-42. Until the decision the whole root was reported at once, with both names."
+  },
+  {
+    "id": "root-input-lifted-rows-report-their-own-inputs",
+    "category": "errors",
+    "source": "A = x + 1\nB = y + 2\nB + 0\nA + 0",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "unresolvedImplicitParams",
+    "expectedErrorPayload": {
+      "kind": "unresolvedImplicitParams",
+      "names": [
+        "y"
+      ],
+      "counts": []
+    },
+    "explanation": "Formula lifting gives the program both inputs: `B + 0` needs `B`'s `y`, and `A + 0` needs `A`'s `x`. The first row requires only `y`, so that is the input the program reports.",
+    "notes": "Q-42: lifted inputs are a row's requirement through the call that lifting adds to the row."
+  },
+  {
+    "id": "root-input-row-names-every-input-it-requires",
+    "category": "errors",
+    "source": "K = a - b\n1 + 1\nK + 0",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "unresolvedImplicitParams",
+    "expectedErrorPayload": {
+      "kind": "unresolvedImplicitParams",
+      "names": [
+        "a",
+        "b"
+      ],
+      "counts": []
+    },
+    "explanation": "A row that requires several missing inputs reports all of them, in the order of the program's inferred inputs. The earlier row `1 + 1` requires none and runs first.",
+    "notes": "Q-42."
+  },
+  {
+    "id": "root-input-row-is-refused-on-entry",
+    "category": "errors",
+    "source": "(1 / 0) + x",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "unresolvedImplicitParams",
+    "expectedErrorPayload": {
+      "kind": "unresolvedImplicitParams",
+      "names": [
+        "x"
+      ],
+      "counts": []
+    },
+    "probes": [
+      {
+        "source": "if(false, x, 5)",
+        "expectedNeutral": "err unresolvedImplicitParams"
+      },
+      {
+        "source": "false and x",
+        "expectedNeutral": "err unresolvedImplicitParams"
+      },
+      {
+        "source": "Ignore(v) = 7\nIgnore(x)",
+        "expectedNeutral": "err unresolvedImplicitParams"
+      },
+      {
+        "source": "(1 / 0) + 5",
+        "expectedNeutral": "err div0"
+      }
+    ],
+    "explanation": "A row that requires a missing input is refused before any part of it runs. The division by zero is written first inside the row, but the program reports the missing `x`. The requirement does not depend on what the row would evaluate: an unselected `if` branch, the operand `and` would skip, and an argument its function never reads require their inputs all the same.",
+    "notes": "Q-42: the unit of ordering is the written output row. Inside a row nothing changed: this is the report a program consisting of this one row always gave."
+  },
+  {
+    "id": "root-input-bare-callable-row-keeps-its-arity-error",
+    "category": "errors",
+    "source": "A = x + 1\n1 + 1\nA",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "arity",
+    "expectedErrorPayload": {
+      "kind": "arity",
+      "names": [],
+      "counts": [
+        1,
+        0
+      ]
+    },
+    "probes": [
+      {
+        "source": "A = x + 1\n1 + 1\nA()",
+        "expectedNeutral": "err arity"
+      },
+      {
+        "source": "A = x + 1\n1 + 1\nA + 0",
+        "expectedNeutral": "err unresolvedImplicitParams"
+      }
+    ],
+    "explanation": "A row that is just the name `A` asks for `A`'s value with no argument. `A` needs one, so the row fails with `A`'s own arity error, and `x` stays `A`'s parameter instead of becoming an input of the program. `A()` is a call with no arguments and fails the same way. The formula `A + 0` is different: it makes `x` an input of the program, which is then missing.",
+    "notes": "Q-42 keeps both error categories (PAR-07's root clause, CALL-05)."
+  },
+  {
+    "id": "root-input-formula-lifting-still-supplies-inputs",
+    "category": "name-resolution",
+    "source": "A = x + 1\nB = A + 0\nB(4)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "5"
+      }
+    ],
+    "expectedRaw": "5",
+    "expectedEmittedCount": 1,
+    "explanation": "Formula lifting is unchanged. `B` needs the `x` that `A` requires, so `B` takes it as its own parameter, and `B(4)` supplies it. The program has no missing input.",
+    "notes": "Q-42 changes when a missing input of the program is reported, never which names are inputs."
+  },
+  {
+    "id": "root-input-captured-by-a-declaration-is-required-by-its-reader",
+    "category": "errors",
+    "source": "A = x + 1\nA\n1 / 0\nx",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "unresolvedImplicitParams",
+    "expectedErrorPayload": {
+      "kind": "unresolvedImplicitParams",
+      "names": [
+        "x"
+      ],
+      "counts": []
+    },
+    "probes": [
+      {
+        "source": "A = x + 1\n1 / 0\nA\nx",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Lib = { M = x + 1 }\nLib.M\n1 / 0\nx",
+        "expectedNeutral": "err unresolvedImplicitParams"
+      },
+      {
+        "source": "Lib = { M = x + 1\n  N = 2 }\nLib.N\n1 / 0\nx",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "{ x + 1 }\n1 / 0\nx",
+        "expectedNeutral": "err unresolvedImplicitParams"
+      },
+      {
+        "source": "A = x + 1\nB = A\nB\n1 / 0\nx",
+        "expectedNeutral": "err unresolvedImplicitParams"
+      }
+    ],
+    "explanation": "The last row writes `x` directly, so `x` is an input of the program, and `A` reads that input instead of taking a parameter of its own. A row that reads `A` therefore requires `x`, although the row does not mention it. The same holds for a member reached by a path, for a block written in a row, and for another name of `A`. A row that reads only a member that does not use `x` (`Lib.N`) requires nothing.",
+    "notes": "Q-42: a row requires a root input when a declaration it names captures that input. The requirement follows the declaration the name resolves to, never the spelling."
+  },
+  {
+    "id": "root-input-deconstruction-target-requires-its-source-inputs",
+    "category": "deconstruction",
+    "source": "left, right = x\nleft\n1 / 0",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "unresolvedImplicitParams",
+    "expectedErrorPayload": {
+      "kind": "unresolvedImplicitParams",
+      "names": [
+        "x"
+      ],
+      "counts": []
+    },
+    "probes": [
+      {
+        "source": "left, right = x\n1 / 0\nleft",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "A = y + 1\nleft, right = A + 0\n1 / 0\nright",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "A = y + 1\nleft, right = A + 0\nright\n1 / 0",
+        "expectedNeutral": "err unresolvedImplicitParams"
+      }
+    ],
+    "explanation": "The right-hand side of an assignment deconstruction belongs to the program, so its unknown name `x` is an input of the program. A row that reads one of the targets requires that input. A row before it that reads no target runs first.",
+    "notes": "Q-42 with VAR-06."
+  },
+  {
+    "id": "root-input-nested-parameter-is-not-a-root-input",
+    "category": "name-resolution",
+    "source": "F(x) = x + 1\nG = { y + 1 }\nF(2), G(3)\n1 / 0\nx",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "div0",
+    "expectedErrorPayload": {
+      "kind": "div0",
+      "names": [],
+      "counts": []
+    },
+    "probes": [
+      {
+        "source": "F(x) = x + 1\nG = { y + 1 }\nF(2), G(3)",
+        "expectedNeutral": "ok raw=S[3, 4] n=2"
+      },
+      {
+        "source": "F(x) = x + 1\nx\n1 / 0",
+        "expectedNeutral": "err unresolvedImplicitParams"
+      }
+    ],
+    "explanation": "`F`'s `x` is `F`'s own parameter, and `y` belongs to `G`. Calling them requires no input of the program, although the program has an input that is also called `x`, written in the last row. The rows that call `F` and `G` run, and the division by zero in the next row is the failure.",
+    "notes": "Q-42: a row's requirement is decided by which declaration owns a parameter, never by its name."
+  },
+  {
+    "id": "root-input-spread-rows-are-ordered-like-other-rows",
+    "category": "empty-visible-vs-spread",
+    "source": "Pair = 1, 2\nEmpty = ()\nEmpty*\nPair*\nx",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "unresolvedImplicitParams",
+    "expectedErrorPayload": {
+      "kind": "unresolvedImplicitParams",
+      "names": [
+        "x"
+      ],
+      "counts": []
+    },
+    "probes": [
+      {
+        "source": "Pair = 1, 2\nEmpty = ()\nEmpty*\nPair*\n1 / 0\nx",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "[x, 2]*\n1 / 0",
+        "expectedNeutral": "err unresolvedImplicitParams"
+      },
+      {
+        "source": "Pair = 1, 2\nEmpty = ()\nEmpty*\nPair*\n7",
+        "expectedNeutral": "ok raw=S[1, 2, 7] n=3"
+      }
+    ],
+    "explanation": "A spread row is a row like any other, whether it adds no value (`Empty*`) or several (`Pair*`). Both run before the row that requires the missing `x`. A spread row that requires an input itself, such as `[x, 2]*`, is refused when evaluation reaches it.",
+    "notes": "Q-42."
+  },
+  {
+    "id": "root-input-no-output-row-requires-is-reported-first",
+    "category": "deconstruction",
+    "source": "left, right = x\n1 / 0",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "unresolvedImplicitParams",
+    "expectedErrorPayload": {
+      "kind": "unresolvedImplicitParams",
+      "names": [
+        "x"
+      ],
+      "counts": []
+    },
+    "explanation": "No output row requires `x` here: the deconstruction that uses it is never read. The program still has an input that nothing supplies, and with no row to wait for, it is reported before any row runs. So the division by zero is not reached.",
+    "notes": "Q-42 leaves this case as it was: the decision times a missing input by the first output row that requires it, and this program has none. Whether such an input should stop being reported at all is a separate question."
+  }
+]

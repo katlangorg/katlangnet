@@ -236,7 +236,13 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
 
 The six evaluation artifacts above embed the same observation machinery (`neutral`,
 `errCategory`, `runCountedM`, `obs`, and Q-67's `sharedError`/`errorObs`),
-emitted from the single C# constant `LeanObsTemplate.SharedDefinitions`. When
+emitted from the single C# constant `LeanObsTemplate.SharedDefinitions`. The
+helpers observe a `ProgramCase`: a program with the root-row input facts its
+elaborated root carries (Q-42, Lean `RootRowInputs`). A case definition stays a plain
+`Expr`, which coerces to a case with no facts; a guard that runs a program whose
+root carries facts names them inline, `(withRootRows case_x [[], ["x"]])`, as
+`LeanAstEncoder.RunReference` prints it from `LeanAstEncoder.EncodeRootRowInputs`
+(evaluator-and-hosting.md § Missing root inputs follow output-row order). When
 adding an error kind, extend `errCategory` and `sharedError` there AND
 `DifferentialErrors.Observe` (the C# category and payload policy that
 `SemanticExplorerHarness.ErrorCategory` delegates to) together, record its

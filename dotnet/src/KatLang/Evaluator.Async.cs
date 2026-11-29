@@ -962,8 +962,29 @@ public static partial class Evaluator
             return result;
         }
 
-        var blockSpan = span ?? FirstSpan(wired.Output);
-        return MissingImplicitArguments<CountedResult>(wired, blockSpan);
+        return await EvalRootWithMissingInputsCountedAsync(wired, span, ctx).ConfigureAwait(false);
+    }
+
+    /// <summary>MIRROR OF <see cref="EvalRootWithMissingInputsCounted"/> — keep in lock-step.</summary>
+    private static async ValueTask<EvalResult<CountedResult>> EvalRootWithMissingInputsCountedAsync(Algorithm wired, SourceSpan? span, EvalCtx ctx)
+    {
+        if (RootRowGate(wired, span) is { } gate)
+        {
+            if (gate.Row == 0)
+                return gate.Refusal;
+
+            var offered = ArmRootRowGate(gate, ctx);
+            try
+            {
+                return await EvalAlgOutputCountedCoreAsync(wired, ctx, []).ConfigureAwait(false);
+            }
+            finally
+            {
+                DisarmRootRowGate(offered, ctx);
+            }
+        }
+
+        return MissingImplicitArguments<CountedResult>(wired, WholeRootReportSpan(wired, span));
     }
 
     /// <summary>MIRROR OF <see cref="EvalRootProgramCountedWithTopLevelProperties"/> — keep in lock-step.</summary>
@@ -1723,6 +1744,11 @@ public static partial class Evaluator
         // Indexed, as in the synchronous funnel (no bundle enumerator per body evaluation).
         for (var row = 0; row < source.Rows.Count; row++)
         {
+            // THE ROOT ROW GATE (Q-42): the root's row source alone can refuse a row on entry. No local holds the
+            // refusal: a Debug async state machine keeps every local as a field, in every body's row loop.
+            if (typeof(TRows) != typeof(OrdinaryOutputRows) && source.RefusalBefore(row) is not null)
+                return source.RefusalBefore(row)!;
+
             var expr = source.Rows[row];
             var countedR = await EvalCountedAsync(expr, rowCtx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
             // A row is a SUBORDINATE computation of the body or capture (Q-36).

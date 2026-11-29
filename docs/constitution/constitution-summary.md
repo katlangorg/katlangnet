@@ -1,5 +1,7 @@
 # KatLang Semantic Constitution: law summary
 
+> **Q-42 — owner decision of 2026-11-28, implemented and recorded 2026-11-29.** A missing inferred input of the program root stops the run when evaluation reaches the first output row that requires it; earlier rows run in written order, with their failures and effects. Both error categories stay (`ArityMismatch` for a bare root row naming a parameterized callable, `UnresolvedImplicitParams` for a root formula over it). A root whose missing input no output row requires, and a host-built root, are still refused before any row. CALL-05, PAR-02, PAR-03 and RUN-07 lose their *(Open Q-42)* markers; PAR-03 keeps *(C#-only)*. No law title changed, and no law was added, retired or renumbered. Lean and C# changed together.
+
 > **Q-58 and X-27 — owner decision of 2026-11-28.** `open` requires an empty effective parameter list on the final provider after signature completion. Written, inferred, lifted and collecting parameters count. An eligible provider with no members or only private members contributes zero names without a diagnostic. A lone `F([])` or `F(())` has one input that binds no name; Lean and C# admitted it until the repair of 2026-11-29, and it is now `IllegalInOpen` (MOD-04). No law title or marker changed for the repair. Q-42 remains open under CALL-05.
 
 > **Q-84, assignment deconstruction of an argument view — 2026-11-28 (ONE owner decision, recorded from issue #207 and the brief of the task that implements it; no law title changed, no law added, retired or renumbered; ONE registry status change, Q-84 RESOLVED BY DECISION; uncommitted over `main` @ `ed225b1f`):** the law headings and markers follow `constitution.md`. CR-12 and VAR-05 lose their *(Open Q-84)* markers: assignment deconstruction unpacks an argument view into its effective argument positions, lazily, in Lean and C# together. Neither law gains a *C#-only* marker: the rule is modeled in Lean, and only the run-ownership checks and the reservation of the collected list are C#-only qualifications. SEQ-03, which carried the question in a note without a marker, has no marker to lose.
@@ -67,11 +69,11 @@ Derived from the headings of `constitution.md`, which is the one maintained edit
 - **CALL-02** A user call forms one argument supply before any binding decision: each non-spread slot supplies a suspended computation of the caller, evaluated only if its value is demanded
 - **CALL-03** A builtin callee forms its supply like every call; the builtin decides which non-spread slots it demands, and in what order
 - **CALL-04** Arity counts supplied items, and a fixed parameter binds its item unchanged in every call form
-- **CALL-05** A zero-argument value demand is accepted exactly when an ordinary zero-argument call can bind the callable *(Open Q-42)*
+- **CALL-05** A zero-argument value demand is accepted exactly when an ordinary zero-argument call can bind the callable
 - **CALL-06** A written argument slot is evaluated at most once, on its first value demand, and that outcome is final for the call; a slot whose value is never demanded is never evaluated
 - **PAR-01** A parameter binds on the value channel, the algorithm channel, or both, and owns its name on every channel
-- **PAR-02** (retired: merged into RES-07) *(Open Q-42)*
-- **PAR-03** A free name that nothing binds becomes an inferred parameter of the outermost inferring level whose own rows use it *(Open Q-42 C#-only)*
+- **PAR-02** (retired: merged into RES-07)
+- **PAR-03** A free name that nothing binds becomes an inferred parameter of the outermost inferring level whose own rows use it *(C#-only)*
 - **PAR-04** An explicit parameter list is closed for its own level: nothing is inferred there, and forwarding never adds a parameter to it *(C#-only)*
 - **PAR-05** An inferred signature lists the level's own names by first semantic occurrence, followed by the names it forwards *(C#-only)*
 - **PAR-06** Grace `~` moves the OWN inferred parameters of the owner whose rows contain it; saturation is never an error *(C#-only)*
@@ -287,7 +289,7 @@ Derived from the headings of `constitution.md`, which is the one maintained edit
 - **RUN-04** A source with any front-end error is never evaluated, and recovery gives malformed text no meaning *(Open Q-41 C#-only)*
 - **RUN-05** Host operations are ordinary prelude members; each executed call invokes the host exactly once *(C#-only)*
 - **RUN-06** Presentation is not meaning: display settings change only rendered text *(C#-only)*
-- **RUN-07** A run yields its output or exactly one error: errors are not values, cannot be caught, and end the run; the outcome is the first RAISED failure in the evaluation order the rules fix *(Open Q-42)*
+- **RUN-07** A run yields its output or exactly one error: errors are not values, cannot be caught, and end the run; the outcome is the first RAISED failure in the evaluation order the rules fix
 - **RUN-08** Evaluation is strict except at a closed set of demand points, and "exactly once" has enumerated exceptions
 - **RUN-09** `tick()` counts actual executions: one counter per run, advanced only when the primitive executes
 - **RAND-01** One run-scoped random stream, consumed exactly where evaluation executes a random call *(C#-only)*

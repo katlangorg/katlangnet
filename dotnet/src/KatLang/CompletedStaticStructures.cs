@@ -865,6 +865,14 @@ internal sealed class CompletedStaticStructures : StaticLookupFacts
 internal sealed record CompletedStructurePublication(CompletedStaticStructures Facts, StaticScopeKey? Entry = null, Algorithm? EntryView = null,
     StaticScopeKey? SupersededAt = null, Algorithm? SupersededView = null)
 {
+    /// <summary>
+    /// ROOT ROW INPUTS (Q-42): present only on the publication of an eager compilation's PROGRAM ROOT some of whose
+    /// output rows requires an inferred root input (<see cref="KatLang.RootRowInputs"/>). Exposure sets it on the
+    /// classified root's publication when it completes the unit (<c>PropertyExposureResolver.ResolveInScope</c>);
+    /// the resolved view keeps the publication without it. Read through <see cref="Algorithm.User.RootRowInputs"/>.
+    /// </summary>
+    internal RootRowInputs? RootRowInputs { get; init; }
+
     internal bool MatchesEntry(Algorithm body)
         => Entry is { } entry && (Facts.Facts(entry)?.Body is { } published
             ? ReferenceEquals(published, body) : ReferenceEquals(EntryView, body));

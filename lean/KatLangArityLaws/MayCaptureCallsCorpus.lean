@@ -23,10 +23,10 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 4684
-- guarded: 4534 (710 may capture calls, 3824 cannot)
+- corpus programs: 4697
+- guarded: 4547 (710 may capture calls, 3837 cannot)
 - excluded: 150
-  language-spec: 851 programs, 726 guarded (102 may capture calls), 101 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
+  language-spec: 864 programs, 739 guarded (102 may capture calls), 101 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2821 programs, 2808 guarded (131 may capture calls), 13 excluded: the source does not parse (Lean has no surface parser)
   explorer-internal: 19 programs, 19 guarded (0 may capture calls)
   generated: 744 programs, 735 guarded (365 may capture calls), 9 excluded: invalid front-end programs (Lean has no surface front end)
@@ -774,6 +774,19 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_argument_view_unused_leaves_the_supply_unprepared == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_argument_view_leaves_spread_and_plain_uses_unchanged == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_argument_view_stored_in_a_member == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_earlier_failing_row_wins == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_stops_at_the_requiring_row == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_rows_report_their_own_inputs == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_lifted_rows_report_their_own_inputs == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_row_names_every_input_it_requires == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_row_is_refused_on_entry == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_bare_callable_row_keeps_its_arity_error == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_formula_lifting_still_supplies_inputs == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_captured_by_a_declaration_is_required_by_its_reader == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_deconstruction_target_requires_its_source_inputs == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_nested_parameter_is_not_a_root_input == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_spread_rows_are_ordered_like_other_rows == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_no_output_row_requires_is_reported_first == false
 
 /-- The guarded programs of this corpus, listed by the loop that emits the guards above; the
     expected totals are computed independently from the corpus partition and from C#'s verdicts. -/
@@ -1503,9 +1516,22 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_decon_argument_view_collector_leaves_other_positions_suspended,
   LanguageSpecCases.case_decon_argument_view_unused_leaves_the_supply_unprepared,
   LanguageSpecCases.case_decon_argument_view_leaves_spread_and_plain_uses_unchanged,
-  LanguageSpecCases.case_decon_argument_view_stored_in_a_member
+  LanguageSpecCases.case_decon_argument_view_stored_in_a_member,
+  LanguageSpecCases.case_root_input_earlier_failing_row_wins,
+  LanguageSpecCases.case_root_input_stops_at_the_requiring_row,
+  LanguageSpecCases.case_root_input_rows_report_their_own_inputs,
+  LanguageSpecCases.case_root_input_lifted_rows_report_their_own_inputs,
+  LanguageSpecCases.case_root_input_row_names_every_input_it_requires,
+  LanguageSpecCases.case_root_input_row_is_refused_on_entry,
+  LanguageSpecCases.case_root_input_bare_callable_row_keeps_its_arity_error,
+  LanguageSpecCases.case_root_input_formula_lifting_still_supplies_inputs,
+  LanguageSpecCases.case_root_input_captured_by_a_declaration_is_required_by_its_reader,
+  LanguageSpecCases.case_root_input_deconstruction_target_requires_its_source_inputs,
+  LanguageSpecCases.case_root_input_nested_parameter_is_not_a_root_input,
+  LanguageSpecCases.case_root_input_spread_rows_are_ordered_like_other_rows,
+  LanguageSpecCases.case_root_input_no_output_row_requires_is_reported_first
 ]
-#guard languageSpecPrograms.length == 726
+#guard languageSpecPrograms.length == 739
 #guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 102
 
 /-! ## explorer -/
@@ -9184,5 +9210,5 @@ def plannedLoopTempPrograms : List Expr := [
 #guard plannedLoopTempPrograms.length == 36
 #guard (plannedLoopTempPrograms.filter Expr.mayCaptureCalls).length == 36
 
--- 4534 gate guards over 4684 corpus programs.
+-- 4547 gate guards over 4697 corpus programs.
 end KatLang.MayCaptureCallsCorpus

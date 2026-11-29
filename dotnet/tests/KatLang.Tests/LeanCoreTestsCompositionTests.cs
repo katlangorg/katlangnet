@@ -56,6 +56,7 @@ public class LeanCoreTestsCompositionTests
         "CollectingCallableForwarding",
         "EmptyStructuralPatterns",
         "EmptyParameterLists",
+        "RootInputRows",
         "CallbackResultBoundary",
         "PropertyCachePublication",
         "PlannedLoopPublications",

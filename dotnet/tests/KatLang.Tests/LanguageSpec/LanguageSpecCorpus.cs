@@ -54,7 +54,11 @@ public static class LanguageSpecCorpus
 
         try
         {
-            return specCase with { DerivedLeanProgram = LeanAstEncoder.EncodeProgram(parsed.Root) };
+            return specCase with
+            {
+                DerivedLeanProgram = LeanAstEncoder.EncodeProgram(parsed.Root),
+                DerivedLeanRootRows = LeanAstEncoder.EncodeRootRowInputs(parsed.Root),
+            };
         }
         catch (NotSupportedException ex)
         {

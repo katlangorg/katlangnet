@@ -57,7 +57,8 @@ def runCountedM (e : Expr) : EvalM CountedResult := do
         if Algorithm.acceptsZeroSuppliedArguments wired then
           evalZeroArgumentDemandOutputCounted wired ctx []
         else
-          .error (Error.unresolvedImplicitParams (Algorithm.params wired))
+          -- The ONE failing root step of `runResultM` (Q-42); these hand-built trees state no row facts.
+          missingRootInputs wired [] ctx
     | _ => evalCounted e ctx []
   -- A run value is materialized before it leaves the run (lazy collections, issue #204), exactly
   -- as `runResultM` materializes it: a `map` / `filter` stage reads its callback only when a

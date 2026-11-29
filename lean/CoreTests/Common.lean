@@ -181,8 +181,12 @@ def innermostIsBooleanRequired (role description : String) : Error -> Bool :=
 /-- Evaluate a whole program counted, mirroring `runResultM` but preserving the
     root emitted count, so a boundary returning one value shows count 1 while the
     root output list still shows its slot count. Like `runResultM`, the value is
-    materialized before it is returned (lazy collections, issue #204). -/
-def runCountedProgram (e : KatLang.Expr) : Except KatLang.Error KatLang.CountedResult :=
+    materialized before it is returned (lazy collections, issue #204), and a root
+    that still requires a supplied argument fails through the ONE definition
+    `runResultM` uses (`missingRootInputs`, Q-42) over the root-row input facts
+    `rootRows` (none for a hand-built tree). -/
+def runCountedProgram (e : KatLang.Expr) (rootRows : KatLang.RootRowInputs := []) :
+    Except KatLang.Error KatLang.CountedResult :=
   let ctx : KatLang.EvalCtx := { callStack := [KatLang.preludeAlg] }
   KatLang.runEvalM (do
     let counted <-
@@ -192,7 +196,7 @@ def runCountedProgram (e : KatLang.Expr) : Except KatLang.Error KatLang.CountedR
            if KatLang.Algorithm.acceptsZeroSuppliedArguments wired then
              KatLang.evalZeroArgumentDemandOutputCounted wired ctx []
            else
-             .error (KatLang.Error.unresolvedImplicitParams (KatLang.Algorithm.params wired))
+             KatLang.missingRootInputs wired rootRows ctx
        | _ => KatLang.evalCounted e ctx [])
     pure (<- KatLang.materializeVia KatLang.demandNeedRecursive counted.fst, counted.snd))
 

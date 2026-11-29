@@ -104,6 +104,39 @@ public static class LeanAstEncoder
     public static string EncodePattern(Pattern pattern) => LeanAstEncoding.EncodePattern(pattern);
 
     /// <summary>
+    /// The Lean term of an elaborated root's ROOT ROW INPUTS (Q-42; Lean <c>RootRowInputs</c>): one
+    /// list per written output row, holding the inferred root inputs that row requires in the
+    /// root's signature order — or <c>null</c> when the root carries none (every host-built tree,
+    /// every root that accepts an empty supply, and a root none of whose output rows requires an
+    /// input), for which the Lean run takes its default <c>[]</c>. The facts are an INPUT of the
+    /// Lean model like a property's exposure, so they are read from the very root whose program
+    /// <see cref="EncodeProgram"/> prints and never recomputed here: a Lean guard that RUNS a
+    /// program must pass them (<see cref="RunReference"/>), or Lean would report the whole-root
+    /// failure where C# stops at the first requiring row.
+    /// </summary>
+    public static string? EncodeRootRowInputs(Algorithm root)
+    {
+        if (root is not Algorithm.User { RootRowInputs: { } inputs })
+            return null;
+
+        var rows = new string[inputs.RowCount];
+        for (var row = 0; row < rows.Length; row++)
+            rows[row] = "[" + string.Join(", ", inputs.NamesOf(row).Select(LeanAstEncoding.Quote)) + "]";
+        return "[" + string.Join(", ", rows) + "]";
+    }
+
+    /// <summary>
+    /// How a guard that RUNS the program defined as <paramref name="name"/> refers to it: the name
+    /// itself, or — for a root that carries root-row inputs (<see cref="EncodeRootRowInputs"/>) —
+    /// the name with those facts, <c>(withRootRows name facts)</c>. The definition stays a plain
+    /// <c>Expr</c>, which other artifacts read by name; the shared observation helpers
+    /// (<see cref="LeanObsTemplate.SharedDefinitions"/>) take a <c>ProgramCase</c>, to which a bare
+    /// <c>Expr</c> coerces with no facts.
+    /// </summary>
+    public static string RunReference(string name, string? rootRows)
+        => rootRows is null ? name : $"(withRootRows {name} {rootRows})";
+
+    /// <summary>
     /// A Lean string literal with exactly <paramref name="value"/>'s text (the encoder's own
     /// spelling): how a generated <c>#guard</c> embeds an expected neutral observation, so a
     /// string result holding a quote, a backslash, a line feed or a tab stays faithful.

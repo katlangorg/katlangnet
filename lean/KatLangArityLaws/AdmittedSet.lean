@@ -24,10 +24,12 @@ not depend on the entry state. This module states WHICH trees it accepts.
   error and the state unchanged, exactly when `¬ Admitted e`. The tree-level forms are
   `validateAlgorithmTree_passes`, `validateScopeTree_passes`, `validateExprTree_passes`; the
   algorithm-level entry `validateAlgorithm_ok_iff`.
-* **The public run** (§ 4): `runResultM e` validates the IDENTIFIED tree
-  `(identifyPropertyExpr e).run' 0`. If it is not admitted the public run refuses at once with a
+* **The public run** (§ 4): `runResultM e rootRows` validates the IDENTIFIED tree
+  `(identifyPropertyExpr e).run' 0`, whatever root-row input facts it is given (Q-42: the facts
+  take no part in admission). If it is not admitted the public run refuses at once with a
   validator error and its entry state (`public_refused`); if it is, the public run IS the root
-  step (`public_admitted`). The outcome-form incompletion corollary: the public outcome is
+  step (`public_admitted`). Admission says nothing about a missing root input: that is a failure
+  of the root step, raised where the rows require it (`missingRootInputsWith`), never a refusal. The outcome-form incompletion corollary: the public outcome is
   incomplete exactly when the identified tree is admitted and the root step is incomplete
   (`public_incomplete_iff_root`), from `EvalState.empty` in fuel form
   (`public_incomplete_from_empty`). This relates outcomes only, through
@@ -367,10 +369,10 @@ abbrev identified (e : Expr) : Expr := (identifyPropertyExpr e).run' 0
 
 /-- The public run OVER the validation: an admitted identified tree runs the root step from the
     entry state; any other one is refused at once. -/
-theorem public_split (e : Expr) (s : EvalState) :
-    (runResultM e).runState s =
+theorem public_split (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
+    (runResultM e rootRows).runState s =
       match (validateExplicitParamOutputInvariantExpr (identified e)).runState s with
-      | (.ok _, t) => (rootRun evalUnbounded (identified e)).runState t
+      | (.ok _, t) => (rootRun evalUnbounded (identified e) rootRows).runState t
       | (.error err, t) => (.error err, t) := by
   unfold identified
   rw [runResultM_is_production, runResultWith_split, EvalM.bind_runState]
@@ -379,15 +381,15 @@ theorem public_split (e : Expr) (s : EvalState) :
 
 /-- **A REFUSED PUBLIC RUN.** Outside the admitted set the public run fails with a validator
     error and returns its entry state: nothing is evaluated. -/
-theorem public_refused (e : Expr) (s : EvalState) (h : ¬ Admitted (identified e)) :
-    ∃ err, (runResultM e).runState s = (.error err, s) ∧ ValidatorError err := by
+theorem public_refused (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (h : ¬ Admitted (identified e)) :
+    ∃ err, (runResultM e rootRows).runState s = (.error err, s) ∧ ValidatorError err := by
   obtain ⟨err, hv, herr⟩ := (validate_error_iff _ s).2 h
   exact ⟨err, by rw [public_split, hv], herr⟩
 
 /-- **AN ADMITTED PUBLIC RUN** is its root step — wiring, the zero-supply gate and ONE root
     production call — from the entry state. -/
-theorem public_admitted (e : Expr) (s : EvalState) (h : Admitted (identified e)) :
-    (runResultM e).runState s = (rootRun evalUnbounded (identified e)).runState s := by
+theorem public_admitted (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (h : Admitted (identified e)) :
+    (runResultM e rootRows).runState s = (rootRun evalUnbounded (identified e) rootRows).runState s := by
   have hok := (validate_ok_iff _ s).2 h
   have hst := (validate_frame (identified e) s).1
   rw [public_split]
@@ -399,12 +401,12 @@ theorem public_admitted (e : Expr) (s : EvalState) (h : Admitted (identified e))
     incomplete: validation contributes no incompletion (`validate_never_incomplete`) and hands the
     root step the entry state itself. A statement about outcomes only (`Incomplete`); it neither
     excludes nor endorses a public incomplete outcome (Q-82, open). -/
-theorem public_incomplete_iff_root (e : Expr) (s : EvalState) :
-    Incomplete ((runResultM e).runState s).1 ↔
-      Admitted (identified e) ∧ Incomplete ((rootRun evalUnbounded (identified e)).runState s).1 := by
+theorem public_incomplete_iff_root (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
+    Incomplete ((runResultM e rootRows).runState s).1 ↔
+      Admitted (identified e) ∧ Incomplete ((rootRun evalUnbounded (identified e) rootRows).runState s).1 := by
   by_cases h : Admitted (identified e)
-  · rw [public_admitted e s h]; exact ⟨fun hi => ⟨h, hi⟩, fun hi => hi.2⟩
-  · obtain ⟨err, hr, herr⟩ := public_refused e s h
+  · rw [public_admitted e rootRows s h]; exact ⟨fun hi => ⟨h, hi⟩, fun hi => hi.2⟩
+  · obtain ⟨err, hr, herr⟩ := public_refused e rootRows s h
     rw [hr]
     exact ⟨fun hi => absurd hi (by unfold Incomplete; intro he; cases he; exact herr.ne_fuelExhausted rfl),
       fun hi => absurd hi.1 h⟩
@@ -412,23 +414,23 @@ theorem public_incomplete_iff_root (e : Expr) (s : EvalState) :
 /-- **PUBLIC INCOMPLETION FROM `EvalState.empty`.** The public run from the empty state is
     incomplete exactly when the identified tree is admitted and the root step over the total core
     is incomplete at EVERY fuel from the empty state. -/
-theorem public_incomplete_from_empty (e : Expr) :
-    Incomplete ((runResultM e).runState EvalState.empty).1 ↔
+theorem public_incomplete_from_empty (e : Expr) (rootRows : RootRowInputs) :
+    Incomplete ((runResultM e rootRows).runState EvalState.empty).1 ↔
       Admitted (identified e) ∧
-        ∀ n, Incomplete ((rootRun (evalFuel n) (identified e)).runState EvalState.empty).1 := by
+        ∀ n, Incomplete ((rootRun (evalFuel n) (identified e) rootRows).runState EvalState.empty).1 := by
   rw [public_incomplete_iff]
   by_cases h : Admitted (identified e)
   · have hok := (validate_ok_iff _ EvalState.empty).2 h
     have hst := (validate_frame (identified e) EvalState.empty).1
-    have hsplit : ∀ n, (runResultWith (evalFuel n) e).runState EvalState.empty =
-        (rootRun (evalFuel n) (identified e)).runState EvalState.empty := fun n => by
+    have hsplit : ∀ n, (runResultWith (evalFuel n) e rootRows).runState EvalState.empty =
+        (rootRun (evalFuel n) (identified e) rootRows).runState EvalState.empty := fun n => by
       rw [runResultWith_split, EvalM.bind_runState]
       rcases hr : (validateExplicitParamOutputInvariantExpr (identified e)).runState EvalState.empty with ⟨o, t⟩
       rw [hr] at hok hst; simp only at hok hst; subst hok hst; rfl
     simp only [hsplit]
     exact ⟨fun hi => ⟨h, hi⟩, fun hi => hi.2⟩
   · obtain ⟨err, hv, herr⟩ := (validate_error_iff _ EvalState.empty).2 h
-    have hsplit : ∀ n, (runResultWith (evalFuel n) e).runState EvalState.empty =
+    have hsplit : ∀ n, (runResultWith (evalFuel n) e rootRows).runState EvalState.empty =
         (.error err, EvalState.empty) := fun n => by
       rw [runResultWith_split, EvalM.bind_runState, hv]
     simp only [hsplit]

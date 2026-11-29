@@ -4144,6 +4144,24 @@ public closed record Algorithm
                 : ParameterPatterns;
 
         /// <summary>
+        /// Q-42 (decided 2026-11-28): for a PROGRAM ROOT whose inferred signature still requires a
+        /// supplied argument, the root inputs each written output row requires
+        /// (<see cref="KatLang.RootRowInputs"/>); null for every other algorithm, for a host-built
+        /// root, and for a root none of whose output rows requires an input. Set only by the
+        /// exposure pass for the eager compilation's root and read only by the root-program
+        /// contract (<c>Evaluator.EvalWiredRootProgramCounted</c>), which then stops at the first
+        /// requiring row instead of rejecting the root before any row. A front-end fact of the
+        /// root, so it rides on the publication the root already carries
+        /// (<see cref="CompletedStructurePublication.RootRowInputs"/>) and NOT in a field of its
+        /// own: a field here is paid by every algorithm copy a run makes, and only one root has
+        /// the fact. The publication sits in an equality-transparent slot, so every <c>with</c>
+        /// copy (root wiring included) keeps it and record equality stays the structural identity.
+        /// Lean: the <c>rootRows</c> argument of <c>runResultM</c>.
+        /// </summary>
+        internal RootRowInputs? RootRowInputs => _completedStructure.Value?.RootRowInputs is { } inputs && inputs.AppliesTo(this)
+            ? inputs : null;
+
+        /// <summary>
         /// Check whether the property list contains duplicate property names.
         /// Returns the first duplicate name found, or null if all names are unique.
         /// Lean: Algorithm.findDuplicatePropName (the <c>.mk</c> case; the other

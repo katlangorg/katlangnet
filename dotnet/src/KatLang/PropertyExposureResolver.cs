@@ -497,7 +497,15 @@ internal static class PropertyExposureResolver
             VerifiesAdoptedProviders = CompletedProviderSummaries.ModeForTesting.Value == CompletedProviderSummaries.Mode.Verified,
         };
         var resolved = root;
+        // Q-42: the eager compilation's root is the program root, the one algorithm whose output rows are summarized.
+        if (sourceUnit && deferred is null)
+            run.ProgramRoot = root;
         root = ProcessAlgorithm(root, parent, summaryMemo, observations, run, structuralContext);
+        // Q-42: the classified root's publication carries what its rows require. The publication is replaced on the
+        // classified root alone, with every other part as it was (its entry view included): the resolved view keeps
+        // the one without the fact.
+        if (run.ProgramRootRowInputs is { } rowInputs && root is Algorithm.User { CompletedStructure: { } rootPublication } classifiedRoot)
+            classifiedRoot.CompletedStructure = rootPublication with { RootRowInputs = new RootRowInputs(classifiedRoot, rowInputs) };
         // A deferred branch is compared with its family's provisional contribution BEFORE its unit is sealed: the
         // comparison is settlement work of this unit, charged to the materialization's ledger like the rest.
         if (deferred is not null)
@@ -559,6 +567,18 @@ internal static class PropertyExposureResolver
         public readonly CancellationToken CancellationToken;
 
         public bool HasDotMemberOrigins;
+
+        /// <summary>
+        /// The program root of an eager compilation (Q-42): the one algorithm whose output rows are summarized
+        /// (<see cref="RootRowInputsOf"/>). Null for a deferred materialization and a standalone analysis.
+        /// </summary>
+        public Algorithm? ProgramRoot;
+
+        /// <summary>
+        /// What the rows of <see cref="ProgramRoot"/> require, settled with its level; null when no row requires an
+        /// input. The run's entry publishes it on the classified root (<see cref="ResolveInScope"/>).
+        /// </summary>
+        public string[]?[]? ProgramRootRowInputs;
 
         /// <summary>What this exposure input shares across paths; null when nothing is.</summary>
         public SharedBodyCensus? SharedBodies;
@@ -859,12 +879,24 @@ internal static class PropertyExposureResolver
         // included), so the exposure pass solves the level's least fixed point before rewriting
         // children with the final summaries (FE-4a: dependency-driven, over canonical sets).
         var finalLevel = new SummaryScope(parent, levelScope, summaries, parameterNames, algorithm, parentDistance);
-        if (algorithm.Properties.Count > 0)
-            new LevelSolver(summaryGraph, finalLevel, summaries,
-                    new PendingResolution(walkMemos, run.Requirements, finalLevel, run.Settlements, run.SettlementLedger,
-                        run.CancellationToken), run.Requirements, observations,
-                    run.CancellationToken)
-                .Solve();
+        // Q-42: only a program root whose inferred signature still requires a supplied argument has row inputs.
+        var rowInputsRoot = ReferenceEquals(algorithm, run.ProgramRoot)
+            && algorithm is Algorithm.User { HasExplicitParameterList: false, ParameterPatterns.Count: > 0, Output.Count: > 0 } programRoot
+            && !ParameterPattern.AcceptsZeroSuppliedSlots(programRoot.ParameterPatterns)
+                ? programRoot
+                : null;
+        if (algorithm.Properties.Count > 0 || rowInputsRoot is not null)
+        {
+            var solver = new LevelSolver(summaryGraph, finalLevel, summaries,
+                new PendingResolution(walkMemos, run.Requirements, finalLevel, run.Settlements, run.SettlementLedger,
+                    run.CancellationToken), run.Requirements, observations,
+                run.CancellationToken);
+            if (algorithm.Properties.Count > 0)
+                solver.Solve();
+            // The rows read the level's FINAL summaries: they are settled after its fixed point and feed nothing back.
+            if (rowInputsRoot is not null)
+                run.ProgramRootRowInputs = RootRowInputsOf(rowInputsRoot, solver, finalLevel, levelContext, summaryMemo, observations);
+        }
 
         // Properties and output share one lexical scope and summary context. Inline
         // open providers below have their own memo because they resolve at the prelude.
@@ -912,6 +944,59 @@ internal static class PropertyExposureResolver
 
         // The same variant back: a user's rewritten bundle, or an alias's one rewritten target row.
         return algorithm.WithOwnScopeBody(rewrittenOpens, rewrittenProperties ?? (IReadOnlyList<Property>)Array.Empty<Property>(), rewrittenOutput);
+    }
+
+    /// <summary>
+    /// ROOT ROW INPUTS (Q-42, owner decision of 2026-11-28): the inferred root inputs each written output row of the
+    /// program root requires, or null when no row requires one (<see cref="KatLang.RootRowInputs"/>). A row is
+    /// summarized as a declaration of the level is (<see cref="PropertyDependencyGraphBuilder.BuildRowSummaries"/>)
+    /// and settled by the level's own solver over its FINAL summaries (<see cref="LevelSolver.EvaluateRow"/>), so the
+    /// answer is the classification's: the row requires an input exactly when a property declared at the root with
+    /// that row as its body would be local-only on it, by owner identity, never by spelling. A requirement of another
+    /// owner (a nested block's own parameter, a branch binder) is discharged below the root and never reaches a row's
+    /// set. The names are reported in the root's signature order.
+    /// </summary>
+    private static string[]?[]? RootRowInputsOf(
+        Algorithm.User root,
+        LevelSolver solver,
+        SummaryScope level,
+        CompletedStructureContext levelContext,
+        PropertyDependencyGraphBuilder.SummaryMemo summaryMemo,
+        FrontEndTraversalObservations? observations)
+    {
+        var nodes = PropertyDependencyGraphBuilder.BuildRowSummaries(root, levelContext, summaryMemo, observations);
+        string[]?[]? rows = null;
+        Dictionary<string, int>? signatureOrder = null;
+        var namesBySummary = new Dictionary<RequirementSet, string[]>();
+        for (var row = 0; row < nodes.Length; row++)
+        {
+            var summary = solver.EvaluateRow(nodes[row]);
+            if (summary.IsEmpty)
+                continue;
+
+            // Equal settled summaries share their projection. A row with one input should not
+            // walk the entire root signature, nor should repeated references copy a wide set.
+            if (!namesBySummary.TryGetValue(summary, out var names))
+            {
+                if (signatureOrder is null)
+                {
+                    signatureOrder = new(StringComparer.Ordinal);
+                    foreach (var name in root.Params)
+                        signatureOrder.TryAdd(name, signatureOrder.Count);
+                }
+                names = summary.Elements
+                    .Where(input => ReferenceEquals(input.Owner, level.PropertyScope) && signatureOrder.ContainsKey(input.Name))
+                    .Select(input => input.Name)
+                    .OrderBy(name => signatureOrder[name])
+                    .ToArray();
+                namesBySummary.Add(summary, names);
+            }
+
+            if (names.Length > 0)
+                (rows ??= new string[]?[nodes.Length])[row] = names;
+        }
+
+        return rows;
     }
 
     /// <summary>
@@ -1496,10 +1581,18 @@ internal static class PropertyExposureResolver
         private RequirementSet Evaluate(int propertyIndex)
         {
             var node = graph[propertyIndex];
-            var requirements = _constants[propertyIndex] ??= sets.From(
-                level.ResolveRequirements(node.RequiredAncestorOwnedParameterNames)
-                    .Concat(level.ResolveRequirements(node.OwnerQualifiedParameters)));
+            return EvaluateNode(node, _constants[propertyIndex] ??= ParameterRequirements(node));
+        }
 
+        private RequirementSet ParameterRequirements(PropertyDependencySummaryNode node) => sets.From(
+            level.ResolveRequirements(node.RequiredAncestorOwnedParameterNames)
+                .Concat(level.ResolveRequirements(node.OwnerQualifiedParameters)));
+
+        // Both a property and a row read this equation. Only property equations participate
+        // in the fixed point and register dependencies to be revisited.
+        private RequirementSet EvaluateNode(PropertyDependencySummaryNode node, RequirementSet requirements)
+        {
+            var trackReads = node.PropertyIndex >= 0;
             // A bare visible name is settled by the ONE settlement the pending references use
             // (the chain's own properties first, then the owning level's and its ancestors'
             // opens, in the evaluator's order): a name the property reads through an `open`
@@ -1508,7 +1601,7 @@ internal static class PropertyExposureResolver
             // Dropping such a name classified `Y = X` as Exported beside a local-only opened `X`,
             // so the run-scoped cache handed the first activation's value to every later one.
             foreach (var dependencyName in node.SummaryVisiblePropertyDependencyNames)
-                requirements = sets.Union(requirements, Settle(dependencyName, pending: null));
+                requirements = sets.Union(requirements, Settle(dependencyName, pending: null, trackReads));
 
             // Sibling reads are the summary graph's static edges, the same at every evaluation: indexed by the first.
             foreach (var dependencyIndex in node.SummarySiblingDependencyIndices)
@@ -1516,19 +1609,32 @@ internal static class PropertyExposureResolver
                 var dependencyName = graph.Properties[dependencyIndex].Name;
                 if (summaries.TryGetValue(dependencyName, out var summary))
                 {
-                    if ((Dependents(dependencyName).Siblings ??= []).Add(propertyIndex))
+                    if (trackReads && (Dependents(dependencyName).Siblings ??= []).Add(node.PropertyIndex))
                         Created(1);
                     requirements = sets.Union(requirements, summary);
                 }
             }
 
             foreach (var (key, pending) in node.ReferenceInputs)
-                requirements = sets.Union(requirements, Settle(key, pending));
+                requirements = sets.Union(requirements, Settle(key, pending, trackReads));
 
             return requirements;
         }
 
-        private RequirementSet Settle(string key, PendingReference? pending)
+        /// <summary>
+        /// The requirement set of an OUTPUT ROW of the level (Q-42): <see cref="Evaluate"/>'s equation over the row's
+        /// node, read AFTER <see cref="Solve"/>, when every summary of the level is final. A row is no equation of
+        /// the level: nothing reads it, so it joins no dependency index and is evaluated once.
+        /// </summary>
+        public RequirementSet EvaluateRow(PropertyDependencySummaryNode node)
+        {
+            observations?.RecordRequiredAncestorLevelEvaluation();
+            FrontEndTraversalObservations.ObserveCancellation(
+                observations, FrontEndCancellationCheckpoint.ExposureLevelEvaluation, cancellationToken);
+            return EvaluateNode(node, ParameterRequirements(node));
+        }
+
+        private RequirementSet Settle(string key, PendingReference? pending, bool trackReads)
         {
             var settlements = pending is null
                 ? _visibleSettlements ??= new(StringComparer.Ordinal)
@@ -1552,7 +1658,7 @@ internal static class PropertyExposureResolver
             }
 
             // A settlement that read no summary of the level depends on none and is no unit of the dependency index.
-            if (settlement.Reads.Length > 0 || settlement.ReadSets.Length > 0)
+            if (trackReads && (settlement.Reads.Length > 0 || settlement.ReadSets.Length > 0))
                 (_taking ??= []).Add(settlement);
             return settlement.Result;
         }

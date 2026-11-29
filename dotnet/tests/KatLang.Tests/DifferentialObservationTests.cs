@@ -124,6 +124,14 @@ public class DifferentialObservationTests
             "fixed-call-preserves-boundaries", "fixed-empty-spread-zero-items", "grouped-runtime-member-value-arity", "need-closed-core-demand-is-runtime",
             "need-container-call-checks-cardinality-first", "need-selected-signature-payload", "need-variadic-minimum-payload",
             "need-wrong-arity-precedes-cell-demand", "output-spread-builtin-argument-is-spread-too", "output-spread-marked-call-as-loop-receiver",
+            // Q-42 (owner decision of 2026-11-28): a missing inferred root input stops the run at the first output row
+            // that requires it. The twelve error-payload cases pin which failure a run ends in and which inputs it names.
+            "root-input-bare-callable-row-keeps-its-arity-error", "root-input-captured-by-a-declaration-is-required-by-its-reader",
+            "root-input-deconstruction-target-requires-its-source-inputs", "root-input-earlier-failing-row-wins",
+            "root-input-lifted-rows-report-their-own-inputs", "root-input-nested-parameter-is-not-a-root-input",
+            "root-input-no-output-row-requires-is-reported-first", "root-input-row-is-refused-on-entry",
+            "root-input-row-names-every-input-it-requires", "root-input-rows-report-their-own-inputs",
+            "root-input-spread-rows-are-ordered-like-other-rows", "root-input-stops-at-the-requiring-row",
             "root-row-block-head-is-elaborated", "tick-argument-is-an-arity-error" }, cases.Select(c => c.Id).Order());
         foreach (var c in cases)
         {
@@ -169,6 +177,7 @@ public class DifferentialObservationTests
         // Declaration-level output spreading (2026-11-14): 13 -> 15, the two output-spread-* error-payload cases.
         // The explicitly empty parameter list (Q-46, 2026-11-28): 15 -> 17, its two error-payload cases.
         // A deconstructed argument view's wrong target count (issue #207, Q-84, 2026-11-28): 17 -> 18.
-        Assert.Equal(18, canonical.Split('\n').Count(l => l.StartsWith("#guard errorObs ", StringComparison.Ordinal)));
+        // Missing root inputs in output-row order (Q-42, 2026-11-28): 18 -> 30, its twelve error-payload cases.
+        Assert.Equal(30, canonical.Split('\n').Count(l => l.StartsWith("#guard errorObs ", StringComparison.Ordinal)));
     }
 }

@@ -601,15 +601,17 @@ public class SemanticGeneratedLeanArtifactTests
             var sourceComment = c.Source.ReplaceLineEndings("\n").Replace("\n", " \\n ");
             builder.Append($"-- {c.CaseId}: {sourceComment}\n");
             builder.Append($"def {name} : Expr :=\n  {program}\n");
-            builder.Append($"#guard obs {name} == {LeanAstEncoder.QuoteString(observation.Neutral)}\n");
-            LeanObsTemplate.AppendErrorGuard(builder, name, observation.ErrorPayload);
+            // A guard that runs the program passes the root-row inputs its elaborated root carries (Q-42).
+            var run = LeanAstEncoder.RunReference(name, LeanAstEncoder.EncodeRootRowInputs(root));
+            builder.Append($"#guard obs {run} == {LeanAstEncoder.QuoteString(observation.Neutral)}\n");
+            LeanObsTemplate.AppendErrorGuard(builder, run, observation.ErrorPayload);
             cachePilot.TryGetValue(c.CaseId, out var pilotCase);
             if (pilotCase is not null)
             {
                 // KL-06 pilot: C# must publish exactly the reviewed entries on the cache-recording
                 // routes (which must give this member's neutral observation); the guards pin them on Lean.
                 ZeroArgPublicationObserver.ObservePilotCase("SEM-2C differential", c.CaseId, root, observation.Neutral, pilotCase.Expectation);
-                ZeroArgPublicationObserver.AppendCacheGuards(builder, name, pilotCase.Expectation);
+                ZeroArgPublicationObserver.AppendCacheGuards(builder, run, pilotCase.Expectation);
                 cachePilotIds.Add(c.CaseId);
             }
 
@@ -635,10 +637,11 @@ public class SemanticGeneratedLeanArtifactTests
 
                 builder.Append($"-- {c.CaseId} [{transformed.Role}]\n");
                 builder.Append($"def {memberName} : Expr :=\n  {memberProgram}\n");
-                builder.Append($"#guard obs {memberName} == {LeanAstEncoder.QuoteString(observation.Neutral)}\n");
-                LeanObsTemplate.AppendErrorGuard(builder, memberName, memberObservation.ErrorPayload);
+                var memberRun = LeanAstEncoder.RunReference(memberName, LeanAstEncoder.EncodeRootRowInputs(memberRoot));
+                builder.Append($"#guard obs {memberRun} == {LeanAstEncoder.QuoteString(observation.Neutral)}\n");
+                LeanObsTemplate.AppendErrorGuard(builder, memberRun, memberObservation.ErrorPayload);
                 if (pilotCase is not null)
-                    AppendMemberCacheTotalGuard(builder, c, transformed, memberName, memberRoot, memberObservation.Neutral, pilotCase.Expectation);
+                    AppendMemberCacheTotalGuard(builder, c, transformed, memberRun, memberRoot, memberObservation.Neutral, pilotCase.Expectation);
                 memberIds.Add(MemberListEntry(c.CaseId, transformed.Role));
             }
 
@@ -671,7 +674,7 @@ public class SemanticGeneratedLeanArtifactTests
     /// routes that give the member's neutral observation; the guard pins that total on Lean.
     /// </summary>
     private static void AppendMemberCacheTotalGuard(
-        StringBuilder builder, SemanticCase c, SemanticMember transformed, string memberName, Algorithm memberRoot,
+        StringBuilder builder, SemanticCase c, SemanticMember transformed, string memberRun, Algorithm memberRoot,
         string memberNeutral, CachePublicationExpectation baseExpectation)
     {
         var published = ZeroArgPublicationObserver.ObserveSourceProgram(
@@ -684,6 +687,6 @@ public class SemanticGeneratedLeanArtifactTests
                 $"{baseExpectation.Total} [{baseExpectation}].");
         }
 
-        builder.Append($"#guard cacheTotal {memberName} == some {baseExpectation.Total.ToString(CultureInfo.InvariantCulture)}\n");
+        builder.Append($"#guard cacheTotal {memberRun} == some {baseExpectation.Total.ToString(CultureInfo.InvariantCulture)}\n");
     }
 }

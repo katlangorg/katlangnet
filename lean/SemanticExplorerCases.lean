@@ -116,10 +116,26 @@ partial def sharedError : Error -> Option SharedErrorPayload
   | .typeMismatch _ | .noMatchingBranch _ | .notAnAlgorithm _
     | .illegalInOpen _ | .badOpenForm _ | .illegalInEval _ | .fuelExhausted => none
 
+/-- ONE PROGRAM OF A DIFFERENTIAL CORPUS, AS A RUN RECEIVES IT: the elaborated program and the
+    root-row input facts its front end settled (`RootRowInputs`, Q-42) — none for a host-built
+    tree and for every root no output row of which requires an inferred root input. A plain
+    `Expr` is such a case with no facts, so a guard reads the same for both. -/
+structure ProgramCase where
+  expr : Expr
+  rootRows : RootRowInputs := []
+
+instance : Coe Expr ProgramCase := ⟨fun e => { expr := e }⟩
+
+/-- `program` run with the root-row input facts `rootRows` (Q-42): how a guard names a
+    program whose elaborated root carries such facts (C#: `LeanAstEncoder.RunReference`). -/
+def withRootRows (program : Expr) (rootRows : RootRowInputs) : ProgramCase :=
+  { expr := program, rootRows := rootRows }
+
 /-- Counted variant of `runResultM`: the same declaration identification and root wiring, but keeping the
     root emitted count (`evalAlgOutputCounted` / `evalCounted`), matching the
-    C# `Evaluator.RunCounted` observation. -/
-def runCountedM (e : Expr) : EvalM CountedResult := do
+    C# `Evaluator.RunCounted` observation. A root that still requires a supplied argument fails
+    through the ONE definition `runResultM` uses (`missingRootInputs`, Q-42). -/
+def runCountedM (e : Expr) (rootRows : RootRowInputs := []) : EvalM CountedResult := do
   let e := (identifyPropertyExpr e).run' 0
   validateExplicitParamOutputInvariantExpr e
   let ctx := { callStack := [preludeAlg] }
@@ -131,7 +147,7 @@ def runCountedM (e : Expr) : EvalM CountedResult := do
         if Algorithm.acceptsZeroSuppliedArguments wired then
           evalZeroArgumentDemandOutputCounted wired ctx []
         else
-          .error (Error.unresolvedImplicitParams (Algorithm.params wired))
+          missingRootInputs wired rootRows ctx
     | _ => evalCounted e ctx []
   -- A run value is materialized before it leaves the run (lazy collections, issue #204),
   -- exactly as `runResultM` materializes it; the root emitted count is kept.
@@ -144,8 +160,8 @@ def runCountedM (e : Expr) : EvalM CountedResult := do
     every case: any disagreement between the two produces an
     `internalMismatch ...` observation, which can never equal a pinned
     expectation, so the guard fails and names the case. -/
-def obs (e : Expr) : String :=
-  match runCountedM e |>.run EvalState.empty, runResult e with
+def obs (c : ProgramCase) : String :=
+  match runCountedM c.expr c.rootRows |>.run EvalState.empty, runResult c.expr c.rootRows with
   | .ok ((r, n), _), .ok r2 =>
       if r == r2 then s!"ok raw={neutral r} n={n}"
       else s!"internalMismatch counted={neutral r} plain={neutral r2}"
@@ -157,8 +173,8 @@ def obs (e : Expr) : String :=
 
 /-- Extra guards are emitted only for supported failures, so successful cases incur
     no extra evaluator runs. Both Lean routes must agree independently. -/
-def errorObs (e : Expr) : SharedErrorObservation :=
-  match runCountedM e |>.run EvalState.empty, runResult e with
+def errorObs (c : ProgramCase) : SharedErrorObservation :=
+  match runCountedM c.expr c.rootRows |>.run EvalState.empty, runResult c.expr c.rootRows with
   | .error e1, .error e2 =>
       if sharedError e1 == sharedError e2 then .matched (sharedError e1)
       else .mismatch
@@ -208,18 +224,18 @@ def publicationsOf (outcome : Except Error Result) (state : EvalState) : Option 
 /-- The zero-argument property cache entries ONE plain run published, on success AND on
     failure. Every `#guard` is its own evaluation, so each cache guard below runs its
     program once. -/
-def publications (e : Expr) : Option ZeroArgPropertyCache :=
-  match (runResultM e).runState EvalState.empty with
+def publications (c : ProgramCase) : Option ZeroArgPropertyCache :=
+  match (runResultM c.expr c.rootRows).runState EvalState.empty with
   | (outcome, state) => publicationsOf outcome state
 
 /-- Published zero-argument property cache entries of one run named `name` (C#: the entries the
     run-scoped publication law PUBLISHED for bindings of that name, kept beside a failure). -/
-def cacheEntries (e : Expr) (name : String) : Option Nat :=
-  (publications e).map fun cache => (cache.filter (·.1.propertyName == name)).length
+def cacheEntries (c : ProgramCase) (name : String) : Option Nat :=
+  (publications c).map fun cache => (cache.filter (·.1.propertyName == name)).length
 
 /-- Every published zero-argument property cache entry of one run. -/
-def cacheTotal (e : Expr) : Option Nat :=
-  (publications e).map List.length
+def cacheTotal (c : ProgramCase) : Option Nat :=
+  (publications c).map List.length
 
 -- KL-06 observation states (hand-written states, not evaluator programs): NO OBSERVATION
 -- (`none`: an incomplete outcome, or an owner still active), a completed run with an EMPTY
@@ -12983,9 +12999,9 @@ def case_special__formulaLiftingIfBranchLiftsWhileStayingLazy : Expr :=
 -- special__formulaLiftingRootValuePositionNeedsTheParameter: Inc(x) = x + 1 \n if(true, Inc, 0)
 def case_special__formulaLiftingRootValuePositionNeedsTheParameter : Expr :=
   .algorithmExpr (alg ["x"] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "if") [.boolLiteral true, (.call (.resolve "Inc") [.param "x"]), .num 0])])
-#guard obs case_special__formulaLiftingRootValuePositionNeedsTheParameter == "err unresolvedImplicitParams"
+#guard obs (withRootRows case_special__formulaLiftingRootValuePositionNeedsTheParameter [["x"]]) == "err unresolvedImplicitParams"
 
-#guard errorObs case_special__formulaLiftingRootValuePositionNeedsTheParameter == .matched (some { kind := "unresolvedImplicitParams", names := ["x"], counts := [] })
+#guard errorObs (withRootRows case_special__formulaLiftingRootValuePositionNeedsTheParameter [["x"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["x"], counts := [] })
 -- special__formulaLiftingBuiltinValueSlot: Inc(x) = x + 1 \n G = count(Inc) \n G(4)
 def case_special__formulaLiftingBuiltinValueSlot : Expr :=
   .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [] [(.call (.resolve "count") [(.call (.resolve "Inc") [.param "x"])])]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "G") [.num 4])])
@@ -13565,9 +13581,9 @@ def case_special__huntGenFaultsAF0003 : Expr :=
 -- special__huntGenFaultsAF0004: Bad = 1 / 0 \n Inc(x) = x + 1 \n Id(v) = v \n Two(a, b) = a * 10 + b \n Box = { public K = 5 } \n Use(a, b) = a + b \n Fst(a, b) = a \n Snd(a, b) = b \n Coll(*xs) = xs \n Apply(f, v) = f(v) \n Step(n, acc) = n + 1, acc + n, n < 3 \n reduce([1, 2], { a + b * 0 + 'a' * 2 }, Box.Nope)
 def case_special__huntGenFaultsAF0004 : Expr :=
   .algorithmExpr (alg ["Nope"] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Box" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] []), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Id" (alg ["v"] [] [] [.param "v"]), privateProp "Two" (alg ["a", "b"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 10)) (.param "b"))]), privateProp "Use" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Fst" (alg ["a", "b"] [] [] [.param "a"]), privateProp "Snd" (alg ["a", "b"] [] [] [.param "b"]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "Apply" (alg ["f", "v"] [] [] [(.call (.param "f") [.param "v"])]), privateProp "Step" (alg ["n", "acc"] [] [] [(.binary .add (.param "n") (.num 1)), (.binary .add (.param "acc") (.param "n")), (.comparison (.param "n") [{ op := .lt, operand := (.num 3) }])])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), (.algorithmExpr (alg ["a", "b"] [] [] [(.binary .add (.binary .add (.param "a") (.binary .mul (.param "b") (.num 0))) (.binary .mul (.stringLiteral "a") (.num 2)))])), (.dotMember (.resolve "Box") "Nope" (.param "Nope") none)])])
-#guard obs case_special__huntGenFaultsAF0004 == "err unresolvedImplicitParams"
+#guard obs (withRootRows case_special__huntGenFaultsAF0004 [["Nope"]]) == "err unresolvedImplicitParams"
 
-#guard errorObs case_special__huntGenFaultsAF0004 == .matched (some { kind := "unresolvedImplicitParams", names := ["Nope"], counts := [] })
+#guard errorObs (withRootRows case_special__huntGenFaultsAF0004 [["Nope"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["Nope"], counts := [] })
 -- special__huntGenFaultsAF0005: Bad = 1 / 0 \n Inc(x) = x + 1 \n Id(v) = v \n Two(a, b) = a * 10 + b \n Box = { public K = 5 } \n Use(a, b) = a + b \n Fst(a, b) = a \n Snd(a, b) = b \n Coll(*xs) = xs \n Apply(f, v) = f(v) \n Step(n, acc) = n + 1, acc + n, n < 3 \n [tick(), 20][[1, 2][5], first(())]
 def case_special__huntGenFaultsAF0005 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Box" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] []), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Id" (alg ["v"] [] [] [.param "v"]), privateProp "Two" (alg ["a", "b"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 10)) (.param "b"))]), privateProp "Use" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Fst" (alg ["a", "b"] [] [] [.param "a"]), privateProp "Snd" (alg ["a", "b"] [] [] [.param "b"]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "Apply" (alg ["f", "v"] [] [] [(.call (.param "f") [.param "v"])]), privateProp "Step" (alg ["n", "acc"] [] [] [(.binary .add (.param "n") (.num 1)), (.binary .add (.param "acc") (.param "n")), (.comparison (.param "n") [{ op := .lt, operand := (.num 3) }])])] [(.index (.listLiteral [(.call (.resolve "tick") []), .num 20]) [(.index (.listLiteral [.num 1, .num 2]) [.num 5]), (.call (.resolve "first") [(.emptySequence 0)])])])
@@ -13620,9 +13636,9 @@ def case_special__huntGenFaultsAF0013 : Expr :=
 -- special__huntGenFaultsAF0014: Bad = 1 / 0 \n Inc(x) = x + 1 \n Id(v) = v \n Two(a, b) = a * 10 + b \n Box = { public K = 5 } \n Use(a, b) = a + b \n Fst(a, b) = a \n Snd(a, b) = b \n Coll(*xs) = xs \n Apply(f, v) = f(v) \n Step(n, acc) = n + 1, acc + n, n < 3 \n Step(min([]), Box.Nope).while
 def case_special__huntGenFaultsAF0014 : Expr :=
   .algorithmExpr (alg ["Nope"] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Box" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] []), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Id" (alg ["v"] [] [] [.param "v"]), privateProp "Two" (alg ["a", "b"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 10)) (.param "b"))]), privateProp "Use" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Fst" (alg ["a", "b"] [] [] [.param "a"]), privateProp "Snd" (alg ["a", "b"] [] [] [.param "b"]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "Apply" (alg ["f", "v"] [] [] [(.call (.param "f") [.param "v"])]), privateProp "Step" (alg ["n", "acc"] [] [] [(.binary .add (.param "n") (.num 1)), (.binary .add (.param "acc") (.param "n")), (.comparison (.param "n") [{ op := .lt, operand := (.num 3) }])])] [(.dotCall (.call (.resolve "Step") [(.call (.resolve "min") [(.listLiteral [])]), (.dotMember (.resolve "Box") "Nope" (.param "Nope") none)]) "while" none)])
-#guard obs case_special__huntGenFaultsAF0014 == "err unresolvedImplicitParams"
+#guard obs (withRootRows case_special__huntGenFaultsAF0014 [["Nope"]]) == "err unresolvedImplicitParams"
 
-#guard errorObs case_special__huntGenFaultsAF0014 == .matched (some { kind := "unresolvedImplicitParams", names := ["Nope"], counts := [] })
+#guard errorObs (withRootRows case_special__huntGenFaultsAF0014 [["Nope"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["Nope"], counts := [] })
 -- special__huntGenFaultsAF0015: Bad = 1 / 0 \n Inc(x) = x + 1 \n Id(v) = v \n Two(a, b) = a * 10 + b \n Box = { public K = 5 } \n Use(a, b) = a + b \n Fst(a, b) = a \n Snd(a, b) = b \n Coll(*xs) = xs \n Apply(f, v) = f(v) \n Step(n, acc) = n + 1, acc + n, n < 3 \n Id(1, 2).Inc + (1 + true)
 def case_special__huntGenFaultsAF0015 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Box" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] []), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Id" (alg ["v"] [] [] [.param "v"]), privateProp "Two" (alg ["a", "b"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 10)) (.param "b"))]), privateProp "Use" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Fst" (alg ["a", "b"] [] [] [.param "a"]), privateProp "Snd" (alg ["a", "b"] [] [] [.param "b"]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "Apply" (alg ["f", "v"] [] [] [(.call (.param "f") [.param "v"])]), privateProp "Step" (alg ["n", "acc"] [] [] [(.binary .add (.param "n") (.num 1)), (.binary .add (.param "acc") (.param "n")), (.comparison (.param "n") [{ op := .lt, operand := (.num 3) }])])] [(.binary .add (.dotCall (.call (.resolve "Id") [.num 1, .num 2]) "Inc" none) (.binary .add (.num 1) (.boolLiteral true)))])
@@ -13911,33 +13927,33 @@ def case_special__huntGenExpo2AY0005Pair : Expr :=
 -- special__huntGenChaosGZ0000: Cap(meta r) = r \n D0x, D0y = tick(), 's'.string \n D1 = D0x((D0x)(), count(D0.Invoke())) \n map(D0y(D1 + 6, D0y.Arguments.count), { x + D0x.Arguments.count }), D1.K
 def case_special__huntGenChaosGZ0000 : Expr :=
   .algorithmExpr (alg ["K", "D0"] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.call (.resolve "tick") []), (.dotCall (.stringLiteral "s") "string" none)]), privateProp "D0x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "D0x" }, .capture { name := "D0y" }]] [] [] [.param "D0x"])) [.resolve "$deconstruct$0"])]), privateProp "D0y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "D0x" }, .capture { name := "D0y" }]] [] [] [.param "D0y"])) [.resolve "$deconstruct$0"])]), privateProp "D1" (alg ["D0"] [] [] [(.call (.resolve "D0x") [(.call (.resolve "D0x") []), (.call (.resolve "count") [(.dotCall (.param "D0") "Invoke" (some []))])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"])] [(.call (.resolve "map") [(.call (.resolve "D0y") [(.binary .add (.call (.resolve "D1") [.param "D0"]) (.num 6)), (.dotCall (.dotCall (.resolve "D0y") "Arguments" none) "count" none)]), (.algorithmExpr (alg ["x"] [] [] [(.binary .add (.param "x") (.dotCall (.dotCall (.resolve "D0x") "Arguments" none) "count" none))]))]), (.dotMember (.resolve "D1") "K" (.param "K") none)])
-#guard obs case_special__huntGenChaosGZ0000 == "err unresolvedImplicitParams"
+#guard obs (withRootRows case_special__huntGenChaosGZ0000 [["D0"], ["K"]]) == "err unresolvedImplicitParams"
 
-#guard errorObs case_special__huntGenChaosGZ0000 == .matched (some { kind := "unresolvedImplicitParams", names := ["K", "D0"], counts := [] })
+#guard errorObs (withRootRows case_special__huntGenChaosGZ0000 [["D0"], ["K"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["D0"], counts := [] })
 -- special__huntGenChaosGZ0001: Cap(meta r) = r \n D0x, D0y = b~, (b*).Q(7, (a.Arguments.count, 9[]), { public Q = count(6) }.Q) \n D1 = D0().D0y.string \n D2 = { \n   public K0 = { 1 * D0x } \n   public K1 = filter(if(D0 > 4, 2, D0), { x > 3 < 1 <= D0 }).count \n   [D1.Algorithm(-1), Cap(D0y())][0, 1] \n } \n D3 = D1.Arguments.count \n D4(s) = ('s') \n if('s' > D1.Invoke(), D1(D1, count(D4)).while, D3(8, map(D0x, { x + D3 }))), D4.D3 * (D2)(7, D4, 6) < (D0y)() <= count(8 div 3), reduce(-1, D2, map(D1, { x + D0 })).string
 def case_special__huntGenChaosGZ0001 : Expr :=
   .algorithmExpr (alg ["Q", "b", "a", "D0", "s"] [] [{ (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["Q", "a", "b"]) (alg [] [] [] [.param "b", (.dotMember (.capture [(.sequenceSpread (.param "b"))]) "Q" (.param "Q") (some [.num 7, (.capture [(.dotCall (.dotCall (.param "a") "Arguments" none) "count" none), (.index (.num 9) [])]), (.dotMember (.algorithmExpr (alg [] [] [publicProp "Q" (alg [] [] [] [(.call (.resolve "count") [.num 6])])] [])) "Q" (.param "Q") none)]))])) with requiredOwnerDepths := some [("Q", some 0), ("a", some 0), ("b", some 0)] }, { (privateLocalProp "D0x" (.localCapturedAncestorParams ["Q", "a", "b"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "D0x" }, .capture { name := "D0y" }]] [] [] [.param "D0x"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("Q", some 0), ("a", some 0), ("b", some 0)] }, { (privateLocalProp "D0y" (.localCapturedAncestorParams ["Q", "a", "b"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "D0x" }, .capture { name := "D0y" }]] [] [] [.param "D0y"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("Q", some 0), ("a", some 0), ("b", some 0)] }, { (privateLocalProp "D1" (.localCapturedAncestorParams ["Q", "a", "b"]) (alg ["D0"] [] [] [(.dotCall (.dotCall (.call (.param "D0") []) "D0y" none) "string" none)])) with requiredOwnerDepths := some [("Q", some 0), ("a", some 0), ("b", some 0)] }, { (privateLocalProp "D2" (.localCapturedAncestorParams ["Q", "a", "b"]) (alg ["D0"] [] [{ (publicLocalProp "K0" (.localCapturedAncestorParams ["Q", "a", "b"]) (alg [] [] [] [(.binary .mul (.num 1) (.resolve "D0x"))])) with requiredOwnerDepths := some [("Q", some 1), ("a", some 1), ("b", some 1)] }, publicProp "K1" (alg ["D0"] [] [] [(.dotCall (.call (.resolve "filter") [(.call (.resolve "if") [(.comparison (.param "D0") [{ op := .gt, operand := (.num 4) }]), .num 2, .param "D0"]), (.algorithmExpr (alg ["x"] [] [] [(.comparison (.param "x") [{ op := .gt, operand := (.num 3) }, { op := .lt, operand := (.num 1) }, { op := .le, operand := (.param "D0") }])]))]) "count" none)])] [(.index (.listLiteral [(.dotCall (.call (.resolve "D1") [.param "D0"]) "Algorithm" (some [(.unary .minus (.num 1))])), (.call (.resolve "Cap") [(.call (.resolve "D0y") [])])]) [.num 0, .num 1])])) with requiredOwnerDepths := some [("Q", some 0), ("a", some 0), ("b", some 0)] }, { (privateLocalProp "D3" (.localCapturedAncestorParams ["Q", "a", "b"]) (alg ["D0"] [] [] [(.dotCall (.dotCall (.call (.resolve "D1") [.param "D0"]) "Arguments" none) "count" none)])) with requiredOwnerDepths := some [("Q", some 0), ("a", some 0), ("b", some 0)] }, privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "D4" (alg ["s"] [] [] [.stringLiteral "s"])] [(.call (.resolve "if") [(.comparison (.stringLiteral "s") [{ op := .gt, operand := (.dotCall (.call (.resolve "D1") [.param "D0"]) "Invoke" (some [])) }]), (.dotCall (.call (.resolve "D1") [.resolve "D1", (.call (.resolve "count") [(.call (.resolve "D4") [.param "s"])])]) "while" none), (.call (.resolve "D3") [.num 8, (.call (.resolve "map") [.resolve "D0x", (.algorithmExpr (alg ["x", "D0"] [] [] [(.binary .add (.param "x") (.call (.resolve "D3") [.param "D0"]))]))])])]), (.comparison (.binary .mul (.dotCall (.resolve "D4") "D3" none) (.call (.resolve "D2") [.num 7, .resolve "D4", .num 6])) [{ op := .lt, operand := (.call (.resolve "D0y") []) }, { op := .le, operand := (.call (.resolve "count") [(.binary .idiv (.num 8) (.num 3))]) }]), (.dotCall (.call (.resolve "reduce") [(.unary .minus (.num 1)), .resolve "D2", (.call (.resolve "map") [(.call (.resolve "D1") [.param "D0"]), (.algorithmExpr (alg ["x", "D0"] [] [] [(.binary .add (.param "x") (.param "D0"))]))])]) "string" none)])
-#guard obs case_special__huntGenChaosGZ0001 == "err unresolvedImplicitParams"
+#guard obs (withRootRows case_special__huntGenChaosGZ0001 [["Q", "b", "a", "D0", "s"], ["Q", "b", "a"], ["Q", "b", "a", "D0"]]) == "err unresolvedImplicitParams"
 
-#guard errorObs case_special__huntGenChaosGZ0001 == .matched (some { kind := "unresolvedImplicitParams", names := ["Q", "b", "a", "D0", "s"], counts := [] })
+#guard errorObs (withRootRows case_special__huntGenChaosGZ0001 [["Q", "b", "a", "D0", "s"], ["Q", "b", "a"], ["Q", "b", "a", "D0"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["Q", "b", "a", "D0", "s"], counts := [] })
 -- special__huntGenChaosGZ0002: Cap(meta r) = r \n D0* = c.Invoke() \n D1(meta m) = { \n   count(7.string.string) \n } \n D2x, D2y = ~c, { public Q = D0(Cap(b(b, 8, 9))).repeat(2) }.Q \n D2y * 3 div 1 * (D2x*), D0
 def case_special__huntGenChaosGZ0002 : Expr :=
   .algorithmExpr (alg ["c", "b"] [] [{ (privateLocalProp "D0" (.localCapturedAncestorParams ["c"]) (alg [] [] [] [(.dotCall (.param "c") "Invoke" (some []))])) with requiredOwnerDepths := some [("c", some 0)] }, { (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["b", "c"]) (alg [] [] [] [.param "c", (.dotCall (.algorithmExpr (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["c"]) (alg ["b"] [] [] [(.call (.resolve "repeat") [(.sequenceSpread (.call (.resolve "D0") [(.call (.resolve "Cap") [(.call (.param "b") [.param "b", .num 8, .num 9])])])), .num 2])])) with requiredOwnerDepths := some [("c", some 2)] }] [])) "Q" (some [.param "b"]))])) with requiredOwnerDepths := some [("b", some 0), ("c", some 0)] }, { (privateLocalProp "D2x" (.localCapturedAncestorParams ["b", "c"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "D2x" }, .capture { name := "D2y" }]] [] [] [.param "D2x"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("b", some 0), ("c", some 0)] }, { (privateLocalProp "D2y" (.localCapturedAncestorParams ["b", "c"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "D2x" }, .capture { name := "D2y" }]] [] [] [.param "D2y"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("b", some 0), ("c", some 0)] }, privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "D1" (algWithParameters [{ name := "m", kind := .metaRef }] [] [] [(.call (.resolve "count") [(.dotCall (.dotCall (.num 7) "string" none) "string" none)])])] [(.binary .mul (.binary .idiv (.binary .mul (.resolve "D2y") (.num 3)) (.num 1)) (.capture [(.sequenceSpread (.resolve "D2x"))])), .resolve "D0"])
-#guard obs case_special__huntGenChaosGZ0002 == "err unresolvedImplicitParams"
+#guard obs (withRootRows case_special__huntGenChaosGZ0002 [["c", "b"], ["c"]]) == "err unresolvedImplicitParams"
 
-#guard errorObs case_special__huntGenChaosGZ0002 == .matched (some { kind := "unresolvedImplicitParams", names := ["c", "b"], counts := [] })
+#guard errorObs (withRootRows case_special__huntGenChaosGZ0002 [["c", "b"], ["c"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["c", "b"], counts := [] })
 -- special__huntGenChaosGZ0005: Cap(meta r) = r \n D0 = { \n   c(['s', 7 * a][0, 1]*) \n } \n D1 = [4, a][0, 1].a.D0.D0 \n first(reduce(D1.string, D0, first(9)))
 def case_special__huntGenChaosGZ0005 : Expr :=
   .algorithmExpr (alg ["a"] [] [privateProp "D0" (alg ["c", "a"] [] [] [(.call (.param "c") [(.sequenceSpread (.index (.listLiteral [.stringLiteral "s", (.binary .mul (.num 7) (.param "a"))]) [.num 0, .num 1]))])]), privateProp "D1" (alg ["a"] [] [] [(.dotCall (.dotCall (.dotMember (.index (.listLiteral [.num 4, .param "a"]) [.num 0, .num 1]) "a" (.param "a") none) "D0" none) "D0" none)]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"])] [(.call (.resolve "first") [(.call (.resolve "reduce") [(.dotCall (.call (.resolve "D1") [.param "a"]) "string" none), .resolve "D0", (.call (.resolve "first") [.num 9])])])])
-#guard obs case_special__huntGenChaosGZ0005 == "err unresolvedImplicitParams"
+#guard obs (withRootRows case_special__huntGenChaosGZ0005 [["a"]]) == "err unresolvedImplicitParams"
 
-#guard errorObs case_special__huntGenChaosGZ0005 == .matched (some { kind := "unresolvedImplicitParams", names := ["a"], counts := [] })
+#guard errorObs (withRootRows case_special__huntGenChaosGZ0005 [["a"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["a"], counts := [] })
 -- special__huntGenChaosGZ0006: Cap(meta r) = r \n D0 = { reduce(c(2), b, a().while) } \n D1x, D1y = (D0().while, a~), ~c \n D0
 def case_special__huntGenChaosGZ0006 : Expr :=
   .algorithmExpr (alg ["c", "a"] [] [{ (privateLocalProp "D0" (.localCapturedAncestorParams ["a", "c"]) (alg ["b"] [] [] [(.call (.resolve "reduce") [(.call (.param "c") [.num 2]), .param "b", (.dotCall (.call (.param "a") []) "while" none)])])) with requiredOwnerDepths := some [("a", some 0), ("c", some 0)] }, { (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["a", "c"]) (alg [] [] [] [(.capture [(.dotCall (.call (.resolve "D0") []) "while" none), .param "a"]), .param "c"])) with requiredOwnerDepths := some [("a", some 0), ("c", some 0)] }, { (privateLocalProp "D1x" (.localCapturedAncestorParams ["a", "c"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "D1x" }, .capture { name := "D1y" }]] [] [] [.param "D1x"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("a", some 0), ("c", some 0)] }, { (privateLocalProp "D1y" (.localCapturedAncestorParams ["a", "c"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "D1x" }, .capture { name := "D1y" }]] [] [] [.param "D1y"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("a", some 0), ("c", some 0)] }, privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"])] [.resolve "D0"])
-#guard obs case_special__huntGenChaosGZ0006 == "err unresolvedImplicitParams"
+#guard obs (withRootRows case_special__huntGenChaosGZ0006 [["c", "a"]]) == "err unresolvedImplicitParams"
 
-#guard errorObs case_special__huntGenChaosGZ0006 == .matched (some { kind := "unresolvedImplicitParams", names := ["c", "a"], counts := [] })
+#guard errorObs (withRootRows case_special__huntGenChaosGZ0006 [["c", "a"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["c", "a"], counts := [] })
 -- special__huntGenChaosGZ0010: Cap(meta r) = r \n D0(meta m) = [(m*), map((m).string, { x + { 0 }.m })][0, 1] \n D1(s, p) = (p)(if(D0.Arguments[2] > p, tick(), 3 * s)).D0(s) \n D0.D1[].D1
 def case_special__huntGenChaosGZ0010 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "D0" (algWithParameters [{ name := "m", kind := .metaRef }] [] [] [(.index (.listLiteral [(.capture [(.sequenceSpread (.param "m"))]), (.call (.resolve "map") [(.dotCall (.param "m") "string" none), (.algorithmExpr (alg ["x"] [] [] [(.binary .add (.param "x") (.dotMember (.algorithmExpr (alg [] [] [] [.num 0])) "m" (.param "m") none))]))])]) [.num 0, .num 1])]), privateProp "D1" (alg ["s", "p"] [] [] [(.dotCall (.call (.param "p") [(.call (.resolve "if") [(.comparison (.index (.dotCall (.resolve "D0") "Arguments" none) [.num 2]) [{ op := .gt, operand := (.param "p") }]), (.call (.resolve "tick") []), (.binary .mul (.num 3) (.param "s"))])]) "D0" (some [.param "s"]))])] [(.dotCall (.index (.dotCall (.resolve "D0") "D1" none) []) "D1" none)])
@@ -13947,21 +13963,21 @@ def case_special__huntGenChaosGZ0010 : Expr :=
 -- special__huntGenChaosGZ0013: Cap(meta r) = r \n D0 = a.Algorithm(a*) \n D1* = D0[~a][D0.Invoke()] < D0 <= filter((a*) < a.Algorithm <= tick(), { x > D0.Algorithm(a.Algorithm, c(a, 8, a).repeat(2)) }).count \n D2(q, s) = q.Algorithm \n D2.K.D0(Cap(D2(count(5), D2().while))), (D2)(D0.Arguments[2] div 2, D2(map(0, { x + D2 })).repeat(2)), []
 def case_special__huntGenChaosGZ0013 : Expr :=
   .algorithmExpr (alg ["K", "a"] [] [privateProp "D0" (alg ["a"] [] [] [(.dotCall (.param "a") "Algorithm" (some [(.sequenceSpread (.param "a"))]))]), privateProp "D1" (alg ["a"] [] [] [(.comparison (.index (.index (.call (.resolve "D0") [.param "a"]) [.param "a"]) [(.dotCall (.call (.resolve "D0") [.param "a"]) "Invoke" (some []))]) [{ op := .lt, operand := (.call (.resolve "D0") [.param "a"]) }, { op := .le, operand := (.dotCall (.call (.resolve "filter") [(.comparison (.capture [(.sequenceSpread (.param "a"))]) [{ op := .lt, operand := (.dotCall (.param "a") "Algorithm" none) }, { op := .le, operand := (.call (.resolve "tick") []) }]), (.algorithmExpr (alg ["x", "c"] [] [] [(.comparison (.param "x") [{ op := .gt, operand := (.dotCall (.call (.resolve "D0") [.param "a"]) "Algorithm" (some [(.dotCall (.param "a") "Algorithm" none), (.dotCall (.call (.param "c") [.param "a", .num 8, .param "a"]) "repeat" (some [.num 2]))])) }])]))]) "count" none) }])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "D2" (alg ["q", "s"] [] [] [(.dotCall (.param "q") "Algorithm" none)])] [(.dotCall (.dotMember (.resolve "D2") "K" (.param "K") none) "D0" (some [(.call (.resolve "Cap") [(.call (.resolve "D2") [(.call (.resolve "count") [.num 5]), (.dotCall (.call (.resolve "D2") []) "while" none)])])])), (.call (.resolve "D2") [(.binary .idiv (.index (.dotCall (.call (.resolve "D0") [.param "a"]) "Arguments" none) [.num 2]) (.num 2)), (.dotCall (.call (.resolve "D2") [(.call (.resolve "map") [.num 0, (.algorithmExpr (alg ["x", "q", "s"] [] [] [(.binary .add (.param "x") (.call (.resolve "D2") [.param "q", .param "s"]))]))])]) "repeat" (some [.num 2]))]), (.listLiteral [])])
-#guard obs case_special__huntGenChaosGZ0013 == "err unresolvedImplicitParams"
+#guard obs (withRootRows case_special__huntGenChaosGZ0013 [["K"], ["a"], []]) == "err unresolvedImplicitParams"
 
-#guard errorObs case_special__huntGenChaosGZ0013 == .matched (some { kind := "unresolvedImplicitParams", names := ["K", "a"], counts := [] })
+#guard errorObs (withRootRows case_special__huntGenChaosGZ0013 [["K"], ["a"], []]) == .matched (some { kind := "unresolvedImplicitParams", names := ["K"], counts := [] })
 -- special__huntGenChaosGZ0015: Cap(meta r) = r \n D0((p, q)) = { \n   { a(2.Q(7)*) } \n } \n D1(p)* = tick() \n D2(q) = first(Cap(D1(tick(), D0.Algorithm, D0.string))) \n D3(*r) = first((D2*, reduce(D0(D1*), D1, map(D0, { x + D1 })))) \n 1.string, filter(map(D1*, { x + (D0)(D2, D1) }), { x > D1.Algorithm }).count
 def case_special__huntGenChaosGZ0015 : Expr :=
   .algorithmExpr (alg ["p"] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "D0" (algWithParameterPatterns [.sequenceValue [.capture { name := "p" }, .capture { name := "q" }]] [] [] [(.algorithmExpr (alg ["a", "Q"] [] [] [(.call (.param "a") [(.sequenceSpread (.dotMember (.num 2) "Q" (.param "Q") (some [.num 7])))])]))]), privateProp "D1" (alg ["p"] [] [] [(.call (.resolve "tick") [])]), privateProp "D2" (alg ["q"] [] [] [(.call (.resolve "first") [(.call (.resolve "Cap") [(.sequenceSpread (.call (.resolve "D1") [(.call (.resolve "tick") []), (.dotCall (.resolve "D0") "Algorithm" none), (.dotCall (.resolve "D0") "string" none)]))])])]), privateProp "D3" (algWithParameters [{ name := "r", kind := .collecting }] [] [] [(.call (.resolve "first") [(.capture [(.sequenceSpread (.resolve "D2")), (.call (.resolve "reduce") [(.call (.resolve "D0") [(.sequenceSpread (.resolve "D1"))]), .resolve "D1", (.call (.resolve "map") [.resolve "D0", (.algorithmExpr (alg ["x", "p"] [] [] [(.binary .add (.param "x") (.call (.resolve "D1") [.param "p"]))]))])])])])])] [(.dotCall (.num 1) "string" none), (.dotCall (.call (.resolve "filter") [(.call (.resolve "map") [(.sequenceSpread (.sequenceSpread (.call (.resolve "D1") [.param "p"]))), (.algorithmExpr (alg ["x"] [] [] [(.binary .add (.param "x") (.call (.resolve "D0") [.resolve "D2", .resolve "D1"]))]))]), (.algorithmExpr (alg ["x", "p"] [] [] [(.comparison (.param "x") [{ op := .gt, operand := (.dotCall (.call (.resolve "D1") [.param "p"]) "Algorithm" none) }])]))]) "count" none)])
-#guard obs case_special__huntGenChaosGZ0015 == "err unresolvedImplicitParams"
+#guard obs (withRootRows case_special__huntGenChaosGZ0015 [[], ["p"]]) == "err unresolvedImplicitParams"
 
-#guard errorObs case_special__huntGenChaosGZ0015 == .matched (some { kind := "unresolvedImplicitParams", names := ["p"], counts := [] })
+#guard errorObs (withRootRows case_special__huntGenChaosGZ0015 [[], ["p"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["p"], counts := [] })
 -- special__huntGenChaosGZ0017: Cap(meta r) = r \n D0(s) = s \n D1 = { \n   if(6 > D0, D0*, ({ public Q = 7 }.Q)) \n } \n D2((p, q)) = q \n D3x, D3y = count(D1 + 9) < reduce([0], D2, u~) <= 3, D0 \n D4 = 's' div 3 * count(a*)[D3(1*).D1] \n (D2)([D1(), (D2, D2)][0, 1]), (Cap(D0([D2, 7][0, 1])))
 def case_special__huntGenChaosGZ0017 : Expr :=
   .algorithmExpr (algWithParameterPatterns [.capture { name := "u" }, .capture { name := "s" }, .sequenceValue [.capture { name := "p" }, .capture { name := "q" }]] [] [privateProp "D1" (alg ["s"] [] [] [(.call (.resolve "if") [(.comparison (.num 6) [{ op := .gt, operand := (.call (.resolve "D0") [.param "s"]) }]), (.sequenceSpread (.call (.resolve "D0") [.param "s"])), (.dotCall (.algorithmExpr (alg [] [] [publicProp "Q" (alg [] [] [] [.num 7])] [])) "Q" none)])]), { (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["s", "u"]) (alg [] [] [] [(.comparison (.call (.resolve "count") [(.binary .add (.call (.resolve "D1") [.param "s"]) (.num 9))]) [{ op := .lt, operand := (.call (.resolve "reduce") [(.listLiteral [.num 0]), .resolve "D2", .param "u"]) }, { op := .le, operand := (.num 3) }]), (.call (.resolve "D0") [.param "s"])])) with requiredOwnerDepths := some [("s", some 0), ("u", some 0)] }, { (privateLocalProp "D3x" (.localCapturedAncestorParams ["s", "u"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "D3x" }, .capture { name := "D3y" }]] [] [] [.param "D3x"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("s", some 0), ("u", some 0)] }, { (privateLocalProp "D3y" (.localCapturedAncestorParams ["s", "u"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "D3x" }, .capture { name := "D3y" }]] [] [] [.param "D3y"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("s", some 0), ("u", some 0)] }, privateProp "D4" (alg ["a", "D3"] [] [] [(.binary .mul (.binary .idiv (.stringLiteral "s") (.num 3)) (.index (.call (.resolve "count") [(.sequenceSpread (.param "a"))]) [(.dotCall (.call (.param "D3") [(.sequenceSpread (.num 1))]) "D1" none)]))]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "D0" (alg ["s"] [] [] [.param "s"]), privateProp "D2" (algWithParameterPatterns [.sequenceValue [.capture { name := "p" }, .capture { name := "q" }]] [] [] [.param "q"])] [(.call (.resolve "D2") [(.index (.listLiteral [(.call (.resolve "D1") []), (.capture [(.call (.resolve "D2") [(.capture [.param "p", .param "q"])]), (.call (.resolve "D2") [(.capture [.param "p", .param "q"])])])]) [.num 0, .num 1])]), (.call (.resolve "Cap") [(.call (.resolve "D0") [(.index (.listLiteral [(.call (.resolve "D2") [(.capture [.param "p", .param "q"])]), .num 7]) [.num 0, .num 1])])])])
-#guard obs case_special__huntGenChaosGZ0017 == "err unresolvedImplicitParams"
+#guard obs (withRootRows case_special__huntGenChaosGZ0017 [["p", "q"], ["p", "q"]]) == "err unresolvedImplicitParams"
 
-#guard errorObs case_special__huntGenChaosGZ0017 == .matched (some { kind := "unresolvedImplicitParams", names := ["u", "s", "p", "q"], counts := [] })
+#guard errorObs (withRootRows case_special__huntGenChaosGZ0017 [["p", "q"], ["p", "q"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["p", "q"], counts := [] })
 -- special__huntGenChaosGZ0020: Cap(meta r) = r \n D0 = { \n   public K0 = a() \n   public K1 = [[9], 0.Arguments.count][0, 1] \n   public K2 = a.string \n   tick() \n } \n D1 = { \n   open D0 \n   D0* \n } \n D2 = D1.Q \n not (D1(D0) == { D2.string }), reduce(7, D0, (D1)())
 def case_special__huntGenChaosGZ0020 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "D0" (alg [] [] [publicProp "K0" (alg ["a"] [] [] [(.call (.param "a") [])]), publicProp "K1" (alg [] [] [] [(.index (.listLiteral [(.listLiteral [.num 9]), (.dotCall (.dotCall (.num 0) "Arguments" none) "count" none)]) [.num 0, .num 1])]), publicProp "K2" (alg ["a"] [] [] [(.dotCall (.param "a") "string" none)])] [(.call (.resolve "tick") [])]), privateProp "D1" (alg [] [.resolve "D0"] [] [(.sequenceSpread (.resolve "D0"))]), privateProp "D2" (alg ["Q"] [] [] [(.dotMember (.resolve "D1") "Q" (.param "Q") none)]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"])] [(.unary .not (.comparison (.call (.resolve "D1") [.resolve "D0"]) [{ op := .eq, operand := (.algorithmExpr (alg ["Q"] [] [] [(.dotCall (.call (.resolve "D2") [.param "Q"]) "string" none)])) }])), (.call (.resolve "reduce") [.num 7, .resolve "D0", (.call (.resolve "D1") [])])])
@@ -14636,9 +14652,9 @@ def case_special__huntA14Open1O06CountUserCallable : Expr :=
 -- special__huntA14Open1O09OpenPrivateNotProvided: open Box \n Box = { X = 5 } \n X
 def case_special__huntA14Open1O09OpenPrivateNotProvided : Expr :=
   .algorithmExpr (alg ["X"] [.resolve "Box"] [privateProp "Box" (alg [] [] [privateProp "X" (alg [] [] [] [.num 5])] [])] [.param "X"])
-#guard obs case_special__huntA14Open1O09OpenPrivateNotProvided == "err unresolvedImplicitParams"
+#guard obs (withRootRows case_special__huntA14Open1O09OpenPrivateNotProvided [["X"]]) == "err unresolvedImplicitParams"
 
-#guard errorObs case_special__huntA14Open1O09OpenPrivateNotProvided == .matched (some { kind := "unresolvedImplicitParams", names := ["X"], counts := [] })
+#guard errorObs (withRootRows case_special__huntA14Open1O09OpenPrivateNotProvided [["X"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["X"], counts := [] })
 -- 2808 differential cases.
 
 /--

@@ -402,6 +402,7 @@ public class TwinNormalizationTests(ITestOutputHelper output)
         "Evaluator.EvalAliasDotStringCountedAsync ~ Evaluator.EvalAliasDotStringCounted",
         "Evaluator.EvalRootProgramCountedAsync ~ Evaluator.EvalRootProgramCounted",
         "Evaluator.EvalWiredRootProgramCountedAsync ~ Evaluator.EvalWiredRootProgramCounted",
+        "Evaluator.EvalRootWithMissingInputsCountedAsync ~ Evaluator.EvalRootWithMissingInputsCounted",
         "Evaluator.EvalRootProgramCountedWithTopLevelPropertiesAsync ~ Evaluator.EvalRootProgramCountedWithTopLevelProperties",
         "Evaluator.LookupNativeArgumentAsync ~ Evaluator.LookupNativeArgument",
         "Evaluator.ApplyMathNativeCallAsync ~ Evaluator.ApplyMathNativeCall",

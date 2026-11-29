@@ -142,11 +142,26 @@ public sealed record SpecCase
     internal string? DerivedLeanProgram { get; init; }
 
     /// <summary>
+    /// The Lean term of the root-row input facts of the elaborated root
+    /// <see cref="DerivedLeanProgram"/> was printed from (Q-42,
+    /// <see cref="LeanAstEncoder.EncodeRootRowInputs"/>), or null when that root carries none.
+    /// Set only by the corpus's derivation step, beside the program: the Lean guard runs the
+    /// program WITH these facts, exactly as C# evaluates the root that carries them.
+    /// </summary>
+    internal string? DerivedLeanRootRows { get; init; }
+
+    /// <summary>
     /// Lean AST construction equivalent to <see cref="Source"/>: the encoder
     /// derivation, or the explicit override. Non-null iff the case is in the
     /// Lean-guarded partition.
     /// </summary>
     public string? LeanProgram => LeanProgramOverride ?? DerivedLeanProgram;
+
+    /// <summary>
+    /// The root-row input facts the Lean guard runs <see cref="LeanProgram"/> with (Q-42), or null
+    /// for none. A hand-authored override is a host-built tree and states none.
+    /// </summary>
+    public string? LeanRootRows => LeanProgramOverride is null ? DerivedLeanRootRows : null;
 
     /// <summary>
     /// Required when a non-parse-error case has no

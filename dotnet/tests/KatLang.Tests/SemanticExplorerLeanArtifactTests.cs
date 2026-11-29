@@ -359,15 +359,17 @@ public class SemanticExplorerLeanArtifactTests
             var sourceComment = explorerCase.Source.Replace("\n", " \\n ");
             builder.Append($"-- {explorerCase.Id}: {sourceComment}\n");
             builder.Append($"def case_{explorerCase.Id} : Expr :=\n  {explorerCase.LeanProgram}\n");
-            builder.Append($"#guard obs case_{explorerCase.Id} == {LeanAstEncoder.QuoteString(observation.Neutral)}\n\n");
-            LeanObsTemplate.AppendErrorGuard(builder, $"case_{explorerCase.Id}", observation.ErrorPayload);
+            // A guard that runs the program passes the root-row inputs its elaborated root carries (Q-42).
+            var run = LeanAstEncoder.RunReference($"case_{explorerCase.Id}", explorerCase.LeanRootRows);
+            builder.Append($"#guard obs {run} == {LeanAstEncoder.QuoteString(observation.Neutral)}\n\n");
+            LeanObsTemplate.AppendErrorGuard(builder, run, observation.ErrorPayload);
             if (cachePilot.TryGetValue(explorerCase.Id, out var pilotCase))
             {
                 // KL-06 pilot: C# must publish exactly the reviewed entries on the cache-recording
                 // routes (which must give this case's neutral observation); the guards pin them on Lean.
                 ZeroArgPublicationObserver.ObservePilotCase("Semantic-explorer differential", explorerCase.Id,
                     SourceProvenance.ParseValid(explorerCase.Source).Root, observation.Neutral, pilotCase.Expectation);
-                ZeroArgPublicationObserver.AppendCacheGuards(builder, pilotCase.LeanName, pilotCase.Expectation);
+                ZeroArgPublicationObserver.AppendCacheGuards(builder, run, pilotCase.Expectation);
                 cachePilotIds.Add(explorerCase.Id);
             }
 

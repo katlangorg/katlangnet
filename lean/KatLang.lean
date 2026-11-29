@@ -16022,7 +16022,75 @@ def exportRunValue (value : Result) : EvalM Result := do
   requireCallRefFree callReferenceLeavesRunMessage value
   pure value
 
-def runResultM (e : Expr) : EvalM Result := do
+/-- ROOT ROW INPUTS (Q-42, owner decision of 2026-11-28): for each written OUTPUT ROW of the
+    program root, in written order, the INFERRED ROOT INPUTS that row requires, in the root's
+    signature order (`[]` for a row that requires none). An INPUT to the model, computed by the C#
+    front end and never derived here, exactly like `PropDef.exposure`: which names become inputs
+    of the root is inference, which Lean does not model (PAR-03), and a row requires an input
+    exactly when a property declared at the root with that row as its body would be classified
+    local-only on it — the input the row reads, the argument of a call formula lifting synthesized
+    into the row, a block written in the row that captures the input, or a declaration the row
+    names whose value captures it. The requirement is static: a row requires its inputs whatever
+    part of it a run would demand (an unselected `if` branch included).
+    A host-built tree states none (`[]`). C#: `RootRowInputs`, carried by the elaborated root
+    (`Algorithm.User.RootRowInputs`); the differential encoder emits it
+    (`LeanAstEncoder.EncodeRootRowInputs`). -/
+abbrev RootRowInputs := List (List Ident)
+
+/-- The first row that requires an input: its index and its inputs. -/
+def RootRowInputs.firstRequiring? (rootRows : RootRowInputs) : Option (Nat × List Ident) :=
+  let rec go : Nat → RootRowInputs → Option (Nat × List Ident)
+    | _, [] => none
+    | index, [] :: rest => go (index + 1) rest
+    | index, names :: _ => some (index, names)
+  go 0 rootRows
+
+/-- The same algorithm with `rows` as its written output rows (a user algorithm; no other variant
+    has written rows of its own to replace). -/
+def Algorithm.withOutput (rows : List Expr) : Algorithm -> Algorithm
+  | .mk p ps op pr _ id => .mk p ps op pr rows id
+  | other => other
+
+/-- THE ROOT ROW GATE (Q-42). For a root whose parameter list still requires a supplied argument:
+    the output rows BEFORE the first row that requires a root input, and that row's inputs — or
+    `none` when the facts state no requiring row, or do not describe the root's rows (one entry
+    per written row). `none` keeps the whole-root report made before any row: every host-built
+    tree, whatever its signature, and an elaborated root none of whose output rows requires an
+    input. C#: `Evaluator.RootRowGate`. -/
+def rootRowGate? (wired : Algorithm) (rootRows : RootRowInputs) : Option (List Expr × List Ident) :=
+  let rows := Algorithm.output wired
+  if rootRows.length != rows.length then none
+  else (RootRowInputs.firstRequiring? rootRows).map fun (index, names) => (rows.take index, names)
+
+/-- A ROOT THAT STILL REQUIRES A SUPPLIED ARGUMENT (Q-42, owner decision of 2026-11-28): the run
+    never returns a value, and WHEN it fails follows the output rows. A missing root input stops
+    the run at the first output row that requires it (`rootRowGate?`): the rows before that row are
+    independent of every root input, so they are evaluated in written order by `evalRows` — the
+    root's one body entry, its parameters unbound — and the first failure among them is the run's;
+    when they all complete, the run fails with `unresolvedImplicitParams` over that row's inputs.
+    With no requiring row the whole-root report stands, made before any row: every parameter of
+    the root. `evalRows` is the ordinary counted body evaluation (`missingRootInputs`); it is a
+    parameter so that the public-entry bridge states the same step over the total core
+    (`KatLangArityLaws/PublicRunBridge.lean`). C#: the gated arm of
+    `Evaluator.EvalWiredRootProgramCounted`. -/
+def missingRootInputsWith {α : Type} (evalRows : Algorithm → EvalM CountedResult)
+    (wired : Algorithm) (rootRows : RootRowInputs) : EvalM α :=
+  match rootRowGate? wired rootRows with
+  | none => .error (Error.unresolvedImplicitParams (Algorithm.params wired))
+  | some ([], names) => .error (Error.unresolvedImplicitParams names)
+  | some (earlier, names) =>
+      evalRows (Algorithm.withOutput earlier wired) >>= fun _ =>
+        .error (Error.unresolvedImplicitParams names)
+
+/-- `missingRootInputsWith` over production: the earlier rows are the root's ordinary counted body
+    evaluation in `ctx`. Every root runner — `runResultM` and the counted runners of the test
+    corpora — fails a root that requires a supplied argument through this ONE definition. -/
+def missingRootInputs {α : Type} (wired : Algorithm) (rootRows : RootRowInputs) (ctx : EvalCtx) : EvalM α :=
+  missingRootInputsWith (fun root => evalAlgOutputCountedCore root ctx []) wired rootRows
+
+/-- THE PUBLIC RUN. `rootRows` are the root-row input facts of an elaborated program
+    (`RootRowInputs`, Q-42); a host-built tree passes none. -/
+def runResultM (e : Expr) (rootRows : RootRowInputs := []) : EvalM Result := do
   let e := (identifyPropertyExpr e).run' 0
   validateExplicitParamOutputInvariantExpr e
   let ctx := { callStack := [preludeAlg] }
@@ -16030,26 +16098,27 @@ def runResultM (e : Expr) : EvalM Result := do
   | .algorithmExpr a =>
       let wired := wireToCaller ctx a
       -- The program root is demanded for its value with nothing supplied, so the
-      -- ONE zero-supply rule decides: a root whose parameter list still REQUIRES
-      -- a supplied argument has unresolved implicit parameters, while one that
-      -- accepts an empty supply (a collecting-only host-built root) binds it
-      -- through the shared demand funnel (`evalProgramOutput`).
+      -- ONE zero-supply rule decides: a root that accepts an empty supply (no
+      -- parameter, or a collecting-only host-built root) binds it through the
+      -- shared demand funnel (`evalProgramOutput`), while a root whose parameter
+      -- list still REQUIRES a supplied argument has unresolved implicit parameters,
+      -- reported where its rows require them (`missingRootInputs`, Q-42).
       if Algorithm.acceptsZeroSuppliedArguments wired then
         exportRunValue (<- evalRunValue e ctx [])
       else
-        .error (Error.unresolvedImplicitParams (Algorithm.params wired))
+        missingRootInputs wired rootRows ctx
   | _ => exportRunValue (<- evalRunValue e ctx [])
 
-def runResultWithState (e : Expr) : Except Error (Result × EvalState) :=
-  runResultM e |>.run EvalState.empty
+def runResultWithState (e : Expr) (rootRows : RootRowInputs := []) : Except Error (Result × EvalState) :=
+  runResultM e rootRows |>.run EvalState.empty
 
-def runResult (e : Expr) : Except Error Result :=
-  match runResultWithState e with
+def runResult (e : Expr) (rootRows : RootRowInputs := []) : Except Error Result :=
+  match runResultWithState e rootRows with
   | .ok (result, _) => .ok result
   | .error err => .error err
 
-def runFlat (e : Expr) : Except Error (List Int) := do
-  pure (Result.hostAtoms (<- runResult e))
+def runFlat (e : Expr) (rootRows : RootRowInputs := []) : Except Error (List Int) := do
+  pure (Result.hostAtoms (<- runResult e rootRows))
 
 --------------------------------------------------------------------------------
 -- Core sugar (surface syntax is external)

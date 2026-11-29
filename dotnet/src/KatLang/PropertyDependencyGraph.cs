@@ -2669,40 +2669,82 @@ internal static class PropertyDependencyGraphBuilder
         for (var i = 0; i < algorithm.Properties.Count; i++)
         {
             buildMemos.SharedMemo.ObserveCancellation();
-            var summarySeed = CollectSharedAlgorithmSummarySeed(algorithm.Properties[i].Value, buildMemos);
-            if (summarySeed.IsEmpty)
-            {
-                nodes[i] = new PropertyDependencySummaryNode(i, [], [], [], [], []);
-                continue;
-            }
-
-            var summarySiblingDependencyIndices = new HashSet<int>();
-            var summaryVisiblePropertyDependencyNames = CreateNameSet();
-            foreach (var dependencyName in summarySeed.VisiblePropertyDependencyNames)
-            {
-                if (propertyNameToIndex.TryGetValue(dependencyName, out var dependencyIndex)
-                    && dependencyIndex != i)
-                    summarySiblingDependencyIndices.Add(dependencyIndex);
-                else
-                    summaryVisiblePropertyDependencyNames.Add(dependencyName);
-            }
-
-            nodes[i] = new PropertyDependencySummaryNode(
-                i,
-                summarySiblingDependencyIndices.OrderBy(static idx => idx).ToArray(),
-                summaryVisiblePropertyDependencyNames.OrderBy(static name => name, StringComparer.Ordinal).ToArray(),
-                summarySeed.RequiredAncestorOwnedParameterNames.OrderBy(static name => name, StringComparer.Ordinal).ToArray(),
-                // A raw hoisted path and a nested reference rebound to this level can resolve identically.
-                // The equation still visits each distinct input, in input-key order, before the settlement
-                // share sees their common anchored key. This preserves the level's cancellation checkpoints.
-                summarySeed.PendingReferences.SelectMany(buildMemos.SharedMemo.SelectedReferences)
-                    .Distinct().OrderBy(static input => input.LevelOrderPrefix, StringComparer.Ordinal)
-                    .ThenBy(static input => input.ContentKey, StringComparer.Ordinal)
-                    .Select(input => (input.ContentKey, input.At(completedContext))).ToArray(),
-                summarySeed.OwnerQualifiedParameters.ToArray());
+            nodes[i] = SummaryNode(i, CollectSharedAlgorithmSummarySeed(algorithm.Properties[i].Value, buildMemos),
+                propertyNameToIndex, buildMemos, completedContext);
         }
 
         return new PropertyDependencySummaryGraph(algorithm.Properties, propertyNameToIndex, nodes);
+    }
+
+    /// <summary>
+    /// The equation node of ONE seed of a level: a property's (<paramref name="index"/> is its index, and a read of its
+    /// own name stays a visible name) or an output row's (<see cref="BuildRowSummaries"/>, index -1: every declared name
+    /// it reads is a sibling).
+    /// </summary>
+    private static PropertyDependencySummaryNode SummaryNode(int index, SummarySeed summarySeed,
+        Dictionary<string, int> propertyNameToIndex, SummaryWalkMemos buildMemos, CompletedStructureContext completedContext)
+    {
+        if (summarySeed.IsEmpty)
+            return new PropertyDependencySummaryNode(index, [], [], [], [], []);
+
+        var summarySiblingDependencyIndices = new HashSet<int>();
+        var summaryVisiblePropertyDependencyNames = CreateNameSet();
+        foreach (var dependencyName in summarySeed.VisiblePropertyDependencyNames)
+        {
+            if (propertyNameToIndex.TryGetValue(dependencyName, out var dependencyIndex)
+                && dependencyIndex != index)
+                summarySiblingDependencyIndices.Add(dependencyIndex);
+            else
+                summaryVisiblePropertyDependencyNames.Add(dependencyName);
+        }
+
+        return new PropertyDependencySummaryNode(
+            index,
+            summarySiblingDependencyIndices.OrderBy(static idx => idx).ToArray(),
+            summaryVisiblePropertyDependencyNames.OrderBy(static name => name, StringComparer.Ordinal).ToArray(),
+            summarySeed.RequiredAncestorOwnedParameterNames.OrderBy(static name => name, StringComparer.Ordinal).ToArray(),
+            // A raw hoisted path and a nested reference rebound to this level can resolve identically.
+            // The equation still visits each distinct input, in input-key order, before the settlement
+            // share sees their common anchored key. This preserves the level's cancellation checkpoints.
+            summarySeed.PendingReferences.SelectMany(buildMemos.SharedMemo.SelectedReferences)
+                .Distinct().OrderBy(static input => input.LevelOrderPrefix, StringComparer.Ordinal)
+                .ThenBy(static input => input.ContentKey, StringComparer.Ordinal)
+                .Select(input => (input.ContentKey, input.At(completedContext))).ToArray(),
+            summarySeed.OwnerQualifiedParameters.ToArray());
+    }
+
+    /// <summary>
+    /// ROW SUMMARIES (Q-42, November 2026): the equation node of each OUTPUT ROW of <paramref name="algorithm"/>, in
+    /// written order, over the level's own declarations. A row is the level's own written row, so it is walked exactly
+    /// as the rows of a hoisted deconstruction right-hand side are (<see cref="CollectSharedAlgorithmSummarySeed"/>):
+    /// RAW, with the level's memos and no locally owned name. A parameter it reads is therefore the level's or an
+    /// ancestor's by the owner qualification every property summary uses, a call that formula lifting synthesized
+    /// contributes its argument reads, a block written in the row contributes what it captures, and a declaration the
+    /// row names contributes its settled summary. Built for the program root only
+    /// (<c>PropertyExposureResolver.RootRowInputsOf</c>); nothing else reads a row's summary.
+    /// </summary>
+    internal static PropertyDependencySummaryNode[] BuildRowSummaries(
+        Algorithm.User algorithm,
+        CompletedStructureContext completedContext,
+        SummaryMemo memo,
+        FrontEndTraversalObservations? observations)
+    {
+        var propertyNameToIndex = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < algorithm.Properties.Count; i++)
+            propertyNameToIndex[algorithm.Properties[i].Name] = i;
+
+        var rowMemos = new SummaryWalkMemos(memo, observations, completedContext);
+        var noLocalSummaries = new Dictionary<string, SummarySeed>(StringComparer.Ordinal);
+        var nodes = new PropertyDependencySummaryNode[algorithm.Output.Count];
+        for (var row = 0; row < nodes.Length; row++)
+        {
+            rowMemos.SharedMemo.ObserveCancellation();
+            nodes[row] = SummaryNode(-1,
+                CollectSummarySeed(algorithm.Output[row], noLocalSummaries, CreateNameSet(), rowMemos, inTransparentContext: false),
+                propertyNameToIndex, rowMemos, completedContext);
+        }
+
+        return nodes;
     }
 
     private static CompletedStructureContext ChildContext(CompletedStructureContext parent, Algorithm body,

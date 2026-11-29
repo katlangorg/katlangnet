@@ -452,7 +452,13 @@ public closed record EvalError
     /// <summary>Spread operand did not produce output.</summary>
     public sealed record SpreadMissingOutput() : EvalError;
 
-    /// <summary>Top-level program has unresolved implicit parameters (no arguments supplied).</summary>
+    /// <summary>
+    /// Unresolved implicit parameters: nothing supplies them. For a program root, whose inferred inputs
+    /// have no caller, <see cref="ParamNames"/> are the inputs of the first output row that requires one,
+    /// reported when evaluation reaches that row (Q-42), or the root's whole signature when no output row
+    /// requires one (a host-built root included), reported before any row. A written block read as a
+    /// value reports its own inferred parameters.
+    /// </summary>
     public sealed record UnresolvedImplicitParams(IReadOnlyList<string> ParamNames) : EvalError
     {
         private readonly RuntimeStateSlot<IReadOnlyList<ImplicitParameterProvenance>?> _inferredImplicitParameters;

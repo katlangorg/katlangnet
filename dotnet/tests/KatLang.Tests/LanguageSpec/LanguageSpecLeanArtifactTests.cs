@@ -137,13 +137,15 @@ public class LanguageSpecArtifactsTests
             var sourceComment = specCase.Source.Replace("\n", " \\n ");
             builder.Append($"-- {specCase.Id} [{specCase.Category}]: {sourceComment}\n");
             builder.Append($"def case_{leanName} : Expr :=\n  {specCase.LeanProgram}\n");
-            builder.Append($"#guard obs case_{leanName} == {LeanAstEncoder.QuoteString(specCase.CanonicalNeutral ?? "")}\n\n");
-            LeanObsTemplate.AppendErrorGuard(builder, $"case_{leanName}", specCase.ExpectedErrorPayload);
+            // A guard that runs the program passes the root-row inputs its elaborated root carries (Q-42).
+            var run = LeanAstEncoder.RunReference($"case_{leanName}", specCase.LeanRootRows);
+            builder.Append($"#guard obs {run} == {LeanAstEncoder.QuoteString(specCase.CanonicalNeutral ?? "")}\n\n");
+            LeanObsTemplate.AppendErrorGuard(builder, run, specCase.ExpectedErrorPayload);
             if (specCase.ExpectedCachePublications is { } cacheExpectation)
             {
                 // KL-06 pilot: the CANONICAL cache expectation, like every guard of this artifact
                 // (LanguageSpecRunnerTests requires the same entries of C#).
-                ZeroArgPublicationObserver.AppendCacheGuards(builder, $"case_{leanName}", cacheExpectation);
+                ZeroArgPublicationObserver.AppendCacheGuards(builder, run, cacheExpectation);
                 cachePilotIds.Add(specCase.Id);
             }
 

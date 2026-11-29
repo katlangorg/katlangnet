@@ -56,6 +56,13 @@ public class MaintainedDocumentationConsistencyTests
     /// </summary>
     public static TheoryData<string, string> StaleShapes() => new()
     {
+        // Missing root inputs follow output-row order (Q-42, owner decision of 2026-11-28): the rows before the
+        // first row that requires an inferred root input run, with their failures and effects. The former rule,
+        // that such a root is rejected before any row and no row effect happens, survives only for a root no
+        // output row of which requires an input.
+        { @"\broot\s+with\s+unresolved\s+implicit\s+parameters\s+fails\s+before\s+any\s+row\b", "a missing root input preempting every row (before Q-42)" },
+        { @"\bThis\s+check\s+runs\s+before\s+any\s+root\s+row\s+is\s+evaluated\b", "the root's missing-input check preceding every row (before Q-42)" },
+        { @"\bpositioned at the first output row of the root\b", "an unrelated row blamed for a missing input (before Q-42)" },
         // Booleans are a value kind with no numeric encoding: `x == y` is `true`, never `1` (true).
         { @"(?<![\w.])`?[01]`?\s*\((?:true|false)\)", "a number glossed as a Boolean truth value" },
         // Equality and ordering share ONE comparison tier; `not` binds below all six.

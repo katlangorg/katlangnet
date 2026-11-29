@@ -304,6 +304,11 @@ public static partial class Evaluator
         // enumerator would cost one heap object per body evaluation (2026-11 allocation attribution).
         for (var row = 0; row < source.Rows.Count; row++)
         {
+            // THE ROOT ROW GATE (Q-42): the root's row source alone can refuse a row on entry. No local holds the
+            // refusal: a Debug async state machine keeps every local as a field, in every body's row loop.
+            if (typeof(TRows) != typeof(OrdinaryOutputRows) && source.RefusalBefore(row) is not null)
+                return source.RefusalBefore(row)!;
+
             var expr = source.Rows[row];
             var countedR = EvalCounted(expr, rowCtx, valEnv);
             // A row is a SUBORDINATE computation of the body or capture (Q-36).

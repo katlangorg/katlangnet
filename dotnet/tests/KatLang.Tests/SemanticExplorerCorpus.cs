@@ -54,7 +54,15 @@ public sealed record ExplorerCase(
     string ValueId,
     string Source,
     string? LeanProgram,
-    string? LeanExclusionReason);
+    string? LeanExclusionReason)
+{
+    /// <summary>
+    /// The Lean term of the root-row input facts of the elaborated root <see cref="LeanProgram"/>
+    /// was printed from (Q-42, <see cref="LeanAstEncoder.EncodeRootRowInputs"/>), or null when that
+    /// root carries none. DERIVED with the program; the Lean guard runs the program with them.
+    /// </summary>
+    public string? LeanRootRows { get; init; }
+}
 
 /// <summary>
 /// One direct internal-AST-node case: a program constructed without the
@@ -1294,13 +1302,17 @@ public static class SemanticExplorerCorpus
                 var id = $"{template.Id}__{valueId}";
                 var source = template.Source(value);
                 ValidateExclusionReason(id, template.LeanExclusionReason);
+                var derived = template.LeanExclusionReason is null ? DeriveLeanProgram(id, source) : default;
                 cases.Add(new ExplorerCase(
                     id,
                     template.Id,
                     valueId,
                     source,
-                    template.LeanExclusionReason is null ? DeriveLeanProgram(id, source) : null,
-                    template.LeanExclusionReason));
+                    derived.Program,
+                    template.LeanExclusionReason)
+                {
+                    LeanRootRows = derived.RootRows,
+                });
             }
         }
 
@@ -1308,10 +1320,14 @@ public static class SemanticExplorerCorpus
         {
             var caseId = $"special__{id}";
             ValidateExclusionReason(caseId, leanExclusionReason);
+            var derived = leanExclusionReason is null ? DeriveLeanProgram(caseId, source) : default;
             cases.Add(new ExplorerCase(
                 caseId, "special", id, source,
-                leanExclusionReason is null ? DeriveLeanProgram(caseId, source) : null,
-                leanExclusionReason));
+                derived.Program,
+                leanExclusionReason)
+            {
+                LeanRootRows = derived.RootRows,
+            });
         }
 
         return cases.AsReadOnly();
@@ -1327,7 +1343,7 @@ public static class SemanticExplorerCorpus
         }
     }
 
-    private static string DeriveLeanProgram(string caseId, string source)
+    private static (string? Program, string? RootRows) DeriveLeanProgram(string caseId, string source)
     {
         var parsed = Parser.Parse(source);
         if (parsed.HasErrors)
@@ -1340,7 +1356,7 @@ public static class SemanticExplorerCorpus
 
         try
         {
-            return LeanAstEncoder.EncodeProgram(parsed.Root);
+            return (LeanAstEncoder.EncodeProgram(parsed.Root), LeanAstEncoder.EncodeRootRowInputs(parsed.Root));
         }
         catch (NotSupportedException ex)
         {

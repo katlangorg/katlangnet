@@ -14,16 +14,16 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 851
+- specification surface cases: 864
 - excluded parse-level cases (Lean has no surface parser): 101
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 726
-- probe observations (checked by surface runners): 1790
+- Lean-guarded cases: 739
+- probe observations (checked by surface runners): 1814
 - internal-node cases live in the semantic-explorer corpus, not here: see
   lean/SemanticExplorerCases.lean
 - cache-publication pilot (KL-06): 4 cases guard their published zero-argument cache entries
   (2 with entries, 2 with an empty cache; 2 of them fail);
-  the other 722 programs have no cache observation, which is not an empty cache;
+  the other 735 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -123,10 +123,26 @@ partial def sharedError : Error -> Option SharedErrorPayload
   | .typeMismatch _ | .noMatchingBranch _ | .notAnAlgorithm _
     | .illegalInOpen _ | .badOpenForm _ | .illegalInEval _ | .fuelExhausted => none
 
+/-- ONE PROGRAM OF A DIFFERENTIAL CORPUS, AS A RUN RECEIVES IT: the elaborated program and the
+    root-row input facts its front end settled (`RootRowInputs`, Q-42) — none for a host-built
+    tree and for every root no output row of which requires an inferred root input. A plain
+    `Expr` is such a case with no facts, so a guard reads the same for both. -/
+structure ProgramCase where
+  expr : Expr
+  rootRows : RootRowInputs := []
+
+instance : Coe Expr ProgramCase := ⟨fun e => { expr := e }⟩
+
+/-- `program` run with the root-row input facts `rootRows` (Q-42): how a guard names a
+    program whose elaborated root carries such facts (C#: `LeanAstEncoder.RunReference`). -/
+def withRootRows (program : Expr) (rootRows : RootRowInputs) : ProgramCase :=
+  { expr := program, rootRows := rootRows }
+
 /-- Counted variant of `runResultM`: the same declaration identification and root wiring, but keeping the
     root emitted count (`evalAlgOutputCounted` / `evalCounted`), matching the
-    C# `Evaluator.RunCounted` observation. -/
-def runCountedM (e : Expr) : EvalM CountedResult := do
+    C# `Evaluator.RunCounted` observation. A root that still requires a supplied argument fails
+    through the ONE definition `runResultM` uses (`missingRootInputs`, Q-42). -/
+def runCountedM (e : Expr) (rootRows : RootRowInputs := []) : EvalM CountedResult := do
   let e := (identifyPropertyExpr e).run' 0
   validateExplicitParamOutputInvariantExpr e
   let ctx := { callStack := [preludeAlg] }
@@ -138,7 +154,7 @@ def runCountedM (e : Expr) : EvalM CountedResult := do
         if Algorithm.acceptsZeroSuppliedArguments wired then
           evalZeroArgumentDemandOutputCounted wired ctx []
         else
-          .error (Error.unresolvedImplicitParams (Algorithm.params wired))
+          missingRootInputs wired rootRows ctx
     | _ => evalCounted e ctx []
   -- A run value is materialized before it leaves the run (lazy collections, issue #204),
   -- exactly as `runResultM` materializes it; the root emitted count is kept.
@@ -151,8 +167,8 @@ def runCountedM (e : Expr) : EvalM CountedResult := do
     every case: any disagreement between the two produces an
     `internalMismatch ...` observation, which can never equal a pinned
     expectation, so the guard fails and names the case. -/
-def obs (e : Expr) : String :=
-  match runCountedM e |>.run EvalState.empty, runResult e with
+def obs (c : ProgramCase) : String :=
+  match runCountedM c.expr c.rootRows |>.run EvalState.empty, runResult c.expr c.rootRows with
   | .ok ((r, n), _), .ok r2 =>
       if r == r2 then s!"ok raw={neutral r} n={n}"
       else s!"internalMismatch counted={neutral r} plain={neutral r2}"
@@ -164,8 +180,8 @@ def obs (e : Expr) : String :=
 
 /-- Extra guards are emitted only for supported failures, so successful cases incur
     no extra evaluator runs. Both Lean routes must agree independently. -/
-def errorObs (e : Expr) : SharedErrorObservation :=
-  match runCountedM e |>.run EvalState.empty, runResult e with
+def errorObs (c : ProgramCase) : SharedErrorObservation :=
+  match runCountedM c.expr c.rootRows |>.run EvalState.empty, runResult c.expr c.rootRows with
   | .error e1, .error e2 =>
       if sharedError e1 == sharedError e2 then .matched (sharedError e1)
       else .mismatch
@@ -215,18 +231,18 @@ def publicationsOf (outcome : Except Error Result) (state : EvalState) : Option 
 /-- The zero-argument property cache entries ONE plain run published, on success AND on
     failure. Every `#guard` is its own evaluation, so each cache guard below runs its
     program once. -/
-def publications (e : Expr) : Option ZeroArgPropertyCache :=
-  match (runResultM e).runState EvalState.empty with
+def publications (c : ProgramCase) : Option ZeroArgPropertyCache :=
+  match (runResultM c.expr c.rootRows).runState EvalState.empty with
   | (outcome, state) => publicationsOf outcome state
 
 /-- Published zero-argument property cache entries of one run named `name` (C#: the entries the
     run-scoped publication law PUBLISHED for bindings of that name, kept beside a failure). -/
-def cacheEntries (e : Expr) (name : String) : Option Nat :=
-  (publications e).map fun cache => (cache.filter (·.1.propertyName == name)).length
+def cacheEntries (c : ProgramCase) (name : String) : Option Nat :=
+  (publications c).map fun cache => (cache.filter (·.1.propertyName == name)).length
 
 /-- Every published zero-argument property cache entry of one run. -/
-def cacheTotal (e : Expr) : Option Nat :=
-  (publications e).map List.length
+def cacheTotal (c : ProgramCase) : Option Nat :=
+  (publications c).map List.length
 
 -- KL-06 observation states (hand-written states, not evaluator programs): NO OBSERVATION
 -- (`none`: an incomplete outcome, or an owner still active), a completed run with an EMPTY
@@ -2076,7 +2092,7 @@ def case_spread_arguments_fail_left_to_right : Expr :=
 -- unresolved-implicit-parameter [errors]: Nope
 def case_unresolved_implicit_parameter : Expr :=
   .algorithmExpr (alg ["Nope"] [] [] [.param "Nope"])
-#guard obs case_unresolved_implicit_parameter == "err unresolvedImplicitParams"
+#guard obs (withRootRows case_unresolved_implicit_parameter [["Nope"]]) == "err unresolvedImplicitParams"
 
 -- string-equality-exact [strings]: 'ab' == 'ab'
 def case_string_equality_exact : Expr :=
@@ -3897,7 +3913,84 @@ def case_decon_argument_view_stored_in_a_member : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Saved" (alg [] [] [] [(.dotCall (.call (.resolve "Capture") [(.call (.resolve "F") [(.call (.resolve "tick") []), .num 2])]) "Arguments" none)])] []), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "Box") "Saved" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b"] [] [] [(.call (.resolve "tick") [])])] [.resolve "a", .resolve "b", (.call (.resolve "tick") [])])
 #guard obs case_decon_argument_view_stored_in_a_member == "ok raw=S[1, 2, 2] n=3"
 
--- 726 canonical Lean-guarded specification cases.
+-- root-input-earlier-failing-row-wins [errors]: A = x + 1 \n 1 / 0 \n A + 0
+def case_root_input_earlier_failing_row_wins : Expr :=
+  .algorithmExpr (alg ["x"] [] [privateProp "A" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.binary .div (.num 1) (.num 0)), (.binary .add (.call (.resolve "A") [.param "x"]) (.num 0))])
+#guard obs (withRootRows case_root_input_earlier_failing_row_wins [[], ["x"]]) == "err div0"
+
+#guard errorObs (withRootRows case_root_input_earlier_failing_row_wins [[], ["x"]]) == .matched (some { kind := "div0", names := [], counts := [] })
+-- root-input-stops-at-the-requiring-row [errors]: A = x + 1 \n A + 0 \n 1 / 0
+def case_root_input_stops_at_the_requiring_row : Expr :=
+  .algorithmExpr (alg ["x"] [] [privateProp "A" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.binary .add (.call (.resolve "A") [.param "x"]) (.num 0)), (.binary .div (.num 1) (.num 0))])
+#guard obs (withRootRows case_root_input_stops_at_the_requiring_row [["x"], []]) == "err unresolvedImplicitParams"
+
+#guard errorObs (withRootRows case_root_input_stops_at_the_requiring_row [["x"], []]) == .matched (some { kind := "unresolvedImplicitParams", names := ["x"], counts := [] })
+-- root-input-rows-report-their-own-inputs [errors]: x + 1 \n y + 2
+def case_root_input_rows_report_their_own_inputs : Expr :=
+  .algorithmExpr (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.num 1)), (.binary .add (.param "y") (.num 2))])
+#guard obs (withRootRows case_root_input_rows_report_their_own_inputs [["x"], ["y"]]) == "err unresolvedImplicitParams"
+
+#guard errorObs (withRootRows case_root_input_rows_report_their_own_inputs [["x"], ["y"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["x"], counts := [] })
+-- root-input-lifted-rows-report-their-own-inputs [errors]: A = x + 1 \n B = y + 2 \n B + 0 \n A + 0
+def case_root_input_lifted_rows_report_their_own_inputs : Expr :=
+  .algorithmExpr (alg ["y", "x"] [] [privateProp "A" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "B" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 2))])] [(.binary .add (.call (.resolve "B") [.param "y"]) (.num 0)), (.binary .add (.call (.resolve "A") [.param "x"]) (.num 0))])
+#guard obs (withRootRows case_root_input_lifted_rows_report_their_own_inputs [["y"], ["x"]]) == "err unresolvedImplicitParams"
+
+#guard errorObs (withRootRows case_root_input_lifted_rows_report_their_own_inputs [["y"], ["x"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["y"], counts := [] })
+-- root-input-row-names-every-input-it-requires [errors]: K = a - b \n 1 + 1 \n K + 0
+def case_root_input_row_names_every_input_it_requires : Expr :=
+  .algorithmExpr (alg ["a", "b"] [] [privateProp "K" (alg ["a", "b"] [] [] [(.binary .sub (.param "a") (.param "b"))])] [(.binary .add (.num 1) (.num 1)), (.binary .add (.call (.resolve "K") [.param "a", .param "b"]) (.num 0))])
+#guard obs (withRootRows case_root_input_row_names_every_input_it_requires [[], ["a", "b"]]) == "err unresolvedImplicitParams"
+
+#guard errorObs (withRootRows case_root_input_row_names_every_input_it_requires [[], ["a", "b"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["a", "b"], counts := [] })
+-- root-input-row-is-refused-on-entry [errors]: (1 / 0) + x
+def case_root_input_row_is_refused_on_entry : Expr :=
+  .algorithmExpr (alg ["x"] [] [] [(.binary .add (.binary .div (.num 1) (.num 0)) (.param "x"))])
+#guard obs (withRootRows case_root_input_row_is_refused_on_entry [["x"]]) == "err unresolvedImplicitParams"
+
+#guard errorObs (withRootRows case_root_input_row_is_refused_on_entry [["x"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["x"], counts := [] })
+-- root-input-bare-callable-row-keeps-its-arity-error [errors]: A = x + 1 \n 1 + 1 \n A
+def case_root_input_bare_callable_row_keeps_its_arity_error : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "A" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.binary .add (.num 1) (.num 1)), .resolve "A"])
+#guard obs case_root_input_bare_callable_row_keeps_its_arity_error == "err arity"
+
+#guard errorObs case_root_input_bare_callable_row_keeps_its_arity_error == .matched (some { kind := "arity", names := [], counts := [1, 0] })
+-- root-input-formula-lifting-still-supplies-inputs [name-resolution]: A = x + 1 \n B = A + 0 \n B(4)
+def case_root_input_formula_lifting_still_supplies_inputs : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "A" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "B" (alg ["x"] [] [] [(.binary .add (.call (.resolve "A") [.param "x"]) (.num 0))])] [(.call (.resolve "B") [.num 4])])
+#guard obs case_root_input_formula_lifting_still_supplies_inputs == "ok raw=5 n=1"
+
+-- root-input-captured-by-a-declaration-is-required-by-its-reader [errors]: A = x + 1 \n A \n 1 / 0 \n x
+def case_root_input_captured_by_a_declaration_is_required_by_its_reader : Expr :=
+  .algorithmExpr (alg ["x"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.binary .add (.param "x") (.num 1))])) with requiredOwnerDepths := some [("x", some 0)] }] [.resolve "A", (.binary .div (.num 1) (.num 0)), .param "x"])
+#guard obs (withRootRows case_root_input_captured_by_a_declaration_is_required_by_its_reader [["x"], [], ["x"]]) == "err unresolvedImplicitParams"
+
+#guard errorObs (withRootRows case_root_input_captured_by_a_declaration_is_required_by_its_reader [["x"], [], ["x"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["x"], counts := [] })
+-- root-input-deconstruction-target-requires-its-source-inputs [deconstruction]: left, right = x \n left \n 1 / 0
+def case_root_input_deconstruction_target_requires_its_source_inputs : Expr :=
+  .algorithmExpr (alg ["x"] [] [{ (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [.param "x"])) with requiredOwnerDepths := some [("x", some 0)] }, { (privateLocalProp "left" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "left" }, .capture { name := "right" }]] [] [] [.param "left"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("x", some 0)] }, { (privateLocalProp "right" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "left" }, .capture { name := "right" }]] [] [] [.param "right"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("x", some 0)] }] [.resolve "left", (.binary .div (.num 1) (.num 0))])
+#guard obs (withRootRows case_root_input_deconstruction_target_requires_its_source_inputs [["x"], []]) == "err unresolvedImplicitParams"
+
+#guard errorObs (withRootRows case_root_input_deconstruction_target_requires_its_source_inputs [["x"], []]) == .matched (some { kind := "unresolvedImplicitParams", names := ["x"], counts := [] })
+-- root-input-nested-parameter-is-not-a-root-input [name-resolution]: F(x) = x + 1 \n G = { y + 1 } \n F(2), G(3) \n 1 / 0 \n x
+def case_root_input_nested_parameter_is_not_a_root_input : Expr :=
+  .algorithmExpr (alg ["x"] [] [privateProp "G" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "F" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "F") [.num 2]), (.call (.resolve "G") [.num 3]), (.binary .div (.num 1) (.num 0)), .param "x"])
+#guard obs (withRootRows case_root_input_nested_parameter_is_not_a_root_input [[], [], [], ["x"]]) == "err div0"
+
+#guard errorObs (withRootRows case_root_input_nested_parameter_is_not_a_root_input [[], [], [], ["x"]]) == .matched (some { kind := "div0", names := [], counts := [] })
+-- root-input-spread-rows-are-ordered-like-other-rows [empty-visible-vs-spread]: Pair = 1, 2 \n Empty = () \n Empty* \n Pair* \n x
+def case_root_input_spread_rows_are_ordered_like_other_rows : Expr :=
+  .algorithmExpr (alg ["x"] [] [privateProp "Pair" (alg [] [] [] [.num 1, .num 2]), privateProp "Empty" (alg [] [] [] [(.emptySequence 0)])] [(.sequenceSpread (.resolve "Empty")), (.sequenceSpread (.resolve "Pair")), .param "x"])
+#guard obs (withRootRows case_root_input_spread_rows_are_ordered_like_other_rows [[], [], ["x"]]) == "err unresolvedImplicitParams"
+
+#guard errorObs (withRootRows case_root_input_spread_rows_are_ordered_like_other_rows [[], [], ["x"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["x"], counts := [] })
+-- root-input-no-output-row-requires-is-reported-first [deconstruction]: left, right = x \n 1 / 0
+def case_root_input_no_output_row_requires_is_reported_first : Expr :=
+  .algorithmExpr (alg ["x"] [] [{ (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [.param "x"])) with requiredOwnerDepths := some [("x", some 0)] }, { (privateLocalProp "left" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "left" }, .capture { name := "right" }]] [] [] [.param "left"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("x", some 0)] }, { (privateLocalProp "right" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "left" }, .capture { name := "right" }]] [] [] [.param "right"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("x", some 0)] }] [(.binary .div (.num 1) (.num 0))])
+#guard obs case_root_input_no_output_row_requires_is_reported_first == "err unresolvedImplicitParams"
+
+#guard errorObs case_root_input_no_output_row_requires_is_reported_first == .matched (some { kind := "unresolvedImplicitParams", names := ["x"], counts := [] })
+-- 739 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4630,9 +4723,22 @@ def specCaseIds : List String := [
   "decon-argument-view-collector-leaves-other-positions-suspended",
   "decon-argument-view-unused-leaves-the-supply-unprepared",
   "decon-argument-view-leaves-spread-and-plain-uses-unchanged",
-  "decon-argument-view-stored-in-a-member"
+  "decon-argument-view-stored-in-a-member",
+  "root-input-earlier-failing-row-wins",
+  "root-input-stops-at-the-requiring-row",
+  "root-input-rows-report-their-own-inputs",
+  "root-input-lifted-rows-report-their-own-inputs",
+  "root-input-row-names-every-input-it-requires",
+  "root-input-row-is-refused-on-entry",
+  "root-input-bare-callable-row-keeps-its-arity-error",
+  "root-input-formula-lifting-still-supplies-inputs",
+  "root-input-captured-by-a-declaration-is-required-by-its-reader",
+  "root-input-deconstruction-target-requires-its-source-inputs",
+  "root-input-nested-parameter-is-not-a-root-input",
+  "root-input-spread-rows-are-ordered-like-other-rows",
+  "root-input-no-output-row-requires-is-reported-first"
 ]
-#guard specCaseIds.length == 726
+#guard specCaseIds.length == 739
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards

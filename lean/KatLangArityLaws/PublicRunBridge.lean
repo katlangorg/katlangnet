@@ -8,11 +8,20 @@ open KatLang KatLang.EvaluatorCore
 `runResultM` (`lean/KatLang.lean`) is the public entry: identification, validation, root wiring,
 ONE root production call (`evalProgramOutput` or `eval`), then `exportRunValue`. Its projections
 `runResultWithState`/`runResult`/`runFlat` drop the state on an error, so every state claim here
-is made over `(runResultM e).runState s`.
+is made over `(runResultM e rootRows).runState s`, for EVERY root-row input facts `rootRows`
+(Q-42; a host-built tree passes none).
 
-`runResultWith rec e` is `runResultM`'s body with the evaluator answer `rec` at its two root calls;
-`runResultM_is_production` pins `runResultM e = runResultWith evalUnbounded e` by `rfl`, so any
-drift of `runResultM` breaks this module. Over it, with standard axioms only:
+A ROOT WITH A MISSING INPUT (Q-42, owner decision of 2026-11-28) is still at most ONE root call.
+A root whose parameter list requires a supplied argument never returns a value
+(`missingRootInputsWith`): either the run fails with no evaluator call at all — the whole-root
+report, or the first output row already requires an input — or it makes ONE call, the root's
+earlier rows (`evalAlgOutputCountedCore` over the root with those rows), followed by the fixed
+failure naming the requiring row's inputs. So the failure moved from before every row to the
+first requiring row without changing the shape these laws rest on (`rootRun_shape`).
+
+`runResultWith rec e rootRows` is `runResultM`'s body with the evaluator answer `rec` at its root
+calls; `runResultM_is_production` pins `runResultM e rootRows = runResultWith evalUnbounded e rootRows`
+by `rfl`, so any drift of `runResultM` breaks this module. Over it, with standard axioms only:
 
 * **The public bridge** `public_bridge`: from EVERY entry state, the public run completes with
   `r` exactly when the SAME public composition over the total core (`evalFuel n`) completes with
@@ -64,9 +73,10 @@ def Incomplete {α : Type} (o : Except Error α) : Prop := o = .error .fuelExhau
 theorem incomplete_iff {α : Type} (o : Except Error α) : Incomplete o ↔ o = .error .fuelExhausted :=
   Iff.rfl
 
-/-- `runResultM`'s body with the evaluator answer `rec` at its root call (the run-value call
-    `evalRunValue`, written in both branches). -/
-def runResultWith (rec : EvalRec) (e : Expr) : EvalM Result := do
+/-- `runResultM`'s body with the evaluator answer `rec` at its root call: the run-value call
+    `evalRunValue`, written in both value branches, or the earlier rows of a root with a missing
+    input (`missingRootInputsWith`, Q-42). -/
+def runResultWith (rec : EvalRec) (e : Expr) (rootRows : RootRowInputs := []) : EvalM Result := do
   let e := (identifyPropertyExpr e).run' 0
   validateExplicitParamOutputInvariantExpr e
   let ctx : EvalCtx := { callStack := [preludeAlg] }
@@ -76,11 +86,12 @@ def runResultWith (rec : EvalRec) (e : Expr) : EvalM Result := do
       if Algorithm.acceptsZeroSuppliedArguments wired then
         exportRunValue (<- rec.evalRunValue e ctx [])
       else
-        .error (Error.unresolvedImplicitParams (Algorithm.params wired))
+        missingRootInputsWith (fun root => rec.evalAlgOutputCountedCore root ctx []) wired rootRows
   | _ => exportRunValue (<- rec.evalRunValue e ctx [])
 
-/-- **Drift pin.** The public entry IS the composition over production. -/
-theorem runResultM_is_production (e : Expr) : runResultM e = runResultWith evalUnbounded e := rfl
+/-- **Drift pin.** The public entry IS the composition over production, for every root-row facts. -/
+theorem runResultM_is_production (e : Expr) (rootRows : RootRowInputs) :
+    runResultM e rootRows = runResultWith evalUnbounded e rootRows := rfl
 
 /-! ## One root call
 
@@ -143,7 +154,7 @@ theorem oneCall_fuel_stable {α : Type} (f : EvalRec → EvalM α) (s : EvalStat
       exact absurd rfl hc
 
 /-- The root step of `runResultWith`: wiring, the zero-supply gate and the root call. -/
-def rootRun (rec : EvalRec) (e : Expr) : EvalM Result :=
+def rootRun (rec : EvalRec) (e : Expr) (rootRows : RootRowInputs := []) : EvalM Result :=
   let ctx : EvalCtx := { callStack := [preludeAlg] }
   match e with
   | .algorithmExpr a =>
@@ -151,21 +162,79 @@ def rootRun (rec : EvalRec) (e : Expr) : EvalM Result :=
       if Algorithm.acceptsZeroSuppliedArguments wired then
         rec.evalRunValue e ctx [] >>= exportRunValue
       else
-        .error (Error.unresolvedImplicitParams (Algorithm.params wired))
+        missingRootInputsWith (fun root => rec.evalAlgOutputCountedCore root ctx []) wired rootRows
   | _ => rec.evalRunValue e ctx [] >>= exportRunValue
 
-theorem runResultWith_split (rec : EvalRec) (e : Expr) :
-    runResultWith rec e =
+theorem runResultWith_split (rec : EvalRec) (e : Expr) (rootRows : RootRowInputs) :
+    runResultWith rec e rootRows =
       validateExplicitParamOutputInvariantExpr ((identifyPropertyExpr e).run' 0) >>= fun _ =>
-        rootRun rec ((identifyPropertyExpr e).run' 0) := by
+        rootRun rec ((identifyPropertyExpr e).run' 0) rootRows := by
   unfold runResultWith rootRun
   generalize (identifyPropertyExpr e).run' 0 = e'
   cases e' <;> rfl
 
+/-- **A ROOT WITH A MISSING INPUT IS AT MOST ONE CALL (Q-42).** The failing root step either makes
+    no evaluator call — no requiring row (the whole-root report), or the first output row already
+    requires an input — or is ONE call, the root's earlier rows, followed by the fixed failure that
+    names the requiring row's inputs. -/
+theorem missingRootInputsWith_shape (wired : Algorithm) (rootRows : RootRowInputs) (ctx : EvalCtx) :
+    (∀ rec rec' : EvalRec,
+      (missingRootInputsWith (fun root => rec.evalAlgOutputCountedCore root ctx []) wired rootRows : EvalM Result) =
+        missingRootInputsWith (fun root => rec'.evalAlgOutputCountedCore root ctx []) wired rootRows) ∨
+    ∃ (c : EvalCall) (k : c.Ret → EvalM Result), ∀ rec : EvalRec,
+      missingRootInputsWith (fun root => rec.evalAlgOutputCountedCore root ctx []) wired rootRows = rec c >>= k := by
+  unfold missingRootInputsWith
+  generalize rootRowGate? wired rootRows = gate
+  rcases gate with _ | ⟨earlier, names⟩
+  · exact .inl (fun _ _ => rfl)
+  · cases earlier with
+    | nil => exact .inl (fun _ _ => rfl)
+    | cons row rest =>
+      exact .inr ⟨.evalAlgOutputCountedCore (Algorithm.withOutput (row :: rest) wired) ctx [],
+        fun _ => .error (Error.unresolvedImplicitParams names), fun _ => rfl⟩
+
+/-- **A root with a missing input never returns a value (Q-42):** whatever its rows and facts, and
+    whatever the evaluator answers for its earlier rows, the failing root step's outcome is an
+    error. Earlier independent rows run for their failures only; no partial output is returned. -/
+theorem missingRootInputsWith_never_ok (evalRows : Algorithm → EvalM CountedResult) (wired : Algorithm)
+    (rootRows : RootRowInputs) (s : EvalState) (r : Result) :
+    ((missingRootInputsWith evalRows wired rootRows : EvalM Result).runState s).1 ≠ .ok r := by
+  unfold missingRootInputsWith
+  generalize rootRowGate? wired rootRows = gate
+  rcases gate with _ | ⟨earlier, names⟩
+  · intro h; cases h
+  · cases earlier with
+    | nil => intro h; cases h
+    | cons row rest =>
+      simp only []
+      rw [EvalM.bind_runState]
+      rcases (evalRows (Algorithm.withOutput (row :: rest) wired)).runState s with ⟨o, t⟩
+      cases o <;> (intro h; cases h)
+
+/-- **No facts, no gate.** A run that states no root-row input facts — every host-built tree —
+    has no requiring row, whatever its root. -/
+theorem rootRowGate?_no_facts (wired : Algorithm) : rootRowGate? wired [] = none := by
+  unfold rootRowGate?
+  dsimp only
+  by_cases h : (([] : RootRowInputs).length != (Algorithm.output wired).length) = true
+  · rw [if_pos h]
+  · rw [if_neg h]; rfl
+
+/-- **The host-built contract is the former one (Q-42).** With no facts, a root that still
+    requires a supplied argument is reported whole — every parameter, by no evaluator call at
+    all — exactly the report made before any row since before the decision. So `runResultM e`
+    is, for every tree, what it was. -/
+theorem missingRootInputsWith_no_facts {α : Type} (evalRows : Algorithm → EvalM CountedResult)
+    (wired : Algorithm) :
+    (missingRootInputsWith evalRows wired [] : EvalM α) =
+      .error (Error.unresolvedImplicitParams (Algorithm.params wired)) := by
+  unfold missingRootInputsWith
+  rw [rootRowGate?_no_facts]
+
 /-- The root step is one call, or does not depend on the evaluator answer (the gate refused). -/
-theorem rootRun_shape (e : Expr) :
-    (∀ rec rec' : EvalRec, rootRun rec e = rootRun rec' e) ∨
-    ∃ (c : EvalCall) (k : c.Ret → EvalM Result), ∀ rec : EvalRec, rootRun rec e = rec c >>= k := by
+theorem rootRun_shape (e : Expr) (rootRows : RootRowInputs) :
+    (∀ rec rec' : EvalRec, rootRun rec e rootRows = rootRun rec' e rootRows) ∨
+    ∃ (c : EvalCall) (k : c.Ret → EvalM Result), ∀ rec : EvalRec, rootRun rec e rootRows = rec c >>= k := by
   by_cases ha : ∃ a, e = .algorithmExpr a
   · obtain ⟨a, rfl⟩ := ha
     by_cases hz : Algorithm.acceptsZeroSuppliedArguments (wireToCaller { callStack := [preludeAlg] } a) = true
@@ -173,7 +242,11 @@ theorem rootRun_shape (e : Expr) :
     -- then materialized, inside that call), followed by the export check.
     · exact .inr ⟨.evalRunValue (.algorithmExpr a) { callStack := [preludeAlg] } [], exportRunValue,
         fun rec => by simp only [rootRun, hz, ite_true]; rfl⟩
-    · exact .inl (fun _ _ => by simp only [rootRun, hz]; rfl)
+    -- A root with a missing input (Q-42): no call, or the one call of its earlier rows.
+    · rcases missingRootInputsWith_shape (wireToCaller { callStack := [preludeAlg] } a) rootRows
+          { callStack := [preludeAlg] } with hind | ⟨c, k, hcall⟩
+      · exact .inl (fun rec rec' => by simp only [rootRun, hz]; exact hind rec rec')
+      · exact .inr ⟨c, k, fun rec => by simp only [rootRun, hz]; exact hcall rec⟩
   · refine .inr ⟨.evalRunValue e { callStack := [preludeAlg] } [], exportRunValue, fun rec => ?_⟩
     cases e <;> first
       | rfl
@@ -181,11 +254,11 @@ theorem rootRun_shape (e : Expr) :
 
 /-- `runResultWith` is one-call at every entry state, for every expression: the prefix's outcome
     and state are case-split, never computed. -/
-theorem runResultWith_oneCall (e : Expr) (s : EvalState) :
-    OneCallAt (fun rec => runResultWith rec e) s := by
-  have hsplit : ∀ rec : EvalRec, (runResultWith rec e).runState s =
+theorem runResultWith_oneCall (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
+    OneCallAt (fun rec => runResultWith rec e rootRows) s := by
+  have hsplit : ∀ rec : EvalRec, (runResultWith rec e rootRows).runState s =
       match (validateExplicitParamOutputInvariantExpr ((identifyPropertyExpr e).run' 0)).runState s with
-      | (.ok _, t) => (rootRun rec ((identifyPropertyExpr e).run' 0)).runState t
+      | (.ok _, t) => (rootRun rec ((identifyPropertyExpr e).run' 0) rootRows).runState t
       | (.error err, t) => (.error err, t) := fun rec => by
     rw [runResultWith_split, EvalM.bind_runState]
     rcases (validateExplicitParamOutputInvariantExpr ((identifyPropertyExpr e).run' 0)).runState s with ⟨o, t⟩
@@ -198,7 +271,7 @@ theorem runResultWith_oneCall (e : Expr) (s : EvalState) :
   cases o with
   | error err => exact .inl (fun _ _ => rfl)
   | ok u =>
-    rcases rootRun_shape e' with hind | ⟨c, k, hcall⟩
+    rcases rootRun_shape e' rootRows with hind | ⟨c, k, hcall⟩
     · exact .inl (fun rec rec' => by simp only [hind rec rec'])
     · exact .inr ⟨c, k, t, fun rec => by simp only [hcall rec]⟩
 
@@ -207,110 +280,110 @@ theorem runResultWith_oneCall (e : Expr) (s : EvalState) :
 /-- **THE PUBLIC BRIDGE.** From every entry state, the public run completes with `r` (outcome AND
     final state) exactly when the same public composition over the total core completes with `r`
     at some fuel. Parametric in the prefix. -/
-theorem public_bridge (e : Expr) (s : EvalState) (r : Except Error Result × EvalState) :
-    ((runResultM e).runState s = r ∧ ¬ Incomplete r.1) ↔
-    ∃ n, (runResultWith (evalFuel n) e).runState s = r ∧ ¬ Incomplete r.1 :=
-  oneCall_bridge (fun rec => runResultWith rec e) s (runResultWith_oneCall e s) r
+theorem public_bridge (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (r : Except Error Result × EvalState) :
+    ((runResultM e rootRows).runState s = r ∧ ¬ Incomplete r.1) ↔
+    ∃ n, (runResultWith (evalFuel n) e rootRows).runState s = r ∧ ¬ Incomplete r.1 :=
+  oneCall_bridge (fun rec => runResultWith rec e rootRows) s (runResultWith_oneCall e rootRows s) r
 
 /-- The public outcome is incomplete exactly when the core composition is incomplete at every
     fuel. In the kernel this is NOT divergence: see the module header. -/
-theorem public_incomplete_iff (e : Expr) (s : EvalState) :
-    Incomplete ((runResultM e).runState s).1 ↔
-    ∀ n, Incomplete ((runResultWith (evalFuel n) e).runState s).1 := by
+theorem public_incomplete_iff (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
+    Incomplete ((runResultM e rootRows).runState s).1 ↔
+    ∀ n, Incomplete ((runResultWith (evalFuel n) e rootRows).runState s).1 := by
   constructor
   · intro hp n
     apply Classical.byContradiction
     intro hn
-    have h := (public_bridge e s _).2 ⟨n, rfl, hn⟩
+    have h := (public_bridge e rootRows s _).2 ⟨n, rfl, hn⟩
     exact h.2 (by rw [← h.1]; exact hp)
   · intro hall
     apply Classical.byContradiction
     intro hp
-    obtain ⟨n, hn, hc⟩ := (public_bridge e s _).1 ⟨rfl, hp⟩
+    obtain ⟨n, hn, hc⟩ := (public_bridge e rootRows s _).1 ⟨rfl, hp⟩
     exact hc (by rw [← hn]; exact hall n)
 
 /-- A completed result at fuel `n` IS the public result. -/
-theorem public_of_fuel (e : Expr) (s : EvalState) (n : Nat)
-    (hc : ¬ Incomplete ((runResultWith (evalFuel n) e).runState s).1) :
-    (runResultM e).runState s = (runResultWith (evalFuel n) e).runState s :=
-  ((public_bridge e s _).2 ⟨n, rfl, hc⟩).1
+theorem public_of_fuel (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (n : Nat)
+    (hc : ¬ Incomplete ((runResultWith (evalFuel n) e rootRows).runState s).1) :
+    (runResultM e rootRows).runState s = (runResultWith (evalFuel n) e rootRows).runState s :=
+  ((public_bridge e rootRows s _).2 ⟨n, rfl, hc⟩).1
 
 /-- **Public fuel stability.** A completed public composition at fuel `n` has the same outcome
     AND final state at every larger fuel. -/
-theorem public_fuel_stable (e : Expr) (s : EvalState) {n m : Nat} (hnm : n ≤ m)
-    (hc : ¬ Incomplete ((runResultWith (evalFuel n) e).runState s).1) :
-    (runResultWith (evalFuel m) e).runState s = (runResultWith (evalFuel n) e).runState s :=
-  oneCall_fuel_stable (fun rec => runResultWith rec e) s (runResultWith_oneCall e s) hnm hc
+theorem public_fuel_stable (e : Expr) (rootRows : RootRowInputs) (s : EvalState) {n m : Nat} (hnm : n ≤ m)
+    (hc : ¬ Incomplete ((runResultWith (evalFuel n) e rootRows).runState s).1) :
+    (runResultWith (evalFuel m) e rootRows).runState s = (runResultWith (evalFuel n) e rootRows).runState s :=
+  oneCall_fuel_stable (fun rec => runResultWith rec e rootRows) s (runResultWith_oneCall e rootRows s) hnm hc
 
 /-- **Public determinism.** Two completed fuels give the same outcome and final state. -/
-theorem public_deterministic (e : Expr) (s : EvalState) (n m : Nat)
-    (hn : ¬ Incomplete ((runResultWith (evalFuel n) e).runState s).1)
-    (hm : ¬ Incomplete ((runResultWith (evalFuel m) e).runState s).1) :
-    (runResultWith (evalFuel n) e).runState s = (runResultWith (evalFuel m) e).runState s :=
-  (public_of_fuel e s n hn).symm.trans (public_of_fuel e s m hm)
+theorem public_deterministic (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (n m : Nat)
+    (hn : ¬ Incomplete ((runResultWith (evalFuel n) e rootRows).runState s).1)
+    (hm : ¬ Incomplete ((runResultWith (evalFuel m) e rootRows).runState s).1) :
+    (runResultWith (evalFuel n) e rootRows).runState s = (runResultWith (evalFuel m) e rootRows).runState s :=
+  (public_of_fuel e rootRows s n hn).symm.trans (public_of_fuel e rootRows s m hm)
 
 /-! ## The four-way case statement over the fuel family -/
 
 /-- The public composition over the core at fuel `n`, from `s`. -/
-abbrev atFuel (e : Expr) (s : EvalState) (n : Nat) : Except Error Result × EvalState :=
-  (runResultWith (evalFuel n) e).runState s
+abbrev atFuel (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (n : Nat) : Except Error Result × EvalState :=
+  (runResultWith (evalFuel n) e rootRows).runState s
 
 /-- The four cases of the fuel family at fuel `n`. Only `Incomplete` reads the incomplete
     representation. -/
-inductive FuelCase (e : Expr) (s : EvalState) (n : Nat) : Prop where
+inductive FuelCase (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (n : Nat) : Prop where
   /-- completed with a value -/
-  | value (v : Result) (t : EvalState) (h : atFuel e s n = (.ok v, t))
+  | value (v : Result) (t : EvalState) (h : atFuel e rootRows s n = (.ok v, t))
   /-- completed with an ordinary failure -/
   | failure (err : Error) (t : EvalState) (hne : ¬ Incomplete (.error err : Except Error Result))
-      (h : atFuel e s n = (.error err, t))
+      (h : atFuel e rootRows s n = (.error err, t))
   /-- incomplete at `n`, completed at some larger fuel -/
-  | incompleteAt (h : Incomplete (atFuel e s n).1) (m : Nat) (hnm : n < m)
-      (hm : ¬ Incomplete (atFuel e s m).1)
+  | incompleteAt (h : Incomplete (atFuel e rootRows s n).1) (m : Nat) (hnm : n < m)
+      (hm : ¬ Incomplete (atFuel e rootRows s m).1)
   /-- incomplete at every fuel -/
-  | incompleteEverywhere (h : ∀ m, Incomplete (atFuel e s m).1)
+  | incompleteEverywhere (h : ∀ m, Incomplete (atFuel e rootRows s m).1)
 
 /-- Every fuel falls in one of the four cases. -/
-theorem public_fuel_cases (e : Expr) (s : EvalState) (n : Nat) : FuelCase e s n := by
-  by_cases hn : Incomplete (atFuel e s n).1
-  · by_cases hall : ∀ m, Incomplete (atFuel e s m).1
+theorem public_fuel_cases (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (n : Nat) : FuelCase e rootRows s n := by
+  by_cases hn : Incomplete (atFuel e rootRows s n).1
+  · by_cases hall : ∀ m, Incomplete (atFuel e rootRows s m).1
     · exact .incompleteEverywhere hall
     · obtain ⟨m, hm⟩ := Classical.not_forall.mp hall
       have hnm : n < m := by
         rcases Nat.lt_or_ge n m with h | h
         · exact h
         · exact absurd hn (by
-            show ¬ Incomplete ((runResultWith (evalFuel n) e).runState s).1
-            rw [public_fuel_stable e s h hm]; exact hm)
+            show ¬ Incomplete ((runResultWith (evalFuel n) e rootRows).runState s).1
+            rw [public_fuel_stable e rootRows s h hm]; exact hm)
       exact .incompleteAt hn m hnm hm
-  · generalize hr : atFuel e s n = r at hn
+  · generalize hr : atFuel e rootRows s n = r at hn
     rcases r with ⟨o, t⟩
     cases o with
     | ok v => exact .value v t hr
     | error err => exact .failure err t hn hr
 
 /-- The cases are exclusive: a completed fuel is never incomplete everywhere. -/
-theorem fuelCase_completed_not_everywhere (e : Expr) (s : EvalState) (n : Nat)
-    (hn : ¬ Incomplete (atFuel e s n).1) : ¬ ∀ m, Incomplete (atFuel e s m).1 :=
+theorem fuelCase_completed_not_everywhere (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (n : Nat)
+    (hn : ¬ Incomplete (atFuel e rootRows s n).1) : ¬ ∀ m, Incomplete (atFuel e rootRows s m).1 :=
   fun hall => hn (hall n)
 
 /-- What each case says about the public run. -/
-theorem public_of_value (e : Expr) (s : EvalState) (n : Nat) (v : Result) (t : EvalState)
-    (h : atFuel e s n = (.ok v, t)) : (runResultM e).runState s = (.ok v, t) := by
-  have h' : (runResultWith (evalFuel n) e).runState s = (.ok v, t) := h
-  rw [public_of_fuel e s n (by rw [h']; intro hi; cases hi), h']
+theorem public_of_value (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (n : Nat) (v : Result) (t : EvalState)
+    (h : atFuel e rootRows s n = (.ok v, t)) : (runResultM e rootRows).runState s = (.ok v, t) := by
+  have h' : (runResultWith (evalFuel n) e rootRows).runState s = (.ok v, t) := h
+  rw [public_of_fuel e rootRows s n (by rw [h']; intro hi; cases hi), h']
 
-theorem public_of_failure (e : Expr) (s : EvalState) (n : Nat) (err : Error) (t : EvalState)
-    (hne : ¬ Incomplete (.error err : Except Error Result)) (h : atFuel e s n = (.error err, t)) :
-    (runResultM e).runState s = (.error err, t) := by
-  have h' : (runResultWith (evalFuel n) e).runState s = (.error err, t) := h
-  rw [public_of_fuel e s n (by rw [h']; exact hne), h']
+theorem public_of_failure (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (n : Nat) (err : Error) (t : EvalState)
+    (hne : ¬ Incomplete (.error err : Except Error Result)) (h : atFuel e rootRows s n = (.error err, t)) :
+    (runResultM e rootRows).runState s = (.error err, t) := by
+  have h' : (runResultWith (evalFuel n) e rootRows).runState s = (.error err, t) := h
+  rw [public_of_fuel e rootRows s n (by rw [h']; exact hne), h']
 
-theorem public_of_incompleteAt (e : Expr) (s : EvalState) (m : Nat)
-    (hm : ¬ Incomplete (atFuel e s m).1) : (runResultM e).runState s = atFuel e s m :=
-  public_of_fuel e s m hm
+theorem public_of_incompleteAt (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (m : Nat)
+    (hm : ¬ Incomplete (atFuel e rootRows s m).1) : (runResultM e rootRows).runState s = atFuel e rootRows s m :=
+  public_of_fuel e rootRows s m hm
 
-theorem public_of_incompleteEverywhere (e : Expr) (s : EvalState)
-    (h : ∀ m, Incomplete (atFuel e s m).1) : Incomplete ((runResultM e).runState s).1 :=
-  (public_incomplete_iff e s).2 h
+theorem public_of_incompleteEverywhere (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
+    (h : ∀ m, Incomplete (atFuel e rootRows s m).1) : Incomplete ((runResultM e rootRows).runState s).1 :=
+  (public_incomplete_iff e rootRows s).2 h
 
 end KatLang.PublicRunBridge

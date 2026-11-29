@@ -541,6 +541,8 @@ Totl + 1
 
 [Open in Playground](https://katlang.org/#1/9o6YBkMq)
 
+The rows of a program run in order, and the error is reported when the first row that needs the undefined name is reached. Rows before it have already run, so if one of them fails, that failure is the one reported. A program that ends in an error shows no results, not even those of the rows that ran.
+
 ### Each Argument Is Evaluated At Most Once
 
 An argument is evaluated only when its value is first needed, and at most once: however many times the parameter is read, those reads reuse the same result. An argument that is never used is never evaluated, even if evaluating it would fail:

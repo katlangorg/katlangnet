@@ -1288,15 +1288,34 @@ public static partial class Evaluator
         // The error and its context publish this list, so it is a read-only view of the fresh array (never the array).
         IReadOnlyList<string> paramNames = SafeReadOnlyCollection.Over(ParameterPattern.CaptureNamesSkippingBarrenNodes(wired.ParameterPatterns));
         var notes = ImplicitParameterProvenance.CollectFromPatterns(wired.ParameterPatterns);
+        return UnresolvedImplicitParametersError(paramNames, notes, span);
+    }
+
+    /// <summary>
+    /// The ONE report of unresolved implicit parameters: <paramref name="paramNames"/> with their inference notes,
+    /// under the implicit-parameter context, at <paramref name="span"/>. Shared by a written block's own inferred
+    /// parameters and the whole-root report (<see cref="MissingImplicitArgumentsError"/>) and by the root row gate
+    /// (<see cref="RootRowGate"/>), which names the inputs of ONE row.
+    /// </summary>
+    private static EvalError UnresolvedImplicitParametersError(
+        IReadOnlyList<string> paramNames,
+        IReadOnlyList<ImplicitParameterProvenance>? notes,
+        SourceSpan? span,
+        SourceSpan? requiringRow = null)
+    {
         // The ordinary missing-arguments span is the demanded block (the root's
-        // first output row). When the ONE unresolved parameter is the misspelled
+        // requiring output row, or its first row for the whole-root report). When
+        // the ONE unresolved parameter is the misspelled
         // member of a dot edge on a statically known receiver, the member token
         // is the precise location the report is about, so the error is positioned
         // there instead. A member token inside imported module content has no span
         // (an import view carries no source locations), so such a report keeps the
         // local demand span. Diagnostic position only: the structured error, its
         // context, and every multi-parameter or bare-name report are unchanged.
+        // A lifted name can carry a member origin from a declaration outside the requiring row.
+        // Keep that origin in the note while positioning the root failure at the row that reached it.
         var errorSpan = paramNames.Count == 1 && notes is [{ DotMemberOrigin: not null, Span: { } memberSpan }]
+            && (requiringRow is null || (requiringRow.Value.Start <= memberSpan.Start && memberSpan.End <= requiringRow.Value.End))
             ? memberSpan
             : span;
         var inner = new EvalError.UnresolvedImplicitParams(paramNames)
@@ -4481,10 +4500,17 @@ public static partial class Evaluator
     /// a root declaring no parameter pattern is its output exactly as before, and a root whose
     /// parameter list accepts an EMPTY supply (a collecting-only host-built root) binds that
     /// supply first. A root whose parameter list still REQUIRES a supplied argument has
-    /// unresolved implicit parameters, reported at <paramref name="span"/>, else at its first
-    /// output row. A <see cref="EvalError.MissingOutput"/> of a user root with no output row
-    /// gains the C#-only <see cref="ProgramEvaluationContext"/> frame, at the error's own span,
-    /// else at <paramref name="span"/>. Lean: <c>evalProgramOutput</c> (the acceptance check is
+    /// unresolved implicit parameters and returns no value. WHEN it fails follows its output
+    /// rows (Q-42, owner decision of 2026-11-28): an elaborated root stops at the first row that
+    /// requires an inferred input, after its earlier rows ran in written order in its one body
+    /// entry (<see cref="EvalRootWithMissingInputsCounted"/>, <see cref="RootRowGate"/>); a root that states no requiring row — a host-built
+    /// tree, whatever its signature, or an elaborated root no output row of which requires an
+    /// input — is reported whole before any row, at <paramref name="span"/>, else at the hoisted
+    /// right-hand side that requires an input, else at its first output row
+    /// (<see cref="WholeRootReportSpan"/>). A <see cref="EvalError.MissingOutput"/> of a user root
+    /// with no output row gains the C#-only <see cref="ProgramEvaluationContext"/> frame, at the
+    /// error's own span, else at <paramref name="span"/>. Lean: <c>evalProgramOutput</c> for an
+    /// accepted root and <c>missingRootInputs</c> for the rest (the acceptance check is
     /// <c>runResultM</c>'s).
     /// </summary>
     private static EvalResult<CountedResult> EvalWiredRootProgramCounted(Algorithm wired, SourceSpan? span, EvalCtx ctx)
@@ -4505,8 +4531,125 @@ public static partial class Evaluator
             return result;
         }
 
-        var blockSpan = span ?? FirstSpan(wired.Output);
-        return MissingImplicitArguments<CountedResult>(wired, blockSpan);
+        return EvalRootWithMissingInputsCounted(wired, span, ctx);
+    }
+
+    /// <summary>
+    /// The failing step of the root-program contract: a root whose parameter list still requires a
+    /// supplied argument (Q-42). With a requiring output row (<see cref="RootRowGate"/>) the root
+    /// body is entered ONCE, unbound, and its one row loop stops on entry to that row; a first row
+    /// that requires an input fails at once; with no requiring row the whole root is reported
+    /// before any row. Kept out of <see cref="EvalWiredRootProgramCounted"/>'s own body so that the
+    /// root of every ordinary run carries none of this step's locals (the twin's state machine is
+    /// a heap object). Lean: <c>missingRootInputs</c>.
+    /// </summary>
+    private static EvalResult<CountedResult> EvalRootWithMissingInputsCounted(Algorithm wired, SourceSpan? span, EvalCtx ctx)
+    {
+        if (RootRowGate(wired, span) is { } gate)
+        {
+            if (gate.Row == 0)
+                return gate.Refusal;
+
+            var offered = ArmRootRowGate(gate, ctx);
+            try
+            {
+                return EvalAlgOutputCountedCore(wired, ctx, []);
+            }
+            finally
+            {
+                DisarmRootRowGate(offered, ctx);
+            }
+        }
+
+        return MissingImplicitArguments<CountedResult>(wired, WholeRootReportSpan(wired, span));
+    }
+
+    /// <summary>
+    /// Where the WHOLE-ROOT report of unresolved implicit parameters is positioned: the demanded
+    /// program's own span when it has one; else, for an elaborated root, the first hoisted
+    /// deconstruction right-hand side that requires a root input — with no requiring OUTPUT row
+    /// (<see cref="RootRowGate"/> answered null), that written row is what requires the input,
+    /// and an unrelated first output row would be misleading blame; else the first output row,
+    /// as for every host-built root. Diagnostic position only.
+    /// </summary>
+    private static SourceSpan? WholeRootReportSpan(Algorithm wired, SourceSpan? span)
+    {
+        if (span is not null)
+            return span;
+
+        if (wired is Algorithm.User { HasExplicitParameterList: false } root)
+        {
+            var properties = root.Properties;
+            for (var index = 0; index < properties.Count; index++)
+            {
+                // Depth 0 is the declaring scope itself: the root, whose inputs these are.
+                if (properties[index] is { Value: Algorithm.User { IsAssignmentDeconstructionSource: true } source, CaptureRequirements: { Count: > 0 } captures }
+                    && captures.Any(static capture => capture.OwnerDepth == 0)
+                    && FirstSpan(source.Output) is { } requiring)
+                    return requiring;
+            }
+        }
+
+        return FirstSpan(wired.Output);
+    }
+
+    /// <summary>
+    /// THE ROOT ROW GATE (Q-42, owner decision of 2026-11-28). A root whose inferred signature still requires a
+    /// supplied argument, and whose front end settled which inputs each written output row requires
+    /// (<see cref="RootRowInputs"/>), is not rejected before its rows: evaluation stops on ENTRY to the first row
+    /// that requires an input, with <see cref="EvalError.UnresolvedImplicitParams"/> naming exactly that row's
+    /// inputs in signature order, at that row, with the inference notes of those inputs. Earlier rows are
+    /// independent of every root input, so their failures and effects are the run's. Null — the whole-root report
+    /// stands — for a root that carries no row inputs: a host-built tree, whatever its signature, and an elaborated
+    /// root none of whose output rows requires an input. Lean: <c>RootRowInputs.firstRequiring?</c> in
+    /// <c>runResultM</c>.
+    /// </summary>
+    private static (int Row, EvalError Refusal, IReadOnlyList<Expr> Rows)? RootRowGate(Algorithm wired, SourceSpan? span)
+    {
+        if (wired is not Algorithm.User { RootRowInputs: { } inputs } root)
+            return null;
+
+        var row = inputs.FirstRequiringRow;
+        var names = inputs.NamesOf(row);
+        // The inference notes of exactly the row's inputs, in the same signature order.
+        List<ParameterDeclaration>? declarations = null;
+        var requiredNames = names.ToHashSet(StringComparer.Ordinal);
+        foreach (var parameter in root.Parameters)
+        {
+            if (requiredNames.Contains(parameter.Name))
+                (declarations ??= []).Add(parameter);
+        }
+
+        var refusal = UnresolvedImplicitParametersError(
+            names,
+            declarations is null ? null : ImplicitParameterProvenance.CollectFrom(declarations),
+            root.Output[row].Span ?? span ?? FirstSpan(root.Output), requiringRow: root.Output[row].Span);
+        return (row, refusal, root.Output);
+    }
+
+    /// <summary>
+    /// Offers the armed gate to the root's row loop through the budget's root row source, on the recorder the
+    /// engine already offered for these rows when there is one, and returns what was offered before. The root
+    /// body is then entered ONCE, unbound (<see cref="EvalAlgOutputCountedCore"/>): one activation, one ordered
+    /// evaluation of its rows.
+    /// </summary>
+    private static RootOutputRowRecorder? ArmRootRowGate((int Row, EvalError Refusal, IReadOnlyList<Expr> Rows) gate, EvalCtx ctx)
+    {
+        var offered = ctx.Budget.RootOutputRows;
+        var source = offered is not null && ReferenceEquals(offered.Rows, gate.Rows)
+            ? offered
+            : new RootOutputRowRecorder(gate.Rows);
+        source.StopBefore(gate.Row, gate.Refusal);
+        ctx.Budget.RootOutputRows = source;
+        return offered;
+    }
+
+    /// <summary>Restores the budget's root row source to what the root-program contract found (<see cref="ArmRootRowGate"/>).</summary>
+    private static void DisarmRootRowGate(RootOutputRowRecorder? offered, EvalCtx ctx)
+    {
+        // A claimed source already left the budget; an unclaimed gate of our own must not outlive the root.
+        if (ctx.Budget.RootOutputRows is { } pending && !ReferenceEquals(pending, offered))
+            ctx.Budget.RootOutputRows = offered;
     }
 
     private static EvalResult<CountedRootProgramResult> EvalRootProgramCountedWithTopLevelProperties(

@@ -674,12 +674,41 @@ theorem export_after_sound (m : EvalM Result) (hm : SoundOver Inv (fun _ => True
     · simp [hc] at h
     · simp [hc] at h; subst h; exact hr v rfl
 
+/-- **A root with a missing input keeps `Inv` (Q-42).** Its one call — the rows before the first
+    requiring row, evaluated by the ordinary counted body evaluation from the entry context — is a
+    production call like the run-value call, so the state it leaves satisfies `Inv`; the failure
+    that follows changes no state, and the step never returns a value. -/
+theorem missingRootInputs_inv (wired : Algorithm) (rootRows : RootRowInputs) (s : EvalState)
+    (hs : AddressInvariant.Inv s) :
+    AddressInvariant.Inv ((missingRootInputsWith
+      (fun root => EvalRec.evalAlgOutputCountedCore evalUnbounded root { callStack := [preludeAlg] } [])
+      wired rootRows : EvalM Result).runState s).2 := by
+  unfold missingRootInputsWith
+  generalize rootRowGate? wired rootRows = gate
+  rcases gate with _ | ⟨earlier, names⟩
+  · exact hs
+  · cases earlier with
+    | nil => exact hs
+    | cons row rest =>
+      simp only []
+      rw [EvalM.bind_runState]
+      have hcall := (production_sound_all
+        (.evalAlgOutputCountedCore (Algorithm.withOutput (row :: rest) wired) { callStack := [preludeAlg] } []))
+        s hs ⟨entry_ctx_valid _, VEV.nil⟩
+      unfold EvalRec.evalAlgOutputCountedCore
+      rcases hrun : (evalUnbounded
+        (.evalAlgOutputCountedCore (Algorithm.withOutput (row :: rest) wired) { callStack := [preludeAlg] } [])).runState s
+        with ⟨o, t⟩
+      rw [hrun] at hcall
+      cases o <;> exact hcall.1
+
 /-- **THE PUBLIC ADDRESS INVARIANT.** From every `Inv` entry state, the public run ends in an `Inv`
-    state, and a completed value mentions only addresses of that final heap. -/
-theorem public_inv (e : Expr) (s : EvalState) (hs : AddressInvariant.Inv s) :
-    AddressInvariant.Inv ((runResultM e).runState s).2 ∧
-    ∀ r, ((runResultM e).runState s).1 = .ok r →
-      AddressInvariant.RV ((runResultM e).runState s).2.needs r := by
+    state, and a completed value mentions only addresses of that final heap — for every root-row
+    input facts (Q-42): a root with a missing input runs its earlier rows and returns no value. -/
+theorem public_inv (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (hs : AddressInvariant.Inv s) :
+    AddressInvariant.Inv ((runResultM e rootRows).runState s).2 ∧
+    ∀ r, ((runResultM e rootRows).runState s).1 = .ok r →
+      AddressInvariant.RV ((runResultM e rootRows).runState s).2.needs r := by
   rw [PublicRunBridge.runResultM_is_production, PublicRunBridge.runResultWith_split, EvalM.bind_runState]
   generalize (identifyPropertyExpr e).run' 0 = e'
   have hst := (validate_frame e' s).1
@@ -695,14 +724,15 @@ theorem public_inv (e : Expr) (s : EvalState) (hs : AddressInvariant.Inv s) :
       dsimp only
       split
       · exact export_after_sound _ (production_entry_runValue _) _ hs
-      · exact ⟨hs, fun r h => by cases h⟩
+      · exact ⟨missingRootInputs_inv _ rootRows _ hs,
+          fun r h => absurd h (PublicRunBridge.missingRootInputsWith_never_ok _ _ rootRows _ r)⟩
     | _ => exact export_after_sound _ (production_entry_runValue _) _ hs
 
 /-- The public address invariant from the empty state. -/
-theorem public_inv_from_empty (e : Expr) :
-    AddressInvariant.Inv ((runResultM e).runState EvalState.empty).2 ∧
-    ∀ r, ((runResultM e).runState EvalState.empty).1 = .ok r →
-      AddressInvariant.RV ((runResultM e).runState EvalState.empty).2.needs r :=
-  public_inv e EvalState.empty empty_inv
+theorem public_inv_from_empty (e : Expr) (rootRows : RootRowInputs) :
+    AddressInvariant.Inv ((runResultM e rootRows).runState EvalState.empty).2 ∧
+    ∀ r, ((runResultM e rootRows).runState EvalState.empty).1 = .ok r →
+      AddressInvariant.RV ((runResultM e rootRows).runState EvalState.empty).2.needs r :=
+  public_inv e rootRows EvalState.empty empty_inv
 
 end KatLang.ValidationFrame

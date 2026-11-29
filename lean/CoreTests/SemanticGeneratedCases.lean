@@ -131,10 +131,26 @@ partial def sharedError : Error -> Option SharedErrorPayload
   | .typeMismatch _ | .noMatchingBranch _ | .notAnAlgorithm _
     | .illegalInOpen _ | .badOpenForm _ | .illegalInEval _ | .fuelExhausted => none
 
+/-- ONE PROGRAM OF A DIFFERENTIAL CORPUS, AS A RUN RECEIVES IT: the elaborated program and the
+    root-row input facts its front end settled (`RootRowInputs`, Q-42) — none for a host-built
+    tree and for every root no output row of which requires an inferred root input. A plain
+    `Expr` is such a case with no facts, so a guard reads the same for both. -/
+structure ProgramCase where
+  expr : Expr
+  rootRows : RootRowInputs := []
+
+instance : Coe Expr ProgramCase := ⟨fun e => { expr := e }⟩
+
+/-- `program` run with the root-row input facts `rootRows` (Q-42): how a guard names a
+    program whose elaborated root carries such facts (C#: `LeanAstEncoder.RunReference`). -/
+def withRootRows (program : Expr) (rootRows : RootRowInputs) : ProgramCase :=
+  { expr := program, rootRows := rootRows }
+
 /-- Counted variant of `runResultM`: the same declaration identification and root wiring, but keeping the
     root emitted count (`evalAlgOutputCounted` / `evalCounted`), matching the
-    C# `Evaluator.RunCounted` observation. -/
-def runCountedM (e : Expr) : EvalM CountedResult := do
+    C# `Evaluator.RunCounted` observation. A root that still requires a supplied argument fails
+    through the ONE definition `runResultM` uses (`missingRootInputs`, Q-42). -/
+def runCountedM (e : Expr) (rootRows : RootRowInputs := []) : EvalM CountedResult := do
   let e := (identifyPropertyExpr e).run' 0
   validateExplicitParamOutputInvariantExpr e
   let ctx := { callStack := [preludeAlg] }
@@ -146,7 +162,7 @@ def runCountedM (e : Expr) : EvalM CountedResult := do
         if Algorithm.acceptsZeroSuppliedArguments wired then
           evalZeroArgumentDemandOutputCounted wired ctx []
         else
-          .error (Error.unresolvedImplicitParams (Algorithm.params wired))
+          missingRootInputs wired rootRows ctx
     | _ => evalCounted e ctx []
   -- A run value is materialized before it leaves the run (lazy collections, issue #204),
   -- exactly as `runResultM` materializes it; the root emitted count is kept.
@@ -159,8 +175,8 @@ def runCountedM (e : Expr) : EvalM CountedResult := do
     every case: any disagreement between the two produces an
     `internalMismatch ...` observation, which can never equal a pinned
     expectation, so the guard fails and names the case. -/
-def obs (e : Expr) : String :=
-  match runCountedM e |>.run EvalState.empty, runResult e with
+def obs (c : ProgramCase) : String :=
+  match runCountedM c.expr c.rootRows |>.run EvalState.empty, runResult c.expr c.rootRows with
   | .ok ((r, n), _), .ok r2 =>
       if r == r2 then s!"ok raw={neutral r} n={n}"
       else s!"internalMismatch counted={neutral r} plain={neutral r2}"
@@ -172,8 +188,8 @@ def obs (e : Expr) : String :=
 
 /-- Extra guards are emitted only for supported failures, so successful cases incur
     no extra evaluator runs. Both Lean routes must agree independently. -/
-def errorObs (e : Expr) : SharedErrorObservation :=
-  match runCountedM e |>.run EvalState.empty, runResult e with
+def errorObs (c : ProgramCase) : SharedErrorObservation :=
+  match runCountedM c.expr c.rootRows |>.run EvalState.empty, runResult c.expr c.rootRows with
   | .error e1, .error e2 =>
       if sharedError e1 == sharedError e2 then .matched (sharedError e1)
       else .mismatch
@@ -193,18 +209,18 @@ def publicationsOf (outcome : Except Error Result) (state : EvalState) : Option 
 /-- The zero-argument property cache entries ONE plain run published, on success AND on
     failure. Every `#guard` is its own evaluation, so each cache guard below runs its
     program once. -/
-def publications (e : Expr) : Option ZeroArgPropertyCache :=
-  match (runResultM e).runState EvalState.empty with
+def publications (c : ProgramCase) : Option ZeroArgPropertyCache :=
+  match (runResultM c.expr c.rootRows).runState EvalState.empty with
   | (outcome, state) => publicationsOf outcome state
 
 /-- Published zero-argument property cache entries of one run named `name` (C#: the entries the
     run-scoped publication law PUBLISHED for bindings of that name, kept beside a failure). -/
-def cacheEntries (e : Expr) (name : String) : Option Nat :=
-  (publications e).map fun cache => (cache.filter (·.1.propertyName == name)).length
+def cacheEntries (c : ProgramCase) (name : String) : Option Nat :=
+  (publications c).map fun cache => (cache.filter (·.1.propertyName == name)).length
 
 /-- Every published zero-argument property cache entry of one run. -/
-def cacheTotal (e : Expr) : Option Nat :=
-  (publications e).map List.length
+def cacheTotal (c : ProgramCase) : Option Nat :=
+  (publications c).map List.length
 
 -- KL-06 observation states (hand-written states, not evaluator programs): NO OBSERVATION
 -- (`none`: an incomplete outcome, or an owner still active), a completed run with an EMPTY
