@@ -446,7 +446,7 @@ def afOpenChainProvides (length : Nat) : Bool :=
   let root := KatLang.wireToCaller { callStack := [KatLang.preludeAlg] } (afOpenChainRoot length)
   match ((KatLang.resolveOpen (resolve s!"A{length}") { callStack := [root, KatLang.preludeAlg] }).runState
       EvalState.empty).fst with
-  | .ok (.mk _ _ _ props _ _) => props.any (·.name == "X")
+  | .ok (.mk _ _ _ props _ _, _) => props.any (·.name == "X")
   | _ => false
 
 #guard afOpenChainProvides 4100
@@ -495,7 +495,7 @@ def afReceiverChainProvides (length : Nat) (mixed : Bool) : Bool :=
   let root := KatLang.wireToCaller { callStack := [KatLang.preludeAlg] } (afReceiverChainRoot length mixed)
   match ((KatLang.resolveOpen (resolve s!"Z{length}") { callStack := [root, KatLang.preludeAlg] }).runState
       EvalState.empty).fst with
-  | .ok (.mk _ _ _ props _ _) => props.any (·.name == "X")
+  | .ok (.mk _ _ _ props _ _, _) => props.any (·.name == "X")
   | _ => false
 
 #guard afReceiverChainProvides 300 false

@@ -601,11 +601,11 @@ theorem valueViewCell_reads_only (p : Option ScopeCtx) (op : List Expr) (pr : Li
 
 /-- **A runtime reference is its own open namespace (OD-C).** A transparent reference whose row is a
     parameter has no static path: `openStructure` returns it unchanged — its own, empty, namespace; nothing
-    is opened dynamically. -/
+    is opened dynamically, and nothing is admitted (ledger R-1, the `open`-target rule). -/
 theorem runtime_reference_opens_itself (fuel : Nat) (ctx : EvalCtx) (p : Option ScopeCtx) (op : List Expr)
     (pr : List PropDef) (x : Ident) (id : Option PropertyIdentity) (s : EvalState) :
     (openStructure (fuel + 1) ctx (.alias p op pr (.param x) id true)).runState s
-      = (.ok (.alias p op pr (.param x) id true), s) := by
+      = (.ok (.alias p op pr (.param x) id true, []), s) := by
   simp only [openStructure, Expr.staticAliasPath?]
   rfl
 

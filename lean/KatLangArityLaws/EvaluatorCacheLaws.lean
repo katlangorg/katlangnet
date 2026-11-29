@@ -451,6 +451,14 @@ theorem pres_noteMemberAccess (ctx : EvalCtx) (container : Algorithm) (p : PropD
   split
   · exact pres_pure ()
   · exact pres_cellInputsStep _
+/-- An admitted `open`-target step a consumed selection depended on is a note (ledger R-1, the
+    `open`-target rule). -/
+theorem pres_noteOpenAdmission (ctx : EvalCtx) (admission : OpenAdmission) :
+    Preserves R (noteOpenAdmission ctx admission) := by
+  unfold noteOpenAdmission
+  split
+  · exact pres_pure ()
+  · exact pres_cellInputsStep _
 /-- The judgment of a reuse is a step of the input records: a refusal in the starting state, or the
     admission of the reader. -/
 theorem pres_judgeRetainedCellReuse (cell : Nat) (ctx : EvalCtx) : Preserves R (judgeRetainedCellReuse cell ctx) :=
@@ -487,6 +495,7 @@ macro "pres_tac_alloc" : tactic => `(tactic| without_info_trees ((try pres_unfol
   | (with_reducible apply pres_recordActivation)
   | (with_reducible apply pres_noteCellInput)
   | (with_reducible apply pres_noteMemberAccess)
+  | (with_reducible apply pres_noteOpenAdmission)
   | split
   | pres_intro
   | pres_zeta
@@ -599,6 +608,7 @@ macro "pres_tac_mid" : tactic => `(tactic| without_info_trees ((try pres_unfold_
   | (with_reducible apply pres_cellInputsStep)
   | (with_reducible apply presAt_cellInputsStep)
   | (with_reducible apply pres_noteMemberAccess)
+  | (with_reducible apply pres_noteOpenAdmission)
   | (with_reducible apply pres_noteLocalOnlyRead)
   | (with_reducible apply pres_judgeRetainedCellReuse)
   | (with_reducible apply pres_reuseRetainedCell)
@@ -658,7 +668,7 @@ end ReuseWriter
 section Helpers2
 variable {R : EvalState → EvalState → Prop} [StateRel R] [WriteFrame R]
 
-theorem pres_openNavigateWith (structureOf : Algorithm → EvalM Algorithm)
+theorem pres_openNavigateWith (structureOf : Algorithm → EvalM (Algorithm × List OpenAdmission))
     (h : ∀ a, Preserves R (structureOf a)) (ctx : EvalCtx) (notStatic : Error)
     (value : Algorithm) (receiverName : String) (steps : List Ident) :
     Preserves R (openNavigateWith structureOf ctx notStatic value receiverName steps) := by
@@ -997,6 +1007,7 @@ macro "pres_tac" : tactic => `(tactic| without_info_trees ((try pres_unfold_rec)
   | (with_reducible apply pres_cellInputsStep)
   | (with_reducible apply presAt_cellInputsStep)
   | (with_reducible apply pres_noteMemberAccess)
+  | (with_reducible apply pres_noteOpenAdmission)
   | (with_reducible apply pres_noteLocalOnlyRead)
   | (with_reducible apply pres_reuseRetainedCell)
   | (with_reducible apply pres_servingDetached)

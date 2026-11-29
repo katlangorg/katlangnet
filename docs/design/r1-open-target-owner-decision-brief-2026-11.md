@@ -1,5 +1,15 @@
 # R-1 open-target admissions: owner decision brief (November 27, 2026)
 
+> **Decision (2026-11-29): APPROVED — rule C, implemented the same day, Lean first.** The owner approved the
+> recommended rule: inside a retained runtime-alias cell's computation, an evaluation that consumes a lexical
+> selection made through the opens records every admitted local-only step of every target of every consulted
+> level, then the provided member's admission. The current contract is stated in
+> [`evaluator-and-hosting.md` § Detached evaluation of exported properties](language-rules/evaluator-and-hosting.md)
+> ("Retained runtime-alias cells") and ledger row [R-1](formal-correspondence-ledger.md); the witnesses below
+> (HP-20h/i, HP-22a…s, `DetachedExportedEvaluationTests` § 5d) now pin the outcomes of the "Recommended rule"
+> table. The rest of this brief is kept unchanged as the decision record: its "current outcomes" are the
+> outcomes before the decision.
+
 **Owner decision requested.** When a retained cell consumes a name selected through opens, should its
 input record include the target steps required to reach that selection? We recommend recording the
 admitted local-only steps of every consulted level, including targets that offered no such name.

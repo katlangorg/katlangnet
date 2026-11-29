@@ -287,6 +287,7 @@ macro "disc_tac_base" : tactic => `(tactic| without_info_trees ((try disc_unfold
   | (with_reducible apply disciplined_cellInputsStep)
   | (with_reducible apply discAt_cellInputsStep)
   | (with_reducible apply disciplined_noteMemberAccess)
+  | (with_reducible apply disciplined_noteOpenAdmission)
   | (with_reducible apply disciplined_judgeRetainedCellReuse)
   | (with_reducible apply disc_modify; intro s; first
       | exact HeapKept.refl _
@@ -322,6 +323,15 @@ theorem disciplined_noteCellInput (ctx : EvalCtx) (activation : Nat) (refusal : 
 theorem disciplined_noteMemberAccess (ctx : EvalCtx) (container : Algorithm) (p : PropDef) (refusal : Error) :
     Disciplined (noteMemberAccess ctx container p refusal) := by
   unfold noteMemberAccess
+  split
+  · exact disciplined_pure ()
+  · exact disciplined_cellInputsStep _
+
+/-- An admitted `open`-target step a consumed selection depended on is a note (ledger R-1, the
+    `open`-target rule). -/
+theorem disciplined_noteOpenAdmission (ctx : EvalCtx) (admission : OpenAdmission) :
+    Disciplined (noteOpenAdmission ctx admission) := by
+  unfold noteOpenAdmission
   split
   · exact disciplined_pure ()
   · exact disciplined_cellInputsStep _
@@ -499,7 +509,7 @@ theorem disc_maxLoop (numbers : List Int) (current : Int) :
   | nil => unfold evalMaxCounted.maxLoop; disc_tac_base
   | cons n rest ih => unfold evalMaxCounted.maxLoop; disc_tac_base
 
-theorem disc_openNavigateWith (structureOf : Algorithm → EvalM Algorithm)
+theorem disc_openNavigateWith (structureOf : Algorithm → EvalM (Algorithm × List OpenAdmission))
     (h : ∀ a, Disciplined (structureOf a)) (ctx : EvalCtx) (notStatic : Error)
     (value : Algorithm) (receiverName : String) (steps : List Ident) :
     Disciplined (openNavigateWith structureOf ctx notStatic value receiverName steps) := by
@@ -703,6 +713,7 @@ macro "disc_tac" : tactic => `(tactic| without_info_trees ((try disc_unfold_rec)
   | (with_reducible apply disciplined_cellInputsStep)
   | (with_reducible apply discAt_cellInputsStep)
   | (with_reducible apply disciplined_noteMemberAccess)
+  | (with_reducible apply disciplined_noteOpenAdmission)
   | (with_reducible apply disciplined_judgeRetainedCellReuse)
   | (with_reducible apply disc_modify; intro s; first
       | exact HeapKept.refl _

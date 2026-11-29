@@ -719,6 +719,15 @@ theorem linkDisc_noteMemberAccess (ctx : EvalCtx) (container : Algorithm) (p : P
   · exact linkDisc_pure ()
   · exact linkDisc_cellInputsStep _
 
+/-- An admitted `open`-target step a consumed selection depended on is a note (ledger R-1, the
+    `open`-target rule). -/
+theorem linkDisc_noteOpenAdmission (ctx : EvalCtx) (admission : OpenAdmission) :
+    LinkDisc (noteOpenAdmission ctx admission) := by
+  unfold noteOpenAdmission
+  split
+  · exact linkDisc_pure ()
+  · exact linkDisc_cellInputsStep _
+
 /-- The judgment of a reuse is a step of the input records: a refusal in the starting state, or the
     admission of the reader. -/
 theorem linkDisc_judgeRetainedCellReuse (cell : Nat) (ctx : EvalCtx) :
@@ -901,6 +910,7 @@ macro "link_tac_base" : tactic => `(tactic| without_info_trees ((try link_unfold
   | (with_reducible apply linkDisc_cellInputsStep)
   | (with_reducible apply linkAt_cellInputsStep)
   | (with_reducible apply linkDisc_noteMemberAccess)
+  | (with_reducible apply linkDisc_noteOpenAdmission)
   | (with_reducible apply linkDisc_judgeRetainedCellReuse)
   | (with_reducible apply link_modify; intro s; first
       | exact LinkHeapKept.refl _
@@ -1084,7 +1094,7 @@ theorem link_maxLoop (numbers : List Int) (current : Int) :
   | nil => unfold evalMaxCounted.maxLoop; link_tac_base
   | cons n rest ih => unfold evalMaxCounted.maxLoop; link_tac_base
 
-theorem link_openNavigateWith (structureOf : Algorithm → EvalM Algorithm)
+theorem link_openNavigateWith (structureOf : Algorithm → EvalM (Algorithm × List OpenAdmission))
     (h : ∀ a, LinkDisc (structureOf a)) (ctx : EvalCtx) (notStatic : Error)
     (value : Algorithm) (receiverName : String) (steps : List Ident) :
     LinkDisc (openNavigateWith structureOf ctx notStatic value receiverName steps) := by
@@ -1260,6 +1270,7 @@ macro "link_tac" : tactic => `(tactic| without_info_trees ((try link_unfold_rec)
   | (with_reducible apply linkDisc_cellInputsStep)
   | (with_reducible apply linkAt_cellInputsStep)
   | (with_reducible apply linkDisc_noteMemberAccess)
+  | (with_reducible apply linkDisc_noteOpenAdmission)
   | (with_reducible apply linkDisc_judgeRetainedCellReuse)
   | (with_reducible apply link_modify; intro s; first
       | exact LinkHeapKept.refl _

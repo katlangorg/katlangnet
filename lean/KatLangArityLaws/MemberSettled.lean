@@ -19,9 +19,12 @@ combinators (`sf_bind`, `sf_attempt`, `sf_withCtx`, `sf_forIn`, `sf_mapM`, …),
 unfolding the production definitions — THE LEXICAL LOOKUP IS STATE-FREE
 (`sf_lookupLexicalPropertyRaw`): the local hit, the structural parent walk, and the whole `open`
 resolution (`resolveAllOpens`, `resolveOpen`, `resolveAlgForOpen`, `openStructure`,
-`openNavigateWith`, the per-level and per-chain open lookups). So a lookup observed ONCE — inside the
-production probe — is the lookup from every state (`lookup_everywhere`): a name selected through
-`open` is no different from a name the scope declares.
+`openNavigateWith`, the per-level and per-chain open lookups), WITH THE TARGET ADMISSIONS each returns
+(ledger R-1, the `open`-target rule: `OpenAdmission`, gathered in resolution order and carried from every
+consulted level to the selection). So a lookup observed ONCE — inside the production probe — is the lookup
+from every state (`lookup_everywhere`), its admissions included (`lookup_admissions_everywhere`): a name
+selected through `open` is no different from a name the scope declares, and only the evaluation that
+consumes the selection notes its admissions (`noteOpenAccess`).
 
 ## Compositional settledness
 
@@ -240,7 +243,7 @@ macro "sf_tac" : tactic => `(tactic| without_info_trees ((try dsimp only at *) <
 
 /-! ## The lexical lookup is state-free -/
 
-theorem sf_openNavigateWith (structureOf : Algorithm → EvalM Algorithm)
+theorem sf_openNavigateWith (structureOf : Algorithm → EvalM (Algorithm × List OpenAdmission))
     (h : ∀ a, StateFree (structureOf a)) (ctx : EvalCtx) (notStatic : Error)
     (value : Algorithm) (receiverName : String) (steps : List Ident) :
     StateFree (openNavigateWith structureOf ctx notStatic value receiverName steps) := by
@@ -272,6 +275,8 @@ theorem sf_resolveAllOpens (a : Algorithm) (ctx : EvalCtx) : StateFree (resolveA
   have := sf_resolveAlgForOpen
   unfold resolveAllOpens; sf_tac
 
+/-- One consulted open level is state-free: its hit or miss AND the target admissions its resolution reports
+    (ledger R-1, the `open`-target rule) are the same from every state, and the lookup writes nothing. -/
 theorem sf_lookupOpenProperties (a : Algorithm) (name : Ident) (ctx : EvalCtx) :
     StateFree (lookupOpenProperties a name ctx) := by
   have := sf_resolveAllOpens
@@ -309,6 +314,16 @@ theorem lookup_everywhere (a : Algorithm) (name : Ident) (ctx : EvalCtx) (s s' :
   obtain ⟨h1, h2⟩ := Prod.mk.inj h
   subst h1
   exact ⟨h2.symm, ho'⟩
+
+/-- **THE TARGET ADMISSIONS ARE FACTS OF THE LOOKUP** (ledger R-1, the `open`-target rule, November 2026): a
+    selection observed once carries the same admitted `open`-target steps (`ResolvedProperty.openAdmissions`)
+    and the same provider admission from every state — the model's form of "a cold and a memoized level
+    supply the same evidence" (C# memoizes them with the level's providers; Lean re-resolves). -/
+theorem lookup_admissions_everywhere (a : Algorithm) (name : Ident) (ctx : EvalCtx) (s s' : EvalState)
+    (r : ResolvedProperty) (h : (lookupLexicalPropertyRaw a name ctx).runState s = (.ok r, s')) (t : EvalState) :
+    ∃ r', (lookupLexicalPropertyRaw a name ctx).runState t = (.ok r', t)
+      ∧ r'.openAdmissions = r.openAdmissions ∧ r'.openRefusal = r.openRefusal :=
+  ⟨r, (lookup_everywhere a name ctx s s' _ h).2 t, rfl, rfl⟩
 
 /-! ## Compositional settledness -/
 

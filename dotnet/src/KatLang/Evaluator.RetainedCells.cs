@@ -16,7 +16,9 @@ namespace KatLang;
 /// it: a captured parameter read through its owner's activation (<see cref="CapturedParameterActivation"/>),
 /// an admitted local-only property read through its key's activation
 /// (<see cref="GetOrEvaluateZeroArgPropertyResultCore"/>) and an admitted access of a local-only member
-/// on a structural route through its owners' activations (<see cref="AliasCellInputs.AdmitMemberAccess"/>). A local-only alias's row is supplied
+/// through its owners' activations (<see cref="AliasCellInputs.AdmitMemberAccess"/>) — on a structural route, through an
+/// <c>open</c> that provides the name, and, by the <c>open</c>-target rule, at every admitted local-only step of every target
+/// of every level a consumed selection through the opens consulted (<see cref="AdmitOpenAccess"/>). A local-only alias's row is supplied
 /// at the watermark of its declaring level (<see cref="EvalCtx.Reattach"/>), whichever reader reaches it
 /// first, so the cell is never tied to the reader that happened to establish it.</para>
 /// <para>THE REUSE. A READER's use of the cell's VALUE or CALLABLE (the bare read, the value view's

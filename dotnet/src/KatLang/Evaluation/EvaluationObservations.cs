@@ -186,6 +186,26 @@ internal sealed class EvaluationObservations
     }
 
     /// <summary>
+    /// Number of target-evidence entries retained by successful open-level resolutions.
+    /// Each new admitted step and each reuse of a nonempty remembered walk occupies one entry.
+    /// </summary>
+    public long OpenTargetAdmissionEntryCount { get; private set; }
+
+    /// <summary>
+    /// Number of <c>open</c>-target admissions NOTED on a retained cell's input record (<c>Evaluator.AdmitOpenAccess</c>):
+    /// one per admission a consumed selection replays inside a retained cell's computation, up to and including
+    /// a refused one. A consumption outside every retained cell's computation, a raw re-read and a failed lookup
+    /// add nothing.
+    /// </summary>
+    public long OpenTargetAdmissionNoteCount { get; private set; }
+
+    internal void RecordOpenTargetAdmissions(int entries)
+        => OpenTargetAdmissionEntryCount = checked(OpenTargetAdmissionEntryCount + entries);
+
+    internal void RecordOpenTargetAdmissionNote()
+        => OpenTargetAdmissionNoteCount = checked(OpenTargetAdmissionNoteCount + 1);
+
+    /// <summary>
     /// Number of member indexes of WIDE open levels built during this run (<c>Evaluator.OpenLevelMemberIndexCache</c>):
     /// a memoized level of more than <c>Evaluator.OpenProviderLinearIndexLimit</c> providers takes the run's index
     /// of its providers' member lists on its second read, and the run builds one per distinct sequence of lists,

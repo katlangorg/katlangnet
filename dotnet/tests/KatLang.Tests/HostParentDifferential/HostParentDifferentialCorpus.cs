@@ -43,7 +43,7 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// <summary>
 /// The host-parent differential corpus: the HP-01..HP-14 matrix of HOST-DIFF-1 (and DECON-CACHE-2's HP-15,
 /// KL-06's failed-run publications HP-16, KL-07's neutral-text collision HP-17, EXPORTED-DETACHED's HP-18
-/// and R-1's retained runtime-alias cells HP-19, with their open route HP-20 and the open-target decision
+/// and R-1's retained runtime-alias cells HP-19, with their open route HP-20 and the open-target rule's
 /// witnesses HP-22) plus the discovered shapes (record-equal / shared / reused host objects,
 /// parent-replacing wiring routes, alias and family variants). Pure, Lean-representable ASTs only: no host
 /// operations, integer numbers.
@@ -916,64 +916,66 @@ public static class HostParentDifferentialCorpus
             Case("HP-20g", "R-1 control: an EXPORTED member of a local-only provider is no input; the exported sibling shares the cell",
                 Classified("Cap(meta r) = r\nF(y) = {\n  open Box\n  Box = {\n    public G(x) = x + 1\n    public H = y + 0\n  }\n  A = Cap(G(0)).Algorithm\n  P = A(5) + 0\n  P, A(5)\n}\nF(1)\n"), "P");
 
-            // OPEN-TARGET QUALIFICATION (pinned residual): the member steps of an `open` TARGET's path are judged
-            // when the level's opens are resolved and are not noted, so a reuse whose cell selected through a
-            // local-only target step is not refused in either row order.
+            // THE OPEN-TARGET RULE (owner decision November 2026, Option C; formerly the open-target qualification):
+            // the member steps of an `open` TARGET's path are judged when the level's opens are resolved, returned with
+            // the resolution and noted where a selection through the level is consumed (`noteOpenAdmission` from
+            // `noteOpenAccess`), so a reuse whose cell selected through a local-only target step is refused in both
+            // row orders.
             const string OpenedTarget = "Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public G(x) = x + 1\n      y\n    }\n    0\n  }\n  A = Cap(G(0)).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
-            Case("HP-20h", "R-1 open-target qualification: a local-only open target's path step is not recorded — the sibling's reuse is not refused (attached read first)",
+            Case("HP-20h", "R-1 open-target rule: a local-only open target's path step is the cell's input read, so the sibling's reuse is refused (attached read first; formerly S[6, 6], unrefused)",
                 MisExposedSource(With(OpenedTarget, "A(5), P"), "F.P"), "P");
-            Case("HP-20i", "R-1 open-target qualification: the same with the sibling first",
+            Case("HP-20i", "R-1 open-target rule: the sibling first is refused at the target's step Sub (formerly S[6, 6], unrefused)",
                 MisExposedSource(With(OpenedTarget, "P, A(5)"), "F.P"), "P");
 
-            // THE OPEN-TARGET DECISION WITNESSES (HP-22; owner decision pending,
-            // docs/design/r1-open-target-owner-decision-brief-2026-11.md). The CURRENT outcomes in both engines: the
-            // reuses are not refused; each falsely exported sibling's own direct use is refused at the target's step
-            // (the refusal the recommended rule gives the sibling that establishes the cell); the controls share.
+            // THE OPEN-TARGET RULE'S WITNESSES (HP-22; owner decision November 2026, Option C of
+            // docs/design/r1-open-target-owner-decision-brief-2026-11.md). Both engines: every falsely exported reuse
+            // is refused — the warm reuse with the alias's refusal, the cold establishment at the target's step, as
+            // the sibling's own direct use is; failures, the ambiguity and the controls keep their outcomes.
             const string TargetFamily = "Cap(meta r) = r\nF(y) = {\n  open TARGETS\n  Box = {\n    public Sub = {\n      public SUB(x) = x + 1\n      y\n    }\n    0\n  }\n  Other = { public OTHER(x) = x + 1 }\n  DECLS\n  A = Cap(G(0)).Algorithm\n  P = BODY + 0\n  ROWS\n}\nF(1)\n";
             static string Target(string targets, string sub, string other, string decls, string body, string rows)
                 => TargetFamily.Replace("TARGETS", targets, StringComparison.Ordinal).Replace("SUB", sub, StringComparison.Ordinal)
                     .Replace("OTHER", other, StringComparison.Ordinal).Replace("DECLS", decls, StringComparison.Ordinal)
                     .Replace("BODY", body, StringComparison.Ordinal).Replace("ROWS", rows, StringComparison.Ordinal);
-            Case("HP-22a", "R-1 open-target decision: the sibling's own direct use through open Box.Sub is refused at the step Sub",
+            Case("HP-22a", "R-1 open-target rule: the sibling's own direct use through open Box.Sub is refused at the step Sub",
                 MisExposedSource(Target("Box.Sub", "G", "K", "", "G(5)", "P"), "F.P"), "P");
-            Case("HP-22b", "R-1 open-target decision: open L with L = Box.Sub, attached read first — the reuse is not refused",
+            Case("HP-22b", "R-1 open-target rule: open L with L = Box.Sub, attached read first — the reuse is refused (formerly unrefused)",
                 MisExposedSource(Target("L", "G", "K", "L = Box.Sub", "A(5)", "A(5), P"), "F.P"), "P");
-            Case("HP-22c", "R-1 open-target decision: open L with L = Box.Sub, the sibling first — not refused",
+            Case("HP-22c", "R-1 open-target rule: open L with L = Box.Sub, the sibling first — refused at the reference's step Sub (formerly unrefused)",
                 MisExposedSource(Target("L", "G", "K", "L = Box.Sub", "A(5)", "P, A(5)"), "F.P"), "P");
-            Case("HP-22d", "R-1 open-target decision: the sibling's own direct use through open L is refused at the reference's step Sub",
+            Case("HP-22d", "R-1 open-target rule: the sibling's own direct use through open L is refused at the reference's step Sub",
                 MisExposedSource(Target("L", "G", "K", "L = Box.Sub", "G(5)", "P"), "F.P"), "P");
-            Case("HP-22e", "R-1 open-target decision: the row reads through the level first (memoized in C#), attached read of the cell next — not refused",
+            Case("HP-22e", "R-1 open-target rule: the row reads through the level first (memoized in C#), attached read of the cell next — the reuse is refused, as from a cold level",
                 MisExposedSource(Target("Box.Sub", "G", "K", "", "A(5)", "G(1), A(5), P"), "F.P"), "P");
-            Case("HP-22f", "R-1 open-target decision: the row reads through the level first, the sibling establishes the cell — not refused",
+            Case("HP-22f", "R-1 open-target rule: the row reads through the level first, the sibling establishes the cell — refused at the step, as from a cold level",
                 MisExposedSource(Target("Box.Sub", "G", "K", "", "A(5)", "G(1), P, A(5)"), "F.P"), "P");
-            Case("HP-22g", "R-1 open-target decision: G from the self-contained Other beside a local-only sibling target, attached read first — not refused",
+            Case("HP-22g", "R-1 open-target rule: G from the self-contained Other beside a local-only sibling target, attached read first — the unrelated target's admission is recorded, the reuse refused",
                 MisExposedSource(Target("Box.Sub, Other", "H", "G", "", "A(5)", "A(5), P"), "F.P"), "P");
-            Case("HP-22h", "R-1 open-target decision: the unrelated local-only sibling target, the sibling first — not refused",
+            Case("HP-22h", "R-1 open-target rule: the unrelated local-only sibling target, the sibling first — refused at the unrelated target's step",
                 MisExposedSource(Target("Box.Sub, Other", "H", "G", "", "A(5)", "P, A(5)"), "F.P"), "P");
-            Case("HP-22i", "R-1 open-target decision: the sibling's own direct use is refused at the unrelated target's step (fail-fast resolution)",
+            Case("HP-22i", "R-1 open-target rule: the sibling's own direct use is refused at the unrelated target's step (fail-fast resolution)",
                 MisExposedSource(Target("Box.Sub, Other", "H", "G", "", "G(5)", "P"), "F.P"), "P");
             const string EnclosingLevel = "open Other\nCap(meta r) = r\nOther = { public G(x) = x + 1 }\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public H(x) = x\n      y\n    }\n    0\n  }\n  A = Cap(G(0)).Algorithm\n  P = BODY + 0\n  ROWS\n}\nF(1)\n";
             static string Enclosing(string body, string rows)
                 => EnclosingLevel.Replace("BODY", body, StringComparison.Ordinal).Replace("ROWS", rows, StringComparison.Ordinal);
-            Case("HP-22j", "R-1 open-target decision: a consulted level that does not decide the name (the root's open Other does), the sibling first — not refused",
+            Case("HP-22j", "R-1 open-target rule: a consulted level that does not decide the name (the root's open Other does), the sibling first — refused at that level's step",
                 MisExposedSource(Enclosing("A(5)", "P, A(5)"), "F.P"), "P");
-            Case("HP-22k", "R-1 open-target decision: the sibling's own direct use is refused at the consulted level's step",
+            Case("HP-22k", "R-1 open-target rule: the sibling's own direct use is refused at the consulted level's step",
                 MisExposedSource(Enclosing("G(5)", "P"), "F.P"), "P");
-            Case("HP-22l", "R-1 open-target decision: a sibling target that can never pass fails every lookup of its level (genuinely exported P)",
+            Case("HP-22l", "R-1 open-target rule: a sibling target that can never pass fails every lookup of its level (genuinely exported P)",
                 Classified("Cap(meta r) = r\nF(y) = {\n  open Other, Lib.Inner\n  Lib(p) = {\n    public Inner = {\n      public Z = 1\n      p\n    }\n    p\n  }\n  Other = { public G(x) = x + 1 }\n  A = Cap(G(0)).Algorithm\n  P = A(5) + 0\n  P, A(5)\n}\nF(1)\n"), "P");
-            Case("HP-22m", "R-1 open-target decision control: F's own G shadows the open-provided one, no open is consulted; the genuinely exported sibling shares",
+            Case("HP-22m", "R-1 open-target rule control: F's own G shadows the open-provided one, no open is consulted; the genuinely exported sibling shares",
                 Classified(Target("Box.Sub", "G", "K", "G(x) = x + 1", "A(5)", "P, A(5)")), "P");
-            Case("HP-22n", "R-1 open-target decision: two providers offer G (host tree), the sibling first — the lookup's ambiguousOpen",
+            Case("HP-22n", "R-1 open-target rule: two providers offer G (host tree), the sibling first — the lookup's ambiguousOpen",
                 RenamedSource(MisExposedSource(Target("Box.Sub, Other", "G", "K", "", "A(5)", "P, A(5)"), "F.P"), "F.Other.K", "G"), "P");
-            Case("HP-22o", "R-1 open-target decision: the falsely exported sibling's own direct use on the ambiguous host tree is refused at Sub first",
+            Case("HP-22o", "R-1 open-target rule: the falsely exported sibling's own direct use on the ambiguous host tree is refused at Sub first",
                 RenamedSource(MisExposedSource(Target("Box.Sub, Other", "G", "K", "", "G(5)", "P"), "F.P"), "F.Other.K", "G"), "P");
-            Case("HP-22p", "R-1 open-target decision control: an exported target step is admitted through no activation; the genuinely exported sibling shares",
+            Case("HP-22p", "R-1 open-target rule control: an exported target step is admitted through no activation; the genuinely exported sibling shares",
                 Classified("Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = { public G(x) = x + 1 }\n    public H = y + 0\n  }\n  A = Cap(G(0)).Algorithm\n  P = A(5) + 0\n  P, A(5)\n}\nF(1)\n"), "P");
-            Case("HP-22q", "R-1 open-target decision control: the same exported step through L = Box.Sub",
+            Case("HP-22q", "R-1 open-target rule control: the same exported step through L = Box.Sub",
                 Classified("Cap(meta r) = r\nF(y) = {\n  open L\n  Box = {\n    public Sub = { public G(x) = x + 1 }\n    public H = y + 0\n  }\n  L = Box.Sub\n  A = Cap(G(0)).Algorithm\n  P = A(5) + 0\n  P, A(5)\n}\nF(1)\n"), "P");
-            Case("HP-22r", "R-1 open-target decision control: a nearer level decides the name, F's local-only target is never consulted; the genuinely exported sibling shares",
+            Case("HP-22r", "R-1 open-target rule control: a nearer level decides the name, F's local-only target is never consulted; the genuinely exported sibling shares",
                 Classified("Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public G(x) = x + 1\n      y\n    }\n    0\n  }\n  Other = { public G(x) = x + 1 }\n  Mk(k) = {\n    open Other\n    Cap(G(k))\n  }\n  A = Mk(0).Algorithm\n  P = A(5) + 0\n  P, A(5)\n}\nF(1)\n"), "P");
-            Case("HP-22s", "R-1 open-target decision control: correctly classified, the local-only sibling reads the cell through open L attached",
+            Case("HP-22s", "R-1 open-target rule control: correctly classified, the local-only sibling reads the cell through open L attached",
                 Classified(Target("L", "G", "K", "L = Box.Sub", "A(5)", "P, A(5)")), "P");
 
             cases.Add(new("HP-21a", "the escaped element projects its alias under the element's detached watermark and refuses y before tick",

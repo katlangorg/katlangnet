@@ -1723,23 +1723,23 @@ def hp_20g : Expr :=
 #guard cacheEntries hp_20g "P" == some 1
 #guard cacheTotal hp_20g == some 1
 
--- HP-20h: R-1 open-target qualification: a local-only open target's path step is not recorded — the sibling's reuse is not refused (attached read first)
+-- HP-20h: R-1 open-target rule: a local-only open target's path step is the cell's input read, so the sibling's reuse is refused (attached read first; formerly S[6, 6], unrefused)
 def hp_20h : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Box") "Sub" none)] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
-#guard obs hp_20h == "ok raw=S[6, 6] n=1"
-#guard structural hp_20h == some "kl-struct-v1:2:n3:6e0s2:0,0,;"
-#guard cacheEntries hp_20h "P" == some 1
-#guard cacheTotal hp_20h == some 1
+#guard obs hp_20h == "err localOnlyProperty"
+#guard errorObs hp_20h == .matched (some { kind := "localOnlyProperty", names := ["A", "captured"], counts := [] })
+#guard cacheEntries hp_20h "P" == some 0
+#guard cacheTotal hp_20h == some 0
 
--- HP-20i: R-1 open-target qualification: the same with the sibling first
+-- HP-20i: R-1 open-target rule: the sibling first is refused at the target's step Sub (formerly S[6, 6], unrefused)
 def hp_20i : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Box") "Sub" none)] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [.resolve "P", (.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.num 1])]))
-#guard obs hp_20i == "ok raw=S[6, 6] n=1"
-#guard structural hp_20i == some "kl-struct-v1:2:n3:6e0s2:0,0,;"
-#guard cacheEntries hp_20i "P" == some 1
-#guard cacheTotal hp_20i == some 1
+#guard obs hp_20i == "err localOnlyProperty"
+#guard errorObs hp_20i == .matched (some { kind := "localOnlyProperty", names := ["Sub", "captured"], counts := [] })
+#guard cacheEntries hp_20i "P" == some 0
+#guard cacheTotal hp_20i == some 0
 
--- HP-22a: R-1 open-target decision: the sibling's own direct use through open Box.Sub is refused at the step Sub
+-- HP-22a: R-1 open-target rule: the sibling's own direct use through open Box.Sub is refused at the step Sub
 def hp_22a : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Box") "Sub" none)] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Other" (alg [] [] [publicProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "G") [.num 5]) (.num 0))])] [.resolve "P"])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_22a == "err localOnlyProperty"
@@ -1747,23 +1747,23 @@ def hp_22a : Expr :=
 #guard cacheEntries hp_22a "P" == some 0
 #guard cacheTotal hp_22a == some 0
 
--- HP-22b: R-1 open-target decision: open L with L = Box.Sub, attached read first — the reuse is not refused
+-- HP-22b: R-1 open-target rule: open L with L = Box.Sub, attached read first — the reuse is refused (formerly unrefused)
 def hp_22b : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [.resolve "L"] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Other" (alg [] [] [publicProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Box") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
-#guard obs hp_22b == "ok raw=S[6, 6] n=1"
-#guard structural hp_22b == some "kl-struct-v1:2:n3:6e0s2:0,0,;"
-#guard cacheEntries hp_22b "P" == some 1
-#guard cacheTotal hp_22b == some 1
+#guard obs hp_22b == "err localOnlyProperty"
+#guard errorObs hp_22b == .matched (some { kind := "localOnlyProperty", names := ["A", "captured"], counts := [] })
+#guard cacheEntries hp_22b "P" == some 0
+#guard cacheTotal hp_22b == some 0
 
--- HP-22c: R-1 open-target decision: open L with L = Box.Sub, the sibling first — not refused
+-- HP-22c: R-1 open-target rule: open L with L = Box.Sub, the sibling first — refused at the reference's step Sub (formerly unrefused)
 def hp_22c : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [.resolve "L"] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Other" (alg [] [] [publicProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Box") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [.resolve "P", (.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.num 1])]))
-#guard obs hp_22c == "ok raw=S[6, 6] n=1"
-#guard structural hp_22c == some "kl-struct-v1:2:n3:6e0s2:0,0,;"
-#guard cacheEntries hp_22c "P" == some 1
-#guard cacheTotal hp_22c == some 1
+#guard obs hp_22c == "err localOnlyProperty"
+#guard errorObs hp_22c == .matched (some { kind := "localOnlyProperty", names := ["Sub", "captured"], counts := [] })
+#guard cacheEntries hp_22c "P" == some 0
+#guard cacheTotal hp_22c == some 0
 
--- HP-22d: R-1 open-target decision: the sibling's own direct use through open L is refused at the reference's step Sub
+-- HP-22d: R-1 open-target rule: the sibling's own direct use through open L is refused at the reference's step Sub
 def hp_22d : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [.resolve "L"] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Other" (alg [] [] [publicProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Box") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "G") [.num 5]) (.num 0))])] [.resolve "P"])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_22d == "err localOnlyProperty"
@@ -1771,39 +1771,39 @@ def hp_22d : Expr :=
 #guard cacheEntries hp_22d "P" == some 0
 #guard cacheTotal hp_22d == some 0
 
--- HP-22e: R-1 open-target decision: the row reads through the level first (memoized in C#), attached read of the cell next — not refused
+-- HP-22e: R-1 open-target rule: the row reads through the level first (memoized in C#), attached read of the cell next — the reuse is refused, as from a cold level
 def hp_22e : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Box") "Sub" none)] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Other" (alg [] [] [publicProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [(.call (.resolve "G") [.num 1]), (.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
-#guard obs hp_22e == "ok raw=S[2, 6, 6] n=1"
-#guard structural hp_22e == some "kl-struct-v1:3:n3:2e0n3:6e0s3:0,1,1,;"
-#guard cacheEntries hp_22e "P" == some 1
-#guard cacheTotal hp_22e == some 1
+#guard obs hp_22e == "err localOnlyProperty"
+#guard errorObs hp_22e == .matched (some { kind := "localOnlyProperty", names := ["A", "captured"], counts := [] })
+#guard cacheEntries hp_22e "P" == some 0
+#guard cacheTotal hp_22e == some 0
 
--- HP-22f: R-1 open-target decision: the row reads through the level first, the sibling establishes the cell — not refused
+-- HP-22f: R-1 open-target rule: the row reads through the level first, the sibling establishes the cell — refused at the step, as from a cold level
 def hp_22f : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Box") "Sub" none)] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Other" (alg [] [] [publicProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [(.call (.resolve "G") [.num 1]), .resolve "P", (.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.num 1])]))
-#guard obs hp_22f == "ok raw=S[2, 6, 6] n=1"
-#guard structural hp_22f == some "kl-struct-v1:3:n3:2e0n3:6e0s3:0,1,1,;"
-#guard cacheEntries hp_22f "P" == some 1
-#guard cacheTotal hp_22f == some 1
+#guard obs hp_22f == "err localOnlyProperty"
+#guard errorObs hp_22f == .matched (some { kind := "localOnlyProperty", names := ["Sub", "captured"], counts := [] })
+#guard cacheEntries hp_22f "P" == some 0
+#guard cacheTotal hp_22f == some 0
 
--- HP-22g: R-1 open-target decision: G from the self-contained Other beside a local-only sibling target, attached read first — not refused
+-- HP-22g: R-1 open-target rule: G from the self-contained Other beside a local-only sibling target, attached read first — the unrelated target's admission is recorded, the reuse refused
 def hp_22g : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Box") "Sub" none), .resolve "Other"] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "H" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Other" (alg [] [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
-#guard obs hp_22g == "ok raw=S[6, 6] n=1"
-#guard structural hp_22g == some "kl-struct-v1:2:n3:6e0s2:0,0,;"
-#guard cacheEntries hp_22g "P" == some 1
-#guard cacheTotal hp_22g == some 1
+#guard obs hp_22g == "err localOnlyProperty"
+#guard errorObs hp_22g == .matched (some { kind := "localOnlyProperty", names := ["A", "captured"], counts := [] })
+#guard cacheEntries hp_22g "P" == some 0
+#guard cacheTotal hp_22g == some 0
 
--- HP-22h: R-1 open-target decision: the unrelated local-only sibling target, the sibling first — not refused
+-- HP-22h: R-1 open-target rule: the unrelated local-only sibling target, the sibling first — refused at the unrelated target's step
 def hp_22h : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Box") "Sub" none), .resolve "Other"] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "H" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Other" (alg [] [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [.resolve "P", (.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.num 1])]))
-#guard obs hp_22h == "ok raw=S[6, 6] n=1"
-#guard structural hp_22h == some "kl-struct-v1:2:n3:6e0s2:0,0,;"
-#guard cacheEntries hp_22h "P" == some 1
-#guard cacheTotal hp_22h == some 1
+#guard obs hp_22h == "err localOnlyProperty"
+#guard errorObs hp_22h == .matched (some { kind := "localOnlyProperty", names := ["Sub", "captured"], counts := [] })
+#guard cacheEntries hp_22h "P" == some 0
+#guard cacheTotal hp_22h == some 0
 
--- HP-22i: R-1 open-target decision: the sibling's own direct use is refused at the unrelated target's step (fail-fast resolution)
+-- HP-22i: R-1 open-target rule: the sibling's own direct use is refused at the unrelated target's step (fail-fast resolution)
 def hp_22i : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Box") "Sub" none), .resolve "Other"] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "H" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Other" (alg [] [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "G") [.num 5]) (.num 0))])] [.resolve "P"])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_22i == "err localOnlyProperty"
@@ -1811,15 +1811,15 @@ def hp_22i : Expr :=
 #guard cacheEntries hp_22i "P" == some 0
 #guard cacheTotal hp_22i == some 0
 
--- HP-22j: R-1 open-target decision: a consulted level that does not decide the name (the root's open Other does), the sibling first — not refused
+-- HP-22j: R-1 open-target rule: a consulted level that does not decide the name (the root's open Other does), the sibling first — refused at that level's step
 def hp_22j : Expr :=
   (.algorithmExpr (alg [] [.resolve "Other"] [privateProp "Other" (alg [] [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Box") "Sub" none)] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "H" (alg ["x"] [] [] [.param "x"])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [.resolve "P", (.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.num 1])]))
-#guard obs hp_22j == "ok raw=S[6, 6] n=1"
-#guard structural hp_22j == some "kl-struct-v1:2:n3:6e0s2:0,0,;"
-#guard cacheEntries hp_22j "P" == some 1
-#guard cacheTotal hp_22j == some 1
+#guard obs hp_22j == "err localOnlyProperty"
+#guard errorObs hp_22j == .matched (some { kind := "localOnlyProperty", names := ["Sub", "captured"], counts := [] })
+#guard cacheEntries hp_22j "P" == some 0
+#guard cacheTotal hp_22j == some 0
 
--- HP-22k: R-1 open-target decision: the sibling's own direct use is refused at the consulted level's step
+-- HP-22k: R-1 open-target rule: the sibling's own direct use is refused at the consulted level's step
 def hp_22k : Expr :=
   (.algorithmExpr (alg [] [.resolve "Other"] [privateProp "Other" (alg [] [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Box") "Sub" none)] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "H" (alg ["x"] [] [] [.param "x"])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "G") [.num 5]) (.num 0))])] [.resolve "P"])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_22k == "err localOnlyProperty"
@@ -1827,7 +1827,7 @@ def hp_22k : Expr :=
 #guard cacheEntries hp_22k "P" == some 0
 #guard cacheTotal hp_22k == some 0
 
--- HP-22l: R-1 open-target decision: a sibling target that can never pass fails every lookup of its level (genuinely exported P)
+-- HP-22l: R-1 open-target rule: a sibling target that can never pass fails every lookup of its level (genuinely exported P)
 def hp_22l : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [.resolve "Other", (.dotCall (.resolve "Lib") "Inner" none)] [privateProp "Other" (alg [] [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none))), privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))]), privateProp "Lib" (alg ["p"] [] [{ (publicLocalProp "Inner" (.localCapturedAncestorParams ["p"]) (.alias none [] [publicProp "Z" (alg [] [] [] [.num 1])] (.param "p") none false)) with requiredOwnerDepths := some [("p", some 0)] }] [.param "p"])] [.resolve "P", (.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_22l == "err localOnlyProperty"
@@ -1835,7 +1835,7 @@ def hp_22l : Expr :=
 #guard cacheEntries hp_22l "P" == some 0
 #guard cacheTotal hp_22l == some 0
 
--- HP-22m: R-1 open-target decision control: F's own G shadows the open-provided one, no open is consulted; the genuinely exported sibling shares
+-- HP-22m: R-1 open-target rule control: F's own G shadows the open-provided one, no open is consulted; the genuinely exported sibling shares
 def hp_22m : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Box") "Sub" none)] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Other" (alg [] [] [publicProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none))), privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))]), privateProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [.resolve "P", (.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_22m == "ok raw=S[6, 6] n=1"
@@ -1843,7 +1843,7 @@ def hp_22m : Expr :=
 #guard cacheEntries hp_22m "P" == some 1
 #guard cacheTotal hp_22m == some 1
 
--- HP-22n: R-1 open-target decision: two providers offer G (host tree), the sibling first — the lookup's ambiguousOpen
+-- HP-22n: R-1 open-target rule: two providers offer G (host tree), the sibling first — the lookup's ambiguousOpen
 def hp_22n : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Box") "Sub" none), .resolve "Other"] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Other" (alg [] [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [.resolve "P", (.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_22n == "err ambiguousOpen"
@@ -1851,7 +1851,7 @@ def hp_22n : Expr :=
 #guard cacheEntries hp_22n "P" == some 0
 #guard cacheTotal hp_22n == some 0
 
--- HP-22o: R-1 open-target decision: the falsely exported sibling's own direct use on the ambiguous host tree is refused at Sub first
+-- HP-22o: R-1 open-target rule: the falsely exported sibling's own direct use on the ambiguous host tree is refused at Sub first
 def hp_22o : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Box") "Sub" none), .resolve "Other"] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Other" (alg [] [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "G") [.num 5]) (.num 0))])] [.resolve "P"])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_22o == "err localOnlyProperty"
@@ -1859,7 +1859,7 @@ def hp_22o : Expr :=
 #guard cacheEntries hp_22o "P" == some 0
 #guard cacheTotal hp_22o == some 0
 
--- HP-22p: R-1 open-target decision control: an exported target step is admitted through no activation; the genuinely exported sibling shares
+-- HP-22p: R-1 open-target rule control: an exported target step is admitted through no activation; the genuinely exported sibling shares
 def hp_22p : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Box") "Sub" none)] [privateProp "Box" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), { (publicLocalProp "H" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.param "y") (.num 0))])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none))), privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [.resolve "P", (.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_22p == "ok raw=S[6, 6] n=1"
@@ -1867,7 +1867,7 @@ def hp_22p : Expr :=
 #guard cacheEntries hp_22p "P" == some 1
 #guard cacheTotal hp_22p == some 1
 
--- HP-22q: R-1 open-target decision control: the same exported step through L = Box.Sub
+-- HP-22q: R-1 open-target rule control: the same exported step through L = Box.Sub
 def hp_22q : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [.resolve "L"] [privateProp "Box" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), { (publicLocalProp "H" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.param "y") (.num 0))])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Box") "Sub" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none))), privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [.resolve "P", (.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_22q == "ok raw=S[6, 6] n=1"
@@ -1875,7 +1875,7 @@ def hp_22q : Expr :=
 #guard cacheEntries hp_22q "P" == some 1
 #guard cacheTotal hp_22q == some 1
 
--- HP-22r: R-1 open-target decision control: a nearer level decides the name, F's local-only target is never consulted; the genuinely exported sibling shares
+-- HP-22r: R-1 open-target rule control: a nearer level decides the name, F's local-only target is never consulted; the genuinely exported sibling shares
 def hp_22r : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Box") "Sub" none)] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Other" (alg [] [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "Mk") [.num 0]) "Algorithm" none))), privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))]), privateProp "Mk" (alg ["k"] [.resolve "Other"] [] [(.call (.resolve "Cap") [(.call (.resolve "G") [.param "k"])])])] [.resolve "P", (.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_22r == "ok raw=S[6, 6] n=1"
@@ -1883,7 +1883,7 @@ def hp_22r : Expr :=
 #guard cacheEntries hp_22r "P" == some 1
 #guard cacheTotal hp_22r == some 1
 
--- HP-22s: R-1 open-target decision control: correctly classified, the local-only sibling reads the cell through open L attached
+-- HP-22s: R-1 open-target rule control: correctly classified, the local-only sibling reads the cell through open L attached
 def hp_22s : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [.resolve "L"] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Other" (alg [] [] [publicProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Box") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "P", (.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_22s == "ok raw=S[6, 6] n=1"

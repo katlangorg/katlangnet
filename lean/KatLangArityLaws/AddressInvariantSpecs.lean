@@ -61,13 +61,22 @@ theorem noteMemberAccess_spec {P : Array NeedCell → Prop} {ctx : EvalCtx} {con
   · exact SoundI.pure () (fun _ _ => trivial)
   · exact cellInputsStep_spec
 
+/-- An admitted `open`-target step a consumed selection depended on is a note (ledger R-1, the
+    `open`-target rule). -/
+theorem noteOpenAdmission_spec {P : Array NeedCell → Prop} {ctx : EvalCtx} {admission : OpenAdmission} :
+    SoundI P (noteOpenAdmission ctx admission) (fun _ _ => True) := by
+  unfold noteOpenAdmission
+  split
+  · exact SoundI.pure () (fun _ _ => trivial)
+  · exact cellInputsStep_spec
+
 /-- The judgment of a reuse is a step of the input records. -/
 theorem judgeRetainedCellReuse_spec {P : Array NeedCell → Prop} {cell : Nat} {ctx : EvalCtx} :
     SoundI P (judgeRetainedCellReuse cell ctx) (fun _ _ => True) :=
   cellInputsStep_spec
 
 attribute [ht_spec] cellInputsStep_spec noteCellInput_spec recordCellInputs_spec noteLocalOnlyRead_spec
-  noteMemberAccess_spec judgeRetainedCellReuse_spec
+  noteMemberAccess_spec noteOpenAdmission_spec judgeRetainedCellReuse_spec
 
 /-! ## Callback contracts -/
 

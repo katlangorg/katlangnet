@@ -502,11 +502,19 @@ public class MaintainedDocumentationConsistencyTests
             "a synchronous fold continued on fresh threads (superseded 2026-11-24 by heap continuations pumped on the calling thread)"
         },
         // Ledger R-1, the `open` route (2026-11-26): the admitted access of an `open`-PROVIDED local-only member is
-        // an input read of a retained cell, recorded where the selection is consumed; only an `open` TARGET's
-        // path step is unrecorded (the open-target qualification).
+        // an input read of a retained cell, recorded where the selection is consumed (an `open` TARGET's path step
+        // stayed unrecorded until the open-target rule below).
         {
             @"\bopen`?-provided\s+(?:local-only\s+)?(?:name|member)\b[^.;]{0,120}\b(?:is|are)\s+not\s+(?:recorded|noted)\b",
             "an open-provided member's access as unrecorded on a retained cell (before the open route was recorded, 2026-11-26)"
+        },
+        // Ledger R-1, the `open`-target rule (owner decision 2026-11-29, Option C): every admitted local-only step of
+        // every target of every level a consumed selection through the opens consulted is an input read of a retained
+        // cell, recorded at the consumption before the provided member. So no current text says that an `open`
+        // target's path step is unrecorded, or names the closed open-target qualification.
+        {
+            @"\bopen`?[- ]target(?:'s)?\b[^.;]{0,120}\b(?:is|are)\s+not\s+(?:recorded|noted)\b|\bopen-target\s+qualification\b",
+            "an `open` target's admitted path step unrecorded on a retained cell (the open-target qualification, closed 2026-11-29 by the open-target rule)"
         },
         // The elaborated tree is gated too (2026-11-26): elaboration deepens a tree in proportion to its input, so the
         // front end judges every tree it publishes with the elaboration gate; no margin of the ceiling absorbs the growth.

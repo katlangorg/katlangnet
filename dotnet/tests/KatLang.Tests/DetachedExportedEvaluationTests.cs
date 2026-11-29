@@ -16,8 +16,8 @@ namespace KatLang.Tests;
 /// a misclassified capture with <see cref="KatLangErrorCode.UnknownName"/> at a parameter use or
 /// <see cref="KatLangErrorCode.LocalOnlyProperty"/> at a restricted read, and the reuse of a retained
 /// runtime-alias cell known to have read an input of a detached activation is refused before its channel
-/// runs, with the alias's own <see cref="KatLangErrorCode.LocalOnlyProperty"/> (ledger R-1, qualified,
-/// November 2026: section 5c).
+/// runs, with the alias's own <see cref="KatLangErrorCode.LocalOnlyProperty"/> (ledger R-1,
+/// November 2026: sections 5c and 5d).
 /// (WHERE a value lives is a separate question since the inner-property
 /// lifetime rule of the same month: every actual call of an owner has fresh bindings for its inner
 /// properties, exported ones included, and a read from outside every call has the separate
@@ -1447,19 +1447,22 @@ public class DetachedExportedEvaluationTests
     }
 
     /// <summary>
-    /// OPEN-TARGET QUALIFICATION OF R-1 (pinned residual, November 26 2026). The member steps of an
-    /// <c>open</c> TARGET's path are judged when the level's opens are resolved — for every lookup that
-    /// consults the level — and those admissions are not noted: with <c>open Box.Sub</c>, where <c>Sub</c> is
-    /// local-only through its output row and the selected <c>G</c> captures nothing, a falsely exported
-    /// sibling that reuses the cell is not refused in either row order, although its own direct use of
-    /// <c>G</c> is refused at the target's step. Not a wrong value (no read of <c>y</c> is involved, and a
-    /// read of <c>y</c> would be refused), but an access the exposure law forbids. The owner decision on
-    /// closing it is prepared, not made (<c>docs/design/r1-open-target-owner-decision-brief-2026-11.md</c>;
-    /// its witnesses are section 5d): this pin stands until it is approved.
+    /// THE OPEN-TARGET RULE OF R-1 (owner decision November 2026, Option C of
+    /// <c>docs/design/r1-open-target-owner-decision-brief-2026-11.md</c>; formerly the pinned open-target
+    /// qualification). The member steps of an <c>open</c> TARGET's path are judged when the level's opens are
+    /// resolved, and the resolution keeps each admitted local-only step with the level's providers
+    /// (<c>Evaluator.OpenTargetAdmission</c>; Lean <c>OpenAdmission</c>); the evaluation that CONSUMES a selection
+    /// made through the level notes them before the provided member (<c>Evaluator.AdmitOpenAccess</c>; Lean
+    /// <c>noteOpenAccess</c>). With <c>open Box.Sub</c>, where <c>Sub</c> is local-only through its output row and
+    /// the selected <c>G</c> captures nothing, the falsely exported sibling is refused in BOTH row orders, as its own
+    /// direct use of <c>G</c> is: the reuse of the warm cell with the alias's refusal, and, when its own evaluation
+    /// establishes the cell, the step with the same <c>LocalOnlyProperty</c> its direct use reports — <c>Sub</c> of
+    /// <c>Box</c> at the target, in the target's open frame. (Until this rule neither order was refused.) The
+    /// correctly classified program keeps its values on every route.
     /// </summary>
     [Theory]
     [MemberData(nameof(RoutesWithSuspension))]
-    public async Task R1_AnOpenTargetsLocalOnlyPathStep_IsNotRecorded_OpenTargetQualification(Route route)
+    public async Task R1_AnOpenTargetsLocalOnlyPathStep_IsRecordedInBothRowOrders(Route route)
     {
         const string dotted = """
             Cap(meta r) = r
@@ -1483,25 +1486,44 @@ public class DetachedExportedEvaluationTests
             => dotted.Replace("BODY", body, StringComparison.Ordinal).Replace("ROWS", rows, StringComparison.Ordinal);
 
         foreach (var rows in new[] { "A(5), P", "P, A(5)" })
-        {
             Assert.Equal("ok raw=S[6, 6] n=1", await Observe(Parsed(Dotted("A(5)", rows)), route));
-            // The residual: neither row order refuses the reuse.
-            Assert.Equal("ok raw=S[6, 6] n=1", await Observe(MisExposed(Dotted("A(5)", rows), "F.P"), route));
-        }
 
+        var step = new SourceSpan(3, 8, 3, 15);
+        // The attached row first: the warm cell is known to depend on F's activation through the step.
+        await AssertReuseRefused(MisExposed(Dotted("A(5)", "A(5), P"), "F.P"), route);
+        // The sibling first: its detached evaluation establishes the cell, whose consumed selection notes the step.
+        var cold = await Run(MisExposed(Dotted("A(5)", "P, A(5)"), "F.P"), route);
+        AssertTargetStepRefused(cold, step);
+
+        // The sibling's own use of the name: the same step, the same refusal, the same open frame.
         var direct = await Run(MisExposed(Dotted("G(5)", "P"), "F.P"), route);
-        Assert.True(direct.IsError, AsyncEvaluationHarness.NeutralOf(direct));
-        var refusal = Assert.IsType<EvalError.LocalOnlyProperty>(direct.Error.UnwrapContext());
-        Assert.Equal("Sub", refusal.PropertyName);
-        Assert.Equal("Box", refusal.ObjectDesc);
+        AssertTargetStepRefused(direct, step);
+        AssertSameStepRefusal(direct, cold);
     }
 
-    // ── 5d. The open-target decision witnesses (ledger R-1, owner decision pending) ──────────────
+    /// <summary>
+    /// The cold refusal of an open-target admission is the refusal the reader's own use reports: the same
+    /// <see cref="EvalError.LocalOnlyProperty"/> — receiver, member, exposure, required parameters and span — under
+    /// the same open frame.
+    /// </summary>
+    private static void AssertSameStepRefusal(EvalResult<Evaluator.CountedResult> direct, EvalResult<Evaluator.CountedResult> cold)
+    {
+        var directStep = Assert.IsType<EvalError.LocalOnlyProperty>(direct.Error.UnwrapContext());
+        var coldStep = Assert.IsType<EvalError.LocalOnlyProperty>(cold.Error.UnwrapContext());
+        Assert.Equal((directStep.ObjectDesc, directStep.PropertyName, directStep.Exposure, directStep.Span),
+            (coldStep.ObjectDesc, coldStep.PropertyName, coldStep.Exposure, coldStep.Span));
+        Assert.Equal(directStep.RequiredParameters, coldStep.RequiredParameters);
+        Assert.Equal(
+            Assert.Single(Contexts(direct.Error).OfType<OpenResolutionContext>()),
+            Assert.Single(Contexts(cold.Error).OfType<OpenResolutionContext>()));
+    }
+
+    // ── 5d. The open-target rule's witnesses (ledger R-1, owner decision November 2026, Option C) ──
     //
-    // docs/design/r1-open-target-owner-decision-brief-2026-11.md. Each test pins the CURRENT outcome of the
-    // open-target qualification and, beside each falsely exported reuse, the sibling's own direct use: the
-    // refusal the recommended rule gives the sibling that establishes the cell. The pins change only with an
-    // approved rule. HP-22a…s compare the same programs with Lean.
+    // docs/design/r1-open-target-owner-decision-brief-2026-11.md. Each falsely exported reuse is refused in both
+    // row orders — the warm reuse with the alias's refusal, the cold establishment with the target step's own
+    // refusal, which equals the sibling's own direct use — and every correctly classified program, failure and
+    // control keeps its outcome. HP-20h/i and HP-22a…s compare the same programs with Lean.
 
     /// <summary>
     /// The open-target family: <c>F</c> opens <c>TARGETS</c>; <c>Sub</c> of <c>Box</c> is local-only through its
@@ -1534,6 +1556,15 @@ public class DetachedExportedEvaluationTests
         => OpenTargetFamily.Replace("TARGETS", targets, StringComparison.Ordinal).Replace("SUB", sub, StringComparison.Ordinal)
             .Replace("OTHER", other, StringComparison.Ordinal).Replace("DECLS", decls, StringComparison.Ordinal)
             .Replace("BODY", body, StringComparison.Ordinal).Replace("ROWS", rows, StringComparison.Ordinal);
+
+    /// <summary>The <c>open Box.Sub</c> member of the family with the cell declarations <paramref name="cell"/> in place of <c>A</c>'s.</summary>
+    private static string OpenTargetCell(string cell, string body, string rows)
+    {
+        var program = OpenTarget("Box.Sub", "G", "K", "", body, rows);
+        const string Cell = "  A = Cap(G(0)).Algorithm\n";
+        Assert.Contains(Cell, program, StringComparison.Ordinal);
+        return program.Replace(Cell, "  " + cell + "\n", StringComparison.Ordinal);
+    }
 
     /// <summary>The refusal of the target's step: <c>Sub</c> of <c>Box</c>, at the written step <paramref name="at"/>.</summary>
     private static void AssertTargetStepRefused(EvalResult<Evaluator.CountedResult> result, SourceSpan at)
@@ -1575,21 +1606,37 @@ public class DetachedExportedEvaluationTests
     }
 
     /// <summary>
+    /// <paramref name="program"/> on <paramref name="route"/> with the run's open-level observations: the outcome, the
+    /// level counts of <see cref="ObserveOpenLevels"/>, the target admissions the run's resolutions kept
+    /// (<see cref="EvaluationObservations.OpenTargetAdmissionEntryCount"/>) and those noted on retained cells
+    /// (<see cref="EvaluationObservations.OpenTargetAdmissionNoteCount"/>).
+    /// </summary>
+    private static async Task<(EvalResult<Evaluator.CountedResult> Result, (long Resolved, long Consulted, long Reused) Levels, long Admissions, long Notes)>
+        RunObservingOpenLevels(Expr program, Route route, bool expectCacheAccess = true)
+    {
+        var observations = new EvaluationObservations();
+        var (result, _) = await RunWithBudget(program, route, observations, expectCacheAccess);
+        return (result, (observations.OpenProviderLevelCount, observations.OpenLevelConsultationCount, observations.OpenLevelReuseCount),
+            observations.OpenTargetAdmissionEntryCount, observations.OpenTargetAdmissionNoteCount);
+    }
+
+    /// <summary>
     /// THE TARGET'S PATH, FROM A COLD AND A MEMOIZED LEVEL. The selected <c>G</c> captures nothing; the target's
     /// step <c>Sub</c> needs <c>F</c>'s activation, written as <c>open Box.Sub</c> or through the reference
     /// <c>L = Box.Sub</c> (whose path the open structure walks at the consulted level). COLD: no row reads
     /// through <c>F</c>'s opens before the cell is established, so the level is resolved while the cell is
     /// established — by the supply-time classification of the callee <c>G</c>, a raw read with the input record
-    /// removed — and the consuming projection reads the memoized providers: one resolution, two consultations,
-    /// one reuse, on every route. MEMOIZED: the row reads <c>G(1)</c> first, so every consultation of the cell's
-    /// computation reuses the level state: one resolution, three consultations, two reuses. (Lean resolves the
-    /// level on every lookup.) Either way the step's admission is not recorded, so the falsely exported sibling
-    /// is not refused in either row order — the current outcome — while its own direct use of <c>G</c> is
-    /// refused at the step, cold and memoized alike.
+    /// removed, which notes nothing — and the consuming projection reads the memoized providers WITH their
+    /// admission: one resolution, two consultations, one reuse, one admission kept and one noted, on every route.
+    /// MEMOIZED: the row reads <c>G(1)</c> first, outside every retained computation (noting nothing), so every
+    /// consultation of the cell's computation reuses the level state: one resolution, three consultations, two
+    /// reuses, still one admission noted. (Lean resolves the level on every lookup and returns the same admission.)
+    /// Either way the falsely exported sibling is refused in both row orders — the warm reuse with the alias's
+    /// refusal, the cold establishment at the step with the refusal its own direct use reports.
     /// </summary>
     [Theory]
     [MemberData(nameof(RoutesWithSuspension))]
-    public async Task R1_OpenTargetDecision_TheTargetsPathStep_IsNotRecordedFromAColdOrAMemoizedLevel(Route route)
+    public async Task R1_OpenTargetDecision_TheTargetsPathStep_IsRecordedFromAColdOrAMemoizedLevel(Route route)
     {
         var shapes = new (string Targets, string Decls, SourceSpan Step)[]
         {
@@ -1600,48 +1647,115 @@ public class DetachedExportedEvaluationTests
         {
             string Program(string body, string rows) => OpenTarget(targets, "G", "K", decls, body, rows);
 
-            foreach (var rows in new[] { "A(5), P", "P, A(5)" })
+            foreach (var (attached, sibling, value, levels) in new[]
             {
-                Assert.Equal(("ok raw=S[6, 6] n=1", 1L, 2L, 1L), await ObserveOpenLevels(Parsed(Program("A(5)", rows)), route));
-                Assert.Equal(("ok raw=S[6, 6] n=1", 1L, 2L, 1L), await ObserveOpenLevels(MisExposed(Program("A(5)", rows), "F.P"), route));
-            }
-
-            foreach (var rows in new[] { "G(1), A(5), P", "G(1), P, A(5)" })
+                ("A(5), P", "P, A(5)", "ok raw=S[6, 6] n=1", (1L, 2L, 1L)),
+                ("G(1), A(5), P", "G(1), P, A(5)", "ok raw=S[2, 6, 6] n=1", (1L, 3L, 2L)),
+            })
             {
-                Assert.Equal(("ok raw=S[2, 6, 6] n=1", 1L, 3L, 2L), await ObserveOpenLevels(Parsed(Program("A(5)", rows)), route));
-                Assert.Equal(("ok raw=S[2, 6, 6] n=1", 1L, 3L, 2L), await ObserveOpenLevels(MisExposed(Program("A(5)", rows), "F.P"), route));
-            }
+                foreach (var rows in new[] { attached, sibling })
+                {
+                    var classified = await RunObservingOpenLevels(Parsed(Program("A(5)", rows)), route);
+                    Assert.Equal((value, levels, 1L, 1L),
+                        (AsyncEvaluationHarness.NeutralOf(classified.Result), classified.Levels, classified.Admissions, classified.Notes));
+                }
 
-            AssertTargetStepRefused(await Run(MisExposed(Program("G(5)", "P"), "F.P"), route), step);
-            AssertTargetStepRefused(await Run(MisExposed(Program("G(5)", "G(1), P"), "F.P"), route), step);
+                // The attached read first: the reuse is refused before the channel runs.
+                var warm = await RunObservingOpenLevels(MisExposed(Program("A(5)", attached), "F.P"), route);
+                AssertReuseRefusal(warm.Result);
+                Assert.Equal((levels, 1L, 1L), (warm.Levels, warm.Admissions, warm.Notes));
+
+                // The sibling first: its own evaluation establishes the cell, and the noted step is refused there.
+                var cold = await RunObservingOpenLevels(MisExposed(Program("A(5)", sibling), "F.P"), route);
+                AssertTargetStepRefused(cold.Result, step);
+                Assert.Equal((levels, 1L, 1L), (cold.Levels, cold.Admissions, cold.Notes));
+
+                var direct = await RunObservingOpenLevels(MisExposed(Program("G(5)", sibling.Replace("A(5)", "0", StringComparison.Ordinal)), "F.P"), route);
+                AssertTargetStepRefused(direct.Result, step);
+                AssertSameStepRefusal(direct.Result, cold.Result);
+                // A use outside every retained computation notes nothing.
+                Assert.Equal(0L, direct.Notes);
+            }
         }
     }
 
+    [Theory]
+    [MemberData(nameof(RoutesWithSuspension))]
+    public async Task R1_SpanlessTargetStep_UsesTheSameEnclosingSpanAsDirectResolution(Route route)
+    {
+        foreach (var target in new[] { "L", "L.Bin", "Box.Sub.Bin" })
+        {
+            var direct = await Run(Tree("G(5)"), route);
+            var cold = await Run(Tree("A(5)"), route);
+            // open L positions its reference walk at L. With L.Bin the receiver L does the same.
+            // A spanless dotted prefix instead inherits the enclosing Box.Sub.Bin step.
+            var expected = new SourceSpan(3, 8, 3, target == "Box.Sub.Bin" ? 19 : 9);
+            AssertTargetStepRefused(direct, expected);
+            AssertSameStepRefusal(direct, cold);
+
+            Expr Tree(string body)
+            {
+                var source = OpenTarget(target, "G", "K", "L = Box.Sub", body, "P, A(5)");
+                if (target != "L")
+                    source = source.Replace("public G(x) = x + 1", "public Bin = { public G(x) = x + 1 }", StringComparison.Ordinal);
+                var root = Assert.IsType<Algorithm.User>(Export(SourceProvenance.ParseValid(source).Root, ["F", "P"], 0));
+                var f = Assert.IsType<Algorithm.User>(Assert.Single(root.Properties, p => p.Name == "F").Value);
+                if (target == "Box.Sub.Bin")
+                {
+                    var outer = Assert.IsType<Expr.DotCall>(Assert.Single(f.Opens));
+                    f = f with { Opens = [outer with { Target = outer.Target with { Span = null } }] };
+                }
+                else
+                {
+                    var reference = Assert.IsType<Algorithm.Alias>(Assert.Single(f.Properties, p => p.Name == "L").Value);
+                    reference = reference with { Target = reference.Target with { Span = null } };
+                    f = f with { Properties = f.Properties.Select(p => p.Name == "L" ? p with { Value = reference } : p).ToArray() };
+                }
+                return new Expr.AlgorithmExpr(root with
+                {
+                    Properties = root.Properties.Select(p => p.Name == "F" ? p with { Value = f } : p).ToArray(),
+                });
+            }
+        }
+    }
+
+    /// <summary>The detached reuse refusal of the alias <paramref name="alias"/> (<see cref="AssertReuseRefused"/>).</summary>
+    private static void AssertReuseRefusal(EvalResult<Evaluator.CountedResult> result, string alias = "A")
+    {
+        Assert.True(result.IsError, AsyncEvaluationHarness.NeutralOf(result));
+        var refusal = Assert.IsType<EvalError.LocalOnlyProperty>(result.Error.UnwrapContext());
+        Assert.Equal((alias, "an enclosing call"), (refusal.PropertyName, refusal.ObjectDesc));
+    }
+
     /// <summary>
-    /// EVERY TARGET OF A CONSULTED LEVEL DECIDES THE LOOKUP. A level's opens are resolved fail-fast, all of
-    /// them, before any name is selected: <c>G</c> comes from the self-contained <c>Other</c>, yet with
+    /// EVERY TARGET OF A CONSULTED LEVEL IS AN INPUT OF THE SELECTION. A level's opens are resolved fail-fast, all
+    /// of them, before any name is selected: <c>G</c> comes from the self-contained <c>Other</c>, yet with
     /// <c>open Box.Sub, Other</c> (or <c>open Other, Box.Sub</c>) the sibling's own direct use is refused at
     /// <c>Sub</c>, a target that offers no <c>G</c>; so it is at a level the lookup CONSULTS without deciding
     /// it (<c>F</c>'s <c>open Box.Sub</c>, where the root's <c>open Other</c> provides <c>G</c>: two levels
-    /// resolved). The reuse is not refused in either row order (the current outcome). A target that can NEVER
-    /// pass — a step capturing a parameter of <c>Lib(p)</c>, which no chain activates — fails every lookup
-    /// through its level, so the cell's computation fails whoever reads it: the front end charges nothing for
-    /// it, <c>P</c> is genuinely exported, and the failure is the same with detachment disabled.
+    /// resolved, and the non-deciding level's admission carried to the selection). So the reuse is refused in both
+    /// row orders, the cold establishment at that unrelated step. A target that can NEVER pass — a step capturing a
+    /// parameter of <c>Lib(p)</c>, which no chain activates — fails every lookup through its level, so the cell's
+    /// computation fails whoever reads it, with no admission noted: the front end charges nothing for it, <c>P</c>
+    /// is genuinely exported, and the failure is the same with detachment disabled.
     /// </summary>
     [Theory]
     [MemberData(nameof(RoutesWithSuspension))]
-    public async Task R1_OpenTargetDecision_EveryTargetOfAConsultedLevel_DecidesTheLookup(Route route)
+    public async Task R1_OpenTargetDecision_EveryTargetOfAConsultedLevel_IsAnInputOfTheSelection(Route route)
     {
         foreach (var (targets, step) in new[] { ("Box.Sub, Other", new SourceSpan(3, 8, 3, 15)), ("Other, Box.Sub", new SourceSpan(3, 15, 3, 22)) })
         {
             string Program(string body, string rows) => OpenTarget(targets, "H", "G", "", body, rows);
             foreach (var rows in new[] { "A(5), P", "P, A(5)" })
-            {
                 Assert.Equal("ok raw=S[6, 6] n=1", await Observe(Parsed(Program("A(5)", rows)), route));
-                Assert.Equal("ok raw=S[6, 6] n=1", await Observe(MisExposed(Program("A(5)", rows), "F.P"), route));
-            }
 
-            AssertTargetStepRefused(await Run(MisExposed(Program("G(5)", "P"), "F.P"), route), step);
+            await AssertReuseRefused(MisExposed(Program("A(5)", "A(5), P"), "F.P"), route);
+            var cold = await Run(MisExposed(Program("A(5)", "P, A(5)"), "F.P"), route);
+            AssertTargetStepRefused(cold, step);
+
+            var direct = await Run(MisExposed(Program("G(5)", "P"), "F.P"), route);
+            AssertTargetStepRefused(direct, step);
+            AssertSameStepRefusal(direct, cold);
         }
 
         const string enclosing = """
@@ -1668,11 +1782,22 @@ public class DetachedExportedEvaluationTests
             => enclosing.Replace("BODY", body, StringComparison.Ordinal).Replace("ROWS", rows, StringComparison.Ordinal);
         foreach (var rows in new[] { "A(5), P", "P, A(5)" })
         {
-            Assert.Equal(("ok raw=S[6, 6] n=1", 2L, 4L, 2L), await ObserveOpenLevels(Parsed(Enclosing("A(5)", rows)), route));
-            Assert.Equal(("ok raw=S[6, 6] n=1", 2L, 4L, 2L), await ObserveOpenLevels(MisExposed(Enclosing("A(5)", rows), "F.P"), route));
+            var classified = await RunObservingOpenLevels(Parsed(Enclosing("A(5)", rows)), route);
+            Assert.Equal(("ok raw=S[6, 6] n=1", (2L, 4L, 2L), 1L, 1L),
+                (AsyncEvaluationHarness.NeutralOf(classified.Result), classified.Levels, classified.Admissions, classified.Notes));
         }
 
-        AssertTargetStepRefused(await Run(MisExposed(Enclosing("G(5)", "P"), "F.P"), route), new SourceSpan(5, 8, 5, 15));
+        // The consulted, non-deciding level's admission is carried to the root level's selection.
+        var enclosingWarm = await RunObservingOpenLevels(MisExposed(Enclosing("A(5)", "A(5), P"), "F.P"), route);
+        AssertReuseRefusal(enclosingWarm.Result);
+        Assert.Equal(((2L, 4L, 2L), 1L, 1L), (enclosingWarm.Levels, enclosingWarm.Admissions, enclosingWarm.Notes));
+        var enclosingCold = await RunObservingOpenLevels(MisExposed(Enclosing("A(5)", "P, A(5)"), "F.P"), route);
+        AssertTargetStepRefused(enclosingCold.Result, new SourceSpan(5, 8, 5, 15));
+        Assert.Equal(((2L, 4L, 2L), 1L, 1L), (enclosingCold.Levels, enclosingCold.Admissions, enclosingCold.Notes));
+
+        var enclosingDirect = await Run(MisExposed(Enclosing("G(5)", "P"), "F.P"), route);
+        AssertTargetStepRefused(enclosingDirect, new SourceSpan(5, 8, 5, 15));
+        AssertSameStepRefusal(enclosingDirect, enclosingCold.Result);
 
         const string failing = """
             Cap(meta r) = r
@@ -1701,6 +1826,11 @@ public class DetachedExportedEvaluationTests
             Assert.True(result.IsError, AsyncEvaluationHarness.NeutralOf(result));
             var refusal = Assert.IsType<EvalError.LocalOnlyProperty>(result.Error.UnwrapContext());
             Assert.Equal(("Lib", "Inner"), (refusal.ObjectDesc, refusal.PropertyName));
+
+            // A failed resolution keeps no admission, and a failed lookup notes none.
+            var observed = await RunObservingOpenLevels(program, route, expectCacheAccess: rows == "P, A(5)");
+            Assert.Equal(AsyncEvaluationHarness.NeutralOf(result), AsyncEvaluationHarness.NeutralOf(observed.Result));
+            Assert.Equal((0L, 0L), (observed.Admissions, observed.Notes));
         }
     }
 
@@ -1753,11 +1883,13 @@ public class DetachedExportedEvaluationTests
 
             foreach (var program in new[] { AmbiguousOpenTree("A(5)", rows), AmbiguousOpenTree("A(5)", rows, "F.P") })
             {
-                var (result, _) = await RunWithBudget(program, route, expectCacheAccess: rows == "P, A(5)");
+                var (result, _, admissions, notes) = await RunObservingOpenLevels(program, route, expectCacheAccess: rows == "P, A(5)");
                 Assert.True(result.IsError, AsyncEvaluationHarness.NeutralOf(result));
                 var ambiguity = Assert.IsType<EvalError.AmbiguousOpen>(result.Error.UnwrapContext());
                 Assert.Equal("G", ambiguity.Name);
                 Assert.Equal(new[] { "Box.Sub", "Other" }, ambiguity.Providers);
+                // The level resolved and kept its admission, but a failed selection notes none (rule C, not C2).
+                Assert.Equal((1L, 0L), (admissions, notes));
             }
         }
 
@@ -1830,7 +1962,10 @@ public class DetachedExportedEvaluationTests
             foreach (var source in sources)
             {
                 var program = ExportedAlready(source.Replace("ROWS", rows, StringComparison.Ordinal), "F.P", "F.A");
-                Assert.Equal(("ok raw=S[6, 6] n=1", 1L, 2L, 1L), await ObserveOpenLevels(program, route));
+                // An exported step, or a level never consulted, admits nothing.
+                var observed = await RunObservingOpenLevels(program, route);
+                Assert.Equal(("ok raw=S[6, 6] n=1", (1L, 2L, 1L), 0L, 0L),
+                    (AsyncEvaluationHarness.NeutralOf(observed.Result), observed.Levels, observed.Admissions, observed.Notes));
                 Assert.Equal("ok raw=S[6, 6] n=1", AsyncEvaluationHarness.NeutralOf(await CompareWithDetachmentDisabled(program, route)));
             }
         }
@@ -1848,8 +1983,352 @@ public class DetachedExportedEvaluationTests
                 var source = OpenTarget(targets, sub, other, decls, "A(5)", rows);
                 var program = ClassifiedWithExposure(source, PropertyExposure.LocalOnlyCapturedAncestorParameters, "F.Q");
                 Assert.Equal("ok raw=S[6, 6] n=1", AsyncEvaluationHarness.NeutralOf(await CompareWithDetachmentDisabled(program, route)));
+                // The attached reader's cell records the step it consumed, and its own reuse is admitted.
+                var observed = await RunObservingOpenLevels(program, route);
+                Assert.Equal(("ok raw=S[6, 6] n=1", 1L, 1L), (AsyncEvaluationHarness.NeutralOf(observed.Result), observed.Admissions, observed.Notes));
             }
         }
+    }
+
+    /// <summary>
+    /// THE ADMISSIONS ARE NOTED ONLY WHERE A SELECTION IS CONSUMED (negative controls). The cell's computation
+    /// CLASSIFIES an unused argument <c>H</c> — a reference to the <c>G</c> that <c>open Box.Sub</c> provides — by a
+    /// raw re-read (the supply-time classification), and never consumes it; a loop row a false flag skips is
+    /// prepared, not evaluated. Neither notes the step's admission, so the falsely exported sibling shares the cell
+    /// in both row orders, and the correctly classified programs keep their values.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RoutesWithSuspension))]
+    public async Task R1_OpenTargetRule_RawReReadsAndSkippedRows_NoteNoAdmission(Route route)
+    {
+        var shapes = new[]
+        {
+            "H = G\n  Inc(n) = n + 1\n  Mk(f) = Cap(Inc(0))\n  A = Mk(H).Algorithm",
+            "Inc(n) = n + 1\n  Mk(n) = if(n == 0, Cap(Inc(0)), Cap(Inc(1)))\n  Step(n) = {\n    if = G\n    if(n), false\n  }\n  A = Mk(Step(0).while).Algorithm",
+        };
+        foreach (var decls in shapes)
+        {
+            foreach (var rows in new[] { "A(5), P", "P, A(5)" })
+            {
+                var program = OpenTargetCell(decls, "A(5)", rows);
+                Assert.Equal("ok raw=S[6, 6] n=1", await Observe(Parsed(program), route));
+                var observed = await RunObservingOpenLevels(MisExposed(program, "F.P"), route);
+                Assert.Equal(("ok raw=S[6, 6] n=1", 0L), (AsyncEvaluationHarness.NeutralOf(observed.Result), observed.Notes));
+            }
+        }
+    }
+
+    /// <summary>
+    /// TWO WRITTEN TARGETS OF ONE PROVIDER KEEP THE ADMISSIONS OF BOTH WALKS. <c>open Box.Sub, L</c> with
+    /// <c>L = Box.Sub</c> is one provider (Q-19 D-I), but each target's walk checked the step: the level keeps two
+    /// admissions, gathered before the providers are counted (Lean <c>resolveAllOpens</c>). <c>open L, M</c> with
+    /// <c>M = L</c> crosses <c>L</c>'s path twice; the second crossing jumps to the walk's remembered end, which adds
+    /// the admission that walk collected again. A repeated written key makes one walk. The first admission decides the
+    /// cold refusal: the first target's step.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RoutesWithSuspension))]
+    public async Task R1_OpenTargetRule_EveryWalkOfOneProvider_KeepsItsAdmissions(Route route)
+    {
+        var shapes = new (string Targets, string Decls, long Admissions, SourceSpan Step)[]
+        {
+            ("Box.Sub, L", "L = Box.Sub", 2, new SourceSpan(3, 8, 3, 15)),
+            ("L, Box.Sub", "L = Box.Sub", 2, new SourceSpan(12, 7, 12, 14)),
+            ("L, M", "L = Box.Sub\n  M = L", 2, new SourceSpan(12, 7, 12, 14)),
+            ("Box.Sub, Box.Sub", "", 1, new SourceSpan(3, 8, 3, 15)),
+        };
+        foreach (var (targets, decls, admissions, step) in shapes)
+        {
+            string Program(string rows) => OpenTarget(targets, "G", "K", decls, "A(5)", rows);
+            foreach (var rows in new[] { "A(5), P", "P, A(5)" })
+            {
+                var classified = await RunObservingOpenLevels(Parsed(Program(rows)), route);
+                Assert.Equal(("ok raw=S[6, 6] n=1", admissions, admissions),
+                    (AsyncEvaluationHarness.NeutralOf(classified.Result), classified.Admissions, classified.Notes));
+            }
+
+            await AssertReuseRefused(MisExposed(Program("A(5), P"), "F.P"), route);
+            AssertTargetStepRefused(await Run(MisExposed(Program("P, A(5)"), "F.P"), route), step);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(RoutesWithSuspension))]
+    public async Task R1_SharedReferencePaths_KeepOneRangeAndReplayEveryAdmittedStep(Route route)
+    {
+        var source = OpenTarget("L, M, N", "G", "K", "L = Box.Sub.Bin\n  M = L\n  N = L", "A(5)", "A(5), P")
+            .Replace("public G(x) = x + 1", "public Bin = {\n        public G(x) = x + 1\n        y\n      }", StringComparison.Ordinal);
+        var observed = await RunObservingOpenLevels(Parsed(source), route);
+        Assert.Equal("ok raw=S[6, 6] n=1", AsyncEvaluationHarness.NeutralOf(observed.Result));
+        // Two steps in L, one reference to that range in each remaining target.
+        Assert.Equal((4L, 6L), (observed.Admissions, observed.Notes));
+
+        var nested = OpenTarget("L, M, N, Other", "H", "G", "L = Box.Sub.Bin\n  M = L.Next\n  N = M", "A(5)", "A(5), P")
+            .Replace("public H(x) = x + 1", "public Bin = {\n        public Next = { y }\n        y\n      }", StringComparison.Ordinal);
+        var nestedResult = await RunObservingOpenLevels(Parsed(nested), route);
+        Assert.Equal("ok raw=S[6, 6] n=1", AsyncEvaluationHarness.NeutralOf(nestedResult.Result));
+        // M reuses L before admitting Next. N reuses M, including the nested range and its continuation.
+        Assert.Equal((5L, 8L), (nestedResult.Admissions, nestedResult.Notes));
+    }
+
+    [Theory]
+    [MemberData(nameof(RoutesWithSuspension))]
+    public async Task R1_SelectionsKeepEveryInterveningLevelsAdmissions(Route route)
+    {
+        const string source = """
+            open Other
+            Other = { public G(x) = x + 1 }
+            Cap(meta r) = r
+            Outer(y) = {
+              open Box.Sub
+              Box = { public Sub = { y } }
+              Inner(z) = {
+                open Lib.Sub
+                Lib = { public Sub = { z } }
+                A = Cap(G(0)).Algorithm
+                P = A(5) + 0
+                A(5), P
+              }
+              Inner(2)
+            }
+            Outer(1)
+            """;
+        var observed = await RunObservingOpenLevels(Parsed(source), route);
+        Assert.Equal("ok raw=S[6, 6] n=1", AsyncEvaluationHarness.NeutralOf(observed.Result));
+        Assert.Equal((2L, 2L), (observed.Admissions, observed.Notes));
+    }
+
+    [Theory]
+    [MemberData(nameof(RoutesWithSuspension))]
+    public async Task R1_UnknownNameAfterAConsultedLevel_RecordsNoAdmission(Route route)
+    {
+        var root = SourceProvenance.ParseValid(OpenTarget("Box.Sub, Other", "H", "G", "", "A(5)", "P, A(5)")).Root;
+        var host = Renamed(root, ["F", "Other", "G"], 0, "K");
+        var observed = await RunObservingOpenLevels(new Expr.AlgorithmExpr(host), route);
+        Assert.Equal("G", Assert.IsType<EvalError.UnknownName>(observed.Result.Error.UnwrapContext()).Name);
+        Assert.Equal((1L, 0L), (observed.Admissions, observed.Notes));
+    }
+
+    /// <summary>
+    /// EFFECTS BEFORE THE CONSUMING LOOKUP STAY WHERE THEY ARE. With a tick in the cell's computation before it
+    /// selects <c>G</c> through <c>open Box.Sub</c>, the correctly classified program runs it once in both row orders;
+    /// the warm reuse after the row's tick runs nothing more (refused before the channel), and the falsely exported
+    /// sibling that establishes the cell is refused at the step after that one tick — where its own evaluation of the
+    /// row would be. The repair neither repeats, suppresses nor moves the effect.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RoutesWithSuspension))]
+    public async Task R1_OpenTargetRule_KeepsTheEffectsBeforeTheConsumingLookup(Route route)
+    {
+        const string tickFirst = "Mk(k) = if(tick() > 0, Cap(G(k)), Cap(G(k)))\n  A = Mk(0).Algorithm";
+        foreach (var rows in new[] { "A(5), P", "P, A(5)" })
+        {
+            var control = await RunWithBudget(Parsed(OpenTargetCell(tickFirst, "A(5)", rows)), route);
+            Assert.Equal("ok raw=S[6, 6] n=1", AsyncEvaluationHarness.NeutralOf(control.Result));
+            Assert.Equal(1, control.Budget.TickCount);
+        }
+
+        var warm = await RunWithBudget(MisExposed(OpenTargetCell(tickFirst, "A(5)", "A(5), P"), "F.P"), route);
+        AssertReuseRefusal(warm.Result);
+        Assert.Equal(1, warm.Budget.TickCount);
+
+        var cold = await RunWithBudget(MisExposed(OpenTargetCell(tickFirst, "A(5)", "P, A(5)"), "F.P"), route);
+        AssertTargetStepRefused(cold.Result, new SourceSpan(3, 8, 3, 15));
+        Assert.Equal(1, cold.Budget.TickCount);
+    }
+
+    /// <summary>
+    /// THE ADMISSION PASSES ON THROUGH NESTED RETAINED CELLS. <c>B</c>'s computation consumes the <c>G</c> that
+    /// <c>open Box.Sub</c> provides and notes the step; <c>A</c>'s computation reuses <c>B</c>, so <c>B</c>'s read
+    /// becomes <c>A</c>'s (the record is forwarded). The falsely exported sibling of <c>A</c> is refused in both row
+    /// orders: the warm reuse of <c>A</c>, and, when its own evaluation establishes both cells, the step noted in
+    /// <c>B</c>'s computation while the sibling is served.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RoutesWithSuspension))]
+    public async Task R1_OpenTargetRule_AnAdmissionPassesOnThroughANestedCell(Route route)
+    {
+        const string decls = "B = Cap(G(0)).Algorithm\n  A = Cap(B(0)).Algorithm";
+        Assert.Equal("ok raw=S[6, 6, 6] n=1", await Observe(Parsed(OpenTargetCell(decls, "A(5)", "B(5), A(5), P")), route));
+        Assert.Equal("ok raw=S[6, 6, 6] n=1", await Observe(Parsed(OpenTargetCell(decls, "A(5)", "P, B(5), A(5)")), route));
+        await AssertReuseRefused(MisExposed(OpenTargetCell(decls, "A(5)", "B(5), A(5), P"), "F.P"), route);
+        AssertTargetStepRefused(await Run(MisExposed(OpenTargetCell(decls, "A(5)", "P, B(5), A(5)"), "F.P"), route),
+            new SourceSpan(3, 8, 3, 15));
+    }
+
+    /// <summary>
+    /// A RETURNED CALLABLE'S OWN ACTIVATION IS NO INPUT. <c>Build</c> opens its own <c>Box.Sub</c>, whose step needs
+    /// <c>Build</c>'s activation; <c>B</c>'s computation consumes the selection, through an activation that computation
+    /// created itself, so the step is noted but recorded nowhere. The exported <c>Observe</c>, detached from <c>F</c>,
+    /// reads <c>B</c>'s returned callable in both row orders — the values, ticks and cells of the same program with
+    /// detachment disabled — while a falsely exported sibling that reads <c>F</c>'s <c>y</c> through the callable is
+    /// still refused.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RoutesWithSuspension))]
+    public async Task R1_OpenTargetRule_AReturnedCallablesOwnActivation_IsNoInput(Route route)
+    {
+        const string source = """
+            Cap(meta r) = r
+            F(y) = {
+              Build(z) = {
+                open Box.Sub
+                Box = {
+                  public Sub = {
+                    public G(x) = x + z
+                    z
+                  }
+                  0
+                }
+                Cap(G(0))
+              }
+              B = Build(5).Algorithm
+              Observe = B(1) + 0
+              ROWS
+            }
+            F(1)
+
+            """;
+        foreach (var (rows, value) in new[] { ("B(2), Observe, y", "ok raw=S[7, 6, 1] n=1"), ("Observe, B(2), y", "ok raw=S[6, 7, 1] n=1") })
+        {
+            var program = ExportedAlready(source.Replace("ROWS", rows, StringComparison.Ordinal), "F.Observe");
+            Assert.Equal(value, AsyncEvaluationHarness.NeutralOf(await CompareWithDetachmentDisabled(program, route)));
+            var observed = await RunObservingOpenLevels(program, route);
+            Assert.Equal((value, 1L), (AsyncEvaluationHarness.NeutralOf(observed.Result), observed.Notes));
+        }
+
+        var readingY = source.Replace("public G(x) = x + z", "public G(x) = x + z + y", StringComparison.Ordinal);
+        foreach (var rows in new[] { "B(2), Observe", "Observe, B(2)" })
+        {
+            var result = await Run(MisExposed(readingY.Replace("ROWS", rows, StringComparison.Ordinal), "F.Observe"), route);
+            Assert.True(result.IsError, AsyncEvaluationHarness.NeutralOf(result));
+        }
+    }
+
+    /// <summary>
+    /// COMPLEXITY OF THE ADMISSIONS. A level of <c>K</c> local-only targets is resolved ONCE per level state and keeps
+    /// <c>K</c> admissions with its providers; every consumed selection inside a retained cell's computation replays
+    /// them — <c>N</c> consumptions note <c>N·K</c> — and no target is resolved again to do so (one resolution, every
+    /// later consultation a reuse). Outside every retained computation the same reads note nothing.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(1, 4)]
+    [InlineData(16, 1)]
+    [InlineData(16, 4)]
+    [InlineData(64, 4)]
+    public void R1_OpenTargetRule_ALargeLevel_IsResolvedOnce_AndReplaysItsAdmissionsPerConsumption(int targets, int consumptions)
+    {
+        var observations = new EvaluationObservations();
+        var (result, _) = Evaluator.RunCountedObserved(Parsed(LargeOpenLevel(targets, consumptions, inCell: true)),
+            enableOptimizations: false, observations: observations);
+        Assert.Equal("ok raw=S[6, 6] n=1", AsyncEvaluationHarness.NeutralOf(result));
+        Assert.Equal(1, observations.OpenProviderLevelCount);
+        Assert.Equal(targets, observations.OpenTargetAdmissionEntryCount);
+        Assert.Equal((long)targets * consumptions, observations.OpenTargetAdmissionNoteCount);
+        Assert.Equal(observations.OpenLevelConsultationCount - 1, observations.OpenLevelReuseCount);
+
+        var outside = new EvaluationObservations();
+        var (plain, _) = Evaluator.RunCountedObserved(Parsed(LargeOpenLevel(targets, consumptions, inCell: false)),
+            enableOptimizations: false, observations: outside);
+        Assert.Equal("ok raw=S[6, 6] n=1", AsyncEvaluationHarness.NeutralOf(plain));
+        Assert.Equal((1L, (long)targets, 0L), (outside.OpenProviderLevelCount, outside.OpenTargetAdmissionEntryCount, outside.OpenTargetAdmissionNoteCount));
+    }
+
+    /// <summary>
+    /// <c>F</c> opens <c>Box.S1 … Box.SK</c>, each local-only through its output row, and <c>Other</c>, which provides
+    /// <c>G</c>. With <paramref name="inCell"/> the retained cell <c>A</c>'s computation selects <c>G</c>
+    /// <paramref name="consumptions"/> times (the condition of its <c>if</c>); otherwise the row does.
+    /// </summary>
+    private static string LargeOpenLevel(int targets, int consumptions, bool inCell)
+    {
+        var steps = string.Join(", ", Enumerable.Range(1, targets).Select(i => $"Box.S{i}"));
+        var members = string.Concat(Enumerable.Range(1, targets).Select(i => $"    public S{i} = {{\n      public H{i}(x) = x\n      y\n    }}\n"));
+        var reads = string.Join(" + ", Enumerable.Range(1, consumptions).Select(i => $"G({i})"));
+        var cell = inCell
+            ? $"  A = if({reads} > 0, Cap(Inc(0)), Cap(Inc(1))).Algorithm\n"
+            : "  A = Cap(Inc(0)).Algorithm\n";
+        var rows = inCell ? "A(5), A(5)" : $"if({reads} > 0, A(5), 0), A(5)";
+        return "Cap(meta r) = r\nInc(n) = n + 1\nF(y) = {\n  open " + steps + ", Other\n  Box = {\n" + members + "    0\n  }\n"
+            + "  Other = { public G(x) = x + 1 }\n" + cell + "  " + rows + "\n}\nF(1)\n";
+    }
+
+    /// <summary>
+    /// RETENTION OF THE ADMISSIONS. Each call's retained cell notes an admitted open-target step through the call's own
+    /// activation; the admissions hold serials and source nodes only, and live with the level state they belong to, so
+    /// a run of many calls keeps no completed call reachable: the live call partitions after a full collection do not
+    /// grow with the number of completed calls.
+    /// </summary>
+    [Fact]
+    public void R1_OpenTargetRule_ManyCallsKeepNoCompletedCallReachable()
+    {
+        const int MaxLivePartitions = 4;
+        foreach (var calls in new[] { 32, 512 })
+        {
+            var source = """
+                Cap(meta r) = r
+                F(y) = {
+                  open Box.Sub
+                  Box = {
+                    public Sub = {
+                      public G(x) = x + 1
+                      y
+                    }
+                    0
+                  }
+                  A = Cap(G(0)).Algorithm
+                  A(5) - 6
+                }
+                Step(n) = n + F(n)
+
+                """ + "repeat(Step(0), " + calls.ToString(CultureInfo.InvariantCulture) + ")\n";
+            var (live, added, value) = LiveOpenTargetPartitionsAfter(source);
+            Assert.Equal("0", value);
+            Assert.Equal(calls, added);
+            Assert.InRange(live, 0, MaxLivePartitions);
+        }
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static (int Live, long Added, string Value) LiveOpenTargetPartitionsAfter(string source)
+    {
+        var budget = RunForItsBudget(Parsed(source), out var value);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        var live = budget.AliasBindingCells.LivePartitionCount();
+        var added = budget.AliasBindingCells.AddedCount;
+        GC.KeepAlive(budget);
+        return (live, added, value);
+    }
+
+    /// <summary>
+    /// THE LOOP PLANNER CANNOT BYPASS AN ADMISSION. Inside a retained cell's computation the planner recognizes a
+    /// written <c>if</c> as the builtin only when its selection needs no input record: an open-provided builtin whose
+    /// lookup depended on an admitted local-only target step (<c>open Box.Sub</c>, <c>Sub</c> needing the level's
+    /// activation) is declined, so the generic route consumes — and notes — the selection; outside every retained
+    /// computation, or through an exported step, the same selection is recognized. (A source program's <c>if</c> is
+    /// the prelude's, found by the owner walk, so this needs a host chain without the prelude.)
+    /// </summary>
+    [Theory]
+    [InlineData(PropertyExposure.LocalOnlyCapturedAncestorParameters, false)]
+    [InlineData(PropertyExposure.Exported, true)]
+    public void R1_OpenTargetRule_ThePlannersIfRecognition_DeclinesASelectionThatCarriesAdmissions(PropertyExposure step, bool recognizedInCell)
+    {
+        var ctx = Evaluator.EvalCtx.Empty;
+        var ifMember = new Property("if", new Algorithm.Builtin(BuiltinId.@if), IsPublic: true);
+        var sub = new Property("Sub", new Algorithm.User(null, [], [], [ifMember], new OutputBundle([new Expr.Param("y")])), IsPublic: true, step)
+        {
+            RequiredAncestorParameters = step == PropertyExposure.Exported ? [] : ["y"],
+        };
+        var box = new Property("Box", new Algorithm.User(null, [], [], [sub], OutputBundle.Empty));
+        var level = new ScopeCtx(null, [], [box], ["y"]) { Activation = ParameterActivation.Capture(["y"], ctx, []) };
+        var head = new Algorithm.User(level, [], [new Expr.DotCall(new Expr.Resolve("Box"), "Sub", null)], [], OutputBundle.Empty);
+        var reading = ctx.Push(head);
+
+        Assert.True(Evaluator.ResolvesToBuiltinAlgorithm("if", BuiltinId.@if, reading));
+        var inCell = reading.MarkInputRecord(new Evaluator.AliasCellInputs(ctx.Budget.ActivationWatermark, ctx.Budget));
+        Assert.Equal(recognizedInCell, Evaluator.ResolvesToBuiltinAlgorithm("if", BuiltinId.@if, inCell));
     }
 
     /// <summary>

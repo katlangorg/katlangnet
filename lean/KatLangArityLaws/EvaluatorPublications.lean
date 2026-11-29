@@ -750,6 +750,15 @@ theorem pubDisc_noteMemberAccess (ctx : EvalCtx) (container : Algorithm) (p : Pr
   · exact pubDisc_pure ()
   · exact pubDisc_cellInputsStep _
 
+/-- An admitted `open`-target step a consumed selection depended on is a note (ledger R-1, the
+    `open`-target rule). -/
+theorem pubDisc_noteOpenAdmission (ctx : EvalCtx) (admission : OpenAdmission) :
+    PubDisc (noteOpenAdmission ctx admission) := by
+  unfold noteOpenAdmission
+  split
+  · exact pubDisc_pure ()
+  · exact pubDisc_cellInputsStep _
+
 /-- The judgment of a reuse is a step of the input records: a refusal in the starting state, or the
     admission of the reader. -/
 theorem pubDisc_judgeRetainedCellReuse (cell : Nat) (ctx : EvalCtx) :
@@ -933,6 +942,7 @@ macro "pub_tac_base" : tactic => `(tactic| without_info_trees ((try pub_unfold_r
   | (with_reducible apply pubDisc_cellInputsStep)
   | (with_reducible apply pubAt_cellInputsStep)
   | (with_reducible apply pubDisc_noteMemberAccess)
+  | (with_reducible apply pubDisc_noteOpenAdmission)
   | (with_reducible apply pubDisc_judgeRetainedCellReuse)
   | (with_reducible apply pub_modify; intro s; first
       | exact PubHeapKept.refl _
@@ -1116,7 +1126,7 @@ theorem pub_maxLoop (numbers : List Int) (current : Int) :
   | nil => unfold evalMaxCounted.maxLoop; pub_tac_base
   | cons n rest ih => unfold evalMaxCounted.maxLoop; pub_tac_base
 
-theorem pub_openNavigateWith (structureOf : Algorithm → EvalM Algorithm)
+theorem pub_openNavigateWith (structureOf : Algorithm → EvalM (Algorithm × List OpenAdmission))
     (h : ∀ a, PubDisc (structureOf a)) (ctx : EvalCtx) (notStatic : Error)
     (value : Algorithm) (receiverName : String) (steps : List Ident) :
     PubDisc (openNavigateWith structureOf ctx notStatic value receiverName steps) := by
@@ -1293,6 +1303,7 @@ macro "pub_tac" : tactic => `(tactic| without_info_trees ((try pub_unfold_rec) <
   | (with_reducible apply pubDisc_cellInputsStep)
   | (with_reducible apply pubAt_cellInputsStep)
   | (with_reducible apply pubDisc_noteMemberAccess)
+  | (with_reducible apply pubDisc_noteOpenAdmission)
   | (with_reducible apply pubDisc_judgeRetainedCellReuse)
   | (with_reducible apply pub_modify; intro s; first
       | exact PubHeapKept.refl _

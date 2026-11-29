@@ -212,6 +212,17 @@ public class MayCaptureCallsLeanArtifactTests
     private const int MinimumFiredPrograms = 499;
     private const int MinimumQuietPrograms = 3366;
 
+    [Fact]
+    public async Task OpenTargetRefusalCases_StillRequireCallCapture()
+    {
+        var hostPrograms = (await Programs.Value).Where(p => p.Corpus == HostParentCorpus).ToDictionary(p => p.Id);
+        foreach (var id in new[] { "HP-20h", "HP-20i", "HP-22b", "HP-22c", "HP-22e", "HP-22f", "HP-22g", "HP-22h", "HP-22j" })
+        {
+            Assert.NotNull(hostPrograms[id].LeanReference);
+            Assert.True(hostPrograms[id].MayCaptureCalls, id);
+        }
+    }
+
     /// <summary>
     /// Every comparable program has exactly one guard, with its own verdict and corpus definition.
     /// </summary>

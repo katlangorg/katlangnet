@@ -520,12 +520,14 @@ theorem written_carrier_projects_the_carrier (rec : EvalRec) (n : Ident) (caller
 
 /-- **Static open is stratified** (OD-C): a transparent reference whose target is a static NAME opens
 what DIRECT lookup finds in its own declarations and declaring chain — `lookupLexicalDirect`, never an
-open — read through the same stratified structure. -/
+open — read through the same stratified structure, with that structure's admissions and none of its own
+(a direct lookup checks no access; ledger R-1, the `open`-target rule). -/
 theorem open_structure_reads_direct_lookup (fuel : Nat) (ctx : EvalCtx) (p : Option ScopeCtx) (op : List Expr)
     (pr : List PropDef) (n : Ident) (id : Option PropertyIdentity) (found : Algorithm)
     (h : lookupLexicalDirect (.alias p op pr (.resolve n) id true) n = some found) :
     openStructure (fuel + 1) ctx (.alias p op pr (.resolve n) id true) = openStructure fuel ctx found := by
-  simp only [openStructure, Expr.staticAliasPath?, h, EvalM.pure_bind, openNavigateWith]
+  simp only [openStructure, Expr.staticAliasPath?, h, EvalM.pure_bind, openNavigateWith, List.nil_append]
+  exact EvalM.bind_pure' _
 
 /-- …and a static name that direct lookup does not find is unresolved — an open never resolves an
 open target's reference head. -/

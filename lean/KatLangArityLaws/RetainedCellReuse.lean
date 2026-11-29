@@ -14,7 +14,9 @@ computation has read an input through (`least`, `CellInputs.note`) with all such
 (`EvalCtx.inputRecord`) and every context derived from it inherits the mark, so the three input reads
 that go through an activation — a captured parameter operation (`capturedParameterActivation?`), an
 admitted local-only property read (`noteLocalOnlyRead`) and an admitted access of a local-only member
-(`noteMemberAccess`) — record themselves on the cell whose computation they belong to
+(`noteMemberAccess`; for a consumed selection through the opens, after the admitted local-only steps of
+every target of every consulted level, `noteOpenAdmission` — the `open`-target rule, owner decision
+November 2026, § 3) — record themselves on the cell whose computation they belong to
 (`noteCellInputsAt`), and on every cell that reused it of which they are an
 input too (`CellInputs.forwards`, `noteForwarded`).
 
@@ -51,7 +53,10 @@ What is proved here (all about the production definitions):
    no record the cell forwards to, and is never refused.
 3. THE DEMAND DECIDES (`lateRefused_unserved`, `lateRefused_attached`, `noteCellInput_unserved`): while
    no detached evaluation is served — or none that detaches the activation — the note is never
-   refused: it writes the input records only.
+   refused: it writes the input records only. The `open`-target rule's writer is one such step
+   (`noteOpenAdmission_marked`, `noteOpenAdmission_outcome`, `noteOpenAdmission_unserved`), and a consumed selection makes its target
+   notes first, then the provided member's (`noteOpenAccess_order`; a structural selection none,
+   `noteOpenAccess_structural`).
 4. SERVING (`servingDetached_served`, `servingDetached_default`, `servingDetached_raised`): an
    owner set the records already serve, the empty set in particular, runs the evaluation itself;
    otherwise the evaluation runs under the extended owner set, which is restored whatever its completed
@@ -351,6 +356,73 @@ theorem noteCellInput_unserved (ctx : EvalCtx) (activation : Nat) (refusal : Err
     (noteCellInput ctx activation refusal).runState s = (.ok (), s.noteInput ctx activation) :=
   noteCellInput_run_of_admitted ctx activation refusal s
     (EvalState.lateRefusedFor_unserved s ctx activation h)
+
+/-! ### The `open`-target rule's writer (owner decision November 2026, Option C)
+
+A consumed selection through the opens notes the admitted local-only steps of every target of every level
+the lookup consulted (`ResolvedProperty.openAdmissions`), in order, before the provided member
+(`noteOpenAccess`); each is ONE step of the input records over the activations its access used — the writer
+of an admitted member access (`CellRecords.noteReads`). -/
+
+/-- **ONE STEP OF THE INPUT RECORDS.** Inside a retained cell's computation an admitted `open`-target step is the
+    writer of an admitted member access over the activations the step's access used (`CellRecords.noteReads`, with
+    the step's own refusal); outside every such computation it is no step (`noteOpenAdmission_unmarked`). -/
+theorem noteOpenAdmission_marked (ctx : EvalCtx) (admission : OpenAdmission) (cell : Nat)
+    (h : ctx.inputRecord = some cell) :
+    noteOpenAdmission ctx admission =
+      cellInputsStep fun inputs => inputs.noteReads cell admission.reads admission.refusal := by
+  unfold noteOpenAdmission
+  rw [h]
+
+/-- Its two outcomes: refused in the state it started from, or the input records rewritten — no other part of the
+    state changes. -/
+theorem noteOpenAdmission_outcome (ctx : EvalCtx) (admission : OpenAdmission) (s : EvalState) :
+    (∃ refusal, (noteOpenAdmission ctx admission).runState s = (.error refusal, s)) ∨
+      ∃ inputs, (noteOpenAdmission ctx admission).runState s = (.ok (), { s with cellInputs := inputs }) := by
+  cases h : ctx.inputRecord with
+  | none =>
+    rw [noteOpenAdmission_unmarked _ _ h]
+    exact .inr ⟨s.cellInputs, rfl⟩
+  | some cell =>
+    rw [noteOpenAdmission_marked _ _ _ h]
+    rcases cellInputsStep_outcome (fun inputs => inputs.noteReads cell admission.reads admission.refusal) s with
+      hr | ⟨_, inputs, hr⟩
+    · exact .inl hr
+    · exact .inr ⟨inputs, hr⟩
+
+/-- **THE DEMAND DECIDES**, for the `open`-target rule too: while no detached evaluation is served, an admitted
+    target step is never refused — the input records alone change. -/
+theorem noteOpenAdmission_unserved (ctx : EvalCtx) (admission : OpenAdmission) (s : EvalState)
+    (h : s.cellInputs.serving = []) :
+    ∃ inputs, (noteOpenAdmission ctx admission).runState s = (.ok (), { s with cellInputs := inputs }) := by
+  cases hrec : ctx.inputRecord with
+  | none =>
+    rw [noteOpenAdmission_unmarked _ _ hrec]
+    exact ⟨s.cellInputs, rfl⟩
+  | some cell =>
+    rw [noteOpenAdmission_marked _ _ _ hrec, cellInputsStep_run]
+    have hnot : admission.reads.any (s.cellInputs.lateRefused cell) = false :=
+      List.any_eq_false.mpr (fun x _ => by simp [lateRefused_unserved _ _ _ h])
+    unfold CellRecords.noteReads
+    simp only [hnot, Bool.false_eq_true, ite_false]
+    exact ⟨_, rfl⟩
+
+/-- **THE CONSUMED SELECTION'S NOTES, IN ORDER.** For a binding an `open` provided, the admitted target steps the
+    selection depended on — the consulted levels', nearest first, each in resolution order — and then the
+    provided member's own admission. -/
+theorem noteOpenAccess_order (ctx : EvalCtx) (resolved : ResolvedProperty) (refusal : Error)
+    (h : resolved.openRefusal = some refusal) :
+    noteOpenAccess ctx resolved = (do
+      resolved.openAdmissions.forM (noteOpenAdmission ctx)
+      noteMemberAccess ctx resolved.owner resolved.binding refusal) := by
+  unfold noteOpenAccess
+  rw [h]
+
+/-- A structural selection notes nothing: no access law judged it, and its lookup consulted no open. -/
+theorem noteOpenAccess_structural (ctx : EvalCtx) (resolved : ResolvedProperty)
+    (h : resolved.openRefusal = none) : noteOpenAccess ctx resolved = pure () := by
+  unfold noteOpenAccess
+  rw [h]
 
 /-! ## 4. Serving -/
 

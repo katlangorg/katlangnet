@@ -30,7 +30,7 @@ So a wrong `exported` flag is a deterministic refusal on the paths these laws co
 `unknownName` at the parameter operation, `localOnlyProperty` at a navigation or at a local-only
 read — never a value read from a pre-existing input. A retained runtime-alias binding cell is reached
 by the alias chase instead; its reuse is judged against the reader BEFORE its channel runs (ledger row
-R-1, qualified, November 2026: `KatLangArityLaws/RetainedCellReuse.lean`), and inside a retained cell's
+R-1, November 2026: `KatLangArityLaws/RetainedCellReuse.lean`), and inside a retained cell's
 computation an input read that lands below a reader admitted to the cell, while a detached evaluation
 that detaches the activation is served, is the same refusal (`activation_late_refused`,
 `noteLocalOnlyRead_run`).

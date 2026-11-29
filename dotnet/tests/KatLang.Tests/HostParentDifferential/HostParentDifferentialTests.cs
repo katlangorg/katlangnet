@@ -61,7 +61,7 @@ public class HostParentDifferentialTests
         Assert.Contains("\nimport CoreTests.HostParentDifferential\n", root, StringComparison.Ordinal);
     }
 
-    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target qualification), its escaped projection HP-21, the open-target decision witnesses HP-22 and the returned callables across detached reads HP-23.</summary>
+    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22 and the returned callables across detached reads HP-23.</summary>
     [Fact]
     public void CorpusIds_AreStableUnique_AndCoverTheWholeMatrix()
     {
@@ -95,13 +95,16 @@ public class HostParentDifferentialTests
 
     /// <summary>
     /// The pinned coverage floors: the CURRENT counts of the corpus. They may only be RAISED (or
-    /// lowered in a reviewed diff that deliberately removes cases); the coverage-drop controls
-    /// (<see cref="CoverageDropControl_LosingOneUnitOfAMetricFailsTheRatchet"/>) fail while a floor
-    /// is below its current count, so a floor cannot go stale after cases are added.
+    /// lowered in a reviewed diff that deliberately removes cases, or turns successful cases into
+    /// failures whose guards <see cref="ExpectedFailureCacheGuardNames"/> then pins); the coverage-drop
+    /// controls (<see cref="CoverageDropControl_LosingOneUnitOfAMetricFailsTheRatchet"/>) fail while a
+    /// floor is below its current count, so a floor cannot go stale after cases are added. (The
+    /// success-cache-guard floor fell from 254 to 245 with the open-target rule of ledger R-1, November
+    /// 2026: HP-20h/i and HP-22b/c/e/f/g/h/j, one success guard each, are refusals now.)
     /// </summary>
     private const int MinimumComparableCases = 203;
     private const int MinimumComparableCasesWithPreWiredParents = 124;
-    private const int MinimumSuccessCacheGuards = 254;
+    private const int MinimumSuccessCacheGuards = 245;
 
     private const string ComparableMetric = "comparable";
     private const string PreWiredMetric = "pre-wired";
@@ -261,13 +264,16 @@ public class HostParentDifferentialTests
         // of a cell known to depend on the call's input is refused before it runs.
         ("HP-19u", ["P"]), ("HP-19v", ["P"]), ("HP-19x", ["P"]), ("HP-19y", ["P"]), ("HP-19z", ["P"]),
         // The same through an `open`-provided member (the open route): both row orders, the forwarded record
-        // and a cold channel refused before its effect. (The open-target qualification, HP-20h / HP-20i, and the
+        // and a cold channel refused before its effect; and through a local-only `open` TARGET step (the open-target
+        // rule, HP-20h / HP-20i), both row orders. (The controls succeed.)
+        ("HP-20a", ["P"]), ("HP-20b", ["P"]), ("HP-20d", ["P"]), ("HP-20e", ["P"]), ("HP-20f", ["P"]), ("HP-20h", ["P"]), ("HP-20i", ["P"]),
+        // The open-target rule's witnesses: each falsely exported reuse refused in both row orders (the reference
+        // target, the memoized level, the unrelated target, the consulted non-deciding level), each sibling's own direct
+        // use refused at the target's step, a sibling target that can never pass, and the ambiguous host tree. (The
         // controls succeed.)
-        ("HP-20a", ["P"]), ("HP-20b", ["P"]), ("HP-20d", ["P"]), ("HP-20e", ["P"]), ("HP-20f", ["P"]),
-        // The open-target decision witnesses (owner decision pending): each falsely exported sibling's own direct use
-        // refused at the target's step, a sibling target that can never pass, and the ambiguous host tree. (Their
-        // reuses, still unrefused, and the controls succeed.)
-        ("HP-22a", ["P"]), ("HP-22d", ["P"]), ("HP-22i", ["P"]), ("HP-22k", ["P"]), ("HP-22l", ["P"]), ("HP-22n", ["P"]), ("HP-22o", ["P"]),
+        ("HP-22a", ["P"]), ("HP-22b", ["P"]), ("HP-22c", ["P"]), ("HP-22d", ["P"]), ("HP-22e", ["P"]), ("HP-22f", ["P"]),
+        ("HP-22g", ["P"]), ("HP-22h", ["P"]), ("HP-22i", ["P"]), ("HP-22j", ["P"]), ("HP-22k", ["P"]), ("HP-22l", ["P"]),
+        ("HP-22n", ["P"]), ("HP-22o", ["P"]),
         ("HP-21a", ["P"]),
         // Returned callables across detached reads: an enclosing call's input read through the returned callable
         // (both row orders) and a falsely exported member of the callable's level are still refused.

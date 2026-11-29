@@ -723,13 +723,15 @@ def htTrySpecs (bind : Bool) (key : Option Name) : TacticM Bool := do
     catch _ => restoreState saved
   return false
 
-/-- Result types that carry no need address (`Algorithm`, `ResolvedProperty`, text, flags, …). -/
+/-- Result types that carry no need address (`Algorithm`, `ResolvedProperty`, text, flags, …). An
+    `OpenAdmission` (ledger R-1, the `open`-target rule) holds lexical-activation serials and an error,
+    never a need address. -/
 partial def htAddressFree (t : Lean.Expr) : Bool :=
   match t.getAppFn with
   | .const c _ =>
     if c ∈ [``KatLang.Algorithm, ``KatLang.ResolvedProperty, ``Bool, ``String, ``Unit, ``PUnit, ``Int,
         ``KatLang.PlanRoute, ``KatLang.RuntimeAliasStep, ``KatLang.Expr, ``KatLang.PropDef,
-        ``KatLang.DotSelection] then true
+        ``KatLang.DotSelection, ``KatLang.OpenAdmission] then true
     else if c == ``Option || c == ``List then
       if t.getAppNumArgs == 1 then htAddressFree (t.getArg! 0) else false
     else if c == ``Prod then

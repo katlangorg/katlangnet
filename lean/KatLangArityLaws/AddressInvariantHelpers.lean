@@ -250,7 +250,7 @@ attribute [ht_spec] SoundI.forIn_true SoundI.forM_true SoundI.foldlM_true SoundI
 /-! ## Recursive helpers with address-free results -/
 
 theorem openNavigateWith_aux {P : Array NeedCell → Prop} (hP : HMono P)
-    {structureOf : Algorithm → EvalM Algorithm} (hs : ∀ a, SoundI P (structureOf a) (fun _ _ => True))
+    {structureOf : Algorithm → EvalM (Algorithm × List OpenAdmission)} (hs : ∀ a, SoundI P (structureOf a) (fun _ _ => True))
     (ctx : EvalCtx) (notStatic : Error) (value : Algorithm) (receiverName : String) (steps : List Ident) :
     SoundI P (openNavigateWith structureOf ctx notStatic value receiverName steps) (fun _ _ => True) := by
   induction steps generalizing value receiverName with

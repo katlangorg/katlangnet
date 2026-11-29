@@ -1263,13 +1263,15 @@ refused"): the production `resolveOpen` resolves its written target and then tha
 STRUCTURE (`openStructure`, which follows a static transparent reference through direct lookup only —
 never an open), and applies the provider rule to THAT structure — so `open A` with `A = Lib` opens
 `Lib`'s own provider, and `open A, Lib` is one provider. (The resolution `resolveAlgForOpen` is a
-plain total definition; this theorem is its composition with the provider rule.) -/
+plain total definition; this theorem is its composition with the provider rule.) The target's
+ADMISSIONS (ledger R-1, the `open`-target rule) are its path's, then those of the reference paths its
+structure crosses, in that order. -/
 theorem resolveOpen_opens_the_target_structure (e : Expr) (ctx : EvalCtx) (a provider : Algorithm)
-    (state state' state'' : EvalState)
-    (h : (resolveAlgForOpen e ctx).runState state = (.ok a, state'))
-    (hs : (openStructure (openStructureFuel a) ctx a).runState state' = (.ok provider, state''))
+    (path crossed : List OpenAdmission) (state state' state'' : EvalState)
+    (h : (resolveAlgForOpen e ctx).runState state = (.ok (a, path), state'))
+    (hs : (openStructure (openStructureFuel a) ctx a).runState state' = (.ok (provider, crossed), state''))
     (hb : provider.isBuiltin = false) (hr : provider.requiresArguments = false) :
-    (resolveOpen e ctx).runState state = (.ok provider, state'') := by
+    (resolveOpen e ctx).runState state = (.ok (provider, path ++ crossed), state'') := by
   show ((resolveAlgForOpen e ctx).runState >>= fun a => _) state = _
   simp only [bind, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, StateT.bind]
   rw [h]
@@ -1282,10 +1284,10 @@ theorem resolveOpen_opens_the_target_structure (e : Expr) (ctx : EvalCtx) (a pro
 /-- A STRUCTURAL CARRIER IS ITS OWN OPEN NAMESPACE (OD-C, M4★): `openStructure` never follows a
 carrier's forwarding row — its output is never evaluated, its target never resolved — and `open` admits
 it as a provider of its own public declarations (`requiresArguments` is false for every alias that
-reaches the provider rule). -/
+reaches the provider rule). Crossing nothing, it admits nothing (ledger R-1, the `open`-target rule). -/
 theorem carrier_is_its_own_open_namespace (fuel : Nat) (ctx : EvalCtx) (p : Option ScopeCtx) (op : List Expr)
     (pr : List PropDef) (target : Expr) (id : Option PropertyIdentity) (s : EvalState) :
-    (openStructure fuel ctx (.alias p op pr target id false)).runState s = (.ok (.alias p op pr target id false), s)
+    (openStructure fuel ctx (.alias p op pr target id false)).runState s = (.ok (.alias p op pr target id false, []), s)
       ∧ (Algorithm.alias p op pr target id false).requiresArguments = false := by
   refine ⟨?_, rfl⟩
   cases fuel <;> rfl

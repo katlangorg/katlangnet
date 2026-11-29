@@ -54,11 +54,12 @@ namespace KatLang;
 /// local-only read — instead of exposing an inaccessible member's value or reusing
 /// another call's value for the rest of the run. The binding cell a runtime-target
 /// alias retains is checked as well (row R-1 of
-/// <c>docs/design/formal-correspondence-ledger.md</c>, qualified, November 2026): it
+/// <c>docs/design/formal-correspondence-ledger.md</c>, November 2026): it
 /// records the input reads of its computation — a captured parameter operation, a
 /// local-only property read, an admitted access of a local-only member by a dot
-/// access, a static alias path step or an <c>open</c> that provides the name (not the
-/// path step of an <c>open</c> target: that row's open-target qualification) — and an
+/// access, a static alias path step or an <c>open</c> that provides the name, and
+/// every admitted local-only step of the <c>open</c> targets such a selection
+/// depended on (every target of every level the lookup consulted) — and an
 /// exported evaluation that reuses a cell known to have read an input of an
 /// activation detached in it is refused before the cell's channel runs, with the
 /// alias's own <see cref="KatLangErrorCode.LocalOnlyProperty"/>, whichever read
@@ -95,14 +96,15 @@ public static partial class Evaluator
         bool CrossesCarrier = false)
     {
         /// <summary>
-        /// THE OPEN ROUTE'S ADMISSION (ledger R-1, November 2026; Lean <c>ResolvedProperty.openRefusal</c>):
-        /// the display name of the <c>open</c> that PROVIDED this binding, whose access law admitted the
-        /// selected member at the reading site (<see cref="SelectOpenHit"/>; its refusal names this
-        /// provider), or null for a structural selection, which no access law judges. The lookup that sets
-        /// it notes nothing; the consumer of the selected member makes the admission's input read
-        /// (<see cref="AdmitOpenAccess"/>).
+        /// THE OPEN ROUTE'S ADMISSIONS (ledger R-1, November 2026; Lean <c>ResolvedProperty.openRefusal</c> and
+        /// <c>ResolvedProperty.openAdmissions</c>): for a binding an <c>open</c> PROVIDED, the display name of that
+        /// open, whose access law admitted the selected member at the reading site (<see cref="SelectOpenHit"/>; its
+        /// refusal names this provider), with the admitted target steps of every level the lookup consulted (the
+        /// <c>open</c>-target rule); null for a structural selection, which no access law judges. One reference, so
+        /// this struct keeps its size on the recursion spines that hold it. The lookup that sets it notes nothing; the
+        /// consumer of the selected member makes the admissions' input reads (<see cref="AdmitOpenAccess"/>).
         /// </summary>
-        internal string? OpenProvider { get; init; }
+        internal OpenSelection? Open { get; init; }
     }
 
     // ── EvalCtx (Lean: EvalCtx) ─────────────────────────────────────────────
@@ -638,20 +640,49 @@ public static partial class Evaluator
     /// of the retained cell whose computation makes it (<see cref="AliasCellInputs.AdmitMemberAccess"/>) unless
     /// <paramref name="noteAdmission"/> is false: the <c>open</c> route's state-free judgments pass false
     /// — an <c>open</c>-provided name is noted where its selection is consumed (<see cref="AdmitOpenAccess"/>),
-    /// an <c>open</c> target's path step is not noted (ledger R-1, open-target qualification).
+    /// and so is an <c>open</c> target's path step, which the resolution reports with the activations it used
+    /// (<see cref="AdmitsOpenTargetStep"/>, <see cref="OpenTargetAdmission"/>; ledger R-1, the <c>open</c>-target rule).
     /// Lean: memberAccessible? (with <c>noteMemberAccess</c> at the noting callers).
     /// </summary>
     internal static bool IsAccessibleFrom(Property member, Algorithm container, EvalCtx ctx, bool noteAdmission = true)
     {
         if (IsExported(member))
             return true;
+
+        // Record all owners only after every access check succeeds (Lean: memberAccessActivations).
+        var record = noteAdmission ? ctx.InputRecord : null;
+        if (!AccessOwnersUsable(member, container, ctx, record is not null, out var used))
+            return false;
+        return record is null || record.AdmitMemberAccess(used);
+    }
+
+    /// <summary>
+    /// <see cref="IsAccessibleFrom"/>'s judgment of an <c>open</c> TARGET's member step (ledger R-1, the
+    /// <c>open</c>-target rule; Lean <c>memberAccessible?</c> with <c>openAdmissionOf</c>): the same law, which
+    /// notes nothing, and for an admitted local-only step the owner activations the access used
+    /// (<paramref name="used"/>; null for an access that used none — an exported step). The resolution keeps them
+    /// with its result (<see cref="OpenStructureChase.Admit"/>); the evaluation that consumes a selection made
+    /// through the level notes them (<see cref="AdmitOpenAccess"/>).
+    /// </summary>
+    private static bool AdmitsOpenTargetStep(Property member, Algorithm container, EvalCtx ctx, out List<long>? used)
+    {
+        used = null;
+        return IsExported(member) || AccessOwnersUsable(member, container, ctx, collect: true, out used);
+    }
+
+    /// <summary>
+    /// THE OWNER WALK of the member-accessibility law for a non-exported member (<see cref="IsAccessibleFrom"/>):
+    /// whether every owner the member's capture requirements name is the same declaration and a usable activation
+    /// on the site's lexical chain, and, when <paramref name="collect"/>, the serials of those activations, in
+    /// requirement order (Lean <c>memberAccessActivations</c>; null when none was collected).
+    /// </summary>
+    private static bool AccessOwnersUsable(Property member, Algorithm container, EvalCtx ctx, bool collect, out List<long>? used)
+    {
+        used = null;
         if (member.Exposure != PropertyExposure.LocalOnlyCapturedAncestorParameters || ctx.Head is null)
             return false;
 
         var declaringScope = ScopeInContext(container, ctx);
-        // Record all owners only after every access check succeeds (Lean: memberAccessActivations).
-        var record = noteAdmission ? ctx.InputRecord : null;
-        List<long>? used = null;
         if (member.CaptureRequirements is { } requirements)
         {
             foreach (var requirement in requirements)
@@ -665,10 +696,10 @@ public static partial class Evaluator
                     || IsDetached(activation, ctx)
                     || !LexicalChainContains(ctx, owner))
                     return false;
-                if (record is not null)
+                if (collect)
                     (used ??= []).Add(activation.Serial);
             }
-            return record is null || record.AdmitMemberAccess(used);
+            return true;
         }
         foreach (var name in member.RequiredAncestorParameters)
         {
@@ -677,11 +708,11 @@ public static partial class Evaluator
                 || IsDetached(activation, ctx)
                 || !LexicalChainContains(ctx, owner))
                 return false;
-            if (record is not null)
+            if (collect)
                 (used ??= []).Add(activation.Serial);
         }
 
-        return record is null || record.AdmitMemberAccess(used);
+        return true;
     }
 
     /// <summary>
@@ -1619,13 +1650,13 @@ public static partial class Evaluator
     /// </summary>
     private static EvalResult<Algorithm> ResolveOpen(Expr openExpr, EvalCtx ctx, ref OpenStructureChase? chase)
     {
-        var resolved = ResolveAlgForOpen(openExpr, ctx, ref chase);
+        var resolved = ResolveAlgForOpen(openExpr, openExpr, ctx, ref chase);
         if (resolved.IsError)
             return resolved;
 
         // OD-C (M4★): a transparent reference opens its TARGET's namespace, under the target's own
         // provider identity (so `open A, Lib` with `A = Lib` is ONE provider).
-        var provider = OpenStructure(resolved.Value, ctx, ref chase);
+        var provider = OpenStructure(resolved.Value, openExpr, ctx, ref chase);
         if (provider.IsError)
             return AtSpanIfMissing(provider.Error, openExpr.Span);
         if (provider.Value is Algorithm.Builtin)
@@ -1661,7 +1692,7 @@ public static partial class Evaluator
     /// list. Reference hops and publication of name-run ends observe the run's cancellation. The first
     /// failure aborts the whole open list and drops its chase, so a failed walk finishes no step.</para>
     /// </summary>
-    private static EvalResult<Algorithm> OpenStructure(Algorithm algorithm, EvalCtx ctx, ref OpenStructureChase? chase)
+    private static EvalResult<Algorithm> OpenStructure(Algorithm algorithm, Expr site, EvalCtx ctx, ref OpenStructureChase? chase)
     {
         if (!System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
             return new EvalError.EvaluationStackExhausted();
@@ -1687,7 +1718,7 @@ public static partial class Evaluator
                 if (ctx.Budget.CheckContinuation() is { } terminal)
                     return terminal;
                 chase ??= new OpenStructureChase();
-                if (chase.MemberEnd(reference) is { } end)
+                if (chase.MemberEnd(reference, site) is { } end)
                 {
                     ctx.Observations?.RecordOpenStructureRememberedEnd();
                     current = end;
@@ -1758,8 +1789,11 @@ public static partial class Evaluator
                         : new EvalError.IllegalInEval(AliasTargetNotStaticPathMessage(step.Reference.Target)) { Span = step.Reference.Target.Span };
                 }
 
-                if (!IsAccessibleFrom(member, receiver, ctx, noteAdmission: false))
+                if (!AdmitsOpenTargetStep(member, receiver, ctx, out var used))
                     return LocalOnlyPropertyError(OpenExprName(edge.Target), member) with { Span = edge.Span };
+                // An admitted step that used activations is an admission of the target (ledger R-1).
+                if (used is not null)
+                    chase!.Admit(used, edge, member, site);
                 current = ChildOfInContext(receiver, member.Value, ctx);
 
                 // The next member step waits for this member as its receiver; after the last one, the waiting walk
@@ -1885,14 +1919,22 @@ public static partial class Evaluator
 
     // All targets of one open list are resolved from one reader. A completed member path can be
     // reused here, including by a sibling receiver. The active path ends at each receiver return.
+    // The same state collects the list's TARGET ADMISSIONS (ledger R-1, the open-target rule), in the
+    // order the walks make their checks; a remembered member end replays the admissions of the walk it
+    // skips, so every target reports what its own walk would (Lean re-walks each target).
     private sealed class OpenStructureChase
     {
         private readonly HashSet<OpenStructureKey> _onChain = [];
-        private readonly List<OpenStructureKey> _taken = [];
-        private Dictionary<OpenStructureKey, Algorithm>? _memberEnds;
+        // The steps on the chain, each with the admission count when it was visited: the first admission of its walk.
+        private readonly List<(OpenStructureKey Step, int FirstAdmission)> _taken = [];
+        private Dictionary<OpenStructureKey, (Algorithm End, int From, int To)>? _memberEnds;
+        private List<OpenTargetAdmission>? _admissions;
 
         /// <summary>The number of steps on the chain, where a receiver walk starts.</summary>
         internal int Mark => _taken.Count;
+
+        /// <summary>The number of admissions collected so far.</summary>
+        internal int AdmissionCount => _admissions?.Count ?? 0;
 
         /// <summary>Records a step on <paramref name="reference"/>; false when it is already on the chain (a cycle).</summary>
         internal bool Visit(Algorithm.Alias reference)
@@ -1900,12 +1942,36 @@ public static partial class Evaluator
             var visit = new OpenStructureKey(reference);
             if (!_onChain.Add(visit))
                 return false;
-            _taken.Add(visit);
+            _taken.Add((visit, AdmissionCount));
             return true;
         }
 
-        internal Algorithm? MemberEnd(Algorithm.Alias reference)
-            => _memberEnds?.GetValueOrDefault(new OpenStructureKey(reference));
+        /// <summary>
+        /// A remembered member path contributes its previous walk at the current site.
+        /// Keep a backward range so shared paths also share their evidence until consumption.
+        /// </summary>
+        internal Algorithm? MemberEnd(Algorithm.Alias reference, Expr site)
+        {
+            if (_memberEnds is null || !_memberEnds.TryGetValue(new OpenStructureKey(reference), out var remembered))
+                return null;
+            if (remembered.From < remembered.To)
+                _admissions!.Add(new OpenTargetAdmission.Repeat(remembered.From, remembered.To, site));
+            return remembered.End;
+        }
+
+        /// <summary>Collects an admitted step of the walk in progress (<see cref="AdmitsOpenTargetStep"/>).</summary>
+        internal void Admit(List<long> used, Expr.DotCall step, Property member, Expr site)
+            => (_admissions ??= []).Add(new OpenTargetAdmission.Step(used, step, member, site));
+
+        /// <summary>Names the open whose target collected the admissions from <paramref name="from"/> on (its refusal frame).</summary>
+        internal void NameOpen(int from, string open)
+        {
+            for (var index = from; index < AdmissionCount; index++)
+                _admissions![index].Open = open;
+        }
+
+        /// <summary>The admissions collected, in order, or null when there are none.</summary>
+        internal OpenTargetAdmission[]? Admissions() => _admissions is { Count: > 0 } admissions ? admissions.ToArray() : null;
 
         internal EvalError? Finish(int mark, Algorithm end, EvaluationBudget budget)
         {
@@ -1913,14 +1979,66 @@ public static partial class Evaluator
             {
                 if (budget.CheckContinuation() is { } terminal)
                     return terminal;
-                var step = _taken[index];
+                var (step, firstAdmission) = _taken[index];
                 _onChain.Remove(step);
                 if (step.IsMemberPath)
-                    (_memberEnds ??= []).TryAdd(step, end);
+                    (_memberEnds ??= []).TryAdd(step, (end, firstAdmission, AdmissionCount));
             }
             _taken.RemoveRange(mark, _taken.Count - mark);
             return null;
         }
+    }
+
+    /// <summary>
+    /// A level's ordered target evidence (Lean <c>OpenAdmission</c>). A new step carries each owner it used.
+    /// A remembered path refers to a range of earlier entries in the same level. Its occurrence supplies
+    /// the open frame and the target expression that positions a host-built step with a missing span.
+    /// </summary>
+    internal closed record OpenTargetAdmission(Expr Site)
+    {
+        // Assigned once before the level is published.
+        internal string Open { get; set; } = string.Empty;
+
+        internal sealed record Step(List<long> Serials, Expr.DotCall Edge, Property Member, Expr Site) : OpenTargetAdmission(Site)
+        {
+            internal EvalError Refusal(OpenTargetAdmission occurrence)
+            {
+                var step = LocalOnlyPropertyError(OpenExprName(Edge.Target), Member) with { Span = Edge.Span ?? occurrence.Site.Span };
+                return new EvalError.WithContext(CtxOpen(occurrence.Open), step) { Span = step.Span };
+            }
+        }
+
+        internal sealed record Repeat(int From, int To, Expr Site) : OpenTargetAdmission(Site);
+    }
+
+    /// <summary>
+    /// THE OPEN SELECTION A LEXICAL LOOKUP MADE (ledger R-1; Lean <c>ResolvedProperty.openRefusal</c> with
+    /// <c>ResolvedProperty.openAdmissions</c>): the display name of the open that PROVIDED the binding — the
+    /// provider the member's own refusal names — and the TARGET ADMISSIONS the selection depended on: those of the
+    /// levels the lookup consulted before the deciding one (<see cref="Earlier"/>, nearest first) and the deciding
+    /// level's own (<see cref="Level"/>). One reference on <see cref="ResolvedLexicalProperty"/>, shared by every hit
+    /// of the same provider of one level state (<see cref="ResolvedOpenLevel.SelectionOf"/>).
+    /// </summary>
+    internal sealed class OpenSelection(string provider, int position, OpenTargetAdmission[]? earlier, OpenTargetAdmission[]? level,
+        List<OpenTargetAdmission[]>? intervening = null)
+    {
+        /// <summary>The display name of the providing open.</summary>
+        internal string Provider { get; } = provider;
+
+        /// <summary>The provider's position in its level (the selection cache's key).</summary>
+        internal int Position { get; } = position;
+
+        /// <summary>The first non-deciding level with admissions, or null.</summary>
+        internal OpenTargetAdmission[]? Earlier { get; } = earlier;
+
+        /// <summary>Additional non-deciding levels in lookup order. Their admission arrays belong to those levels.</summary>
+        internal List<OpenTargetAdmission[]>? Intervening { get; } = intervening;
+
+        /// <summary>The deciding level's admissions, in order, or null.</summary>
+        internal OpenTargetAdmission[]? Level { get; } = level;
+
+        /// <summary>Whether the selection depended on any admitted target step.</summary>
+        internal bool HasTargetAdmissions => Earlier is not null || Level is not null;
     }
 
     /// <summary>
@@ -1997,14 +2115,70 @@ public static partial class Evaluator
         // The highest watermark these providers are known to stand under (AnswersWatermark).
         private long _resolvedUnder;
 
+        // The open selections of the providers (SelectionOf), each built by its provider's first hit on a memoized
+        // level and shared by every later hit; a selection that also carries earlier levels' admissions is kept for
+        // the last such sequence only.
+        private OpenSelection?[]? _selections;
+        private OpenSelection? _lastCombined;
+
         internal ResolvedOpenLevel(ScopeCtx? level, Evaluation.EvaluationBudget run, IReadOnlyList<ResolvedOpen> providers,
-            long resolvedUnder = 0)
+            long resolvedUnder = 0, OpenTargetAdmission[]? admissions = null)
         {
             Level = level;
             Run = run;
             _providers = providers;
             _bindings = run.PropertyBindings;
             _resolvedUnder = resolvedUnder;
+            Admissions = admissions;
+        }
+
+        /// <summary>
+        /// THE LEVEL'S TARGET ADMISSIONS (ledger R-1, the <c>open</c>-target rule; <see cref="ResolveAllOpens"/>):
+        /// every admitted local-only step of every target the resolution walked, in resolution order, or null when
+        /// there are none — computed with the providers and memoized with them, so a cold and a memoized level supply
+        /// the same facts. A reader the providers answer (<see cref="AnswersWatermark"/>) finds the same owner
+        /// activations usable, so the admissions stand for every such reader: every activation the resolution's checks
+        /// used lies at or above the known bound. They live as long as this level state, as the providers do.
+        /// </summary>
+        internal OpenTargetAdmission[]? Admissions { get; }
+
+        /// <summary>
+        /// The open selection of the hit at <paramref name="position"/> for a lookup whose earlier consulted levels
+        /// admitted <paramref name="earlier"/> (null when none did): the provider's display name with the admissions the
+        /// selection depended on (<see cref="ResolvedLexicalProperty.Open"/>). Shared, not rebuilt, by the later hits of
+        /// a memoized level: the plain selection of each provider, and the last combined one.
+        /// </summary>
+        internal OpenSelection SelectionOf(int position, OpenTargetAdmission[]? earlier, List<OpenTargetAdmission[]>? intervening)
+        {
+            if (Level is null || intervening is not null)
+                return new OpenSelection(_providers[position].DisplayName, position, earlier, Admissions, intervening);
+
+            if (earlier is not null)
+            {
+                var last = Volatile.Read(ref _lastCombined);
+                if (last is not null && last.Position == position && ReferenceEquals(last.Earlier, earlier))
+                    return last;
+                var combined = new OpenSelection(_providers[position].DisplayName, position, earlier, Admissions);
+                Volatile.Write(ref _lastCombined, combined);
+                return combined;
+            }
+
+            // Racing first hits each build one; the first published wins, and every reader returns that one.
+            var selections = Volatile.Read(ref _selections);
+            if (selections is null)
+            {
+                Interlocked.CompareExchange(ref _selections, new OpenSelection?[_providers.Count], null);
+                selections = Volatile.Read(ref _selections)!;
+            }
+
+            var selection = Volatile.Read(ref selections[position]);
+            if (selection is null)
+            {
+                Interlocked.CompareExchange(ref selections[position], new OpenSelection(_providers[position].DisplayName, position, null, Admissions), null);
+                selection = Volatile.Read(ref selections[position])!;
+            }
+
+            return selection;
         }
 
         /// <summary>
@@ -2362,13 +2536,18 @@ public static partial class Evaluator
     /// written order — the first failure, with its open frame and span, is the level's error —
     /// and only then counts the providers (<see cref="DeduplicateResolvedProviders"/>), as Lean
     /// resolves the whole list before its fold.
-    /// Lean: resolveAllOpens → EvalM (List ResolvedOpen).
+    /// <para>With the providers it returns the level's TARGET ADMISSIONS (ledger R-1, the <c>open</c>-target rule;
+    /// <see cref="OpenTargetAdmission"/>, null when there are none): each resolved target's admitted local-only
+    /// steps, named by its open, targets in resolution order — collected BEFORE the providers are counted, so two
+    /// differently written targets of one provider keep the admissions of both walks (a repeated written key makes
+    /// one walk). They are facts of the resolution, memoized with the providers; nothing is noted here.</para>
+    /// Lean: resolveAllOpens → EvalM (List ResolvedOpen × List OpenAdmission).
     /// </summary>
-    private static EvalResult<IReadOnlyList<ResolvedOpen>> ResolveAllOpens(
+    private static EvalResult<(IReadOnlyList<ResolvedOpen> Providers, OpenTargetAdmission[]? Admissions)> ResolveAllOpens(
         Algorithm alg, EvalCtx ctx)
     {
         if (alg.Opens.Count == 0)
-            return EvalResult<IReadOnlyList<ResolvedOpen>>.Ok([]);
+            return EvalResult<(IReadOnlyList<ResolvedOpen>, OpenTargetAdmission[]?)>.Ok(([], null));
 
         // Skip a repeated written-target key (it resolves the same target); inline blocks use
         // positional keys, so this never merges two written blocks.
@@ -2395,17 +2574,22 @@ public static partial class Evaluator
         OpenStructureChase? chase = null;
         foreach (var (displayName, openExpr) in deduped)
         {
+            var firstAdmission = chase?.AdmissionCount ?? 0;
             var libResult = WithCtx(
                 CtxOpen(displayName),
                 ResolveOpen(openExpr, ctx, ref chase));
             if (libResult.IsError) return libResult.Error;
+            chase?.NameOpen(firstAdmission, displayName);
             result.Add(new ResolvedOpen(displayName, openExpr, libResult.Value));
         }
 
         // Count each semantic provider once: a target resolving to the callable identity of an
-        // earlier one is that provider.
+        // earlier one is that provider. The admissions were collected before, from every target.
         DeduplicateResolvedProviders(result, ctx.Observations);
-        return EvalResult<IReadOnlyList<ResolvedOpen>>.Ok(result);
+        var admissions = chase?.Admissions();
+        if (admissions is not null)
+            ctx.Observations?.RecordOpenTargetAdmissions(admissions.Length);
+        return EvalResult<(IReadOnlyList<ResolvedOpen>, OpenTargetAdmission[]?)>.Ok((result, admissions));
     }
 
     /// <summary>
@@ -2566,16 +2750,21 @@ public static partial class Evaluator
     /// reproduce the selection before exposure is classified.
     /// The level's providers are resolved once per level state and reused by every later read of it
     /// (<see cref="ResolvedOpenLevel"/>); the hits, the access check and the wiring of the selected
-    /// member stay per read, in the reading context.
-    /// Lean: lookupOpenProperties → EvalM (Option ResolvedProperty).
+    /// member stay per read, in the reading context. On a miss, <paramref name="admissions"/> are the
+    /// level's TARGET ADMISSIONS (ledger R-1, the <c>open</c>-target rule), which a selection at an enclosing
+    /// level carries (<see cref="LookupOpensInParentChain"/>); a hit carries them itself.
+    /// Lean: lookupOpenProperties → EvalM (Option ResolvedProperty × List OpenAdmission).
     /// </summary>
     private static EvalResult<ResolvedLexicalProperty?> LookupOpens(
-        Algorithm alg, string name, EvalCtx ctx)
+        Algorithm alg, string name, EvalCtx ctx, out OpenTargetAdmission[]? admissions)
     {
+        admissions = null;
         if (alg.Opens.Count == 0) return EvalResult<ResolvedLexicalProperty?>.Ok(null);
 
         var level = HeadOpenLevel(alg, ctx);
-        return level.IsError ? level.Error : SelectOpenHit(level.Value, name, ctx);
+        if (level.IsError) return level.Error;
+        admissions = level.Value.Admissions;
+        return SelectOpenHit(level.Value, name, ctx, earlier: null);
     }
 
     /// <summary>
@@ -2643,7 +2832,8 @@ public static partial class Evaluator
         var resolvedResult = ResolveAllOpens(opener, innerCtx);
         if (resolvedResult.IsError) return resolvedResult.Error;
 
-        var resolved = new ResolvedOpenLevel(level, ctx.Budget, resolvedResult.Value, OpenLevelResolutionBound(level, ctx));
+        var (providers, admissions) = resolvedResult.Value;
+        var resolved = new ResolvedOpenLevel(level, ctx.Budget, providers, OpenLevelResolutionBound(level, ctx), admissions);
         if (level is not null)
         {
             if (level.Activation is { } activation)
@@ -2681,11 +2871,14 @@ public static partial class Evaluator
     /// <see cref="LookupOpens"/>'s selection over a level's resolved providers: public-only, in provider
     /// order. No provider offering <paramref name="name"/> is no hit; exactly one is the hit, checked for
     /// access from the READING site (the original context's head, not the consulted level) and wired in
-    /// that context, carrying its provider as the admission its consumer notes
-    /// (<see cref="ResolvedLexicalProperty.OpenProvider"/>, <see cref="AdmitOpenAccess"/>; the selection
-    /// itself notes nothing); two or more are the ambiguity naming every offering provider in order.
+    /// that context, carrying its provider and the target admissions the selection depended on —
+    /// <paramref name="earlier"/>, those of the levels consulted before this one, then this level's own — as the
+    /// admissions its consumer notes (<see cref="ResolvedLexicalProperty.Open"/>, <see cref="AdmitOpenAccess"/>; the
+    /// selection itself notes nothing); two or more are the ambiguity naming every offering provider in order, which
+    /// carries no admission.
     /// </summary>
-    private static EvalResult<ResolvedLexicalProperty?> SelectOpenHit(ResolvedOpenLevel level, string name, EvalCtx ctx)
+    private static EvalResult<ResolvedLexicalProperty?> SelectOpenHit(ResolvedOpenLevel level, string name, EvalCtx ctx,
+        OpenTargetAdmission[]? earlier, List<OpenTargetAdmission[]>? intervening = null)
     {
         var offers = level.Offers(name, ctx.Observations);
         var first = offers.Next(out var binding);
@@ -2703,7 +2896,7 @@ public static partial class Evaluator
                 new ResolvedLexicalProperty(
                     hit.Lib,
                     binding!,
-                    ChildOfInContext(hit.Lib, binding!.Value, ctx)) { OpenProvider = hit.DisplayName });
+                    ChildOfInContext(hit.Lib, binding!.Value, ctx)) { Open = level.SelectionOf(first, earlier, intervening) });
         }
 
         var providers = new List<string> { level[first].DisplayName, level[second].DisplayName };
@@ -2751,10 +2944,14 @@ public static partial class Evaluator
     /// (<see cref="OpenStructure"/>). A level without opens is skipped before its empty level is
     /// built (it could provide nothing), and a level with opens is read through its memoized providers
     /// (<see cref="EnclosingOpenLevel"/>).</para>
+    /// <para>A selection carries the TARGET ADMISSIONS of every level the walk consulted (ledger R-1, the
+    /// <c>open</c>-target rule): <paramref name="earlier"/> — the head level's — then each level consulted without
+    /// deciding, then the deciding level's own (<see cref="SelectOpenHit"/>). A miss carries none.</para>
     /// </summary>
     private static EvalResult<ResolvedLexicalProperty?> LookupOpensInParentChain(
-        ScopeCtx sc, string name, EvalCtx ctx)
+        ScopeCtx sc, string name, EvalCtx ctx, OpenTargetAdmission[]? earlier)
     {
+        List<OpenTargetAdmission[]>? intervening = null;
         for (ScopeCtx? current = sc; current is not null; current = current.Parent)
         {
             if (current.Opens.Count == 0)
@@ -2762,10 +2959,15 @@ public static partial class Evaluator
 
             var level = EnclosingOpenLevel(current, ctx);
             if (level.IsError) return level.Error;
-            var openResult = SelectOpenHit(level.Value, name, ctx);
+            var openResult = SelectOpenHit(level.Value, name, ctx, earlier, intervening);
             if (openResult.IsError) return openResult.Error;
             if (openResult.Value is not null)
                 return EvalResult<ResolvedLexicalProperty?>.Ok(openResult.Value);
+            if (level.Value.Admissions is { } admissions)
+            {
+                if (earlier is null) earlier = admissions;
+                else (intervening ??= []).Add(admissions);
+            }
         }
 
         return EvalResult<ResolvedLexicalProperty?>.Ok(null);
@@ -2783,14 +2985,14 @@ public static partial class Evaluator
         Algorithm alg, string name, EvalCtx ctx)
     {
         // Try opens at current level
-        var openResult = LookupOpens(alg, name, ctx);
+        var openResult = LookupOpens(alg, name, ctx, out var headAdmissions);
         if (openResult.IsError) return openResult.Error;
         if (openResult.Value is not null)
             return EvalResult<ResolvedLexicalProperty?>.Ok(openResult.Value);
 
-        // Try parent chain
+        // Try parent chain, carrying the head level's admissions to a later selection (ledger R-1)
         return alg.Parent is { } sc
-            ? LookupOpensInParentChain(sc, name, ctx)
+            ? LookupOpensInParentChain(sc, name, ctx, headAdmissions)
             : EvalResult<ResolvedLexicalProperty?>.Ok(null);
     }
 
@@ -2834,12 +3036,15 @@ public static partial class Evaluator
     {
         // A loop plan can inspect a row that a false while flag will skip. Inside a retained
         // computation only recognize a direct builtin whose lookup needs no input record.
-        // An alias or an activation-dependent open hit is resolved if execution reaches it.
+        // An alias or an activation-dependent open hit — a local-only provided member, or a
+        // selection that depended on admitted open-target steps (ledger R-1) — is resolved, and
+        // its admissions noted, if execution reaches it.
         if (ctx.InputRecord is not null && ctx.Head is { } owner)
         {
             var selected = LookupLexicalRaw(owner, name, ctx);
             return selected.IsOk && selected.Value.ResolvedAlgorithm is Algorithm.Builtin(var direct)
-                && direct == builtinId && (selected.Value.OpenProvider is null || IsExported(selected.Value.Binding));
+                && direct == builtinId
+                && (selected.Value.Open is not { } open || (IsExported(selected.Value.Binding) && !open.HasTargetAdmissions));
         }
 
         // Optimizer recognition: non-initiating (META-S3-0b/S3-2) — a name whose identity needs a
@@ -2873,8 +3078,8 @@ public static partial class Evaluator
     /// THE LEXICAL SELECTION AN EVALUATION CONSUMES (ledger R-1, the <c>open</c> route, November 2026;
     /// Lean <c>lookupLexicalPropertyNoted</c>): the ownership-first lexical lookup
     /// (<see cref="LookupLexicalRaw"/>), unchanged — the same selection, provider order and state-free
-    /// judgment — followed by the input read of the access an <c>open</c> admitted
-    /// (<see cref="AdmitOpenAccess"/>). Every evaluation that USES the selected binding selects through
+    /// judgment — followed by the input reads of the accesses an <c>open</c> admitted: the consulted levels'
+    /// target steps, then the provided member (<see cref="AdmitOpenAccess"/>). Every evaluation that USES the selected binding selects through
     /// it: the callable and VALUE lookups (<see cref="LookupLexical"/>, <see cref="LookupLexicalForValue"/>),
     /// a supplied name's projection (<see cref="ProjectSuspendedCallable"/>), a receiver head
     /// (<see cref="ResolveReceiverHead"/>), the <c>.string</c> receiver
@@ -2888,14 +3093,14 @@ public static partial class Evaluator
         Algorithm alg, string name, EvalCtx ctx)
     {
         var resolved = LookupLexicalRaw(alg, name, ctx);
-        return resolved.IsOk && resolved.Value.OpenProvider is not null
+        return resolved.IsOk && resolved.Value.Open is not null
             ? AdmitOpenAccess(resolved.Value, ctx)
             : resolved;
     }
 
     /// <summary>
-    /// THE OPEN ROUTE'S INPUT READ (ledger R-1, November 2026; Lean <c>noteOpenAccess</c>): a binding an
-    /// <c>open</c> provided (<see cref="ResolvedLexicalProperty.OpenProvider"/>) passed that route's access law
+    /// THE OPEN ROUTE'S INPUT READS (ledger R-1, November 2026; Lean <c>noteOpenAccess</c>): a binding an
+    /// <c>open</c> provided (<see cref="ResolvedLexicalProperty.Open"/>) passed that route's access law
     /// at the reading site, so the access used the owner activations the law requires — whether or not the
     /// member's body ever reads the owner's parameter — and inside a retained runtime-alias cell's
     /// computation it is an input read through each of them (<see cref="AliasCellInputs.AdmitMemberAccess"/>, reached
@@ -2903,15 +3108,76 @@ public static partial class Evaluator
     /// <see cref="EvalError.LocalOnlyProperty"/> naming the provider, when an owner it uses is detached by a reader admitted to
     /// the cell while a detached evaluation that detaches the owner is served. Outside every retained cell's
     /// computation it notes nothing and returns the selection.
+    /// <para>THE TARGET ADMISSIONS COME FIRST (the <c>open</c>-target rule, owner decision November 2026, Option C):
+    /// the selection was possible only because every target of every level the lookup consulted resolved, so each
+    /// admitted local-only step the resolution kept (<see cref="OpenSelection"/>: the earlier levels', then the deciding
+    /// level's, each in resolution order) is an input read too, noted in that order through the activations it used
+    /// (<see cref="AdmitOpenTargetSteps"/>), and refused, before anything later is noted, with the step's own refusal
+    /// (<see cref="OpenTargetAdmission.Step.Refusal"/>) — what the reader's own resolution of the target reports. A failed
+    /// lookup, a raw re-read and a structural selection note nothing.</para>
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static EvalResult<ResolvedLexicalProperty> AdmitOpenAccess(ResolvedLexicalProperty resolved, EvalCtx ctx)
     {
-        if (ctx.CallStack is not AnnotatedReadOnlyList<Algorithm> { InputRecord: not null })
+        if (ctx.CallStack is not AnnotatedReadOnlyList<Algorithm> { InputRecord: { } record })
             return EvalResult<ResolvedLexicalProperty>.Ok(resolved);
+        var open = resolved.Open!;
+        if (open.HasTargetAdmissions && AdmitOpenTargetSteps(open, record, ctx) is { } refusal)
+            return refusal;
         return IsAccessibleFrom(resolved.Binding, resolved.Owner.Algorithm!, ctx)
             ? EvalResult<ResolvedLexicalProperty>.Ok(resolved)
-            : LocalOnlyPropertyError(resolved.OpenProvider!, resolved.Binding);
+            : LocalOnlyPropertyError(open.Provider, resolved.Binding);
+    }
+
+    /// <summary>
+    /// The notes of a consumed selection's admitted <c>open</c>-target steps on <paramref name="record"/>, in order
+    /// (Lean <c>noteOpenAdmission</c>, one <c>CellRecords.noteReads</c> step each): each step's activations as one
+    /// admitted access (<see cref="AliasCellInputs.AdmitMemberAccess"/>), the first refused step's refusal, or null.
+    /// A terminal failure of the run is reported as it is.
+    /// </summary>
+    private static EvalError? AdmitOpenTargetSteps(OpenSelection open, AliasCellInputs record, in EvalCtx ctx)
+    {
+        if (AdmitOpenTargetAdmissions(open.Earlier, record, ctx) is { } first)
+            return first;
+        if (open.Intervening is { } levels)
+            foreach (var level in levels)
+                if (AdmitOpenTargetAdmissions(level, record, ctx) is { } refusal)
+                    return refusal;
+        return AdmitOpenTargetAdmissions(open.Level, record, ctx);
+    }
+
+    private static EvalError? AdmitOpenTargetAdmissions(OpenTargetAdmission[]? admissions, AliasCellInputs record, in EvalCtx ctx)
+    {
+        if (admissions is null)
+            return null;
+        int index = 0, end = admissions.Length;
+        OpenTargetAdmission? occurrence = null;
+        Stack<(int Next, int End, OpenTargetAdmission? Occurrence)>? pending = null;
+        while (true)
+        {
+            if (index == end)
+            {
+                if (pending is null || !pending.TryPop(out var next))
+                    return null;
+                (index, end, occurrence) = next;
+            }
+            if (ctx.Budget.CheckContinuation() is { } terminal)
+                return terminal;
+            var entry = admissions[index++];
+            if (entry is OpenTargetAdmission.Repeat repeat)
+            {
+                if (index < end)
+                    (pending ??= new()).Push((index, end, occurrence));
+                occurrence ??= repeat;
+                index = repeat.From;
+                end = repeat.To;
+                continue;
+            }
+            var step = (OpenTargetAdmission.Step)entry;
+            ctx.Observations?.RecordOpenTargetAdmissionNote();
+            if (!record.AdmitMemberAccess(step.Serials))
+                return step.Refusal(occurrence ?? step);
+        }
     }
 
     /// <summary>
@@ -3399,7 +3665,7 @@ public static partial class Evaluator
     /// properties to be public (normal dot-access visibility).
     /// Lean: resolveAlgForOpen → EvalM Algorithm.
     /// </summary>
-    private static EvalResult<Algorithm> ResolveAlgForOpen(Expr expr, EvalCtx ctx, ref OpenStructureChase? chase)
+    private static EvalResult<Algorithm> ResolveAlgForOpen(Expr expr, Expr site, EvalCtx ctx, ref OpenStructureChase? chase)
     {
         switch (expr)
         {
@@ -3449,7 +3715,7 @@ public static partial class Evaluator
                 }
 
             case Expr.DotCall openDotCall when openDotCall.IsCoreOpenForm():
-                return WithSpan(expr.Span, ResolveOpenPropAccess(openDotCall.Target, openDotCall.Name, ctx, ref chase));
+                return WithSpan(expr.Span, ResolveOpenPropAccess(openDotCall, site, ctx, ref chase));
 
             default:
                 // Not an open form — reject with informative error. The
@@ -3469,21 +3735,29 @@ public static partial class Evaluator
     /// the receiver recursion (the <see cref="OpenStructure"/> probe runs only after it returns),
     /// on this half of the pair only, so a link costs one probe, as on the dot navigation
     /// (<see cref="ResolveDotReceiver"/>).</para>
+    /// <para>An admitted local-only step that used activations is an ADMISSION of the target (ledger R-1, the
+    /// <c>open</c>-target rule): kept, after those of the receiver's path and of the references its structure
+    /// crosses, in the open list's resolution state (<see cref="OpenStructureChase.Admit"/>), with the written step
+    /// <paramref name="step"/>, whose span the step's refusal carries (<see cref="ResolveAlgForOpen"/>'s
+    /// <see cref="WithSpan{T}"/>). Nothing is noted here.</para>
     /// </summary>
     private static EvalResult<Algorithm> ResolveOpenPropAccess(
-        Expr target, string propName, EvalCtx ctx, ref OpenStructureChase? chase)
+        Expr.DotCall step, Expr site, EvalCtx ctx, ref OpenStructureChase? chase)
     {
         if (!System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
             return new EvalError.EvaluationStackExhausted();
 
-        var targetResult = ResolveAlgForOpen(target, ctx, ref chase);
+        var receiverSite = step.Target.Span.HasValue ? step.Target : site;
+        var targetResult = ResolveAlgForOpen(step.Target, receiverSite, ctx, ref chase);
         if (targetResult.IsError) return targetResult.Error;
 
         // A transparent reference receiver is navigated as its target (OD-C), resolved without opens.
-        targetResult = OpenStructure(targetResult.Value, ctx, ref chase);
-        if (targetResult.IsError) return AtSpanIfMissing(targetResult.Error, target.Span);
+        targetResult = OpenStructure(targetResult.Value, receiverSite, ctx, ref chase);
+        if (targetResult.IsError) return AtSpanIfMissing(targetResult.Error, step.Target.Span);
 
         // First check if property exists at all so ownership still wins over opens.
+        var target = step.Target;
+        var propName = step.Name;
         var prop = LookupPropBinding(targetResult.Value, propName, ctx.Budget);
         if (prop is not null)
         {
@@ -3496,8 +3770,10 @@ public static partial class Evaluator
             if (!prop.IsPublic)
                 return new EvalError.NotPublicProperty(OpenExprName(target), propName);
 
-            if (!IsAccessibleFrom(prop, targetResult.Value, ctx, noteAdmission: false))
+            if (!AdmitsOpenTargetStep(prop, targetResult.Value, ctx, out var used))
                 return LocalOnlyPropertyError(OpenExprName(target), prop);
+            if (used is not null)
+                (chase ??= new OpenStructureChase()).Admit(used, step, prop, site);
 
             // Keep the selected property bound to its definition-site scope.
             return EvalResult<Algorithm>.Ok(ChildOfInContext(targetResult.Value, prop.Value, ctx));
