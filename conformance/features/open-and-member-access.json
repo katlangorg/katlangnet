@@ -11,6 +11,26 @@
     "includeInGeneratorPrompt": true
   },
   {
+    "id": "open-provider-with-a-capture-free-list-input-is-refused",
+    "category": "name-resolution",
+    "source": "open F\nF([]) = { public X = 7\n         0 }\nX",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "IllegalInOpen",
+    "expectedParseDiagnosticFragment": "'F' cannot be opened because open providers must have an empty effective parameter list.",
+    "explanation": "Every top-level parameter pattern is one input, whatever it binds. `F([])` declares one input, an empty-list pattern that binds no name, so its effective parameter list is not empty and `open F` is refused at the open target, as `open F` with `F(x)` is. `open` brings declarations into scope without making a call, so nothing could supply that input. The message names no parameter because the input binds none. Declared `F()`, with no input, the same program is `7`.",
+    "notes": "Q-58 (owner decision 2026-11-28, MOD-04). Front-end rejection decided after signature completion; no elaborated Lean program exists for a rejected parse. Both evaluators refuse the provider at open resolution with the same reason: Lean `resolveOpen` through `Algorithm.requiresArguments`, which reads `parameterPatterns`, and C# `Evaluator.ResolveOpen` through `Evaluator.RequiresArguments`. The `F()` control and the evaluator's own refusal are pinned by `LocalMemberAccessTests` and CoreTests `NameOwnership`."
+  },
+  {
+    "id": "open-provider-with-a-capture-free-sequence-input-is-refused",
+    "category": "name-resolution",
+    "source": "open F\nF(()) = { public X = 7\n         0 }\nX",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "IllegalInOpen",
+    "expectedParseDiagnosticFragment": "'F' cannot be opened because open providers must have an empty effective parameter list.",
+    "explanation": "`F(())` declares one input, an empty-sequence pattern that binds no name, so `open F` is refused at the open target exactly as with `F([])`. Only `F()` declares no input.",
+    "notes": "Q-58 (owner decision 2026-11-28, MOD-04). The sequence spelling of `open-provider-with-a-capture-free-list-input-is-refused`; the two patterns stay distinct inputs (Q-46, PAT-01), and both count."
+  },
+  {
     "id": "open-local-only-member-inside-owner",
     "category": "access-boundaries",
     "source": "Outer(n) = {\n    open Inner\n    Inner = {\n        public X = n\n    }\n    X + 0\n}\nOuter(5)",

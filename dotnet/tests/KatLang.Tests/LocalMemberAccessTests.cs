@@ -355,7 +355,7 @@ public class LocalMemberAccessTests
     }
 
     /// <summary>
-    /// X-27 (wording only; Q-58's eligibility questions stay open): a collector-only provider is
+    /// Q-58 confirms the collector refusal. X-27 corrected its diagnostic. A collector-only provider is
     /// still refused — MOD-04 asks for an EMPTY EFFECTIVE parameter list, and `*xs` is a
     /// parameter — but it does not "require arguments": without the open it reads as a value,
     /// binds an empty supply and exposes its member. The message states the rule that failed.
@@ -392,6 +392,73 @@ public class LocalMemberAccessTests
             Assert.IsType<EvalError.IllegalInOpen>(innermost).Reason);
     }
 
+    /// <summary>
+    /// Q-58 (MOD-04): a top-level parameter pattern is one input whatever it binds. A lone
+    /// <c>F([])</c> or <c>F(())</c> declares ONE input that captures no name (Q-46, PAT-01), so its
+    /// effective parameter list is not empty and <c>open F</c> is refused at <c>F</c> — by the front
+    /// end and by the evaluator's own open resolution, with one reason that quotes no name because
+    /// there is none. <see cref="Evaluator.RequiresArguments"/> reads the completed pattern list,
+    /// never the captured names, which stay empty.
+    /// </summary>
+    [Theory]
+    [InlineData("F([])")]
+    [InlineData("F(())")]
+    public async Task CaptureFreeStructuralInput_IsAnInput_SoItsProviderIsRefused(string head)
+    {
+        const string reason = "'F' cannot be opened because open providers must have an empty effective parameter list.";
+        var target = new SourceSpan(1, 6, 1, 7);
+        var source = $"open F\n{head} = {{ public X = 7\n         0 }}\nX";
+
+        var diagnostic = Assert.Single(SourceProvenance.ExpectFrontEndError(source));
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(DiagnosticCode.IllegalInOpen, diagnostic.Code);
+        Assert.Equal(reason, diagnostic.Message);
+        Assert.Equal(target, diagnostic.Span);
+        foreach (var run in new[] { KatLangEngine.Run(source), await KatLangEngine.RunAsync(source) })
+        {
+            var error = Assert.Single(Assert.IsType<RunResult.ParseFailure>(run).Errors);
+            Assert.Equal(KatLangErrorCode.IllegalInOpen, error.Code);
+            Assert.Equal(target, error.Span);
+            Assert.Equal(reason, error.Message);
+        }
+
+        // The provider has one pattern and no captured name.
+        var raw = SourceProvenance.ParseSyntaxValidRoot(source);
+        var provider = Assert.IsType<Algorithm.User>(Assert.Single(raw.Properties, static p => p.Name == "F").Value);
+        Assert.Single(provider.ParameterPatterns);
+        Assert.Empty(provider.Params);
+        Assert.False(provider.HasAnyParameter);
+        Assert.True(Evaluator.RequiresArguments(provider));
+
+        // The unelaborated tree reaches the evaluator's own open resolution: same reason, same span.
+        var result = Evaluator.Run(new Expr.AlgorithmExpr(raw));
+        Assert.True(result.IsError);
+        var innermost = result.Error;
+        while (innermost is EvalError.WithContext context) innermost = context.Inner;
+        Assert.Equal(reason, Assert.IsType<EvalError.IllegalInOpen>(innermost).Reason);
+        Assert.Equal(target, innermost.Span);
+    }
+
+    /// <summary>
+    /// The positive control of <see cref="CaptureFreeStructuralInput_IsAnInput_SoItsProviderIsRefused"/>:
+    /// <c>F()</c> declares no input (Q-46), so the same program opens <c>F</c> and reads its <c>X</c>
+    /// without calling it, on every route and in the unelaborated tree.
+    /// </summary>
+    [Fact]
+    public async Task ExplicitlyEmptyParameterList_IsAnOpenProvider()
+    {
+        const string source = "open F\nF() = { public X = 7\n         0 }\nX";
+        await AssertOnEveryRoute(source, "7");
+
+        var raw = SourceProvenance.ParseSyntaxValidRoot(source);
+        var provider = Assert.IsType<Algorithm.User>(Assert.Single(raw.Properties, static p => p.Name == "F").Value);
+        Assert.Empty(provider.ParameterPatterns);
+        Assert.False(Evaluator.RequiresArguments(provider));
+        var result = Evaluator.Run(new Expr.AlgorithmExpr(raw));
+        Assert.False(result.IsError);
+        Assert.Equal(new Result.Atom(7), result.Value);
+    }
+
     [Fact]
     public void ParameterizedHead_OfADottedTarget_IsNavigatedByIdentity()
     {
@@ -410,6 +477,8 @@ public class LocalMemberAccessTests
     [InlineData("Mid(q) =", "q", "Lib.Mid.Sub.X")]
     [InlineData("Mid =", "q", "{ open Lib.Mid.Sub\n X }")]
     [InlineData("Mid(q) =", "q", "{ open Lib.Mid.Sub\n X }")]
+    // An intermediate whose one input binds no name is navigated by identity too: only the final provider is judged (Q-58).
+    [InlineData("Mid([]) =", "0", "{ open Lib.Mid.Sub\n X }")]
     public async Task NestedParameterizedIntermediates_AreStaticNavigation(string mid, string output, string access)
     {
         var source = $"Lib(p) = {{\n public {mid} {{\n public Sub = {{ public X = 10 }}\n {output}\n }}\n p\n}}\n{access}";

@@ -2836,6 +2836,7 @@ After `open Lib`, `Area` could be used on its own, but `Helper` could not. A few
 
 - `open` comes first in its algorithm, before any definitions and output rows, and one `open` lists all of its targets: `open Geometry, Physics`.
 - A target names an algorithm that takes no parameters: a name, a dotted path of public members such as `open Geometry.Shapes`, a brace algorithm, or a module URL (next section). A misspelled target is an error.
+- With a declaration `F()`, writing `open F` can bring its public members into scope. With `F([])` or `F(())`, the pattern takes one input even though it binds no names, so `open F` is an error.
 - Opened names never override other names: your own definitions and the built-in names are found first.
 - Two opened algorithms may both have a name; writing that name alone is then an error, because it does not say which one you mean. Write `A.X` instead.
 - `open Math` makes the members of `Math` available under their own names, such as `Sqrt(16)` and `Pi`.

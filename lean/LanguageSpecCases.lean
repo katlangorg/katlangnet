@@ -14,8 +14,8 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 849
-- excluded parse-level cases (Lean has no surface parser): 99
+- specification surface cases: 851
+- excluded parse-level cases (Lean has no surface parser): 101
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
 - Lean-guarded cases: 726
 - probe observations (checked by surface runners): 1790

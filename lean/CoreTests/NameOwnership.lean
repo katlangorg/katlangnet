@@ -654,6 +654,40 @@ def openZeroArityClauseFamilyProviderRejected : Bool :=
 
 #guard openZeroArityClauseFamilyProviderRejected
 
+/-- `open F` / `F([]) = { public X = 7 ⏎ 0 }` / `X`, with the head's parameter patterns given
+    (Q-58, MOD-04): a top-level pattern is one input whatever it binds, so an empty list or an
+    empty sequence pattern makes the effective parameter list nonempty although it captures no
+    name, and the zero-pattern `F()` declares none. `open` reads `X` without calling `F`. -/
+def openOfStructuralInputProvider (patterns : List KatLang.ParameterPattern) : Except Error Result :=
+  let f := KatLang.algWithParameterPatterns patterns []
+    [publicProp "X" (alg [] [] [] [.num 7])] [.num 0]
+  runResult (.algorithmExpr (alg [] [.resolve "F"] [privateProp "F" f] [.resolve "X"]))
+
+/-- The input binds no name, so the refusal quotes none: no `(found: …)` suffix. -/
+def openCaptureFreeInputProviderRejected (input : KatLang.ParameterPattern) : Bool :=
+  match openOfStructuralInputProvider [input] with
+  | .error err =>
+      innermostIsIllegalInOpen "'F' cannot be opened because open providers must have an empty effective parameter list." err
+  | _ => false
+
+-- `F([])` and `F(())`: one input, zero captured names, refused.
+#guard openCaptureFreeInputProviderRejected (.listValue [])
+#guard openCaptureFreeInputProviderRejected (.sequenceValue [])
+-- The predicate reads the pattern list, never the captured names.
+#guard (KatLang.algWithParameterPatterns [.listValue []] [] [] [.num 0]).params.isEmpty
+#guard (KatLang.algWithParameterPatterns [.listValue []] [] [] [.num 0]).requiresArguments
+#guard (KatLang.algWithParameterPatterns [.sequenceValue []] [] [] [.num 0]).requiresArguments
+-- `F()`: no input, so the open is legal and `X` is 7.
+#guard !(KatLang.algWithParameterPatterns [] [] [] [.num 0]).requiresArguments
+#guard match openOfStructuralInputProvider [] with
+  | .ok (Result.atom 7) => true
+  | _ => false
+-- A named input keeps its quoted name.
+#guard match openOfStructuralInputProvider [.listValue [.capture { name := "x" }]] with
+  | .error err =>
+      innermostIsIllegalInOpen "'F' cannot be opened because open providers must have an empty effective parameter list (found: x)." err
+  | _ => false
+
 /-- Only the RESOLVED provider is judged: `open Lib.Sub` travels through the
     parameterized `Lib` to the self-contained `Sub`, which needs no call, so the
     open is legal and `X` is 7. Static `open` stays static — nothing calls `Lib`. -/

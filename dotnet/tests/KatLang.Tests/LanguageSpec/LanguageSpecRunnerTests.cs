@@ -473,6 +473,11 @@ public class LanguageSpecRunnerTests
             "empty-parameter-list-bare-forwarding-is-closed",
             "two-empty-parameter-lists-are-duplicate-heads",
             "empty-parameter-list-beside-a-parameter-clause-is-an-arity-mismatch",
+            // Open-provider eligibility (Q-58, decided 2026-11-28): a lone `F([])` or `F(())` declares one input that
+            // binds no name, so `open F` is a front-end rejection (IllegalInOpen). In Lean, CoreTests `NameOwnership`
+            // checks the evaluator's refusal and the `F()` control.
+            "open-provider-with-a-capture-free-list-input-is-refused",
+            "open-provider-with-a-capture-free-sequence-input-is-refused",
         ];
         string[] expectedModelDivergences =
         [

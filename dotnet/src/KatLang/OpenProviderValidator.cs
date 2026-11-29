@@ -406,8 +406,9 @@ internal sealed class OpenProviderValidator : AstWalker
 
             // A prelude builtin (`open count`, `open if`) is a callable, never a namespace: the
             // evaluator refuses it by KIND at open resolution (Lean `resolveAlgForOpen`), so the
-            // front end refuses it eagerly too — exactly like a parameterized provider, whose
-            // arity lives in `Params` where a builtin's lives in registry metadata.
+            // front end refuses it eagerly too — exactly like a provider that declares an input,
+            // whose inputs live in its parameter-pattern list where a builtin's live in registry
+            // metadata (one top-level pattern is one input, a capture-free `F([])` included).
             var message = provider is Algorithm.Builtin
                 ? Evaluator.FormatOpenTargetIsBuiltin(Evaluator.OpenExprName(target))
                 : Evaluator.RequiresArguments(provider)

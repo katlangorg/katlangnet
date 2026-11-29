@@ -4129,17 +4129,22 @@ namespace Algorithm
   def forOpens (sc : ScopeCtx) : Algorithm :=
     .mk (some sc) [] (ScopeCtx.opens sc) [] []
 
-  /-- Whether an algorithm is ineligible as an open provider: a parameterized algorithm
-      (explicit or inferred parameters) or a clause family (even with a zero-arity branch). Such an
-      algorithm is not an `open` provider under MOD-04 — `open` imports a namespace and never creates
-      an activation. An alias reaching this test is a structural CARRIER or a RUNTIME reference
-      (OD-C, M4★: `openStructure` normalized every static reference to its target first): its own
-      namespace — a carrier's own public declarations, a runtime reference's own (empty) one —
-      never its output's. (C#: `Evaluator.RequiresArguments`). -/
+  /-- Whether an algorithm is ineligible as an open provider (MOD-04): a clause family (even with a
+      zero-arity branch), or an ordinary algorithm whose completed top-level parameter-pattern list
+      has an entry. Each top-level pattern is one input of the declaration, whatever it captures:
+      written, inferred and lifted parameters count, a collecting one counts although a call may bind
+      it to an empty supply, and so does a structural pattern that binds no name (`F([])`, `F(())`;
+      Q-58). The test therefore reads `parameterPatterns`, not the captured names `params`. Such an
+      algorithm is not an `open` provider: `open` imports a namespace and never creates the
+      activation that would bind those inputs. An alias reaching this test is a structural CARRIER or
+      a RUNTIME reference (OD-C, M4★: `openStructure` normalized every static reference to its target
+      first): its own namespace — a carrier's own public declarations, a runtime reference's own
+      (empty) one — never its output's. A builtin has no pattern list here; `resolveOpen` refuses it
+      by kind first. (C#: `Evaluator.RequiresArguments`). -/
   def requiresArguments : Algorithm -> Bool
     | .conditional _ _ _ _ => true
     | .alias _ _ _ _ _ _ => false
-    | a => !(params a).isEmpty
+    | a => !(parameterPatterns a).isEmpty
 
   /-- Lift a single expression into an algorithm whose output is that expression. -/
   def ofExpr (e : Expr) : Algorithm :=
@@ -7578,23 +7583,24 @@ def resolveAlgForOpen (e : Expr) (ctx : EvalCtx) : EvalM Algorithm := do
   | _ =>
       throw (Error.badOpenForm s!"{Expr.kind e}: {openExprName e}")
 
-/-- Resolve an open expression to a library algorithm and apply the PROVIDER rule: the
-    resolved provider — the whole target, never an intermediate of a dotted path — must
-    need no call (`Algorithm.requiresArguments`). A parameterized algorithm or a clause
-    family has no members outside an activation, and `open` never creates one (there is
-    no `open Lib(5)`), so it is refused with `illegalInOpen`; a parameterized HEAD of a
-    dotted target is navigated by identity like any structural receiver (`open Lib.Sub`
-    with `Lib(p)` opens a self-contained `Sub`), and a member of it that captures `p` is
-    refused at the access by `memberAccessible?`. C#: `Evaluator.ResolveOpen`. -/
+/-- Explain the MOD-04 refusal, quoting the ordinary provider's captured names when present. -/
 def openTargetRequiresArgumentsMessage (target : String) : Algorithm -> String
   | .conditional _ _ _ _ =>
       s!"'{target}' cannot be opened because it is a clause family, not a namespace."
   -- The failed rule is MOD-04's EMPTY EFFECTIVE PARAMETER LIST, not a need for supplied
   -- arguments: a collector-only `Only(*xs)` binds an empty supply, yet is no provider (X-27).
+  -- The parameter names are quoted only when there are some: an input that binds no name
+  -- (`F([])`, `F(())`) still makes the list nonempty, and the message then ends at the rule.
   | a =>
+      let names := Algorithm.params a
+      let found := if names.isEmpty then "" else s!" (found: {String.intercalate ", " names})"
       s!"'{target}' cannot be opened because open providers must have an empty effective " ++
-        s!"parameter list (found: {String.intercalate ", " (Algorithm.params a)})."
+        s!"parameter list{found}."
 
+/-- Apply MOD-04 to the final provider. An ordinary algorithm must have zero input patterns
+    because opening creates no activation to bind them. A parameterized intermediate can
+    still supply an accessible member by identity: `open Lib.Sub` with `Lib(p)` can open
+    a self-contained `Sub`. C#: `Evaluator.ResolveOpen`. -/
 def resolveOpen (e : Expr) (ctx : EvalCtx) : EvalM Algorithm := do
   -- OD-C (M4★): a transparent reference opens its TARGET's namespace, under the target's own
   -- provider identity (so `open A, Lib` with `A = Lib` is ONE provider).

@@ -1,5 +1,7 @@
 # KatLang Semantic Constitution: law summary
 
+> **Q-58 and X-27 — owner decision of 2026-11-28.** `open` requires an empty effective parameter list on the final provider after signature completion. Written, inferred, lifted and collecting parameters count. An eligible provider with no members or only private members contributes zero names without a diagnostic. A lone `F([])` or `F(())` has one input that binds no name; Lean and C# admitted it until the repair of 2026-11-29, and it is now `IllegalInOpen` (MOD-04). No law title or marker changed for the repair. Q-42 remains open under CALL-05.
+
 > **Q-84, assignment deconstruction of an argument view — 2026-11-28 (ONE owner decision, recorded from issue #207 and the brief of the task that implements it; no law title changed, no law added, retired or renumbered; ONE registry status change, Q-84 RESOLVED BY DECISION; uncommitted over `main` @ `ed225b1f`):** the law headings and markers follow `constitution.md`. CR-12 and VAR-05 lose their *(Open Q-84)* markers: assignment deconstruction unpacks an argument view into its effective argument positions, lazily, in Lean and C# together. Neither law gains a *C#-only* marker: the rule is modeled in Lean, and only the run-ownership checks and the reservation of the collected list are C#-only qualifications. SEQ-03, which carried the question in a note without a marker, has no marker to lose.
 
 > **Q-46, the explicitly empty parameter list — 2026-11-28 (ONE owner decision of 2026-11-28, recorded and implemented by the task whose brief states it; no law title changed, no law added, retired or renumbered; ONE registry status change, Q-46 RESOLVED BY DECISION; uncommitted over `main` @ `4cb53c9b`):** the law headings and markers follow `constitution.md`. CALL-05, PAT-01 and SYN-09 lose their *(Open Q-46)* markers: a written parameter list is complete and may be empty, a single `F() = body` declares an ordinary algorithm with zero parameters, and a zero-arity clause family stays a host-built shape. CALL-05 keeps *(Open Q-58, Q-42)*, two independent questions. SYN-09 keeps *(C#-only)*: the head is a rule of the C# parser, and Lean has no parser. PAR-04, which states the closed list, already carried *(C#-only)* and no open marker.
@@ -65,7 +67,7 @@ Derived from the headings of `constitution.md`, which is the one maintained edit
 - **CALL-02** A user call forms one argument supply before any binding decision: each non-spread slot supplies a suspended computation of the caller, evaluated only if its value is demanded
 - **CALL-03** A builtin callee forms its supply like every call; the builtin decides which non-spread slots it demands, and in what order
 - **CALL-04** Arity counts supplied items, and a fixed parameter binds its item unchanged in every call form
-- **CALL-05** A zero-argument value demand is accepted exactly when an ordinary zero-argument call can bind the callable *(Open Q-58, Q-42)*
+- **CALL-05** A zero-argument value demand is accepted exactly when an ordinary zero-argument call can bind the callable *(Open Q-42)*
 - **CALL-06** A written argument slot is evaluated at most once, on its first value demand, and that outcome is final for the call; a slot whose value is never demanded is never evaluated
 - **PAR-01** A parameter binds on the value channel, the algorithm channel, or both, and owns its name on every channel
 - **PAR-02** (retired: merged into RES-07) *(Open Q-42)*
@@ -150,9 +152,9 @@ Derived from the headings of `constitution.md`, which is the one maintained edit
 ## MOD — The `open` declaration, `load`, and modules
 
 - **MOD-01** An algorithm has at most one `open` declaration, written before its properties and output rows, with one comma-separated target list *(C#-only)*
-- **MOD-02** An open target names an algorithm, never a value: a name, an argumentless dotted path, a brace block, or a module *(Open Q-58)*
+- **MOD-02** An open target names an algorithm, never a value: a name, an argumentless dotted path, a brace block, or a module
 - **MOD-03** Open targets resolve statically: the head through the owner walk and the direct chain, dotted steps through public members, and every written target must resolve
-- **MOD-04** An open provider must need no call, and opening it neither activates nor evaluates it *(Open Q-58)*
+- **MOD-04** An open provider must need no call, and opening it neither activates nor evaluates it
 - **MOD-05** `open` provides exactly the provider's own public members, and only to the opening body and its nested scopes
 - **MOD-06** Opened members keep their definition site; inline open targets and every loaded module are rooted at the prelude
 - **MOD-07** `load('url')` is a static source directive that splices a separately parsed module as the one prelude-rooted declaration of its canonical URL, and module elaboration transforms nothing else; `open 'url'` is `open load('url')` *(C#-only Open Q-60 Open Q-62)*

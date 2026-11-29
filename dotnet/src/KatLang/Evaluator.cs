@@ -780,21 +780,29 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// Whether an algorithm is ineligible as an open provider: an explicitly or implicitly
-    /// parameterized algorithm or a clause family (even with a zero-arity branch). Such an algorithm
-    /// is not an <c>open</c> provider under MOD-04 — <c>open</c> imports a namespace and never creates an
-    /// activation. Every ALIAS that reaches the provider rule is a namespace (OD-C, M4★): a static
-    /// transparent reference was normalized to its target's stratified structure first
-    /// (<see cref="OpenStructure"/>), and a structural carrier or a runtime reference is its own
-    /// namespace — <c>open</c> imports declarations, never a callable (Lean:
-    /// <c>Algorithm.requiresArguments</c>). Despite the name, the parameter test is MOD-04's
-    /// nonempty EFFECTIVE parameter list, not a minimum supplied arity: a collector-only
-    /// <c>Only(*xs)</c> accepts an empty supply yet is refused here (X-27; Q-58 asks whether
-    /// that strictness is intended).
+    /// Whether an algorithm is ineligible as an open provider (MOD-04): a clause family (even with a
+    /// zero-arity branch), or a user algorithm whose completed top-level parameter-pattern list has
+    /// an entry. Each top-level pattern is one input of the declaration, whatever it captures:
+    /// written, inferred and lifted parameters count, a collector counts although an ordinary
+    /// invocation could bind it to an empty supply, and so does a structural pattern that binds no
+    /// name (<c>F([])</c>, <c>F(())</c>; Q-58). The test therefore reads the list's entry count,
+    /// never its captures; the capture helpers (<see cref="Algorithm.User.HasAnyParameter"/>) answer
+    /// other questions. Such an algorithm is not an <c>open</c> provider: <c>open</c> imports a
+    /// namespace and never creates the activation that would bind those inputs. Every ALIAS that
+    /// reaches the provider rule is a namespace (OD-C, M4★): a static transparent reference was
+    /// normalized to its target's stratified structure first (<see cref="OpenStructure"/>), and a
+    /// structural carrier or a runtime reference is its own namespace — <c>open</c> imports
+    /// declarations, never a callable. A builtin declares no pattern list; open resolution refuses
+    /// it by kind first. Reading the count walks no pattern, so a shared host-built signature costs
+    /// nothing here (Lean: <c>Algorithm.requiresArguments</c>).
     /// </summary>
     internal static bool RequiresArguments(Algorithm algorithm)
-        => algorithm is Algorithm.Conditional
-            || (algorithm is not Algorithm.Alias && algorithm.HasAnyParameter);
+        => algorithm switch
+        {
+            Algorithm.Conditional => true,
+            Algorithm.User user => user.ParameterPatterns.Count != 0,
+            Algorithm.Builtin or Algorithm.Alias => false,
+        };
 
     private static EvalError OpenTargetRequiresArguments(string targetDescription, Algorithm provider)
         => new EvalError.IllegalInOpen(FormatOpenTargetRequiresArguments(targetDescription, provider));
@@ -810,6 +818,8 @@ public static partial class Evaluator
         // The rule that failed is MOD-04's EMPTY EFFECTIVE PARAMETER LIST (written, inferred and
         // lifted parameters all count), not a need for supplied arguments: a collector-only
         // `Only(*xs)` binds an empty supply and reads as a value, yet is still no provider (X-27).
+        // An input that binds no name (`F([])`, `F(())`) has nothing to quote, so the message then
+        // ends at the rule (Lean: `openTargetRequiresArgumentsMessage`).
         var parameterList = names.Length == 0 ? "" : $" (found: {names})";
         return $"'{targetDescription}' cannot be opened because open providers must have an empty effective parameter list{parameterList}.";
     }
@@ -822,11 +832,13 @@ public static partial class Evaluator
     /// every name, regardless of which parameters the host supplied spans for. At most
     /// <see cref="ExprNameRenderer.MaxRenderedNameLength"/> declarations are examined — more
     /// names than a bounded list can show — so quoting a huge list costs a constant whatever
-    /// the filter skips.
+    /// the filter skips. A list with no capture at all (<c>F([])</c>, refused for its one input)
+    /// quotes nothing, and is decided by the expand-once test before the per-occurrence walk, so a
+    /// shared host-built signature without a name costs its distinct nodes, never its paths.
     /// </summary>
     private static IEnumerable<string> NamedParameters(Algorithm provider, bool sourceBacked)
     {
-        if (provider is not Algorithm.User user)
+        if (provider is not Algorithm.User user || !user.HasAnyParameter)
             return [];
 
         var parameters = ParameterPattern.EnumerateCaptures(user.ParameterPatterns)
@@ -1580,15 +1592,11 @@ public static partial class Evaluator
     // ── Open resolution ─────────────────────────────────────────────────────
 
     /// <summary>
-    /// Resolves an open expression to a library algorithm and applies the PROVIDER rule: the
-    /// resolved provider — the whole target, never an intermediate of a dotted path — must
-    /// need no call. A parameterized algorithm (explicit or inferred parameters) or a clause
-    /// family has no members outside an activation, and <c>open</c> never creates one (there
-    /// is no <c>open Lib(5)</c>), so it is refused with <see cref="EvalError.IllegalInOpen"/>;
-    /// a parameterized HEAD is navigated by identity like any structural receiver
-    /// (<c>open Lib.Sub</c> with <c>Lib(p)</c> opens a self-contained <c>Sub</c>), and a
-    /// member of it that captures <c>p</c> is refused at the access by the accessibility law.
-    /// Lean: resolveOpen → EvalM Algorithm.
+    /// Applies MOD-04 to the final provider. An ordinary algorithm must have zero input patterns
+    /// because opening creates no activation to bind them (<see cref="RequiresArguments"/>).
+    /// A parameterized intermediate can still supply an accessible member by identity:
+    /// <c>open Lib.Sub</c> with <c>Lib(p)</c> can open a self-contained <c>Sub</c>.
+    /// Lean: <c>resolveOpen</c>.
     /// </summary>
     private static EvalResult<Algorithm> ResolveOpen(Expr openExpr, EvalCtx ctx, ref OpenStructureChase? chase)
     {

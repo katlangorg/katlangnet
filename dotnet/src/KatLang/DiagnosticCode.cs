@@ -330,11 +330,12 @@ public enum DiagnosticCode
     InvalidNumberLiteral = 43,
 
     /// <summary>
-    /// An <c>open</c> target resolves to an algorithm that requires arguments — an
-    /// explicitly or implicitly parameterized algorithm, or a clause family. <c>open</c>
-    /// imports the members of a namespace and never creates an activation (there is no
-    /// <c>open Lib(5)</c>), so an algorithm whose members can only read their inputs inside a
-    /// call has nothing to provide: the target is refused rather than given an invented
+    /// An <c>open</c> target resolves to an algorithm that is no provider: a clause family, or an
+    /// algorithm whose effective parameter list is not empty. Every top-level parameter pattern is
+    /// one input — written, inferred or lifted, a collecting one, and a structural pattern that
+    /// binds no name (<c>F([])</c>, <c>F(())</c>). <c>open</c> imports the members of a namespace
+    /// and never creates the activation that would bind those inputs (there is no
+    /// <c>open Lib(5)</c>), so the target is refused rather than given an invented
     /// meaning. Decided after signature completion, when inferred parameters are final, and
     /// reported at the open target; the evaluator refuses the same target with
     /// <see cref="EvalError.IllegalInOpen"/>, the host-facing family this code maps to. A

@@ -9,11 +9,13 @@ namespace KatLang.Tests;
 /// <summary>
 /// SHARED-DAG GUARANTEE for the pattern consumers beyond signature validation
 /// (docs/design/language-rules/evaluator-and-hosting.md § Shared-DAG guarantee; sibling of
-/// <see cref="SharedPatternDagValidationTests"/>): the front-end parameter-name sets, open-provider
-/// admission (<see cref="Evaluator.RequiresArguments"/>), the lifting-recovery rewrite, contract
-/// comparison and the library's <see cref="AstWalker"/> subclasses read a host-built pattern that
-/// holds the same sub-pattern twice per level with work linear in its distinct nodes, and with the
-/// verdicts of the equivalent tree. For a tree every helper is exactly its per-occurrence twin.
+/// <see cref="SharedPatternDagValidationTests"/>): the front-end parameter-name sets, the open-provider
+/// refusal for a capture-free signature, the lifting-recovery rewrite, contract comparison and the
+/// library's <see cref="AstWalker"/> subclasses read a host-built pattern that holds the same
+/// sub-pattern twice per level with work linear in its distinct nodes, and with the verdicts of the
+/// equivalent tree. Open-provider admission (<see cref="Evaluator.RequiresArguments"/>) reads no
+/// pattern at all: it counts the top-level patterns (MOD-04, Q-58). For a tree every helper is exactly
+/// its per-occurrence twin.
 /// </summary>
 public class SharedPatternDagConsumerTests(ITestOutputHelper output)
 {
@@ -41,7 +43,9 @@ public class SharedPatternDagConsumerTests(ITestOutputHelper output)
             Assert.True(ParameterPattern.CountCaptures(tree) == ParameterPattern.CountCapturesExpandingSharedNodesOnce(tree), context);
             Assert.True((flatten.Count > 0) == ParameterPattern.HasAnyCapture(tree), context);
             var user = new Algorithm.User(null, tree, [], [], [new Expr.Num(1)]);
-            Assert.True((user.ParameterCount > 0) == Evaluator.RequiresArguments(user), context);
+            Assert.True((user.ParameterCount > 0) == user.HasAnyParameter, context);
+            // Open admission counts top-level patterns, whatever they capture (MOD-04, Q-58).
+            Assert.True((tree.Length > 0) == Evaluator.RequiresArguments(user), context);
 
             var recovered = ParameterPattern.KeepFirstCollectingCapturePerLevel(tree);
             Assert.Equal(OracleKeepFirst(tree), recovered.Select(static p => p.DisplayName));
@@ -222,7 +226,11 @@ public class SharedPatternDagConsumerTests(ITestOutputHelper output)
                 var template = ImplicitSignatureTemplate.Flat([Diamond(kind, Bottom(bottom), levels, budget)]);
                 Assert.Equal(bottom == "pair" ? 2 : 0, ParameterPattern.CountCapturesExpandingSharedNodesOnce(template));
                 Assert.Equal(bottom == "pair", ParameterPattern.HasAnyCapture(template));
-                Assert.Equal(bottom == "pair", Evaluator.RequiresArguments(new Algorithm.User(null, template, [], [], [new Expr.Num(1)])));
+                // The template's one pattern is an input with or without a name (MOD-04, Q-58), and
+                // admission reads only the entry count: no pattern item.
+                var readsBeforeAdmission = budget.Reads;
+                Assert.True(Evaluator.RequiresArguments(new Algorithm.User(null, template, [], [], [new Expr.Num(1)])));
+                Assert.Equal(readsBeforeAdmission, budget.Reads);
                 Assert.Null(template.ComputedFacts);
                 return budget.Reads;
             });
@@ -333,18 +341,22 @@ public class SharedPatternDagConsumerTests(ITestOutputHelper output)
 
     [Theory]
     [MemberData(nameof(Kinds))]
-    public void OpenAdmission_OnASharedDiamond_IsTheTreeVerdict_AndLinear(string kind)
+    public void OpenAdmission_OnASharedDiamond_IsTheTreeVerdict_AndReadsNoPattern(string kind)
     {
         foreach (var bottom in new[] { "x", "empty" })
         {
-            var expected = bottom == "x";
-            Assert.Equal(expected, Evaluator.RequiresArguments(Callee(Tree(kind, Bottom(bottom), 4))));
+            // The callee's one top-level pattern is one input whether or not it captures a name
+            // (MOD-04, Q-58), so the tree and the DAG are refused alike. Capture detection still
+            // tells the two bottoms apart, linearly in the DAG's distinct nodes.
+            var captures = bottom == "x";
+            Assert.True(Evaluator.RequiresArguments(Callee(Tree(kind, Bottom(bottom), 4))));
             AssertLinear($"open admission/{kind}/{bottom}", levels =>
             {
                 var budget = new PatternReadBudget(BudgetLimit);
                 var dag = Diamond(kind, Bottom(bottom), levels, budget);
-                Assert.Equal(expected, ParameterPattern.HasAnyCapture([dag]));
-                Assert.Equal(expected, Evaluator.RequiresArguments(Callee(dag)));
+                Assert.True(Evaluator.RequiresArguments(Callee(dag)));
+                Assert.Equal(0, budget.Reads);
+                Assert.Equal(captures, ParameterPattern.HasAnyCapture([dag]));
                 return budget.Reads;
             });
         }
@@ -420,6 +432,26 @@ public class SharedPatternDagConsumerTests(ITestOutputHelper output)
         Assert.StartsWith("IllegalInOpen", actual);
         Assert.Contains("open providers must have an empty effective parameter list (found: x, x", actual);
         Assert.InRange(budget.Reads, 1, ReadsPerEdge * 2 * Levels);
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void OpenOfASharedCaptureFreeSignature_IsRefusedWithoutAName_AndLinear(string kind)
+    {
+        // A pattern that binds no name is still an input (MOD-04, Q-58): the tree and the DAG are refused alike,
+        // and the reason quotes nothing. The quote walks per occurrence, so a list without any capture is
+        // decided by the expand-once test first and the refusal reads the DAG's distinct nodes, not its paths.
+        var expected = Outcome(Evaluator.Run(OpenRoot(Tree(kind, Bottom("empty"), 4))));
+        Assert.StartsWith("IllegalInOpen", expected);
+        Assert.Contains("'F' cannot be opened because open providers must have an empty effective parameter list.", expected);
+        Assert.DoesNotContain("(found:", expected);
+
+        AssertLinear($"capture-free open/{kind}", levels =>
+        {
+            var budget = new PatternReadBudget(BudgetLimit);
+            Assert.Equal(expected, Outcome(Evaluator.Run(OpenRoot(Diamond(kind, Bottom("empty"), levels, budget)))));
+            return budget.Reads;
+        });
     }
 
     /// <summary>

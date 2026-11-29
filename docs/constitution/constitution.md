@@ -2,6 +2,8 @@
 
 **Status: draft for human review. This document is not authoritative in itself.**
 
+> **Q-58 — resolved by owner decision on 2026-11-28 (recorded 2026-11-29).** MOD-04 requires an empty effective parameter list on the final provider after signature completion. Even a collector that accepts zero arguments counts, because `open` makes no call. Under MOD-02 an otherwise eligible provider with zero public members contributes zero names without a diagnostic. The review found one discrepancy with MOD-04: Lean and C# admitted a lone `F([])` or `F(())`, whose one written input binds no name. It was repaired on 2026-11-29 in Lean and C# together, and such a provider is now `IllegalInOpen` (MOD-04).
+
 > **Q-84 — resolved by owner decision; implemented on 2026-11-28 (issue #207).** Assignment deconstruction unpacks an argument view into its effective argument positions, one level, in index order, by the ordinary allocation. Nothing is prepared until a target is read, the count is checked before any argument is computed, a fixed target reads its position's value as selection would, and the collecting target is a list of positions that are still suspended. VAR-05 states the rule, CR-12 the view's boundary and SEQ-03 the opener. [Conformance cases](../../conformance/features/argument-view-deconstruction.json) · [ArgumentViewDeconstructionTests](../../dotnet/tests/KatLang.Tests/ArgumentViewDeconstructionTests.cs)
 
 > **Q-46 — resolved by owner decision on 2026-11-28.** A written parameter list is complete and may be empty: a single `F() = body` declares an ordinary algorithm with zero parameters, and `F = body` keeps the inference rules. PAT-01 states the classification and why a zero-arity clause family stays a host-built shape, PAR-04 the closed list and the reason for writing it, SYN-09 the head and the read and call forms, and CALL-05 the zero-argument demand. [Conformance cases](../../conformance/features/explicit-empty-parameter-lists.json) · [ExplicitEmptyParameterListTests](../../dotnet/tests/KatLang.Tests/ExplicitEmptyParameterListTests.cs)
@@ -141,7 +143,7 @@ Superseded spellings and laws (`;` joins, `...`, `spread(x)`, receiver segments,
 | CALL-02 | A user call forms one argument supply before any binding decision: each non-spread slot supplies a suspended computation of the caller, evaluated only if its value is demanded |  |
 | CALL-03 | A builtin callee forms its supply like every call; the builtin decides which non-spread slots it demands, and in what order |  |
 | CALL-04 | Arity counts supplied items, and a fixed parameter binds its item unchanged in every call form |  |
-| CALL-05 | A zero-argument value demand is accepted exactly when an ordinary zero-argument call can bind the callable | Open Q-58, Q-42 |
+| CALL-05 | A zero-argument value demand is accepted exactly when an ordinary zero-argument call can bind the callable | Open Q-42 |
 | CALL-06 | A written argument slot is evaluated at most once, on its first value demand, and that outcome is final for the call; a slot whose value is never demanded is never evaluated |  |
 | PAR-01 | A parameter binds on the value channel, the algorithm channel, or both, and owns its name on every channel |  |
 | PAR-02 | (retired: merged into RES-07) | Open Q-42 |
@@ -235,12 +237,14 @@ Superseded spellings and laws (`;` joins, `...`, `spread(x)`, receiver segments,
 
 **MOD — The `open` declaration, `load`, and modules**
 
+MOD-04 requires an empty effective parameter list on the final provider. A collecting parameter counts, and so does a written input that binds no name. Under MOD-02, an eligible provider with zero public members contributes zero names without a diagnostic.
+
 | Law | Statement | Marker |
 | --- | --- | --- |
 | MOD-01 | An algorithm has at most one `open` declaration, written before its properties and output rows, with one comma-separated target list | C#-only |
-| MOD-02 | An open target names an algorithm, never a value: a name, an argumentless dotted path, a brace block, or a module | Open Q-58 |
+| MOD-02 | An open target names an algorithm, never a value: a name, an argumentless dotted path, a brace block, or a module |  |
 | MOD-03 | Open targets resolve statically: the head through the owner walk and the direct chain, dotted steps through public members, and every written target must resolve |  |
-| MOD-04 | An open provider must need no call, and opening it neither activates nor evaluates it | Open Q-58 |
+| MOD-04 | An open provider must need no call, and opening it neither activates nor evaluates it |  |
 | MOD-05 | `open` provides exactly the provider's own public members, and only to the opening body and its nested scopes |  |
 | MOD-06 | Opened members keep their definition site; inline open targets and every loaded module are rooted at the prelude |  |
 | MOD-07 | `load('url')` is a static source directive that splices a separately parsed module as the one prelude-rooted declaration of its canonical URL, and module elaboration transforms nothing else; `open 'url'` is `open load('url')` | C#-only Open Q-60 Open Q-62 |
@@ -1196,7 +1200,8 @@ Cardinality is decided before any argument is demanded, and only an explicit spr
 ### CALL-05 — A zero-argument value demand is accepted exactly when an ordinary zero-argument call can bind the callable
 
 *Resolved (Q-46, owner decision 2026-11-28): a written parameter list may be empty, and the accepting family arm stays a host-built shape, because no valid source family has a zero-arity clause (PAT-01).*
-*Open: whether open-provider eligibility is deliberately stricter than this law (Q-58); the error category of a bare root name (Q-42, PAR-03).*
+*Resolved (Q-58, owner decision 2026-11-28): open-provider eligibility is deliberately stricter than this law. This law asks whether a zero-argument call can bind the callable; `open` makes no call, so its provider rule asks for an empty effective parameter list instead (MOD-04).*
+*Open: the error category of a bare root name (Q-42, PAR-03).*
 
 - Several reads demand a callable's value with no arguments supplied: a bare reference in value position, a parameter read as a value whose supplied computation is a bare callable reference (its cell's one VALUE demand is that reference's own demand; NEED-01, NEED-02), a builtin value slot (the `if` condition or branch, the `repeat` count, `atoms`, `range`, a collection argument), and the `.string` receiver.
 - **Acceptance (user algorithms).** A demand of a user algorithm is accepted if and only if an ordinary call supplying zero arguments could bind it: the ordinary binder accepts the empty supply, that is, the minimum supplied slot count is 0 (no top-level pattern, or only a top-level collector). A lone `F() = body` has zero patterns (PAT-01). For `F = body`, apply the same test to its completed signature after inference (PAR-03, PAR-07). An accepted demand evaluates through the ordinary binder against the empty supply.
@@ -1213,7 +1218,7 @@ Cardinality is decided before any argument is demanded, and only an explicit spr
 **Qualifications**
 - Eligibility and the rejection report are all this law decides. Whether a bare demand reads the property cache, and why `A()` is fresh, is PROP's rule (PROP-04, PROP-06).
 - Whether a bare reference reaches this law is the front end's lifting decision (PAR-07), and it asks this law's question: a reference to a callable this law accepts is never lifted, so it reaches the law, and the cache, in every position except the lone written row of a non-root body, which is an alias or bare forwarding (FWD-02, FWD-03): `Only(*xs) = xs` / `A(xs) = Only` / `A(5)` is `L[5]`, the call `Only(xs)`. A callable that requires supplied arguments is still lifted where PAR-07 lifts. `Roll(*xs) = randomInt(1, 1000000)` / `Roll == Roll` is `true` for every seed. The lifting predicate and this law's acceptance are one rule.
-- The `open` provider rule uses "empty parameter list", not this law: a collecting-only library cannot be opened (MOD-04).
+- The `open` provider rule uses the empty effective parameter list, not this law (MOD-04, Q-58). With `Only(*xs) = { public X = 1 ⏎ xs }`, `Only` and `Only()` both give `L[]`, yet `open Only` is `IllegalInOpen`: an invocation may bind the collector to an empty supply, and `open` makes none.
 - The accepting family arm (a zero-arity clause) is reachable only through host-built ASTs: no valid source family has a zero-arity clause (PAT-01).
 
 ```katlang
@@ -3939,7 +3944,7 @@ The newline ended the list, so `Math.Pi` is one output row. `P(a) = a` / `open M
 
 ### MOD-02 — An open target names an algorithm, never a value: a name, an argumentless dotted path, a brace block, or a module
 
-*Open: whether opening an algorithm with no public members should be diagnosed (Q-58). Today it provides nothing.*
+*Resolved (Q-58, owner decision 2026-11-28): opening an eligible provider with no public members is not diagnosed. The target is valid and provides no names.*
 
 - Redundant parentheses are erased first (SYN): `open (M)` and `open ((M))` mean `open M`.
 - After that, each target is exactly one of these forms:
@@ -3954,6 +3959,7 @@ The newline ended the list, so `Math.Pi` is one output row. `P(a) = a` / `open M
 
 **Qualifications**
 - A `{ … }` block or a `load` module may head a dotted path. Its steps follow MOD-03.
+- A target's validity never depends on how many public members its provider declares. A target that resolves (MOD-03) to an eligible provider (MOD-04) with no public members, because it declares no member or only private ones, is valid, contributes no names (MOD-05) and gets no diagnostic for its empty public interface. A module may therefore gain its first public declaration or lose its last one and stay a valid target. A target that does not resolve is still `UnresolvedOpenTarget`.
 
 ```katlang
 open (M).S
@@ -3962,7 +3968,7 @@ X
 ```
 ⇒ `7`
 
-`open { public S = { public Q = 3 } }.S` / `Q` is `3`. `open Lib` / `Lib = 'https://mods.test/lib.kat'` / `1` is `1`: the string property provides nothing. `open (M, N)` / `M = 1` / `N = 2` / `1` is `BadOpenForm`.
+`open { public S = { public Q = 3 } }.S` / `Q` is `3`. `open Lib` / `Lib = 'https://mods.test/lib.kat'` / `1` is `1`: the string property provides nothing. `open (M, N)` / `M = 1` / `N = 2` / `1` is `BadOpenForm`. `open Settings` / `Settings = { Secret = 'private' ⏎ 1 / 0 }` / `'ready'` is `'ready'`: `Settings` resolves, its one member is private, and the open never evaluates the failing row (MOD-04).
 
 ### MOD-03 — Open targets resolve statically: the head through the owner walk and the direct chain, dotted steps through public members, and every written target must resolve
 
@@ -3974,7 +3980,7 @@ X
   - Otherwise the head resolves through the direct lexical chain of the opening algorithm: its own and enclosing declarations (any visibility, including declarations written later) and the prelude. It never resolves through another `open`.
 - **Dotted steps.** Each written step selects a public member declared by the receiver, whatever the head: a name, a `{ … }` block, or a loaded module. A private, missing, or branch-only step is an error. A static transparent reference (FWD-03) is navigated as its target; a structural forwarding carrier and a runtime reference are navigated by their own declarations.
 - **References are stratified.** A transparent reference that a target reaches resolves through direct chains and member steps only, never through an `open` and never by evaluating anything. Its head follows the direct lexical chain of its own declaration, and its own member path selects declared members, each checked for accessibility from the site. A reference whose target only an `open` provides is `UnresolvedOpenTarget`, so a self-dependent open is an error, never a runtime fixed point.
-- **Completeness.** Every written target must resolve, whether or not any lookup ever consults it (`UnresolvedOpenTarget`).
+- **Completeness.** Every written target must resolve, whether or not any lookup ever consults it (`UnresolvedOpenTarget`). The requirement concerns the target, not its provider's public interface: a provider that declares no public member resolves like any other (MOD-02).
 
 **Qualifications**
 - The never-called root's phantom (unresolved) names are not parameters for this decision, although they take part in ordinary name resolution (RES-01). A head naming one resolves through the direct lexical chain like any other head, and is `UnresolvedOpenTarget` if nothing declares it: `x + 1` / `F = { open x ⏎ 2 }` / `F` is `UnresolvedOpenTarget`. The collision exemption of RES-05 is the analogous rule, not this one.
@@ -4001,15 +4007,17 @@ The head is private and declared later. `open Lib.Sub` / `Lib = { Sub = { public
 
 ### MOD-04 — An open provider must need no call, and opening it neither activates nor evaluates it
 
-*Open: whether provider eligibility should stay stricter than the zero-argument demand (Q-58).*
+*Resolved (Q-58, owner decision 2026-11-28): eligibility stays stricter than the zero-argument demand. It concerns the declaration's inputs: an invocation may bind a collector to an empty supply, and `open` makes no invocation.*
+*Resolved (2026-11-29, the review of the Q-58 record): Lean and C# count a written input that binds no name. Until then both admitted a lone `F([])` or `F(())` provider, because their provider predicates counted captured names.*
 
-- **Eligibility.** The provider must have an empty effective parameter list: written, inferred and lifted parameters all count. It must be neither a clause family nor a prelude builtin, whether the builtin is written bare or as the head of a dotted path. Otherwise the target is `IllegalInOpen`.
+- **Eligibility.** The provider is judged after signature completion. It must have an empty effective parameter list, in which every top-level parameter pattern is one input, whatever it binds. Written, inferred and lifted parameters all count. So does a collecting parameter, although it accepts zero arguments, and so does a structural pattern that binds no name. It must be neither a clause family nor a prelude builtin, whether the builtin is written bare or as the head of a dotted path. Otherwise the target is `IllegalInOpen`.
 - **Aliases.** A static transparent reference is judged by its target's rule, because the provider is its target. A structural forwarding carrier and a runtime reference are namespaces of their own declarations, so they are eligible whatever their target. A body whose static target chase returns to a body it passed is no alias: it stays an ordinary property and is judged as one.
 - **Intermediates.** A parameterized or inferred-parameter intermediate of a dotted path is navigated by identity and is allowed.
 - **No activation.** Opening evaluates nothing. `open` never demands a provider's output rows, and it never resolves a carrier's forwarding target. Members are evaluated only when a provided name is read.
 
 **Qualifications**
-- The eligibility test is "has any parameter", not the zero-argument value-demand law (CALL). So a provider whose only parameter is collecting is refused, although it accepts an empty supply: `open Only` / `Only(*xs) = { public X = 1 ⏎ xs }` / `1` is `IllegalInOpen`, while `Only(*xs) = { public X = 1 ⏎ xs }` / `Only, Only.X` is `S[L[], 1]`.
+- An ordinary invocation can bind a collecting parameter to an empty supply (CALL-05). Opening makes no invocation. With `Only(*xs) = { public X = 1 ⏎ xs }`, `Only()` gives `[]` and `Only.X` gives `1`. Prefixing the program with `open Only` gives `IllegalInOpen` at `Only` because its effective parameter list contains `xs`.
+- A lone `F([])` or `F(())` has one written input that binds no name (PAT-01), and that input counts. `open F` / `F([]) = { public X = 7 ⏎ 0 }` / `X` is `IllegalInOpen` at `F`, and so is the program with `F(())`. The message is "'F' cannot be opened because open providers must have an empty effective parameter list.", because it quotes parameter names only when there are some. With `F()`, which declares no input, the program is `7`. Lean's `Algorithm.requiresArguments` reads the completed top-level pattern list, and so does C#'s `Evaluator.RequiresArguments`, which `OpenProviderValidator` and the evaluator's open resolution share; neither reads the captured names. [LocalMemberAccessTests](../../dotnet/tests/KatLang.Tests/LocalMemberAccessTests.cs) · [open-and-member-access](../../conformance/features/open-and-member-access.json) · [Lean guards](../../lean/CoreTests/NameOwnership.lean)
 - A member of an eligible provider that captures an enclosing parameter is still selected. Its accessibility is then checked per site (RES-08).
 
 ```katlang
@@ -4024,7 +4032,7 @@ X, X
 
 `trace` is never called. With `Lib` as a third row the result is `S[1, 1, 9]`, with one call.
 
-- `open F` / `F(p) = { public X = 1 ⏎ p }` / `X` is `IllegalInOpen`, and so is the inferred-parameter `open Lib` / `Lib = { public X = 1 ⏎ p + 1 }` / `X`.
+- `open F` / `F(p) = { public X = 1 ⏎ p }` / `X` is `IllegalInOpen`, and so is the inferred-parameter `open Lib` / `Lib = { public X = 1 ⏎ p + 1 }` / `X`. `open F()` is `BadOpenForm` whatever `F` declares: a call is no open target (MOD-02).
 - `open F.S` / `F(p) = { public S = { public Q = 7 } ⏎ p }` / `Q` is `7`.
 - `open A` / `Lib = { public X = 7 }` / `A = Lib` / `X` is `7`. `open A` / `F(x) = x` / `A = F` / `1` is `IllegalInOpen`, exactly as `open F` is.
 - `open A` / `F(x) = x` / `A = { public X = 1 ⏎ F }` / `X` is `1`: the carrier opens its own declaration.
@@ -4043,7 +4051,7 @@ X, X
 - A provided name never beats an owned name: `open Lib` / `Lib = { public X = 5 }` / `X = 1` / `X` is `1` (RES-02).
 - An inline open in one clause branch is invisible to sibling branches, also when an enclosing `open` provides the same name: the sibling reads the enclosing provider.
 - Selection is by visibility only. A public member that captures an enclosing parameter is still provided, and is then refused outside its owner (RES-08).
-- A string-valued property opened by name provides nothing (MOD-02).
+- A provider with no public members provides nothing, and the open is not diagnosed for it: a string-valued property opened by name, or an algorithm whose members are all private (MOD-02).
 
 ```katlang
 open Lib
