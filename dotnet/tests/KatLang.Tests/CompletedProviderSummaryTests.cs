@@ -33,10 +33,12 @@ namespace KatLang.Tests;
 ///   included) leaves nothing in the share and its diagnostics are the same before and after other branches published;
 ///   a provider that holds a placeholder is never kept; concurrent selections publish what a sequential run publishes;
 ///   one parse never reads another's;</item>
-///   <item>OWNER DECISION PENDING (<c>docs/design/completed-module-output-seed-owner-decision-brief-2026-11.md</c>): a
+///   <item>OWNER DECISION PENDING (<c>docs/design/completed-module-output-seed-owner-decision-brief-2026-11.md</c>):
 ///   wide member-read layouts with output rows or opens traverse both module views on each later selection, a
-///   unit keeps nothing it completed itself, and fourteen witnesses of that output seed are the same with and without
-///   the share.</item>
+///   unit keeps nothing it completed itself, and sixteen witnesses of that output seed are the same with and without
+///   the share; the resolved and the classified view of a module summarize alike under different owner objects, and
+///   a memo that holds the resolved view's results answers exact requests for the classified view with them, which
+///   costs a later member read its settlement reuse.</item>
 /// </list>
 /// <para>Host conventions are those of <see cref="DeferredAttemptCacheRetentionTests"/>: an in-memory downloader that
 /// counts its calls, <c>AllowedHosts = ["modules.example"]</c>, a clean parse that downloads nothing, and regions
@@ -837,7 +839,8 @@ public class CompletedProviderSummaryTests
     /// or a clause family; opens read by a member; a member whose escaping path into a nested module is bound by that
     /// member (its owner is a different node in the resolved and in the classified view); a module root elaborated to a
     /// callable alias; two views of one text; a module the parse completed; a module held through an inline open block
-    /// or twice; and a module holding a load-bearing branch of its own.
+    /// or twice; a module holding a load-bearing branch of its own; and, with a literal row and with opens, a member
+    /// whose path is bound by that member and read twice by the branch (<see cref="OwnerBoundMember"/>).
     /// </summary>
     public static TheoryData<Program> OutputSeedWitnesses()
     {
@@ -873,6 +876,8 @@ public class CompletedProviderSummaryTests
                 index => $"L = load('{Url("lib")}')\n    M = load('{Url("lib")}')\n    L.F{index % 3}(n) + M.F{(index + 1) % 3}(n)"),
             Witness("load-bearing branch inside the module", PlaceholderMembers + "F0(2)\n",
                 index => $"L = load('{Url("lib")}')\n    W(n) + L.{new[] { "F0", "F1", "P" }[index % 3]}(n)"),
+            Witness("literal row, a member path bound by its owner and read twice", OwnerBoundMember + "7\n", OwnerBoundReads),
+            Witness("opens, a member path bound by its owner and read twice", opens + OwnerBoundMember, OwnerBoundReads),
         };
         witnesses.Add(new Program("held through an inline open block",
             string.Concat(Enumerable.Range(0, 4).Select(index =>
@@ -995,6 +1000,207 @@ public class CompletedProviderSummaryTests
         var cancelledFlat = await RunFlat(cancelledRoot);
         Assert.False(cancelledFlat.IsError, cancelledFlat.IsError ? cancelledFlat.Error.ToString() : "");
         Assert.Equal(Enumerable.Range(0, 3).Select(index => WideValue(Members.Helper, index)).ToArray(), cancelledFlat.Value);
+    }
+
+    // ── The two views of a completed module (Q1 of the owner decision brief) ──
+
+    /// <summary>
+    /// A module member whose one escaping reference is bound by the member itself: <c>FB</c>'s row reads the path
+    /// <c>Inner.Y</c>, and <c>Y</c> needs <c>FB</c>'s parameter. The reference in <c>FB</c>'s member seed is bound by
+    /// the <c>FB</c> node of the view that was summarized, and settling it qualifies <c>x</c> with the <c>FB</c> node
+    /// the completed table names.
+    /// </summary>
+    private const string OwnerBoundMember = "public FB(x) = {\n    Inner = {\n        public Y = x\n    }\n    Inner.Y\n}\n";
+
+    /// <summary>A branch that holds the module and reads <c>FB</c> twice: in a property it never evaluates, and in its row.</summary>
+    private static string OwnerBoundReads(int _) => $"L = load('{Url("lib")}')\n    Unused = L.FB(n)\n    W(n) + L.FB(n)";
+
+    /// <summary>
+    /// The resolved view of the one completed module that declares <c>FB</c>, as every later unit receives it from the
+    /// loader, with the classified view its registry maps it to. The registry indexes its units by the view a pass
+    /// received and offers no enumeration, so the pair is read from its exposure table.
+    /// </summary>
+    private static (Algorithm.User Resolved, Algorithm.User Classified) CompletedViews(DeferredModuleRegion region)
+    {
+        var published = (Dictionary<Algorithm, Algorithm>[])typeof(ModuleUnitRegistry)
+            .GetField("_published", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(region.Loader.ModuleUnits)!;
+        var unit = Assert.Single(published[(int)ModuleUnitPass.Exposure],
+            static unit => unit.Key.Properties.Any(static property => property.Name == "FB"));
+        return (Assert.IsType<Algorithm.User>(unit.Key), Assert.IsType<Algorithm.User>(unit.Value));
+    }
+
+    private static PropertyDependencyGraphBuilder.AlgorithmSummary Summarize(PropertyDependencyGraphBuilder.SummaryMemo memo, Algorithm view,
+        CompletedStructureContext holder, CompletedStructureContext? exact = null)
+        => PropertyDependencyGraphBuilder.GetAlgorithmSummary(view, PropertyDependencyGraphBuilder.CreateWalkMemos(memo, null, holder), exact);
+
+    /// <summary>The one reference of the <c>FB</c> member seed: the path <c>Inner.Y</c>, anchored where <c>FB</c> wrote it.</summary>
+    private static PendingReference OwnerBoundReference(PropertyDependencyGraphBuilder.AlgorithmSummary module)
+    {
+        var reference = Assert.IsType<PendingReference>(Assert.Single(module.MemberSeeds["FB"].Clone().PendingReferences));
+        Assert.Equal(("Inner", "Y"), (reference.Head, Assert.Single(reference.Members)));
+        return reference;
+    }
+
+    /// <summary>
+    /// Q1 OF THE OWNER DECISION BRIEF: THE TWO REQUESTS AS INDEPENDENT COMPUTATIONS, AND WHAT A SHARED MEMO DOES WITH THEM.
+    /// Once an operation completed a module, its sealed table T names the CLASSIFIED view C at the module's scope K, and
+    /// the RESOLVED view R, which the loader hands to every later unit, carries the superseded mark for T and K and no
+    /// publication entry. In two fresh memos with no share, the ordinary request for R (below a holder, as a property's
+    /// output seed asks) and the exact request for C at T and K give an empty output seed each and the same member map:
+    /// the same reference, at the same origin key, with the same path, bound by ONE owner, which is R's <c>FB</c> node
+    /// in the first and C's <c>FB</c> node in the second. The two nodes are distinct objects of one declaration, so the
+    /// summaries are equal under the map from each resolved body to its classified body and unequal by reference, which
+    /// is how settlement compares owners.
+    /// <para>The memo keys a contextual result by facts and scope, never by view, so ONE memo does not keep the two
+    /// apart (the controls of the Q2 investigation, now on production code): after the ordinary request for R, the
+    /// exact request for C returns R's summary object and stages nothing; after a request for R's <c>FB</c> body alone,
+    /// the exact request for C computes in a keep window, reads that result, keeps nothing, and returns a member seed
+    /// bound by R's node; and only in a memo that holds no result of the resolved view is C's summary kept, bound by
+    /// C's node. These cases vary the opens and rows around that same owner-bound member. The call row is a control
+    /// outside the class for which Q2 establishes an empty module output seed.</para>
+    /// </summary>
+    [Theory]
+    [InlineData(false, "")]
+    [InlineData(false, "7\n")]
+    [InlineData(false, "'s'\n")]
+    [InlineData(false, "()\n")]
+    [InlineData(true, "")]
+    [InlineData(true, "true\n")]
+    [InlineData(false, "FB(3)\n")]
+    public async Task TheResolvedAndTheClassifiedView_SummarizeAlikeUnderDifferentOwners_AndOneMemoMixesThem(bool opens, string rows)
+    {
+        var module = (opens ? $"open '{Url("tiny2")}'\n" : "") + OwnerBoundMember + rows;
+        var program = Witness("two views", module, OwnerBoundReads, branches: 2);
+        var root = await ParseDeferred(program, new RunHost(program.Library));
+        var region = RegionAt(root, "G0");
+        var completing = await region.MaterializeAsync(CancellationToken.None);
+        Assert.True(completing.IsOk, completing.IsOk ? "" : completing.Error.ToString());
+
+        // What identifies the pair: the registered resolved view, its mark, the sealed table and the view that table names.
+        var (resolved, classified) = CompletedViews(region);
+        Assert.NotSame(resolved, classified);
+        var publication = resolved.CompletedStructure;
+        Assert.NotNull(publication);
+        Assert.Null(publication.Entry);
+        Assert.Same(resolved, publication.SupersededView);
+        var table = publication.Facts;
+        var scope = publication.SupersededAt;
+        Assert.NotNull(scope);
+        Assert.True(table.IsSealed);
+        Assert.False(table.IsFailed);
+        Assert.Same(classified, table.Facts(scope)?.Body);
+        Assert.True(table.HoldsInheritedCompletedBody(scope, classified));
+        Assert.False(table.HoldsInheritedCompletedBody(scope, resolved));
+        Assert.True(region.Loader.ModuleUnits.HasCompleted(resolved));
+        Assert.False(region.Loader.ModuleUnits.HasCompleted(classified));
+        var resolvedMember = resolved.Properties.Single(static property => property.Name == "FB").Value;
+        var classifiedMember = classified.Properties.Single(static property => property.Name == "FB").Value;
+        Assert.NotSame(resolvedMember, classifiedMember);
+        Assert.Same(OpenProviderIdentity.DeclarationOf(resolvedMember), OpenProviderIdentity.DeclarationOf(classifiedMember));
+
+        // Independent walks, each in a fresh memo with no share: a module root's ordinary context is its publication's,
+        // whatever holds it, so any context of the table serves as the holder.
+        var holder = table.Context(table.PreludeKey);
+        var exact = table.Context(scope);
+        var ordinary = Summarize(new(), resolved, holder);
+        var redirected = Summarize(new(), classified, holder, exact);
+        Assert.True(ordinary.OutputSeed.IsEmpty, "the resolved view's output seed is not empty");
+        Assert.True(redirected.OutputSeed.IsEmpty, "the classified view's output seed is not empty");
+        Assert.Equal(ordinary.MemberSeeds.Keys.Order(StringComparer.Ordinal), redirected.MemberSeeds.Keys.Order(StringComparer.Ordinal));
+        var (fromResolved, fromClassified) = (OwnerBoundReference(ordinary), OwnerBoundReference(redirected));
+        // Each memo reads the table through a requirement view of its own (the table inherits the parse's placeholders).
+        Assert.Same(table, PropertyDependencyGraphBuilder.SummaryMemo.SourceOf(fromResolved.Origin.Facts));
+        Assert.Same(table, PropertyDependencyGraphBuilder.SummaryMemo.SourceOf(fromClassified.Origin.Facts));
+        Assert.Same(fromResolved.Origin.Key, fromClassified.Origin.Key);
+        Assert.Equal((fromResolved.OpenPath, fromResolved.Selection), (fromClassified.OpenPath, fromClassified.Selection));
+        Assert.Same(resolvedMember, Assert.Single(fromResolved.BoundOwners));
+        Assert.Same(classifiedMember, Assert.Single(fromClassified.BoundOwners));
+        Assert.NotEqual(fromResolved.ContentKey, fromClassified.ContentKey);
+
+        // One memo under the share's conditions: a later unit that inherits the table, and an attempt of its own.
+        PropertyDependencyGraphBuilder.SummaryMemo Sharing() => new()
+        {
+            CompletingUnit = new CompletedStaticStructures(table.PreludeKey, table),
+            CompletedProviders = new CompletedProviderSummaries().BeginAttempt(),
+        };
+
+        var clean = Sharing();
+        Assert.Same(classifiedMember, Assert.Single(OwnerBoundReference(Summarize(clean, classified, holder, exact)).BoundOwners));
+        Assert.Equal(1, clean.CompletedProviders!.StagedCount);
+
+        var afterTheRoot = Sharing();
+        var resolvedSummary = Summarize(afterTheRoot, resolved, holder);
+        Assert.Same(resolvedSummary, Summarize(afterTheRoot, classified, holder, exact));
+        Assert.Equal(0, afterTheRoot.CompletedProviders!.StagedCount);
+
+        var afterAMember = Sharing();
+        Summarize(afterAMember, resolvedMember, exact);
+        var mixed = Summarize(afterAMember, classified, holder, exact);
+        Assert.True(mixed.OutputSeed.IsEmpty, "the mixed computation's output seed is not empty");
+        Assert.Same(resolvedMember, Assert.Single(OwnerBoundReference(mixed).BoundOwners));
+        Assert.Equal(0, afterAMember.CompletedProviders!.StagedCount);
+    }
+
+    /// <summary>
+    /// Q1 OF THE OWNER DECISION BRIEF: WHAT THE MIX COSTS (the discriminating witness; today's behavior, pinned until the
+    /// owner decides). The branch reads <c>L.FB</c> twice. Settling the member's reference <c>Inner.Y</c> qualifies
+    /// <c>x</c> with the <c>FB</c> node the completed table names, the classified one. When the reference is bound by
+    /// that node too, the requirement is discharged by its bound owner and the run reuses the settlement for the
+    /// second read. When the memo answered with the resolved view's seed, the bound owner is another object: the owner
+    /// lookup finds the classified node on no level of the reader's chain (no requirement either way), the settlement
+    /// is kept for its exact bound owners only, and the second read settles the reference and its seed again: two
+    /// more settlement frames, each charged as one unit of static work
+    /// (<see cref="PropertyExposureResolver.SettlementFrameWork"/>).
+    /// <para>The frames and work charge of a later selection depend on whether that selection walked the resolved
+    /// view. With no opens and no output rows the shared modes skip that walk (the empty
+    /// output seed shortcut) and take two frames fewer than the reference mode, which walks it; with a literal row,
+    /// whose output seed is just as empty, every mode walks it and takes the reference's frames. Values and exposure
+    /// metadata are the same in every case. Answering the resolved root through the classified view (option A2 of the
+    /// brief) would give a module with a literal row the frames of the module without one: an equal output seed, and
+    /// a different static charge than today's.</para>
+    /// </summary>
+    [Fact]
+    public async Task WalkingTheResolvedView_CostsALaterExactReadItsSettlementReuse()
+    {
+        const int branches = 4;
+        Program Reads(string rows) => Witness("member read twice", OwnerBoundMember + rows, OwnerBoundReads, branches: branches);
+        async Task<long[]> Frames(Program program, CompletedProviderSummaries.Mode mode)
+            => [.. (await MaterializeAll(program, branches, mode)).Work.Select(static counters => counters["RequiredAncestorSettlementFrames"])];
+
+        var skipped = await Frames(Reads(""), CompletedProviderSummaries.Mode.Shared);
+        var skippedVerified = await Frames(Reads(""), CompletedProviderSummaries.Mode.Verified);
+        var reference = await Frames(Reads(""), CompletedProviderSummaries.Mode.Unshared);
+        var literal = await Frames(Reads("7\n"), CompletedProviderSummaries.Mode.Shared);
+        var literalVerified = await Frames(Reads("7\n"), CompletedProviderSummaries.Mode.Verified);
+        var literalReference = await Frames(Reads("7\n"), CompletedProviderSummaries.Mode.Unshared);
+
+        // The completing selection summarizes one view, the resolved one its own table still names, in every mode.
+        Assert.Equal(reference[0], skipped[0]);
+        Assert.Equal(reference[0], skippedVerified[0]);
+        Assert.Equal(literalReference[0], literal[0]);
+        Assert.Equal(literalReference[0], literalVerified[0]);
+        for (var index = 1; index < branches; index++)
+        {
+            // The resolved view was walked: the reference mode, and every mode over the module with a literal row.
+            Assert.Equal(reference[index], literalReference[index]);
+            Assert.Equal(reference[index], literal[index]);
+            Assert.Equal(reference[index], literalVerified[index]);
+            // It was not: two frames fewer, the second read's reference and its seed.
+            Assert.Equal(2, reference[index] - skipped[index]);
+            Assert.Equal(skipped[index], skippedVerified[index]);
+        }
+
+        // The charge difference on these runs preserves the values, exposure metadata and download counts.
+        var expected = await Observe(Reads(""), CompletedProviderSummaries.Mode.Unshared);
+        Assert.StartsWith("values ", expected.Outcome, StringComparison.Ordinal);
+        foreach (var rows in new[] { "", "7\n" })
+        {
+            foreach (var mode in Enum.GetValues<CompletedProviderSummaries.Mode>())
+            {
+                var observed = await Observe(Reads(rows), mode);
+                Assert.Equal((expected.Outcome, expected.Exposure, expected.Downloads), (observed.Outcome, observed.Exposure, observed.Downloads));
+            }
+        }
     }
 
     // ── Equality over a corpus ──────────────────────────────────────────────

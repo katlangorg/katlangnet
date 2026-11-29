@@ -668,6 +668,7 @@ public sealed class SignatureSelectionReviewRegressionTests(ITestOutputHelper ou
         }
 
         var earlier = new CompletedStaticStructures(prelude);
+        earlier.Add(prelude, Facts(prelude, Block([]), DeclaringOwners.Root));
         var leftOwners = DeclaringOwners.Root.Inside(left);
         var rightOwners = DeclaringOwners.Root.Inside(right);
         earlier.Add(leftKey, Facts(leftKey, left, DeclaringOwners.Root, leftS));
@@ -686,6 +687,13 @@ public sealed class SignatureSelectionReviewRegressionTests(ITestOutputHelper ou
         Assert.Same(v, earlier.Facts(earlierV)!.Body);
         Assert.Same(earlierV, earlier.Facts(earlierV)!.Open.Target);
         Assert.Equal(OpenProviderIdentity.DeclaredIn(v, rightOwners.Inside(s).Inside(q)), earlier.Facts(earlierV)!.Open.Identity);
+        // Q1 negative control. One body has two provider identities at these two occurrences.
+        // Only its directly published occurrence qualifies for the completed-summary key.
+        Assert.Same(v, earlier.Facts(leftV)!.Body);
+        Assert.NotSame(earlierV, leftV);
+        Assert.NotEqual(earlier.Facts(leftV)!.Open.Identity, earlier.Facts(earlierV)!.Open.Identity);
+        Assert.True(earlier.HoldsInheritedCompletedBody(leftV, v));
+        Assert.False(earlier.HoldsInheritedCompletedBody(earlierV, v));
         Assert.Equal(retained, earlier.RetainedStorageUnits);
 
         var later = new CompletedStaticStructures(prelude, earlier);
