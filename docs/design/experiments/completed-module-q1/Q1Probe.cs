@@ -1,6 +1,8 @@
 // Q1 experiment, compiled only in the reproduction script's temporary tree. Compares the existing output request for a
 // superseded resolved module root R with the proposed A2 redirect to the classified view C at the sealed table T
 // and scope K. Nothing here is a production design: the redirect exists so its results can be compared.
+// The two Direct routes (November 29, 2026) answer the same eligible requests with a fresh empty seed instead, the
+// shipped empty-output shortcut extended to the bounded class, so that skipping the walk can be compared with making it.
 namespace KatLang;
 
 internal static partial class PropertyDependencyGraphBuilder
@@ -28,11 +30,25 @@ internal static partial class PropertyDependencyGraphBuilder
         /// same content at every key, so which of them ran first cannot be observed by a later exact read.
         /// </summary>
         RedirectOwnerFree,
+
+        /// <summary>
+        /// THE DIRECT SHORTCUT (the follow-up experiment of November 29, 2026): an eligible R of the bounded class gets a
+        /// fresh empty seed, exactly as the shipped shortcut answers a module with no opens and no rows. Nothing is walked,
+        /// C is not requested, and nothing is staged.
+        /// </summary>
+        Direct,
+
+        /// <summary>
+        /// As <see cref="Direct"/>, taken only when the holder is content of the completing unit itself. A module held by
+        /// a member of another completed module keeps the ordinary request.
+        /// </summary>
+        DirectOwnHolder,
     }
 
     internal static Q1Route Q1Mode;
     internal static bool Q1Oracles;
     internal static bool Q1LivePurity;
+    internal static bool CheckDirectKeepWindow;
     internal static int Q1EmptyShortcuts, Q1Reaches, Q1AmbiguousChildren, Q1AlternateDeclarations;
     internal static readonly SortedDictionary<string, int> Q1Census = new(StringComparer.Ordinal);
     internal static readonly List<string> Q1Findings = [];
@@ -232,6 +248,39 @@ internal static partial class PropertyDependencyGraphBuilder
             q1Busy = true;
             try { Q1Compare(pair, walk); }
             finally { q1Busy = false; }
+        }
+
+        if (Q1Mode is Q1Route.Direct or Q1Route.DirectOwnHolder)
+        {
+            if (!pair.InClass) return null;
+            var ownHolder = ReferenceEquals(SummaryMemo.SourceOf(walk.CompletedContext.Facts), live.CompletingUnit);
+            if (Q1Mode == Q1Route.DirectOwnHolder && !ownHolder)
+            {
+                Q1Count("direct/foreign-holder-falls-back");
+                return null;
+            }
+
+            if (CheckDirectKeepWindow && !live.Q1Window)
+            {
+                // Repeat this eligible loader request in an isolated memo, with a real keep window open.
+                var control = Q1Shared(live, adoptsPublished: false);
+                var observations = new FrontEndTraversalObservations();
+                control.OpenProviderWindow(new(pair.T, pair.K!));
+                try
+                {
+                    CollectSharedAlgorithmSummarySeed(r, CreateWalkMemos(control, observations, walk.CompletedContext));
+                    if (observations.DependencyAlgorithmSummaryComputations == 0 || control.CompletedProviders!.StagedCount != 0)
+                        throw new InvalidOperationException("The keep-window control must walk the root and stage nothing.");
+                    Q1Count("direct/keep-window-walk-confirmed");
+                }
+                finally { control.CloseProviderWindow(); }
+            }
+
+            // What the shipped shortcut does for its own class: one checkpoint, the context-use mark, an empty seed.
+            Q1Count("direct/taken/" + (ownHolder ? "own-holder" : "foreign-holder"));
+            live.ObserveCancellation();
+            live.UseContext();
+            return new SummarySeed();
         }
 
         if (!Q1Redirects(pair, Q1Mode)) return null;

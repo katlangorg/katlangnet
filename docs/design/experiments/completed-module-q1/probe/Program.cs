@@ -429,6 +429,146 @@ internal static class Driver
         foreach (var report in Reports.Take(120)) Console.WriteLine("  " + report);
     }
 
+    // ── The direct shortcut (follow-up of November 29, 2026) ────────────────
+
+    private static readonly Route[] DirectRoutes = [Route.Direct, Route.DirectOwnHolder];
+
+    /// <summary>
+    /// Each program on today's route, on the reference without the share, and on the two direct routes: outcome,
+    /// materialization results with their diagnostics, exposure metadata, downloads and every static ledger field.
+    /// </summary>
+    private static async Task DirectSweep(IEnumerable<Prog> programs, bool verbose)
+    {
+        var total = 0;
+        foreach (var program in programs)
+        {
+            total++;
+            var existing = await Run(program, Route.Existing, Mode.Shared, oracles: false);
+            if (!existing.Outcome.StartsWith("values ", StringComparison.Ordinal))
+            {
+                Count("skipped: " + (existing.Outcome.Length > 40 ? existing.Outcome[..40] : existing.Outcome));
+                continue;
+            }
+
+            Count(program.InClass ? "programs in the class" : "programs outside the class");
+            if (existing.Materialized.Contains("refused", StringComparison.Ordinal)) Count("programs with a refused selection");
+            var unshared = await Run(program, Route.Existing, Mode.Unshared, oracles: false);
+            var parts = program.Name.Split('/');
+            long Sum(Seen seen, string counter) => seen.Counters.Sum(counters => counters.GetValueOrDefault(counter));
+            foreach (var route in DirectRoutes)
+            {
+                var direct = await Run(program, route, Mode.Shared, oracles: false);
+                var verified = await Run(program, route, Mode.Verified, oracles: false);
+                Compare($"{route} / existing", program, existing, direct, countersToo: true);
+                Compare($"{route} / reference unshared", program, unshared, direct, countersToo: false);
+                Compare($"{route} verified / {route}", program, direct, verified, countersToo: false);
+                for (var index = 0; index < Math.Min(existing.Ledgers.Length, direct.Ledgers.Length); index++)
+                {
+                    var delta = direct.Ledgers[index].Work - existing.Ledgers[index].Work;
+                    if (delta != 0)
+                    {
+                        Count($"static work, {route} minus existing, per selection: {delta:+0;-0} (all)");
+                        Count($"static work, {route} minus existing, per selection: {delta:+0;-0} <- {parts[0]}/{(parts.Length > 2 ? parts[2] : "")}");
+                    }
+
+                    if (direct.Ledgers[index] with { Work = 0 } != existing.Ledgers[index] with { Work = 0 })
+                        Count($"a ledger field other than work differs ({route} / existing)");
+                }
+
+                if (!existing.Ledgers.SequenceEqual(direct.Ledgers))
+                    Count($"{route}: programs with a ledger difference, root {(parts.Length > 1 ? parts[1] : "")}");
+                Count($"published entries, {route}", direct.Published);
+                Count($"member evaluations, {route}", (int)Sum(direct, "SummaryMemberEvaluations"));
+                Count($"kept, {route}", (int)Sum(direct, "CompletedProviderSummariesKept"));
+                Count($"adoptions, {route}", (int)Sum(direct, "CompletedProviderSummaryAdoptions"));
+                if (verbose)
+                    Console.WriteLine($"{program.Name} [{route}]: work {string.Join(' ', existing.Ledgers.Select(static ledger => ledger.Work))} -> "
+                        + $"{string.Join(' ', direct.Ledgers.Select(static ledger => ledger.Work))}; reference {string.Join(' ', unshared.Ledgers.Select(static ledger => ledger.Work))}");
+            }
+
+            Count("published entries, existing", existing.Published);
+            Count("member evaluations, existing", (int)Sum(existing, "SummaryMemberEvaluations"));
+            Count("kept, existing", (int)Sum(existing, "CompletedProviderSummariesKept"));
+            Count("adoptions, existing", (int)Sum(existing, "CompletedProviderSummaryAdoptions"));
+            for (var index = 0; index < Math.Min(existing.Ledgers.Length, unshared.Ledgers.Length); index++)
+            {
+                var delta = existing.Ledgers[index].Work - unshared.Ledgers[index].Work;
+                if (delta != 0) Count($"static work, existing shared minus reference unshared, per selection: {delta:+0;-0} (all)");
+            }
+        }
+
+        Console.WriteLine($"\n== {total} programs ==");
+        foreach (var (key, value) in Tally) Console.WriteLine($"  {value,7}  {key}");
+        Console.WriteLine("\n== counters that differ at some selection (number of selections) ==");
+        foreach (var (key, value) in CounterDifferences) Console.WriteLine($"  {value,7}  {key}");
+        Console.WriteLine("\n== probe census ==");
+        foreach (var (key, value) in Graph.Q1Census) Console.WriteLine($"  {value,7}  {key}");
+        Console.WriteLine($"\n== reports ({Reports.Count}) ==");
+        foreach (var report in Reports.Take(200)) Console.WriteLine("  " + report);
+    }
+
+    /// <summary>
+    /// The direct shortcut against today's route at two module widths, for a branch that only holds the module and for
+    /// one that reads a member: the member evaluations, keeps and adoptions of every selection, and whether every
+    /// counter of the last selection is the same at both widths. Returns the number of runs that differ from the
+    /// reference without the share in outcome, exposure metadata, materialization, downloads or ledger.
+    /// </summary>
+    private static async Task<int> DirectWidths()
+    {
+        var lib = Url("lib");
+        var tiny = Url("tiny");
+        static string Members(int width)
+            => "Helper(x) = x * 2\n" + string.Concat(Enumerable.Range(0, width).Select(static index => $"public F{index}(x) = Helper(x) + {index}\n"));
+        var roots = new (string Id, Func<string, string> Text, bool InClass)[]
+        {
+            ("none", static members => members, true),
+            ("open", static members => $"open '{Url("tiny2")}'\n" + members, true),
+            ("dotted-open", static members => "open T2.N\n" + LoadT2 + members, true),
+            ("literal", static members => members + "7\n", true),
+            ("bool", static members => members + "true\n", true),
+            ("string", static members => members + "'s'\n", true),
+            ("empty", static members => members + "()\n", true),
+            ("open+literal", static members => $"open '{Url("tiny2")}'\n" + members + "7\n", true),
+            ("row", static members => members + "F0(3)\n", false),
+        };
+        var holders = new (string Id, Func<int, string> Body)[]
+        {
+            ("held-only", _ => $"    open '{tiny}'\n    L = load('{lib}')\n    W(n)\n"),
+            ("member-read", index => $"    open '{tiny}'\n    L = load('{lib}')\n    W(n) + L.F{index}(n)\n"),
+        };
+        var differing = 0;
+        foreach (var (rootId, rootText, inClass) in roots)
+        foreach (var (holderId, body) in holders)
+        {
+            Console.WriteLine($"== {rootId} / {holderId}");
+            var last = new Dictionary<(Route Route, int Width), SortedDictionary<string, long>>();
+            foreach (var width in new[] { 24, 240 })
+            {
+                var program = new Prog($"widths/{rootId}/{holderId}/{width}", Families(body),
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["tiny"] = Tiny, ["tiny2"] = Tiny2, ["lib"] = rootText(Members(width)) }, inClass);
+                var unshared = await Run(program, Route.Existing, Mode.Unshared, oracles: false);
+                foreach (var route in new[] { Route.Existing, Route.DirectOwnHolder })
+                {
+                    var seen = await Run(program, route, Mode.Shared, oracles: false);
+                    last[(route, width)] = seen.Counters[^1];
+                    string Per(string counter) => string.Join('/', seen.Counters.Select(counters => counters.GetValueOrDefault(counter)));
+                    Console.WriteLine($"   {route,-15} width {width,3}: evaluations {Per("SummaryMemberEvaluations")}; kept {Per("CompletedProviderSummariesKept")}; "
+                        + $"adopted {Per("CompletedProviderSummaryAdoptions")}; published {seen.Published}; "
+                        + $"work {string.Join('/', seen.Ledgers.Select(static ledger => ledger.Work))}; {seen.Outcome}");
+                    if (seen.Outcome == unshared.Outcome && seen.Exposure == unshared.Exposure && seen.Materialized == unshared.Materialized
+                        && seen.Downloads == unshared.Downloads && seen.Ledgers.SequenceEqual(unshared.Ledgers)) continue;
+                    differing++;
+                    Console.WriteLine("      DIFFERS from the reference without the share");
+                }
+            }
+
+            foreach (var route in new[] { Route.Existing, Route.DirectOwnHolder })
+                Console.WriteLine($"   {route,-15} last selection, every counter the same at both widths: {last[(route, 24)].SequenceEqual(last[(route, 240)])}");
+        }
+
+        return differing;
+    }
+
     private static async Task<int> Main(string[] args)
     {
         var command = args.Length > 0 ? args[0] : "core";
@@ -440,6 +580,29 @@ internal static class Driver
             case "conformance":
                 await Sweep(Conformance(args[1]).Where(program => args.Length < 3 || program.Name.Contains(args[2], StringComparison.Ordinal)), verbose: false);
                 break;
+            case "direct":
+                await DirectSweep(Corpus().Concat(Extra()).Where(program => args.Length < 2 || program.Name.Contains(args[1], StringComparison.Ordinal)), verbose: args.Length > 1);
+                break;
+            case "direct-conformance":
+                await DirectSweep(Conformance(args[1]).Where(program => args.Length < 3 || program.Name.Contains(args[2], StringComparison.Ordinal)), verbose: false);
+                break;
+            case "direct-controls":
+            {
+                // Use the two shapes absent from the reduced owner-sensitive witness in the main sweep.
+                var witness = Extra().Single(program => program.Name == "w3/none");
+                var members = witness.Library["lib"];
+                Prog WithRoot(string name, string module) => witness with
+                {
+                    Name = name,
+                    Library = new Dictionary<string, string>(witness.Library) { ["lib"] = module },
+                };
+                Graph.CheckDirectKeepWindow = true;
+                await DirectSweep([WithRoot("w3/empty-sequence", members + "()\n"),
+                    WithRoot("w3/dotted-open", "open T2.N\n" + LoadT2 + members)], verbose: true);
+                break;
+            }
+            case "direct-widths":
+                return await DirectWidths();
             case "detail":
             {
                 // Settlement frames and counters of one program, selection by selection, in two routes.
@@ -489,7 +652,8 @@ internal static class Driver
                     Console.WriteLine($"--- {program.Name}\n{program.Source}\n--- lib\n{program.Library["lib"]}");
                 break;
             default:
-                Console.Error.WriteLine("usage: core [filter] | conformance <features directory> [filter] | list [filter]");
+                Console.Error.WriteLine("usage: core [filter] | conformance <features directory> [filter] | detail <program> [routes] | list [filter]"
+                    + " | direct [filter] | direct-conformance <features directory> [filter] | direct-widths");
                 return 2;
         }
 

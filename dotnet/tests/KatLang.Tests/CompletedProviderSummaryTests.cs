@@ -38,7 +38,9 @@ namespace KatLang.Tests;
 ///   unit keeps nothing it completed itself, and sixteen witnesses of that output seed are the same with and without
 ///   the share; the resolved and the classified view of a module summarize alike under different owner objects, and
 ///   a memo that holds the resolved view's results answers exact requests for the classified view with them, which
-///   costs a later member read its settlement reuse.</item>
+///   costs a later member read its settlement reuse; the empty-seed shortcut keeps its class of no opens and no rows
+///   (extending it to root opens or one literal row was evaluated and changes that charge), so every such shape is
+///   still walked, takes the reference's frames, and costs a branch that only holds the module its width.</item>
 /// </list>
 /// <para>Host conventions are those of <see cref="DeferredAttemptCacheRetentionTests"/>: an in-memory downloader that
 /// counts its calls, <c>AllowedHosts = ["modules.example"]</c>, a clean parse that downloads nothing, and regions
@@ -1020,13 +1022,25 @@ public class CompletedProviderSummaryTests
     /// loader, with the classified view its registry maps it to. The registry indexes its units by the view a pass
     /// received and offers no enumeration, so the pair is read from its exposure table.
     /// </summary>
-    private static (Algorithm.User Resolved, Algorithm.User Classified) CompletedViews(DeferredModuleRegion region)
+    private static (Algorithm.User Resolved, Algorithm.User Classified) CompletedViews(DeferredModuleRegion region, string member = "FB")
     {
         var published = (Dictionary<Algorithm, Algorithm>[])typeof(ModuleUnitRegistry)
             .GetField("_published", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(region.Loader.ModuleUnits)!;
         var unit = Assert.Single(published[(int)ModuleUnitPass.Exposure],
-            static unit => unit.Key.Properties.Any(static property => property.Name == "FB"));
+            unit => unit.Key.Properties.Any(property => property.Name == member));
         return (Assert.IsType<Algorithm.User>(unit.Key), Assert.IsType<Algorithm.User>(unit.Value));
+    }
+
+    /// <summary>
+    /// Whether the share holds the WHOLE summary of the one completed module that declares <paramref name="member"/>,
+    /// at the module's own publication: the sealed table and scope its resolved view carries the superseded mark for.
+    /// </summary>
+    private static bool KeepsTheModuleSummary(DeferredModuleRegion region, string member)
+    {
+        var publication = CompletedViews(region, member).Resolved.CompletedStructure;
+        Assert.NotNull(publication);
+        Assert.NotNull(publication.SupersededAt);
+        return ShareOf(region).BeginAttempt().TryGet(new(publication.Facts, publication.SupersededAt), out _);
     }
 
     private static PropertyDependencyGraphBuilder.AlgorithmSummary Summarize(PropertyDependencyGraphBuilder.SummaryMemo memo, Algorithm view,
@@ -1200,6 +1214,181 @@ public class CompletedProviderSummaryTests
                 var observed = await Observe(Reads(rows), mode);
                 Assert.Equal((expected.Outcome, expected.Exposure, expected.Downloads), (observed.Outcome, observed.Exposure, observed.Downloads));
             }
+        }
+    }
+
+    // ── The class the direct empty-seed shortcut was proposed for (evaluated 2026-11-29, not adopted) ──
+
+    /// <summary>A module whose public block <c>N</c> a holder's dotted open can name.</summary>
+    private static readonly IReadOnlyDictionary<string, string> NestedBlockModule =
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["nested"] = "public N = {\n    public K = 1\n}\n" };
+
+    /// <summary>
+    /// <paramref name="members"/> as a module of the class Q2 of the owner decision brief establishes an empty output
+    /// seed for: root opens (a module by URL, or the named dotted open <c>open T2.N</c> through a property that holds
+    /// one) and no output row, or one literal row (a number, a Boolean, a string, an empty sequence), or both.
+    /// </summary>
+    private static string ProposedShape(string shape, string members)
+    {
+        var opened = $"open '{Url("tiny2")}'\n";
+        var dotted = $"open T2.N\nT2 = load('{Url("nested")}')\n";
+        return shape switch
+        {
+            "open" => opened + members,
+            "dotted open" => dotted + members,
+            "number" => members + "7\n",
+            "Boolean" => members + "true\n",
+            "string" => members + "'s'\n",
+            "empty sequence" => members + "()\n",
+            "open and number" => opened + members + "7\n",
+            "dotted open and Boolean" => dotted + members + "true\n",
+            _ => throw new ArgumentOutOfRangeException(nameof(shape)),
+        };
+    }
+
+    /// <summary>
+    /// THE DIRECT SHORTCUT IS NOT EXTENDED TO THE CLASS OF Q2 (evaluated November 29, 2026 at <c>5be755da</c>; the
+    /// failing case, kept as a regression). Every module of that class has an empty output seed, exactly like a
+    /// module with no opens and no rows, so returning that seed without the walk gives the same values, exposure
+    /// metadata, diagnostics and downloads (3,493 programs of the experiment under
+    /// <c>docs/design/experiments/completed-module-q1</c>, run with <c>-Direct</c>). It does not give the same static
+    /// charge: skipping the walk of the resolved view leaves a later exact read with the classified view's own seeds,
+    /// and a member whose escaping path is bound by that member then settles its second read from the first
+    /// (<see cref="WalkingTheResolvedView_CostsALaterExactReadItsSettlementReuse"/>). The difference is made by what
+    /// reads the module LATER in the same materialization, here a second read by the branch, elsewhere two members of
+    /// the module itself or a nested module. Both the unrestricted and own-holder variants admit this witness. Under the current charge contract every shape of the class therefore keeps the ordinary
+    /// walk: at each selection the frames are the reference's in every mode, the resolved view is summarized again
+    /// and the module's summary is never kept, and the module without opens or rows, which the shipped shortcut
+    /// skips, takes two frames fewer. The call row is the control outside the class.
+    /// </summary>
+    [Theory]
+    [InlineData("open")]
+    [InlineData("dotted open")]
+    [InlineData("number")]
+    [InlineData("Boolean")]
+    [InlineData("string")]
+    [InlineData("empty sequence")]
+    [InlineData("open and number")]
+    [InlineData("dotted open and Boolean")]
+    [InlineData("call row")]
+    public async Task AModuleWithOpensOrALiteralRow_IsStillWalked_AndALaterReadPaysTheReferencesFrames(string shape)
+    {
+        const int branches = 4;
+        const string frames = "RequiredAncestorSettlementFrames";
+        Program Reads(string module) => Witness($"member read twice/{shape}", module, OwnerBoundReads, more: NestedBlockModule, branches: branches);
+        var program = Reads(shape == "call row" ? OwnerBoundMember + "FB(3)\n" : ProposedShape(shape, OwnerBoundMember));
+        var reference = await MaterializeAll(program, branches, CompletedProviderSummaries.Mode.Unshared);
+        var skipped = await MaterializeAll(Reads(OwnerBoundMember), branches, CompletedProviderSummaries.Mode.Shared);
+
+        foreach (var mode in new[] { CompletedProviderSummaries.Mode.Shared, CompletedProviderSummaries.Mode.Verified })
+        {
+            var walked = await MaterializeAll(program, branches, mode);
+            for (var index = 0; index < branches; index++)
+                Assert.Equal(reference.Work[index][frames], walked.Work[index][frames]);
+            // The resolved root is summarized again at every later selection, and the classified member path, whose keep
+            // window reads that walk's results, never keeps the module's summary (a nested body the walk left by
+            // reference only can still be kept by its own exact request).
+            for (var index = 1; index < branches; index++)
+                Assert.True(walked.Work[index]["SummaryMemberEvaluations"] > skipped.Work[index]["SummaryMemberEvaluations"],
+                    $"{mode}, selection {index}: {Render(walked.Work[index])}\n  skipped: {Render(skipped.Work[index])}");
+            Assert.False(KeepsTheModuleSummary(walked.Regions[0], "FB"), $"{mode}: the walked module's summary was kept");
+        }
+
+        // The same member in a module the shipped shortcut skips: the member path keeps the module's summary, and each
+        // later selection takes two frames fewer, the second read's reference and its seed. A root open or a literal
+        // row adds no frame to a later reader, so the difference is the walk's alone.
+        Assert.True(KeepsTheModuleSummary(skipped.Regions[0], "FB"), "the skipped module's summary was not kept");
+        var expected = await Observe(program, CompletedProviderSummaries.Mode.Unshared);
+        Assert.StartsWith("values ", expected.Outcome, StringComparison.Ordinal);
+        for (var index = 1; index < branches; index++)
+            Assert.Equal(2, reference.Work[index][frames] - skipped.Work[index][frames]);
+        foreach (var mode in new[] { CompletedProviderSummaries.Mode.Shared, CompletedProviderSummaries.Mode.Verified })
+        {
+            var observed = await Observe(program, mode);
+            Assert.Equal((expected.Outcome, expected.Exposure, expected.Downloads), (observed.Outcome, observed.Exposure, observed.Downloads));
+        }
+    }
+
+    /// <summary>A branch that holds a <paramref name="width"/>-member module and reads none of its members.</summary>
+    private static Program HeldOnly(string module, int width, int branches)
+        => Witness($"held only/{width}", module, _ => $"L = load('{Url("lib")}')\n    W(n)", more: NestedBlockModule, branches: branches);
+
+    /// <summary>
+    /// WHAT THE ORDINARY WALK COSTS A BRANCH THAT ONLY HOLDS SUCH A MODULE (today's behavior; the saving the direct
+    /// shortcut would bring, were the charge of <see cref="AModuleWithOpensOrALiteralRow_IsStillWalked_AndALaterReadPaysTheReferencesFrames"/>
+    /// decided otherwise). The branch's property asks for the output seed of the resolved module and nothing reads a
+    /// member, so each selection over a module an earlier operation completed evaluates every member once, for an empty
+    /// seed, and keeps nothing: the work grows with the width and nothing warms up. No later request reads the module
+    /// here, so the frames are the reference's whether or not the walk is made. Measured in the experiment at 24 / 240
+    /// members: 26 / 242 member evaluations for a literal row and 27 / 243 for the dotted open, against 1 with the shortcut.
+    /// </summary>
+    [Theory]
+    [InlineData("open")]
+    [InlineData("dotted open")]
+    [InlineData("number")]
+    [InlineData("Boolean")]
+    [InlineData("string")]
+    [InlineData("empty sequence")]
+    [InlineData("open and number")]
+    public async Task ABranchThatOnlyHoldsAModuleWithOpensOrALiteralRow_PaysItsWidthAtEverySelection_AndKeepsNothing(string shape)
+    {
+        const int branches = 4;
+        const int narrowWidth = 24;
+        const int wideWidth = 240;
+        Program Held(int width) => HeldOnly(ProposedShape(shape, MemberLines(Members.Helper, width, "")), width, branches);
+        var narrow = await MaterializeAll(Held(narrowWidth), branches, CompletedProviderSummaries.Mode.Shared);
+        var wide = await MaterializeAll(Held(wideWidth), branches, CompletedProviderSummaries.Mode.Shared);
+        var reference = await MaterializeAll(Held(wideWidth), branches, CompletedProviderSummaries.Mode.Unshared);
+
+        for (var index = 1; index < branches; index++)
+        {
+            var counters = wide.Work[index];
+            Assert.True(counters["SummaryMemberEvaluations"] >= wideWidth, $"selection {index}: {Render(counters)}");
+            Assert.True(counters["SummaryMemberEvaluations"] - narrow.Work[index]["SummaryMemberEvaluations"] >= wideWidth - narrowWidth,
+                $"selection {index}:\n  {narrowWidth}: {Render(narrow.Work[index])}\n  {wideWidth}: {Render(counters)}");
+            Assert.Equal(0, counters["CompletedProviderSummariesKept"]);
+            Assert.Equal(0, counters["CompletedProviderSummaryAdoptions"]);
+            Assert.Equal(reference.Work[index]["RequiredAncestorSettlementFrames"], counters["RequiredAncestorSettlementFrames"]);
+        }
+
+        for (var index = 2; index < branches; index++)
+            Assert.True(wide.Work[1].SequenceEqual(wide.Work[index]), $"selection 1: {Render(wide.Work[1])}\nselection {index}: {Render(wide.Work[index])}");
+        Assert.Equal(0, ShareOf(narrow.Regions[0]).Count);
+        Assert.Equal(0, ShareOf(wide.Regions[0]).Count);
+    }
+
+    /// <summary>
+    /// THE CONTROL OF THE SHIPPED SHORTCUT FOR A BRANCH THAT ONLY HOLDS THE MODULE. With no opens and no output rows
+    /// the output seed is returned without the walk: from the first selection over an earlier operation's module, every
+    /// traversal counter is the same at 24 and at 240 members, fewer members are evaluated than the narrow module
+    /// declares, and the request keeps and publishes no summary of the module. A keep belongs to an exact member read
+    /// (<see cref="BranchOwnedModules_LaterSelectionsDoNoWorkInTheModuleWidth"/>), which this branch never makes. The
+    /// reference mode makes the walk at every selection and takes the same frames.
+    /// </summary>
+    [Fact]
+    public async Task ABranchThatOnlyHoldsAModuleWithNoOpensOrRows_DoesNoWorkInItsWidth_AndKeepsNothing()
+    {
+        const int branches = 4;
+        const int narrowWidth = 24;
+        const int wideWidth = 240;
+        Program Held(int width) => HeldOnly(MemberLines(Members.Helper, width, ""), width, branches);
+        var reference = await MaterializeAll(Held(wideWidth), branches, CompletedProviderSummaries.Mode.Unshared);
+        foreach (var mode in new[] { CompletedProviderSummaries.Mode.Shared, CompletedProviderSummaries.Mode.Verified })
+        {
+            var narrow = await MaterializeAll(Held(narrowWidth), branches, mode);
+            var wide = await MaterializeAll(Held(wideWidth), branches, mode);
+            for (var index = 1; index < branches; index++)
+            {
+                Assert.True(narrow.Work[index].SequenceEqual(wide.Work[index]),
+                    $"{mode}, selection {index}:\n  {narrowWidth}: {Render(narrow.Work[index])}\n  {wideWidth}: {Render(wide.Work[index])}");
+                Assert.True(wide.Work[index]["SummaryMemberEvaluations"] < narrowWidth, Render(wide.Work[index]));
+                Assert.Equal(0, wide.Work[index]["CompletedProviderSummariesKept"]);
+                Assert.Equal(0, wide.Work[index]["CompletedProviderSummaryAdoptions"]);
+                Assert.True(reference.Work[index]["SummaryMemberEvaluations"] >= wideWidth, $"reference, selection {index}: {Render(reference.Work[index])}");
+                Assert.Equal(reference.Work[index]["RequiredAncestorSettlementFrames"], wide.Work[index]["RequiredAncestorSettlementFrames"]);
+            }
+
+            Assert.Equal(0, ShareOf(wide.Regions[0]).Count);
         }
     }
 
