@@ -762,13 +762,14 @@ public sealed class ExposureSettlementComponentTests
         Assert.True(captured > 100, $"captured {captured}");
     }
 
-    // ── The off-chain gap ───────────────────────────────────────────────────
+    // ── Components that find an owner absent from their site's chain ────────
 
     /// <summary>
     /// A program of the audit's fuzz generator (its front-end errors included: exposure classifies the recovered tree
-    /// all the same). A component in it makes an owner lookup off its site's chain. Completing that component's
-    /// members into the run's share lets a member kept from one site answer a deeper one, and <c>L</c> loses the
-    /// requirements <c>p</c> and <c>x</c> the per-path walk publishes.
+    /// all the same). A component in it makes an owner lookup off its site's chain. Before the absence record
+    /// (2026-11-29), completing that component's members into the run's share let a member kept from one site answer a
+    /// deeper one, and <c>L</c> lost the requirements <c>p</c> and <c>x</c> the per-path walk publishes; a kept member
+    /// now answers only a site it holds from.
     /// </summary>
     private const string OffChainComponentKeptFromAnotherSite = """
         open B
@@ -831,9 +832,9 @@ public sealed class ExposureSettlementComponentTests
         """;
 
     /// <summary>
-    /// Another program of the same generator. Here the per-path walk itself keeps a settlement without its site that
-    /// a deeper site is then answered from (THE OFF-CHAIN GAP); completing the component's members for the run only
-    /// replaces that settlement, and <c>Y</c> gains the requirement <c>N</c> the per-path walk does not publish.
+    /// Another program of the same generator. Before the absence record the per-path walk itself kept a settlement
+    /// without its site that a deeper site was then answered from (THE OFF-CHAIN GAP), and completing the component's
+    /// members for the run replaced that settlement, so <c>Y</c> gained a requirement the per-path walk did not publish.
     /// </summary>
     private const string OffChainComponentThePerPathWalkKeeps = """
         Y = {
@@ -1025,9 +1026,10 @@ public sealed class ExposureSettlementComponentTests
     }
 
     /// <summary>
-    /// A component that made an owner lookup off its site's chain completes no member: which settlements are kept
-    /// without their site decides what other sites are answered, so every member is settled when it is next met, as
-    /// the per-path walk settles it, and the published metadata is the per-path walk's in both programs.
+    /// A component that made an owner lookup off its site's chain publishes what the per-path walk publishes: every
+    /// kept settlement, a member's included, carries the record of what it found absent and answers only a site it
+    /// holds from (until 2026-11-29 such a component completed no member, because a settlement kept without its site
+    /// decided what other sites were answered). The published metadata is the per-path walk's in both programs.
     /// </summary>
     [Theory]
     [InlineData(true)]

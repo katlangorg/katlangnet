@@ -1156,22 +1156,21 @@ public class CompletedProviderSummaryTests
     }
 
     /// <summary>
-    /// Q1 OF THE OWNER DECISION BRIEF: WHAT THE MIX COSTS (the discriminating witness; today's behavior, pinned until the
-    /// owner decides). The branch reads <c>L.FB</c> twice. Settling the member's reference <c>Inner.Y</c> qualifies
-    /// <c>x</c> with the <c>FB</c> node the completed table names, the classified one. When the reference is bound by
-    /// that node too, the requirement is discharged by its bound owner and the run reuses the settlement for the
-    /// second read. When the memo answered with the resolved view's seed, the bound owner is another object: the owner
-    /// lookup finds the classified node on no level of the reader's chain (no requirement either way), the settlement
-    /// is kept for its exact bound owners only, and the second read settles the reference and its seed again: two
-    /// more settlement frames, each charged as one unit of static work
-    /// (<see cref="PropertyExposureResolver.SettlementFrameWork"/>).
-    /// <para>The frames and work charge of a later selection depend on whether that selection walked the resolved
-    /// view. With no opens and no output rows the shared modes skip that walk (the empty
-    /// output seed shortcut) and take two frames fewer than the reference mode, which walks it; with a literal row,
-    /// whose output seed is just as empty, every mode walks it and takes the reference's frames. Values and exposure
-    /// metadata are the same in every case. Answering the resolved root through the classified view (option A2 of the
-    /// brief) would give a module with a literal row the frames of the module without one: an equal output seed, and
-    /// a different static charge than today's.</para>
+    /// Q1 OF THE OWNER DECISION BRIEF: WHAT THE MIX COSTS (the discriminating witness of that brief). The branch reads
+    /// <c>L.FB</c> twice. Settling the member's reference <c>Inner.Y</c> qualifies <c>x</c> with the <c>FB</c> node the
+    /// completed table names, the classified one. When the reference is bound by that node too, the requirement is
+    /// discharged by its bound owner and the run reuses the settlement for the second read. When the memo answered with
+    /// the resolved view's seed, the bound owner is another object: the owner lookup finds the classified node on no
+    /// level of the reader's chain (no requirement either way).
+    /// <para>UNTIL THE ABSENCE RECORD (owner decision on THE OFF-CHAIN GAP, 2026-11-29) such a settlement was kept for its
+    /// exact bound owners only, so the second read settled the reference and its seed again: two more settlement
+    /// frames, each one unit of static work (<see cref="PropertyExposureResolver.SettlementFrameWork"/>), which a
+    /// selection that had walked the resolved view paid and one that had skipped the walk (the empty output seed
+    /// shortcut) did not. The settlement now records the node as absent from its site's chain and is answered by its
+    /// footprint from the same site, so the second read reuses it on both routes: a later selection takes the same
+    /// frames whether or not it walked the resolved view, with or without a literal row, in every mode. Values and
+    /// exposure metadata are the same in every case, as before. What this does to the brief's cost comparison of
+    /// option A2 and of the direct shortcut is that brief's to re-measure; this test pins the frames.</para>
     /// </summary>
     [Fact]
     public async Task WalkingTheResolvedView_CostsALaterExactReadItsSettlementReuse()
@@ -1199,8 +1198,9 @@ public class CompletedProviderSummaryTests
             Assert.Equal(reference[index], literalReference[index]);
             Assert.Equal(reference[index], literal[index]);
             Assert.Equal(reference[index], literalVerified[index]);
-            // It was not: two frames fewer, the second read's reference and its seed.
-            Assert.Equal(2, reference[index] - skipped[index]);
+            // It was not: the same frames since the absence record (two fewer until then, the second read's reference
+            // and its seed, which the walked route settled again under its other bound owner).
+            Assert.Equal(0, reference[index] - skipped[index]);
             Assert.Equal(skipped[index], skippedVerified[index]);
         }
 
@@ -1258,8 +1258,12 @@ public class CompletedProviderSummaryTests
     /// reads the module LATER in the same materialization, here a second read by the branch, elsewhere two members of
     /// the module itself or a nested module. Both the unrestricted and own-holder variants admit this witness. Under the current charge contract every shape of the class therefore keeps the ordinary
     /// walk: at each selection the frames are the reference's in every mode, the resolved view is summarized again
-    /// and the module's summary is never kept, and the module without opens or rows, which the shipped shortcut
-    /// skips, takes two frames fewer. The call row is the control outside the class.
+    /// and the module's summary is never kept. The call row is the control outside the class.
+    /// <para>The FRAME difference this witness showed is gone since the absence record (owner decision on THE OFF-CHAIN
+    /// GAP, 2026-11-29): the module without opens or rows, which the shipped shortcut skips, took two frames fewer at each
+    /// later selection, because the walked route's second read could not reuse a settlement kept for its exact bound
+    /// owners; that settlement is now answered by footprint from its own site, and both routes take the same frames. The
+    /// walk itself, its member evaluations and the kept-summary difference are unchanged and still pinned here.</para>
     /// </summary>
     [Theory]
     [InlineData("open")]
@@ -1294,14 +1298,14 @@ public class CompletedProviderSummaryTests
             Assert.False(KeepsTheModuleSummary(walked.Regions[0], "FB"), $"{mode}: the walked module's summary was kept");
         }
 
-        // The same member in a module the shipped shortcut skips: the member path keeps the module's summary, and each
-        // later selection takes two frames fewer, the second read's reference and its seed. A root open or a literal
-        // row adds no frame to a later reader, so the difference is the walk's alone.
+        // The same member in a module the shipped shortcut skips: the member path keeps the module's summary. Each later
+        // selection takes the reference's frames since the absence record (two fewer until then, the second read's
+        // reference and its seed). A root open or a literal row adds no frame to a later reader.
         Assert.True(KeepsTheModuleSummary(skipped.Regions[0], "FB"), "the skipped module's summary was not kept");
         var expected = await Observe(program, CompletedProviderSummaries.Mode.Unshared);
         Assert.StartsWith("values ", expected.Outcome, StringComparison.Ordinal);
         for (var index = 1; index < branches; index++)
-            Assert.Equal(2, reference.Work[index][frames] - skipped.Work[index][frames]);
+            Assert.Equal(0, reference.Work[index][frames] - skipped.Work[index][frames]);
         foreach (var mode in new[] { CompletedProviderSummaries.Mode.Shared, CompletedProviderSummaries.Mode.Verified })
         {
             var observed = await Observe(program, mode);

@@ -89,9 +89,13 @@ public sealed class ExposureCensusTests(ITestOutputHelper output)
     // cells have; the union of the two stored covers holds them all (full and full-extension mode recompute them).
     private const int WidenedValidTripleCount = 8047;
     // Impossible-check observations of the extension's cells and the settlement families: the whole extension in full mode,
-    // its stored cover plus the families in the default mode (34 of the cover's cells, one re-entry and four hop readers).
-    private const int ExtensionImpossibleObservationsInFull = 5557;
-    private const int ExtensionImpossibleObservationsInDefault = 39;
+    // its stored cover plus the families in the default mode (34 of the cover's cells, three re-entry and four hop readers).
+    // Two of the re-entry readers joined the class with the check-site rule (owner decision of 2026-11-29): re-entry-2's
+    // `H` and re-entry-4's `H3` read `K.M`, whose check of `F.G` can never pass in `K`, so they are exported now, and their
+    // escaped read fails where the evaluator makes that check, at `G` (5,557 and 39 until then, when both were local-only
+    // on `y` and the static model's admission of them was the ratchet's M2 pair).
+    private const int ExtensionImpossibleObservationsInFull = 5559;
+    private const int ExtensionImpossibleObservationsInDefault = 41;
 
     // The module dimension's pins (2026-11-19): every triple of the valid module cells (over their eight dimensions; the stored
     // cover census-module-subset.txt holds them all, full-extension recomputes it) and their impossible-check observations.

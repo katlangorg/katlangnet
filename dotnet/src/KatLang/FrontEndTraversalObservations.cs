@@ -1106,7 +1106,8 @@ internal sealed class FrontEndTraversalObservations
 
     /// <summary>
     /// The largest weight a run's settlement share retained (<c>PropertyExposureResolver.SettlementShare.Key.Weight</c>
-    /// plus one per fact view and footprint membership; compared with <c>SettlementShare.DefaultCapacity</c>). A key's
+    /// plus one per fact view, footprint membership and absence-record entry; compared with
+    /// <c>SettlementShare.DefaultCapacity</c>). A key's
     /// process-wide ids are counted at their widest and its bound owners structurally, so the weight is a function of
     /// the operation alone: two runs of one input agree on it however many ids the process issued between them.
     /// </summary>
@@ -1292,6 +1293,48 @@ internal sealed class FrontEndTraversalObservations
 
     internal void RecordSettlementSeedPartWork(long units)
         => SettlementSeedPartWork = checked(SettlementSeedPartWork + units);
+
+    /// <summary>
+    /// Check-site work of exposure settlement (<c>PropertyExposureResolver.PendingResolution.CheckSite</c>): the chain
+    /// levels and ancestor keys traversed to find, per site and checked scope, the level a check made in that scope is
+    /// settled from. Each is one unit of static work, charged whether or not this counter exists; an answer the
+    /// resolution kept traverses nothing.
+    /// </summary>
+    public long SettlementCheckSiteWork { get; private set; }
+
+    internal void RecordSettlementCheckSiteWork(long units)
+        => SettlementCheckSiteWork = checked(SettlementCheckSiteWork + units);
+
+    /// <summary>
+    /// Absence-test work of settlement reuse (<c>PropertyExposureResolver.SettlementShare</c>, THE ABSENCE RECORD): the
+    /// levels of asking sites' chains tested against what a kept settlement found absent from its own. Each is one unit
+    /// of static work. A refusal that needs only a site identity comparison costs one unit.
+    /// </summary>
+    public long SettlementAbsenceWork { get; private set; }
+
+    /// <summary>The tests of kept settlements that have an absence record against an asking site.</summary>
+    public long SettlementAbsenceTests { get; private set; }
+
+    /// <summary>Those tests that refused: the kept settlement does not hold from the asking site, which computes its own.</summary>
+    public long SettlementAbsenceRefusals { get; private set; }
+
+    internal void RecordSettlementAbsenceTest(long examined, bool holds)
+    {
+        SettlementAbsenceWork = checked(SettlementAbsenceWork + examined);
+        SettlementAbsenceTests = checked(SettlementAbsenceTests + 1);
+        if (!holds)
+            SettlementAbsenceRefusals = checked(SettlementAbsenceRefusals + 1);
+    }
+
+    /// <summary>
+    /// Settlement frames whose absence record became unavailable: one found more absent than a record holds
+    /// (<c>SettlementShare.MaxFootprint</c>), or took an unavailable record from a nested settlement or a reused result.
+    /// Such a settlement answers the site it was computed from and no other.
+    /// </summary>
+    public long SettlementAbsenceOverflows { get; private set; }
+
+    internal void RecordSettlementAbsenceOverflow()
+        => SettlementAbsenceOverflows = checked(SettlementAbsenceOverflows + 1);
 
     /// <summary>
     /// QUALIFIED SEED PARTS (<c>PropertyExposureResolver.PendingResolution</c>): seed parts copied with the required names
@@ -1974,6 +2017,16 @@ internal enum FrontEndCancellationCheckpoint
     ExposureSettlementFrame,
     /// <summary>One previously uncombined branch pair of a live-read name union during exposure settlement.</summary>
     ExposureLiveNameUnion,
+    /// <summary>
+    /// One check-site lookup of an exposure settlement that the resolution has not kept, before it traverses the site's
+    /// chain (<c>PendingResolution.CheckSite</c>).
+    /// </summary>
+    ExposureCheckSite,
+    /// <summary>
+    /// One test of a kept settlement's absence record against the chain of a site other than the one it was computed
+    /// from, before it examines a level (<c>SettlementShare.HoldsFrom</c>).
+    /// </summary>
+    ExposureAbsenceTest,
     /// <summary>
     /// One unit of the exposure pass's summary channel: an algorithm summarized, a property of a level's summary
     /// graph, or a frame pushed by the level-expansion driver.

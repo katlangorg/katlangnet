@@ -95,6 +95,15 @@ public sealed class ExposureSettlementFrameChargeTests
         return lines.ToString();
     }
 
+    /// <summary>
+    /// What exposure settlement charges the operation's ledger besides one unit per frame: the validation of kept live
+    /// settlements, seed-part work, live-read name entries, check-site traversal and absence tests. Each counter counts
+    /// exactly the units charged with it.
+    /// </summary>
+    internal static long WorkBesidesFrames(FrontEndTraversalObservations observations)
+        => observations.SettlementLiveReadChecks + observations.SettlementSeedPartWork + observations.SettlementLiveNameEntries
+            + observations.SettlementCheckSiteWork + observations.SettlementAbsenceWork;
+
     private static void AssertEveryMemberExported(Algorithm root, int length)
     {
         for (var i = 0; i <= length; i++)
@@ -141,8 +150,13 @@ public sealed class ExposureSettlementFrameChargeTests
     /// tests (<see cref="FrontEndTraversalObservations.SettlementLiveReadChecks"/>, LIVE REVISIONS), one per seed part
     /// examined or name a kept part set is built from (<see cref="FrontEndTraversalObservations.SettlementSeedPartWork"/>),
     /// and one per entry a live-read name interner creates
-    /// (<see cref="FrontEndTraversalObservations.SettlementLiveNameEntries"/>). So the work at every frame, and at the last
-    /// one, is the work before exposure plus the frames and those counts.
+    /// (<see cref="FrontEndTraversalObservations.SettlementLiveNameEntries"/>). Since the check-site rule (2026-11-29) it
+    /// also charges one unit per chain level and ancestor key an uncached check-site lookup traverses
+    /// (<see cref="FrontEndTraversalObservations.SettlementCheckSiteWork"/>) and one per chain level an absence test
+    /// examines, admitted or refused (<see cref="FrontEndTraversalObservations.SettlementAbsenceWork"/>). So the work at
+    /// every frame, and at the last one, is the work before exposure plus the frames and those counts
+    /// (<see cref="WorkBesidesFrames"/>). The off-chain shapes are the decision's witnesses: their absence tests and
+    /// check-site lookups are charged between frames like everything else.
     /// </summary>
     [Theory]
     [InlineData("explicit-parameter")]
@@ -157,6 +171,10 @@ public sealed class ExposureSettlementFrameChargeTests
     [InlineData("seed-parts")]
     [InlineData("qualified-seed-parts")]
     [InlineData("qualified-seed-parts-detached")]
+    [InlineData("off-chain-chain")]
+    [InlineData("off-chain-branching")]
+    [InlineData("off-chain-component")]
+    [InlineData("off-chain-refused-reuse")]
     public void EveryFrame_ChargesOneUnitOfTheOperationsWork_BeforeItIsCounted(string shape)
     {
         var source = shape switch
@@ -173,6 +191,11 @@ public sealed class ExposureSettlementFrameChargeTests
             "seed-parts" => ExposureResidualReuseTests.NavigatedChain(48, depth: 2),
             "qualified-seed-parts" => ExposureResidualReuseTests.OwnerQualifiedRows(48),
             "qualified-seed-parts-detached" => ExposureResidualReuseTests.OwnerQualifiedRows(48, "detached"),
+            "off-chain-chain" => ExposureResidualReuseTests.OffChainTerminalChain(96),
+            "off-chain-branching" => OffChainExposureDecisionTests.Branching(24, "F.G + x"),
+            "off-chain-component" => OffChainExposureDecisionTests.ComponentWithUnrelatedOffChainRead(8, "first"),
+            // Witness B: the detached read's kept answer is tested against the readers inside F, and refused.
+            "off-chain-refused-reuse" => "F(x) = {\npublic G = x + 1\npublic W = F.G\npublic X = [W, 7][1]\nX\n}\nR = F.W\n0\n",
             _ => throw new ArgumentOutOfRangeException(nameof(shape)),
         };
         var (resolved, ledger, limits) = Resolved(source);
@@ -180,7 +203,7 @@ public sealed class ExposureSettlementFrameChargeTests
         var observations = new FrontEndTraversalObservations();
         long seen = 0;
         long firstMismatch = 0;
-        long Reuse() => observations.SettlementLiveReadChecks + observations.SettlementSeedPartWork + observations.SettlementLiveNameEntries;
+        long Reuse() => WorkBesidesFrames(observations);
         observations.RequiredAncestorSettlementObserver = _ =>
         {
             seen++;
@@ -193,6 +216,37 @@ public sealed class ExposureSettlementFrameChargeTests
         Assert.Equal(0, firstMismatch);
         Assert.True(seen > 0);
         Assert.Equal(seen, observations.RequiredAncestorSettlementFrames);
+        if (shape.StartsWith("off-chain", StringComparison.Ordinal))
+        {
+            Assert.True(observations.SettlementCheckSiteWork > 0);
+            // The component is completed by its equations although an earlier settlement found an owner absent; the
+            // other shapes take or refuse kept settlements that have an absence record.
+            if (shape == "off-chain-component")
+                Assert.True(observations.SettlementComponentCompletions > 0);
+            else
+                Assert.True(observations.SettlementAbsenceTests > 0);
+        }
+        if (shape == "off-chain-refused-reuse")
+        {
+            Assert.True(observations.SettlementAbsenceWork > 0);
+            Assert.True(observations.SettlementAbsenceRefusals > 0);
+        }
+
+        // INSTRUMENTATION CHANGES NO CHARGE AND NO ADMISSION: the same elaboration without an observer charges the same
+        // work, publishes the same metadata, and is admitted by exactly that bound and refused one unit below it.
+        var silent = Resolved(source);
+        var silentRoot = PropertyExposureResolver.Resolve(silent.Resolved, observations: null);
+        Assert.Equal(ledger.WorkCharged, silent.Ledger.WorkCharged);
+        var observedAgain = Resolved(source);
+        Assert.Equal(Metadata(PropertyExposureResolver.Resolve(observedAgain.Resolved, new FrontEndTraversalObservations())), Metadata(silentRoot));
+        var exact = Resolved(source, bound => bound with { MaxEvaluations = ledger.WorkCharged });
+        Assert.Equal(Metadata(silentRoot), Metadata(PropertyExposureResolver.Resolve(exact.Resolved, observations: null)));
+        foreach (var observer in new FrontEndTraversalObservations?[] { null, new() })
+        {
+            var tight = Resolved(source, bound => bound with { MaxEvaluations = ledger.WorkCharged - 1 });
+            Assert.Throws<StaticQueryLimitExceededException>(() => PropertyExposureResolver.Resolve(tight.Resolved, observer));
+            Assert.True(tight.Ledger.IsFailed);
+        }
         if (shape.StartsWith("live", StringComparison.Ordinal))
             Assert.True(observations.SettlementLiveNameEntries > 0);
         if (shape is "live-open-walks" or "live-member")
@@ -255,13 +309,21 @@ public sealed class ExposureSettlementFrameChargeTests
         var funded = Resolved(source);
         var before = funded.Ledger.WorkCharged;
         var fundedObservations = new FrontEndTraversalObservations();
+        // The work charged when each frame has been charged and counted: its own unit and everything before it, the
+        // check-site lookups between frames included (WorkBesidesFrames).
+        var chargedAt = new List<long>();
+        fundedObservations.RequiredAncestorSettlementObserver = _ => chargedAt.Add(funded.Ledger.WorkCharged);
         _ = PropertyExposureResolver.Resolve(funded.Resolved, fundedObservations);
         var frames = fundedObservations.RequiredAncestorSettlementFrames;
         Assert.Equal(4L * Length - 4, frames);
+        Assert.Equal(frames, chargedAt.Count);
+        Assert.Equal(before + 1, chargedAt[0]);
 
         foreach (var admitted in new[] { 0L, 1L, frames / 2, frames - 1 })
         {
-            var tight = Resolved(source, limits => limits with { MaxEvaluations = before + admitted });
+            // Room for everything up to the next frame's own unit, and not for that unit.
+            var room = chargedAt[(int)admitted] - 1;
+            var tight = Resolved(source, limits => limits with { MaxEvaluations = room });
             Assert.Equal(before, tight.Ledger.WorkCharged);
             var observations = new FrontEndTraversalObservations();
 
@@ -270,7 +332,8 @@ public sealed class ExposureSettlementFrameChargeTests
 
             Assert.Contains("exceeded its work bound", error.Message, StringComparison.Ordinal);
             Assert.Equal(admitted, observations.RequiredAncestorSettlementFrames);
-            Assert.Equal(before + admitted, tight.Ledger.WorkCharged);
+            Assert.Equal(room, tight.Ledger.WorkCharged);
+            Assert.Equal(room, before + admitted + WorkBesidesFrames(observations));
             Assert.True(tight.Ledger.IsFailed);
             var unit = tight.Resolved.CompletedStructure!.Facts;
             Assert.True(unit.IsFailed);

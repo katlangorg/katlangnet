@@ -39,9 +39,11 @@ using Mode = PropertyExposureResolver.SettlementShareMode;
 /// <item>PATH PARTS (2026-11-27; <see cref="ExposurePathPartTests"/>): the path control below (<c>path</c>: parts that hold
 /// paths) was settled from the folded seed, every predecessor path again per row (K² / 2 frames). Path-bearing members now
 /// hold their one predecessor, such seeds are anchored part by part, and their parts are settled one by one and kept.</item>
-/// <item>OFF-CHAIN (<c>exposure-offchain-terminal-disables-footprints</c>): NOT repaired. A settlement with an owner
-/// lookup off its site's chain answers its exact key only, because extending it changes the metadata of THE OFF-CHAIN
-/// GAP's programs, an owner decision. Its negative controls and the latent <c>LocalOnlyProperty</c> are pinned here.</item>
+/// <item>OFF-CHAIN (<c>exposure-offchain-terminal-disables-footprints</c>): repaired on 2026-11-29 by the owner decision
+/// on THE OFF-CHAIN GAP (option C). A settlement that found an owner absent from its site's chain records it and is
+/// answered from every site whose chain lacks it too (THE ABSENCE RECORD; <see cref="OffChainExposureDecisionTests"/>,
+/// <see cref="ExposureCheckSiteTests"/>). The linear chain, the live-table control and the latent
+/// <c>LocalOnlyProperty</c> are pinned here.</item>
 /// </list>
 /// Oracles: exact published metadata against the former walks (<see cref="PropertyExposureResolver.LiveSettlementsPerRunForTesting"/>,
 /// <see cref="PropertyExposureResolver.SeedPartsFoldedForTesting"/>, <see cref="PropertyExposureResolver.OpenWalksPerReaderForTesting"/>)
@@ -222,7 +224,7 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
     /// <item><c>outer-name</c>: the first member also reads <c>y</c>, which <c>F</c> does not bind and the enclosing
     /// <c>H(y)</c> does, so <c>F</c> requires <c>H</c>'s <c>y</c>.</item>
     /// <item><c>detached</c>: root properties <c>R{i} = F.Lib.P{i}</c> read the members without calling <c>F</c>: the
-    /// owner of their requirements is on no level of the reader's chain (THE OFF-CHAIN GAP), and the root's output is 0.</item>
+    /// owner of their requirements is on no level of the reader's chain (it is recorded absent), and the root's output is 0.</item>
     /// <item><c>self-path</c>: the chain is <c>F</c>'s own members (qualified with <c>F</c> by its member solve) and
     /// <c>X = F.P{K}</c>, inside <c>F</c>, reads the last one through <c>F</c>'s name: the owner is on the reader's
     /// chain and not bound, so <c>X</c> requires every <c>p{i}</c>.</item>
@@ -820,10 +822,11 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
 
     /// <summary>
     /// NEGATIVE CONTROL (an owner lookup off the site's chain). <c>Lib.V</c> lists a live summary and <c>Off.G</c>, whose
-    /// requirement's owner <c>Off</c> is on no level of the readers' chain. Such a settlement answers its exact key only
-    /// (THE OFF-CHAIN GAP), and so does every one that reaches it, so neither <c>Lib.V</c> nor its seed is ever kept live:
-    /// every reader settles them in its own Run, and the frames are exactly the former walk's (kept, they would answer
-    /// every later reader in one frame). Only the nested read of <c>Cap</c>, which made no such lookup, is kept and taken.
+    /// requirement's owner <c>Off</c> is on no level of the readers' chain. Such a settlement holds from some sites only
+    /// (THE ABSENCE RECORD), and so does every one that reaches it; the live table's key omits the site and tests no
+    /// asking site, so neither <c>Lib.V</c> nor its seed is ever kept live: every reader settles them in its own Run, and
+    /// the frames are exactly the former walk's (kept, they would answer every later reader in one frame, from any
+    /// site). Only the nested read of <c>Cap</c>, which found nothing absent, is kept and taken.
     /// </summary>
     [Fact]
     public void ALiveSettlementWithAnOffChainLookup_IsNeverKept()
@@ -1419,7 +1422,7 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
     /// bound-owner membership with its answer, the landing of an owner found on the site's chain, and an owner found on no
     /// level of it (<see cref="QualifiedRecordWitness"/>). Without the membership, the settlement that discharged <c>F</c> as a
     /// bound owner would answer <c>X</c>, and <c>T</c>'s would answer <c>G</c>: both would lose every <c>p{i}</c>. Without the
-    /// off-chain note, <c>T</c>'s settlement would be kept by footprint and answer <c>G</c>. Without the landing, <c>X</c>'s
+    /// record of the absent owner, <c>T</c>'s settlement would hold from every site and answer <c>G</c>. Without the landing, <c>X</c>'s
     /// settlement would stand from every site and answer <c>Y</c>, which would require <c>F</c>'s names off its chain. The
     /// readers' requirements are checked against an independent oracle, production agrees with the former walk and the
     /// unshared settlement, the parts were taken owner by owner, and the values are unchanged.
@@ -1570,8 +1573,8 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
     /// <summary>
     /// QUALIFIED SEED PARTS read without their owner (<c>detached</c>, <see cref="OwnerQualifiedRows"/>): root properties read
     /// <c>F.Lib.P{i}</c> without calling <c>F</c>, so the owner of the parts' requirements is on no level of the reader's
-    /// chain. Each settlement notes that lookup once instead of once per requirement, charges nothing for it, and keeps it:
-    /// such a result answers its exact key only (THE OFF-CHAIN GAP), so the exact-key share publishes the same metadata. The
+    /// chain. Each settlement records that owner absent once instead of once per requirement and charges nothing for it:
+    /// such a result answers only where its record holds (THE ABSENCE RECORD), and every share mode publishes the same metadata. The
     /// read stays a latent check: unused, the program's value is 0, and demanding <c>R{K}</c> fails with
     /// <c>LocalOnlyProperty</c>.
     /// </summary>
@@ -1717,42 +1720,55 @@ public sealed class ExposureResidualReuseTests(ITestOutputHelper output)
         Assert.Equal(expected.Observations.SettlementQualifiedPartOwnerLookups, again.Observations.SettlementQualifiedPartOwnerLookups);
     }
 
-    // ── Off-chain: the residual that needs an owner decision ──────────────────
+    // ── Off-chain: the residual the owner decided (2026-11-29, the check-site rule) ──────────────────
+
+    /// <summary>The audit's off-chain terminal: <c>P0.A</c> reads <c>F.G</c>, and every link of the chain reaches it.</summary>
+    internal static string OffChainTerminalChain(int links, string output = "0")
+    {
+        var source = new StringBuilder("F(y) = {\npublic G = y + 1\n0\n}\nP0 = { public A(x) = F.G + x }\n");
+        for (var i = 1; i <= links; i++) source.Append($"P{i} = {{ public A(x) = P{i - 1}.A(1) + 1 }}\n");
+        return source.Append(output).Append('\n').ToString();
+    }
 
     /// <summary>
     /// The audit's off-chain terminal: <c>P0.A</c> reads <c>F.G</c>, whose requirement's owner <c>F</c> is on no level of
-    /// the chain, and every link reaches it. Such settlements answer their exact keys only (THE OFF-CHAIN GAP): the chain
-    /// keeps the exact-key share's metadata in every share mode, and it still settles in D² + 3D + 2 frames, the residual
-    /// recorded for the owner decision. The read stays a LATENT check: the front end accepts the program and charges
-    /// nothing for <c>F</c>, and demanding the read fails with <c>LocalOnlyProperty</c> when the evaluator checks it.
+    /// the chain, and every link reaches it. Until the owner decision of 2026-11-29 such settlements answered their exact
+    /// keys only (THE OFF-CHAIN GAP) and the chain settled in D² + 3D + 2 frames (90 / 306 at 8 / 16 links; 161,202 at
+    /// 400). Each one now records <c>F</c> as absent from its site's chain (THE ABSENCE RECORD) and is answered by
+    /// footprint from every site whose chain lacks <c>F</c> too: 4D + 2 frames, six more than the on-chain chain's 4D − 4,
+    /// with the metadata of the unshared settlement in every share mode. The read stays a LATENT check: the front end
+    /// accepts the program and charges nothing for <c>F</c>, and demanding the read fails with <c>LocalOnlyProperty</c>
+    /// when the evaluator checks it.
     /// </summary>
     [Fact]
-    public void AnOffChainTerminal_KeepsExactKeys_AndItsLatentCheckIsObservable()
+    public void AnOffChainTerminal_IsLinear_AndItsLatentCheckIsObservable()
     {
-        static string Chain(int links, string output)
+        foreach (var links in new[] { 8, 16, 100, 400 })
         {
-            var source = new StringBuilder("F(y) = {\npublic G = y + 1\n0\n}\nP0 = { public A(x) = F.G + x }\n");
-            for (var i = 1; i <= links; i++) source.Append($"P{i} = {{ public A(x) = P{i - 1}.A(1) + 1 }}\n");
-            return source.Append(output).Append('\n').ToString();
-        }
-
-        foreach (var links in new[] { 8, 16 })
-        {
-            var source = Chain(links, "0");
+            var source = OffChainTerminalChain(links);
             var footprint = Parse(source);
             Assert.Equal("", footprint.Diagnostics);
-            var exact = InMode(Mode.ExactBoundOwners, () => Parse(source));
-            Assert.Equal(exact.Metadata, footprint.Metadata);
-            Assert.Equal((long)links * links + 3L * links + 2, footprint.Observations.RequiredAncestorSettlementFrames);
-            Assert.Equal(0, footprint.Observations.SettlementShareCandidateHits);
+            Assert.Equal(InMode(Mode.ExactBoundOwners, () => Parse(source)).Metadata, footprint.Metadata);
+            if (links <= 100)
+                Assert.Equal(InMode(Mode.Unshared, () => Parse(source)).Metadata, footprint.Metadata);
+            Assert.Equal(4L * links + 2, footprint.Observations.RequiredAncestorSettlementFrames);
+            // Every link below the top takes the kept settlement of the links below it, by footprint, although it found F absent.
+            Assert.Equal(links, footprint.Observations.SettlementShareCandidateHits);
+            Assert.Equal(0, footprint.Observations.SettlementAbsenceOverflows);
+            Assert.Equal(0, footprint.Observations.SettlementAbsenceRefusals);
             var root = Root(source);
             for (var i = 0; i <= links; i++)
                 ExposureOpenChainComplexityTests.AssertRequires(ExposureOpenChainComplexityTests.Member(root, $"P{i}", "A"));
         }
 
-        Assert.Equal("0", Value(Chain(8, "0")));
-        var demanded = KatLangEngine.Run(Chain(8, "P8.A(1)"));
+        Assert.Equal("0", Value(OffChainTerminalChain(8)));
+        var demanded = KatLangEngine.Run(OffChainTerminalChain(8, "P8.A(1)"));
         var failure = Assert.IsType<RunResult.EvalFailure>(demanded);
-        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, Assert.Single(failure.Errors).Code);
+        var error = Assert.Single(failure.Errors);
+        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
+        var inner = error.Source;
+        while (inner is EvalError.WithContext context)
+            inner = context.Inner;
+        Assert.Equal("G", Assert.IsType<EvalError.LocalOnlyProperty>(inner).PropertyName);
     }
 }

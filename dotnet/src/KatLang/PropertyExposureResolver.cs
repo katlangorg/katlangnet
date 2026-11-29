@@ -11,9 +11,11 @@ internal static class PropertyExposureResolver
 
     /// <summary>
     /// What a settlement reads of its bound owners (<see cref="BoundOwnerSet"/>) — every membership it consults, with
-    /// the answer, and whether it consulted that there are none at all — and whether one of its owner lookups found no
-    /// owner on its site's chain. The settlement's FOOTPRINT (<see cref="SettlementShare.Settled.Footprint"/>) is built
-    /// from these reads.
+    /// the answer, and whether it consulted that there are none at all — and what it found ABSENT from its site's
+    /// lexical chain: an owner on no level of it, and a name whose binder it looked up from the site. The settlement's
+    /// FOOTPRINT (<see cref="SettlementShare.Settled.Footprint"/>) is built from the bound-owner reads, its ABSENCE
+    /// RECORD (<see cref="SettlementShare.Settled.Absent"/>) from the chain reads; the two are separate facts, since a
+    /// bound owner is supplied by a call on the path and a chain level by the reader's lexical position.
     /// </summary>
     internal interface ISettlementReader
     {
@@ -23,8 +25,17 @@ internal static class PropertyExposureResolver
         /// <summary>Whether the bound owners are none at all (<paramref name="none"/>) decided a route.</summary>
         void NoteNoBoundOwners(bool none);
 
-        /// <summary>A requirement's owner is on no level of the site's chain (it charged nothing there).</summary>
-        void NoteOwnerOffChain();
+        /// <summary>
+        /// A requirement's owner <paramref name="owner"/>, by declaration identity, is on no level of the site's chain: it
+        /// charged nothing there.
+        /// </summary>
+        void NoteMissingOwner(Algorithm owner);
+
+        /// <summary>
+        /// The nearest binder of <paramref name="name"/> was looked up from the site (a requirement recorded without an
+        /// owner): found or not, another site's chain may bind the name nearer.
+        /// </summary>
+        void NoteSiteName(string name);
     }
 
     /// <summary>Whether a settlement consulted that its bound owners are none (<see cref="ISettlementReader.NoteNoBoundOwners"/>).</summary>
@@ -170,7 +181,8 @@ internal static class PropertyExposureResolver
         /// to the depth of the deepest level an owner lookup landed at (see <see cref="SettlementShare"/>), and
         /// <see cref="NoOwnerLookup"/> when no requirement walked the chain. Every membership of
         /// <paramref name="boundOwners"/> consulted, present or absent, is reported to <paramref name="reader"/>, and so is
-        /// a lookup that found no owner on the chain (<see cref="ISettlementReader.NoteOwnerOffChain"/>).
+        /// what a lookup found absent from the chain (<see cref="ISettlementReader.NoteMissingOwner"/>,
+        /// <see cref="ISettlementReader.NoteSiteName"/>).
         /// </summary>
         public List<Requirement> ResolveRequirementsFromSite(IEnumerable<OwnerQualifiedParameter> requirements,
             BoundOwnerSet? boundOwners, ISettlementReader? reader, ref int deepestLanding)
@@ -178,15 +190,10 @@ internal static class PropertyExposureResolver
             var resolved = new List<Requirement>();
             foreach (var requirement in requirements)
             {
+                // A lookup that found no owner raises no landing: it charges nothing here (Q1), and what it missed is
+                // reported to the reader, so the settlement is reused only from a site whose chain lacks it too.
                 if (!TryResolveRequirement(requirement, boundOwners, reader, out var one, out var landing))
-                {
-                    // A lookup that found no owner raises no landing (as since the fail-closed entry was retired), so
-                    // the share keeps its settlement for its exact key. Another site below the level could hold that
-                    // owner, so it is never answered for other bound owners.
-                    if (landing == int.MaxValue)
-                        reader?.NoteOwnerOffChain();
                     continue;
-                }
                 resolved.Add(one);
                 deepestLanding = Math.Max(deepestLanding, landing);
             }
@@ -204,7 +211,10 @@ internal static class PropertyExposureResolver
         // charges nothing (owner decision Q1 = (b), 2026-11-14; the former fail-closed entry, owner depth -1, is
         // retired). The path still fails with LocalOnlyProperty at the member the evaluator checks when it runs.
         // The one bound-owner membership this reads (the owner's, present or absent) is reported to the reader: a
-        // settlement is reused under other bound owners only where every membership it read is the same.
+        // settlement is reused under other bound owners only where every membership it read is the same. So is what the
+        // chain lacks: the owner found on no level of it, and the name of a requirement without an owner, whose nearest
+        // binder is looked up from this site (another site's chain may bind it nearer, so the name is reported whether
+        // or not a binder was found, and a binder found is a landing like an owner's).
         private bool TryResolveRequirement(OwnerQualifiedParameter requirement, BoundOwnerSet? boundOwners,
             ISettlementReader? reader, out Requirement resolved, out int landing)
         {
@@ -213,14 +223,15 @@ internal static class PropertyExposureResolver
             if (requirement.Owner is null)
             {
                 // No owner was recorded: the name's nearest binder on this chain owns it, as for a names-only requirement.
-                foreach (var named in ResolveRequirements([requirement.Name]))
-                {
-                    resolved = named;
-                    return true;
-                }
-
-                landing = int.MaxValue;
-                return false;
+                reader?.NoteSiteName(requirement.Name);
+                var binder = this;
+                while (binder is not null && !binder.Parameters.Contains(requirement.Name))
+                    binder = binder.Parent;
+                if (binder is null)
+                    return false;
+                resolved = new Requirement(requirement.Name, binder.PropertyScope);
+                landing = binder.Depth;
+                return true;
             }
 
             var bound = boundOwners?.Contains(requirement.Owner) == true;
@@ -229,9 +240,13 @@ internal static class PropertyExposureResolver
                 return false;
 
             var owner = OwnerLevel(requirement.Owner);
-            landing = owner?.Depth ?? int.MaxValue;
             if (owner is null)
+            {
+                reader?.NoteMissingOwner(requirement.Owner);
                 return false;
+            }
+
+            landing = owner.Depth;
             resolved = new Requirement(requirement.Name, BindingScope(owner, requirement.Name));
             return true;
         }
@@ -548,7 +563,7 @@ internal static class PropertyExposureResolver
         {
             Requirements = new RequirementSetInterner(observations);
             Outputs = new RequiredAncestorOutputs(Requirements, observations);
-            Settlements = new SettlementShare(observations);
+            Settlements = new SettlementShare(observations, SettlementShare.DefaultCapacity, settlementLedger, cancellationToken);
             SettlementLedger = settlementLedger;
             CancellationToken = cancellationToken;
         }
@@ -1719,11 +1734,38 @@ internal static class PropertyExposureResolver
     /// every site below the level resolves it to the same scope (an owner on the level's chain cannot
     /// also be nested below the level: bodies are acyclic), so one entry answers them all. Finding
     /// an open target's consulted level on the site's chain also counts as a landing (owner decision Q2).
-    /// A landing below the key's level prevents cross-site reuse. An owner lookup that misses has the
-    /// separate exact-bound-owner rule described below. Keys hold identities — levels, seeds, the
+    /// A landing below the key's level prevents cross-site reuse. A lookup that MISSES is the separate
+    /// rule of the absence record, below. Keys hold identities — levels, seeds, the
     /// origin and owner ids inside a content key, and the bound owners themselves
     /// (<see cref="BoundOwnerSet"/>, equal by content) — never a spelling alone, so owners with
     /// same-named parameters stay apart.</para>
+    ///
+    /// <para>THE ABSENCE RECORD: WHICH SITES A SETTLEMENT HOLDS FROM (owner decision of 2026-11-29, option C of
+    /// <c>docs/design/offchain-exposure-owner-decision-brief-2026-11.md</c>). An owner lookup that finds its owner on
+    /// no level of the site's chain charges nothing there (Q1) and raises no landing, and another site below the
+    /// key's level can hold that owner and charge it. So a frame records WHAT it found absent — each owner, by
+    /// declaration identity, and each name whose binder it looked up from the site — for its own body, every
+    /// nested frame and every result it reused
+    /// (<see cref="Settled.Absent"/>, at most <see cref="MaxFootprint"/> entries; past that the record is
+    /// UNAVAILABLE, which is not an empty record). An entry answers a key only from a site that holds
+    /// (<see cref="Settled.HoldsFrom"/>): the site it was computed from, or, with a complete record, a site whose
+    /// chain below the key's level holds nothing the record names. Why that is the settlement the asking site
+    /// computes: both sites lie at or below the key's level L on chains through L, and every site a nested frame
+    /// checks from is derived from its parent's by <c>PendingResolution.CheckSite</c>, which only moves outward
+    /// along the chain. A derived site strictly above L is therefore the same level for both; one at or below L is
+    /// at or below L for both (the ancestors of a scope are closed upward, so L is an ancestor of the checked scope
+    /// for both or for neither). A lookup from such a site that FOUND its owner landed at or above L (the landing
+    /// rule), where the chains agree and no level below L can be the same owner; one that MISSED found the owner
+    /// absent from L upward, and the asking chain holds it nowhere below L either. A looked-up name is bound by no
+    /// level below L on the asking chain, so its nearest binder is the one found (or none). An open walk whose
+    /// consulted level the chain lacks is anchored through every level between that level and the shared one, so
+    /// what those levels bind is qualified with their owners, looked up from the shared level and recorded absent:
+    /// a chain that holds the consulted level holds those owners and is refused. Every
+    /// lookup has the same answer, so every decision, result and record is the same. Nested results need nothing
+    /// more: a nested check site lies on its parent's chain, so what a nested settlement found absent from its own
+    /// site is tested against the SAME asking chain, and the test is made for the key being answered, whose level
+    /// bounds the part of the chain that can differ. The test is made at every lookup and again at every store (a
+    /// kept candidate that does not hold from the storing site is no answer for it), exact entries included.</para>
     ///
     /// <para>THE FOOTPRINT: WHICH BOUND OWNERS A SETTLEMENT DEPENDS ON. A settlement reads its bound
     /// owners in two ways only (<see cref="ISettlementReader"/>): one MEMBERSHIP at a time — a
@@ -1752,26 +1794,27 @@ internal static class PropertyExposureResolver
     /// never a fingerprint — under the site, live-read and view rules above, which are unchanged. A
     /// settlement that read more than <see cref="MaxFootprint"/> memberships, or reused such a result,
     /// records no footprint and is kept for its exact bound owners only, as before; so is one whose
-    /// content and level already hold <see cref="MaxCandidates"/> footprint candidates. So is, finally,
-    /// one with an owner lookup that found no owner on its site's chain, or that reused such a result
-    /// (<see cref="Settled.OwnerOffChain"/>): such a lookup charges nothing there (Q1) and raises no
-    /// landing, so its settlement is kept as site-independent although another site below its level
-    /// can hold that owner and charge it. Its exact key keeps that former behavior; footprints do not
-    /// extend it to other bound owners.</para>
+    /// content and level already hold <see cref="MaxCandidates"/> footprint candidates. A settlement
+    /// that found something absent from its site's chain (<see cref="Settled.OwnerOffChain"/>) is kept
+    /// like any other, as a candidate or for its exact bound owners, and both answer only where the
+    /// absence record holds, above.</para>
     ///
     /// <para>LIFETIME AND SIZE. One share belongs to one resolution (<see cref="ExposureRun"/>),
     /// whose interner its results are sets of, and dies with it. Only completed settlements are
     /// stored, so a cancelled or failed resolution leaves nothing partial behind. What it retains is
     /// bounded (<see cref="DefaultCapacity"/>): a program whose settlements never repeat a key would
     /// otherwise retain one entry per frame, where the unshared settlement retained none. Past the
-    /// bound nothing more is kept; lookups still answer, and no result depends on a hit.</para>
+    /// bound nothing more is kept; lookups still answer, and no result depends on a hit. Every level an
+    /// absence test examines is one unit of the operation's static work, charged whether the test admits
+    /// or refuses and whether or not observations are recorded. A refusal on site identity alone costs one unit.</para>
     /// </summary>
-    internal sealed class SettlementShare(FrontEndTraversalObservations? observations, long capacity = SettlementShare.DefaultCapacity)
+    internal sealed class SettlementShare(FrontEndTraversalObservations? observations, long capacity = SettlementShare.DefaultCapacity,
+        StaticQueryResourceBudget? ledger = null, CancellationToken cancellationToken = default)
     {
         /// <summary>
         /// The retained weight the share stops storing at. A chain the share serves keeps a constant number
-        /// of small entries per link. Each entry charges its key, every fact-view record and every footprint
-        /// membership it retains.
+        /// of small entries per link. Each entry charges its key, every fact-view record, every footprint
+        /// membership and every entry of its absence record it retains.
         /// </summary>
         internal const long DefaultCapacity = 1 << 19;
 
@@ -1823,9 +1866,68 @@ internal static class PropertyExposureResolver
         internal sealed class Settled(RequirementSet result, int siteDepth, bool readLive,
             (StaticLookupFacts Facts, int Version)[] views, bool inconsistentViews,
             (Algorithm Owner, bool Present)[]? footprint = null, BoundOwnerEmptiness emptiness = BoundOwnerEmptiness.Unread,
-            bool ownerOffChain = false, CanonicalNameSet liveReads = default)
+            object[]? absent = null, bool absenceUnknown = false, CanonicalNameSet liveReads = default)
         {
             public RequirementSet Result => result;
+
+            /// <summary>
+            /// THE ABSENCE RECORD: what the computation found absent from its site's lexical chain, here and in everything it
+            /// reached or reused, each entry once — an owner (<see cref="Algorithm"/>, by declaration identity) no level of
+            /// the chain is, and a name (<see cref="string"/>) whose binder was looked up from the site. Empty when it found
+            /// nothing absent. The result holds from another site only when that site's chain, below the key's level, holds
+            /// none of them (<see cref="HoldsFrom"/>). Meaningless when <see cref="AbsenceUnknown"/>.
+            /// </summary>
+            public object[] Absent => absent ?? [];
+
+            /// <summary>
+            /// The absence record is UNAVAILABLE: the computation found more than <see cref="MaxFootprint"/> things absent, or
+            /// reached or reused a result whose record is unavailable. This is not an empty record: such a result answers
+            /// the exact site it was computed from and no other.
+            /// </summary>
+            public bool AbsenceUnknown => absenceUnknown;
+
+            /// <summary>
+            /// The site this settlement was computed from (null for a record that is no one site's, a component's union):
+            /// the same key asked from the same site is the same computation, whatever its absence record holds.
+            /// </summary>
+            public SummaryScope? Site { get; init; }
+
+            /// <summary>The retained entries of the absence record (none when it is unavailable).</summary>
+            public int AbsenceWeight => absenceUnknown ? 0 : absent?.Length ?? 0;
+
+            /// <summary>
+            /// Whether this settlement of a key at <paramref name="level"/> is the one <paramref name="site"/> computes: the
+            /// site it was computed from, or a site whose chain, from the site up to and excluding
+            /// <paramref name="level"/>, holds nothing the absence record names — no level whose algorithm is a missing owner
+            /// or that binds a looked-up name. The two sites share the chain from
+            /// <paramref name="level"/> upward, where the computation itself found them absent, so only the levels below it
+            /// can differ; <paramref name="examined"/> counts the levels tested, each one unit of static work whether or not
+            /// the test then refuses. An unavailable record (<see cref="AbsenceUnknown"/>) holds from its own site only, and
+            /// nothing holds from an unknown site unless the record is empty.
+            /// </summary>
+            internal bool HoldsFrom(SummaryScope? site, SummaryScope level, out int examined)
+            {
+                examined = 0;
+                if (absenceUnknown)
+                    return site is not null && ReferenceEquals(site, Site);
+                if (absent is not { Length: > 0 } record)
+                    return true;
+                if (site is null)
+                    return false;
+                if (ReferenceEquals(site, Site))
+                    return true;
+                for (var at = site; at is not null && !ReferenceEquals(at, level); at = at.Parent)
+                {
+                    examined++;
+                    foreach (var what in record)
+                    {
+                        if (what is string name ? at.Parameters.Contains(name) : ReferenceEquals(at.Algorithm, what))
+                            return false;
+                    }
+                }
+
+                return true;
+            }
             public int SiteDepth => siteDepth;
             public bool ReadLive => readLive;
             public (StaticLookupFacts Facts, int Version)[] Views => views;
@@ -1869,11 +1971,11 @@ internal static class PropertyExposureResolver
             public BoundOwnerEmptiness Emptiness => emptiness;
 
             /// <summary>
-            /// An owner lookup of the computation found no owner on its site's chain (see the class summary): the share
-            /// keeps the result for its exact bound owners only. Its footprint is still what a settlement that reuses it
-            /// read.
+            /// The computation found something absent from its site's chain, or its record of that is unavailable (see
+            /// the class summary): the result is not the settlement of its key from every site, so the share answers it only
+            /// where <see cref="HoldsFrom"/>, and it is never kept live (LIVE SETTLEMENTS).
             /// </summary>
-            public bool OwnerOffChain => ownerOffChain;
+            public bool OwnerOffChain => absenceUnknown || absent is { Length: > 0 };
 
             /// <summary>
             /// Whether this result, when its computation also saw no cycle cut, is the settlement of its key at
@@ -1920,9 +2022,170 @@ internal static class PropertyExposureResolver
         private readonly SettlementShareMode _mode = SettlementShareModeForTesting.Value;
         internal bool KeepsSettlements => _mode != SettlementShareMode.Unshared;
         private long _retained;
-        // The existing site-free exact cache can depend on the order in which off-chain
-        // owner lookups were settled. Keep that order once a resolution has made one.
-        internal bool SawOffChainLookup { get; set; }
+
+        /// <summary>The weight the share retains now: the sum of <see cref="RetainedWeight"/> over what it keeps.</summary>
+        internal long Retained => _retained;
+
+        /// <summary>
+        /// The check sites this resolution has found (<c>PendingResolution.CheckSite</c>); a component discovery reads
+        /// its resolution's (<c>PendingResolution.SolveComponent</c>).
+        /// </summary>
+        internal CheckSiteMemo CheckSites { get; init; } = new();
+
+        /// <summary>
+        /// CHECK SITES (implementation only): per site and checked scope, the level a check made in that scope is settled
+        /// from — the deepest level of the site's chain that is the scope or one of its ancestors, and whether it is the
+        /// scope itself. A function of two immutable chains (the site's levels and the scope's ancestor keys), so an
+        /// answer never goes stale; it is found once per pair and kept for the resolution. A site
+        /// <see cref="IndexedDepth"/> or more levels deep also keeps an index of its chain by scope key, built on its
+        /// first miss, so a later scope costs the ancestors it walks instead of the chain. Both tables together hold at
+        /// most <c>capacity</c> entries; past it nothing more is kept and every answer is computed. What a lookup TRAVERSES
+        /// (<see cref="Find"/>: each chain level compared or indexed, each ancestor key walked) is returned for its
+        /// caller to charge; an answer taken from the table traverses nothing.
+        /// </summary>
+        internal sealed class CheckSiteMemo
+        {
+            /// <summary>The chain depth from which a site's chain is indexed by scope key.</summary>
+            internal const int IndexedDepth = 8;
+
+            private Dictionary<(SummaryScope Site, StaticScopeKey Scope), (SummaryScope Level, bool IsThatScope)>? _found;
+            private Dictionary<SummaryScope, Dictionary<StaticScopeKey, SummaryScope>>? _chains;
+
+            /// <summary>One per kept answer, plus the slots reserved by each chain index (including unmapped levels).</summary>
+            internal long Retained { get; private set; }
+
+            /// <summary>The kept check site of a check made in <paramref name="scope"/>, from <paramref name="site"/>.</summary>
+            internal bool TryKnown(SummaryScope site, StaticScopeKey scope, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SummaryScope? level,
+                out bool isThatScope)
+            {
+                if (_found is not null && _found.TryGetValue((site, scope), out var known))
+                {
+                    (level, isThatScope) = known;
+                    return true;
+                }
+
+                level = null;
+                isThatScope = false;
+                return false;
+            }
+
+            /// <summary>
+            /// The check site of a check made in <paramref name="scope"/>, from <paramref name="site"/>, found and, within
+            /// <paramref name="capacity"/>, kept; <paramref name="traversed"/> is the chain levels and ancestor keys the
+            /// lookup traversed.
+            /// </summary>
+            internal SummaryScope Find(SummaryScope site, StaticScopeKey scope, long capacity, out bool isThatScope, out long traversed)
+            {
+                traversed = 0;
+                var level = site.Depth >= IndexedDepth && ChainOf(site, capacity, ref traversed) is { } chain
+                    ? ByIndex(site, chain, scope, out isThatScope, ref traversed)
+                    : ByChain(site, scope, out isThatScope, ref traversed);
+                if (Retained < capacity)
+                {
+                    (_found ??= []).Add((site, scope), (level, isThatScope));
+                    Retained++;
+                }
+
+                return level;
+            }
+
+            // The site's chain by scope key, built once (one traversed level each); null when the table has no room.
+            private Dictionary<StaticScopeKey, SummaryScope>? ChainOf(SummaryScope site, long capacity, ref long traversed)
+            {
+                if (_chains is not null && _chains.TryGetValue(site, out var chain))
+                    return chain;
+                if (Retained + site.Depth + 1 > capacity)
+                    return null;
+                chain = new(site.Depth + 1, ReferenceEqualityComparer.Instance);
+                for (var at = site; at is not null; at = at.Parent)
+                {
+                    traversed++;
+                    // The deepest level wins a key, as the chain walk meets it first.
+                    if (at.PropertyScope.CompletedContext?.Key is { } key)
+                        chain.TryAdd(key, at);
+                }
+
+                (_chains ??= new(ReferenceEqualityComparer.Instance)).Add(site, chain);
+                Retained += site.Depth + 1;
+                return chain;
+            }
+
+            // The scope itself on the chain; else the nearest of its ancestors on it; else the prelude, which every
+            // chain ends at and every scope shares.
+            private static SummaryScope ByIndex(SummaryScope site, Dictionary<StaticScopeKey, SummaryScope> chain, StaticScopeKey scope,
+                out bool isThatScope, ref long traversed)
+            {
+                traversed++;
+                if (chain.TryGetValue(scope, out var found))
+                {
+                    isThatScope = true;
+                    return found;
+                }
+
+                isThatScope = false;
+                for (var key = scope.Parent; key is not null; key = key.Parent)
+                {
+                    traversed++;
+                    if (chain.TryGetValue(key, out found) && found.Parent is not null)
+                        return found;
+                }
+
+                return site.Root;
+            }
+
+            // The same answer from the chain alone: the scope itself anywhere on it; else its deepest level, other than
+            // the prelude's, whose key is an ancestor of the scope (the one ancestor at that key's depth).
+            private static SummaryScope ByChain(SummaryScope site, StaticScopeKey scope, out bool isThatScope, ref long traversed)
+            {
+                for (var at = site; at is not null; at = at.Parent)
+                {
+                    traversed++;
+                    if (ReferenceEquals(at.PropertyScope.CompletedContext?.Key, scope))
+                    {
+                        isThatScope = true;
+                        return at;
+                    }
+                }
+
+                isThatScope = false;
+                for (var at = site; at.Parent is not null; at = at.Parent)
+                {
+                    traversed++;
+                    if (at.PropertyScope.CompletedContext?.Key is not { } atKey)
+                        continue;
+                    var key = scope.Parent;
+                    for (; key is not null && key.Depth > atKey.Depth; key = key.Parent)
+                        traversed++;
+                    if (ReferenceEquals(key, atKey))
+                        return at;
+                }
+
+                return site.Root;
+            }
+        }
+
+        /// <summary>
+        /// Whether <paramref name="settled"/>, kept for a key at <paramref name="level"/>, is the settlement
+        /// <paramref name="site"/> computes (<see cref="Settled.HoldsFrom"/>). The levels the test examined are charged to
+        /// the operation's ledger and counted, admitted or refused.
+        /// </summary>
+        internal bool HoldsFrom(Settled settled, SummaryScope? site, SummaryScope level)
+        {
+            if (!settled.OwnerOffChain)
+                return true;
+            // A test that examines another site's chain is one cancellation checkpoint, before it examines a level.
+            if (site is not null && !ReferenceEquals(site, settled.Site) && !settled.AbsenceUnknown)
+                FrontEndTraversalObservations.ObserveCancellation(observations, FrontEndCancellationCheckpoint.ExposureAbsenceTest, cancellationToken);
+            var holds = settled.HoldsFrom(site, level, out var examined);
+            // One unit of static work per chain level the test examined, charged whatever the answer and whether or not
+            // observations are recorded. The observation counts the same units, each test and each refusal.
+            // A refusal on site identity alone (including an unavailable record) still cost an admission test.
+            var work = holds ? examined : Math.Max(1, examined);
+            if (work > 0)
+                ledger?.Work(work, cancellationToken);
+            observations?.RecordSettlementAbsenceTest(work, holds);
+            return holds;
+        }
 
         /// <summary>
         /// C1: per open level and facts view, the keys its walks' anchoring passes below the level's chain
@@ -2006,8 +2269,9 @@ internal static class PropertyExposureResolver
         /// <summary>
         /// PATH PARTS: the whole settlement of a seed — a part settled on its own, or a seed settled part by part — at a
         /// level, from an EXACT site, under exact bound owners, with the record of what it read
-        /// (<see cref="Settled"/>). Kept for the resolution only when it read no summary of a level in progress and made no
-        /// owner lookup off its site's chain, and while the resolution has made none; served while its views stand.
+        /// (<see cref="Settled"/>). Kept for the resolution only when it read no summary of a level in progress; served
+        /// while its views stand. The key names the site, so what the settlement found absent from that site's chain is
+        /// the same for every asker of the key: its absence record is kept and weighed with it, and refuses nothing here.
         /// Its retained weight is <see cref="PathPartWeight"/>.
         /// </summary>
         internal Dictionary<PathPartKey, Settled> PathParts => _pathParts ??= [];
@@ -2070,11 +2334,13 @@ internal static class PropertyExposureResolver
         }
 
         /// <summary>
-        /// The settlement kept for <paramref name="key"/>, while every view it consulted stands: the one kept for its
-        /// exact bound owners, or else the first candidate of its content and level whose footprint its bound owners
-        /// satisfy. A stale entry met is dropped, and the key is then computed again.
+        /// The settlement kept for <paramref name="key"/> that holds from <paramref name="site"/>, the site the key is
+        /// asked from (<see cref="HoldsFrom"/>; a settlement with an empty absence record holds from every site, also an
+        /// unknown one), while every view it consulted stands: the one kept for its exact bound owners, or else the first
+        /// candidate of its content and level whose footprint its bound owners satisfy. A stale entry met is dropped, and
+        /// the key is then computed again; an entry that does not hold from the site is kept for the sites it holds from.
         /// </summary>
-        public bool TryGet(Key key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Settled? settled)
+        public bool TryGet(Key key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Settled? settled, SummaryScope? site = null)
         {
             if (!KeepsSettlements)
             {
@@ -2093,8 +2359,13 @@ internal static class PropertyExposureResolver
                     return false;
                 }
 
-                observations?.RecordSettlementShareHit();
-                return true;
+                if (HoldsFrom(settled, site, key.Level))
+                {
+                    observations?.RecordSettlementShareHit();
+                    return true;
+                }
+
+                settled = null;
             }
 
             if (_mode == SettlementShareMode.Footprint && _candidates.TryGetValue((key.Content, key.Level), out var candidates))
@@ -2103,8 +2374,6 @@ internal static class PropertyExposureResolver
                 {
                     observations?.RecordSettlementShareCandidateVisit();
                     var (candidate, weight) = candidates[i];
-                    if (!candidate.Satisfies(key.Bound, observations))
-                        continue;
                     if (!candidate.ViewsStand())
                     {
                         observations?.RecordSettlementShareStaleView();
@@ -2116,6 +2385,8 @@ internal static class PropertyExposureResolver
                         return false;
                     }
 
+                    if (!candidate.Satisfies(key.Bound, observations) || !HoldsFrom(candidate, site, key.Level))
+                        continue;
                     observations?.RecordSettlementShareHit();
                     observations?.RecordSettlementShareCandidateHit();
                     settled = candidate;
@@ -2131,25 +2402,34 @@ internal static class PropertyExposureResolver
         /// Keeps a settlement that completed without a cycle cut and <see cref="Settled.StandsFromEverySite"/>
         /// at <paramref name="key"/>'s level: as a candidate of its content and level when it has a footprint and
         /// they hold fewer than <see cref="MaxCandidates"/>, for its exact bound owners otherwise; nothing when a
-        /// kept settlement already answers the key, or once the share is full.
+        /// kept settlement already answers the key from the settlement's own site, or once the share is full. A
+        /// settlement with an absence record (<see cref="Settled.OwnerOffChain"/>) must name the site it was computed
+        /// from, the one site it is known to hold from; one whose record is unavailable is kept for that site alone. An
+        /// exact entry that does not hold from the new settlement's site is replaced by it: the walk in progress asks
+        /// from that site, and each of the two answers only where it holds.
         /// </summary>
         public void Store(Key key, Settled settled)
         {
             if (!settled.StandsFromEverySite(key.Level))
                 throw new InvalidOperationException("Only a settlement that stands from every site for the rest of the run is shared.");
-            if (!KeepsSettlements)
+            if (settled.OwnerOffChain && settled.Site is null)
+                throw new InvalidOperationException("A settlement with an absence record is shared only with the site it was computed from.");
+            if (!KeepsSettlements || !settled.ViewsStand())
                 return;
             var weight = RetainedWeight(key, settled);
-            if (settled.Footprint is not null && !settled.OwnerOffChain && _mode == SettlementShareMode.Footprint)
+            if (settled.Footprint is not null && _mode == SettlementShareMode.Footprint)
             {
                 _candidates.TryGetValue((key.Content, key.Level), out var candidates);
                 for (var i = 0; candidates is not null && i < candidates.Count; i++)
                 {
                     observations?.RecordSettlementShareCandidateVisit();
-                    if (!candidates[i].Settled.Satisfies(key.Bound, observations))
-                        continue;
                     if (candidates[i].Settled.ViewsStand())
-                        return;
+                    {
+                        var candidate = candidates[i].Settled;
+                        if (candidate.Satisfies(key.Bound, observations) && HoldsFrom(candidate, settled.Site, key.Level))
+                            return;
+                        continue;
+                    }
                     observations?.RecordSettlementShareStaleView();
                     _retained -= candidates[i].Weight;
                     candidates.RemoveAt(i--);
@@ -2177,15 +2457,35 @@ internal static class PropertyExposureResolver
                 }
             }
 
-            if (_retained + weight > capacity || !_entries.TryAdd(key, settled))
+            if (_entries.TryGetValue(key, out var existing))
+            {
+                // The exact entry answers this settlement's site already, or it is another site's and gives way.
+                var released = RetainedWeight(key, existing);
+                if (existing.ViewsStand())
+                {
+                    if (HoldsFrom(existing, settled.Site, key.Level) || _retained - released + weight > capacity)
+                        return;
+                }
+                else
+                    observations?.RecordSettlementShareStaleView();
+                _entries.Remove(key);
+                _retained -= released;
+            }
+
+            if (_retained + weight > capacity)
                 return;
+            _entries.Add(key, settled);
             _retained += weight;
             observations?.RecordSettlementShareStore();
             observations?.RecordSettlementShareRetainedWeight(_retained);
         }
 
-        private static long RetainedWeight(Key key, Settled settled)
-            => key.Weight + settled.Views.Length + (settled.Footprint?.Length ?? 0);
+        /// <summary>
+        /// What one kept settlement retains: its key, each fact view, each footprint membership and each entry of its
+        /// absence record (an unavailable record retains none, and its settlement answers one site).
+        /// </summary>
+        internal static long RetainedWeight(Key key, Settled settled)
+            => key.Weight + settled.Views.Length + (settled.Footprint?.Length ?? 0) + settled.AbsenceWeight;
     }
 
     /// <summary>
@@ -2220,8 +2520,11 @@ internal static class PropertyExposureResolver
 
         /// <summary>
         /// A seed anchored at a level of the chain. <see cref="Site"/>, when set, is the site its requirements are
-        /// checked from instead of the frame's own (owner decision Q2, 2026-11-14: each check where the evaluator makes
-        /// it): the consulted level for an open target's walk step, the reference's own scope for a value crossing.
+        /// checked from instead of the frame's own (owner decisions Q2, 2026-11-14, and the check-site rule of
+        /// 2026-11-29: each check where the evaluator makes it): the consulted level for an open target's walk step,
+        /// the reference's own scope for a value crossing, and for a member a reader's path or opened name selects, the
+        /// part of the reader's chain the member's declaring scope shares (<see cref="AddPublishedCharge"/>).
+        /// <see cref="Level"/> is where the seed's names bind; the two are different facts.
         /// </summary>
         /// <see cref="OpenWalkMember"/> marks a member an open-target walk selects, a step of the target or a member of a
         /// reference it crosses (<see cref="ChargePublishedOpenPath"/>, <see cref="ChargeOpenCrossing"/>): its seed is
@@ -2248,8 +2551,9 @@ internal static class PropertyExposureResolver
         }
 
         // Collect each seed's direct union and the seed settlements it reads. The ordinary reference walk
-        // selects every edge. A discarded result, a live read, an off-chain lookup or a changing view
-        // disqualifies the graph. At an edge the child's union is a variable, initially empty.
+        // selects every edge. A discarded result, a live read or a changing view disqualifies the graph. At an
+        // edge the child's union is a variable, initially empty. A vertex names its exact site, so what a direct
+        // term found absent from that site's chain is part of the union's record and disqualifies nothing.
         private sealed class ComponentEquations
         {
             public readonly List<SeedSite> Vertices = [];
@@ -2309,11 +2613,16 @@ internal static class PropertyExposureResolver
         // written owners, and Complete checks that none of those extensions flips any read. C1 can
         // reset the bound set; a seed dependency inside that unbound trial disqualifies the equations.
         // Thus substitution on all paths preserves the direct terms. Their union is the least solution
-        // for each seed that both reaches and is reached by the entry. Only those exact sites answer.
+        // for each seed that both reaches and is reached by the entry. Only those exact sites answer: a
+        // vertex is a seed at its level FROM ITS SITE, each edge carries the site its member is checked from
+        // (CheckSite), and the union's record holds what every direct term found absent from its own site's
+        // chain. A member's frame takes that record with its own site, so the share answers it elsewhere only
+        // where the whole record holds (SettlementShare, THE ABSENCE RECORD). The discovery keeps nothing of
+        // its own (a share of capacity 0); it reads the resolution's check-site indexes.
         private SolvedComponent? SolveComponent(SeedSite entry, BoundOwnerSet? bound)
         {
             var equations = new ComponentEquations();
-            var directShare = new SettlementShare(null, capacity: 0);
+            var directShare = new SettlementShare(null, capacity: 0) { CheckSites = shared.CheckSites };
             var direct = new PendingResolution(memos, sets, levelInProgress, directShare,
                 ledger, cancellationToken) { _collecting = equations };
             var record = new Frame(memos.Observations);
@@ -2323,10 +2632,10 @@ internal static class PropertyExposureResolver
                 var site = equations.Current = equations.Vertices[i];
                 direct.ChargeFrame();
                 memos.Observations?.RecordRequiredAncestorSettlementFrame(site.Seed);
-                var frame = new Frame(memos.Observations);
+                var frame = new Frame(memos.Observations) { Site = site.Site };
                 frame.Body = direct.ResolveSeed(frame, site.Seed, site.Level, site.Site, bound);
                 direct.Run(frame);
-                if (equations.Disqualified || frame.ReadLive || directShare.SawOffChainLookup)
+                if (equations.Disqualified || frame.ReadLive)
                     return null;
                 record.Absorb(frame, this);
                 record.Result = sets.Union(record.Result, frame.Result);
@@ -2393,15 +2702,20 @@ internal static class PropertyExposureResolver
         /// <summary>
         /// One partial settlement kept for its component (<see cref="_partial"/>): its result and record as its frame
         /// completed, the outermost settlement its cuts reached, and what the closing settlement needs of it untranslated
-        /// (the deepest landing and the off-chain lookup before the frame's own consulted-level bound).
+        /// (the deepest landing and the absence record before the frame's own consulted-level bound).
         /// </summary>
-        private sealed class PartialSettlement(SettlementShare.Settled settled, int outermostCut, int siteLanding, bool ownerOffChain,
-            SettlementKey? key, SeedSettlementKey? seedKey)
+        private sealed class PartialSettlement(SettlementShare.Settled settled, int outermostCut, int siteLanding,
+            object[]? absent, bool absenceUnknown, SettlementKey? key, SeedSettlementKey? seedKey)
         {
             public SettlementShare.Settled Settled => settled;
             public int OutermostCut => outermostCut;
             public int SiteLanding => siteLanding;
-            public bool OwnerOffChain => ownerOffChain;
+
+            /// <summary>What the frame found absent before its own consulted-level bound (null: nothing).</summary>
+            public object[]? Absent => absent;
+
+            /// <summary>The frame's absence record is unavailable (<see cref="SettlementShare.Settled.AbsenceUnknown"/>).</summary>
+            public bool AbsenceUnknown => absenceUnknown;
             public SettlementKey? Key => key;
             public SeedSettlementKey? SeedKey => seedKey;
 
@@ -2586,9 +2900,10 @@ internal static class PropertyExposureResolver
         /// level's properties, reached by a written path or through an <c>open</c>).
         /// <para>Here such a settlement is kept for the rest of the level's solve, with the level's summary revision it last
         /// stood at (LIVE REVISIONS), under the share's own rules otherwise (<see cref="SettlementShare"/>): it is whole; it answers every site at
-        /// its level (no view at two versions, no site lookup below the level); it made no owner lookup off its site's
-        /// chain, here or in anything it reached or reused (such a result answers its exact key only, and keeping it
-        /// would extend THE OFF-CHAIN GAP to keys the current walk computes afresh: it is never kept here); and it is
+        /// its level (no view at two versions, no site lookup below the level); it found nothing absent from its site's
+        /// chain, here or in anything it reached or reused (this table's key omits the site and tests no asking site, so a
+        /// result that holds from some sites only is never kept here: the share keeps those, <see cref="SettlementShare"/>,
+        /// THE ABSENCE RECORD); and it is
         /// answered by its footprint, by exact <c>Contains</c>, at most <see cref="SettlementShare.MaxCandidates"/> per
         /// content and level, within <see cref="SettlementShare.DefaultCapacity"/> of retained weight. A later settlement
         /// of the same content and level takes it exactly when its bound owners satisfy that footprint, every view it
@@ -2651,7 +2966,7 @@ internal static class PropertyExposureResolver
             public void Store(SettlementShare.Key key, SettlementShare.Settled settled)
             {
                 if (!settled.ReadLive || !settled.LiveReadsKnown || settled.OwnerOffChain || !settled.AnswersEverySite(key.Level))
-                    throw new InvalidOperationException("Only a whole settlement that read a live summary, names every one it read, answers every site and made no off-chain lookup is kept live.");
+                    throw new InvalidOperationException("Only a whole settlement that read a live summary, names every one it read, answers every site and found nothing absent from its site's chain is kept live.");
                 if (_mode == SettlementShareMode.Unshared || _mode == SettlementShareMode.Footprint && settled.Footprint is null)
                     return;
                 _kept.TryGetValue((key.Content, key.Level), out var entries);
@@ -2870,7 +3185,7 @@ internal static class PropertyExposureResolver
                 return default;
             ChargeFrame();
             memos.Observations?.RecordRequiredAncestorSettlementFrame(seed);
-            var frame = new Frame(memos.Observations);
+            var frame = new Frame(memos.Observations) { Site = level };
             frame.Body = ResolveSeed(frame, seed, level, level, boundOwners: null);
             return Run(frame);
         }
@@ -2959,8 +3274,8 @@ internal static class PropertyExposureResolver
             /// <summary>
             /// Set on the walk of an open target settled AT its consulted level (owner decision Q2), to that level: the
             /// walk's site is the level its key already names, so an owner it found on no level of that chain is found
-            /// by no other settlement of the same key either. This bounds the walk's off-chain record
-            /// (<see cref="OwnerOffChain"/>). Finding that level also records its depth on this frame, so an
+            /// by no other settlement of the same key either. This bounds the walk's absence record
+            /// (<see cref="OwnerOffChain"/>): it hands none on. Finding that level also records its depth on this frame, so an
             /// enclosing settlement keyed above the level depends on where the walk was checked.
             /// </summary>
             public SummaryScope? SiteIsItsLevel;
@@ -2998,20 +3313,76 @@ internal static class PropertyExposureResolver
             private bool _exactBoundOwners;
             private BoundOwnerEmptiness _emptiness;
 
-            // An owner lookup found no owner on the site's chain, here or in what this settlement reached or reused. Its
-            // result may hold only from this site (SettlementShare), so it is never answered for other bound owners. A
-            // consulted-level walk is settled from its own level whoever reads it, so that bounds it (as SiteDepth).
-            private bool _ownerOffChain;
+            /// <summary>
+            /// The site this frame's settlement is computed from: the level its owner-qualified requirements are looked up
+            /// from. Kept with the completed settlement (<see cref="SettlementShare.Settled.Site"/>), which answers that
+            /// site whatever it found absent. Null on a frame that is no one site's (a component discovery's record).
+            /// </summary>
+            public SummaryScope? Site;
 
-            public bool OwnerOffChain => _ownerOffChain && SiteIsItsLevel is null;
+            // THE ABSENCE RECORD (SettlementShare): what a lookup found absent from the site's chain, here or in what this
+            // settlement reached or reused, each once — a missing owner (Algorithm) and a name looked up from the site
+            // (string). Null while nothing was found absent; null with
+            // _absenceUnknown once the record is unavailable (more than MaxFootprint entries, or an unavailable record
+            // absorbed), which is never read as an empty record. Its result may hold only from sites that lack the same
+            // things, so the share tests each asking site against it. A consulted-level walk is settled from its own
+            // level whoever reads it, so that bounds the record (as SiteDepth).
+            private List<object>? _absent;
+            private bool _absenceUnknown;
+
+            public bool OwnerOffChain => LookedUpOffChain && SiteIsItsLevel is null;
 
             /// <summary>
-            /// An owner lookup found no owner here or in what this settlement reached or reused, whatever consulted
+            /// A lookup found something absent here or in what this settlement reached or reused, whatever consulted
             /// level bounds it (<see cref="OwnerOffChain"/> is the bounded fact).
             /// </summary>
-            public bool LookedUpOffChain => _ownerOffChain;
+            public bool LookedUpOffChain => _absenceUnknown || _absent is { Count: > 0 };
 
-            public void NoteOwnerOffChain() => _ownerOffChain = true;
+            public void NoteMissingOwner(Algorithm owner) => NoteAbsent(owner);
+
+            public void NoteSiteName(string name) => NoteAbsent(name);
+
+            private void NoteAbsent(object what)
+            {
+                if (_absenceUnknown)
+                    return;
+                _absent ??= [];
+                foreach (var known in _absent)
+                {
+                    if (known is string name ? what is string other && string.Equals(name, other, StringComparison.Ordinal) : ReferenceEquals(known, what))
+                        return;
+                }
+
+                // One past what a record holds: the record is unavailable from here on, never truncated.
+                if (_absent.Count == SettlementShare.MaxFootprint)
+                {
+                    _absenceUnknown = true;
+                    _absent = null;
+                    observations?.RecordSettlementAbsenceOverflow();
+                    return;
+                }
+
+                _absent.Add(what);
+            }
+
+            // What a nested settlement or a reused result found absent, as this frame's: its site lies on this frame's
+            // chain (a check site only moves outward), so an asking site is tested against both records alike.
+            private void AbsorbAbsence(IReadOnlyList<object>? absent, bool unknown)
+            {
+                if (unknown)
+                {
+                    if (!_absenceUnknown)
+                        observations?.RecordSettlementAbsenceOverflow();
+                    _absenceUnknown = true;
+                    _absent = null;
+                    return;
+                }
+
+                if (absent is null)
+                    return;
+                for (var i = 0; i < absent.Count; i++)
+                    NoteAbsent(absent[i]);
+            }
 
             public void NoteMembership(Algorithm owner, bool present)
             {
@@ -3171,7 +3542,8 @@ internal static class PropertyExposureResolver
                 AbsorbLiveReads(nested.ReadLive, nested._liveReads, resolution);
                 _inconsistentViews |= nested._inconsistentViews;
                 NoteViewsOf(nested);
-                _ownerOffChain |= nested.OwnerOffChain;
+                if (nested.SiteIsItsLevel is null)
+                    AbsorbAbsence(nested._absent, nested._absenceUnknown);
                 if (!nested.RunsUnbound)
                     AbsorbFootprint(nested._footprint, nested._exactBoundOwners,
                         nested._emptiness, nested.OwnOwners);
@@ -3202,23 +3574,26 @@ internal static class PropertyExposureResolver
                 _inconsistentViews |= settled.InconsistentViews;
                 foreach (var (facts, version) in settled.Views)
                     NoteView(facts, version);
-                _ownerOffChain |= settled.OwnerOffChain;
+                AbsorbAbsence(settled.Absent, settled.AbsenceUnknown);
                 AbsorbFootprint(settled.Footprint, exact: settled.Footprint is null, settled.Emptiness, ownOwners: null);
             }
 
+            // The record a consulted-level walk hands on is empty: every key of that walk is asked from its own level.
             public SettlementShare.Settled Complete()
                 => new(Result, SiteDepth, ReadLive, Views(), _inconsistentViews,
-                    _exactBoundOwners ? null : _footprint is null ? [] : [.. _footprint], _emptiness, OwnerOffChain,
-                    _liveReads);
+                    _exactBoundOwners ? null : _footprint is null ? [] : [.. _footprint], _emptiness,
+                    SiteIsItsLevel is null && _absent is { Count: > 0 } ? [.. _absent] : null,
+                    SiteIsItsLevel is null && _absenceUnknown, _liveReads) { Site = Site };
 
             /// <summary>
             /// This frame's partial settlement as its component keeps it (COMPONENT SETTLEMENTS): the record
-            /// <see cref="Complete"/> gives a meeting of its key, and the deepest landing and off-chain lookup BEFORE this
+            /// <see cref="Complete"/> gives a meeting of its key, and the deepest landing and absence record BEFORE this
             /// frame's own consulted-level bound (<see cref="SiteIsItsLevel"/>), which the component's closing
             /// settlement takes untranslated.
             /// </summary>
             public PartialSettlement CompletePartial()
-                => new(Complete(), OutermostCut, _siteDepth, _ownerOffChain, CacheKey, SeedCacheKey)
+                => new(Complete(), OutermostCut, _siteDepth, _absent is { Count: > 0 } ? [.. _absent] : null, _absenceUnknown,
+                    CacheKey, SeedCacheKey)
                 {
                     ParentIndex = ParentIndex,
                     ReusedOnlyItsOwn = OldestReuse >= ComponentMark,
@@ -3233,14 +3608,14 @@ internal static class PropertyExposureResolver
             /// THIS frame's bound owners (<paramref name="bound"/>), recorded with their own answer — except an owner
             /// the member read as present that they do not hold, which every path to the member's key bound on the way
             /// and which is therefore no read of them; a member that read whether its bound owners are none, or read
-            /// them in full, makes this frame read its own likewise; and its deepest landing and off-chain lookup count
+            /// them in full, makes this frame read its own likewise; and its deepest landing and absence record count
             /// before any consulted-level bound but this frame's own. Every answer recorded is a fact of this frame's
             /// bound owners, so the record only narrows where the settlement is reused.
             /// </summary>
             public void AbsorbComponentMember(PartialSettlement member, BoundOwnerSet? bound)
             {
                 NoteSiteLanding(member.SiteLanding);
-                _ownerOffChain |= member.OwnerOffChain;
+                AbsorbAbsence(member.Absent, member.AbsenceUnknown);
                 var settled = member.Settled;
                 if (settled.Emptiness != BoundOwnerEmptiness.Unread)
                     NoteNoBoundOwners(bound is null);
@@ -3306,8 +3681,6 @@ internal static class PropertyExposureResolver
                     else
                     {
                         frames.Pop();
-                        if (frame.LookedUpOffChain)
-                            shared.SawOffChainLookup = true;
                         if (frame.FirstSeedAtSite && frame.SeedCacheKey is { } leaving)
                         {
                             _firstSeed.Remove(new(leaving.Seed, leaving.Level, leaving.Site));
@@ -3539,7 +3912,8 @@ internal static class PropertyExposureResolver
             }
             var key = new SeedSettlementKey(seed, level, site, boundOwners);
             var shareKey = new SettlementShare.Key(seed, level, boundOwners);
-            if (shared.TryGet(shareKey, out var settled) || _completedSeeds.TryGetValue(key, out settled)
+            // The share answers only a settlement that holds from this site; within the Run the key names the site itself.
+            if (shared.TryGet(shareKey, out var settled, site) || _completedSeeds.TryGetValue(key, out settled)
                 || TryLiveSettlement(shareKey, out settled))
             {
                 var reused = new Frame(memos.Observations) { Body = NoFrames() };
@@ -3547,8 +3921,8 @@ internal static class PropertyExposureResolver
                 return reused;
             }
 
-            var frame = new Frame(memos.Observations);
-            if (!_triedEquations && !shared.SawOffChainLookup && _firstSeed.TryGetValue(siteKey, out var first)
+            var frame = new Frame(memos.Observations) { Site = site };
+            if (!_triedEquations && _firstSeed.TryGetValue(siteKey, out var first)
                 && memos.CompletedContext.Facts is CompletedStaticStructures { HasProvisional: false })
             {
                 _triedEquations = true;
@@ -3574,7 +3948,8 @@ internal static class PropertyExposureResolver
 
         private IEnumerator<Frame> SeedBody(Frame frame, SeedSite site, SeedSettlementKey key, SettlementShare.Key shareKey)
         {
-            if (_solved is { } solved && !shared.SawOffChainLookup && solved.Answers(site, key.Bound))
+            // A solved component answers its exact vertices: this seed at this level from this site.
+            if (_solved is { } solved && solved.Answers(site, key.Bound))
             {
                 frame.SeedCacheKey = key;
                 frame.ShareKey = shareKey;
@@ -3597,32 +3972,29 @@ internal static class PropertyExposureResolver
         private static IEnumerator<Frame> NoFrames() { yield break; }
 
         /// <summary>
-        /// THE SITE OF A CHECK (owner decision Q2, 2026-11-14): the deepest level, from <paramref name="site"/> upward,
-        /// that is the scope <paramref name="checkedIn"/> or one of its ancestors. The evaluator makes an access check
-        /// in one scope (the consulted level of an open walk, a reference's own scope for a value crossing), and an
-        /// owner activation can satisfy it only on that scope's chain. A requirement reaches the reader through every
-        /// enclosing check, so what counts is the part of that chain the settlement's site shares: a frame's site only
-        /// ever moves outward. <paramref name="isThatScope"/>: the level found is <paramref name="checkedIn"/> itself.
+        /// THE SITE OF A CHECK (owner decisions Q2, 2026-11-14, and the check-site rule of 2026-11-29): the deepest level,
+        /// from <paramref name="site"/> upward, that is the scope <paramref name="checkedIn"/> or one of its ancestors.
+        /// The evaluator makes an access check in one scope — the consulted level of an open walk, a reference's own
+        /// scope for a value crossing, and the body of a selected member for every path written in it
+        /// (<see cref="AddPublishedCharge"/>) — and an owner activation can satisfy it only on that scope's chain. A
+        /// requirement reaches the reader through every enclosing check, so what counts is the part of that chain the
+        /// settlement's site shares: a frame's site only ever moves outward. <paramref name="isThatScope"/>: the level
+        /// found is <paramref name="checkedIn"/> itself. The answer is kept per site and scope for the resolution
+        /// (<see cref="SettlementShare.CheckSiteMemo"/>, within the residual capacity); each chain level and ancestor key
+        /// a lookup traverses is one unit of static work, charged whether or not observations are recorded.
         /// </summary>
-        private static SummaryScope CheckSite(SummaryScope site, StaticScopeKey checkedIn, out bool isThatScope)
+        private SummaryScope CheckSite(SummaryScope site, StaticScopeKey checkedIn, out bool isThatScope)
         {
-            // The scope itself on the chain: the common case, and no allocation.
-            for (var at = site; at is not null; at = at.Parent)
-                if (ReferenceEquals(at.PropertyScope.CompletedContext?.Key, checkedIn))
-                {
-                    isThatScope = true;
-                    return at;
-                }
-
-            isThatScope = false;
-            var ancestors = new HashSet<StaticScopeKey>(ReferenceEqualityComparer.Instance);
-            for (var key = checkedIn.Parent; key is not null; key = key.Parent)
-                ancestors.Add(key);
-            for (var at = site; at.Parent is not null; at = at.Parent)
-                if (at.PropertyScope.CompletedContext?.Key is { } key && ancestors.Contains(key))
-                    return at;
-            // Every chain ends at the prelude, which every scope shares.
-            return site.Root;
+            if (shared.CheckSites.TryKnown(site, checkedIn, out var known, out isThatScope))
+                return known;
+            // A lookup the resolution has not kept: one cancellation checkpoint before it traverses anything, and the
+            // traversal charged as soon as its extent is known (at most the site's chain and the scope's ancestors).
+            FrontEndTraversalObservations.ObserveCancellation(
+                memos.Observations, FrontEndCancellationCheckpoint.ExposureCheckSite, cancellationToken);
+            var found = shared.CheckSites.Find(site, checkedIn, _residualCapacity, out isThatScope, out var traversed);
+            ledger?.Work(traversed, cancellationToken);
+            memos.Observations?.RecordSettlementCheckSiteWork(traversed);
+            return found;
         }
 
         /// <summary>The settlement of one pending reference (see the class summary); its result is <paramref name="self"/>'s.</summary>
@@ -3644,9 +4016,15 @@ internal static class PropertyExposureResolver
                 self.SiteIsItsLevel = isConsultedLevel ? checkedFrom : null;
                 // The walk's own key includes the consulted level. An enclosing settlement can be keyed above it,
                 // where another reader's chain can miss that level. Propagate the dependency even on a cache hit.
+                // A consulted level this chain LACKS needs no record of its own: the walk is then anchored through
+                // every level between it and the shared level, which qualifies what those levels bind with their
+                // owners, and each such owner is looked up from the shared level and recorded absent (THE ABSENCE
+                // RECORD). A chain that holds the consulted level holds those owners, so it is refused there.
                 if (isConsultedLevel)
                     self.NoteSiteLanding(checkedFrom.Depth);
             }
+
+            self.Site = site;
 
             // The walk's bound owners plus this reference's own: the set is extended, never copied or
             // serialized (BoundOwnerSet), and is itself the bound part of both keys. The share answers it from a
@@ -3659,7 +4037,7 @@ internal static class PropertyExposureResolver
             }
             var key = new SettlementKey(pending.ContentKey, level, site, boundOwners);
             var shareKey = new SettlementShare.Key(pending, level, boundOwners);
-            if (shared.TryGet(shareKey, out var settled) || _completed.TryGetValue(key, out settled)
+            if (shared.TryGet(shareKey, out var settled, site) || _completed.TryGetValue(key, out settled)
                 || (self.RunsUnbound ? TryLiveOpenWalks(key, out settled) : TryLiveSettlement(shareKey, out settled)))
             {
                 self.Reuse(settled, this);
@@ -3786,7 +4164,7 @@ internal static class PropertyExposureResolver
                 var members = new List<string>(pending.Members.Count + 1) { pending.Head };
                 members.AddRange(pending.Members);
                 if (originFacts.Body is { } block
-                    && ChargePublishedPath(facts, origin.Key, members, level, parts, firstIsNamespace: true) == 0)
+                    && ChargePublishedPath(facts, origin.Key, members, level, parts, site, firstIsNamespace: true) == 0)
                     parts.Add(AnchorPublishedSeed(facts,
                         PropertyDependencyGraphBuilder.GetAlgorithmSummary(block, memos, facts.Context(origin.Key)).OutputSeed,
                         origin.Key.Parent, level));
@@ -3849,7 +4227,7 @@ internal static class PropertyExposureResolver
                         ?? throw new InvalidOperationException("A published selection requires its declaring context.");
                     var key = facts.Member(declaringKey, hit.Property.Name)
                         ?? throw new InvalidOperationException("A published declaration requires its authoritative member key.");
-                    var navigated = ChargePublishedPath(facts, key, pending.Members, level, parts);
+                    var navigated = ChargePublishedPath(facts, key, pending.Members, level, parts, site);
                     // The head was crossed as a receiver: a transparent reference's target walk selects in the
                     // reference's own scope, so those selections are charged; its VALUE is not.
                     if (navigated > 0)
@@ -3862,9 +4240,11 @@ internal static class PropertyExposureResolver
                             found = found.Parent;
                         if (found is not null && TryLookupSummary(found, pending.Head, out _, out _, out var summary))
                             self.Result = sets.Adopt(summary);
-                        else parts.Add(AnchorPublishedSeed(facts,
+                        // The head's VALUE, read where no level of the chain holds its summary: its body is checked
+                        // in its own scope, so it is settled from the part of the declaring chain the site shares.
+                        else parts.Add(CheckedIn(AnchorPublishedSeed(facts,
                             PropertyDependencyGraphBuilder.GetAlgorithmSummary(hit.Property.Value, memos, facts.Context(key)).OutputSeed,
-                            key.Parent, level));
+                            key.Parent, level), site, declaringKey));
                     }
                 }
                 else
@@ -3886,7 +4266,7 @@ internal static class PropertyExposureResolver
                         // provides from the reader (LookupOpens: the site is the algorithm whose body reads the name).
                         SummaryScope? consultedSite = null;
                         foreach (var target in current.Opens)
-                            if (TryProvideCompleted(level, target, pending, out var offered, out var identity, current,
+                            if (TryProvideCompleted(level, target, pending, site, out var offered, out var identity, current,
                                     consultedSite ??= current.CompletedContext is { } consultedContext
                                         ? CheckSite(site, consultedContext.Key, out _) : site)
                                 && !group.HasProvider(identity))
@@ -4230,7 +4610,7 @@ internal static class PropertyExposureResolver
         // still belong to Q8; each seed is anchored at the selected namespace's actual declaring owner.
         // The providing target's walk steps are checked from the consulted level (consultedSite, on whose chain they are
         // anchored); the member it provides is checked from the reader, at the frame's own site.
-        private bool TryProvideCompleted(SummaryScope opening, Expr target, PendingReference pending,
+        private bool TryProvideCompleted(SummaryScope opening, Expr target, PendingReference pending, SummaryScope readerSite,
             out List<AnchoredSeed> parts, out OpenProviderIdentity identity, ElaboratedPropertyScope? lookupScope = null,
             SummaryScope? consultedSite = null)
         {
@@ -4265,13 +4645,21 @@ internal static class PropertyExposureResolver
                 || facts.Member(provider, pending.Head) is not { }) return false;
             var members = new List<string>(pending.Members.Count + 1) { pending.Head };
             members.AddRange(pending.Members);
-            ChargePublishedPath(facts, provider, members, opening, parts, firstIsNamespace: true);
+            // The member the target provides, and every member the written path then navigates, is the READER's
+            // selection: its own requirements are checked from the reader, and what its body writes where that
+            // body's scope and the reader's chain meet (AddPublishedCharge).
+            ChargePublishedPath(facts, provider, members, opening, parts, readerSite, firstIsNamespace: true);
             identity = selected.Identity;
             return true;
         }
 
+        /// <summary>
+        /// The charge of a written member path from <paramref name="declaration"/>: each member it navigates
+        /// (<see cref="AddPublishedCharge"/>), checked from <paramref name="site"/>, the site of the reader that wrote the
+        /// path. Returns how many members it navigated.
+        /// </summary>
         private int ChargePublishedPath(StaticLookupFacts facts, StaticScopeKey declaration,
-            IReadOnlyList<string> members, SummaryScope opening, List<AnchoredSeed> parts,
+            IReadOnlyList<string> members, SummaryScope opening, List<AnchoredSeed> parts, SummaryScope site,
             bool firstIsNamespace = false)
         {
             var current = declaration;
@@ -4282,14 +4670,16 @@ internal static class PropertyExposureResolver
                     || facts.Member(owner, members[i]) is not { } next)
                 {
                     // Preserve the existing later-member miss law: the lexical fallback demands
-                    // the reached receiver's VALUE, so its output requirement seed is charged.
+                    // the reached receiver's VALUE, so its output requirement seed is charged. That value is the
+                    // reached member's own body, evaluated in the scope that declares it: it is checked from the
+                    // same site as the member's selection.
                     if (i > 0 && facts.Facts(current)?.Body is { } reached)
-                        parts.Add(AnchorPublishedSeed(facts,
+                        parts.Add(CheckedIn(AnchorPublishedSeed(facts,
                             PropertyDependencyGraphBuilder.GetAlgorithmSummary(reached, memos, facts.Context(current)).OutputSeed,
-                            current.Parent, opening));
+                            current.Parent, opening), site, current.Parent));
                     return i;
                 }
-                AddPublishedCharge(facts, owner, members[i], opening, parts);
+                AddPublishedCharge(facts, owner, members[i], opening, parts, site);
                 current = next;
             }
             return members.Count;
@@ -4316,13 +4706,37 @@ internal static class PropertyExposureResolver
             return members.Count;
         }
 
+        /// <summary>
+        /// The charge of selecting the member <paramref name="name"/> of the namespace <paramref name="owner"/>: its
+        /// requirement seed, anchored at the level of <paramref name="opening"/>'s chain its declaring chain reaches
+        /// (<see cref="AnchorPublishedSeed"/>: where its names bind).
+        /// <para>THE CHECK SITE OF A NAVIGATED MEMBER (owner decision of 2026-11-29, option C of
+        /// <c>docs/design/offchain-exposure-owner-decision-brief-2026-11.md</c>; RES-08, "a check that can never
+        /// pass"). With <paramref name="site"/>, the site of the reader whose written path or opened name selects the
+        /// member, the seed is settled from <see cref="CheckSite"/> of that site and <paramref name="owner"/>: the
+        /// deepest level of the reader's chain that the member's declaring scope shares. The anchoring level and this
+        /// site are different facts and are kept apart (<see cref="AnchoredSeed.Site"/>). The member's own requirements
+        /// name owners on its declaring chain, so the reader's check of the member finds the same owners from either
+        /// site; what changes is every path WRITTEN IN the member's body, which the evaluator checks in that body's
+        /// scope: an owner that is no static ancestor of it can satisfy no check there, so it is no requirement of the
+        /// reader, whatever the reader's own chain holds. Without a site (null) the caller supplies its own: the walk
+        /// of an open target checks its steps from the consulted level (owner decision Q2,
+        /// <see cref="AddOpenWalkCharge"/>, <see cref="TryProvideCompleted"/>).</para>
+        /// </summary>
         private void AddPublishedCharge(StaticLookupFacts facts, StaticScopeKey owner, string name,
-            SummaryScope opening, List<AnchoredSeed> parts)
+            SummaryScope opening, List<AnchoredSeed> parts, SummaryScope? site = null)
         {
             if (facts.Facts(owner)?.Body is { } body
                 && PropertyDependencyGraphBuilder.GetAlgorithmSummary(body, memos, facts.Context(owner)).MemberSeeds.TryGetValue(name, out var seed))
-                parts.Add(AnchorPublishedSeed(facts, memos.SharedMemo.ForNavigation(seed), owner.Parent, opening));
+                parts.Add(CheckedIn(AnchorPublishedSeed(facts, memos.SharedMemo.ForNavigation(seed), owner.Parent, opening), site, owner));
         }
+
+        // `anchored` with the site a check made in `scope` is settled from, seen from `site` (CheckSite); as it is
+        // without a site or a scope, and when it settles nothing (an empty seed needs no site, and looks none up).
+        private AnchoredSeed CheckedIn(AnchoredSeed anchored, SummaryScope? site, StaticScopeKey? scope)
+            => site is null || scope is null || anchored.Seed.IsEmptyWithoutFolding()
+                ? anchored
+                : anchored with { Site = CheckSite(site, scope, out _) };
 
         private AnchoredSeed AnchorPublishedSeed(StaticLookupFacts facts,
             PropertyDependencyGraphBuilder.SummarySeed seed, StaticScopeKey? declaring, SummaryScope opening)
@@ -4523,19 +4937,20 @@ internal static class PropertyExposureResolver
         /// first, then each part's in the order it holds them, depth first, each part once — and the settlement then resolves
         /// every name and owner-qualified requirement on its own and settles each reference on its own, in that order. The
         /// result is the union of those settlements and the record the union of their records (landing, views, live reads,
-        /// memberships, off-chain lookups). Settling the seed's own sets and references and then each part with everything it
+        /// memberships, what they found absent). Settling the seed's own sets and references and then each part with everything it
         /// holds (ResolveSeed) takes the same requirements and the same references in the same order, and a reference the
         /// fold met twice is settled again under its exact key, which a completed settlement answers. Folding also NARROWS a
         /// reference written twice with different bound owners to the owners both carry; so the parts are settled one by one
         /// only when no reference of the seed or any part binds an owner of its own (then no write narrows one). The parts
         /// must carry a reference: a seed whose parts hold requirements only is decided by SEED PARTS and QUALIFIED SEED
-        /// PARTS. Never during a component's equation discovery, whose direct walk records seeds as its edges, and never once
-        /// the resolution has made an owner lookup off its site's chain (THE OFF-CHAIN GAP: the share's site-free entries can
-        /// then depend on the order of settlements, which a kept part settlement would freeze).
+        /// PARTS. Never during a component's equation discovery, whose direct walk records seeds as its edges. An owner
+        /// lookup off the site's chain, here or earlier in the resolution, decides nothing: a kept part settlement names
+        /// its exact site, and the share answers only where a settlement holds (<see cref="SettlementShare"/>, THE ABSENCE
+        /// RECORD), so no kept answer depends on the order of settlements.
         /// </summary>
         private IReadOnlyList<PropertyDependencyGraphBuilder.SummarySeed>? TakesPathParts(PropertyDependencyGraphBuilder.SummarySeed seed)
         {
-            if (!_seedParts || !_pathParts || _collecting is not null || shared.SawOffChainLookup
+            if (!_seedParts || !_pathParts || _collecting is not null
                 || seed.AbsorbedPartsWithoutFolding is not { Count: > 0 } parts || !seed.OwnReferencesBindNoOwners
                 || PartsSatisfy(parts, HoldsNoReferences, shared.ReferenceFreeParts)
                 || !PartsSatisfy(parts, ReferencesBindNoOwners, shared.UnboundReferenceParts))
@@ -4554,7 +4969,7 @@ internal static class PropertyExposureResolver
             ChargeFrame();
             memos.Observations?.RecordRequiredAncestorSettlementFrame(part);
             memos.Observations?.RecordSettlementPathPartFrame();
-            var frame = new Frame(memos.Observations) { PathPart = true };
+            var frame = new Frame(memos.Observations) { PathPart = true, Site = site };
             frame.Body = ResolveSeed(frame, part, level, site, boundOwners);
             return frame;
         }
@@ -4562,18 +4977,17 @@ internal static class PropertyExposureResolver
         /// <summary>
         /// PATH PARTS: takes the kept settlement of <paramref name="part"/> at <paramref name="level"/> from
         /// <paramref name="site"/> under <paramref name="boundOwners"/> as part of <paramref name="self"/>'s: its result
-        /// united and its record absorbed as from the frame that computed it (<see cref="Frame.AbsorbRecord"/>). That frame
-        /// completed whole, consulted views that still stand and made no owner lookup off its site's chain while the
-        /// resolution had made none, and either read no summary of a level in progress (the exact table) or read only
-        /// summaries that still stand (the level's live settlements, which also replay those reads): computed again, it reads
-        /// the same static facts, summaries and completed settlements (the share answers only whole results that hold from
-        /// every site) and so has the same result and record. One unit of seed-part work.
+        /// united and its record absorbed as from the frame that computed it (<see cref="Frame.AbsorbRecord"/>), with what
+        /// it found absent from that site's chain. That frame completed whole and consulted views that still stand, and
+        /// either read no summary of a level in progress (the exact table, whose key names the site, so an absence record
+        /// refuses nothing there) or read only summaries that still stand and found nothing absent (the level's live
+        /// settlements, whose key omits the site; they also replay those reads): computed again, it reads the same static
+        /// facts, summaries and completed settlements (the share answers only whole results that hold from the asking
+        /// site) and so has the same result and record. One unit of seed-part work.
         /// </summary>
         private bool TryKeptPathPart(Frame self, PropertyDependencyGraphBuilder.SummarySeed part, SummaryScope level,
             SummaryScope site, BoundOwnerSet? boundOwners)
         {
-            if (shared.SawOffChainLookup)
-                return false;
             var key = new SettlementShare.PathPartKey(part, level, site, boundOwners);
             if (!shared.PathParts.TryGetValue(key, out var kept))
             {
@@ -4598,24 +5012,27 @@ internal static class PropertyExposureResolver
         /// <summary>
         /// PATH PARTS: keeps <paramref name="frame"/>'s settlement of <paramref name="seed"/> — a part settled on its own, or a
         /// seed settled part by part — after the frame has absorbed its nested settlements. Keeping a result requires
-        /// a whole settlement with consistent views and no off-chain lookup. An eligible live read goes to the
-        /// revision-validated level store. Otherwise the resolution can keep it under its exact key while capacity permits.
+        /// a whole settlement with consistent views. An eligible live read that found nothing absent from its site's chain
+        /// goes to the revision-validated level store, whose key omits the site. Otherwise the resolution can keep it under
+        /// its exact key, which names the site, while capacity permits: its absence record, complete or unavailable, is
+        /// that site's, and is retained and weighed with it.
         /// </summary>
         private void KeepPathPart(Frame frame, PropertyDependencyGraphBuilder.SummarySeed seed, SummaryScope level,
             SummaryScope site, BoundOwnerSet? boundOwners)
         {
-            if (!_pathParts || _collecting is not null || shared.SawOffChainLookup || !frame.IsWhole || frame.LookedUpOffChain
+            if (!_pathParts || _collecting is not null || !frame.IsWhole
                 || frame.OldestReuse < frame.ComponentMark || _component.Count != frame.ComponentMark)
                 return;
             var settled = frame.Complete();
-            if (settled.InconsistentViews)
+            if (settled.InconsistentViews || !settled.ViewsStand())
                 return;
             if (settled.ReadLive)
             {
                 // LIVE: read a summary of the level in progress. Kept, as a seed's settlement of the same content is, for the
                 // rest of the level's solve while every summary it read stands (LiveSettlements), under the seed's own key,
-                // when it names every summary it read and answers every site at the level; never in the exact table.
-                if (settled.LiveReadsKnown && settled.AnswersEverySite(level))
+                // when it names every summary it read, answers every site at the level and found nothing absent from its
+                // site's chain (that key omits the site); never in the exact table.
+                if (settled.LiveReadsKnown && !settled.OwnerOffChain && settled.AnswersEverySite(level))
                     KeepLiveSettlement(new SettlementShare.Key(seed, level, boundOwners), settled);
                 return;
             }
@@ -4790,8 +5207,8 @@ internal static class PropertyExposureResolver
         /// noted; a bound owner discharges every requirement qualified with it; otherwise the level of the site's chain whose
         /// algorithm it is gives the landing and, through the kept set of each part and that level
         /// (<see cref="QualifiedRequirements"/>), the requirements, each at the scope that binds it there; and an owner on no
-        /// level of that chain charges nothing and is noted off-chain. The folded settlement read the same memberships with
-        /// the same answers (one read per requirement), landed at the same levels and made the same off-chain lookups, so
+        /// level of that chain charges nothing and is recorded absent. The folded settlement read the same memberships with
+        /// the same answers (one read per requirement), landed at the same levels and found the same owners absent, so
         /// the result and the record are the same, and only the per-requirement repetitions are gone: K readers of a chain
         /// whose member i holds i requirements of one owner read it K² / 2 times. False, with nothing noted on
         /// <paramref name="self"/>, when a part holds a name, a path or a requirement without an owner, when the parts
@@ -4849,7 +5266,7 @@ internal static class PropertyExposureResolver
                 if (bound)
                     continue;
                 if (ownerLevel is null)
-                    self.NoteOwnerOffChain();
+                    self.NoteMissingOwner(owner);
                 else
                     landing = Math.Max(landing, ownerLevel.Depth);
             }

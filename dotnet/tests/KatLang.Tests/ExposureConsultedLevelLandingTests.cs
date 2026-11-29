@@ -19,8 +19,11 @@ using Mode = PropertyExposureResolver.SettlementShareMode;
 /// the requirement entirely, and a same-named parameter of the reader's own owner keeps its own, reachable capture.
 /// <para>The off-chain decision's archived differential found the defect on the fuzz input <c>g44_03532.kat</c>
 /// (<c>docs/design/offchain-exposure-owner-decision-brief-2026-11.md</c>): production and the exact-metadata S1 variant published
-/// four <c>z@-1</c> captures that the unshared settlement omits. Neither off-chain policy of that brief is adopted here. An owner
-/// lookup that finds no owner still raises no landing (THE OFF-CHAIN GAP).</para>
+/// four <c>z@-1</c> captures that the unshared settlement omits. An owner lookup that finds no owner still raises no landing;
+/// since the owner decision of 2026-11-29 (option C of that brief) it is recorded in the settlement's absence record, and a
+/// path written in a selected member's body is checked where that body's scope and the reader's chain meet
+/// (<see cref="OffChainExposureDecisionTests"/>, <see cref="ExposureCheckSiteTests"/>): the landing rule here is unchanged, and
+/// two expectations of the clean program below moved with the check site, as their tests say.</para>
 /// </summary>
 public sealed class ExposureConsultedLevelLandingTests
 {
@@ -344,7 +347,8 @@ public sealed class ExposureConsultedLevelLandingTests
     /// <summary>
     /// The shape without a diagnostic. <c>L(z)</c> opens <c>T.U</c>, whose value reads <c>z</c> and <c>q</c>. Its reader
     /// <c>B</c> navigates into the sibling <c>P</c>, whose <c>X</c> passes <c>Q.L</c> to <c>Apply</c>, so <c>L</c>'s own seed,
-    /// with the walk, is settled at the root from both. <paramref name="row"/> is <c>Q</c>'s output row.
+    /// with the walk, is settled at the root from both. <c>D</c> reads the opened <c>C</c> itself, inside <c>L</c>.
+    /// <paramref name="row"/> is <c>Q</c>'s output row.
     /// </summary>
     private static string Clean(string row) => $$"""
         Apply(f) = 0
@@ -358,6 +362,7 @@ public sealed class ExposureConsultedLevelLandingTests
               }
             }
             public B = P.X
+            public D = C + 0
             B + C
           }
           P(p) = {
@@ -373,8 +378,13 @@ public sealed class ExposureConsultedLevelLandingTests
     /// <summary>
     /// The healthy classification. <c>P.X</c> requires <c>Q</c>'s <c>q</c> only. <c>L</c>'s <c>z</c> is on no level of its
     /// chain, so the walk's check can never pass from there and charges nothing (Q1), and <c>P</c> has no <c>z</c> of its own.
-    /// The accepted controls keep real ownership. <c>L.B</c> reads the walk from inside <c>L</c> and requires <c>L</c>'s
+    /// The accepted controls keep real ownership: <c>L.D</c> reads the walk from inside <c>L</c> and requires <c>L</c>'s
     /// <c>z</c>, and the walk's member <c>T.U</c> requires both.
+    /// <para><c>L.B</c> reads <c>P.X</c>, and required <c>z</c> as well until the check-site rule (owner decision of
+    /// 2026-11-29): <c>X</c>'s path <c>Q.L.Apply</c> is written in <c>P</c>, so the walk it reaches is checked where
+    /// <c>P</c>'s chain and <c>B</c>'s meet, at <c>Q</c>, where <c>L</c> is on no level. That check can never pass, whoever
+    /// reads <c>X</c>, so it is no requirement of a reader inside <c>L</c> either: <c>B</c> requires what <c>X</c> requires.
+    /// </para>
     /// </summary>
     [Fact]
     public void AWalkSettledAtItsConsultedLevel_AnswersNoReaderOutsideIt()
@@ -384,7 +394,8 @@ public sealed class ExposureConsultedLevelLandingTests
         var root = published.Root;
         AssertRequires(Member(root, "Q", "P", "X"), ("q", 1));
         AssertRequires(Member(root, "Q", "P"), ("q", 0));
-        AssertRequires(Member(root, "Q", "L", "B"), ("q", 1), ("z", 0));
+        AssertRequires(Member(root, "Q", "L", "B"), ("q", 1));
+        AssertRequires(Member(root, "Q", "L", "D"), ("q", 1), ("z", 0));
         AssertRequires(Member(root, "Q", "L", "T", "U"), ("q", 2), ("z", 1));
         AssertRequires(Member(root, "Q", "L", "T", "U", "C"));
     }
@@ -393,13 +404,16 @@ public sealed class ExposureConsultedLevelLandingTests
     /// What the capture position decides at run time, on both engines. Read inside <c>Q</c> and outside <c>L</c>, <c>P.X</c> is
     /// accessible: production refused it with <c>LocalOnlyProperty(X)</c> because of the unreachable <c>z@-1</c>, and so it
     /// refused <c>L(3)</c>, whose <c>B</c> reads <c>P.X</c> inside <c>L</c>'s activation. The real requirement still refuses:
-    /// <c>L.B</c> read without an activation of <c>L</c> is <c>LocalOnlyProperty(B)</c>.
+    /// <c>L.D</c>, which reads the walk itself, read without an activation of <c>L</c> is <c>LocalOnlyProperty(D)</c>.
+    /// <c>L.B</c> was refused at <c>B</c> until the check-site rule; it reads <c>P.X</c>, which is <c>0</c> from everywhere
+    /// in <c>Q</c>, and nothing it evaluates reads <c>z</c>.
     /// </summary>
     [Theory]
     [InlineData("P.X", "0")]
     [InlineData("L(3)", "1")]
     [InlineData("P.X + L(3)", "1")]
-    [InlineData("L.B", "refused at B")]
+    [InlineData("L.B", "0")]
+    [InlineData("L.D", "refused at D")]
     public async Task TheReachableCapture_DecidesEveryRead_OnBothEngines(string row, string expected)
     {
         foreach (var result in await BothEngines(Clean(row)))

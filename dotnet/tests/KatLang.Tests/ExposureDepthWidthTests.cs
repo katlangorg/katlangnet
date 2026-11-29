@@ -185,8 +185,7 @@ public sealed class ExposureDepthWidthTests
         observations.RequiredAncestorSettlementObserver = _ =>
         {
             counted++;
-            var reuse = observations.SettlementLiveReadChecks + observations.SettlementSeedPartWork
-                + observations.SettlementLiveNameEntries;
+            var reuse = ExposureSettlementFrameChargeTests.WorkBesidesFrames(observations);
             if (mismatch == 0 && ledger.WorkCharged != before + counted * PropertyExposureResolver.SettlementFrameWork + reuse)
                 mismatch = counted;
         };

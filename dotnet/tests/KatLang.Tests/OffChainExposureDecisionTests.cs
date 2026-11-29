@@ -5,12 +5,16 @@ namespace KatLang.Tests;
 using Mode = PropertyExposureResolver.SettlementShareMode;
 
 /// <summary>
-/// THE OFF-CHAIN GAP, prepared for an owner decision (<c>docs/design/offchain-exposure-owner-decision-brief-2026-11.md</c>).
-/// These tests pin the CURRENT contract on the brief's witnesses: the exact-key share answers a settlement that looked up an
-/// owner off its site's chain for its exact key only, and once any settlement of a resolution has made such a lookup, the
-/// resolution solves no further component equations (<c>SettlementShare.SawOffChainLookup</c>). Compare the production
-/// classifications with <see cref="Mode.ExactBoundOwners"/> and, where they diverge, <see cref="Mode.Unshared"/>.
-/// Public-engine runs locate the access checks. The cost controls count settlement frames and component completions.
+/// THE CHECK-SITE RULE (owner decision of 2026-11-29: option C of
+/// <c>docs/design/offchain-exposure-owner-decision-brief-2026-11.md</c>; <c>evaluator-and-hosting.md</c>, THE CHECK SITE
+/// OF A NAVIGATED MEMBER and THE ABSENCE RECORD). A path written in a member's body is checked in that body's scope, so a
+/// reader that selects the member is charged only what the part of its chain that the member's declaring scope shares can
+/// supply; and a kept settlement answers only a site it holds from, so reuse never changes a classification. These are the
+/// decision brief's witnesses with the DECIDED outcomes. Each test names what it pinned before the decision (the exact-key
+/// share's answer from every site, and the resolution-wide guard <c>SettlementShare.SawOffChainLookup</c>, both retired).
+/// Every production classification is the unshared settlement's (<see cref="Mode.Unshared"/>) and the exact-bound-owner
+/// share's (<see cref="Mode.ExactBoundOwners"/>). Public-engine runs locate the access checks. The cost controls count
+/// settlement frames and component completions.
 /// </summary>
 public sealed class OffChainExposureDecisionTests
 {
@@ -25,7 +29,7 @@ public sealed class OffChainExposureDecisionTests
     }
 
     /// <summary>The eager parse of a clean <paramref name="source"/>: every property's metadata and the counters.</summary>
-    private static (string Metadata, FrontEndTraversalObservations Observations) Parse(string source)
+    internal static (string Metadata, FrontEndTraversalObservations Observations) Parse(string source)
     {
         var observations = new FrontEndTraversalObservations();
         var parsed = Parser.ParseObserved(source, options: null, observations);
@@ -34,8 +38,6 @@ public sealed class OffChainExposureDecisionTests
     }
 
     private static Algorithm.User Root(string source) => SourceProvenance.ParseValid(source).Root;
-
-    private static Algorithm.User RootIn(Mode mode, string source) => InMode(mode, () => Root(source));
 
     private static Property Member(Algorithm root, params string[] path) => ExposureOpenChainComplexityTests.Member(root, path);
 
@@ -48,9 +50,9 @@ public sealed class OffChainExposureDecisionTests
         return KatLangEngine.Run(source);
     }
 
-    private static string Value(string source) => Assert.IsType<RunResult.Success>(RunClean(source)).ToDisplayString();
+    internal static string Value(string source) => Assert.IsType<RunResult.Success>(RunClean(source)).ToDisplayString();
 
-    private static void AssertRefused(string source, string member, int line, int column)
+    internal static void AssertRefused(string source, string member, int line, int column)
     {
         var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(RunClean(source)).Errors);
         Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
@@ -61,9 +63,18 @@ public sealed class OffChainExposureDecisionTests
         Assert.Equal(member, Assert.IsType<EvalError.LocalOnlyProperty>(inner).PropertyName);
     }
 
-    /// <summary>Production publishes exactly the exact-key share's metadata (the documented contract of the gap).</summary>
-    private static void AssertExactKeyMetadata(string source)
-        => Assert.Equal(InMode(Mode.ExactBoundOwners, () => Parse(source)).Metadata, Parse(source).Metadata);
+    /// <summary>
+    /// Reuse changes no classification: production (footprints), the exact-bound-owner share and the unshared settlement
+    /// publish the same metadata, and no declaration publishes a requirement that no level of its chain can supply.
+    /// </summary>
+    internal static string AssertEveryModeAgrees(string source)
+    {
+        var production = Parse(source).Metadata;
+        Assert.Equal(InMode(Mode.Unshared, () => Parse(source)).Metadata, production);
+        Assert.Equal(InMode(Mode.ExactBoundOwners, () => Parse(source)).Metadata, production);
+        Assert.Empty(ExposureCensus.CensusRunner.UnsuppliedRequirements(Root(source)));
+        return production;
+    }
 
     // ── Witnesses ───────────────────────────────────────────────────────────
 
@@ -71,62 +82,79 @@ public sealed class OffChainExposureDecisionTests
     private const string BoxR = "Box = { public R = if(false, F.A, 0) }\n";
 
     /// <summary>
-    /// A CHECK THAT CAN NEVER PASS (RES-08; Q1–Q3 (a): a written dot path is checked at its reading site) is charged to a
-    /// reader inside the owner when the reader's key is its own. <c>Box.R</c> requires nothing, as RES-08 states, but
-    /// <c>H(k) = Box.R + k</c> inside <c>F(y)</c> settles <c>R</c>'s seed from <c>H</c>'s site, where <c>F</c> is on the chain,
-    /// and is published local-only on <c>y</c>: reading it from outside <c>F</c> is refused at <c>H</c> although no read of
-    /// <c>y</c> can ever succeed through <c>R</c>. The unshared settlement agrees (the asking-site rule keeps it). Under the
-    /// check-site rule <c>H</c> is exported and <c>F.H(1)</c> is <c>1</c>. The census records the same divergence for its
-    /// re-entry readers (<c>census-gaps.txt</c>, M2 <c>model-false-admission</c>).
+    /// WITNESS A — A CHECK THAT CAN NEVER PASS IS NO REQUIREMENT OF A READER INSIDE THE OWNER (RES-08). <c>Box.R</c>
+    /// requires nothing, and <c>H(k) = Box.R + k</c> inside <c>F(y)</c> settles <c>R</c>'s seed where <c>H</c>'s chain and
+    /// <c>Box</c>'s declaring chain meet, the root, where <c>F</c> is on no level: <c>H</c> is exported and <c>F.H(1)</c>
+    /// is <c>1</c>. Before the decision <c>R</c>'s seed was settled from <c>H</c>'s own site, <c>H</c> was published local-only
+    /// on <c>y</c>, and the outer call was refused with <c>LocalOnlyProperty(H)</c> at line 7, column 1, although no read of
+    /// <c>y</c> can ever succeed through <c>R</c> (the census recorded it as M2 <c>model-false-admission</c>).
     /// </summary>
     [Fact]
-    public void ACheckThatCanNeverPass_IsChargedToAReaderInsideTheOwner()
+    public void ACheckThatCanNeverPass_IsNoRequirementOfAReaderInsideTheOwner()
     {
         const string owner = "F(y) = {\nA = y + 1\npublic H(k) = Box.R + k\nH(1)\n}\n" + BoxR;
-        AssertExactKeyMetadata(owner + "0\n");
+        AssertEveryModeAgrees(owner + "0\n");
         var root = Root(owner + "0\n");
         AssertRequires(Member(root, "Box", "R"));
-        AssertRequires(Member(root, "F", "H"), ("y", 0));
-        AssertRequires(Member(RootIn(Mode.Unshared, owner + "0\n"), "F", "H"), ("y", 0));
-        AssertRefused(owner + "F.H(1)\n", "H", 7, 1);
+        AssertRequires(Member(root, "F", "A"), ("y", 0));
+        AssertRequires(Member(root, "F", "H"));
+        Assert.Equal("1", Value(owner + "F.H(1)\n"));
         Assert.Equal("1", Value(owner + "F(5)\n"));
         Assert.Equal("0", Value(owner + "Box.R\n"));
     }
 
     /// <summary>
-    /// The same never-passing check, through a key the exact-key share already holds: <c>Box.R</c>'s own settlement (from
-    /// <c>Box</c>, where <c>F</c> is off the chain) answers the parameterless <c>H = Box.R</c> inside <c>F</c>, which is
-    /// published exported and reads <c>0</c> from outside, as RES-08 requires; the unshared settlement charges <c>y</c>. The
-    /// rule document's off-chain example behaves alike: <c>H = K.M(1)</c> is exported while <c>H(y) = K.M(1) + y</c>, whose
-    /// key differs, requires <c>x</c>. Under the check-site rule both forms are exported; under the asking-site rule alone
-    /// both require <c>F</c>'s <c>x</c>. In the Box example the enclosing parameter is <c>y</c>.
+    /// The owner's own brief, written with its indentation: the approved outcome of witness A.
     /// </summary>
     [Fact]
-    public void TheExactKeyShareAnswersTheSameCheck_DependingOnTheKey()
+    public void WitnessA_AsApproved_ReturnsOne()
+    {
+        const string program = """
+            F(y) = {
+                A = y + 1
+                public H(k) = Box.R + k
+                H(1)
+            }
+            Box = { public R = if(false, F.A, 0) }
+            F.H(1)
+
+            """;
+        AssertEveryModeAgrees(program);
+        AssertRequires(Member(Root(program), "F", "H"));
+        Assert.Equal("1", Value(program));
+    }
+
+    /// <summary>
+    /// THE SAME CHECK NO LONGER DEPENDS ON THE READER'S KEY. Before the decision the parameterless <c>H = Box.R</c> took
+    /// <c>Box.R</c>'s own stored answer and was exported, while <c>H(k) = Box.R + k</c>, whose key differs, computed the
+    /// answer afresh and required <c>y</c>; and likewise <c>H = K.M(1)</c> (exported) against <c>H(y) = K.M(1) + y</c>
+    /// (<c>x@0</c>). Both forms of both programs are exported now, in every share mode: the never-passing check is
+    /// charged to neither.
+    /// </summary>
+    [Fact]
+    public void TheSameCheck_IsExportedWhateverTheReadersKey()
     {
         const string boxReader = "F(y) = {\nA = y + 1\npublic H = Box.R\nH\n}\n" + BoxR;
-        AssertExactKeyMetadata(boxReader + "0\n");
+        AssertEveryModeAgrees(boxReader + "0\n");
         AssertRequires(Member(Root(boxReader + "0\n"), "F", "H"));
-        AssertRequires(Member(RootIn(Mode.Unshared, boxReader + "0\n"), "F", "H"), ("y", 0));
         Assert.Equal("0", Value(boxReader + "F.H\n"));
 
         const string library = "K = { public M(z) = F.G + z }\n";
         const string plain = library + "F(x) = {\npublic G = x + 1\npublic H = K.M(1)\n0\n}\n0\n";
         const string withParameter = library + "F(x) = {\npublic G = x + 1\npublic H(y) = K.M(1) + y\n0\n}\n0\n";
-        AssertExactKeyMetadata(plain);
-        AssertExactKeyMetadata(withParameter);
+        AssertEveryModeAgrees(plain);
+        AssertEveryModeAgrees(withParameter);
         AssertRequires(Member(Root(plain), "F", "H"));
-        AssertRequires(Member(Root(withParameter), "F", "H"), ("x", 0));
-        AssertRequires(Member(RootIn(Mode.Unshared, plain), "F", "H"), ("x", 0));
-        AssertRequires(Member(RootIn(Mode.Unshared, withParameter), "F", "H"), ("x", 0));
+        AssertRequires(Member(Root(withParameter), "F", "H"));
+        AssertRequires(Member(Root(plain), "F", "G"), ("x", 0));
+        AssertRequires(Member(Root(plain), "K", "M"));
     }
 
     /// <summary>
-    /// The latent check: the off-chain read itself is refused where the evaluator makes it, at <c>G</c> inside <c>K.M</c>, on
-    /// every route, while <c>H</c> passes its own check from outside <c>F</c> (and inside <c>F</c>). A reader that never
-    /// demands the read (a lazy list slot it does not select) runs: <c>F.H</c> with <c>H = [K.M(1), 7][1]</c> is <c>7</c>.
-    /// The check-site rule keeps all four outcomes; the asking-site rule alone would refuse both reads from outside at
-    /// <c>H</c>, the second one a program that runs today.
+    /// THE LATENT CHECK IS UNCHANGED: the off-chain read itself is refused where the evaluator makes it, at <c>G</c> inside
+    /// <c>K.M</c>, on every route, while <c>H</c> passes its own check from outside <c>F</c> (and inside <c>F</c>). A reader
+    /// that never demands the read (a lazy list slot it does not select) runs: <c>F.H</c> with <c>H = [K.M(1), 7][1]</c> is
+    /// <c>7</c>. The runtime check is not weakened: a demanded impossible access still fails at the inner member.
     /// </summary>
     [Fact]
     public void TheLatentCheck_FailsAtTheMemberTheEvaluatorChecks()
@@ -134,74 +162,87 @@ public sealed class OffChainExposureDecisionTests
         const string library = "K = { public M(z) = F.G + z }\n";
         const string demanding = library + "F(x) = {\npublic G = x + 1\npublic H = K.M(1)\nH\n}\n";
         const string lazy = library + "F(x) = {\npublic G = x + 1\npublic H = [K.M(1), 7][1]\nH\n}\n";
-        AssertExactKeyMetadata(demanding + "0\n");
-        AssertExactKeyMetadata(lazy + "0\n");
+        AssertEveryModeAgrees(demanding + "0\n");
+        AssertEveryModeAgrees(lazy + "0\n");
+        AssertRequires(Member(Root(demanding + "0\n"), "F", "H"));
+        AssertRequires(Member(Root(lazy + "0\n"), "F", "H"));
         AssertRefused(demanding + "F.H\n", "G", 1, 21);
         AssertRefused(demanding + "F(5)\n", "G", 1, 21);
         Assert.Equal("7", Value(lazy + "F.H\n"));
         Assert.Equal("7", Value(lazy + "F(5)\n"));
-        AssertRequires(Member(RootIn(Mode.Unshared, lazy + "0\n"), "F", "H"), ("x", 0));
     }
 
     /// <summary>
-    /// A DETACHED READ SETTLED FIRST hides a requirement whose check CAN pass. <c>W = F.G</c> inside <c>F</c> needs an
-    /// activation of <c>F</c>, which every reader inside <c>F</c> has, so <c>W</c> and its reader <c>X</c> are local-only on
-    /// <c>x</c>, and <c>F.X</c> is refused at <c>X</c>. Adding the unrelated root read <c>R = F.W</c>, settled first from the
-    /// root where <c>F</c> is off the chain, makes the exact-key share hand its answer (nothing) to <c>W</c>'s and <c>X</c>'s
-    /// settlements: both are published exported and <c>F.X</c> reads <c>7</c>. The unshared settlement, the asking-site rule
-    /// and the check-site rule all publish the program without <c>R</c>'s classification for both programs.
+    /// WITNESS B — AN UNRELATED DECLARATION NO LONGER HIDES A REQUIREMENT THAT CAN PASS. <c>W = F.G</c> inside <c>F</c>
+    /// needs an activation of <c>F</c>, which every reader inside <c>F</c> has, so <c>W</c> and its reader <c>X</c> are
+    /// local-only on <c>x</c>, and <c>F.X</c> is refused at <c>X</c>. Before the decision, adding the unrelated root read
+    /// <c>R = F.W</c>, settled first from the root where <c>F</c> is off the chain, made the exact-key share hand its answer
+    /// (nothing) to <c>W</c>'s and <c>X</c>'s settlements: both were published exported and <c>F.X</c> read <c>7</c>. Now
+    /// that kept answer records <c>F</c> as absent from its site's chain, a site inside <c>F</c> is refused it, and the
+    /// program with <c>R</c> publishes what the program without it publishes.
     /// </summary>
     [Fact]
-    public void ADetachedReadSettledFirst_HidesARequirementThatCanPass()
+    public void ADetachedReadSettledFirst_NoLongerHidesARequirementThatCanPass()
     {
         const string owner = "F(x) = {\npublic G = x + 1\npublic W = F.G\npublic X = [W, 7][1]\nX\n}\n";
         const string withRootRead = owner + "R = F.W\n";
-        AssertExactKeyMetadata(owner + "0\n");
-        AssertExactKeyMetadata(withRootRead + "0\n");
+        var alone = AssertEveryModeAgrees(owner + "0\n");
+        var together = AssertEveryModeAgrees(withRootRead + "0\n");
+        Assert.Equal(alone, string.Concat(together.Split('\n').Where(line => !line.StartsWith(".R|", StringComparison.Ordinal)).Select(line => line + "\n")).TrimEnd('\n') + "\n");
 
-        var alone = Root(owner + "0\n");
-        AssertRequires(Member(alone, "F", "W"), ("x", 0));
-        AssertRequires(Member(alone, "F", "X"), ("x", 0));
+        foreach (var program in new[] { owner, withRootRead })
+        {
+            var root = Root(program + "0\n");
+            AssertRequires(Member(root, "F", "G"), ("x", 0));
+            AssertRequires(Member(root, "F", "W"), ("x", 0));
+            AssertRequires(Member(root, "F", "X"), ("x", 0));
+        }
+
+        AssertRequires(Member(Root(withRootRead + "0\n"), "R"));
         AssertRefused(owner + "F.X\n", "X", 7, 1);
-
-        var hidden = Root(withRootRead + "0\n");
-        AssertRequires(Member(hidden, "R"));
-        AssertRequires(Member(hidden, "F", "W"));
-        AssertRequires(Member(hidden, "F", "X"));
-        Assert.Equal("7", Value(withRootRead + "F.X\n"));
-
-        var unshared = RootIn(Mode.Unshared, withRootRead + "0\n");
-        AssertRequires(Member(unshared, "F", "W"), ("x", 0));
-        AssertRequires(Member(unshared, "F", "X"), ("x", 0));
+        AssertRefused(withRootRead + "F.X\n", "X", 8, 1);
+        // The kept answer of the detached read was tested against the readers inside F, and refused.
+        Assert.True(Parse(withRootRead + "0\n").Observations.SettlementAbsenceRefusals > 0);
     }
 
     /// <summary>
-    /// THE RESOLUTION-WIDE GUARD IS LOAD-BEARING. Inside <c>F</c>, two libraries read each other and <c>K.M(1)</c>; <c>K.M</c>'s
-    /// own settlement made an off-chain lookup first, so the members are settled by the ordinary walk, which takes that
-    /// settlement's exact-key answer: <c>B0</c>, <c>B1</c> and <c>R</c> are exported and <c>F.R</c> reads <c>7</c>. Component
-    /// equations solve a fresh discovery walk with no share, which computes the unshared settlement's answer (local-only on
-    /// <c>x</c>; measured in a scratch build without the guard, where <c>F.R</c> is refused at <c>R</c>). A narrower guard
-    /// must therefore refuse this component: the brief's option B admits a component after an off-chain lookup only when its
-    /// discovery makes none and every settlement it reaches stands from every site.
+    /// The owner's own brief, written with its indentation: the approved outcome of witness B, with and without <c>R</c>.
+    /// </summary>
+    [Theory]
+    [InlineData(true, 8)]
+    [InlineData(false, 7)]
+    public void WitnessB_AsApproved_IsRefusedAtX(bool withUnrelatedDeclaration, int line)
+    {
+        var program = "F(x) = {\n    public G = x + 1\n    public W = F.G\n    public X = [W, 7][1]\n    X\n}\n"
+            + (withUnrelatedDeclaration ? "R = F.W\n" : "") + "F.X\n";
+        AssertEveryModeAgrees(program);
+        var root = Root(program);
+        AssertRequires(Member(root, "F", "W"), ("x", 0));
+        AssertRequires(Member(root, "F", "X"), ("x", 0));
+        AssertRefused(program, "X", line, 1);
+    }
+
+    /// <summary>
+    /// A LATER COMPONENT NEEDS NO GUARD. Inside <c>F</c>, two libraries read each other and <c>K.M(1)</c>, whose own
+    /// settlement found <c>F</c> absent first. Before the decision the resolution then solved no component equations, so
+    /// that the members took that settlement's exact-key answer and not the fresh discovery walk's, which charged
+    /// <c>x</c> (the asking-site answer). Under the check-site rule both walks compute the same thing: <c>G</c>'s check
+    /// inside <c>K.M</c> can never pass, so <c>B0</c>, <c>B1</c> and <c>R</c> are exported in every share mode, the
+    /// component is solved by its equations, and <c>F.R</c> reads <c>7</c>.
     /// </summary>
     [Fact]
-    public void TheResolutionWideGuard_KeepsTheExactKeyAnswersOfALaterComponent()
+    public void ALaterComponent_IsSolvedByItsEquations_AndKeepsItsClassification()
     {
         const string program = "K = { public M(z) = F.G + z }\nF(x) = {\npublic G = x + 1\n"
             + "L0 = {\nopen L1\npublic B0 = if(1 < 0, B1, [K.M(1), 7][1])\n}\n"
             + "L1 = {\nopen L0\npublic B1 = if(1 < 0, B0, [K.M(1), 7][1])\n}\n"
             + "public R = L0.B0\n0\n}\n";
-        AssertExactKeyMetadata(program + "0\n");
+        AssertEveryModeAgrees(program + "0\n");
         var root = Root(program + "0\n");
         AssertRequires(Member(root, "F", "L0", "B0"));
         AssertRequires(Member(root, "F", "L1", "B1"));
         AssertRequires(Member(root, "F", "R"));
         Assert.Equal("7", Value(program + "F.R\n"));
-
-        var unshared = RootIn(Mode.Unshared, program + "0\n");
-        AssertRequires(Member(unshared, "F", "L0", "B0"), ("x", 1));
-        AssertRequires(Member(unshared, "F", "L1", "B1"), ("x", 1));
-        AssertRequires(Member(unshared, "F", "R"), ("x", 0));
     }
 
     // ── Costs ───────────────────────────────────────────────────────────────
@@ -226,26 +267,27 @@ public sealed class OffChainExposureDecisionTests
     }
 
     /// <summary>
-    /// The second residual: once any settlement of a resolution has looked up an owner off its site's chain, no component
-    /// equations are solved for the rest of it, so an UNRELATED off-chain read declared before an all-to-all component takes
-    /// the component from 184 / 692 frames (4 / 8 libraries) to 831 / 29,091, while the same read declared after it costs two
-    /// frames more than none. The metadata of the libraries is the same in all three programs. Under options B and C the
-    /// read declared first costs what the read declared last costs.
+    /// AN UNRELATED OFF-CHAIN READ NO LONGER DISABLES COMPONENT EQUATIONS. Before the decision, once any settlement of a
+    /// resolution had looked up an owner off its site's chain, no component equations were solved for the rest of it: the
+    /// read declared before an all-to-all component took the component from 184 / 692 / 1,520 frames (4 / 8 / 12
+    /// libraries) to 831 / 29,091 / 229,287. It now costs the two frames it costs when declared after the component, and
+    /// the component is completed by its equations in both orders. The metadata of the libraries is the same in all three
+    /// programs.
     /// </summary>
     [Theory]
-    [InlineData(4, 184, 831, 186, 6)]
-    [InlineData(8, 692, 29_091, 694, 14)]
-    public void AnUnrelatedOffChainRead_DisablesComponentEquationsForTheRestOfTheResolution(int libraries, long none, long first,
-        long last, long completions)
+    [InlineData(4, 184, 186, 6)]
+    [InlineData(8, 692, 694, 14)]
+    [InlineData(12, 1_520, 1_522, 22)]
+    public void AnUnrelatedOffChainRead_CostsItsOwnFrames_WhereverItIsDeclared(int libraries, long none, long withRead, long completions)
     {
         var plain = Parse(ComponentWithUnrelatedOffChainRead(libraries, "none"));
         var before = Parse(ComponentWithUnrelatedOffChainRead(libraries, "first"));
         var after = Parse(ComponentWithUnrelatedOffChainRead(libraries, "last"));
         Assert.Equal(none, plain.Observations.RequiredAncestorSettlementFrames);
-        Assert.Equal(first, before.Observations.RequiredAncestorSettlementFrames);
-        Assert.Equal(last, after.Observations.RequiredAncestorSettlementFrames);
+        Assert.Equal(withRead, before.Observations.RequiredAncestorSettlementFrames);
+        Assert.Equal(withRead, after.Observations.RequiredAncestorSettlementFrames);
         Assert.Equal(completions, plain.Observations.SettlementComponentCompletions);
-        Assert.Equal(0, before.Observations.SettlementComponentCompletions);
+        Assert.Equal(completions, before.Observations.SettlementComponentCompletions);
         Assert.Equal(completions, after.Observations.SettlementComponentCompletions);
 
         static string Libraries(string metadata)
@@ -255,31 +297,42 @@ public sealed class OffChainExposureDecisionTests
         Assert.Equal("0", Value(ComponentWithUnrelatedOffChainRead(libraries, "first")));
     }
 
+    /// <summary>The branching chain over <paramref name="terminal"/>: <c>P{i}.A</c> reads <c>P{i-1}.A</c> and <c>P{i-2}.A</c>.</summary>
+    internal static string Branching(int links, string terminal)
+    {
+        var source = new StringBuilder(terminal == "F.G + x" ? "F(y) = {\npublic G = y + 1\n0\n}\n" : "");
+        source.Append($"P0 = {{ public A(x) = {terminal} }}\nP1 = {{ public A(x) = P0.A(1) + 1 }}\n");
+        for (var i = 2; i <= links; i++) source.Append($"P{i} = {{ public A(x) = P{i - 1}.A(1) + P{i - 2}.A(1) }}\n");
+        return source.Append("0\n").ToString();
+    }
+
     /// <summary>
-    /// The branching chain over the off-chain terminal (<c>P{i}.A</c> reads <c>P{i-1}.A</c> and <c>P{i-2}.A</c>; <c>P0.A</c>
-    /// reads <c>F.G</c>, whose owner is on no level of any link's chain) grows by about 1.6 per link — 600 and 4,354 frames
-    /// at 8 and 12 links (a 1 KB program of 24 links is refused by the default work bound) — while the same chain over
-    /// <c>x + 1</c> is linear (52 and 84). Every link is exported in both. Under option C the off-chain chain takes 8N − 4
-    /// frames (60 and 92); option B leaves it as it is.
+    /// THE BRANCHING CHAIN OVER THE OFF-CHAIN TERMINAL IS LINEAR. <c>P0.A</c> reads <c>F.G</c>, whose owner is on no level
+    /// of any link's chain. Before the decision every settlement that reached it answered its exact key only, and the
+    /// chain grew by about 1.6 per link — 600 / 4,354 / 30,178 / 207,272 frames at 8 / 12 / 16 / 20 links, and a 1 KB
+    /// program of 24 links was refused by the default work bound after 896,654 frames. Every settlement now records
+    /// <c>F</c> as absent and answers every site whose chain lacks it: 8N − 4 frames, eight more than the same chain over
+    /// <c>x + 1</c> (8N − 12), and the 24-link program is admitted under the default bound with every production charge.
+    /// Every link is exported in both.
     /// </summary>
     [Theory]
-    [InlineData(8, 600, 52)]
-    [InlineData(12, 4_354, 84)]
-    public void TheBranchingOffChainTerminal_IsExponential_AndItsOnChainControlLinear(int links, long offChain, long control)
+    [InlineData(8)]
+    [InlineData(12)]
+    [InlineData(16)]
+    [InlineData(20)]
+    [InlineData(24)]
+    [InlineData(64)]
+    public void TheBranchingOffChainTerminal_IsLinear_LikeItsOnChainControl(int links)
     {
-        static string Branching(int links, string terminal)
-        {
-            var source = new StringBuilder(terminal == "F.G + x" ? "F(y) = {\npublic G = y + 1\n0\n}\n" : "");
-            source.Append($"P0 = {{ public A(x) = {terminal} }}\nP1 = {{ public A(x) = P0.A(1) + 1 }}\n");
-            for (var i = 2; i <= links; i++) source.Append($"P{i} = {{ public A(x) = P{i - 1}.A(1) + P{i - 2}.A(1) }}\n");
-            return source.Append("0\n").ToString();
-        }
-
         var off = Branching(links, "F.G + x");
         var on = Branching(links, "x + 1");
-        Assert.Equal(offChain, Parse(off).Observations.RequiredAncestorSettlementFrames);
-        Assert.Equal(control, Parse(on).Observations.RequiredAncestorSettlementFrames);
-        AssertExactKeyMetadata(off);
+        var offChain = Parse(off).Observations;
+        Assert.Equal(8L * links - 4, offChain.RequiredAncestorSettlementFrames);
+        Assert.Equal(8L * links - 12, Parse(on).Observations.RequiredAncestorSettlementFrames);
+        Assert.Equal(0, offChain.SettlementAbsenceOverflows);
+        // The unshared settlement walks every path: it is the oracle while it fits the work bound.
+        if (links <= 16)
+            AssertEveryModeAgrees(off);
         foreach (var source in new[] { off, on })
         {
             var root = Root(source);

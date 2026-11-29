@@ -2309,6 +2309,32 @@ public class SemanticModelTests
         Assert.Same(property, dotResolution.ResolvedProperty);
     }
 
+    /// <summary>
+    /// THE CHECK-SITE RULE IN THE EDITOR MODEL (owner decision of 2026-11-29, RES-08 "a check that can never pass").
+    /// Editors read the classification the front end publishes: a reader inside <c>F</c> of a member declared outside
+    /// <c>F</c> whose body writes a path into <c>F</c> is exported, by a path and by an opened name alike, and a member
+    /// whose own read of <c>F</c>'s member can pass stays local-only whether or not an unrelated root declaration reads
+    /// it. The reference of the last row resolves to that declaration whatever its exposure.
+    /// </summary>
+    [Theory]
+    [InlineData("F(y) = {\nA = y + 1\npublic H(k) = Box.R + k\nH(1)\n}\nBox = { public R = if(false, F.A, 0) }\nF.H(1)", "H", true)]
+    [InlineData("F(y) = {\nopen Box\nA = y + 1\npublic H(k) = R + k\nH(1)\n}\nBox = { public R = if(false, F.A, 0) }\nF.H(1)", "H", true)]
+    [InlineData("F(x) = {\npublic G = x + 1\npublic W = F.G\npublic X = [W, 7][1]\nX\n}\nR = F.W\nF.X", "X", false)]
+    [InlineData("F(x) = {\npublic G = x + 1\npublic W = F.G\npublic X = [W, 7][1]\nX\n}\nF.X", "X", false)]
+    [InlineData("F(x) = {\npublic G = x + 1\npublic W = F.G\npublic X = [W, 7][1]\nX\n}\nR = F.W\nF.W", "W", false)]
+    public void Build_CheckSiteClassification_IsWhatTheEditorPublishes(string source, string member, bool exported)
+    {
+        var parsed = SourceProvenance.ParseValid(source);
+        var model = SemanticModelBuilder.Build(parsed.Parsed);
+        var property = SingleProperty(model, member);
+        Assert.Equal(exported ? PropertyExposure.Exported : PropertyExposure.LocalOnlyCapturedAncestorParameters,
+            property.Exposure);
+        Assert.Equal(exported, property.IsExported);
+        var dotResolution = ResolutionAt(model, source.Count(c => c == '\n') + 1, 3);
+        Assert.Equal(IdentifierClassification.PropertyReference, dotResolution.Classification);
+        Assert.Same(property, dotResolution.ResolvedProperty);
+    }
+
     [Theory]
     [InlineData("Lib = { public Sub = { public Q = 1\n y }\n 0 }\n L = Lib.Sub\n A = L.Q + 0", false)]
     [InlineData("A = { public Sub = { public Q = 1\n y } }.Sub.Q + 0", false)]

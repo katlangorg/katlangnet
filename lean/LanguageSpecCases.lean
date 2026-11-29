@@ -14,16 +14,16 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 864
+- specification surface cases: 869
 - excluded parse-level cases (Lean has no surface parser): 101
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 739
-- probe observations (checked by surface runners): 1814
+- Lean-guarded cases: 744
+- probe observations (checked by surface runners): 1824
 - internal-node cases live in the semantic-explorer corpus, not here: see
   lean/SemanticExplorerCases.lean
 - cache-publication pilot (KL-06): 4 cases guard their published zero-argument cache entries
   (2 with entries, 2 with an empty cache; 2 of them fail);
-  the other 735 programs have no cache observation, which is not an empty cache;
+  the other 740 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -3095,6 +3095,31 @@ def case_exposure_shape_inline_head_enclosing_open_member_capture_outside : Expr
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg ["y"] [] [] [.param "y"])] [.num 0])] [])) "Sub" none)] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "Q") [.param "y"]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 #guard obs case_exposure_shape_inline_head_enclosing_open_member_capture_outside == "err localOnlyProperty"
 
+-- check-site-never-passing-check-reader-inside-owner [access-boundaries]: F(y) = { \n     A = y + 1 \n     public H(k) = Box.R + k \n     H(1) \n } \n Box = { public R = if(false, F.A, 0) } \n F.H(1)
+def case_check_site_never_passing_check_reader_inside_owner : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "R" (alg [] [] [] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.resolve "F") "A" none), .num 0])])] []), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.param "y") (.num 1))])) with requiredOwnerDepths := some [("y", some 0)] }, publicProp "H" (alg ["k"] [] [] [(.binary .add (.dotCall (.resolve "Box") "R" none) (.param "k"))])] [(.call (.resolve "H") [.num 1])])] [(.dotCall (.resolve "F") "H" (some [.num 1]))])
+#guard obs case_check_site_never_passing_check_reader_inside_owner == "ok raw=1 n=1"
+
+-- check-site-never-passing-check-opened-name [access-boundaries]: F(y) = { \n     open Box \n     A = y + 1 \n     public H(k) = R + k \n     H(1) \n } \n Box = { public R = if(false, F.A, 0) } \n F.H(1)
+def case_check_site_never_passing_check_opened_name : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "R" (alg [] [] [] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.resolve "F") "A" none), .num 0])])] []), privateProp "F" (alg ["y"] [.resolve "Box"] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.param "y") (.num 1))])) with requiredOwnerDepths := some [("y", some 0)] }, publicProp "H" (alg ["k"] [] [] [(.binary .add (.resolve "R") (.param "k"))])] [(.call (.resolve "H") [.num 1])])] [(.dotCall (.resolve "F") "H" (some [.num 1]))])
+#guard obs case_check_site_never_passing_check_opened_name == "ok raw=1 n=1"
+
+-- check-site-never-passing-check-receiver-value [access-boundaries]: Inc(a) = a + 1 \n F(y) = { \n     A = y + 1 \n     public H(k) = Box.R.Inc + k \n     H(1) \n } \n Box = { public R = if(false, F.A, 0) } \n F.H(1)
+def case_check_site_never_passing_check_receiver_value : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "R" (alg [] [] [] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.resolve "F") "A" none), .num 0])])] []), privateProp "Inc" (alg ["a"] [] [] [(.binary .add (.param "a") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.param "y") (.num 1))])) with requiredOwnerDepths := some [("y", some 0)] }, publicProp "H" (alg ["k"] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Box") "R" none) "Inc" none) (.param "k"))])] [(.call (.resolve "H") [.num 1])])] [(.dotCall (.resolve "F") "H" (some [.num 1]))])
+#guard obs case_check_site_never_passing_check_receiver_value == "ok raw=2 n=1"
+
+-- check-site-unrelated-declaration-keeps-requirement [access-boundaries]: F(x) = { \n     public G = x + 1 \n     public W = F.G \n     public X = [W, 7][1] \n     X \n } \n R = F.W \n F.X
+def case_check_site_unrelated_declaration_keeps_requirement : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (.alias none [] [] ((.dotCall (.resolve "F") "W" none))), privateProp "F" (alg ["x"] [] [{ (publicLocalProp "G" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.binary .add (.param "x") (.num 1))])) with requiredOwnerDepths := some [("x", some 0)] }, { (publicLocalProp "W" (.localCapturedAncestorParams ["x"]) (.alias none [] [] ((.dotCall (.resolve "F") "G" none)))) with requiredOwnerDepths := some [("x", some 0)] }, { (publicLocalProp "X" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.index (.listLiteral [.resolve "W", .num 7]) [.num 1])])) with requiredOwnerDepths := some [("x", some 0)] }] [.resolve "X"])] [(.dotCall (.resolve "F") "X" none)])
+#guard obs case_check_site_unrelated_declaration_keeps_requirement == "err localOnlyProperty"
+
+-- check-site-demanded-impossible-access-fails-at-inner-member [access-boundaries]: K = { public M(z) = F.G + z } \n F(x) = { \n     public G = x + 1 \n     public H = K.M(1) \n     H \n } \n F.H
+def case_check_site_demanded_impossible_access_fails_at_inner_member : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "K" (alg [] [] [publicProp "M" (alg ["z"] [] [] [(.binary .add (.dotCall (.resolve "F") "G" none) (.param "z"))])] []), privateProp "F" (alg ["x"] [] [{ (publicLocalProp "G" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.binary .add (.param "x") (.num 1))])) with requiredOwnerDepths := some [("x", some 0)] }, publicProp "H" (alg [] [] [] [(.dotCall (.resolve "K") "M" (some [.num 1]))])] [.resolve "H"])] [(.dotCall (.resolve "F") "H" none)])
+#guard obs case_check_site_demanded_impossible_access_fails_at_inner_member == "err localOnlyProperty"
+
 -- hunt-exposure-inline-block-head-per-call [access-boundaries]: F(y) = { \n   A = { public Q = y * 10 }.Q + 0 \n   A \n } \n F(1), F(2), map([3, 4], F)
 def case_hunt_exposure_inline_block_head_per_call : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.algorithmExpr (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .mul (.param "y") (.num 10))])) with requiredOwnerDepths := some [("y", some 2)] }] [])) "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2]), (.call (.resolve "map") [(.listLiteral [.num 3, .num 4]), .resolve "F"])])
@@ -3990,7 +4015,7 @@ def case_root_input_no_output_row_requires_is_reported_first : Expr :=
 #guard obs case_root_input_no_output_row_requires_is_reported_first == "err unresolvedImplicitParams"
 
 #guard errorObs case_root_input_no_output_row_requires_is_reported_first == .matched (some { kind := "unresolvedImplicitParams", names := ["x"], counts := [] })
--- 739 canonical Lean-guarded specification cases.
+-- 744 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4561,6 +4586,11 @@ def specCaseIds : List String := [
   "exposure-shape-inline-head-open-of-reference-member-capture-outside",
   "exposure-shape-inline-head-enclosing-open-member-capture-inside",
   "exposure-shape-inline-head-enclosing-open-member-capture-outside",
+  "check-site-never-passing-check-reader-inside-owner",
+  "check-site-never-passing-check-opened-name",
+  "check-site-never-passing-check-receiver-value",
+  "check-site-unrelated-declaration-keeps-requirement",
+  "check-site-demanded-impossible-access-fails-at-inner-member",
   "hunt-exposure-inline-block-head-per-call",
   "hunt-exposure-opened-member-read-per-call",
   "hunt-exposure-carrier-of-dependent-property-per-call",
@@ -4738,7 +4768,7 @@ def specCaseIds : List String := [
   "root-input-spread-rows-are-ordered-like-other-rows",
   "root-input-no-output-row-requires-is-reported-first"
 ]
-#guard specCaseIds.length == 739
+#guard specCaseIds.length == 744
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards

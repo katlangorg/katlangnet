@@ -560,6 +560,15 @@ public class MaintainedDocumentationConsistencyTests
             @"\bwritten\s+parameter\s+list\s+is\s+never\s+empty\b|\bF\(\)`?\s+is\s+not\s+a\s+clause\s+head\b|\bempty\s+head\b[^.;\r\n]{0,30}\bis\s+a\s+parse\s+error\b|\bclause\s+head\s+needs\s+a\s+pattern\b|`\w+\(\)\s*=\s*1`\s+is\s+(?:malformed|an\s+error)\b",
             "an empty written parameter list refused (superseded 2026-11-28 by Q-46: `F() = body` declares an ordinary algorithm with zero parameters)"
         },
+        // THE OFF-CHAIN GAP (superseded 2026-11-29, owner decision on exposure check sites, option C; C# classification
+        // only): a settlement that found an owner on no level of its site's chain records it and answers only a site it
+        // holds from, and no lookup switches off component equations or path parts for a resolution. So no current text
+        // says that such a settlement answers its exact key only, that the gap or the terminal awaits the owner, or that
+        // the resolution-wide gate is in force.
+        {
+            @"\bexact\s+key\s+only\s+\(THE\s+OFF-CHAIN\s+GAP\)|\bTHE\s+OFF-CHAIN\s+GAP\s+is\s+the\s+owner's\s+decision\b|\buntil\s+the\s+owner\s+decides\s+THE\s+OFF-CHAIN\s+GAP\b|\bOFF-CHAIN\s+TERMINAL\s+\([^)]*\):\s+NOT\s+REPAIRED\b|\bSawOffChainLookup`?\s+disables\b",
+            "the off-chain gap's exact-key reuse from every site and its resolution-wide gate (superseded 2026-11-29 by check-site settlement and absence records)"
+        },
     };
 
     [Theory]

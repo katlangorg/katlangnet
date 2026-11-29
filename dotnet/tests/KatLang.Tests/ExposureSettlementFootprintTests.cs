@@ -164,12 +164,14 @@ public sealed class ExposureSettlementFootprintTests
     }
 
     /// <summary>
-    /// A requirement whose owner is on no level of its site's chain charges nothing there (Q1) and raises no landing,
-    /// so its settlement is kept for its exact key, from any site, as before footprints. Such a settlement is never
-    /// answered under other bound owners: here <c>K.M</c>'s member <c>G</c> is settled from <c>K</c> first and then
-    /// reached from <c>F</c>, where the owner <c>F</c> is on the chain. Each program publishes exactly the metadata of
-    /// the exact-key share, also where that share's answer is not the unshared one (see the follow-up in the settlement
-    /// design notes); the re-entry programs are the witnesses.
+    /// A requirement whose owner is on no level of its site's chain charges nothing there (Q1) and raises no landing.
+    /// Until the owner decision of 2026-11-29 its settlement was kept for its exact key and answered from ANY site, so
+    /// these programs published the exact-key share's metadata also where it was not the unshared settlement's (the
+    /// re-entry programs: <c>H = K.M(1)</c> exported and <c>H(y) = K.M(1) + y</c> local-only on <c>x</c>). The premise
+    /// changed: such a settlement records the owner as absent (THE ABSENCE RECORD) and is answered, by footprint or
+    /// exactly, only from a site whose chain lacks it too. Here <c>K.M</c>'s member <c>G</c> is settled where <c>F</c> is
+    /// off the chain and then reached from inside <c>F</c>, where it is on the chain: that reader is refused the kept
+    /// answer and computes its own. Every share mode now publishes the unshared settlement's metadata.
     /// </summary>
     [Theory]
     [InlineData("K = { public M(z) = F.G + z }\nF(x) = {\n    public G = x + 1\n    public H = K.M(1)\n    0\n}\nF(5).G")]
@@ -178,8 +180,11 @@ public sealed class ExposureSettlementFootprintTests
     [InlineData("F(x) = {\n    public G = x + 1\n    public H(y) = F.G + y\n    public H3(y) = K.M(1) + y\n    0\n}\nK = { public M(z) = F.G + z }\nF(5).H3(1)")]
     [InlineData("F(x) = {\n    public G = x + 1\n    public H(y) = F.G + y\n    0\n}\nK = { public M(z) = F.G + z }\nF(5).H(1)")]
     [InlineData("Outer(n) = {\n    Mid(n) = {\n        public X = n\n        public Y = Hop.V\n        Read = Outer.Mid.Y\n        Read\n    }\n    Hop = { public V = Outer.Mid.X }\n    Mid(7)\n}\nOuter(5)")]
-    public void ASettlementWithAnOffChainOwner_IsAnsweredForItsExactBoundOwnersOnly(string source)
-        => AssertModesAgree(source, includeUnshared: false);
+    public void ASettlementWithAnOffChainOwner_IsAnsweredOnlyWhereItsAbsenceRecordHolds(string source)
+    {
+        AssertModesAgree(source);
+        Assert.Empty(ExposureCensus.CensusRunner.UnsuppliedRequirements(SourceProvenance.ParseValid(source).Root));
+    }
 
     // ── Every shape, every mode ─────────────────────────────────────────────
 
@@ -336,9 +341,32 @@ public sealed class ExposureSettlementFootprintTests
 
     private static BoundOwnerSet? Owners(params Algorithm[] owners) => BoundOwnerSet.With(current: null, owners, observations: null);
 
-    private static SettlementShare.Settled Read(BoundOwnerEmptiness emptiness = BoundOwnerEmptiness.Unread, bool offChain = false,
+    private static SettlementShare.Settled Read(BoundOwnerEmptiness emptiness = BoundOwnerEmptiness.Unread,
         params (Algorithm Owner, bool Present)[] footprint)
-        => new(default, SummaryScope.NoOwnerLookup, readLive: false, views: [], inconsistentViews: false, footprint, emptiness, offChain);
+        => new(default, SummaryScope.NoOwnerLookup, readLive: false, views: [], inconsistentViews: false, footprint, emptiness);
+
+    [Fact]
+    public void CheckSiteIndex_AccountsForReservedLevelsWithoutCompletedKeys()
+    {
+        var scope = new ElaboratedPropertyScope(null, [], []);
+        var site = new SummaryScope(null, scope, NoSummaries);
+        for (var i = 0; i < SettlementShare.CheckSiteMemo.IndexedDepth; i++)
+            site = new SummaryScope(site, scope, NoSummaries);
+
+        var memo = new SettlementShare.CheckSiteMemo();
+        var capacity = site.Depth + 1;
+        var key = new StaticScopeKey(null, new object());
+        Assert.Same(site.Root, memo.Find(site, key, capacity, out var exact, out _));
+        Assert.False(exact);
+        Assert.Equal(capacity, memo.Retained);
+        Assert.False(memo.TryKnown(site, key, out _, out _));
+    }
+
+    /// <summary>A settlement computed from <paramref name="site"/> that found <paramref name="absent"/> absent from its chain.</summary>
+    private static SettlementShare.Settled Absent(SummaryScope? site, object[]? absent, bool unknown = false,
+        (Algorithm Owner, bool Present)[]? footprint = null, (StaticLookupFacts Facts, int Version)[]? views = null)
+        => new(default, SummaryScope.NoOwnerLookup, readLive: false, views: views ?? [], inconsistentViews: false,
+            footprint: footprint ?? [], absent: absent, absenceUnknown: unknown) { Site = site };
 
     /// <summary>
     /// A footprint answers exactly the bound owners that give every read membership its recorded answer — by
@@ -384,8 +412,9 @@ public sealed class ExposureSettlementFootprintTests
     }
 
     /// <summary>
-    /// A settlement whose footprint is unknown, or that saw an owner off its site's chain, answers its exact bound
-    /// owners only — the former keys, compared exactly.
+    /// A settlement whose footprint is unknown answers its exact bound owners only — the former keys, compared exactly.
+    /// (Until the check-site decision of 2026-11-29 one that saw an owner off its site's chain did too, from every site;
+    /// it is now a candidate like any other, answered where its absence record holds: the tests below.)
     /// </summary>
     [Fact]
     public void WithoutAUsableFootprint_ASettlementAnswersItsExactBoundOwnersOnly()
@@ -393,19 +422,306 @@ public sealed class ExposureSettlementFootprintTests
         var a = Owner();
         var b = Owner();
         var level = LevelAt(0);
-        foreach (var settled in new[] { Read(footprint: null!), Read(offChain: true, footprint: []) })
-        {
-            var observations = new FrontEndTraversalObservations();
-            var share = new SettlementShare(observations);
-            share.Store(SettlementShareTestKeys.TextKey("reference", level, Owners(a)), settled);
-            Assert.True(share.TryGet(SettlementShareTestKeys.TextKey("reference", level, Owners(a)), out _));
-            Assert.False(share.TryGet(SettlementShareTestKeys.TextKey("reference", level, Owners(a, b)), out _));
-            Assert.False(share.TryGet(SettlementShareTestKeys.TextKey("reference", level, bound: null), out _));
-            Assert.Equal(0, observations.SettlementShareCandidateHits);
-            Assert.Equal(1, observations.SettlementShareHits);
-        }
+        var observations = new FrontEndTraversalObservations();
+        var share = new SettlementShare(observations);
+        share.Store(SettlementShareTestKeys.TextKey("reference", level, Owners(a)), Read(footprint: null!));
+        Assert.True(share.TryGet(SettlementShareTestKeys.TextKey("reference", level, Owners(a)), out _));
+        Assert.False(share.TryGet(SettlementShareTestKeys.TextKey("reference", level, Owners(a, b)), out _));
+        Assert.False(share.TryGet(SettlementShareTestKeys.TextKey("reference", level, bound: null), out _));
+        Assert.Equal(0, observations.SettlementShareCandidateHits);
+        Assert.Equal(1, observations.SettlementShareHits);
 
         Assert.Throws<InvalidOperationException>(() => Read(footprint: null!).Satisfies(null, observations: null));
+    }
+
+    // ── The absence record (owner decision of 2026-11-29) ───────────────────────────────────────────
+
+    private sealed class Parameters(params string[] names) : HashSet<string>(names, StringComparer.Ordinal);
+
+    /// <summary>A chain of levels below <paramref name="top"/>: each has the next owner and binds the next names.</summary>
+    private static SummaryScope Below(SummaryScope top, params (Algorithm? Owner, string[] Binds)[] levels)
+    {
+        var at = top;
+        foreach (var (owner, binds) in levels)
+            at = new SummaryScope(at, propertyScope: null!, NoSummaries, new Parameters(binds), owner);
+        return at;
+    }
+
+    /// <summary>
+    /// THE RULE. A kept settlement with an absence record answers the site it was computed from, and any other site whose
+    /// chain BELOW the key's level holds nothing the record names: no level whose algorithm is a missing owner, and none
+    /// that binds a looked-up name. A level at or above the key's level is never examined (the two sites share it, and
+    /// the computation found the owner absent there itself). Without a site nothing with a record is answered. Each level
+    /// examined is one unit of the operation's static work, charged whether the test admits or refuses.
+    /// </summary>
+    [Fact]
+    public void AnAbsenceRecord_AnswersOnlyASiteWhoseChainLacksWhatItNames()
+    {
+        var missing = Owner();
+        var other = Owner();
+        var level = LevelAt(1);
+        var computedFrom = Below(level, (other, []));
+        var lacking = Below(level, (other, ["a"]), (Owner(), ["b"]));
+        var holdingOwner = Below(level, (other, []), (missing, []));
+        var bindingName = Below(level, (other, ["n"]));
+        // The level itself has the missing owner: it is at the key's level, so no asking site below it is refused for it.
+        var ownerAtLevel = new SummaryScope(LevelAt(0), propertyScope: null!, NoSummaries, algorithm: missing);
+        var belowOwnerLevel = Below(ownerAtLevel, (other, []));
+
+        var settled = Absent(computedFrom, [missing, "n"]);
+        Assert.True(settled.OwnerOffChain);
+        Assert.Equal(2, settled.AbsenceWeight);
+        Assert.True(settled.HoldsFrom(computedFrom, level, out var examined));
+        Assert.Equal(0, examined);
+        Assert.True(settled.HoldsFrom(lacking, level, out examined));
+        Assert.Equal(2, examined);
+        Assert.False(settled.HoldsFrom(holdingOwner, level, out examined));
+        Assert.Equal(1, examined);
+        Assert.False(settled.HoldsFrom(bindingName, level, out examined));
+        Assert.Equal(1, examined);
+        Assert.True(settled.HoldsFrom(level, level, out examined));
+        Assert.Equal(0, examined);
+        Assert.False(settled.HoldsFrom(null, level, out _));
+        Assert.True(Absent(Below(ownerAtLevel, (Owner(), [])), [missing]).HoldsFrom(belowOwnerLevel, ownerAtLevel, out examined));
+        Assert.Equal(1, examined);
+
+        // Through the share, as a footprint candidate: the lookup tests the asking site, and charges what it examined.
+        var observations = new FrontEndTraversalObservations();
+        var ledger = new StaticQueryResourceBudget(new StaticQueryLimits(MaxEvaluations: 100, MaxRefinements: 64));
+        var share = new SettlementShare(observations, SettlementShare.DefaultCapacity, ledger);
+        var key = SettlementShareTestKeys.TextKey("reference", level, bound: null);
+        share.Store(key, settled);
+        Assert.Equal(0, ledger.WorkCharged);
+        Assert.True(share.TryGet(key, out var kept, computedFrom));
+        Assert.Same(settled, kept);
+        Assert.Equal(0, ledger.WorkCharged);
+        Assert.True(share.TryGet(key, out _, lacking));
+        Assert.Equal(2, ledger.WorkCharged);
+        Assert.False(share.TryGet(key, out _, holdingOwner));
+        Assert.False(share.TryGet(key, out _, bindingName));
+        Assert.Equal(4, ledger.WorkCharged);
+        Assert.False(share.TryGet(key, out _));
+        Assert.Equal(5, ledger.WorkCharged);
+        Assert.Equal(5, observations.SettlementAbsenceWork);
+        Assert.Equal(5, observations.SettlementAbsenceTests);
+        Assert.Equal(3, observations.SettlementAbsenceRefusals);
+        Assert.Equal(2, observations.SettlementShareCandidateHits);
+        Assert.Equal(3, observations.CancellationCheckpointsOf(FrontEndCancellationCheckpoint.ExposureAbsenceTest));
+
+        // The same charges with no observer: instrumentation changes neither the work nor an answer.
+        var silentLedger = new StaticQueryResourceBudget(new StaticQueryLimits(MaxEvaluations: 100, MaxRefinements: 64));
+        var silent = new SettlementShare(observations: null, SettlementShare.DefaultCapacity, silentLedger);
+        silent.Store(key, settled);
+        Assert.True(silent.TryGet(key, out _, computedFrom));
+        Assert.True(silent.TryGet(key, out _, lacking));
+        Assert.False(silent.TryGet(key, out _, holdingOwner));
+        Assert.False(silent.TryGet(key, out _, bindingName));
+        Assert.False(silent.TryGet(key, out _));
+        Assert.Equal(ledger.WorkCharged, silentLedger.WorkCharged);
+    }
+
+    /// <summary>
+    /// A FAILED ADMISSION IS CHARGED, AND THE WORK BOUND REFUSES IT. The levels an absence test examines are charged to the
+    /// operation's ledger before the answer is used; a test the bound has no room for fails the operation, admitted or
+    /// refused alike, and the cancelled token of the share is delivered at the test's checkpoint.
+    /// </summary>
+    [Fact]
+    public void AnAbsenceTest_IsChargedToTheWorkBound_AndObservesCancellation()
+    {
+        var missing = Owner();
+        var level = LevelAt(0);
+        var computedFrom = Below(level, (Owner(), []));
+        var deep = Below(level, (Owner(), []), (Owner(), []), (missing, []));
+        var key = SettlementShareTestKeys.TextKey("reference", level, bound: null);
+
+        var ledger = new StaticQueryResourceBudget(new StaticQueryLimits(MaxEvaluations: 2, MaxRefinements: 64));
+        var share = new SettlementShare(observations: null, SettlementShare.DefaultCapacity, ledger);
+        share.Store(key, Absent(computedFrom, [missing]));
+        // The refusal is found at the first level (the deepest); a chain that lacks the owner is examined whole.
+        Assert.False(share.TryGet(key, out _, deep));
+        Assert.Equal(1, ledger.WorkCharged);
+        var lacking = Below(level, (Owner(), []), (Owner(), []));
+        Assert.Throws<StaticQueryLimitExceededException>(() => share.TryGet(key, out _, lacking));
+        Assert.True(ledger.IsFailed);
+
+        using var cancellation = new CancellationTokenSource();
+        var observations = new FrontEndTraversalObservations { CheckpointReached = (kind, _) =>
+        {
+            if (kind == FrontEndCancellationCheckpoint.ExposureAbsenceTest)
+                cancellation.Cancel();
+        } };
+        var cancellable = new SettlementShare(observations, SettlementShare.DefaultCapacity, ledger: null, cancellation.Token);
+        cancellable.Store(key, Absent(computedFrom, [missing]));
+        Assert.True(cancellable.TryGet(key, out _, computedFrom));
+        var error = Assert.Throws<OperationCanceledException>(() => cancellable.TryGet(key, out _, lacking));
+        Assert.Equal(cancellation.Token, error.CancellationToken);
+        Assert.Equal(1, observations.SettlementAbsenceTests);
+    }
+
+    /// <summary>
+    /// UNAVAILABLE IS NOT EMPTY. A settlement whose absence record is unavailable (it found more than
+    /// <see cref="SettlementShare.MaxFootprint"/> things absent, or reused such a result) answers the exact site it was
+    /// computed from and no other, whatever that other site's chain holds; it retains no record entries. One with an
+    /// empty record answers every site, also an unknown one. A settlement with a record and no site is never stored.
+    /// </summary>
+    [Fact]
+    public void AnUnavailableAbsenceRecord_AnswersItsOwnSiteOnly_AndIsNeverReadAsEmpty()
+    {
+        var level = LevelAt(0);
+        var computedFrom = Below(level, (Owner(), []));
+        var elsewhere = Below(level, (Owner(), []));
+        var key = SettlementShareTestKeys.TextKey("reference", level, bound: null);
+
+        var unknown = Absent(computedFrom, absent: null, unknown: true);
+        Assert.True(unknown.OwnerOffChain);
+        Assert.True(unknown.AbsenceUnknown);
+        Assert.Equal(0, unknown.AbsenceWeight);
+        Assert.Empty(unknown.Absent);
+        var ledger = new StaticQueryResourceBudget(new StaticQueryLimits(MaxEvaluations: 3, MaxRefinements: 64));
+        var share = new SettlementShare(observations: null, SettlementShare.DefaultCapacity, ledger);
+        share.Store(key, unknown);
+        Assert.True(share.TryGet(key, out _, computedFrom));
+        Assert.False(share.TryGet(key, out _, elsewhere));
+        Assert.False(share.TryGet(key, out _, level));
+        Assert.False(share.TryGet(key, out _));
+        Assert.Equal(3, ledger.WorkCharged);
+
+        var empty = Absent(computedFrom, absent: null);
+        Assert.False(empty.OwnerOffChain);
+        var emptyShare = new SettlementShare(observations: null);
+        emptyShare.Store(key, empty);
+        Assert.True(emptyShare.TryGet(key, out _, elsewhere));
+        Assert.True(emptyShare.TryGet(key, out _));
+
+        var siteless = new SettlementShare(observations: null);
+        Assert.Throws<InvalidOperationException>(() => siteless.Store(key, Absent(site: null, [Owner()])));
+        Assert.Throws<InvalidOperationException>(() => siteless.Store(key, Absent(site: null, absent: null, unknown: true)));
+        Assert.False(siteless.TryGet(key, out _, computedFrom));
+    }
+
+    /// <summary>
+    /// SEVERAL SITES, ONE KEY. Settlements of one content, level and bound owners computed from sites that disagree are
+    /// kept side by side as candidates, and each answers the sites it holds from; a second settlement a kept one already
+    /// answers from its site is not kept twice. Without footprints (the exact-bound-owner share) one key holds ONE
+    /// settlement: one that does not hold from the storing site gives way to the new one, and its weight is released.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SettlementsFromIncompatibleSites_AreKeptApart_AndAnExactEntryGivesWay(bool footprints)
+    {
+        var mode = footprints ? Mode.Footprint : Mode.ExactBoundOwners;
+        var owner = Owner();
+        var level = LevelAt(0);
+        var outside = Below(level, (Owner(), []));
+        var inside = Below(level, (owner, ["x"]));
+        var alsoOutside = Below(level, (Owner(), []));
+        var key = SettlementShareTestKeys.TextKey("reference", level, bound: null);
+        var observations = new FrontEndTraversalObservations();
+        var share = InMode(mode, () => new SettlementShare(observations));
+        var fromOutside = Absent(outside, [owner]);
+        // From inside the owner the same key found the owner, at a landing the test does not model: its record is unavailable.
+        var fromInside = Absent(inside, absent: null, unknown: true);
+
+        share.Store(key, fromOutside);
+        Assert.Equal(1, observations.SettlementShareStores);
+        var weightOfOne = share.Retained;
+        Assert.Equal(key.Weight + 1, weightOfOne);
+        Assert.False(share.TryGet(key, out _, inside));
+        share.Store(key, fromInside);
+        Assert.Equal(2, observations.SettlementShareStores);
+        Assert.True(share.TryGet(key, out var kept, inside));
+        Assert.Same(fromInside, kept);
+
+        if (mode == Mode.Footprint)
+        {
+            Assert.Equal(weightOfOne + key.Weight, share.Retained);
+            Assert.True(share.TryGet(key, out kept, outside));
+            Assert.Same(fromOutside, kept);
+            Assert.True(share.TryGet(key, out kept, alsoOutside));
+            Assert.Same(fromOutside, kept);
+            // A settlement the kept one already answers from its own site is not kept again.
+            share.Store(key, Absent(alsoOutside, [owner]));
+            Assert.Equal(2, observations.SettlementShareStores);
+        }
+        else
+        {
+            // One exact entry: the settlement from inside replaced the one from outside, whose record entry is released.
+            Assert.Equal(key.Weight, share.Retained);
+            Assert.False(share.TryGet(key, out _, outside));
+            share.Store(key, fromOutside);
+            Assert.Equal(3, observations.SettlementShareStores);
+            Assert.Equal(weightOfOne, share.Retained);
+            Assert.True(share.TryGet(key, out kept, alsoOutside));
+            Assert.Same(fromOutside, kept);
+            Assert.False(share.TryGet(key, out _, inside));
+        }
+    }
+
+    /// <summary>
+    /// RETENTION. An absence record's entries are part of what a kept settlement weighs: one that does not fit the share's
+    /// capacity is not kept (and is computed again), a full share rejects a replacement that would not fit, and a
+    /// settlement whose view moved on is dropped with its record's weight at the lookup that meets it.
+    /// </summary>
+    [Fact]
+    public void AnAbsenceRecord_IsWeighed_Rejected_AndReleasedWithItsSettlement()
+    {
+        var level = LevelAt(0);
+        var site = Below(level, (Owner(), []));
+        var key = SettlementShareTestKeys.TextKey("reference", level, bound: null);
+        Assert.Equal(1, key.Weight);
+        object[] sixteen = [.. Enumerable.Range(0, SettlementShare.MaxFootprint).Select(_ => (object)Owner())];
+        // A site that holds one of the sixteen: the first settlement does not answer it.
+        var other = Below(level, ((Algorithm)sixteen[0], []));
+
+        // Key 1 + sixteen record entries = 17 units.
+        var narrow = new SettlementShare(observations: null, capacity: 16);
+        narrow.Store(key, Absent(site, sixteen));
+        Assert.False(narrow.TryGet(key, out _, site));
+        var observations = new FrontEndTraversalObservations();
+        var enough = new SettlementShare(observations, capacity: 17);
+        enough.Store(key, Absent(site, sixteen));
+        Assert.True(enough.TryGet(key, out _, site));
+        Assert.Equal(17, enough.Retained);
+        Assert.Equal(17, observations.SettlementShareRetainedWeight);
+        // A second candidate for another site has no room: it is rejected, and the first one stays.
+        enough.Store(key, Absent(other, absent: null, unknown: true));
+        Assert.Equal(1, observations.SettlementShareStores);
+        Assert.False(enough.TryGet(key, out _, other));
+        Assert.True(enough.TryGet(key, out _, site));
+        Assert.Equal(17, enough.Retained);
+
+        // Staleness releases the record with the settlement: the same capacity admits the next one.
+        var facts = new VersionedFacts();
+        var stale = new FrontEndTraversalObservations();
+        var versioned = new SettlementShare(stale, capacity: 18);
+        versioned.Store(key, Absent(site, sixteen, views: [(facts, facts.ViewVersion)]));
+        Assert.Equal(18, versioned.Retained);
+        Assert.True(versioned.TryGet(key, out _, site));
+        facts.Version++;
+        Assert.False(versioned.TryGet(key, out _, other));
+        Assert.Equal(1, stale.SettlementShareStaleViews);
+        Assert.Equal(0, versioned.Retained);
+        versioned.Store(key, Absent(site, sixteen, views: [(facts, facts.ViewVersion)]));
+        Assert.Equal(2, stale.SettlementShareStores);
+        Assert.True(versioned.TryGet(key, out _, site));
+        Assert.Equal(18, versioned.Retained);
+        Assert.Equal(18, stale.SettlementShareRetainedWeight);
+
+        facts.Version++;
+        versioned.Store(key, Absent(other, ["replacement"], views: [(facts, facts.ViewVersion)]));
+        Assert.Equal(2, stale.SettlementShareStaleViews);
+        Assert.Equal(3, versioned.Retained);
+        Assert.True(versioned.TryGet(key, out _, other));
+
+        var exact = InMode(Mode.ExactBoundOwners, () => new SettlementShare(stale, capacity: 3));
+        var fromOther = Absent(other, ["n"], views: [(facts, facts.ViewVersion)]);
+        exact.Store(key, fromOther);
+        facts.Version++;
+        exact.Store(key, Absent(site, sixteen));
+        Assert.Equal(0, exact.Retained);
+        exact.Store(key, fromOther);
+        Assert.Equal(0, exact.Retained);
     }
 
     /// <summary>

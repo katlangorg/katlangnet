@@ -23,10 +23,10 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 4697
-- guarded: 4547 (710 may capture calls, 3837 cannot)
+- corpus programs: 4702
+- guarded: 4552 (710 may capture calls, 3842 cannot)
 - excluded: 150
-  language-spec: 864 programs, 739 guarded (102 may capture calls), 101 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
+  language-spec: 869 programs, 744 guarded (102 may capture calls), 101 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2821 programs, 2808 guarded (131 may capture calls), 13 excluded: the source does not parse (Lean has no surface parser)
   explorer-internal: 19 programs, 19 guarded (0 may capture calls)
   generated: 744 programs, 735 guarded (365 may capture calls), 9 excluded: invalid front-end programs (Lean has no surface front end)
@@ -611,6 +611,11 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_inline_head_open_of_reference_member_capture_outside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_inline_head_enclosing_open_member_capture_inside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_inline_head_enclosing_open_member_capture_outside == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_check_site_never_passing_check_reader_inside_owner == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_check_site_never_passing_check_opened_name == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_check_site_never_passing_check_receiver_value == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_check_site_unrelated_declaration_keeps_requirement == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_check_site_demanded_impossible_access_fails_at_inner_member == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_exposure_inline_block_head_per_call == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_exposure_opened_member_read_per_call == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_exposure_carrier_of_dependent_property_per_call == false
@@ -1354,6 +1359,11 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_exposure_shape_inline_head_open_of_reference_member_capture_outside,
   LanguageSpecCases.case_exposure_shape_inline_head_enclosing_open_member_capture_inside,
   LanguageSpecCases.case_exposure_shape_inline_head_enclosing_open_member_capture_outside,
+  LanguageSpecCases.case_check_site_never_passing_check_reader_inside_owner,
+  LanguageSpecCases.case_check_site_never_passing_check_opened_name,
+  LanguageSpecCases.case_check_site_never_passing_check_receiver_value,
+  LanguageSpecCases.case_check_site_unrelated_declaration_keeps_requirement,
+  LanguageSpecCases.case_check_site_demanded_impossible_access_fails_at_inner_member,
   LanguageSpecCases.case_hunt_exposure_inline_block_head_per_call,
   LanguageSpecCases.case_hunt_exposure_opened_member_read_per_call,
   LanguageSpecCases.case_hunt_exposure_carrier_of_dependent_property_per_call,
@@ -1531,7 +1541,7 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_root_input_spread_rows_are_ordered_like_other_rows,
   LanguageSpecCases.case_root_input_no_output_row_requires_is_reported_first
 ]
-#guard languageSpecPrograms.length == 739
+#guard languageSpecPrograms.length == 744
 #guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 102
 
 /-! ## explorer -/
@@ -9210,5 +9220,5 @@ def plannedLoopTempPrograms : List Expr := [
 #guard plannedLoopTempPrograms.length == 36
 #guard (plannedLoopTempPrograms.filter Expr.mayCaptureCalls).length == 36
 
--- 4547 gate guards over 4697 corpus programs.
+-- 4552 gate guards over 4702 corpus programs.
 end KatLang.MayCaptureCallsCorpus

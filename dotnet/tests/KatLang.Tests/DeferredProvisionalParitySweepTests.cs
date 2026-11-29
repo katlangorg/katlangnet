@@ -220,13 +220,16 @@ public class DeferredProvisionalParitySweepTests(ITestOutputHelper output)
         }
     }
 
-    private static (PropertyExposure Family, PropertyExposure Reader)? Exposures(ParseResult parsed)
+    private static (PropertyExposure Family, PropertyExposure Reader, string FamilyCaptures, string ReaderCaptures)? Exposures(ParseResult parsed)
     {
         if (parsed.Root.Properties.FirstOrDefault(static property => property.Name == "ZzHost")?.Value is not { } host)
             return null;
         var family = host.Properties.FirstOrDefault(static property => property.Name == "ZzFam");
         var reader = host.Properties.FirstOrDefault(static property => property.Name == "ZzRead");
-        return family is null || reader is null ? null : (family.Exposure, reader.Exposure);
+        return family is null || reader is null ? null : (family.Exposure, reader.Exposure, Captures(family), Captures(reader));
+
+        static string Captures(Property property) => string.Join(",", property.RequiredAncestorParameters)
+            + "|" + string.Join(",", (property.CaptureRequirements ?? []).Select(capture => $"{capture.Name}@{capture.OwnerDepth}"));
     }
 
     // ── The sweep ───────────────────────────────────────────────────────────

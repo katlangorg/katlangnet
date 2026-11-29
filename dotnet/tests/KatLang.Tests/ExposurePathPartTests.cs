@@ -424,8 +424,13 @@ public sealed class ExposurePathPartTests(ITestOutputHelper output)
         Assert.Equal(anchored, production.SettlementPathPartAnchorings > 0);
         Assert.Equal(0, former.SummaryMemberPathShares + former.SettlementPathPartAnchorings + former.SettlementPathPartFrames
             + former.SettlementPathPartReuses);
-        if (shares && shape is not ("detached" or "deep-param" or "bare"))
+        // Detached readers reuse kept parts too since the absence record (2026-11-29): their part settlements find the
+        // owner absent from the root's chain and are kept under that exact site (758 -> 313 frames at 33 members; until
+        // then the first such lookup turned the route off and they took the former walk's frames).
+        if (shares && shape is not ("deep-param" or "bare"))
             Assert.True(production.SettlementPathPartReuses > 0, shape);
+        if (shape == "detached")
+            Assert.True(production.RequiredAncestorSettlementFrames * 2 < former.RequiredAncestorSettlementFrames);
         if (shape == "qualified")
             Assert.True(production.SettlementQualifiedPartOwnerLookups > 0);
         if (shape is not ("detached" or "deep-param" or "cycle"))
@@ -598,7 +603,7 @@ public sealed class ExposurePathPartTests(ITestOutputHelper output)
     /// <summary>
     /// A CYCLE THROUGH THE OWNER (the cycle generator's program 1,502, reduced): members of <c>F</c> read each other
     /// through <c>F.M15</c>, <c>F.M2</c> and <c>F.M1</c>, so a seed can be settled again inside its own settlement, by the
-    /// folded walk once the resolution has made an off-chain lookup, which folds it in place and writes its parts'
+    /// folded walk (a reference that binds owners, a component discovery), which folds it in place and writes its parts'
     /// references into its own set. The part-by-part settlement of that same seed settles a copy of its own references
     /// (it threw "Collection was modified" while it enumerated the set itself); the metadata is the former walk's.
     /// </summary>

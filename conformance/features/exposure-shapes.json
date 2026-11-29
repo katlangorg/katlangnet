@@ -918,5 +918,116 @@
     ],
     "explanation": "Exposure shape (`Sub` is a member of an inline block head, `A` reads `Q` through an open of the enclosing level, `Sub`'s member `Q` reads `y`), read OUTSIDE the owner: `F.A` needs an activation of `F` that the access site does not have, so it is refused naming `A` — after a call of `F` (no entry of that call is reused) and, as the probe pins, before one.",
     "notes": "EXPORTED-DETACHED exposure-shape family (November 2026): originally expanded from the reviewed container, route, capture and access-site matrix."
+  },
+  {
+    "id": "check-site-never-passing-check-reader-inside-owner",
+    "category": "access-boundaries",
+    "source": "F(y) = {\n    A = y + 1\n    public H(k) = Box.R + k\n    H(1)\n}\nBox = { public R = if(false, F.A, 0) }\nF.H(1)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "1"
+      }
+    ],
+    "expectedRaw": "1",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "F(y) = {\n    A = y + 1\n    public H(k) = Box.R + k\n    H(1)\n}\nBox = { public R = if(false, F.A, 0) }\nF(5)",
+        "expectedNeutral": "ok raw=1 n=1"
+      },
+      {
+        "source": "F(y) = {\n    A = y + 1\n    public H(k) = Box.R + k\n    H(1)\n}\nBox = { public R = if(false, F.A, 0) }\nBox.R",
+        "expectedNeutral": "ok raw=0 n=1"
+      },
+      {
+        "source": "F(y) = {\n    A = y + 1\n    public H = Box.R\n    H\n}\nBox = { public R = if(false, F.A, 0) }\nF.H",
+        "expectedNeutral": "ok raw=0 n=1"
+      }
+    ],
+    "explanation": "`Box.R`'s read of `F.A` is checked in `R`'s scope, where `F` is no static ancestor: that check can never pass, so it is an error of the branch that makes it when it runs and never a requirement of `R` or of a reader of `R`. `H` reads `Box.R` from inside `F`, requires nothing of `F`, and is exported: `F.H(1)` runs from outside `F` and is `1`. The probes read `H` inside a call of `F`, read `Box.R` directly, and read the parameterless form of `H`.",
+    "notes": "Check-site rule (owner decision of 2026-11-29, option C of docs/design/offchain-exposure-owner-decision-brief-2026-11.md; RES-08, a check that can never pass). Witness A of the decision: before it, `H` was local-only on `y` and `F.H(1)` was refused with LocalOnlyProperty naming `H`."
+  },
+  {
+    "id": "check-site-never-passing-check-opened-name",
+    "category": "access-boundaries",
+    "source": "F(y) = {\n    open Box\n    A = y + 1\n    public H(k) = R + k\n    H(1)\n}\nBox = { public R = if(false, F.A, 0) }\nF.H(1)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "1"
+      }
+    ],
+    "expectedRaw": "1",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "F(y) = {\n    open Box\n    A = y + 1\n    public H(k) = R + k\n    H(1)\n}\nBox = { public R = if(false, F.A, 0) }\nF(5)",
+        "expectedNeutral": "ok raw=1 n=1"
+      }
+    ],
+    "explanation": "The same never-passing check reached through an opened name: `open Box` provides `R`, the reader's check of `R` finds that `R` requires nothing, and the path `F.A` written in `R`'s body is checked in `Box`, not at the reader. `H` is exported and `F.H(1)` is `1`.",
+    "notes": "Check-site rule (owner decision of 2026-11-29, option C of docs/design/offchain-exposure-owner-decision-brief-2026-11.md; RES-08, a check that can never pass)."
+  },
+  {
+    "id": "check-site-never-passing-check-receiver-value",
+    "category": "access-boundaries",
+    "source": "Inc(a) = a + 1\nF(y) = {\n    A = y + 1\n    public H(k) = Box.R.Inc + k\n    H(1)\n}\nBox = { public R = if(false, F.A, 0) }\nF.H(1)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "2"
+      }
+    ],
+    "expectedRaw": "2",
+    "expectedEmittedCount": 1,
+    "explanation": "`Inc` is no member of `R`, so `Box.R.Inc` is the lexical fallback `Inc(Box.R)`, which demands `R`'s value. That value is `R`'s own body, evaluated in `Box`: its never-passing read of `F.A` is no requirement of `H`, which is exported, and `F.H(1)` is `Inc(0) + 1`.",
+    "notes": "Check-site rule (owner decision of 2026-11-29, option C of docs/design/offchain-exposure-owner-decision-brief-2026-11.md; RES-08, a check that can never pass)."
+  },
+  {
+    "id": "check-site-unrelated-declaration-keeps-requirement",
+    "category": "access-boundaries",
+    "source": "F(x) = {\n    public G = x + 1\n    public W = F.G\n    public X = [W, 7][1]\n    X\n}\nR = F.W\nF.X",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "localOnlyProperty",
+    "probes": [
+      {
+        "source": "F(x) = {\n    public G = x + 1\n    public W = F.G\n    public X = [W, 7][1]\n    X\n}\nF.X",
+        "expectedNeutral": "err localOnlyProperty"
+      },
+      {
+        "source": "F(x) = {\n    public G = x + 1\n    public W = F.G\n    public X = [W, 7][1]\n    X\n}\nR = F.W\nF(5)",
+        "expectedNeutral": "ok raw=7 n=1"
+      },
+      {
+        "source": "F(x) = {\n    public G = x + 1\n    public W = F.G\n    public X = [W, 7][1]\n    X\n}\nR = F.W\nF.W",
+        "expectedNeutral": "err localOnlyProperty"
+      }
+    ],
+    "explanation": "`W = F.G` inside `F` needs an activation of `F`, which a reader inside `F` has: `W` and its reader `X` are local-only on `x`, and `F.X` from outside `F` is refused naming `X`. The unrelated root declaration `R = F.W`, which reads `W` where no activation of `F` exists, changes nothing: the first probe is the same program without `R`, with the same refusal. Inside a call of `F` the lazy list never demands `W`, so `F(5)` is `7`.",
+    "notes": "Check-site rule (owner decision of 2026-11-29, option C of docs/design/offchain-exposure-owner-decision-brief-2026-11.md; RES-08, a check that can never pass). Witness B of the decision: before it, the detached read `R` was settled first and its answer hid the requirement, so `W` and `X` were exported and `F.X` was `7`."
+  },
+  {
+    "id": "check-site-demanded-impossible-access-fails-at-inner-member",
+    "category": "access-boundaries",
+    "source": "K = { public M(z) = F.G + z }\nF(x) = {\n    public G = x + 1\n    public H = K.M(1)\n    H\n}\nF.H",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "localOnlyProperty",
+    "probes": [
+      {
+        "source": "K = { public M(z) = F.G + z }\nF(x) = {\n    public G = x + 1\n    public H = K.M(1)\n    H\n}\nF(5)",
+        "expectedNeutral": "err localOnlyProperty"
+      },
+      {
+        "source": "K = { public M(z) = F.G + z }\nF(x) = {\n    public G = x + 1\n    public H = [K.M(1), 7][1]\n    H\n}\nF.H",
+        "expectedNeutral": "ok raw=7 n=1"
+      },
+      {
+        "source": "K = { public M(z) = F.G + z }\nF(x) = {\n    public G = x + 1\n    public H = [K.M(1), 7][1]\n    H\n}\nF(5)",
+        "expectedNeutral": "ok raw=7 n=1"
+      }
+    ],
+    "explanation": "`K.M` reads `F.G`, which needs `F`'s `x`, from `K`, where `F` is no static ancestor: the check can never pass. It is no requirement of `H`, which is exported and passes its own check from outside `F`, and the read is refused where the evaluator makes it, at `G` inside `K.M`, when a run demands it — also inside a call of `F`, whose activation is not on `K`'s chain. A reader that never demands the read runs: with `H = [K.M(1), 7][1]` both reads are `7`.",
+    "notes": "Check-site rule (owner decision of 2026-11-29, option C of docs/design/offchain-exposure-owner-decision-brief-2026-11.md; RES-08, a check that can never pass). The latent-check controls of the decision brief: unchanged by the decision."
   }
 ]
