@@ -576,12 +576,40 @@ internal static class PropertyDependencyGraphBuilder
         /// .NET 11.0.0's empty-set union can throw when removals left a free list and the source is sparse
         /// (dotnet/runtime #137834). Clear resets the empty destination in place so the runtime can copy the source.
         /// Callers keep their set, its comparer and the ordinary union order for nonempty destinations.
+        /// <para>RESERVED UNIONS (November 29 2026; implementation only): a nonempty destination with fewer entries than the
+        /// source reserves the union's width (<see cref="UnionWidth"/>) when growth is possible. The runtime's union then adds into
+        /// storage of that width instead of doubling the destination's storage several times over (a self-reading member's
+        /// fold of a wide share into its one-entry delta allocated nearly twice the storage it kept). Storage that grows
+        /// keeps every entry at its position, so the content and the enumeration order are the ordinary union's. The
+        /// reservation never exceeds the union's width, so a source that overlaps the destination reserves only what the
+        /// union fills. A destination at least as wide as the source grows as the runtime grows it, at most one doubling,
+        /// since the union adds at most the source's entries.</para>
         /// </summary>
         private static void UniteOwnSet<T>(HashSet<T> destination, HashSet<T> source)
         {
             if (destination.Count == 0)
                 destination.Clear();
+            // Even disjoint inputs fit when the source fits in the remaining capacity. Avoid enumerating the destination:
+            // a strip can leave very few entries at the end of a large, mostly vacant set.
+            else if (destination.Count < source.Count && source.Count > destination.Capacity - destination.Count)
+                destination.EnsureCapacity(UnionWidth(destination, source));
             destination.UnionWith(source);
+        }
+
+        /// <summary>
+        /// RESERVED UNIONS: the entries of the union of the two sets — the source's entries and the destination's entries the
+        /// source lacks, one lookup per destination entry (the smaller side).
+        /// </summary>
+        private static int UnionWidth<T>(HashSet<T> destination, HashSet<T> source)
+        {
+            var width = source.Count;
+            foreach (var entry in destination)
+            {
+                if (!source.Contains(entry))
+                    width++;
+            }
+
+            return width;
         }
 
         /// <summary><see cref="UnionWith"/> returning this seed, for expression-shaped folds.</summary>

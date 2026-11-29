@@ -16,6 +16,9 @@ namespace KatLang.Tests;
 /// program 5,249). The repair clears an empty destination before the union, so the union leaves it exactly as it leaves a
 /// new set. Oracles: a seam route that never unites into the emptied set where one exists, otherwise requirements and
 /// values worked out by hand; for the unit matrix, the same union into a new seed.
+/// <para>RESERVED UNIONS (November 29 2026; implementation only): a union into a nonempty own set smaller than its source
+/// first reserves the union's width. The last region pins that against the ordinary runtime union, the oracle of
+/// enumeration order and storage.</para>
 /// </summary>
 public sealed class SeedSetUnionCompatibilityTests
 {
@@ -350,5 +353,206 @@ public sealed class SeedSetUnionCompatibilityTests
         destination.UnionWith(new SummarySeed(requiredAncestorOwnedParameterNames: incoming));
         Assert.Same(names, destination.RequiredAncestorOwnedParameterNames);
         Assert.Equal(expected.ToArray(), names.ToArray());
+    }
+
+    // ── RESERVED UNIONS ─────────────────────────────────────────────────────
+
+    // The storage a set gets for exactly this many entries: what HashSet<T>.EnsureCapacity reserves.
+    private static int StorageFor(int width) => new HashSet<string>(width, StringComparer.Ordinal).Capacity;
+
+    private static int CapacityOf(System.Collections.IEnumerable set) => set switch
+    {
+        HashSet<string> names => names.Capacity,
+        HashSet<OwnerQualifiedParameter> parameters => parameters.Capacity,
+        _ => throw new InvalidOperationException("Not an own set."),
+    };
+
+    // A completed seed with exactly these names in the given own set (owner-qualified at the owner for that set).
+    private static SummarySeed SeedOf(OwnSet set, IReadOnlyList<string> names, Algorithm owner) => set switch
+    {
+        OwnSet.RequiredNames => new SummarySeed(requiredAncestorOwnedParameterNames: names),
+        OwnSet.VisibleNames => new SummarySeed(visiblePropertyDependencyNames: names),
+        _ => new SummarySeed(ownerQualifiedParameters: [.. names.Select(name => new OwnerQualifiedParameter(name, owner))]),
+    };
+
+    // The same entries in an ordinary runtime set, built the same way: the oracle of order and storage.
+    private static System.Collections.IEnumerable PlainSetOf(OwnSet set, IReadOnlyList<string> names, Algorithm owner) => set switch
+    {
+        OwnSet.QualifiedParameters => new HashSet<OwnerQualifiedParameter>([.. names.Select(name => new OwnerQualifiedParameter(name, owner))]),
+        _ => new HashSet<string>(names, StringComparer.Ordinal),
+    };
+
+    private static void Remove(System.Collections.IEnumerable set, string name, Algorithm owner)
+        => Assert.True(set switch
+        {
+            HashSet<string> names => names.Remove(name),
+            HashSet<OwnerQualifiedParameter> parameters => parameters.Remove(new OwnerQualifiedParameter(name, owner)),
+            _ => throw new InvalidOperationException("Not an own set."),
+        });
+
+    private static void PlainUnion(System.Collections.IEnumerable set, SummarySeed source, OwnSet kind)
+    {
+        switch (set)
+        {
+            case HashSet<string> names:
+                names.UnionWith(kind == OwnSet.RequiredNames ? source.Clone().RequiredAncestorOwnedParameterNames
+                    : source.Clone().VisiblePropertyDependencyNames);
+                break;
+            case HashSet<OwnerQualifiedParameter> parameters:
+                parameters.UnionWith(source.Clone().OwnerQualifiedParameters);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// RESERVED UNIONS (November 29 2026; implementation only). A union into a nonempty own set with fewer entries than the
+    /// source — by every route that unites own sets — first reserves exactly the union's width: the source's entries and the
+    /// destination's entries the source lacks. The destination then holds storage of that width (the runtime's union grows
+    /// it by doubling from the destination's own storage, here 3 → 7 → 17 → 37 → 89 slots for 41 entries), and its entries
+    /// come out in the ordinary union's order, the reuse of a slot a removal freed included. The copied routes take a
+    /// source within the copy threshold; the union and the fold take a wide one.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(EveryOwnSetAndRoute))]
+    public void AUnionIntoASmallerNonemptyOwnSet_ReservesTheUnionsWidth_InTheOrdinaryOrder(OwnSet set, UnionRoute route)
+    {
+        var owner = Owner();
+        var width = route is UnionRoute.AbsorbCompleted or UnionRoute.HoldMember ? SummarySeed.CopiedCompletedEntries - 2 : 40;
+        string[] sourceNames = [.. Enumerable.Range(0, width).Select(i => $"n{i}")];
+        // "n3" is in the source and "a" is not; "gone" leaves a free slot the union reuses first.
+        string[] destinationNames = ["a", "n3", "gone"];
+
+        var expected = PlainSetOf(set, destinationNames, owner);
+        Remove(expected, "gone", owner);
+        PlainUnion(expected, SeedOf(set, sourceNames, owner), set);
+
+        var destination = SeedOf(set, destinationNames, owner);
+        var own = SetOf(destination, set);
+        Remove(own, "gone", owner);
+        Unite(destination, SeedOf(set, sourceNames, owner), route);
+
+        Assert.Same(own, SetOf(destination, set));
+        Assert.Equal(expected.Cast<object>().ToArray(), EntriesOf(destination, set));
+        Assert.Equal(width + 1, own.Cast<object>().Count());
+        Assert.Equal(StorageFor(width + 1), CapacityOf(own));
+        if (width > SummarySeed.CopiedCompletedEntries)
+            Assert.Equal(89, CapacityOf(expected));
+    }
+
+    /// <summary>
+    /// A source that holds every destination entry reserves the source's width, the union's: overlapping sets reserve no
+    /// storage the union does not fill (47 slots for 47 entries, where reserving both sides' entries would take 59).
+    /// </summary>
+    [Theory]
+    [InlineData(OwnSet.RequiredNames)]
+    [InlineData(OwnSet.VisibleNames)]
+    [InlineData(OwnSet.QualifiedParameters)]
+    public void AnOverlappingSource_ReservesOnlyTheEntriesTheUnionHolds(OwnSet set)
+    {
+        var owner = Owner();
+        string[] sourceNames = [.. Enumerable.Range(0, 47).Select(i => $"n{i}")];
+        var destination = SeedOf(set, ["n7", "n3"], owner);
+        destination.UnionWith(SeedOf(set, sourceNames, owner));
+
+        var own = SetOf(destination, set);
+        Assert.Equal(47, own.Cast<object>().Count());
+        Assert.Equal(47, CapacityOf(own));
+        Assert.Equal(59, StorageFor(49));
+    }
+
+    // Qualification and owner stripping can leave holes. The runtime may compact one clone and preserve the holes in
+    // the other. A subsequent write must preserve the requirement set, reference order and isolation from both sources.
+    [Theory]
+    [InlineData(OwnSet.RequiredNames)]
+    [InlineData(OwnSet.QualifiedParameters)]
+    public void AWrittenCopyOfAStrippedSeed_PreservesRequirementsAndReferenceOrder(OwnSet set)
+    {
+        var owner = Owner();
+        var reserved = SeedOf(set, ["n0"], owner);
+        var ordinary = SeedOf(set, ["n0"], owner);
+        var wide = SeedOf(set, [.. Enumerable.Range(1, 40).Select(i => $"n{i}")], owner);
+        reserved.UnionWith(wide);
+        PlainUnion(SetOf(ordinary, set), wide, set);
+        var stripped = Enumerable.Range(1, 20).Select(i => $"n{i}").ToHashSet(StringComparer.Ordinal);
+        foreach (var seed in new[] { reserved, ordinary })
+        {
+            seed.PendingReferences.Add(new SummaryReference("Z", ["y"]));
+            seed.RemoveRequiredAncestorOwnedParameterNames(stripped, owner, ownerHasParameters: false, observations: null);
+        }
+
+        var expected = EntriesOf(ordinary, set);
+        Assert.Equal(expected, EntriesOf(reserved, set));
+        var left = reserved.Clone();
+        var right = ordinary.Clone();
+        var extra = SeedOf(set, ["extra"], owner);
+        extra.PendingReferences.Add(new SummaryReference("A", ["x"]));
+        left.UnionWith(extra);
+        right.UnionWith(extra);
+
+        Assert.True(EntriesOf(left, set).ToHashSet().SetEquals(expected.Concat(EntriesOf(extra, set))));
+        Assert.True(left.SetEquals(right));
+        Assert.Equal(new[] { "Z", "A" }, left.PendingReferences.Select(r => r.Head));
+        Assert.Equal(right.PendingReferences.ToArray(), left.PendingReferences.ToArray());
+        Assert.Equal(expected, EntriesOf(ordinary, set));
+        Assert.Equal(expected, EntriesOf(reserved, set));
+        Assert.Single(ordinary.PendingReferences);
+        Assert.Single(reserved.PendingReferences);
+    }
+
+    /// <summary>
+    /// A destination at least as wide as the source is left to the runtime's union, which adds at most the source's entries:
+    /// its storage and order are the ordinary union's, one doubling included (17 full slots and one new entry take 37 slots,
+    /// where the union's width would take 23).
+    /// </summary>
+    [Theory]
+    [InlineData(OwnSet.RequiredNames)]
+    [InlineData(OwnSet.VisibleNames)]
+    [InlineData(OwnSet.QualifiedParameters)]
+    public void ADestinationAtLeastAsWideAsTheSource_UnitesAsTheRuntimeDoes(OwnSet set)
+    {
+        var owner = Owner();
+        string[] destinationNames = [.. Enumerable.Range(0, 17).Select(i => $"n{i}")];
+        string[] sourceNames = [.. Enumerable.Range(1, 16).Select(i => $"n{i}").Append("m0")];
+        var expected = PlainSetOf(set, destinationNames, owner);
+        PlainUnion(expected, SeedOf(set, sourceNames, owner), set);
+
+        var destination = SeedOf(set, destinationNames, owner);
+        Assert.Equal(17, CapacityOf(SetOf(destination, set)));
+        destination.UnionWith(SeedOf(set, sourceNames, owner));
+
+        var own = SetOf(destination, set);
+        Assert.Equal(expected.Cast<object>().ToArray(), EntriesOf(destination, set));
+        Assert.Equal(18, own.Cast<object>().Count());
+        Assert.Equal(CapacityOf(expected), CapacityOf(own));
+        Assert.Equal(37, CapacityOf(own));
+        Assert.Equal(23, StorageFor(18));
+    }
+
+    /// <summary>
+    /// A fold of a seed whose one own entry holds two overlapping parts — a wide member and a member it contains, as a holder
+    /// of two predecessors does — reserves the width of the first union, which the second fills no further: the folded set
+    /// has the storage of its width and the ordinary union's order.
+    /// </summary>
+    [Fact]
+    public void AFoldOfOverlappingParts_KeepsTheStorageOfItsWidth()
+    {
+        var owner = Owner();
+        string[] wide = [.. Enumerable.Range(0, 40).Select(i => $"n{i}")];
+        string[] inner = [.. Enumerable.Range(10, 30).Select(i => $"n{i}")];
+        var expected = PlainSetOf(OwnSet.QualifiedParameters, ["a"], owner);
+        PlainUnion(expected, SeedOf(OwnSet.QualifiedParameters, wide, owner), OwnSet.QualifiedParameters);
+        PlainUnion(expected, SeedOf(OwnSet.QualifiedParameters, inner, owner), OwnSet.QualifiedParameters);
+
+        var holder = SeedOf(OwnSet.QualifiedParameters, ["a"], owner);
+        holder.AbsorbReference(SeedOf(OwnSet.QualifiedParameters, wide, owner));
+        holder.AbsorbReference(SeedOf(OwnSet.QualifiedParameters, inner, owner));
+        Assert.Equal(2, holder.AbsorbedPartsWithoutFolding!.Count);
+        holder.FoldInPlace();
+
+        var own = SetOf(holder, OwnSet.QualifiedParameters);
+        Assert.Equal(expected.Cast<object>().ToArray(), EntriesOf(holder, OwnSet.QualifiedParameters));
+        Assert.Equal(41, own.Cast<object>().Count());
+        Assert.Equal(StorageFor(41), CapacityOf(own));
+        Assert.Equal(89, CapacityOf(expected));
     }
 }

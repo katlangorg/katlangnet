@@ -1079,7 +1079,7 @@ EMPTIED OWN SETS (November 27 2026, over `5ce27c3c`; C# exposure implementation 
 - A member expansion outside a cycle qualifies first and then copies a small member (`HoldMember`).
 - Exposure settlement reads the requirements of a qualified seed part whose own names its level bound, and `SeedRequirements` folds the part's children into the emptied set.
 
-`UnionOwnSets` now clears an empty destination before the union (`SummarySeed.UniteOwnSet`). The set object and its comparer stay, the set was already empty, and the union leaves it exactly as it leaves a new set. A nonempty destination pays one count read. Production never empties a visible-name set, but the same rule covers it. Pending references are added one by one to a dictionary that only `Clear` empties. No other `HashSet.UnionWith` destination in the library is ever emptied by removals.
+`UnionOwnSets` now clears an empty destination before the union (`SummarySeed.UniteOwnSet`). The set object and its comparer stay, the set was already empty, and the union leaves it exactly as it leaves a new set. A nonempty destination pays one count read here (RESERVED UNIONS below adds a reservation where it is the smaller side). Production never empties a visible-name set, but the same rule covers it. Pending references are added one by one to a dictionary that only `Clear` empties. No other `HashSet.UnionWith` destination in the library is ever emptied by removals.
 
 Evidence. The three reports archived ten records that threw: corpus programs 17,283 and 23,078, cycle-dense level 6,420, and narrow-chain programs 173, 729, 4,767, 5,249, 5,449, 7,012 and 7,576. On `5ce27c3c` all of them except 23,078 (repaired by SHARE FOLDS) still threw. The comparison covered all 67,914 programs of the five archived corpora: 23,914 corpus programs, 20,000 cycle-dense levels (front end only), two sets of 6,000 generated path programs, and 12,000 narrow-chain programs. Against `5ce27c3c`, diagnostics, the sharing-blind elaborated-tree digest, the run outcome (MaxSteps 100,000, seed 7), published metadata, member-solve counters and the static ledger (work, metadata units, storage peak) are byte-identical, except for those nine records. They now parse with no diagnostic. Every record, those nine included, is also byte-identical to a build whose own-set unions add entry by entry, as the .NET 10 union does.
 
@@ -1388,7 +1388,93 @@ The flat containment mutant passed every test at first. A genuine dependency cha
 
 Residuals.
 
-- The published flat width (K² / 2 entries) is now the cost. Keeping self-reading members' seeds as shares would change the published part structure, which this rule keeps.
+- The published flat width (K² / 2 entries) is now the cost. Keeping self-reading members' seeds as shares would change the published part structure, which this rule keeps. RESERVED UNIONS below lowers the storage each folded entry costs.
 - Bases with a path or an escaping name of their own still copy on their later evaluation (the path-bearing control: 6,010,993 union entries at K = 2,000).
 - So does a flat own seed after a read that carries a reference in its own sets, a case that no reachable ranked solve orders differently.
-- First evaluations of self-reading members hold nothing, so a member that reads several wide predecessors copies them once.
+- First evaluations of self-reading members hold nothing, so a member that reads several wide predecessors copies them once. RESERVED UNIONS below measured holding them instead.
+
+RESERVED UNIONS (November 29 2026, over `da464365`; C# exposure implementation only — no classification, requirement, diagnostic kind, value or Lean rule changes). SELF-READING MEMBERS left two costs. Both were reproduced on `da464365` with Release scratch probes (copies by site and solving-thread allocation by site, one pass each) at K = 250 / 500 / 1,000 / 2,000:
+
+- In the self-reads control, the later visits' in-place folds visit 31,339 / 125,214 / 500,464 / 2,000,964 entries and allocate 2.7 / 10.1 / 38.8 / 149.2 MB of the pass's 10.4 / 25.8 / 70.4 / 213.1 MB. Each fold unites the predecessor's owner-qualified parameters into the one entry of its share's delta. The runtime's union adds them one at a time, so that set's storage doubles from three slots (3, 7, 17, 37, 89, …), allocating every intermediate size and keeping 1.41 slots per entry at K = 2,000.
+- In the two-predecessor control `Pi = Pi + P(i-1) + P(i-2) + pi`, each first visit copies both predecessors: 62,496 / 249,996 / 999,996 / 3,999,996 union entries and 1.7 / 5.9 / 21.6 / 80.9 MB of the pass's 11.2 / 25.4 / 61.3 / 160.4 MB. The copy lands in an empty set, so the runtime clones the first predecessor's whole storage. It is the member's published seed, and its own seed on the later visit.
+
+THE TWO IDEAS, MEASURED ONE AT A TIME (the exposure pass at K = 2,000 in the allocation probe, scratch builds over `da464365`):
+
+- FIRST-VISIT ORDERED HOLDING. The first visit of a member that reads itself alone, with the share shape, held what ORDERED HOLDING holds on a mixed member's first evaluation (`OrderedHolding.InPlaceOfUnion`). A later visit took that holder as its own seed when every other read was, position by position, the seed its producing expansion had read, and folded it in place. This preserves the change test. In process against the copied solver (`SelfReadingMembersCopiedForTesting`), 38,000 programs (both self-reading sets and the cycle-dense set) and 20 shape runs agree on outcome, checkpoint sequence, static work, frames, evaluations and notifications, and all 1,960,821 summaries agree in content, reference order and part structure. It does not remove the work: the two-predecessor control's first visits copy 4,051 union entries instead of 3,999,996, and its later visits fold 3,995,945. That fold grows the one-entry delta by doubling where the copy cloned whole storage, so the pass allocates more: 160.4 → 230.8 MB (+43.9 %), and +11.4 % for the unequal control. Combined with the reservation below, it saves only the clone's spare capacity in that control (144.3 MB, −10.0 %). It was not adopted.
+- A BOUNDED CAPACITY RESERVATION (the rule below) takes the self-reads control from 213.1 to 126.7 MB (−40.6 %) and its folds from 149.2 to 62.9 MB. The two-predecessor control is unchanged. Reserving only in folds gives the same self-reading gains. Reserving in every own-set union also lowers the acyclic two-predecessor chain from 215.9 to 129.6 MB, because its expansions qualify the member's own parameter into a set of its own before copying a wide predecessor into it. Over the 13 corpora below it lowered every corpus total further (−0.01 to −0.75 %, against −0.00 to −0.43 %), and in one batch run fewer programs allocated more than 0.1 % more (225, against 373). The rule therefore covers every own-set union.
+
+THE RULE (`SummarySeed.UniteOwnSet`, `UnionWidth`). Before a union into a nonempty own set (required names, visible names or owner-qualified parameters) with fewer entries than the source, the destination first checks whether its remaining capacity can hold the entire source. If so, the union proceeds immediately. Otherwise it requests the union's exact width (`HashSet<T>.EnsureCapacity`). The width is the source's entries plus the destination's entries the source lacks, one lookup per destination entry, on the smaller side.
+
+- For the same initial slot layout, growing storage preserves each entry's position and the free list. This union produces the ordinary union's content and enumeration order. The capacity check also bounds the scan for the width: a heavily stripped destination can have millions of vacant slots, but the scan runs only when its capacity is less than the two live counts combined.
+- The width never exceeds what the union holds, so an overlapping source reserves nothing the union does not fill.
+- A destination at least as wide as the source keeps the runtime's union, which adds at most the source's entries and so doubles the storage at most once.
+- An empty destination keeps EMPTIED OWN SETS' rule: it is cleared, and the runtime copies the source whole.
+- Pending references, which a dictionary adds one at a time, are unchanged.
+
+No checkpoint, read, charge or decision is added, moved or skipped.
+
+Measured as in SELF-READING MEMBERS (median of three, decimal MB allocated by the exposure pass), `da464365` → this change:
+
+| Shape (K = 250 / 500 / 1,000 / 2,000) | Exposure pass MB |
+| --- | --- |
+| Self-reads control `Pi = Pi + P(i-1) + pi` | 10.4 / 25.7 / 70.3 / 212.8 → 8.8 / 19.7 / 47.5 / 126.3 |
+| Self-read after the predecessor: `Pi = P(i-1) + Pi + pi` | 10.4 / 25.7 / 70.3 / 212.8 → 8.9 / 19.7 / 47.5 / 126.3 |
+| The control declared in reverse | 10.7 / 26.4 / 71.8 / 216.1 → 9.2 / 20.4 / 49.0 / 129.7 |
+| An overlapping delta: `Pi = Pi + P(i-1) + p1 + pi` | 10.8 / 26.7 / 73.0 / 218.4 → 9.3 / 20.8 / 50.3 / 131.9 |
+| The control with readers `Ri = Pi + Lib.Y` | 16.1 / 37.3 / 93.4 / 256.2 → 14.6 / 31.4 / 70.7 / 169.9 |
+| The control inside a block `L`, read as `L.Pi + Lib.Y` | 16.9 / 38.4 / 93.3 / 247.7 → 15.8 / 34.1 / 77.0 / 185.8 |
+| Unequal members (by i mod 3, as in SELF-READING MEMBERS) | 11.4 / 27.6 / 71.6 / 205.7 → 10.5 / 24.1 / 59.0 / 160.0 |
+| The acyclic chain `Pi = P(i-1) + P(i-2) + pi` with a path (no member reads itself) | 10.7 / 26.5 / 72.2 / 215.8 → 9.2 / 20.6 / 49.5 / 129.5 |
+| Its readers `Ri = Pi + Lib.Y` | 16.4 / 38.2 / 95.4 / 259.4 → 14.9 / 32.2 / 72.7 / 173.0 |
+| Two predecessors `Pi = Pi + P(i-1) + P(i-2) + pi` (first visits copy) | 11.1 / 25.3 / 61.1 / 159.9 → unchanged |
+| The self-read after both predecessors (later visits copy) | 12.8 / 31.3 / 82.9 / 241.2 → 12.8 / 31.3 / 82.8 / 241.1 |
+| Path-bearing bases `Pi = Pi + P(i-1) + Lib.Y + pi` (later visits copy) | 13.0 / 31.4 / 82.6 / 241.3 → unchanged |
+| Chorded cycles `branched-skip-rev` and `branched-dense` of CHORDED CYCLES | 12.3 / 30.5 / 83.5 / 252.0 → 10.7 / 24.5 / 60.8 / 166.8, and 49.5 / 286.9 / 1,921.2 / 13,644.8 → 41.2 / 225.2 / 1,515.7 / 11,119.3 |
+| The other 22 shapes of MIXED-CYCLE SCHEDULE, ORDERED HOLDING and CHORDED CYCLES, the self-path control, a single-predecessor chain and its readers, and the two distinct-path controls | −0.0 to −23.9 %, except at K = 2,000 the readers of the single-predecessor chain (+1.0 %) and the distinct-path control with parameters (+0.8 %), both lower at the three smaller widths |
+
+On every shape and width every counter the harness records is that of `da464365`: static work, member evaluations and reader notifications, settlement frames, seed-part work and level evaluations, the summary checkpoints and the whole checkpoint sequence, small-member copies, fold-budget entries, complete seeds, dominating reads, the own seeds taken, folded and copied, expansion entries, and the metadata hash. So are the copy probe's union, fold and constructor entries at every site.
+
+At K = 2,000 the self-reads control allocates 126.7 MB in the allocation probe. Its in-place folds take 62.9 MB for the same 2,000,964 fold entries. A standalone summary build keeps 2,009,001 entries in 2,220,157 slots, 1.11 per entry (2,831,785 slots and 1.41 before, 62.1 MB of set storage against 79.2 MB), and each member that folds keeps exactly the storage of its width. The two-predecessor control, the self-read after both predecessors, and the path-bearing control keep 1.41 slots per entry: their published sets are copies.
+
+DIFFERENTIAL EVIDENCE (scratch harnesses; none of it is committed). The thirteen corpora of SELF-READING MEMBERS (118,914 programs) were measured against `da464365`:
+
+- In separate processes every per-program record is byte-identical: outcome digest, every member-solve counter, checkpoint count and sequence, and static work. So is every end-to-end record: ordered diagnostics, the sharing-blind elaborated-tree digest and, for 65,914 programs, the run outcome under MaxSteps 100,000 and seed 7.
+- In all 114,860 programs without errors, a digest of every own set of every summary seed of a standalone summary build, in enumeration order, with the seeds' part structure, is identical.
+- In process, production was compared with the copied solver on 94,914 programs. Diagnostics, metadata, static work, settlement frames, evaluations, the checkpoint sequence and all 6,042,262 summaries (content, reference order and part structure) agree.
+- Every program keeps the same entries. Each corpus keeps 0.36 to 5.22 % fewer slots (the narrow-chain corpus: 506.2 → 479.2 MB of set storage over its 12,000 programs), and 1,171 programs keep more, at most 21,056 B more (narrow #7346: 78 copies of one set that overflowed its reservation).
+- Each corpus's exposure allocation falls by 0.01 to 0.75 %. Measured again in fresh processes, 220 of the 115,982 measured programs allocate more than 0.1 % more, none more than 0.56 % (narrow #8564, 15.8 KB). Ten further increases of the batch run were noise.
+
+WHERE A PROGRAM PAYS MORE. Two observed causes of increased allocation or retained capacity were:
+
+- A later union of a smaller source that overflows a reserved set doubles it. The readers of the single-predecessor chain unite a run of eight-entry copied deltas after one wide part. The wide union reserves 1,103 slots for about 1,100 entries, and the next delta doubles them to 2,333 slots. On `da464365` the doubled storage happened to hold the whole run: 1,931 entries in 1,931 slots.
+- The runtime copies a set into an empty one by cloning its storage when it is dense and by compacting it when it is sparse. A copy of a reserved set that qualification later thinned therefore keeps its storage, where a copy of the sparser doubled set was compacted (30 entries in 59 slots, against 37). The two copies initially enumerate the surviving entries in the same order. On a subsequent insertion the dense clone can reuse a hole where the compact copy appends. This can change physical iteration order for required names and owner-qualified parameters, which consumers read as sets (PHYSICAL ORDER above). Production never removes visible names, and pending references have separate ordered storage.
+
+`SeedSetUnionCompatibilityTests` pins the rule against the ordinary runtime union:
+
+- each own set, under every union route, reserves the union's width in the ordinary union's order, a freed slot reused first;
+- an overlapping source requests only the union's entries (47 slots for a width of 47);
+- a destination at least as wide as the source keeps the runtime's union, with its one doubling (37 slots for 18 entries);
+- a fold of two overlapping parts keeps the storage of its width; a write to a clone after a partial owner strip preserves the requirement content, ordered references and isolation of both original seeds.
+
+`SelfReadingMemberTests` pins, besides its comparisons with the copied solver:
+
+- the self-reads control's folded members, in both operand orders, publish exactly the storage of their width, in the order of the ordinary union replayed from a one-entry set, and keep fewer slots than that union (K = 160);
+- one share's fold allocates under half of what the ordinary union of the same sets allocates (a coarse in-process bound);
+- the overlapping and acyclic controls keep exact storage;
+- the two-predecessor control keeps its flat own seeds and its quadratic first-visit copies.
+
+Five hand-written mutants of the rule all fail these tests:
+
+- no reservation (14 tests);
+- both sides' entries reserved (10);
+- only the source's entries (3);
+- the destination entries the source holds counted instead of those it lacks (6);
+- a reservation for a destination at least as wide as the source (3, once its test was given a destination whose doubling and width differ).
+
+Residuals — the remaining fallbacks:
+
+- The first visit of a member that reads several wide predecessors copies them (the two-predecessor control: 3,999,996 union entries and 80.9 MB at K = 2,000) into a clone of the first one's storage. Holding them moves the work into the later visit's fold (above).
+- Bases with a path or an escaping name of their own still copy on their later visits (the path-bearing control: 6,010,993 union entries at K = 2,000), as SELF-READING MEMBERS keeps them.
+- So does a flat own seed after a read that carries a reference in its own sets (the self-read after both predecessors: 6,002,995 later-visit union entries at K = 2,000). The prototype's positional test of the producing expansion took those seeds with no difference in the comparison above. With the reservation, that control fell from 241.2 to 144.3 MB there.
+- Published members still hold K² / 2 entries. Their storage now costs about 31 bytes per entry (28 bytes per slot, 1.11 slots per entry).
+- No time change was measurable on the measuring host. Base and candidate processes ran alternately, three rounds of seven exposure passes per shape at K = 1,000 and 2,000. Across seven shapes the medians moved by −6.1 to +11.0 %, inside each build's own spread between rounds (up to ±20 %). The 23,914-program front end took 29.4 to 30.4 s on both builds, apart from one outlying first round of 21.3 s. The width costs one lookup per destination entry, and only where the destination is the smaller side of a union that then adds the larger side's entries.

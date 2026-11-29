@@ -19,6 +19,9 @@ namespace KatLang.Tests;
 /// Oracle: the solve as before (<see cref="PropertyDependencyGraphBuilder.SelfReadingMembersCopiedForTesting"/>), compared
 /// by every member's content with its references IN ORDER and its whole part structure, published metadata, diagnostics,
 /// the checkpoint sequence, static work, settlement frames and deterministic counters, never time.
+/// <para>RESERVED UNIONS (November 29 2026; implementation only): that fold united a wide predecessor into the one entry of
+/// its share's delta, doubling the storage from three slots. Each own-set union into a smaller nonempty set now reserves the
+/// union's width first; the reserved-union tests pin the published storage against the ordinary union replayed.</para>
 /// </summary>
 public sealed class SelfReadingMemberTests(ITestOutputHelper output)
 {
@@ -299,6 +302,128 @@ public sealed class SelfReadingMemberTests(ITestOutputHelper output)
         }
 
         return (seen.Count, entries);
+    }
+
+    // ── Reserved unions ─────────────────────────────────────────────────────
+
+    // The storage a set gets for exactly this many entries: what HashSet<T>.EnsureCapacity reserves.
+    private static int StorageFor(int width) => new HashSet<OwnerQualifiedParameter>(width).Capacity;
+
+    // A member seed's own owner-qualified set, read without folding.
+    private static HashSet<OwnerQualifiedParameter> QualifiedOf(SummarySeed seed)
+        => Assert.IsType<HashSet<OwnerQualifiedParameter>>(seed.OwnQualifiedParametersWithoutFolding);
+
+    /// <summary>
+    /// RESERVED UNIONS. Each member of the self-reads control that folds its share in place (P9 … PK, in both operand
+    /// orders) unites its predecessor's wide owner-qualified set into the one entry of its delta. The union reserves the
+    /// union's width first, so each member publishes storage of exactly its width, in the order of the ordinary union: the
+    /// ordinary union, replayed here from a one-entry set, doubles from three slots and keeps up to twice the width. The
+    /// solve is otherwise the copied solver's.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SelfReadingMembers_FoldIntoStorageOfTheirWidth(bool selfAfter)
+    {
+        const int k = 160;
+        var source = SelfReads(k, selfAfter);
+        var (production, _) = AssertSameOutcome(source);
+        Assert.Equal(k - 8, production.Observations.SummaryMemberSelfReadFolds);
+
+        var members = MembersOf(Memo(SourceProvenance.ParseValid(source).Root), "P1");
+        long kept = 0, ordinary = 0;
+        for (var i = 9; i <= k; i++)
+        {
+            var qualified = QualifiedOf(members[$"P{i}"]);
+            Assert.Equal(i, qualified.Count);
+            Assert.Equal(StorageFor(i), qualified.Capacity);
+            var replay = new HashSet<OwnerQualifiedParameter> { qualified.First() };
+            replay.UnionWith(QualifiedOf(members[$"P{i - 1}"]));
+            Assert.Equal(replay.ToArray(), qualified.ToArray());
+            kept += qualified.Capacity;
+            ordinary += replay.Capacity;
+        }
+
+        output.WriteLine($"selfAfter={selfAfter} K={k}: published slots {kept}, the ordinary union's {ordinary}");
+        Assert.InRange(kept, 1, ordinary * 4 / 5);
+    }
+
+    /// <summary>
+    /// RESERVED UNIONS: the in-place fold of a share — a one-entry delta holding one wide flat member, the shape of every
+    /// fold above — allocates about the storage it keeps, under half of what the ordinary union of the same sets allocates
+    /// growing from the delta's three slots (a coarse in-process bound: the two allocations differ about threefold).
+    /// </summary>
+    [Fact]
+    public void TheFoldOfAShare_AllocatesAboutTheStorageItKeeps()
+    {
+        var owner = new Algorithm.User(null, [], [], [], new OutputBundle([]));
+        // A small fold and union first, so that neither measurement pays for compiling its path.
+        var warm = new SummarySeed(ownerQualifiedParameters: [new OwnerQualifiedParameter("w0", owner)]);
+        warm.AbsorbReference(new SummarySeed(ownerQualifiedParameters: [.. Enumerable.Range(1, 20).Select(i => new OwnerQualifiedParameter($"w{i}", owner))]));
+        warm.FoldInPlace();
+        new HashSet<OwnerQualifiedParameter> { new("w0", owner) }.UnionWith(QualifiedOf(warm));
+
+        var wide = new SummarySeed(ownerQualifiedParameters: [.. Enumerable.Range(1, 2_000).Select(i => new OwnerQualifiedParameter($"p{i}", owner))]);
+        var share = new SummarySeed(ownerQualifiedParameters: [new OwnerQualifiedParameter("p0", owner)]);
+        share.AbsorbReference(wide);
+        var plain = new HashSet<OwnerQualifiedParameter> { new("p0", owner) };
+        var widest = QualifiedOf(wide);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        share.FoldInPlace();
+        var folded = GC.GetAllocatedBytesForCurrentThread() - before;
+        before = GC.GetAllocatedBytesForCurrentThread();
+        plain.UnionWith(widest);
+        var united = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        var kept = QualifiedOf(share);
+        Assert.Equal(plain.ToArray(), kept.ToArray());
+        Assert.Equal(StorageFor(2_001), kept.Capacity);
+        output.WriteLine($"fold {folded} B, ordinary union {united} B; slots {kept.Capacity} and {plain.Capacity}");
+        Assert.InRange(folded, 1, united / 2);
+    }
+
+    /// <summary>
+    /// RESERVED UNIONS: the controls, each with the copied solver's outcome and summaries. The overlapping control
+    /// <c>P(i) = P(i) + P(i - 1) + p1 + p(i)</c> folds a delta that shares p1 with its share's member: the reservation
+    /// counts p1 once, so its members keep exactly their width. The acyclic chain of two predecessors (no member reads
+    /// itself) qualifies each member's parameter into a set of its own before copying the predecessor into it; the same
+    /// reservation gives each member storage of its width. The multi-predecessor control
+    /// <c>P(i) = P(i) + P(i - 1) + P(i - 2) + p(i)</c> still copies both predecessors on each first visit, K² entries over
+    /// K members, into the copy of the first one's storage (the runtime copies a whole set), and its later visits take those
+    /// flat seeds: nothing there unites into a smaller set.
+    /// </summary>
+    [Fact]
+    public void ReservedUnions_KeepTheirControls()
+    {
+        const int k = 96;
+        var overlap = Level(k, i => i == 1 ? "P1 + p1 + Lib.X" : $"P{i} + P{i - 1} + p1 + p{i}", $"P{k}");
+        Assert.Equal(k - 8, AssertSameOutcome(overlap).Production.Observations.SummaryMemberSelfReadFolds);
+        var acyclic = Level(k, i => i == 1 ? "p1 + Lib.X" : i == 2 ? "P1 + p2" : $"P{i - 1} + P{i - 2} + p{i}", $"P{k}");
+        Assert.Equal(0, AssertSameOutcome(acyclic).Production.Observations.SummaryMemberSelfDominatingReads);
+        foreach (var source in new[] { overlap, acyclic })
+        {
+            var members = MembersOf(Memo(SourceProvenance.ParseValid(source).Root), "P1");
+            for (var i = 9; i <= k; i++)
+            {
+                var qualified = QualifiedOf(members[$"P{i}"]);
+                Assert.Equal(i, qualified.Count);
+                Assert.Equal(StorageFor(i), qualified.Capacity);
+            }
+        }
+
+        string TwoPredecessors(int width)
+            => Level(width, i => i == 1 ? "P1 + p1 + Lib.X" : i == 2 ? "P2 + P1 + p2" : $"P{i} + P{i - 1} + P{i - 2} + p{i}", $"P{width}");
+        var entries = new List<long>();
+        foreach (var width in new[] { k / 2, k })
+        {
+            var observations = AssertSameOutcome(TwoPredecessors(width)).Production.Observations;
+            Assert.Equal(width - 1, observations.SummaryMemberSelfDominatingReads);
+            Assert.Equal(0, observations.SummaryMemberSelfReadFolds);
+            entries.Add(observations.SummaryMemberExpansionEntries);
+        }
+
+        Assert.InRange((double)entries[1] / entries[0], 3.0, 5.0);
     }
 
     // ── Identity and mutability ─────────────────────────────────────────────
