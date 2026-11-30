@@ -1,11 +1,14 @@
 namespace KatLang.Tests;
 
 /// <summary>
-/// X-36 / Q-62 (2026-10-31): a written bare reference to <c>load</c> that no property, parameter or
-/// opened member binds is the front-end error <see cref="DiagnosticCode.UnboundLoadReference"/>, never
-/// a run-time <c>UnknownName</c>; a real binding named <c>load</c> stays an ordinary binding, and a
+/// X-36 / Q-62 (2026-10-31): a written bare reference to <c>load</c> is the front-end error
+/// <see cref="DiagnosticCode.UnboundLoadReference"/>, never a run-time <c>UnknownName</c>, and a
 /// written call <c>load(...)</c> stays the spelling-recognized static module directive (MOD-07).
-/// Module acquisition uses deterministic in-memory downloaders — no network.
+/// Since Q-62 was decided (November 2026) source cannot declare the name
+/// (<see cref="DiagnosticCode.ReservedLoadBinding"/>, pinned by <see cref="ReservedLoadBindingTests"/>):
+/// the cases here that once accepted a real binding now pin the declaration error, that recovery
+/// keeps the declaration so its uses add no second diagnostic, and that a host-built tree is not
+/// judged. Module acquisition uses deterministic in-memory downloaders — no network.
 /// </summary>
 public class UnboundLoadReferenceTests
 {
@@ -57,6 +60,14 @@ public class UnboundLoadReferenceTests
         Assert.Equal((line, column), (span.Start.Line, span.Start.Column));
     }
 
+    private static void AssertReservedDeclaration(KatLangError error, int line, int column)
+    {
+        Assert.Equal(KatLangErrorCode.ReservedLoadBinding, error.Code);
+        Assert.Equal(Parser.ReservedBindingNameDiagnostic, error.Message);
+        var span = Assert.NotNull(error.Span);
+        Assert.Equal((line, column, line, column + 4), (span.Start.Line, span.Start.Column, span.End.Line, span.End.Column));
+    }
+
     // ── Unbound bare references are front-end errors ────────────────────────
 
     [Fact]
@@ -66,6 +77,9 @@ public class UnboundLoadReferenceTests
         var result = KatLangEngine.Run("X = load\nX");
         var error = AssertUnboundLoad(result, line: 1, column: 5);
         Assert.Contains("load('url')", error.Message, StringComparison.Ordinal);
+        // The name cannot be declared (Q-62), so the message offers no binding to write.
+        Assert.Contains("reserved for module imports", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("names no property", error.Message, StringComparison.Ordinal);
 
         var parsed = Parser.Parse("X = load\nX");
         var diagnostic = Assert.Single(parsed.Diagnostics);
@@ -230,17 +244,25 @@ public class UnboundLoadReferenceTests
     }
 
     [Fact]
-    public void ARealBinding_KeepsItsOwnDeclarationError()
+    public void ARejectedDeclaration_KeepsItsOwnBodyError_AndBindsItsUse()
     {
+        // The declaration is reported and kept: its closed body is still checked, and the bare
+        // use it binds is no unbound reference.
         var parsed = Parser.Parse("load(x) = missing + x\nload");
-        Assert.Equal(DiagnosticCode.UndeclaredIdentifier, Assert.Single(parsed.Diagnostics).Code);
+        Assert.Equal([DiagnosticCode.ReservedLoadBinding, DiagnosticCode.UndeclaredIdentifier],
+            parsed.Diagnostics.Select(diagnostic => diagnostic.Code));
     }
 
     [Fact]
-    public void ABindingInAnUnrelatedScope_DoesNotBindTheReference()
+    public void ARejectedDeclarationInAnUnrelatedScope_DoesNotBindTheReference()
     {
-        // `A`'s own `load` binds A's reference only; the root's reference is unbound.
-        AssertUnboundLoad(KatLangEngine.Run("A = {\n  load = 1\n  X = load\n}\nB = load\nA.X"), line: 5, column: 5);
+        // `A`'s own `load` is rejected where it is declared and binds A's reference only; the
+        // root's reference is unbound.
+        var failure = Assert.IsType<RunResult.ParseFailure>(
+            KatLangEngine.Run("A = {\n  load = 1\n  X = load\n}\nB = load\nA.X"));
+        Assert.Equal(2, failure.Errors.Count);
+        AssertReservedDeclaration(failure.Errors[0], line: 2, column: 3);
+        AssertUnboundLoad(failure.Errors[1], line: 5, column: 5);
     }
 
     [Fact]
@@ -255,25 +277,51 @@ public class UnboundLoadReferenceTests
         Assert.Null(result.PropertyObservations);
     }
 
-    // ── Real bindings named load are ordinary ───────────────────────────────
+    // ── A source declaration of the name is rejected, and binds its uses ────
 
+    // Each program ran before Q-62 was decided (its former result is in the comment). The
+    // declaration is now the ONE error: recovery keeps it, so the uses it binds — a bare read,
+    // a callback, an alias, a dot member, a forward reference — report nothing of their own.
     [Theory]
-    [InlineData("load(x) = x + 1\nmap([1, 2], load)", "[2, 3]")]
-    [InlineData("load(x) = x + 1\nF(f) = f(5)\nF(load)", "6")]
-    [InlineData("load = 3\nload + 1", "4")]
-    [InlineData("F(load) = load + 1\nF(2)", "3")]
-    [InlineData("F(load) = 1\nF(2)", "1")]
-    [InlineData("X = load\nload = 4\nX", "4")]
-    [InlineData("A = { X = load }\nload = 4\nA.X", "4")]
-    [InlineData("load = 1\nA = {\n  load = 2\n  X = load\n}\nA.X + load", "3")]
-    [InlineData("load(x) = x * 2\nA = load\nA(4)", "8")]
-    [InlineData("M = { public load = 7 }\nM.load", "7")]
-    [InlineData("M = { public load(x) = x * 3 }\nM.load(3)", "9")]
-    [InlineData("M = { public load = 7 }\nY = M.load\n1", "1")]
+    [InlineData("load(x) = x + 1\nmap([1, 2], load)", 1, 1)]                                 // [2, 3]
+    [InlineData("load(x) = x + 1\nF(f) = f(5)\nF(load)", 1, 1)]                            // 6
+    [InlineData("load = 3\nload + 1", 1, 1)]                                                 // 4
+    [InlineData("F(load) = load + 1\nF(2)", 1, 3)]                                           // 3
+    [InlineData("F(load) = 1\nF(2)", 1, 3)]                                                  // 1
+    [InlineData("X = load\nload = 4\nX", 2, 1)]                                            // 4
+    [InlineData("A = { X = load }\nload = 4\nA.X", 2, 1)]                                  // 4
+    [InlineData("load(x) = x * 2\nA = load\nA(4)", 1, 1)]                                  // 8
+    [InlineData("M = { public load = 7 }\nM.load", 1, 14)]                                   // 7
+    [InlineData("M = { public load(x) = x * 3 }\nM.load(3)", 1, 14)]                         // 9
+    [InlineData("M = { public load = 7 }\nY = M.load\n1", 1, 14)]                          // 1
+    public async Task SourceDeclaration_IsTheOneError_WithAndWithoutLoadingCapability(string source, int line, int column)
+    {
+        AssertReservedDeclaration(Assert.Single(Assert.IsType<RunResult.ParseFailure>(KatLangEngine.Run(source)).Errors), line, column);
+
+        var modules = new CountingModules();
+        var failure = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(source, modules.Options));
+        AssertReservedDeclaration(Assert.Single(failure.Errors), line, column);
+        Assert.Equal(0, modules.Total);
+    }
+
+    [Fact]
+    public void NestedAndOuterDeclarations_AreEachRejected()
+    {
+        // Formerly 3: the inner `load` shadowed the outer one.
+        var failure = Assert.IsType<RunResult.ParseFailure>(
+            KatLangEngine.Run("load = 1\nA = {\n  load = 2\n  X = load\n}\nA.X + load"));
+        Assert.Equal(2, failure.Errors.Count);
+        AssertReservedDeclaration(failure.Errors[0], line: 1, column: 1);
+        AssertReservedDeclaration(failure.Errors[1], line: 3, column: 3);
+    }
+
+    // The uses of the spelling that declare nothing stay ordinary: a dot member whose receiver
+    // decides at run time, a fallback that stays a run-time question, and literal text.
+    [Theory]
     [InlineData("G(x) = x.load\n1", "1")]
     [InlineData("Cap(meta op) = op\nInc(x) = x + 1\nR = Cap(Inc(1)).Algorithm\nUnused = R.load\n1", "1")]
     [InlineData("X = 'load'\n# load\nX", "load")]
-    public async Task RealBinding_KeepsOrdinaryBehavior_WithAndWithoutLoadingCapability(string source, string expected)
+    public async Task UseThatDeclaresNothing_KeepsOrdinaryBehavior_WithAndWithoutLoadingCapability(string source, string expected)
     {
         Assert.Equal(expected, Display(Assert.IsType<RunResult.Success>(KatLangEngine.Run(source))));
 
@@ -282,38 +330,52 @@ public class UnboundLoadReferenceTests
         Assert.Equal(0, modules.Total);
     }
 
+    // An opened public member named `load` is a declaration too. It is rejected where it is
+    // written, and the bare name it would provide is judged by run-time visibility as before
+    // (Q1's opened binding, never hidden by the placeholder): no unbound-reference report follows.
     [Theory]
-    [InlineData("open M\nM = { public load = 5 }\nload + 1", "6")]
-    [InlineData("open M\nM = { public load(x) = x * 10 }\nG(f) = f(2)\nG(load)", "20")]
-    [InlineData("open M, M\nM = { public load = 5 }\nload", "5")]
-    [InlineData("open { public load = 5 }\nload", "5")]
-    [InlineData("open M\nM = { public load = 5 }\nF = {\n  load = 1\n  load\n}\nF", "1")]
-    [InlineData("M = { public load = 5 }\nF = {\n  open M\n  load + 1\n}\nF", "6")]
-    public void OpenedBinding_IsJudgedByRuntimeVisibility_NotHiddenByThePlaceholder(string source, string expected)
+    [InlineData("open M\nM = { public load = 5 }\nload + 1", 2, 14)]                                // 6
+    [InlineData("open M\nM = { public load(x) = x * 10 }\nG(f) = f(2)\nG(load)", 2, 14)]          // 20
+    [InlineData("open M, M\nM = { public load = 5 }\nload", 2, 14)]                                 // 5
+    [InlineData("open { public load = 5 }\nload", 1, 15)]                                             // 5
+    [InlineData("M = { public load = 5 }\nF = {\n  open M\n  load + 1\n}\nF", 1, 14)]         // 6
+    public void OpenedDeclaration_IsTheOneError_AndStillProvidesTheBareName(string source, int line, int column)
     {
-        Assert.Equal(expected, Display(Assert.IsType<RunResult.Success>(KatLangEngine.Run(source))));
+        AssertReservedDeclaration(Assert.Single(Assert.IsType<RunResult.ParseFailure>(KatLangEngine.Run(source)).Errors), line, column);
     }
 
     [Fact]
-    public void AmbiguousOpenedBinding_KeepsItsExistingResolutionResult()
+    public void OpenedAndOwnedDeclarations_AreEachRejected()
     {
+        // Formerly 1: F's own `load` won over the opened member.
+        var failure = Assert.IsType<RunResult.ParseFailure>(
+            KatLangEngine.Run("open M\nM = { public load = 5 }\nF = {\n  load = 1\n  load\n}\nF"));
+        Assert.Equal(2, failure.Errors.Count);
+        AssertReservedDeclaration(failure.Errors[0], line: 2, column: 14);
+        AssertReservedDeclaration(failure.Errors[1], line: 4, column: 3);
+    }
+
+    [Fact]
+    public void TwoOpenedDeclarations_AreEachRejected_BeforeAnyRunTimeAmbiguity()
+    {
+        // Formerly an evaluation-time AmbiguousOpen: both declarations are now source errors, so
+        // nothing is evaluated and the bare name adds no static report of its own.
         var result = KatLangEngine.Run("open M, N\nM = { public load = 5 }\nN = { public load = 6 }\nload");
-        var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(result).Errors);
-        Assert.Equal(KatLangErrorCode.AmbiguousOpen, error.Code);
+        var failure = Assert.IsType<RunResult.ParseFailure>(result);
+        Assert.Equal(2, failure.Errors.Count);
+        AssertReservedDeclaration(failure.Errors[0], line: 2, column: 14);
+        AssertReservedDeclaration(failure.Errors[1], line: 3, column: 14);
     }
 
     // ── The written directive stays spelling-recognized ─────────────────────
 
     [Theory]
-    [InlineData("load(x) = x + 1\nload(2)", 2, 1)]
-    [InlineData("F(load) = load(2)\nF(1)", 1, 11)]
     [InlineData("X = load(1 + 1)\n1", 1, 5)]
     [InlineData("X = (load)('https://katlang.org/a.kat')\n1", 1, 6)]
-    [InlineData("load(x) = x\nX = (load)(2)\n1", 2, 6)]
     // A missing module makes the elaboration provisional: its pass diagnostics, this one
     // included, are withheld behind the directive's own report.
     [InlineData("X = load\nY = load('https://katlang.org/a.kat')\n1", 2, 5)]
-    public void DirectlySpelledDirective_IsInterceptedDespiteShadowing_WithoutLoading(string source, int line, int column)
+    public void DirectlySpelledDirective_IsIntercepted_WithoutLoading(string source, int line, int column)
     {
         var failure = Assert.IsType<RunResult.ParseFailure>(KatLangEngine.Run(source));
         var error = Assert.Single(failure.Errors);
@@ -322,9 +384,25 @@ public class UnboundLoadReferenceTests
         Assert.Equal((line, column), (span.Start.Line, span.Start.Column));
     }
 
+    // The call stays the directive whatever the source declares, which is why the declaration is
+    // rejected: it is reported first, at the name, and is never withheld behind the directive's
+    // own report (a syntax diagnostic, not a pass diagnostic of the provisional elaboration).
     [Theory]
-    [InlineData("load(x) = x + 1\nload(2)")]
-    [InlineData("F(load) = load(2)\nF(1)")]
+    [InlineData("load(x) = x + 1\nload(2)", 1, 1, 2, 1)]
+    [InlineData("F(load) = load(2)\nF(1)", 1, 3, 1, 11)]
+    [InlineData("load(x) = x\nX = (load)(2)\n1", 1, 1, 2, 6)]
+    public void DirectlySpelledDirective_UnderADeclaration_ReportsTheDeclarationFirst_WithoutLoading(
+        string source, int declarationLine, int declarationColumn, int directiveLine, int directiveColumn)
+    {
+        var failure = Assert.IsType<RunResult.ParseFailure>(KatLangEngine.Run(source));
+        Assert.Equal(2, failure.Errors.Count);
+        AssertReservedDeclaration(failure.Errors[0], declarationLine, declarationColumn);
+        Assert.Equal(KatLangErrorCode.LoadElaborationUnavailable, failure.Errors[1].Code);
+        var span = Assert.NotNull(failure.Errors[1].Span);
+        Assert.Equal((directiveLine, directiveColumn), (span.Start.Line, span.Start.Column));
+    }
+
+    [Theory]
     [InlineData("X = load(1 + 1)\n1")]
     [InlineData("X = 1 + load('https://katlang.org/bare-load/a.kat')\nX")]
     [InlineData("X = load('https://katlang.org/bare-load/a.kat', 2)\n1")]
@@ -332,8 +410,21 @@ public class UnboundLoadReferenceTests
     {
         var modules = new CountingModules();
         var failure = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(source, modules.Options));
-        Assert.Contains(failure.Errors, error => error.Code == KatLangErrorCode.InvalidLoadDirective);
-        Assert.DoesNotContain(failure.Errors, error => error.Code == KatLangErrorCode.UnboundLoadReference);
+        Assert.Equal(KatLangErrorCode.InvalidLoadDirective, Assert.Single(failure.Errors).Code);
+        Assert.Equal(0, modules.Total);
+    }
+
+    [Theory]
+    [InlineData("load(x) = x + 1\nload(2)", 1, 1)]
+    [InlineData("F(load) = load(2)\nF(1)", 1, 3)]
+    public async Task DirectlySpelledDirective_UnderADeclaration_ReportsTheDeclarationFirst_WithLoading(
+        string source, int declarationLine, int declarationColumn)
+    {
+        var modules = new CountingModules();
+        var failure = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(source, modules.Options));
+        Assert.Equal(2, failure.Errors.Count);
+        AssertReservedDeclaration(failure.Errors[0], declarationLine, declarationColumn);
+        Assert.Equal(KatLangErrorCode.InvalidLoadDirective, failure.Errors[1].Code);
         Assert.Equal(0, modules.Total);
     }
 
@@ -362,11 +453,20 @@ public class UnboundLoadReferenceTests
     }
 
     [Fact]
-    public async Task ImportedBinding_ResolvesTheBareName()
+    public async Task ImportedDeclaration_RefusesTheModule_AtTheLoadSite()
     {
+        // Formerly 6: the module's public `load` bound the bare name. The module's declaration is
+        // now reported when its source is processed, at the load site (module content carries no
+        // locations of this document), and the module is refused.
         var modules = new CountingModules();
-        Assert.Equal("6", Display(Assert.IsType<RunResult.Success>(
-            await KatLangEngine.RunAsync($"open '{LoadProvider}'\nload + 1", modules.Options))));
+        var failure = Assert.IsType<RunResult.ParseFailure>(
+            await KatLangEngine.RunAsync($"open '{LoadProvider}'\nload + 1", modules.Options));
+        var error = Assert.Single(failure.Errors);
+        Assert.Equal(KatLangErrorCode.ReservedLoadBinding, error.Code);
+        Assert.StartsWith($"load: cannot load '{LoadProvider}'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("declares `load` at line 1, column 8", error.Message, StringComparison.Ordinal);
+        var span = Assert.NotNull(error.Span);
+        Assert.Equal((1, 6), (span.Start.Line, span.Start.Column));
         Assert.Equal(1, modules[LoadProvider]);
     }
 
@@ -411,13 +511,25 @@ public class UnboundLoadReferenceTests
     }
 
     [Fact]
-    public async Task DeferredUnit_WithAnImportedLoadBinding_IsNotValidatedPrematurely()
+    public async Task DeferredUnit_WithAnImportedDeclaration_IsJudgedOnlyWhenSelected()
     {
         var branch = $"F(0) = 42\nF(n) = {{\n  open '{LoadProvider}'\n  load + n\n}}\n";
+
+        // Never selected: the module is never fetched, so its declarations are never inspected.
         var modules = new CountingModules();
         Assert.Equal("42", Display(Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(branch + "F(0)", modules.Options))));
         Assert.Equal(0, modules.Total);
-        Assert.Equal("6", Display(Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(branch + "F(1)", modules.Options))));
+
+        // Selected (formerly 6): the module is fetched once and refused for its declaration,
+        // through the deferred unit's EvalFailure provenance, at the branch's load site.
+        modules = new CountingModules();
+        var failure = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(branch + "F(1)", modules.Options));
+        var error = Assert.Single(failure.Errors);
+        Assert.Equal(KatLangErrorCode.ReservedLoadBinding, error.Code);
+        Assert.StartsWith($"while evaluating call to F: load: cannot load '{LoadProvider}'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("declares `load` at line 1, column 8", error.Message, StringComparison.Ordinal);
+        var span = Assert.NotNull(error.Span);
+        Assert.Equal((3, 8), (span.Start.Line, span.Start.Column));
         Assert.Equal(1, modules[LoadProvider]);
     }
 
@@ -430,5 +542,23 @@ public class UnboundLoadReferenceTests
         var result = Evaluator.Run(new Expr.AlgorithmExpr(root));
         Assert.True(result.IsError);
         Assert.Equal("load", Assert.IsType<EvalError.UnknownName>(result.Error).Name);
+    }
+
+    [Fact]
+    public void HostBuiltAst_WithABindingNamedLoad_IsNotJudged()
+    {
+        // The reservation is a rule about WRITTEN source, enforced where source becomes a tree.
+        // A tree no parser saw keeps an ordinary binding of the spelling: the evaluator reads it,
+        // and detection reports neither a declaration error nor an unbound reference.
+        Algorithm.User Program() => new(null, [], [],
+            [new Property("load", new Algorithm.User(null, [], [], [], [new Expr.Num(7)]))],
+            [new Expr.Binary(BinaryOp.Add, new Expr.Resolve("load"), new Expr.Num(1))]);
+
+        var result = Evaluator.Run(new Expr.AlgorithmExpr(Program()));
+        Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : null);
+        Assert.True(Result.ValueComparer.Equals(new Result.Atom(8), result.Value));
+
+        var (_, diagnostics) = ParameterDetector.Detect(Program());
+        Assert.Empty(diagnostics);
     }
 }

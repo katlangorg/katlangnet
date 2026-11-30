@@ -2840,7 +2840,10 @@ internal static class ParameterDetector
     /// <see cref="DiagnosticCode.UnboundLoadReference"/> at the occurrence, whether or not evaluation
     /// would ever demand it, never a run-time <c>UnknownName</c>. Only that registry declaration is
     /// excluded, by provenance (<see cref="IsLoadDirectivePlaceholder"/>): a parameter, a property or
-    /// an opened public member named <c>load</c> is an ordinary binding and is never reported. Q1's
+    /// an opened public member named <c>load</c> binds the reference and is never reported. Source
+    /// cannot declare one (Q-62, <see cref="DiagnosticCode.ReservedLoadBinding"/>, reported by the
+    /// parser at the declaration, which recovery keeps — so its uses add no second diagnostic here);
+    /// a host-built tree can. Q1's
     /// owner walk reaches the prelude placeholder before any open, so the opened binding (Q1's
     /// <see cref="StaticQueryProjection.OpenedBinding"/>, the provider the runtime selects because its
     /// prelude has no <c>load</c>) decides: a provider, an ambiguity or a pending match keeps its
@@ -2870,11 +2873,11 @@ internal static class ParameterDetector
             && IsLoadDirectivePlaceholder(context.Operation, context.Operation.Binding(context.Key, resolve.Name))
             && context.Operation.Binding(context.Key, resolve.Name, StaticQueryProjection.OpenedBinding).Kind == StaticFactKind.Missing;
 
-    private const string LoadDirectiveName = "load";
+    private const string LoadDirectiveName = AstHelpers.LoadDirectiveName;
 
     /// <summary>The wording of <see cref="DiagnosticCode.UnboundLoadReference"/>.</summary>
     internal const string UnboundLoadReferenceMessage =
-        "'load' names no property, parameter or opened member here, so it has no value. "
+        "'load' has no value: the name is reserved for module imports and cannot be declared. "
         + "A module is imported with the static directive load('url'), written as a call with one literal URL.";
 
     /// <summary>

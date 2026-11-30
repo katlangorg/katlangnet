@@ -258,11 +258,19 @@ internal static class AstHelpers
         }
     }
 
+    /// <summary>
+    /// The spelling of the module directive (MOD-07). ONE spelling serves the two rules that read it:
+    /// the directive recognizer below, and the source-binding rule that reserves the name
+    /// (<c>Parser.IsReservedBindingName</c>, Q-62), so a call recognized as the directive can never
+    /// be a call the source meant for a declaration of its own.
+    /// </summary>
+    internal const string LoadDirectiveName = "load";
+
     internal static bool TryGetUnresolvedLoadArguments(
         this Expr expr,
         [NotNullWhen(true)] out OutputBundle? args)
     {
-        if (expr is Expr.Call(Expr.Resolve(var name), var loadArgs) && name == "load")
+        if (expr is Expr.Call(Expr.Resolve(var name), var loadArgs) && name == LoadDirectiveName)
         {
             args = loadArgs;
             return true;

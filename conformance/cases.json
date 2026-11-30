@@ -70,6 +70,7 @@
     "features/collector-and-deconstruction-demand.json",
     "features/explicit-empty-parameter-lists.json",
     "features/argument-view-deconstruction.json",
-    "features/root-input-row-order.json"
+    "features/root-input-row-order.json",
+    "features/reserved-load-name.json"
   ]
 }

@@ -1,0 +1,186 @@
+[
+  {
+    "id": "load-is-reserved-for-module-imports",
+    "category": "name-resolution",
+    "source": "load(x) = x + 1\nmap([1, 2], load)",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "ReservedLoadBinding",
+    "expectedParseDiagnosticFragment": "`load` is reserved for module imports. Choose another name.",
+    "probes": [
+      {
+        "source": "Increment(x) = x + 1\nmap([1, 2], Increment)",
+        "expectedNeutral": "ok raw=L[2, 3] n=1"
+      },
+      {
+        "source": "Load(x) = x + 1\nmap([1, 2], Load)",
+        "expectedNeutral": "ok raw=L[2, 3] n=1"
+      }
+    ],
+    "includeInGeneratorPrompt": true,
+    "explanation": "`load` is reserved for module imports, so a program cannot declare its own `load`. The definition `load(x) = x + 1` is rejected at the name. A call written `load(...)` is always the module directive, so a definition of that name could never be called. Rename the definition and its uses: with `Increment` the program gives `[2, 3]`.",
+    "notes": "Q-62 (owner decision). A parser rejection, so no elaborated Lean program exists. The first probe is the migrated program. The second shows that the comparison is case-sensitive."
+  },
+  {
+    "id": "load-declaration-is-rejected-even-when-unused",
+    "category": "name-resolution",
+    "source": "load(x) = x + 1\n42",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "ReservedLoadBinding",
+    "expectedParseDiagnosticFragment": "`load` is reserved for module imports. Choose another name.",
+    "probes": [
+      {
+        "source": "Increment(x) = x + 1\n42",
+        "expectedNeutral": "ok raw=42 n=1"
+      }
+    ],
+    "explanation": "The declaration itself is the error. Nothing reads `load` here, and the program is still rejected at the declared name instead of printing `42`.",
+    "notes": "Q-62: the rule is about the written declaration, never about a use or about what evaluation would demand."
+  },
+  {
+    "id": "load-parameter-name-is-reserved",
+    "category": "name-resolution",
+    "source": "Apply(load) = load(2)\nApply({ x + 1 })",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "ReservedLoadBinding",
+    "expectedParseDiagnosticFragment": "`load` is reserved for module imports. Choose another name.",
+    "probes": [
+      {
+        "source": "Apply(step) = step(2)\nApply({ x + 1 })",
+        "expectedNeutral": "ok raw=3 n=1"
+      }
+    ],
+    "includeInGeneratorPrompt": true,
+    "explanation": "A parameter is a declaration too. `Apply(load)` is rejected at the parameter name, because the body's `load(2)` is the module directive and never a call of the parameter. Rename the parameter and its uses: with `step` the program gives `3`.",
+    "notes": "Q-62. Without a module loader the directive in the body is also reported; the declaration error is reported first and is never withheld behind it."
+  },
+  {
+    "id": "load-member-name-is-reserved",
+    "category": "name-resolution",
+    "source": "Meter = {\n    public load(x) = x + 1\n}\nMeter.load(2)",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "ReservedLoadBinding",
+    "expectedParseDiagnosticFragment": "`load` is reserved for module imports. Choose another name.",
+    "probes": [
+      {
+        "source": "Meter = {\n    public Read(x) = x + 1\n}\nMeter.Read(2)",
+        "expectedNeutral": "ok raw=3 n=1"
+      }
+    ],
+    "explanation": "A member named `load` is rejected where it is declared, public or private and at any nesting depth. The dotted use `Meter.load(2)` declares nothing and is not the error.",
+    "notes": "Q-62: the restriction applies where a member is declared; a dotted reference keeps the ordinary dot route."
+  },
+  {
+    "id": "load-property-name-is-reserved",
+    "category": "name-resolution",
+    "source": "load = 5\nload + 1",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "ReservedLoadBinding",
+    "expectedParseDiagnosticFragment": "`load` is reserved for module imports. Choose another name.",
+    "probes": [
+      {
+        "source": "Weight = 5\nWeight + 1",
+        "expectedNeutral": "ok raw=6 n=1"
+      }
+    ],
+    "explanation": "An ordinary property or alias named `load` is rejected at its name.",
+    "notes": "Q-62. Before the decision this program gave 6."
+  },
+  {
+    "id": "load-name-inside-a-list-pattern-is-reserved",
+    "category": "name-resolution",
+    "source": "Read([load]) = 1",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "ReservedLoadBinding",
+    "expectedParseDiagnosticFragment": "`load` is reserved for module imports. Choose another name.",
+    "probes": [
+      {
+        "source": "Read([item]) = item\nRead([7])",
+        "expectedNeutral": "ok raw=7 n=1"
+      }
+    ],
+    "explanation": "A name bound inside a structural pattern is a parameter declaration, so `load` is rejected there as well, at any pattern depth.",
+    "notes": "Q-62: list and sequence patterns alike."
+  },
+  {
+    "id": "load-collecting-parameter-is-reserved",
+    "category": "name-resolution",
+    "source": "Read(*load) = 1",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "ReservedLoadBinding",
+    "expectedParseDiagnosticFragment": "`load` is reserved for module imports. Choose another name.",
+    "probes": [
+      {
+        "source": "Read(*items) = items\nRead(1, 2)",
+        "expectedNeutral": "ok raw=L[1, 2] n=1"
+      }
+    ],
+    "explanation": "A collecting parameter named `load` is rejected. The error covers the name, not the `*` marker.",
+    "notes": "Q-62."
+  },
+  {
+    "id": "load-meta-parameter-is-reserved",
+    "category": "name-resolution",
+    "source": "Capture(meta load) = 1",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "ReservedLoadBinding",
+    "expectedParseDiagnosticFragment": "`load` is reserved for module imports. Choose another name.",
+    "explanation": "A `meta` parameter named `load` is rejected. The error covers the name, not the `meta` modifier.",
+    "notes": "Q-62."
+  },
+  {
+    "id": "load-deconstruction-target-is-reserved",
+    "category": "name-resolution",
+    "source": "first, *load = [1, 2]",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "ReservedLoadBinding",
+    "expectedParseDiagnosticFragment": "`load` is reserved for module imports. Choose another name.",
+    "probes": [
+      {
+        "source": "head, *others = [1, 2]\nothers",
+        "expectedNeutral": "ok raw=L[2] n=1"
+      }
+    ],
+    "explanation": "An assignment-deconstruction target declares a property, so a fixed or collecting target named `load` is rejected at its name.",
+    "notes": "Q-62."
+  },
+  {
+    "id": "capitalized-load-is-an-ordinary-name",
+    "category": "name-resolution",
+    "source": "Load(x) = x + 1\nLoad(2)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "3"
+      }
+    ],
+    "expectedRaw": "3",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "Loader(x) = x + 1\nLoader(2)",
+        "expectedNeutral": "ok raw=3 n=1"
+      },
+      {
+        "source": "X = 'load'\n# load = 5\nX",
+        "expectedNeutral": "ok raw='load' n=1"
+      },
+      {
+        "source": "Read(meter) = meter.load\n1",
+        "expectedNeutral": "ok raw=1 n=1"
+      }
+    ],
+    "includeInGeneratorPrompt": true,
+    "explanation": "Only the exact name `load` is reserved. Names are case-sensitive, so `Load` is an ordinary name that a program may declare and call, as is any longer name such as `Loader`. The word inside a string or a comment is ordinary text, and `meter.load` is a member use, not a declaration.",
+    "notes": "Q-62: the controls. `load` is not a keyword; the reservation applies only where source declares a binding."
+  },
+  {
+    "id": "bare-load-has-no-value",
+    "category": "name-resolution",
+    "source": "X = load\nX",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "UnboundLoadReference",
+    "expectedParseDiagnosticFragment": "'load' has no value",
+    "explanation": "`load` on its own is not a value. A module is imported with `load('url')`, written as a call with one literal URL, and the bare name is rejected wherever it is written.",
+    "notes": "X-36 / Q-62: the bare use keeps its own diagnostic, distinct from the declaration error. A front-end rejection, so no elaborated Lean program exists."
+  }
+]

@@ -72,6 +72,11 @@ public sealed class Parser
     private int _lastReportedCharacterFill = -1;
     private int _recoveryBinderCounter;
 
+    // Reports of the reserved binding name (see ReportReservedBindingName): errors about a
+    // well-formed declaration, which no recovery decision counts (RecoveryErrorCount).
+    private long _reservedBindingNameReports;
+    private SourcePosition? _firstReservedBindingName;
+
     private Parser(
         IReadOnlyList<Token> tokens,
         DiagnosticBag diagnostics,
@@ -676,7 +681,11 @@ public sealed class Parser
         }
 
         parser.RecordTraversal(traversalObservations);
-        return new SyntaxParseResult(root, diagnostics) { FullyRecursiveHeight = structuralHeight };
+        return new SyntaxParseResult(root, diagnostics)
+        {
+            FullyRecursiveHeight = structuralHeight,
+            FirstReservedBindingName = parser._firstReservedBindingName,
+        };
     }
 
     /// <summary>
@@ -1271,6 +1280,55 @@ public sealed class Parser
     private static Property PropertyDeclaredAt(string name, Algorithm body, bool isPublic, Token nameToken)
         => new(name, body, IsPublic: isPublic) { DeclarationSpans = [nameToken.Span] };
 
+    // ── The reserved binding name (Q-62) ────────────────────────────────────
+    // `load` is reserved for the module directive: a written call `load(...)` is the directive
+    // whatever a nearer scope declares (MOD-07, AstHelpers.TryGetUnresolvedLoadArguments), so a
+    // source declaration of the name could never be called as written. THE ONE SOURCE-BINDING
+    // RULE: every place the parser takes a name token as a NEW binding reports it through
+    // ReportReservedBindingName — a property or alias, a clause head's name, a pattern binder at
+    // any depth (plain, collecting or META, CreateBindingPattern) and an assignment-deconstruction
+    // target. Uses are not declarations and are never reported here: a bare reference, a call, a
+    // dot member (`receiver.load` keeps the ordinary dot route), text in a string or a comment.
+    // The parser is where source becomes a tree, so the rule holds for the main document, for a
+    // branch that loads its module on demand, and for every downloaded module (which the loader
+    // parses through the same entry and refuses, ModuleLoader.FetchAndSpliceAsync), while a
+    // host-built tree, which no parser saw, is not judged. `load` stays an identifier: the lexer
+    // and the directive recognizer are unchanged, and the comparison is the ordinary ordinal one
+    // (`Load` is an ordinary name).
+
+    /// <summary>The wording of <see cref="DiagnosticCode.ReservedLoadBinding"/>.</summary>
+    internal const string ReservedBindingNameDiagnostic = "`load` is reserved for module imports. Choose another name.";
+
+    /// <summary>Whether source may not declare <paramref name="name"/>: exactly the module directive's spelling.</summary>
+    internal static bool IsReservedBindingName(string? name)
+        => string.Equals(name, AstHelpers.LoadDirectiveName, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Reports <paramref name="nameToken"/>, a name the source declares, when it is the reserved one:
+    /// <see cref="DiagnosticCode.ReservedLoadBinding"/> over the name alone (never its
+    /// <c>public</c>, <c>meta</c> or <c>*</c>), once per written declaration, used or not. Recovery
+    /// keeps the declaration exactly as written, so its uses resolve to it and report nothing more.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(LeafFrame)]
+    private void ReportReservedBindingName(Token nameToken)
+    {
+        if (!IsReservedBindingName(nameToken.StringValue))
+            return;
+
+        _reservedBindingNameReports++;
+        _firstReservedBindingName ??= nameToken.Span.Start;
+        ReportError(DiagnosticCode.ReservedLoadBinding, ReservedBindingNameDiagnostic, nameToken.Span);
+    }
+
+    /// <summary>
+    /// The errors that made the parser RECOVER, stored or dropped: every reported error except the
+    /// reserved-binding-name ones, which are about a well-formed declaration the tree keeps as
+    /// written. The recovery decisions read this count — whether a clause head is recorded as
+    /// recovered, whether its leftover is reported, whether a parenthesized pattern group parsed
+    /// cleanly — so a reserved name changes no tree, no cross-clause check and no other diagnostic.
+    /// </summary>
+    private long RecoveryErrorCount => _diagnostics.ReportedErrorCount - _reservedBindingNameReports;
+
     // ── The declaration-level output-spreading marker ───────────────────────
     // `A* = x, y`, `A(x, y)* = x, y`: a postfix `*` directly attached to a declaration's
     // name or to its parameter list's `)`, before the head's `=` and on the head's line. It
@@ -1748,6 +1806,7 @@ public sealed class Parser
 
             var nameToken = Current;
             var name = nameToken.StringValue!;
+            ReportReservedBindingName(nameToken);
 
             // Check for duplicate property definition
             if (declaredPropertyNames.Contains(name) || clauseGroups.ContainsKey(name))
@@ -1782,6 +1841,7 @@ public sealed class Parser
 
             var name = Current.StringValue!;
             var nameToken = Current;
+            ReportReservedBindingName(nameToken);
             // The dispatch lookahead recognized this head, so its own ')' is known.
             TryFindClauseHeadClose(NextSignificantIndex(_pos), out var headCloseIndex);
 
@@ -1802,7 +1862,7 @@ public sealed class Parser
             Advance(); // consume identifier
             // Counted reports, never stored ones: recovery must not depend on the budget. Counted
             // ERRORS: a warning is advice about valid source and never marks a head as recovered.
-            var headDiagnosticsStart = _diagnostics.ReportedErrorCount;
+            var headDiagnosticsStart = RecoveryErrorCount;
             Expect(TokenKind.LParen);
             // AN EXPLICITLY EMPTY PARAMETER LIST (Q-46): `F() = body` writes the complete list of ZERO
             // parameters, the head's own argument list with no item. Whole-group classification
@@ -1821,7 +1881,7 @@ public sealed class Parser
             // the family, but its recovered pattern is not evidence about the family's
             // other clauses: it takes part in no cross-clause check (duplicate pattern,
             // pattern arity, output arity), so a malformed clause never poisons a valid one.
-            var headRecovered = _diagnostics.ReportedErrorCount != headDiagnosticsStart
+            var headRecovered = RecoveryErrorCount != headDiagnosticsStart
                 || HasLexicalErrorInHead(nameToken, _tokens[headCloseIndex]);
             var body = ParseOutputLine();
 
@@ -2755,6 +2815,7 @@ public sealed class Parser
                     firstStarToken!, nameToken);
             }
 
+            ReportReservedBindingName(nameToken);
             var kind = isCollectingBinding ? ParameterKind.Collecting : ParameterKind.Normal;
             targets.Add(BindingTargetAt(name, kind, nameToken, collectMarkerToken));
 
@@ -3588,7 +3649,7 @@ public sealed class Parser
         if (NextSignificantIndex(_pos) >= closeIndex)
             return;
 
-        if (_diagnostics.ReportedErrorCount == headDiagnosticsStart)
+        if (RecoveryErrorCount == headDiagnosticsStart)
         {
             ReportError(
                 DiagnosticCode.UnexpectedToken,
@@ -3820,19 +3881,25 @@ public sealed class Parser
     }
 
     /// <summary>
-    /// Builds a named binding pattern with optional collecting metadata.
+    /// Builds a named binding pattern with optional collecting metadata: THE one place a pattern
+    /// binder takes a written name (plain, collecting, the META binder's item, and every recovery
+    /// that keeps a name), so the reserved binding name is reported here for all of them
+    /// (<see cref="ReportReservedBindingName"/>).
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(LeafFrame)]
-    private static Pattern CreateBindingPattern(
+    private Pattern CreateBindingPattern(
         Token nameToken,
         ParameterKind kind = ParameterKind.Normal,
         Token? collectMarkerToken = null)
-        => new Pattern.Bind(nameToken.StringValue!)
+    {
+        ReportReservedBindingName(nameToken);
+        return new Pattern.Bind(nameToken.StringValue!)
         {
             NameSpan = nameToken.Span,
             ParameterKind = kind,
             CollectMarkerSpan = collectMarkerToken?.Span,
         };
+    }
 
     /// <summary>
     /// The CONTEXTUAL <c>meta</c> modifier (CallReference S1, October 2026): the identifier
@@ -4131,7 +4198,7 @@ public sealed class Parser
             case TokenKind.LParen:
                 {
                     var open = Advance(); // consume '('
-                    var itemsDiagnosticsStart = _diagnostics.ReportedErrorCount;
+                    var itemsDiagnosticsStart = RecoveryErrorCount;
                     // `()` is the empty SEQUENCE pattern: it matches only the empty sequence.
                     var items = Current.Kind == TokenKind.RParen ? [] : ParsePatternItems();
                     var close = Current;
@@ -4145,7 +4212,7 @@ public sealed class Parser
                     // collector-only `(*xs)` is valid. The recovered tree keeps the group as
                     // written (the program is never evaluated).
                     if (Pattern.IsSingletonSequenceItems(items)
-                        && _diagnostics.ReportedErrorCount == itemsDiagnosticsStart
+                        && RecoveryErrorCount == itemsDiagnosticsStart
                         && close.Kind == TokenKind.RParen)
                     {
                         ReportErrorAcross(

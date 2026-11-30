@@ -285,10 +285,10 @@ Do not invent unsupported display forms. None of these exist:
 - PascalCase for properties and algorithms: `CircleArea`, `Total`, `Step`.
 - Lowercase/camelCase for implicit parameters: `price`, `radius`, `itemCount`.
 - Single-letter names are fine for conventional math or physics notation.
-- Avoid shadowing builtin/prelude names with parameters, binders, or helper placeholders. Builtin callable names are not reserved (the Boolean literals `true` and `false` are reserved); the builtin/prelude names below are syntactically shadowable, but shadowing them is unsafe because it can break lookup, collection pipelines, or intended builtin calls. Do not generate code that shadows them.
+- Avoid shadowing builtin/prelude names with parameters, binders, or helper placeholders. Builtin callable names are not reserved (the Boolean literals `true` and `false` are reserved, and `load` cannot be declared at all: see RESERVED NAME in section 14); the builtin/prelude names below are syntactically shadowable, but shadowing them is unsafe because it can break lookup, collection pipelines, or intended builtin calls. Do not generate code that shadows them.
 
 Avoid shadowing these parameter or helper names:
-`if`, `while`, `repeat`, `range`, `filter`, `map`, `count`, `contains`, `first`, `last`, `distinct`, `take`, `skip`, `min`, `max`, `sum`, `avg`, `reduce`, `order`, `orderDesc`, `atoms`, `tick`, `load`, `Math`, and the lowercase Math aliases `pi`, `exp`, `abs`, `ceil`, `floor`, `round`, `sign`, `sqrt`, `ln`, `lg`, `sin`, `asin`, `cos`, `acos`, `tan`, `atan`, `atan2`, `pow`, `log`, `random`, `randomInt`. (`e` is an ORDINARY identifier — there is no `Math.E` constant and no `e` binding; Euler's number is `exp(1)` / `Math.Exp(1)`.)
+`if`, `while`, `repeat`, `range`, `filter`, `map`, `count`, `contains`, `first`, `last`, `distinct`, `take`, `skip`, `min`, `max`, `sum`, `avg`, `reduce`, `order`, `orderDesc`, `atoms`, `tick`, `Math`, and the lowercase Math aliases `pi`, `exp`, `abs`, `ceil`, `floor`, `round`, `sign`, `sqrt`, `ln`, `lg`, `sin`, `asin`, `cos`, `acos`, `tan`, `atan`, `atan2`, `pow`, `log`, `random`, `randomInt`. (`e` is an ORDINARY identifier — there is no `Math.E` constant and no `e` binding; Euler's number is `exp(1)` / `Math.Exp(1)`.)
 
 Use alternatives:
 - `total` instead of `sum`
@@ -1089,7 +1089,8 @@ Rules:
 - Module loading requires a downloader configured through the asynchronous parser/engine `RunOptions` surface and obeys an allowed-host policy (the default allowlist is `katlang.org`).
 - Do not invent local file loading or runtime URL construction.
 - A loaded module is self-contained: its names resolve in the module itself and then the built-in prelude, never in the importing program (an importer's `sum`, `abs`, or properties never change what it computes). A name the module does not define is a parameter of the member that uses it, so pass it as an argument (`Lib.Price(10)`) — or let a same-named parameter of the importing algorithm reach it by bare forwarding or formula lifting. Exception, for the module's members only: inside a clause that loads the module itself (`F(n) = { open 'url' … }`), pass it to the member explicitly (`Price(Base)`); an implicit hand-on to a module member there is refused when the clause is selected, while the program's own callables are forwarded to as usual.
-- Only the call form is the directive, and it stays the directive even where the program declares something named `load`. A bare `load` is not a value: `X = load` or `F(load)` is rejected before the program runs unless the program itself declares a property, parameter, or opened member named `load`.
+- RESERVED NAME: `load` is reserved for module imports. Never declare anything named `load`: not a property or alias (`load = 5`), an algorithm or clause (`load(x) = x + 1`), a public or nested member, a parameter (`Apply(load) = ...`, `Read([load]) = ...`, `Read(*load) = ...`, `Capture(meta load) = ...`), or a deconstruction target (`first, *load = ...`). Each is an error at the declared name, even when nothing uses the declaration, in the program and in every module it loads. Choose another name such as `Loader`, `loadValue`, or `reading`; names are case-sensitive, so `Load` is an ordinary name.
+- Only the call form `load('url')` is the directive. A bare `load` is not a value: `X = load` or `F(load)` is rejected before the program runs. `receiver.load` is a member use, not a declaration, and the word inside a string or a comment is ordinary text.
 - Every `load`/`open` of one URL in a program is the SAME module (`open 'url'` is `Lib = load('url')` plus `open Lib`), so its members are computed once; two URLs are two modules.
 Invalid:
     Url = 'https://katlang.org/lib.kat'
@@ -1205,7 +1206,7 @@ Sequence, loop, reducer, and module correctness:
 - any callable is a valid loop step and is invoked like an ordinary call over the state slots (a clause family dispatches its clauses, a builtin's one result is one next-state slot — no wrapper needed); explicit loop step signatures are validated from the step's parameter pattern, not just free identifiers; a top-level variadic loop signature binds the state as an item supply (required prefix/suffix slots, the collecting parameter collects the matched middle slots as one exact list, max unbounded), not an exact structural slot count;
 - captured enclosing names are not counted as loop-state slots;
 - a callback returns its ordinary call result (several rows are one sequence value; `()` is a real element or accumulator, never "skip"); the accumulator binding shape is intentional (sequence value vs top-level collecting slots);
-- `load` appears only in valid compile-time positions (property definition or open list) with exactly one literal HTTPS URL;
+- `load` appears only in valid compile-time positions (property definition or open list) with exactly one literal HTTPS URL, and nothing in the program is named `load` (no property, algorithm, member, parameter, or deconstruction target);
 - conditional branch patterns are not duplicate-equivalent (unique up to binder renaming);
 - opened names are not ambiguous, and a private-but-visible `open` target imports only its public members;
 - unsupported-core requests may intentionally produce only a `# unsupported: ...` comment (the sole exception to the final-output requirement);
@@ -1243,7 +1244,7 @@ Many(), Many(()), Many((), 3), Many([(1, 2)]*)
 
 === BEGIN GENERATED: katlang-spec-examples (DO NOT EDIT BY HAND) ===
 
-Verified reference examples (188 of the 871-case canonical language specification,
+Verified reference examples (191 of the 882-case canonical language specification,
 conformance/cases.json). Every program and expected
 output below is executed against the KatLang engine and (where representable)
 guarded against the Lean model on every build. Treat these as ground truth for the
@@ -3407,6 +3408,28 @@ Regenerate this block from the repo root with:
 
   Displays:
     10
+
+[load-is-reserved-for-module-imports] `load` is reserved for module imports, so a program cannot declare its own `load`. The definition `load(x) = x + 1` is rejected at the name. A call written `load(...)` is always the module directive, so a definition of that name could never be called. Rename the definition and its uses: with `Increment` the program gives `[2, 3]`.
+
+    load(x) = x + 1
+    map([1, 2], load)
+
+  Rejected by the parser: "`load` is reserved for module imports. Choose another name. ..."
+
+[load-parameter-name-is-reserved] A parameter is a declaration too. `Apply(load)` is rejected at the parameter name, because the body's `load(2)` is the module directive and never a call of the parameter. Rename the parameter and its uses: with `step` the program gives `3`.
+
+    Apply(load) = load(2)
+    Apply({ x + 1 })
+
+  Rejected by the parser: "`load` is reserved for module imports. Choose another name. ..."
+
+[capitalized-load-is-an-ordinary-name] Only the exact name `load` is reserved. Names are case-sensitive, so `Load` is an ordinary name that a program may declare and call, as is any longer name such as `Loader`. The word inside a string or a comment is ordinary text, and `meter.load` is a member use, not a declaration.
+
+    Load(x) = x + 1
+    Load(2)
+
+  Displays:
+    3
 
 === END GENERATED: katlang-spec-examples ===
 

@@ -56,6 +56,13 @@ public class MaintainedDocumentationConsistencyTests
     /// </summary>
     public static TheoryData<string, string> StaleShapes() => new()
     {
+        // `load` is reserved for the module directive (Q-62): a source declaration that introduces a binding of
+        // that name is ReservedLoadBinding. The former rule, that such a binding is ordinary, neither banned nor
+        // warned about, and makes a bare `load` valid, survives only for a host-built tree.
+        {
+            @"\breal\s+binding\s+named\s+(?:`|'|<c>)?load(?:`|'|</c>)?\s+(?:is|stays|remains)\s+(?:an\s+)?ordinary\b|\bbindings?\s+named\s+(?:`|'|<c>)?load(?:`|'|</c>)?[^.;\r\n]{0,40}\bneither\s+banned\s+nor\s+warned\b|\brejected\s+before\s+the\s+program\s+runs\s+unless\s+the\s+program\s+itself\s+declares\b|\bstays\s+the\s+directive\s+even\s+where\s+the\s+program\s+declares\s+something\s+named\b",
+            "a source binding named `load` accepted as ordinary (superseded by Q-62: the name is reserved for the module directive)"
+        },
         // Missing root inputs follow output-row order (Q-42, owner decision of 2026-11-28): the rows before the
         // first row that requires an inferred root input run, with their failures and effects. The former rule,
         // that such a root is rejected before any row and no row effect happens, survives only for a root no

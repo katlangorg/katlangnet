@@ -2347,21 +2347,7 @@ internal sealed partial class ModuleLoader
 
             if (syntaxResult.HasErrors)
             {
-                if (HasStructuralBudgetDiagnostic(syntaxResult))
-                {
-                    ReportError(
-                        DiagnosticCode.ModuleNestingTooDeep,
-                        BuildLoadedSourceNestingErrorMessage(moduleUrl),
-                        site);
-                }
-                else
-                {
-                    ReportError(
-                        DiagnosticCode.InvalidLoadedSource,
-                        BuildLoadedSourceParseErrorMessage(moduleUrl, source),
-                        site);
-                }
-
+                ReportLoadedSourceError(syntaxResult, moduleUrl, source, site);
                 return RefuseLoad(load);
             }
 
@@ -2369,8 +2355,7 @@ internal sealed partial class ModuleLoader
             // presentation only; the structured code travels unchanged so the
             // nested diagnostic keeps its semantic family through the re-wrap. The
             // diagnostic's own span is positioned in the MODULE's text and never
-            // leaves the loader: like every other module-parse outcome (a parse
-            // error above is one InvalidLoadedSource at the load site) it is reported
+            // leaves the loader: like the parse errors above, it is reported
             // at the site the current document wrote, so the parse result of this
             // document stays in this document's coordinate space.
             foreach (var diag in syntaxResult.Diagnostics)
@@ -2523,6 +2508,39 @@ internal sealed partial class ModuleLoader
 
         return $"load: cannot load '{moduleUrl}': {sourceDescription}. " +
             "Check that the URL is correct and points directly to a KatLang .kat file.";
+    }
+
+    /// <summary>
+    /// Summarizes one failed module parse at its import site. The first reserved declaration's
+    /// module-relative position belongs in the message. A structural refusal keeps its own code.
+    /// </summary>
+    private void ReportLoadedSourceError(SyntaxParseResult syntax, string moduleUrl, string source, SourceSpan? site)
+    {
+        var declaration = syntax.FirstReservedBindingName;
+        var target = declaration.HasValue ? ModuleLoadTarget.EchoWrittenText(moduleUrl) : moduleUrl;
+        DiagnosticCode code;
+        string message;
+        if (HasStructuralBudgetDiagnostic(syntax))
+        {
+            code = DiagnosticCode.ModuleNestingTooDeep;
+            message = BuildLoadedSourceNestingErrorMessage(target);
+        }
+        else if (declaration.HasValue)
+        {
+            code = DiagnosticCode.ReservedLoadBinding;
+            message = $"load: cannot load '{target}'.";
+        }
+        else
+        {
+            code = DiagnosticCode.InvalidLoadedSource;
+            message = BuildLoadedSourceParseErrorMessage(moduleUrl, source);
+        }
+
+        if (declaration is { } position)
+            message += $" The module declares `load` at line {position.Line}, column {position.Column}. " +
+                "The name is reserved for module imports. Rename that declaration and its uses in the module.";
+
+        ReportError(code, message, site);
     }
 
     /// <summary>

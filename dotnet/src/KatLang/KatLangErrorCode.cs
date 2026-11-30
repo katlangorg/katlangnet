@@ -388,4 +388,7 @@ public enum KatLangErrorCode
     /// a warning of <see cref="ParseResult.Diagnostics"/> with <see cref="KatLangError.FromDiagnostic"/>.
     /// </summary>
     UnreachableClauseAfterCatchAll = 93,
+
+    /// <summary>Front-end <see cref="DiagnosticCode.ReservedLoadBinding"/>.</summary>
+    ReservedLoadBinding = 94,
 }

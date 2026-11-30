@@ -14,16 +14,16 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 871
-- excluded parse-level cases (Lean has no surface parser): 101
+- specification surface cases: 882
+- excluded parse-level cases (Lean has no surface parser): 111
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 746
-- probe observations (checked by surface runners): 1824
+- Lean-guarded cases: 747
+- probe observations (checked by surface runners): 1836
 - internal-node cases live in the semantic-explorer corpus, not here: see
   lean/SemanticExplorerCases.lean
 - cache-publication pilot (KL-06): 4 cases guard their published zero-argument cache entries
   (2 with entries, 2 with an empty cache; 2 of them fail);
-  the other 742 programs have no cache observation, which is not an empty cache;
+  the other 743 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -4025,7 +4025,12 @@ def case_root_input_no_output_row_requires_is_reported_first : Expr :=
 #guard obs case_root_input_no_output_row_requires_is_reported_first == "err unresolvedImplicitParams"
 
 #guard errorObs case_root_input_no_output_row_requires_is_reported_first == .matched (some { kind := "unresolvedImplicitParams", names := ["x"], counts := [] })
--- 746 canonical Lean-guarded specification cases.
+-- capitalized-load-is-an-ordinary-name [name-resolution]: Load(x) = x + 1 \n Load(2)
+def case_capitalized_load_is_an_ordinary_name : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Load" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "Load") [.num 2])])
+#guard obs case_capitalized_load_is_an_ordinary_name == "ok raw=3 n=1"
+
+-- 747 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4778,9 +4783,10 @@ def specCaseIds : List String := [
   "root-input-deconstruction-target-requires-its-source-inputs",
   "root-input-nested-parameter-is-not-a-root-input",
   "root-input-spread-rows-are-ordered-like-other-rows",
-  "root-input-no-output-row-requires-is-reported-first"
+  "root-input-no-output-row-requires-is-reported-first",
+  "capitalized-load-is-an-ordinary-name"
 ]
-#guard specCaseIds.length == 746
+#guard specCaseIds.length == 747
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards

@@ -477,12 +477,13 @@ public enum DiagnosticCode
     StaticStructureLimitExceeded = 61,
 
     /// <summary>
-    /// A written bare reference to <c>load</c> that no property, parameter or opened member binds
-    /// (X-36 / Q-62, October 2026): <c>X = load</c>, <c>load + 1</c>, <c>F(load)</c>. Only the call
-    /// form <c>load('url')</c> is special — the static module directive (MOD-07); the bare name is an
-    /// ordinary reference and the runtime prelude holds no loader value, so it is reported before
-    /// evaluation, wherever it is written and whether or not evaluation would demand it. A real
-    /// binding named <c>load</c> is ordinary and never reported.
+    /// A written bare reference to <c>load</c> (X-36 / Q-62, October 2026): <c>X = load</c>,
+    /// <c>load + 1</c>, <c>F(load)</c>. Only the call form <c>load('url')</c> is special — the static
+    /// module directive (MOD-07); the bare name is an ordinary reference and the runtime prelude holds
+    /// no loader value, so it is reported before evaluation, wherever it is written and whether or
+    /// not evaluation would demand it. Source cannot give the name a binding
+    /// (<see cref="ReservedLoadBinding"/>); a reference that a declaration of the name does bind —
+    /// the one the parser reported and kept, or a host-built tree's — is never reported.
     /// </summary>
     UnboundLoadReference = 62,
 
@@ -579,4 +580,20 @@ public enum DiagnosticCode
     /// source only; a host-built tree gets no such diagnostic.
     /// </summary>
     UnreachableClauseAfterCatchAll = 71,
+
+    /// <summary>
+    /// A source declaration introduces a binding named exactly <c>load</c> (Q-62, decided November
+    /// 2026). The name is reserved for the module directive <c>load('url')</c>, which is recognized
+    /// by its spelling whatever a nearer scope declares, so a declaration of the name could never be
+    /// called as written. Every written binding position is covered: a property or alias
+    /// (<c>load = 5</c>), an algorithm or clause name (<c>load(x) = x + 1</c>), a public or nested
+    /// member, a parameter (<c>Apply(load) = …</c>) at any pattern depth (<c>Read([load])</c>), a
+    /// collecting parameter (<c>Read(*load)</c>), a <c>meta</c> parameter and an
+    /// assignment-deconstruction target (<c>first, *load = …</c>). Reported at the declared name,
+    /// whether or not anything reads it; the comparison is the ordinary case-sensitive one, so
+    /// <c>Load</c> is an ordinary name. Recovery keeps the declaration. In a downloaded module it is
+    /// reported once at the load site and the module is refused. Reported for written source only:
+    /// a host-built tree is not judged.
+    /// </summary>
+    ReservedLoadBinding = 72,
 }

@@ -752,6 +752,12 @@ internal sealed record SyntaxParseResult(Algorithm.User Root, DiagnosticBag Diag
 
     /// <summary>Whether the parse REPORTED an error — stored or dropped by the diagnostic budget.</summary>
     public bool HasErrors => Diagnostics.HasReportedErrors;
+
+    /// <summary>
+    /// The first declared <c>load</c> in this source, even if the diagnostic budget dropped its
+    /// report. The loader names this position in the message while anchoring the span at the import.
+    /// </summary>
+    internal SourcePosition? FirstReservedBindingName { get; init; }
 }
 
 /// <summary>

@@ -104,9 +104,12 @@ public class FrontEndDecisionLeanArtifactTests
     private const int ExpectedExplorerSyntaxErrors = 7;
     // 43 since Q-46 (2026-11-28): `two-empty-parameter-lists-are-duplicate-heads` and
     // `empty-parameter-list-beside-a-parameter-clause-is-an-arity-mismatch` are parser rejections.
-    private const int ExpectedSpecSyntaxErrors = 43;
+    // 52 since Q-62: the nine `load-…-reserved` declaration cases of `reserved-load-name.json` are
+    // parser rejections (`bare-load-has-no-value` is the detector's, so it is not counted here).
+    private const int ExpectedSpecSyntaxErrors = 52;
     private const int ExpectedSemanticGeneratedSyntaxErrors = 4;
-    private const int ExpectedTutorialSyntaxErrors = 3;
+    // 4 since Q-62: the tutorial shows one rejected declaration of the reserved name `load`.
+    private const int ExpectedTutorialSyntaxErrors = 4;
     private const int ExpectedTutorialUnresolvedLoads = 2;
 
     /// <summary>

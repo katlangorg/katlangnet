@@ -438,6 +438,7 @@ public class KatLangErrorCodeTests
             ["OutputSpreadReferenceNeedsCall"] = 69,
             ["DeferredBranchForwardsEnclosingParameter"] = 70,
             ["UnreachableClauseAfterCatchAll"] = 71,
+            ["ReservedLoadBinding"] = 72,
         };
 
         // The retired STR-02 values are no member's value.
@@ -541,6 +542,7 @@ public class KatLangErrorCodeTests
             ["OutputSpreadReferenceNeedsCall"] = 91,
             ["DeferredBranchForwardsEnclosingParameter"] = 92,
             ["UnreachableClauseAfterCatchAll"] = 93,
+            ["ReservedLoadBinding"] = 94,
         };
 
         // The retired STR-02 values (75-79) are no member's value.

@@ -2903,6 +2903,17 @@ Vector(3, 4).Magnitude
 
 A loaded algorithm is called a **module**, and it is self-contained: its names mean what they mean inside the module itself, or the built-in names, never what the loading program defines. One address is one module, however often it is loaded, and a URL is fixed text in single quotes, never computed.
 
+The name `load` is reserved for loading modules, so a program cannot give it to anything of its own:
+
+```
+load(x) = x + 1
+map([1, 2], load)
+```
+
+[Open in Playground](https://katlang.org/#1/-8Hu0xegBuydbctpk)
+
+This program is rejected: `load` is reserved for module imports, and the error is reported at the definition's name. The same holds for a property, a parameter, a member, or a name in a pattern or a deconstruction, and for a definition that nothing uses. A module that defines `load` is rejected when it is loaded. Rename the definition and its uses: with `Increment` in place of `load`, the program gives `[2, 3]`. Names are case-sensitive, so `Load` is an ordinary name.
+
 Loading is off unless the program that runs your code allows it, and a module URL must use `https`. The playground allows `katlang.org` and its subdomains; the command-line tool, with `--allow-loading`, allows any host on the public internet, and refuses an address on your own computer or network.
 
 ---
@@ -3616,7 +3627,7 @@ Postfix forms bind tighter than every operator above them, `^` included.
 | `Algorithm` | `reference.Algorithm` | The captured call's algorithm: pass it on, or call it with new arguments, as in `reference.Algorithm(8)` (dot form only) |
 | `Math` | `Math.Sqrt(2)`, `sqrt(2)` | Mathematical functions and constants (see [Math Functions](#math-functions)) |
 
-Operations that produce a collection (`range`, `filter`, `map`, `order`, `orderDesc`, `distinct`, `take`, `skip`, `atoms`) return a list. Built-in names such as `count` and `if` are not reserved: a definition of your own with the same name takes precedence.
+Operations that produce a collection (`range`, `filter`, `map`, `order`, `orderDesc`, `distinct`, `take`, `skip`, `atoms`) return a list. Built-in names such as `count` and `if` are not reserved: a definition of your own with the same name takes precedence. The one such name you cannot define is `load`, which is reserved for [loading modules](#loading-external-algorithms).
 
 ### When Things Are Evaluated
 
@@ -3657,4 +3668,4 @@ To get a program back from such a link, use `katlang source "<link>"`: it writes
 | `public` | Make a member available to `open` |
 | `open` | Use the public members of other algorithms without a prefix |
 
-`meta` is special only in front of a parameter name in a parameter list; everywhere else it is an ordinary name.
+`meta` is special only in front of a parameter name in a parameter list; everywhere else it is an ordinary name. `load` is not a keyword, but it is reserved for [loading modules](#loading-external-algorithms): a definition, parameter, or member cannot be named `load`.

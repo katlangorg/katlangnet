@@ -478,6 +478,20 @@ public class LanguageSpecRunnerTests
             // checks the evaluator's refusal and the `F()` control.
             "open-provider-with-a-capture-free-list-input-is-refused",
             "open-provider-with-a-capture-free-sequence-input-is-refused",
+            // The reserved module-directive name (Q-62): a source declaration of `load` in any binding
+            // position is a parser rejection, and a bare `load` is a detector rejection (X-36). Both are
+            // parse-level by construction: Lean models neither source processing nor module loading, and
+            // a host-built tree is not judged.
+            "load-is-reserved-for-module-imports",
+            "load-declaration-is-rejected-even-when-unused",
+            "load-parameter-name-is-reserved",
+            "load-member-name-is-reserved",
+            "load-property-name-is-reserved",
+            "load-name-inside-a-list-pattern-is-reserved",
+            "load-collecting-parameter-is-reserved",
+            "load-meta-parameter-is-reserved",
+            "load-deconstruction-target-is-reserved",
+            "bare-load-has-no-value",
         ];
         string[] expectedModelDivergences =
         [

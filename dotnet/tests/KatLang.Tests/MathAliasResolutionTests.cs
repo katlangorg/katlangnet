@@ -180,11 +180,23 @@ public class MathAliasResolutionTests
     [Theory]
     [InlineData("F(sum) = {sum + 1}\nF(5)", 6)]
     [InlineData("F(Math) = {Math + 1}\nF(5)", 6)]
-    [InlineData("F(load) = {load + 1}\nF(5)", 6)]
     public void ExplicitAndCapturedParameters_ShadowEveryPreludeValueKind(
         string source,
         int expected)
         => Assert.Equal(expected, EvalSingle(source));
+
+    [Fact]
+    public void TheModuleDirectiveName_IsTheOnePreludeNameAParameterCannotShadow()
+    {
+        // `load` is reserved for the module directive (Q-62): source cannot declare it, so the
+        // parameter is rejected at its name instead of shadowing the semantic prelude's placeholder
+        // (this program gave 6 until the decision).
+        var failure = Assert.IsType<RunResult.ParseFailure>(KatLangEngine.Run("F(load) = {load + 1}\nF(5)"));
+        var error = Assert.Single(failure.Errors);
+        Assert.Equal(KatLangErrorCode.ReservedLoadBinding, error.Code);
+        var span = Assert.NotNull(error.Span);
+        Assert.Equal((1, 3), (span.Start.Line, span.Start.Column));
+    }
 
     [Fact]
     public void ExplicitAndCapturedParameter_ShadowsConfiguredHostOperation()

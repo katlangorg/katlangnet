@@ -111,7 +111,7 @@ ValidatedOpenExpression = ? an Expression not starting with a string token and s
                      Declarations inside parentheses remain illegal; they
                      belong to brace algorithms. *)
 
-PropertyDefinition = [ "public" ] Identifier [ OutputSpreadMarker ] "=" PropertyBody ;
+PropertyDefinition = [ "public" ] BindingIdentifier [ OutputSpreadMarker ] "=" PropertyBody ;
 PropertyBody       = OutputBundle ;
 
 OutputSpreadMarker = "*" ;
@@ -186,7 +186,7 @@ CollectingBinding        = "*" BindingIdentifier ;
                         F(*values) is the degenerate lone-collecting-binding
                         case. *)
 
-ClauseDefinition = [ "public" ] Identifier "(" [ Pattern ] ")" [ OutputSpreadMarker ] "=" OutputBundle ;
+ClauseDefinition = [ "public" ] BindingIdentifier "(" [ Pattern ] ")" [ OutputSpreadMarker ] "=" OutputBundle ;
                      (* Clause-style definition: Name(pattern) = body.
                         The output-spreading marker belongs to the whole family:
                         every clause carries it (`F(0)* = …`, `F(n)* = …`) or none
@@ -862,7 +862,28 @@ Number          = /[0-9](_*[0-9])*(\.[0-9](_*[0-9])*)?(e[+-]?[0-9](_*[0-9])*)?/ 
                      magnitudes above the finite range. That recovery behavior is not
                      admitted by this production and is pinned separately by
                      Utf16LexerContractTests. *)
-BindingIdentifier = Identifier ;
+BindingIdentifier = Identifier - "load" ;
+                  (* The name a declaration introduces: a property, alias,
+                     algorithm or clause name (PropertyDefinition,
+                     ClauseDefinition), a parameter at any pattern depth
+                     (PatternAtom, CollectingBinding, MetaParameter), and an
+                     assignment-deconstruction target (BindingTarget).
+                     THE RESERVED BINDING NAME: a BindingIdentifier is never
+                     "load". The name is reserved for the module directive
+                     load('url'), which is recognized by its spelling whatever
+                     a nearer scope declares, so a declaration of it could
+                     never be called as written. Declaring it is the error
+                     ReservedLoadBinding at the name, whether or not anything
+                     uses the declaration, in the program and in every module
+                     it loads. "load" is NOT a ReservedWord: it lexes as an
+                     Identifier, and every use that declares nothing is
+                     unchanged — the directive call load('url'), a bare
+                     reference (the error UnboundLoadReference), a member
+                     after a dot (receiver.load), and text in a string or a
+                     comment. The comparison is exact and case-sensitive:
+                     "Load" is an ordinary name. No builtin name is reserved:
+                     "if", "sum" and the others may be declared, and then
+                     shadow the prelude. *)
 Identifier      = IdentifierStart { IdentifierPart } ;
                   (* An Identifier is a maximal identifier-shaped word that is
                      not a ReservedWord: the lexer scans the longest run of
