@@ -2217,6 +2217,42 @@ public class DetachedExportedEvaluationTests
         }
     }
 
+    /// <summary>
+    /// THE LINK RECEIVER'S CALLEE ON EVERY ROUTE (ledger R-1, <see cref="OpenSelectionSite.LinkReceiverCallee"/>; compared
+    /// with Lean by the host-parent differential's <c>openReceiverConsumptions</c> guards). The receiver <c>Mk(0)</c> of
+    /// <c>A = Mk(0).Algorithm</c> (HP-24a/b) selects <c>Mk</c> through <c>open Box.Sub</c> from a COLD level (the receiver's
+    /// own lookup resolves it) and a MEMOIZED one (the row's <c>H(1)</c> did): the same evidence, noted whole. HP-24d's
+    /// receivers consume in the order their computations began — <c>Mk2</c>'s first, each at a later receiver ordinal —
+    /// with their own consulted levels, and HP-24e's receiver selects HP-20f's <c>Sel</c> on the success path.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RoutesWithSuspension))]
+    public async Task R1_LinkReceiverCallees_CarryTheirEvidenceInTheReceiversOrder_OnEveryRoute(Route route)
+    {
+        static Expr Program(string id) => HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id).Program;
+        static string Steps(ObservedOpenSelection consumption) => string.Join(";", consumption.Steps.Select(s => $"{s.Frame}:{s.Receiver}.{s.Member}"));
+        foreach (var (id, resolved, reused) in new[] { ("HP-24a", 1L, 0L), ("HP-24b", 0L, 1L) })
+        {
+            var consumption = Assert.Single(await ObserveConsumedSelections(Program(id), route));
+            Assert.Equal((OpenSelectionSite.LinkReceiverCallee, "A", "Mk", "Box.Sub", (long?)resolved, (long?)reused, "Box.Sub:Box.Sub"),
+                (consumption.Site, consumption.Record, consumption.Name, consumption.Provider, consumption.LevelsResolved,
+                    consumption.LevelsReused, Steps(consumption)));
+            Assert.Equal(consumption.Steps, consumption.Noted);
+        }
+
+        var two = await ObserveConsumedSelections(Program("HP-24d"), route);
+        Assert.Equal([("Mk2", "Lib.Inner", "Lib.Inner:Lib.Inner"), ("Mk", "Box.Sub", "Lib.Inner:Lib.Inner;Box.Sub:Box.Sub")],
+            two.Select(c => (c.Name, c.Provider, Steps(c))));
+        Assert.All(two, c => Assert.Equal(OpenSelectionSite.LinkReceiverCallee, c.Site));
+        Assert.All(two, c => Assert.Equal(c.Steps, c.Noted));
+        Assert.True(two[0].Receiver < two[1].Receiver);
+        Assert.Equal(two[0].Steps[0].Serials, two[1].Steps[0].Serials);
+        Assert.True(two[1].Steps[0].Serials.Single() > two[1].Steps[1].Serials.Single());
+
+        var effect = Assert.Single(await ObserveConsumedSelections(Program("HP-24e"), route));
+        Assert.Equal((OpenSelectionSite.LinkReceiverCallee, "A", "Sel", "Box", ""), (effect.Site, effect.Record, effect.Name, effect.Provider, Steps(effect)));
+    }
+
     /// <summary>The consumed <c>open</c> selections one run of <paramref name="program"/> on <paramref name="route"/> records.</summary>
     private static async Task<IReadOnlyList<ObservedOpenSelection>> ObserveConsumedSelections(Expr program, Route route)
     {

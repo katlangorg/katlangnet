@@ -23,14 +23,14 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 4733
-- guarded: 4572 (717 may capture calls, 3855 cannot)
+- corpus programs: 4739
+- guarded: 4578 (723 may capture calls, 3855 cannot)
 - excluded: 161
   language-spec: 888 programs, 752 guarded (102 may capture calls), 112 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2821 programs, 2808 guarded (131 may capture calls), 13 excluded: the source does not parse (Lean has no surface parser)
   explorer-internal: 19 programs, 19 guarded (0 may capture calls)
   generated: 744 programs, 735 guarded (365 may capture calls), 9 excluded: invalid front-end programs (Lean has no surface front end)
-  host-parent: 210 programs, 210 guarded (83 may capture calls)
+  host-parent: 216 programs, 216 guarded (89 may capture calls)
   modules: 15 programs, 12 guarded (0 may capture calls), 3 excluded: C#-only by the corpus's reviewed reason
   planned-loop-temps: 36 programs, 36 guarded (36 may capture calls)
 
@@ -8926,6 +8926,12 @@ def generatedPrograms : List Expr := [
 #guard Expr.mayCaptureCalls HostParentDifferential.hp_23l == true
 #guard Expr.mayCaptureCalls HostParentDifferential.hp_23n == true
 #guard Expr.mayCaptureCalls HostParentDifferential.hp_23m == true
+#guard Expr.mayCaptureCalls HostParentDifferential.hp_24a == true
+#guard Expr.mayCaptureCalls HostParentDifferential.hp_24b == true
+#guard Expr.mayCaptureCalls HostParentDifferential.hp_24c == true
+#guard Expr.mayCaptureCalls HostParentDifferential.hp_24d == true
+#guard Expr.mayCaptureCalls HostParentDifferential.hp_24e == true
+#guard Expr.mayCaptureCalls HostParentDifferential.hp_24f == true
 
 /-- The guarded programs of this corpus, listed by the loop that emits the guards above; the
     expected totals are computed independently from the corpus partition and from C#'s verdicts. -/
@@ -9139,10 +9145,16 @@ def hostParentPrograms : List Expr := [
   HostParentDifferential.hp_23k,
   HostParentDifferential.hp_23l,
   HostParentDifferential.hp_23n,
-  HostParentDifferential.hp_23m
+  HostParentDifferential.hp_23m,
+  HostParentDifferential.hp_24a,
+  HostParentDifferential.hp_24b,
+  HostParentDifferential.hp_24c,
+  HostParentDifferential.hp_24d,
+  HostParentDifferential.hp_24e,
+  HostParentDifferential.hp_24f
 ]
-#guard hostParentPrograms.length == 210
-#guard (hostParentPrograms.filter Expr.mayCaptureCalls).length == 83
+#guard hostParentPrograms.length == 216
+#guard (hostParentPrograms.filter Expr.mayCaptureCalls).length == 89
 
 /-! ## modules -/
 
@@ -9260,5 +9272,5 @@ def plannedLoopTempPrograms : List Expr := [
 #guard plannedLoopTempPrograms.length == 36
 #guard (plannedLoopTempPrograms.filter Expr.mayCaptureCalls).length == 36
 
--- 4572 gate guards over 4733 corpus programs.
+-- 4578 gate guards over 4739 corpus programs.
 end KatLang.MayCaptureCallsCorpus

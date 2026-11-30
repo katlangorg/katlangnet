@@ -3090,7 +3090,7 @@ public static partial class Evaluator
     /// <see cref="DotPathReachesRuntimeAlias"/>), whose projection then selects through this lookup.
     /// </summary>
     private static EvalResult<ResolvedLexicalProperty> LookupLexicalNoted(
-        Algorithm alg, string name, EvalCtx ctx, OpenSelectionObservations.SuppliedNameLookup? lookup = null)
+        Algorithm alg, string name, EvalCtx ctx, OpenSelectionObservations.AttributedLookup? lookup = null)
     {
         var resolved = LookupLexicalRaw(alg, name, ctx);
         return resolved.IsOk && resolved.Value.Open is not null
@@ -3121,7 +3121,7 @@ public static partial class Evaluator
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static EvalResult<ResolvedLexicalProperty> AdmitOpenAccess(
-        ResolvedLexicalProperty resolved, EvalCtx ctx, OpenSelectionObservations.SuppliedNameLookup? lookup)
+        ResolvedLexicalProperty resolved, EvalCtx ctx, OpenSelectionObservations.AttributedLookup? lookup)
     {
         if (ctx.CallStack is not AnnotatedReadOnlyList<Algorithm> { InputRecord: { } record })
             return EvalResult<ResolvedLexicalProperty>.Ok(resolved);
@@ -3231,13 +3231,15 @@ public static partial class Evaluator
     /// is <paramref name="record"/>) on <paramref name="observer"/>, before its first note: the cell's alias, the selected
     /// member with the owner serials its admission uses (<see cref="AdmitsOpenTargetStep"/>, the same law, which notes
     /// nothing), the provider, and the selection's target evidence as its replay will meet it — the earlier consulted
-    /// levels', then the deciding level's (<see cref="ExpandOpenTargetAdmissions"/>). Observation only; never inlined, so
-    /// an unobserved consumption's frame gains nothing.
+    /// levels', then the deciding level's (<see cref="ExpandOpenTargetAdmissions"/>) — attributed to its site by the caller
+    /// (<paramref name="lookup"/>, a supplied name's projection) or by an open attribution scope
+    /// (<see cref="OpenSelectionObservations.TakeAttribution"/>, a link receiver's callee). Observation only; never
+    /// inlined, so an unobserved consumption's frame gains nothing.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static OpenSelectionObservations.Entry? ObserveConsumedOpenSelection(
         OpenSelectionObservations observer, ResolvedLexicalProperty resolved, AliasCellInputs record, EvalCtx ctx,
-        OpenSelectionObservations.SuppliedNameLookup? lookup)
+        OpenSelectionObservations.AttributedLookup? lookup)
     {
         var open = resolved.Open!;
         AdmitsOpenTargetStep(resolved.Binding, resolved.Owner.Algorithm!, ctx, out var memberSerials);
@@ -3254,6 +3256,7 @@ public static partial class Evaluator
         }
         complete = complete && ExpandOpenTargetAdmissions(open.Level, steps, max);
         var alias = record.Refusal() is EvalError.LocalOnlyProperty { PropertyName: var name } ? name : "?";
+        lookup ??= observer.TakeAttribution(resolved.Binding.Name, ctx.CallStack);
         return observer.RecordConsumption(alias, resolved.Binding, open.Provider, memberSerials, steps, complete, ctx.Observations!, lookup);
     }
 

@@ -12,8 +12,9 @@ namespace KatLang.Tests;
 /// (<see cref="MetamorphicStructuralIdentity.Encode"/>, KL-07), which the generated guards compare
 /// with the Lean exporter's text: unlike <see cref="Neutral"/>, it never writes two values alike.
 /// A case of an R-1 family (<see cref="HostParentDifferentialCorpus.ObservesOpenConsumptions"/>) also carries
-/// the consumed <c>open</c> selections of its retained cells' computations at a supplied name's projection
-/// (<see cref="OpenConsumptionTrace"/>), which the generated <c>openConsumptions</c> guard compares with Lean's.
+/// the consumed <c>open</c> selections of its retained cells' computations at a supplied name's projection and at a
+/// supplied link receiver's callee (<see cref="OpenConsumptionTrace"/>), which the generated <c>openConsumptions</c> and
+/// <c>openReceiverConsumptions</c> guards compare with Lean's.
 /// </summary>
 public sealed record HostParentObservation(
     string Neutral,
@@ -103,9 +104,12 @@ public static class HostParentDifferentialHarness
         foreach (var (name, observations) in new[] { ("optimized", optimizedObservations), ("async", asyncObservations) })
         {
             var other = OpenConsumptionTrace.Normalize(id, observations!.OpenSelections!, succeeded);
-            Require(id, generic.Entries.SequenceEqual(other.Entries, StringComparer.Ordinal) && generic.OtherSites == other.OtherSites,
+            Require(id, generic.Entries.SequenceEqual(other.Entries, StringComparer.Ordinal)
+                    && generic.ReceiverEntries.SequenceEqual(other.ReceiverEntries, StringComparer.Ordinal)
+                    && generic.OtherNames.SequenceEqual(other.OtherNames, StringComparer.Ordinal),
                 $"generic and {name} routes observed different open consumptions: [{string.Join(", ", generic.Entries)}] " +
-                $"(+{generic.OtherSites} at other sites) vs [{string.Join(", ", other.Entries)}] (+{other.OtherSites})");
+                $"receivers [{string.Join(", ", generic.ReceiverEntries)}] (+[{string.Join(", ", generic.OtherNames)}] at other sites) vs " +
+                $"[{string.Join(", ", other.Entries)}] receivers [{string.Join(", ", other.ReceiverEntries)}] (+[{string.Join(", ", other.OtherNames)}])");
         }
 
         return generic;

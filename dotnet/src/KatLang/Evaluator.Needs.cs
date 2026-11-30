@@ -401,8 +401,8 @@ public static partial class Evaluator
     private static EvalResult<ResolvedLexicalProperty> LookupSuppliedNameObserved(string name, EvalCtx caller)
     {
         var observations = caller.Observations!;
-        return LookupLexicalNoted(caller.CallStack[0], name, caller,
-            new OpenSelectionObservations.SuppliedNameLookup(observations.OpenProviderLevelCount, observations.OpenLevelReuseCount));
+        return LookupLexicalNoted(caller.CallStack[0], name, caller, new OpenSelectionObservations.AttributedLookup(
+            OpenSelectionSite.SuppliedName, observations.OpenProviderLevelCount, observations.OpenLevelReuseCount));
     }
 
     /// <summary>

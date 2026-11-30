@@ -154,12 +154,12 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   nonempty, and an explicitly empty list only where that changes access (KL-04,
   HP-05j/k; a hand-written Lean guard in `lean/CoreTests/NameOwnership.lean`
   pins the same absent-versus-empty pair without the encoder).
-  The generated module's `*CaseIds.length` guards check its partition. On 2026-11-30 (`297ff102`),
-  all 210 cases were comparable and 125 had pre-wired parents. There were 325 named cache guards,
-  252 on the 123 successful cases and 73 on the 87 failing cases. Each successful case also had a structural
+  The generated module's `*CaseIds.length` guards check its partition. On 2026-11-30 (`fc385fa2` with the
+  receiver-callee witnesses HP-24a…f), all 216 cases were comparable and 125 had pre-wired parents. There were
+  332 named cache guards, 258 on the 128 successful cases and 74 on the 88 failing cases. Each successful case also had a structural
   guard, with two additional negative cross-checks for HP-17a/b.
-  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (210),
-  `MinimumComparableCasesWithPreWiredParents` (125) and `MinimumSuccessCacheGuards` (252).
+  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (216),
+  `MinimumComparableCasesWithPreWiredParents` (125) and `MinimumSuccessCacheGuards` (258).
   Each coverage-drop control subtracts one from its measured metric and requires the reduced corpus to fall
   below the floor. When a metric grows, raise the corresponding floor in the same change.
   A future reviewed model divergence would be excluded from the

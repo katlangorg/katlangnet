@@ -1948,3 +1948,14 @@ The owner decided both parts of Q-40: a successful structured evaluation stays s
 Rejected or not done: no compatibility member keeps the old property alive, because it could only be eager or throw; no result caches a projection; no new budget or limit was introduced for the request; a host return is not charged. Q-41 is untouched, cancellation precedence in `KatLangEngine.Run` included. Dated notes that say Q-40 is open, or that the engine's projection can fail a run, are statements of their own dates and were not rewritten.
 
 Evidence: `artifacts/validation/q40-host-atom-projection/`.
+
+## R-1 evidence at a supplied link receiver's callee — 2026-11-30 (evidence only)
+
+Formal-evidence strengthening, over `main` @ `fc385fa2`: no owner decision, no law text, title, marker or registry status changed, no observable behaviour change; Q-59 stays OPEN and the totals are unchanged.
+
+1. **What is compared.** The one consumption the first comparison left out of its corpus: the callee name of a supplied `X.Algorithm` link's receiver call, looked up by the receiver cell's VALUE (HP-20f's `A = Sel(1).Algorithm` consumes `Sel` there). C# attributes that lookup to the receiver its link allocated, with an attribution scope around the unchanged callee law; Lean reads the same occurrence from the receiver cell (`NeedLink.receiverCell`), whose plan execution looks the name up first, through the state-free lookup at the cell's recorded context. Each occurrence is one cell in both engines, and a receiver is allocated by the channel that demands it, so the receivers' allocation order is the order their callees are consumed.
+2. **Witnesses.** Every HP-19…HP-24 case has one `openReceiverConsumptions` guard beside its `openConsumptions` guard. HP-24a/b compare a cold and a memoized level, HP-24c a refused consumption, HP-24d two receivers that start in the reverse of their links' written order (mutation guards reject that order, a dropped lookup, a misattributed step and reordered steps), HP-24e HP-20f's program correctly classified. HP-24f shows why a plain supplied call's callee is not compared: its cells are demanded in no order the final heap records.
+3. **Laws: not changed.** PROP-08 already states the rule this evidence supports. What remains unproved is unchanged: that the notes are all of a cell's input reads, and the other half of E-22. Plain supplied calls, value reads, receiver heads, `.string` receivers, a planned `.Algorithm` invocation's receiver and alias steps are not compared.
+4. **Records.** `decision-lineages.md` § R-1 — the `open`-target rule gains a dated evidence item; formal ledger rows R-1 and E-21 and `docs/design/differential-observations.md` § Open-target admission evidence state the comparison, its order argument and its limits.
+
+Evidence: `artifacts/validation/r1-receiver/`.

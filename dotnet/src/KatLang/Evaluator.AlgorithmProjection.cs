@@ -78,10 +78,20 @@ public static partial class Evaluator
                ?? _receiver!;
 
         private NeedCell NewReceiver(Expr.DotCall edge)
-            => !InvocationReceiver || edge.Target is Expr.Param
-                ? SupplyCell(edge.Target, Caller, Values, retained: true)
-                : new NeedCell(edge.Target, new InvocationReceiverSuspension(edge, Caller, Values), Caller.Budget,
+        {
+            if (InvocationReceiver && edge.Target is not Expr.Param)
+            {
+                return new NeedCell(edge.Target, new InvocationReceiverSuspension(edge, Caller, Values), Caller.Budget,
                     runtimeProjection: false, Caller.Budget.CancellationToken);
+            }
+
+            var receiver = SupplyCell(edge.Target, Caller, Values, retained: true);
+            // A supplied link's own receiver computation, registered for a run that observes its consumed open selections
+            // (ledger R-1, OpenSelectionSite.LinkReceiverCallee): observation only.
+            if (!InvocationReceiver && edge.Target is not Expr.Param && Caller.Observations?.OpenSelections is { } observer)
+                observer.NoteLinkReceiver(receiver);
+            return receiver;
+        }
 
         // Test observation only: whether the receiver cell has been established.
         internal bool HasReceiver => Volatile.Read(ref _receiver) is not null;

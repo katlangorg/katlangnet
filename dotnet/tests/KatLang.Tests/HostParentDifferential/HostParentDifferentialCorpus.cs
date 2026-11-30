@@ -44,7 +44,8 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// The host-parent differential corpus: the HP-01..HP-14 matrix of HOST-DIFF-1 (and DECON-CACHE-2's HP-15,
 /// KL-06's failed-run publications HP-16, KL-07's neutral-text collision HP-17, EXPORTED-DETACHED's HP-18
 /// and R-1's retained runtime-alias cells HP-19, with their open route HP-20 and the open-target rule's
-/// witnesses HP-22, whose HP-22t…z carry several admissions in a fixed order for the admission-evidence comparison)
+/// witnesses HP-22, whose HP-22t…z carry several admissions in a fixed order for the admission-evidence comparison,
+/// and the same evidence at a supplied link receiver's callee, HP-24)
 /// plus the discovered shapes (record-equal / shared / reused host objects,
 /// parent-replacing wiring routes, alias and family variants). Pure, Lean-representable ASTs only: no host
 /// operations, integer numbers.
@@ -900,6 +901,9 @@ public static class HostParentDifferentialCorpus
             // lexical lookup, a state-free judgment of the model, and recorded where the selected member is consumed
             // (`noteOpenAccess` in `lookupLexicalPropertyNoted`), so the reuse is refused in both row orders.
             const string Opened = "Cap(meta r) = r\nF(y) = {\n  open Box\n  Box = {\n    public G(x) = if(true, x + 1, y + 0)\n  }\n  A = Cap(G(0)).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
+            // HP-20f's cell selects Sel through the open as the CALLEE of its link's receiver call `Sel(1)` (HP-24e is the
+            // same program correctly classified).
+            const string OpenedReceiver = "Cap(meta r) = r\nEffect(*xs) = tick()\nSame(f, f) = 0\nF(y) = {\n  open Box\n  Box = {\n    public Sel(k) = if(true, Cap(Effect()), y + 0)\n  }\n  A = Sel(1).Algorithm\n  P = A + 0\n  Same(A, A), P\n}\nF(1)\n";
             Case("HP-20a", "R-1 (open route): an open-provided local-only member's admitted access is the cell's input read, so the sibling's reuse is refused (formerly S[6, 6], unrefused)",
                 MisExposedSource(With(Opened, "A(5), P"), "F.P"), "P");
             Case("HP-20b", "R-1 (open route): the same sibling establishing the cell is refused at the member access in the row (the other row order)",
@@ -912,8 +916,7 @@ public static class HostParentDifferentialCorpus
             Case("HP-20e", "R-1 (open route): the forwarded shape with the sibling first is refused at the member access",
                 MisExposedSource(With(OpenedForwarded, "P, B(5), A(5)"), "F.P"), "P");
             cases.Add(new("HP-20f", "R-1 (open route): a cold VALUE channel of a cell known to depend on an open access is refused before its effect runs",
-                MisExposedSource("Cap(meta r) = r\nEffect(*xs) = tick()\nSame(f, f) = 0\nF(y) = {\n  open Box\n  Box = {\n    public Sel(k) = if(true, Cap(Effect()), y + 0)\n  }\n  A = Sel(1).Algorithm\n  P = A + 0\n  Same(A, A), P\n}\nF(1)\n", "F.P"),
-                L("P")) { ExpectedTickCount = 0 });
+                MisExposedSource(OpenedReceiver, "F.P"), L("P")) { ExpectedTickCount = 0 });
             Case("HP-20g", "R-1 control: an EXPORTED member of a local-only provider is no input; the exported sibling shares the cell",
                 Classified("Cap(meta r) = r\nF(y) = {\n  open Box\n  Box = {\n    public G(x) = x + 1\n    public H = y + 0\n  }\n  A = Cap(G(0)).Algorithm\n  P = A(5) + 0\n  P, A(5)\n}\nF(1)\n"), "P");
 
@@ -1067,6 +1070,27 @@ public static class HostParentDifferentialCorpus
             cases.Add(new("HP-23m", "per-call isolation: each call of F has its own activation of Build and its own exported T, shared by the row and Observe",
                 Classified(With(ReturnedInner, "B(2), Observe, y").Replace("    G(x) = x + z", "    T = tick()\n    G(x) = x + z + T", StringComparison.Ordinal) + "F(1), F(2)\n"),
                 L("Observe", "T")) { ExpectedTickCount = 2 });
+
+            // HP-24: THE ADMISSION EVIDENCE AT A SUPPLIED LINK RECEIVER'S CALLEE (ledger R-1; the openReceiverConsumptions
+            // guards, OpenConsumptionTrace). `A = Mk(0).Algorithm` supplies the receiver call `Mk(0)`, whose VALUE selects Mk
+            // through the open: from a cold and a memoized level, refused at the target's step when the falsely exported
+            // sibling establishes the cell, and HP-20f's program correctly classified. HP-24d's two receivers start in the
+            // reverse of their links' written order, each with its own consulted levels; HP-24f's plain supplied calls are
+            // demanded in the reverse of their allocation order, which is why such calls are not compared.
+            const string Receiver = "Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public Mk(k) = Cap(Inc(k))\n      public H(k) = k\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  A = Mk(0).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
+            Case("HP-24a", "R-1 receiver callee: the receiver Mk(0)'s VALUE selects Mk through open Box.Sub, cold, with the step Sub",
+                Classified(With(Receiver, "A(5), P")), "P");
+            Case("HP-24b", "R-1 receiver callee: the row's H(1) resolves the level first (memoized in C#), the receiver reuses it",
+                Classified(With(Receiver, "H(1), A(5), P")), "P");
+            Case("HP-24c", "R-1 receiver callee: the falsely exported sibling establishes the cell, refused at the receiver's step Sub",
+                MisExposedSource(With(Receiver, "P, A(5)"), "F.P"), "P");
+            const string Receivers = "Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public Mk(k) = Cap(Inc(k))\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Dec(x) = x - 1\n  Both(f, g) = if(g(0) + f(0) > 0, Cap(Inc(0)), Cap(Dec(0)))\n  Sel(k) = {\n    open Lib.Inner\n    Lib = {\n      public Inner = {\n        public Mk2(j) = Cap(Dec(j))\n        k\n      }\n      0\n    }\n    Both(Mk(k).Algorithm, Mk2(k).Algorithm)\n  }\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n";
+            Case("HP-24d", "R-1 receiver callees: Both(f, g) invokes g first, so Mk2's receiver (decided at Sel's level) starts before Mk's (Sel's level, then F's)",
+                Classified(Receivers), "P");
+            cases.Add(new("HP-24e", "R-1 receiver callee: HP-20f correctly classified; the same evidence, and the effect runs once",
+                Classified(OpenedReceiver), L("P")) { ExpectedTickCount = 1 });
+            Case("HP-24f", "R-1 scope: Pick(a, b) = b + a demands H(k) before G(k); plain supplied calls stay outside the comparison",
+                Classified("Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public G(x) = x + 1\n      public H(x) = x + 2\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Pick(a, b) = b + a\n  Sel(k) = if(Pick(G(k), H(k)) > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n"), "P");
         }
 
         return cases.AsReadOnly();
@@ -1074,11 +1098,12 @@ public static class HostParentDifferentialCorpus
 
     /// <summary>
     /// The R-1 families — retained runtime-alias cells HP-19, their <c>open</c> route HP-20, the escaped projection HP-21,
-    /// the open-target rule's witnesses HP-22 and the returned callables HP-23 — whose cases also compare the consumed
-    /// <c>open</c> selections of their retained cells' computations with Lean (<see cref="OpenConsumptionTrace"/>, the
-    /// generated <c>openConsumptions</c> guard), the cases that consume none included.
+    /// the open-target rule's witnesses HP-22, the returned callables HP-23 and the link receivers' callees HP-24 — whose
+    /// cases also compare the consumed <c>open</c> selections of their retained cells' computations with Lean
+    /// (<see cref="OpenConsumptionTrace"/>, the generated <c>openConsumptions</c> and <c>openReceiverConsumptions</c>
+    /// guards), the cases that consume none included.
     /// </summary>
-    public static IReadOnlyList<string> OpenConsumptionFamilies { get; } = ["HP-19", "HP-20", "HP-21", "HP-22", "HP-23"];
+    public static IReadOnlyList<string> OpenConsumptionFamilies { get; } = ["HP-19", "HP-20", "HP-21", "HP-22", "HP-23", "HP-24"];
 
     /// <summary>Whether <paramref name="hostCase"/> belongs to <see cref="OpenConsumptionFamilies"/>.</summary>
     public static bool ObservesOpenConsumptions(HostParentCase hostCase)
