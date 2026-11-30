@@ -117,7 +117,12 @@ public class SemanticReductionTests(ITestOutputHelper output)
     // Re-recorded in November 2026 for a LANGUAGE change, not a recipe change (issue #204, lists
     // evaluated on demand): the programs render byte-identically, their descriptors carry the
     // expectations of the new semantics (SemanticPathCoverageTests.PreexistingDigest).
-    internal const string FixedCorpusDigest = "sha256:c7313df272cef2724ca331eed0340664b74bdc5d066a2de651507a220b04f7e8";
+    // Re-recorded in December 2026 for a DESCRIPTION change, not a recipe or language change: every
+    // profile detail now names the effective loop-nesting limit (Q-39, `loopNesting:1024`). Removing
+    // that entry from all 1,163 profile details of the 239 cases gives back the previous digest,
+    // sha256:c7313df272cef2724ca331eed0340664b74bdc5d066a2de651507a220b04f7e8, so ids, sources,
+    // expectations and every other recorded field are unchanged.
+    internal const string FixedCorpusDigest = "sha256:64d877cc569e41a750091cb1d6615c275f7b2129c5d8800d15c6e9a03feb6a86";
 
     /// <summary>
     /// The cases <see cref="FixedCorpusDigest"/> covers: the fixed corpus without the named path and tick

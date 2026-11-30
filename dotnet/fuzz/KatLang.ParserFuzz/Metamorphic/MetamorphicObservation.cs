@@ -183,10 +183,11 @@ internal sealed record MetamorphicSurfaceProjection(
 /// observations: they may be compared between C# executions and are never compared with
 /// Lean, which models an unbounded evaluator with no notion of work.
 ///
-/// <para><see cref="EvaluationSteps"/> and <see cref="PeakDynamicDepth"/> are carried for
-/// DIAGNOSTICS only under the Phase 1 relation, because the repository's established contract
-/// for the dotted/ordinary pair asserts materialization equality and does not claim the two
-/// forms share one definition of a "step". Relations that DO claim them say so explicitly.</para>
+/// <para><see cref="EvaluationSteps"/>, <see cref="PeakDynamicDepth"/> and
+/// <see cref="PeakLoopNesting"/> are carried for DIAGNOSTICS only under the Phase 1 relation,
+/// because the repository's established contract for the dotted/ordinary pair asserts
+/// materialization equality and does not claim the two forms share one definition of a "step".
+/// Relations that DO claim them say so explicitly.</para>
 ///
 /// <para>The Phase 3 fields are all <c>init</c> properties with Phase 1/2 defaults, so an
 /// observation taken through the original path is byte-for-byte the record it always was and
@@ -202,6 +203,14 @@ internal sealed record MetamorphicOperationalObservation(
 {
     /// <summary>What this surface could report. Defaults to the Phase 1/2 observed set.</summary>
     public MetamorphicFacets Facets { get; init; } = MetamorphicFacets.Observed;
+
+    /// <summary>
+    /// The most <c>while</c>/<c>repeat</c> loops the run had running at once
+    /// (<c>EvaluationBudget.PeakLoopNesting</c>, Q-39). It has its own counter: a running loop charges
+    /// no depth, so <see cref="PeakDynamicDepth"/> never includes it, and the loop's rounds are in
+    /// <see cref="EvaluationSteps"/>. Zero on a surface that hands back no budget.
+    /// </summary>
+    public int PeakLoopNesting { get; init; }
 
     /// <summary>Stable identifier of the entry point that produced this observation.</summary>
     public string Surface { get; init; } = MetamorphicSurfaces.DefaultSurfaceId;
@@ -241,7 +250,8 @@ internal sealed record MetamorphicOperationalObservation(
             $"steps={EvaluationSteps.ToString(CultureInfo.InvariantCulture)} " +
             $"materializedItems={MaterializedItems.ToString(CultureInfo.InvariantCulture)} " +
             $"materializedStringChars={MaterializedStringChars.ToString(CultureInfo.InvariantCulture)} " +
-            $"peakDepth={PeakDynamicDepth.ToString(CultureInfo.InvariantCulture)} optimizer={OptimizerPolicy}";
+            $"peakDepth={PeakDynamicDepth.ToString(CultureInfo.InvariantCulture)} " +
+            $"peakLoops={PeakLoopNesting.ToString(CultureInfo.InvariantCulture)} optimizer={OptimizerPolicy}";
 
         if (Projection is { } projection)
         {

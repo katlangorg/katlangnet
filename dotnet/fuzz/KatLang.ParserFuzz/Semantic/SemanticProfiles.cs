@@ -75,13 +75,16 @@ internal static class SemanticProfiles
     internal static readonly EvaluationLimits? Limits = null;
 
     // Persist the effective policy too: "default" alone would silently change a replay's
-    // configuration if a later build changed a production default or hard ceiling.
+    // configuration if a later build changed a production default or hard ceiling. Every effective
+    // limit is listed, including the loop-nesting limit (Q-39). A descriptor recorded before that
+    // entry existed no longer matches, so replay refuses it as execution-contract drift instead of
+    // running it under a limit it never recorded.
     internal static string EffectiveLimitsText
     {
         get
         {
             var limits = Limits ?? EvaluationLimits.Default;
-            return FormattableString.Invariant($"depth:{limits.EffectiveMaxDepth},ast:{limits.EffectiveMaxAstDepth},steps:{limits.EffectiveMaxSteps?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unlimited"},collection:{limits.EffectiveMaxCollectionItems},items:{limits.EffectiveMaxMaterializedItems?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unlimited"},string:{limits.EffectiveMaxStringLength},chars:{limits.EffectiveMaxMaterializedStringChars?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unlimited"},display:{limits.EffectiveMaxDisplayLength}");
+            return FormattableString.Invariant($"depth:{limits.EffectiveMaxDepth},loopNesting:{limits.EffectiveMaxLoopNesting},ast:{limits.EffectiveMaxAstDepth},steps:{limits.EffectiveMaxSteps?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unlimited"},collection:{limits.EffectiveMaxCollectionItems},items:{limits.EffectiveMaxMaterializedItems?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unlimited"},string:{limits.EffectiveMaxStringLength},chars:{limits.EffectiveMaxMaterializedStringChars?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unlimited"},display:{limits.EffectiveMaxDisplayLength}");
         }
     }
 

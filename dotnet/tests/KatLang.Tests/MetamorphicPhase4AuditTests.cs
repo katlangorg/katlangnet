@@ -361,6 +361,7 @@ public class MetamorphicPhase4AuditTests
         Record(equal, reference, reference with { MaterializedStringChars = 3 });
         Record(equal, reference, reference with { EvaluationSteps = 21 });
         Record(equal, reference, reference with { PeakDynamicDepth = 5 });
+        Record(equal, reference, reference with { PeakLoopNesting = reference.PeakLoopNesting + 1 });
 
         // Projection classes: host atoms, the property channel, and rendering.
         var shared = CaseWith(

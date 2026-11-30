@@ -146,17 +146,18 @@ internal enum MetamorphicOperationalRelation
     /// <summary>
     /// Exact equality of materialized collection-item slots and materialized string UTF-16
     /// units, plus the same relevant resource-limit verdict. Deliberately NOT every counter:
-    /// evaluation steps and peak dynamic depth are recorded for diagnostics only, because the
-    /// two forms may legitimately differ in invocation accounting (a dotted zero-argument link
-    /// charges one step and one depth level; a user wrapper adds a whole invocation).
+    /// evaluation steps and the two peaks (dynamic depth, loop nesting) are recorded for
+    /// diagnostics only, because the two forms may legitimately differ in invocation accounting
+    /// (a dotted zero-argument link charges one step and one depth level; a user wrapper adds a
+    /// whole invocation).
     /// </summary>
     ExactMaterializationEqual,
 
     /// <summary>
     /// Everything <see cref="ExactMaterializationEqual"/> requires PLUS exact equality of
-    /// evaluation steps and peak dynamic depth. Declared only where the repository already
-    /// establishes that contract — the user-defined extension call, whose two spellings
-    /// resolve to one and the same user invocation
+    /// evaluation steps, peak dynamic depth and peak loop nesting. Declared only where the
+    /// repository already establishes that contract — the user-defined extension call, whose two
+    /// spellings resolve to one and the same user invocation
     /// (<c>OperationalMetamorphicTests.UserExtensionCall_ChargesTheSameInBothForms</c>), the
     /// fluent-chain spread contexts, whose two spellings lower to the identical AST, and the
     /// optimized against the generic run of one source, whose strategies charge every budget
@@ -170,19 +171,20 @@ internal enum MetamorphicOperationalRelation
     ///
     /// <para>Declared where the left member is permitted to do strictly less TOTAL work than an
     /// otherwise identical right member: a cached-property run against the rebuilt form that
-    /// constructs the same value independently. Peak dynamic depth is deliberately NOT part of
-    /// it. (An optimized run against the generic run of the same source used to declare it too,
-    /// and the dotted spelling of a fusible chain a materialization-only variant; since Q-09b
-    /// every execution strategy charges every budget identically, so both are exact relations
-    /// now.)</para>
+    /// constructs the same value independently. Neither peak (dynamic depth, loop nesting) is
+    /// part of it. (An optimized run against the generic run of the same source used to declare
+    /// it too, and the dotted spelling of a fusible chain a materialization-only variant; since
+    /// Q-09b every execution strategy charges every budget identically, so both are exact
+    /// relations now.)</para>
     /// </summary>
     WorkNeverIncreases,
 
     /// <summary>
     /// The two members did EXACTLY the same amount of work: materialized items, materialized
-    /// string units, evaluation steps, and peak dynamic depth all equal. Declared for in-budget
-    /// neutrality (a limit generous enough never to bind must not change what a run does) and for
-    /// run isolation (an independent repeat of one run must charge identically).
+    /// string units, evaluation steps, peak dynamic depth and peak loop nesting all equal.
+    /// Declared for in-budget neutrality (a limit generous enough never to bind must not change
+    /// what a run does) and for run isolation (an independent repeat of one run must charge
+    /// identically).
     /// </summary>
     IdenticalWork,
 

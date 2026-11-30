@@ -27,6 +27,15 @@ internal enum MetamorphicResourceDimension
 
     /// <summary>UTF-16 units ONE rendered display string may return (<c>MaxDisplayLength</c>).</summary>
     DisplayLength,
+
+    /// <summary>
+    /// <c>while</c>/<c>repeat</c> loops running at once (<c>MaxLoopNesting</c>, Q-39). A loop counts from
+    /// its admission to its release, including while it waits for another calculation. This is not call
+    /// depth (<see cref="Depth"/>), a fold's continuation depth or the loop's rounds (<see cref="Steps"/>):
+    /// each of those has a counter of its own. Appended last, so the dimension byte of every canonical
+    /// payload keeps its meaning.
+    /// </summary>
+    LoopNesting,
 }
 
 /// <summary>How a dimension's boundary is obtained.</summary>
@@ -120,12 +129,15 @@ internal sealed record MetamorphicResourceDimensionDefinition(
 /// <summary>
 /// Derives the exact limit at which one trusted source stops fitting in one resource dimension.
 ///
-/// <para><b>Measured wherever possible.</b> Four of the seven dimensions are read straight off
+/// <para><b>Measured wherever possible.</b> Five of the eight dimensions are read straight off
 /// the run's own <c>EvaluationBudget</c>, which makes them exact rather than estimated: a run
 /// that charged <c>S</c> steps succeeds at <c>MaxSteps = S</c> and fails at <c>S - 1</c>, and a
 /// run that reserved <c>M</c> item slots succeeds at <c>MaxMaterializedItems = M</c> and fails at
 /// <c>M - 1</c> on its LAST reservation (both budgets check before moving any counter, so a
-/// rejected reservation leaves the total untouched).</para>
+/// rejected reservation leaves the total untouched). Likewise a run that kept <c>L</c> loops
+/// running at once (<c>PeakLoopNesting</c>) succeeds at <c>MaxLoopNesting = L</c> and fails at
+/// <c>L - 1</c> when its <c>L</c>-th simultaneous loop is admitted: below the limit the admission
+/// only counts, and a refused loop moves no counter and no peak.</para>
 ///
 /// <para><b>Bounded search only where nothing counts it.</b> The two per-object ceilings —
 /// largest single collection, longest single string — are not accumulated anywhere, so they are
@@ -215,6 +227,16 @@ internal static class MetamorphicBoundaryPolicy
             MetamorphicSurface.EngineRun,
             Baseline: null,
             WithValue: static value => new EvaluationLimits { MaxDisplayLength = ToDisplay(value) }),
+
+        // Appended LAST, like its enum member: the payload's dimension byte indexes this table.
+        new(MetamorphicResourceDimension.LoopNesting, "loop-nesting",
+            MetamorphicBoundarySource.MeasuredCounter,
+            MinimumLegalLimit: 1, SearchCeiling: EvaluationLimits.MaxSupportedLoopNesting,
+            ExpectedResourceKind: nameof(EvalError.EvaluationLoopNestingExceeded),
+            MetamorphicBoundaryStop.ResourceError,
+            MetamorphicSurface.EvaluatorRunCountedObserved,
+            Baseline: null,
+            WithValue: static value => new EvaluationLimits { MaxLoopNesting = ToLoopNesting(value) }),
     ];
 
     static MetamorphicBoundaryPolicy()
@@ -348,6 +370,7 @@ internal static class MetamorphicBoundaryPolicy
             MetamorphicResourceDimension.Steps => observation.EvaluationSteps,
             MetamorphicResourceDimension.CumulativeItems => observation.MaterializedItems,
             MetamorphicResourceDimension.CumulativeStringChars => observation.MaterializedStringChars,
+            MetamorphicResourceDimension.LoopNesting => observation.PeakLoopNesting,
             _ => throw new MetamorphicHarnessException(
                 $"{definition.Id} is not a measured-counter dimension."),
         };
@@ -500,6 +523,9 @@ internal static class MetamorphicBoundaryPolicy
 
     private static int ToDisplay(long value)
         => value >= EvaluationLimits.MaxSupportedDisplayLength ? EvaluationLimits.MaxSupportedDisplayLength : (int)value;
+
+    private static int ToLoopNesting(long value)
+        => value >= EvaluationLimits.MaxSupportedLoopNesting ? EvaluationLimits.MaxSupportedLoopNesting : (int)value;
 
     /// <summary>Stable text for reports and fingerprints.</summary>
     internal static string Describe(MetamorphicResourceDimension dimension, long boundary)

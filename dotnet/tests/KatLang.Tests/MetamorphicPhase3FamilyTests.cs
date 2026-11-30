@@ -922,6 +922,7 @@ public class MetamorphicPhase3FamilyTests
             Assert.Equal(baseline.MaterializedStringChars, generous.MaterializedStringChars);
             Assert.Equal(baseline.EvaluationSteps, generous.EvaluationSteps);
             Assert.Equal(baseline.PeakDynamicDepth, generous.PeakDynamicDepth);
+            Assert.Equal(baseline.PeakLoopNesting, generous.PeakLoopNesting);
             Assert.True(
                 baseline.OptimizerEvidence == generous.OptimizerEvidence,
                 $"{where}: optimizer path changed from {baseline.OptimizerEvidence} to {generous.OptimizerEvidence}.");
@@ -1508,6 +1509,7 @@ public class MetamorphicPhase3FamilyTests
     {
         var count = 0;
         if (limits.MaxDepth is not null) count++;
+        if (limits.MaxLoopNesting is not null) count++;
         if (limits.MaxSteps is not null) count++;
         if (limits.MaxCollectionItems is not null) count++;
         if (limits.MaxMaterializedItems is not null) count++;

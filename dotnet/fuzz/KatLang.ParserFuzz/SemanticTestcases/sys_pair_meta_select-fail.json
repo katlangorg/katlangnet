@@ -39,37 +39,37 @@
       "id": "sync-generic",
       "surface": "evaluator-run-counted-observed",
       "facets": "Observed",
-      "detail": "sync-generic: surface=evaluator-run-counted-observed optimizer=off limits=default effectiveLimits=depth:128,ast:300,steps:unlimited,collection:100000,items:unlimited,string:1000000,chars:unlimited,display:1000000 host=sem2b-host/1 schedule=synchronous order=fresh"
+      "detail": "sync-generic: surface=evaluator-run-counted-observed optimizer=off limits=default effectiveLimits=depth:128,loopNesting:1024,ast:300,steps:unlimited,collection:100000,items:unlimited,string:1000000,chars:unlimited,display:1000000 host=sem2b-host/1 schedule=synchronous order=fresh"
     },
     {
       "id": "sync-optimized",
       "surface": "evaluator-run-counted-observed",
       "facets": "Observed",
-      "detail": "sync-optimized: surface=evaluator-run-counted-observed optimizer=on limits=default effectiveLimits=depth:128,ast:300,steps:unlimited,collection:100000,items:unlimited,string:1000000,chars:unlimited,display:1000000 host=sem2b-host/1 schedule=synchronous order=fresh"
+      "detail": "sync-optimized: surface=evaluator-run-counted-observed optimizer=on limits=default effectiveLimits=depth:128,loopNesting:1024,ast:300,steps:unlimited,collection:100000,items:unlimited,string:1000000,chars:unlimited,display:1000000 host=sem2b-host/1 schedule=synchronous order=fresh"
     },
     {
       "id": "async-twin",
       "surface": "evaluator-run-counted-observed-async",
       "facets": "Observed",
-      "detail": "async-twin: surface=evaluator-run-counted-observed-async optimizer=twin-pinned-off limits=default effectiveLimits=depth:128,ast:300,steps:unlimited,collection:100000,items:unlimited,string:1000000,chars:unlimited,display:1000000 host=sem2b-host/1 schedule=release-each-in-order order=fresh"
+      "detail": "async-twin: surface=evaluator-run-counted-observed-async optimizer=twin-pinned-off limits=default effectiveLimits=depth:128,loopNesting:1024,ast:300,steps:unlimited,collection:100000,items:unlimited,string:1000000,chars:unlimited,display:1000000 host=sem2b-host/1 schedule=release-each-in-order order=fresh"
     },
     {
       "id": "engine-run",
       "surface": "engine-run",
       "facets": "Outcome, Structure, EmittedCount, HostAtoms, RenderedText",
-      "detail": "engine-run: surface=engine-run optimizer=production-default limits=default effectiveLimits=depth:128,ast:300,steps:unlimited,collection:100000,items:unlimited,string:1000000,chars:unlimited,display:1000000 host=sem2b-host/1 schedule=synchronous order=fresh"
+      "detail": "engine-run: surface=engine-run optimizer=production-default limits=default effectiveLimits=depth:128,loopNesting:1024,ast:300,steps:unlimited,collection:100000,items:unlimited,string:1000000,chars:unlimited,display:1000000 host=sem2b-host/1 schedule=synchronous order=fresh"
     },
     {
       "id": "engine-run-async",
       "surface": "engine-run-async",
       "facets": "Outcome, Structure, EmittedCount, HostAtoms, RenderedText",
-      "detail": "engine-run-async: surface=engine-run-async optimizer=production-default limits=default effectiveLimits=depth:128,ast:300,steps:unlimited,collection:100000,items:unlimited,string:1000000,chars:unlimited,display:1000000 host=sem2b-host/1 schedule=release-each-in-order order=fresh"
+      "detail": "engine-run-async: surface=engine-run-async optimizer=production-default limits=default effectiveLimits=depth:128,loopNesting:1024,ast:300,steps:unlimited,collection:100000,items:unlimited,string:1000000,chars:unlimited,display:1000000 host=sem2b-host/1 schedule=release-each-in-order order=fresh"
     },
     {
       "id": "sync-optimized-rerun",
       "surface": "evaluator-run-counted-observed",
       "facets": "Observed",
-      "detail": "sync-optimized-rerun: surface=evaluator-run-counted-observed optimizer=on limits=default effectiveLimits=depth:128,ast:300,steps:unlimited,collection:100000,items:unlimited,string:1000000,chars:unlimited,display:1000000 host=sem2b-host/1 schedule=synchronous order=after-interleaved-run"
+      "detail": "sync-optimized-rerun: surface=evaluator-run-counted-observed optimizer=on limits=default effectiveLimits=depth:128,loopNesting:1024,ast:300,steps:unlimited,collection:100000,items:unlimited,string:1000000,chars:unlimited,display:1000000 host=sem2b-host/1 schedule=synchronous order=after-interleaved-run"
     }
   ],
   "runtimeRandomSeed": null,
@@ -100,7 +100,7 @@
     "paths": "FirstFailureStops",
     "minimumCacheHits": 0
   },
-  "provenance": "KatLang 0.8.276+cd9bffa4bd1fef5ed215f0d0c42b71e2f64c62c0; harness KatLang.ParserFuzz; host KatLang.ParserFuzz",
+  "provenance": "KatLang 0.9.0+e9cfcf01bead8210c5e0608dcae3ae50f55054be; harness KatLang.ParserFuzz; host KatLang.ParserFuzz",
   "result": {
     "caseId": "sem2b/v2/sys/pair/meta+select-fail",
     "verdict": "Passed",

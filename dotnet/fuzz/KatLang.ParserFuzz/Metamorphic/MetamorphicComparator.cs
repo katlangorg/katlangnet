@@ -53,6 +53,14 @@ internal enum MetamorphicMismatchKind
 
     /// <summary>Two independent runs of the same program were distinguishable.</summary>
     IndependentRunState,
+
+    // ── Q-39 ─────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The most loops running at once differed. Compared wherever peak dynamic depth is: a running loop
+    /// is a count of its own, never a depth level.
+    /// </summary>
+    PeakLoopNesting,
 }
 
 /// <summary>One failed comparison, with the two values that failed it.</summary>
@@ -629,9 +637,9 @@ internal static class MetamorphicComparator
     // ── Operational relations ────────────────────────────────────────────────
 
     /// <summary>
-    /// Exact equality of what the two runs MATERIALIZED. Evaluation steps and peak dynamic
-    /// depth are deliberately not compared: they are carried on the observation for
-    /// diagnostics, but Phase 1 claims only that the two spellings of one call construct the
+    /// Exact equality of what the two runs MATERIALIZED. Evaluation steps, peak dynamic depth
+    /// and peak loop nesting are deliberately not compared: they are carried on the observation
+    /// for diagnostics, but Phase 1 claims only that the two spellings of one call construct the
     /// same collection storage, which is the claim the repository's dotted-receiver contract
     /// actually establishes.
     /// </summary>
@@ -659,8 +667,8 @@ internal static class MetamorphicComparator
     /// <summary>
     /// The Phase 3 directional relation: the member permitted to do less is the LEFT one — a
     /// cached-property run against the rebuilt form. Steps are included: a cache exists to
-    /// perform less work, never more. Peak dynamic depth is NOT included; it is recorded and
-    /// reported but never a failure condition.
+    /// perform less work, never more. Neither peak (dynamic depth, loop nesting) is included;
+    /// both are recorded and reported but never a failure condition.
     /// </summary>
     private static MetamorphicMismatch? CompareWorkNeverIncreases(
         MetamorphicOperationalObservation left, MetamorphicOperationalObservation right)
@@ -692,7 +700,9 @@ internal static class MetamorphicComparator
     /// <summary>
     /// The additional counters an EXACT-WORK family claims. Declared only where the two members
     /// resolve to the same invocations, so a difference here means one form performed work the
-    /// other did not — never a legitimate implementation choice.
+    /// other did not — never a legitimate implementation choice. That includes the loops: the
+    /// same invocations start the same loops, and every strategy admits a loop at the same point
+    /// (Q-39), so the two runs keep the same number running at once.
     /// </summary>
     private static MetamorphicMismatch? CompareObservedWork(
         MetamorphicOperationalObservation left, MetamorphicOperationalObservation right)
@@ -709,6 +719,13 @@ internal static class MetamorphicComparator
             return new MetamorphicMismatch(
                 MetamorphicMismatchKind.PeakDynamicDepth, MetamorphicMismatchClass.Operational,
                 "peak dynamic depth", Number(left.PeakDynamicDepth), Number(right.PeakDynamicDepth));
+        }
+
+        if (left.PeakLoopNesting != right.PeakLoopNesting)
+        {
+            return new MetamorphicMismatch(
+                MetamorphicMismatchKind.PeakLoopNesting, MetamorphicMismatchClass.Operational,
+                "peak loop nesting", Number(left.PeakLoopNesting), Number(right.PeakLoopNesting));
         }
 
         return null;

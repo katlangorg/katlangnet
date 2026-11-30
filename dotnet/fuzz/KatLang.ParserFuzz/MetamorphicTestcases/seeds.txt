@@ -181,6 +181,16 @@ family=budget-law bytes=08 00 00 00 01 00 00 04 03 00 desc=equivalent forms cros
 family=budget-law bytes=08 00 00 01 01 00 00 04 03 00 desc=equivalent forms both succeed exactly at the boundary
 family=budget-law bytes=08 00 00 01 01 00 04 04 01 00 desc=user-extension forms share the step boundary too
 family=budget-law bytes=08 00 00 01 01 00 05 04 00 00 desc=REJECTED: builtin-callback forms do not share a work boundary
+family=budget-law bytes=08 00 00 00 01 00 0b 00 07 00 desc=loop nesting one BELOW the nest of three loops fails with the loop-nesting error
+family=budget-law bytes=08 00 00 01 01 00 0b 00 07 00 desc=loop nesting exactly AT the nest of three loops succeeds
+family=budget-law bytes=08 00 00 02 01 00 0b 00 07 00 desc=loop nesting one ABOVE the nest of three loops succeeds identically
+family=budget-law bytes=08 00 00 00 01 00 0c 00 07 00 desc=two loops that run in turn inside a step need two slots, not three: one below fails
+family=budget-law bytes=08 00 00 01 01 00 0c 00 07 00 desc=two loops that run in turn inside a step succeed at two slots
+family=budget-law bytes=08 00 00 00 01 00 0d 00 07 00 desc=fold loops waiting for their accumulators all count: one below the four fails
+family=budget-law bytes=08 00 00 01 01 00 0b 01 07 00 desc=in-budget neutrality on the loop-nesting limit
+family=budget-law bytes=08 00 00 01 01 00 0b 02 07 00 desc=failed loop admission followed by a clean control run
+family=budget-law bytes=08 00 00 01 01 00 0d 03 07 01 desc=bounded run isolation of waiting fold loops across distinct threads
+family=budget-law bytes=08 00 00 01 01 00 05 00 07 00 desc=REJECTED: a single loop has no legal loop-nesting limit one below its boundary
 
 # ── Group E: fluent chain X*.C against explicit call C(X*) ───
 family=spread-spelling-parity bytes=09 00 00 01 01 00 00 03 desc=root output rows from a sequence operand

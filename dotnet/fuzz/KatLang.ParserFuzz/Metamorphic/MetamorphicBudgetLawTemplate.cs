@@ -72,7 +72,7 @@ internal sealed record MetamorphicEquivalentForms(
 ///
 /// <para><b>These are not arbitrary limit sweeps.</b> Every case knows which resource it
 /// exercises and where that dimension's boundary came from
-/// (<see cref="MetamorphicBoundaryPolicy"/>): four dimensions are read straight off the run's own
+/// (<see cref="MetamorphicBoundaryPolicy"/>): five dimensions are read straight off the run's own
 /// budget, two are found by a bounded deterministic probe, and the rendered-length one is measured
 /// from the text the engine returned. Exactly ONE limit ever varies between the two members; every
 /// other policy — including the optimizer-eligibility consequences of configuring a step or string
@@ -113,6 +113,19 @@ internal static class MetamorphicBudgetLawTemplate
         new("nested-structures", "[[1, 2], [3, 4]], (5, 6)"),
         new("mixed-collection", $"{V} = [1, 'ab', [2, 3]]\n{V}.count, {V}"),
         new("exact-collected-list", $"{F}(*items) = items\n{F}(1, 2, 3, 4)"),
+
+        // Q-39 loop nesting, appended LAST so the source byte of every canonical payload keeps its
+        // meaning. A nested overlap: each round of a loop starts the next loop down, three at once.
+        new("nested-loops",
+            $"{V}Inc(x) = x + 1\n{V}Twice(x) = {V}Inc(x).repeat(2)\n{V}Four(x) = {V}Twice(x).repeat(2)\n{V}Four(0).repeat(3)"),
+        // The non-overlap control: the two loops of one step run one after the other, so the step
+        // keeps one of them running beside its own loop, never both.
+        new("sequential-loops",
+            $"{V}Inc(x) = x + 1\n{V}Step(x) = {V}Inc(x).repeat(2) + {V}Inc(x).repeat(3)\n{V}Step(0).repeat(2)"),
+        // Every reducer step starts a loop that waits for the previous accumulator: a waiting loop
+        // still counts, while the fold's own continuations never add call depth.
+        new("waiting-fold",
+            $"{V}Inc(v) = v + 1\n{V}Add(item, acc) = item + {V}Inc(acc).repeat(1)\nrange(1, 4).reduce({V}Add, 0)"),
     ];
 
     internal static int SourceCount => Sources.Length;
@@ -270,6 +283,8 @@ internal static class MetamorphicBudgetLawTemplate
             return MetamorphicPrecondition.Ok;
 
         var forms = FormsOf(parameters);
+        // A dotted builtin link charges one extra step and one extra depth level, but it starts no
+        // loop, so loop nesting is not one of the work dimensions such a pair may disagree on.
         var isWorkDimension = dimension.Dimension is MetamorphicResourceDimension.Depth or MetamorphicResourceDimension.Steps;
         return isWorkDimension && !forms.SharesWorkBoundary
             ? MetamorphicPrecondition.Rejected("equivalent-forms-do-not-share-a-work-boundary")

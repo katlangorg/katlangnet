@@ -342,6 +342,7 @@ internal static class MetamorphicSurfaces
         var materializedItems = budget.MaterializedItems;
         var materializedStringChars = budget.MaterializedStringChars;
         var peakDepth = budget.PeakDepth;
+        var peakLoopNesting = budget.PeakLoopNesting;
 
         var semantic = SemanticOf(result.IsError, result.IsError ? result.Error : null,
             result.IsError ? null : result.Value.Value, result.IsError ? null : result.Value.EmittedCount);
@@ -350,7 +351,8 @@ internal static class MetamorphicSurfaces
         if (budget.ConsumedSteps != steps
             || budget.MaterializedItems != materializedItems
             || budget.MaterializedStringChars != materializedStringChars
-            || budget.PeakDepth != peakDepth)
+            || budget.PeakDepth != peakDepth
+            || budget.PeakLoopNesting != peakLoopNesting)
         {
             throw new MetamorphicHarnessException(
                 "Observing a completed run changed its budget counters; the operational observation is not a pure read.");
@@ -362,6 +364,7 @@ internal static class MetamorphicSurfaces
         {
             Facets = definition.Facets,
             Surface = definition.Id,
+            PeakLoopNesting = peakLoopNesting,
 
             OptimizerEvidence = loopDiagnostics is not null && sequenceDiagnostics is not null
                 ? MetamorphicOptimizerEvidence.From(loopDiagnostics.GetSnapshot(), sequenceDiagnostics.GetSnapshot())

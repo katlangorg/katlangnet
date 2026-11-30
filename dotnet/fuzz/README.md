@@ -872,7 +872,7 @@ result and records a refused request as `refused:<code>` beside the success.
 #### Group D — budget laws
 
 Not arbitrary limit sweeps: every case knows which resource it exercises and where the boundary came
-from. Seven dimensions, and exactly **one limit varies** between the two members:
+from. Eight dimensions, and exactly **one limit varies** between the two members:
 
 | Dimension | Boundary from | One below the boundary |
 |---|---|---|
@@ -883,15 +883,29 @@ from. Seven dimensions, and exactly **one limit varies** between the two members
 | per-string (`MaxStringLength`) | bounded deterministic search | `StringSizeLimitExceeded` |
 | cumulative strings (`MaxMaterializedStringChars`) | measured `MaterializedStringChars` | `StringMaterializationLimitExceeded` |
 | rendered output (`MaxDisplayLength`) | measured rendered length | a **bounded truncated rendering**, not an error |
+| loop nesting (`MaxLoopNesting`, Q-39) | measured `PeakLoopNesting` | `EvaluationLoopNestingExceeded` |
 
-Four boundaries are read straight off the run's own `EvaluationBudget`, which makes them exact rather
+Five boundaries are read straight off the run's own `EvaluationBudget`, which makes them exact rather
 than estimated: a run that charged `S` steps succeeds at `MaxSteps = S` and fails at `S - 1`, and a run
 that reserved `M` item slots fails at `M - 1` on its last reservation (both budgets check before moving
-any counter, so a rejected reservation leaves the total untouched). The two per-*object* ceilings are not
+any counter, so a rejected reservation leaves the total untouched), and a run that kept `L` loops running
+at once succeeds at `MaxLoopNesting = L` and fails at `L - 1` when its `L`-th simultaneous loop is
+admitted (below the limit the admission only counts; a refused loop charges no round and moves no counter
+or peak). The two per-*object* ceilings are not
 accumulated anywhere, so they use a deterministic exponential-then-binary probe with a fixed ceiling and
 a fixed 32-probe budget. That search *assumes* monotonicity but never asserts it — whatever it finds is
 verified by the below/at/above executions the law performs, so a violation surfaces as a mismatch rather
 than as a silently wrong boundary. Nothing allocates from an encoded integer and no unbounded search runs.
+
+**Loop nesting (Q-39)** counts simultaneously active loops. Call depth, fold continuation depth and
+steps have separate counters. The new dimension and sources follow the existing entries in their
+decoder tables, preserving every historical canonical payload. The nest in `nested-loops` needs
+three slots. The two inner loops in `sequential-loops` run in turn and share a slot beside the outer
+loop, for a peak of two. In `waiting-fold`, four loops remain active while waiting for their accumulators.
+A source with one loop has no legal limit one below its boundary and is rejected
+(`loop-nesting-boundary-below-smallest-usable-limit`).
+`MetamorphicLoopNestingBoundaryTests` checks every derived boundary against loop counts written from the
+programs, and the refusal, peaks, steps, effects and cleanup just below, at and above it.
 
 **Holding the policy constant matters.** Configuring any step budget switches the loop optimizer off, and
 either string budget switches the sequence-pipeline optimizer off (`Evaluator.CreateRootCtx`). Those
@@ -978,10 +992,11 @@ never a reason to weaken the relation.
   call. A resource-limit stop stays distinguishable from an ordinary semantic failure.
 * **`ExactMaterializationEqual`** (Phase 1 family, Group A, Group D). Exact equality of
   materialized collection-item slots and materialized string UTF-16 units, plus the same
-  resource-limit verdict. Steps and peak depth are recorded but are **not** failure conditions:
-  a dotted zero-argument link charges one extra step, and a user wrapper adds a whole invocation.
-* **`ExactObservedWorkEqual`** (Group B). Everything above *plus* exact steps and peak dynamic
-  depth — declared only because the repository already establishes that contract
+  resource-limit verdict. Steps and both peaks (depth, loop nesting) are recorded but are **not**
+  failure conditions: a dotted zero-argument link charges one extra step, and a user wrapper adds a
+  whole invocation.
+* **`ExactObservedWorkEqual`** (Group B). Everything above *plus* exact steps, peak dynamic depth and
+  peak loop nesting — declared only because the repository already establishes that contract
   (`OperationalMetamorphicTests.UserExtensionCall_ChargesTheSameInBothForms` asserts
   `EvaluationSteps`). The committed exhaustive family sweep
   (`MetamorphicPhase2FamilyTests.UserExtensionCall_AgreesOnExactWorkAtEveryParameterPoint`)
@@ -1016,14 +1031,16 @@ Phase 3 adds five more, all declared for the same reason: the relation must matc
   optimizer path, cache profile. Any difference at all means run state survived a run boundary.
 * **`WorkNeverIncreases`** (Group B). The **left** member never charges more materialized items,
   string units, or steps than the right: a cached run against the rebuilt form, where the member
-  permitted to do less is the left one. Peak dynamic depth is not part of it.
+  permitted to do less is the left one. Neither peak (depth, loop nesting) is part of it.
 * **Group A (optimized against generic) is `ExactObservedWorkEqual`.** Since Q-09b every execution
   strategy charges every budget identically, so the optimized and generic runs of one source agree
-  exactly on materialized items, string units, steps, and peak dynamic depth (the optimizer EVIDENCE
-  differs by design, which is why it is not `IdenticalWork`). It was `WorkNeverIncreases` while planned
-  loops charged no per-iteration step and fused pipelines reserved nothing.
+  exactly on materialized items, string units, steps, peak dynamic depth and peak loop nesting (every
+  strategy admits a loop at the same point, Q-39; the optimizer EVIDENCE differs by design, which is
+  why it is not `IdenticalWork`). It was `WorkNeverIncreases` while planned loops charged no
+  per-iteration step and fused pipelines reserved nothing.
 * **`IdenticalWork`** (in-budget neutrality, isolation, at/above boundary sweeps). Materialized items,
-  string units, steps, peak depth, **and** the recorded optimizer and cache evidence all equal.
+  string units, steps, peak depth, peak loop nesting **and** the recorded optimizer and cache evidence
+  all equal.
 * **`NotCompared`** — declared where at least one surface cannot report counters at all, so the case is
   a purely semantic comparison and says so rather than pretending equality.
 
@@ -1125,19 +1142,18 @@ dotnet run --project dotnet\fuzz\KatLang.ParserFuzz -- metamorphic-replay --raw 
 
 ### Seeds
 
-`KatLang.ParserFuzz/MetamorphicTestcases/seeds.txt` is the tracked corpus (127 seeds: 13 Phase 1,
-42 Phase 2, 72 Phase 3). A metamorphic seed is a **template payload**, not a source file — storing
+`KatLang.ParserFuzz/MetamorphicTestcases/seeds.txt` holds 147 seeds, including ten for loop nesting.
+A metamorphic seed is a **template payload**, not a source file — storing
 sources would duplicate text the template regenerates deterministically — so each line is
 `family=<id> bytes=<hex> desc=<note>`. The declared family is redundant on purpose: replay
 checks it against the family the payload decodes to, so a stale seed is reported instead of
 silently replaying a different case. `metamorphic-seeds OUTDIR MANIFEST` materializes the raw
 payload bytes as a libFuzzer seed corpus.
 
-Eight seeds are deliberately **rejected** cases, so replay exercises and reports the rejection path
-rather than only the happy one: the two non-equivalent callback projections, the two cumulative
-budgets a cached and a rebuilt form cannot share, a per-collection ceiling that stops a run before it
-can fuse, a malformed source aimed at an evaluator surface, a display limit asked to fail a
-reservation, and an equivalent-form pair asked to share a work boundary it does not have.
+Eight seeds exercise the **rejection** path. These cover two non-equivalent callback projections,
+two cumulative budgets a cached and a rebuilt form cannot share, a malformed source aimed at an
+evaluator surface, a display limit asked to fail a reservation, an equivalent-form pair asked to
+share a work boundary it does not have, and a single loop asked for a limit below one.
 
 ### Phase 4: running and triaging a full campaign
 
@@ -1145,7 +1161,7 @@ The families and relations are what make a finding meaningful; this section is t
 turns a long run into reviewable evidence.
 
 **Inventory.** Nine families in four groups plus the Phase 1 pair, five semantic relations, six
-operational relations, eight runtime surfaces in eight reviewed pairs, five budget laws, and seven
+operational relations, eight runtime surfaces in eight reviewed pairs, five budget laws, and eight
 resource dimensions. `MetamorphicPhase4ReadinessTests` asserts that a deterministic stratified
 sample reaches every one of them, so "the campaign covered X" is a measured claim rather than an
 assumption. Set `KATLANG_METAMORPHIC_READINESS_REPORT` to a path to have the distribution written
@@ -1977,7 +1993,10 @@ count, atoms and rendering, never error kinds. A gated host on a synchronous sur
 
 Each execution gets a fresh parse, budget, property cache and host fixture; only the immutable
 limits instance (production defaults) is shared. Descriptors record every effective limit,
-including hard ceilings, so changing a default is detected as execution-contract drift.
+including hard ceilings and the loop-nesting limit (`loopNesting:1024`, Q-39), so changing a default
+is detected as execution-contract drift. A descriptor recorded before the loop-nesting entry existed
+is refused the same way rather than replayed under a limit it does not name; the checked-in ones were
+re-exported with `semantic-export … --run`, which changed nothing but that entry and the provenance.
 Generated programs draw no random numbers
 (`runtimeRandomSeed` is recorded as `null`).
 

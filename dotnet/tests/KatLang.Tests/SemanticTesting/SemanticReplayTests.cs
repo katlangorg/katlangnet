@@ -210,6 +210,63 @@ public class SemanticReplayTests
         Assert.Contains("generation identity", SemanticReplay.Drift(identity, Success)!, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Every profile records the EFFECTIVE limits its runs use, the loop-nesting limit included (Q-39), so a replay
+    /// never runs under a limit its descriptor does not name. The text is written out by hand: a changed production
+    /// default or ceiling must fail here, as it fails every recorded descriptor on replay, rather than pass silently.
+    /// The checked-in descriptors were recorded under exactly this policy.
+    /// </summary>
+    [Fact]
+    public void ProfileDetails_RecordEveryEffectiveLimit_IncludingLoopNesting()
+    {
+        const string effective =
+            "depth:128,loopNesting:1024,ast:300,steps:unlimited,collection:100000,items:unlimited,string:1000000,chars:unlimited,display:1000000";
+        Assert.Equal(effective, SemanticProfiles.EffectiveLimitsText);
+        Assert.Contains($",loopNesting:{EvaluationLimits.DefaultMaxLoopNesting},", effective, StringComparison.Ordinal);
+        Assert.Null(SemanticProfiles.Limits);
+
+        foreach (var profile in SemanticProfiles.All)
+            Assert.Contains(" effectiveLimits=" + effective + " ", profile.Describe(), StringComparison.Ordinal);
+
+        foreach (var file in Directory.GetFiles(FixtureDirectory, "*.json"))
+        {
+            var text = File.ReadAllText(file);
+            Assert.True(SemanticDescriptor.TryParse(text, out var parsed, out var problem), $"{file}: {problem}");
+            var details = JsonNode.Parse(text)!["profiles"]!.AsArray().Select(p => (string)p!["detail"]!).ToList();
+            Assert.Equal(parsed.Case.Profiles.Length, details.Count);
+            Assert.All(details, detail => Assert.Contains(" effectiveLimits=" + effective + " ", detail, StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>
+    /// A descriptor whose profiles do not name the effective loop-nesting limit — one recorded before the entry
+    /// existed — or name another one is refused as execution-contract drift in both replay modes, exactly like any
+    /// other changed setting: it is never replayed under a limit it did not record. The unchanged descriptor passes.
+    /// </summary>
+    [Theory]
+    [InlineData(",loopNesting:1024,", ",")]
+    [InlineData(",loopNesting:1024,", ",loopNesting:4096,")]
+    [InlineData(",loopNesting:1024,", ",loopNesting:1,")]
+    public void ProfilesThatDoNotRecordTheEffectiveLoopNesting_AreRefusedAsContractDrift(string find, string replace)
+    {
+        var text = SemanticDescriptor.Write(Success, SemanticRunner.Run(Success));
+        foreach (var mode in Enum.GetValues<SemanticReplay.Mode>())
+            Assert.True(SemanticReplay.Replay(text, mode).Passed, $"the unchanged descriptor must replay in {mode}");
+
+        var profiles = Success.Profiles.Length;
+        Assert.Equal(profiles, text.Split(find).Length - 1);
+        var mutated = text.Replace(find, replace, StringComparison.Ordinal);
+
+        Assert.False(SemanticDescriptor.TryParse(mutated, out _, out var problem));
+        Assert.Contains("execution contract drift", problem, StringComparison.Ordinal);
+        foreach (var mode in Enum.GetValues<SemanticReplay.Mode>())
+        {
+            var result = SemanticReplay.Replay(mutated, mode);
+            Assert.False(result.Passed);
+            Assert.Contains("execution contract drift", result.Problem, StringComparison.Ordinal);
+        }
+    }
+
     /// <summary>The worker writes a result document for every verdict through the same pipeline.</summary>
     [Fact]
     public void Worker_WritesAParsableResult_ThroughTheOrdinaryPipeline()
