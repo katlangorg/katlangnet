@@ -163,6 +163,21 @@
     "explanation": "`O` is an ordinary parameterless owner: `O()` evaluates its body in a fresh activation (establishing `O`'s own entry), so the later `O.V`, read in the declaring activation, evaluates `V` again."
   },
   {
+    "id": "cache-member-first-explicit-owner-call-keeps-its-locals",
+    "category": "access-boundaries",
+    "source": "F(k) = {\n    B = {\n        V = k + tick()\n        V + 0\n    }\n    B.V, B(), B, B.V\n}\nF(0)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(1, 2, 2, 1)"
+      }
+    ],
+    "expectedRaw": "S[1, 2, 2, 1]",
+    "expectedEmittedCount": 1,
+    "explanation": "The member-first order. `B` is an ordinary parameterless owner, because its row `V + 0` is a calculation. The first `B.V` reads `V` in this invocation of `F` and establishes `1`. `B()` is a fresh call: its body evaluates its own `V`, `2`, and, finding `B`'s entry empty, establishes that output as `B`'s value, which the bare `B` reads. The `V` evaluated inside the call belongs to the call, so the final `B.V` still reads `1`. The call-first rows `B(), B, B.V` give `(1, 1, 2)` (`hunt-cache-explicit-owner-call-binds-fresh-activation`).",
+    "notes": "Q-83 (owner decision recorded 2026-11-29): the accepted member-first example, the program of `ParameterlessOwnerEntryContextTests.Q83_AFreshCallEstablishesTheOwnersOutput_WhileItsLocalsStayItsOwn`. Lean also pins this tree, built by hand, in `CoreTests/PropertyCacheConsumers.lean` § Q83."
+  },
+  {
     "id": "hunt-cache-explicit-call-owns-empty-key",
     "category": "access-boundaries",
     "source": "A = tick() + if(tick() < 3, A(), 0)\nA(), A",

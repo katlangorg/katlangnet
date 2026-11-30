@@ -106,7 +106,9 @@ public class FrontEndDecisionLeanArtifactTests
     // `empty-parameter-list-beside-a-parameter-clause-is-an-arity-mismatch` are parser rejections.
     // 52 since Q-62: the nine `load-…-reserved` declaration cases of `reserved-load-name.json` are
     // parser rejections (`bare-load-has-no-value` is the detector's, so it is not counted here).
-    private const int ExpectedSpecSyntaxErrors = 52;
+    // 53 since the Q-48 pin (2026-11-30): `conditional-clause-two-output-rows-beside-one-rejected` is the parser's
+    // clause-family rejection, `BranchOutputArityMismatch`.
+    private const int ExpectedSpecSyntaxErrors = 53;
     private const int ExpectedSemanticGeneratedSyntaxErrors = 4;
     // 4 since Q-62: the tutorial shows one rejected declaration of the reserved name `load`.
     private const int ExpectedTutorialSyntaxErrors = 4;

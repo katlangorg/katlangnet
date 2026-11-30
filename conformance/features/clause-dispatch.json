@@ -263,6 +263,41 @@
     "explanation": "The clauses of one family also share one top-level output arity — the same number of written output slots. `F(x) = 1, 2` writes two slots beside the one-slot `F(0) = 1`, so the family is rejected by the front end; when one branch's result is a pair, write it as the one captured slot `(1, 2)`."
   },
   {
+    "id": "conditional-clause-pair-is-one-output-row",
+    "category": "conditionals",
+    "source": "Choose(true) = (1, 2)\nChoose(false) = 0\nF(x) = Choose(x > 0)\nF(1)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(1, 2)"
+      }
+    ],
+    "expectedRaw": "S[1, 2]",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "Choose(true) = (1, 2)\nChoose(false) = 0\nF(x) = Choose(x > 0)\nF(0)",
+        "expectedNeutral": "ok raw=0 n=1"
+      },
+      {
+        "source": "Choose(true) = (1, 2)\nChoose(false) = 0\nChoose(true), Choose(false)",
+        "expectedNeutral": "ok raw=S[S[1, 2], 0] n=2"
+      }
+    ],
+    "explanation": "Output rows are counted as written. `(1, 2)` is ONE written row that holds a pair, and `0` is one row, so both clauses of `Choose` write one row and the family is valid: `F(1)` returns the pair as one value and `F(0)` returns `0`. A row may hold a value of any kind or structure. Without the parentheses, `Choose(true) = 1, 2` writes two rows beside the one-row `Choose(false) = 0`, and the family is rejected (`conditional-clause-two-output-rows-beside-one-rejected`).",
+    "notes": "Q-48 (owner decision 2026-11-28): the decision's own witness, also stated in Constitution PAT-03. Its rejected counterpart differs only in the parentheses of the true clause."
+  },
+  {
+    "id": "conditional-clause-two-output-rows-beside-one-rejected",
+    "category": "conditionals",
+    "source": "Choose(true) = 1, 2\nChoose(false) = 0\nF(x) = Choose(x > 0)\nF(1)",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "BranchOutputArityMismatch",
+    "expectedParseDiagnosticFragment": "Expected 2 (from first branch), but branch 2 has output arity 1.",
+    "explanation": "`Choose(true) = 1, 2` writes two output rows and `Choose(false) = 0` writes one, so the family is rejected at its declaration, before anything runs and whatever a call would select. Only the number of written rows must agree. Writing the pair as one row, `Choose(true) = (1, 2)`, makes the family valid (`conditional-clause-pair-is-one-output-row`).",
+    "notes": "Q-48 (owner decision 2026-11-28): the decision's rejected witness, also stated in Constitution PAT-03. The fragment pins the written row counts, two in the first clause and one in the second."
+  },
+  {
     "id": "conditional-clause-head-rejects-extra-arguments",
     "category": "conditionals",
     "source": "F(0) = 1\nF(n) = 2\nF(1, 2)",

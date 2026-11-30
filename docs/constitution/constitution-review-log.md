@@ -1865,3 +1865,11 @@ Formal-evidence strengthening, over `main` @ `80bae3d6`: no owner decision, no l
 2. **Witnesses.** Every HP-19…HP-23 case has one `openConsumptions` guard; HP-22t…z add several admissions in a fixed order; mutation guards on HP-22t and HP-22v show that a dropped or reordered step fails the comparison.
 3. **Laws: not changed.** PROP-08 already states the rule this evidence supports. What remains unproved is unchanged: that the notes are all of a cell's input reads, and the other half of E-22. Other consuming sites are not compared.
 4. **Records.** `decision-lineages.md` § R-1 — the `open`-target rule gains a dated evidence item; formal ledger row R-1 and `docs/design/differential-observations.md` § Open-target admission evidence state the comparison and its limits.
+
+## Q-48 and Q-83 witnesses in canonical conformance — 2026-11-30 (coverage and records only; no owner decision)
+
+The canonical corpus gained three cases over `main` at `297ff102`. The constitution registry retains its previous totals and statuses.
+
+1. **Cases.** The Q-48 decision's own witnesses are canonical cases of `clause-dispatch.json`: `conditional-clause-pair-is-one-output-row` (`Choose(true) = (1, 2)` / `Choose(false) = 0` / `F(x) = Choose(x > 0)` / `F(1)`, `S[1, 2]` as one value) and `conditional-clause-two-output-rows-beside-one-rejected` (the same program with `Choose(true) = 1, 2`, `BranchOutputArityMismatch`). The Q-83 member-first acceptance example is `cache-member-first-explicit-owner-call-keeps-its-locals` of `property-cache.json` (`S[1, 2, 2, 1]`). The call-first and carrier cases are unchanged.
+2. **Records.** `issue-ledger.md`, conditional-patterns chain B: the surviving input-supply sentence said that surplus arguments give `NoMatchingBranch`. It now says that a wrong supplied count is the call's `ArityMismatch` and that an accepted count no clause matches is `NoMatchingBranch` (PAT-03(b), PAT-02), and a dated correction note keeps the replaced wording. `open-questions.md`: the Q-48 and Q-83 records each gain a dated evidence item naming the new cases.
+3. **Not changed.** PROP-06's audit finding A-1, whether an inline carrier counts as an anonymous block for publication, stays open: no case pins either answer.

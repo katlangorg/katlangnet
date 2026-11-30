@@ -14,16 +14,16 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 882
-- excluded parse-level cases (Lean has no surface parser): 111
+- specification surface cases: 885
+- excluded parse-level cases (Lean has no surface parser): 112
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 747
-- probe observations (checked by surface runners): 1836
+- Lean-guarded cases: 749
+- probe observations (checked by surface runners): 1838
 - internal-node cases live in the semantic-explorer corpus, not here: see
   lean/SemanticExplorerCases.lean
 - cache-publication pilot (KL-06): 4 cases guard their published zero-argument cache entries
   (2 with entries, 2 with an empty cache; 2 of them fail);
-  the other 743 programs have no cache observation, which is not an empty cache;
+  the other 745 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -1224,6 +1224,11 @@ def case_conditional_sequence_pattern_matches_sequence_values_only : Expr :=
 def case_empty_structural_patterns_are_distinct_heads : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Kind" (.conditional none [] [⟨.sequenceValue [.sequenceValue []], (alg [] [] [] [.stringLiteral "empty sequence"])⟩, ⟨.sequenceValue [.listValue []], (alg [] [] [] [.stringLiteral "empty list"])⟩, ⟨.bind "x", (alg [] [] [] [.stringLiteral "other"])⟩])] [(.call (.resolve "Kind") [(.emptySequence 0)]), (.call (.resolve "Kind") [(.listLiteral [])]), (.call (.resolve "Kind") [.num 0])])
 #guard obs case_empty_structural_patterns_are_distinct_heads == "ok raw=S['empty sequence', 'empty list', 'other'] n=3"
+
+-- conditional-clause-pair-is-one-output-row [conditionals]: Choose(true) = (1, 2) \n Choose(false) = 0 \n F(x) = Choose(x > 0) \n F(1)
+def case_conditional_clause_pair_is_one_output_row : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Choose" (.conditional none [] [⟨.litBool true, (alg [] [] [] [(.capture [.num 1, .num 2])])⟩, ⟨.litBool false, (alg [] [] [] [.num 0])⟩]), privateProp "F" (alg ["x"] [] [] [(.call (.resolve "Choose") [(.comparison (.param "x") [{ op := .gt, operand := (.num 0) }])])])] [(.call (.resolve "F") [.num 1])])
+#guard obs case_conditional_clause_pair_is_one_output_row == "ok raw=S[1, 2] n=1"
 
 -- conditional-clause-head-rejects-extra-arguments [conditionals]: F(0) = 1 \n F(n) = 2 \n F(1, 2)
 def case_conditional_clause_head_rejects_extra_arguments : Expr :=
@@ -3245,6 +3250,11 @@ def case_hunt_cache_explicit_owner_call_binds_fresh_activation : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "O" (.localCapturedAncestorParams ["y"]) (alg [] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.binary .mul (.param "y") (.num 0)) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("y", some 1)] }] [(.binary .add (.resolve "V") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "O") []), .resolve "O", (.dotCall (.resolve "O") "V" none)])] [(.call (.resolve "F") [.num 1])])
 #guard obs case_hunt_cache_explicit_owner_call_binds_fresh_activation == "ok raw=S[1, 1, 2] n=1"
 
+-- cache-member-first-explicit-owner-call-keeps-its-locals [access-boundaries]: F(k) = { \n     B = { \n         V = k + tick() \n         V + 0 \n     } \n     B.V, B(), B, B.V \n } \n F(0)
+def case_cache_member_first_explicit_owner_call_keeps_its_locals : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["k"] [] [{ (privateLocalProp "B" (.localCapturedAncestorParams ["k"]) (alg [] [] [{ (privateLocalProp "V" (.localCapturedAncestorParams ["k"]) (alg [] [] [] [(.binary .add (.param "k") (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("k", some 1)] }] [(.binary .add (.resolve "V") (.num 0))])) with requiredOwnerDepths := some [("k", some 0)] }] [(.dotCall (.resolve "B") "V" none), (.call (.resolve "B") []), .resolve "B", (.dotCall (.resolve "B") "V" none)])] [(.call (.resolve "F") [.num 0])])
+#guard obs case_cache_member_first_explicit_owner_call_keeps_its_locals == "ok raw=S[1, 2, 2, 1] n=1"
+
 -- hunt-cache-explicit-call-owns-empty-key [access-boundaries]: A = tick() + if(tick() < 3, A(), 0) \n A(), A
 def case_hunt_cache_explicit_call_owns_empty_key : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.binary .add (.call (.resolve "tick") []) (.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .lt, operand := (.num 3) }]), (.call (.resolve "A") []), .num 0]))])] [(.call (.resolve "A") []), .resolve "A"])
@@ -4030,7 +4040,7 @@ def case_capitalized_load_is_an_ordinary_name : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Load" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "Load") [.num 2])])
 #guard obs case_capitalized_load_is_an_ordinary_name == "ok raw=3 n=1"
 
--- 747 canonical Lean-guarded specification cases.
+-- 749 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4229,6 +4239,7 @@ def specCaseIds : List String := [
   "conditional-one-element-list-pattern",
   "conditional-sequence-pattern-matches-sequence-values-only",
   "empty-structural-patterns-are-distinct-heads",
+  "conditional-clause-pair-is-one-output-row",
   "conditional-clause-head-rejects-extra-arguments",
   "call-spread-dispatches-before-clause-selection",
   "call-spread-into-patterned-callee",
@@ -4631,6 +4642,7 @@ def specCaseIds : List String := [
   "hunt-cache-reentrant-explicit-call-inside-owner",
   "hunt-cache-carrier-call-uses-declaring-activation",
   "hunt-cache-explicit-owner-call-binds-fresh-activation",
+  "cache-member-first-explicit-owner-call-keeps-its-locals",
   "hunt-cache-explicit-call-owns-empty-key",
   "hunt-cache-deconstruction-in-loop-step-per-round",
   "hunt-cache-alias-of-collecting-owner",
@@ -4786,7 +4798,7 @@ def specCaseIds : List String := [
   "root-input-no-output-row-requires-is-reported-first",
   "capitalized-load-is-an-ordinary-name"
 ]
-#guard specCaseIds.length == 747
+#guard specCaseIds.length == 749
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards

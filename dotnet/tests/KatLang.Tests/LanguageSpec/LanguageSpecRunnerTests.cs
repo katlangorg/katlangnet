@@ -384,6 +384,9 @@ public class LanguageSpecRunnerTests
             // rejections, parse-level by construction.
             "conditional-clauses-share-top-level-arity",
             "conditional-clauses-share-top-level-output-arity",
+            // Q-48 (decided 2026-11-28): output rows are counted as written, so two written rows beside one
+            // is the same front-end rejection.
+            "conditional-clause-two-output-rows-beside-one-rejected",
             // Final audit (September 2026): a builtin open target and the owed-closer
             // recovery are front-end rejections, parse-level by construction.
             "open-builtin-target-rejected",

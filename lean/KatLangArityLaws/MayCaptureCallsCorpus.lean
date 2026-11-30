@@ -23,10 +23,10 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 4722
-- guarded: 4562 (717 may capture calls, 3845 cannot)
-- excluded: 160
-  language-spec: 882 programs, 747 guarded (102 may capture calls), 111 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
+- corpus programs: 4725
+- guarded: 4564 (717 may capture calls, 3847 cannot)
+- excluded: 161
+  language-spec: 885 programs, 749 guarded (102 may capture calls), 112 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2821 programs, 2808 guarded (131 may capture calls), 13 excluded: the source does not parse (Lean has no surface parser)
   explorer-internal: 19 programs, 19 guarded (0 may capture calls)
   generated: 744 programs, 735 guarded (365 may capture calls), 9 excluded: invalid front-end programs (Lean has no surface front end)
@@ -239,6 +239,7 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_conditional_one_element_list_pattern == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_conditional_sequence_pattern_matches_sequence_values_only == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_empty_structural_patterns_are_distinct_heads == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_conditional_clause_pair_is_one_output_row == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_conditional_clause_head_rejects_extra_arguments == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_call_spread_dispatches_before_clause_selection == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_call_spread_into_patterned_callee == false
@@ -641,6 +642,7 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_cache_reentrant_explicit_call_inside_owner == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_cache_carrier_call_uses_declaring_activation == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_cache_explicit_owner_call_binds_fresh_activation == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_member_first_explicit_owner_call_keeps_its_locals == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_cache_explicit_call_owns_empty_key == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_cache_deconstruction_in_loop_step_per_round == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_cache_alias_of_collecting_owner == false
@@ -990,6 +992,7 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_conditional_one_element_list_pattern,
   LanguageSpecCases.case_conditional_sequence_pattern_matches_sequence_values_only,
   LanguageSpecCases.case_empty_structural_patterns_are_distinct_heads,
+  LanguageSpecCases.case_conditional_clause_pair_is_one_output_row,
   LanguageSpecCases.case_conditional_clause_head_rejects_extra_arguments,
   LanguageSpecCases.case_call_spread_dispatches_before_clause_selection,
   LanguageSpecCases.case_call_spread_into_patterned_callee,
@@ -1392,6 +1395,7 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_hunt_cache_reentrant_explicit_call_inside_owner,
   LanguageSpecCases.case_hunt_cache_carrier_call_uses_declaring_activation,
   LanguageSpecCases.case_hunt_cache_explicit_owner_call_binds_fresh_activation,
+  LanguageSpecCases.case_cache_member_first_explicit_owner_call_keeps_its_locals,
   LanguageSpecCases.case_hunt_cache_explicit_call_owns_empty_key,
   LanguageSpecCases.case_hunt_cache_deconstruction_in_loop_step_per_round,
   LanguageSpecCases.case_hunt_cache_alias_of_collecting_owner,
@@ -1547,7 +1551,7 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_root_input_no_output_row_requires_is_reported_first,
   LanguageSpecCases.case_capitalized_load_is_an_ordinary_name
 ]
-#guard languageSpecPrograms.length == 747
+#guard languageSpecPrograms.length == 749
 #guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 102
 
 /-! ## explorer -/
@@ -9240,5 +9244,5 @@ def plannedLoopTempPrograms : List Expr := [
 #guard plannedLoopTempPrograms.length == 36
 #guard (plannedLoopTempPrograms.filter Expr.mayCaptureCalls).length == 36
 
--- 4562 gate guards over 4722 corpus programs.
+-- 4564 gate guards over 4725 corpus programs.
 end KatLang.MayCaptureCallsCorpus
