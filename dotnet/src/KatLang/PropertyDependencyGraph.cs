@@ -1302,6 +1302,47 @@ internal static class PropertyDependencyGraphBuilder
         }
 
         /// <summary>
+        /// FIRST VISITS (<see cref="SolveMemberSeeds"/>): the expansion at the level of <paramref name="owner"/> of
+        /// <paramref name="baseSeed"/>, a base with no reference and only member reads, when the first nonempty member seed it
+        /// reads, the flat <paramref name="dominating"/>, contains every other one in content and bound owners. It writes what
+        /// <see cref="ExpandAtLevel"/> writes, in its order — the base's requirements, <paramref name="dominating"/>'s own
+        /// sets, then the qualification — and leaves out the other reads' unions and the folds of their parts, which write
+        /// nothing new. Before the qualification adds the names the level binds to the owner-qualified set (a copy of
+        /// <paramref name="dominating"/>'s storage, which a full copy would double), that set reserves exactly the entries it
+        /// will hold: storage grows keeping every entry at its position, so content and enumeration order are the union's.
+        /// </summary>
+        internal static SummarySeed ExpansionOver(SummarySeed baseSeed, SummarySeed dominating, Algorithm owner,
+            IReadOnlySet<string> ownerParameterNames, FrontEndTraversalObservations? observations, CancellationToken cancellationToken)
+        {
+            if (dominating._absorbed is not null)
+                throw new InvalidOperationException("Only a flat member seed stands for a first visit's union.");
+            var expanded = new SummarySeed(
+                requiredAncestorOwnedParameterNames: baseSeed.RequiredAncestorOwnedParameterNames,
+                ownerQualifiedParameters: baseSeed.OwnerQualifiedParameters);
+            expanded.UnionWith(dominating);
+            if (expanded._requiredAncestorOwnedParameterNames is { Count: > 0 } required)
+            {
+                var names = SharedNames(required, ownerParameterNames, observations, cancellationToken);
+                if (names.Count != 0)
+                {
+                    var qualified = expanded._ownerQualifiedParameters ??= new(names.Count);
+                    var width = qualified.Count;
+                    for (var i = 0; i < names.Count; i++)
+                    {
+                        if ((i & 255) == 0) cancellationToken.ThrowIfCancellationRequested();
+                        if (!qualified.Contains(new(names[i], owner)))
+                            width++;
+                    }
+
+                    qualified.EnsureCapacity(width);
+                    expanded.MoveQualifiedNames(names, owner, cancellationToken);
+                }
+            }
+
+            return expanded;
+        }
+
+        /// <summary>
         /// <see cref="QualifyParameters"/> for a seed that holds no part yet and will hold some (PATH SHARES,
         /// <see cref="TryPathShareMemberSeed"/>): a name set the qualification empties is released, so a later fold unites
         /// the parts' names into a fresh set rather than into one that <see cref="HashSet{T}.Remove"/> emptied.
@@ -3880,6 +3921,19 @@ internal static class PropertyDependencyGraphBuilder
     /// checkpoint and its reads (<c>TrySelfDominatingRead</c>). Content, reference order, published part structure, schedule,
     /// checkpoints, settlement and every other route's decisions are those of the solve as before, under either schedule
     /// (the seam <see cref="SelfReadingMembersCopiedForTesting"/>).</para>
+    ///
+    /// <para>FIRST VISITS (November 30 2026; implementation only). The first evaluation of such a member, its own seed still
+    /// empty, whose base reads only members of the level and carries no reference of its own, copied every seed it read. When
+    /// the first nonempty one, D, is flat and every other nonempty one is a seed D's content was united from (D's expansion
+    /// record, also where a later evaluation that took D's own seed recorded a seed over D's sets, or ORDERED HOLDING's
+    /// records), the copied union is D's own sets, in D's reference order, with the base's requirements qualified. The
+    /// evaluation writes exactly those (<see cref="SummarySeed.ExpansionOver"/>), reserving the owner-qualified set's final
+    /// width, with the expansion's one checkpoint and its reads (<c>TryFirstVisitDominatingRead</c>). The seed is flat, as the
+    /// copied one, with its content, reference order and the order of its requirement entries; only its storage differs.
+    /// SELF-READS AFTER REFERENCES (November 30 2026; implementation only): a later evaluation also takes its flat own seed
+    /// after reads whose own sets carry references, where those references, each at its first write, are the own seed's first
+    /// in its order (<c>WritesOwnOrder</c>). Both keep every observation of the solve as before under either schedule (the
+    /// seams <see cref="SelfReadingFirstVisitsCopiedForTesting"/> and <see cref="SelfReadsAfterReferencesCopiedForTesting"/>).</para>
     /// </summary>
     private static void SolveMemberSeeds(
         Algorithm algorithm,
@@ -3976,6 +4030,14 @@ internal static class PropertyDependencyGraphBuilder
         // evaluations may take a seed over their own folded seed (TrySelfDominatingRead). The rule is exact under every
         // schedule and representation, so only its own seam turns it off: the older seams' oracles take it too.
         var selfReadsReuse = !SelfReadingMembersCopiedForTesting.Value;
+        // FIRST VISITS: the first evaluation of such a member may take the first nonempty seed it reads, united with its own
+        // requirements, where that seed provably contains every other (TryFirstVisitDominatingRead). SELF-READS AFTER
+        // REFERENCES: a later evaluation may take its flat own seed after reads that carry references, where the references
+        // they write are that seed's first ones in its order (TrySelfDominatingRead). Both are exact under every schedule and
+        // representation, like the rule they extend, so only their own seams and that rule's turn them off.
+        var firstVisits = !SelfReadingFirstVisitsCopiedForTesting.Value;
+        var referencesBeforeOwn = !SelfReadsAfterReferencesCopiedForTesting.Value;
+        HashSet<string>? writtenBeforeOwn = null;
         bool[]? selfReading = null;
         // SELF-READING MEMBERS: by member index, the share its evaluation made last and the one nonempty seed that share took
         // (only self-reading members that share have one).
@@ -3983,9 +4045,10 @@ internal static class PropertyDependencyGraphBuilder
         // The members evaluated one by one in a cycle (several members, or one that reads itself): they are evaluated
         // again while the cycle converges, and each change detection compares their seeds whole, so a full expansion of
         // one copies and folds (MEMBERS BY REFERENCE holds members for the others), except where a member of a mixed
-        // component of several members takes a complete seed or has the share shape (MIXED-CYCLE COMPLETE SEEDS), and where a
-        // later evaluation of a member that reads itself alone takes its own seed (SELF-READING MEMBERS). A MIXED
-        // component's members are ranked dependency first too, in the walk's postorder (see the summary).
+        // component of several members takes a complete seed or has the share shape (MIXED-CYCLE COMPLETE SEEDS), where a
+        // later evaluation of a member that reads itself alone takes its own seed (SELF-READING MEMBERS), and where its first
+        // evaluation takes the one predecessor that contains the others (FIRST VISITS). A MIXED component's members are ranked
+        // dependency first too, in the walk's postorder (see the summary).
         for (var c = 0; c < components.Count; c++)
         {
             var component = components[c];
@@ -4236,6 +4299,10 @@ internal static class PropertyDependencyGraphBuilder
             else if (selfReading?[index] == true && TrySelfDominatingRead(baseSeed, index, expansion) is { } own)
             {
                 expanded = own.WithSharedOwnSets();
+            }
+            else if (firstVisits && selfReading?[index] == true && TryFirstVisitDominatingRead(baseSeed, index) is { } firstVisit)
+            {
+                expanded = firstVisit;
             }
             else
             {
@@ -4513,13 +4580,10 @@ internal static class PropertyDependencyGraphBuilder
         {
             if (orderedHolders!.ProvablyContains(producer, part))
                 return true;
-            if (expansions is null || contents[equationOf[name]] is not { } key || !expansions.TryGetValue(key, out var expansion)
-                || !ReferenceEquals(expansion.Result, producer))
-            {
+            if (ProducingReads(name, producer, allowSharedResult: false) is not { } reads)
                 return false;
-            }
 
-            foreach (var (_, read) in expansion.Reads)
+            foreach (var (_, read) in reads)
             {
                 memos.SharedMemo.CancellationToken.ThrowIfCancellationRequested();
                 if (ReferenceEquals(read, part))
@@ -4527,6 +4591,16 @@ internal static class PropertyDependencyGraphBuilder
             }
 
             return false;
+        }
+
+        (string Name, SummarySeed Read)[]? ProducingReads(string name, SummarySeed producer, bool allowSharedResult)
+        {
+            if (expansions is null || contents[equationOf[name]] is not { } key || !expansions.TryGetValue(key, out var expansion))
+                return null;
+            if (ReferenceEquals(expansion.Result, producer)
+                || allowSharedResult && expansion.Result.AbsorbedPartsWithoutFolding is null && expansion.Result.SharesOwnSetsWith(producer))
+                return expansion.Reads;
+            return null;
         }
 
         // SELF-READING MEMBERS: the current seed S of member `index` — a member that forms a component of its own by reading
@@ -4539,15 +4613,19 @@ internal static class PropertyDependencyGraphBuilder
         // - the read S's share took (TryShareMemberSeed: its delta, which carries no reference, then that seed copied when
         //   small or held as S's one part): before or after S, the union writes that seed's own references, then folds what
         //   S holds, which is that seed's parts or the seed itself, in the order S's own fold writes them;
-        // - a read the expansion that produced a flat S read (its expansion record): S writes every reference first when no
-        //   read before it carries one in its own sets, and every later write narrows nothing;
+        // - a read the expansion that produced a flat S read (its expansion record): the union writes, before S, the
+        //   references the reads before S carry in their own sets (the parts they hold are folded at the end), each key at
+        //   its first write. When those keys, in that order, are the first of S's references (SELF-READS AFTER REFERENCES,
+        //   WritesOwnOrder; trivially when no read before S carries one), S then writes the rest in its order, and every
+        //   write narrows nothing beyond S's bound owners;
         // - the first part of an S that holds parts: the union writes its own sets before or after S's (S's carry no
         //   reference when it comes first) and folds it depth first where S's own fold does.
         // The copied change test folds an S that holds parts in place and finds it equal to the flat union (SetEquals), so
         // this evaluation folds S in place, after the expansion's one checkpoint and its reads, and the member takes a new
         // seed over S's sets (WithSharedOwnSets): a seed object of its own, as the copied expansion was, with that one's
         // content, reference order and flat shape. Evaluations that reach this test with an empty self-read or without the
-        // containment proof take the copied expansion as before (the seam SelfReadingMembersCopiedForTesting).
+        // containment proof take the copied expansion as before (the seams SelfReadingMembersCopiedForTesting and, for the
+        // order test, SelfReadsAfterReferencesCopiedForTesting).
         SummarySeed? TrySelfDominatingRead(SummarySeed baseSeed, int index,
             (SummarySeed Result, (string Name, SummarySeed Read)[] Reads) expansion)
         {
@@ -4567,6 +4645,8 @@ internal static class PropertyDependencyGraphBuilder
             var first = own.AbsorbedPartsWithoutFolding is { } parts ? parts[0] : null;
             var producingReads = ReferenceEquals(expansion.Result, own) ? expansion.Reads : null;
             HashSet<SummarySeed>? producingSeeds = null;
+            // SELF-READS AFTER REFERENCES: the reads before a flat S that carry references in their own sets, in the base's order.
+            List<SummarySeed>? writeBefore = null;
             var position = -1;
             var beforeOwn = true;
             foreach (var readName in baseSeed.VisiblePropertyDependencyNames)
@@ -4589,8 +4669,14 @@ internal static class PropertyDependencyGraphBuilder
                         return null;
                     continue;
                 }
-                if (producingReads is null || beforeOwn && !read.OwnSetsHoldNoReferences)
+                if (producingReads is null)
                     return null;
+                if (beforeOwn && !read.OwnSetsHoldNoReferences)
+                {
+                    if (!referencesBeforeOwn)
+                        return null;
+                    (writeBefore ??= []).Add(read);
+                }
 
                 // A flat seed's producing expansion normally read the same dependencies in the same order.
                 // Equal base seeds can share an expansion across different read orders, and two names can
@@ -4612,8 +4698,11 @@ internal static class PropertyDependencyGraphBuilder
                     return null;
             }
 
-            if (beforeOwn || !own.HoldsQualifiedRequirementsOf(baseSeed, level.Algorithm, level.ParameterNames, cancellationToken))
+            if (beforeOwn || !own.HoldsQualifiedRequirementsOf(baseSeed, level.Algorithm, level.ParameterNames, cancellationToken)
+                || writeBefore is not null && !WritesOwnOrder(writeBefore, own))
+            {
                 return null;
+            }
 
             // The expansion's side effects (ExpandAtLevel): its one checkpoint and its reads; then the copied change test's fold.
             memos.Observations?.RecordSummaryMemberSelfDominatingRead();
@@ -4631,6 +4720,131 @@ internal static class PropertyDependencyGraphBuilder
             }
 
             return own;
+        }
+
+        // SELF-READS AFTER REFERENCES: whether the references the reads written before the flat own seed S carry in their own
+        // sets (`writeBefore`, in the base's order) are, each key at its first write, the first of S's references in S's
+        // order. The copied union writes exactly those keys before S's, and S contains each read (its producing expansion
+        // read it), so S's write then adds the rest of its references in its order.
+        bool WritesOwnOrder(List<SummarySeed> writeBefore, SummarySeed own)
+        {
+            if (own.OwnPendingReferencesWithoutFolding is not { } ownReferences)
+                return false;
+            var written = writtenBeforeOwn ??= new(StringComparer.Ordinal);
+            var clearedSlots = written.Capacity;
+            written.Clear();
+            var cancellationToken = memos.SharedMemo.CancellationToken;
+            using var order = ownReferences.GetEnumerator();
+            var compared = 0;
+            try
+            {
+                foreach (var read in writeBefore)
+                {
+                    foreach (var reference in read.OwnPendingReferencesWithoutFolding!)
+                    {
+                        if ((compared++ & 255) == 0)
+                            cancellationToken.ThrowIfCancellationRequested();
+                        if (!written.Add(reference.ResolutionKey))
+                            continue;
+                        if (!order.MoveNext() || !string.Equals(order.Current.ResolutionKey, reference.ResolutionKey, StringComparison.Ordinal))
+                            return false;
+                    }
+                }
+
+                return true;
+            }
+            finally
+            {
+                // Clear visits every bucket. After a wide prefix followed by a short one, release the sparse
+                // table so the next short prefix doesn't repeatedly clear storage sized for the wide one.
+                if (written.Capacity > 4L * written.Count)
+                    writtenBeforeOwn = null;
+                memos.Observations?.RecordSummaryMemberSelfReadOrderEntries(compared, clearedSlots);
+            }
+        }
+
+        // FIRST VISITS: the seed of the first evaluation of member `index` — a member that forms a component of its own by
+        // reading itself, whose own seed is still empty — when its copied expansion is the first nonempty member seed it
+        // reads, D, united with the base's own requirements qualified here, or null. The base reads only members of the level
+        // and carries no reference of its own, so the copied expansion starts from the base's requirements, writes the own
+        // sets of the member seeds it reads in the base's order and holds their parts, then folds what it holds and qualifies
+        // (ExpandAtLevel). Every read before D is empty and writes nothing, and D is flat, so D's own sets are all of its
+        // content and its references are written first, in D's order. Every other nonempty read is one D's content was united
+        // from (its producing reads): its entries are already written, and each reference it writes carries at least D's bound
+        // owners, so a second write narrows nothing. The union is therefore D's content, in D's reference order, with the
+        // base's requirements qualified, and this evaluation builds exactly that (SummarySeed.ExpansionOver): it leaves out
+        // the other reads' unions and the folds of what they hold, which add nothing, and reserves the owner-qualified set's
+        // final width before the qualification adds to a copy of D's storage. It records the choice, observes the expansion's
+        // one checkpoint and records its reads first. A base with a path or an escaping name, a first nonempty read that holds
+        // parts, and a read not provably contained take the copied expansion (the seam SelfReadingFirstVisitsCopiedForTesting).
+        SummarySeed? TryFirstVisitDominatingRead(SummarySeed baseSeed, int index)
+        {
+            if (baseSeed.PendingReferences.Count != 0 || baseSeed.VisiblePropertyDependencyNames.Count == 0)
+                return null;
+            var members = recorded.Seeds;
+            if (!members.TryGetValue(properties[index].Name, out var own) || !own.IsEmptyWithoutFolding())
+                return null;
+
+            var cancellationToken = memos.SharedMemo.CancellationToken;
+            SummarySeed? dominating = null;
+            (string Name, SummarySeed Read)[]? producingReads = null;
+            long remainingProbes = baseSeed.VisiblePropertyDependencyNames.Count;
+            foreach (var readName in baseSeed.VisiblePropertyDependencyNames)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!members.TryGetValue(readName, out var read))
+                    return null;
+                if (read.IsEmptyWithoutFolding() || ReferenceEquals(read, dominating))
+                    continue;
+                if (dominating is null)
+                {
+                    if (read.AbsorbedPartsWithoutFolding is not null || read.OwnVisibleNameCount != 0)
+                        return null;
+                    dominating = read;
+                    producingReads = ProducingReads(readName, read, allowSharedResult: true);
+                    remainingProbes += read.OwnEntryCount;
+                    continue;
+                }
+
+                if (!ProducedFrom(dominating, producingReads, read, ref remainingProbes))
+                    return null;
+            }
+
+            if (dominating is null)
+                return null;
+
+            // The expansion's side effects (ExpandAtLevel): its one checkpoint and its reads.
+            memos.Observations?.RecordSummaryMemberFirstVisitDominatingRead(dominating.OwnEntryCount);
+            memos.SharedMemo.ObserveCancellation();
+            foreach (var readName in baseSeed.VisiblePropertyDependencyNames)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                recorded.Reads.Add(readName);
+            }
+
+            return SummarySeed.ExpansionOver(baseSeed, dominating, level.Algorithm, level.ParameterNames, memos.Observations, cancellationToken);
+        }
+
+        // A first visit can copy many one-entry reads in linear work. Limit all record scans together to the number of
+        // read names plus the entries the copied union would visit in the dominating seed alone.
+        bool ProducedFrom(SummarySeed producer, (string Name, SummarySeed Read)[]? producingReads, SummarySeed part, ref long remainingProbes)
+        {
+            if (orderedHolders is not null && orderedHolders.FlatContainsWithin(producer, part, ref remainingProbes))
+                return true;
+            if (producingReads is null)
+                return false;
+
+            foreach (var (_, read) in producingReads)
+            {
+                if (remainingProbes == 0)
+                    return false;
+                remainingProbes--;
+                memos.SharedMemo.CancellationToken.ThrowIfCancellationRequested();
+                if (ReferenceEquals(read, part))
+                    return true;
+            }
+
+            return false;
         }
     }
 
@@ -4879,6 +5093,18 @@ internal static class PropertyDependencyGraphBuilder
         /// directly, the first evaluation that produced it read it, or it is a kept seed whose equal evaluation read it.
         /// </summary>
         public bool ProvablyContains(SummarySeed seed, SummarySeed part) => Contains(seed, part) || KeptContains(seed, part);
+
+        // A flat seed has no parts. Its first reads and its kept reads are the only possible scans in ProvablyContains.
+        public bool FlatContainsWithin(SummarySeed seed, SummarySeed part, ref long remainingProbes)
+        {
+            long probes = _readsOf.TryGetValue(seed, out var first) ? first.Length : 0;
+            if (_repeatedKeptReads?.ContainsKey(seed) != true && _keptReads?.TryGetValue(seed, out var kept) == true)
+                probes += kept.Length;
+            if (probes > remainingProbes)
+                return false;
+            remainingProbes -= probes;
+            return ProvablyContains(seed, part);
+        }
 
         /// <summary>CHORDED CYCLES: whether <paramref name="seed"/> carries a pending reference in its own sets or a part it holds.</summary>
         public bool CarriesReferenceSomewhere(SummarySeed seed) => CarriesReference(seed);
@@ -5232,6 +5458,20 @@ internal static class PropertyDependencyGraphBuilder
     /// or keeps — the member solve as it was before SELF-READING MEMBERS (November 28 2026). Never set by production code.
     /// </summary>
     internal static readonly AsyncLocal<bool> SelfReadingMembersCopiedForTesting = new();
+
+    /// <summary>
+    /// TEST SEAM (<c>SelfReadingMemberTests</c>): while set on the calling flow, the first evaluation of a member that forms a
+    /// component of its own by reading itself takes the copied expansion even where the first nonempty seed it reads contains
+    /// every other — the member solve as it was before FIRST VISITS (November 30 2026). Never set by production code.
+    /// </summary>
+    internal static readonly AsyncLocal<bool> SelfReadingFirstVisitsCopiedForTesting = new();
+
+    /// <summary>
+    /// TEST SEAM (<c>SelfReadingMemberTests</c>): while set on the calling flow, a later evaluation of a member that reads itself
+    /// takes the copied expansion whenever a seed it reads before its flat own seed carries a reference in its own sets — the
+    /// member solve as it was before SELF-READS AFTER REFERENCES (November 30 2026). Never set by production code.
+    /// </summary>
+    internal static readonly AsyncLocal<bool> SelfReadsAfterReferencesCopiedForTesting = new();
 
     /// <summary>
     /// The member solver's worklist (<see cref="SolveMemberSeeds"/>). Each evaluation unit is RANKED by its position in the

@@ -1022,6 +1022,37 @@ internal sealed class FrontEndTraversalObservations
         SummaryMemberSelfReadFoldEntries = checked(SummaryMemberSelfReadFoldEntries + entries);
     }
 
+    /// <summary>
+    /// SELF-READS AFTER REFERENCES: references compared, including repeated keys, to prove that the reads before a flat own
+    /// seed write their references in that seed's order.
+    /// </summary>
+    public long SummaryMemberSelfReadOrderEntries { get; private set; }
+
+    /// <summary>Hash buckets cleared between reference-prefix comparisons in a member solve.</summary>
+    public long SummaryMemberSelfReadOrderClearedSlots { get; private set; }
+
+    internal void RecordSummaryMemberSelfReadOrderEntries(int entries, int clearedSlots)
+    {
+        SummaryMemberSelfReadOrderEntries = checked(SummaryMemberSelfReadOrderEntries + entries);
+        SummaryMemberSelfReadOrderClearedSlots = checked(SummaryMemberSelfReadOrderClearedSlots + clearedSlots);
+    }
+
+    /// <summary>
+    /// FIRST VISITS: first evaluations of a member that forms a component of its own by reading itself whose copied expansion
+    /// is the first nonempty member seed they read, which provably contains every other one, united with the base's own
+    /// requirements. Count the choice before observing the expansion's cancellation checkpoint.
+    /// </summary>
+    public long SummaryMemberFirstVisitDominatingReads { get; private set; }
+
+    /// <summary>The own entries of the member seeds those first evaluations copied (each the first nonempty seed read).</summary>
+    public long SummaryMemberFirstVisitDominatingEntries { get; private set; }
+
+    internal void RecordSummaryMemberFirstVisitDominatingRead(int entries)
+    {
+        SummaryMemberFirstVisitDominatingReads = checked(SummaryMemberFirstVisitDominatingReads + 1);
+        SummaryMemberFirstVisitDominatingEntries = checked(SummaryMemberFirstVisitDominatingEntries + entries);
+    }
+
     /// <summary>Entries copied from small flat members by holding expansions, including duplicate inputs.</summary>
     public long MemberEntriesCopied { get; private set; }
     internal void RecordMemberEntriesCopied(int entries) => MemberEntriesCopied += entries;

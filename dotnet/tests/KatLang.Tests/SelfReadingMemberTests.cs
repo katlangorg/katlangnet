@@ -22,6 +22,14 @@ namespace KatLang.Tests;
 /// <para>RESERVED UNIONS (November 29 2026; implementation only): that fold united a wide predecessor into the one entry of
 /// its share's delta, doubling the storage from three slots. Each own-set union into a smaller nonempty set now reserves the
 /// union's width first; the reserved-union tests pin the published storage against the ordinary union replayed.</para>
+/// <para>FIRST VISITS and SELF-READS AFTER REFERENCES (November 30 2026; implementation only). The first evaluation of a
+/// member that reads several wide predecessors, <c>P(i) = P(i) + P(i - 1) + P(i - 2) + p(i)</c>, copied them all (K² entries
+/// over K members), and a later evaluation whose flat own seed comes after reads that carry references,
+/// <c>P(i) = P(i - 1) + P(i - 2) + P(i) + p(i)</c>, copied them again. The first evaluation now takes the first nonempty seed
+/// it reads, united with the base's qualified requirements, where that seed is flat and provably contains every other seed
+/// read, and the later evaluation takes its own seed where the references written before it are, in order, its first ones.
+/// Each rule has its own seam (<see cref="PropertyDependencyGraphBuilder.SelfReadingFirstVisitsCopiedForTesting"/>,
+/// <see cref="PropertyDependencyGraphBuilder.SelfReadsAfterReferencesCopiedForTesting"/>), compared like the solve as before.</para>
 /// </summary>
 public sealed class SelfReadingMemberTests(ITestOutputHelper output)
 {
@@ -37,6 +45,19 @@ public sealed class SelfReadingMemberTests(ITestOutputHelper output)
 
     /// <summary>The member solve before SELF-READING MEMBERS.</summary>
     private static T AsBefore<T>(Func<T> work) => With(SelfReadingMembersCopiedForTesting, work);
+
+    /// <summary>
+    /// The solves production is compared with: the solve before SELF-READING MEMBERS, and production with FIRST VISITS or
+    /// SELF-READS AFTER REFERENCES alone turned off.
+    /// </summary>
+    public enum Oracle { AsBefore, FirstVisitsCopied, ReferencesBeforeOwnCopied }
+
+    private static T As<T>(Oracle oracle, Func<T> work) => oracle switch
+    {
+        Oracle.AsBefore => AsBefore(work),
+        Oracle.FirstVisitsCopied => With(SelfReadingFirstVisitsCopiedForTesting, work),
+        _ => With(SelfReadsAfterReferencesCopiedForTesting, work),
+    };
 
     /// <summary>The former first-in, first-out schedule (MIXED-CYCLE SCHEDULE's oracle), or the ranked one.</summary>
     private static T Scheduled<T>(bool discoveryOrder, Func<T> work)
@@ -82,11 +103,12 @@ public sealed class SelfReadingMemberTests(ITestOutputHelper output)
     private static IReadOnlyDictionary<string, SummarySeed> MembersOf(SummaryMemo memo, string member)
         => Assert.Single(AllSummaries(memo), summary => summary.MemberSeeds.ContainsKey(member)).MemberSeeds;
 
-    /// <summary>Every summary of <paramref name="root"/> in production and in the solve as before, paired.</summary>
-    private static List<(string Where, SummarySeed Production, SummarySeed AsBefore)> Summaries(Algorithm root, bool discoveryOrder)
+    /// <summary>Every summary of <paramref name="root"/> in production and in the <paramref name="oracle"/>'s solve, paired.</summary>
+    private static List<(string Where, SummarySeed Production, SummarySeed AsBefore)> Summaries(Algorithm root, bool discoveryOrder,
+        Oracle oracle = Oracle.AsBefore)
     {
         var production = Scheduled(discoveryOrder, () => Memo(root));
-        var expected = Scheduled(discoveryOrder, () => AsBefore(() => Memo(root)));
+        var expected = Scheduled(discoveryOrder, () => As(oracle, () => Memo(root)));
         var pairs = new List<(string, SummarySeed, SummarySeed)>();
         void Add(string where, AlgorithmSummary left, AlgorithmSummary right)
         {
@@ -128,15 +150,18 @@ public sealed class SelfReadingMemberTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Production agrees with the solve as before, under the same schedule, on the outcome, the schedule, the checkpoint
-    /// sequence, the settlement frames, part work, level evaluations and navigation, the static work, every decision of
-    /// the other member-solve routes, and every summary in content, reference order and part structure.
+    /// Production agrees with the <paramref name="oracle"/>'s solve (by default the solve as before), under the same
+    /// schedule, on the outcome, the schedule, the checkpoint sequence, the settlement frames, part work, level evaluations
+    /// and navigation, the static work, every decision of the other member-solve routes, and every summary in content,
+    /// reference order and part structure. Every evaluation the oracle expands is a full expansion, an own seed or a first
+    /// visit's dominating read in production, and each oracle takes none of the routes it turns off.
     /// </summary>
-    private static (Observed Production, Observed AsBefore) AssertSameOutcome(string source, bool discoveryOrder = false)
+    private static (Observed Production, Observed AsBefore) AssertSameOutcome(string source, bool discoveryOrder = false,
+        Oracle oracle = Oracle.AsBefore)
     {
         var production = Scheduled(discoveryOrder, () => Parse(source));
         Assert.Equal("", production.Diagnostics);
-        var expected = Scheduled(discoveryOrder, () => AsBefore(() => Parse(source)));
+        var expected = Scheduled(discoveryOrder, () => As(oracle, () => Parse(source)));
         Assert.Equal(expected.Diagnostics, production.Diagnostics);
         Assert.Equal(expected.Metadata, production.Metadata);
         Assert.Equal(expected.Sequence, production.Sequence);
@@ -163,15 +188,39 @@ public sealed class SelfReadingMemberTests(ITestOutputHelper output)
         Assert.Equal(e.SummaryMemberChangeTestsWithoutFold, p.SummaryMemberChangeTestsWithoutFold);
         Assert.Equal(e.SummaryMemberKeptHoldersWithoutFold, p.SummaryMemberKeptHoldersWithoutFold);
         Assert.Equal(e.DependencyAlgorithmSummaryComputations, p.DependencyAlgorithmSummaryComputations);
-        Assert.Equal(0, e.SummaryMemberSelfDominatingReads);
-        Assert.Equal(0, e.SummaryMemberSelfReadFolds);
-        Assert.Equal(0, e.SummaryMemberSelfReadCopies);
-        Assert.Equal(Scheduled(discoveryOrder, () => AsBefore(() => Work(source))), Scheduled(discoveryOrder, () => Work(source)));
+        Assert.Equal(Scheduled(discoveryOrder, () => As(oracle, () => Work(source))), Scheduled(discoveryOrder, () => Work(source)));
+        Assert.Equal(e.SummaryMemberExpansions + e.SummaryMemberSelfDominatingReads + e.SummaryMemberFirstVisitDominatingReads,
+            p.SummaryMemberExpansions + p.SummaryMemberSelfDominatingReads + p.SummaryMemberFirstVisitDominatingReads);
         Assert.InRange(p.SummaryMemberExpansions, 0, e.SummaryMemberExpansions);
-        Assert.Equal(e.SummaryMemberExpansions, p.SummaryMemberExpansions + p.SummaryMemberSelfDominatingReads);
         Assert.InRange(p.SummaryMemberSelfReadFolds, 0, p.SummaryMemberSelfDominatingReads);
+        switch (oracle)
+        {
+            case Oracle.AsBefore:
+                Assert.Equal(0, e.SummaryMemberSelfDominatingReads);
+                Assert.Equal(0, e.SummaryMemberSelfReadFolds);
+                Assert.Equal(0, e.SummaryMemberSelfReadCopies);
+                Assert.Equal(0, e.SummaryMemberFirstVisitDominatingReads);
+                Assert.Equal(0, e.SummaryMemberSelfReadOrderEntries);
+                break;
+            case Oracle.FirstVisitsCopied:
+                // A first visit's dominating read is the copied first visit's flat seed, so every later decision is the same.
+                Assert.Equal(0, e.SummaryMemberFirstVisitDominatingReads);
+                Assert.Equal(e.SummaryMemberSelfDominatingReads, p.SummaryMemberSelfDominatingReads);
+                Assert.Equal(e.SummaryMemberSelfReadFolds, p.SummaryMemberSelfReadFolds);
+                Assert.Equal(e.SummaryMemberSelfReadCopies, p.SummaryMemberSelfReadCopies);
+                break;
+            default:
+                // Each own seed only production takes is a later visit the oracle copies, and a flat own seed folds nothing.
+                Assert.Equal(0, e.SummaryMemberSelfReadOrderEntries);
+                Assert.InRange(e.SummaryMemberSelfDominatingReads, 0, p.SummaryMemberSelfDominatingReads);
+                Assert.Equal(e.SummaryMemberSelfReadFolds, p.SummaryMemberSelfReadFolds);
+                Assert.Equal(e.SummaryMemberSelfReadCopies + e.SummaryMemberSelfDominatingReads,
+                    p.SummaryMemberSelfReadCopies + p.SummaryMemberSelfDominatingReads);
+                break;
+        }
+
         var root = SourceProvenance.ParseValid(source).Root;
-        foreach (var (where, left, right) in Summaries(root, discoveryOrder))
+        foreach (var (where, left, right) in Summaries(root, discoveryOrder, oracle))
             AssertSameContentOrderAndShape(left, right, where);
         return (production, expected);
     }
@@ -389,9 +438,10 @@ public sealed class SelfReadingMemberTests(ITestOutputHelper output)
     /// counts p1 once, so its members keep exactly their width. The acyclic chain of two predecessors (no member reads
     /// itself) qualifies each member's parameter into a set of its own before copying the predecessor into it; the same
     /// reservation gives each member storage of its width. The multi-predecessor control
-    /// <c>P(i) = P(i) + P(i - 1) + P(i - 2) + p(i)</c> still copies both predecessors on each first visit, K² entries over
-    /// K members, into the copy of the first one's storage (the runtime copies a whole set), and its later visits take those
-    /// flat seeds: nothing there unites into a smaller set.
+    /// <c>P(i) = P(i) + P(i - 1) + P(i - 2) + p(i)</c> copied both predecessors on each first visit, K² entries over K
+    /// members, into the copy of the first one's storage (the runtime copies a whole set), and still does with FIRST VISITS
+    /// turned off; its first visits now copy only P(i - 1) (see the first-visit tests), and its later visits take those flat
+    /// seeds: nothing there unites into a smaller set.
     /// </summary>
     [Fact]
     public void ReservedUnions_KeepTheirControls()
@@ -412,18 +462,266 @@ public sealed class SelfReadingMemberTests(ITestOutputHelper output)
             }
         }
 
-        string TwoPredecessors(int width)
-            => Level(width, i => i == 1 ? "P1 + p1 + Lib.X" : i == 2 ? "P2 + P1 + p2" : $"P{i} + P{i - 1} + P{i - 2} + p{i}", $"P{width}");
         var entries = new List<long>();
         foreach (var width in new[] { k / 2, k })
         {
-            var observations = AssertSameOutcome(TwoPredecessors(width)).Production.Observations;
+            var observations = AssertSameOutcome(TwoPredecessors(width), oracle: Oracle.FirstVisitsCopied).AsBefore.Observations;
             Assert.Equal(width - 1, observations.SummaryMemberSelfDominatingReads);
             Assert.Equal(0, observations.SummaryMemberSelfReadFolds);
+            Assert.Equal(0, observations.SummaryMemberFirstVisitDominatingReads);
             entries.Add(observations.SummaryMemberExpansionEntries);
         }
 
         Assert.InRange((double)entries[1] / entries[0], 3.0, 5.0);
+    }
+
+    // ── First visits and references before the own seed ─────────────────────
+
+    /// <summary>
+    /// The two-predecessor control: <c>P1 = P1 + p1 + Lib.X</c>, <c>P2</c> reading <c>P1</c>, and from <c>P3</c> on
+    /// <c>P(i - 1)</c> and <c>P(i - 2)</c> with the self-read first (<c>P(i) + P(i - 1) + P(i - 2) + p(i)</c>), last
+    /// (<c>P(i - 1) + P(i - 2) + P(i) + p(i)</c>) or between them (<c>P(i - 1) + P(i) + P(i - 2) + p(i)</c>), read by
+    /// the output <c>P(K)</c>.
+    /// </summary>
+    internal static string TwoPredecessors(int k, string own = "first")
+        => Level(k, i => i == 1 ? "P1 + p1 + Lib.X"
+            : i == 2 ? (own == "first" ? "P2 + P1 + p2" : "P1 + P2 + p2")
+            : own switch
+            {
+                "first" => $"P{i} + P{i - 1} + P{i - 2} + p{i}",
+                "last" => $"P{i - 1} + P{i - 2} + P{i} + p{i}",
+                _ => $"P{i - 1} + P{i} + P{i - 2} + p{i}",
+            }, $"P{k}");
+
+    // The own entries of P2 … P(K - 1), each P(j) holding its j parameters and Lib.X: what the first visits of P3 … PK copy.
+    private static long DominatingWidths(int k) => Enumerable.Range(2, k - 2).Sum(j => (long)j + 1);
+
+    /// <summary>
+    /// FIRST VISITS. From P3 on, each member of the two-predecessor control first reads P(i - 1), which holds P(i - 2): the
+    /// evaluation that produced it read it (its expansion record, or the record of the later evaluation that took P(i - 1)'s
+    /// own seed and shares its sets). The first evaluation takes P(i - 1)'s own sets with p(i) qualified, as the copied
+    /// expansion writes them, and leaves out P(i - 2)'s union: it copies one predecessor where the copied first visit wrote
+    /// both. With the self-read first the later visit then takes that flat seed as before; with it last or between the two,
+    /// SELF-READS AFTER REFERENCES takes it after the predecessors' Lib.X, its first reference. Expansion entries stay those
+    /// of P1 at every K. Production agrees with the solve as before and with each rule turned off alone.
+    /// </summary>
+    [Theory]
+    [InlineData("first")]
+    [InlineData("last")]
+    [InlineData("between")]
+    public void FirstVisits_CopyOnlyTheContainingPredecessor(string own)
+    {
+        var entries = new List<long>();
+        var copied = new List<long>();
+        foreach (var k in new[] { 64, 128, 256 })
+        {
+            var source = TwoPredecessors(k, own);
+            var (production, asBefore) = AssertSameOutcome(source);
+            var (_, firstVisitsCopied) = AssertSameOutcome(source, oracle: Oracle.FirstVisitsCopied);
+            AssertSameOutcome(source, oracle: Oracle.ReferencesBeforeOwnCopied);
+            var (h, b, c) = (production.Observations, asBefore.Observations, firstVisitsCopied.Observations);
+            Assert.Equal(k - 2, h.SummaryMemberFirstVisitDominatingReads);
+            Assert.Equal(DominatingWidths(k), h.SummaryMemberFirstVisitDominatingEntries);
+            Assert.Equal(k - 1, h.SummaryMemberSelfDominatingReads);
+            Assert.Equal(1, h.SummaryMemberSelfReadCopies);
+            Assert.Equal(0, h.SummaryMemberSelfReadFolds);
+            Assert.Equal(k - 2, c.SummaryMemberExpansions - h.SummaryMemberExpansions);
+            entries.Add(h.SummaryMemberExpansionEntries);
+            copied.Add(c.SummaryMemberExpansionEntries);
+            output.WriteLine($"own {own} K={k}: expansion entries {b.SummaryMemberExpansionEntries} (as before), "
+                + $"{c.SummaryMemberExpansionEntries} (first visits copied) -> {h.SummaryMemberExpansionEntries}; "
+                + $"first visits took {h.SummaryMemberFirstVisitDominatingEntries} entries");
+        }
+
+        Assert.Equal(entries[0], entries[2]);
+        Assert.InRange((double)copied[2] / copied[1], 3.0, 5.0);
+    }
+
+    /// <summary>
+    /// FIRST VISITS keep storage of their width. Each first visit's owner-qualified set is a copy of P(i - 1)'s storage, which
+    /// the qualification of p(i) grows only when it cannot hold i entries, and then to storage of exactly i entries, where
+    /// the copied first visit doubled it. The entries come in the copied union's order, and the members keep fewer slots.
+    /// </summary>
+    [Fact]
+    public void FirstVisits_ReserveTheQualifiedWidth()
+    {
+        const int k = 160;
+        var root = SourceProvenance.ParseValid(TwoPredecessors(k)).Root;
+        var production = MembersOf(Memo(root), "P1");
+        var copied = MembersOf(With(SelfReadingFirstVisitsCopiedForTesting, () => Memo(root)), "P1");
+        long kept = 0, before = 0, resized = 0;
+        for (var i = 3; i <= k; i++)
+        {
+            var qualified = QualifiedOf(production[$"P{i}"]);
+            var previous = QualifiedOf(production[$"P{i - 1}"]).Capacity;
+            Assert.Equal(i, qualified.Count);
+            Assert.Equal(previous >= i ? previous : StorageFor(i), qualified.Capacity);
+            Assert.Equal(QualifiedOf(copied[$"P{i}"]).ToArray(), qualified.ToArray());
+            if (previous < i)
+                resized++;
+            kept += qualified.Capacity;
+            before += QualifiedOf(copied[$"P{i}"]).Capacity;
+        }
+
+        output.WriteLine($"K={k}: published slots {kept} ({resized} resized), with the copied first visits {before}");
+        Assert.InRange(resized, 1, long.MaxValue);
+        Assert.InRange(kept, 1, before * 9 / 10);
+    }
+
+    /// <summary>
+    /// SELF-READS AFTER REFERENCES. A later visit whose flat own seed comes after reads that carry references in their own
+    /// sets takes that seed when those references, each at its first write, are its first ones in its order: the copied
+    /// union writes exactly them before the own seed's, then the rest in that order. In the self-read after both
+    /// predecessors both write Lib.X, the own seed's first; in <c>P(i) = P(i - 1) + Q(i) + P(i) + p(i)</c>, where Q is a
+    /// chain over Lib.Y that P(i - 1) does not hold (so the first visit copies), they write Lib.X then Lib.Y, the order the
+    /// first visit wrote. With the rule turned off every such later visit copies. The proof compares each read's references.
+    /// </summary>
+    [Theory]
+    [InlineData("last")]
+    [InlineData("between")]
+    [InlineData("chain")]
+    public void ReferencesBeforeTheOwnSeed_InItsOrder_TakeTheOwnSeed(string shape)
+    {
+        foreach (var k in new[] { 48, 96 })
+        {
+            var source = shape == "chain"
+                ? Level(k, i => i == 1 ? "P1 + p1 + Lib.X" : $"P{i - 1} + Q{i} + P{i} + p{i}", $"P{k}",
+                    string.Concat(Enumerable.Range(1, k).Select(i => i == 1 ? "Q1 = Lib.Y + p1\n" : $"Q{i} = Q{i - 1} + p{i}\n")))
+                : TwoPredecessors(k, shape);
+            var (production, _) = AssertSameOutcome(source);
+            var (_, referencesCopied) = AssertSameOutcome(source, oracle: Oracle.ReferencesBeforeOwnCopied);
+            var (h, c) = (production.Observations, referencesCopied.Observations);
+            Assert.Equal(k - 1, h.SummaryMemberSelfDominatingReads);
+            Assert.Equal(1, h.SummaryMemberSelfReadCopies);
+            Assert.Equal(shape == "chain" ? 0 : k - 2, h.SummaryMemberFirstVisitDominatingReads);
+            // P2's share decides its later visit in the two-predecessor control (it read only P1), so there the rule takes
+            // P3 … PK, comparing one reference per read written before the own seed: two with the self-read last, one with it
+            // between. In the chain it takes P2 … PK: P2 compares P1's Lib.X and Q2's Lib.Y, and P(i) from P3 on compares
+            // P(i - 1)'s Lib.X and Lib.Y, then Q(i)'s Lib.Y while Q(i)'s own sets hold it (copied from a small predecessor or
+            // folded).
+            Assert.Equal(shape == "chain" ? k - 1 : k - 2, c.SummaryMemberSelfReadCopies - h.SummaryMemberSelfReadCopies);
+            if (shape == "chain")
+                Assert.InRange(h.SummaryMemberSelfReadOrderEntries, 2L * (k - 1), 3L * k - 4);
+            else
+                Assert.Equal(shape == "between" ? k - 2 : 2L * (k - 2), h.SummaryMemberSelfReadOrderEntries);
+        }
+    }
+
+    [Fact]
+    public void ShortReferencePrefixesAfterAWideOne_ClearStorageInProportionToTheirReads()
+    {
+        const int width = 80;
+        var source = new StringBuilder($"F({Names("p", 1, width)}) = {{\nLib = {{\n");
+        for (var i = 1; i <= width; i++)
+            source.Append($"public X{i} = {i}\n");
+        source.Append("}\nA = Lib.X1\nB = Lib.X2\nWide = ")
+            .AppendJoin(" + ", Enumerable.Range(1, width).Select(i => $"Lib.X{i}"))
+            .Append("\nW = Wide + B + W + p1\n");
+        for (var i = 1; i <= width; i++)
+            source.Append($"S{i} = A + B + S{i} + p{i}\n");
+        source.Append($"W + S{width}\n}}\nF({Arguments(width)})\n");
+
+        var (production, _) = AssertSameOutcome(source.ToString(), oracle: Oracle.ReferencesBeforeOwnCopied);
+        var seen = production.Observations;
+        Assert.True(seen.SummaryMemberSelfReadOrderEntries >= 3 * width);
+        Assert.InRange(seen.SummaryMemberSelfReadOrderClearedSlots, 1, 4 * seen.SummaryMemberSelfReadOrderEntries);
+    }
+
+    /// <summary>
+    /// SELF-READS AFTER REFERENCES, the fallback. Under the former first-in, first-out schedule M's first visit reads R while
+    /// it is still a share that holds the wide X (whose reference is Lib.Y) and T (Lib.X): the copied union writes T's Lib.X,
+    /// then folds X's Lib.Y at the end, so M's flat seed holds Lib.X first. R's own later visit then folds R in place, and on
+    /// M's later visit R writes Lib.Y before T's Lib.X: not the own seed's order, so M copies, as the oracles do. Under the
+    /// ranked schedule R is folded before M's first visit, both write Lib.Y first, and M takes its own seed.
+    /// </summary>
+    [Fact]
+    public void ReferencesBeforeTheOwnSeed_InAnotherOrder_TakeTheCopiedUnion()
+    {
+        var source = $"F(r, t, m, {Names("x", 1, 9)}) = {{\nLib = {{\npublic X = 1\npublic Y = 2\n}}\n"
+            + $"X = {string.Join(" + ", Enumerable.Range(1, 9).Select(i => $"x{i}"))} + Lib.Y\n"
+            + "R = R + X + r\nT = Lib.X + t\nM = R + T + M + m\nM\n}\n"
+            + $"F({Arguments(12)})\n";
+        var (fifo, _) = AssertSameOutcome(source, discoveryOrder: true);
+        var (_, fifoCopied) = AssertSameOutcome(source, discoveryOrder: true, oracle: Oracle.ReferencesBeforeOwnCopied);
+        Assert.Equal(1, fifo.Observations.SummaryMemberSelfDominatingReads);
+        Assert.Equal(1, fifo.Observations.SummaryMemberSelfReadFolds);
+        Assert.Equal(1, fifo.Observations.SummaryMemberSelfReadCopies);
+        Assert.Equal(1, fifo.Observations.SummaryMemberSelfReadOrderEntries);
+        Assert.Equal(fifoCopied.Observations.SummaryMemberSelfReadCopies, fifo.Observations.SummaryMemberSelfReadCopies);
+
+        var (ranked, _) = AssertSameOutcome(source);
+        Assert.Equal(2, ranked.Observations.SummaryMemberSelfDominatingReads);
+        Assert.Equal(0, ranked.Observations.SummaryMemberSelfReadCopies);
+        Assert.Equal(2, ranked.Observations.SummaryMemberSelfReadOrderEntries);
+    }
+
+    /// <summary>
+    /// FIRST-VISIT FALLBACKS. A first visit takes the copied expansion where the first nonempty seed read does not stand for
+    /// the union: the contained predecessor read before the containing one (twice: in the two-predecessor control, and where
+    /// the contained A's Lib.Y comes before the container B's Lib.X, so the union's order is not B's), a second read
+    /// carrying a reference the first lacks (a chain over Lib.Y), a first read that holds parts (a share of a wide member,
+    /// and a holder whose expansion record proves the other read lies within it), a path or an escaping name in the base,
+    /// and, under the former schedule, a mixed cycle still changing when the member is first read. Each keeps the oracles' outcome and summaries. The converged mixed cycle (the ranked schedule) is read
+    /// through its flat first member, which holds the other: that first visit takes it.
+    /// </summary>
+    [Fact]
+    public void FirstVisits_FallBackToTheCopiedUnion()
+    {
+        const int k = 40;
+        var chain = string.Concat(Enumerable.Range(1, k).Select(i => i == 1 ? "Q1 = Lib.Y + p1\n" : $"Q{i} = Q{i - 1} + p{i}\n"));
+        var sources = new[]
+        {
+            Level(k, i => i == 1 ? "P1 + p1 + Lib.X" : i == 2 ? "P2 + P1 + p2" : $"P{i} + P{i - 2} + P{i - 1} + p{i}", $"P{k}"),
+            Level(k, i => i == 1 ? "P1 + p1 + Lib.X" : i == 2 ? "P2 + P1 + Q1 + p2" : $"P{i} + P{i - 1} + Q{i - 1} + p{i}", $"P{k}", chain),
+            Level(k, i => i == 1 ? "P1 + p1 + Lib.X" : i == 2 ? "P2 + P1 + p2" : $"P{i} + P{i - 1} + P{i - 2} + Lib.Y + p{i}", $"P{k}"),
+            "E = 5\n" + Level(k, i => i == 1 ? "P1 + p1 + Lib.X" : i == 2 ? "P2 + P1 + p2" : $"P{i} + P{i - 1} + P{i - 2} + E + p{i}", $"P{k}"),
+            $"F(s, w, {Names("v", 1, 10)}) = {{\nV = {string.Join(" + ", Enumerable.Range(1, 10).Select(i => $"v{i}"))}\n"
+                + $"W = V + w\nS = S + W + V + s\nS\n}}\nF({Arguments(12)})\n",
+            // W holds V and U by reference (MEMBERS BY REFERENCE), and its expansion record proves V lies within it.
+            $"F(s, w, {Names("u", 1, 10)}, {Names("v", 1, 10)}) = {{\nV = {string.Join(" + ", Enumerable.Range(1, 10).Select(i => $"v{i}"))}\n"
+                + $"U = {string.Join(" + ", Enumerable.Range(1, 10).Select(i => $"u{i}"))}\n"
+                + $"W = V + U + w\nS = S + W + V + s\nS\n}}\nF({Arguments(22)})\n",
+            $"F(a, b, c, s, {Names("p", 1, 10)}) = {{\nLib = {{\npublic X = 1\npublic Y = 2\n}}\nC = Lib.X + c\n"
+                + $"A = Lib.Y + a + {string.Join(" + ", Enumerable.Range(1, 10).Select(i => $"p{i}"))}\n"
+                + "B = C + A + b\nS = S + A + B + s\nS\n}\n"
+                + $"F({Arguments(14)})\n",
+        };
+        foreach (var source in sources)
+        {
+            foreach (var discoveryOrder in new[] { false, true })
+            {
+                var (production, _) = AssertSameOutcome(source, discoveryOrder);
+                AssertSameOutcome(source, discoveryOrder, Oracle.FirstVisitsCopied);
+                Assert.Equal(0, production.Observations.SummaryMemberFirstVisitDominatingReads);
+            }
+        }
+
+        var cycle = $"F(a, b, s, {Names("p", 1, 12)}) = {{\nLib = {{\npublic X = 1\n}}\n"
+            + $"A = B + Lib.X + a + {string.Join(" + ", Enumerable.Range(1, 12).Select(i => $"p{i}"))}\n"
+            + "B = A + b\nS = S + A + B + s\nS\n}\n"
+            + $"F({Arguments(15)})\n";
+        var (changing, _) = AssertSameOutcome(cycle, discoveryOrder: true);
+        AssertSameOutcome(cycle, discoveryOrder: true, oracle: Oracle.FirstVisitsCopied);
+        Assert.Equal(0, changing.Observations.SummaryMemberFirstVisitDominatingReads);
+        Assert.Equal(1, changing.Observations.SummaryMemberSelfReadCopies);
+        var (converged, _) = AssertSameOutcome(cycle);
+        AssertSameOutcome(cycle, oracle: Oracle.FirstVisitsCopied);
+        Assert.Equal(1, converged.Observations.SummaryMemberFirstVisitDominatingReads);
+    }
+
+    [Theory]
+    [InlineData(2, 1)]
+    [InlineData(24, 0)]
+    [InlineData(96, 0)]
+    public void FirstVisit_BoundsTheSearchThroughAContainingProducersReads(int width, int expectedDominatingReads)
+    {
+        // The container read every one-entry P. Scanning its record from the start for each P
+        // takes quadratic work, while copying the container and all the Ps takes linear work.
+        var predecessors = string.Join(" + ", Enumerable.Range(1, width).Select(i => $"P{i}"));
+        var source = Level(width, i => $"p{i}", "S",
+            $"Container = {predecessors} + Lib.X\nS = S + Container + {predecessors}\n");
+        var (production, _) = AssertSameOutcome(source, oracle: Oracle.FirstVisitsCopied);
+        Assert.Equal(expectedDominatingReads, production.Observations.SummaryMemberFirstVisitDominatingReads);
     }
 
     // ── Identity and mutability ─────────────────────────────────────────────
@@ -463,9 +761,10 @@ public sealed class SelfReadingMemberTests(ITestOutputHelper output)
 
     /// <summary>
     /// PATH-BEARING FALLBACKS. A base that carries a path of its own (<c>P(i) = P(i) + P(i - 1) + Lib.Y + p(i)</c>) anchors it
-    /// in the copied union, which the own seed's sets do not decide, and a flat own seed made by an expansion of two reads
-    /// takes the copied union when a read written before it carries a reference in its own sets (<c>C = A + C + B</c> with
-    /// A path-bearing). Both copy exactly as before, and the same flat case without the path takes the own seed.
+    /// in the copied union, which the own seed's sets do not decide: it copies exactly as before. A flat own seed made by an
+    /// expansion of two reads after a read whose own sets carry a reference (<c>C = A + C + B</c> with A path-bearing) takes
+    /// its own seed, since A's reference is that seed's first (SELF-READS AFTER REFERENCES); with that rule off it takes the
+    /// copied union, as before, and the same flat case without the path takes the own seed under both.
     /// </summary>
     [Fact]
     public void PathBearingSeeds_FallBackToTheCopiedUnion()
@@ -473,18 +772,24 @@ public sealed class SelfReadingMemberTests(ITestOutputHelper output)
         const int k = 40;
         var (pathBase, pathBaseBefore) = AssertSameOutcome(Level(k, i => i == 1 ? "P1 + p1 + Lib.X" : $"P{i} + P{i - 1} + Lib.Y + p{i}", $"P{k}"));
         Assert.Equal(0, pathBase.Observations.SummaryMemberSelfDominatingReads);
+        Assert.Equal(0, pathBase.Observations.SummaryMemberFirstVisitDominatingReads);
         Assert.Equal(k, pathBase.Observations.SummaryMemberSelfReadCopies);
         Assert.Equal(pathBaseBefore.Observations.SummaryMemberExpansionEntries, pathBase.Observations.SummaryMemberExpansionEntries);
 
         string Pair(string a) => $"F({Names("p", 1, 12)}) = {{\nLib = {{\npublic X = 1\n}}\nA = {a}\n"
             + $"B = {string.Join(" + ", Enumerable.Range(7, 6).Select(i => $"p{i}"))}\nC = A + C + B + p1\nC\n}}\nF({Arguments(12)})\n";
         var withPath = AssertSameOutcome(Pair("p1 + p2 + p3 + Lib.X")).Production.Observations;
-        Assert.Equal(0, withPath.SummaryMemberSelfDominatingReads);
-        Assert.Equal(1, withPath.SummaryMemberSelfReadCopies);
+        Assert.Equal(1, withPath.SummaryMemberSelfDominatingReads);
+        Assert.Equal(0, withPath.SummaryMemberSelfReadCopies);
+        Assert.Equal(1, withPath.SummaryMemberSelfReadOrderEntries);
+        var withPathCopied = AssertSameOutcome(Pair("p1 + p2 + p3 + Lib.X"), oracle: Oracle.ReferencesBeforeOwnCopied).AsBefore.Observations;
+        Assert.Equal(0, withPathCopied.SummaryMemberSelfDominatingReads);
+        Assert.Equal(1, withPathCopied.SummaryMemberSelfReadCopies);
         var withoutPath = AssertSameOutcome(Pair("p1 + p2 + p3")).Production.Observations;
         Assert.Equal(1, withoutPath.SummaryMemberSelfDominatingReads);
         Assert.Equal(0, withoutPath.SummaryMemberSelfReadCopies);
         Assert.Equal(0, withoutPath.SummaryMemberSelfReadFolds);
+        Assert.Equal(0, withoutPath.SummaryMemberSelfReadOrderEntries);
     }
 
     /// <summary>
@@ -563,6 +868,8 @@ public sealed class SelfReadingMemberTests(ITestOutputHelper output)
             var (h, b) = (production.Observations, asBefore.Observations);
             Assert.Equal(0, h.SummaryMemberSelfDominatingReads);
             Assert.Equal(0, h.SummaryMemberSelfReadCopies);
+            Assert.Equal(0, h.SummaryMemberFirstVisitDominatingReads);
+            Assert.Equal(0, h.SummaryMemberSelfReadOrderEntries);
             Assert.Equal(b.SummaryMemberExpansions, h.SummaryMemberExpansions);
             Assert.Equal(b.SummaryMemberExpansionEntries, h.SummaryMemberExpansionEntries);
         }
@@ -575,12 +882,14 @@ public sealed class SelfReadingMemberTests(ITestOutputHelper output)
     /// base, sometimes twice — beside predecessors of every width (flat, shares, copies of small ones, aliases), paths,
     /// escaping and opened names, owner and outer parameters, mixed cycles, readers and navigation from outside, in both
     /// declaration orders: every program keeps the oracle's outcome, schedule, checkpoints, frames, part work, static work
-    /// and summaries; both the own seed and the copied fallback are taken.
+    /// and summaries; both the own seed and the copied fallback are taken. A program whose first visits take a dominating
+    /// read, or whose later visits test the order of references written before the own seed, also keeps the outcome and
+    /// summaries of the solve with that rule alone turned off.
     /// </summary>
     [Fact]
     public void GeneratedSelfReadingLevels_KeepTheSeedsAsBefore()
     {
-        long taken = 0, folds = 0, compared = 0, copies = 0, fallbacks = 0;
+        long taken = 0, folds = 0, compared = 0, copies = 0, fallbacks = 0, firstVisits = 0, firstVisitPrograms = 0, orderPrograms = 0;
         foreach (var source in SelfReadingLevels(160, seed: 70707))
         {
             if (Parser.Parse(source).Diagnostics.Count != 0)
@@ -592,15 +901,31 @@ public sealed class SelfReadingMemberTests(ITestOutputHelper output)
             copies += o.SummaryMemberSelfReadCopies;
             if (o.SummaryMemberSelfReadCopies > 0)
                 fallbacks++;
+            firstVisits += o.SummaryMemberFirstVisitDominatingReads;
+            if (o.SummaryMemberFirstVisitDominatingReads > 0)
+            {
+                firstVisitPrograms++;
+                AssertSameOutcome(source, oracle: Oracle.FirstVisitsCopied);
+            }
+
+            if (o.SummaryMemberSelfReadOrderEntries > 0)
+            {
+                orderPrograms++;
+                AssertSameOutcome(source, oracle: Oracle.ReferencesBeforeOwnCopied);
+            }
+
             compared++;
         }
 
-        output.WriteLine($"{compared} levels: own seeds taken {taken}, folded {folds}; copied unions {copies} in {fallbacks} levels");
+        output.WriteLine($"{compared} levels: own seeds taken {taken}, folded {folds}; copied unions {copies} in {fallbacks} levels; "
+            + $"first-visit dominating reads {firstVisits} in {firstVisitPrograms} levels; order tests in {orderPrograms} levels");
         Assert.InRange(compared, 100, long.MaxValue);
         Assert.InRange(taken, 100, long.MaxValue);
         Assert.InRange(folds, 1, long.MaxValue);
         Assert.InRange(fallbacks, 1, long.MaxValue);
         Assert.InRange(copies, fallbacks, long.MaxValue);
+        Assert.InRange(firstVisitPrograms, 1, long.MaxValue);
+        Assert.InRange(orderPrograms, 1, long.MaxValue);
     }
 
     /// <summary>The generator of the scratch differential (seed 70707 there): see the test above.</summary>
@@ -739,6 +1064,82 @@ public sealed class SelfReadingMemberTests(ITestOutputHelper output)
         Assert.Equal(8, observations.SummaryMemberSelfDominatingReads);
         Assert.Equal(0, observations.SummaryMemberSelfReadFolds);
         Assert.Equal(uncancelled.Metadata, Parse(source).Metadata);
+    }
+
+    /// <summary>
+    /// CANCELLATION at a first visit: the first evaluation that takes a dominating read observes the copied expansion's one
+    /// summary-channel checkpoint (at the same ordinal, AssertSameOutcome compares the sequence) before it records a read or
+    /// copies anything. A token cancelled at the checkpoint of the first such evaluation (P3's) escapes with that token,
+    /// records nothing after it, and leaves nothing behind: a fresh parse publishes the uncancelled metadata.
+    /// </summary>
+    [Fact]
+    public void CancellationAtAFirstVisit_EscapesWithTheToken_AndLeavesNothingBehind()
+    {
+        var source = TwoPredecessors(48, "last");
+        var uncancelled = Parse(source);
+        Assert.Equal(46, uncancelled.Observations.SummaryMemberFirstVisitDominatingReads);
+        long target = -1;
+        FrontEndTraversalObservations probe = null!;
+        probe = new FrontEndTraversalObservations
+        {
+            CheckpointReached = (kind, ordinal) =>
+            {
+                if (kind == FrontEndCancellationCheckpoint.SummaryChannel && target < 0 && probe.SummaryMemberFirstVisitDominatingReads == 1)
+                    target = ordinal;
+            },
+        };
+        Parser.ParseObserved(source, options: null, probe);
+        Assert.InRange(target, 1, uncancelled.Observations.CancellationCheckpointsOf(FrontEndCancellationCheckpoint.SummaryChannel));
+
+        using var cancellation = new CancellationTokenSource();
+        long firstVisitsAtCancel = -1, ownSeedsAtCancel = -1;
+        FrontEndTraversalObservations observations = null!;
+        observations = new FrontEndTraversalObservations
+        {
+            CheckpointReached = (kind, ordinal) =>
+            {
+                if (kind != FrontEndCancellationCheckpoint.SummaryChannel || ordinal != target || cancellation.IsCancellationRequested)
+                    return;
+                firstVisitsAtCancel = observations.SummaryMemberFirstVisitDominatingReads;
+                ownSeedsAtCancel = observations.SummaryMemberSelfDominatingReads;
+                cancellation.Cancel();
+            },
+        };
+
+        var error = Assert.Throws<OperationCanceledException>(() => Parser.ParseObserved(
+            source, new RunOptions { SourceProcessingCancellationToken = cancellation.Token }, observations));
+
+        Assert.Equal(cancellation.Token, error.CancellationToken);
+        Assert.Equal(target, observations.CancellationCheckpointsOf(FrontEndCancellationCheckpoint.SummaryChannel));
+        Assert.Equal(1, firstVisitsAtCancel);
+        Assert.Equal(1, observations.SummaryMemberFirstVisitDominatingReads);
+        Assert.Equal(ownSeedsAtCancel, observations.SummaryMemberSelfDominatingReads);
+        Assert.Equal(uncancelled.Metadata, Parse(source).Metadata);
+    }
+
+    /// <summary>
+    /// The work bound (SETTLEMENT FRAME CHARGE) of the two-predecessor control, with the self-read first or after both
+    /// predecessors: admitted at exactly the charge of the solve as before and refused one unit below it.
+    /// </summary>
+    [Theory]
+    [InlineData("first")]
+    [InlineData("last")]
+    public void TheWorkBound_OfFirstVisits_AdmitsAtTheChargeAsBefore_AndRefusesOneUnitBelow(string own)
+    {
+        var source = TwoPredecessors(48, own);
+
+        long Run(long? limit)
+        {
+            var (resolved, ledger, _) = ExposureSettlementFrameChargeTests.Resolved(source,
+                limits => limit.HasValue ? limits with { MaxEvaluations = limit.Value } : limits);
+            _ = PropertyExposureResolver.Resolve(resolved);
+            return ledger.WorkCharged;
+        }
+
+        var charge = AsBefore(() => Run(null));
+        Assert.Equal(charge, Run(null));
+        Assert.Equal(charge, Run(charge));
+        Assert.Throws<StaticQueryLimitExceededException>(() => Run(charge - 1));
     }
 
     /// <summary>

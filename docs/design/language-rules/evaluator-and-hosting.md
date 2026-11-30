@@ -1312,14 +1312,14 @@ THE OWN SEED (`SolveMemberSeeds.TrySelfDominatingRead`). A later evaluation of a
 
 - Its base reads only members of the level and carries no reference of its own: no path, no escaping or opened name. The copied expansion then writes the own sets of the member seeds it reads in the base's order, holds their parts, unites the base's requirements qualified here, and folds what it holds at the end, depth first in absorption order.
 - S is nonempty, no ordered holder and has no visible name. Its own sets hold the base's requirements as the level qualifies them (`SummarySeed.HoldsQualifiedRequirementsOf`).
-- Every other nonempty seed read is one of three seeds. The first is the seed S's share took (the share record, `TryShareMemberSeed`'s `sharedRead`). The second, for a flat S, is a read of the expansion that produced S, and then no read before S carries a reference in its own sets. The third, for an S that holds parts, is S's first part, and then S's own sets carry no reference when that part is read before S.
+- Every other nonempty seed read is one of three seeds. The first is the seed S's share took (the share record, `TryShareMemberSeed`'s `sharedRead`). The second, for a flat S, is a read of the expansion that produced S, and then the references the reads before S carry in their own sets are, each at its first write, S's first references in S's order (SELF-READS AFTER REFERENCES below; trivially when no read before S carries one). The third, for an S that holds parts, is S's first part, and then S's own sets carry no reference when that part is read before S.
 
 For a flat S, the solver checks each dependency against the producing record at the same position. On a positional miss it indexes the record once by seed identity. Reordered reads and aliases therefore have the same containment test, with work linear in the number of reads.
 
 S contains each such seed: a share unites its delta with the seed it took, an expansion unites what it read, a holder holds its parts. So the union's content is S's. Its references are S's folded, in that order and with those bound owners, because every reference the union writes is one S's content was united from:
 
 - A share's delta carries no reference. It holds the seed it took as its one part, or copies that seed's own sets and holds its parts. So, read before or after S, the union writes that seed's own references, and folds what S holds where S's own fold writes it.
-- A flat S writes every reference first when no read before it carries one. Every later write narrows nothing.
+- For a flat S the union writes, before S, exactly the references the reads before S carry in their own sets (what they hold is folded at the end). When those are S's first references in S's order, S's write adds the rest in that order. Every write narrows nothing beyond S's bound owners.
 - A first part is written before or after S's own sets and folded depth first where S's own fold does.
 
 The copied change test folds an S that holds parts in place and finds it equal to the flat union (`SetEquals`). The evaluation therefore records the choice, observes the copied expansion's one summary-channel checkpoint and its reads, and then folds S in place exactly as that change test did. The member takes a new seed over S's sets (`WithSharedOwnSets`), a seed object of its own as the copied expansion was, with that one's content, reference order and flat shape. The change test finds equal content and keeps S. When reuse cannot be proved, the existing expansion runs. Its later copies include bases with a path or an escaping name (`SummaryMemberSelfReadCopies`). The existing share and cache routes still run first, including on a first evaluation with an empty self-read.
@@ -1395,8 +1395,8 @@ Residuals.
 
 - The published flat width (K² / 2 entries) is now the cost. Keeping self-reading members' seeds as shares would change the published part structure, which this rule keeps. RESERVED UNIONS below lowers the storage each folded entry costs.
 - Bases with a path or an escaping name of their own still copy on their later evaluation (the path-bearing control: 6,010,993 union entries at K = 2,000).
-- So does a flat own seed after a read that carries a reference in its own sets, a case that no reachable ranked solve orders differently.
-- First evaluations of self-reading members hold nothing, so a member that reads several wide predecessors copies them once. RESERVED UNIONS below measured holding them instead.
+- So did a flat own seed after a read that carries a reference in its own sets, a case that no reachable ranked solve orders differently. SELF-READS AFTER REFERENCES below takes it.
+- First evaluations of self-reading members hold nothing, so a member that reads several wide predecessors copies them once. RESERVED UNIONS below measured holding them instead, and FIRST VISITS below copies only the predecessor that contains the others.
 
 RESERVED UNIONS (November 29 2026, over `da464365`; C# exposure implementation only — no classification, requirement, diagnostic kind, value or Lean rule changes). SELF-READING MEMBERS left two costs. Both were reproduced on `da464365` with Release scratch probes (copies by site and solving-thread allocation by site, one pass each) at K = 250 / 500 / 1,000 / 2,000:
 
@@ -1466,7 +1466,7 @@ WHERE A PROGRAM PAYS MORE. Two observed causes of increased allocation or retain
 - the self-reads control's folded members, in both operand orders, publish exactly the storage of their width, in the order of the ordinary union replayed from a one-entry set, and keep fewer slots than that union (K = 160);
 - one share's fold allocates under half of what the ordinary union of the same sets allocates (a coarse in-process bound);
 - the overlapping and acyclic controls keep exact storage;
-- the two-predecessor control keeps its flat own seeds and its quadratic first-visit copies.
+- the two-predecessor control keeps its flat own seeds, and its quadratic first-visit copies where FIRST VISITS (below) is turned off.
 
 Five hand-written mutants of the rule all fail these tests:
 
@@ -1478,8 +1478,110 @@ Five hand-written mutants of the rule all fail these tests:
 
 Residuals — the remaining fallbacks:
 
-- The first visit of a member that reads several wide predecessors copies them (the two-predecessor control: 3,999,996 union entries and 80.9 MB at K = 2,000) into a clone of the first one's storage. Holding them moves the work into the later visit's fold (above).
+- The first visit of a member that reads several wide predecessors copies them (the two-predecessor control: 3,999,996 union entries and 80.9 MB at K = 2,000) into a clone of the first one's storage. Holding them moves the work into the later visit's fold (above). FIRST VISITS below copies only the predecessor that contains the others.
 - Bases with a path or an escaping name of their own still copy on their later visits (the path-bearing control: 6,010,993 union entries at K = 2,000), as SELF-READING MEMBERS keeps them.
-- So does a flat own seed after a read that carries a reference in its own sets (the self-read after both predecessors: 6,002,995 later-visit union entries at K = 2,000). The prototype's positional test of the producing expansion took those seeds with no difference in the comparison above. With the reservation, that control fell from 241.2 to 144.3 MB there.
+- So does a flat own seed after a read that carries a reference in its own sets (the self-read after both predecessors: 6,002,995 later-visit union entries at K = 2,000). The prototype's positional test of the producing expansion took those seeds with no difference in the comparison above. With the reservation, that control fell from 241.2 to 144.3 MB there. SELF-READS AFTER REFERENCES below takes those seeds with a test of the reference order instead.
 - Published members still hold K² / 2 entries. Their storage now costs about 31 bytes per entry (28 bytes per slot, 1.11 slots per entry).
 - No time change was measurable on the measuring host. Base and candidate processes ran alternately, three rounds of seven exposure passes per shape at K = 1,000 and 2,000. Across seven shapes the medians moved by −6.1 to +11.0 %, inside each build's own spread between rounds (up to ±20 %). The 23,914-program front end took 29.4 to 30.4 s on both builds, apart from one outlying first round of 21.3 s. The width costs one lookup per destination entry, and only where the destination is the smaller side of a union that then adds the larger side's entries.
+
+FIRST VISITS AND SELF-READS AFTER REFERENCES (November 30 2026, over `cc017e45`; C# exposure implementation only — no classification, requirement, diagnostic kind, value or Lean rule changes). RESERVED UNIONS left two separate costs of self-reading members. Both were reproduced on `cc017e45` with its Release scratch probes (copies by site and solving-thread allocation by site) at K = 250 / 500 / 1,000 / 2,000:
+
+- In the two-predecessor control `Pi = Pi + P(i-1) + P(i-2) + pi`, the first visits copy both predecessors: 62,496 / 249,996 / 999,996 / 3,999,996 union entries, and 80.85 MB of the 161.0 MB allocation probe at K = 2,000. The copy clones P(i-1)'s storage, and the qualification of pi doubles a full clone.
+- In the self-read after both predecessors `Pi = P(i-1) + P(i-2) + Pi + pi`, the later visits copy again, because a read before the flat own seed carries a reference in its own sets: 6,002,995 more union entries at K = 2,000 (240.9 MB in the uninstrumented pass).
+
+THE FIRST VISIT (`SolveMemberSeeds.TryFirstVisitDominatingRead`, `ProducedFrom`, `SummarySeed.ExpansionOver`). The first evaluation of a member that reads itself and forms a component of its own takes its first nonempty read D, united with its own requirements, when all of the following hold:
+
+- Its own seed is still empty.
+- Its base reads only members of the level and carries no reference of its own: no path, no escaping or opened name.
+- D is flat and has no visible name.
+- Every other nonempty seed read is D or a seed D's content was united from: a read recorded by D's expansion record, also where that record's result is a seed over D's own sets (the later evaluation of D's member that took its own seed records such a seed), or a containment ORDERED HOLDING's records prove.
+- All scans of those records together fit within the number of read names plus D's own entry count. Beyond that bound the solver copies. For a container of N one-entry predecessors, restarting its N-entry record for each predecessor could otherwise cost quadratic work where the union takes linear work.
+
+The copied expansion starts from the base's requirements, writes the own sets of the seeds it reads in the base's order and holds their parts, then folds what it holds and qualifies the names the level binds. The reads before D are empty and write nothing. D is flat, so its own sets are all of its content, written first, in D's reference order. Every other read's entries are already there, and each reference it writes carries at least D's bound owners, because D's content was united from it: a second write narrows nothing, and its parts, folded at the end, add nothing. The union is therefore D's content, in D's order, with the base's requirements qualified.
+
+The evaluation writes exactly that, with the same operations: the base's requirements, D's own sets (an empty owner-qualified set copies D's storage whole, as before), then the qualification. It leaves out the other reads' unions and the folds of what they hold. Before the qualification adds the names the level binds, the owner-qualified set reserves exactly the entries it will hold (`HashSet<T>.EnsureCapacity`), where the copied expansion doubled a full copy. Growing storage keeps every entry at its position, so content, reference order and the iteration order of every own set are the copied seed's; only the capacity differs. The evaluation records the choice, observes the copied expansion's one summary-channel checkpoint and records its reads first, and its result goes into the expansion record as the copied one did. The later visit decides exactly as it did over the copied seed.
+
+THE ORDER TEST (`SolveMemberSeeds.TrySelfDominatingRead`, `WritesOwnOrder`). A later visit took a flat own seed S only when no read before S carried a reference in its own sets. It now also takes S when those references, each key at its first write, are S's first references in S's order. The copied union writes exactly those keys before S's (what the reads hold is folded at the end). S contains every read (its producing expansion read it), so S's write then adds its other references in S's order, and every write keeps at least S's bound owners. The test compares one reference per reference written before S (`SummaryMemberSelfReadOrderEntries`) with one scratch set per solve. Clearing that set visits its bucket array. After a comparison the solver releases a set with more than four slots per distinct key written. The next comparison can therefore clear at most four slots per key written by the previous one.
+
+In the measured ranked solves the order check passed whenever containment held. On the former first-in, first-out schedule a share can fold in place between the reader's visits. In `ReferencesBeforeTheOwnSeed_InAnotherOrder_TakeTheCopiedUnion`, that fold makes the second visit write Lib.Y before Lib.X. The prefix check detects the changed order and the visit copies.
+
+THE TWO RULES TOGETHER. The first-visit proof reads the record of D's member's later evaluation. Where that evaluation copied, as the self-read after both predecessors did without the order test, the record's result is a copy that shares no set with D, and the next member's proof fails. With the self-read last or between the predecessors, FIRST VISITS alone saves two union entries at the start of the two-predecessor chain. The sustained reduction across the chain needs both rules. Each rule has its own seam (`SelfReadingFirstVisitsCopiedForTesting`, `SelfReadsAfterReferencesCopiedForTesting`); `SelfReadingMembersCopiedForTesting` turns off both together with SELF-READING MEMBERS.
+
+Measured as in RESERVED UNIONS (uninstrumented exposure pass, median of three, decimal MB), K = 250 / 500 / 1,000 / 2,000:
+
+| Shape | `cc017e45` | FIRST VISITS alone | SELF-READS AFTER REFERENCES alone | Both | Both against `cc017e45` |
+| --- | --- | --- | --- | --- | --- |
+| Two predecessors `Pi = Pi + P(i-1) + P(i-2) + pi` | 11.1 / 25.4 / 61.2 / 160.1 | 10.7 / 23.8 / 55.9 / 142.6 | 11.1 / 25.4 / 61.2 / 160.1 | 10.7 / 23.8 / 55.9 / 142.6 | −4.2 % / −6.3 % / −8.6 % / −10.9 % |
+| Three predecessors `Pi = Pi + P(i-1) + P(i-2) + P(i-3) + pi` | 13.4 / 30.0 / 70.3 / 180.0 | 12.9 / 28.3 / 64.9 / 162.2 | 13.4 / 30.0 / 70.3 / 180.0 | 12.9 / 28.3 / 64.9 / 162.2 | −3.8 % / −5.6 % / −7.7 % / −9.9 % |
+| The self-read after both `Pi = P(i-1) + P(i-2) + Pi + pi` | 12.8 / 31.3 / 82.7 / 240.9 | 12.8 / 31.3 / 82.7 / 240.9 | 11.2 / 25.5 / 61.4 / 160.5 | 10.7 / 23.9 / 56.1 / 143.0 | −16.1 % / −23.6 % / −32.2 % / −40.6 % |
+| The self-read between them `Pi = P(i-1) + Pi + P(i-2) + pi` | 12.8 / 31.4 / 82.9 / 241.3 | 12.8 / 31.4 / 82.9 / 241.3 | 11.2 / 25.6 / 61.6 / 160.9 | 10.8 / 24.0 / 56.3 / 143.4 | −16.1 % / −23.5 % / −32.1 % / −40.6 % |
+| After a predecessor and a chain over Lib.Y `Pi = P(i-1) + Qi + Pi + pi` | 17.9 / 42.5 / 112.3 / 331.3 | 17.9 / 42.5 / 112.3 / 331.3 | 15.9 / 35.3 / 84.4 / 220.5 | 15.9 / 35.3 / 84.4 / 220.5 | −11.1 % / −17.0 % / −24.9 % / −33.5 % |
+| The self-read after both, with readers `Ri = Pi + Lib.Y` | 18.6 / 42.9 / 106.2 / 284.7 | 18.6 / 42.9 / 106.2 / 284.7 | 17.0 / 37.1 / 84.8 / 204.3 | 16.5 / 35.6 / 79.6 / 186.9 | −11.0 % / −17.1 % / −25.0 % / −34.3 % |
+| Unequal members (by i mod 3, as in SELF-READING MEMBERS) | 10.5 / 24.1 / 59.1 / 160.2 | 10.5 / 24.1 / 59.0 / 160.0 | 10.5 / 24.1 / 59.1 / 160.2 | 10.5 / 24.1 / 59.0 / 160.0 | −0.2 % / −0.2 % / −0.2 % / −0.1 % |
+| The contained predecessor first `Pi = Pi + P(i-2) + P(i-1) + pi` (falls back) | 11.0 / 24.7 / 58.8 / 151.9 | 11.0 / 24.7 / 58.8 / 151.9 | 11.0 / 24.7 / 58.8 / 151.9 | 11.0 / 24.7 / 58.8 / 151.9 | 0.0 % / 0.0 % / 0.0 % / 0.0 % |
+| An overlapping chain `Pi = Pi + P(i-1) + Q(i-1) + pi` (falls back) | 16.0 / 35.9 / 85.2 / 218.2 | 16.0 / 35.9 / 85.2 / 218.2 | 16.0 / 35.9 / 85.2 / 218.2 | 16.0 / 35.9 / 85.2 / 218.2 | 0.0 % / 0.0 % / 0.0 % / 0.0 % |
+| A path in the base `Pi = Pi + P(i-1) + P(i-2) + Lib.Y + pi` (falls back) | 15.2 / 36.0 / 92.4 / 260.1 | 15.2 / 36.0 / 92.4 / 260.1 | 15.2 / 36.0 / 92.4 / 260.1 | 15.2 / 36.0 / 92.4 / 260.1 | 0.0 % / 0.0 % / 0.0 % / 0.0 % |
+| An escaping name in the base (falls back) | 14.4 / 34.5 / 89.0 / 253.3 | 14.4 / 34.5 / 89.0 / 253.3 | 14.4 / 34.5 / 89.0 / 253.3 | 14.4 / 34.5 / 89.0 / 253.3 | 0.0 % / 0.0 % / 0.0 % / 0.0 % |
+| The self-reads control in both operand orders and reversed, its overlapping delta, readers and navigation, path-bearing bases, the single-predecessor and path-bearing acyclic chains | unchanged at every width (within 0.001 %) | | | | |
+
+On every shape and width the counters the harness records outside these routes are those of `cc017e45`: static work, member evaluations and reader notifications, settlement frames, seed-part work and level evaluations, summary checkpoints and the whole checkpoint sequence, small-member copies, held parts, fold-budget entries, share folds, path shares, complete seeds, dominating reads, ordered holders, self-read folds, and the metadata hash. Only the full expansions, their entries, the own seeds taken and the copies move, as the rules say.
+
+The copy probe counts all union and fold entries visited during the exposure pass. The retained MB come from a separate summary build and use the managed-heap difference with the memo kept alive. The four values in each cell are for K = 250 / 500 / 1,000 / 2,000. The allocation table above uses the same widths.
+
+| Shape | Enabled change | Union entry visits | Fold entry visits | Retained MB |
+| --- | --- | --- | --- | --- |
+| Self-read first | Main | 65,746 / 256,496 / 1,012,996 / 4,025,996 | 0 at each width | 2.0 / 6.7 / 23.1 / 84.0 |
+| Self-read first | First visits | 34,622 / 131,747 / 513,497 / 2,026,997 | 0 at each width | 1.6 / 5.2 / 18.1 / 66.9 |
+| Self-read after both | Main | 159,862 / 632,237 / 2,514,487 / 10,028,987 | 0 at each width | 2.1 / 6.7 / 23.1 / 84.0 |
+| Self-read after both | First visits | 159,860 / 632,235 / 2,514,485 / 10,028,985 | 0 at each width | 2.1 / 6.7 / 23.2 / 84.0 |
+| Self-read after both | Order test | 65,746 / 256,496 / 1,012,996 / 4,025,996 | 0 at each width | 2.1 / 6.7 / 23.2 / 84.0 |
+| Self-read after both | Both | 34,622 / 131,747 / 513,497 / 2,026,997 | 0 at each width | 1.6 / 5.2 / 18.1 / 66.9 |
+| After a predecessor and a Lib.Y chain | Main or first visits | 102,745 / 392,989 / 1,536,013 / 6,072,013 | 60,996 / 247,000 / 993,984 / 3,987,984 | 2.4 / 7.2 / 24.5 / 90.3 |
+| After a predecessor and a Lib.Y chain | Order test or both | 38,126 / 138,747 / 527,513 / 2,055,013 | 30,498 / 123,500 / 496,992 / 1,993,992 | 2.4 / 7.2 / 24.5 / 90.3 |
+
+With the self-read first, the order test alone has main's visit counts. Enabling both has the first-visit counts. With three predecessors the union visits at K = 2,000 fall from 6,028,987 to 2,032,988.
+
+RETAINED STORAGE (a standalone summary build, K = 2,000): the two-predecessor control keeps 2,010,999 entries in 2,226,151 slots instead of 2,837,779 (1.11 instead of 1.41 per entry), 66.9 instead of 84.0 MB; three predecessors 84.8 → 67.6 MB; the self-read after both predecessors 84.0 → 66.9 MB with both rules. The order test alone keeps the storage as before: the seeds it publishes are the first visits'. Distinct seeds, member slots, flat members and entries are unchanged everywhere.
+
+DIFFERENTIAL EVIDENCE (scratch harnesses; none of it is committed). This initial campaign preceded the bounds on record scans and scratch-set clearing. The thirteen corpora of RESERVED UNIONS and a new generated set of 12,000 levels dense in members that read themselves beside several predecessors — chains whose later members hold the earlier ones, the contained one written first, a second chain over another path, shares of wide members, paths and escaping names in the base, forward reads that close mixed cycles, aliases, the self-read first, last, between or twice, readers and navigation, both declaration orders and nested levels — 130,914 programs, were measured against `cc017e45`:
+
+- In separate processes every per-program record matches except the counters these routes move: full expansions, their entries, own seeds taken and copies. Every program keeps both accounting identities — `cc017e45`'s expansions and own seeds are the candidate's expansions, own seeds and first-visit dominating reads, and its copies and own seeds the candidate's — and the outcome digest, every other member-solve counter, the checkpoint count and sequence and the static work are identical. First visits take a dominating read 31,288 times in 11,150 programs (29,088 times in 9,156 programs of the new set), 47,922 later visits take their own seed instead of copying, and the order test runs in 14,924 programs.
+- Every end-to-end record is byte-identical: ordered diagnostics, the sharing-blind elaborated-tree digest and, for 77,914 programs, the run outcome under MaxSteps 100,000 and seed 7.
+- In all 126,836 programs without errors, the digest of every own set of every summary seed of a standalone summary build, in enumeration order, with the seeds' part structure, is identical.
+- In process, production was compared with the solve as before on 106,914 programs (6,779,031 summaries), with each rule turned off alone on 73,914 programs (3,104,848 summaries each), and on the former schedule with the solve as before on 50,000 programs (2,689,017 summaries) and with each rule turned off on the new set (12,000 programs, 736,840 summaries each). Diagnostics, metadata, the checkpoint sequence, static work, settlement frames, evaluations and notifications agree, and so does every summary in content, reference order and whole part structure.
+- Retained storage: every program keeps the same content. 66 programs keep fewer distinct entries (456 in all): a member that reuses a later evaluation's expansion record now shares the own seed's sets instead of holding a copy. Slots fall by 0.25 % over the new set and by 0.01 % over the two sets of self-reading levels, and do not change elsewhere. Three programs of the new set keep 6 to 8 more slots (at most 224 B): a later copied union of a first visit's seed overflows its tighter storage and doubles it, the corner RESERVED UNIONS describes.
+- Exposure allocation per program (the least of three passes after a warm-up): the new set −0.56 % in total, 8,523 programs lower by more than 0.1 % and none higher; the two sets of self-reading levels −0.08 %; every other corpus within +0.01 %. Programs without a self-reading member pay 8 B per member solve, the reference to the order test's scratch set that the solve captures (gen-paths #295: 40 B). The one batch value above +0.1 % (all #14450) varies by more than 1 KB between fresh processes on both builds.
+
+`SelfReadingMemberTests` compares production with the solve as before and with each rule turned off alone, under the ranked and the former schedule (outcome, schedule, checkpoint sequence, frames, part work, level evaluations, navigation, static work, every other route's decisions, and every summary's content, reference order and part structure). Every evaluation the oracle expands is a full expansion, an own seed or a first visit's dominating read in production. It pins:
+
+- the first visits of the two-predecessor control with the self-read first, last and between, at K = 64 / 128 / 256: K − 2 dominating reads copying P2 … P(K − 1) once, expansion entries constant across K, and the copied first visits quadratic;
+- the reserved storage, recurrence by recurrence, in the copied seed's order, with fewer slots;
+- a two-read container that passes the first-visit proof and the same shape at widths 24 and 96 that exhausts its record-scan allowance and copies;
+- a wide reference prefix followed by short prefixes, with at most four scratch buckets cleared per compared reference over the solve;
+- the order test on three shapes, with its comparison count, and on `C = A + C + B + p1` with a path-bearing A, which now takes its own seed (A's reference is its first) and copies with the order test off;
+- the order test's fallback on the former schedule, and the same program taking both own seeds on the ranked one;
+- the first-visit fallbacks: the contained read first (twice, once with references in an order the container does not hold), an overlapping chain over another path, a first read that holds parts (a share, and a holder whose record proves containment), a path and an escaping name in the base, a mixed cycle still changing on the former schedule; and the converged cycle that takes a dominating read;
+- 160 generated levels against each oracle where its rule was consulted;
+- cancellation at the first dominating read, and the exact work bound of the two-predecessor control with the self-read first and last.
+
+Fourteen hand-written mutants were run against `SelfReadingMemberTests`, and thirteen fail it:
+
+- no containment proof (seven tests);
+- no flatness test of the first nonempty read (the holder whose record proves containment: its fold guard throws);
+- no reservation, and one entry more reserved (the storage test);
+- no checkpoint (eight tests), no recorded reads (ten);
+- no proof through a record whose result shares the producer's sets (seven);
+- the last containing read taken instead of the first (the reordered fallback whose union writes Lib.Y before Lib.X);
+- a base with references of its own taken (three);
+- no order test (six), no deduplication of the keys written (four), the order test's seam ignored (eight), only the first read before the own seed tested (three).
+
+The survivor takes the first-visit route on later visits too. The route's proof does not use the empty own seed, and over 97,914 corpus programs the mutant changed no record: no later visit there both fails the own-seed test and passes the first-visit proof.
+
+TIME (this host, `DOTNET_TieredCompilation=0`, base and candidate processes alternating, three rounds of seven exposure passes per shape, the median of the rounds' medians, K = 1,000 and 2,000): the two-predecessor control 113.3 → 92.9 ms and 417.6 → 249.8 ms; three predecessors 161.8 → 116.0 and 534.0 → 346.6 ms; the self-read after both predecessors 211.0 → 90.9 and 700.2 → 249.9 ms; the self-read after a predecessor and a chain 289.2 → 189.2 and 914.6 → 562.3 ms. Every round agreed in direction. The controls these routes never take moved in both directions: the self-reads control −1.1 % and +1.6 %, path-bearing bases −0.4 % and +0.6 %, the acyclic path chain +4.6 % and −2.2 %, with the counters and allocation of `cc017e45`. One sequential front-end pass over the 12,000 levels of the new set took 57.7 to 58.1 s against 58.2 to 58.6 s.
+
+Residuals.
+
+- A first visit whose containing predecessor is read after a contained one (`Pi = Pi + P(i-2) + P(i-1) + pi`) still copies: the copied union's own-set iteration order follows the first nonempty read, and its references the order in which reads write them.
+- Overlapping predecessors, bases with a path or an escaping name of their own, and first reads that hold parts still copy, as before.
+- A first visit whose predecessor's later visit copied (a path in that predecessor's base, or the order test off) cannot prove containment through that record.
+- Published members still hold K² / 2 entries, now at 1.11 slots per entry in the two-predecessor control too.
