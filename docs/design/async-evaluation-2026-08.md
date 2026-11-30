@@ -661,8 +661,9 @@ The loader's rewrite walk exists in two lock-step forms, routed per subtree:
   module cache, and the next selection starts a fresh run. Every unpublished attempt releases
   the cache-hit splices from its own walk and its uncached nested module walks exactly once
   (November 2026, audit F4). Module slots and source text admitted for parsing stay charged.
-  Completed dependency modules remain reusable and keep their full weight, including their
-  own splices. Their next splice charges that weight again, so under an aggregate that exactly
+  Completed dependency modules remain reusable and keep what their own walks charged, including
+  their own splices. Their next splice charges their distinct resolved closure again (each module
+  the completed view resolved, once), so under an aggregate that exactly
   fits the program a retry can stay refused until the tree is parsed again. Publication and
   abandonment share a lock, and run cancellation
   sources are disposed after completion and any concurrent cancellation finish.

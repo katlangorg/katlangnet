@@ -2,7 +2,7 @@ namespace KatLang;
 
 /// <summary>
 /// Run-scoped, mutable accounting for <see cref="SourceProcessingLimits"/>: the aggregate source
-/// elaborated (text accepted for parsing plus every splice of an already-loaded module), the
+/// charged (text accepted for parsing plus every splice of an already-loaded module), the
 /// number of module downloads requested, and the current/peak import depth. One budget belongs to
 /// exactly one run; the immutable <see cref="SourceProcessingLimits"/> may be shared by any number
 /// of concurrent runs because the counters live here, never on the limits.
@@ -12,7 +12,8 @@ namespace KatLang;
 /// one module slot immediately before every downloader invocation and keeps it whatever the
 /// download returns — a failed, oversized, or aggregate-rejected download still happened — and
 /// reserves aggregate source for text accepted for parsing and for every splice of a cached
-/// module. An eager module frame that is aborted by observed host cancellation rolls its own
+/// module: the source of the distinct modules the cached view resolved, the module itself
+/// included, each canonical URL once (its distinct resolved closure). An eager module frame that is aborted by observed host cancellation rolls its own
 /// aggregate reservations (its source and the splices its walk made) back before unwinding. Downloader
 /// invocations remain charged, including cancelled ones.</para>
 ///
@@ -22,7 +23,7 @@ namespace KatLang;
 /// cache-hit splices charged by its walk and by nested walks that did not enter the cache are
 /// released exactly once before the loader's materialization gate is released. Its DOWNLOADS
 /// stay charged: the module slots and the aggregate for text accepted for parsing. Modules
-/// cached inside the attempt keep their full weight, including their own splices. The aggregate also bounds total
+/// cached inside the attempt keep everything their own walks charged, their own splices included. The aggregate also bounds total
 /// parsing, so refunding downloads would let attempts that each fetch a new module and fail parse
 /// far more than the configured aggregate. A successful attempt keeps every charge.</para>
 ///
@@ -239,18 +240,20 @@ internal static class SourceProcessingDiagnostics
             span: null);
 
     /// <summary>
-    /// A further splice of an already-loaded module does not fit the aggregate: the front end
-    /// elaborates every splice, so it charges the source it adds to the program.
+    /// A further splice of an already-loaded module does not fit the aggregate. Every splice of a
+    /// cached view charges <paramref name="closureSourceLength"/>: the source of the distinct
+    /// modules that view resolved, the module itself included, each canonical URL once. The
+    /// message names that quantity and the total the splice would have reached.
     /// </summary>
     internal static Diagnostic AggregateSourceLengthExceededBySplice(
         string url,
-        int spliceWeight,
+        int closureSourceLength,
         long requestedTotal,
         long limit,
         SourceSpan? span)
         => Error(
             DiagnosticCode.AggregateSourceLengthExceeded,
-            $"load: splicing the already loaded '{url}' again ({Quantity(spliceWeight, "UTF-16 code unit")} of elaborated module source) would bring total source to {Quantity(requestedTotal, "UTF-16 code unit")}, over the maximum of {Quantity(limit, "UTF-16 code unit")}.",
+            $"load: splicing the already loaded '{url}' again ({Quantity(closureSourceLength, "UTF-16 code unit")} of distinct resolved module source) would bring total source to {Quantity(requestedTotal, "UTF-16 code unit")}, over the maximum of {Quantity(limit, "UTF-16 code unit")}.",
             span);
 
     /// <summary>

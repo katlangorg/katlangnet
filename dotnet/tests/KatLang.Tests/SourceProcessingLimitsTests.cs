@@ -612,9 +612,9 @@ public class SourceProcessingLimitsTests
     [Fact]
     public void CachedRepeatedModule_IsDownloadedOnce_ButEverySpliceChargesTheAggregate()
     {
-        // A cached module downloads once, but the front end elaborates every splice of it again
-        // (module content resolves against the scope it is spliced into), so each further splice
-        // charges the module's elaborated weight — here its own source — against the aggregate.
+        // A cached module downloads once and is one declaration per program, but every further
+        // splice of its view is charged against the aggregate: the source of the view's distinct
+        // resolved closure, here the module's own text.
         var url = $"{Host}cached-aggregate";
         var source = $"public A = load('{url}')\npublic B = load('{url}')\n1";
         const string module = "public V = 1";
@@ -636,7 +636,7 @@ public class SourceProcessingLimitsTests
 
         var error = Assert.Single(overLimit.Diagnostics);
         Assert.Equal(DiagnosticCode.AggregateSourceLengthExceeded, error.Code);
-        Assert.Contains($"splicing the already loaded '{url}' again ({module.Length} UTF-16 code units of elaborated module source)", error.Message);
+        Assert.Contains($"splicing the already loaded '{url}' again ({module.Length} UTF-16 code units of distinct resolved module source)", error.Message);
         Assert.Contains($"total source to {source.Length + 2 * module.Length} UTF-16 code units", error.Message);
         Assert.Equal(2, error.Span!.Value.Start.Line);
         Assert.Equal(1, fetches);

@@ -204,7 +204,11 @@ public enum DiagnosticCode
     /// <summary>One source text (program or loaded module) exceeds the per-source length limit.</summary>
     SourceLengthExceeded = 26,
 
-    /// <summary>The cumulative source length across the program and its modules exceeds the aggregate limit.</summary>
+    /// <summary>
+    /// The aggregate source limit is exceeded: the program's source, every module text accepted for
+    /// parsing, and, for every further splice of an already loaded module, the source of the
+    /// distinct modules that module's view resolved.
+    /// </summary>
     AggregateSourceLengthExceeded = 27,
 
     /// <summary>A module import chain exceeds the nested module-import depth limit.</summary>

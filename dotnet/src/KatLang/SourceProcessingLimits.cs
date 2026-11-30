@@ -26,12 +26,14 @@ namespace KatLang;
 ///   overflows the host stack — an uncatchable process crash — which this converts into a
 ///   structured diagnostic.</item>
 ///   <item><b>Aggregate source</b> (<see cref="MaxAggregateSourceLength"/>) bounds the TOTAL
-///   source one run ELABORATES: the main program, every module accepted for parsing, and every
-///   further SPLICE of a module the run has already loaded. A per-module ceiling alone does not
-///   bound a wide graph of many individually-legal modules, and a cached module spliced into
-///   many scopes is elaborated once per scope, so a repeated <c>load</c> of a cached URL charges
-///   the source that splice adds to the program (the module's own source plus everything its own
-///   loads charged) although it downloads nothing.</item>
+///   source one run is CHARGED: the main program, every module text accepted for parsing, and
+///   every further SPLICE of a module the run has already loaded. A per-module ceiling alone
+///   does not bound a wide graph of many individually-legal modules, and a module the run has
+///   already loaded can be materialized again and again without a download, so a repeated
+///   <c>load</c> of a cached URL charges the source of the distinct modules that module's view
+///   resolved — the module itself and every module spliced while it was built, each canonical
+///   URL once — although it downloads nothing. A module that several import paths reach inside
+///   that view counts once per splice, never once per path.</item>
 ///   <item><b>Module count</b> (<see cref="MaxModuleCount"/>) bounds the number of module
 ///   DOWNLOADS one run requests from <see cref="RunOptions.DownloadCode"/>: every downloader
 ///   invocation consumes one, whatever it returns, while a load of a module the run has already
@@ -50,8 +52,8 @@ namespace KatLang;
 /// one. In particular, a deferred branch's loads are judged at the import depth of the module
 /// that contains the branch, exactly as eager elaboration would judge them, however late the
 /// branch is selected. An unpublished materialization attempt releases its splices and those
-/// of its uncached modules. Downloads and their admitted source text stay charged, and cached
-/// modules keep their full weight. The diagnostic count bounds each diagnostic LIST KatLang produces: the one list of a
+/// of its uncached modules. Downloads and their admitted source text stay charged, and modules
+/// cached inside the attempt keep what their own walks charged. The diagnostic count bounds each diagnostic LIST KatLang produces: the one list of a
 /// parse (the main program, every module it loads, and every nested module share it) and the
 /// list of each demand-time materialization of a deferred branch, which belongs to the
 /// evaluation that requested it.</para>
@@ -154,9 +156,9 @@ public sealed record SourceProcessingLimits
     public const int MaxSupportedModuleDepth = 64;
 
     /// <summary>
-    /// Internal hard ceiling on the TOTAL source length one run elaborates — the main program,
-    /// every module accepted for parsing, and every further splice of an already-loaded module —
-    /// in UTF-16 code units. <see cref="MaxAggregateSourceLength"/> can only request a lower limit.
+    /// Internal hard ceiling on the TOTAL source length one run is charged — the main program,
+    /// every module text accepted for parsing, and every further splice of an already-loaded
+    /// module — in UTF-16 code units. <see cref="MaxAggregateSourceLength"/> can only request a lower limit.
     ///
     /// <para>A per-module ceiling does not bound a wide graph: one module may reference thousands
     /// of others, and the source probes accepted 67 MB of aggregate module source (64 modules of
@@ -164,14 +166,19 @@ public sealed record SourceProcessingLimits
     /// genuine multi-module program (real graphs total well under a megabyte) while bounding the
     /// run-wide memory a module graph can pull.</para>
     ///
-    /// <para>The total also counts every further SPLICE of an already-loaded module. A module
-    /// content's names resolve against the scope it is spliced into, so the front end elaborates
-    /// one copy per enclosing scope: a 10 KB module spliced into 373 distinct blocks cost 3.2 GB of
-    /// allocation, and the same work grows with the product of the two source sizes, which no
-    /// per-source ceiling bounds. A splice served from the module cache therefore charges the
-    /// source it adds to the elaborated program — the module's own source plus everything its own
-    /// loads charged — so this ceiling bounds the elaborated program, not just the text
-    /// downloaded.</para>
+    /// <para>The total also counts every further SPLICE of an already-loaded module. A loaded
+    /// module is one declaration per canonical URL and is elaborated once per program, but a later
+    /// materialization that reaches its cached view — measurably a deferred branch when it is
+    /// selected — visits the distinct module units inside that view again without downloading
+    /// anything, which no per-source ceiling bounds. Every splice served from the module cache,
+    /// eager or deferred, therefore charges the source of the view's DISTINCT RESOLVED CLOSURE: the
+    /// module's own text and the text of every module actually spliced while the view was built,
+    /// each canonical URL once. A dependency written only in a branch that was not selected then
+    /// is no part of it, and two URLs that serve identical text are two modules. Every splice
+    /// charges the whole closure again, so repeated materialization of a wide library stays
+    /// bounded; a module that many import paths reach inside one view is charged once per splice
+    /// of that view and never once per path. A measured 25-module graph with 196,417 import
+    /// paths is charged 29,714 UTF-16 code units in total.</para>
     /// </summary>
     public const long MaxSupportedAggregateSourceLength = 8L * 1024 * 1024;
 
@@ -303,7 +310,8 @@ public sealed record SourceProcessingLimits
     }
 
     /// <summary>
-    /// Maximum total source length across one run, or <c>null</c> to use
+    /// Maximum aggregate charge in UTF-16 code units for the root source, module texts accepted
+    /// for parsing, and the distinct resolved module source of each cache-hit splice. Use <c>null</c> for
     /// <see cref="MaxSupportedAggregateSourceLength"/>. Values above the supported maximum are
     /// clamped down to it.
     /// </summary>

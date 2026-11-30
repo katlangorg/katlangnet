@@ -56,6 +56,14 @@ public class MaintainedDocumentationConsistencyTests
     /// </summary>
     public static TheoryData<string, string> StaleShapes() => new()
     {
+        // SPLICE CHARGING (owner decision of 2026-11-30, option C′; C#-only host resource policy): a cache-hit splice
+        // charges the source of the cached view's distinct resolved closure, each canonical URL once. So no current text
+        // says that a splice charges the module's elaborated weight, everything its own loads charged, or its full
+        // cached weight, names the removed `CachedModule.Weight`, or quotes the former diagnostic wording.
+        {
+            @"\belaborated\s+weight\b|\bof\s+elaborated\s+module\s+source\b|\beverything\s+its\s+own\s+loads\s+charged\b|\bCachedModule\.Weight\b|\bfull\s+cached\s+weight\b",
+            "a cache-hit splice charged the module's elaborated weight, once per import path (superseded 2026-11-30: the distinct resolved closure, each canonical URL once)"
+        },
         // Canonical sequences are a language guarantee (Q-50, recorded 2026-11-30), and for the Lean evaluator a theorem
         // of whole runs (ledger row E-25: `runResult_canonical`, `production_canonical`). So no current text says that
         // canonical evaluated values are an assumed or unproved runtime invariant, or an implementation invariant.

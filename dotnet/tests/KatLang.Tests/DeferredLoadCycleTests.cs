@@ -371,7 +371,14 @@ public class DeferredLoadCycleTests
     public async Task RefusedCacheMiss_StaysCached_AndItsReselectionIsRefusedAsAHit_WithoutAnotherDownload()
     {
         var modules = Modules();
-        var parsed = await SourceProvenance.ParseValidAsync(Root(["mb2"], "G(0)", 1), modules.Options);
+        var source = Root(["mb2"], "G(0)", 1);
+        var acceptedLength = source.Length + Library["mb2"].Length + Library["ma2"].Length;
+        var parsed = await SourceProvenance.ParseValidAsync(source, new RunOptions
+        {
+            AllowedHosts = [Host],
+            DownloadCode = modules.Download,
+            SourceProcessingLimits = new() { MaxAggregateSourceLength = acceptedLength },
+        });
         var region = Assert.Single(Regions(parsed.Root));
         Assert.Equal<string>([Url("mb2")], region.ImportChain);
         Assert.Equal(0, region.Loader.LoadCycleReachVisits);
@@ -383,12 +390,15 @@ public class DeferredLoadCycleTests
         Assert.Equal(1, modules["ma2"]);
         Assert.Equal(2, region.Loader.SourceBudget.ModuleCount);
 
-        // The reselection meets ma2 as a cache HIT, and the hit check gives the same verdict.
+        // The two downloaded texts exactly fill the aggregate. On reselection, the cycle check
+        // must still report LoadCycle before an attempt to reserve ma2's cached closure.
+        Assert.Equal(acceptedLength, region.Loader.SourceBudget.AggregateSource);
         AssertMaterializationLoadCycle(await Evaluator.RunFlatAsync(new Expr.AlgorithmExpr(parsed.Root)), closing: "ma2");
         Assert.Equal(2, region.MaterializationAttempts);
         Assert.Equal(1, modules["ma2"]);
         Assert.Equal(2, modules.Total);
         Assert.Equal(2, region.Loader.SourceBudget.ModuleCount);
+        Assert.Equal(acceptedLength, region.Loader.SourceBudget.AggregateSource);
         AssertLoaderAtRest(region.Loader);
     }
 

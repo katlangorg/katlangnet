@@ -303,8 +303,8 @@ internal sealed class DeferredModuleRegion
     /// walk and by nested walks that did not enter the cache, exactly once, before the loader's gate is released
     /// (<see cref="ModuleLoader.ReleaseUnpublishedSplices"/>), so failed retries do not drain the
     /// aggregate. Downloads and their admitted source text stay charged. A module that was
-    /// cached inside the attempt keeps its full weight, so its next splice
-    /// charges again. Under an aggregate limit that exactly fits the program, a retry after such
+    /// cached inside the attempt keeps what its own walk charged, and its next splice
+    /// charges its distinct resolved closure again. Under an aggregate limit that exactly fits the program, a retry after such
     /// an attempt can therefore stay refused until the tree is parsed again — over-refusal
     /// only, by design. A published attempt keeps every charge: the program grew by them. Every
     /// attempt, published or not, takes back what its passes added to the lookup cache of the chain

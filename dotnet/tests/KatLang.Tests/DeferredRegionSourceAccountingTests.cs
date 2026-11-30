@@ -423,8 +423,8 @@ public class DeferredRegionSourceAccountingTests
 
         var completedWeight = completedSource.Length + sharedSource.Length;
         var afterFailure = afterParse + outerSource.Length + innerSource.Length + completedWeight;
-        // The inner walk's direct splice is released. The completed sibling's splice remains
-        // part of its cached weight, and the two uncached modules' parsed text stays charged.
+        // The inner walk's direct splice is released. The completed sibling keeps the splice its
+        // own walk charged, and the two uncached modules' parsed text stays charged.
         Assert.Equal(afterFailure, budget.AggregateSource);
         Assert.Equal(5, budget.ModuleCount);
         Assert.Equal(2, region.Loader.CachedModuleCount);

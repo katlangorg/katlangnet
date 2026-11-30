@@ -1111,7 +1111,7 @@ public class CompletedModuleSpliceTests
     }
 
     /// <summary>
-    /// A LOW AGGREGATE. Every splice still charges the module's weight: under an aggregate that fits the document, the
+    /// A LOW AGGREGATE. Every splice still charges the module's distinct resolved closure: under an aggregate that fits the document, the
     /// module's download and one further splice, the third selection's splice is refused with the established
     /// <see cref="DiagnosticCode.AggregateSourceLengthExceeded"/> at its load site, in every mode, after the store
     /// published the module's facts; the refused attempt publishes nothing.

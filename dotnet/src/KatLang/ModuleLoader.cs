@@ -88,18 +88,21 @@ internal sealed partial class ModuleLoader
 
     /// <summary>
     /// One module-cache entry: the caller-independent import view every splice shares, the
-    /// aggregate source its elaboration charged — its own source plus everything its own loads
-    /// charged (nested downloads and nested splices) — and the module's STATIC LOAD TARGETS.
-    /// A later splice of the view adds exactly that much content to the elaborated program, which
-    /// the front end elaborates once more in the splice's scope, so a cache hit charges
-    /// <see cref="Weight"/> (see <see cref="ProcessLoadAsync"/>).
+    /// view's DISTINCT RESOLVED CLOSURE, and the module's STATIC LOAD TARGETS.
+    /// <para><see cref="Closure"/> is the set of modules the view resolved — the module itself and
+    /// every module actually spliced while the view was built, each canonical URL once — with the
+    /// sum of their accepted source lengths (<see cref="ResolvedModuleClosure"/>). A later
+    /// materialization of the view may visit each of those distinct units again, so a cache hit
+    /// charges that sum (see <see cref="ProcessLoadAsync"/>): once per splice, and never once per
+    /// import path to a module inside it.</para>
     /// <para><see cref="LoadTargets"/> are the canonical URLs of every load WRITTEN in the
     /// module's text, each once: its eager loads and the loads inside its deferred branches,
     /// whatever their outcome. They are the module's edges in the static import graph that a
     /// deferred materialization's load-cycle check walks (<see cref="RefusesCycleClosingSplice"/>);
-    /// see <see cref="MarkLoadBearingModule"/>.</para>
+    /// see <see cref="MarkLoadBearingModule"/>. They are NOT the closure: a target written only in
+    /// a deferred branch is an edge of the cycle check and no member of the closure.</para>
     /// </summary>
-    private readonly record struct CachedModule(Algorithm View, int Weight, ImmutableArray<string> LoadTargets);
+    private readonly record struct CachedModule(Algorithm View, ResolvedModuleClosure Closure, ImmutableArray<string> LoadTargets);
 
     /// <summary>
     /// The modules IN PROGRESS on the loader's import chain: the canonical URLs of the modules
@@ -217,11 +220,17 @@ internal sealed partial class ModuleLoader
     /// nothing, whatever the reason (<see cref="ReleaseUnpublishedSplices"/>). A release zeroes
     /// the ledger, so the rollback on cancellation during the load and the region's release
     /// never both subtract. Download charges are never on a ledger.
+    /// <para>A fetched module's frame also gathers the module's distinct resolved closure
+    /// (<see cref="Closure"/>): every module the frame splices joins it, and the cache commit
+    /// seals it. The root walk and a materialization attempt cache no view and gather none.</para>
     /// </summary>
     internal sealed class SpliceLedger
     {
         internal bool IsMaterialization { get; init; }
         internal long Charged;
+
+        /// <summary>The closure a fetched module's frame gathers; null for a frame that caches no view.</summary>
+        internal ResolvedModuleClosure.Builder? Closure { get; init; }
     }
 
     /// <summary>
@@ -237,8 +246,8 @@ internal sealed partial class ModuleLoader
     /// the ledger is zeroed, so the load's release on observed cancellation and the region's
     /// release for the same attempt subtract once. Downloads stay charged: the module slots, and
     /// the aggregate for text accepted for parsing, including modules that completed and were
-    /// cached inside the attempt (their weight is not on this ledger, and their next splice
-    /// charges again). Called under the materialization gate.
+    /// cached inside the attempt (the splices their own walks charged are not on this ledger, and
+    /// their next splice charges their closure again). Called under the materialization gate.
     /// </summary>
     internal void ReleaseUnpublishedSplices(SpliceLedger ledger)
     {
@@ -1464,7 +1473,7 @@ internal sealed partial class ModuleLoader
     /// the unresolved-load check does not enter a completed view. Both gates are judged from ONE walk at the raw-syntax
     /// cap, which measures the composed root's height: the elaboration ceiling is the same profile at a lower limit, so
     /// that height decides it, and only a rejection walks again, the ordinary way, for the established diagnostic. The
-    /// splices themselves are unchanged: every splice still charges its weight, keeps its span, and reports what it
+    /// splices themselves are unchanged: every splice still charges its closure, keeps its span, and reports what it
     /// reported.</para>
     /// </summary>
     internal async ValueTask<Algorithm> LoadDeferredRegionAsync(
@@ -1992,10 +2001,12 @@ internal sealed partial class ModuleLoader
         // never suspends. The cached instance is ONE caller-independent import view: the
         // splice stamps only the wrapper node with this site's span. A loaded module is a
         // hygienic unit rooted at the prelude (Q-31 H-P) that the front end elaborates ONCE per
-        // program (Q-32 I-U: ModuleUnitRegistry), so a splice no longer multiplies front-end
-        // work; it still charges the module's elaborated weight against the aggregate, because
-        // source admission is host policy over the program as written (Q-71 unchanged: the
-        // aggregate bounds every splice of the elaborated program, exactly as before).
+        // program (Q-32 I-U: ModuleUnitRegistry), so a splice does not elaborate the module
+        // again. A materialization that reaches the view still visits its distinct nested units,
+        // so EVERY cache-hit splice is charged (MOD-09): the source of the view's distinct
+        // resolved closure — the module and every module its view resolved, each canonical URL
+        // once (CachedModule.Closure). The reservation reads the cached sum in constant time.
+        // Source admission stays host policy over the program as written (Q-71 unchanged).
         if (_cache.TryGetValue(moduleUrl, out var cached))
         {
             // During a deferred materialization, a splice that closes a load cycle through the
@@ -2003,18 +2014,22 @@ internal sealed partial class ModuleLoader
             if (RefusesCycleClosingSplice(moduleUrl, load))
                 return RefuseLoad(load);
 
-            if (!_budget.TryReserveAggregate(cached.Weight))
+            // Reserved after the admission and cycle checks and before the view is used.
+            if (!_budget.TryReserveAggregate(cached.Closure.SourceLength))
             {
                 ReportSourceProcessingDiagnostic(SourceProcessingDiagnostics.AggregateSourceLengthExceededBySplice(
                     moduleUrl,
-                    cached.Weight,
-                    checked(_budget.AggregateSource + cached.Weight),
+                    cached.Closure.SourceLength,
+                    checked(_budget.AggregateSource + cached.Closure.SourceLength),
                     _budget.MaxAggregateSourceLength,
                     site));
                 return RefuseLoad(load);
             }
 
-            _spliceLedger.Charged += cached.Weight;
+            _spliceLedger.Charged += cached.Closure.SourceLength;
+            // The frame spliced this view: a module frame's own closure now holds everything the
+            // view resolved (the root walk and a materialization attempt gather no closure).
+            _spliceLedger.Closure?.Add(cached.Closure);
             return new Expr.AlgorithmExpr(cached.View) { Span = load.Span };
         }
 
@@ -2199,6 +2214,14 @@ internal sealed partial class ModuleLoader
     /// frame pass to the enclosing ledger for release with the unpublished attempt. Every check
     /// that can refuse a load without its content — depth, module count, cumulative nesting,
     /// and cancellation — runs BEFORE the slot is committed and the downloader invoked.</para>
+    ///
+    /// <para><b>The resolved closure.</b> The module's walk frame gathers the closure of every
+    /// module it splices (<see cref="SpliceLedger.Closure"/>). An error-free walk seals it with
+    /// the module's own accepted length and caches it with the view
+    /// (<see cref="CompleteResolvedClosure"/>); the enclosing frame, which has now spliced this
+    /// module, takes it into its own. A walk abandoned before the cache commit drops its builder.
+    /// A retried fetch charges its accepted text and gathers a fresh closure. If a cycle check
+    /// refuses the splice after the commit, the completed module stays cached.</para>
     /// </summary>
     private async ValueTask<Expr> FetchAndSpliceAsync(string moduleUrl, Expr load, SourceSpan? site, int depth)
     {
@@ -2303,9 +2326,8 @@ internal sealed partial class ModuleLoader
             // reservation leaves the aggregate unchanged (the module slot stays consumed — the
             // download happened). Eager cancellation rolls this active frame's aggregate
             // reservation back while unwinding. Deferred attempts keep it to bound repeat parsing.
-            // Everything charged from here to the cache commit is this module's elaborated
-            // weight: what a later splice of the cached view adds to the program.
-            var aggregateBeforeModule = _budget.AggregateSource;
+            // This accepted length is what the module contributes, once, to its own resolved
+            // closure and to the closure of every view that resolves it (the cache commit below).
             var requestedTotal = checked(_budget.AggregateSource + source.Length);
             if (!_budget.TryReserveAggregate(source.Length))
             {
@@ -2407,7 +2429,13 @@ internal sealed partial class ModuleLoader
             // yields the module's static load targets, recorded with its cache entry.
             var loadTargets = MarkLoadBearingModule(importView);
             Algorithm elaborated;
-            moduleLedger = new SpliceLedger { IsMaterialization = _spliceLedger.IsMaterialization };
+            // The module's frame: its cache-hit splices charge this ledger, and every module it
+            // splices — fetched or cached — joins the closure the ledger gathers.
+            moduleLedger = new SpliceLedger
+            {
+                IsMaterialization = _spliceLedger.IsMaterialization,
+                Closure = new ResolvedModuleClosure.Builder(this),
+            };
             using (EnterNestedTraversal(traversalBase, site, moduleLedger))
             {
                 elaborated = await RouteAlgorithmAsync(importView, LoadContext.TopLevel, depth: 1)
@@ -2425,9 +2453,12 @@ internal sealed partial class ModuleLoader
                 elaborated = moduleRoot with { IsModuleElaborated = true };
             if (_sink.ReportedErrorCount == nestedErrorsBefore)
             {
-                _cache[moduleUrl] = new CachedModule(
-                    elaborated, checked((int)(_budget.AggregateSource - aggregateBeforeModule)), loadTargets);
-                moduleLedger = null; // This module kept its splices as part of its cached weight.
+                // The frame's closure now holds every module this walk spliced: seal it with the
+                // module itself and cache it with the view. A module whose walk failed or was
+                // abandoned never gets here, and its builder is dropped with its ledger.
+                var closure = CompleteResolvedClosure(moduleUrl, moduleLedger.Closure!, reservedSourceLength);
+                _cache[moduleUrl] = new CachedModule(elaborated, closure, loadTargets);
+                moduleLedger = null; // A completed frame keeps the splices its own walk charged.
 
                 // During a deferred materialization, a fetched module's splice is checked like a
                 // cache hit's, now that its load targets are recorded: the module stays cached
@@ -2436,6 +2467,10 @@ internal sealed partial class ModuleLoader
                 // failure already fails the attempt.
                 if (RefusesCycleClosingSplice(moduleUrl, load))
                     return RefuseLoad(load);
+
+                // The enclosing frame spliced this module (its ledger is current again): the
+                // enclosing module's closure holds everything this one resolved.
+                _spliceLedger.Closure?.Add(closure);
             }
 
             return new Expr.AlgorithmExpr(elaborated) { Span = load.Span };

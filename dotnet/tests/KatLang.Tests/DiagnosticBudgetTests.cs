@@ -15,8 +15,8 @@ namespace KatLang.Tests;
 /// list per operation (a parse, or one demand-time materialization).</item>
 /// <item>OBSERVATIONAL IRRELEVANCE — trees, downloads, caching, classification, and evaluation
 /// gating are identical at any budget; only what is stored differs.</item>
-/// <item>SPLICE CHARGING — every splice of a cached module charges its elaborated weight against the
-/// aggregate, so module content multiplied across scopes stays bounded by the aggregate.</item>
+/// <item>SPLICE CHARGING — every splice of a cached module charges the source of its distinct resolved
+/// closure against the aggregate, so repeated splices of module content stay bounded by the aggregate.</item>
 /// <item>BOUNDED ECHOES — text a diagnostic repeats per reference is bounded, so neither the stored
 /// list nor the work of formatting it grows with the product of two source sizes.</item>
 /// <item>NO PAYLOAD PAST THE LIMIT — a producer whose message grows with the source (bare forwarding's
@@ -720,8 +720,9 @@ public class DiagnosticBudgetTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public async Task DistinctScopeSplices_EachChargeTheAggregate_AndStopAtItsLimit()
     {
-        // One module spliced into ten distinct scopes: the front end elaborates each splice, so
-        // each charges the module's weight; the aggregate admits the download and three splices.
+        // One module spliced into ten distinct scopes: every cache-hit splice charges the source
+        // of the module's distinct resolved closure (here the leaf module's own text), so the
+        // aggregate admits the download and three splices.
         const string module = "public V = 1";
         var url = $"{Host}shared";
         const int sites = 10;
@@ -741,8 +742,11 @@ public class DiagnosticBudgetTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task SpliceWeight_IncludesEverythingTheModulesOwnLoadsCharged()
+    public async Task SpliceWeight_CountsASharedInnerDependencyOnce_WhileTheFirstWalkChargesBothWrittenLoads()
     {
+        // Until the owner decision of 2026-11-30 this test was
+        // SpliceWeight_IncludesEverythingTheModulesOwnLoadsCharged: a later splice of outer
+        // charged its own source plus BOTH of its loads of inner (64 + 2 * 12 = 88).
         var inner = $"{Host}inner";
         var outer = $"{Host}outer";
         const string innerSource = "public V = 2";
@@ -750,9 +754,12 @@ public class DiagnosticBudgetTests(Xunit.Abstractions.ITestOutputHelper output)
         var files = new Dictionary<string, string> { [inner] = innerSource, [outer] = outerSource };
         var source = $"X = load('{outer}')\nY = load('{outer}')\n1";
 
-        // outer's elaborated weight: its own source, the inner download, and the inner re-splice.
-        var outerWeight = outerSource.Length + 2 * innerSource.Length;
-        var total = source.Length + 2 * outerWeight;
+        // outer's first walk charges both written loads of inner: the download, then the cache
+        // hit, whose charge is inner's closure (inner alone).
+        var firstWalk = outerSource.Length + 2 * innerSource.Length;
+        // A later splice of outer charges its distinct resolved closure: outer and inner, each once.
+        var outerClosure = outerSource.Length + innerSource.Length;
+        var total = source.Length + firstWalk + outerClosure;
 
         var (fits, fitsDownloads) = await ParseLoading(source, files, new SourceProcessingLimits { MaxAggregateSourceLength = total });
         Assert.Empty(fits.Diagnostics);
@@ -762,8 +769,19 @@ public class DiagnosticBudgetTests(Xunit.Abstractions.ITestOutputHelper output)
         var error = Assert.Single(over.Diagnostics);
         Assert.Equal(DiagnosticCode.AggregateSourceLengthExceeded, error.Code);
         Assert.Equal(2, error.Span!.Value.Start.Line);
-        Assert.Contains($"({outerWeight} UTF-16 code units of elaborated module source)", error.Message);
+        Assert.Contains($"({outerClosure} UTF-16 code units of distinct resolved module source)", error.Message);
+        Assert.Contains($"total source to {total} UTF-16 code units", error.Message);
         Assert.Equal(2, overDownloads.Requests.Count);
+
+        // The first walk's own charges are unchanged: without the second splice of outer, the
+        // program needs exactly the root, outer, and both loads of inner.
+        var single = $"X = load('{outer}')\n1";
+        var (singleFits, _) = await ParseLoading(single, files, new SourceProcessingLimits { MaxAggregateSourceLength = single.Length + firstWalk });
+        Assert.Empty(singleFits.Diagnostics);
+        var (singleOver, _) = await ParseLoading(single, files, new SourceProcessingLimits { MaxAggregateSourceLength = single.Length + firstWalk - 1 });
+        var innerRefused = Assert.Single(singleOver.Diagnostics);
+        Assert.Equal(DiagnosticCode.AggregateSourceLengthExceeded, innerRefused.Code);
+        Assert.Contains($"splicing the already loaded '{inner}' again ({innerSource.Length} UTF-16 code units of distinct resolved module source)", innerRefused.Message);
     }
 
     [Fact]
