@@ -2110,6 +2110,123 @@ public class DetachedExportedEvaluationTests
     }
 
     /// <summary>
+    /// THE CONSUMED SELECTION'S EVIDENCE, OBSERVED (ledger R-1; <see cref="OpenSelectionObservations"/>, compared with Lean
+    /// by the host-parent differential's <c>openConsumptions</c> guards). On every route the consumption of <c>G</c> inside
+    /// <c>A</c>'s retained cell — the projection of the supplied name <c>G</c> — carries the same ordered evidence from a
+    /// COLD level (the cell's own supply-time classification resolved it) and a MEMOIZED one (the row's <c>G(1)</c> did),
+    /// read from the level state either way: no level is resolved by the consuming lookup itself, one is reused. The
+    /// three ways a level state hands out its selection agree too — the provider's own (the head level decides), the
+    /// combined one (an enclosing level decides after the head level's admissions) and a fresh one (two consulted levels
+    /// before the deciding one), each consumed lookup reusing every level it consults. The production replay notes the
+    /// whole evidence, in order. A shadowing declaration and a target that can never pass consume nothing, and so does a
+    /// use outside every retained cell's computation.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RoutesWithSuspension))]
+    public async Task R1_ConsumedSelections_CarryTheSameOrderedEvidenceFromEveryLevelState(Route route)
+    {
+        foreach (var (targets, decls, step) in new[] { ("Box.Sub", "", "Box.Sub:Box.Sub"), ("L", "L = Box.Sub", "L:Box.Sub") })
+        {
+            var cold = Assert.Single(await ObserveConsumedSelections(Parsed(OpenTarget(targets, "G", "K", decls, "A(5)", "A(5), P")), route));
+            var memoized = Assert.Single(await ObserveConsumedSelections(Parsed(OpenTarget(targets, "G", "K", decls, "A(5)", "G(1), A(5), P")), route));
+            foreach (var consumption in new[] { cold, memoized })
+            {
+                Assert.Equal((OpenSelectionSite.SuppliedName, "A", "G", targets, (long?)0, (long?)1),
+                    (consumption.Site, consumption.Record, consumption.Name, consumption.Provider, consumption.LevelsResolved, consumption.LevelsReused));
+                Assert.Equal(new[] { $"{step}[captured(y)]" }, consumption.Steps.Select(s => $"{s.Frame}:{s.Receiver}.{s.Member}[captured({string.Join(",", s.Required)})]"));
+                Assert.Equal(consumption.Steps, consumption.Noted);
+            }
+
+            Assert.Equal(cold.Steps, memoized.Steps);
+        }
+
+        // The head level decides (the provider's own selection), an enclosing level decides after the head level's
+        // admission (the combined selection), two consulted levels precede the deciding one (a fresh selection).
+        var enclosing = """
+            open Other
+            Cap(meta r) = r
+            Other = { public G(x) = x + 1 }
+            F(y) = {
+              open Box.Sub
+              Box = {
+                public Sub = {
+                  public H(x) = x
+                  y
+                }
+                0
+              }
+              A = Cap(G(0)).Algorithm
+              P = A(5) + 0
+              A(5), P
+            }
+            F(1)
+            """;
+        var intervening = """
+            open Other
+            Other = { public G(x) = x + 1 }
+            Cap(meta r) = r
+            Outer(y) = {
+              open Box.Sub
+              Box = { public Sub = { y } }
+              Inner(z) = {
+                open Lib.Sub
+                Lib = { public Sub = { z } }
+                A = Cap(G(0)).Algorithm
+                P = A(5) + 0
+                A(5), P
+              }
+              Inner(2)
+            }
+            Outer(1)
+            """;
+        foreach (var (source, provider, steps, reused) in new[]
+        {
+            (OpenTarget("Box.Sub", "G", "K", "", "A(5)", "A(5), P"), "Box.Sub", new[] { "Box.Sub:Box.Sub" }, 1L),
+            (enclosing, "Other", new[] { "Box.Sub:Box.Sub" }, 2L),
+            (intervening, "Other", new[] { "Lib.Sub:Lib.Sub", "Box.Sub:Box.Sub" }, 3L),
+        })
+        {
+            var consumption = Assert.Single(await ObserveConsumedSelections(Parsed(source), route));
+            Assert.Equal((provider, (long?)0, (long?)reused), (consumption.Provider, consumption.LevelsResolved, consumption.LevelsReused));
+            Assert.Equal(steps, consumption.Steps.Select(s => $"{s.Frame}:{s.Receiver}.{s.Member}"));
+            Assert.Equal(consumption.Steps, consumption.Noted);
+        }
+
+        // The inner level's step reads the later activation (Inner's z), the outer level's the earlier one (Outer's y).
+        var levels = Assert.Single(await ObserveConsumedSelections(Parsed(intervening), route));
+        Assert.True(levels.Steps[0].Serials.Single() > levels.Steps[1].Serials.Single());
+
+        // HP-22v puts the deciding level on a host parent. This lookup actually resolves one level while consuming
+        // G. Its two memoized levels carry exactly the steps of the all-memoized lookup above.
+        var host = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == "HP-22v");
+        var fresh = Assert.Single(await ObserveConsumedSelections(host.Program, route));
+        Assert.Equal(("Other", (long?)1, (long?)2), (fresh.Provider, fresh.LevelsResolved, fresh.LevelsReused));
+        Assert.Equal(levels.Steps.Select(step => OpenConsumptionTrace.RenderStep(step, OpenConsumptionTrace.Ranks([levels]))),
+            fresh.Noted.Select(step => OpenConsumptionTrace.RenderStep(step, OpenConsumptionTrace.Ranks([fresh]))));
+
+        // Nothing is consumed through an open: F's own G shadows it; the cell's lookup fails at a target that can never
+        // pass; the use is no retained cell's computation.
+        foreach (var source in new[]
+        {
+            OpenTarget("Box.Sub", "G", "K", "G(x) = x + 1", "A(5)", "A(5), P"),
+            "Cap(meta r) = r\nF(y) = {\n  open Other, Lib.Inner\n  Lib(p) = {\n    public Inner = {\n      public Z = 1\n      p\n    }\n    p\n  }\n  Other = { public G(x) = x + 1 }\n  A = Cap(G(0)).Algorithm\n  P = A(5) + 0\n  P, A(5)\n}\nF(1)\n",
+            OpenTarget("Box.Sub", "G", "K", "", "G(5)", "P"),
+        })
+        {
+            Assert.Empty(await ObserveConsumedSelections(Parsed(source), route));
+        }
+    }
+
+    /// <summary>The consumed <c>open</c> selections one run of <paramref name="program"/> on <paramref name="route"/> records.</summary>
+    private static async Task<IReadOnlyList<ObservedOpenSelection>> ObserveConsumedSelections(Expr program, Route route)
+    {
+        var observer = new OpenSelectionObservations();
+        await RunWithBudget(program, route, new EvaluationObservations { OpenSelections = observer });
+        Assert.False(observer.Overflowed);
+        return observer.Consumptions;
+    }
+
+    /// <summary>
     /// EFFECTS BEFORE THE CONSUMING LOOKUP STAY WHERE THEY ARE. With a tick in the cell's computation before it
     /// selects <c>G</c> through <c>open Box.Sub</c>, the correctly classified program runs it once in both row orders;
     /// the warm reuse after the row's tick runs nothing more (refused before the channel), and the falsely exported

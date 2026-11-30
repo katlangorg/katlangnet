@@ -199,6 +199,13 @@ internal sealed class EvaluationObservations
     /// </summary>
     public long OpenTargetAdmissionNoteCount { get; private set; }
 
+    /// <summary>
+    /// Optional ordered record of the <c>open</c> selections retained cells' computations consume (ledger R-1, the
+    /// <c>open</c>-target rule): each consumption's target evidence and the steps its replay noted
+    /// (<see cref="OpenSelectionObservations"/>). Supplied by the measuring test; <c>null</c> records nothing.
+    /// </summary>
+    public OpenSelectionObservations? OpenSelections { get; init; }
+
     internal void RecordOpenTargetAdmissions(int entries)
         => OpenTargetAdmissionEntryCount = checked(OpenTargetAdmissionEntryCount + entries);
 

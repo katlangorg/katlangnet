@@ -210,6 +210,12 @@ internal static class ZeroArgPublicationObserver
 
         /// <summary>The run budget of the suspending async route (its operational counters, the <c>tick()</c> count included).</summary>
         public required EvaluationBudget AsynchronousBudget { get; init; }
+
+        /// <summary>
+        /// The evaluator observations attached to the generic, optimized and suspending async runs, when the caller
+        /// asked for them (<see cref="Observe"/>'s <c>observations</c>); each null otherwise.
+        /// </summary>
+        public (EvaluationObservations? Generic, EvaluationObservations? Optimized, EvaluationObservations? Asynchronous) Observations { get; init; }
     }
 
     /// <summary>
@@ -219,23 +225,32 @@ internal static class ZeroArgPublicationObserver
     /// test can read which loops that very run planned. <paramref name="recorders"/> makes the
     /// recorder of each synchronous route; only a NEGATIVE CONTROL passes one (a perturbed
     /// <see cref="PublicationRecorder"/>, to show that these requirements reject it). The async
-    /// route always keeps the reference cache.
+    /// route always keeps the reference cache. <paramref name="observations"/>, when given, makes the
+    /// passive evaluator observations attached to each of the three runs (<see cref="Routes.Observations"/>):
+    /// supplying them changes no evaluation, publication or result.
     /// </summary>
     internal static Routes Observe(
         string corpus,
         string caseId,
         Expr program,
         LoopOptimizationDiagnostics? optimizedLoopDiagnostics = null,
-        Func<PublicationRecorder>? recorders = null)
+        Func<PublicationRecorder>? recorders = null,
+        Func<EvaluationObservations>? observations = null)
     {
+        var genericObservations = observations?.Invoke();
+        var optimizedObservations = observations?.Invoke();
+        var asyncObservations = observations?.Invoke();
         var genericCache = recorders?.Invoke() ?? new PublicationRecorder();
-        var (generic, genericBudget) = Evaluator.RunCountedObserved(program, enableOptimizations: false, zeroArgPropertyResultCache: genericCache);
+        var (generic, genericBudget) = Evaluator.RunCountedObserved(
+            program, enableOptimizations: false, zeroArgPropertyResultCache: genericCache, observations: genericObservations);
         var optimizedCache = recorders?.Invoke() ?? new PublicationRecorder();
         var (optimized, optimizedBudget) = Evaluator.RunCountedObserved(
-            program, enableOptimizations: true, zeroArgPropertyResultCache: optimizedCache, loopDiagnostics: optimizedLoopDiagnostics);
+            program, enableOptimizations: true, zeroArgPropertyResultCache: optimizedCache, loopDiagnostics: optimizedLoopDiagnostics,
+            observations: optimizedObservations);
         var asyncCache = new SuspendingCache();
         var (asynchronous, asynchronousBudget) = Task.Run(async () =>
-            await Evaluator.RunCountedObservedAsync(program, zeroArgPropertyResultCache: asyncCache)).GetAwaiter().GetResult();
+            await Evaluator.RunCountedObservedAsync(program, zeroArgPropertyResultCache: asyncCache, observations: asyncObservations))
+            .GetAwaiter().GetResult();
 
         Require(corpus, caseId, genericCache.ActiveOwners == 0 && optimizedCache.ActiveOwners == 0 && asyncCache.ActiveOwners == 0,
             "a publication owner was left active");
@@ -253,6 +268,7 @@ internal static class ZeroArgPublicationObserver
             OptimizedOrder = optimizedCache.Order,
             Budgets = (genericBudget, optimizedBudget),
             AsynchronousBudget = asynchronousBudget,
+            Observations = (genericObservations, optimizedObservations, asyncObservations),
         };
     }
 

@@ -3090,11 +3090,11 @@ public static partial class Evaluator
     /// <see cref="DotPathReachesRuntimeAlias"/>), whose projection then selects through this lookup.
     /// </summary>
     private static EvalResult<ResolvedLexicalProperty> LookupLexicalNoted(
-        Algorithm alg, string name, EvalCtx ctx)
+        Algorithm alg, string name, EvalCtx ctx, OpenSelectionObservations.SuppliedNameLookup? lookup = null)
     {
         var resolved = LookupLexicalRaw(alg, name, ctx);
         return resolved.IsOk && resolved.Value.Open is not null
-            ? AdmitOpenAccess(resolved.Value, ctx)
+            ? AdmitOpenAccess(resolved.Value, ctx, lookup)
             : resolved;
     }
 
@@ -3115,14 +3115,20 @@ public static partial class Evaluator
     /// (<see cref="AdmitOpenTargetSteps"/>), and refused, before anything later is noted, with the step's own refusal
     /// (<see cref="OpenTargetAdmission.Step.Refusal"/>) — what the reader's own resolution of the target reports. A failed
     /// lookup, a raw re-read and a structural selection note nothing.</para>
+    /// <para>A run a test observes (<see cref="EvaluationObservations.OpenSelections"/>) records the consumption first, with
+    /// its whole target evidence (<see cref="ObserveConsumedOpenSelection"/>), and each step the replay then notes; the
+    /// observation notes, checks and decides nothing.</para>
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static EvalResult<ResolvedLexicalProperty> AdmitOpenAccess(ResolvedLexicalProperty resolved, EvalCtx ctx)
+    private static EvalResult<ResolvedLexicalProperty> AdmitOpenAccess(
+        ResolvedLexicalProperty resolved, EvalCtx ctx, OpenSelectionObservations.SuppliedNameLookup? lookup)
     {
         if (ctx.CallStack is not AnnotatedReadOnlyList<Algorithm> { InputRecord: { } record })
             return EvalResult<ResolvedLexicalProperty>.Ok(resolved);
+        var observed = ctx.Observations?.OpenSelections is { } observer
+            ? ObserveConsumedOpenSelection(observer, resolved, record, ctx, lookup) : null;
         var open = resolved.Open!;
-        if (open.HasTargetAdmissions && AdmitOpenTargetSteps(open, record, ctx) is { } refusal)
+        if (open.HasTargetAdmissions && AdmitOpenTargetSteps(open, record, ctx, observed) is { } refusal)
             return refusal;
         return IsAccessibleFrom(resolved.Binding, resolved.Owner.Algorithm!, ctx)
             ? EvalResult<ResolvedLexicalProperty>.Ok(resolved)
@@ -3135,18 +3141,20 @@ public static partial class Evaluator
     /// admitted access (<see cref="AliasCellInputs.AdmitMemberAccess"/>), the first refused step's refusal, or null.
     /// A terminal failure of the run is reported as it is.
     /// </summary>
-    private static EvalError? AdmitOpenTargetSteps(OpenSelection open, AliasCellInputs record, in EvalCtx ctx)
+    private static EvalError? AdmitOpenTargetSteps(
+        OpenSelection open, AliasCellInputs record, in EvalCtx ctx, OpenSelectionObservations.Entry? observed)
     {
-        if (AdmitOpenTargetAdmissions(open.Earlier, record, ctx) is { } first)
+        if (AdmitOpenTargetAdmissions(open.Earlier, record, ctx, observed) is { } first)
             return first;
         if (open.Intervening is { } levels)
             foreach (var level in levels)
-                if (AdmitOpenTargetAdmissions(level, record, ctx) is { } refusal)
+                if (AdmitOpenTargetAdmissions(level, record, ctx, observed) is { } refusal)
                     return refusal;
-        return AdmitOpenTargetAdmissions(open.Level, record, ctx);
+        return AdmitOpenTargetAdmissions(open.Level, record, ctx, observed);
     }
 
-    private static EvalError? AdmitOpenTargetAdmissions(OpenTargetAdmission[]? admissions, AliasCellInputs record, in EvalCtx ctx)
+    private static EvalError? AdmitOpenTargetAdmissions(
+        OpenTargetAdmission[]? admissions, AliasCellInputs record, in EvalCtx ctx, OpenSelectionObservations.Entry? observed)
     {
         if (admissions is null)
             return null;
@@ -3175,9 +3183,78 @@ public static partial class Evaluator
             }
             var step = (OpenTargetAdmission.Step)entry;
             ctx.Observations?.RecordOpenTargetAdmissionNote();
+            observed?.RecordNote(step, occurrence ?? step);
             if (!record.AdmitMemberAccess(step.Serials))
                 return step.Refusal(occurrence ?? step);
         }
+    }
+
+    /// <summary>
+    /// The steps <see cref="AdmitOpenTargetAdmissions"/> notes for <paramref name="admissions"/>, in its order, each
+    /// under the occurrence its refusal would name, appended to <paramref name="into"/> for an observation
+    /// (<see cref="OpenSelectionObservations"/>): the same walk, which notes, checks and refuses nothing. False when
+    /// <paramref name="max"/> steps were reached first.
+    /// </summary>
+    private static bool ExpandOpenTargetAdmissions(OpenTargetAdmission[]? admissions, List<ObservedOpenTargetStep> into, int max)
+    {
+        if (admissions is null)
+            return true;
+        int index = 0, end = admissions.Length;
+        OpenTargetAdmission? occurrence = null;
+        Stack<(int Next, int End, OpenTargetAdmission? Occurrence)>? pending = null;
+        while (true)
+        {
+            if (index == end)
+            {
+                if (pending is null || !pending.TryPop(out var next))
+                    return true;
+                (index, end, occurrence) = next;
+            }
+            var entry = admissions[index++];
+            if (entry is OpenTargetAdmission.Repeat repeat)
+            {
+                if (index < end)
+                    (pending ??= new()).Push((index, end, occurrence));
+                occurrence ??= repeat;
+                index = repeat.From;
+                end = repeat.To;
+                continue;
+            }
+            if (into.Count >= max)
+                return false;
+            into.Add(OpenSelectionObservations.StepOf((OpenTargetAdmission.Step)entry, occurrence ?? entry));
+        }
+    }
+
+    /// <summary>
+    /// Records the consumed selection <paramref name="resolved"/> of a retained cell's computation (whose input record
+    /// is <paramref name="record"/>) on <paramref name="observer"/>, before its first note: the cell's alias, the selected
+    /// member with the owner serials its admission uses (<see cref="AdmitsOpenTargetStep"/>, the same law, which notes
+    /// nothing), the provider, and the selection's target evidence as its replay will meet it — the earlier consulted
+    /// levels', then the deciding level's (<see cref="ExpandOpenTargetAdmissions"/>). Observation only; never inlined, so
+    /// an unobserved consumption's frame gains nothing.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static OpenSelectionObservations.Entry? ObserveConsumedOpenSelection(
+        OpenSelectionObservations observer, ResolvedLexicalProperty resolved, AliasCellInputs record, EvalCtx ctx,
+        OpenSelectionObservations.SuppliedNameLookup? lookup)
+    {
+        var open = resolved.Open!;
+        AdmitsOpenTargetStep(resolved.Binding, resolved.Owner.Algorithm!, ctx, out var memberSerials);
+        var steps = new List<ObservedOpenTargetStep>();
+        var max = observer.MaxStepsPerConsumption;
+        var complete = ExpandOpenTargetAdmissions(open.Earlier, steps, max);
+        if (complete && open.Intervening is { } levels)
+        {
+            foreach (var level in levels)
+            {
+                if (!(complete = ExpandOpenTargetAdmissions(level, steps, max)))
+                    break;
+            }
+        }
+        complete = complete && ExpandOpenTargetAdmissions(open.Level, steps, max);
+        var alias = record.Refusal() is EvalError.LocalOnlyProperty { PropertyName: var name } ? name : "?";
+        return observer.RecordConsumption(alias, resolved.Binding, open.Provider, memberSerials, steps, complete, ctx.Observations!, lookup);
     }
 
     /// <summary>

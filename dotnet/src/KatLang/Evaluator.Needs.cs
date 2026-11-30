@@ -366,7 +366,9 @@ public static partial class Evaluator
             {
                 if (caller.CallStack.Count == 0)
                     return new EvalError.UnknownName(name) { Span = expression.Span };
-                var raw = LookupLexicalNoted(caller.CallStack[0], name, caller);
+                var raw = caller.Observations?.OpenSelections is null
+                    ? LookupLexicalNoted(caller.CallStack[0], name, caller)
+                    : LookupSuppliedNameObserved(name, caller);
                 if (raw.IsError)
                     return IsLiftableError(raw.Error) ? EvalResult<Algorithm?>.Ok(null) : AtSpanIfMissing(raw.Error, expression.Span);
                 return raw.Value.ResolvedAlgorithm is Algorithm.Alias alias
@@ -386,6 +388,21 @@ public static partial class Evaluator
         var resolved = ResolveAlg(expression, caller);
         return resolved.IsOk ? EvalResult<Algorithm?>.Ok(resolved.Value)
             : IsLiftableError(resolved.Error) ? EvalResult<Algorithm?>.Ok(null) : resolved.Error;
+    }
+
+    /// <summary>
+    /// The lookup of a supplied name's projection (<see cref="ProjectSuspendedCallable"/>) in a run that observes its
+    /// consumed <c>open</c> selections (<see cref="OpenSelectionObservations"/>): the same consuming lookup, with the
+    /// selection it consumes attributed to this projection (ledger R-1; the site the host-parent differential
+    /// compares with Lean's <c>projectNeedWritten</c>). Observation only, and never inlined, so the projection's own frame
+    /// gains nothing.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static EvalResult<ResolvedLexicalProperty> LookupSuppliedNameObserved(string name, EvalCtx caller)
+    {
+        var observations = caller.Observations!;
+        return LookupLexicalNoted(caller.CallStack[0], name, caller,
+            new OpenSelectionObservations.SuppliedNameLookup(observations.OpenProviderLevelCount, observations.OpenLevelReuseCount));
     }
 
     /// <summary>

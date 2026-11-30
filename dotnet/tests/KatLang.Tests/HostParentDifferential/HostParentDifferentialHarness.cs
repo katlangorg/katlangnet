@@ -11,12 +11,16 @@ namespace KatLang.Tests;
 /// A successful run also carries the <c>kl-struct-v1</c> identity of its typed value
 /// (<see cref="MetamorphicStructuralIdentity.Encode"/>, KL-07), which the generated guards compare
 /// with the Lean exporter's text: unlike <see cref="Neutral"/>, it never writes two values alike.
+/// A case of an R-1 family (<see cref="HostParentDifferentialCorpus.ObservesOpenConsumptions"/>) also carries
+/// the consumed <c>open</c> selections of its retained cells' computations at a supplied name's projection
+/// (<see cref="OpenConsumptionTrace"/>), which the generated <c>openConsumptions</c> guard compares with Lean's.
 /// </summary>
 public sealed record HostParentObservation(
     string Neutral,
     SharedErrorPayload? ErrorPayload,
     CachePublications Publications,
-    string? StructuralIdentity)
+    string? StructuralIdentity,
+    OpenConsumptionTrace.Observation? OpenConsumptions = null)
 {
     public bool IsSuccess => Neutral.StartsWith("ok ", StringComparison.Ordinal);
     public IReadOnlyDictionary<string, int> PublishedByName => Publications.ByName;
@@ -31,6 +35,9 @@ public sealed record HostParentObservation(
 /// exactly on value, emitted count and error category/payload. Sync routes also compare published
 /// entries per name; the async route compares the published total and rejects synchronous access
 /// (<see cref="ZeroArgPublicationObserver"/>, the cache-recording routes shared with the other corpora).
+/// A case of an R-1 family also observes, on those three routes, the <c>open</c> selections its retained cells'
+/// computations consume (<see cref="OpenConsumptionTrace.Normalize"/>, which checks each route's record against its own
+/// production replay), and the three must observe the same.
 /// The harness reports one observation only after these checks. A disagreement throws, naming the case: the corpus can never
 /// pin one route's behaviour as "the C# observation".
 /// </summary>
@@ -46,8 +53,13 @@ public static class HostParentDifferentialHarness
 
         // The cache-recording routes, shared with the other generated corpora (KL-06 pilots): they
         // must agree on the published entries before this harness compares them with plain/counted.
-        var (generic, optimized, asynchronous, publications) =
-            ZeroArgPublicationObserver.Observe("Host-parent differential", id, program);
+        // An R-1 family's case also observes its consumed open selections on each of them.
+        var observesOpenConsumptions = HostParentDifferentialCorpus.ObservesOpenConsumptions(hostCase);
+        var observed = ZeroArgPublicationObserver.Observe("Host-parent differential", id, program,
+            observations: observesOpenConsumptions
+                ? () => new EvaluationObservations { OpenSelections = new OpenSelectionObservations() }
+                : null);
+        var (generic, optimized, asynchronous, publications) = observed;
 
         var routes = new (string Name, EvalResult<Evaluator.CountedResult> Result)[]
         {
@@ -66,16 +78,37 @@ public static class HostParentDifferentialHarness
             }
         }
 
+        var openConsumptions = observesOpenConsumptions ? ObserveOpenConsumptions(id, observed, !plain.IsError) : null;
         if (plain.IsError)
         {
-            var observed = DifferentialErrors.Observe(plain.Error);
-            return new($"err {observed.Category}", observed.Payload, publications, StructuralIdentity: null);
+            var failure = DifferentialErrors.Observe(plain.Error);
+            return new($"err {failure.Category}", failure.Payload, publications, StructuralIdentity: null, openConsumptions);
         }
 
         // KL-07: the identity of the TYPED value, encoded directly. Rebuilding it from the neutral
         // text would lose exactly the distinction it exists for (strings between unescaped quotes).
         return new($"ok raw={SemanticExplorerHarness.Neutral(counted.Value.Value)} n={counted.Value.EmittedCount}",
-            null, publications, MetamorphicStructuralIdentity.Encode(counted.Value.Value));
+            null, publications, MetamorphicStructuralIdentity.Encode(counted.Value.Value), openConsumptions);
+    }
+
+    /// <summary>
+    /// The consumed <c>open</c> selections the three observed routes recorded (<see cref="OpenConsumptionTrace.Normalize"/>,
+    /// which checks each route's record), required to be the same normalized observation on every route.
+    /// </summary>
+    private static OpenConsumptionTrace.Observation ObserveOpenConsumptions(
+        string id, ZeroArgPublicationObserver.Routes routes, bool succeeded)
+    {
+        var (genericObservations, optimizedObservations, asyncObservations) = routes.Observations;
+        var generic = OpenConsumptionTrace.Normalize(id, genericObservations!.OpenSelections!, succeeded);
+        foreach (var (name, observations) in new[] { ("optimized", optimizedObservations), ("async", asyncObservations) })
+        {
+            var other = OpenConsumptionTrace.Normalize(id, observations!.OpenSelections!, succeeded);
+            Require(id, generic.Entries.SequenceEqual(other.Entries, StringComparer.Ordinal) && generic.OtherSites == other.OtherSites,
+                $"generic and {name} routes observed different open consumptions: [{string.Join(", ", generic.Entries)}] " +
+                $"(+{generic.OtherSites} at other sites) vs [{string.Join(", ", other.Entries)}] (+{other.OtherSites})");
+        }
+
+        return generic;
     }
 
     private static void Require(string caseId, bool condition, string what)

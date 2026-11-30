@@ -1856,3 +1856,12 @@ The owner decided that `load` is reserved for the module directive: a source dec
 Rejected or not done: `load` was not made a keyword, and no builtin name was reserved. The directive is still recognized by spelling under a rejected declaration, so such a program reports both. Source processing still elaborates a well-formed directive of a document that has a syntax error, this one included, so a module can still be fetched for a program that is then rejected; changing that would change every document with a syntax error and was not asked. No warning-only mode exists. Dated notes that say Q-62 stays open, or that a real binding named `load` is ordinary, are statements of their own dates and were not rewritten.
 
 Evidence: `artifacts/validation/q62-reserve-load/`.
+
+## R-1 evidence — the ordered `open`-target admissions compared with Lean (2026-11-30; evidence only)
+
+Formal-evidence strengthening, over `main` @ `80bae3d6`: no owner decision, no law text, title, marker or registry status changed, no observable behaviour change; Q-59 stays OPEN and the totals are unchanged.
+
+1. **What is compared.** At a supplied name's CALLABLE projection inside a retained runtime-alias cell's computation — where every open-target witness consumes its selection — each consumed selection's ordered target admissions (frame, receiver, member, exposure, owners) and its selected provider and member, C# against Lean, at the same occurrence. C# records them with a test-only observation (`OpenSelectionObservations`, checked against the steps its production replay notes); Lean reads them from the run's final state through the state-free lookup at the projected cell's recorded context (`lookup_admissions_everywhere`). Activations are written as ranks, and the C# remembered ranges are expanded.
+2. **Witnesses.** Every HP-19…HP-23 case has one `openConsumptions` guard; HP-22t…z add several admissions in a fixed order; mutation guards on HP-22t and HP-22v show that a dropped or reordered step fails the comparison.
+3. **Laws: not changed.** PROP-08 already states the rule this evidence supports. What remains unproved is unchanged: that the notes are all of a cell's input reads, and the other half of E-22. Other consuming sites are not compared.
+4. **Records.** `decision-lineages.md` § R-1 — the `open`-target rule gains a dated evidence item; formal ledger row R-1 and `docs/design/differential-observations.md` § Open-target admission evidence state the comparison and its limits.

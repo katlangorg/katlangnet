@@ -379,8 +379,8 @@ Its three coverage floors had fallen behind the corpus (102 comparable, 96
 pre-wired, 181 named guards on successes) and are now the current counts: 113,
 103 and 188. (Since EXPORTED-DETACHED, November 2026, the corpus has the HP-18
 family, and since ledger R-1 the HP-19 family, the HP-20 `open`-route family with the open-target rule's HP-20h/i, the HP-21 escaped projection and the HP-22 witnesses of the open-target rule, and since the returned-callable repair of
-2026-11-27 the HP-23 family: 203 cases, 317 named
-guards, 63 of them on the 77 failing cases, and floors 203, 124 and 254.) `CoverageDropControl_LosingOneUnitOfAMetricFailsTheRatchet` takes
+2026-11-27 the HP-23 family; with the admission-evidence witnesses HP-22t…z of 2026-11-30, 210 cases, 325 named
+guards, 73 of them on the 87 failing cases, and floors 210, 125 and 252.) `CoverageDropControl_LosingOneUnitOfAMetricFailsTheRatchet` takes
 one unit of exactly one metric away in memory — HP-16a removed; HP-02f run on a
 parent-free program; HP-10g no longer watching its unpublished `Large` — and
 requires the ratchet to report that metric alone. Against the old floors all
@@ -611,6 +611,114 @@ are not added either.
 Extending the observation to all 3,725 programs is a separate owner decision, to
 be made on the census and the cost above. Logs, the census tables and the
 scratch tools are in `artifacts/validation/kl-cache-pilots/`.
+
+## Open-target admission evidence (ledger R-1, 2026-11-30)
+
+Until 2026-11-30 the open-target rule of ledger R-1 reached Lean only through its
+effects: values, structured refusals, publications, and the C# note counters.
+The host-parent artifact now also compares the evidence ITSELF: the ordered target
+admissions each consumed `open` selection carries. The comparison is test-only,
+and production semantics are unchanged in both engines.
+
+**The site.** A selection is compared where a retained runtime-alias cell's
+computation consumes it at a supplied written name's CALLABLE projection: C#
+`Evaluator.ProjectSuspendedCallable`, Lean `EvalBody.projectNeedWritten` (the name
+arm). Every open-target witness consumes its selection there (`A = Cap(G(0)).Algorithm`
+projects the plan's callee cell `G`). Other consuming sites are observed in C# but
+not compared: a callee or value lookup, a receiver head, a `.string` receiver and
+an alias step or route decision. HP-20f consumes `Sel` as a link receiver's
+callee, and its generated guard says so in a comment.
+
+**C#.** `EvaluationObservations.OpenSelections` (`OpenSelectionObservations`) is
+an opt-in, bounded, synchronized recorder that keeps strings and serials only.
+`Evaluator.AdmitOpenAccess` records each consumption before its first note. The
+record holds the cell's alias, the selected member and its admission's owners,
+the provider, and the selection's target evidence: the earlier consulted levels'
+first, each remembered range (`OpenTargetAdmission.Repeat`) expanded the way the
+production replay expands it, each step under the frame of its outermost occurrence.
+Each replay writes its notes to its own entry. `OpenConsumptionTrace.Normalize`
+checks that each replay noted a prefix of its evidence and the whole list on a
+successful run. The generic, optimized and suspending async routes must agree.
+
+**Lean.** The model records no trace, because `EvalState` has no observation field.
+The generated `openConsumptions` reads each occurrence from one plain run's final
+state. The candidates are the cells whose suspension is a written name supplied in a
+context a retained cell marked (`EvalCtx.inputRecord`) and whose CALLABLE projection
+ran (`NeedCell.callable`). A definitional check pins the first action of the name
+projection to `lookupLexicalPropertyNoted owner name caller`. Its raw selection
+is state-free (`MemberSettled.lookup_admissions_everywhere`), so the
+guard evaluates `lookupLexicalPropertyRaw` there and obtains that consumption's
+`ResolvedProperty.openAdmissions`. `noteOpenAccess_order` notes those admissions
+in order before the member. Lean returns `none` if the final heap exceeds 1,024
+cells or a compared lookup exceeds 4,096 steps. Every equality guard requires
+`some`, including the guards for empty observations.
+
+**Normalization.** Each consumption is one text:
+`record|name|provider|exposure@reads|frame:receiver.member[exposure]@reads;…`.
+Each activation appears as its rank among the activations the run's compared
+entries mention, in recording order: C# serials, Lean activation indices. The rank
+drops only the numbering. Each read keeps its position, shared owners stay shared,
+and an inner level's step still reads the later activation (HP-22v:
+`Lib.Sub:Lib.Sub[captured(z)]@1;Box.Sub:Box.Sub[captured(y)]@0`). Expanding the
+ranges keeps repetition: HP-22t has six steps and HP-22u eight. Both the steps
+and the lookup entries keep their order. HP-22y projects cells in allocation
+order. Its four entries select `K` from `Other`, then `G` from `Box.Sub`, once
+per activation of `F`. This gives Lean's final heap a corresponding occurrence
+for each C# consumption. The other guarded cases have at most one such lookup.
+The selected targets are identified by their provider and member spellings
+in these witnesses. The comparison does not equate arbitrary declarations
+from their display names.
+
+**Coverage.** Every comparable HP-19…HP-23 case is compared: 76 guards, 29
+consumptions, 40 steps (`FidelityRatchet_EveryR1FamilyCaseGuardsItsOpenConsumptions`).
+The cases cover:
+- cold and memoized levels: HP-22b/c and HP-22e/f;
+- an unrelated target and a consulted level that does not decide: HP-22g/h/j;
+- two such memoized levels followed by a fresh lookup on a host parent: HP-22v;
+- shared reference paths and a nested shared prefix: HP-22t/u;
+- two walks of one provider, a remembered member end and a repeated key: HP-22w/x/y;
+- exported steps: HP-22p/q;
+- a nearer deciding level: HP-22r;
+- refused consumptions, which keep their whole evidence: HP-20b/e/i and HP-22c/f/h/j/z.
+Shadowing, an ambiguity, a never-passing target and the families without `open`s
+consume nothing. The C# traces of 24 witnesses are written by hand
+(`OpenConsumptions_CSharpObservesTheReviewedTraces`). The generator emits ONE
+equality guard per case, and for HP-22t and HP-22v also guards that the Lean
+trace is NOT any of six mutations: a step dropped, distinct steps reordered, the
+ranges collapsed, a consulted level's step omitted
+(`OpenConsumptionComparison_RejectsDroppedAndReorderedDistinctSteps`). Two more
+guards drop the first lookup in HP-22y and exchange the first two lookups.
+`DetachedExportedEvaluationTests.R1_ConsumedSelections_CarryTheSameOrderedEvidenceFromEveryLevelState`
+adds the non-suspending async route. The source-only cases reuse one, two or
+three levels at consumption. HP-22v resolves the host's deciding level during
+consumption and reuses the two inner levels. Both forms report the same
+ordered inner admissions.
+
+**Teeth, measured 2026-11-30.** A scratch copy of the artifact had three equality
+guards mutated: HP-22t without one step, HP-22v with its levels exchanged, HP-22x
+with its two walks exchanged. `lake env lean` failed at exactly those three guards.
+Before the multi-lookup and cold host witnesses were added, three production
+mutants ran in place against the HP and R-1 classes (230 tests):
+- no remembered range in `OpenStructureChase.MemberEnd`: 22 failures, among them
+  the reviewed traces and the artifact; generation itself refuses the mutations;
+- the intervening levels replayed before the earlier ones in `AdmitOpenTargetSteps`:
+  14 failures, all from the replay-versus-evidence prefix check and the new § 5d
+  test, so the earlier R-1 tests of that filter did not catch this mutant;
+- the intervening levels dropped in `LookupOpensInParentChain`: 18 failures.
+
+**What this establishes toward R-1, and what it does not.** On the corpus, the
+memoized, range-compressed and level-combined C# evidence of every compared
+consumption equals Lean's state-free admissions entry by entry. The equality covers
+the frame, receiver, member, exposure and owner of each step, and the selected
+provider and member with the member's owners. Successful C# runs note the entire
+sequence. Failed runs check the observed prefix, and HP-22z pins the first refused
+step and its payload. That closes the evidence gap the
+R-1 closure left: until then the correspondence was checked through refusals,
+payloads, publications and C# counters only. It is a finite differential test, not
+a proof. It is not run on other consuming sites or programs outside the corpus.
+It says nothing about whether the notes are ALL the input reads of a cell's
+computation (R-1 completeness stays unproved). Q-59 and the open half of E-22 are
+unaffected.
 
 ## Planned-loop temp family (F01 follow-up)
 

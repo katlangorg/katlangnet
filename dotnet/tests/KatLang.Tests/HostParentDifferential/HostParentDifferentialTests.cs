@@ -13,7 +13,9 @@ namespace KatLang.Tests;
 /// by <see cref="LeanAstEncoder"/>; the artifact guards Lean's neutral observation and published
 /// zero-argument cache entries against the recorded C# ones, on success and on failure alike
 /// (KL-06), and, on success, the Lean exporter's <c>kl-struct-v1</c> text of the value against the C#
-/// encoder's text of the C# value (KL-07 pilot, <see cref="StructuralIdentityExamples"/>); <c>lake build CoreTests</c>
+/// encoder's text of the C# value (KL-07 pilot, <see cref="StructuralIdentityExamples"/>), and, for a case of an R-1
+/// family, the consumed <c>open</c> selections of its retained cells' computations with their ordered target admissions
+/// (<see cref="OpenConsumptionTrace"/>, the <c>openConsumptions</c> guards); <c>lake build CoreTests</c>
 /// compiles it (it is imported by <c>lean/CoreTests.lean</c>). Every case is comparable: HOST-LEAN-O6 gave
 /// every host level its object's Lean host-scope token, which retired the last known model divergence
 /// (HP-14b). A future reviewed divergence would be excluded from the comparable partition and pinned on
@@ -100,11 +102,12 @@ public class HostParentDifferentialTests
     /// controls (<see cref="CoverageDropControl_LosingOneUnitOfAMetricFailsTheRatchet"/>) fail while a
     /// floor is below its current count, so a floor cannot go stale after cases are added. (The
     /// success-cache-guard floor fell from 254 to 245 with the open-target rule of ledger R-1, November
-    /// 2026: HP-20h/i and HP-22b/c/e/f/g/h/j, one success guard each, are refusals now.)
+    /// 2026: HP-20h/i and HP-22b/c/e/f/g/h/j, one success guard each, are refusals now; it rose to 252 with the
+    /// admission-evidence witnesses HP-22t…y, ledger R-1.)
     /// </summary>
-    private const int MinimumComparableCases = 203;
-    private const int MinimumComparableCasesWithPreWiredParents = 124;
-    private const int MinimumSuccessCacheGuards = 245;
+    private const int MinimumComparableCases = 210;
+    private const int MinimumComparableCasesWithPreWiredParents = 125;
+    private const int MinimumSuccessCacheGuards = 252;
 
     private const string ComparableMetric = "comparable";
     private const string PreWiredMetric = "pre-wired";
@@ -274,6 +277,8 @@ public class HostParentDifferentialTests
         ("HP-22a", ["P"]), ("HP-22b", ["P"]), ("HP-22c", ["P"]), ("HP-22d", ["P"]), ("HP-22e", ["P"]), ("HP-22f", ["P"]),
         ("HP-22g", ["P"]), ("HP-22h", ["P"]), ("HP-22i", ["P"]), ("HP-22j", ["P"]), ("HP-22k", ["P"]), ("HP-22l", ["P"]),
         ("HP-22n", ["P"]), ("HP-22o", ["P"]),
+        // The admission evidence's refused witness: the shared paths, the falsely exported sibling first.
+        ("HP-22z", ["P"]),
         ("HP-21a", ["P"]),
         // Returned callables across detached reads: an enclosing call's input read through the returned callable
         // (both row orders) and a falsely exported member of the callable's level are still refused.
@@ -359,7 +364,7 @@ public class HostParentDifferentialTests
     [Fact]
     public void FidelityRatchet_EverySuccessfulCaseKeepsItsStructuralGuard()
     {
-        const int MinimumStructuralGuards = 101;
+        const int MinimumStructuralGuards = 123;
 
         var cases = HostParentDifferentialCorpus.AllCases();
         var lines = GenerateArtifact(cases).Split('\n');
@@ -423,6 +428,195 @@ public class HostParentDifferentialTests
         ];
         Assert.Equal(expected, GenerateArtifact([twoStrings, oneString]).Split('\n')
             .Where(line => line.StartsWith("#guard obs ", StringComparison.Ordinal) || line.StartsWith("#guard structural ", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// R-1 ADMISSION EVIDENCE, C# half (<see cref="OpenConsumptionTrace"/>): the reviewed traces of the consumed
+    /// <c>open</c> selections, written by hand from the witnesses' programs, not from a run. The open route consumes the
+    /// member alone (HP-20a/d, the forwarded record naming <c>B</c>); a dotted target's step, a reference target's step
+    /// under its own frame, a cold and a memoized level, an unrelated target and a consulted level that does not decide
+    /// each carry one step (HP-20h, HP-22b/c/e/g/j, HP-22c and HP-22j refused at it); an exported step carries none
+    /// (HP-22p/q); a nearer deciding level keeps the farther one out (HP-22r); shared reference paths replay each
+    /// remembered walk under the later target's frame (HP-22t/u/x, HP-22z refused at its first step), two walks of one
+    /// provider both count (HP-22w), a repeated written key walks once (HP-22y), and two consulted levels keep their
+    /// order with their own owners, the inner level's step reading the later activation (HP-22v). A failed lookup and a
+    /// shadowing declaration consume nothing (HP-22l/m/n), nor do the families without <c>open</c>s (HP-19a, HP-23a), and
+    /// HP-20f's consumption of <c>Sel</c> as a link receiver's callee is observed at another site, outside the comparison.
+    /// The generated guards then require Lean's trace of each case to be this one.
+    /// </summary>
+    [Theory]
+    [InlineData("HP-19a", 0, "")]
+    [InlineData("HP-20a", 0, "A|G|Box|captured(y)@0|")]
+    [InlineData("HP-20d", 0, "B|G|Box|captured(y)@0|")]
+    [InlineData("HP-20f", 1, "")]
+    [InlineData("HP-20h", 0, "A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0")]
+    [InlineData("HP-22b", 0, "A|G|L|exported@|L:Box.Sub[captured(y)]@0")]
+    [InlineData("HP-22c", 0, "A|G|L|exported@|L:Box.Sub[captured(y)]@0")]
+    [InlineData("HP-22e", 0, "A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0")]
+    [InlineData("HP-22g", 0, "A|G|Other|exported@|Box.Sub:Box.Sub[captured(y)]@0")]
+    [InlineData("HP-22j", 0, "A|G|Other|exported@|Box.Sub:Box.Sub[captured(y)]@0")]
+    [InlineData("HP-22l", 0, "")]
+    [InlineData("HP-22m", 0, "")]
+    [InlineData("HP-22n", 0, "")]
+    [InlineData("HP-22p", 0, "A|G|Box.Sub|exported@|")]
+    [InlineData("HP-22q", 0, "A|G|L|exported@|")]
+    [InlineData("HP-22r", 0, "A|G|Other|exported@|")]
+    [InlineData("HP-22t", 0, "A|G|L|exported@|L:Box.Sub[captured(y)]@0;L:Box.Sub.Bin[captured(y)]@0;M:Box.Sub[captured(y)]@0;" +
+        "M:Box.Sub.Bin[captured(y)]@0;N:Box.Sub[captured(y)]@0;N:Box.Sub.Bin[captured(y)]@0")]
+    [InlineData("HP-22u", 0, "A|G|Other|exported@|L:Box.Sub[captured(y)]@0;L:Box.Sub.Bin[captured(y)]@0;M:Box.Sub[captured(y)]@0;" +
+        "M:Box.Sub.Bin[captured(y)]@0;M:L.Next[captured(y)]@0;N:Box.Sub[captured(y)]@0;N:Box.Sub.Bin[captured(y)]@0;N:L.Next[captured(y)]@0")]
+    [InlineData("HP-22v", 0, "A|G|Other|exported@|Lib.Sub:Lib.Sub[captured(z)]@1;Box.Sub:Box.Sub[captured(y)]@0")]
+    [InlineData("HP-22w", 0, "A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0;L:Box.Sub[captured(y)]@0")]
+    [InlineData("HP-22x", 0, "A|G|L|exported@|L:Box.Sub[captured(y)]@0;M:Box.Sub[captured(y)]@0")]
+    [InlineData("HP-22y", 0, "B|K|Other|exported@|Box.Sub:Box.Sub[captured(y)]@0\nA|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0\n" +
+        "B|K|Other|exported@|Box.Sub:Box.Sub[captured(y)]@1\nA|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@1")]
+    [InlineData("HP-22z", 0, "A|G|L|exported@|L:Box.Sub[captured(y)]@0;L:Box.Sub.Bin[captured(y)]@0;M:Box.Sub[captured(y)]@0;" +
+        "M:Box.Sub.Bin[captured(y)]@0;N:Box.Sub[captured(y)]@0;N:Box.Sub.Bin[captured(y)]@0")]
+    [InlineData("HP-23a", 0, "")]
+    public void OpenConsumptions_CSharpObservesTheReviewedTraces(string id, int otherSites, string entries)
+    {
+        var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id);
+        Assert.True(HostParentDifferentialCorpus.ObservesOpenConsumptions(hostCase), id);
+        var observed = Assert.IsType<OpenConsumptionTrace.Observation>(HostParentDifferentialHarness.Observe(hostCase).OpenConsumptions);
+        Assert.Equal(entries.Length == 0 ? [] : entries.Split('\n'), observed.Entries);
+        Assert.Equal(otherSites, observed.OtherSites);
+        Assert.Equal(OpenConsumptionTrace.Guard(hostCase.LeanName, observed.Entries),
+            Assert.Single(GenerateArtifact([hostCase]).Split('\n'), line => line.StartsWith("#guard openConsumptions ", StringComparison.Ordinal)
+                && line.Contains(" == some [", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// R-1 admission-evidence ratchet, read back from the GENERATED text: every comparable case of an R-1 family has
+    /// exactly ONE <c>openConsumptions</c> equality guard — the C# observation, empty lists included — and no other case
+    /// has one, so no case can leave the comparison silently. The numbers of guarded cases, compared consumptions and
+    /// compared steps are pinned exactly: a corpus change that moves them is reviewed here.
+    /// </summary>
+    [Fact]
+    public void FidelityRatchet_EveryR1FamilyCaseGuardsItsOpenConsumptions()
+    {
+        const int GuardedCases = 76;
+        const int ComparedConsumptions = 29;
+        const int ComparedSteps = 40;
+
+        var cases = HostParentDifferentialCorpus.AllCases();
+        var guards = GenerateArtifact(cases).Split('\n')
+            .Where(line => line.StartsWith("#guard openConsumptions ", StringComparison.Ordinal) && line.Contains(" == some [", StringComparison.Ordinal))
+            .ToList();
+        int guarded = 0, consumptions = 0, steps = 0;
+        foreach (var hostCase in cases.Where(c => c.Divergence is null))
+        {
+            var ofCase = guards.Where(line => line.StartsWith($"#guard openConsumptions {hostCase.LeanName} ", StringComparison.Ordinal)).ToList();
+            if (!HostParentDifferentialCorpus.ObservesOpenConsumptions(hostCase))
+            {
+                Assert.Empty(ofCase);
+                Assert.Null(HostParentDifferentialHarness.Observe(hostCase).OpenConsumptions);
+                continue;
+            }
+
+            var observed = Assert.IsType<OpenConsumptionTrace.Observation>(HostParentDifferentialHarness.Observe(hostCase).OpenConsumptions);
+            Assert.Equal(OpenConsumptionTrace.Guard(hostCase.LeanName, observed.Entries), Assert.Single(ofCase));
+            guarded++;
+            consumptions += observed.Entries.Count;
+            steps += observed.Entries.Sum(entry => entry.Split('|')[4] is { Length: > 0 } list ? list.Split(';').Length : 0);
+        }
+
+        Assert.Equal(guarded, guards.Count);
+        Assert.Equal((GuardedCases, ComparedConsumptions, ComparedSteps), (guarded, consumptions, steps));
+    }
+
+    /// <summary>
+    /// THE COMPARISON HAS TEETH. For every mutation of <see cref="OpenConsumptionMutations"/> — a distinct step dropped,
+    /// two distinct steps reordered, the remembered ranges collapsed, a consulted level's step left out — the mutated
+    /// trace is a different list from the C# observation, so the equality guard Lean must satisfy rejects it, and the
+    /// artifact also guards that Lean's trace is not the mutated list. Re-rendering the observation from its records
+    /// with one step dropped or two distinct steps exchanged gives exactly such a text, whatever the activation ranks.
+    /// </summary>
+    [Fact]
+    public void OpenConsumptionComparison_RejectsDroppedAndReorderedDistinctSteps()
+    {
+        var cases = HostParentDifferentialCorpus.AllCases();
+        var lines = GenerateArtifact(cases).Split('\n');
+        foreach (var witness in OpenConsumptionMutations.GroupBy(m => m.Id, StringComparer.Ordinal))
+        {
+            var hostCase = cases.Single(c => c.Id == witness.Key);
+            var entry = Assert.Single(Assert.IsType<OpenConsumptionTrace.Observation>(HostParentDifferentialHarness.Observe(hostCase).OpenConsumptions).Entries);
+            var steps = entry[(entry.LastIndexOf('|') + 1)..].Split(';');
+            Assert.Equal(steps.Length, steps.Distinct(StringComparer.Ordinal).Count());
+            Assert.Contains(OpenConsumptionTrace.Guard(hostCase.LeanName, [entry]), lines);
+            foreach (var (_, mutation, mutate) in witness)
+            {
+                var mutated = MutateEntrySteps(entry, mutate);
+                Assert.False(new[] { entry }.SequenceEqual([mutated], StringComparer.Ordinal), mutation);
+                Assert.Contains(OpenConsumptionTrace.Guard(hostCase.LeanName, [mutated], equal: false), lines);
+            }
+        }
+
+        var lookups = HostParentDifferentialHarness.Observe(cases.Single(c => c.Id == "HP-22y")).OpenConsumptions!.Entries;
+        Assert.Equal(4, lookups.Count);
+        Assert.Contains(OpenConsumptionTrace.Guard("hp_22y", [lookups[1], lookups[0], .. lookups.Skip(2)], equal: false), lines);
+        Assert.Contains(OpenConsumptionTrace.Guard("hp_22y", lookups.Skip(1).ToList(), equal: false), lines);
+
+        // The same from the records themselves: the renderer keeps the order and the multiplicity of the steps.
+        var raw = Assert.Single(ObserveRawOpenSelections(cases.Single(c => c.Id == "HP-22v").Program).Consumptions);
+        var ranks = OpenConsumptionTrace.Ranks([raw]);
+        var observedText = OpenConsumptionTrace.Render(raw, ranks);
+        Assert.NotEqual(observedText, OpenConsumptionTrace.Render(raw with { Steps = [raw.Steps[1], raw.Steps[0]] }, ranks));
+        Assert.NotEqual(observedText, OpenConsumptionTrace.Render(raw with { Steps = [raw.Steps[0]] }, ranks));
+        Assert.NotEqual(observedText, OpenConsumptionTrace.Render(raw with { Steps = [raw.Steps[0], raw.Steps[0], raw.Steps[1]] }, ranks));
+        // Exchanging the two OWNERS alone (each step keeps its text, the activations swap) changes the text too.
+        Assert.NotEqual(observedText, OpenConsumptionTrace.Render(raw with
+        {
+            Steps = [raw.Steps[0] with { Serials = raw.Steps[1].Serials }, raw.Steps[1] with { Serials = raw.Steps[0].Serials }],
+        }, ranks));
+    }
+
+    /// <summary>
+    /// A REFUSED CONSUMPTION KEEPS ITS WHOLE EVIDENCE. In HP-22z the falsely exported <c>P</c> establishes the cell, so its
+    /// consumption of <c>G</c> is the same six-step selection as HP-22t's, and the production replay notes its first step
+    /// and is refused there (the structured payload is the step's <c>localOnlyProperty</c> of <c>Sub</c>, guarded as
+    /// before); in HP-22t every step is noted. Each observed route checks the same (<see cref="OpenConsumptionTrace.Normalize"/>).
+    /// </summary>
+    [Fact]
+    public void OpenConsumptions_ARefusedReplayStopsAtItsFirstRefusedStep_AndKeepsTheWholeEvidence()
+    {
+        var cases = HostParentDifferentialCorpus.AllCases();
+        var attached = Assert.Single(ObserveRawOpenSelections(cases.Single(c => c.Id == "HP-22t").Program).Consumptions);
+        var refused = Assert.Single(ObserveRawOpenSelections(cases.Single(c => c.Id == "HP-22z").Program).Consumptions);
+        Assert.Equal(6, attached.Steps.Count);
+        Assert.Equal(attached.Steps, attached.Noted);
+        Assert.Equal(attached.Steps.Select(step => (step.Frame, step.Receiver, step.Member)),
+            refused.Steps.Select(step => (step.Frame, step.Receiver, step.Member)));
+        Assert.Equal([refused.Steps[0]], refused.Noted);
+        Assert.Equal(new SharedErrorPayload("localOnlyProperty", ["Sub", "captured"], []),
+            HostParentDifferentialHarness.Observe(cases.Single(c => c.Id == "HP-22z")).ErrorPayload);
+    }
+
+    /// <summary>One optimized run of <paramref name="program"/> observing its consumed <c>open</c> selections.</summary>
+    private static OpenSelectionObservations ObserveRawOpenSelections(Expr program)
+    {
+        var observer = new OpenSelectionObservations();
+        Evaluator.RunCountedObserved(program, observations: new EvaluationObservations { OpenSelections = observer });
+        return observer;
+    }
+
+    [Theory]
+    [InlineData("HP-22t", 1, 2)]
+    [InlineData("HP-22y", 2, 1)]
+    public void OpenConsumptions_RejectsTruncatedEvidence(string caseId, int maxLookups, int maxSteps)
+    {
+        var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == caseId);
+        var observer = new OpenSelectionObservations(maxLookups, maxSteps);
+        var (result, _) = Evaluator.RunCountedObserved(hostCase.Program,
+            observations: new EvaluationObservations { OpenSelections = observer });
+        Assert.True(result.IsOk);
+        Assert.True(observer.Overflowed);
+        Assert.Equal(maxLookups, observer.Consumptions.Count);
+        Assert.All(observer.Consumptions, lookup =>
+        {
+            Assert.Equal(maxSteps, lookup.Steps.Count);
+            Assert.Equal(maxSteps, lookup.Noted.Count);
+        });
+        Assert.Throws<InvalidOperationException>(() => OpenConsumptionTrace.Normalize(caseId, observer, succeeded: true));
     }
 
     /// <summary>
@@ -661,8 +855,11 @@ public class HostParentDifferentialTests
             `#guard` pins the C# neutral observation and the C# published zero-argument cache entries
             (per property name, and in total), on success and on failure alike (KL-06). A successful
             case's `structural` guard also pins the C# `kl-struct-v1` identity of its value against the
-            Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). A failing guard is
-            a Lean/C# divergence on that case.
+            Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). A case of an R-1
+            family (HP-19 to HP-23) also guards its `openConsumptions` (ledger R-1, the open-target
+            rule's evidence): the open selections its retained cells' computations consume at a
+            supplied name's projection, each with its target admissions in order, against the C#
+            observation (`OpenConsumptionTrace`). A failing guard is a Lean/C# divergence on that case.
 
             Partition (machine-checked by the `*CaseIds.length` guards below):
             - corpus cases: {cases.Count}
@@ -699,6 +896,12 @@ public class HostParentDifferentialTests
               match runResult e with
               | .ok value => StructuralIdentity.encode value
               | .error _ => none
+
+
+            """.ReplaceLineEndings("\n"));
+        builder.Append(OpenConsumptionTrace.LeanDefinitions.ReplaceLineEndings("\n"));
+        builder.Append("""
+
 
             -- Exporter cross-check (KL-07; StructuralIdentityExamples): every Lean-comparable example
             -- value was built by C# and is written here as a Lean literal; the expected text is the C#
@@ -756,12 +959,25 @@ public class HostParentDifferentialTests
             // KL-06: publications are compared on success AND failure; a failed run keeps what its
             // successful owners published, and a watched name with no entry is guarded at zero.
             ZeroArgPublicationObserver.AppendCacheGuards(builder, hostCase.LeanName, hostCase.WatchedProperties, observation.Publications);
+            // R-1: the consumed open selections of the retained cells' computations, at a supplied name's projection.
+            if (observation.OpenConsumptions is { } consumptions)
+            {
+                if (consumptions.OtherSites > 0)
+                {
+                    builder.Append($"-- C# also consumed {consumptions.OtherSites.ToString(CultureInfo.InvariantCulture)} open selection(s) " +
+                        "inside a retained cell's computation at another site, which this guard does not compare (OpenConsumptionTrace).\n");
+                }
+
+                builder.Append(OpenConsumptionTrace.Guard(hostCase.LeanName, consumptions.Entries)).Append('\n');
+            }
+
             builder.Append('\n');
             comparableIds.Add(hostCase.Id);
             comparableObservations.Add(hostCase.Id, (hostCase, observation));
         }
 
         AppendNeutralCollisionGuards(builder, comparableObservations);
+        AppendOpenConsumptionMutationGuards(builder, comparableObservations);
 
         SemanticExplorerLeanArtifactTests.AppendCountGuard(builder, "comparableCaseIds", comparableIds, comparableExpected,
             "Machine-checked comparable partition count: the id list is built by the loop that emits the guards\n" +
@@ -771,6 +987,77 @@ public class HostParentDifferentialTests
         builder.Append($"-- {comparableIds.Count} comparable cases, {divergentIds.Count} known divergences.\n");
         builder.Append("end HostParentDifferential\n");
         return builder.ToString();
+    }
+
+    /// <summary>
+    /// THE R-1 ADMISSION-EVIDENCE MUTATIONS (<see cref="OpenConsumptionTrace"/>): for each witness — a case whose ONE
+    /// compared consumption carries distinct steps — the step lists the comparison must reject: a step dropped, two
+    /// distinct steps reordered, the remembered ranges collapsed to the walk they repeat (what an unexpanded C#
+    /// <c>Repeat</c> would leave), a consulted level's step left out. The generator emits each as a Lean guard that the
+    /// Lean trace is NOT that list, beside the guard that it IS the C# observation.
+    /// </summary>
+    internal static IReadOnlyList<(string Id, string Mutation, Func<List<string>, List<string>> Steps)> OpenConsumptionMutations { get; } =
+    [
+        ("HP-22t", "the second target's Bin step dropped", steps => [.. steps.Take(3), .. steps.Skip(4)]),
+        ("HP-22t", "the first walk's two steps reordered", steps => [steps[1], steps[0], .. steps.Skip(2)]),
+        ("HP-22t", "the first walk's Bin step and the second target's Sub step reordered", steps => [steps[0], steps[2], steps[1], .. steps.Skip(3)]),
+        ("HP-22t", "the replayed ranges collapsed to the walk they repeat", steps => [.. steps.Take(2)]),
+        ("HP-22v", "the two consulted levels' steps reordered", steps => [steps[1], steps[0]]),
+        ("HP-22v", "the outer consulted level's step dropped", steps => [steps[0]]),
+    ];
+
+    /// <summary>The compared entry <paramref name="entry"/> with its step list (after the fourth <c>|</c>) mutated.</summary>
+    internal static string MutateEntrySteps(string entry, Func<List<string>, List<string>> mutate)
+    {
+        var cut = -1;
+        for (var separators = 0; separators < 4; separators++)
+            cut = entry.IndexOf('|', cut + 1);
+        Assert.True(cut >= 0, $"Not an open-consumption entry: {entry}");
+        return entry[..(cut + 1)] + string.Join(";", mutate([.. entry[(cut + 1)..].Split(';')]));
+    }
+
+    /// <summary>
+    /// The R-1 mutation guards (<see cref="OpenConsumptionMutations"/>): for each generated witness, one guard per
+    /// mutation that Lean's trace differs from the mutated list. Generation fails loudly when a witness does not
+    /// observe exactly one consumption or a mutation leaves its entry unchanged.
+    /// </summary>
+    private static void AppendOpenConsumptionMutationGuards(
+        StringBuilder builder, IReadOnlyDictionary<string, (HostParentCase Case, HostParentObservation Observation)> comparable)
+    {
+        foreach (var witness in OpenConsumptionMutations.GroupBy(m => m.Id, StringComparer.Ordinal))
+        {
+            if (!comparable.TryGetValue(witness.Key, out var observed))
+                continue;
+            if (observed.Observation.OpenConsumptions is not { Entries: [var entry] })
+            {
+                throw new InvalidOperationException(
+                    $"R-1 mutation witness {witness.Key} must compare exactly one open consumption.");
+            }
+
+            builder.Append($"-- R-1 admission evidence ({witness.Key}): its openConsumptions guard compares the C# trace step by step;\n");
+            builder.Append("-- each list below differs from that trace by one mutation of distinct steps, and Lean's trace is none of them.\n");
+            foreach (var (_, mutation, steps) in witness)
+            {
+                var mutated = MutateEntrySteps(entry, steps);
+                if (mutated == entry)
+                    throw new InvalidOperationException($"R-1 mutation '{mutation}' of {witness.Key} leaves its entry unchanged.");
+                builder.Append($"-- {mutation}\n");
+                builder.Append(OpenConsumptionTrace.Guard(observed.Case.LeanName, [mutated], equal: false)).Append('\n');
+            }
+
+            builder.Append('\n');
+        }
+
+        if (comparable.TryGetValue("HP-22y", out var multiple))
+        {
+            var lookups = multiple.Observation.OpenConsumptions!.Entries;
+            if (lookups.Count != 4 || lookups[0] == lookups[1])
+                throw new InvalidOperationException("HP-22y must select different targets at its first two lookups.");
+            builder.Append("-- Dropping one lookup or attaching its selection to the other occurrence must fail.\n");
+            builder.Append(OpenConsumptionTrace.Guard(multiple.Case.LeanName, lookups.Skip(1).ToList(), equal: false)).Append('\n');
+            builder.Append(OpenConsumptionTrace.Guard(multiple.Case.LeanName, [lookups[1], lookups[0], .. lookups.Skip(2)], equal: false))
+                .Append("\n\n");
+        }
     }
 
     /// <summary>

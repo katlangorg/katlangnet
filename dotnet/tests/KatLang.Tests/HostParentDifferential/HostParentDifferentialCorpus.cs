@@ -44,7 +44,8 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// The host-parent differential corpus: the HP-01..HP-14 matrix of HOST-DIFF-1 (and DECON-CACHE-2's HP-15,
 /// KL-06's failed-run publications HP-16, KL-07's neutral-text collision HP-17, EXPORTED-DETACHED's HP-18
 /// and R-1's retained runtime-alias cells HP-19, with their open route HP-20 and the open-target rule's
-/// witnesses HP-22) plus the discovered shapes (record-equal / shared / reused host objects,
+/// witnesses HP-22, whose HP-22t…z carry several admissions in a fixed order for the admission-evidence comparison)
+/// plus the discovered shapes (record-equal / shared / reused host objects,
 /// parent-replacing wiring routes, alias and family variants). Pure, Lean-representable ASTs only: no host
 /// operations, integer numbers.
 /// A raw host chain has no implicit prelude level; the module controls pin this boundary too.
@@ -978,6 +979,54 @@ public static class HostParentDifferentialCorpus
             Case("HP-22s", "R-1 open-target rule control: correctly classified, the local-only sibling reads the cell through open L attached",
                 Classified(Target("L", "G", "K", "L = Box.Sub", "A(5)", "P, A(5)")), "P");
 
+            // THE ADMISSION EVIDENCE ITSELF (the openConsumptions guards, OpenConsumptionTrace): correctly classified shapes
+            // whose consumed selection carries several admissions in a fixed order — shared reference paths (C# keeps one
+            // remembered range per later target and replays it), a nested shared prefix, two consulted levels that do not
+            // decide (owners in the opposite order of their steps), two written targets of one provider, a remembered member
+            // end, a repeated written key — and the shared paths refused at their first step when the sibling establishes the
+            // cell. HP-22y selects two different members per activation, each time in B, A order.
+            static string Shared(string targets, string sub, string other, string decls, string body, string rows, string member)
+                => Target(targets, sub, other, decls, body, rows).Replace($"public {sub}(x) = x + 1", member, StringComparison.Ordinal);
+            const string Bin = "public Bin = {\n        public G(x) = x + 1\n        y\n      }";
+            const string BinNext = "public Bin = {\n        public Next = { y }\n        y\n      }";
+            const string SharedDecls = "L = Box.Sub.Bin\n  M = L\n  N = L";
+            Case("HP-22t", "R-1 admission evidence: open L, M, N over one reference path Box.Sub.Bin — six steps, each later target's walk replayed under its own frame",
+                Classified(Shared("L, M, N", "G", "K", SharedDecls, "A(5)", "A(5), P", Bin)), "P");
+            Case("HP-22u", "R-1 admission evidence: a nested shared prefix (M = L.Next, N = M) beside the self-contained provider Other — eight steps",
+                Classified(Shared("L, M, N, Other", "H", "G", "L = Box.Sub.Bin\n  M = L.Next\n  N = M", "A(5)", "A(5), P", BinNext)), "P");
+            var threeLevels = SourceProvenance.ParseValid("""
+                open Other
+                Other = { public G(x) = x + 1 }
+                Cap(meta r) = r
+                Outer(y) = {
+                  open Box.Sub
+                  Box = { public Sub = { y } }
+                  Inner(z) = {
+                    open Lib.Sub
+                    Lib = { public Sub = { z } }
+                    A = Cap(G(0)).Algorithm
+                    P = A(5) + 0
+                    A(5), P
+                  }
+                  Inner(2)
+                }
+                Outer(1)
+                """).Root;
+            // A host-owned open level resolves on every lookup. The consuming projection must combine its fresh
+            // deciding selection with the admissions of the two memoized, non-deciding inner levels.
+            var host = ScopeOpening(null, [R("Other")], threeLevels.Properties.Single(p => p.Name == "Other"));
+            Case("HP-22v", "R-1 admission evidence: Inner's Lib.Sub (owner z) before Outer's Box.Sub (owner y); the consuming lookup resolves the host's open Other",
+                OpenedThrough(host, [Call("Outer", N(1))], [.. threeLevels.Properties.Where(p => p.Name != "Other")]), "P");
+            Case("HP-22w", "R-1 admission evidence: open Box.Sub, L with L = Box.Sub — one provider, the admissions of both walks",
+                Classified(Target("Box.Sub, L", "G", "K", "L = Box.Sub", "A(5)", "A(5), P")), "P");
+            Case("HP-22x", "R-1 admission evidence: open L, M with M = L — the second walk jumps to the first's remembered end and replays its step",
+                Classified(Target("L, M", "G", "K", "L = Box.Sub\n  M = L", "A(5)", "A(5), P")), "P");
+            Case("HP-22y", "R-1 admission evidence: a repeated written key walks once per lookup; B then A select different providers in each of two activations",
+                Classified(Target("Box.Sub, Box.Sub, Other", "G", "K", "B = Cap(K(0)).Algorithm", "A(5)", "B(5), A(5), P")
+                    .Replace("F(1)\n", "F(1), F(2)\n", StringComparison.Ordinal)), "P");
+            Case("HP-22z", "R-1 admission evidence: the shared paths of HP-22t with a falsely exported P first — the same six-step evidence, refused at its first step",
+                MisExposedSource(Shared("L, M, N", "G", "K", SharedDecls, "A(5)", "P, A(5)", Bin), "F.P"), "P");
+
             cases.Add(new("HP-21a", "the escaped element projects its alias under the element's detached watermark and refuses y before tick",
                 MisExposedSource(EscapedAliasCall, "F.P"), L("P")) { ExpectedTickCount = 0 });
 
@@ -1022,6 +1071,18 @@ public static class HostParentDifferentialCorpus
 
         return cases.AsReadOnly();
     }
+
+    /// <summary>
+    /// The R-1 families — retained runtime-alias cells HP-19, their <c>open</c> route HP-20, the escaped projection HP-21,
+    /// the open-target rule's witnesses HP-22 and the returned callables HP-23 — whose cases also compare the consumed
+    /// <c>open</c> selections of their retained cells' computations with Lean (<see cref="OpenConsumptionTrace"/>, the
+    /// generated <c>openConsumptions</c> guard), the cases that consume none included.
+    /// </summary>
+    public static IReadOnlyList<string> OpenConsumptionFamilies { get; } = ["HP-19", "HP-20", "HP-21", "HP-22", "HP-23"];
+
+    /// <summary>Whether <paramref name="hostCase"/> belongs to <see cref="OpenConsumptionFamilies"/>.</summary>
+    public static bool ObservesOpenConsumptions(HostParentCase hostCase)
+        => OpenConsumptionFamilies.Contains(hostCase.Id[..5], StringComparer.Ordinal);
 
     /// <summary>
     /// KL-07: pairs of comparable cases whose successful values share their neutral text but are
