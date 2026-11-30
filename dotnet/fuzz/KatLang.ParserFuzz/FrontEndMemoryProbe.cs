@@ -382,30 +382,10 @@ internal static class FrontEndMemoryProbe
         return text.ToString();
     }
 
-    // Walk all stored semantic children, including algorithms in output/call/capture expressions.
-    // The previous properties-only recursion silently skipped those owners' annotations.
-    private sealed class RequirementWalker(StringBuilder text) : AstWalker
+    // The shared walk passes all stored semantic children, including algorithms in output/call/capture
+    // expressions (PublishedRequirementWalker). This text is unchanged by sharing it.
+    private sealed class RequirementWalker(StringBuilder text) : PublishedRequirementWalker
     {
-        private readonly HashSet<object> _seen = new(ReferenceEqualityComparer.Instance);
-        protected override bool VisitsExplicitParameterDeclarations => false;
-
-        public override void VisitAlgorithm(Algorithm algorithm)
-        {
-            if (!_seen.Add(algorithm)) return;
-            base.VisitAlgorithm(algorithm);
-        }
-
-        public override void VisitExpr(Expr expression)
-        {
-            if (!_seen.Add(expression)) return;
-            base.VisitExpr(expression);
-        }
-
-        private protected override void VisitCallArguments(OutputBundle arguments)
-        {
-            if (_seen.Add(arguments)) base.VisitCallArguments(arguments);
-        }
-
         protected override void VisitAliasAlgorithm(Algorithm.Alias algorithm)
         {
             // The shared fingerprint predates aliases and otherwise emits only "Alg?Alias".
@@ -416,7 +396,7 @@ internal static class FrontEndMemoryProbe
             base.VisitAliasAlgorithm(algorithm);
         }
 
-        protected override void VisitProperty(Property property)
+        protected override void VisitRequirements(Property property)
         {
             Field(text, "property", property.Name ?? "");
             text.Append("req[");
@@ -428,7 +408,6 @@ internal static class FrontEndMemoryProbe
                 text.Append('@').Append(capture.OwnerDepth).Append(';');
             }
             text.Append(']');
-            base.VisitProperty(property);
         }
     }
 

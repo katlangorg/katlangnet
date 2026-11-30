@@ -28,10 +28,16 @@ internal sealed class FrontEndInvariantException(string message) : Exception(mes
 ///   2. raw invariants             — existing raw-parser invariants + raw AST spans
 ///   3. frontend process           — <c>FrontEndPipeline.Process</c> (no downloader)
 ///   4. frontend traversal         — total, cycle-safe walk + spans + no SequenceConstruct
-///                                   + DotCall phase contract
+///                                   + DotCall phase contract + capture owner depths
 ///   5. diagnostic-prefix          — raw diagnostics are an unchanged prefix of frontend's
 ///   6. determinism                — same source ⇒ identical structural fingerprint
 ///   7. public-wrapper parity      — Parser.Parse == Process().ToParseResult() (sampled)
+///
+/// CAPTURE OWNER DEPTHS (<see cref="CheckCaptureOwnerDepths"/>). Every tree a stage publishes —
+/// the frontend result, its repetitions in stage 6 and the public wrapper's root in stage 7,
+/// each with whatever diagnostics recovery reported beside it — is checked: no declaration may
+/// publish a capture requirement at a negative owner depth. The check reads the published
+/// metadata only; it adds nothing to <see cref="FrontEndFingerprint"/>, whose text is unchanged.
 ///
 /// The frontend passes (load guard, parameter detection, implicit-argument resolution,
 /// property exposure, clause-family classification) are exercised through the real
@@ -58,7 +64,7 @@ internal static class FrontEndInvariants
 
     /// <summary>Runs the stages, advancing <paramref name="phase"/> to the stage in
     /// progress before each one so a thrown exception leaves it pointing at the culprit.</summary>
-    public static void Run(string source, ref FrontEndPhase phase)
+    public static FrontEndResult Run(string source, ref FrontEndPhase phase)
     {
         var lineWidths = SourceSpanValidator.LineWidths(source);
 
@@ -79,6 +85,7 @@ internal static class FrontEndInvariants
         if (violation is not null)
             throw new FrontEndInvariantException(
                 $"Frontend tree violated the DotCall phase contract: {violation.Description}");
+        CheckCaptureOwnerDepths(frontend.ElaboratedRoot, "frontend");
 
         phase = FrontEndPhase.DiagnosticPrefix;
         CheckDiagnosticPrefix(syntax.Diagnostics, frontend.Diagnostics);
@@ -86,6 +93,8 @@ internal static class FrontEndInvariants
         phase = FrontEndPhase.Determinism;
         var fp1 = FrontEndFingerprint.Compute(frontend.ElaboratedRoot, frontend.Diagnostics, frontend.HasDeferredModuleRegions);
         var frontendAgain = FrontEndPipeline.Process(source);
+        // The fingerprint holds no capture position, so each repetition's own tree is checked.
+        CheckCaptureOwnerDepths(frontendAgain.ElaboratedRoot, "repeated frontend");
         var fp2 = FrontEndFingerprint.Compute(frontendAgain.ElaboratedRoot, frontendAgain.Diagnostics, frontendAgain.HasDeferredModuleRegions);
         if (!string.Equals(fp1, fp2, StringComparison.Ordinal))
             throw new FrontEndInvariantException("Non-deterministic frontend result across two Process() calls on the same source.");
@@ -94,8 +103,10 @@ internal static class FrontEndInvariants
         // the same source must not change the source's result (leaked static state).
         if (StableHash(source) % InputIndependenceSampleModulus == 0)
         {
-            _ = FrontEndPipeline.Process(ProbeSourceB);
+            var probe = FrontEndPipeline.Process(ProbeSourceB);
+            CheckCaptureOwnerDepths(probe.ElaboratedRoot, "input-independence probe");
             var frontendAfterB = FrontEndPipeline.Process(source);
+            CheckCaptureOwnerDepths(frontendAfterB.ElaboratedRoot, "frontend after an unrelated source");
             var fp3 = FrontEndFingerprint.Compute(frontendAfterB.ElaboratedRoot, frontendAfterB.Diagnostics, frontendAfterB.HasDeferredModuleRegions);
             if (!string.Equals(fp1, fp3, StringComparison.Ordinal))
                 throw new FrontEndInvariantException("Frontend result for a source changed after processing an unrelated source (leaked cross-parse state).");
@@ -105,10 +116,82 @@ internal static class FrontEndInvariants
         if (StableHash(source) % WrapperParitySampleModulus == 0)
         {
             var wrapper = Parser.Parse(source);
+            CheckCaptureOwnerDepths(wrapper.Root, "Parser.Parse");
             var wrapperFp = FrontEndFingerprint.ComputeParseResult(wrapper.Root, wrapper.Diagnostics);
             var frontendParseFp = FrontEndFingerprint.ComputeParseResult(frontend.ElaboratedRoot, frontend.Diagnostics);
             if (!string.Equals(wrapperFp, frontendParseFp, StringComparison.Ordinal))
                 throw new FrontEndInvariantException("Parser.Parse(source) differs from FrontEndPipeline.Process(source).ToParseResult().");
+        }
+        return frontend;
+    }
+
+    /// <summary>
+    /// CAPTURE OWNER DEPTHS. A capture requirement names its owner by position: the number of runtime
+    /// scope levels from the property's declaring scope outward, 0 for the declaring owner itself and
+    /// 1 or more for an enclosing one. A NEGATIVE depth names no level. It is what the exposure
+    /// resolver's owner lookup answers for an owner on no level of the declaring chain
+    /// (<c>SummaryScope.OwnerDepth</c>), so a published one is a capture with no reachable owning
+    /// activation: the evaluator refuses the member wherever it is read, and owner decision Q1
+    /// (2026-11-14) retired every such entry. This throws on the first one in <paramref name="root"/>.
+    ///
+    /// <para>Every declaration is passed once, through <see cref="PublishedRequirementWalker"/>:
+    /// those written inside output rows, call arguments and captures included, on a recovery tree
+    /// exactly as on a clean one. A declaration that publishes no capture positions (an exported
+    /// property, a raw or host-built tree) has nothing to check, and every non-negative depth
+    /// passes: which owner a position selects is the resolver's decision and is not judged here.</para>
+    ///
+    /// <para>For a deferred branch, the eager tree includes the family's provisional contribution
+    /// in its published captures. Walk the placeholder as stored. If a selection has already
+    /// published a body, enqueue that body so nested deferral adds no stack depth. Reading
+    /// metadata never materializes a region.</para>
+    /// </summary>
+    /// <returns>The number of capture requirements read: what a caller compares to know a tree's
+    /// metadata was reached.</returns>
+    internal static int CheckCaptureOwnerDepths(Algorithm root, string which)
+    {
+        var walker = new CaptureOwnerDepthWalker(which);
+        walker.VisitAlgorithm(root);
+        while (walker.TryTakeMaterializedBody(out var body))
+            walker.VisitAlgorithm(body);
+        return walker.CapturesRead;
+    }
+
+    private sealed class CaptureOwnerDepthWalker(string which) : PublishedRequirementWalker
+    {
+        private const int MaxReportedCaptures = 16;
+        private readonly Queue<Algorithm> _materializedBodies = new();
+
+        public int CapturesRead { get; private set; }
+
+        public bool TryTakeMaterializedBody([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Algorithm? body)
+            => _materializedBodies.TryDequeue(out body);
+
+        protected override void VisitFirst(Algorithm algorithm)
+        {
+            if (algorithm.DeferredRegion is { } region && region.TryGetMaterialized(out var materialized))
+                _materializedBodies.Enqueue(materialized);
+        }
+
+        protected override void VisitRequirements(Property property)
+        {
+            if (property.CaptureRequirements is not { } captures)
+                return;
+
+            CapturesRead += captures.Count;
+            foreach (var capture in captures)
+            {
+                if (capture.OwnerDepth >= 0)
+                    continue;
+                var declared = property.FirstDeclarationSpan is { } span
+                    ? $" declared at {SourceSpanValidator.Describe(span)}"
+                    : " (no written declaration)";
+                var published = string.Join(", ", captures.Take(MaxReportedCaptures).Select(c => $"{c.Name}@{c.OwnerDepth}"));
+                if (captures.Count > MaxReportedCaptures)
+                    published += $", ... ({captures.Count} in all)";
+                throw new FrontEndInvariantException(
+                    $"{which} tree publishes a capture requirement with no reachable owner: property '{property.Name}'{declared} " +
+                    $"requires '{capture.Name}' at owner depth {capture.OwnerDepth} (published captures: {published}).");
+            }
         }
     }
 
@@ -190,4 +273,55 @@ internal static class FrontEndInvariants
                     $"Invalid {which} {kind} span [{reason}]: span={SourceSpanValidator.Describe(span)}");
         }
     }
+}
+
+/// <summary>
+/// THE ONE harness walk of the requirement metadata a tree publishes
+/// (<see cref="Property.RequiredAncestorParameters"/>, <c>Property.CaptureRequirements</c>): the capture
+/// owner-depth invariant (<see cref="FrontEndInvariants.CheckCaptureOwnerDepths"/>) and the requirement
+/// fingerprint of the semantic differential (<see cref="FrontEndMemoryProbe.RequirementFingerprint"/>) read
+/// every declaration through it, so neither can pass over an owner the other sees.
+///
+/// <para>It walks all stored semantic children, including the algorithms written in output rows, call
+/// arguments and captures (a properties-only recursion skips those owners' annotations). Elaborated
+/// trees share nodes, so each algorithm, expression and argument bundle is expanded once per walker, by
+/// identity; explicit parameter declarations carry no requirement and are not visited, which keeps a
+/// wide deconstruction linear.</para>
+/// </summary>
+internal abstract class PublishedRequirementWalker : AstWalker
+{
+    private readonly HashSet<object> _seen = new(ReferenceEqualityComparer.Instance);
+    protected override bool VisitsExplicitParameterDeclarations => false;
+
+    public override void VisitAlgorithm(Algorithm algorithm)
+    {
+        if (!_seen.Add(algorithm)) return;
+        VisitFirst(algorithm);
+        base.VisitAlgorithm(algorithm);
+    }
+
+    public override void VisitExpr(Expr expression)
+    {
+        if (!_seen.Add(expression)) return;
+        base.VisitExpr(expression);
+    }
+
+    private protected override void VisitCallArguments(OutputBundle arguments)
+    {
+        if (_seen.Add(arguments)) base.VisitCallArguments(arguments);
+    }
+
+    protected sealed override void VisitProperty(Property property)
+    {
+        VisitRequirements(property);
+        base.VisitProperty(property);
+    }
+
+    /// <summary>An algorithm the walk reaches for the first time, before its contents.</summary>
+    protected virtual void VisitFirst(Algorithm algorithm)
+    {
+    }
+
+    /// <summary>One declaration's published requirement metadata, before its value is walked.</summary>
+    protected abstract void VisitRequirements(Property property);
 }

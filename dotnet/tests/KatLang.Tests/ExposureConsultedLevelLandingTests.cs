@@ -293,6 +293,33 @@ public sealed class ExposureConsultedLevelLandingTests
     }
 
     /// <summary>
+    /// The archived input minimized line by line while production kept a negative depth, with its braces closed (LF lines
+    /// and a final LF). The frontend fuzz corpus holds it as the seed <c>px_consulted_level_reader</c>
+    /// (<see cref="FrontEndCaptureOwnerDepthInvariantTests"/>).
+    /// </summary>
+    internal const string MinimizedInput = """
+        Q(q) = {
+          public B(p) = {
+          }
+          L(z) = {
+            open Y, X.C
+            B = L * P.X.M * Y
+            public X = {
+              public C = P.Q - 4 + M(A(P)) + N + Q.C
+              public A = A * z + q * { C }
+            }
+          }
+          public P(p, z) = {
+            public X = {
+              Y.C.L + N.C - A
+              N(q) = q - Y({ M }) + Q - P * Y.C(X(X.B)) - q * Q.L.M
+            }
+          }
+        }
+
+        """;
+
+    /// <summary>
     /// The input minimized line by line while production kept a negative depth, with its braces closed. It keeps that shape
     /// and seven recovery diagnostics, among them the unresolved <c>open Y</c> and the illegal <c>open X.C</c>, whose walk is
     /// still settled. <c>P.X</c> and its member <c>N</c> keep <c>P</c>'s <c>z</c> at its own depth, and the reader
@@ -301,27 +328,7 @@ public sealed class ExposureConsultedLevelLandingTests
     [Fact]
     public void TheMinimizedInput_ChargesAReaderOutsideTheConsultedLevelNothingOfIt()
     {
-        const string source = """
-            Q(q) = {
-              public B(p) = {
-              }
-              L(z) = {
-                open Y, X.C
-                B = L * P.X.M * Y
-                public X = {
-                  public C = P.Q - 4 + M(A(P)) + N + Q.C
-                  public A = A * z + q * { C }
-                }
-              }
-              public P(p, z) = {
-                public X = {
-                  Y.C.L + N.C - A
-                  N(q) = q - Y({ M }) + Q - P * Y.C(X(X.B)) - q * Q.L.M
-                }
-              }
-            }
-
-            """;
+        const string source = MinimizedInput;
         string[] diagnostics =
         [
             "ExplicitParametersRequireOutput [1:3, 1:4)",
@@ -350,7 +357,7 @@ public sealed class ExposureConsultedLevelLandingTests
     /// with the walk, is settled at the root from both. <c>D</c> reads the opened <c>C</c> itself, inside <c>L</c>.
     /// <paramref name="row"/> is <c>Q</c>'s output row.
     /// </summary>
-    private static string Clean(string row) => $$"""
+    internal static string Clean(string row) => $$"""
         Apply(f) = 0
         Q(q) = {
           L(z) = {

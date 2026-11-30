@@ -121,9 +121,7 @@ internal static class Utf16Executor
         {
             phase = Utf16Phase.FrontEnd;
             var frontEndPhase = FrontEndPhase.RawParse;
-            FrontEndInvariants.Run(source, ref frontEndPhase);
-
-            var frontEnd = FrontEndPipeline.Process(source);
+            var frontEnd = FrontEndInvariants.Run(source, ref frontEndPhase);
             frontEndDiagnostics = frontEnd.Diagnostics.Count;
             frontEndRan = true;
             CheckDiagnosticBounds(source, frontEnd.Diagnostics);
@@ -133,6 +131,7 @@ internal static class Utf16Executor
         {
             phase = Utf16Phase.PublicParse;
             var parsed = Parser.Parse(source);
+            FrontEndInvariants.CheckCaptureOwnerDepths(parsed.Root, "UTF-16 Parser.Parse");
             CheckDiagnosticBounds(source, parsed.Diagnostics);
         }
 

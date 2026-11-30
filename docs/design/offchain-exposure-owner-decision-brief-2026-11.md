@@ -121,7 +121,7 @@ Compared with C's own `Unshared` mode, 28,802 of 28,827 snapshots matched byte f
 
 A refinement that dropped an owner as soon as a member's crossed scope excluded it disagreed with its own unshared mode on three fuzz programs. Another route reached that same key without crossing the scope, and a genuine requirement disappeared. C conservatively retains the owner.
 
-**Reject asking-site admission alone (S1).** It makes the chain and branch linear, but still computes a navigated body's check from the outer reader. Across the generated programs it adds requirements to 4,249 properties in 2,027 programs and refuses 147 programs that run today, including a never-demanded read. It also differs from the existing unshared mode on the erroneous fuzz input `g44_03532`: S1 retains four `z@-1` captures there. The 25 one-sided static-limit refusals are separate. **Recording the miss as a deep landing** would conservatively prevent cross-site reuse of that settlement. It leaves repeated walks on the chain and does not correct the lookup site.
+**Reject asking-site admission alone (S1).** It makes the chain and branch linear, but still computes a navigated body's check from the outer reader. Across the generated programs it adds requirements to 4,249 properties in 2,027 programs and refuses 147 programs that run today, including a never-demanded read. At `22dd3dd4` it also differed from the existing unshared mode on the erroneous fuzz input `g44_03532`, where S1 retained four `z@-1` captures. Those captures were a defect of the settlement share and no property of asking-site admission: production published the same four, `cceb2dc2` repaired them, and S1 rebuilt on that commit publishes none and equals the unshared mode on every fuzz program both complete (the refresh of November 30 below). The 25 one-sided static-limit refusals are separate. **Recording the miss as a deep landing** would conservatively prevent cross-site reuse of that settlement. It leaves repeated walks on the chain and does not correct the lookup site.
 
 ## What changes for callers under C
 
@@ -140,7 +140,7 @@ Corpus effect of the recommended prototype, relative to today (snapshot differen
 | --- | --: | --: | --: |
 | Legacy and witness cases (827) | 1 (`H(y) = K.M(1) + y`) | 1 / 0 | 0 |
 | Generated off-chain programs (4,000) | 885 | 1,008 / 0 (all LocalOnly → Exported) | 71 refusals → successes, 159 refusals moved |
-| Fuzz corpus (24,000, no runs) | 70, all with front-end diagnostics | 75 / 52 (83 individual names removed, 58 added); 32 further properties changed capture positions only | not recorded |
+| Fuzz corpus (24,000, no runs) | 69 against the repaired baseline `cceb2dc2`, all with front-end diagnostics (70 at `22dd3dd4`: the seventieth, `g44_03532`, differed only by production's four `z@-1` captures) | 75 / 52 (83 individual names removed, 58 added); 28 further properties changed capture positions only (32 at `22dd3dd4`, the four of `g44_03532` included) | not recorded |
 
 One erroneous fuzz program that today's work bound refuses (`g44_06331`) is admitted with its other diagnostics unchanged. The generator writes no detached reader of a member that can pass, so all its changes are removals. The fuzz corpus shows both directions.
 
@@ -177,6 +177,21 @@ If the owner keeps today's metadata, assess B against A's exact answers, includi
 - **Evidence location.** The probe sources, generator, patches and differential logs are saved in the ignored `artifacts/validation/offchain-decision-2026-11-27/` directory.
 - **Proof boundary.** The complete source examples distinguish the intended contract from A and S1. The corpus comparisons sample the compatibility of B and the reuse rule of C. They do not prove either result for every program.
 - **Executable pins.** `OffChainExposureDecisionTests` pins today's outcomes on these witnesses and names which ones each option flips.
+
+### Refresh after the consulted-level repair (November 30, 2026)
+
+The archived differential predates `cceb2dc2`, which repaired the negative capture depths on `g44_03532`. The MODA replay covered all four archived cohorts (4,000, 6,000, 6,000 and 8,000 inputs). It retained all 22,550 fuzz inputs with diagnostics and recorded frontend snapshots for all 24,000 without evaluating them. Separate comparisons included the 4,000 generated programs and the 834 legacy and witness cases in the current checkout (827 on November 27).
+
+- **Builds.** `22dd3dd4` with its prototype patches, `aac4b59d` (the repair's parent), `cceb2dc2` with the same patches reapplied unchanged, and `b80f35b3` (option C as implemented). With its switches off, the patched build of `cceb2dc2` gives snapshots byte-identical to that commit's.
+- **What reproduces.** The rebuilt `22dd3dd4` snapshots are byte-identical to the archived ones for production, the unshared mode, S1, C and C's unshared mode, on the fuzz and the generated corpus. `aac4b59d` equals `22dd3dd4` on both.
+- **The repair.** From `aac4b59d` to `cceb2dc2` production changes one fuzz program: `g44_03532` loses four `z@-1` captures on four declarations. The other 23,999 fuzz snapshots, every generated program and the legacy set are byte-identical, and the unshared mode is unchanged. No build from `cceb2dc2` on publishes a negative depth, in any mode or variant.
+- **Captures and metadata at `cceb2dc2`.** Production differs from its unshared mode on 33 fuzz programs, 30 of them in required names. Each is the off-chain gap: the unshared mode holds captures that production lacks. S1 equals the unshared mode, and C equals its own unshared mode, on the 23,974 fuzz programs both complete and on every generated program. On both corpora C's snapshots are byte-identical to those of `22dd3dd4`. B's are byte-identical to production's on all three sets.
+- **Admission.** Every variant refuses the same seven fuzz programs at the work bound. Each unshared mode refuses the same 19 more. Production at `cceb2dc2` also refuses one of those 19, `g44_06331`. S1, the C prototype and current production admit it. Each unshared mode also refuses six legacy component fixtures that its shared counterpart admits. These refusals are excluded from comparisons of completed metadata.
+- **Exceptions.** No snapshot holds an exception or a timeout.
+- **Option C as implemented (`b80f35b3`).** Production and its unshared mode agree on all jointly completed snapshots (23,974 fuzz, 4,000 generated and 828 legacy). Production and the C prototype also agree on all 4,000 generated programs. Among their 23,993 jointly completed fuzz inputs, current production removes 32 captures across 18 programs. Fifteen of those programs change required names and three change capture positions alone. The intervening `UnreachableClauseAfterCatchAll` warning changes diagnostics on 564 completed programs. One of those, `f33_00964`, also loses captures, leaving 563 with only a warning difference. Two of the seven jointly refused inputs also gain a warning (`f11_03430` and `f33_01186`). In total, 583 of the 24,000 snapshots differ.
+- **Fuzz invariant.** The frontend fuzz target now fails an input that publishes a negative capture depth. Replayed over the 24,000 programs it fails `g44_03532` on `aac4b59d` and no input on `cceb2dc2` or `b80f35b3` (`dotnet/fuzz/README.md`, Capture owner depths).
+
+The builds with their hashes, one audit per comparison and the mismatching inputs by group are saved in the ignored `artifacts/validation/offchain-evidence-refresh-2026-11-30/` directory. The archived snapshot tool lists declarations through property values and branch bodies and does not enter output rows or call arguments; a complete walk finds the same 797,304 declarations in the fuzz corpus at `aac4b59d`, so nothing was missed there.
 
 ### Reproducing the focused checks
 

@@ -1,0 +1,21 @@
+Apply(f) = 0
+Q(q) = {
+  L(z) = {
+    open T.U
+    T = {
+      public U = {
+        public C = 1
+        z + q
+      }
+    }
+    public B = P.X
+    public D = C + 0
+    B + C
+  }
+  P(p) = {
+    public X = Q.L.Apply
+    X
+  }
+  P.X + L(3)
+}
+Q(5)

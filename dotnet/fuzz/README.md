@@ -94,6 +94,62 @@ the harness never asserts that malformed input is rejected.
    `Expr.SequenceConstruct` — an internal-only sequence-join node with zero legal
    surface origin sites (see `AGENTS.md` and `Ast.cs`).
 
+### Capture owner depths (frontend target)
+
+The `frontend` target runs the stages listed in `FrontEndInvariants.cs` on every input, and the
+UTF-16 target calls the same stages. One of them reads the exposure metadata the front end
+publishes:
+
+**No published capture requirement has a negative owner depth.** A local-only property names
+each owner it needs by position: `0` is its declaring owner, `1` or more an enclosing one,
+counted in runtime scope levels. A negative depth names no level. No activation can supply it,
+so the evaluator refuses the member wherever it is read. Owner decision Q1 (2026-11-14) retired
+such entries, and the exposure resolver answers `-1` only for an owner on no level of the
+declaring chain. A tree that publishes one fails the input, with the declaration, the required
+name, the depth and the captures the declaration published (here the seed
+`px_consulted_level_reader` on the front end of `aac4b59d`, before the repair named below):
+
+```text
+FAIL [FrontendTraversal] px_consulted_level_reader
+     FrontEndInvariantException: frontend tree publishes a capture requirement with no reachable owner: property 'X' declared at [13:12, 13:13) requires 'z' at owner depth -1 (published captures: p@0, q@1, z@-1, z@0).
+```
+
+* **Which trees.** The check covers the frontend result, its repetitions, the intervening
+  input-independence probe and the sampled `Parser.Parse` root. The UTF-16 frontend modes reuse
+  that checked result for diagnostic bounds. The UTF-16 engine-parse mode also checks its own
+  public parse. The structural fingerprint those stages compare (`FrontEndFingerprint`)
+  holds no capture position, so each tree is checked by itself, and the fingerprint's text is
+  unchanged. A recovery tree is checked like a clean one: the front end publishes its metadata
+  beside the diagnostics.
+* **Which declarations.** All of them, once. The walk (`PublishedRequirementWalker`) passes
+  declarations written inside output rows, call arguments and captures, and expands a shared node
+  once. The requirement fingerprint of `fe-mem-diff` reads declarations through the same walk, with
+  the text it had before.
+* **What is not judged.** Every non-negative depth passes. Which owner a position selects is the
+  resolver's decision, pinned by `ExposureConsultedLevelLandingTests`, `ExposureCheckSiteTests`
+  and the exposure census.
+* **Deferred branches.** The byte targets call the no-download pipeline, which defers nothing, so
+  no campaign input reaches a deferred region. Given a tree that has them,
+  `FrontEndInvariants.CheckCaptureOwnerDepths` checks the eager tree, including the captures
+  published on the clause family. It also checks each body already materialized by a selection.
+
+```powershell
+# the frontend seeds, then the archived cohorts of the off-chain differential (when present)
+dotnet run --project dotnet\fuzz\KatLang.ParserFuzz -- frontend-replay dotnet\fuzz\KatLang.ParserFuzz\FrontendTestcases
+dotnet run --project dotnet\fuzz\KatLang.ParserFuzz -- frontend-replay C:\Temp\f5scc\fuzz\s1 C:\Temp\f5scc\fuzz\s2 C:\Temp\f5scc\fuzz\s3 C:\Temp\f5scc\fuzz\s4
+```
+
+The invariant comes from the archived input `g44_03532.kat`. Until `cceb2dc2` (2026-11-28) the
+settlement share handed four of its declarations a sibling's `z` at depth `-1`
+(`evaluator-and-hosting.md`, THE CONSULTED LEVEL IS A LANDING). On 2026-11-30, `frontend-replay`
+over the 24,000 archived programs of that differential failed exactly that input with the front
+end of `aac4b59d` (the repair's parent) and none with `cceb2dc2` or `b80f35b3`; the 4,000
+generated off-chain programs and the tracked seeds pass as well.
+The seeds `px_consulted_level_reader` (that input, minimized), `px_consulted_level_clean` and
+`px_capture_depths` keep the shape in the frontend corpus, and
+`FrontEndCaptureOwnerDepthInvariantTests` gives the invariant the old publication on every pull
+request.
+
 ## Prerequisites
 
 * A **stable .NET 11 or later SDK** on Windows to build and publish the `net11.0`

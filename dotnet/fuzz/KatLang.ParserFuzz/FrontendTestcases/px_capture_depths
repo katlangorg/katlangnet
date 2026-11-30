@@ -1,0 +1,11 @@
+Outer(a) = {
+  Mid(b) = {
+    Inner = {
+      public Deep = a + b
+      Deep
+    }
+    Inner
+  }
+  Mid(2)
+}
+Outer(1)
