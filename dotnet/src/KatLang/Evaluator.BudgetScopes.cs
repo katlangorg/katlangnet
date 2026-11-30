@@ -4,7 +4,8 @@ namespace KatLang;
 
 /// <summary>
 /// Budget chokepoint scopes: the ONE definition of each balanced dynamic-depth
-/// protocol an evaluation strategy may enter around a re-entered algorithm body.
+/// protocol an evaluation strategy may enter around a re-entered algorithm body, and of
+/// the running loop the loop-nesting limit counts (<see cref="ActiveLoop"/>).
 /// Part of the <see cref="Evaluator"/> partial class.
 ///
 /// <para>The loop planner replaces two generic invocation chokepoints: a zero-argument
@@ -97,6 +98,42 @@ public static partial class Evaluator
 
         level = BudgetLevel.Admitted(ctx.Budget);
         return null;
+    }
+
+    /// <summary>
+    /// One admitted RUNNING LOOP (<see cref="EvaluationBudget.TryEnterLoop"/>, Q-39), ended exactly
+    /// once by <see cref="Dispose"/> — always from a <c>using</c>, so the loop stops counting on
+    /// success, structured failure and exceptional unwind alike, and stays counted across every
+    /// await the <c>using</c> spans (a stack hop, a genuine suspension, a step waiting for a lazy
+    /// accumulator). A loop that was NOT admitted is the default value and ends nothing. A struct
+    /// over the run's budget, like <see cref="BudgetLevel"/>: admitting and ending a loop allocate
+    /// nothing.
+    /// </summary>
+    internal readonly struct ActiveLoop : IDisposable
+    {
+        private readonly EvaluationBudget? _budget;
+
+        private ActiveLoop(EvaluationBudget budget) => _budget = budget;
+
+        internal static ActiveLoop Admitted(EvaluationBudget budget) => new(budget);
+
+        public void Dispose() => _budget?.ExitLoop();
+    }
+
+    /// <summary>
+    /// Admits ONE loop that will run a round as a loop running at once
+    /// (<see cref="EvaluationBudget.TryEnterLoop"/>): the loop-nesting limit's one site,
+    /// <see cref="EvalNeedLoop"/>, for the generic and planned strategies on both routes. The
+    /// returned loop is the operand of a <c>using</c> DECLARATION that spans everything the loop
+    /// runs, so the scope is never copied. When the limit is reached, <paramref name="refusal"/>
+    /// is the structured refusal — UNSPANNED like the loop's other limit refusals (the enclosing
+    /// call boundary attaches the loop call's span) — nothing was mutated, and the returned loop
+    /// is empty: the caller returns the refusal and its <c>using</c> ends nothing.
+    /// </summary>
+    internal static ActiveLoop EnterActiveLoop(EvalCtx ctx, out EvalError? refusal)
+    {
+        refusal = ctx.Budget.TryEnterLoop();
+        return refusal is null ? ActiveLoop.Admitted(ctx.Budget) : default;
     }
 
     /// <summary>

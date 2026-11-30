@@ -323,6 +323,9 @@ public class ResourceLimitTerminalityTests
     /// <summary>Recursion through builtin <c>if</c>: two depth units per level.</summary>
     private const string DeepDefinition = "Deep(n) = if(n == 0, 0, 1 + Deep(n - 1))\n";
 
+    /// <summary>A loop step that starts a loop of its own: <c>Nest(0).repeat(1)</c> keeps two loops running at once.</summary>
+    private const string NestDefinition = "Bump(x) = x + 1\nNest(x) = Bump(x).repeat(1)\n";
+
     /// <summary>A depth limit far below <c>Deep(100)</c>'s need and far above every other shape here.</summary>
     private static readonly EvaluationLimits Shallow = new() { MaxDepth = 24 };
 
@@ -672,6 +675,8 @@ public class ResourceLimitTerminalityTests
     {
         "depth" => ("trace(1) + Deep(100)", new EvaluationLimits { MaxDepth = 24 }, KatLangErrorCode.EvaluationDepthExceeded),
         "steps" => ("trace(1) + Deep(100)", new EvaluationLimits { MaxSteps = 40 }, KatLangErrorCode.EvaluationStepLimitExceeded),
+        // One loop may run at once: the outer loop's step starts a second one (Q-39).
+        "loop-nesting" => ("trace(1) + Nest(0).repeat(1)", new EvaluationLimits { MaxLoopNesting = 1 }, KatLangErrorCode.EvaluationLoopNestingExceeded),
         "collection" => ("trace(1) + range(1, 50).count", new EvaluationLimits { MaxCollectionItems = 10 }, KatLangErrorCode.CollectionSizeLimitExceeded),
         "materialized" => ("trace(1) + range(1, 50).count", new EvaluationLimits { MaxMaterializedItems = 10 }, KatLangErrorCode.MaterializationLimitExceeded),
         "string" => ("trace(1), 123456789012.string", new EvaluationLimits { MaxStringLength = 8 }, KatLangErrorCode.StringSizeLimitExceeded),
@@ -695,6 +700,7 @@ public class ResourceLimitTerminalityTests
     [Theory]
     [InlineData("depth")]
     [InlineData("steps")]
+    [InlineData("loop-nesting")]
     [InlineData("collection")]
     [InlineData("materialized")]
     [InlineData("string")]
@@ -706,15 +712,15 @@ public class ResourceLimitTerminalityTests
         {
             AssertTerminal(
                 await OnEveryRouteAsync(
-                    $"{DeepDefinition}{callee}\nG({{{failing}}}, trace(2))", limits: limits,
+                    $"{DeepDefinition}{NestDefinition}{callee}\nG({{{failing}}}, trace(2))", limits: limits,
                     twinMayReachHostStackFirst: kind is "depth" or "steps"),
                 code,
                 "trace(1)");
         }
 
-        AssertOk(await OnEveryRouteAsync($"{DeepDefinition}G(x, y) = y\nG({{{failing}}}, trace(2))", limits: limits), "2", "trace(2)");
+        AssertOk(await OnEveryRouteAsync($"{DeepDefinition}{NestDefinition}G(x, y) = y\nG({{{failing}}}, trace(2))", limits: limits), "2", "trace(2)");
         // Unlimited, both demanded arguments complete in body order.
-        var unlimited = await OnEveryRouteAsync($"{DeepDefinition}G(x, y) = x, y\nG({{{failing.Replace("Deep(100)", "Deep(5)")}}}, trace(2))");
+        var unlimited = await OnEveryRouteAsync($"{DeepDefinition}{NestDefinition}G(x, y) = x, y\nG({{{failing.Replace("Deep(100)", "Deep(5)")}}}, trace(2))");
         Assert.True(unlimited.Kind == "ok", unlimited.ToString());
         Assert.Equal(["trace(1)", "trace(2)"], unlimited.HostCalls);
     }
@@ -934,6 +940,7 @@ public class ResourceLimitTerminalityTests
         {
             ("MaxDepth", 1, EvaluationLimits.MaxSupportedDepth, static n => new EvaluationLimits { MaxDepth = n }),
             ("MaxSteps", 1, 120, static n => new EvaluationLimits { MaxSteps = n }),
+            ("MaxLoopNesting", 1, 8, static n => new EvaluationLimits { MaxLoopNesting = n }),
             ("MaxCollectionItems", 1, 40, static n => new EvaluationLimits { MaxCollectionItems = n }),
             ("MaxMaterializedItems", 1, 80, static n => new EvaluationLimits { MaxMaterializedItems = n }),
             ("MaxStringLength", 1, 60, static n => new EvaluationLimits { MaxStringLength = n }),

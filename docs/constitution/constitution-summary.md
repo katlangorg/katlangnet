@@ -1,5 +1,7 @@
 # KatLang Semantic Constitution: law summary
 
+> **Q-39 — owner decision of 2026-11-28, recorded and implemented 2026-11-30 (C#-only host resource policy).** Each executed round counts toward the work limit. Each loop that has started running and has yet to finish counts once toward the nesting limit, including while it waits for another calculation. A loop-step invocation charges one step and no dynamic depth. `EvaluationLimits.MaxLoopNesting` bounds the loops running at once (1,024 when unset, at most 4,096), and one loop more ends the run with the terminal resource failure `EvaluationLoopNestingExceeded`. The law headings follow `constitution.md`: no law title changed, and no law was added, retired or renumbered. LOOP-08 loses *(Open Q-39)*; RUN-03 loses it and keeps *(Open Q-40 Open Q-41)*.
+
 > **Q-50 — owner decision, recorded 2026-11-30.** A sequence with one item is that item wherever a KatLang value is observed. A list retains its boundary at every length. A language guarantee: a property can return a number directly or several related values as a tuple, and a collecting parameter always receives a list, including for zero or one supplied item. The rule applies recursively through lists and sequences, empty sequences remain values, and a sequence with several items retains its own boundary. No behavior changed. Proved for the Lean evaluator over the public entry and every production operation (the formal-correspondence ledger, row E-25); tested, not proved, for C#. VAL-03 loses *(Open Q-50)*; no law title changed, and no law was added, retired or renumbered.
 
 > **Q-62 — owner decision, recorded 2026-11-30; X-36 closed.** `load` is reserved for the module directive: a source declaration that introduces a binding named exactly `load` is the front-end error `ReservedLoadBinding` at the declared name, whether or not anything uses it. Every binding position is covered: an ordinary property or alias, an algorithm or clause name, a public, private or nested member, a parameter at any pattern depth, a collecting or `meta` parameter, and an assignment-deconstruction target. `Load` is an ordinary name, a bare `load` keeps `UnboundLoadReference`, and the directive call, a dot member and literal text are unchanged. A loaded module that declares the name is refused at the load site when its source is processed; a branch that is not selected fetches nothing. Source that declared `load` was accepted until this decision: rename the declaration and its uses. RES-06 loses its *(Open Q-62)* marker, and MOD-07 loses *(Open Q-62)* and keeps *(C#-only)*. No law title changed, and no law was added, retired or renumbered. Lean is unchanged: the rule belongs to source processing.
@@ -273,7 +275,7 @@ Derived from the headings of `constitution.md`, which is the one maintained edit
 - **LOOP-05** `repeat` invokes the step exactly `count` times, and `count` is a non-negative whole number *(C#-only: non-integral count rejection)*
 - **LOOP-06** `while` reads its continuation flag first: the last effective output item is a Boolean flag, and `false` returns the state that entered the round
 - **LOOP-07** The loop result is ONE value: the canonical capture of the final state's slots, one item at every receiver
-- **LOOP-08** A loop step is an ordinary callable invoked over the current state supply *(Open Q-39)*
+- **LOOP-08** A loop step is an ordinary callable invoked over the current state supply
 
 ## SYN — Syntax and layout: vocabulary, rows, delimiters, separators, lines, and markers
 
@@ -297,7 +299,7 @@ Derived from the headings of `constitution.md`, which is the one maintained edit
 
 - **RUN-01** The meaning of a program is independent of the execution route *(Open Q-41 C#-only)*
 - **RUN-02** The run is the unit of evaluation state
-- **RUN-03** Runtime protection is host policy: it may stop a run, never redefine it *(Open Q-39 Open Q-40 Open Q-41)*
+- **RUN-03** Runtime protection is host policy: it may stop a run, never redefine it *(Open Q-40 Open Q-41)*
 - **RUN-04** A source with any front-end error is never evaluated, and recovery gives malformed text no meaning *(Open Q-41 C#-only)*
 - **RUN-05** Host operations are ordinary prelude members; each executed call invokes the host exactly once *(C#-only)*
 - **RUN-06** Presentation is not meaning: display settings change only rendered text *(C#-only)*

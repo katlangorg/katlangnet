@@ -193,6 +193,7 @@ internal static class LoopDiagnosticParityAssertions
             EvalError.UnresolvedImplicitParams(var paramNames) unresolved =>
                 $"[{TextList(paramNames)}|{DescribeProvenances(unresolved.InferredImplicitParameters)}]",
             EvalError.EvaluationDepthExceeded(var limit) => $"[{limit}]",
+            EvalError.EvaluationLoopNestingExceeded(var limit) => $"[{limit}]",
             EvalError.EvaluationStepLimitExceeded(var limit) => $"[{limit}]",
             EvalError.CollectionSizeLimitExceeded(var limit, var requested) => $"[{limit}|{requested}]",
             EvalError.MaterializationLimitExceeded(var limit) => $"[{limit}]",

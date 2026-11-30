@@ -13,11 +13,15 @@ namespace KatLang;
 ///   routed through loop steps (a step whose body starts a loop over itself) therefore
 ///   nests host frames the depth budget does not see; it is bounded by the evaluator's
 ///   host-stack backstop, which every loop passes before its first round and which reports
-///   the structured <see cref="EvalError.EvaluationStackExhausted"/> rather than overflowing.
-///   A run on the asynchronous twin path (see <see cref="MaxDepth"/>) continues such a
-///   recursion on fresh stacks. Each active loop then retains heap state. A finite
-///   <see cref="MaxSteps"/> bounds the rounds executed, and host cancellation can stop the
-///   run. Without either, unbounded nesting can exhaust memory.</item>
+///   the structured <see cref="EvalError.EvaluationStackExhausted"/> rather than overflowing,
+///   and by the loop-nesting limit below.</item>
+///   <item><b>Loop nesting</b> (<see cref="MaxLoopNesting"/>) bounds how many
+///   <c>while</c>/<c>repeat</c> loops may be running at once: each loop that has started
+///   running and has yet to finish counts once, however many rounds it runs and including
+///   while it waits for another calculation. Its purpose is bounding the state retained by
+///   loops nested through their own steps, which <see cref="MaxDepth"/> does not see and
+///   which a run on the asynchronous twin path (see <see cref="MaxDepth"/>) continues on
+///   fresh stacks, where no host stack ends it.</item>
 ///   <item><b>Structural AST depth</b> (<see cref="MaxAstDepth"/>) bounds how deeply
 ///   the program tree ITSELF is nested, judged by a non-recursive preflight before any
 ///   recursive validator, optimizer, or evaluator sees the tree. Its purpose is
@@ -127,7 +131,8 @@ public sealed record EvaluationLimits
     /// DEEPER than the synchronous evaluator, which would report
     /// <see cref="EvalError.EvaluationStackExhausted"/> there. Recursion routed through loop
     /// steps is continued the same way. Each round charges one step towards <see cref="MaxSteps"/>
-    /// and leaves this depth counter unchanged. Active loops retain heap state across hops.
+    /// and leaves this depth counter unchanged; the loops running at once are bounded by
+    /// <see cref="MaxLoopNesting"/> instead.
     /// Synchronous helpers the twin
     /// path shares with the synchronous evaluator (alias chains, receiver and
     /// <c>open</c> navigation, non-recursive sub-evaluations) keep the backstop, so a twin run
@@ -153,6 +158,75 @@ public sealed record EvaluationLimits
             }
 
             _maxDepth = value;
+        }
+    }
+
+    /// <summary>
+    /// The loop-nesting limit applied when <see cref="MaxLoopNesting"/> is not set.
+    ///
+    /// <para>Unlike the other per-run ceilings, the default is lower than the hard ceiling
+    /// (<see cref="MaxSupportedLoopNesting"/>): a host whose programs legitimately keep more
+    /// loops running at once raises the limit explicitly, up to that ceiling. The value is far
+    /// above the nesting ordinary programs reach (a loop inside a loop step is two) and leaves
+    /// room for a lazy <c>reduce</c> whose every step keeps a loop waiting for the preceding
+    /// accumulator.</para>
+    /// </summary>
+    public const int DefaultMaxLoopNesting = 1024;
+
+    /// <summary>
+    /// Internal hard ceiling on the number of simultaneously running loops, applied to every
+    /// evaluation on every entry point regardless of configuration.
+    /// <see cref="MaxLoopNesting"/> can request a lower limit, or a higher one up to this
+    /// ceiling; nothing can raise the ceiling.
+    ///
+    /// <para>A deterministic SEMANTIC bound, like <see cref="MaxSupportedDepth"/>: a program
+    /// keeps the same number of loops running on every machine, build and evaluation strategy.
+    /// It is not a measure of memory or of host-stack capacity. Every running loop retains
+    /// state, and how much depends on the program, the build and the evaluation route, so no
+    /// byte bound follows from this number; on a synchronous run the host-stack backstop
+    /// (<see cref="EvalError.EvaluationStackExhausted"/>) can stop a nested recursion before
+    /// any setting of this limit does.</para>
+    /// </summary>
+    public const int MaxSupportedLoopNesting = 4096;
+
+    private readonly int? _maxLoopNesting;
+
+    /// <summary>
+    /// Maximum number of simultaneously running <c>while</c>/<c>repeat</c> loops, or
+    /// <c>null</c> to use <see cref="DefaultMaxLoopNesting"/>. Values above
+    /// <see cref="MaxSupportedLoopNesting"/> are clamped down to it.
+    ///
+    /// <para><b>What counts.</b> A loop counts once from the moment it starts running — when
+    /// its first round is about to run — until it has finished: through every round, through
+    /// the calculation of its final state, and while it waits for another calculation (a
+    /// nested loop, a call, a host operation, the accumulator of a lazy <c>reduce</c>). A
+    /// <c>repeat</c> of zero rounds runs nothing and never counts. Loops that run one after
+    /// another reuse the same allowance: a million rounds of one loop, or a million loops in
+    /// sequence, need a limit of one. A run that would start one loop more than the limit
+    /// allows ends with <see cref="EvalError.EvaluationLoopNestingExceeded"/>, whose
+    /// <c>Limit</c> is the limit actually enforced; the refused loop runs nothing and charges
+    /// nothing.</para>
+    ///
+    /// <para><b>Independent of the other limits.</b> A running loop charges no depth, so this
+    /// limit and <see cref="MaxDepth"/> neither add to nor replace one another: lowering one
+    /// leaves the other's allowance as it was. Each executed round still charges one step
+    /// towards <see cref="MaxSteps"/>, which bounds the cumulative work of a run and not how
+    /// much of it is in progress at once. The host-stack backstop described under
+    /// <see cref="MaxDepth"/> stays separate too and can stop a synchronous run first.</para>
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or negative.</exception>
+    public int? MaxLoopNesting
+    {
+        get => _maxLoopNesting;
+        init
+        {
+            if (value is <= 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(MaxLoopNesting), value, "Loop nesting limit must be at least 1.");
+            }
+
+            _maxLoopNesting = value;
         }
     }
 
@@ -309,8 +383,8 @@ public sealed record EvaluationLimits
 
     /// <summary>
     /// Default limits: the always-active hard depth, collection, string, and display
-    /// ceilings apply. Step, cumulative collection, and cumulative string budgets are
-    /// unconfigured.
+    /// ceilings apply, and loop nesting is bounded by <see cref="DefaultMaxLoopNesting"/>.
+    /// Step, cumulative collection, and cumulative string budgets are unconfigured.
     /// </summary>
     public static EvaluationLimits Default { get; } = new();
 
@@ -529,6 +603,15 @@ public sealed record EvaluationLimits
     /// <summary>The depth limit actually enforced: the ceiling, or a lower configured value.</summary>
     internal int EffectiveMaxDepth
         => _maxDepth is { } depth && depth < MaxSupportedDepth ? depth : MaxSupportedDepth;
+
+    /// <summary>
+    /// The loop-nesting limit actually enforced: the default when unset, otherwise the configured
+    /// value, never above the ceiling.
+    /// </summary>
+    internal int EffectiveMaxLoopNesting
+        => _maxLoopNesting is { } loops
+            ? Math.Min(loops, MaxSupportedLoopNesting)
+            : DefaultMaxLoopNesting;
 
     /// <summary>The structural AST depth limit actually enforced: the ceiling, or a lower configured value.</summary>
     internal int EffectiveMaxAstDepth

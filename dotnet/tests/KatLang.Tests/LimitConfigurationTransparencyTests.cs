@@ -52,6 +52,8 @@ public class LimitConfigurationTransparencyTests
         ("string-chars-max", new EvaluationLimits { MaxMaterializedStringChars = long.MaxValue }),
         ("string-chars-1e9", new EvaluationLimits { MaxMaterializedStringChars = 1_000_000_000 }),
         ("depth-ceiling", new EvaluationLimits { MaxDepth = EvaluationLimits.MaxSupportedDepth }),
+        // The loop-nesting default is lower than its ceiling: the WRITTEN DEFAULT is the value that equals "unset".
+        ("loop-nesting-default", new EvaluationLimits { MaxLoopNesting = EvaluationLimits.DefaultMaxLoopNesting }),
         ("collection-ceiling", new EvaluationLimits { MaxCollectionItems = EvaluationLimits.MaxSupportedCollectionItems }),
         ("ast-ceiling", new EvaluationLimits { MaxAstDepth = EvaluationLimits.MaxSupportedAstDepth }),
         ("display-ceiling", new EvaluationLimits { MaxDisplayLength = EvaluationLimits.MaxSupportedDisplayLength }),
@@ -69,6 +71,7 @@ public class LimitConfigurationTransparencyTests
             MaxStringLength = EvaluationLimits.MaxSupportedStringLength,
             MaxMaterializedStringChars = 1_000_000_000_000,
             MaxDepth = EvaluationLimits.MaxSupportedDepth,
+            MaxLoopNesting = EvaluationLimits.DefaultMaxLoopNesting,
             MaxCollectionItems = EvaluationLimits.MaxSupportedCollectionItems,
             MaxAstDepth = EvaluationLimits.MaxSupportedAstDepth,
             MaxDisplayLength = EvaluationLimits.MaxSupportedDisplayLength,

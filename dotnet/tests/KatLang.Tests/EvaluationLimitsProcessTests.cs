@@ -303,6 +303,11 @@ public class EvaluationLimitsProcessTests
     /// thread), and the planned evaluator under the corpus's step budget, which the recursion never reaches. The
     /// generic evaluator runs as the control. The evaluator probes check balanced depth and verify nested plan
     /// execution at each stack size. Q-09a leaves the point where the backstop fires to the host.
+    /// <para>Every run takes the largest loop-nesting allowance a host can give (<see cref="DeepestLoopNesting"/>,
+    /// Q-39), so the recursion nests as deep as any run can: the 1 MiB thread stops at the backstop, and a larger
+    /// thread at the backstop or, where its stack holds that many running loops, at the loop-nesting ceiling
+    /// (<see cref="IsUnboundedLoopStepRecursionStop"/>). The default limit's own refusal is pinned by
+    /// <see cref="LoopNestingLimitTests"/> and by the twin child below.</para>
     /// </summary>
     [Theory]
     [InlineData("1")]
@@ -320,38 +325,40 @@ public class EvaluationLimitsProcessTests
 
         const string source = "F(n)=repeat(F(n), 1)\nF(0)";
         var program = new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
-        var corpusLimits = new EvaluationLimits { MaxSteps = 200_000 };
+        var corpusLimits = new EvaluationLimits { MaxSteps = 200_000, MaxLoopNesting = DeepestLoopNesting };
+        var engineOptions = new RunOptions { EvaluationLimits = new EvaluationLimits { MaxLoopNesting = DeepestLoopNesting } };
 
-        static void AssertBackstop(EvalResult<Evaluator.CountedResult> result, EvaluationBudget budget, string route)
+        static void AssertBackstop(EvalResult<Evaluator.CountedResult> result, EvaluationBudget budget, string route, int stackMiB)
         {
             Assert.True(result.IsError, $"{route} completed an unbounded recursion");
             var leaf = result.Error;
             while (leaf is EvalError.WithContext(_, var inner))
                 leaf = inner;
-            Assert.True(leaf is EvalError.EvaluationStackExhausted, $"{route} stopped with {leaf.GetType().Name}");
+            Assert.True(IsUnboundedLoopStepRecursionStop(leaf, stackMiB), $"{route} stopped with {leaf}");
             Assert.Equal(0, budget.CurrentDepth);
+            Assert.Equal(0, budget.CurrentLoopNesting);
         }
 
-        static void AssertEngineBackstop(RunResult result, string route)
+        static void AssertEngineBackstop(RunResult result, string route, int stackMiB)
         {
             var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(result).Errors);
-            Assert.True(error.Code == KatLangErrorCode.EvaluationStackExhausted, $"{route} stopped with {error.Code}: {error.Message}");
+            Assert.True(IsUnboundedLoopStepRecursionStop(ContextTerminal(error.Source!), stackMiB), $"{route} stopped with {error.Code}: {error.Message}");
         }
 
         foreach (var stackMiB in new[] { 1, 16, 64 })
         {
             AstStructuralDepthProcessTests.RunOnThreadWithStack(stackMiB * 1024 * 1024, () =>
             {
-                AssertEngineBackstop(KatLangEngine.Run(source), $"KatLangEngine.Run on {stackMiB} MiB");
-                AssertEngineBackstop(KatLangEngine.RunAsync(source).GetAwaiter().GetResult(), $"KatLangEngine.RunAsync on {stackMiB} MiB");
+                AssertEngineBackstop(KatLangEngine.Run(source, engineOptions), $"KatLangEngine.Run on {stackMiB} MiB", stackMiB);
+                AssertEngineBackstop(KatLangEngine.RunAsync(source, engineOptions).GetAwaiter().GetResult(), $"KatLangEngine.RunAsync on {stackMiB} MiB", stackMiB);
 
                 var diagnostics = new LoopOptimizationDiagnostics();
                 var planned = Evaluator.RunCountedObserved(program, corpusLimits, loopDiagnostics: diagnostics);
-                AssertBackstop(planned.Result, planned.Budget, $"planned on {stackMiB} MiB");
+                AssertBackstop(planned.Result, planned.Budget, $"planned on {stackMiB} MiB", stackMiB);
                 Assert.True(diagnostics.OptimizedLoopHits > 1, $"only {diagnostics.OptimizedLoopHits} planned loop(s) on {stackMiB} MiB");
 
                 var generic = Evaluator.RunCountedObserved(program, corpusLimits, enableOptimizations: false);
-                AssertBackstop(generic.Result, generic.Budget, $"generic on {stackMiB} MiB");
+                AssertBackstop(generic.Result, generic.Budget, $"generic on {stackMiB} MiB", stackMiB);
             });
         }
 
@@ -383,6 +390,25 @@ public class EvaluationLimitsProcessTests
         ("repeat with a fresh count", RepeatWithFreshCount),
         ("family step", "F(0) = 0\nF(n) = repeat(F(n), n)\nmark(1), F(1), mark(2)"),
     ];
+
+    /// <summary>
+    /// The loop-nesting allowance of the recursions below that are meant to reach the host-stack backstop, a step
+    /// budget or their own end, and never the DEFAULT loop-nesting limit (Q-39): the ceiling, the most a host
+    /// can allow. An unbounded recursion through loop steps keeps one loop running per level, so under the
+    /// default limit it ends after 1,024 levels wherever the stack holds them.
+    /// </summary>
+    private const int DeepestLoopNesting = EvaluationLimits.MaxSupportedLoopNesting;
+
+    /// <summary>
+    /// Whether <paramref name="terminal"/> is a stop an UNBOUNDED recursion through loop steps may take on a
+    /// synchronous thread of <paramref name="stackMiB"/> MiB under <see cref="DeepestLoopNesting"/>: the host-stack
+    /// backstop — the only possible stop on the 1 MiB thread, which cannot hold that many running loops — or, on
+    /// a larger thread, the loop-nesting refusal at the ceiling. Q-09a promises no depth at which the backstop
+    /// fires, so on a large thread either may come first; both are structured, terminal resource limits.
+    /// </summary>
+    private static bool IsUnboundedLoopStepRecursionStop(EvalError terminal, int stackMiB)
+        => terminal is EvalError.EvaluationStackExhausted
+            || (stackMiB > 1 && terminal is EvalError.EvaluationLoopNestingExceeded { Limit: DeepestLoopNesting });
 
     /// <summary>
     /// A TERMINATING recursion through loop steps: each <c>while</c> round reads its flag row first, so the
@@ -511,6 +537,9 @@ public class EvaluationLimitsProcessTests
     /// but it charged exactly the generic prefix), and a step budget that binds before every route's stop gives
     /// the generic, planned and twin routes one verdict with identical counters. The terminating recursion
     /// returns its value wherever it fits and on every thread of at least 16 MiB.
+    /// <para>The unbounded shapes run under the largest loop-nesting allowance (<see cref="DeepestLoopNesting"/>,
+    /// Q-39): the 1 MiB thread stops at the backstop, a larger one at the backstop or at the loop-nesting ceiling
+    /// (<see cref="IsUnboundedLoopStepRecursionStop"/>).</para>
     /// <para>This is a different boundary from the two earlier repairs in this class: the argument-evaluation
     /// chokepoint (<see cref="BuiltinArgumentRecursion_ProbeChild"/>: a loop's initial STATE or COUNT reaching
     /// itself) and the nested <see cref="LoopValueEnvironment"/> views of
@@ -544,10 +573,12 @@ public class EvaluationLimitsProcessTests
                     var where = $"{name} on {stackMiB} MiB";
                     var engine = new LoopStepRecursionRun(source);
                     // The same high step ceiling as the planned-frame regression above bounds each case
-                    // independently of the stack probe. The probe must fire first on these stacks.
-                    var limits = new EvaluationLimits { MaxSteps = 200_000 };
+                    // independently of the stack probe, and the loop-nesting ceiling lets the recursion nest as
+                    // deep as any run can. The probe must fire first on the 1 MiB stack; a larger one may hold
+                    // every loop the ceiling admits.
+                    var limits = new EvaluationLimits { MaxSteps = 200_000, MaxLoopNesting = DeepestLoopNesting };
                     var failure = Assert.Single(Assert.IsType<RunResult.EvalFailure>(engine.Engine(limits)).Errors);
-                    Assert.True(failure.Code == KatLangErrorCode.EvaluationStackExhausted,
+                    Assert.True(IsUnboundedLoopStepRecursionStop(ContextTerminal(failure.Source!), stackMiB),
                         $"KatLangEngine.Run, {where}: {failure.Code}: {failure.Message}");
                     Assert.True(failure.IsResourceLimit);
                     Assert.Equal("1", engine.Marks);
@@ -559,11 +590,14 @@ public class EvaluationLimitsProcessTests
                         var (result, budget) = run.Evaluate(route, limits, diagnostics);
                         Assert.True(result.IsError, $"{route}, {where}: completed an unbounded recursion");
                         var terminal = ContextTerminal(result.Error);
-                        Assert.True(terminal is EvalError.EvaluationStackExhausted, $"{route}, {where}: {terminal.GetType().Name}");
+                        Assert.True(IsUnboundedLoopStepRecursionStop(terminal, stackMiB), $"{route}, {where}: {terminal}");
                         Assert.True(result.Error.IsResourceLimit);
                         // A resource limit takes no context frame on the way out.
                         Assert.Equal(0, ContextFrameCount(result.Error));
                         Assert.Equal(0, budget.CurrentDepth);
+                        // Every loop the recursion started has ended, and none was admitted past the allowance.
+                        Assert.Equal(0, budget.CurrentLoopNesting);
+                        Assert.InRange(budget.PeakLoopNesting, 3, DeepestLoopNesting);
                         // Loop steps charge no depth: only the one root call and its argument levels are ever open.
                         Assert.InRange(budget.PeakDepth, 1, 4);
                         // Nothing follows a resource limit: the row after the recursion never ran.
@@ -659,10 +693,11 @@ public class EvaluationLimitsProcessTests
     /// first hops (<see cref="StackHop"/>) and continues on a fresh thread-pool stack, like every other twin site
     /// that shares a synchronous probe, so recursion routed through loop steps does not end at the first thread's
     /// stack. Before the loop entry hopped and probed, the shapes with no other hop site in their cycle
-    /// overflowed the process on this route too. Every case here is BOUNDED, by a step budget or by its own
-    /// termination: on this route nothing else bounds loop-step recursion (no depth is charged, and each hop
-    /// supplies a fresh stack), so an unbounded one runs until the host cancels it or memory runs out. That
-    /// remaining gap is the separately tracked owner decision on a deterministic loop-nesting limit.
+    /// overflowed the process on this route too. No depth is charged on this route and each hop supplies a fresh
+    /// stack, so what bounds loop-step recursion here is the loop-nesting limit (Q-39), a step budget or the
+    /// recursion's own termination. The deep cases take the largest loop-nesting allowance
+    /// (<see cref="DeepestLoopNesting"/>) so that their step budget or their own end is what stops them; the
+    /// same step budget also leaves room for the default nesting limit to end each unbounded shape first.
     /// <para>The child checks, on a 1 MiB thread: a step budget far deeper than one stack holds is reached
     /// exactly, with the generic counters of the same budget where a synchronous stack can hold it; a
     /// terminating recursion four times deeper than the stack completes with the synchronous value and
@@ -706,8 +741,9 @@ public class EvaluationLimitsProcessTests
                 Assert.Equal(expected, DescribeLoopStepRun(result, budget));
                 Assert.Equal("1", twin.Marks);
 
-                // Far deeper than any one stack: only fresh stacks reach this budget.
-                var deep = new EvaluationLimits { MaxSteps = 4_000 };
+                // Far deeper than any one stack: only fresh stacks reach this budget. Every shape charges at
+                // least one step per loop it starts, so the loop-nesting ceiling is never reached first.
+                var deep = new EvaluationLimits { MaxSteps = 4_000, MaxLoopNesting = DeepestLoopNesting };
                 var deepTwin = new LoopStepRecursionRun(source);
                 var (deepResult, deepBudget) = deepTwin.Evaluate("twin", deep);
                 Assert.True(deepResult.IsError, $"{name}: the twin completed an unbounded recursion");
@@ -723,6 +759,28 @@ public class EvaluationLimitsProcessTests
                 var failure = Assert.Single(Assert.IsType<RunResult.EvalFailure>(engine.EngineAsync(deep)).Errors);
                 Assert.True(failure.Code == KatLangErrorCode.EvaluationStepLimitExceeded, $"{name}: KatLangEngine.RunAsync: {failure.Code}: {failure.Message}");
                 Assert.Equal("1", engine.Marks);
+
+                // With the same work allowance, the default nesting limit now fires first.
+                // The step budget still bounds the child if a regression bypasses loop admission.
+                var defaultNesting = deep with { MaxLoopNesting = null };
+                var defaultRun = new LoopStepRecursionRun(source);
+                var (refused, refusedBudget) = defaultRun.Evaluate("twin", defaultNesting);
+                Assert.True(refused.IsError, $"{name}: the twin completed an unbounded recursion");
+                Assert.True(
+                    ContextTerminal(refused.Error) is EvalError.EvaluationLoopNestingExceeded { Limit: EvaluationLimits.DefaultMaxLoopNesting },
+                    $"{name}: the twin with default nesting stopped with {ContextTerminal(refused.Error)}");
+                Assert.Equal(0, ContextFrameCount(refused.Error));
+                Assert.Equal(EvaluationLimits.DefaultMaxLoopNesting, refusedBudget.PeakLoopNesting);
+                Assert.Equal(0, refusedBudget.CurrentLoopNesting);
+                Assert.Equal(0, refusedBudget.CurrentDepth);
+                Assert.InRange(refusedBudget.PeakDepth, 1, 4);
+                Assert.Equal("1", defaultRun.Marks);
+
+                var defaultEngine = new LoopStepRecursionRun(source, asynchronousOperation: true);
+                var refusal = Assert.Single(Assert.IsType<RunResult.EvalFailure>(defaultEngine.EngineAsync(defaultNesting)).Errors);
+                Assert.True(refusal.Code == KatLangErrorCode.EvaluationLoopNestingExceeded, $"{name}: KatLangEngine.RunAsync: {refusal.Code}: {refusal.Message}");
+                Assert.True(refusal.IsResourceLimit);
+                Assert.Equal("1", defaultEngine.Marks);
             });
         }
 
@@ -788,7 +846,8 @@ public class EvaluationLimitsProcessTests
 
                 const int levels = 3_000;
                 // Keep the deep failure bounded even if a regression stops the recursion from reaching its base.
-                var limits = new EvaluationLimits { MaxSteps = 200_000 };
+                // 3,000 loops run at once at the bottom: beyond the default loop-nesting limit, within the ceiling.
+                var limits = new EvaluationLimits { MaxSteps = 200_000, MaxLoopNesting = DeepestLoopNesting };
                 EvalResult<Evaluator.CountedResult> result;
                 EvaluationBudget budget;
                 using (var reads = ContextChainReadTestSeam.Activate())

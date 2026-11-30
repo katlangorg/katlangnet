@@ -274,9 +274,11 @@ public static partial class Evaluator
     /// invocation recursion is bounded by the deterministic <see cref="EvaluationLimits.MaxDepth"/>
     /// verdict, so it can go DEEPER than the synchronous evaluator, as a run that genuinely
     /// suspends before descending can. Recursion routed through <c>while</c>/<c>repeat</c> steps
-    /// charges no depth and continues on fresh stacks. Each active loop retains heap state.
-    /// A finite <see cref="EvaluationLimits.MaxSteps"/> bounds the rounds executed, and host
-    /// cancellation can stop the run. Without either, unbounded nesting can exhaust memory.
+    /// charges no depth and continues on fresh stacks. Each running loop retains heap state, and
+    /// <see cref="EvaluationLimits.MaxLoopNesting"/> bounds how many run at once: one loop more
+    /// ends the run with <see cref="EvalError.EvaluationLoopNestingExceeded"/>. A finite
+    /// <see cref="EvaluationLimits.MaxSteps"/> bounds the rounds executed, and host cancellation
+    /// can stop the run.
     /// Synchronous helpers the twin path shares with the
     /// synchronous evaluator keep the host-stack backstop — the structured
     /// <see cref="EvalError.EvaluationStackExhausted"/> — so a twin run can still stop with

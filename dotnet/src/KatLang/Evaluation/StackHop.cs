@@ -33,9 +33,10 @@ namespace KatLang.Evaluation;
 /// unless it came within the margin of the reserve without reaching it. Once hopping, invocation
 /// recursion is bounded by the deterministic <see cref="EvaluationLimits.MaxDepth"/>, as for a twin that
 /// genuinely suspends before descending. Recursion routed through LOOP STEPS charges no depth, so on
-/// this route its active levels can accumulate on the heap across hops. A finite
-/// <see cref="EvaluationLimits.MaxSteps"/> bounds the rounds executed. A separate limit on loop
-/// nesting is an open owner decision. The hop happens at most once per site
+/// this route its running loops accumulate on the heap across hops; the loop-nesting limit
+/// (<see cref="EvaluationLimits.MaxLoopNesting"/>, <see cref="EvaluationBudget.TryEnterLoop"/>) bounds
+/// how many run at once, and a finite <see cref="EvaluationLimits.MaxSteps"/> the rounds executed.
+/// The hop happens at most once per site
 /// visit, so a fresh stack that is still low falls through to the probe and its structured error.</para>
 ///
 /// <para><b>Suppressed flow.</b> A second condition makes a twin hop, at three sites only: a

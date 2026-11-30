@@ -492,6 +492,7 @@ public class OperationalMetamorphicTests
         EvalError[] allResourceVariants =
         {
             new EvalError.EvaluationDepthExceeded(8) { Span = span },
+            new EvalError.EvaluationLoopNestingExceeded(8) { Span = span },
             new EvalError.AstDepthLimitExceeded(EvaluationLimits.MaxSupportedAstDepth) { Span = span },
             new EvalError.EvaluationStepLimitExceeded(20) { Span = span },
             new EvalError.EvaluationStackExhausted() { Span = span },
@@ -502,7 +503,7 @@ public class OperationalMetamorphicTests
             new EvalError.DisplayLengthLimitExceeded(5),
         };
 
-        Assert.Equal(9, allResourceVariants.Select(static error => error.GetType()).Distinct().Count());
+        Assert.Equal(10, allResourceVariants.Select(static error => error.GetType()).Distinct().Count());
         Assert.All(allResourceVariants, error =>
         {
             Assert.True(error.IsResourceLimit, error.GetType().Name);

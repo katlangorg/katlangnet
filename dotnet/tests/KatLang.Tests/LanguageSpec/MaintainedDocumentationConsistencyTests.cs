@@ -583,6 +583,14 @@ public class MaintainedDocumentationConsistencyTests
             @"\bexact\s+key\s+only\s+\(THE\s+OFF-CHAIN\s+GAP\)|\bTHE\s+OFF-CHAIN\s+GAP\s+is\s+the\s+owner's\s+decision\b|\buntil\s+the\s+owner\s+decides\s+THE\s+OFF-CHAIN\s+GAP\b|\bOFF-CHAIN\s+TERMINAL\s+\([^)]*\):\s+NOT\s+REPAIRED\b|\bSawOffChainLookup`?\s+disables\b",
             "the off-chain gap's exact-key reuse from every site and its resolution-wide gate (superseded 2026-11-29 by check-site settlement and absence records)"
         },
+        // THE LOOP-NESTING LIMIT (Q-39, owner decision of 2026-11-28; C#-only host resource policy): each loop that has
+        // started running and has yet to finish counts once toward `EvaluationLimits.MaxLoopNesting`, on every route. So
+        // no current text says that the async twin route has no separate limit on loop nesting, that such a limit is
+        // undecided or an open owner decision, or that unbounded nesting can exhaust memory there.
+        {
+            @"\bno\s+separate\s+(?:limit\s+on\s+loop\s+nesting|loop-nesting\s+limit)\b|\b(?:loop-)?nesting\s+limit\s+(?:remains|is)\s+undecided\b|\blimit\s+on\s+loop\s+nesting\s+is\s+an\s+open\s+owner\s+decision\b|\bloop-nesting\s+limit\b[^.;\r\n]{0,120}\bis\s+not\s+decided\s+here\b|\bunbounded\s+nesting\s+can\s+exhaust\s+memory\b",
+            "loop nesting described as unbounded on the async twin route (superseded 2026-11-28 by Q-39: MaxLoopNesting bounds the loops running at once)"
+        },
     };
 
     [Theory]

@@ -91,7 +91,7 @@ public closed record EvalError
 
     /// <summary>
     /// True for every host resource-limit outcome: runtime or weighted structural
-    /// depth, steps, stack headroom, collection size and cumulative items, string size
+    /// depth, loop nesting, steps, stack headroom, collection size and cumulative items, string size
     /// and cumulative string units, and display. A structural reference cycle is
     /// malformed host input, not a resource limit. Host cancellation is not an error
     /// value at all — a cancelled run throws <see cref="OperationCanceledException"/>
@@ -115,6 +115,7 @@ public closed record EvalError
     private static bool IsResourceLimitKind(EvalError terminal) => terminal switch
     {
         EvaluationDepthExceeded
+            or EvaluationLoopNestingExceeded
             or AstDepthLimitExceeded
             or EvaluationStepLimitExceeded
             or EvaluationStackExhausted
@@ -221,6 +222,7 @@ public closed record EvalError
                 SpreadMissingOutput => KatLangErrorCode.SpreadMissingOutput,
                 UnresolvedImplicitParams => KatLangErrorCode.UnresolvedImplicitParams,
                 EvaluationDepthExceeded => KatLangErrorCode.EvaluationDepthExceeded,
+                EvaluationLoopNestingExceeded => KatLangErrorCode.EvaluationLoopNestingExceeded,
                 EvaluationStepLimitExceeded => KatLangErrorCode.EvaluationStepLimitExceeded,
                 CollectionSizeLimitExceeded => KatLangErrorCode.CollectionSizeLimitExceeded,
                 MaterializationLimitExceeded => KatLangErrorCode.MaterializationLimitExceeded,
@@ -486,6 +488,19 @@ public closed record EvalError
     /// not a property of the KatLang program: an in-budget program is unaffected.
     /// </summary>
     public sealed record EvaluationDepthExceeded(int Limit) : EvalError;
+
+    /// <summary>
+    /// Evaluation would have started one <c>while</c>/<c>repeat</c> loop more than may run at
+    /// once (<see cref="EvaluationLimits.MaxLoopNesting"/>, <see cref="EvaluationLimits.DefaultMaxLoopNesting"/>
+    /// when unset, bounded by <see cref="EvaluationLimits.MaxSupportedLoopNesting"/>).
+    /// <paramref name="Limit"/> is the limit actually enforced: that many loops had started
+    /// running and had yet to finish when the next one was refused. The refused loop runs
+    /// nothing — no round, no step invocation — and charges nothing. Host-runtime resource
+    /// policy, not a property of the KatLang program: a program that stays within the limit is
+    /// unaffected. Distinct from <see cref="EvaluationDepthExceeded"/>, which bounds active
+    /// algorithm invocations: a running loop charges no depth.
+    /// </summary>
+    public sealed record EvaluationLoopNestingExceeded(int Limit) : EvalError;
 
     /// <summary>
     /// Evaluation reached the deterministic step budget

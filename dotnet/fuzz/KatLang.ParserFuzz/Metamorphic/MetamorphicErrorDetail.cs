@@ -84,6 +84,7 @@ internal sealed record MetamorphicErrorDetail(
             EvalError.BadOpenForm => CategoryOnly("badOpenForm"),
             EvalError.IllegalInEval => CategoryOnly("illegalInEval"),
             EvalError.EvaluationDepthExceeded => Host("evaluationDepthExceeded"),
+            EvalError.EvaluationLoopNestingExceeded => Host("evaluationLoopNestingExceeded"),
             EvalError.EvaluationStepLimitExceeded => Host("evaluationStepLimitExceeded"),
             EvalError.EvaluationStackExhausted => Host("evaluationStackExhausted"),
             EvalError.CollectionSizeLimitExceeded => Host("collectionSizeLimitExceeded"),

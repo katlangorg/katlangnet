@@ -502,6 +502,8 @@ internal sealed record MetamorphicCase(
         var parts = new List<string>(8);
         if (limits.MaxDepth is { } depth)
             parts.Add("maxDepth=" + depth.ToString(CultureInfo.InvariantCulture));
+        if (limits.MaxLoopNesting is { } loopNesting)
+            parts.Add("maxLoopNesting=" + loopNesting.ToString(CultureInfo.InvariantCulture));
         if (limits.MaxSteps is { } steps)
             parts.Add("maxSteps=" + steps.ToString(CultureInfo.InvariantCulture));
         if (limits.MaxMaterializedItems is { } cumulative)

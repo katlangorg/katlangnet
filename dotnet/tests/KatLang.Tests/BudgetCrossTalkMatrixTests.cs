@@ -75,6 +75,15 @@ public class BudgetCrossTalkMatrixTests
         ExplicitDefaultValue: EvaluationLimits.MaxSupportedDepth,
         LimitErrorKind: nameof(EvalError.EvaluationDepthExceeded));
 
+    // The default (1,024) is LOWER than the ceiling (4,096), unlike every other always-active limit, so the
+    // value "written out explicitly" is the default and the ceiling is merely another non-binding value.
+    private static readonly LimitDimension MaxLoopNestingDim = new(
+        "MaxLoopNesting", LimitClass.RuntimeEvaluation, (l, v) => l with { MaxLoopNesting = (int)v },
+        MinimumValid: 1, SearchCeiling: EvaluationLimits.MaxSupportedLoopNesting,
+        NonBindingValues: [EvaluationLimits.MaxSupportedLoopNesting, EvaluationLimits.DefaultMaxLoopNesting, 64],
+        ExplicitDefaultValue: EvaluationLimits.DefaultMaxLoopNesting,
+        LimitErrorKind: nameof(EvalError.EvaluationLoopNestingExceeded));
+
     private static readonly LimitDimension MaxStepsDim = new(
         "MaxSteps", LimitClass.RuntimeEvaluation, (l, v) => l with { MaxSteps = v },
         MinimumValid: 1, SearchCeiling: 4_000_000,
@@ -125,14 +134,14 @@ public class BudgetCrossTalkMatrixTests
         LimitErrorKind: null);
 
     /// <summary>
-    /// Every limit the public <see cref="EvaluationLimits"/> surface exposes. All eight
-    /// participate as UNRELATED dimensions; the seven with an evaluation verdict also
+    /// Every limit the public <see cref="EvaluationLimits"/> surface exposes. All nine
+    /// participate as UNRELATED dimensions; the eight with an evaluation verdict also
     /// serve as primaries. Adding a public limit without adding it here leaves a hole,
     /// which <see cref="Inventory_CoversEveryPublicEvaluationLimit"/> refuses.
     /// </summary>
     private static readonly LimitDimension[] AllDimensions =
     [
-        MaxDepthDim, MaxStepsDim, MaxAstDepthDim, MaxCollectionItemsDim,
+        MaxDepthDim, MaxLoopNestingDim, MaxStepsDim, MaxAstDepthDim, MaxCollectionItemsDim,
         MaxMaterializedItemsDim, MaxStringLengthDim, MaxMaterializedStringCharsDim, MaxDisplayLengthDim,
     ];
 
@@ -473,6 +482,12 @@ public class BudgetCrossTalkMatrixTests
         // Step-heavy, shallow, no strings and no collections.
         Source("StepHeavyShallowLoop", "Probe = 1\nInc = x + 1\nInc(0).repeat(400)", MaxStepsDim),
 
+        // Loops nested through their steps, three running at once: the loop-nesting limit and steps,
+        // with no depth beyond the root's own calls (a running loop charges none).
+        Source("NestedLoopSteps",
+            "Probe = 1\nL3(x) = x + 1\nL2(x) = L3(x).repeat(2)\nL1(x) = L2(x).repeat(2)\nL1(0).repeat(2)",
+            MaxLoopNestingDim, MaxStepsDim),
+
         // Deep evaluation, tiny result: depth and steps, nothing else.
         Source("DeepRecursionTinyResult", $"Probe = 1\n{CountDown}f(40)", MaxDepthDim, MaxStepsDim),
 
@@ -719,9 +734,9 @@ public class BudgetCrossTalkMatrixTests
 
     /// <summary>
     /// For every corpus case, every primary limit, and both sides of that limit's exact
-    /// boundary: adding any SUBSET of the other seven limits — each at a value already
+    /// boundary: adding any SUBSET of the other eight limits — each at a value already
     /// proved non-binding for this program — must leave the verdict untouched.
-    /// The power set is exhaustive (2^7 per probe) rather than pairwise: the whole point
+    /// The power set is exhaustive (2^8 per probe) rather than pairwise: the whole point
     /// is the combinations that "should not matter".
     /// </summary>
     [Fact]
@@ -892,6 +907,7 @@ public class BudgetCrossTalkMatrixTests
 
         (LimitDimension Dim, long Value)[] minimal =
         [
+            (MaxLoopNestingDim, 1),
             (MaxCollectionItemsDim, 1),
             (MaxMaterializedItemsDim, 1),
             (MaxStringLengthDim, 0),

@@ -751,6 +751,21 @@ public sealed record KatLang.EvalError.EvaluationDepthExceeded : KatLang.EvalErr
   operator public static bool op_Equality(KatLang.EvalError.EvaluationDepthExceeded? left, KatLang.EvalError.EvaluationDepthExceeded? right)
   operator public static bool op_Inequality(KatLang.EvalError.EvaluationDepthExceeded? left, KatLang.EvalError.EvaluationDepthExceeded? right)
 
+public sealed record KatLang.EvalError.EvaluationLoopNestingExceeded : KatLang.EvalError, System.IEquatable<KatLang.EvalError.EvaluationLoopNestingExceeded>
+  ctor     public EvaluationLoopNestingExceeded(int Limit)
+  property protected override System.Type EqualityContract { get; }
+  property public int Limit { get; init; }
+  method   public virtual KatLang.EvalError.EvaluationLoopNestingExceeded <Clone>$()
+  method   public void Deconstruct(out int Limit)
+  method   public bool Equals(KatLang.EvalError.EvaluationLoopNestingExceeded? other)
+  method   public override bool Equals(object? obj)
+  method   public sealed override bool Equals(KatLang.EvalError? other)
+  method   public override int GetHashCode()
+  method   protected override bool PrintMembers(System.Text.StringBuilder builder)
+  method   public override string ToString()
+  operator public static bool op_Equality(KatLang.EvalError.EvaluationLoopNestingExceeded? left, KatLang.EvalError.EvaluationLoopNestingExceeded? right)
+  operator public static bool op_Inequality(KatLang.EvalError.EvaluationLoopNestingExceeded? left, KatLang.EvalError.EvaluationLoopNestingExceeded? right)
+
 public sealed record KatLang.EvalError.EvaluationStackExhausted : KatLang.EvalError, System.IEquatable<KatLang.EvalError.EvaluationStackExhausted>
   ctor     public EvaluationStackExhausted()
   property protected override System.Type EqualityContract { get; }
@@ -1064,10 +1079,12 @@ public readonly struct KatLang.EvalResult<T>
   operator public static KatLang.EvalResult<T?> op_Implicit(KatLang.EvalError error)
 
 public sealed record KatLang.EvaluationLimits : System.IEquatable<KatLang.EvaluationLimits>
+  const    public const int DefaultMaxLoopNesting = 1024
   const    public const int MaxSupportedAstDepth = 300
   const    public const int MaxSupportedCollectionItems = 100000
   const    public const int MaxSupportedDepth = 128
   const    public const int MaxSupportedDisplayLength = 1000000
+  const    public const int MaxSupportedLoopNesting = 4096
   const    public const int MaxSupportedStringLength = 1000000
   ctor     public EvaluationLimits()
   property public static KatLang.EvaluationLimits Default { get; }
@@ -1075,6 +1092,7 @@ public sealed record KatLang.EvaluationLimits : System.IEquatable<KatLang.Evalua
   property public int? MaxCollectionItems { get; init; }
   property public int? MaxDepth { get; init; }
   property public int? MaxDisplayLength { get; init; }
+  property public int? MaxLoopNesting { get; init; }
   property public long? MaxMaterializedItems { get; init; }
   property public long? MaxMaterializedStringChars { get; init; }
   property public long? MaxSteps { get; init; }
@@ -1603,6 +1621,7 @@ public enum KatLang.KatLangErrorCode : int
   DeferredBranchForwardsEnclosingParameter = 92
   UnreachableClauseAfterCatchAll = 93
   ReservedLoadBinding = 94
+  EvaluationLoopNestingExceeded = 95
 
 public sealed class KatLang.KatLangException : System.Exception
   ctor     public KatLangException(System.Collections.Generic.IReadOnlyList<KatLang.KatLangError> errors)

@@ -42,6 +42,7 @@ namespace KatLang.Evaluation;
 internal sealed class EvaluationBudget
 {
     private readonly int _maxDepth;
+    private readonly int _maxLoopNesting;
     private readonly long _maxSteps;
     private readonly int _maxCollectionItems;
     private readonly long _maxMaterializedItems;
@@ -49,6 +50,7 @@ internal sealed class EvaluationBudget
     private readonly long _maxMaterializedStringChars;
     private readonly CancellationToken _cancellationToken;
     private int _depth;
+    private int _activeLoops;
     private long _steps;
     private long _materializedItems;
     private int _peakTransientExpansion;
@@ -303,6 +305,13 @@ internal sealed class EvaluationBudget
         return RetainTerminalCore(error);
     }
 
+    /// <summary>
+    /// The terminal failure this run has retained, or <c>null</c>. Observation only, like
+    /// <see cref="CurrentDepth"/>: unlike <see cref="CheckContinuation"/> it reads no token and no host
+    /// termination, so a test can see what a limit retained in a run its host ended.
+    /// </summary>
+    internal EvalError? RetainedTerminalFailure => Volatile.Read(ref _terminalFailure);
+
     private EvalError RetainTerminalCore(EvalError error)
     {
         while (true)
@@ -323,6 +332,7 @@ internal sealed class EvaluationBudget
     {
         ArgumentNullException.ThrowIfNull(limits);
         _maxDepth = limits.EffectiveMaxDepth;
+        _maxLoopNesting = limits.EffectiveMaxLoopNesting;
         _maxSteps = limits.EffectiveMaxSteps ?? long.MaxValue;
         _maxCollectionItems = limits.EffectiveMaxCollectionItems;
         _maxMaterializedItems = limits.EffectiveMaxMaterializedItems ?? long.MaxValue;
@@ -1160,6 +1170,71 @@ internal sealed class EvaluationBudget
     private EvalError RefuseLoopEntry()
         => CheckContinuation() ?? RetainTerminal(new EvalError.EvaluationStackExhausted());
 
+    /// <summary>The enforced loop-nesting limit (the default, or the configured value up to the ceiling).</summary>
+    internal int MaxLoopNesting => _maxLoopNesting;
+
+    /// <summary>
+    /// THE LOOP-NESTING LIMIT (Q-39, owner decision November 28, 2026; C#-only host resource policy, no
+    /// Lean counterpart — Lean models the unlimited evaluation): admits ONE <c>while</c>/<c>repeat</c>
+    /// that will run a round as a loop running at once, or refuses it when
+    /// <see cref="EvaluationLimits.MaxLoopNesting"/> loops already are. Called once per loop by
+    /// <c>Evaluator.EvalNeedLoop</c>, after the loop-entry host-stack backstop
+    /// (<see cref="TryAdmitLoopEntry"/>) and before the step is projected, planned or invoked; the
+    /// loop holds its admission through every round, the calculation of its final state, a suspension
+    /// and a planned loop's handover to the generic rounds, and releases it exactly once
+    /// (<see cref="ExitLoop"/>, from the <c>using</c> of <c>Evaluator.ActiveLoop</c>).
+    ///
+    /// <para><b>A count of its own.</b> A running loop is not a level of call nesting: it charges no
+    /// depth, so <see cref="CurrentDepth"/> and <see cref="PeakDepth"/> are untouched and a round's
+    /// step charge stays the round kernel's. For the same reason a fold continuation does not suspend
+    /// it (<see cref="EnterFoldContinuation"/> resets the depth a <c>reduce</c> step's accumulator runs
+    /// at, never this count): a loop whose step waits for a lazy accumulator is still running, and
+    /// that is the state the limit bounds.</para>
+    ///
+    /// <para><b>The admission observes nothing.</b> Below the limit it only counts, so a run that
+    /// stays within the limit keeps the value, effects, counters and cancellation chokepoints it
+    /// always had, whatever the limit is (Q-09b). Only the refusal reads the run's state, in the
+    /// chokepoints' order (<see cref="CheckContinuation"/>): host cancellation or a host exception
+    /// the run already carries ends the run first, a failure the run already retained keeps its
+    /// place, and otherwise <see cref="EvalError.EvaluationLoopNestingExceeded"/> — carrying the
+    /// enforced limit — is retained as the run's terminal failure. A refused loop was never
+    /// admitted: no counter or peak moves and there is nothing to release.</para>
+    /// </summary>
+    internal EvalError? TryEnterLoop()
+    {
+        if (_activeLoops >= _maxLoopNesting) return RefuseLoopNesting();
+
+        _activeLoops++;
+        if (_activeLoops > PeakLoopNesting) PeakLoopNesting = _activeLoops;
+        return null;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private EvalError RefuseLoopNesting()
+        => CheckContinuation() ?? RetainTerminal(new EvalError.EvaluationLoopNestingExceeded(_maxLoopNesting));
+
+    /// <summary>
+    /// Ends the loop a successful <see cref="TryEnterLoop"/> admitted. Fail-loud on underflow, like
+    /// <see cref="ExitInvocation"/>: a double release would let a later nest outrun the limit, and
+    /// only an evaluator ownership bug can reach it.
+    /// </summary>
+    internal void ExitLoop()
+    {
+        if (_activeLoops <= 0)
+            throw new InvalidOperationException("Cannot end a running loop that was not admitted.");
+
+        _activeLoops--;
+    }
+
+    /// <summary>
+    /// Loops this run has admitted and not yet ended. Observation only, like <see cref="CurrentDepth"/>:
+    /// it lets a test assert that every admitted loop is released exactly once, on every exit path.
+    /// </summary>
+    internal int CurrentLoopNesting => _activeLoops;
+
+    /// <summary>The most loops this run had running at once. Observation only, like <see cref="PeakDepth"/>.</summary>
+    internal int PeakLoopNesting { get; private set; }
+
     /// <summary>
     /// Dynamic invocation levels currently held open by this run. Observation only, like
     /// <see cref="PeakDepth"/>: reading it cannot change what is evaluated. It exists so a
@@ -1221,7 +1296,10 @@ internal sealed class EvaluationBudget
     /// itself, or starts another fold, opens its own levels through
     /// <see cref="TryEnterInvocation"/> and <see cref="TryEnterArgumentEvaluation"/>, and reaches
     /// the same ceiling. Nothing is charged: steps, items and string units are untouched, and
-    /// every executed step still charges its own invocation.</para>
+    /// every executed step still charges its own invocation. Only the DEPTH is the fold's: a loop
+    /// the suspended step started is still running while it waits for the accumulator, so it stays
+    /// counted towards the loop-nesting limit (<see cref="TryEnterLoop"/>), and a fold whose every
+    /// step keeps a loop waiting holds one running loop per element.</para>
     ///
     /// <para>Returns the suspended depth for <see cref="ExitFoldContinuation"/>, which the caller
     /// invokes from a <c>finally</c>. <see cref="ActiveFoldContinuations"/> and

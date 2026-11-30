@@ -391,4 +391,12 @@ public enum KatLangErrorCode
 
     /// <summary>Front-end <see cref="DiagnosticCode.ReservedLoadBinding"/>.</summary>
     ReservedLoadBinding = 94,
+
+    /// <summary>
+    /// The limit on simultaneously running <c>while</c>/<c>repeat</c> loops was exceeded
+    /// (<see cref="EvalError.EvaluationLoopNestingExceeded"/>). An evaluation resource limit
+    /// (see <see cref="KatLangError.IsResourceLimit"/>), numbered after the families that
+    /// existed when it was added.
+    /// </summary>
+    EvaluationLoopNestingExceeded = 95,
 }

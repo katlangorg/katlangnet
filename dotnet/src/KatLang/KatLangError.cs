@@ -528,6 +528,8 @@ public sealed class KatLangError
             EvalError.SpreadMissingOutput => FormatSpreadMissingOutput(renderFragment),
             EvalError.UnresolvedImplicitParams e => Text(FormatUnresolvedImplicitParams(e)),
             EvalError.EvaluationDepthExceeded e => $"Evaluation recursion limit of {e.Limit} was exceeded",
+            EvalError.EvaluationLoopNestingExceeded e =>
+                $"Evaluation loop nesting limit of {e.Limit} was exceeded: too many while/repeat loops are running at once",
             EvalError.EvaluationStepLimitExceeded e => $"Evaluation step limit of {e.Limit} was exceeded",
             EvalError.CollectionSizeLimitExceeded e =>
                 $"Collection size limit of {e.Limit} items was exceeded; requested {e.Requested} items",

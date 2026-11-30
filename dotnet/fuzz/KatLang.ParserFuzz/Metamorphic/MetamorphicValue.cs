@@ -152,6 +152,7 @@ internal static class MetamorphicValue
     internal static string? ErrorPayload(EvalError error) => Innermost(error) switch
     {
         EvalError.EvaluationDepthExceeded depth => Limit(depth.Limit),
+        EvalError.EvaluationLoopNestingExceeded loops => Limit(loops.Limit),
         EvalError.EvaluationStepLimitExceeded steps => Limit(steps.Limit),
         EvalError.CollectionSizeLimitExceeded collection => Limit(collection.Limit, collection.Requested),
         EvalError.MaterializationLimitExceeded materialization => Limit(materialization.Limit),

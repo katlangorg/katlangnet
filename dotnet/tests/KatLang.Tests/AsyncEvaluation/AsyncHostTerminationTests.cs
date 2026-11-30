@@ -52,6 +52,13 @@ public class AsyncHostTerminationTests
     /// </summary>
     private const int OracleDepth = 12;
 
+    /// <summary>
+    /// The loop-nesting allowance of the recursions through loop steps that go deeper than the default
+    /// limit of 1,024 running loops (Q-39): the ceiling. Their subject is how a host ends a deep run, so
+    /// the loop-nesting limit must not end it first.
+    /// </summary>
+    private static readonly EvaluationLimits DeepLoopNesting = new() { MaxLoopNesting = EvaluationLimits.MaxSupportedLoopNesting };
+
     private sealed class HostFailure(string message) : Exception(message);
 
     private static Result Atom(Decimal128 value) => new Result.Atom(value);
@@ -421,8 +428,9 @@ public class AsyncHostTerminationTests
     [InlineData("athrowcancel")]
     public async Task OutcomeThrows_StayConstant_BeyondTheDepthLimit_ThroughLoopSteps(string operation)
     {
-        // Loop steps charge no depth, so this route nests far past MaxDepth (128). At 1,000 levels
-        // one host failure used to be raised 20,037 times and allocate 41.9 GB.
+        // Loop steps charge no depth, so this route nests far past MaxDepth (128); 1,000 running loops
+        // are within the default loop-nesting limit (1,024). At 1,000 levels one host failure used to be
+        // raised 20,037 times and allocate 41.9 GB.
         using var host = new Host();
         var twin = await RunOnTwinRoute(host, Recursion("loop", operation, depth: 1000));
 
@@ -530,14 +538,15 @@ public class AsyncHostTerminationTests
     [InlineData("agate")]
     public async Task ARunawayLoopStepRecursion_CancelledAtDepth_ReturnsWithConstantUnwindWork(string operation)
     {
-        // An unbounded recursion through loop steps: nothing but cancellation stops it, and the
-        // twin route continues it on fresh stacks (StackHop). The host cancels when the recursion
-        // reaches level 2,000; `gate` returns normally and the next chokepoint observes the token,
+        // An unbounded recursion through loop steps, continued by the twin route on fresh stacks
+        // (StackHop). Under the largest loop-nesting allowance the cancellation is what stops it: the
+        // host cancels when the recursion reaches level 2,000, well before the 4,096 loops that
+        // allowance admits; `gate` returns normally and the next chokepoint observes the token,
         // `agate` suspends at every level and the observation after its await sees it. Thrown
         // through the twins, cancelling at depth 1,000 took 9 to 27 s and 36 GB, and the audit's
         // free-running case did not return within 200 s.
         using var host = new Host { GateThreshold = 2000 };
-        var twin = await RunOnTwinRoute(host, $"R(n) = if({operation}(n) < 0, 0, R(n + 1).repeat(1))\nR(0) + mark(1)");
+        var twin = await RunOnTwinRoute(host, $"R(n) = if({operation}(n) < 0, 0, R(n + 1).repeat(1))\nR(0) + mark(1)", DeepLoopNesting);
 
         var cancelled = Assert.IsAssignableFrom<OperationCanceledException>(twin.Thrown);
         Assert.Equal(host.Token, cancelled.CancellationToken);
@@ -550,7 +559,7 @@ public class AsyncHostTerminationTests
     {
         using var host = new Host();
         using var throws = new OutcomeThrows(host);
-        var run = KatLangEngine.RunAsync(Recursion("loop", "held", depth: 2000), host.Options(twinRoute: true));
+        var run = KatLangEngine.RunAsync(Recursion("loop", "held", depth: 2000), host.Options(twinRoute: true, DeepLoopNesting));
         await host.HeldReached.Task.WaitAsync(HangGuard);
 
         host.Cancellation.Cancel();

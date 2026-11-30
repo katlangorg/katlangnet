@@ -138,7 +138,9 @@ public class LoopEntryBackstopTests
     /// Source pin, like <see cref="StructuralNestingStackBackstopTests.AllFourRowLoopFunnels_OpenWithTheStackProbe"/>:
     /// the loop's setup opens with the twin-only hop and the shared admission, before the step is projected.
     /// Moving either below the projection or the planner, or dropping the hop, changes no ordinary test result
-    /// and re-opens the overflow (or the twin's early stack verdict) on that route.
+    /// and re-opens the overflow (or the twin's early stack verdict) on that route. The loop-nesting limit's
+    /// admission (Q-39, <see cref="LoopNestingLimitTests"/>) follows them: a physical stack refusal comes first,
+    /// and the loop is counted before its step is projected.
     /// </summary>
     [Fact]
     public void TheLoopSetup_OpensWithTheHopAndTheAdmission_BeforeTheStepIsProjected()
@@ -153,12 +155,14 @@ public class LoopEntryBackstopTests
             .Skip(1)
             .Select(static line => line.Trim())
             .Where(static line => line.Length > 0 && line != "{" && !line.StartsWith("//", StringComparison.Ordinal))
-            .Take(3)
+            .Take(5)
             .ToArray();
 
         Assert.Equal("if (asynchronous && StackHop.HostStackIsLow()) await new StackHop();", statements[0]);
         Assert.Equal("if (ctx.Budget.TryAdmitLoopEntry() is { } stackRefusal) return stackRefusal;", statements[1]);
-        Assert.StartsWith("var projection = asynchronous", statements[2], StringComparison.Ordinal);
+        Assert.Equal("using var activeLoop = EnterActiveLoop(ctx, out var nestingRefusal);", statements[2]);
+        Assert.Equal("if (nestingRefusal is not null) return nestingRefusal;", statements[3]);
+        Assert.StartsWith("var projection = asynchronous", statements[4], StringComparison.Ordinal);
         // One loop entry: nothing else starts the rounds of a loop.
         Assert.Equal(1, CountOccurrences(source, "TryAdmitLoopEntry()"));
     }

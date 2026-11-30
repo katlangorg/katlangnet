@@ -59,6 +59,8 @@ public class KatLangErrorCodeTests
                 new EvalError.UnresolvedImplicitParams(["x"]), KatLangErrorCode.UnresolvedImplicitParams, false),
             [typeof(EvalError.EvaluationDepthExceeded)] = (
                 new EvalError.EvaluationDepthExceeded(10), KatLangErrorCode.EvaluationDepthExceeded, true),
+            [typeof(EvalError.EvaluationLoopNestingExceeded)] = (
+                new EvalError.EvaluationLoopNestingExceeded(10), KatLangErrorCode.EvaluationLoopNestingExceeded, true),
             [typeof(EvalError.EvaluationStepLimitExceeded)] = (
                 new EvalError.EvaluationStepLimitExceeded(10), KatLangErrorCode.EvaluationStepLimitExceeded, true),
             [typeof(EvalError.CollectionSizeLimitExceeded)] = (
@@ -278,14 +280,14 @@ public class KatLangErrorCodeTests
     }
 
     [Fact]
-    public void IsResourceLimit_ClassifiesNineVariants_AndNoDiagnosticOriginError()
+    public void IsResourceLimit_ClassifiesTenVariants_AndNoDiagnosticOriginError()
     {
-        // The classified set is unchanged from the pre-M5 internal classifier:
-        // nine evaluation resource-limit variants; a structural cycle is
+        // The classified set is the pre-M5 internal classifier's nine evaluation
+        // resource-limit variants plus the loop-nesting limit (Q-39): ten. A structural cycle is
         // malformed input, front-end source-processing limits are diagnostics
         // (never evaluation outcomes), and cancellation throws
         // OperationCanceledException instead of producing an error value.
-        Assert.Equal(9, VariantSamples.Values.Count(entry => entry.IsResourceLimit));
+        Assert.Equal(10, VariantSamples.Values.Count(entry => entry.IsResourceLimit));
         Assert.False(new EvalError.AstCycleDetected().IsResourceLimit);
 
         var sourceLimitDiagnostic = KatLangError.FromDiagnostic(
@@ -543,6 +545,7 @@ public class KatLangErrorCodeTests
             ["DeferredBranchForwardsEnclosingParameter"] = 92,
             ["UnreachableClauseAfterCatchAll"] = 93,
             ["ReservedLoadBinding"] = 94,
+            ["EvaluationLoopNestingExceeded"] = 95,
         };
 
         // The retired STR-02 values (75-79) are no member's value.

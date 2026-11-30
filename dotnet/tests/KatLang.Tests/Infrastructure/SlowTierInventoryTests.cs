@@ -109,8 +109,8 @@ public class SlowTierInventoryTests
             "StrategyNeutralBudgetParityTests.LongLoops_ChargeExactlyTheGenericCheckpoints_AcrossTheFirstBlockBoundary"),
         new("ResourceLimitTerminalityTests.TheLimitLaw_ALimitMayStopARunButNeverChangeItsValue",
             Category.ExhaustiveScan,
-            "Seventeen absorption-shaped programs under two seeds at every value of six limit sweeps (548 values), "
-            + "each a whole engine run: about 18,600 runs.",
+            "Seventeen absorption-shaped programs under two seeds at every value of seven limit sweeps, "
+            + "each a complete engine run.",
             "ResourceLimitTerminalityTests.TheLimitLaw_ALimitMayStopARunButNeverChangeItsValue_ForFiveShapes"),
         new("IntegerDivisionContractTests.BoundaryMatrix_SourceEvaluationAndPlannedLoop_AgreeWithTheHelper",
             Category.ExhaustiveScan,
@@ -120,13 +120,13 @@ public class SlowTierInventoryTests
             "IntegerDivisionContractTests.BoundaryMatrix_SourceEvaluationAndPlannedLoop_AgreeWithTheHelper_OnEveryEighthRow"),
         new("BudgetCrossTalkMatrixTests.EngineAgreesOnSuccessWithTheStructuredSurfaces",
             Category.ExhaustiveScan,
-            "Every budget case, primary limit and probe under every subset of the seven other limits (128 subsets), "
+            "Every budget case, primary limit and probe under every subset of the eight other limits (256 subsets), "
             + "on the engine and the structured evaluator.",
             "BudgetCrossTalkMatrixTests.EngineAgreesOnSuccessWithTheStructuredSurfaces_ForNoneEachAndAllOtherLimits"),
         new("BudgetCrossTalkMatrixTests.BudgetConfiguration_UnrelatedLimitValueDoesNotChangeVerdict",
             Category.ExhaustiveScan,
             "Every budget case, primary limit and probe under each unrelated limit at every non-binding value and "
-            + "every pair of unrelated limits at every combination of their values (210 configurations per probe).",
+            + "every pair of unrelated limits at every combination of their values (276 configurations per probe).",
             "BudgetCrossTalkMatrixTests.BudgetConfiguration_UnrelatedLimitValueDoesNotChangeVerdict_ForEveryPairAtItsFirstValues"),
 
         // ── Old-versus-new algorithm checks ──
@@ -148,6 +148,11 @@ public class SlowTierInventoryTests
             "ScopeVisibilityIterativeUpdateTests.IterativeUpdates_MatchTheRecursiveAlgorithm_OnAStratifiedSlice"),
 
         // ── Full-size stack and memory checks ──
+        new("LoopNestingLimitTests.TheBriefsLongFoldControl_CompletesAt128_WithOneLoopRunning",
+            Category.FullSizeStackOrMemory,
+            "The 300-element fold executes 4,499,950 rounds per route while holding at most one loop slot. "
+            + "The per-pull-request case checks the same accumulator demand order and peak on all three routes at 60 elements.",
+            "LoopNestingLimitTests.AFoldWhoseRepeatCountIsTheAccumulator_NeedsOneSlot"),
         new("NativeRecordEqualityTests.TwoHundredThousandLevels_EqualAndHashWithoutRecursion",
             Category.FullSizeStackOrMemory,
             "Equality and hashing of 200,000-level record graphs in fourteen shapes, in process. The slice keeps two "

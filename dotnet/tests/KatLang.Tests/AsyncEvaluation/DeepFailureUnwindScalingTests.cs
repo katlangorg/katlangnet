@@ -37,8 +37,13 @@ public class DeepFailureUnwindScalingTests
 
     private const int OracleStack = 64 * 1024 * 1024;
 
-    /// <summary>Bounds a run even if a regression stops the recursion from reaching its base.</summary>
-    private static readonly EvaluationLimits Limits = new() { MaxSteps = 1_000_000 };
+    /// <summary>
+    /// Bounds a run even if a regression stops the recursion from reaching its base, and gives it the largest
+    /// loop-nesting allowance (Q-39): the deepest recursion here keeps 2,000 loops running at once, beyond the
+    /// default limit of 1,024 and within the ceiling. Unwinding a failure is the subject, so the loop-nesting
+    /// limit must not be the failure.
+    /// </summary>
+    private static readonly EvaluationLimits Limits = new() { MaxSteps = 1_000_000, MaxLoopNesting = EvaluationLimits.MaxSupportedLoopNesting };
 
     private sealed class HostFailure(string message) : Exception(message);
 

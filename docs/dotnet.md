@@ -115,6 +115,15 @@ else
 }
 ```
 
+`EvaluationLimits` holds the run's resource limits, each independent of the others. A limit can stop a run and never changes the result of a run that completes; one that is reached ends the run with an `EvalFailure` whose error has `IsResourceLimit` set and a code of its own, so a host can report which limit it was.
+
+- **`MaxDepth`** bounds how many algorithm invocations are active at once (128 at most; `EvaluationDepthExceeded`).
+- **`MaxSteps`** bounds the work of the whole run, counted in steps: one per invocation and per executed loop round, plus bulk charges for long expression and comparison work (unlimited when unset; `EvaluationStepLimitExceeded`).
+- **`MaxLoopNesting`** bounds how many `while`/`repeat` loops are running at once (`EvaluationLoopNestingExceeded`). A loop counts once from its first round until it has finished, however many rounds it runs and including while it waits for another calculation, so a million rounds of one loop need a limit of one, and loops that run one after another reuse the same allowance. Loops nest when a loop step starts a loop of its own. The limit is `EvaluationLimits.DefaultMaxLoopNesting` (1,024) when unset; a higher value is accepted up to `EvaluationLimits.MaxSupportedLoopNesting` (4,096) and clamped above it, and zero or a negative value throws `ArgumentOutOfRangeException`. The error's `Source` is an `EvalError.EvaluationLoopNestingExceeded` whose `Limit` is the limit that was enforced. A running loop charges no depth, so `MaxDepth` and `MaxLoopNesting` do not affect each other.
+- **`MaxCollectionItems`**, **`MaxMaterializedItems`**, **`MaxStringLength`** and **`MaxMaterializedStringChars`** bound the values a run builds, and **`MaxAstDepth`** the nesting of the program itself.
+
+Independently of these limits, a run that would exhaust the host stack stops with `EvaluationStackExhausted`; where that happens depends on the host and is never promised.
+
 ## Parsing, editor tooling and the evaluator layer
 
 `Parser.Parse`/`ParseAsync` run the same complete front end without evaluating — for validation and for editor tooling through `Semantics.SemanticModelBuilder.Build(parseResult)`, which models every parse result: a program whose module is missing (no downloader, or a load that failed) keeps its `load` directives in a provisionally elaborated tree, and the names that module could supply are classified as indeterminate rather than as errors. `Evaluator.Run`/`RunAsync`/`RunFlat`/`RunFlatAsync` are a lower layer: they evaluate a host-built `Expr` exactly as given, without parsing, module loading, front-end elaboration, or the program's `MinDecimalPlaces` / `MaxDecimalPlaces` settings, so they are not source runners. The package ships its XML documentation and is marked trimmable and NativeAOT-compatible, with the trim and AOT analyzers run over it on every build.

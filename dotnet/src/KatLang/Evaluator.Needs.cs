@@ -2129,8 +2129,9 @@ public static partial class Evaluator
     /// It owns what happens ONCE per loop, and only when a round will run: the loop passes the host-stack
     /// backstop of its entry first (<see cref="EvaluationBudget.TryAdmitLoopEntry"/>: a loop-step invocation
     /// charges no depth, so this is the one probe that recursion routed through loop steps crosses at every
-    /// level on every strategy; the async run first continues on a fresh stack, <see cref="StackHop"/>), the
-    /// step's CALLABLE is projected
+    /// level on every strategy; the async run first continues on a fresh stack, <see cref="StackHop"/>), it is
+    /// admitted as ONE loop running at once and stays counted until this entry returns
+    /// (<see cref="EnterActiveLoop"/>, the loop-nesting limit, Q-39), the step's CALLABLE is projected
     /// only when an iteration needs it, the optimizer (<see cref="LoopOptimizer"/>) is tried once the step
     /// is projected, and the step's binding is prepared once. Every generic round then runs in the ONE round
     /// kernel (<see cref="RunGenericLoopRounds"/>) — this route's rounds and, after a planned handover, the
@@ -2168,6 +2169,14 @@ public static partial class Evaluator
             // TWIN-ONLY (the synchronous run never hops): see StackHop.
             if (asynchronous && StackHop.HostStackIsLow()) await new StackHop();
             if (ctx.Budget.TryAdmitLoopEntry() is { } stackRefusal) return stackRefusal;
+            // THE LOOP-NESTING LIMIT (Q-39; EvaluationBudget.TryEnterLoop), after the hop and the
+            // backstop and before the step is projected, planned or invoked: this loop now counts as
+            // ONE loop running at once, until the `using` ends with this block — through every
+            // round, the final state's demand, a suspension, and a planned loop's handover to the
+            // generic rounds. A refused loop was never admitted: it charges and runs nothing, and
+            // its empty scope ends nothing.
+            using var activeLoop = EnterActiveLoop(ctx, out var nestingRefusal);
+            if (nestingRefusal is not null) return nestingRefusal;
             // CALLABLE projection only now, when an iteration needs the step: a zero-iteration
             // `repeat` never projects or validates it (LOOP-05), and a step argument with no
             // CALLABLE identity is NotAnAlgorithm (Q-06, LOOP-08), never a VALUE demand.
@@ -2224,7 +2233,10 @@ public static partial class Evaluator
                 ctx.LoopDiagnostics?.RecordOptimizedLoopFallback(asynchronous || !ctx.EnableLoopOptimization ? "loop optimization disabled" : shapeFallback ?? "loop plan unsupported step shape");
             }
             prepared = PrepareUserLoopStep(step, ctx);
+            // The rounds and the final state's demand run INSIDE this block, while the loop is counted.
+            return await RunGenericLoopRounds(step, prepared, repeat, remaining, state, initialSources, ctx, values, stepName, asynchronous).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
         }
+        // A loop of zero rounds: it was not admitted, and the kernel only materializes the incoming state.
         return await RunGenericLoopRounds(step, prepared, repeat, remaining, state, initialSources, ctx, values, stepName, asynchronous).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
     }
 
