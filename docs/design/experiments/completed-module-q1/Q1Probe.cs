@@ -3,6 +3,7 @@
 // and scope K. Nothing here is a production design: the redirect exists so its results can be compared.
 // The two Direct routes (November 29, 2026) answer the same eligible requests with a fresh empty seed instead, the
 // shipped empty-output shortcut extended to the bounded class, so that skipping the walk can be compared with making it.
+// The ForcedWalk route and LimitProbe.cs (November 30, 2026) belong to the limits experiment.
 namespace KatLang;
 
 internal static partial class PropertyDependencyGraphBuilder
@@ -43,6 +44,13 @@ internal static partial class PropertyDependencyGraphBuilder
         /// a member of another completed module keeps the ordinary request.
         /// </summary>
         DirectOwnHolder,
+
+        /// <summary>
+        /// THE FORCED ORDINARY WALK (the limits experiment of November 30, 2026): today's route with the shipped empty
+        /// shortcut switched off, so a module with no opens and no rows is walked like any other, in the shared modes
+        /// too. It separates walking the resolved view from everything else the reference mode changes.
+        /// </summary>
+        ForcedWalk,
     }
 
     internal static Q1Route Q1Mode;
@@ -73,6 +81,7 @@ internal static partial class PropertyDependencyGraphBuilder
         Q1EmptyShortcuts = Q1Reaches = Q1AmbiguousChildren = Q1AlternateDeclarations = 0;
         Q1Ledgers.Clear();
         q1Views.Clear();
+        Q1LimitReset();
     }
 
     private static void Q1Count(string key) => Q1Census[key] = Q1Census.GetValueOrDefault(key) + 1;

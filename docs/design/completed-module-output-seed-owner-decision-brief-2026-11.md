@@ -1,12 +1,16 @@
 # Reusing the output seed of a completed module that a branch holds
 
-> **Re-measure the static charges before deciding (note of November 29, 2026).** The charge difference behind "Q1 is false" and behind the direct shortcut's counterexample came from one mechanism: a settlement that had found an owner on no level of its site's chain was kept for its exact bound owners only, so a second read under another bound owner settled it again. The owner decision on off-chain exposure lookups of the same day ([brief](offchain-exposure-owner-decision-brief-2026-11.md), option C; `evaluator-and-hosting.md`, THE ABSENCE RECORD) keeps such a settlement by its footprint for the site it was computed from, so the second read reuses it on both routes. The pinned witness now takes the same settlement frames with and without the walk (`CompletedProviderSummaryTests.WalkingTheResolvedView_CostsALaterExactReadItsSettlementReuse` and `AModuleWithOpensOrALiteralRow_IsStillWalked_AndALaterReadPaysTheReferencesFrames`, whose two-frame expectations are now zero). The static-work figures and program counts in this brief (368 against 366, 213 against 211, the 41 of 3,493 programs) predate that change and were not re-measured; the member-evaluation and retention figures do not depend on it. Nothing else in the brief is changed by this note.
+> **Re-measured on November 30, 2026 at `3517aac1`: the charge can decide a refusal.** Walking the resolved view still costs a later reader something, and ordinary source turns it into a different public outcome with no host limit set. A branch that reads the owner-bound member inside sixteen nested owners, in the first link of a 22-link branching chain, is refused at its second selection on today's route (`StaticStructureLimitExceeded`, the operation's work bound of 1,147,904 units, stopped at a settlement frame). The direct shortcut and the A2 redirect both return its value after 13,518 units. With 21 links every route accepts. The shipped empty shortcut shows the same difference the other way round: the same member in a module with no opens and no rows succeeds today and is refused when its walk is forced, and in the reference mode. [Limits](#limits-whether-the-charge-can-decide-a-refusal-november-30-2026)
+>
+> **What changed since November 29.** The two- and three-unit differences quoted below (368 against 366, 213 against 211, the 40 and 41 differing programs, the six of the shipped shortcut) are gone: all 3,517 programs of the Q1 and direct-shortcut corpora now charge every route the same static ledger. They came from a settlement that had found an owner on no level of its site's chain being kept for its exact bound owners only. The owner decision on off-chain exposure lookups ([brief](offchain-exposure-owner-decision-brief-2026-11.md), option C; `evaluator-and-hosting.md`, THE ABSENCE RECORD; commit `30b9149c`) keeps such a settlement by its footprint for the site it was computed from. The figures in the sections dated November 27 to 29 are those of their commits. The earlier member-evaluation and retention figures are historical measurements.
 
 **Owner decision requested, November 27, 2026. Prefer A2 for repeated member reads, for the bounded class of Q2 and with the charge reference of Q1 decided. Defer B.** A2 redirects the superseded resolved root R to the classified view C at the same sealed table T and scope K. It reuses the existing whole-summary entry. On the 4,000-member output-row layout the first selection over earlier content costs 77,216 KiB, then about 370 KiB per selection. Current policy spends about 61,760 KiB each time. A1 retains only the settled output seed for the new entry and needs a separate check on the views used to compute it. It is materially cheaper in live memory when branches hold modules without reading members. Owner approval of A2 should include that retention cost. B would move work and retention to first publication, including modules never read again. All three are proposals.
 
-**Q1 is false for the bounded class under the current charge contract.** In the smallest witness, a later selection returns the same values and exposure metadata but costs **368 units of static work on the existing route and 366 under A2**. The class is a successfully registered source module with a superseded user root and zero output rows or one literal row. Q2 establishes an empty settled root seed throughout this class. Whole-summary reuse also affects which member seeds a later lookup receives. An owner in one of those seeds can change settlement reuse. Keep the existing route under the current contract. Changing the reference charge and accepting whole-summary retention for a module that a branch only holds are separate owner decisions. [Q1 evidence](#q1-a2-retargeting-at-a-module-root)
+**Q1 is false for the bounded class under the current charge contract.** The class is a successfully registered source module with a superseded user root and zero output rows or one literal row. Q2 establishes an empty settled root seed throughout this class. Whole-summary reuse also affects which member seeds a later lookup receives, and an owner in one of those seeds changes what a later settlement can reuse. On November 29 the smallest witness cost a later selection 368 units of static work on the existing route and 366 under A2. That witness now costs both routes the same, and the difference that remains is larger: it is exponential in a chain's length and reaches the work bound (the note above). Keep the existing route under the current contract. Changing the reference charge and accepting whole-summary retention for a module that a branch only holds are separate owner decisions. [Q1 evidence](#q1-a2-retargeting-at-a-module-root)
 
-**The direct shortcut for that class changes the same charge (November 29, 2026).** Returning the empty seed without walking the module retains nothing and leaves keeping to the member read. It gives the same values, exposure metadata and diagnostics, and two or three units of static work fewer at later selections of the same kind of program. The tested shape, publication identity and holder checks all admit a counterexample. Production keeps the existing predicate. [Direct shortcut](#a0-for-the-bounded-class-the-direct-shortcut-evaluated-november-29-2026-not-adopted)
+**The direct shortcut for that class changes the same charge (November 29, 2026).** Returning the empty seed without walking the module retains nothing and leaves keeping to the member read. It gives the same values, exposure metadata and diagnostics wherever both routes are accepted, and it charged two or three units of static work fewer at later selections of the same kind of program. The tested shape, publication identity and holder checks all admit a counterexample. Production keeps the existing predicate. [Direct shortcut](#a0-for-the-bounded-class-the-direct-shortcut-evaluated-november-29-2026-not-adopted)
+
+**Three separate things.** *Current policy* is unchanged by this brief: the shipped shortcut keeps its class, every other module is walked, and nothing is kept for a module with rows or opens. *The charge reference* is the owner decision the limits experiment sharpens: today a module's literal row or root open, which contributes nothing to any seed, decides whether such a branch is accepted. *Held-only retention* is A2's own cost and is untouched by either: the direct shortcut retains nothing for a module a branch only holds, A2 retains its whole summary.
 
 The brief cites triage task `fe76f3feff744f8ea0e0fa3b95a6527d` at `35270a2b`. The historical measurements quoted here are from the archived review of the subsequent branch-owned repair, task `2e5c2fa9218b44aaaa1ff39266f9d2d1`, commit `7de84650`. This investigation started on clean `main` at `22dd3dd49714adcac9cbc50a2dff89bc5953164e`. [Current module rule](language-rules/evaluator-and-hosting.md#source-loading-and-deferred-modules) · [Lean/C# alignment](../../dotnet/src/KatLang/SEMANTIC-ALIGNMENT.md) · [Pinning tests](../../dotnet/tests/KatLang.Tests/CompletedProviderSummaryTests.cs)
 
@@ -28,7 +32,7 @@ The probe recorded these facts (scratch probe build of `22dd3dd4`; its output is
 | Context of request 1 | sealed table T of the completing unit; T names C, R carries the superseded mark for T and K; `ModuleUnitRegistry.HasCompleted(R)` |
 | R against C | every member body is a distinct object (41 of 41 at 40 members), with the same declaration and the same `Property.Exposure`; output rows are the same objects; open rows are rewritten copies |
 | Settled output seed of a module root | `SettledAtPrelude`: no references, no visible names, only required names and owner-qualified parameters. **Empty in every measured layout**, including a lifted root parameter (`q + 1`), a root elaborated to a callable alias (`public K = q + 1` / `K`) and a clause family row |
-| Static ledger | identical work, metadata, peak and storage units at every selection, for the baseline, the non-strict A1 prototype and A2, shared or unshared (1,000 members, four layouts). Walks over sealed facts charge nothing; the aggregate source charge is untouched. This holds for those layouts only: a branch that reads one owner-bound member twice is charged two or three more units of work when its memo holds the resolved view's results (Q1) |
+| Static ledger | identical work, metadata, peak and storage units at every selection, for the baseline, the non-strict A1 prototype and A2, shared or unshared (1,000 members, four layouts). Walks over sealed facts charge nothing; the aggregate source charge is untouched. This holds for those layouts only: a branch that reads one owner-bound member twice was charged two or three more units of work when its memo held the resolved view's results (Q1), until the absence record of November 29, and a reader inside sixteen owners still is charged more (Limits) |
 | Ownership | `OwnerQualifiedParameter` and `SummaryReference.ContentKey` distinguish owners by reference. With `public FB(x) = T2.Q(x) + Helper(x)`, request 1 binds `FB`'s escaping references to R's `FB` node. Request 2 receives these contextual results, so C's member summary can already carry R's owner nodes within a materialization. The window rejected that summary. Values and exposure metadata agreed on this witness. |
 
 The last row constrains every option. A kept summary must be computed over **one view** of the module. Otherwise later adopters receive owner identities that their own computation would not produce, and the verifying mode cannot always tell: a verifying adopter that walks R first mixes in the same way.
@@ -144,7 +148,7 @@ This source witness falsifies charge equivalence for the class. Q2's root-seed p
 
 Under the existing acceptance criteria, use the ordinary R request wherever exact charge parity is unestablished. The witness rules out enabling A2 on the entire literal/zero-output class, even with all the root identity checks. The isolated owner-free experiment gives one narrower boundary that matched the observed charges. No minimal or universally charge-preserving nontrivial predicate follows from the sweep. If the owner changes the reference charge, the tested candidate also requires the identity conditions, the Q2 output class and an unambiguous occurrence mapping for every dependency.
 
-**Limits.** The experiment compared deterministic outcomes and static counters on one machine. It recorded ledgers when deferred exposure returned successfully and compared the diagnostics from refused materializations separately. It did not inject cancellation, force a refusal at the two-unit margin, or measure allocation, concurrency or held-only retention. The additional checks in the scratch build can call cancellation checkpoints with a non-cancelled token. All measured charge differences were downward. The direction on an untested shape remains open because an off-chain owner can also disable discovery of reusable settlement components. Alias roots are outside the redirect.
+**Limits.** The experiment compared deterministic outcomes and static counters on one machine. It recorded ledgers when deferred exposure returned successfully and compared the diagnostics from refused materializations separately. It did not inject cancellation, force a refusal at the two-unit margin, or measure allocation, concurrency or held-only retention. The first two are the subject of the limits experiment of November 30. The additional checks in the scratch build can call cancellation checkpoints with a non-cancelled token. All measured charge differences were downward. The direction on an untested shape remains open because an off-chain owner can also disable discovery of reusable settlement components. Alias roots are outside the redirect.
 
 ### Q2. A2, ownership
 
@@ -157,6 +161,155 @@ Below the root the owners do differ. With `public FB(x) = { Hold = x + 1 ⏎ T2.
 ### R. B, retargeting a whole summary
 
 **Obligation.** Retain an occurrence-specific correspondence from each original body and scope to its final sealed view, including branches and reach projections. A shared body may have several occurrences. Rebuild every owner-qualified parameter, bound-owner reference and derived content key against the correct final owner. Preserve every selected provider, reference path, key, binding region, origin role and context-use decision. Exclude provisional dependencies, later `CompleteLookups` overrides and attempt-local representatives. Verify the staged whole summary against fresh unshared walks of the sealed body for both `Key(T, K)` and `Key(null, K)`, including re-anchoring where the computing table plays two roles. A changed selection, requirement, diagnostic or ledger charge is a semantic difference and rules that entry out. B also needs cancellation and failure isolation after retargeting and before publication.
+
+## Limits: whether the charge can decide a refusal (November 30, 2026)
+
+**Question.** Q1's limits left one thing untested: no refusal had been forced at the margin of the charge difference. Can ordinary source, under the limits a host can set, turn that difference into a different acceptance of the same selection?
+
+**Result (clean `main` at `3517aac1`; production code unchanged).** Yes. The difference the November 29 witnesses showed is gone. A larger one remains, and it decides a refusal under the bound admission gives the program, with nothing configured.
+
+### The arms
+
+Every arm ran the same source through the public entry `KatLangEngine.RunAsync` in a scratch build, and its ledgers were read after the run.
+
+| Arm | Output request for a completed module's resolved root | Share |
+| --- | --- | --- |
+| today | the shipped empty shortcut for a module with no opens and no rows, the ordinary walk otherwise | shared |
+| forced walk | the ordinary walk always: the shipped shortcut is switched off | shared |
+| direct | an empty seed without a walk for the class of Q2 (the candidate of November 29) | shared |
+| redirect | the A2 redirect for the class of Q2 | shared |
+| reference | the ordinary walk, nothing adopted or kept | none |
+
+The forced walk separates the walk itself from everything else the reference mode changes. On every program below it is charged exactly what the reference is charged.
+
+### What a host can set
+
+| Bound of a static operation | Value | Moved by a host |
+| --- | --- | --- |
+| work | 16,384 + 1,024 per admitted node and edge | no setting raises or lowers it |
+| reads | 65,536 + 4,096 per admitted node and edge | no setting raises or lowers it |
+| ledger storage | one slot per 64 bytes of `SourceProcessingLimits.MaxStaticStructureBytes` | lowered with the envelope |
+| query entries | the smaller of one per KiB of the envelope and 4,096 + 128 per node and edge | lowered with the envelope |
+| admitted nodes and edges | envelope / 32 and envelope / 8 | lowered with the envelope |
+
+For matched completed operations the only differing counter was work. The probe compares adapter work, metadata units, peak storage and storage at exposure completion and after the run. A refused arm can stop before the other arm incurs later charges. So the one bound that can see the difference is a bound no host setting moves, and two programs have adjacent work bounds only by differing in admitted nodes and edges, 1,024 units apiece. Each settlement frame of an exposure run costs one unit of work (`PropertyExposureResolver.SettlementFrameWork`), charged to the ledger of the operation that completes the unit. For a selected branch that is its materialization, whose bound is measured from the loaded body.
+
+A ledger is charged further after exposure ends (471 units against the 380 that the Q1 sections would quote for the minimal witness). Acceptance depends on the whole charge, so the figures in this section are whole-operation charges unless they say otherwise.
+
+### The earlier witnesses no longer differ
+
+The Q1 sweeps, the direct-shortcut sweeps and the five arms above were run again over the hand-built corpus (2,324 programs), the nine reduced witnesses and the conformance corpus (1,184 programs, 592 evaluating sources wrapped two ways). No program differs between any two routes in outcome, materialization diagnostics, exposure metadata, downloads or any ledger field. The minimal witness charges its later selections (380, 140, 9177, 9700, 9665) in 8 settlement frames on today's route, under the redirect and in the reference mode. Its whole charge is 471 units under a bound of 259,072.
+
+Walking the resolved view still leaves resolved owners in later reads: on today's route such a settlement makes absence tests that the other route does not (211 selections of the hand corpus). Each of them holds from the site the settlement was computed from and costs nothing.
+
+### What still differs: one footprint membership
+
+A settlement is reused under other bound owners where every bound-owner membership it read has the same answer. It records those reads as its footprint, at most sixteen of them (`SettlementShare.MaxFootprint`). One that reads a seventeenth is kept for its exact bound owners only.
+
+- **Classified seed.** The member's reference `Inner.Y` is bound by the classified `FB` node, and the requirement it settles names that node. The requirement is discharged by an owner its own reference binds. Such a read does not reach the enclosing settlements (`Frame.AbsorbFootprint`).
+- **Resolved seed.** The reference is bound by the resolved `FB` node, and the requirement still names the classified one (`AnchorPublishedSeed`). The membership is read as absent (`SummaryScope.TryResolveRequirement`), and an absent read reaches every settlement that reaches the member. Each of them carries one membership more.
+
+With fifteen owners both routes stay within a footprint. With sixteen the walked route is one over it. The program is a branch that holds the module of Q1's witness (`public FB(x) = { Inner = { public Y = x } ⏎ Inner.Y }` with the literal row `7`), declares nested owners `O1(p1)` to `On(pn)` around a branching chain (`P0 = { public A(x) = L.FB(x) + p1 + … + pn }`, `P1 = { public A(x) = P0.A(1) + 1 }`, then `Pi = { public A(x) = P(i-1).A(1) + P(i-2).A(1) }`), and returns `L.FB(n) + O1(1) * 0`. A first branch has completed the module. The second selection is charged, at 12 links:
+
+| Nested owners | today, forced walk, reference | direct, redirect |
+| --- | --- | --- |
+| 13 | 7,264 | 7,264 |
+| 14 | 7,695 | 7,695 |
+| 15 | 8,143 | 8,143 |
+| 16 | 11,412 | 8,608 |
+| 17 | 13,296 | 11,894 |
+| 18 | 15,197 | 13,795 |
+
+At sixteen owners and 12 links the walked routes take 3,753 settlement frames against 949, store 3,071 settlements against 709, and get 681 footprint hits against 239. Check-site work is the same (3,369 units) and no absence test is charged. The stage that spends the difference is the settlement frame.
+
+Among 429 further programs (eleven owner-sensitive modules, three roots, thirteen holders, four selections each) the arms differ under one holder only, a six-link chain inside sixteen owners: by 108 or 216 units at each later selection of 27 programs. Seventeen owners around a single read, components, sibling chains, forward references, nested readers and open walks show no difference.
+
+### The first differing public outcome
+
+Sixteen owners, the module with the literal row, second selection. Bounds are the admitted ones.
+
+| Links | Work bound | today, forced walk, reference | direct, redirect |
+| --- | --- | --- | --- |
+| 20 | 1,090,560 | accepted, 148,890 units | accepted, 12,536 |
+| 21 | 1,119,232 | accepted, 233,747 | accepted, 13,027 |
+| 22 | 1,147,904 | **refused** | accepted, 13,518 |
+
+At 22 links today's route returns `RunResult.EvalFailure` with one error. The candidates return `Success` with the values `1 1`.
+
+```
+StaticStructureLimitExceeded at [84:1, 84:6): while evaluating call to G1: Static structure analysis exceeded its resource bound. The static operation exceeded its work bound (1147904). This bound scales with the size of the analyzed program (16,384 + 1,024 per node and edge) rather than with the host's static-structure envelope, so no envelope setting raises or lowers it.
+```
+
+The refused charge is a settlement frame (`PendingResolution.ChargeFrame`), requested with 1,147,904 units charged. With that one ledger's bound lifted in the scratch build the same operation is charged 4,051,100 units. At 21 links the walked route's settlement share reaches its capacity (524,288 units of retained weight, `SettlementShare.DefaultCapacity`, against 14,353 on the other route), and past it nothing more is kept.
+
+A root open (`open 'tiny2'`) in place of the row gives the same result: at 22 links the walked arms are refused at the work bound of 1,170,432 and the candidates are charged 13,518 units.
+
+The same three programs, exported as files, give the same three results on the unmodified library through the public engine alone: `Success 1 1` at 21 links, the refusal above at 22, and `Success 1 1` at 22 links for the module without the row.
+
+### Adjacent supported host limits
+
+For the same 22-link literal-row source, the first accepting `MaxStaticStructureBytes` on the direct route is **2,248,704 bytes**. Only this supported host option changes between the two runs. All refusals below are `RunResult.EvalFailure` with one `StaticStructureLimitExceeded` at `[84:1, 84:6)` while evaluating `G1`.
+
+| Host envelope | Today, forced walk, reference | Direct shortcut, A2 redirect |
+| --- | --- | --- |
+| 2,248,703 bytes | Refused at a settlement-frame charge, work bound 1,147,904 | Refused at the metadata storage bound of 35,135 slots |
+| 2,248,704 bytes | Same work refusal at the same charge | `Success 1 1` |
+
+The extra byte admits one more 64-byte storage slot. It allows the candidates to finish. The walked arms exhaust their source-derived work allowance at either setting. At that charge all three have identical counters for adapter work (1,970), metadata (23,704), peak storage (28,926) and current storage (28,926). The storage refusal at the lower setting is a different reason for the same public diagnostic code.
+
+### Adjacent work bounds in the scratch probe
+
+No host setting gives two adjacent work bounds, so this part replaces the bound of one ledger in the scratch build. For the 21-link program:
+
+| Replaced work bound | today, forced walk, reference | direct, redirect |
+| --- | --- | --- |
+| 13,026 | refused | refused |
+| 13,027 to 233,746 | refused | accepted |
+| 233,747 and above | accepted | accepted |
+
+The bound is inclusive, and each arm is accepted exactly when the bound covers its whole charge. At 13,027 the walked arms report the work refusal at the 21-link program’s call site, stopped at a settlement frame. For the minimal witness no bound separates the arms: 470 refuses all of them and 471 accepts all.
+
+### The shipped shortcut has the same accounting
+
+The member in a module with no opens and no rows is the shipped shortcut's own class. There today's route is the one that skips the walk.
+
+| Sixteen owners, second selection | today (shipped shortcut), direct, redirect | forced walk, reference |
+| --- | --- | --- |
+| 21 links, bound 1,117,184 | accepted, 13,027 | accepted, 233,747 |
+| 22 links, bound 1,145,856 | accepted, 13,518 | **refused** (4,051,100 with the bound lifted) |
+
+Production therefore accepts the branch for the module without the row and refuses it for the module with the literal row `7`, and its shared modes accept a program that the reference mode refuses. The tests that compare the modes read values, exposure metadata and downloads at sizes where both are accepted.
+
+The six archived cases are `minimal/none/lazy-second-read`, `ownedpath/none/lazy-second-read` and `nestedliteral/none/` with `twice`, `lazy-second-read`, `root-also` and `all-members`. The six programs in which Q1 found the shipped shortcut charging less than the reference were the same accounting. Both commits around the off-chain decision were measured with this probe (the earlier one without the two charge names it does not have).
+
+- **`e58d2ae4`, the commit before it.** Q1's sweep finds the six again: two units fewer than the reference at each later selection of `minimal` and of four `nestedliteral` holders, three in `ownedpath`. It also finds the redirect's 40. Through the public engine the forced walk is charged exactly what the reference is charged in every program where either differs from today's route (ten programs: two units more at 21 selections, three at 4). The candidates are charged two or three units less than today's route in the twins with a literal row or an open (60 programs). A replaced bound separates the arms there too: Q1's witness is accepted from 457 units by the candidates and from 459 by the walked routes. The walk cost far more in a chain than it does now: at 12 links, 39,581 units inside thirteen owners against 4,699, and inside sixteen owners the walked routes were refused at 20 links.
+- **`30b9149c`, the commit of that decision.** All of those differences are gone together, in both sweeps. The footprint difference is exactly what it is at `3517aac1`: the same 27 programs, the same owner table, the same refusal at 22 links.
+
+In these witnesses the shipped shortcut and the two candidates differed from the walked routes for the same reason, the resolved owner in a later read's seed. The absence record removed its cost where the settlement's site decides reuse. The footprint still counts it.
+
+### Controls
+
+- **Other ledger fields.** The five public-engine arms compare adapter work, metadata units, peak storage and current storage on matching completed exposure runs. At the 22-link boundary the probe separately compares the walked arms at their common work refusal and all five arms on completing that selection with sufficient work allowance.
+- **Supported host limits.** For each `SourceProcessingLimits` setting, the smallest value at which the sixteen-owner program of 12 links still returns its unlimited result, and the result one unit below it where that value is supported, are the same on all five arms although their work differs (11,412 against 8,608). `MaxStaticStructureBytes`: 1,686,784, below it the metadata storage bound of 26,355 slots. `MaxAggregateSourceLength`: 3,882, below it `AggregateSourceLengthExceeded` at the branch's `load`. `MaxSourceLength`: 3,734, below it `SourceLengthExceeded`. `MaxModuleCount`, `MaxModuleDepth` and `MaxDiagnosticCount`: 1, the smallest supported setting for each.
+- **Cancellation.** A live token on both run options changes no outcome, ledger, bound or charge count on any arm. A token cancelled when the second materialization starts, or at its first, middle or last settlement charge, ends every arm in `OperationCanceledException` carrying the run's token, never in a refusal. On the refused 22-link program the same holds up to the last charge the bound admits.
+- **Determinism.** Every program of the two corpora and of the 429 was run twice on today's route, with identical outcomes, ledgers and bounds.
+
+### What this means for the decision
+
+- **Current policy.** Nothing changes. The shipped shortcut keeps its class and every other module is walked. That policy already makes a literal row or a root open, which contribute nothing to any seed (Q2), decide whether such a branch is accepted.
+- **The charge reference.** "A later selection may pay for settlement over the classified view alone" is no longer a question of two or three units. Under either answer some program changes between accepted and refused: adopting the direct shortcut or A2 for the class accepts the 22-link program that is refused today, and withdrawing the shipped shortcut would refuse the one that is accepted today. No program was found that a candidate refuses and today's route accepts, and none was ruled out.
+- **Held-only retention.** Unchanged and separate. The direct shortcut reaches the same charge as A2 here and retains nothing for a module a branch only holds; A2 retains its whole summary (3,100 KiB at 4,000 members, measured on November 27).
+- **A third way.** Keeping the two views apart in the summary memo, or binding a contextual hit's references by the view that was asked for, would remove the extra membership at its source and with it this difference, for every module shape. It is the proposal listed under On owner approval, and it changes the same charge.
+
+`CompletedProviderSummaryTests.WalkingTheResolvedView_CostsEveryLaterReaderOneFootprintMembership` pins the mechanism on production code at sizes that cost a few thousand frames: equal frames with fifteen owners, and with sixteen more frames on every walked route, growing faster than the chain while the skipped route's grow by a constant per link.
+
+### Limits of this experiment
+
+- The refusal itself is reproduced by the experiment's script and by its check on the unmodified library, not by a tracked test: the refused run settles more than a million frames, and the fast tier's existing work-bound refusals take two to three minutes each.
+- The mechanism was read from the code and confirmed by the owner-count and counter measurements. It was not proved to be the only remaining difference. Thirteen holders and eleven modules is a small space.
+- One machine, deterministic counters. No allocation, latency or concurrency was measured.
+- The adjacent-bound table uses a scratch seam, because no supported setting moves the work bound. The admitted-bound results use none.
+- A token cancelled at the very charge the bound refuses ended in cancellation on every walked arm. That result was recorded and not required: a frame's charge observes no token.
 
 ## Compatibility evidence
 
@@ -185,11 +338,13 @@ The direct shortcut was built into the test project the same way on November 29,
 | `WalkingTheResolvedView_CostsALaterExactReadItsSettlementReuse` | two more settlement frames wherever the resolved view was walked | flips for the literal row |
 | `OutputSeedWitnesses_AreTheSameWithAndWithoutTheShare`, the corpus in the verifying mode and every other test | values, exposure metadata, downloads, isolation | – |
 
+Both tables are those of their dates. Since the absence record the frame expectations of `WalkingTheResolvedView_CostsALaterExactReadItsSettlementReuse` and of `AModuleWithOpensOrALiteralRow_IsStillWalked_AndALaterReadPaysTheReferencesFrames` are zero and hold on either route. The second test's member-evaluation and kept-summary assertions still pin today's walk. `WalkingTheResolvedView_CostsEveryLaterReaderOneFootprintMembership` (November 30) pins what remains of the charge: inside sixteen owners every walked route, the literal row's included, takes more frames than the skipped one. Its literal-row expectations would flip under A2 and under the direct shortcut. That follows from the experiment's arms, which take the skipped route's charge there. Neither alternative was built into the test project for this test.
+
 The sharing-disabled witnesses compare values, exposure metadata of materialized bodies and total fetch counts. Distinct URLs serving identical text exercise declaration separation, and two modules opening different providers of `Z` make selection observable in the result. In the measured programs the settled output was always empty, so these end-to-end observations cannot distinguish exact reuse from returning an empty seed. The current verifier checks adopted entries. It does not compare the substituted root with an independent original walk. The Q1 comparison supplied that walk in a scratch build. The mode comparisons of these tests cover values, exposure metadata and downloads. They do not compare settlement frames, which already differ between the shared modes and the reference mode where the empty shortcut applies. Strict A1's experimental second store also needs its own publication and rollback observation.
 
 ## On owner approval
 
-- **The charge reference.** Decide whether a later selection may pay for settlement over the classified view alone. The current policy charges two or three extra units in the witnesses. A tight static-work limit can make a change in charge observable as a refusal. Under the current contract, keep the ordinary R fallback for those shapes. The direct shortcut for the bounded class waits on this decision and on no other: it retains nothing for a held module. If the charge may change, extend the shape condition of the shipped shortcut with the identity conditions of Q1's boundary and update the five pins listed under Compatibility evidence.
+- **The charge reference.** Decide whether a later selection may pay for settlement over the classified view alone. The current policy charged two or three extra units in the November 29 witnesses and charges none there since the absence record. What it still costs is one footprint membership, and with it, inside sixteen owners, the footprint: at its admitted work bound a selection is refused that the classified view alone would settle in a few thousand units ([Limits](#limits-whether-the-charge-can-decide-a-refusal-november-30-2026)). The shipped shortcut already charges its own class the lower amount, so the choice is between two references that both exist in production today, and either choice changes which programs are accepted. Under the current contract, keep the ordinary R fallback for those shapes. The direct shortcut for the bounded class waits on this decision and on no other: it retains nothing for a held module. If the charge may change, extend the shape condition of the shipped shortcut with the identity conditions of Q1's boundary and update the five pins listed under Compatibility evidence and the literal-row expectations of `WalkingTheResolvedView_CostsEveryLaterReaderOneFootprintMembership`.
 - **A2.** Accept the whole-summary retention cost for held-only branches before approving a redirect. Limit it to the bounded class of Q2 and to dependencies whose occurrences and provider selections can be justified under Q1. Decide eligibility before C is requested in the live memo. Keep other shapes on the existing path. Test cheap eligibility conditions before computing a context (the prototype added about 0.3% to the plain layout's keeping selection). After a policy change, update the seven cost pins, the literal-row expectations of `WalkingTheResolvedView_CostsALaterExactReadItsSettlementReuse`, the rule, the alignment manifest and the class remarks. Extending the class to general rows needs a proof that their root seeds are empty or carry no differing owner.
 - **Independent of A2.** The memo keys a contextual result by facts and scope, so a context-dependent resolved result can satisfy an exact classified request at the same facts and key, including in reference mode. Keeping the two views apart in the memo would remove the difference at its source. It changes the same charge, and it is a separate proposal.
 - **B, if approved later:** build the R→C node mapping during `RetargetTree`, stage both stored forms with the attempt, and pin its first-selection cost and its retention.
@@ -199,10 +354,18 @@ The sharing-disabled witnesses compare values, exposure metadata of materialized
 
 The deliverable is V1. It changes the decision material, its isolated reproduction and focused tests. From the repository root, build `dotnet/tests/KatLang.Tests/KatLang.Tests.csproj` and `dotnet/tests/KatLang.CLI.Tests/KatLang.CLI.Tests.csproj`. Run `dotnet test <project> --no-build --filter <filter>` with `FullyQualifiedName~KatLang.Tests.CompletedProviderSummaryTests.|FullyQualifiedName~KatLang.Tests.LanguageSpec.MaintainedDocumentationConsistencyTests.|FullyQualifiedName~SignatureSelectionReviewRegressionTests.ALaterUnit_ProjectsBelowAnEarlierUnitsReach_AndEarlierKeysReadItsFacts` for the library tests and `FullyQualifiedName~CliApplicationTests.MaintainedDocs_NeverNameTheRemovedSeedSpelling` for the CLI tests. Check the final diff and whitespace, including new experiment files.
 
-Local measurements, probes, prototype sources and test logs are under `artifacts/validation/outseed/`. The paired reviewer run used `HARNESS_SHARE=Shared` and `Unshared` in separate Release processes: `dotnet KatLang.Benchmarks.dll <alloc|counters> <report-prop|report-prop-out|owned-open> <1000|4000> 4 2`. The held-only run used `retained` with `held-only-out` and `held-only-open`. `review/commands.log` records the exact invocations and library fingerprints. These are single-machine allocations and live-heap comparisons. No latency measurement or formal equivalence proof was performed.
+The November 27 measurements, probes, prototype sources and test logs were written to `artifacts/validation/outseed/`, an ignored directory of the checkout the investigation ran in. **That archive is not available, and its location could not be established** (checked November 30, 2026 on MODA, the machine of the Q1, direct-shortcut and limits work). No directory of that name exists on either of its drives. The artifacts cleanup of November 27 did not move it: its ledger (`artifacts/cleanup-2026-11-27/moved-files.csv`) has no such path, and it ran fourteen hours before this brief was first committed. The task that produced the measurements (shared report `947714d8f1414f17b0f0029e540562c4`) is not in the machine's task store, and no Claude Code or Codex session log of that day on the machine mentions the directory. The allocation, retention and traversal figures of the sections dated November 27 therefore stand on this brief's own record of them and can be measured again only by rebuilding the harness. What can be reproduced from the checkout is the Q1, direct-shortcut and limits experiments below and the tracked tests. Later evidence on MODA is in the ignored directories `artifacts/validation/outseed-q1/`, `outseed-direct/`, `outseed-review-20261129T023536Z/` and `outseed-limits-20261130/`.
 
-**Reproduce Q1 at `461bb33cca6bc3ee5888f54577b9de06c33ba888`.** From the checkout root run `pwsh -NoProfile -File docs/design/experiments/completed-module-q1/reproduce.ps1 -Repository .` with Python 3 and the SDK in `global.json`. The script copies the current library sources to a new temporary directory, verifies each instrumentation anchor, builds the probe and runs the minimal witness and both corpora. It prints the directory containing the full build, witness, core and conformance logs. Add `-WitnessOnly` to reproduce the 368/366 difference alone. The experiment is separate from the shipped library. The Q2 report and inputs are archived under task `9fc0b208713a4a30af0ec67254956280`. [Reproduction script](experiments/completed-module-q1/reproduce.ps1)
+The paired reviewer run of November 27 used `HARNESS_SHARE=Shared` and `Unshared` in separate Release processes: `dotnet KatLang.Benchmarks.dll <alloc|counters> <report-prop|report-prop-out|owned-open> <1000|4000> 4 2`. The held-only run used `retained` with `held-only-out` and `held-only-open`. Its `review/commands.log` recorded the exact invocations and library fingerprints. These are single-machine allocations and live-heap comparisons. No latency measurement or formal equivalence proof was performed.
 
-**Reproduce the direct shortcut at `5be755da9ba7f8de158d8faca95152d121919fca`.** Add `-Direct` to the same command. After the minimal witness the script runs only the direct routes: the smallest counterexample (213 and 211), both corpora against today's route, the reference and the verifying mode, and the counters at 24 and 240 members. Two additional controls exercise a lone empty sequence and a dotted open on the same reduced owner-sensitive program. The probe repeats eligible requests in a separate memo with an open keep window and checks that they compute a summary and stage nothing. It checks the 41 and 33 ledger differences, the absence of any other difference, and the sixteen layouts whose last selection no longer depends on the width.
+**Reproduce the November 29 Q1 measurements with the script and library in `5be755da`.** The measured production baseline was `461bb33c`. Its successor contains the reproduction script. From the checkout root run `pwsh -NoProfile -File docs/design/experiments/completed-module-q1/reproduce.ps1 -Repository .` with Python 3 and the SDK in `global.json`. The script copies the current library sources to a new temporary directory, verifies each instrumentation anchor, builds the probe and runs the minimal witness and both corpora. It prints the directory containing the full build, witness, core and conformance logs. Add `-WitnessOnly` to reproduce the 368/366 difference alone. The experiment is separate from the shipped library. The Q2 report and inputs are archived under task `9fc0b208713a4a30af0ec67254956280`. [Reproduction script](experiments/completed-module-q1/reproduce.ps1)
 
-The production-code tests cover all four admitted literal kinds, the two memo-priming controls, the charge difference between a walked and a skipped resolved view, and, for every shape of the class, the reference's frames on today's route and a held-only branch's cost at two widths.
+**Reproduce the November 29 direct shortcut with the script and library in `e8a60be7`.** The measured production baseline was `5be755da`. Add `-Direct` to the same command. After the minimal witness the script runs only the direct routes: the smallest counterexample (213 and 211), both corpora against today's route, the reference and the verifying mode, and the counters at 24 and 240 members. Two additional controls exercise a lone empty sequence and a dotted open on the same reduced owner-sensitive program. The probe repeats eligible requests in a separate memo with an open keep window and checks that they compute a summary and stage nothing. It checks the 41 and 33 ledger differences, the absence of any other difference, and the sixteen layouts whose last selection no longer depends on the width.
+
+**The script follows the library it copies.** It instruments the current sources, so its expectations are those of the commit it is run at. The figures of November 29 (368 against 366, 213 against 211, the 40 and 41 differing programs) reproduce with the script of the commits named above. With this revision of the script and the production library at `3517aac1`, the default run and `-Direct` check that no route differs in any ledger field.
+
+**Reproduce the limits experiment from the revision containing this section** (production baseline `3517aac19162d54818fcd373c0a102e95c5272f5`). Add `-Limits` to the same command (about fifteen minutes). After the minimal witness the script runs the five arms through the public engine: both corpora (no difference), the 429 owner-sensitive programs (work differs under the sixteen-owner chain only), the owner counts 13 to 18, the chain lengths 20 to 23 for the module with the literal row and for the module without it and 21 to 22 for one with a root open, the adjacent replaced bounds at 21 links and for the minimal witness, every supported source-processing limit at 12 links, the adjacent host-envelope settings at 22 links, and cancellation on an accepted and on the refused program. It then exports the three boundary programs as files and runs them on an uninstrumented copy of the library through `KatLangEngine.RunAsync` alone (`public-check/`). It fails when a figure of the Limits section does not reproduce. The probe's `limits-detail <program> <materialization>` prints one selection's traversal counters per arm in evaluation order, and `limits-list heavy/<root>[+inside][@owners]/<links>/<padding>` prints a program.
+
+**Replay the six historical cases.** From the revision containing this section, run the same script with `-Repository . -SixAt e58d2ae4`, then with `-Repository . -SixAt 30b9149c`. It reads each pinned library tree from Git into a temporary directory and compares each named case on the shipped, forced-walk and unshared routes. Before the change, `nestedliteral/none/root-also` also differs on the first selection because the root has already loaded the module. After the change every delta is zero.
+
+The production-code tests cover all four admitted literal kinds, the two memo-priming controls, the frames of a walked and a skipped resolved view (equal for the second read of Q1's witness, unequal inside sixteen owners), and, for every shape of the class, the reference's frames on today's route and a held-only branch's cost at two widths.

@@ -7,7 +7,7 @@ using Graph = KatLang.PropertyDependencyGraphBuilder;
 using Route = KatLang.PropertyDependencyGraphBuilder.Q1Route;
 using Mode = KatLang.CompletedProviderSummaries.Mode;
 
-internal static class Driver
+internal static partial class Driver
 {
     private const string Host = "modules.example";
     private static string Url(string name) => $"https://{Host}/{name}.kat";
@@ -572,6 +572,8 @@ internal static class Driver
     private static async Task<int> Main(string[] args)
     {
         var command = args.Length > 0 ? args[0] : "core";
+        // The limits experiment (Limits.cs) has its own commands and its own exit codes.
+        if (args.Length > 0 && await LimitCommand(args) is { } limited) return limited;
         switch (command)
         {
             case "core":
@@ -606,7 +608,7 @@ internal static class Driver
             case "detail":
             {
                 // Settlement frames and counters of one program, selection by selection, in two routes.
-                var program = Corpus().Concat(Extra()).First(program => program.Name == args[1]);
+                var program = LimitProgram(args[1]);
                 var routes = args.Length > 2 ? args[2..].Select(Enum.Parse<Route>).ToArray() : [Route.Existing, Route.Redirect];
                 var modes = new[] { Mode.Shared, Mode.Unshared };
                 Console.WriteLine($"--- {program.Name}\n{program.Source}\n--- lib\n{program.Library["lib"]}");
@@ -653,7 +655,9 @@ internal static class Driver
                 break;
             default:
                 Console.Error.WriteLine("usage: core [filter] | conformance <features directory> [filter] | detail <program> [routes] | list [filter]"
-                    + " | direct [filter] | direct-conformance <features directory> [filter] | direct-widths");
+                    + " | direct [filter] | direct-conformance <features directory> [filter] | direct-widths"
+                    + " | limits-scan [filter] | limits-corpus [filter] | limits-files <directory> [filter] | limits-boundary <program> [materialization]"
+                    + " | limits-host <program> | limits-cancel <program> [materialization] | limits-list [filter]");
                 return 2;
         }
 

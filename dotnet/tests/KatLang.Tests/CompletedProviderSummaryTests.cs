@@ -1217,6 +1217,102 @@ public class CompletedProviderSummaryTests
         }
     }
 
+    /// <summary>
+    /// A branch body that holds the module and reads <c>FB</c> in its row and, inside <paramref name="owners"/> nested
+    /// owners <c>O{j}(p{j})</c>, in the first link of a branching chain of <paramref name="links"/> links
+    /// (<see cref="ExposureSettlementFootprintTests.BranchingLines"/>). That link reads every owner's parameter, so each
+    /// settlement that reaches it reads one bound-owner membership per owner.
+    /// </summary>
+    private static string OwnerBoundReadUnderOwners(int owners, int links)
+    {
+        var body = new StringBuilder($"L = load('{Url("lib")}')\n");
+        for (var owner = 1; owner <= owners; owner++)
+            body.Append(' ', 4 * owner).Append($"O{owner}(p{owner}) = {{\n");
+        var inner = new string(' ', 4 * (owners + 1));
+        body.Append(ExposureSettlementFootprintTests.BranchingLines(links, inner,
+            "L.FB(x)" + string.Concat(Enumerable.Range(1, owners).Select(static owner => $" + p{owner}"))));
+        body.Append(inner).Append($"P{links}.A(1)\n");
+        for (var owner = owners; owner >= 1; owner--)
+        {
+            body.Append(' ', 4 * owner).Append("}\n");
+            if (owner > 1)
+                body.Append(' ', 4 * owner).Append($"O{owner}({owner})\n");
+        }
+
+        return body.Append("    L.FB(n) + O1(1) * 0").ToString();
+    }
+
+    /// <summary>
+    /// WHAT THE WALK STILL COSTS: ONE FOOTPRINT MEMBERSHIP (the limits experiment of November 30, 2026 under
+    /// <c>docs/design/experiments/completed-module-q1</c>, run with <c>-Limits</c>). When the memo answers a later exact
+    /// read with the resolved view's seed, the member's reference is bound by the resolved <c>FB</c> node, and the
+    /// requirement it settles names the classified one: a bound-owner membership read as ABSENT, which every settlement
+    /// that reaches the member takes into its own footprint. Read from the classified view's seed, the same
+    /// requirement is discharged by the owner its reference binds itself, and that read reaches no enclosing
+    /// settlement. A footprint records at most <see cref="PropertyExposureResolver.SettlementShare.MaxFootprint"/>
+    /// memberships. With fifteen owners both routes stay within it and take the same frames. With SIXTEEN the walked
+    /// route reads a seventeenth membership, is kept for its exact bound owners only, and its frames outgrow the chain,
+    /// while the route that skipped the walk keeps the chain's linear frames.
+    /// <para>The walked routes are the reference mode and every mode over a module with a literal row; the skipped one
+    /// is the shipped empty shortcut in the shared modes. Values, exposure metadata and downloads are the same. In the
+    /// experiment the walked route's later selection exceeds its work bound at twenty-two links
+    /// (<see cref="DiagnosticCode.StaticStructureLimitExceeded"/>, the operation's work bound of 1,147,904 units, stopped
+    /// at a settlement frame) where the skipped one is charged 13,518 units; that run settles more than a million
+    /// frames and is reproduced by the experiment's script, not here.</para>
+    /// </summary>
+    [Fact]
+    public async Task WalkingTheResolvedView_CostsEveryLaterReaderOneFootprintMembership()
+    {
+        const int branches = 2;
+        const string frames = "RequiredAncestorSettlementFrames";
+        Program Reads(string rows, int owners, int links)
+            => Witness($"member read inside {owners} owners, {links} links", OwnerBoundMember + rows, _ => OwnerBoundReadUnderOwners(owners, links), branches: branches);
+        async Task<long[]> Frames(string rows, int owners, int links, CompletedProviderSummaries.Mode mode)
+            => [.. (await MaterializeAll(Reads(rows, owners, links), branches, mode)).Work.Select(static counters => counters[frames])];
+
+        // Fifteen owners: sixteen memberships on the walked route and fifteen on the other, both within a footprint.
+        foreach (var links in new[] { 6, 10 })
+        {
+            var reference = await Frames("", 15, links, CompletedProviderSummaries.Mode.Unshared);
+            Assert.Equal(reference, await Frames("", 15, links, CompletedProviderSummaries.Mode.Shared));
+            Assert.Equal(reference, await Frames("7\n", 15, links, CompletedProviderSummaries.Mode.Shared));
+        }
+
+        // Sixteen owners: the walked route reads a seventeenth membership.
+        var skipped = new Dictionary<int, long>();
+        var walked = new Dictionary<int, long>();
+        foreach (var links in new[] { 6, 8, 10 })
+        {
+            var reference = await Frames("", 16, links, CompletedProviderSummaries.Mode.Unshared);
+            var shortcut = await Frames("", 16, links, CompletedProviderSummaries.Mode.Shared);
+            // The completing selection summarizes one view, the resolved one its own table still names, in every mode.
+            Assert.Equal(reference[0], shortcut[0]);
+            Assert.Equal(shortcut, await Frames("", 16, links, CompletedProviderSummaries.Mode.Verified));
+            // The resolved view was walked: the reference mode, and every mode over the module with a literal row.
+            foreach (var mode in Enum.GetValues<CompletedProviderSummaries.Mode>())
+                Assert.Equal(reference, await Frames("7\n", 16, links, mode));
+            (skipped[links], walked[links]) = (shortcut[1], reference[1]);
+            Assert.True(walked[links] > skipped[links], $"{links} links: walked {walked[links]}, skipped {skipped[links]}");
+        }
+
+        // The skipped route's frames grow by a constant per link; the walked route's grow faster with every link.
+        Assert.Equal(skipped[8] - skipped[6], skipped[10] - skipped[8]);
+        Assert.True(walked[10] - walked[8] > walked[8] - walked[6], $"walked {walked[6]}, {walked[8]}, {walked[10]}");
+        Assert.True(walked[10] - skipped[10] > 2 * (walked[8] - skipped[8]), $"walked {walked[8]}, {walked[10]}; skipped {skipped[8]}, {skipped[10]}");
+
+        // The charge difference preserves the values, exposure metadata and download counts.
+        var expected = await Observe(Reads("", 16, 8), CompletedProviderSummaries.Mode.Unshared);
+        Assert.StartsWith("values ", expected.Outcome, StringComparison.Ordinal);
+        foreach (var rows in new[] { "", "7\n" })
+        {
+            foreach (var mode in Enum.GetValues<CompletedProviderSummaries.Mode>())
+            {
+                var observed = await Observe(Reads(rows, 16, 8), mode);
+                Assert.Equal((expected.Outcome, expected.Exposure, expected.Downloads), (observed.Outcome, observed.Exposure, observed.Downloads));
+            }
+        }
+    }
+
     // ── The class the direct empty-seed shortcut was proposed for (evaluated 2026-11-29, not adopted) ──
 
     /// <summary>A module whose public block <c>N</c> a holder's dotted open can name.</summary>
