@@ -244,6 +244,48 @@ def two_providers : Expr :=
 --   F(1)
 -- C# only (DeferredRegion): ok raw=1 n=1
 
+-- holder_and_definition (Q-60)
+--   Catalog = load('https://mods.test/catalog.kat')
+--   Quote(x) = load('https://mods.test/catalog.kat')
+--   Currency(item) = 'fallback'
+--   Catalog.Currency, Quote.Currency, Quote(3)
+def holder_and_definition : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Catalog" (Algorithm.withDeclarationId (some (.module 1)) (alg [] [] [{ (publicProp "Currency" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.stringLiteral "EUR"]))) with identity := some (.shared 0) }] [.num 10])), privateProp "Quote" (alg ["x"] [] [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.module 1)) (alg [] [] [{ (publicProp "Currency" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.stringLiteral "EUR"]))) with identity := some (.shared 0) }] [.num 10])))]), privateProp "Currency" (alg ["item"] [] [] [.stringLiteral "fallback"])] [(.dotCall (.resolve "Catalog") "Currency" none), (.dotCall (.resolve "Quote") "Currency" none), (.call (.resolve "Quote") [.num 3])])
+#guard obs holder_and_definition == "ok raw=S['EUR', 'fallback', 10] n=3"
+
+-- definition_shares_module (Q-60, Q-32 I-U)
+--   Catalog = load('https://MODS.test:443/./stamp.kat#alias')
+--   Quote(x) = load('https://mods.test/stamp.kat')
+--   Catalog.Serial, Quote(3), Quote(4), Catalog.Serial()
+def definition_shares_module : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Catalog" (Algorithm.withDeclarationId (some (.module 1)) (alg [] [] [{ (publicProp "Serial" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.resolve "tick") [])]))) with identity := some (.shared 0) }] [(.binary .mul (.resolve "Serial") (.num 100))])), privateProp "Quote" (alg ["x"] [] [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.module 1)) (alg [] [] [{ (publicProp "Serial" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.resolve "tick") [])]))) with identity := some (.shared 0) }] [(.binary .mul (.resolve "Serial") (.num 100))])))])] [(.dotCall (.resolve "Catalog") "Serial" none), (.call (.resolve "Quote") [.num 3]), (.call (.resolve "Quote") [.num 4]), (.dotCall (.resolve "Catalog") "Serial" (some []))])
+#guard obs definition_shares_module == "ok raw=S[1, 100, 100, 2] n=4"
+
+-- explicit_member_argument (Q-60, Q-31 H-P)
+--   Catalog = load('https://mods.test/priced.kat')
+--   Quote(x) = Catalog.Price(x)
+--   Catalog.Price(3), Catalog(3), Quote(3)
+def explicit_member_argument : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Catalog" (Algorithm.withDeclarationId (some (.module 0)) (alg ["x"] [] [publicProp "Price" (alg ["n"] [] [] [(.binary .mul (.param "n") (.num 10))])] [(.call (.resolve "Price") [.param "x"])])), privateProp "Quote" (alg ["x"] [] [] [(.dotCall (.resolve "Catalog") "Price" (some [.param "x"]))])] [(.dotCall (.resolve "Catalog") "Price" (some [.num 3])), (.call (.resolve "Catalog") [.num 3]), (.call (.resolve "Quote") [.num 3])])
+#guard obs explicit_member_argument == "ok raw=S[30, 30, 30] n=3"
+
+-- no_implicit_argument (Q-60, Q-31 H-P)
+--   Catalog = load('https://mods.test/priced.kat')
+--   Quote(x) = load('https://mods.test/priced.kat')
+--   Quote(3)
+def no_implicit_argument : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Catalog" (Algorithm.withDeclarationId (some (.module 1)) (alg ["x"] [] [{ (publicProp "Price" (Algorithm.withDeclarationId (some (.shared 0)) (alg ["n"] [] [] [(.binary .mul (.param "n") (.num 10))]))) with identity := some (.shared 0) }] [(.call (.resolve "Price") [.param "x"])])), privateProp "Quote" (alg ["x"] [] [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.module 1)) (alg ["x"] [] [{ (publicProp "Price" (Algorithm.withDeclarationId (some (.shared 0)) (alg ["n"] [] [] [(.binary .mul (.param "n") (.num 10))]))) with identity := some (.shared 0) }] [(.call (.resolve "Price") [.param "x"])])))])] [(.call (.resolve "Quote") [.num 3])])
+#guard obs no_implicit_argument == "err unresolvedImplicitParams"
+#guard errorObs no_implicit_argument == .matched (some { kind := "unresolvedImplicitParams", names := ["x"], counts := [] })
+
+-- holder_needs_argument (Q-31 H-P)
+--   Catalog = load('https://mods.test/priced.kat')
+--   Catalog
+def holder_needs_argument : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Catalog" (Algorithm.withDeclarationId (some (.module 0)) (alg ["x"] [] [publicProp "Price" (alg ["n"] [] [] [(.binary .mul (.param "n") (.num 10))])] [(.call (.resolve "Price") [.param "x"])]))] [.resolve "Catalog"])
+#guard obs holder_needs_argument == "err arity"
+#guard errorObs holder_needs_argument == .matched (some { kind := "arity", names := [], counts := [1, 0] })
+
 /--
 Encoded programs with evaluator guards.
 -/
@@ -254,9 +296,14 @@ def comparableCaseIds : List String := [
   "module_shadow",
   "inline_shadow",
   "one_provider",
-  "two_providers"
+  "two_providers",
+  "holder_and_definition",
+  "definition_shares_module",
+  "explicit_member_argument",
+  "no_implicit_argument",
+  "holder_needs_argument"
 ]
-#guard comparableCaseIds.length == 7
+#guard comparableCaseIds.length == 12
 
 /--
 Reviewed front-end, loader, and deferred-region exclusions.

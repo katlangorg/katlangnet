@@ -86,7 +86,7 @@ public class ModuleDifferentialTests
             comparable.Add(fixture.Id);
         }
 
-        SemanticExplorerLeanArtifactTests.AppendCountGuard(builder, "comparableCaseIds", comparable, 7,
+        SemanticExplorerLeanArtifactTests.AppendCountGuard(builder, "comparableCaseIds", comparable, 12,
             "Encoded programs with evaluator guards.");
         SemanticExplorerLeanArtifactTests.AppendCountGuard(builder, "csharpOnlyCaseIds", excluded, 3,
             "Reviewed front-end, loader, and deferred-region exclusions.");

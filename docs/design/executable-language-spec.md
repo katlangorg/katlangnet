@@ -225,8 +225,8 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   artifacts with
   `$env:KATLANG_REGENERATE_MAY_CAPTURE_CALLS = "1"; dotnet test ./dotnet/tests/KatLang.Tests/KatLang.Tests.csproj --filter MayCaptureCallsLeanArtifact`
 - `lean/CoreTests/ModuleDifferential.lean` (MODULE-DIFF-1, imported by the
-  canonical `CoreTests` target) evaluates seven elaborated programs from the
-  module identity, hygiene, and open-provider fixtures. Three C#-only cases cover
+  canonical `CoreTests` target) evaluates twelve elaborated programs from the
+  module identity, hygiene, open-provider and Q-60 holder fixtures. Three C#-only cases cover
   a front-end rejection, a failed fetch, and a deferred module region.
   `ModuleDifferentialTests` compares the C# and Lean observations against the
   corpus's hand-written expectations. The channel inventory is in

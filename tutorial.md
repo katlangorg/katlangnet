@@ -2903,6 +2903,8 @@ Vector(3, 4).Magnitude
 
 A loaded algorithm is called a **module**, and it is self-contained: its names mean what they mean inside the module itself, or the built-in names, never what the loading program defines. One address is one module, however often it is loaded, and a URL is fixed text in single quotes, never computed.
 
+Suppose a module defines `public Price(n) = n * 10`. Write `Catalog = load('…')` with its HTTPS URL to make `Catalog.Price` available. Then `Quote(x) = Catalog.Price(x)` passes an argument to that member, so `Quote(3)` gives `30`. A written parameter list, even an empty `()`, keeps the loaded module inside the definition. With `Quote(x) = load('…')`, calling `Quote(3)` evaluates the nested module's output without supplying `x` to it. Its members still belong to the nested module.
+
 The name `load` is reserved for loading modules, so a program cannot give it to anything of its own:
 
 ```

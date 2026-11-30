@@ -858,10 +858,11 @@ out host operations, cancellation and resource limits.
 
 ## Module programs (MODULE-DIFF-1 pilot)
 
-The pilot uses ten named programs drawn from `ModuleIdentityTests` and
-`ModuleHygieneTests`. The fixtures in `ModuleDifferentialCorpus` specify the
+The pilot uses fifteen named programs drawn from `ModuleIdentityTests`,
+`ModuleHygieneTests` and the Q-60 witnesses of `ModuleCapabilityTransparencyTests`.
+The fixtures in `ModuleDifferentialCorpus` specify the
 expected values, emitted counts, error payloads, diagnostic positions and requested
-URLs. `ModuleRouteAgreement.Modules` serves six fixed files in memory and raises a
+URLs. `ModuleRouteAgreement.Modules` serves nine fixed files in memory and raises a
 local error for a missing URL. Each parse and engine run gets a fresh downloader.
 
 | Fixtures | Hand-written expectation |
@@ -870,12 +871,15 @@ local error for a missing URL. Each parse and engine run gets a fresh downloader
 | `module_shadow`, `inline_shadow` | A module reads the prelude's `sum` and returns 3. The same body written inline reads the caller's `sum` and returns 999. |
 | `one_provider`, `two_providers`, `written_ambiguity` | A receiver-decided fallback returns 10 with one provider. Two providers give a runtime `ambiguousOpen` naming `F`. Writing the ambiguous name directly gives a C# front-end diagnostic at the name. |
 | `missing_module`, `selected_branch` | A missing file gives a positioned `LoadFetchFailed` after one request. A deferred branch fetches nothing during parsing, fetches once when selected, and returns 1. |
+| `holder_and_definition`, `definition_shares_module` | Q-60's program: `Catalog = load(u)` is the module holder and `Quote(x) = load(u)` holds the same module as one nested block. `Catalog.Currency` reads the module's member, `Quote.Currency` misses structurally and calls the program's `Currency`, and `Quote(3)` returns the module's output: `('EUR', 'fallback', 10)`. When the module's output row computes with its own ticked member, the holder's member read, two calls of `Quote` and a fresh explicit member call give `(1, 100, 100, 2)`: one declaration, under either spelling of its address. |
+| `explicit_member_argument`, `no_implicit_argument`, `holder_needs_argument` | The module's output row needs an input that the module does not define (`public Price(n) = n * 10` and the row `Price(x)`). `Catalog.Price(3)`, `Catalog(3)` and `Quote(3)` over `Quote(x) = Catalog.Price(x)` give 30 each. `Quote(3)` over `Quote(x) = load(u)` is `unresolvedImplicitParams` naming the module's own `x`, although the definition binds a parameter of that name: loading passes no argument. A bare read of the holder is `arity` (1, 0). The two failures are the block arm and the property arm of the one zero-argument value-demand law (Lean `zeroArgumentDemandError?`). |
 
-**Compared with Lean.** Seven admitted programs have a FORMAL-06 `obs` guard over the
-encoded tree and the fixture's expected observation. The runtime ambiguity also has
-a Q-67 `errorObs` guard. Both sides check plain and counted evaluation. C# checks
+**Compared with Lean.** Twelve admitted programs have a FORMAL-06 `obs` guard over the
+encoded tree and the fixture's expected observation. The three runtime failures (the
+ambiguity and the two missing inputs) also have a Q-67 `errorObs` guard. Both sides check
+plain and counted evaluation. C# checks
 the public asynchronous engine against the same values, counts and error details.
-The dependent E-21 artifact checks the plan-retention gate on those seven trees.
+The dependent E-21 artifact checks the plan-retention gate on those twelve trees.
 
 **C# only.** Each fixture runs with the in-memory files supplied in both orders.
 Each order must meet the same per-URL request counts and pinned outcome. The
@@ -886,8 +890,17 @@ admitted with a deferred region has no Lean evaluator guard. The encoder itself
 refuses the deferred tree as evaluator evidence, and the harness requires exactly
 that refusal. Any other encoder refusal fails the test.
 
-Lean consumes the tree the C# front end elaborated. The pilot covers numeric and
-sequence results and the provider error above. It measures neither downloader
+**Loader facts only C# observes.** The downloader records one request for the canonical
+URL even when a site spells it `https://MODS.test:443/./stamp.kat#alias`. C# decides
+which definition becomes the module holder, places the same declaration inside `Quote`,
+and infers the input of the separately elaborated module. The Lean guards start from
+that tree, with its module and member identities and its parameter lists already encoded.
+They check the member read, lexical fallback, shared tick, nested output and missing-input
+errors. The tree contains no request history.
+
+Lean consumes the tree the C# front end elaborated. The pilot covers numeric, string and
+sequence results, the provider error and the two missing-input errors above. It measures
+neither downloader
 request order nor cache-entry counts, structural keys, host events, scheduling,
 cancellation, resource limits, or editor behavior.
 

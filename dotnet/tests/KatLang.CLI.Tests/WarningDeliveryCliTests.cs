@@ -6,7 +6,8 @@ namespace KatLang.CLI.Tests;
 /// user statement <c>docs/cli.md</c> § Output and exit status). <c>check</c> prints the root parse's list, which
 /// holds an EAGERLY loaded module's warning at its load site; <c>run</c> and <c>eval</c> print no warning, also
 /// beside an error; and a module that only a deferred branch loads is fetched by no <c>check</c> and reported by
-/// no command, the contract's deliberate limit. Only the transport is substituted
+/// no command, the contract's deliberate limit. A clause written in such a branch's own body is root source, so
+/// <c>check</c> shows its warning at its position in the file and fetches nothing. Only the transport is substituted
 /// (<see cref="RecordingDownloader"/>), so every module input is deterministic and local.
 /// </summary>
 public sealed class WarningDeliveryCliTests
@@ -25,6 +26,16 @@ public sealed class WarningDeliveryCliTests
 
     private const string DeferredFamily = $"Pick(0) = 'none'\nPick(k) = {{\n    Lib = {LoadLibrary}\n    Lib.Describe(0)\n}}\n";
     private const string TwoLoadProgram = $"Pick(0) = 'none', 0\nPick(k) = {{\n    Lib = {LoadLibrary}\n    Gone = load('{Missing}')\n    Lib.Describe(0), Gone\n}}\nPick(1)\n";
+
+    /// <summary>
+    /// The deferred branch's own body writes a catch-all on line 4 and the clause it shadows on line 5, column 5.
+    /// The branch also loads the library, whose shadowed clause is a different warning.
+    /// </summary>
+    private const string WarnedBranchFamily =
+        $"Pick(0) = 'none'\nPick(k) = {{\n    Lib = {LoadLibrary}\n    G(x) = 'g'\n    G(0) = 'zero'\n    Lib.Describe(G(0))\n}}\n";
+
+    private const string BranchBodyWarning =
+        "[5:5] This clause is unreachable because the earlier 'G(x)' clause on line 4 matches every argument.";
 
     private static RecordingDownloader Downloader()
         => new(new Dictionary<string, string>
@@ -92,6 +103,34 @@ public sealed class WarningDeliveryCliTests
         Assert.Equal("none", run.TrimmedOutput);
         Assert.Equal("", run.Error);
         Assert.Empty(modules.RequestedUrls);
+    }
+
+    [Theory]
+    [InlineData("Pick(0)", "none", 0)]
+    [InlineData("Pick(1)", "any", 1)]
+    public async Task WarningWrittenInADeferredBranchBody_CheckWritesItAndFetchesNothing_WhetherOrNotTheBranchIsSelected(
+        string call, string value, int runFetches)
+    {
+        // Deferral concerns the branch's MODULES only. Its written clauses belong to the checked file, so the parse
+        // warns about them at their own position. The one line `check` writes has no `[while loading …]` prefix
+        // and names `G`: with nothing fetched it cannot be the library's warning, which no command reports, also
+        // when the run selects the branch and fetches the library.
+        using var file = new TempSourceFile(WarnedBranchFamily + call + "\n");
+
+        var checkModules = Downloader();
+        var check = await Cli.InvokeWithDownloaderAsync(checkModules.DownloadAsync, "check", file.Path, "--allow-loading");
+        var runModules = Downloader();
+        var run = await Cli.InvokeWithDownloaderAsync(runModules.DownloadAsync, "run", file.Path, "--allow-loading");
+
+        Assert.Equal(Success, check.ExitCode);
+        Assert.Equal("", check.Output);
+        Assert.Equal(BranchBodyWarning + Environment.NewLine, check.Error);
+        Assert.Empty(checkModules.RequestedUrls);
+
+        Assert.Equal(Success, run.ExitCode);
+        Assert.Equal(value + Environment.NewLine, run.Output);
+        Assert.Equal("", run.Error);
+        Assert.Equal(Enumerable.Repeat(Library, runFetches), runModules.RequestedUrls);
     }
 
     [Fact]

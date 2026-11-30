@@ -426,6 +426,13 @@ If ANY checklist item fails, fix the output before emitting it.
 
   A loaded module is self-contained: its names resolve in the module itself and then the built-in prelude, never in the importing program (an importer's `sum`, `abs`, or properties never change what it computes). A name the module does not define is a parameter of the member that uses it, so pass it as an argument (`Lib.Price(10)`) — or let a same-named parameter of the importing algorithm reach it by bare forwarding or formula lifting. Exception, for the module's members only: inside a clause that loads the module itself (`F(n) = { open 'url' … }`), pass it to the member explicitly (`Price(Base)`); an implicit hand-on to a module member there is refused when the clause is selected, while the program's own callables are forwarded to as usual. Every `load`/`open` of one URL in a program is the SAME module (`open 'url'` ≡ `Lib = load('url')` + `open Lib`), so its members are computed once; two URLs are two modules.
 
+  For a module that defines `public Price(n) = n * 10`, use its HTTPS URL in place of `…`. The directive alone, with no written parameter list, makes `Catalog` a module holder.
+
+      Catalog = load('…')
+      Quote(x) = Catalog.Price(x)
+
+  Here `Quote(3)` calls `Catalog.Price(3)` and gives `30`. A written parameter list, even `()`, keeps the module nested. With `Quote(x) = load('…')`, calling `Quote(3)` evaluates the module's output without supplying `x` to it. Its members still belong to the nested module.
+
   `load` requires exactly one literal single-quoted HTTPS URL, without user information (never `user@` or `user:password@` before the host). No dynamic loads: no variables, string expressions, callbacks, conditionals, or arithmetic in the URL, and no runtime-position `load(...)` (it is invalid as ordinary output). Module loading requires a downloader configured through the asynchronous parser/engine `RunOptions` surface and obeys an allowed-host policy (default allowlist: `katlang.org`). Do not invent local file loading or runtime URL construction (an interpolated URL is invalid):
 
       Url = 'https://katlang.org/lib.kat'
