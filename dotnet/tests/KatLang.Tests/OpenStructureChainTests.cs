@@ -327,7 +327,9 @@ public class OpenStructureChainTests
     // is `EvaluatorOpenChainStackProcessTests.NestedReceiverChain_CompletesOnSmallThreads`; the step and memo counts
     // below are the ones the recursive walk produced, so the explicit stack walks the same references in the same
     // contexts. Lean: `afReceiverChainProvides`, `afReceiverCycleAtDepth` and `afReceiverInaccessibleAtDepth` in
-    // `CoreTests/AliasForwarding.lean`.
+    // `CoreTests/AliasForwarding.lean`. A small source witness with a dot-route control is in the shared corpus
+    // (`open-nested-member-receivers-reach-the-written-depth`, `conformance/features/member-and-open-paths.json`), where
+    // every route and the derived Lean program must agree on its answer.
 
     /// <summary>Past the receiver depth the recursive walk fitted in the test host's worker thread.</summary>
     private const int LongReceiverChain = 1_000;

@@ -15,6 +15,8 @@ namespace KatLang.Tests;
 public sealed class OpenReferenceChainStaticWorkTests
 {
     private const string Library = "Lib = {\n  public X = 7\n  public Sub = {\n    public Y = 8\n  }\n}\n";
+    private static string CircularOwner(string head)
+        => $"L = {{ public x = {{ public x = 1 }} }}\n{head} = {{\n    N = {{\n        open L\n        public S = x\n        0\n    }}\n    N.S.x\n}}\n5";
 
     private static string NameChain(string head, int length, string target)
         => $"{head}0 = {target}\n" + string.Concat(Enumerable.Range(1, length).Select(i => $"{head}{i} = {head}{i - 1}\n"));
@@ -98,6 +100,129 @@ public sealed class OpenReferenceChainStaticWorkTests
         Assert.Equal(DiagnosticCode.StaticStructureLimitExceeded, diagnostic.Code);
         Assert.Contains("entry bound (1024)", diagnostic.Message, StringComparison.Ordinal);
         Assert.Null(refused.Root.CompletedStructure);
+    }
+
+    /// <summary>
+    /// What a root-open link adds over a body-open link: exactly the opened-name search that its alias body starts while
+    /// the owner walk of its row's name is still Unknown. That is <c>OpenedBinding</c> at the alias body, the root and the
+    /// prelude, plus the root's <c>OpenMatches</c> and <c>DeferredOpenPresence</c>, in each of the three strata (15 keys).
+    /// The owner walk then finds the root declaration. Whether these reads can wait is an open owner decision
+    /// (<c>docs/design/root-open-lookup-owner-decision-brief-2026-11.md</c>).
+    /// </summary>
+    [Fact]
+    public void ARootOpenLink_AddsExactlyTheOpenedNameSearch_OverABodyOpenLink()
+    {
+        static Dictionary<(StaticQueryKind, StaticQueryProjection, StaticCycleCheck, int), int> Keys(string family, int n)
+        {
+            var observations = new FrontEndTraversalObservations();
+            Assert.Empty(Parser.ParseObserved(Source(family, n), null, observations).Diagnostics);
+            return observations.StaticQueryEvaluations.Keys.GroupBy(key => (key.Kind, key.Projection, key.Stratum, key.Scope.Depth))
+                .ToDictionary(group => group.Key, group => group.Count());
+        }
+        static Dictionary<(StaticQueryKind, StaticQueryProjection, StaticCycleCheck, int), int> PerLink(string family)
+        {
+            var (shorter, longer) = (Keys(family, 100), Keys(family, 101));
+            return longer.Keys.Union(shorter.Keys)
+                .ToDictionary(group => group, group => longer.GetValueOrDefault(group) - shorter.GetValueOrDefault(group));
+        }
+
+        var root = PerLink("root-open");
+        var body = PerLink("body-open");
+        var extra = root.Keys.Union(body.Keys)
+            .Select(group => (group, count: root.GetValueOrDefault(group) - body.GetValueOrDefault(group)))
+            .Where(pair => pair.count != 0).OrderBy(pair => pair.group).ToList();
+        var expected = new[] { StaticCycleCheck.None, StaticCycleCheck.Lower, StaticCycleCheck.Formation }
+            .SelectMany(stratum => new[]
+            {
+                ((StaticQueryKind.Binding, StaticQueryProjection.OpenedBinding, stratum, 0), 1), // prelude
+                ((StaticQueryKind.Binding, StaticQueryProjection.OpenedBinding, stratum, 1), 1), // program
+                ((StaticQueryKind.Binding, StaticQueryProjection.OpenedBinding, stratum, 2), 1), // alias body
+                ((StaticQueryKind.Binding, StaticQueryProjection.OpenMatches, stratum, 1), 1),
+                ((StaticQueryKind.Binding, StaticQueryProjection.DeferredOpenPresence, stratum, 1), 1),
+            }).OrderBy(pair => pair.Item1).ToList();
+        Assert.Equal(expected, extra);
+        Assert.Equal(15, extra.Sum(pair => pair.count));
+    }
+
+    /// <summary>
+    /// THE OPENED-NAME LOWER BOUND IN CYCLIC INFERENCE: why the search above cannot simply be dropped while the owner is
+    /// Unknown. <c>P</c>'s classification of <c>x</c> has two consistent answers and is reported as circular. If
+    /// <c>x</c> is <c>P</c>'s input, <c>S = x</c> reads that parameter and the fallback <c>x</c> of <c>N.S.x</c> can be
+    /// selected. If it is not, <c>open L</c> gives <c>S</c> the member <c>x</c>, so the fallback is never selected. Either
+    /// way <c>S</c>'s own <c>x</c> is bound. The opened search finds <c>L.x</c> while <c>P</c>'s ownership is still
+    /// Unknown, and the resulting <c>Bound</c> fact decides that <c>S</c> has no input. Without that read <c>S</c> would
+    /// be reported as circular too. The control writes <c>P</c>'s parameter explicitly, so the owner walk decides <c>S</c>'s
+    /// <c>x</c> as that parameter.
+    /// </summary>
+    [Fact]
+    public void TheOpenedNameSearch_DecidesABodyBelowACircularOwner()
+    {
+        static (ParseResult Parsed, Dictionary<StaticQueryKey, StaticFactKind> Answers, object S) Observe(string source)
+        {
+            var observations = new FrontEndTraversalObservations();
+            var parsed = Parser.ParseObserved(source, null, observations);
+            var p = parsed.Root.Properties.Single(property => property.Name == "P").Value;
+            var n = p.Properties.Single(property => property.Name == "N").Value;
+            var s = n.Properties.Single(property => property.Name == "S").Value;
+            return (parsed, observations.StaticQueryAnswers, s.Declaration!);
+        }
+        static StaticFactKind Answer(Dictionary<StaticQueryKey, StaticFactKind> answers, object declaration, StaticQueryKind kind,
+            StaticQueryProjection projection, StaticCycleCheck stratum)
+            => Assert.Single(answers, pair => ReferenceEquals(pair.Key.Scope.Declaration, declaration) && pair.Key.Kind == kind
+                && pair.Key.Projection == projection && pair.Key.Stratum == stratum && pair.Key.Name is null or "x").Value;
+
+        var (circular, answers, s) = Observe(CircularOwner("P"));
+        var diagnostic = Assert.Single(circular.Diagnostics);
+        Assert.Equal(DiagnosticCode.SelfDependentInferredParameters, diagnostic.Code);
+        Assert.Contains("for 'P' because their classification is circular (x)", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Single(answers, pair => pair.Key.Kind == StaticQueryKind.Inputs && pair.Value == StaticFactKind.Unknown);
+        Assert.Equal(StaticFactKind.Bound, Answer(answers, s, StaticQueryKind.Binding, StaticQueryProjection.Default, StaticCycleCheck.Formation));
+        Assert.Equal(StaticFactKind.No, Answer(answers, s, StaticQueryKind.IsInput, StaticQueryProjection.Default, default));
+        Assert.Equal(StaticFactKind.Inputs, Answer(answers, s, StaticQueryKind.Inputs, StaticQueryProjection.Default, default));
+
+        var (control, controlAnswers, controlS) = Observe(CircularOwner("P(x)"));
+        Assert.Empty(control.Diagnostics);
+        Assert.Equal(StaticFactKind.Parameter, Answer(controlAnswers, controlS, StaticQueryKind.Binding, StaticQueryProjection.Default, StaticCycleCheck.Formation));
+        Assert.Equal(StaticFactKind.No, Answer(controlAnswers, controlS, StaticQueryKind.IsInput, StaticQueryProjection.Default, default));
+    }
+
+    public static TheoryData<string> OwnerWalkPrograms()
+    {
+        var programs = new TheoryData<string>
+        {
+            CircularOwner("P"),
+            StaticStructureWitnessSources.Cases["A.3.2"],
+            StaticStructureWitnessSources.Cases["strata0-get"],
+        };
+        foreach (var family in new[] { "root-open", "body-open", "dot", "cycle", "verdict", "self-dependent", "shared-suffix" })
+            programs.Add(Source(family, 3));
+        return programs;
+    }
+
+    /// <summary>
+    /// The premise of sharing the ordinary owner walk across strata, a separate proposal in the same brief. Each
+    /// <c>OwnedBinding</c> equation reads its level's stratum-free Q6 input and the same projection, in the same stratum,
+    /// at its parent. Its least solution is therefore identical in all three strata, as the shared <c>OpenHeadBinding</c>
+    /// already relies on. Every owner-walk key that detection reaches has the same fact in each stratum.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(OwnerWalkPrograms))]
+    public void TheOwnerWalk_HasTheSameFact_InEveryStratum(string source)
+    {
+        var raw = SourceProvenance.ParseSyntaxValidRoot(source);
+        var observations = new FrontEndTraversalObservations();
+        var operation = new StaticStructureOperation(raw, new(20_000_000, 4, 2_000_000, 80_000_000));
+        ParameterDetector.DetectPrevalidated(raw, observations: observations, structuralOperation: operation);
+        var owned = observations.StaticQueryEvaluations.Keys
+            .Where(key => key.Kind == StaticQueryKind.Binding && key.Projection == StaticQueryProjection.OwnedBinding).ToList();
+        Assert.NotEmpty(owned);
+        foreach (var key in owned)
+        {
+            var facts = new[] { StaticCycleCheck.None, StaticCycleCheck.Lower, StaticCycleCheck.Formation }
+                .Select(stratum => operation.Binding(key.Scope, key.Name!, StaticQueryProjection.OwnedBinding, stratum)).ToArray();
+            Assert.All(facts, fact => Assert.True(fact.Kind == facts[0].Kind && ReferenceEquals(fact.Scope, facts[0].Scope)
+                && ReferenceEquals(fact.Property, facts[0].Property), $"{key}: {string.Join(", ", facts.Select(f => f.Kind))}"));
+        }
     }
 
     /// <summary>Per-link keys of Q1 (bindings), Q2 (open providers), Q3 (target walks), Q4 (members), Q6 and Q7 (inputs).</summary>

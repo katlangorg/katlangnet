@@ -183,5 +183,33 @@
     "expectedRaw": "5",
     "expectedEmittedCount": 1,
     "explanation": "Reaching `B` again after its pending members were consumed is no return: `B.M.M.N` is `B.N`, a reference to `Q`, so `C.V` is 5."
+  },
+  {
+    "id": "open-nested-member-receivers-reach-the-written-depth",
+    "category": "name-resolution",
+    "source": "A = {\n    public N = Z\n    public V = 1\n}\nZ = {\n    public N = A\n    public V = 2\n}\nC0 = A\nC1 = C0.N\nD2 = C1\nC2 = D2.N\nC3 = C2.N\nB = {\n    open C3\n    V\n}\nE = {\n    open C2\n    V\n}\nB, E",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "2\n1"
+      }
+    ],
+    "expectedRaw": "S[2, 1]",
+    "expectedEmittedCount": 2,
+    "explanation": "An open target can be a member path whose receiver is itself a member-path reference. The member `N` alternates between `A` and `Z`, so `C1` and `D2` are `Z`, `C2` is `A` and `C3` is `Z`. `open C3` therefore provides `Z`'s `V` (2) and `open C2` provides `A`'s `V` (1): every nested receiver and the bare link `D2` between them is taken exactly once."
+  },
+  {
+    "id": "dot-nested-member-receivers-reach-the-written-depth",
+    "category": "name-resolution",
+    "source": "A = {\n    public N = Z\n    public V = 1\n}\nZ = {\n    public N = A\n    public V = 2\n}\nC0 = A\nC1 = C0.N\nD2 = C1\nC2 = D2.N\nC3 = C2.N\nC3.V, C2.V",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "2\n1"
+      }
+    ],
+    "expectedRaw": "S[2, 1]",
+    "expectedEmittedCount": 2,
+    "explanation": "The control of the nested open walk above: the same references read through ordinary dot access. `C3.V` is `Z`'s `V` and `C2.V` is `A`'s `V`, the values the two opens provide."
   }
 ]

@@ -323,12 +323,17 @@ holds auxiliary records alongside engine entries.
 | Body open | 21,840 → 26,883 | 1,360 → 1,676 |
 | Dot route | 29,123 → 30,836 | 1,816 → 1,923 |
 
-A root open still adds 15 Q1 entries per link over a body open. While lexical ownership is Unknown,
-the opened-name search at the alias body, root and prelude, plus the root's open matches and deferred
-presence, can establish the lower bound Bound. Removing these reads would require preserving that
-evidence in cyclic inference. The ordinary owner-only projection also retains its per-stratum keys.
-Admission measures actual charged queries and live auxiliary records, so the same byte limit can admit
-more source after exact work is shared.
+A root open still adds 15 Q1 entries per link over a body open. They are the opened-name search that an
+alias body starts while the owner walk of its row's name is still Unknown: `OpenedBinding` at the alias
+body, root and prelude, plus the root's open matches and deferred presence, in each stratum. That search
+can establish the lower bound Bound, which cyclic inference needs. Dropping it while the owner is Unknown
+reports a body below a circular owner as circular as well. Delaying it until ordinary work is quiescent
+preserves the ordinary least solution under the query contract; sharing the stratum-independent owner
+walk gives the same owner fact. Both can admit longer chains at a fixed limit. On a reduced ambiguity
+witness the delay can also exhaust storage earlier. The assumptions, measurements and owner decision are in
+the [root-open lookup brief](root-open-lookup-owner-decision-brief-2026-11.md). Admission measures actual
+charged queries and live auxiliary records, so the same byte limit can admit more source after exact work
+is shared.
 
 **Owner-by-name audit (2026-11-22, investigation baseline `8947d21e`).** Q1 carries a query per
 lexical level. Q6 tests a candidate's outer ownership through `InferenceBinding`. The detector and

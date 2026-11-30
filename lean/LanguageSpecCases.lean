@@ -14,16 +14,16 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 869
+- specification surface cases: 871
 - excluded parse-level cases (Lean has no surface parser): 101
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 744
+- Lean-guarded cases: 746
 - probe observations (checked by surface runners): 1824
 - internal-node cases live in the semantic-explorer corpus, not here: see
   lean/SemanticExplorerCases.lean
 - cache-publication pilot (KL-06): 4 cases guard their published zero-argument cache entries
   (2 with entries, 2 with an empty cache; 2 of them fail);
-  the other 740 programs have no cache observation, which is not an empty cache;
+  the other 742 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -2718,6 +2718,16 @@ def case_receiver_expansion_consumed_members_are_no_return : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Q" (alg [] [] [publicProp "V" (alg [] [] [] [.num 5])] []), privateProp "B" (alg [] [] [publicProp "M" (.alias none [] [] (.resolve "B")), publicProp "N" (.alias none [] [] (.resolve "Q"))] [.num 0]), privateProp "C" (.alias none [] [] ((.dotCall (.dotCall (.dotCall (.resolve "B") "M" none) "M" none) "N" none)))] [(.dotCall (.resolve "C") "V" none)])
 #guard obs case_receiver_expansion_consumed_members_are_no_return == "ok raw=5 n=1"
 
+-- open-nested-member-receivers-reach-the-written-depth [name-resolution]: A = { \n     public N = Z \n     public V = 1 \n } \n Z = { \n     public N = A \n     public V = 2 \n } \n C0 = A \n C1 = C0.N \n D2 = C1 \n C2 = D2.N \n C3 = C2.N \n B = { \n     open C3 \n     V \n } \n E = { \n     open C2 \n     V \n } \n B, E
+def case_open_nested_member_receivers_reach_the_written_depth : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [publicProp "N" (.alias none [] [] (.resolve "Z")), publicProp "V" (alg [] [] [] [.num 1])] []), privateProp "Z" (alg [] [] [publicProp "N" (.alias none [] [] (.resolve "A")), publicProp "V" (alg [] [] [] [.num 2])] []), privateProp "C0" (.alias none [] [] (.resolve "A")), privateProp "C1" (.alias none [] [] ((.dotCall (.resolve "C0") "N" none))), privateProp "D2" (.alias none [] [] (.resolve "C1")), privateProp "C2" (.alias none [] [] ((.dotCall (.resolve "D2") "N" none))), privateProp "C3" (.alias none [] [] ((.dotCall (.resolve "C2") "N" none))), privateProp "B" (.alias none [.resolve "C3"] [] (.resolve "V") none false), privateProp "E" (.alias none [.resolve "C2"] [] (.resolve "V") none false)] [.resolve "B", .resolve "E"])
+#guard obs case_open_nested_member_receivers_reach_the_written_depth == "ok raw=S[2, 1] n=2"
+
+-- dot-nested-member-receivers-reach-the-written-depth [name-resolution]: A = { \n     public N = Z \n     public V = 1 \n } \n Z = { \n     public N = A \n     public V = 2 \n } \n C0 = A \n C1 = C0.N \n D2 = C1 \n C2 = D2.N \n C3 = C2.N \n C3.V, C2.V
+def case_dot_nested_member_receivers_reach_the_written_depth : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [publicProp "N" (.alias none [] [] (.resolve "Z")), publicProp "V" (alg [] [] [] [.num 1])] []), privateProp "Z" (alg [] [] [publicProp "N" (.alias none [] [] (.resolve "A")), publicProp "V" (alg [] [] [] [.num 2])] []), privateProp "C0" (.alias none [] [] (.resolve "A")), privateProp "C1" (.alias none [] [] ((.dotCall (.resolve "C0") "N" none))), privateProp "D2" (.alias none [] [] (.resolve "C1")), privateProp "C2" (.alias none [] [] ((.dotCall (.resolve "D2") "N" none))), privateProp "C3" (.alias none [] [] ((.dotCall (.resolve "C2") "N" none)))] [(.dotCall (.resolve "C3") "V" none), (.dotCall (.resolve "C2") "V" none)])
+#guard obs case_dot_nested_member_receivers_reach_the_written_depth == "ok raw=S[2, 1] n=2"
+
 -- output-spread-marked-call-spreads-its-rows [item-supply-vs-value]: A(x, y)* = x, y \n A(1, 2) \n A(3, 4)
 def case_output_spread_marked_call_spreads_its_rows : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (alg ["x", "y"] [] [] [.param "x", .param "y"])] [(.sequenceSpread (.call (.resolve "A") [.num 1, .num 2])), (.sequenceSpread (.call (.resolve "A") [.num 3, .num 4]))])
@@ -4015,7 +4025,7 @@ def case_root_input_no_output_row_requires_is_reported_first : Expr :=
 #guard obs case_root_input_no_output_row_requires_is_reported_first == "err unresolvedImplicitParams"
 
 #guard errorObs case_root_input_no_output_row_requires_is_reported_first == .matched (some { kind := "unresolvedImplicitParams", names := ["x"], counts := [] })
--- 744 canonical Lean-guarded specification cases.
+-- 746 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4511,6 +4521,8 @@ def specCaseIds : List String := [
   "receiver-expansion-return-through-a-reference-link",
   "receiver-expansion-return-through-a-self-member",
   "receiver-expansion-consumed-members-are-no-return",
+  "open-nested-member-receivers-reach-the-written-depth",
+  "dot-nested-member-receivers-reach-the-written-depth",
   "output-spread-marked-call-spreads-its-rows",
   "output-spread-argument-and-element-slots",
   "output-spread-alias-inherits-the-marker",
@@ -4768,7 +4780,7 @@ def specCaseIds : List String := [
   "root-input-spread-rows-are-ordered-like-other-rows",
   "root-input-no-output-row-requires-is-reported-first"
 ]
-#guard specCaseIds.length == 744
+#guard specCaseIds.length == 746
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards
