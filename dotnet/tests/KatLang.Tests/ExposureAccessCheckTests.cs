@@ -135,7 +135,7 @@ public sealed class ExposureAccessCheckTests
         foreach (var result in await BothEngines(body + "F.A\n"))
             Assert.Equal(new Result.Atom(escaped), Assert.IsType<RunResult.Success>(result).Value);
         foreach (var result in await BothEngines(body + "F(5), F.A\n"))
-            Assert.Equal([$"{inside}", $"{escaped}"], Assert.IsType<RunResult.Success>(result).Atoms.Select(atom => atom.ToString()));
+            Assert.Equal([$"{inside}", $"{escaped}"], Assert.IsType<RunResult.Success>(result).HostAtoms().Select(atom => atom.ToString()));
     }
 
     // ── Each check where the evaluator makes it, and nothing for a check that can never pass (owner decisions Q1–Q3, 2026-11-14) ──
@@ -214,7 +214,7 @@ public sealed class ExposureAccessCheckTests
     private static string Outcome(RunResult result)
     {
         if (result is RunResult.Success success)
-            return string.Join(", ", success.Atoms.Select(atom => atom.ToString()));
+            return string.Join(", ", success.HostAtoms().Select(atom => atom.ToString()));
         var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(result).Errors);
         Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
         var source = error.Source;

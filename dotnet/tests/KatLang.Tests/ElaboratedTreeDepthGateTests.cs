@@ -122,7 +122,7 @@ public class ElaboratedTreeDepthGateTests
     private static void AssertEngineValue(string source, decimal expected)
     {
         var success = Assert.IsType<RunResult.Success>(OnLargeStack(() => KatLangEngine.Run(source)));
-        Assert.Equal([(Decimal128)expected], success.Atoms);
+        Assert.Equal([(Decimal128)expected], success.HostAtoms());
     }
 
     // ── Output spreading: a marked program IS its explicit-`*` counterpart at the ceiling too ──
@@ -423,7 +423,7 @@ public class ElaboratedTreeDepthGateTests
 
         // 16 marked calls around a free spread chain: refused at parse when loaded eagerly, admitted by the run when deferred.
         AssertRefusedAtParse(await Run(Eager(), ModuleSource(16)));
-        Assert.Equal([(Decimal128)5], Assert.IsType<RunResult.Success>(await Run(Deferred(), ModuleSource(16))).Atoms);
+        Assert.Equal([(Decimal128)5], Assert.IsType<RunResult.Success>(await Run(Deferred(), ModuleSource(16))).HostAtoms());
     }
 
     // ── The boundary as a property ──────────────────────────────────────────

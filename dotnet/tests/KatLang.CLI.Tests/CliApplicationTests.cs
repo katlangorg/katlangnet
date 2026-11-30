@@ -444,7 +444,7 @@ public sealed class CliApplicationTests
     public async Task DisplayOverflowSource_ReachesRenderingAfterSuccessfulEvaluation()
     {
         var success = Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(DisplayOverflowSource));
-        Assert.Empty(success.Atoms); // No earlier host-atom projection refusal.
+        Assert.Empty(success.HostAtoms()); // Strings only: the value holds no number to project.
         Assert.Equal(2, success.OutputRows.Count);
         Assert.Equal("first output row", Assert.IsType<Result.Str>(success.OutputRows[0]).Value);
 
@@ -1439,8 +1439,8 @@ public sealed class CliApplicationTests
         // the same two draws in the same order, so its second atom is the drawn count.
         var printed = Assert.IsType<RunResult.Success>(KatLangEngine.Run(
             "Math.Random(0, 1), MaxDecimalPlaces\nMaxDecimalPlaces = Math.RandomInt(6, 9)", new RunOptions { RandomSeed = 42 }));
-        Assert.Equal(engine.Atoms[0], printed.Atoms[0]);
-        var drawn = (int)printed.Atoms[1];
+        Assert.Equal(engine.HostAtoms()[0], printed.HostAtoms()[0]);
+        var drawn = (int)printed.HostAtoms()[1];
         Assert.InRange(drawn, 6, 9);
 
         var noFlag = await Cli.InvokeAsync("eval", program, "--random-seed", "42");
@@ -1456,7 +1456,7 @@ public sealed class CliApplicationTests
         // afterwards, so the shown number is the same draw under every setting — displayed at
         // the drawn maximum when it is the smaller count, and at the flag's when that is.
         var outputOnly = Assert.IsType<RunResult.Success>(KatLangEngine.Run("Math.Random(0, 1)", new RunOptions { RandomSeed = 42 }));
-        Assert.Equal(outputOnly.Atoms, engine.Atoms);
+        Assert.Equal(outputOnly.HostAtoms(), engine.HostAtoms());
         Assert.Equal(
             EngineDisplay("Math.Random(0, 1)", new RunOptions { RandomSeed = 42, MaxDecimalPlaces = drawn }),
             noFlag.TrimmedOutput);
@@ -1662,7 +1662,7 @@ public sealed class CliApplicationTests
         var plain = Assert.IsType<RunResult.Success>(KatLangEngine.Run(RandomSource, new RunOptions { RandomSeed = 42 }));
         var shown = Assert.IsType<RunResult.Success>(
             KatLangEngine.Run(RandomSource, new RunOptions { RandomSeed = 42, MaxDecimalPlaces = 3 }));
-        Assert.Equal(plain.Atoms, shown.Atoms);
+        Assert.Equal(plain.HostAtoms(), shown.HostAtoms());
 
         var seeded = await Cli.InvokeAsync("eval", RandomSource, "--random-seed", "42");
         var seededAndShown = await Cli.InvokeAsync("eval", RandomSource, "--random-seed", "42", "--max-decimal-places", "3");

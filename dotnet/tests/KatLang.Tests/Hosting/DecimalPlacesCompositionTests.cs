@@ -1036,7 +1036,7 @@ public sealed class DecimalPlacesCompositionTests
         const string program = "1.555, 1.50, -0, -0.0, 1e3, 2 / 3, (2.5, [-2.5])";
         var baseline = Assert.IsType<RunResult.Success>(KatLangEngine.Run(program));
         var baselineValue = NumericRepresentativeSelectionTests.Exact(baseline.Value);
-        var baselineAtoms = baseline.Atoms.Select(NumericRepresentativeSelectionTests.Number).ToArray();
+        var baselineAtoms = baseline.HostAtoms().Select(NumericRepresentativeSelectionTests.Number).ToArray();
 
         foreach (var (sourceMin, sourceMax, hostMin, hostMax) in new (int?, int?, int?, int?)[]
                  {
@@ -1056,7 +1056,7 @@ public sealed class DecimalPlacesCompositionTests
                 _ = formatter.Format(run);
 
             Assert.Equal(baselineValue, NumericRepresentativeSelectionTests.Exact(run.Value));
-            Assert.Equal(baselineAtoms, run.Atoms.Select(NumericRepresentativeSelectionTests.Number).ToArray());
+            Assert.Equal(baselineAtoms, run.HostAtoms().Select(NumericRepresentativeSelectionTests.Number).ToArray());
         }
     }
 

@@ -107,8 +107,8 @@ public abstract class OutputFormatter
     /// stop and return false as soon as an append is refused, and must not
     /// evaluate anything — <paramref name="outputRows"/> contains finished
     /// values. The narrower row view deliberately withholds the successful
-    /// run's parsed AST and host-atom projection: output formatting must depend
-    /// only on evaluated output.
+    /// run's parsed AST and its host-atom projection request: output formatting
+    /// must depend only on evaluated output, and never flattens it.
     /// Implementations should handle every public <see cref="Result"/> variant
     /// explicitly and fail loudly on an unknown future variant; silently
     /// omitting an unrecognized value would misrepresent program output.

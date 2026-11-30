@@ -197,7 +197,7 @@ public class AsyncEvaluationApiTests
             case RunResult.Success expectedSuccess:
                 var actualSuccess = Assert.IsType<RunResult.Success>(actual);
                 Assert.True(Result.ValueComparer.Equals(expectedSuccess.Value, actualSuccess.Value));
-                Assert.Equal(expectedSuccess.Atoms, actualSuccess.Atoms);
+                Assert.Equal(expectedSuccess.HostAtoms(), actualSuccess.HostAtoms());
                 Assert.Equal(expectedSuccess.EmittedCount, actualSuccess.EmittedCount);
                 Assert.Equal(expectedSuccess.OutputRows.Count, actualSuccess.OutputRows.Count);
                 // The partition of those rows over the root's rows is recorded by both row-loop twins.

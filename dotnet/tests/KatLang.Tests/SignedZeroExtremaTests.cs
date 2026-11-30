@@ -282,7 +282,7 @@ public class SignedZeroExtremaTests
     {
         var success = Assert.IsType<RunResult.Success>(KatLangEngine.Run(source));
         Assert.Equal(text, success.ToDisplayString());
-        var atom = Assert.Single(success.Atoms);
+        var atom = Assert.Single(success.HostAtoms());
         Assert.Equal(text.StartsWith('-'), Decimal128.IsNegative(atom));
         Assert.Equal(text, ValueTextRenderer.FormatNumberInvariant(atom));
 
@@ -294,7 +294,7 @@ public class SignedZeroExtremaTests
         Assert.Equal(text, Assert.IsType<Result.Str>(converted.Value).Value);
 
         // The displayed text is itself KatLang source for the same zero; `+0` never is.
-        var reread = Assert.Single(Assert.IsType<RunResult.Success>(KatLangEngine.Run(text)).Atoms);
+        var reread = Assert.Single(Assert.IsType<RunResult.Success>(KatLangEngine.Run(text)).HostAtoms());
         Assert.True(reread == atom);
         Assert.Equal(Decimal128.IsNegative(atom), Decimal128.IsNegative(reread));
     }

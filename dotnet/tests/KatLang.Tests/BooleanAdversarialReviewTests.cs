@@ -154,7 +154,7 @@ public class BooleanAdversarialReviewTests
                 : KatLangEngine.Run(source, options);
             var success = Assert.IsType<RunResult.Success>(result);
             Assert.Equal("S[true, true, false, true]", SemanticExplorerHarness.Neutral(success.Value));
-            Assert.Empty(success.Atoms);
+            Assert.Empty(success.HostAtoms());
             Assert.Equal(1, calls);
         }
         Assert.Empty(KatLangEngine.EvaluateToAtoms("true"));

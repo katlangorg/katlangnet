@@ -303,7 +303,7 @@ public class StructuralNestingStackBackstopProcessTests
         {
             case RunResult.Success success:
                 Assert.False(strictStackError, $"expected the structured stack error but the program completed:\n{source}");
-                Assert.Equal(expectedAtoms, success.Atoms);
+                Assert.Equal(expectedAtoms, success.HostAtoms());
                 return false;
 
             case RunResult.EvalFailure failure:

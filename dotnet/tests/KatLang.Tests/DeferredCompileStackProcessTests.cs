@@ -225,7 +225,7 @@ public class DeferredCompileStackProcessTests
         });
         Assert.True(synchronous, "a synchronously completing downloader must keep RunAsync synchronous");
         var success = Assert.IsType<RunResult.Success>(await task);
-        Assert.Equal([7m], success.Atoms);
+        Assert.Equal([7m], success.HostAtoms());
     }
 
     // ── Children ────────────────────────────────────────────────────────────
@@ -367,7 +367,7 @@ public class DeferredCompileStackProcessTests
                     switch (pending.GetAwaiter().GetResult())
                     {
                         case RunResult.Success success:
-                            Assert.Equal([7m], success.Atoms);
+                            Assert.Equal([7m], success.HostAtoms());
                             compiles++;
                             log.Add($"{n}:ok");
                             break;
@@ -408,7 +408,7 @@ public class DeferredCompileStackProcessTests
             var result = await Task.Run(() => KatLangEngine.RunAsync(Source("plus", 250, n, "download"), options));
             if (result is RunResult.Success success)
             {
-                Assert.Equal([7m], success.Atoms);
+                Assert.Equal([7m], success.HostAtoms());
                 poolSuccesses++;
             }
             else
@@ -500,7 +500,7 @@ public class DeferredCompileStackProcessTests
         {
             var source = "Id(x) = x\n" + Deep(shape, depth, "7") + "\n";
             var reference = AstStructuralDepthProcessTests.RunOnThreadWithStack(LargeStack, () => KatLangEngine.Run(source));
-            var expected = Assert.IsType<RunResult.Success>(reference).Atoms;
+            var expected = Assert.IsType<RunResult.Success>(reference).HostAtoms();
             var refusals = 0;
             var clean = 0;
             var exact = true;
@@ -553,7 +553,7 @@ public class DeferredCompileStackProcessTests
                 switch (result)
                 {
                     case RunResult.Success success:
-                        Assert.Equal(expected, success.Atoms);
+                        Assert.Equal(expected, success.HostAtoms());
                         break;
                     case RunResult.ParseFailure parseFailure:
                         Assert.All(parseFailure.Errors, error => Assert.Contains(error.Code, allowedRunCodes));

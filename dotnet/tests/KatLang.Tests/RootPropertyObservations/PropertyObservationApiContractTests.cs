@@ -38,7 +38,9 @@ public class PropertyObservationApiContractTests
     {
         var printed = KatLangEngine.Run("1 + 2").ToString();
         Assert.StartsWith("Success { IsSuccess = True, IsNoProgramOutput = False, IsFailure = False, Root = ", printed, StringComparison.Ordinal);
-        Assert.Contains(", Value = Atom { Value = 3 }, Atoms = ", printed, StringComparison.Ordinal);
+        // Root, the value, then the output rows: a success prints no numeric list (Q-40).
+        Assert.Contains(", Value = Atom { Value = 3 }, OutputRows = ", printed, StringComparison.Ordinal);
+        Assert.DoesNotContain("Atoms", printed, StringComparison.Ordinal);
 
         var parse = KatLangEngine.Run("1 +").ToString();
         Assert.StartsWith("ParseFailure { IsSuccess = False, IsNoProgramOutput = False, IsFailure = True, Errors = ", parse, StringComparison.Ordinal);

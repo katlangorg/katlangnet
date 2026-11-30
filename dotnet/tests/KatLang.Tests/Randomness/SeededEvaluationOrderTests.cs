@@ -198,7 +198,7 @@ public class SeededEvaluationOrderTests
 
         var success = Success("Math.Random(0, 1)\nMaxDecimalPlaces = Math.RandomInt(2, 5)", Seed);
 
-        Assert.True(expectedFraction == Assert.Single(success.Atoms));
+        Assert.True(expectedFraction == Assert.Single(success.HostAtoms()));
         Assert.Equal((int)expectedDecimals, success.DisplayOptions.MaxDecimalPlaces);
         Assert.Null(success.DisplayOptions.MinDecimalPlaces);
         var rendered = Display(success);
@@ -215,7 +215,7 @@ public class SeededEvaluationOrderTests
 
         var success = Success("Math.Random(0, 1)\nMinDecimalPlaces = Math.RandomInt(60, 65)", Seed);
 
-        Assert.True(expectedFraction == Assert.Single(success.Atoms));
+        Assert.True(expectedFraction == Assert.Single(success.HostAtoms()));
         Assert.Equal((int)expectedPlaces, success.DisplayOptions.MinDecimalPlaces);
         Assert.Null(success.DisplayOptions.MaxDecimalPlaces);
         // A minimum alone never rounds: the drawn fraction is shown exactly, padded with zeros
@@ -243,7 +243,7 @@ public class SeededEvaluationOrderTests
 
         var success = Success(source, Seed);
 
-        Assert.True(expectedFraction == Assert.Single(success.Atoms));
+        Assert.True(expectedFraction == Assert.Single(success.HostAtoms()));
         Assert.Equal((int)expectedMin, success.DisplayOptions.MinDecimalPlaces);
         Assert.Equal((int)expectedMax, success.DisplayOptions.MaxDecimalPlaces);
         AssertRoundedTo(expectedFraction, (int)expectedMax, Display(success));
@@ -275,9 +275,9 @@ public class SeededEvaluationOrderTests
 
         var success = Success("MaxDecimalPlaces = Math.RandomInt(2, 5)\nMaxDecimalPlaces, Math.Random(0, 1)", Seed);
 
-        Assert.Equal(2, success.Atoms.Count);
-        Assert.True(expectedDecimals == success.Atoms[0]);
-        Assert.True(expectedFraction == success.Atoms[1]);
+        Assert.Equal(2, success.HostAtoms().Count);
+        Assert.True(expectedDecimals == success.HostAtoms()[0]);
+        Assert.True(expectedFraction == success.HostAtoms()[1]);
         // The engine's later property read is a cache hit: the same value, no new draw
         // (a fresh draw would have taken the fraction's stream position instead).
         Assert.Equal((int)expectedDecimals, success.DisplayOptions.MaxDecimalPlaces);

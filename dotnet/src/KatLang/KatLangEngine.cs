@@ -166,8 +166,8 @@ internal sealed class BoundedDisplayWriter(int limit) : ICapacityDisplaySink
 /// naming all four is compiler-exhaustive with no catch-all arm (a switch
 /// statement receives no such guarantee).
 /// Instances are produced only by the engine. Their payloads are read-only: hosts cannot
-/// manufacture or rewrite a result whose value, numeric projection, output rows, and display
-/// configuration describe different runs. The exposed AST is an advanced representation,
+/// manufacture or rewrite a result whose value, output rows, numeric-projection bound, and
+/// display configuration describe different runs. The exposed AST is an advanced representation,
 /// not a deeply immutable syntax snapshot.
 /// </summary>
 public closed record RunResult
@@ -235,24 +235,30 @@ public closed record RunResult
         /// least zero, and a sum equal to the number of output rows the value presents for
         /// <paramref name="EmittedCount"/>. The array is handed over: it belongs to the published
         /// read-only view from here on and the caller must not keep, reuse or write it.
+        /// <paramref name="HostAtomLimit"/> is the effective
+        /// <see cref="EvaluationLimits.MaxCollectionItems"/> of the run that produced
+        /// <paramref name="Value"/>: the bound <see cref="TryGetHostAtoms"/> enforces. No number
+        /// of the value is read here: a success is constructed without flattening it.
         /// </summary>
         /// <exception cref="ArgumentException">The counts are not such a partition.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="HostAtomLimit"/> is zero or negative.</exception>
         internal Success(
             Algorithm.User Root,
             Result Value,
-            IReadOnlyList<Decimal128> Atoms,
             int EmittedCount,
-            int[] OutputRowCounts)
+            int[] OutputRowCounts,
+            int HostAtomLimit)
         {
             ArgumentNullException.ThrowIfNull(Root);
             ArgumentNullException.ThrowIfNull(Value);
             ArgumentNullException.ThrowIfNull(OutputRowCounts);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(HostAtomLimit);
             RequireOutputRowPartition(OutputRowCounts, Root.Output.Count, RowCountOf(Value, EmittedCount));
 
             this.Root = Root;
             this.Value = Value;
-            this.Atoms = Atoms;
             this.EmittedCount = EmittedCount;
+            this.HostAtomLimit = HostAtomLimit;
             _outputRowCounts = new(SafeReadOnlyCollection.Over(OutputRowCounts));
         }
 
@@ -263,19 +269,84 @@ public closed record RunResult
         public Result Value { get; }
 
         /// <summary>
-        /// Eager, read-only numeric projection through sequences and lists; Booleans and
-        /// strings are omitted. Its size is bounded by the run's effective
-        /// <see cref="EvaluationLimits.MaxCollectionItems"/>; exceeding that bound produces
-        /// an evaluation failure instead of a success, with code
-        /// <see cref="KatLangErrorCode.CollectionSizeLimitExceeded"/>, no span, and a message
-        /// naming this projection. Display uses <see cref="OutputRows"/>.
+        /// Yields the structured payload: <see cref="Root"/> and <see cref="Value"/>. The flat
+        /// numeric projection is not part of it; request it with <see cref="TryGetHostAtoms"/>.
         /// </summary>
-        public IReadOnlyList<Decimal128> Atoms { get; }
-
-        public void Deconstruct(out Algorithm.User Root, out Result Value, out IReadOnlyList<Decimal128> Atoms)
-            => (Root, Value, Atoms) = (this.Root, this.Value, this.Atoms);
+        public void Deconstruct(out Algorithm.User Root, out Result Value)
+            => (Root, Value) = (this.Root, this.Value);
 
         internal int EmittedCount { get; }
+
+        /// <summary>
+        /// The bound of <see cref="TryGetHostAtoms"/>: the effective
+        /// <see cref="EvaluationLimits.MaxCollectionItems"/> the run enforced, so a limit the host
+        /// lowered for the run also bounds the projection of its result. It is run configuration
+        /// that decides a public answer of this result, like the display-length bound, and so takes
+        /// part in equality and hashing; a <c>with</c> copy keeps it.
+        /// </summary>
+        internal int HostAtomLimit { get; }
+
+        /// <summary>
+        /// Requests the flat numeric projection of <see cref="Value"/>: its numbers in order,
+        /// depth first and left to right through every sequence and list; strings and Booleans
+        /// are omitted. A value that occurs several times contributes its numbers at every
+        /// occurrence. The projection is lossy, so it is neither a display nor a serialization of
+        /// the result; display uses <see cref="OutputRows"/>.
+        /// <para><b>Bounded, and only on request.</b> A run never builds this list: a successful
+        /// evaluation stays a <see cref="Success"/> whatever the size of its flattened value. The
+        /// request is bounded by the effective <see cref="EvaluationLimits.MaxCollectionItems"/> of
+        /// the run that produced this result, including a lower limit the host configured for that
+        /// run. When the projection fits, the method returns <c>true</c> with the complete
+        /// read-only list in <paramref name="atoms"/>, which is empty for a value without numbers.
+        /// When it would hold more entries than the bound, the method returns <c>false</c> with no
+        /// list, never a partial one, and <paramref name="error"/> describes the refusal: code
+        /// <see cref="KatLangErrorCode.CollectionSizeLimitExceeded"/>,
+        /// <see cref="KatLangError.IsResourceLimit"/> set, no span, a message naming this
+        /// projection, and a <see cref="KatLangError.Source"/> whose
+        /// <see cref="EvalError.CollectionSizeLimitExceeded"/> carries the limit and, as
+        /// <c>Requested</c>, the limit plus one: the first entry that did not fit, a lower bound
+        /// of the whole size. A refusal changes nothing: this result is still a success, and
+        /// <see cref="Value"/>, <see cref="OutputRows"/> and every rendering stay available.</para>
+        /// <para><b>Nothing is evaluated.</b> The method walks the completed value: it never runs
+        /// the program again, invokes no host operation, draws no random value and charges no
+        /// budget. Each call performs the walk and returns a new list; nothing is cached, so keep
+        /// the list when it is needed more than once. The work is bounded for shared structures
+        /// too: each distinct nested value is read once and its numbers are copied at its later
+        /// occurrences.</para>
+        /// <para><b>Cancellation.</b> <paramref name="cancellationToken"/> is the caller's own
+        /// token for this request, independent of the tokens of the run. It is observed during the
+        /// walk and once more when the walk completes. A cancelled request leaves this result
+        /// unchanged, so a later request with another token succeeds or is refused as usual. The
+        /// method reads only immutable data and is safe to call concurrently.</para>
+        /// </summary>
+        /// <param name="atoms">The complete projection when the method returns <c>true</c>; otherwise <c>null</c>.</param>
+        /// <param name="error">The structured refusal when the method returns <c>false</c>; otherwise <c>null</c>.</param>
+        /// <param name="cancellationToken">Cancels this request.</param>
+        /// <returns><c>true</c> when the projection fits the bound.</returns>
+        /// <exception cref="OperationCanceledException">
+        /// <paramref name="cancellationToken"/> was cancelled during the walk or by its completion;
+        /// the exception carries that token.
+        /// </exception>
+        public bool TryGetHostAtoms(
+            [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IReadOnlyList<Decimal128>? atoms,
+            [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out KatLangError? error,
+            CancellationToken cancellationToken = default)
+        {
+            // The collector reads each distinct structure's slots once. HostAtomLimit bounds
+            // the numeric output, including the atoms replayed for shared children.
+            var projected = Value.TryToHostAtoms(HostAtomLimit, out var collected, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (projected)
+            {
+                atoms = collected;
+                error = null;
+                return true;
+            }
+
+            atoms = null;
+            error = KatLangEngine.HostAtomProjectionRefusal(HostAtomLimit);
+            return false;
+        }
 
         /// <summary>
         /// The separately produced top-level output rows, exactly as canonical
@@ -334,18 +405,18 @@ public closed record RunResult
         /// produce it and no <see cref="RunOptions"/> setting selects it. The view is read-only and
         /// never hands out its storage. It is ancillary host data, not part of the result's
         /// identity: it takes no part in this record's equality, hashing, or printing, the
-        /// deconstruction still yields <see cref="Root"/>, <see cref="Value"/> and
-        /// <see cref="Atoms"/>, and a <c>with</c> copy (including
-        /// <see cref="RunResult.WithHostDecimalPlaces"/>) shares it. <see cref="NoProgramOutput"/>,
-        /// <see cref="EvalFailure"/> and <see cref="ParseFailure"/> have no such member.</para>
+        /// deconstruction yields <see cref="Root"/> and <see cref="Value"/> only, and a
+        /// <c>with</c> copy (including <see cref="RunResult.WithHostDecimalPlaces"/>) shares it.
+        /// <see cref="NoProgramOutput"/>, <see cref="EvalFailure"/> and <see cref="ParseFailure"/>
+        /// have no such member.</para>
         /// </summary>
         public IReadOnlyList<int> OutputRowCounts => _outputRowCounts.Value;
 
         /// <summary>
-        /// The record printing of this variant exactly as the compiler synthesized it before
-        /// <see cref="OutputRowCounts"/> existed — the base members, then <see cref="Root"/>,
-        /// <see cref="Value"/>, <see cref="Atoms"/> and <see cref="OutputRows"/>, in that order —
-        /// written out so the ancillary partition stays out of it.
+        /// The record printing of this variant: the base members, then <see cref="Root"/>,
+        /// <see cref="Value"/> and <see cref="OutputRows"/>, in that order. It is written out so
+        /// that the ancillary partition stays out of it and so that printing a result never
+        /// requests its numeric projection (<see cref="TryGetHostAtoms"/>).
         /// </summary>
         protected override bool PrintMembers(StringBuilder builder)
         {
@@ -353,19 +424,18 @@ public closed record RunResult
                 builder.Append(", ");
             builder.Append("Root = ").Append(Root);
             builder.Append(", Value = ").Append(Value);
-            builder.Append(", Atoms = ").Append(Atoms);
             builder.Append(", OutputRows = ").Append(OutputRows);
             return true;
         }
 
         /// <summary>
-        /// The hash of this variant exactly as the compiler synthesized it before the partition
-        /// slot existed: the base hash combined, in declaration order, with <see cref="Root"/>,
-        /// <see cref="Value"/>, <see cref="Atoms"/> and the emitted count. It is written out
-        /// because a synthesized hash would add one combination step for the slot — the slot
-        /// hashes to zero, but the step still multiplies everything before it. Equality stays
-        /// synthesized, so the compiler still compares every structural field, and the slot
-        /// compares equal to every other.
+        /// The hash of this variant: the base hash combined, in declaration order, with
+        /// <see cref="Root"/>, <see cref="Value"/>, the emitted count and the bound of
+        /// <see cref="TryGetHostAtoms"/>. It is written out because a synthesized hash would add
+        /// one combination step for the partition slot — the slot hashes to zero, but the step
+        /// still multiplies everything before it. Equality stays synthesized, so the compiler
+        /// still compares every structural field, and the slot compares equal to every other.
+        /// Neither reads a number of the value's projection.
         /// </summary>
         public override int GetHashCode()
         {
@@ -374,8 +444,8 @@ public closed record RunResult
                 var hash = base.GetHashCode();
                 hash = hash * -1521134295 + EqualityComparer<Algorithm.User>.Default.GetHashCode(Root);
                 hash = hash * -1521134295 + EqualityComparer<Result>.Default.GetHashCode(Value);
-                hash = hash * -1521134295 + EqualityComparer<IReadOnlyList<Decimal128>>.Default.GetHashCode(Atoms);
                 hash = hash * -1521134295 + EqualityComparer<int>.Default.GetHashCode(EmittedCount);
+                hash = hash * -1521134295 + EqualityComparer<int>.Default.GetHashCode(HostAtomLimit);
                 return hash;
             }
         }
@@ -549,8 +619,9 @@ public closed record RunResult
     /// nondeterministic host operation can differ between any two runs, whatever their display
     /// settings).</para>
     /// <para><b>Per variant.</b> A <see cref="Success"/> returns a NEW <see cref="Success"/> that
-    /// shares this one's <see cref="Success.Root"/>, <see cref="Success.Value"/>,
-    /// <see cref="Success.Atoms"/>, and output rows (<see cref="Success.OutputRows"/>) and differs
+    /// shares this one's <see cref="Success.Root"/>, <see cref="Success.Value"/> and output rows
+    /// (<see cref="Success.OutputRows"/>, <see cref="Success.OutputRowCounts"/>), keeps the bound
+    /// of <see cref="Success.TryGetHostAtoms"/>, and differs
     /// only in its host settings — and so in its effective pair. Its source settings — the program
     /// root's own <c>MinDecimalPlaces</c> and <c>MaxDecimalPlaces</c>, exactly as the run evaluated
     /// and validated them — and its display-length bound are kept. BOTH host settings are
@@ -570,8 +641,8 @@ public closed record RunResult
     /// <see cref="Success"/> its run returned and applies each new pair to THAT result — never to
     /// the result of an earlier re-application.</para>
     /// <para><b>Purity.</b> Nothing is evaluated, charged, drawn, invoked, or observed for
-    /// cancellation, and this result is never modified, so the method is safe to call
-    /// concurrently on a shared result.</para>
+    /// cancellation, no numeric projection is requested, and this result is never modified, so
+    /// the method is safe to call concurrently on a shared result.</para>
     /// </summary>
     /// <param name="min">
     /// The host minimum of displayed decimal places, from <c>0</c> through
@@ -791,9 +862,11 @@ public static class KatLangEngine
     /// <exception cref="OperationCanceledException">
     /// The configured source-processing token was cancelled during front-end processing,
     /// or the configured evaluation token was cancelled before or during evaluation or the
-    /// projection of its outcome (the host-atom walk, or the bounded near-miss suggestions a
-    /// failure renders); the exception carries that token.
-    /// Cancellation is never converted into a <see cref="RunResult"/>.
+    /// projection of its outcome (the bounded near-miss suggestions a failure renders, and one
+    /// last check before a success is returned); the exception carries that token.
+    /// Cancellation is never converted into a <see cref="RunResult"/>. A run builds no flat
+    /// numeric list, so the walk of <see cref="RunResult.Success.TryGetHostAtoms"/> observes the
+    /// token of its own caller instead.
     /// </exception>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
     /// <exception cref="ArgumentException">
@@ -1069,20 +1142,40 @@ public static class KatLangEngine
 
     /// <summary>
     /// The context frame around a refused host-atom projection
-    /// (<see cref="RunResult.Success.Atoms"/>), so the failure does not read as if a
+    /// (<see cref="RunResult.Success.TryGetHostAtoms"/>), so the refusal does not read as if a
     /// collection the program built had exceeded the limit.
     /// </summary>
     internal const string HostAtomProjectionContext =
-        "while projecting the result to host atoms (RunResult.Success.Atoms)";
+        "while projecting the result to host atoms (RunResult.Success.TryGetHostAtoms)";
+
+    /// <summary>
+    /// The ONE refusal of a host-atom projection that would exceed <paramref name="limit"/>
+    /// entries, returned by <see cref="RunResult.Success.TryGetHostAtoms"/> and thrown, inside a
+    /// <see cref="KatLangException"/>, by <see cref="EvaluateToAtoms"/> and
+    /// <see cref="EvaluateToAtomsAsync"/>. The refused collection is the projection a host
+    /// requested, not one the program built — every collection the program built fit the limit —
+    /// so the message says so. The context frame changes neither the code
+    /// (<see cref="KatLangErrorCode.CollectionSizeLimitExceeded"/>: <see cref="KatLangError.Code"/>
+    /// resolves through frames) nor the span (none); the payload names the first entry that did
+    /// not fit. <c>Evaluator.RunFlat*</c> keeps its bare error, which hosts may type-match.
+    /// </summary>
+    internal static KatLangError HostAtomProjectionRefusal(int limit)
+        => KatLangError.FromEvalError(new EvalError.WithContext(
+            HostAtomProjectionContext,
+            new EvalError.CollectionSizeLimitExceeded(limit, limit + 1L)));
 
     /// <summary>
     /// Shared post-evaluation projection for <see cref="Run"/> and
     /// <see cref="RunAsync"/>: error classification, display-configuration resolution
-    /// (<see cref="ResolveDisplayOptions"/>), bounded host-atom projection, and success
-    /// construction — byte-for-byte the former inline body of <see cref="Run"/>. Every
-    /// failure it projects is rendered under the run's evaluation token
+    /// (<see cref="ResolveDisplayOptions"/>), the last evaluation-cancellation check, and success
+    /// construction. Every failure it projects is rendered under the run's evaluation token
     /// (<see cref="KatLangError.FromRunEvalError"/>): a failure's near-miss suggestions are
-    /// bounded per message and observe that token, as the host-atom walk does.
+    /// bounded per message and observe that token.
+    /// <para>A success is NEVER flattened here (Q-40): how many numbers the value holds across
+    /// its lists and sequences is no property of the evaluation, so it cannot fail one. The
+    /// success carries the run's effective collection limit, and a host that wants the flat
+    /// numeric list requests it (<see cref="RunResult.Success.TryGetHostAtoms"/>), which is the
+    /// only place that bound can refuse.</para>
     /// </summary>
     private static RunResult ProjectEvaluationOutcome(
         FrontEndResult frontEndResult,
@@ -1128,41 +1221,20 @@ public static class KatLangEngine
             };
         }
 
-        // Host-atom projection is part of the run's materialization accounting: it opens
-        // BOTH sequence and list boundaries recursively, so a modest result value can
-        // project into an enormous host list. Bounding it here means a successful
-        // evaluation cannot be followed by an unbounded allocation on the way out. The walk
-        // replays shared structures instead of re-descending them and observes the
-        // evaluation token during the walk as well as after it.
-        var hostAtomLimit = limits.EffectiveMaxCollectionItems;
-        var projected = evalResult.Value.Output.Value.TryToHostAtoms(
-            hostAtomLimit, out var hostAtoms, evaluationCancellationToken);
+        // The run's last observation of its evaluation token: a cancellation that arrives after
+        // the final evaluation checkpoint still throws instead of returning a success. Nothing is
+        // walked here: the value is handed over as evaluation completed it, and the flat numeric
+        // projection is built only when a host requests it, under the limit recorded below.
         evaluationCancellationToken.ThrowIfCancellationRequested();
-        if (!projected)
-        {
-            // The refused collection is the engine's own projection (RunResult.Success.Atoms),
-            // not one the program built — every collection the program built fit the limit —
-            // so the message says so. The context frame changes neither the code
-            // (CollectionSizeLimitExceeded: KatLangError.Code resolves through frames) nor the
-            // span (none). RunFlat keeps its bare error, which hosts may type-match.
-            return new RunResult.EvalFailure(
-                frontEndResult.ElaboratedRoot,
-                SafeReadOnlyCollection.Over([KatLangError.FromRunEvalError(new EvalError.WithContext(
-                    HostAtomProjectionContext,
-                    new EvalError.CollectionSizeLimitExceeded(hostAtomLimit, hostAtomLimit + 1L)), evaluationCancellationToken)]))
-            {
-                DisplayOptions = diagnosticDisplayOptions,
-            };
-        }
 
         var output = evalResult.Value.Output;
         return new RunResult.Success(
             frontEndResult.ElaboratedRoot,
             output.Value,
-            hostAtoms,
             output.EmittedCount,
             ProjectOutputRowCounts(
-                evalResult.Value.RootRowSlotCounts, frontEndResult.ElaboratedRoot.Output.Count, output))
+                evalResult.Value.RootRowSlotCounts, frontEndResult.ElaboratedRoot.Output.Count, output),
+            limits.EffectiveMaxCollectionItems)
         {
             DisplayOptions = displayOptionsResult.Value,
         };
@@ -1231,8 +1303,10 @@ public static class KatLangEngine
     }
 
     /// <summary>
-    /// Parse and evaluate, returning the flat list of numeric atoms on success: the
-    /// <see cref="RunResult.Success.Atoms"/> of <see cref="Run(string, RunOptions?)"/>.
+    /// Parse and evaluate ONCE, returning the flat list of numeric atoms on success: one
+    /// <see cref="Run(string, RunOptions?)"/> followed by one
+    /// <see cref="RunResult.Success.TryGetHostAtoms"/> request on its result, made with the
+    /// configured <see cref="RunOptions.EvaluationCancellationToken"/>.
     /// This is a lossy projection for numeric hosts: strings, Booleans, and structure
     /// boundaries are omitted, so it is not a display or serialization of the result. Use
     /// <see cref="Run(string, RunOptions?)"/> to retain the complete value and render it
@@ -1241,13 +1315,20 @@ public static class KatLangEngine
     /// </summary>
     /// <exception cref="KatLangException">
     /// The program did not succeed — a parse or elaboration failure, an evaluation failure,
-    /// or a program without output. <see cref="KatLangException.Errors"/> carries the same
-    /// structured errors the corresponding <see cref="RunResult"/> variant would.
+    /// or a program without output — and <see cref="KatLangException.Errors"/> carries the same
+    /// structured errors the corresponding <see cref="RunResult"/> variant would. Or the program
+    /// succeeded and its flat projection would hold more entries than the run's effective
+    /// <see cref="EvaluationLimits.MaxCollectionItems"/>: <see cref="KatLangException.Errors"/>
+    /// then carries the one refusal of <see cref="RunResult.Success.TryGetHostAtoms"/>
+    /// (<see cref="KatLangErrorCode.CollectionSizeLimitExceeded"/>, no span, a message naming the
+    /// projection). Such a program still has a structured result: obtain it with
+    /// <see cref="Run(string, RunOptions?)"/>.
     /// </exception>
     /// <exception cref="OperationCanceledException">
     /// The configured source-processing token was cancelled during front-end processing,
-    /// or the configured evaluation token was cancelled before or during evaluation or the
-    /// projection of its outcome (see <see cref="Run(string, RunOptions?)"/>) —
+    /// or the configured evaluation token was cancelled before or during evaluation, the
+    /// projection of its outcome (see <see cref="Run(string, RunOptions?)"/>) or the walk that
+    /// builds the flat list —
     /// cancellation propagates and is never wrapped in a <see cref="KatLangException"/>.
     /// </exception>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
@@ -1263,7 +1344,7 @@ public static class KatLangEngine
     {
         return Run(source, options) switch
         {
-            RunResult.Success s => s.Atoms,
+            RunResult.Success s => RequireHostAtoms(s, options),
             RunResult.NoProgramOutput n => throw new KatLangException([n.Diagnostic]),
             RunResult.ParseFailure p => throw new KatLangException(p.Errors),
             RunResult.EvalFailure e => throw new KatLangException(e.Errors),
@@ -1271,17 +1352,35 @@ public static class KatLangEngine
     }
 
     /// <summary>
-    /// Asynchronous counterpart of <see cref="EvaluateToAtoms"/>: a thin projection
-    /// over <see cref="RunAsync"/> with identical success and failure semantics.
+    /// The flat projection of a completed run for <see cref="EvaluateToAtoms"/> and
+    /// <see cref="EvaluateToAtomsAsync"/>: ONE <see cref="RunResult.Success.TryGetHostAtoms"/>
+    /// request on the result the run returned — nothing is evaluated again — made with the run's
+    /// evaluation token, so the host's one stop signal covers the walk as it covered the run. A
+    /// refusal is thrown as the conveniences' <see cref="KatLangException"/>; cancellation
+    /// propagates unchanged.
+    /// </summary>
+    private static IReadOnlyList<Decimal128> RequireHostAtoms(RunResult.Success success, RunOptions? options)
+        => success.TryGetHostAtoms(out var atoms, out var refusal, options?.EvaluationCancellationToken ?? default)
+            ? atoms
+            : throw new KatLangException([refusal]);
+
+    /// <summary>
+    /// Asynchronous counterpart of <see cref="EvaluateToAtoms"/>: one <see cref="RunAsync"/>
+    /// followed by the same single projection request, with identical success and failure
+    /// semantics. The walk that builds the flat list is synchronous CPU work over the completed
+    /// value.
     /// Like <see cref="RunAsync"/>, it completes synchronously unless an incomplete
     /// <see cref="RunOptions.DownloadCode"/> download or asynchronous
     /// <see cref="RunOptions.HostOperations"/> awaitable genuinely suspends the run, or the
     /// async twin path continues a deep recursion on a fresh stack.
     /// </summary>
-    /// <exception cref="KatLangException">The program did not succeed (see <see cref="EvaluateToAtoms"/>).</exception>
+    /// <exception cref="KatLangException">
+    /// The program failed, produced no output, or its numeric projection exceeded the effective
+    /// collection limit. See <see cref="EvaluateToAtoms"/> for the structured errors.
+    /// </exception>
     /// <exception cref="OperationCanceledException">
-    /// Same cancellation contract as <see cref="RunAsync"/>, including source-processing
-    /// cancellation during materialization of a selected branch.
+    /// <see cref="RunAsync"/> observed source-processing or evaluation cancellation, or
+    /// the flat projection observed the configured evaluation token.
     /// </exception>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
     /// <exception cref="ArgumentException">The options are invalid under <see cref="RunAsync"/>'s
@@ -1293,7 +1392,7 @@ public static class KatLangEngine
         // MIRROR OF EvaluateToAtoms — keep in lock-step.
         return await RunAsync(source, options).ConfigureAwait(false) switch
         {
-            RunResult.Success s => s.Atoms,
+            RunResult.Success s => RequireHostAtoms(s, options),
             RunResult.NoProgramOutput n => throw new KatLangException([n.Diagnostic]),
             RunResult.ParseFailure p => throw new KatLangException(p.Errors),
             RunResult.EvalFailure e => throw new KatLangException(e.Errors),
@@ -1485,8 +1584,8 @@ public static class KatLangEngine
             };
         }
 
-        // A record copy shares every payload reference (root, value, atoms, emitted count) and the
-        // ancillary output row counts.
+        // A record copy shares every payload reference (root, value), keeps the emitted count and
+        // the host-atom limit, and shares the ancillary output row counts. Nothing is projected.
         return success with { DisplayOptions = displayOptions };
     }
 

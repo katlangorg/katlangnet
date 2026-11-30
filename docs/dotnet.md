@@ -68,6 +68,46 @@ else
 
 `RunResult` is a C# `closed` record hierarchy: those four variants are the only ones and no other assembly can add one, so a switch *expression* like the one above needs no catch-all arm — the compiler proves it exhaustive and reports a missing variant (warning `CS8509`, worth promoting to an error in your project). A switch *statement* over the same value compiles without that check, so use the expression form when you want the guarantee. `Result`, `Algorithm`, `Pattern`, `Expr`, `ErrorContext`, and the parameter-pattern hierarchy are closed the same way. One `Result` variant, `Result.CallReference` (the run-scoped value a `meta` parameter captures, and its argument view `R.Arguments`), never reaches a host — every run result, host-operation argument and display boundary refuses it — so a host switch names it only to stay exhaustive. `EvalError` is closed too but keeps one internal variant, so classify errors through `KatLangError.Code` rather than by enumerating its variants.
 
+### The structured value and its flat numbers
+
+A `RunResult.Success` holds the result as the program computed it. `Value` is the complete structured `Result`: numbers, Booleans, strings, sequences and lists. `OutputRows` gives its separately written rows, and `var (root, value) = success;` deconstructs a success into the elaborated program and that value. A run is a `Success` whenever evaluation succeeds; the size of the value plays no part.
+
+A host that wants only the numbers asks for them:
+
+```c#
+using KatLang;
+
+var result = KatLangEngine.Run("'net', 1473.80, ['taxes', 998.36]");
+if (result is RunResult.Success success)
+{
+    Console.WriteLine(success.OutputRows.Count);                    // 3: the structured rows, strings included
+    if (success.TryGetHostAtoms(out var atoms, out var refusal))
+        Console.WriteLine(atoms.Count);                              // 2: the numbers 1473.80 and 998.36
+    else
+        Console.Error.WriteLine(refusal.ToTerminalSafeString());    // more numbers than the run's collection limit
+}
+```
+
+`TryGetHostAtoms` returns the numbers of the value in order, depth first through every sequence and list. Strings and Booleans are left out, and a value that occurs several times contributes its numbers each time. The list is lossy, so it is neither a display nor a serialization of the result.
+
+- **The request is bounded; the run is not failed by it.** The list may hold at most the effective `EvaluationLimits.MaxCollectionItems` of the run that produced the result: 100,000 entries, or the lower limit the host set for that run. When the numbers fit, the method returns `true` with the complete read-only list, which is empty for a value without numbers. When there are more, it returns `false` and no list, never a partial one, and `refusal` is a `KatLangError` with code `CollectionSizeLimitExceeded`, `IsResourceLimit` set and no span. Its `Source` wraps an `EvalError.CollectionSizeLimitExceeded` whose `Limit` is the bound and whose `Requested` is the bound plus one: the first number that did not fit. The result is still a `Success`, and its `Value`, `OutputRows` and every rendering stay available.
+- **Nothing runs again.** The method walks the completed value. It does not evaluate the program, call a host operation, draw a random number or use any budget. Each call builds a new list, so keep the list when you need it more than once.
+- **Cancellation is the caller's.** The optional last argument is a `CancellationToken` for this one request. A cancelled request throws `OperationCanceledException` with that token and leaves the result unchanged, so a later request with another token works.
+
+For example, `L = range(1, 60000)` followed by the row `[L, L]` evaluates to one row holding a list of two 60,000-item lists. The run succeeds. Flattened, the value has 120,000 numbers, so under the default limit `TryGetHostAtoms` returns `false` with `Limit = 100000` and `Requested = 100001`, and the host goes on using `Value` and `OutputRows`.
+
+**Migrating from `success.Atoms`.** Earlier versions built the flat list during every run, exposed it as the `Atoms` property of a success, and failed the whole run when it was too long. The property and the three-value deconstruction are removed, and the compiler reports each use:
+
+| Earlier code | Now |
+|---|---|
+| `success.Atoms` | `success.TryGetHostAtoms(out var atoms, out var refusal)`; handle `false`. A host that needs the structure reads `success.Value` or `success.OutputRows` instead. |
+| `var (root, value, atoms) = success;` | `var (root, value) = success;`, then request the atoms where they are needed. |
+| `result is RunResult.Success(_, _, var atoms)` | `result is RunResult.Success success && success.TryGetHostAtoms(out var atoms, out _)` |
+| Handling an `EvalFailure` whose `CollectionSizeLimitExceeded` message begins `while projecting the result to host atoms` | `Run` and `RunAsync` no longer return it: the run is a `Success`, and `TryGetHostAtoms` returns that error. A collection the program itself builds past the limit still fails the run, with a source span. |
+| `KatLangEngine.EvaluateToAtoms` / `EvaluateToAtomsAsync` | The same call. Each runs the source once and makes one request with `RunOptions.EvaluationCancellationToken`; a refusal is thrown as `KatLangException` carrying that error. |
+
+Equality, hashing, printing, `with` copies and `WithHostDecimalPlaces` never build the list; a copy keeps the bound of its run.
+
 Write diagnostics with `KatLangError.ToTerminalSafeString()`. A diagnostic can quote the program's source text and string values verbatim, so `Message`, `KatLangError.ToString()` and the text of a failed `RunResult.ToDisplayString()` are diagnostic data, not terminal-safe output: printed raw, a hostile program could send terminal control sequences or forge extra diagnostic lines. `ToTerminalSafeString()` keeps the familiar `[line:column] message` text and KatLang's own line breaks but shows every control, invisible format or bidirectional character, Unicode line separator and unpaired surrogate inside the quoted text as a visible `\uXXXX` escape — it is what the `katlang` CLI prints for each diagnostic. It is for terminals and plain-text logs; a graphical, HTML or JSON presentation applies its own escaping to `Message`, and code classifies errors by `Code`, never by message text. Successful program output is the program's intended data and is never sanitized.
 
 ## Configuring a run
@@ -120,7 +160,8 @@ else
 - **`MaxDepth`** bounds how many algorithm invocations are active at once (128 at most; `EvaluationDepthExceeded`).
 - **`MaxSteps`** bounds the work of the whole run, counted in steps: one per invocation and per executed loop round, plus bulk charges for long expression and comparison work (unlimited when unset; `EvaluationStepLimitExceeded`).
 - **`MaxLoopNesting`** bounds how many `while`/`repeat` loops are running at once (`EvaluationLoopNestingExceeded`). A loop counts once from its first round until it has finished, however many rounds it runs and including while it waits for another calculation, so a million rounds of one loop need a limit of one, and loops that run one after another reuse the same allowance. Loops nest when a loop step starts a loop of its own. The limit is `EvaluationLimits.DefaultMaxLoopNesting` (1,024) when unset; a higher value is accepted up to `EvaluationLimits.MaxSupportedLoopNesting` (4,096) and clamped above it, and zero or a negative value throws `ArgumentOutOfRangeException`. The error's `Source` is an `EvalError.EvaluationLoopNestingExceeded` whose `Limit` is the limit that was enforced. A running loop charges no depth, so `MaxDepth` and `MaxLoopNesting` do not affect each other.
-- **`MaxCollectionItems`**, **`MaxMaterializedItems`**, **`MaxStringLength`** and **`MaxMaterializedStringChars`** bound the values a run builds, and **`MaxAstDepth`** the nesting of the program itself.
+- **`MaxCollectionItems`**, **`MaxMaterializedItems`**, **`MaxStringLength`** and **`MaxMaterializedStringChars`** bound the values a run builds, and **`MaxAstDepth`** the nesting of the program itself. `MaxCollectionItems` is also the bound of the flat numeric list a host requests from a result ([above](#the-structured-value-and-its-flat-numbers)); that request can be refused, and the run it belongs to stays a success.
+- **Values your host operations return** are checked before the program sees them: every list or sequence in the value, at any depth, against `MaxCollectionItems`, and every string against `MaxStringLength`. An oversized return ends the run with `CollectionSizeLimitExceeded` or `StringSizeLimitExceeded`. Returning a value adds nothing to `MaxMaterializedItems` or `MaxMaterializedStringChars`, which count what the program builds: a list the program then builds from a returned value (`[Make(1)*]`) is charged like any other. KatLang cannot limit what your delegate allocates before it returns.
 
 Independently of these limits, a run that would exhaust the host stack stops with `EvaluationStackExhausted`; where that happens depends on the host and is never promised.
 
@@ -210,7 +251,7 @@ else
     Console.WriteLine(rendering.Text);
 ```
 
-`ToDisplayString()` and `OutputFormatter.Format(...)` discard the structured rendering status; use `Run`/`RunAsync` followed by `RenderDisplay` when evaluation and rendering status matter. `EvaluateToAtoms`/`EvaluateToAtomsAsync` are the only lossy conveniences: they return the numeric atoms of a successful run (strings, Booleans, and structure are dropped) and throw `KatLangException` otherwise — never use them for display.
+`ToDisplayString()` and `OutputFormatter.Format(...)` discard the structured rendering status; use `Run`/`RunAsync` followed by `RenderDisplay` when evaluation and rendering status matter. `EvaluateToAtoms`/`EvaluateToAtomsAsync` are the only lossy conveniences: they run the source once and return the flat numbers of its result (strings, Booleans, and structure are dropped), and throw `KatLangException` when the program does not succeed or when that list would exceed the run's collection limit — never use them for display.
 
 ## Loading modules safely
 
@@ -321,7 +362,7 @@ Two complete, self-consistent pairs never conflict, so the last row arises only 
 
 `null` (or no CLI option) means NO host setting — never zero places, and never a reason to ignore the program's own; `0` is a real setting, and so is `99`: any present setting selects the value-based display above, so `--min-decimal-places 0` shows `2.5000` as `2.5` where no option shows `2.5000`. The source settings are read by `KatLangEngine` (and so by the CLI and hosts built on it), never by the raw `Evaluator.Run*`: after the program's output has succeeded, the engine performs one ordinary zero-parameter read of the root's own `MinDecimalPlaces` and then one of its `MaxDecimalPlaces`, in the same run — same budget, random stream, property cache, host operations and cancellation token — whatever the host settings are. Those reads are evaluation: each can trace, draw, spend steps, be cancelled, or fail (a failing first read stops the run before the second), and an invalid value (`MaxDecimalPlaces = -1`, `100`, `1.5`, `1 / 0`) fails the run with its own diagnostic whatever the host supplies. Only the root's own declaration is a setting; a nested, opened, member, module or parameter `MinDecimalPlaces` / `MaxDecimalPlaces` is an ordinary binding. A host setting is display-only host configuration, not a KatLang property — nothing is added to the program, so name resolution, diagnostics, and editor tooling see the source as written — and it is never evaluated: it consumes no evaluation budget, draws no random value, invokes no host operation, and changes no value, atom, comparison, or control flow. Every rendering surface of the result uses the same effective pair with the same rounding, special-value spellings, and display-length bound: `ToDisplayString`, `RenderDisplay`, and the `exact`/`readable`/`concise` and custom formatters.
 
-A host whose display setting changes after a run does not have to run the program again: `RunResult.WithHostDecimalPlaces(min, max)` replaces both host settings of a completed result without evaluating anything and returns what a run made with them would have returned — a `Success` that shares the root, value, atoms and output rows, or the `EvalFailure` above when the new effective pair conflicts (every other result is returned unchanged). Keep the original `Success` and re-apply from it:
+A host whose display setting changes after a run does not have to run the program again: `RunResult.WithHostDecimalPlaces(min, max)` replaces both host settings of a completed result without evaluating anything and returns what a run made with them would have returned — a `Success` that shares the root, value and output rows and keeps the bound of its flat numeric list, or the `EvalFailure` above when the new effective pair conflicts (every other result is returned unchanged). Keep the original `Success` and re-apply from it:
 
 ```c#
 var completed = KatLangEngine.Run("MinDecimalPlaces = 2\n19.99 * 3, 1 / 7");

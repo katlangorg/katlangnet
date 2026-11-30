@@ -226,7 +226,7 @@ public class SuppressedFlowRunTests
         var success = result as RunResult.Success;
         Assert.True(success is not null, result is RunResult.EvalFailure failure
             ? string.Join(" | ", failure.Errors.Select(static e => e.Message)) : result.GetType().Name);
-        Assert.Equal([expected], success!.Atoms);
+        Assert.Equal([expected], success!.HostAtoms());
     }
 
     public static TheoryData<Flow, Resume> FlowsAndResumes()

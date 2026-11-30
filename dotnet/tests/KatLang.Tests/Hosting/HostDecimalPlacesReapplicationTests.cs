@@ -15,7 +15,7 @@ namespace KatLang.Tests.Hosting;
 ///   <c>null</c> removes a setting), while the program root's own <c>MinDecimalPlaces</c> and
 ///   <c>MaxDecimalPlaces</c> source settings are kept and still compose by minimum;</item>
 ///   <item>PER VARIANT — a <see cref="RunResult.Success"/> becomes a new result sharing the run's
-///   root, value and atoms, or the conflict failure; every other variant, the failure of an
+///   root and value and keeping its projection bound, or the conflict failure; every other variant, the failure of an
 ///   invalid root setting included, is returned as the same instance;</item>
 ///   <item>VALIDATION — a value outside 0..<see cref="RunOptions.DecimalPlacesLimit"/>, and a host
 ///   minimum above the host maximum, are rejected for every variant, never clamped;</item>
@@ -187,7 +187,10 @@ public class HostDecimalPlacesReapplicationTests
             Assert.NotSame(original, reapplied);
             Assert.Same(original.Root, reapplied.Root);
             Assert.Same(original.Value, reapplied.Value);
-            Assert.Same(original.Atoms, reapplied.Atoms);
+            // No numeric list is stored to share: the copy keeps the run's projection bound and
+            // answers the same request from the same value.
+            Assert.Equal(original.HostAtomLimit, reapplied.HostAtomLimit);
+            Assert.Equal(original.HostAtoms(), reapplied.HostAtoms());
             Assert.Same(original.OutputRows, reapplied.OutputRows);
             Assert.Equal(original.EmittedCount, reapplied.EmittedCount);
             Assert.Equal(before, Renderings(original));

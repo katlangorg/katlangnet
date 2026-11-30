@@ -388,7 +388,7 @@ public class DeferredBranchSharedModuleTests
         if (item.Value is not null)
         {
             var atoms = await KatLangEngine.EvaluateToAtomsAsync(source, new RunHost().Options);
-            Assert.Equal(((RunResult.Success)run).Atoms, atoms);
+            Assert.Equal(((RunResult.Success)run).HostAtoms(), atoms);
         }
         else
         {
@@ -430,7 +430,7 @@ public class DeferredBranchSharedModuleTests
         var host = new RunHost();
         await ParseClean(source, host);
         var result = Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(source, host.Options));
-        Assert.Equal([(Decimal128)1, (Decimal128)1, (Decimal128)1], result.Atoms);
+        Assert.Equal([(Decimal128)1, (Decimal128)1, (Decimal128)1], result.HostAtoms());
         // ParseClean and the run are two parses of the document: each downloads each module once.
         Assert.Equal(2, host["counter"]);
         Assert.Equal(2, host["reads-counter"]);
@@ -438,7 +438,7 @@ public class DeferredBranchSharedModuleTests
         // The branch first: the same single evaluation.
         var branchFirst = Assert.IsType<RunResult.Success>(
             await KatLangEngine.RunAsync(Program(Open("reads-counter", "counter"), "H(0), T, H(0)"), new RunHost().Options));
-        Assert.Equal([(Decimal128)1, (Decimal128)1, (Decimal128)1], branchFirst.Atoms);
+        Assert.Equal([(Decimal128)1, (Decimal128)1, (Decimal128)1], branchFirst.HostAtoms());
     }
 
     [Fact]

@@ -1023,9 +1023,11 @@ internal sealed class EvaluationBudget
     /// (<see cref="TryChargeStructuralWork"/>, SEC-02). Two uncharged value walks call it
     /// directly once per <see cref="Result.ValueSemanticComparer.UnitsPerCharge"/> units: the
     /// <c>atoms</c> collection inside its one builtin step (<c>Result.TryLanguageAtoms</c>, slot
-    /// reads plus replayed atoms) and the once-per-run result export scan (inspected slots). The
-    /// engine's and the flat entry points' host-atom projection runs after evaluation and
-    /// observes the same token itself, at the same cadence and once more after the walk.</para>
+    /// reads plus replayed atoms) and the once-per-run result export scan (inspected slots). A
+    /// requested host-atom projection runs after evaluation and observes a token itself, at the
+    /// same cadence and once more after the walk: the flat entry points and the engine's
+    /// source-to-atoms conveniences pass the evaluation token, and
+    /// <c>RunResult.Success.TryGetHostAtoms</c> its caller's own.</para>
     ///
     /// <para>INSIDE AN ASYNCHRONOUS TWIN RUN'S BOUNDARY (<see cref="CarriesHostTermination"/>) the
     /// same cancellation is the same host demand and the same public outcome, but it is carried: a

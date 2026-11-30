@@ -670,4 +670,57 @@ public class HostValueAdmissionTests
             () => new Result.ListValue([ListOf(3), new Result.Str("abc")]), limits).Text);
         Assert.Equal("err materialized 2", Observe("[Make(1)*]", () => ListOf(3), limits).Text);
     }
+
+    /// <summary>
+    /// The decided return rule (Constitution Q-40, second half) under ONE configuration that sets
+    /// both limits: a return is admitted per value against <c>MaxCollectionItems</c> and adds
+    /// nothing to <c>MaxMaterializedItems</c>, KatLang charges what it then builds from the value,
+    /// and an oversized return is refused before any consumer sees it.
+    /// </summary>
+    [Fact]
+    public async Task ReturnIsAdmittedPerValue_NeverCharged_AndWhatTheRunBuildsFromItIs()
+    {
+        var limits = new EvaluationLimits { MaxCollectionItems = 3, MaxMaterializedItems = 2 };
+
+        // The three-item return fits the per-collection limit and is consumed, although it alone
+        // is larger than the whole cumulative budget: returning it charged nothing.
+        var counted = Observe("Make(1).count", () => ListOf(3), limits);
+        Assert.Equal("ok 3", counted.Text);
+        Assert.Equal((0L, 0L), (counted.Materialized, counted.StringChars));
+        Assert.Equal("calls=1 ticks=0", counted.Effects);
+
+        // The new list KatLang builds from the same return is ordinary construction: its three
+        // slots exceed the cumulative budget of two.
+        var built = Observe("[Make(1)*]", () => ListOf(3), limits);
+        Assert.Equal("err materialized 2", built.Text);
+        Assert.Equal("calls=1 ticks=0", built.Effects);
+
+        // A four-item return fails ADMISSION even when only its count is requested: no consumer,
+        // `count` included, ever sees the value, and nothing runs after the refusal.
+        var refused = Observe("Make(1).count, Tick()", () => ListOf(4), limits);
+        Assert.Equal("err items 3/4", refused.Text);
+        Assert.Equal("calls=1 ticks=0", refused.Effects);
+
+        // The same three programs through the public engine, synchronously and asynchronously.
+        foreach (var asynchronous in new[] { false, true })
+        {
+            async Task<RunResult> Run(string source, int returned)
+            {
+                var options = new RunOptions
+                {
+                    HostOperations = Operations(new Effects(), () => ListOf(returned)),
+                    EvaluationLimits = limits,
+                };
+                return asynchronous ? await KatLangEngine.RunAsync(source, options) : KatLangEngine.Run(source, options);
+            }
+
+            Assert.Equal("3", Assert.IsType<RunResult.Success>(await Run("Make(1).count", 3)).ToDisplayString());
+            Assert.Equal(
+                KatLangErrorCode.MaterializationLimitExceeded,
+                Assert.Single(Assert.IsType<RunResult.EvalFailure>(await Run("[Make(1)*]", 3)).Errors).Code);
+            Assert.Equal(
+                KatLangErrorCode.CollectionSizeLimitExceeded,
+                Assert.Single(Assert.IsType<RunResult.EvalFailure>(await Run("Make(1).count", 4)).Errors).Code);
+        }
+    }
 }

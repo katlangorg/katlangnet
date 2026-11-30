@@ -89,8 +89,8 @@ public class HostDecimalPlacesTests
         Assert.Equal(expected.EmittedCount, actual.EmittedCount);
         Assert.Equal(expected.OutputRows.Count, actual.OutputRows.Count);
         Assert.Equal(
-            expected.Atoms.Select(ValueTextRenderer.FormatNumberInvariant),
-            actual.Atoms.Select(ValueTextRenderer.FormatNumberInvariant));
+            expected.HostAtoms().Select(ValueTextRenderer.FormatNumberInvariant),
+            actual.HostAtoms().Select(ValueTextRenderer.FormatNumberInvariant));
     }
 
     private static void AssertSameFailure(RunResult expected, RunResult actual)
@@ -396,7 +396,7 @@ public class HostDecimalPlacesTests
         AssertSameRawOutcome(baseline, configured);
         Assert.Equal(baseline.DisplayOptions with { HostMaxDecimalPlaces = 8 }, configured.DisplayOptions);
         Assert.Equal(baseline.DisplayOptions.MaxDecimalPlaces, configured.DisplayOptions.MaxDecimalPlaces);
-        Assert.Equal((int)configured.Atoms[0], configured.DisplayOptions.MaxDecimalPlaces);
+        Assert.Equal((int)configured.HostAtoms()[0], configured.DisplayOptions.MaxDecimalPlaces);
     }
 
     [Fact]

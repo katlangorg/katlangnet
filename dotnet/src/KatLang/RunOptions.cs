@@ -425,7 +425,8 @@ public sealed class RunOptions
     /// any origin, display is canonical: a number's stored digits, trailing zeros included. Nothing
     /// else changes: stored values and their Decimal128 representations, <c>.string</c>,
     /// calculations, comparisons, cached property values, callbacks, control flow,
-    /// <see cref="RunResult.Success.Value"/>, <see cref="RunResult.Success.Atoms"/>, and
+    /// <see cref="RunResult.Success.Value"/>, its numeric projection
+    /// (<see cref="RunResult.Success.TryGetHostAtoms"/>), and
     /// diagnostics are unchanged. The run's result carries its settings, so every rendering
     /// surface of that result agrees under the same display-length bound:
     /// <see cref="RunResult.ToDisplayString"/> and <see cref="RunResult.RenderDisplay"/>, and every

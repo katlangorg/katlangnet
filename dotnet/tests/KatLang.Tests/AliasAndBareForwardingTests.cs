@@ -1092,7 +1092,7 @@ public class AliasAndBareForwardingTests
         const string Module = "public Single([x]) = x\npublic A = Single\npublic B([x]) = Single\npublic P(x, x) = x\npublic Q = P\npublic W(x) = P";
         var result = Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(
             "M = load('https://katlang.org/forwarding/alias.kat')\nM.A([7]), M.B([7]), M.Q(8, 8), M.W(9)", Serving(Module)));
-        Assert.Equal([7m, 7m, 8m, 9m], result.Atoms);
+        Assert.Equal([7m, 7m, 8m, 9m], result.HostAtoms());
 
         // Imported text is elaborated with the loading document, so the rejection is the ordinary
         // front-end diagnostic, positioned at the import site in the document's own coordinates.

@@ -36,7 +36,7 @@ public class ModuleLoaderAsyncTests
         // the task is already completed when the call returns.
         Assert.True(task.IsCompletedSuccessfully);
         var success = Assert.IsType<RunResult.Success>(await task);
-        Assert.Equal([42m], success.Atoms);
+        Assert.Equal([42m], success.HostAtoms());
         Assert.Equal(1, calls);
     }
 
@@ -57,7 +57,7 @@ public class ModuleLoaderAsyncTests
 
         Assert.True(task.IsCompletedSuccessfully);
         var success = Assert.IsType<RunResult.Success>(await task);
-        Assert.Equal([7m], success.Atoms);
+        Assert.Equal([7m], success.HostAtoms());
         Assert.Equal(0, calls);
     }
 
@@ -85,7 +85,7 @@ public class ModuleLoaderAsyncTests
         gate.SetResult("public Value = 5");
 
         var success = Assert.IsType<RunResult.Success>(await task);
-        Assert.Equal([5m], success.Atoms);
+        Assert.Equal([5m], success.HostAtoms());
         // Resumption continued from the suspension point — the downloader was not replayed.
         Assert.Equal(1, calls);
     }
@@ -139,7 +139,7 @@ public class ModuleLoaderAsyncTests
         innerGate.SetResult("public Value = 9");
 
         var success = Assert.IsType<RunResult.Success>(await task);
-        Assert.Equal([10m], success.Atoms);
+        Assert.Equal([10m], success.HostAtoms());
         Assert.Equal([OuterUrl, InnerUrl], log);
     }
 
@@ -167,7 +167,7 @@ public class ModuleLoaderAsyncTests
         gate.SetResult("public Value = 6");
 
         var success = Assert.IsType<RunResult.Success>(await task);
-        Assert.Equal([12m], success.Atoms);
+        Assert.Equal([12m], success.HostAtoms());
         // The second load site was served from the per-run module cache after resumption.
         Assert.Equal(1, calls);
     }
@@ -332,7 +332,7 @@ public class ModuleLoaderAsyncTests
         operationGate.SetResult(new Result.Atom(12));
 
         var success = Assert.IsType<RunResult.Success>(await task);
-        Assert.Equal([42m], success.Atoms);
+        Assert.Equal([42m], success.HostAtoms());
     }
 
     [Fact]
@@ -373,12 +373,12 @@ public class ModuleLoaderAsyncTests
         // Releasing them in reverse order keeps each run's module content run-local.
         secondGate.SetResult("public Value = 2");
         var secondSuccess = Assert.IsType<RunResult.Success>(await secondTask);
-        Assert.Equal([2m], secondSuccess.Atoms);
+        Assert.Equal([2m], secondSuccess.HostAtoms());
         Assert.False(firstTask.IsCompleted);
 
         firstGate.SetResult("public Value = 1");
         var firstSuccess = Assert.IsType<RunResult.Success>(await firstTask);
-        Assert.Equal([1m], firstSuccess.Atoms);
+        Assert.Equal([1m], firstSuccess.HostAtoms());
 
         Assert.False(firstCancellation.IsCancellationRequested);
         Assert.False(secondCancellation.IsCancellationRequested);

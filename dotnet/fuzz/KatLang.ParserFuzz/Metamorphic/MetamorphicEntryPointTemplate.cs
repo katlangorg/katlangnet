@@ -52,10 +52,12 @@ internal sealed record MetamorphicSurfacePair(string Id, MetamorphicSurface Left
 ///
 /// <para><b>Limits are held at the default or comfortably generous.</b> Resource FAILURE coverage
 /// comes from source templates that exceed the always-on ceilings on their own, not from tightening
-/// a budget: the engine surfaces additionally bound the host-atom projection by the per-collection
-/// ceiling (<c>KatLangEngine.Run</c>, <c>Evaluator.RunFlat</c>) while <c>RunCounted</c> does not, so
-/// a tightened per-collection budget would compare two genuinely different contracts. The
-/// budget-law family is where limits vary.</para>
+/// a budget: the FLAT surfaces additionally bound the host-atom projection by the per-collection
+/// ceiling and fail on it (<c>Evaluator.RunFlat</c>, <c>KatLangEngine.EvaluateToAtoms</c>), while
+/// <c>RunCounted</c> and <c>KatLangEngine.Run</c> succeed whatever the flattened size is — an
+/// engine run records a refused projection request beside its success — so a tightened
+/// per-collection budget would compare two genuinely different contracts. The budget-law family
+/// is where limits vary.</para>
 /// </summary>
 internal static class MetamorphicEntryPointTemplate
 {

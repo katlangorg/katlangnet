@@ -97,7 +97,7 @@ public class Decimal128NearOneLogarithmTests
     private static void AssertWithinOneUlp(string source, Decimal128 expected)
     {
         var success = Assert.IsType<RunResult.Success>(KatLangEngine.Run(source));
-        var actual = Assert.Single(success.Atoms);
+        var actual = Assert.Single(success.HostAtoms());
         var ulp = UlpOf(expected);
         Assert.True(
             Decimal128.Abs(actual - expected) <= ulp,
@@ -128,7 +128,7 @@ public class Decimal128NearOneLogarithmTests
     }
 
     private static Decimal128 EvalSingle(string source)
-        => Assert.Single(Assert.IsType<RunResult.Success>(KatLangEngine.Run(source)).Atoms);
+        => Assert.Single(Assert.IsType<RunResult.Success>(KatLangEngine.Run(source)).HostAtoms());
 
     /// <summary>
     /// |actual − reference| &lt;= maxUlps ulp, decided EXACTLY on integers: the reference is
@@ -565,7 +565,7 @@ public class Decimal128NearOneLogarithmTests
             $"1.01 ^ {exponent}\n0.99 ^ {exponent}\n1.01 ^ -{exponent}"));
         Assert.Equal(
             [Decimal128.PositiveInfinity, Decimal128.Zero, Decimal128.Zero],
-            success.Atoms);
+            success.HostAtoms());
     }
 
     /// <summary>
@@ -634,8 +634,8 @@ public class Decimal128NearOneLogarithmTests
     {
         var success = Assert.IsType<RunResult.Success>(KatLangEngine.Run(
             $"B = {magnitude}\nN = {exponent}\n(-B) ^ N\nB ^ N"));
-        var ofNegativeBase = success.Atoms[0];
-        var ofMagnitude = success.Atoms[1];
+        var ofNegativeBase = success.HostAtoms()[0];
+        var ofMagnitude = success.HostAtoms()[1];
         var expected = Decimal128.IsOddInteger(Decimal128.Parse(exponent, CultureInfo.InvariantCulture))
             ? -ofMagnitude
             : ofMagnitude;
@@ -678,7 +678,7 @@ public class Decimal128NearOneLogarithmTests
         var b = Decimal128.Parse(basis, CultureInfo.InvariantCulture);
         Assert.True(Decimal128Numerics.TryIntegerPower(b, exponent, out var certified));
         var success = Assert.IsType<RunResult.Success>(KatLangEngine.Run($"({basis}) ^ {exponent}"));
-        var actual = Assert.Single(success.Atoms);
+        var actual = Assert.Single(success.HostAtoms());
         var ulp = Decimal128.Max(UlpOf(certified), Decimal128.Epsilon);
         Assert.True(
             Decimal128.Abs(actual - certified) <= ulp,
@@ -707,10 +707,10 @@ public class Decimal128NearOneLogarithmTests
         Assert.Equal(generic.Value, planned.Value);
 
         var magnitude = Assert.Single(Assert.IsType<RunResult.Success>(
-            KatLangEngine.Run("1.0000000000000000001 ^ 10000000000000000001")).Atoms);
+            KatLangEngine.Run("1.0000000000000000001 ^ 10000000000000000001")).HostAtoms());
         Assert.Equal(-magnitude, Assert.Single(generic.Value));
 
         var asynchronous = await NumericSemanticLawReviewTests.RunSuspending(source);
-        Assert.Equal(-magnitude, Assert.Single(asynchronous.Atoms));
+        Assert.Equal(-magnitude, Assert.Single(asynchronous.HostAtoms()));
     }
 }

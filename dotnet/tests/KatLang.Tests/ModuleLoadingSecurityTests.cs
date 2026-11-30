@@ -859,7 +859,7 @@ public sealed class ModuleLoadingSecurityTests
         // Discriminator: with a valid module the same caller runs, and the probe is live.
         servedModule = "public Good = 5";
         var valid = Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(caller, options));
-        Assert.Equal(new Decimal128[] { 1m, 5m }, valid.Atoms);
+        Assert.Equal(new Decimal128[] { 1m, 5m }, valid.HostAtoms());
         Assert.Equal(1, Volatile.Read(ref probes));
 
         servedModule = moduleSource;

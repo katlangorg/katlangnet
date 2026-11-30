@@ -36,7 +36,7 @@ public class NumericSemanticLawReviewTests
     private static void CheckMean(Scaled[] inputs, string label)
     {
         var source = "avg([" + string.Join(",", inputs.Select(x => x.ToString())) + "])";
-        var actual = Assert.Single(Run(source).Atoms);
+        var actual = Assert.Single(Run(source).HostAtoms());
         Assert.True(Decimal128.IsFinite(actual), label);
         var here = Scaled.Of(actual);
         var previous = Decimal128.BitDecrement(actual);
@@ -142,8 +142,8 @@ public class NumericSemanticLawReviewTests
     public void HugeExponentParity_IsDerivedFromTheExactInteger(string basis, string exponent)
     {
         var odd = !BigInteger.Parse(exponent, CultureInfo.InvariantCulture).IsEven;
-        var positive = Assert.Single(Run($"{basis} ^ ({exponent})").Atoms);
-        var negative = Assert.Single(Run($"(-{basis}) ^ ({exponent})").Atoms);
+        var positive = Assert.Single(Run($"{basis} ^ ({exponent})").HostAtoms());
+        var negative = Assert.Single(Run($"(-{basis}) ^ ({exponent})").HostAtoms());
         Assert.Equal(odd ? -positive : positive, negative);
         Assert.Equal(odd, Decimal128.IsNegative(negative));
     }
@@ -181,7 +181,7 @@ public class NumericSemanticLawReviewTests
             $"P(x) = pow(x, {exponent})\nfirst(map([{basis}], P))",
         })
         {
-            var actual = Assert.Single(Run(source).Atoms);
+            var actual = Assert.Single(Run(source).HostAtoms());
             Assert.True(Decimal128.Abs(actual - expected) <= ulp, source);
             if (first is { } value) Assert.Equal(value, actual);
             first = actual;
@@ -208,7 +208,7 @@ public class NumericSemanticLawReviewTests
     [InlineData("(-0.995) ^ 1.999999999999999999999999999999999", "NaN")]
     public void PowerSpecialsAndIntegrality_KeepTheEstablishedDomain(string source, string expected)
     {
-        var actual = Assert.Single(Run(source).Atoms);
+        var actual = Assert.Single(Run(source).HostAtoms());
         var wanted = N(expected);
         Assert.Equal(wanted, actual);
         if (!Decimal128.IsNaN(wanted)) Assert.Equal(Decimal128.IsNegative(wanted), Decimal128.IsNegative(actual));
@@ -315,9 +315,9 @@ public class NumericSemanticLawReviewTests
     public void MeanSpecials_StayOnTheSequentialIeeePath()
     {
         foreach (var source in new[] { "avg(-0)", "avg((-0,-0))", "avg((-0,0))", "avg((0,-0))", "avg((0 * -1, -4 mod 2))" })
-            Assert.False(Decimal128.IsNegative(Assert.Single(Run(source).Atoms)));
-        Assert.True(Decimal128.IsNaN(Assert.Single(Run($"avg(({Maximum}, {Maximum}, ln(0)))").Atoms)));
-        Assert.Equal(Decimal128.NegativeInfinity, Assert.Single(Run($"avg(({Maximum}, ln(0), {Maximum}))").Atoms));
+            Assert.False(Decimal128.IsNegative(Assert.Single(Run(source).HostAtoms())));
+        Assert.True(Decimal128.IsNaN(Assert.Single(Run($"avg(({Maximum}, {Maximum}, ln(0)))").HostAtoms())));
+        Assert.Equal(Decimal128.NegativeInfinity, Assert.Single(Run($"avg(({Maximum}, ln(0), {Maximum}))").HostAtoms()));
         foreach (var special in new[] { "sqrt(-1)", "ln(0)", "-ln(0)" })
             Assert.Equal(Run(special).Value, Run($"avg({special})").Value);
         // An empty collection is outside the mean's domain (Q-27).
@@ -331,7 +331,7 @@ public class NumericSemanticLawReviewTests
         foreach (var first in new[] { "1", "1.0", "1.00" })
         foreach (var second in new[] { "1", "1.0", "1.00" })
         foreach (var aggregate in new[] { "min", "max" })
-            Assert.True(Decimal128.HaveSameQuantum(N(first), Assert.Single(Run($"{aggregate}(({first},{second}))").Atoms)));
+            Assert.True(Decimal128.HaveSameQuantum(N(first), Assert.Single(Run($"{aggregate}(({first},{second}))").HostAtoms())));
         foreach (var group in new[] { new[] { N("1"), N("1.0"), N("1.00") }, new[] { N("0"), N("-0"), N("-0.00") }, new[] { Decimal128.NaN, -Decimal128.NaN } })
         foreach (var a in group)
         foreach (var b in group)

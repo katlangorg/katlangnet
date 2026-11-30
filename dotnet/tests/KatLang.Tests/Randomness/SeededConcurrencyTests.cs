@@ -39,7 +39,7 @@ public class SeededConcurrencyTests
         var success = Assert.IsType<RunResult.Success>(
             KatLangEngine.Run(ConcurrencyCorpus.SeededRandom, ConcurrencyCorpus.SharedSeededOptions));
 
-        AssertSameAtoms(ExpectedSeededRandom(), success.Atoms);
+        AssertSameAtoms(ExpectedSeededRandom(), success.HostAtoms());
     }
 
     [Fact]

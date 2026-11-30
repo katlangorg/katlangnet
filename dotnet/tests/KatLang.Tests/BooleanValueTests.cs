@@ -550,7 +550,7 @@ public class BooleanValueTests
         // The lossy atom projection is numeric only: a Boolean contributes no atom.
         Assert.Empty(KatLangEngine.EvaluateToAtoms("1 < 2"));
         Assert.Equal([(Decimal128)3], KatLangEngine.EvaluateToAtoms("(1 < 2, 3)"));
-        Assert.Empty(Assert.IsType<RunResult.Success>(KatLangEngine.Run("true")).Atoms);
+        Assert.Empty(Assert.IsType<RunResult.Success>(KatLangEngine.Run("true")).HostAtoms());
     }
 
     [Fact]

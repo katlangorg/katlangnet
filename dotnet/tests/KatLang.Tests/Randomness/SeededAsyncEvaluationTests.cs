@@ -124,7 +124,7 @@ public class SeededAsyncEvaluationTests
         var enginePending = KatLangEngine.RunAsync(program, new RunOptions { HostOperations = engineOperations, RandomSeed = Seed });
         await ReleasePauses(enginePending, enginePause, first: 0);
         var engine = await AsyncEvaluationHarness.Complete(new ValueTask<RunResult>(enginePending));
-        AssertSameAtoms(expected, Assert.IsType<RunResult.Success>(engine).Atoms);
+        AssertSameAtoms(expected, Assert.IsType<RunResult.Success>(engine).HostAtoms());
         Assert.Equal(2, enginePause.Calls);
     }
 
@@ -238,8 +238,8 @@ public class SeededAsyncEvaluationTests
         var engineOptions = new RunOptions { DownloadCode = new CountingDownloader().DownloadAsync, RandomSeed = Seed };
         var engineDeferred = Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(deferredSource, engineOptions));
         var engineEager = Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(eagerSource, engineOptions));
-        AssertSameAtoms(expected, engineDeferred.Atoms);
-        AssertSameAtoms(expected, engineEager.Atoms);
+        AssertSameAtoms(expected, engineDeferred.HostAtoms());
+        AssertSameAtoms(expected, engineEager.HostAtoms());
         var again = await AsyncEvaluationHarness.Complete(
             new ValueTask<EvalResult<Result>>(Evaluator.RunAsync(deferredAst, null, Seed, CancellationToken.None)));
         Assert.Equal(1, deferredDownloads.Fetches);

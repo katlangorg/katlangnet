@@ -322,7 +322,7 @@ public class HostOperationNormalizationTests
         Assert.True(Result.ValueComparer.Equals(baseline.Value, bare.Value));
         Assert.Equal(baseline.EmittedCount, bare.EmittedCount);
         Assert.Equal(baseline.ToDisplayString(), bare.ToDisplayString());
-        Assert.Empty(bare.Atoms);
+        Assert.Empty(bare.HostAtoms());
     }
 
     [Fact]

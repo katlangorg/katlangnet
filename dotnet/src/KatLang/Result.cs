@@ -304,7 +304,7 @@ public closed record Result
         // demand — a list literal with a deferred element, a `map` / `filter` / `take` result — is
         // this same variant over a run-internal position source instead of concrete items. It
         // exists only inside its run: every value a run hands out is materialized first
-        // (<c>Evaluator.MaterializeRunValue</c>), so a host only ever sees concrete lists.
+        // (<c>Evaluator.MaterializeRunOutput</c> and its async twin), so a host only ever sees concrete lists.
         // Lean: a <c>listValue</c> holding <c>deferred</c> items, or a <c>pendingList</c>.
         private readonly Evaluator.LazyList? lazy;
 
@@ -999,8 +999,9 @@ public closed record Result
     }
 
     /// <summary>
-    /// Host-boundary numeric flattening used by <c>Evaluator.RunFlat</c> and
-    /// <c>KatLangEngine.EvaluateToAtoms</c>: the numeric atoms reachable
+    /// Host-boundary numeric flattening used by <c>Evaluator.RunFlat</c>,
+    /// <c>RunResult.Success.TryGetHostAtoms</c> and <c>KatLangEngine.EvaluateToAtoms</c>: the
+    /// numeric atoms reachable
     /// through sequence AND exact list boundaries, so collection-builtin
     /// results surface their numeric contents to embedding hosts. This is a
     /// host projection, not language semantics: the <c>atoms</c> builtin
@@ -1029,8 +1030,10 @@ public closed record Result
     /// language-level collector on purpose: the two are distinct contracts and must not drift
     /// through shared code.</para>
     ///
-    /// <para><paramref name="cancellationToken"/> (the engine and the flat entry points pass
-    /// their evaluation token; the projection runs after evaluation, outside any budget) is
+    /// <para><paramref name="cancellationToken"/> (the flat entry points and the engine's
+    /// source-to-atoms conveniences pass their evaluation token, and
+    /// <c>RunResult.Success.TryGetHostAtoms</c> its caller's own; the projection runs after
+    /// evaluation, outside any budget) is
     /// observed once per <see cref="ValueSemanticComparer.UnitsPerCharge"/> units of work —
     /// slot reads plus replayed atoms — so a host can stop a wide projection mid-walk.
     /// Nothing is charged.</para>
@@ -1059,7 +1062,7 @@ public closed record Result
         out IReadOnlyList<Decimal128> atoms,
         CancellationToken cancellationToken = default)
     {
-        // The host projection is PUBLISHED (RunResult.Success.Atoms, Evaluator.RunFlat): hand out
+        // The host projection is PUBLISHED (RunResult.Success.TryGetHostAtoms, Evaluator.RunFlat): hand out
         // a read-only view of the list being filled, so no consumer can change it through a cast.
         var collected = new List<Decimal128>();
         atoms = SafeReadOnlyCollection.OverList(collected);

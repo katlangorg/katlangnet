@@ -25,7 +25,7 @@ public class HostilePublicApiTests
     [InlineData("MaxDecimalPlaces = -1\n1", 100)]
     [InlineData("MinDecimalPlaces = -1\n1", 100)]
     [InlineData("MinDecimalPlaces = 5\nMaxDecimalPlaces = 3\n1", 100)]
-    [InlineData("A = [1, 2]\n[A, A]", 3)]
+    [InlineData("range(1, 4)", 3)]
     public async Task EveryEngineFailurePath_PublishesReadOnlyErrors(string source, int maxItems)
     {
         var options = new RunOptions { EvaluationLimits = new() { MaxCollectionItems = maxItems } };
@@ -36,6 +36,33 @@ public class HostilePublicApiTests
                 ? KatLangErrorCode.IllegalInEval : KatLangErrorCode.CollectionSizeLimitExceeded;
             Assert.Equal(expectedCode, Assert.Single(failure.Errors).Code);
             RejectMutation(failure.Errors);
+        }
+    }
+
+    /// <summary>
+    /// A value that flattens past the collection limit is no engine failure: the run succeeds, and
+    /// the refusal belongs to the request. The conveniences that make that request throw it, and
+    /// the errors they publish are read-only like every other.
+    /// </summary>
+    [Fact]
+    public async Task ARefusedHostAtomRequest_IsNoEngineFailure_AndItsThrownErrorsAreReadOnly()
+    {
+        const string source = "A = [1, 2]\n[A, A]";
+        var options = new RunOptions { EvaluationLimits = new() { MaxCollectionItems = 3 } };
+        foreach (var run in new[] { KatLangEngine.Run(source, options), await KatLangEngine.RunAsync(source, options) })
+        {
+            var success = Assert.IsType<RunResult.Success>(run);
+            Assert.False(success.TryGetHostAtoms(out var atoms, out var refusal));
+            Assert.Null(atoms);
+            Assert.Equal(KatLangErrorCode.CollectionSizeLimitExceeded, refusal!.Code);
+        }
+
+        var thrown = Assert.Throws<KatLangException>(() => KatLangEngine.EvaluateToAtoms(source, options));
+        var thrownAsync = await Assert.ThrowsAsync<KatLangException>(() => KatLangEngine.EvaluateToAtomsAsync(source, options));
+        foreach (var exception in new[] { thrown, thrownAsync })
+        {
+            Assert.Equal(KatLangErrorCode.CollectionSizeLimitExceeded, Assert.Single(exception.Errors).Code);
+            RejectMutation(exception.Errors);
         }
     }
 
@@ -224,9 +251,9 @@ public class HostilePublicApiTests
             using KatLang;
             public class Consumer {
                 public object Read(RunResult.Success success, ParseResult parsed) {
-                    var (root, value, atoms) = success;
+                    var (root, value) = success;
                     var (tree, diagnostics) = parsed;
-                    return new object[] { root, value, atoms, tree, diagnostics, success with { } };
+                    return new object[] { root, value, tree, diagnostics, success with { } };
                 }
             }
             """, "produced-results-readable");
@@ -236,7 +263,7 @@ public class HostilePublicApiTests
             public class Consumer {
                 public object Rewrite(RunResult.Success s, ParseResult p) =>
                     new object[] { s with { Value = new Result.Atom(7) }, p with { Diagnostics = [] } };
-                public object Forge(Algorithm.User root) => new RunResult.Success(root, new Result.Atom(7), [], 1, new[] { 1 });
+                public object Forge(Algorithm.User root) => new RunResult.Success(root, new Result.Atom(7), 1, new[] { 1 }, 100000);
             }
             """, "produced-results-not-forgeable");
         Assert.NotEqual(0, negative.ExitCode);
@@ -272,8 +299,19 @@ public class HostilePublicApiTests
         Assert.True(Evaluator.Run(expr, limits).IsOk); // the compact structure itself is valid
         var flat = Evaluator.RunFlat(expr, limits);
         Assert.Equal(KatLangErrorCode.CollectionSizeLimitExceeded, flat.Error.Code);
-        var run = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(source.ToString(), new RunOptions { EvaluationLimits = limits }));
-        Assert.Equal(KatLangErrorCode.CollectionSizeLimitExceeded, Assert.Single(run.Errors).Code);
+
+        // The engine run succeeds with the compact structure, and the bound stops the request for
+        // its 2^24 numbers at the first one past it: no list, however the graph was built.
+        var options = new RunOptions { EvaluationLimits = limits };
+        var run = Assert.IsType<RunResult.Success>(KatLangEngine.Run(source.ToString(), options));
+        Assert.Equal(2, Assert.IsType<Result.ListValue>(run.Value).Items.Count);
+        Assert.False(run.TryGetHostAtoms(out var atoms, out var refusal));
+        Assert.Null(atoms);
+        Assert.Equal(KatLangErrorCode.CollectionSizeLimitExceeded, refusal!.Code);
+        var limit = Assert.IsType<EvalError.CollectionSizeLimitExceeded>(Assert.IsType<EvalError.WithContext>(refusal.Source).Inner);
+        Assert.Equal((128, 129L), (limit.Limit, limit.Requested));
+        var thrown = Assert.Throws<KatLangException>(() => KatLangEngine.EvaluateToAtoms(source.ToString(), options));
+        Assert.Equal(KatLangErrorCode.CollectionSizeLimitExceeded, Assert.Single(thrown.Errors).Code);
     }
 
     [Fact]

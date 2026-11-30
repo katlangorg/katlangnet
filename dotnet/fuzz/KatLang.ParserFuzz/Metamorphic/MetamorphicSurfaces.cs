@@ -28,7 +28,7 @@ internal enum MetamorphicSurface
     /// <summary><c>Evaluator.RunCountedWithTopLevelProperties</c> — counted result plus the property channel.</summary>
     EvaluatorRunCountedWithTopLevelProperty,
 
-    /// <summary><c>KatLangEngine.Run</c> — the public façade: front end, top-level property, host atoms, rendering.</summary>
+    /// <summary><c>KatLangEngine.Run</c> — the public façade: front end, top-level property, the requested host atoms, rendering.</summary>
     EngineRun,
 
     /// <summary><c>KatLangEngine.EvaluateToAtoms</c> — host atoms, throwing on failure.</summary>
@@ -586,7 +586,7 @@ internal static class MetamorphicSurfaces
         return Bare(semantic, profile, definition) with
         {
             Projection = new MetamorphicSurfaceProjection(
-                success is null ? null : MetamorphicValue.HostAtoms(success.Atoms),
+                success is null ? null : RequestedHostAtoms(success),
                 renderedText,
                 renderedProjection,
                 (profile.Limits ?? EvaluationLimits.Default).EffectiveMaxDisplayLength,
@@ -600,6 +600,20 @@ internal static class MetamorphicSurfaces
             },
         };
     }
+
+    /// <summary>
+    /// The host-atom facet of an engine RUN surface: a successful run carries no flat numeric list,
+    /// so the facet is the ONE explicit request on the completed result
+    /// (<c>RunResult.Success.TryGetHostAtoms</c>, bounded by the run's own effective collection
+    /// limit). A refused request is still a successful run, so it is recorded as a stable text of
+    /// its own — never as an absent facet, which a comparison would read as "not projected", and
+    /// never as an atom list, which <see cref="MetamorphicValue.HostAtoms"/> always writes as
+    /// <c>A[...]</c>.
+    /// </summary>
+    private static string RequestedHostAtoms(RunResult.Success success)
+        => success.TryGetHostAtoms(out var atoms, out var refusal)
+            ? MetamorphicValue.HostAtoms(atoms)
+            : "refused:" + refusal.Code;
 
     // ── Shared helpers ──────────────────────────────────────────────────────
 

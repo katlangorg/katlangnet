@@ -640,60 +640,137 @@ public class CollectionMaterializationLimitsTests
     // ── Engine host projection ───────────────────────────────────────────────
 
     [Fact]
-    public void EngineHostAtomProjection_IsBounded()
+    public void EngineHostAtomProjection_IsBounded_AndNeverFailsTheRun()
     {
         // The host projection opens both sequence and list boundaries recursively, so a
-        // small result value can flatten into a huge host list. A successful evaluation
-        // must not be followed by an unbounded allocation on the way out.
+        // small result value can flatten into a huge host list. The run stays a success
+        // whatever that size is (Q-40): the bound refuses only the flat list a host asks
+        // for, so a successful evaluation is never followed by an unbounded allocation.
         const string source = "A = [1, 2]\nB = [A, A]\nC = [B, B]\nD = [C, C]\nD";
-        Assert.IsType<RunResult.Success>(KatLangEngine.Run(source, new RunOptions { EvaluationLimits = Items(16) }));
+        var fits = Assert.IsType<RunResult.Success>(KatLangEngine.Run(source, new RunOptions { EvaluationLimits = Items(16) }));
+        Assert.True(fits.TryGetHostAtoms(out var atoms, out var none));
+        Assert.Null(none);
+        Assert.Equal([1m, 2m, 1m, 2m, 1m, 2m, 1m, 2m, 1m, 2m, 1m, 2m, 1m, 2m, 1m, 2m], atoms);
 
-        var failure = Assert.IsType<RunResult.EvalFailure>(
-            KatLangEngine.Run(source, new RunOptions { EvaluationLimits = Items(8) }));
-        Assert.Contains("Collection size limit", failure.Errors[0].Message);
+        var over = Assert.IsType<RunResult.Success>(KatLangEngine.Run(source, new RunOptions { EvaluationLimits = Items(8) }));
+        Assert.False(over.TryGetHostAtoms(out var partial, out var refusal));
+        Assert.Null(partial);
+        Assert.Contains("Collection size limit", refusal.Message);
+        // The structured value and its display are those of the run that fits.
+        Assert.Equal(fits.Value, over.Value, Result.ValueComparer);
+        Assert.Equal(fits.ToDisplayString(), over.ToDisplayString());
+    }
+
+    /// <summary>The Q-40 result: one output row holding the two-entry outer list of two 60,000-item lists.</summary>
+    private static void AssertTwoEntryOuterList(RunResult.Success success)
+    {
+        Assert.Equal([1], success.OutputRowCounts);
+        var row = Assert.Single(success.OutputRows);
+        Assert.Same(success.Value, row);
+        var outer = Assert.IsType<Result.ListValue>(row);
+        Assert.Equal(2, outer.Items.Count);
+        foreach (var entry in outer.Items)
+        {
+            var inner = Assert.IsType<Result.ListValue>(entry);
+            Assert.Equal(60_000, inner.Items.Count);
+            Assert.Equal(new Result.Atom(1), inner.Items[0]);
+            Assert.Equal(new Result.Atom(60_000), inner.Items[^1]);
+        }
+    }
+
+    private static void AssertHostAtomProjectionRefusal(KatLangError? refusal, int limit)
+    {
+        Assert.NotNull(refusal);
+        Assert.Equal(KatLangErrorCode.CollectionSizeLimitExceeded, refusal.Code);
+        Assert.Null(refusal.Span);
+        Assert.True(refusal.IsResourceLimit);
+        Assert.Equal(
+            "while projecting the result to host atoms (RunResult.Success.TryGetHostAtoms): "
+            + $"Collection size limit of {limit} items was exceeded; requested {limit + 1L} items",
+            refusal.Message);
+
+        // The structured payload is unchanged below the one context frame: the first excess item.
+        var frame = Assert.IsType<EvalError.WithContext>(refusal.Source);
+        Assert.Equal(KatLangEngine.HostAtomProjectionContext, frame.Context);
+        Assert.Null(frame.Span);
+        var inner = Assert.IsType<EvalError.CollectionSizeLimitExceeded>(frame.Inner);
+        Assert.Equal(limit, inner.Limit);
+        Assert.Equal(limit + 1L, inner.Requested);
+        Assert.Null(inner.Span);
+        Assert.True(frame.IsResourceLimit);
     }
 
     [Fact]
-    public async Task EngineHostAtomProjection_Refusal_NamesTheProjectionNotAProgramCollection()
+    public async Task EngineHostAtomProjection_Refusal_LeavesTheRunASuccess_AndNamesTheProjection()
     {
-        // Every collection the program builds fits the default limit — A holds 60,000 items and
-        // the root list two — so the direct evaluator succeeds. Only the engine's eager host-atom
-        // projection of the whole result (120,000 atoms) exceeds it, and the message must say so
-        // instead of reading as if the program had requested a 100,001-item collection.
-        const string source = "A = range(1, 60000)\n[A, A]";
+        // Every collection the program builds fits the default limit — L holds 60,000 items and
+        // the root list two — so evaluation succeeds on every entry point. Only the FLAT numeric
+        // list (120,000 entries) exceeds it, so only a request for that list is refused (Q-40), and
+        // the refusal says so instead of reading as if the program had requested a 100,001-item
+        // collection.
+        const string source = "L = range(1, 60000)\n[L, L]";
         var limit = EvaluationLimits.Default.EffectiveMaxCollectionItems;
-        Assert.True(limit is > 60_000 and < 120_000);
+        Assert.Equal(100_000, limit);
 
         var expr = new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
         var direct = Evaluator.Run(expr);
         Assert.False(direct.IsError, $"Expected the direct evaluator to succeed: {(direct.IsError ? direct.Error : null)}");
 
-        var expectedMessage =
-            $"while projecting the result to host atoms (RunResult.Success.Atoms): "
-            + $"Collection size limit of {limit} items was exceeded; requested {limit + 1L} items";
         foreach (var outcome in new[] { KatLangEngine.Run(source), await KatLangEngine.RunAsync(source) })
+        {
+            var success = Assert.IsType<RunResult.Success>(outcome);
+            Assert.Equal(direct.Value, success.Value, Result.ValueComparer);
+            AssertTwoEntryOuterList(success);
+
+            Assert.False(success.TryGetHostAtoms(out var atoms, out var refusal));
+            Assert.Null(atoms);
+            AssertHostAtomProjectionRefusal(refusal, limit);
+
+            // The refusal changed nothing: the same success stays readable, and asking again
+            // is refused alike.
+            AssertTwoEntryOuterList(success);
+            Assert.False(success.TryGetHostAtoms(out atoms, out var again));
+            Assert.Null(atoms);
+            AssertHostAtomProjectionRefusal(again, limit);
+            Assert.True(success.IsSuccess);
+        }
+
+        // Both source-to-atoms conveniences refuse with the same structured error.
+        var thrown = Assert.Throws<KatLangException>(() => KatLangEngine.EvaluateToAtoms(source));
+        AssertHostAtomProjectionRefusal(Assert.Single(thrown.Errors), limit);
+        var thrownAsync = await Assert.ThrowsAsync<KatLangException>(() => KatLangEngine.EvaluateToAtomsAsync(source));
+        AssertHostAtomProjectionRefusal(Assert.Single(thrownAsync.Errors), limit);
+
+        // The flat entry family keeps the bare error hosts may type-match.
+        foreach (var flat in new[] { Evaluator.RunFlat(expr), await Evaluator.RunFlatAsync(expr, limits: null, CancellationToken.None) })
+        {
+            Assert.True(flat.IsError, "Expected the flat host projection to be refused.");
+            var bare = Assert.IsType<EvalError.CollectionSizeLimitExceeded>(flat.Error);
+            Assert.Equal(limit, bare.Limit);
+            Assert.Equal(limit + 1L, bare.Requested);
+            Assert.Null(bare.Span);
+        }
+    }
+
+    [Fact]
+    public async Task GenuineCollectionSizeFailure_DuringEvaluation_StillFailsTheRun()
+    {
+        // The limit still stops a run that BUILDS an oversized collection: this failure belongs
+        // to evaluation, carries the program's span and names no projection.
+        const string source = "range(1, 11).count";
+        var options = new RunOptions { EvaluationLimits = Items(10) };
+
+        foreach (var outcome in new[] { KatLangEngine.Run(source, options), await KatLangEngine.RunAsync(source, options) })
         {
             var failure = Assert.IsType<RunResult.EvalFailure>(outcome);
             var error = Assert.Single(failure.Errors);
             Assert.Equal(KatLangErrorCode.CollectionSizeLimitExceeded, error.Code);
-            Assert.Null(error.Span);
-            Assert.Equal(expectedMessage, error.Message);
-
-            // The structured payload is unchanged below the one context frame.
-            var frame = Assert.IsType<EvalError.WithContext>(error.Source);
-            Assert.Equal(KatLangEngine.HostAtomProjectionContext, frame.Context);
-            Assert.Null(frame.Span);
-            var inner = Assert.IsType<EvalError.CollectionSizeLimitExceeded>(frame.Inner);
-            Assert.Equal(limit, inner.Limit);
-            Assert.Equal(limit + 1L, inner.Requested);
-            Assert.True(frame.IsResourceLimit);
+            Assert.NotNull(error.Span);
+            Assert.DoesNotContain("host atoms", error.Message, StringComparison.Ordinal);
         }
 
-        // The flat entry family keeps the bare error hosts may type-match.
-        var flat = Evaluator.RunFlat(expr);
-        Assert.True(flat.IsError, "Expected the flat host projection to be refused.");
-        var bare = Assert.IsType<EvalError.CollectionSizeLimitExceeded>(flat.Error);
-        Assert.Equal(limit + 1L, bare.Requested);
+        var thrown = Assert.Throws<KatLangException>(() => KatLangEngine.EvaluateToAtoms(source, options));
+        Assert.DoesNotContain("host atoms", Assert.Single(thrown.Errors).Message, StringComparison.Ordinal);
     }
 
     // ── Interaction with the existing limits ─────────────────────────────────

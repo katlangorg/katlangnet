@@ -532,7 +532,7 @@ public class ModuleLoaderCancellationTests
         var result = await KatLangEngine.RunAsync(Source, freshOptions);
 
         var success = Assert.IsType<RunResult.Success>(result);
-        Assert.Equal([11m], success.Atoms);
+        Assert.Equal([11m], success.HostAtoms());
         Assert.Equal(2, downloads);
     }
 

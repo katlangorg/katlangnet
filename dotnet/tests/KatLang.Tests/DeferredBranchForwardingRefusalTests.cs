@@ -135,7 +135,7 @@ public class DeferredBranchForwardingRefusalTests
     private static void AssertValue(RunResult result, params int[] expected)
     {
         var success = Assert.IsType<RunResult.Success>(result);
-        Assert.Equal(Atoms(expected), success.Atoms);
+        Assert.Equal(Atoms(expected), success.HostAtoms());
     }
 
     /// <summary>The position of <paramref name="reference"/> on the one line of <paramref name="source"/> that is exactly <paramref name="line"/>.</summary>
@@ -787,7 +787,7 @@ public class DeferredBranchForwardingRefusalTests
 
         var accepted = Assert.IsType<RunResult.Success>(deferred);
         var (eager, eagerHost) = await Run(program.Twin);
-        Assert.Equal(Assert.IsType<RunResult.Success>(eager).Atoms, accepted.Atoms);
+        Assert.Equal(Assert.IsType<RunResult.Success>(eager).HostAtoms(), accepted.HostAtoms());
         Assert.Equal(eager.ToDisplayString(), deferred.ToDisplayString());
         if (program.EvaluationCountParity)
             Assert.Equal(eagerHost.Trace, deferredHost.Trace);

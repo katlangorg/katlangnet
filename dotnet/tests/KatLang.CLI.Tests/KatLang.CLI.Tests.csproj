@@ -34,11 +34,12 @@
     <Using Include="KatLang.TestInfrastructure" />
   </ItemGroup>
 
-  <!-- Shared repository lookup and GC-isolated child-host helpers. -->
+  <!-- Shared repository lookup, GC-isolated child-host helpers and the explicit host-atom request. -->
   <ItemGroup>
     <Compile Include="..\KatLang.Tests\Infrastructure\RepoRoot.cs" Link="Infrastructure\RepoRoot.cs" />
     <Compile Include="..\KatLang.Tests\Infrastructure\GcIsolatedAllocation.cs" Link="Infrastructure\GcIsolatedAllocation.cs" />
     <Compile Include="..\KatLang.Tests\Infrastructure\SubprocessProbe.cs" Link="Infrastructure\SubprocessProbe.cs" />
+    <Compile Include="..\KatLang.Tests\Infrastructure\HostAtomsProjection.cs" Link="Infrastructure\HostAtomsProjection.cs" />
   </ItemGroup>
 
   <!--

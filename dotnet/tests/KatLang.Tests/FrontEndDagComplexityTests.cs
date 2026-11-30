@@ -2270,6 +2270,6 @@ public class FrontEndDagComplexityTests
             new RunOptions { DownloadCode = (url, _) => ValueTask.FromResult(modules[url]) });
 
         var success = Assert.IsType<RunResult.Success>(result);
-        Assert.Equal([(Decimal128)14m], success.Atoms);
+        Assert.Equal([(Decimal128)14m], success.HostAtoms());
     }
 }

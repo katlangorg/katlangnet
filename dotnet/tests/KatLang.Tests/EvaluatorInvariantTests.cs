@@ -54,7 +54,7 @@ public class EvaluatorInvariantTests
         var success = Assert.IsType<RunResult.Success>(engine);
 
         Assert.True(Result.ValueComparer.Equals(success.Value, counted.Value.Value));
-        Assert.Equal(counted.Value.Value.ToHostAtoms(), success.Atoms);
+        Assert.Equal(counted.Value.Value.ToHostAtoms(), success.HostAtoms());
     }
 
     // ── Determinism and input independence ───────────────────────────────────

@@ -599,6 +599,14 @@ public class MaintainedDocumentationConsistencyTests
             @"\bno\s+separate\s+(?:limit\s+on\s+loop\s+nesting|loop-nesting\s+limit)\b|\b(?:loop-)?nesting\s+limit\s+(?:remains|is)\s+undecided\b|\blimit\s+on\s+loop\s+nesting\s+is\s+an\s+open\s+owner\s+decision\b|\bloop-nesting\s+limit\b[^.;\r\n]{0,120}\bis\s+not\s+decided\s+here\b|\bunbounded\s+nesting\s+can\s+exhaust\s+memory\b",
             "loop nesting described as unbounded on the async twin route (superseded 2026-11-28 by Q-39: MaxLoopNesting bounds the loops running at once)"
         },
+        // THE HOST-ATOM PROJECTION IS A REQUEST (Q-40, recorded 2026-11-30; C#-only host policy): a successful
+        // evaluation stays a success whatever its value flattens to, and the flat numeric list is built only by
+        // `RunResult.Success.TryGetHostAtoms`. So no current text names the removed eager member, says that a result
+        // shares its atoms, describes the engine's projection as eager, or says that the projection bound fails a run.
+        {
+            @"\bRunResult\.Success\.Atoms\b|\bshar(?:es|ing)\b[^.;\r\n]{0,60}\bvalue,\s+atoms\b|\beager(?:ly)?\b[^.;\r\n]{0,40}\bhost-atom\s+projection\b|\bprojection\b[^.;\r\n]{0,80}\bproduces\s+an\s+evaluation\s+failure\s+instead\s+of\s+a\s+success\b|\bfail(?:s|ing)?\s+a\s+successful(?:ly\s+evaluated)?\s+run\s+on\s+(?:its|the)\s+host-atom\s+projection\b",
+            "an eagerly built atom list on a success, or a run failed by its host-atom projection (superseded by Q-40: the projection is requested with RunResult.Success.TryGetHostAtoms)"
+        },
     };
 
     [Theory]

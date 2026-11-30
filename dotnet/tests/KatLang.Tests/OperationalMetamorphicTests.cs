@@ -406,7 +406,7 @@ public class OperationalMetamorphicTests
         _ = run.ToDisplayString();
 
         Assert.Equal(before, success.Value, Result.ValueComparer);
-        Assert.Equal(5, success.Atoms.Count);
+        Assert.Equal(5, success.HostAtoms().Count);
     }
 
     // ── Frontend operational invariants (never compared with Lean) ───────────

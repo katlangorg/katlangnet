@@ -25,7 +25,7 @@ internal static class SeededRun
         => Assert.IsType<RunResult.Success>(
             await KatLangEngine.RunAsync(source, seed is { } value ? Options(value) : null));
 
-    public static IReadOnlyList<Decimal128> Atoms(string source, long seed) => Success(source, seed).Atoms;
+    public static IReadOnlyList<Decimal128> Atoms(string source, long seed) => Success(source, seed).HostAtoms();
 
     public static Expr Program(string source) => new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
 

@@ -77,7 +77,7 @@ public sealed class AliasUnifyHeldGateTests
     private static void AssertValues(RunResult result, params int[] expected)
     {
         var success = Assert.IsType<RunResult.Success>(result);
-        Assert.Equal(expected.Select(static n => (Decimal128)n).ToArray(), success.Atoms.ToArray());
+        Assert.Equal(expected.Select(static n => (Decimal128)n).ToArray(), success.HostAtoms().ToArray());
     }
 
     // ── NEED-04: the anchor is demanded first; the pending reference waits ──

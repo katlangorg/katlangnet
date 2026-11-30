@@ -994,7 +994,7 @@ public class AtomViewSharedValueGraphTests
     /// <summary>
     /// The audit's program: <c>D</c> holds 40,000 references to ONE <c>W</c> of one atom and
     /// 39,999 Booleans. A per-occurrence walk of D reads 1.6e9 slots — about 30 s inside one
-    /// <c>atoms</c> step, and again in the engine's eager host projection of a root <c>D</c> —
+    /// <c>atoms</c> step, and again in a requested host projection of a root <c>D</c> —
     /// while every evaluation limit, even a 200,000-step budget, sees a small program.
     /// </summary>
     private const string AuditWideProgram = """
@@ -1015,7 +1015,7 @@ public class AtomViewSharedValueGraphTests
         var source = AuditWideProgram + "\ncount(atoms(D))";
         var success = Assert.IsType<RunResult.Success>(
             KatLangEngine.Run(source, new RunOptions { EvaluationLimits = AuditLimits }));
-        Assert.Equal([(Decimal128)AuditWidth], success.Atoms);
+        Assert.Equal([(Decimal128)AuditWidth], success.HostAtoms());
 
         // The same program through the observed evaluator: the atoms builtin records into the
         // run's structural observer. D's slots and W's slots are read once each; the other
@@ -1041,19 +1041,21 @@ public class AtomViewSharedValueGraphTests
     {
         var success = Assert.IsType<RunResult.Success>(
             KatLangEngine.Run(AuditWideProgram + "\nD", new RunOptions { EvaluationLimits = AuditLimits }));
-        Assert.Equal(Enumerable.Repeat((Decimal128)1, AuditWidth), success.Atoms);
+        var requested = success.HostAtoms();
+        Assert.Equal(Enumerable.Repeat((Decimal128)1, AuditWidth), requested);
 
-        // The engine's own projection carries no observer; re-project the very value it
-        // projected through the observed twin. It is one list of 40,000 references to one W.
+        // The success's own request carries no observer; re-project the very value it
+        // projects through the observed twin, under the success's own bound. It is one list of
+        // 40,000 references to one W.
         var root = Assert.IsType<Result.ListValue>(success.Value);
         Assert.Equal(AuditWidth, root.Items.Count);
         Assert.All(root.Items, item => Assert.Same(root.Items[0], item));
         Assert.Equal(AuditWidth + (long)AuditWidth * AuditWidth, PerPathSlotReads(success.Value));
 
         var host = Observations();
-        Assert.True(success.Value.TryToHostAtomsObserved(
-            EvaluationLimits.Default.EffectiveMaxCollectionItems, host, out var atoms));
-        Assert.Equal(success.Atoms, atoms);
+        Assert.Equal(EvaluationLimits.Default.EffectiveMaxCollectionItems, success.HostAtomLimit);
+        Assert.True(success.Value.TryToHostAtomsObserved(success.HostAtomLimit, host, out var atoms));
+        Assert.Equal(requested, atoms);
         Assert.Equal(2L * AuditWidth, host.HostAtomsSlotInspectionCount);
         Assert.Equal(2, host.HostAtomsStructureExpansionCount);
         Assert.Equal(AuditWidth - 1, host.HostAtomsRunReplayCount);

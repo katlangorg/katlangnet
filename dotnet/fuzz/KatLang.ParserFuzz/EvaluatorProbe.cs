@@ -149,7 +149,11 @@ internal static class EvaluatorProbe
         switch (result)
         {
             case RunResult.Success s:
-                Console.Out.WriteLine($"OK success atoms={s.Atoms.Count}");
+                // The flat numeric list is built only on request; a refused request is still a
+                // completed run, reported as such.
+                Console.Out.WriteLine(s.TryGetHostAtoms(out var atoms, out _)
+                    ? $"OK success atoms={atoms.Count}"
+                    : "OK success atoms=refused");
                 return ExitCompleted;
             case RunResult.NoProgramOutput:
                 Console.Out.WriteLine("OK no-output");

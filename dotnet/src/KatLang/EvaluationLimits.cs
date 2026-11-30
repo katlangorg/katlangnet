@@ -434,15 +434,19 @@ public sealed record EvaluationLimits
     /// supported maximum are clamped down to it rather than rejected, so raising the
     /// request can never weaken process safety.
     ///
-    /// <para>The same effective value also bounds the HOST-ATOM PROJECTION of a run's whole
-    /// output (<see cref="KatLangEngine.Run"/>/<see cref="KatLangEngine.RunAsync"/>
-    /// results and the flat <c>Evaluator.RunFlat*</c> entry points): projecting opens
+    /// <para>The same effective value also bounds the HOST-ATOM PROJECTION a host REQUESTS of a
+    /// run's whole output (<see cref="RunResult.Success.TryGetHostAtoms"/>,
+    /// <see cref="KatLangEngine.EvaluateToAtoms"/>/<see cref="KatLangEngine.EvaluateToAtomsAsync"/>
+    /// and the flat <c>Evaluator.RunFlat*</c> entry points): projecting opens
     /// every sequence and list boundary recursively, so a value built from many small
     /// collections can project into more atoms than any one of them holds. A projection
     /// past the bound is reported as <see cref="EvalError.CollectionSizeLimitExceeded"/>
     /// with <c>Requested</c> = limit + 1 (a lower bound: the projection stops counting at
-    /// the limit) and no source span, after the evaluation itself succeeded; the engine
-    /// wraps it in a context frame naming the projection.</para>
+    /// the limit) and no source span; the engine's forms wrap it in a context frame naming
+    /// the projection. It never fails the evaluation: <see cref="KatLangEngine.Run"/> and
+    /// <see cref="KatLangEngine.RunAsync"/> build no flat list, so a run whose value would
+    /// flatten past the bound is still a <see cref="RunResult.Success"/> with its structured
+    /// value, and only the request is refused.</para>
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or negative.</exception>
     public int? MaxCollectionItems

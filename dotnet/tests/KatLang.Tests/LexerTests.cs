@@ -754,7 +754,7 @@ public class LexerTests
     public void Run_GreekPropertyName_EvaluatesLikeAnyIdentifier()
     {
         var success = Assert.IsType<RunResult.Success>(KatLangEngine.Run("π = 3\nπ"));
-        Assert.Equal(3, Assert.Single(success.Atoms));
+        Assert.Equal(3, Assert.Single(success.HostAtoms()));
     }
 
     [Theory]
@@ -767,7 +767,7 @@ public class LexerTests
     {
         var success = Assert.IsType<RunResult.Success>(
             KatLangEngine.Run($"{identifier} = 3\n{identifier}"));
-        Assert.Equal(3, Assert.Single(success.Atoms));
+        Assert.Equal(3, Assert.Single(success.HostAtoms()));
     }
 
     [Fact]
@@ -775,7 +775,7 @@ public class LexerTests
     {
         var source = "Saskaitīt(α, β) = α + β\nSaskaitīt(1, 2)";
         var success = Assert.IsType<RunResult.Success>(KatLangEngine.Run(source));
-        Assert.Equal(3, Assert.Single(success.Atoms));
+        Assert.Equal(3, Assert.Single(success.HostAtoms()));
     }
 
     [Fact]
@@ -792,7 +792,7 @@ public class LexerTests
     public void Run_DecomposedAccentName_IsRejected_WhilePrecomposedRuns()
     {
         var precomposed = Assert.IsType<RunResult.Success>(KatLangEngine.Run("é = 1\né"));
-        Assert.Equal(1, Assert.Single(precomposed.Atoms));
+        Assert.Equal(1, Assert.Single(precomposed.HostAtoms()));
 
         var decomposed = KatLangEngine.Run("e" + (char)0x0301 + " = 1");
         Assert.IsType<RunResult.ParseFailure>(decomposed);

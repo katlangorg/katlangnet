@@ -254,7 +254,7 @@ public class SpliceChargeCompatibilityTests
 
         var (fits, downloads) = await Run(source, files, total);
         var success = Assert.IsType<RunResult.Success>(fits);
-        Assert.Equal(new Decimal128[] { 22m, 21m }, success.Atoms);
+        Assert.Equal(new Decimal128[] { 22m, 21m }, success.HostAtoms());
         Assert.Equal(files.Count, downloads.Requests.Count);
 
         var (over, overDownloads) = await Run(source, files, total - 1);
@@ -363,7 +363,7 @@ public class SpliceChargeCompatibilityTests
         var total = source.Length + topText.Length + 2 * text.Length + (topText.Length + 2 * text.Length);
 
         var (fits, downloads) = await Run(source, files, total);
-        Assert.Equal(new Decimal128[] { 4m }, Assert.IsType<RunResult.Success>(fits).Atoms);
+        Assert.Equal(new Decimal128[] { 4m }, Assert.IsType<RunResult.Success>(fits).HostAtoms());
         Assert.Equal([top, Url("m1"), Url("m2")], downloads.Requests);
 
         var (over, _) = await Parse(source, files, total - 1);
@@ -387,7 +387,7 @@ public class SpliceChargeCompatibilityTests
         var total = source.Length + topText.Length + 2 * leafText.Length + (topText.Length + leafText.Length);
 
         var (fits, downloads) = await Run(source, files, total);
-        Assert.Equal(new Decimal128[] { 4m }, Assert.IsType<RunResult.Success>(fits).Atoms);
+        Assert.Equal(new Decimal128[] { 4m }, Assert.IsType<RunResult.Success>(fits).HostAtoms());
         Assert.Equal([top, leaf], downloads.Requests);
 
         var (over, overDownloads) = await Parse(source, files, total - 1);
@@ -414,7 +414,7 @@ public class SpliceChargeCompatibilityTests
 
         var (fits, downloads) = await Run(source, files, total);
         var success = Assert.IsType<RunResult.Success>(fits);
-        Assert.Equal(new Decimal128[] { 2m, 3m, 4m }, success.Atoms);
+        Assert.Equal(new Decimal128[] { 2m, 3m, 4m }, success.HostAtoms());
         Assert.Equal([Url("m")], downloads.Requests);
 
         var (over, overDownloads) = await Run(source, files, total - 1);
@@ -435,7 +435,7 @@ public class SpliceChargeCompatibilityTests
 
         var (result, downloads) = await Run(source, files, source.Length + module.Length);
 
-        Assert.Equal(Enumerable.Range(2, 8).Select(i => (Decimal128)i), Assert.IsType<RunResult.Success>(result).Atoms);
+        Assert.Equal(Enumerable.Range(2, 8).Select(i => (Decimal128)i), Assert.IsType<RunResult.Success>(result).HostAtoms());
         Assert.Equal([Url("m")], downloads.Requests);
     }
 
@@ -448,7 +448,7 @@ public class SpliceChargeCompatibilityTests
         var (result, downloads) = await Run(source, files, source.Length);
 
         var success = Assert.IsType<RunResult.Success>(result);
-        Assert.Equal(new Decimal128[] { 0m }, success.Atoms);
+        Assert.Equal(new Decimal128[] { 0m }, success.HostAtoms());
         Assert.Empty(downloads.Requests);
     }
 
@@ -497,7 +497,7 @@ public class SpliceChargeCompatibilityTests
         var total = source.Length + firstWalk + topClosure;
 
         var (fits, downloads) = await Run(source, files, total);
-        Assert.Equal(new Decimal128[] { 10m }, Assert.IsType<RunResult.Success>(fits).Atoms);
+        Assert.Equal(new Decimal128[] { 10m }, Assert.IsType<RunResult.Success>(fits).HostAtoms());
         Assert.Equal([top, a, c, b], downloads.Requests);
 
         var (over, _) = await Parse(source, files, total - 1);
@@ -657,7 +657,7 @@ public class SpliceChargeCompatibilityTests
         var (result, downloads) = await Run(family.Root, family.Files, aggregateLimit: null, [FamilyHost]);
 
         // W(i) - 1 is the Fibonacci sequence from W0 - 1 = 1, W1 - 1 = 0: W24 - 1 = F(23) = 28,657.
-        Assert.Equal(new Decimal128[] { 28_658m }, Assert.IsType<RunResult.Success>(result).Atoms);
+        Assert.Equal(new Decimal128[] { 28_658m }, Assert.IsType<RunResult.Success>(result).HostAtoms());
         Assert.Equal(25, downloads.Requests.Count);
     }
 
@@ -675,7 +675,7 @@ public class SpliceChargeCompatibilityTests
         Assert.Equal(2_705, TextOf(family.Files));
 
         var (result, downloads) = await Run(family.Root, family.Files, aggregateLimit: null, [FamilyHost]);
-        Assert.Equal(new Decimal128[] { 10_948m, 10_947m }, Assert.IsType<RunResult.Success>(result).Atoms);
+        Assert.Equal(new Decimal128[] { 10_948m, 10_947m }, Assert.IsType<RunResult.Success>(result).HostAtoms());
         Assert.Equal(23, downloads.Requests.Count);
 
         await AssertParseAdmitsExactly(family.Root, family.Files, 27_994, [FamilyHost]);
@@ -1035,7 +1035,7 @@ public class SpliceChargeCompatibilityTests
         Assert.Equal(source.Length + 2 * (topText.Length + leafText), elaboration.Budget.AggregateSource);
 
         var (result, _) = await Run(source, files, source.Length + 2 * (topText.Length + leafText));
-        Assert.Equal(new Decimal128[] { 508m }, Assert.IsType<RunResult.Success>(result).Atoms);
+        Assert.Equal(new Decimal128[] { 508m }, Assert.IsType<RunResult.Success>(result).HostAtoms());
     }
 
     // ── Randomized comparison with an independent model ──────────────────────

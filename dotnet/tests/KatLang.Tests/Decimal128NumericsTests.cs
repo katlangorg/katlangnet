@@ -1151,7 +1151,7 @@ public class Decimal128NumericsTests
 
             var secondRun = Assert.IsType<RunResult.Success>(KatLangEngine.Run(rendered));
             Assert.Equal(rendered, secondRun.ToDisplayString());
-            Assert.Equal(Assert.Single(firstRun.Atoms), Assert.Single(secondRun.Atoms));
+            Assert.Equal(Assert.Single(firstRun.HostAtoms()), Assert.Single(secondRun.HostAtoms()));
         }
     }
 
@@ -1209,12 +1209,12 @@ public class Decimal128NumericsTests
     public void UnderflowedArithmeticResult_NegatedByTheUnaryOperator_IsNegativeZero()
     {
         var negatedRun = Assert.IsType<RunResult.Success>(KatLangEngine.Run("-(1e-6176 / 10)"));
-        var negated = Assert.Single(negatedRun.Atoms);
+        var negated = Assert.Single(negatedRun.HostAtoms());
         Assert.Equal(Decimal128.Zero, negated);
         Assert.True(Decimal128.IsNegative(negated));
         Assert.StartsWith("-0.0", negatedRun.ToDisplayString());
 
-        var positive = Assert.Single(Assert.IsType<RunResult.Success>(KatLangEngine.Run("1e-6176 / 10")).Atoms);
+        var positive = Assert.Single(Assert.IsType<RunResult.Success>(KatLangEngine.Run("1e-6176 / 10")).HostAtoms());
         Assert.Equal(Decimal128.Zero, positive);
         Assert.False(Decimal128.IsNegative(positive));
     }

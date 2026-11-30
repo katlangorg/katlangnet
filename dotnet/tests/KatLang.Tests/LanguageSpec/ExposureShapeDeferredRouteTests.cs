@@ -115,7 +115,7 @@ public class ExposureShapeDeferredRouteTests
     /// <summary>A run's observable outcome: its atoms, or its error codes.</summary>
     private static string DeferredOutcomeOf(RunResult result) => result switch
     {
-        RunResult.Success success => "ok " + string.Join(", ", success.Atoms),
+        RunResult.Success success => "ok " + string.Join(", ", success.HostAtoms()),
         RunResult.EvalFailure failure => "error " + string.Join(",", failure.Errors.Select(error => error.Code)),
         RunResult.ParseFailure failure => "parse-error " + string.Join(",", failure.Errors.Select(error => error.Code)),
         _ => result.GetType().Name,

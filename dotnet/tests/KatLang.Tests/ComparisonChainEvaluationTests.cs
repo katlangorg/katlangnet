@@ -248,7 +248,7 @@ public class ComparisonChainEvaluationTests
         // `randomInt(1, 1000000)` draws for `R() < R() < R()` is the SAME three draws a
         // three-row program takes, so no operand was drawn twice or out of order.
         var rows = Assert.IsType<RunResult.Success>(KatLangEngine.Run(
-            "R = randomInt(1, 1000000)\nR(), R(), R()", new RunOptions { RandomSeed = 42 })).Atoms;
+            "R = randomInt(1, 1000000)\nR(), R(), R()", new RunOptions { RandomSeed = 42 })).HostAtoms();
         Assert.Equal(3, rows.Count);
         var expected = rows[0] < rows[1] && rows[1] < rows[2];
 
@@ -258,7 +258,7 @@ public class ComparisonChainEvaluationTests
         Assert.Equal(expected ? "true" : "false", display[0]);
         // The FOURTH draw of the same stream follows the chain's three draws.
         var fourth = Assert.IsType<RunResult.Success>(KatLangEngine.Run(
-            "R = randomInt(1, 1000000)\nR(), R(), R(), R()", new RunOptions { RandomSeed = 42 })).Atoms[3];
+            "R = randomInt(1, 1000000)\nR(), R(), R(), R()", new RunOptions { RandomSeed = 42 })).HostAtoms()[3];
         Assert.Equal(fourth.ToString(), display[1]);
     }
 

@@ -275,7 +275,7 @@ public class StackHopTests
         Assert.True(engineCompleted, "blocking on the engine's deep twin run deadlocked");
         Assert.True(outcome!.Value.IsOk, outcome.Value.IsError ? outcome.Value.Error.ToString() : null);
         Assert.Equal(new Result.Atom(120), outcome.Value.Value);
-        Assert.Equal([120m], Assert.IsType<RunResult.Success>(engineOutcome).Atoms);
+        Assert.Equal([120m], Assert.IsType<RunResult.Success>(engineOutcome).HostAtoms());
         Assert.True(run.BottomRanOnThePool, "the run never left the 1 MiB thread, so no hop was exercised");
         Assert.Equal(0, posts);
     }

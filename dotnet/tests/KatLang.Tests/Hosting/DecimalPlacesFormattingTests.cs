@@ -236,7 +236,7 @@ public sealed class DecimalPlacesFormattingTests
 
         // The same digits Math.Round gives the value — display introduces no rounding policy.
         var rounded = Assert.IsType<RunResult.Success>(KatLangEngine.Run($"Math.Round({literal}, {max})"));
-        Assert.True(N(expected) == Assert.Single(rounded.Atoms));
+        Assert.True(N(expected) == Assert.Single(rounded.HostAtoms()));
     }
 
     /// <summary>A carry runs across the decimal point, and the result is then shown by its value.</summary>
@@ -465,8 +465,8 @@ public sealed class DecimalPlacesFormattingTests
                 _ = run.ToDisplayString();
                 Assert.Equal(exact, NumericRepresentativeSelectionTests.Exact(run.Value));
                 Assert.Equal(
-                    baseline.Atoms.Select(NumericRepresentativeSelectionTests.Number),
-                    run.Atoms.Select(NumericRepresentativeSelectionTests.Number));
+                    baseline.HostAtoms().Select(NumericRepresentativeSelectionTests.Number),
+                    run.HostAtoms().Select(NumericRepresentativeSelectionTests.Number));
                 Assert.Equal(
                     baseline.OutputRows.Select(NumericRepresentativeSelectionTests.Exact),
                     run.OutputRows.Select(NumericRepresentativeSelectionTests.Exact));

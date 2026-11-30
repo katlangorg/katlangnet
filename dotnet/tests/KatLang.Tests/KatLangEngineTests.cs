@@ -28,7 +28,7 @@ public class KatLangEngineTests
     {
         var result = KatLangEngine.Run("2 + 3");
         var success = Assert.IsType<RunResult.Success>(result);
-        Assert.Equal([5m], success.Atoms);
+        Assert.Equal([5m], success.HostAtoms());
         Assert.NotNull(success.Root);
         Assert.NotNull(success.Value);
     }
@@ -38,7 +38,7 @@ public class KatLangEngineTests
     {
         var result = KatLangEngine.Run("1, 2, 3");
         var success = Assert.IsType<RunResult.Success>(result);
-        Assert.Equal([1m, 2m, 3m], success.Atoms);
+        Assert.Equal([1m, 2m, 3m], success.HostAtoms());
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public class KatLangEngineTests
         var result = KatLangEngine.Run("T = 4\nT");
 
         var success = Assert.IsType<RunResult.Success>(result);
-        Assert.Equal([4m], success.Atoms);
+        Assert.Equal([4m], success.HostAtoms());
         Assert.Equal("4", success.ToDisplayString());
     }
 
@@ -83,7 +83,7 @@ public class KatLangEngineTests
         var success = Assert.IsType<RunResult.Success>(result);
         var group = Assert.IsType<Result.SequenceValue>(success.Value);
         Assert.Empty(group.Items);
-        Assert.Empty(success.Atoms);
+        Assert.Empty(success.HostAtoms());
         Assert.Equal("()", success.ToDisplayString());
     }
 
@@ -95,7 +95,7 @@ public class KatLangEngineTests
         var success = Assert.IsType<RunResult.Success>(result);
         var group = Assert.IsType<Result.SequenceValue>(success.Value);
         Assert.Empty(group.Items);
-        Assert.Empty(success.Atoms);
+        Assert.Empty(success.HostAtoms());
     }
 
     [Fact]
@@ -221,7 +221,7 @@ public class KatLangEngineTests
         var result = await KatLangEngine.RunAsync(source, options);
 
         var success = Assert.IsType<RunResult.Success>(result);
-        Assert.Equal([7m], success.Atoms);
+        Assert.Equal([7m], success.HostAtoms());
     }
 
     [Fact]
@@ -492,7 +492,7 @@ public class KatLangEngineTests
         var result = KatLangEngine.Run("5 * 5");
         var text = result switch
         {
-            RunResult.Success s => string.Join(" ", s.Atoms),
+            RunResult.Success s => string.Join(" ", s.HostAtoms()),
             RunResult.NoProgramOutput n => n.ToDisplayString(),
             RunResult.ParseFailure p => $"parse: {p.Errors.Count}",
             RunResult.EvalFailure e => $"eval: {e.Errors.Count}",
@@ -691,7 +691,7 @@ public class KatLangEngineTests
         Assert.Equal(KatLangErrorCode.UnseparatedSameLineItem, Assert.Single(failure.Errors).Code);
 
         var success = Assert.IsType<RunResult.Success>(KatLangEngine.Run("Add(x, y) = x + y\nAdd(1, 2)"));
-        Assert.Equal([3m], success.Atoms);
+        Assert.Equal([3m], success.HostAtoms());
     }
 
     [Theory]
@@ -995,7 +995,7 @@ public class KatLangEngineTests
         var rounded = Assert.IsType<RunResult.Success>(KatLangEngine.Run($"Math.Round({literal}, {decimals})"));
         Assert.Equal(
             System.Numerics.Decimal128.Parse(expected, System.Globalization.CultureInfo.InvariantCulture),
-            Assert.Single(rounded.Atoms));
+            Assert.Single(rounded.HostAtoms()));
     }
 
     [Fact]
@@ -1203,7 +1203,7 @@ public class KatLangEngineTests
 
         var success = Assert.IsType<RunResult.Success>(result);
         Assert.Equal("3141.59", success.ToDisplayString());
-        Assert.NotEqual([3140m], success.Atoms);
+        Assert.NotEqual([3140m], success.HostAtoms());
     }
 
     [Fact]
@@ -1390,7 +1390,7 @@ public class KatLangEngineTests
         var result = KatLangEngine.Run(source);
 
         var success = Assert.IsType<RunResult.Success>(result);
-        Assert.Equal([2.40m], success.Atoms);
+        Assert.Equal([2.40m], success.HostAtoms());
     }
 
     [Fact]
@@ -1404,7 +1404,7 @@ public class KatLangEngineTests
         var result = KatLangEngine.Run(source);
 
         var success = Assert.IsType<RunResult.Success>(result);
-        Assert.Equal([4m], success.Atoms);
+        Assert.Equal([4m], success.HostAtoms());
     }
 
     [Fact]
@@ -1418,7 +1418,7 @@ public class KatLangEngineTests
         var result = KatLangEngine.Run(source);
 
         var success = Assert.IsType<RunResult.Success>(result);
-        Assert.Equal([0m], success.Atoms);
+        Assert.Equal([0m], success.HostAtoms());
     }
 
     [Fact]
@@ -1431,7 +1431,7 @@ public class KatLangEngineTests
         var result = KatLangEngine.Run(source);
 
         var success = Assert.IsType<RunResult.Success>(result);
-        Assert.Equal([7m], success.Atoms);
+        Assert.Equal([7m], success.HostAtoms());
     }
 
     [Fact]
@@ -1445,7 +1445,7 @@ public class KatLangEngineTests
         var result = KatLangEngine.Run(source);
 
         var success = Assert.IsType<RunResult.Success>(result);
-        Assert.Equal([1m], success.Atoms);
+        Assert.Equal([1m], success.HostAtoms());
     }
 
     [Fact]
@@ -1459,7 +1459,7 @@ public class KatLangEngineTests
         var result = KatLangEngine.Run(source);
 
         var success = Assert.IsType<RunResult.Success>(result);
-        Assert.Equal([8m], success.Atoms);
+        Assert.Equal([8m], success.HostAtoms());
     }
 
     [Fact]
@@ -1472,7 +1472,7 @@ public class KatLangEngineTests
         var result = KatLangEngine.Run(source);
 
         var success = Assert.IsType<RunResult.Success>(result);
-        Assert.Equal([1m, 1m, 2m, 6m, 24m], success.Atoms);
+        Assert.Equal([1m, 1m, 2m, 6m, 24m], success.HostAtoms());
     }
 
     [Fact]
@@ -1488,7 +1488,7 @@ public class KatLangEngineTests
         var result = KatLangEngine.Run(source);
 
         var success = Assert.IsType<RunResult.Success>(result);
-        Assert.Equal([3m], success.Atoms);
+        Assert.Equal([3m], success.HostAtoms());
     }
 
     [Fact]

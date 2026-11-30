@@ -5104,7 +5104,7 @@ public static partial class Evaluator
     /// through sequence AND exact list boundaries, depth-first and left to right, so
     /// collection-builtin results surface their numeric contents. Booleans and strings are
     /// omitted; use <see cref="Run(Expr)"/> for the complete value. The projection is bounded
-    /// like the engine's <see cref="RunResult.Success.Atoms"/>: more atoms than the effective
+    /// like the engine's <see cref="RunResult.Success.TryGetHostAtoms"/>: more atoms than the effective
     /// <see cref="EvaluationLimits.MaxCollectionItems"/> is
     /// <see cref="EvalError.CollectionSizeLimitExceeded"/>, never an unbounded allocation.
     /// Lean: runFlat → EvalM (List Int).
@@ -5174,7 +5174,8 @@ public static partial class Evaluator
     /// <summary>
     /// The flat entry family's host-boundary projection, shared by <see cref="RunFlat(Expr, EvaluationLimits?, CancellationToken)"/>
     /// and <see cref="RunFlatAsync(Expr, EvaluationLimits?, CancellationToken)"/> (it
-    /// awaits nothing). Same rule as the engine: the host projection is bounded, so a
+    /// awaits nothing). Same rule as the engine's requested projection
+    /// (<see cref="RunResult.Success.TryGetHostAtoms"/>): the host projection is bounded, so a
     /// successful evaluation cannot be followed by an unbounded flattening allocation.
     /// Host flattening belongs to the flat run operation and may walk a bounded but wide
     /// value graph after core evaluation has completed, so the projection observes the

@@ -181,7 +181,7 @@ public class CallableAliasBindingIndirectionTests(ITestOutputHelper output)
         const string Module = "public F(x) = x * 3\npublic A = F\npublic Fam(0) = 0\npublic Fam(n) = n + 1";
         const string Document = "M = load('https://katlang.org/aliases/module.kat')\nB = M.F\nC = M.A\nD = M.Fam\nB(2), C(3), M.A(4), D(0), D(5)";
         var result = Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(Document, Serving(Module)));
-        Assert.Equal([6m, 9m, 12m, 0m, 6m], result.Atoms);
+        Assert.Equal([6m, 9m, 12m, 0m, 6m], result.HostAtoms());
     }
 
     // ── 3. Callable identity, caching and the zero-parameter boundary ────────────────────────
@@ -457,7 +457,7 @@ public class CallableAliasBindingIndirectionTests(ITestOutputHelper output)
         Assert.NotNull(declaration);
         Assert.Equal(new SourcePosition(1, 1), declaration.Span.Start);
         var result = Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(source, options));
-        Assert.Equal([2m, 1m, 2m], result.Atoms);
+        Assert.Equal([2m, 1m, 2m], result.HostAtoms());
     }
 
     [Fact]
@@ -484,7 +484,7 @@ public class CallableAliasBindingIndirectionTests(ITestOutputHelper output)
         var result = Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(source, options));
         // OD-E (M4★): B and A are references to the module member Only, so all three reads are Only's
         // one run-wide entry (formerly B kept a binding entry of its own: [0, 1, 2, 1, 1, 2, 1], 2 ticks).
-        Assert.Equal([0m, 1m, 1m, 1m, 1m, 1m, 1m], result.Atoms);
+        Assert.Equal([0m, 1m, 1m, 1m, 1m, 1m, 1m], result.HostAtoms());
         Assert.Equal(1, ticks);
         Assert.Equal(1, downloads);
     }
@@ -706,7 +706,7 @@ public class CallableAliasBindingIndirectionTests(ITestOutputHelper output)
                 static (args, _) => new Result.Atom(Assert.IsType<Result.Atom>(args[0]).Value + 1), "x")),
         };
         var success = Assert.IsType<RunResult.Success>(OnOneMebibyteStack(() => KatLangEngine.Run(source, options)));
-        Assert.Equal([expected, 1000m], success.Atoms);
+        Assert.Equal([expected, 1000m], success.HostAtoms());
     }
 
     [Theory]
@@ -801,9 +801,9 @@ public class CallableAliasBindingIndirectionTests(ITestOutputHelper output)
     {
         var source = MemberPathChain(length, mixed);
         var engine = OnOneMebibyteStack(() => KatLangEngine.Run(source));
-        Assert.Equal([7m], Assert.IsType<RunResult.Success>(engine).Atoms);
+        Assert.Equal([7m], Assert.IsType<RunResult.Success>(engine).HostAtoms());
         var engineAsync = OnOneMebibyteStack(() => KatLangEngine.RunAsync(source).GetAwaiter().GetResult());
-        Assert.Equal([7m], Assert.IsType<RunResult.Success>(engineAsync).Atoms);
+        Assert.Equal([7m], Assert.IsType<RunResult.Success>(engineAsync).HostAtoms());
 
         var program = new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
         var (dispatched, dispatchedBudget) = OnOneMebibyteStack(() => Evaluator.RunCountedObservedAsync(program).AsTask().GetAwaiter().GetResult());

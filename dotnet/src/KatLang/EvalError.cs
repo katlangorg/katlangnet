@@ -514,14 +514,13 @@ public closed record EvalError
     /// sequence or exact list (<see cref="EvaluationLimits.MaxCollectionItems"/>, bounded
     /// by <see cref="EvaluationLimits.MaxSupportedCollectionItems"/>). Reported BEFORE the
     /// collection is allocated. Payload is machine-independent: item counts, never bytes.
-    /// Also reported when the HOST-ATOM PROJECTION of a successful run's whole output
-    /// (engine results, the flat entry points) exceeds the same limit; there
-    /// <c>Requested</c> is the lower bound limit + 1 (the projection stops counting at
-    /// the limit) and the error carries no source span. The engine
-    /// (<see cref="KatLangEngine.Run"/>/<see cref="KatLangEngine.RunAsync"/>) wraps it in a
-    /// <see cref="WithContext"/> frame naming the projection, so its message does not blame a
-    /// collection the program built (the code is unchanged); the flat entry points return it
-    /// bare.
+    /// <see cref="RunResult.Success.TryGetHostAtoms"/> reports this error when the requested
+    /// projection exceeds the same limit. The success remains usable. The error has no source
+    /// span, <c>Requested</c> is the first excess item (limit + 1), and a <see cref="WithContext"/>
+    /// frame names the projection. <see cref="KatLangEngine.EvaluateToAtoms"/> and
+    /// <see cref="KatLangEngine.EvaluateToAtomsAsync"/> throw the same refusal in a
+    /// <see cref="KatLangException"/>. The low-level <c>Evaluator.RunFlat</c> and
+    /// <c>Evaluator.RunFlatAsync</c> entry points return the bare limit error.
     /// Also reported, with the supply's full size as <c>Requested</c>, when a TRANSIENT item supply
     /// (a call's arguments, a selection's selectors, a loop step's rows) would retain more
     /// items after spread expansion than the same limit; the expansion is never built.

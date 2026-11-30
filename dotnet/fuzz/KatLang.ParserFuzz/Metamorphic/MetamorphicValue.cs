@@ -102,7 +102,7 @@ internal static class MetamorphicValue
     }
 
     /// <summary>
-    /// Stable text for a HOST-ATOM projection (<c>RunFlat</c>, <c>RunResult.Success.Atoms</c>,
+    /// Stable text for a HOST-ATOM projection (<c>RunFlat</c>, <c>RunResult.Success.TryGetHostAtoms</c>,
     /// <c>EvaluateToAtoms</c>): the flattened decimal list, culture-invariant, so two surfaces
     /// can be compared on it and it fingerprints identically on every machine. Deliberately
     /// distinct from <see cref="Neutral"/>: this projection has already opened every sequence

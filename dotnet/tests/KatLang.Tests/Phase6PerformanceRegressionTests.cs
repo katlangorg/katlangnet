@@ -63,7 +63,7 @@ public class Phase6PerformanceRegressionTests
         Assert.Empty(shadow.Params);
 
         var success = Assert.IsType<RunResult.Success>(KatLangEngine.Run(source));
-        Assert.Equal([7m, 100m], success.Atoms);
+        Assert.Equal([7m, 100m], success.HostAtoms());
     }
 
     [Fact]

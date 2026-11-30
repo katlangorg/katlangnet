@@ -773,7 +773,7 @@ public class AsyncHostOperationTests
             await Complete(KatLangEngine.RunAsync(source, asyncOptions)));
 
         Assert.Equal(syncResult.ToDisplayString(), asyncResult.ToDisplayString());
-        Assert.Equal(syncResult.Atoms, asyncResult.Atoms);
+        Assert.Equal(syncResult.HostAtoms(), asyncResult.HostAtoms());
         Assert.True(Result.ValueComparer.Equals(syncResult.Value, asyncResult.Value));
     }
 

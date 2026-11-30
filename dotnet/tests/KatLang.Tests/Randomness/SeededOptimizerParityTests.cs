@@ -208,6 +208,6 @@ public class SeededOptimizerParityTests
 
         var success = Success(RandomLoop + "\n" + RandomFilterCount, Seed);
 
-        AssertSameAtoms([total, D(count)], success.Atoms);
+        AssertSameAtoms([total, D(count)], success.HostAtoms());
     }
 }

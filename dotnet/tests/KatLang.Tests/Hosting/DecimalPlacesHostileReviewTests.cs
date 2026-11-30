@@ -82,7 +82,7 @@ public class DecimalPlacesHostileReviewTests
         }
 
         var result = Assert.IsType<RunResult.Success>(await pending.WaitAsync(Timeout));
-        Assert.Equal(fraction, Assert.Single(result.Atoms));
+        Assert.Equal(fraction, Assert.Single(result.HostAtoms()));
         Assert.Equal(1, result.EmittedCount);
         Assert.Equal(hostDefault is { } host ? Math.Min(host, (int)digits) : (int)digits, Effective(setting, result));
         Assert.Equal(["output", "display"], calls);
@@ -227,7 +227,7 @@ public class DecimalPlacesHostileReviewTests
             Assert.Equal(declared.ToDisplayString(), hosted.ToDisplayString());
             foreach (var formatter in Formatters)
                 Assert.Equal(formatter.Format(declared), formatter.Format(hosted));
-            Assert.Equal(declared.Atoms, hosted.Atoms);
+            Assert.Equal(declared.HostAtoms(), hosted.HostAtoms());
         }
 
         // Once any setting is present, the three spellings of one (1, 1.0, 1.00, 0.5 + 0.5) and

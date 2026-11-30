@@ -786,9 +786,12 @@ API audit this surface was `KatLangEngine.EvaluateToString`, a lossy atom-join c
 removed; its enum position is unchanged, so recorded seeds decode to the same cases.)
 
 **Limits** are held at the default or comfortably generous. Resource-failure coverage comes from source
-templates that exceed the always-on ceilings on their own, because the engine surfaces additionally bound
-the host-atom projection by the per-collection ceiling while `RunCounted` does not; tightening that
-budget would compare two genuinely different contracts rather than two entry points.
+templates that exceed the always-on ceilings on their own, because the flat surfaces (`evaluator-run-flat`,
+`engine-evaluate-to-atoms`) additionally bound the host-atom projection by the per-collection ceiling and
+fail on it, while `RunCounted` and `KatLangEngine.Run` succeed whatever the flattened size is; tightening
+that budget would compare two genuinely different contracts rather than two entry points. An engine run
+surface reads its host atoms by one explicit `RunResult.Success.TryGetHostAtoms` request on the completed
+result and records a refused request as `refused:<code>` beside the success.
 
 #### Group D — budget laws
 

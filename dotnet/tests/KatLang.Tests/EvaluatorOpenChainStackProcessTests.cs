@@ -133,7 +133,7 @@ public class EvaluatorOpenChainStackProcessTests(ITestOutputHelper output)
         foreach (var links in LinkCounts)
         {
             var result = AstStructuralDepthProcessTests.RunOnThreadWithStack(LargeStack, () => KatLangEngine.Run(Program(links, 3)));
-            Assert.Equal([7m], Assert.IsType<RunResult.Success>(result).Atoms);
+            Assert.Equal([7m], Assert.IsType<RunResult.Success>(result).HostAtoms());
             AstStructuralDepthProcessTests.RunOnThreadWithStack(LargeStack, () => SourceProvenance.ParseValid(Program(links, MaxRecursion)));
         }
 
@@ -142,7 +142,7 @@ public class EvaluatorOpenChainStackProcessTests(ITestOutputHelper output)
             var options = new RunOptions { DownloadCode = (_, _) => ValueTask.FromResult(DeferredModule(route)) };
             var result = AstStructuralDepthProcessTests.RunOnThreadWithStack(
                 LargeStack, () => KatLangEngine.RunAsync(DeferredSource(route, 3), options).GetAwaiter().GetResult());
-            Assert.Equal([7m], Assert.IsType<RunResult.Success>(result).Atoms);
+            Assert.Equal([7m], Assert.IsType<RunResult.Success>(result).HostAtoms());
             AstStructuralDepthProcessTests.RunOnThreadWithStack(LargeStack, () => SourceProvenance.ParseValid(DeferredModule(route)));
         }
     }

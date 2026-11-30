@@ -646,6 +646,9 @@ public class PublicCollectionStorageSweepTests(ITestOutputHelper output)
 
             var success = Assert.IsType<RunResult.Success>(KatLangEngine.Run(program, options));
             yield return ("RunResult.Success", success);
+            // The numeric projection is a method with out parameters, so the walk of properties and
+            // parameterless methods cannot reach it: its list is a root of its own.
+            yield return ("RunResult.Success.TryGetHostAtoms", new MemberResult("KatLang.RunResult.Success.TryGetHostAtoms(…)", success.HostAtoms()));
             yield return ("RunResult.Success.WithHostDecimalPlaces", success.WithHostDecimalPlaces(null, 2));
             yield return ("RunResult.Success (async)", Assert.IsType<RunResult.Success>(
                 KatLangEngine.RunAsync("V = [1, 2]\npokeLater(V), V", new RunOptions { HostOperations = asynchronousOperations })

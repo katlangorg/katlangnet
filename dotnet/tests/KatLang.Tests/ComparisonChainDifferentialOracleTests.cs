@@ -523,7 +523,7 @@ public class ComparisonChainDifferentialOracleTests
             RandomSeed = seed,
             HostOperations = HostOperations.Create(HostOperation.CreateAsync("Idle", async (_, _) => { await Task.Yield(); return new Result.Atom(0); })),
         };
-        var stream = Assert.IsType<RunResult.Success>(KatLangEngine.Run(declaration + "R(), R(), R(), R(), R()", options)).Atoms;
+        var stream = Assert.IsType<RunResult.Success>(KatLangEngine.Run(declaration + "R(), R(), R(), R(), R()", options)).HostAtoms();
         Assert.Equal(5, stream.Count);
         Assert.Equal(5, stream.Distinct().Count());
         var fourth = stream[3].ToString(CultureInfo.InvariantCulture);

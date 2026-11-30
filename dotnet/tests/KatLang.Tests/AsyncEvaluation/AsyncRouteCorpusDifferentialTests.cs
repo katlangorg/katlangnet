@@ -292,7 +292,7 @@ public class AsyncRouteCorpusDifferentialTests
         => run switch
         {
             RunResult.Success success =>
-                $"ok raw={SemanticExplorerHarness.Neutral(success.Value)} n={success.EmittedCount} atoms=[{string.Join(", ", success.Atoms.Select(static a => a.ToString()))}]",
+                $"ok raw={SemanticExplorerHarness.Neutral(success.Value)} n={success.EmittedCount} atoms=[{string.Join(", ", success.HostAtoms().Select(static a => a.ToString()))}]",
             RunResult.NoProgramOutput none => "no-output " + Describe(none.Diagnostic),
             RunResult.ParseFailure parse => "parse-failure " + string.Join(" | ", parse.Errors.Select(Describe)),
             RunResult.EvalFailure failure => "eval-failure " + string.Join(" | ", failure.Errors.Select(Describe)),

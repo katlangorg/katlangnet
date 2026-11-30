@@ -703,8 +703,8 @@ public class ImplicitForwardingByBindingNameTests
             await KatLangEngine.RunAsync(Document, Serving("public P(x, x) = x\npublic Both = [P][0]")));
         var written = Assert.IsType<RunResult.Success>(
             await KatLangEngine.RunAsync(Document, Serving("public P(x, x) = x\npublic Both(x) = [P(x, x)][0]")));
-        Assert.Equal([7m, 8m], lifted.Atoms);
-        Assert.Equal(written.Atoms, lifted.Atoms);
+        Assert.Equal([7m, 8m], lifted.HostAtoms());
+        Assert.Equal(written.HostAtoms(), lifted.HostAtoms());
     }
 
     // ── 9. The invariant: no inferred signature repeats a name ──────────────────────

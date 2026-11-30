@@ -2158,20 +2158,20 @@ public sealed record KatLang.RunResult.ParseFailure : KatLang.RunResult, System.
   operator public static bool op_Inequality(KatLang.RunResult.ParseFailure? left, KatLang.RunResult.ParseFailure? right)
 
 public sealed record KatLang.RunResult.Success : KatLang.RunResult, System.IEquatable<KatLang.RunResult.Success>
-  property public System.Collections.Generic.IReadOnlyList<System.Numerics.Decimal128> Atoms { get; }
   property protected override System.Type EqualityContract { get; }
   property public System.Collections.Generic.IReadOnlyList<int> OutputRowCounts { get; }
   property public System.Collections.Generic.IReadOnlyList<KatLang.Result> OutputRows { get; }
   property public KatLang.Algorithm.User Root { get; }
   property public KatLang.Result Value { get; }
   method   public virtual KatLang.RunResult.Success <Clone>$()
-  method   public void Deconstruct(out KatLang.Algorithm.User Root, out KatLang.Result Value, out System.Collections.Generic.IReadOnlyList<System.Numerics.Decimal128> Atoms)
+  method   public void Deconstruct(out KatLang.Algorithm.User Root, out KatLang.Result Value)
   method   public bool Equals(KatLang.RunResult.Success? other)
   method   public override bool Equals(object? obj)
   method   public sealed override bool Equals(KatLang.RunResult? other)
   method   public override int GetHashCode()
   method   protected override bool PrintMembers(System.Text.StringBuilder builder)
   method   public override string ToString()
+  method   public bool TryGetHostAtoms([NotNullWhen(true)] out System.Collections.Generic.IReadOnlyList<System.Numerics.Decimal128>? atoms, [NotNullWhen(false)] out KatLang.KatLangError? error, System.Threading.CancellationToken cancellationToken = default)
   operator public static bool op_Equality(KatLang.RunResult.Success? left, KatLang.RunResult.Success? right)
   operator public static bool op_Inequality(KatLang.RunResult.Success? left, KatLang.RunResult.Success? right)
 

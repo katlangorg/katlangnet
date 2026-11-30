@@ -103,7 +103,7 @@ public class SeededRandomnessTests
 
         AssertSameValue(sync.Value, asyncFastPath.Value);
         AssertSameValue(sync.Value, twin.Value);
-        AssertSameAtoms(ExpectedMixedSpellings(Seed), twin.Atoms);
+        AssertSameAtoms(ExpectedMixedSpellings(Seed), twin.HostAtoms());
     }
 
     [Fact]
@@ -115,7 +115,7 @@ public class SeededRandomnessTests
         for (var run = 0; run < 3; run++)
         {
             var success = Assert.IsType<RunResult.Success>(KatLangEngine.Run(MixedSpellings, options));
-            AssertSameAtoms(expected, success.Atoms);
+            AssertSameAtoms(expected, success.HostAtoms());
         }
     }
 
@@ -381,7 +381,7 @@ public class SeededRandomnessTests
 
         var expected = ExpectedMixedSpellings(Seed);
         AssertSameAtoms(expected, Atoms(unread, Seed));
-        AssertSameAtoms(expected, (await SuccessAsync(unread, Seed)).Atoms);
+        AssertSameAtoms(expected, (await SuccessAsync(unread, Seed)).HostAtoms());
         AssertSameAtoms([D(8), .. expected], Atoms(read, Seed));
 
         var unseeded = Enumerable.Range(0, 8)
@@ -409,7 +409,7 @@ public class SeededRandomnessTests
         // Prove the seed and expression are live through a valid control.
         var prior = Assert.IsType<RunResult.Success>(
             await KatLangEngine.RunAsync("Math.RandomInt(0, 1000000)", options));
-        Assert.Equal(pivot, Assert.Single(prior.Atoms));
+        Assert.Equal(pivot, Assert.Single(prior.HostAtoms()));
 
         var dividing = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(Source(pivot), options));
         Assert.DoesNotContain(dividing.Errors, static error => error.Message.Contains("Division by zero", StringComparison.Ordinal));
@@ -418,7 +418,7 @@ public class SeededRandomnessTests
         var clean = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(Source(pivot + Decimal128.One), options));
         Assert.DoesNotContain(clean.Errors, static error => error.Message.Contains("Division by zero", StringComparison.Ordinal));
         var after = Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync("Math.RandomInt(0, 1000000)", options));
-        Assert.Equal(pivot, Assert.Single(after.Atoms));
+        Assert.Equal(pivot, Assert.Single(after.HostAtoms()));
     }
 
     private static T Unwrap<T>(EvalResult<T> result)

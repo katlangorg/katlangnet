@@ -65,7 +65,7 @@ public class ReadOnlyViewStorageContractTests
         Assert.Equal(clean.Value, attacked.Value, Result.ValueComparer);
         Assert.Equal(again.Value, attacked.Value, Result.ValueComparer);
         Assert.Equal(clean.ToDisplayString(), attacked.ToDisplayString());
-        Assert.Equal(clean.Atoms, attacked.Atoms);
+        Assert.Equal(clean.HostAtoms(), attacked.HostAtoms());
 
         // The two later reads are the cached property's value, untouched: both rows are one value,
         // equal to what a fresh evaluation of the declaration alone yields.
@@ -410,7 +410,7 @@ public class ReadOnlyViewStorageContractTests
         sites["Result.SequenceValue.Items (engine)"] = () => ((Result.SequenceValue)success.Value).Items;
         sites["Result.ListValue.Items (host-built)"] = () => new Result.ListValue([new Result.Atom(1)]).Items;
         sites["Result.SequenceValue.Items (host-built)"] = () => new Result.SequenceValue([new Result.Atom(1)]).Items;
-        sites["RunResult.Success.Atoms"] = () => success.Atoms;
+        sites["RunResult.Success.TryGetHostAtoms"] = () => success.HostAtoms();
         sites["RunResult.Success.OutputRows (many rows)"] = () => success.OutputRows;
         sites["RunResult.Success.OutputRows (one row)"] = () => single.OutputRows;
         sites["RunResult.Success.OutputRowCounts (many rows)"] = () => success.OutputRowCounts;

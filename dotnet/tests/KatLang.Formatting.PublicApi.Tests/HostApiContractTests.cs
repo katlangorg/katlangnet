@@ -325,7 +325,7 @@ public class HostApiContractTests
     public void PublishedResultCollections_AreReadOnly()
     {
         var success = Assert.IsType<RunResult.Success>(KatLangEngine.Run("1, [2, 3]"));
-        AssertReadOnly(success.Atoms);
+        AssertReadOnly(success.HostAtoms());
         AssertReadOnly(success.OutputRows);
         AssertReadOnly(success.OutputRowCounts);
         AssertReadOnly(Assert.IsType<RunResult.ParseFailure>(KatLangEngine.Run("1 +")).Errors);
@@ -523,7 +523,10 @@ public class HostApiContractTests
             KatLangEngine.Run("MinDecimalPlaces = 1\n10, 1 / 7", new RunOptions { MaxDecimalPlaces = 2 }).ToDisplayString(),
             fixedTwo.ToDisplayString());
         Assert.Same(original.Value, fixedTwo.Value);
-        Assert.Same(original.Atoms, fixedTwo.Atoms);
+        // The numeric projection is requested, never stored: both results answer it from the one
+        // shared value, and no request runs the program again (the call count below).
+        Assert.Equal(new Decimal128[] { 10 }, original.HostAtoms().Take(1));
+        Assert.Equal(original.HostAtoms(), fixedTwo.HostAtoms());
         Assert.Same(original.Root, fixedTwo.Root);
 
         // The pair REPLACES the previous host pair; null removes a host setting.
@@ -566,6 +569,7 @@ public class HostApiContractTests
             "M:KatLang.KatLangEngine.Run(System.String,KatLang.RunOptions)",
             "M:KatLang.KatLangEngine.RunAsync(System.String,KatLang.RunOptions)",
             "M:KatLang.KatLangEngine.EvaluateToAtoms(System.String,KatLang.RunOptions)",
+            "M:KatLang.RunResult.Success.TryGetHostAtoms(System.Collections.Generic.IReadOnlyList{System.Numerics.Decimal128}@,KatLang.KatLangError@,System.Threading.CancellationToken)",
             "T:KatLang.RunOptions",
             "P:KatLang.RunOptions.RandomSeed",
             "P:KatLang.RunOptions.MinDecimalPlaces",

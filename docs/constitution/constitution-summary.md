@@ -1,5 +1,7 @@
 # KatLang Semantic Constitution: law summary
 
+> **Q-40 — owner decision, implemented and recorded 2026-11-30 (C#-only host policy).** A successful structured evaluation stays successful when flattening its result would exceed the host's collection limit; only a request for the flat numeric projection (`RunResult.Success.TryGetHostAtoms`) can be refused on that bound, with `CollectionSizeLimitExceeded` at the first excess item, and the success stays usable. A host-operation return is admitted per value, every distinct nested list or sequence and every string, and adds no charge to the cumulative budgets; KatLang charges what it then constructs. The law headings follow `constitution.md`: no law title changed, and no law was added, retired or renumbered. RUN-03 loses *(Open Q-40)* and keeps *(Open Q-41)*; RUN-05 and RUN-06 keep *(C#-only)*.
+
 > **Splice charging — owner decision of 2026-11-30 (option C′ of the splice-charge brief), implemented the same day in the C# module loader (C#-only host resource policy; no law title changed, no law added, retired or renumbered; no marker changes, MOD-09 keeps *(C#-only)*; no Q, PV or X status change):** the law headings and markers follow `constitution.md`. MOD-09's qualification "Every cache-hit splice is still charged" now states the charge: the source of the distinct modules the cached module resolved — itself and every module actually loaded while it was built, each canonical URL once, in UTF-16 code units — charged again at every further splice. A dependency reached along several import paths counts once per splice and no longer once per path; a module named only in an unselected deferred branch is not counted; distinct URLs count separately. The root and every module text accepted for parsing are charged as before.
 
 > **Q-39 — owner decision of 2026-11-28, recorded and implemented 2026-11-30 (C#-only host resource policy).** Each executed round counts toward the work limit. Each loop that has started running and has yet to finish counts once toward the nesting limit, including while it waits for another calculation. A loop-step invocation charges one step and no dynamic depth. `EvaluationLimits.MaxLoopNesting` bounds the loops running at once (1,024 when unset, at most 4,096), and one loop more ends the run with the terminal resource failure `EvaluationLoopNestingExceeded`. The law headings follow `constitution.md`: no law title changed, and no law was added, retired or renumbered. LOOP-08 loses *(Open Q-39)*; RUN-03 loses it and keeps *(Open Q-40 Open Q-41)*.
@@ -301,7 +303,7 @@ Derived from the headings of `constitution.md`, which is the one maintained edit
 
 - **RUN-01** The meaning of a program is independent of the execution route *(Open Q-41 C#-only)*
 - **RUN-02** The run is the unit of evaluation state
-- **RUN-03** Runtime protection is host policy: it may stop a run, never redefine it *(Open Q-40 Open Q-41)*
+- **RUN-03** Runtime protection is host policy: it may stop a run, never redefine it *(Open Q-41)*
 - **RUN-04** A source with any front-end error is never evaluated, and recovery gives malformed text no meaning *(Open Q-41 C#-only)*
 - **RUN-05** Host operations are ordinary prelude members; each executed call invokes the host exactly once *(C#-only)*
 - **RUN-06** Presentation is not meaning: display settings change only rendered text *(C#-only)*

@@ -238,9 +238,24 @@ internal static class EvaluatorInvariants
             throw new EvaluatorInvariantException(
                 $"Engine emitted count {success.EmittedCount} != counted {counted.Value.EmittedCount}.");
 
-        var expectedAtoms = counted.Value.Value.ToHostAtoms();
-        if (!success.Atoms.SequenceEqual(expectedAtoms))
-            throw new EvaluatorInvariantException("Engine host atoms differ from the counted value's host atoms.");
+        // The engine builds no flat numeric list: the projection is requested from the completed
+        // success, bounded by the run's effective collection limit, and must agree with the same
+        // bounded projection of the counted value — the atoms where it fits, a refusal where it
+        // does not. A refusal never turns the run into a failure.
+        var limit = CampaignLimits.EffectiveMaxCollectionItems;
+        var expectedFits = counted.Value.Value.TryToHostAtoms(limit, out var expectedAtoms);
+        if (success.TryGetHostAtoms(out var atoms, out var refusal) != expectedFits)
+            throw new EvaluatorInvariantException(
+                $"Engine host-atom request {(expectedFits ? "was refused" : "succeeded")} against the counted value's bounded projection.");
+        if (expectedFits)
+        {
+            if (!atoms!.SequenceEqual(expectedAtoms))
+                throw new EvaluatorInvariantException("Engine host atoms differ from the counted value's host atoms.");
+        }
+        else if (refusal!.Code != KatLangErrorCode.CollectionSizeLimitExceeded || refusal.Span is not null)
+        {
+            throw new EvaluatorInvariantException($"Refused host-atom request reported {refusal.Code} at {refusal.Span}.");
+        }
     }
 
     // ── Stable observation / fingerprint ─────────────────────────────────────
@@ -273,7 +288,9 @@ internal static class EvaluatorInvariants
     {
         RunResult.Success s =>
             "S:" + Shape(s.Value) + "|n=" + s.EmittedCount.ToString(CultureInfo.InvariantCulture) +
-            "|atoms=" + string.Join(",", s.Atoms.Select(a => a.ToString(CultureInfo.InvariantCulture))) +
+            "|atoms=" + (s.TryGetHostAtoms(out var atoms, out var refusal)
+                ? string.Join(",", atoms.Select(a => a.ToString(CultureInfo.InvariantCulture)))
+                : "refused:" + refusal.Code) +
             "|disp=" + r.ToDisplayString(),
         RunResult.NoProgramOutput => "N",
         RunResult.ParseFailure p => "P:" + p.Errors.Count.ToString(CultureInfo.InvariantCulture),
