@@ -2571,9 +2571,9 @@ end
 spread value and the loop state; the written `.capture` arm combines its slots with the shallow
 `combineOutputSlots`, which equals it exactly on canonical slots —
 `combineOutputSlots_eq_capture_iff_canonical` in § Repeated spread over the real model — the arm
-applies it by `EvaluatorInstallation.capture_arm` and `rows_combine_shallowly`, while that its
-slots are canonical is the runtime invariant, a property of whole runs that no theorem proves): a
-captured item supply
+applies it by `EvaluatorInstallation.capture_arm` and `rows_combine_shallowly`, and that its
+slots are canonical is a theorem of whole runs, `CanonicalValues.production_canonical` in
+`KatLangArityLaws/CanonicalValuesProduction.lean`, ledger E-25): a captured item supply
 is already canonical, so capture is a fixed point of `Result.normalize`
 (corollary of `normalize_idempotent`, since
 `captureForArityLaw xs = Result.normalize (Result.sequenceValue xs)`). -/
@@ -2583,7 +2583,7 @@ theorem captureForArityLaw_canonical (xs : List Result) :
 
 /-- `captureForArityLaw` never mints an orphan (its agreement with the written `.capture`
 arm's `combineOutputSlots` on canonical slots, VAL-03, is `combineOutputSlots_eq_capture_of_canonical`;
-canonicality of evaluated slots is the invariant, not a theorem): every captured value is
+that evaluated slots are canonical is `CanonicalValues.production_canonical`, ledger E-25): every captured value is
 orphan-free (corollary of `orphanFree_normalize`). -/
 theorem captureForArityLaw_orphanFree (xs : List Result) :
     orphanFreeResult (captureForArityLaw xs) = true :=
@@ -2803,9 +2803,10 @@ grouped recapture for the checked opening, argument-view refusal included, with 
 PROVED ELSEWHERE, NOT HERE. The evaluator evaluates a spread operand ONCE and routes `A**` through
 `openSpreadItems` (`EvaluatorInstallation.spread_installs`), and `(A*)*` through the capture arm's
 `countedTopLevelValues` / `combineOutputSlots` (`capture_arm`, `rows_step`,
-`rows_combine_shallowly`). NOT PROVED: that every evaluated value is canonical — the intended
-runtime invariant, a property of whole runs, assumed where a theorem states `v.normalize = v` and
-never proved of the evaluator. An expression-level equation
+`rows_combine_shallowly`), and every evaluated value is canonical — the premise a theorem here states
+as `v.normalize = v` — by `KatLangArityLaws/CanonicalValuesProduction.lean` (`production_canonical`,
+`runResult_canonical`; ledger E-25); the laws of this section are not re-derived from it.
+NOT PROVED: an expression-level equation. The equation
 `eval (E**) = eval ((E*)*)` is at most a VALUE-AND-ERROR equivalence: RESOURCE equivalence is
 FALSE under the C# policy, which Lean does not model — `[1, 2]**` materializes 6 items and
 `([1, 2]*)*` 8, so under `MaxMaterializedItems = 6` the stacked spelling succeeds and the grouped
@@ -2852,9 +2853,8 @@ theorem normalize_sequenceValue_eq_combineOutputSlots_map_normalize (xs : List R
 ordinary normalizing capture `Result.normalize (Result.sequenceValue xs)` — the production
 expression of `reopenSpreadItems` and `spreadSupplyResult`, and this file's `captureForArityLaw xs`
 by `rfl` — for every number of slots and every value kind (atoms, strings, Booleans, sequences,
-exact lists, `()`, `[]`, nested structure). Canonical slots are the intended runtime invariant of
-evaluated values; the theorem assumes it of `xs` and proves nothing about the evaluator
-establishing it. -/
+exact lists, `()`, `[]`, nested structure). That evaluated slots are canonical is a separate theorem
+of whole runs (`CanonicalValues.production_canonical`, ledger E-25); this theorem assumes it of `xs`. -/
 theorem combineOutputSlots_eq_capture_of_canonical (xs : List Result)
     (h : ∀ r ∈ xs, r.normalize = r) :
     combineOutputSlots xs = Result.normalize (Result.sequenceValue xs) := by
@@ -3474,7 +3474,8 @@ theorem shallow_spread_result_agrees_on_canonical_supply {xs : List Result}
 /-- THE C#-SHAPED RULE AT THE VALUE LEVEL: for a canonical operand value `v`, a spread with
 `n + 1` written stars yields the same counted result under the LOCAL model of C#'s shallow layer
 rule (`shallowSpreadResultForLaw`, read from the C# source) as under the production helpers
-`evalSequenceSpreadCounted` applies — on the canonical values the runtime invariant promises, the
+`evalSequenceSpreadCounted` applies — on canonical values, which every evaluated value is
+(`CanonicalValues.production_canonical`, ledger E-25), the
 shallow and the normalizing capture compute the same supply and count. This proves the modelled
 rule, not C# code; C#'s per-layer collection reservation is outside the model. -/
 theorem shallow_spread_agrees_on_canonical_operand {v : Result} (hv : v.normalize = v)

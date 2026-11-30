@@ -624,6 +624,141 @@ public class HostOperationNormalizationTests
         AssertAtomRepresentation(Assert.Single(mixedList.Items), 9m);
     }
 
+    // ── 6b. A singleton sequence nested inside a one-element list (VAL-03, Q-50) ──
+
+    /// <summary>
+    /// A fresh host <c>[(9)]</c>: a list of ONE element that is a redundant singleton sequence.
+    /// KatLang must observe the list containing the unwrapped element, <c>[9]</c>.
+    /// </summary>
+    private static Result ListOfOneSingletonSequence()
+        => new Result.ListValue([SingletonSequenceAround(Atom(9))]);
+
+    /// <summary>
+    /// The guarantee holds INSIDE the program, not only in the returned representation: equality,
+    /// selection, <c>count</c>, <c>first</c>, a capture of the list's one item and a list pattern all
+    /// observe the list of the unwrapped element. The list keeps its boundary (it is never the
+    /// element), and its one-item sequence element is the element.
+    /// </summary>
+    [Theory]
+    [InlineData("Rows == [9]", "true")]
+    [InlineData("Rows == 9", "false")]
+    [InlineData("Rows[0] == 9", "true")]
+    [InlineData("Rows.first == 9", "true")]
+    [InlineData("Rows.count", "1")]
+    [InlineData("(Rows*) == 9", "true")]
+    [InlineData("[Rows] == [[9]]", "true")]
+    [InlineData("Only([x]) = x\nOnly(Rows) == 9", "true")]
+    public void SyncOperation_SingletonSequenceInsideAOneElementList_IsObservedAsTheListOfTheUnwrappedElement(
+        string program, string expectedDisplay)
+    {
+        var options = new RunOptions
+        {
+            HostOperations = HostOperations.Create(
+                HostOperation.Create("Rows", (_, _) => ListOfOneSingletonSequence())),
+        };
+
+        var success = Assert.IsType<RunResult.Success>(KatLangEngine.Run(program, options));
+        Assert.Equal(expectedDisplay, success.ToDisplayString());
+    }
+
+    /// <summary>
+    /// The same observations after a GENUINE suspension of the asynchronous dispatch: the value is
+    /// admitted and normalized at the await site, before any consumer of the twin sees it.
+    /// </summary>
+    [Theory]
+    [InlineData("Rows == [9]", "true")]
+    [InlineData("Rows == 9", "false")]
+    [InlineData("Rows[0] == 9", "true")]
+    [InlineData("Rows.first == 9", "true")]
+    [InlineData("Rows.count", "1")]
+    [InlineData("(Rows*) == 9", "true")]
+    [InlineData("[Rows] == [[9]]", "true")]
+    [InlineData("Only([x]) = x\nOnly(Rows) == 9", "true")]
+    public async Task AsyncOperation_SingletonSequenceInsideAOneElementList_IsObservedAfterGenuineSuspension(
+        string program, string expectedDisplay)
+    {
+        var held = new HeldOperation();
+        var options = new RunOptions
+        {
+            HostOperations = HostOperations.Create(
+                HostOperation.CreateAsync("Rows", held.InvokeAsync)),
+        };
+
+        var task = KatLangEngine.RunAsync(program, options);
+        await Reached(held.ReachedTask);
+        Assert.False(task.IsCompleted);
+        held.Release(ListOfOneSingletonSequence());
+
+        var success = Assert.IsType<RunResult.Success>(await Complete(task));
+        Assert.Equal(expectedDisplay, success.ToDisplayString());
+        Assert.Equal(1, held.Invocations);
+    }
+
+    /// <summary>
+    /// Nested shapes against the <see cref="Result.Normalize"/> oracle and the exact expected
+    /// structure: a list keeps its constructor and its element count at every level, and every
+    /// one-item sequence — around the list, inside it, or nested in an element — is its item.
+    /// </summary>
+    [Fact]
+    public void SyncOperation_SingletonSequencesNestedInLists_AreUnwrapped_AndEveryListKeepsItsLength()
+    {
+        (Result Raw, string Expected)[] shapes =
+        [
+            // [(9)] -> [9]
+            (ListOfOneSingletonSequence(), "L[9]"),
+            // [((9))] -> [9]
+            (new Result.ListValue([SingletonSequenceAround(SingletonSequenceAround(Atom(9)))]), "L[9]"),
+            // [[(9)]] -> [[9]]: both list boundaries are kept
+            (new Result.ListValue([ListOfOneSingletonSequence()]), "L[L[9]]"),
+            // ([(9)]) -> [9]: the wrapper around the list is erased, the list is not
+            (SingletonSequenceAround(ListOfOneSingletonSequence()), "L[9]"),
+            // [(())] -> [()]: an empty sequence element stays ONE element
+            (new Result.ListValue([NoncanonicalNestedEmpty()]), "L[S[]]"),
+            // [([])] -> [[]]: an empty list element stays an element, and stays a list
+            (new Result.ListValue([SingletonSequenceAround(new Result.ListValue([]))]), "L[L[]]"),
+            // [(1, (2))] -> [(1, 2)]: a several-item sequence element keeps its own boundary
+            (new Result.ListValue([new Result.SequenceValue([Atom(1), SingletonSequenceAround(Atom(2))])]), "L[S[1, 2]]"),
+        ];
+
+        foreach (var (raw, expected) in shapes)
+        {
+            var options = new RunOptions
+            {
+                HostOperations = HostOperations.Create(HostOperation.Create("Data", (_, _) => raw)),
+            };
+
+            var success = Assert.IsType<RunResult.Success>(KatLangEngine.Run("Data", options));
+
+            Assert.Equal(expected, SemanticExplorerHarness.Neutral(success.Value));
+            Assert.Equal(SemanticExplorerHarness.Neutral(raw.Normalize()), SemanticExplorerHarness.Neutral(success.Value));
+            Assert.Equal(0, SemanticExplorerHarness.SingletonNodeCount(success.Value));
+            // The admitted value is its own normal form: nothing is left for a later consumer to normalize.
+            Assert.Same(success.Value, success.Value.Normalize());
+        }
+    }
+
+    /// <summary>
+    /// A host return read through a LAZY list position is admitted when that position is read — and
+    /// only then: the neighbouring position, which would fail, is never evaluated.
+    /// </summary>
+    [Theory]
+    [InlineData("[Wrap(7), 1 / 0][0] == 7", "true")]
+    [InlineData("[Wrap(7), 1 / 0][0]", "7")]
+    [InlineData("[Wrap(7)] == [7]", "true")]
+    [InlineData("[Wrap(7)][0] == 7", "true")]
+    public void SyncOperation_ReadThroughALazyListPosition_IsCanonical_AndItsNeighbourIsNeverRead(
+        string program, string expectedDisplay)
+    {
+        var options = new RunOptions
+        {
+            HostOperations = HostOperations.Create(
+                HostOperation.Create("Wrap", (args, _) => SingletonSequenceAround(args[0]), "x")),
+        };
+
+        var success = Assert.IsType<RunResult.Success>(KatLangEngine.Run(program, options));
+        Assert.Equal(expectedDisplay, success.ToDisplayString());
+    }
+
     [Fact]
     public void SyncOperation_StringValue_PassesThroughUnchangedByIdentity()
     {

@@ -14,16 +14,16 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 885
+- specification surface cases: 888
 - excluded parse-level cases (Lean has no surface parser): 112
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 749
-- probe observations (checked by surface runners): 1838
+- Lean-guarded cases: 752
+- probe observations (checked by surface runners): 1855
 - internal-node cases live in the semantic-explorer corpus, not here: see
   lean/SemanticExplorerCases.lean
 - cache-publication pilot (KL-06): 4 cases guard their published zero-argument cache entries
   (2 with entries, 2 with an empty cache; 2 of them fail);
-  the other 745 programs have no cache observation, which is not an empty cache;
+  the other 748 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -1314,6 +1314,21 @@ def case_spread_slots_capture : Expr :=
 def case_spread_one_level_only : Expr :=
   .algorithmExpr (alg [] [] [] [(.sequenceSpread (.capture [.num 1, (.capture [.num 2, .num 3])])), .num 4])
 #guard obs case_spread_one_level_only == "ok raw=S[1, S[2, 3], 4] n=3"
+
+-- captured-supply-of-one-item-is-that-item [empty-and-singleton]: CaptureItems(items) = (items*) \n  \n CaptureItems([]) \n CaptureItems([7]) \n CaptureItems([7, 8]) \n CaptureItems([[7]]) \n [CaptureItems([7]), [7]]
+def case_captured_supply_of_one_item_is_that_item : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "CaptureItems" (alg ["items"] [] [] [(.capture [(.sequenceSpread (.param "items"))])])] [(.call (.resolve "CaptureItems") [(.listLiteral [])]), (.call (.resolve "CaptureItems") [(.listLiteral [.num 7])]), (.call (.resolve "CaptureItems") [(.listLiteral [.num 7, .num 8])]), (.call (.resolve "CaptureItems") [(.listLiteral [(.listLiteral [.num 7])])]), (.listLiteral [(.call (.resolve "CaptureItems") [(.listLiteral [.num 7])]), (.listLiteral [.num 7])])])
+#guard obs case_captured_supply_of_one_item_is_that_item == "ok raw=S[S[], 7, S[7, 8], L[7], L[7, L[7]]] n=5"
+
+-- collecting-parameter-receives-a-list-at-every-length [variadic-calls]: Gather(*items) = items \n  \n Gather() \n Gather(7) \n Gather(7, 8) \n Gather((7, 8))
+def case_collecting_parameter_receives_a_list_at_every_length : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Gather" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Gather") []), (.call (.resolve "Gather") [.num 7]), (.call (.resolve "Gather") [.num 7, .num 8]), (.call (.resolve "Gather") [(.capture [.num 7, .num 8])])])
+#guard obs case_collecting_parameter_receives_a_list_at_every_length == "ok raw=S[L[], L[7], L[7, 8], L[S[7, 8]]] n=4"
+
+-- one-row-capture-is-the-row-and-a-list-keeps-it [equality-and-indexing]: Row = ('Ada', 10) \n Captured = ([Row]*) \n Rows = [Row] \n  \n Captured[0] \n Rows[0]
+def case_one_row_capture_is_the_row_and_a_list_keeps_it : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Row" (alg [] [] [] [(.capture [.stringLiteral "Ada", .num 10])]), privateProp "Captured" (alg [] [] [] [(.capture [(.sequenceSpread (.listLiteral [.resolve "Row"]))])]), privateProp "Rows" (alg [] [] [] [(.listLiteral [.resolve "Row"])])] [(.index (.resolve "Captured") [.num 0]), (.index (.resolve "Rows") [.num 0])])
+#guard obs case_one_row_capture_is_the_row_and_a_list_keeps_it == "ok raw=S['Ada', S['Ada', 10]] n=2"
 
 -- dot-access-value-boundary [access-boundaries]: A = { \n     X = 1, 2, 3 \n } \n A.X
 def case_dot_access_value_boundary : Expr :=
@@ -4040,7 +4055,7 @@ def case_capitalized_load_is_an_ordinary_name : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Load" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "Load") [.num 2])])
 #guard obs case_capitalized_load_is_an_ordinary_name == "ok raw=3 n=1"
 
--- 749 canonical Lean-guarded specification cases.
+-- 752 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4257,6 +4272,9 @@ def specCaseIds : List String := [
   "root-spread-then-value-slot",
   "spread-slots-capture",
   "spread-one-level-only",
+  "captured-supply-of-one-item-is-that-item",
+  "collecting-parameter-receives-a-list-at-every-length",
+  "one-row-capture-is-the-row-and-a-list-keeps-it",
   "dot-access-value-boundary",
   "open-local-only-through-capture-row",
   "open-self-contained-beside-same-named-sibling",
@@ -4798,7 +4816,7 @@ def specCaseIds : List String := [
   "root-input-no-output-row-requires-is-reported-first",
   "capitalized-load-is-an-ordinary-name"
 ]
-#guard specCaseIds.length == 749
+#guard specCaseIds.length == 752
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards

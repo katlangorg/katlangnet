@@ -149,5 +149,121 @@
     "expectedEmittedCount": 3,
     "explanation": "Spread opens exactly one level: the inner `(2, 3)` stays intact, and `4` is a separate expression-list slot (the comma after the spread is required — `(1, (2, 3))* 4` would be multiplication).",
     "includeInGeneratorPrompt": true
+  },
+  {
+    "id": "captured-supply-of-one-item-is-that-item",
+    "category": "empty-and-singleton",
+    "source": "CaptureItems(items) = (items*)\n\nCaptureItems([])\nCaptureItems([7])\nCaptureItems([7, 8])\nCaptureItems([[7]])\n[CaptureItems([7]), [7]]",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "()\n7\n(7, 8)\n[7]\n[7, [7]]"
+      }
+    ],
+    "expectedRaw": "S[S[], 7, S[7, 8], L[7], L[7, L[7]]]",
+    "expectedEmittedCount": 5,
+    "probes": [
+      {
+        "source": "CaptureItems(items) = (items*)\nCaptureItems([7]) == 7",
+        "expectedNeutral": "ok raw=true n=1"
+      },
+      {
+        "source": "CaptureItems(items) = (items*)\nCaptureItems([]) == ()",
+        "expectedNeutral": "ok raw=true n=1"
+      },
+      {
+        "source": "CaptureItems(items) = (items*)\nCaptureItems([[7]]) == [7]",
+        "expectedNeutral": "ok raw=true n=1"
+      },
+      {
+        "source": "CaptureItems(items) = (items*)\nCaptureItems([(7, 8)]) == (7, 8)",
+        "expectedNeutral": "ok raw=true n=1"
+      },
+      {
+        "source": "CaptureItems(items) = (items*)\nCaptureItems([7, 8]).count",
+        "expectedNeutral": "ok raw=2 n=1"
+      },
+      {
+        "source": "CaptureItems(items) = (items*)\n[CaptureItems([7])] == [7]",
+        "expectedNeutral": "ok raw=true n=1"
+      }
+    ],
+    "explanation": "A sequence with one item is that item wherever a value is observed (VAL-03, Q-50). `(items*)` captures a variable number of items: zero give `()`, ONE gives the item itself, several give one sequence. A list keeps its boundary at every length, so a captured one-element list `[7]` stays `[7]`, and the rule applies inside a list: the captured element is `7` while the written element `[7]` stays a list. Parentheses around one ordinary expression are erased by the parser, so this example spreads the list to exercise capture at zero, one and several items."
+  },
+  {
+    "id": "collecting-parameter-receives-a-list-at-every-length",
+    "category": "variadic-calls",
+    "source": "Gather(*items) = items\n\nGather()\nGather(7)\nGather(7, 8)\nGather((7, 8))",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "[]\n[7]\n[7, 8]\n[(7, 8)]"
+      }
+    ],
+    "expectedRaw": "S[L[], L[7], L[7, 8], L[S[7, 8]]]",
+    "expectedEmittedCount": 4,
+    "probes": [
+      {
+        "source": "Gather(*items) = items\nGather(7) == [7]",
+        "expectedNeutral": "ok raw=true n=1"
+      },
+      {
+        "source": "Gather(*items) = items\nGather(7) == 7",
+        "expectedNeutral": "ok raw=false n=1"
+      },
+      {
+        "source": "Gather(*items) = items\nGather().count",
+        "expectedNeutral": "ok raw=0 n=1"
+      },
+      {
+        "source": "Gather(*items) = items\nGather(7).count",
+        "expectedNeutral": "ok raw=1 n=1"
+      },
+      {
+        "source": "Gather(*items) = items\nGather((7, 8)).count",
+        "expectedNeutral": "ok raw=1 n=1"
+      }
+    ],
+    "explanation": "A collecting parameter always receives a list, including for zero or one supplied item (VAL-03, Q-50): a list retains its boundary at every length, so `Gather(7)` is `[7]`, never `7`. One tuple supplied as one argument is one item: `Gather((7, 8))` is `[(7, 8)]`."
+  },
+  {
+    "id": "one-row-capture-is-the-row-and-a-list-keeps-it",
+    "category": "equality-and-indexing",
+    "source": "Row = ('Ada', 10)\nCaptured = ([Row]*)\nRows = [Row]\n\nCaptured[0]\nRows[0]",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "Ada\n(Ada, 10)"
+      }
+    ],
+    "expectedRaw": "S['Ada', S['Ada', 10]]",
+    "expectedEmittedCount": 2,
+    "probes": [
+      {
+        "source": "Row = ('Ada', 10)\nCaptured = ([Row]*)\nCaptured == Row",
+        "expectedNeutral": "ok raw=true n=1"
+      },
+      {
+        "source": "Row = ('Ada', 10)\nCaptured = ([Row]*)\nCaptured.count",
+        "expectedNeutral": "ok raw=2 n=1"
+      },
+      {
+        "source": "Row = ('Ada', 10)\nRows = [Row]\nRows == Row",
+        "expectedNeutral": "ok raw=false n=1"
+      },
+      {
+        "source": "Row = ('Ada', 10)\nRows = [Row]\nRows.count",
+        "expectedNeutral": "ok raw=1 n=1"
+      },
+      {
+        "source": "[7, 1 / 0][0]",
+        "expectedNeutral": "ok raw=7 n=1"
+      },
+      {
+        "source": "[7, 1 / 0].count",
+        "expectedNeutral": "ok raw=2 n=1"
+      }
+    ],
+    "explanation": "The guarantee holds for a value observed INSIDE a program, not only for the result (VAL-03, Q-50). The capture of a one-row table is the row itself, so `Captured[0]` selects the row's first field; the list of one row keeps the row whole, so `Rows[0]` selects the row. Nothing is read to establish it: a list position that is never selected is never evaluated (`[7, 1 / 0][0]` is `7`)."
   }
 ]

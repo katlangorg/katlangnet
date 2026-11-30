@@ -426,8 +426,9 @@ and the internal join apply the deep `Result.normalize`, while output rows, the
 written `.capture` arm, written-slot reification and selection combine with the
 *shallow* singleton-erasing `combineOutputSlots`; the two agree exactly on
 canonical items (`combineOutputSlots_eq_capture_iff_canonical` over `Result`), and the
-combined items are canonical by the runtime invariant, which is assumed, not
-proved of the evaluator (item internals are never renormalized). A literal-unwritable singleton orphan such as a stored `(5)` is
+combined items are canonical by a theorem of whole runs over the full model
+(`runResult_canonical`, `production_canonical`, `KatLangArityLaws/CanonicalValuesProduction.lean`;
+item internals are never renormalized). A literal-unwritable singleton orphan such as a stored `(5)` is
 therefore never observable (`normalize_idempotent`, `orphanFree_normalize`,
 `capture_canonical`, `capture_orphanFree`). Exact list values carry no orphan
 rule at all: `[x]` is literal-writable, so `orphanFree` checks only their

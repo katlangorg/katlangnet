@@ -56,6 +56,13 @@ public class MaintainedDocumentationConsistencyTests
     /// </summary>
     public static TheoryData<string, string> StaleShapes() => new()
     {
+        // Canonical sequences are a language guarantee (Q-50, recorded 2026-11-30), and for the Lean evaluator a theorem
+        // of whole runs (ledger row E-25: `runResult_canonical`, `production_canonical`). So no current text says that
+        // canonical evaluated values are an assumed or unproved runtime invariant, or an implementation invariant.
+        {
+            @"\bcanonical\s+is\s+the\s+runtime\s+invariant\b|\bcanonicality\s+of\s+evaluated\s+slots\s+is\s+the\s+invariant\b|\bNOT\s+PROVED:\s+that\s+every\s+evaluated\s+value\s+is\s+canonical\b|\bcanonical\s+slots\s+are\s+the\s+intended\s+runtime\s+invariant\b|\bcanonical\s+values\s+the\s+runtime\s+invariant\s+promises\b|\bis\s+not\s+proved\s+canonical\b|\bcanonical-value\s+invariant\s+is\s+(?:asserted|assumed|unproved|not\s+proved)\b|\bone-item\s+sequence[^.;\r\n]{0,60}\bis\s+an\s+implementation\s+invariant\b",
+            "canonical evaluated values as an assumed or unproved runtime invariant (superseded by Q-50: a language guarantee, proved for the Lean evaluator, ledger row E-25)"
+        },
         // `load` is reserved for the module directive (Q-62): a source declaration that introduces a binding of
         // that name is ReservedLoadBinding. The former rule, that such a binding is ordinary, neither banned nor
         // warned about, and makes a bare `load` valid, survives only for a host-built tree.

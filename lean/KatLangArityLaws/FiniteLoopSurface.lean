@@ -84,7 +84,9 @@ count is not proved bounded here); `Dot(x) = x.F` (dot member).
 ## Not claimed
 
 Bare parameter, bare call and dot-member rows (above); canonical values of non-scalar value
-rows (a capture, list, name or selection value is not proved canonical); canonicity of a
+rows (that a capture, list, name or selection value is canonical is a separate theorem,
+`CanonicalValues.production_canonical`, ledger E-25, from a `CInv` state and a canonical
+environment; this module does not use it); canonicity of a
 builtin list result beyond the premise; the alias resolution premise (resolution is not shown to
 succeed); `PlainRows` for steps with bare parameter, call, dot-member, capture, name, block,
 selection or spread rows — their values come from cells and callees. Extending the proof to these

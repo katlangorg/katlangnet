@@ -133,7 +133,8 @@ theorem aliasInc_count_one (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (e
 /-- `Lst(x) = [x, x]`: a list-literal row, a PLAIN row that is not scalar. Its slot is a LIST whose
     two positions are deferred items: a list is never a bare position, so FG-L1's `PlainRows` and
     `UserRowsBounded` are both discharged and the one-round equation holds from the projected step
-    alone (no value equality is claimed: a list slot is not proved canonical). -/
+    alone (no value equality is claimed: this module does not use the theorem that a list slot is
+    canonical, `CanonicalValues.production_canonical`, ledger E-25). -/
 def lstStep : Algorithm := alg ["x"] [] [] [.listLiteral [.param "x", .param "x"]]
 
 theorem lstStep_user : UserStep lstStep where

@@ -23,10 +23,10 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 4725
-- guarded: 4564 (717 may capture calls, 3847 cannot)
+- corpus programs: 4728
+- guarded: 4567 (717 may capture calls, 3850 cannot)
 - excluded: 161
-  language-spec: 885 programs, 749 guarded (102 may capture calls), 112 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
+  language-spec: 888 programs, 752 guarded (102 may capture calls), 112 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2821 programs, 2808 guarded (131 may capture calls), 13 excluded: the source does not parse (Lean has no surface parser)
   explorer-internal: 19 programs, 19 guarded (0 may capture calls)
   generated: 744 programs, 735 guarded (365 may capture calls), 9 excluded: invalid front-end programs (Lean has no surface front end)
@@ -257,6 +257,9 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_root_spread_then_value_slot == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_spread_slots_capture == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_spread_one_level_only == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_captured_supply_of_one_item_is_that_item == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_collecting_parameter_receives_a_list_at_every_length == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_one_row_capture_is_the_row_and_a_list_keeps_it == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_access_value_boundary == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_open_local_only_through_capture_row == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_open_self_contained_beside_same_named_sibling == false
@@ -1010,6 +1013,9 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_root_spread_then_value_slot,
   LanguageSpecCases.case_spread_slots_capture,
   LanguageSpecCases.case_spread_one_level_only,
+  LanguageSpecCases.case_captured_supply_of_one_item_is_that_item,
+  LanguageSpecCases.case_collecting_parameter_receives_a_list_at_every_length,
+  LanguageSpecCases.case_one_row_capture_is_the_row_and_a_list_keeps_it,
   LanguageSpecCases.case_dot_access_value_boundary,
   LanguageSpecCases.case_open_local_only_through_capture_row,
   LanguageSpecCases.case_open_self_contained_beside_same_named_sibling,
@@ -1551,7 +1557,7 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_root_input_no_output_row_requires_is_reported_first,
   LanguageSpecCases.case_capitalized_load_is_an_ordinary_name
 ]
-#guard languageSpecPrograms.length == 749
+#guard languageSpecPrograms.length == 752
 #guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 102
 
 /-! ## explorer -/
@@ -9244,5 +9250,5 @@ def plannedLoopTempPrograms : List Expr := [
 #guard plannedLoopTempPrograms.length == 36
 #guard (plannedLoopTempPrograms.filter Expr.mayCaptureCalls).length == 36
 
--- 4564 gate guards over 4725 corpus programs.
+-- 4567 gate guards over 4728 corpus programs.
 end KatLang.MayCaptureCallsCorpus
