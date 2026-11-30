@@ -1,0 +1,2 @@
+open 'https://katlang.org/fuzz/e.kat', 'https://katlang.org/fuzz/d.kat'
+E(1) + H(2) + D(3)

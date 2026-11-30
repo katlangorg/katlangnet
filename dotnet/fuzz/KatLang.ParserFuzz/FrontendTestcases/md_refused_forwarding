@@ -1,0 +1,10 @@
+G(y) = {
+  F(0) = 0
+  F(n) = {
+    open 'https://katlang.org/fuzz/y.kat'
+    X
+  }
+  R = F(1)
+  R
+}
+G(1)

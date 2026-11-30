@@ -83,7 +83,7 @@ internal enum Utf16ExecutionMode
     /// <summary>Raw syntax boundary only — <c>Parser.ParseSyntax</c>.</summary>
     ParseSyntax,
 
-    /// <summary>Raw syntax plus the real elaborated front end (no downloader, no network).</summary>
+    /// <summary>Raw syntax plus the shared frontend stages, including offline module checks for sources that load.</summary>
     FrontEnd,
 
     /// <summary>Front end plus the public <c>Parser.Parse</c> entry point. No evaluation.</summary>

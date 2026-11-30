@@ -1,0 +1,6 @@
+F(0) = {
+  open 'https://katlang.org/fuzz/d.kat'
+  D(1) + D(0)
+}
+F(n) = n
+F(0)

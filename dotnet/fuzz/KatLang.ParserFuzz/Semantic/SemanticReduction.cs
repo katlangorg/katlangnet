@@ -605,8 +605,7 @@ internal static class SemanticReducer
     /// <summary>A valid kind's members pass the real front end with no error (invalid kinds: vacuously true).</summary>
     internal static bool FrontEndClean(SemanticCase semanticCase)
         => semanticCase.Kind == SemanticCaseKind.InvalidFrontEnd
-            || semanticCase.Members.All(member => !Parser.Parse(member.Source,
-                new RunOptions { HostOperations = MetamorphicHostFixture.Synchronous().Operations }).HasErrors);
+            || semanticCase.Members.All(member => !SemanticRunner.ParseMember(member).HasErrors);
 
     /// <summary>The expectation names exactly what its kind needs (it was constructed by assembly).</summary>
     internal static bool ExpectationConstructed(SemanticExpectation e) => e.Kind switch

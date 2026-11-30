@@ -260,10 +260,17 @@ internal static class SemanticRunner
 
     // ── Front end ───────────────────────────────────────────────────────────
 
+    internal static ParseResult ParseMember(SemanticMember member)
+    {
+        var parsed = Parser.Parse(member.Source, new RunOptions { HostOperations = MetamorphicHostFixture.Synchronous().Operations });
+        FrontEndInvariants.CheckCaptureOwnerDepths(parsed.Root, "semantic front end");
+        return parsed;
+    }
+
     private static void CheckFrontEnd(SemanticCase semanticCase, SemanticMember member, Findings findings)
     {
         var syntax = Parser.ParseSyntax(member.Source);
-        var parsed = Parser.Parse(member.Source, new RunOptions { HostOperations = MetamorphicHostFixture.Synchronous().Operations });
+        var parsed = ParseMember(member);
         var expected = semanticCase.Expected;
 
         if (semanticCase.Kind != SemanticCaseKind.InvalidFrontEnd)

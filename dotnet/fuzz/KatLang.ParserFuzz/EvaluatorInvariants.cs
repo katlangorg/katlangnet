@@ -64,10 +64,17 @@ internal static class EvaluatorInvariants
         Run(source, ref phase);
     }
 
+    internal static ParseResult ParseAndCheck(string source)
+    {
+        var parse = Parser.Parse(source);
+        FrontEndInvariants.CheckCaptureOwnerDepths(parse.Root, "evaluator Parser.Parse");
+        return parse;
+    }
+
     public static void Run(string source, ref EvaluatorPhase phase)
     {
         phase = EvaluatorPhase.FrontendParse;
-        var parse = Parser.Parse(source);
+        var parse = ParseAndCheck(source);
         if (parse.HasErrors) return;                       // frontend errors: no evaluation
 
         phase = EvaluatorPhase.Eligibility;
@@ -262,7 +269,7 @@ internal static class EvaluatorInvariants
     public static string Observe(string source)
     {
         var sb = new StringBuilder(256);
-        var parse = Parser.Parse(source);
+        var parse = ParseAndCheck(source);
         sb.Append("parse:").Append(parse.HasErrors ? "err" : "ok");
         if (parse.HasErrors) return sb.ToString();
 

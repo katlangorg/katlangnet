@@ -5,12 +5,9 @@ using SharpFuzz;
 namespace KatLang.ParserFuzz;
 
 /// <summary>
-/// Coverage-guided fuzzing harness for the raw KatLang parser.
-///
-/// Target: <c>Parser.ParseSyntax(source)</c> — the raw syntax boundary, BEFORE any
-/// front-end elaboration (load elaboration, parameter detection, implicit-argument
-/// resolution). We deliberately do NOT fuzz <c>Parser.Parse</c>, the evaluator,
-/// module loading, or any network path.
+/// Coverage-guided fuzzing harness. The default target checks the raw parser
+/// (<c>Parser.ParseSyntax(source)</c>). The frontend target also runs elaboration
+/// and exercises deferred branches with in-memory modules.
 ///
 /// Two modes:
 ///   * no args           -> libFuzzer mode (Fuzzer.LibFuzzer.Run), driven by the
@@ -109,8 +106,8 @@ internal static class Program
         // libFuzzer mode. The delegate must let every unexpected exception, stack
         // overflow, hang, and invariant violation escape so the fuzzing engine records
         // them as crashes. KATLANG_FUZZ_MODE selects the target: default (unset) is the
-        // raw parser — UNCHANGED and never replaced — and "frontend" fuzzes the default
-        // elaborated pipeline (FrontEndPipeline.Process, no downloader).
+        // raw parser. "frontend" runs the default pipeline and, for sources that load,
+        // the additional in-memory module stages.
         var mode = Environment.GetEnvironmentVariable("KATLANG_FUZZ_MODE");
         if (string.Equals(mode, "frontend", StringComparison.OrdinalIgnoreCase))
         {

@@ -626,6 +626,9 @@ internal static class MetamorphicSurfaces
         var parsed = host is null
             ? Parser.Parse(source)
             : Parser.Parse(source, new RunOptions { HostOperations = host.Operations });
+        // The frontend target's capture owner-depth invariant, on the tree this surface already owns.
+        // The engine surfaces parse inside KatLangEngine and expose no tree to check.
+        FrontEndInvariants.CheckCaptureOwnerDepths(parsed.Root, "metamorphic Parser.Parse");
         if (parsed.HasErrors)
         {
             block = null!;

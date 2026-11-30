@@ -38,8 +38,10 @@
     than referenced as a project. dotnet/fuzz/KatLang.ParserFuzz is deliberately outside dotnet/KatLang.slnx
     (and depends on SharpFuzz), while MetamorphicFuzzHarnessTests must exercise exactly the
     decoder, template, executor, comparator, and replay driver the campaign runs — a second
-    copy would let fuzzing and replay drift apart. Only the self-contained Metamorphic folder
-    is shared; the rest of the harness stays out of normal validation.
+    copy would let fuzzing and replay drift apart. Only the Metamorphic folder is shared; its
+    evaluator surfaces, like the semantic and editor targets below, also call the capture
+    owner-depth check of the frontend invariants, which the UTF-16 group links. The rest of the
+    harness stays out of normal validation.
   -->
   <ItemGroup>
     <Compile Include="..\..\fuzz\KatLang.ParserFuzz\Metamorphic\*.cs" Link="Metamorphic\%(Filename)%(Extension)" />
@@ -58,15 +60,17 @@
   <!--
     The UTF-16 target is shared the same way and for the same reason: its tests must exercise the
     exact decoder, builder, executor, relations and replay driver the campaign runs. It also needs
-    the four harness files it reuses instead of reimplementing — the shared span validator (whose
+    the five harness files it reuses instead of reimplementing — the shared span validator (whose
     line/column model is the one contract every layer checks against), the raw-parser invariants,
-    the frontend invariants, and the structural fingerprint. All of them are SharpFuzz-free.
+    the frontend invariants with their in-memory module stage, and the structural fingerprint. All
+    of them are SharpFuzz-free.
   -->
   <ItemGroup>
     <Compile Include="..\..\fuzz\KatLang.ParserFuzz\Utf16\*.cs" Link="Utf16\%(Filename)%(Extension)" />
     <Compile Include="..\..\fuzz\KatLang.ParserFuzz\SourceSpanValidator.cs" Link="Utf16\SourceSpanValidator.cs" />
     <Compile Include="..\..\fuzz\KatLang.ParserFuzz\FuzzInvariants.cs" Link="Utf16\FuzzInvariants.cs" />
     <Compile Include="..\..\fuzz\KatLang.ParserFuzz\FrontEndInvariants.cs" Link="Utf16\FrontEndInvariants.cs" />
+    <Compile Include="..\..\fuzz\KatLang.ParserFuzz\FrontEndModuleStage.cs" Link="Utf16\FrontEndModuleStage.cs" />
     <Compile Include="..\..\fuzz\KatLang.ParserFuzz\FrontEndFingerprint.cs" Link="Utf16\FrontEndFingerprint.cs" />
     <!-- SEC-S1: the census and parity oracle are tested as the exact probe source. -->
     <Compile Include="..\..\fuzz\KatLang.ParserFuzz\FrontEndMemoryProbe.cs" Link="Probes\FrontEndMemoryProbe.cs" />

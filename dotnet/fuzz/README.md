@@ -14,7 +14,7 @@ drives; every target has a matching deterministic replay subcommand.
 | `KATLANG_FUZZ_MODE` | Target | Replay subcommand |
 |---|---|---|
 | *(unset)* | `Parser.ParseSyntax` — the raw parser | *(paths only)* |
-| `frontend` | `FrontEndPipeline.Process` — the elaborated front end | `frontend-replay` |
+| `frontend` | `FrontEndPipeline.Process` — the elaborated front end; a source that loads also gets in-memory modules and deferred branches | `frontend-replay` |
 | `evaluator` | the terminating evaluator subset | `evaluator-replay` |
 | `metamorphic` | trusted program **pairs** under a declared relation | `metamorphic-replay` |
 | `utf16` | difficult **UTF-16 source text**: lexer, parser, spans, line/column | `utf16-replay` |
@@ -24,10 +24,11 @@ The first three feed arbitrary bytes to the language as source text. The last th
 see [Operational-metamorphic fuzzing](#operational-metamorphic-fuzzing),
 [UTF-16 fuzzing](#utf-16-fuzzing) and [Editor-tooling fuzzing](#editor-tooling-fuzzing).
 
-`ParseSyntax` is the target because it is the pure parser: it does **not** run load
+`ParseSyntax` is the default target because it is the pure parser: it does **not** run load
 elaboration, parameter detection, implicit-argument resolution, evaluation, or any
-network path. We deliberately do not fuzz `Parser.Parse` (which adds the front end),
-the evaluator, or module loading.
+network path. The default target deliberately does not fuzz `Parser.Parse` (which adds the
+front end), the evaluator, or module loading; the other targets do, and module loading only
+through the frontend target's in-memory modules, never over a network.
 
 The harness uses [SharpFuzz](https://github.com/Metalnem/sharpfuzz) (2.3.0) with the
 libFuzzer engine via the `libfuzzer-dotnet` fork-server driver.
@@ -62,11 +63,13 @@ scripts/
 ```
 
 The harness project stays outside `dotnet/KatLang.slnx`, with two deliberate exceptions: the
-self-contained `Metamorphic/` and `Utf16/` folders are compiled into `dotnet/tests/KatLang.Tests` as
+`Metamorphic/` and `Utf16/` folders are compiled into `dotnet/tests/KatLang.Tests` as
 shared source, so `MetamorphicFuzzHarnessTests` and `Utf16FuzzHarnessTests` exercise exactly the
 decoder, template, executor and replay driver the campaign runs instead of a second copy. `Utf16/`
-also pulls in the four harness files it reuses rather than reimplements — `SourceSpanValidator.cs`,
-`FuzzInvariants.cs`, `FrontEndInvariants.cs`, `FrontEndFingerprint.cs`. The SEM-2B `Semantic/`
+also pulls in the five harness files it reuses rather than reimplements — `SourceSpanValidator.cs`,
+`FuzzInvariants.cs`, `FrontEndInvariants.cs`, `FrontEndModuleStage.cs`, `FrontEndFingerprint.cs` —
+and the shared metamorphic, semantic and editor sources call the capture owner-depth check of
+`FrontEndInvariants.cs` from there (see Capture owner depths). The SEM-2B `Semantic/`
 folder is shared the same way, and in the other direction this project links the test project's
 symbol-addressed grammar model (`dotnet/tests/KatLang.Tests/StructuralFuzz/StructuralModel.cs` and
 `StructuralFuzzer.cs`) so its `semantic-*` commands rebuild cases with exactly the generator the
@@ -115,7 +118,9 @@ FAIL [FrontendTraversal] px_consulted_level_reader
 ```
 
 * **Which trees.** The check covers the frontend result, its repetitions, the intervening
-  input-independence probe and the sampled `Parser.Parse` root. The UTF-16 frontend modes reuse
+  input-independence probe and the sampled `Parser.Parse` root. For a source that loads, stages 8
+  and 9 add the tree the in-memory modules give it, before and after the selections, and every
+  body a selection publishes (see Deferred branches below). The UTF-16 frontend modes reuse
   that checked result for diagnostic bounds. The UTF-16 engine-parse mode also checks its own
   public parse. The structural fingerprint those stages compare (`FrontEndFingerprint`)
   holds no capture position, so each tree is checked by itself, and the fingerprint's text is
@@ -125,13 +130,26 @@ FAIL [FrontendTraversal] px_consulted_level_reader
   declarations written inside output rows, call arguments and captures, and expands a shared node
   once. The requirement fingerprint of `fe-mem-diff` reads declarations through the same walk, with
   the text it had before.
-* **What is not judged.** Every non-negative depth passes. Which owner a position selects is the
-  resolver's decision, pinned by `ExposureConsultedLevelLandingTests`, `ExposureCheckSiteTests`
-  and the exposure census.
-* **Deferred branches.** The byte targets call the no-download pipeline, which defers nothing, so
-  no campaign input reaches a deferred region. Given a tree that has them,
-  `FrontEndInvariants.CheckCaptureOwnerDepths` checks the eager tree, including the captures
-  published on the clause family. It also checks each body already materialized by a selection.
+* **What is not judged.** Every non-negative depth passes, including one past the outermost level
+  of the declaring chain and one that lands on a level binding no such name. Which level binds the
+  name, and so which owner a position selects, is exposure semantics: the resolver's decision,
+  pinned by `ExposureConsultedLevelLandingTests`, `ExposureCheckSiteTests` and the exposure
+  census.
+* **Deferred branches.** Stages 1 to 7 call the no-download pipeline, which defers nothing.
+  Stages 8 and 9 process a source that loads again with the in-memory modules, so its
+  load-bearing clause branches become deferred regions. `FrontEndInvariants.CheckCaptureOwnerDepths`
+  checks the eager tree with each placeholder as stored and the captures published on the clause
+  family, then each body a selection publishes, which the walk enters from its region. Reading
+  metadata never materializes a region.
+* **Other targets.** Each of the following already owns an elaborated `Parser.Parse` tree and
+  calls the same check on it, a recovery tree included, without parsing again: the evaluator
+  target on its first parse, sampled determinism and input-independence observations, and replay
+  and classification parses. The elaborated editor mode checks the tree it hands to the model.
+  The semantic runner and reducer check each member they parse with the host fixture's operations.
+  The evaluator surfaces of the metamorphic target also check their parses, including when a
+  semantic profile calls them. The engine surfaces (`KatLangEngine.Run`, `RunAsync`, `EvaluateToAtoms`, the
+  exact formatter) parse inside the engine and expose no tree, so they are not checked. A violation
+  escapes as a crash in every target, never as a finding or a mismatch.
 
 ```powershell
 # the frontend seeds, then the archived cohorts of the off-chain differential (when present)
@@ -149,6 +167,62 @@ The seeds `px_consulted_level_reader` (that input, minimized), `px_consulted_lev
 `px_capture_depths` keep the shape in the frontend corpus, and
 `FrontEndCaptureOwnerDepthInvariantTests` gives the invariant the old publication on every pull
 request.
+
+### Deferred branches (frontend target, stages 8 and 9)
+
+A clause branch that owns a `load` is a deferred region only when the front end has a
+downloader, so stages 1 to 7 never meet one. Stages 8 and 9 (`FrontEndModuleStage.cs`) run for a
+source whose no-download result kept a load directive. A diagnostic-free result ends at stage 7
+immediately. A result with diagnostics also ends there if the production load walker finds no directive.
+
+1. **Module process (stage 8).** `FrontEndPipeline.ProcessAsync` processes the source with a
+   downloader over the frozen table `FrontEndModules` and source-processing limits of 16 downloads
+   and an import depth of 8 per input. The check reads the tree before any selection: each
+   placeholder's provisional body as stored, and the captures its clause family publishes. Every
+   region must still be unselected (no attempt, no published body, no waiting consumer), and
+   reading the metadata requests nothing.
+2. **Deferred selection (stage 9).** Only a result without front-end errors has a branch selected,
+   since no other is ever evaluated; a recovery tree keeps its provisional check and every branch
+   untaken. The regions are taken in walk order: the eager tree's, then those each published body
+   adds. Within each walk's regions the first and every second one after it are selected, at most
+   four in all, through `DeferredModuleRegion.MaterializeAsync`, the call an evaluation makes on
+   selecting the branch; the others stay untaken. A selection makes exactly one attempt. A refused
+   one publishes nothing. A successful one publishes the body it returns, and a second selection
+   returns that body with no attempt and no request. Each published body is checked, every untaken
+   branch is still unselected afterwards, and the whole tree is checked again: that walk must reach
+   exactly the published bodies and the listed regions.
+
+| Module (`https://katlang.org/fuzz/…`) | What it holds |
+|---|---|
+| `a.kat` | a value member, `A` |
+| `f.kat` | a callable member, `Inc(x)` |
+| `n.kat` | `N(p)`, whose body declares a capture of `p` |
+| `e.kat` | declarations held by an output row (in `E`) and by a call argument (in `H`) |
+| `d.kat` | a load-bearing family of its own, `D`, deferred again inside the body that loads it |
+| `y.kat` | `X = y * 10`, refused when a branch loads it on demand inside an owner of `y` (`DeferredBranchForwardsEnclosingParameter`) |
+| `cycle.kat` | a module that loads itself (`LoadCycle`) |
+| `bad.kat` | module source with a syntax error |
+
+Any other URL fails the way a missing file does (`LoadFetchFailed`). The downloader completes
+every request synchronously and logs it, and nothing reads the network, the clock or a random
+source, so an input replays from its bytes. `frontend-replay` adds a line counting what its passing
+inputs that load reached (the frontend seeds on 2026-12-01):
+
+```text
+frontend-replay: 96 input(s), 0 failure(s).
+frontend-replay modules: 14 passing input(s) with a load, 7 with deferred branches; 12 branch(es): 5 materialized, 3 refused, 4 untaken.
+```
+
+The `md_*` seeds of `FrontendTestcases/` and `Testcases/clause_load_branch` reach both stages:
+selected and untaken branches of one family, a deferred family inside a published body,
+declarations in output rows and call arguments, refused selections, a recovery tree and eagerly
+loaded modules. `Testcases/` is the corpus a default `-Mode frontend` campaign starts from; pass
+`-SeedDir "$PWD\dotnet\fuzz\KatLang.ParserFuzz\FrontendTestcases"` to `scripts\fuzz-parser.ps1` to
+start from the frontend seeds. `katlang.dict` lists every served URL, so the mutator can write a load
+the downloader answers. `FrontEndCaptureOwnerDepthInvariantTests` pins what each seed reaches and
+the URLs it requests in order. It also pins that an evaluation of the same source requests the
+stages' modules first, that one input requests at most 16, and that a negative depth on any
+declaration these trees hold fails the invariant.
 
 ## Prerequisites
 
@@ -360,7 +434,9 @@ character mixtures. Keep new seeds small and reviewable; do not commit generated
 (they belong in `dotnet/fuzz/artifacts/corpus`).
 
 `katlang.dict` lists KatLang keywords, operator spellings, paired delimiters, and a few
-common definition/call/open shapes so the mutator can reach deeper grammar states.
+common definition/call/open shapes so the mutator can reach deeper grammar states. It also names
+every in-memory module the frontend target serves, so a mutated input can load one (Deferred
+branches above); `Testcases/clause_load_branch` is a load-bearing clause family for the same reason.
 
 ## Depth-limit probing (`DepthProbe.cs`)
 
@@ -1478,7 +1554,8 @@ passing — and normalizing source text is never a blanket fix.
 * Only the templates and code-unit tables above are generated. The raw modes reach arbitrary code
   units but not arbitrary *structure*, so deeply nested or very long shapes arrive only by mutation.
 * Evaluation is limited to the string bridge. This is not evaluator fuzzing.
-* No module loading, no downloader, no network path, in any mode.
+* The UTF-16 frontend modes reuse the offline module checks when the generated source contains a
+  load directive. The templates focus on code units. The frontend corpus supplies the module cases.
 * Editor-tooling surfaces (`dotnet/src/KatLang/Semantics/`) are covered by their own target — see
   [Editor-tooling fuzzing](#editor-tooling-fuzzing).
 * The `Unexpected character` diagnostic embeds the offending code unit verbatim, so for an isolated

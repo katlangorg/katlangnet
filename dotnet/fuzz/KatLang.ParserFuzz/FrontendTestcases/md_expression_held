@@ -1,0 +1,25 @@
+Host(y) = {
+  Keep(v) = v
+  F(0) = {
+    open 'https://katlang.org/fuzz/a.kat', 'https://katlang.org/fuzz/e.kat'
+    Keep({
+      U = y + A
+      U
+    }) + {
+      V = y
+      V
+    } + E(y) + H(y)
+  }
+  F(n) = {
+    open 'https://katlang.org/fuzz/a.kat'
+    Keep({
+      R = n + y + A
+      R
+    }) + {
+      S = n * y
+      S
+    }
+  }
+  F(0) + F(1)
+}
+Host(2)

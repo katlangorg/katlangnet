@@ -23,23 +23,23 @@ internal static class EvaluatorReplay
         {
             if (!TryRead(file, out var source)) continue;
 
-            // Scope accounting (independent of the invariant run).
-            var parse = Parser.Parse(source);
-            if (parse.HasErrors) parseErr++;
-            else
-            {
-                var v = EvaluatorEligibility.Classify(source, parse.Root);
-                if (v.Eligible) eligible++;
-                else
-                {
-                    ineligible++;
-                    foreach (var r in v.Reasons) reasons[r] = reasons.GetValueOrDefault(r) + 1;
-                }
-            }
-
             var phase = EvaluatorPhase.FrontendParse;
             try
             {
+                // Scope accounting has its own parse. Report invariant failures from it by file too.
+                var parse = EvaluatorInvariants.ParseAndCheck(source);
+                if (parse.HasErrors) parseErr++;
+                else
+                {
+                    var v = EvaluatorEligibility.Classify(source, parse.Root);
+                    if (v.Eligible) eligible++;
+                    else
+                    {
+                        ineligible++;
+                        foreach (var r in v.Reasons) reasons[r] = reasons.GetValueOrDefault(r) + 1;
+                    }
+                }
+
                 EvaluatorInvariants.Run(source, ref phase);
             }
             catch (Exception ex)
@@ -66,7 +66,7 @@ internal static class EvaluatorReplay
         foreach (var file in files)
         {
             if (!TryRead(file, out var source)) continue;
-            var parse = Parser.Parse(source);
+            var parse = EvaluatorInvariants.ParseAndCheck(source);
             if (parse.HasErrors)
             {
                 parseErr++;

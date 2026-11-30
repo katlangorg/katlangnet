@@ -90,3 +90,19 @@ dq_load_target="load(\"u\")"
 dq_pattern="f(\"a\") = "
 sq_holding_dquote="'a\"b'"
 sq_holding_braces="'{x}'"
+
+# ── In-memory modules (frontend target, stages 8 and 9) ──────────────────────
+# The URLs FrontEndModules serves, so the mutator can write a load the frontend
+# target's in-memory downloader answers (any other URL fails like a missing file).
+# A clause branch that loads one is deferred: stage 9 selects it or leaves it
+# untaken (dotnet/fuzz/README.md, Deferred branches).
+kw_load="load("
+open_branch_head="(0) = {\x0aopen "
+mod_a="'https://katlang.org/fuzz/a.kat'"
+mod_f="'https://katlang.org/fuzz/f.kat'"
+mod_n="'https://katlang.org/fuzz/n.kat'"
+mod_e="'https://katlang.org/fuzz/e.kat'"
+mod_d="'https://katlang.org/fuzz/d.kat'"
+mod_y="'https://katlang.org/fuzz/y.kat'"
+mod_cycle="'https://katlang.org/fuzz/cycle.kat'"
+mod_bad="'https://katlang.org/fuzz/bad.kat'"

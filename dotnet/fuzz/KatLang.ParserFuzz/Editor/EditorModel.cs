@@ -12,7 +12,7 @@ internal enum EditorToolingOutcome
     Built,
 
     /// <summary>A semantic model over a tree that still carries an unresolved <c>load</c> directive:
-    /// no fuzz mode configures a downloader, so every module is UNAVAILABLE (the elaborated mode
+    /// the editor target has no downloader, so every module is UNAVAILABLE (the elaborated mode
     /// publishes a provisional elaboration around each directive). Building it is an ordinary,
     /// supported request — <c>SemanticModelBuilder</c> models each missing module as indeterminate
     /// and never throws for it — so the outcome only keeps these cases apart in the fingerprint and
@@ -71,6 +71,9 @@ internal static class EditorModel
         if (mode == EditorExecutionMode.Elaborated)
         {
             var parsed = Parser.Parse(source);
+            // The frontend target's capture owner-depth invariant, on the tree the model is built from
+            // (a raw tree publishes no capture positions, so the raw mode has nothing to check).
+            FrontEndInvariants.CheckCaptureOwnerDepths(parsed.Root, "editor Parser.Parse");
             root = parsed.Root;
             diagnostics = parsed.Diagnostics;
         }

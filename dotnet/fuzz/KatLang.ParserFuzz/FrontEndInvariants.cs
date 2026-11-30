@@ -12,6 +12,8 @@ internal enum FrontEndPhase
     DiagnosticPrefix,
     Determinism,
     WrapperParity,
+    ModuleProcess,
+    DeferredSelection,
 }
 
 /// <summary>Thrown when a frontend invariant is violated. Escapes the fuzz callback as a
@@ -32,12 +34,18 @@ internal sealed class FrontEndInvariantException(string message) : Exception(mes
 ///   5. diagnostic-prefix          — raw diagnostics are an unchanged prefix of frontend's
 ///   6. determinism                — same source ⇒ identical structural fingerprint
 ///   7. public-wrapper parity      — Parser.Parse == Process().ToParseResult() (sampled)
+///   8. module process             — only when stage 3 kept a load: the async front end over the
+///                                   in-memory modules, its provisional tree, nothing selected
+///   9. deferred selection         — selected and untaken branches, each published body, the
+///                                   whole tree again (<see cref="FrontEndModuleStage"/>)
 ///
 /// CAPTURE OWNER DEPTHS (<see cref="CheckCaptureOwnerDepths"/>). Every tree a stage publishes —
 /// the frontend result, its repetitions in stage 6 and the public wrapper's root in stage 7,
-/// each with whatever diagnostics recovery reported beside it — is checked: no declaration may
-/// publish a capture requirement at a negative owner depth. The check reads the published
-/// metadata only; it adds nothing to <see cref="FrontEndFingerprint"/>, whose text is unchanged.
+/// each with whatever diagnostics recovery reported beside it, and in stages 8 and 9 the tree
+/// with deferred branches before any selection, every body a selection publishes and the tree
+/// after the selections — is checked: no declaration may publish a capture requirement at a
+/// negative owner depth. The check reads the published metadata only; it adds nothing to
+/// <see cref="FrontEndFingerprint"/>, whose text is unchanged.
 ///
 /// The frontend passes (load guard, parameter detection, implicit-argument resolution,
 /// property exposure, clause-family classification) are exercised through the real
@@ -65,6 +73,11 @@ internal static class FrontEndInvariants
     /// <summary>Runs the stages, advancing <paramref name="phase"/> to the stage in
     /// progress before each one so a thrown exception leaves it pointing at the culprit.</summary>
     public static FrontEndResult Run(string source, ref FrontEndPhase phase)
+        => Run(source, ref phase, out _);
+
+    /// <summary><see cref="Run(string, ref FrontEndPhase)"/>, with what stages 8 and 9 observed:
+    /// <c>null</c> when the source holds no <c>load</c> directive and they had nothing to do.</summary>
+    public static FrontEndResult Run(string source, ref FrontEndPhase phase, out FrontEndModuleReport? modules)
     {
         var lineWidths = SourceSpanValidator.LineWidths(source);
 
@@ -122,6 +135,9 @@ internal static class FrontEndInvariants
             if (!string.Equals(wrapperFp, frontendParseFp, StringComparison.Ordinal))
                 throw new FrontEndInvariantException("Parser.Parse(source) differs from FrontEndPipeline.Process(source).ToParseResult().");
         }
+
+        // Stages 8 and 9 advance the phase themselves, and only for a source that loads.
+        modules = FrontEndModuleStage.Run(source, frontend, ref phase);
         return frontend;
     }
 
@@ -138,7 +154,10 @@ internal static class FrontEndInvariants
     /// those written inside output rows, call arguments and captures included, on a recovery tree
     /// exactly as on a clean one. A declaration that publishes no capture positions (an exported
     /// property, a raw or host-built tree) has nothing to check, and every non-negative depth
-    /// passes: which owner a position selects is the resolver's decision and is not judged here.</para>
+    /// passes: which owner a position selects is the resolver's decision and is not judged here.
+    /// A depth past the outermost level of the declaring chain, or one that lands on a level
+    /// binding no such name, passes as well: which level binds the name is exposure semantics,
+    /// pinned by the exposure tests and the census, not by this invariant.</para>
     ///
     /// <para>For a deferred branch, the eager tree includes the family's provisional contribution
     /// in its published captures. Walk the placeholder as stored. If a selection has already
@@ -148,28 +167,49 @@ internal static class FrontEndInvariants
     /// <returns>The number of capture requirements read: what a caller compares to know a tree's
     /// metadata was reached.</returns>
     internal static int CheckCaptureOwnerDepths(Algorithm root, string which)
+        => WalkCaptureOwnerDepths(root, which).CapturesRead;
+
+    /// <summary>
+    /// <see cref="CheckCaptureOwnerDepths"/>, returning what the walk met besides captures: the
+    /// deferred region of every placeholder it passed, once per region, in walk order (a published
+    /// body's own regions after the tree holding it), and how many of those regions had published
+    /// a body, which the walk then read. Stages 8 and 9 select branches from this list.
+    /// </summary>
+    internal static CaptureOwnerDepthWalk WalkCaptureOwnerDepths(Algorithm root, string which)
     {
         var walker = new CaptureOwnerDepthWalker(which);
         walker.VisitAlgorithm(root);
         while (walker.TryTakeMaterializedBody(out var body))
             walker.VisitAlgorithm(body);
-        return walker.CapturesRead;
+        return new CaptureOwnerDepthWalk(walker.CapturesRead, walker.Regions, walker.MaterializedBodies);
     }
 
     private sealed class CaptureOwnerDepthWalker(string which) : PublishedRequirementWalker
     {
         private const int MaxReportedCaptures = 16;
         private readonly Queue<Algorithm> _materializedBodies = new();
+        private readonly HashSet<DeferredModuleRegion> _regions = new(ReferenceEqualityComparer.Instance);
 
         public int CapturesRead { get; private set; }
+
+        public List<DeferredModuleRegion> Regions { get; } = [];
+
+        public int MaterializedBodies { get; private set; }
 
         public bool TryTakeMaterializedBody([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Algorithm? body)
             => _materializedBodies.TryDequeue(out body);
 
+        // Views of one branch occurrence share its region, and with it one published body.
         protected override void VisitFirst(Algorithm algorithm)
         {
-            if (algorithm.DeferredRegion is { } region && region.TryGetMaterialized(out var materialized))
+            if (algorithm.DeferredRegion is not { } region || !_regions.Add(region))
+                return;
+            Regions.Add(region);
+            if (region.TryGetMaterialized(out var materialized))
+            {
+                MaterializedBodies++;
                 _materializedBodies.Enqueue(materialized);
+            }
         }
 
         protected override void VisitRequirements(Property property)
@@ -274,6 +314,12 @@ internal static class FrontEndInvariants
         }
     }
 }
+
+/// <summary>One walk of <see cref="FrontEndInvariants.WalkCaptureOwnerDepths"/>: the capture requirements
+/// it read, the deferred regions it met (each once, in walk order) and how many of them had published
+/// a body the walk read.</summary>
+internal readonly record struct CaptureOwnerDepthWalk(
+    int CapturesRead, IReadOnlyList<DeferredModuleRegion> Regions, int MaterializedBodies);
 
 /// <summary>
 /// THE ONE harness walk of the requirement metadata a tree publishes

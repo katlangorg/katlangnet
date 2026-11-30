@@ -1,0 +1,13 @@
+Host(y) = {
+  F(0) = {
+    open 'https://katlang.org/fuzz/n.kat'
+    N(y)
+  }
+  F(n) = {
+    open 'https://katlang.org/fuzz/f.kat'
+    Inner = n + y
+    Inc(Inner)
+  }
+  F(0) + F(1)
+}
+Host(4)

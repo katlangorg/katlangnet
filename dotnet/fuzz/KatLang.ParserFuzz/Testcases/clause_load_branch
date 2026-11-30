@@ -1,0 +1,9 @@
+F(0) = {
+  open 'https://katlang.org/fuzz/d.kat'
+  D(1)
+}
+F(n) = {
+  open 'https://katlang.org/fuzz/f.kat'
+  Inc(n)
+}
+F(0)
