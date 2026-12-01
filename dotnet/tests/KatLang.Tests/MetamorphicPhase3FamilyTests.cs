@@ -731,6 +731,83 @@ public class MetamorphicPhase3FamilyTests
         }
     }
 
+    /// <summary>What a tracked Group B payload selects, and the cache hits its evidence gate requires.</summary>
+    /// <param name="CachedMinimumHits">
+    /// Fewest hits the cached side must record; <c>null</c> when the template claims no reuse
+    /// because the first use fails.
+    /// </param>
+    /// <param name="RebuiltMaximumHits">Most hits the rebuilt side may record.</param>
+    private readonly record struct CacheSeedSelection(
+        string Source,
+        int Uses,
+        MetamorphicLimitMode Mode,
+        bool Optimizations,
+        MetamorphicExecutionOrder Order,
+        int? CachedMinimumHits,
+        int? RebuiltMaximumHits = 0);
+
+    /// <summary>
+    /// Pin the cache source, reuse count, limit mode, optimizer policy, execution order and
+    /// required cache hits of every tracked Group B payload, from rows written by hand. An
+    /// insertion into the source table (<c>50c74c1b</c>), an in-place replacement
+    /// (<c>68b36070</c>) and a reuse requirement that changed under a stable ID (<c>ebf623eb</c>)
+    /// changed what eight seeds exercise. All eight still replay as accepted, so replay cannot
+    /// see such a change.
+    /// </summary>
+    [Fact]
+    public void GroupBSeeds_SelectTheirRecordedCacheSources()
+    {
+        const MetamorphicLimitMode Default = MetamorphicLimitMode.Default;
+        const MetamorphicLimitMode Generous = MetamorphicLimitMode.Generous;
+        const MetamorphicLimitMode CumulativeItems = MetamorphicLimitMode.CumulativeItems;
+        const MetamorphicLimitMode CumulativeStrings = MetamorphicLimitMode.CumulativeStrings;
+        const MetamorphicExecutionOrder LeftFirst = MetamorphicExecutionOrder.LeftFirst;
+        const MetamorphicExecutionOrder RightFirst = MetamorphicExecutionOrder.RightFirst;
+        const bool On = true;
+        const bool Off = false;
+
+        (string Payload, CacheSeedSelection Selection)[] recorded =
+        [
+            ("06 00 00 01 01 00 0b 01 00", new("dotted-receiver-property", 3, Default, On, LeftFirst, 2)),
+            ("06 00 00 01 01 00 06 00 00", new("cached-nested-collection", 2, Default, On, LeftFirst, 1)),
+            ("06 00 00 01 01 00 01 01 00", new("cached-string", 3, Default, On, LeftFirst, 2)),
+            ("06 00 00 01 01 00 0c 01 00", new("grouped-receiver-property", 3, Default, On, LeftFirst, 2)),
+            ("06 00 00 01 01 00 0d 00 00", new("cached-dotted-receiver", 2, Default, On, LeftFirst, 1)),
+            ("06 00 00 01 01 00 0f 01 00", new("cached-filter-chain", 3, Default, On, LeftFirst, 2)),
+            ("06 00 00 01 01 00 0a 01 00", new("argument-position-property", 3, Default, On, LeftFirst, 2)),
+            ("06 00 00 01 01 00 11 01 00", new("cached-string-projection", 3, Default, On, LeftFirst, 2)),
+            ("06 00 00 01 01 00 12 00 01", new("error-after-reuse", 2, Default, On, RightFirst, 1)),
+            ("06 00 03 01 01 01 0e 01 00", new("cached-callback-input", 3, Generous, Off, LeftFirst, 2)),
+            ("06 00 04 00 01 00 02 01 00", new("cached-list", 3, CumulativeItems, On, LeftFirst, 2)),
+            ("06 00 05 00 01 00 08 01 00", new("cached-string-list", 3, CumulativeStrings, On, LeftFirst, 2)),
+            ("06 00 00 01 01 00 10 01 00", new("cached-multi-output-property", 3, Default, On, LeftFirst, 2)),
+            ("06 00 00 01 01 00 13 00 01", new("erroring-property", 2, Default, On, RightFirst, null)),
+        ];
+
+        // Two entries sharing an ID would make moves between them invisible to the pin.
+        Assert.Equal(
+            MetamorphicCacheTemplate.Sources.Length,
+            MetamorphicCacheTemplate.Sources.Select(source => source.Id).Distinct(StringComparer.Ordinal).Count());
+
+        var mismatches = MetamorphicSeedSelections.Mismatches(
+            MetamorphicFamily.CachedPropertyReuse,
+            recorded,
+            testCase => new CacheSeedSelection(
+                MetamorphicCacheTemplate.SourceOf(testCase.Parameters).Id,
+                MetamorphicCacheTemplate.ReuseCountOf(testCase.Parameters),
+                testCase.Parameters.LimitMode,
+                testCase.EnableOptimizations,
+                testCase.ExecutionOrder,
+                testCase.LeftEvidence.MinimumCacheHits,
+                testCase.RightEvidence.MaximumCacheHits));
+
+        Assert.True(
+            mismatches.Count == 0,
+            "Group B seeds no longer select what they were recorded for. Append table entries at the end " +
+            "instead of inserting them; after a deliberate change, update the row and the seed's description:\n" +
+            string.Join("\n", mismatches));
+    }
+
     // ── Group C: entry-point parity ──────────────────────────────────────────
 
     /// <summary>Every accepted entry-point point agrees on every facet the two surfaces share.</summary>

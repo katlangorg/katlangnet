@@ -818,16 +818,17 @@ A program that reuses one zero-argument property against a rebuilt form that bin
 per use. Both are generated from one (value, use) pair and one reuse count, so the rebuilt side is the
 cached side with the single binding replicated — deliberately **not** an inlined expression, which would
 remove the property-access machinery from one side and make the comparison about something else. The
-cached side must record at least `uses - 1` cache hits and the rebuilt side none at all, which turns
-"distinct names cannot share an entry" from an argument into a measurement.
+rebuilt side must record zero cache hits. The cached side must record at least `uses - 1` hits
+for every source that reaches its repeated uses. The `erroring-property` source fails on its
+first lookup, so both sides record one miss and zero stores.
 
 Three entries in the table pin the cache in a builtin's collection slot: a bare property reference there
 reads the cache like every other consumer, whether written as the ordinary argument (`sum(MmA)`), as the
 dotted receiver (`MmA.sum` — dot-call passes the receiver as the ordinary leading argument), or redundantly
 grouped (`(MmA).sum`), because how a property value is consumed does not affect caching. They were once
 **measured not to cache** (the slot demanded the property's algorithm directly, a missed reuse that made the
-consumed value depend on the consumer); since September 27 2026 they demand reuse evidence like every other
-entry (`BuiltinCollectionSlot_ReadsTheCache_InEverySpelling`).
+consumed value depend on the consumer). Since September 27 2026 all three entries require reuse
+evidence (`BuiltinCollectionSlot_ReadsTheCache_InEverySpelling`).
 
 Cumulative budgets are **rejected** by name (`rebuilt-form-does-not-share-the-cumulative-budget`) for the
 same reason Group A excludes them. Per-*object* ceilings are kept: both forms build the same individual
@@ -1153,8 +1154,8 @@ dotnet run --project dotnet\fuzz\KatLang.ParserFuzz -- metamorphic-replay --raw 
 
 ### Seeds
 
-`KatLang.ParserFuzz/MetamorphicTestcases/seeds.txt` holds 154 seeds, including ten for loop nesting.
-Replay accepts 146 of them and rejects 8.
+`KatLang.ParserFuzz/MetamorphicTestcases/seeds.txt` holds 156 seeds, including ten for loop nesting.
+Replay accepts 148 of them and rejects 8.
 A metamorphic seed is a **template payload**, not a source file — storing
 sources would duplicate text the template regenerates deterministically — so each line is
 `family=<id> bytes=<hex> desc=<note>`. The declared family is redundant on purpose: replay
@@ -1207,17 +1208,47 @@ sweep. `OptimizerSources_TakeExactlyTheDeclaredPath` runs every source directly.
 An audit compared the 147 original payloads with replay at their respective recording commits.
 In three other families, seeds now select
 different entries. In Group B, `50c74c1b` inserted `grouped-receiver-property` at `0c`, which moved
-six seeds, and `68b36070` replaced `cached-receiver-sum` at `0b` in place. In Group C, `3613d588`
+six seeds, and `68b36070` replaced `cached-receiver-sum` at `0b` in place. The `0a` seed kept
+`argument-position-property`, but its reuse requirement changed on September 27 2026 (`ebf623eb`),
+when every consumer started reading the cache. In Group C, `3613d588`
 replaced the `engine-run-vs-engine-string` pair with `engine-run-vs-exact-formatter` in place. In
 Group E, `73648e93` replaced all six spread contexts in place. The Group C descriptions still match
-their cases. Several Group B and Group E descriptions do not: they describe the entries their seeds
-were recorded for, and two Group B descriptions still say a reference is not cached, which stopped
-being true on September 27 2026 (`ebf623eb`). Phase 1, Phase 2 and Group D seeds still select what
+their cases. Phase 1, Phase 2 and Group D seeds still select what
 they were recorded for. The only change there is the rename of one callback projection from `Rest`
 to `Collecting`. Phase 1 has frozen tables and literal program/limit expectations in
 `MetamorphicPhase2FamilyTests`. The first five registry slots are also pinned. Phase 2 checks
 seed categories, and Group D checks the set of loop-nesting source, law, and offset combinations.
-Groups B, C, and E have no payload-to-entry identity check.
+Group C has no payload-to-entry identity check.
+
+The descriptions of the eight changed Group B seeds and all ten Group E seeds now name the entry
+the seed selects and what replay observes. Hand-written rows pin both families as the Group A pin
+does. `MetamorphicPhase3FamilyTests.GroupBSeeds_SelectTheirRecordedCacheSources` checks the source,
+reuse count, limit mode, optimizer policy, execution order, and the cache hits the evidence gate
+requires of each side. `MetamorphicPhase2FamilyTests.GroupESeeds_SelectTheirRecordedSpreadContexts`
+checks the context, operand, limit mode, optimizer policy, and operational relation. Four mutation
+checks changed the templates: a cache source inserted at `0a` moved 10 of the 14 Group B seeds, a spread
+context inserted at index 1 moved 8 of the 10 Group E seeds, and two kept every ID but made
+`argument-position-property` claim no reuse or `fluentRoot` claim no work relation. Every moved
+seed stayed accepted. Each time, only the matching pin failed; replay and the other 186 fast tests
+of the four metamorphic classes that read the seeds passed.
+
+After the `50c74c1b` insertion, no seed selected `cached-multi-output-property` or `erroring-property`. The two
+Group B additions at the end of the manifest select them again, with the reuse count and order of
+the seeds recorded for them. Replay measured these cache profiles (requests/hits/misses/stores,
+cached side first):
+
+| Payload | Source | Restores | Outcome | Cache profile |
+|---|---|---|---|---|
+| `06 00 00 01 01 00 10 01 00` | `cached-multi-output-property` | `MmA = 1, 2, 3` reified as one cached sequence, three uses (recorded as `0f 01 00`) | success on both sides | `3/2/1/1` / `3/0/3/3` |
+| `06 00 00 01 01 00 13 00 01` | `erroring-property` | a property that fails at its first use, right member observed first (recorded as `12 00 01`) | `IllegalInEval` on both sides | `1/0/1/0` / `1/0/1/0` |
+
+The hits, misses, and stores equal those of the recording replay. The error kind differs: `min([])`
+failed with `BadArity` when the seeds were recorded. `ErroringProperty_IsNotCachedAndBothFormsReportTheSameError`
+checks the same source with the left member first. The dotted receiver at `0b` replays the program
+and cache profile that the replaced `cached-receiver-sum` had when recorded. Every other source the
+moved seeds were recorded for is still selected by a tracked seed, some with a different reuse
+count, order, or policy. No seed can restore a reference that is not cached, because every
+spelling reads the cache since `ebf623eb`.
 
 Eight seeds exercise the **rejection** path, and exactly those eight have a description that starts
 with `REJECTED:` (`MetamorphicPhase3FamilyTests.EveryTrackedSeed_ReplaysDeterministicallyWithoutMismatch`

@@ -11,15 +11,11 @@ namespace KatLang.ParserFuzz;
 /// <param name="LeftLine">The explicit-call / single-grouping spelling's output line.</param>
 /// <param name="RightLine">The fluent-chain / redundant-grouping spelling's output line.</param>
 /// <param name="OperationalRelation">
-/// The operational strength this context earns. The fluent-chain contexts lower to the
-/// IDENTICAL AST on both sides, so they claim exact observed-work equality; the
-/// redundant-grouping context adds a real (if tiny) extra block layer on the right, so it
-/// makes no operational claim at all.
+/// The fluent-chain contexts check exact observed-work equality. The redundant-grouping
+/// context checks semantic equality only.
 /// </param>
 /// <param name="DerivedBudgetSafe">
-/// False when the two spellings may charge slightly different totals, so a limit DERIVED
-/// from the left member's measurement could stop one side and not the other. Such contexts
-/// only run under the default and generous policies.
+/// Whether the context admits limits derived from the left member's measurement.
 /// </param>
 internal sealed record MetamorphicSpreadContext(
     string Id,
@@ -41,11 +37,9 @@ internal sealed record MetamorphicSpreadContext(
 /// resource-limit classification, or charged evaluation steps between the spellings is a
 /// real lowering bug, never template noise.</para>
 ///
-/// <para>The one non-lowering context pairs the grouped spread <c>(X*)</c> with its
-/// redundantly grouped form <c>((X*))</c>: redundant unary sequence grouping normalizes
-/// during value construction, so the two sides are semantically equal, but the extra block
-/// layer is real work, so that context declares no operational relation and is confined to
-/// execution policies whose limits are not derived from one member's measurement.</para>
+/// <para>The redundant-grouping context pairs <c>(X*)</c> with <c>((X*))</c>. Both contain
+/// one capture of a spread slot. The parser removes the outer parentheses around that capture.
+/// This context compares their values or errors under the default and generous policies.</para>
 /// </summary>
 internal static class MetamorphicSpreadSpellingTemplate
 {
@@ -61,7 +55,9 @@ internal static class MetamorphicSpreadSpellingTemplate
     /// <summary>
     /// The spelling pairs. The operand is always the shared property <see cref="X"/>, so the
     /// operand expression and its single evaluation are identical on both sides. Order and
-    /// count are a seed-compatibility surface: existing payloads index this table.
+    /// count are a seed-compatibility surface: existing payloads index this table, so append new
+    /// contexts. <c>MetamorphicPhase2FamilyTests.GroupESeeds_SelectTheirRecordedSpreadContexts</c>
+    /// pins the context, operand and relation every tracked seed selects.
     /// </summary>
     internal static readonly ImmutableArray<MetamorphicSpreadContext> Contexts =
     [
@@ -111,10 +107,10 @@ internal static class MetamorphicSpreadSpellingTemplate
 
     internal static int ContextCount => Contexts.Length;
 
-    private static MetamorphicSpreadContext ContextOf(MetamorphicParameters parameters)
+    internal static MetamorphicSpreadContext ContextOf(MetamorphicParameters parameters)
         => Contexts[parameters.Extra(ContextDimension)];
 
-    private static MetamorphicValueShape OperandOf(MetamorphicParameters parameters)
+    internal static MetamorphicValueShape OperandOf(MetamorphicParameters parameters)
         => MetamorphicTables.ReceiverShapes[parameters.Extra(OperandDimension)];
 
     /// <summary>Every dimension is always meaningful, so the canonical index is the index itself.</summary>
@@ -124,10 +120,7 @@ internal static class MetamorphicSpreadSpellingTemplate
     /// Spread is total over every trusted operand shape (atoms and strings supply themselves;
     /// sequences and lists open one boundary; empties supply zero items), and the collecting
     /// consumer accepts any slot count, so semantic agreement never depends on the operand.
-    /// The redundant-grouping context alone is rejected under measurement-derived limit
-    /// policies: its right member legitimately charges a little more than the left member the
-    /// limits were calibrated on, so a boundary-placed budget could split the pair without
-    /// disproving anything about the language.
+    /// The redundant-grouping context is limited to the default and generous policies.
     /// </summary>
     internal static MetamorphicPrecondition Validate(MetamorphicParameters parameters)
     {

@@ -118,16 +118,16 @@ family=optimizer-generic-parity bytes=05 00 01 01 00 00 0c 00 desc=ACCEPTED: rep
 family=optimizer-generic-parity bytes=05 00 02 01 01 00 19 00 desc=generous explicit limits on fusion crossed with the collection-builtin surface (fuse-then-collection-builtins)
 
 # ── Phase 3 Group B: a reused zero-argument property against the rebuilt form ──────────────
-family=cached-property-reuse bytes=06 00 00 01 01 00 0b 01 00 desc=dotted-receiver reference: measured NOT to consult the cache, like the written argument
+family=cached-property-reuse bytes=06 00 00 01 01 00 0b 01 00 desc=dotted receiver MmA.sum reads the cache like the written argument (dotted-receiver-property): three uses, two hits
 family=cached-property-reuse bytes=06 00 00 01 01 00 06 00 00 desc=cached nested collection, two uses
 family=cached-property-reuse bytes=06 00 00 01 01 00 01 01 00 desc=cached string value reused three times
-family=cached-property-reuse bytes=06 00 00 01 01 00 0c 01 00 desc=cached value used repeatedly as a captured dotted receiver
-family=cached-property-reuse bytes=06 00 00 01 01 00 0d 00 00 desc=cached collection passed to a callback builtin
-family=cached-property-reuse bytes=06 00 00 01 01 00 0f 01 00 desc=multi-output property reified as one cached value
-family=cached-property-reuse bytes=06 00 00 01 01 00 0a 01 00 desc=argument-position reference: measured NOT to consult the cache
-family=cached-property-reuse bytes=06 00 00 01 01 00 11 01 00 desc=reuse first then an error: what the cache already served is unaffected
-family=cached-property-reuse bytes=06 00 00 01 01 00 12 00 01 desc=erroring property, right member observed first
-family=cached-property-reuse bytes=06 00 03 01 01 01 0e 01 00 desc=generous limits, filter chain, optimizations disabled
+family=cached-property-reuse bytes=06 00 00 01 01 00 0c 01 00 desc=redundantly grouped receiver (MmA).sum reads the cache (grouped-receiver-property): three uses, two hits
+family=cached-property-reuse bytes=06 00 00 01 01 00 0d 00 00 desc=cached range used twice as the captured receiver of take(2) (cached-dotted-receiver)
+family=cached-property-reuse bytes=06 00 00 01 01 00 0f 01 00 desc=cached range(1, 8) behind a filter/count chain (cached-filter-chain): three uses, two hits
+family=cached-property-reuse bytes=06 00 00 01 01 00 0a 01 00 desc=argument-position reference sum(MmA) reads the cache (argument-position-property): three uses, two hits
+family=cached-property-reuse bytes=06 00 00 01 01 00 11 01 00 desc=cached range counted and rendered as a string (cached-string-projection): three uses, two hits
+family=cached-property-reuse bytes=06 00 00 01 01 00 12 00 01 desc=reuse, then an error (error-after-reuse), right member observed first: one hit before both forms fail with IllegalInEval
+family=cached-property-reuse bytes=06 00 03 01 01 01 0e 01 00 desc=generous limits, optimizations disabled: cached list mapped with a user callback (cached-callback-input), three uses
 family=cached-property-reuse bytes=06 00 04 00 01 00 02 01 00 desc=REJECTED: cumulative item budget cannot bind equally on both forms
 family=cached-property-reuse bytes=06 00 05 00 01 00 08 01 00 desc=REJECTED: cumulative string budget cannot bind equally on both forms
 
@@ -193,16 +193,16 @@ family=budget-law bytes=08 00 00 01 01 00 0d 03 07 01 desc=bounded run isolation
 family=budget-law bytes=08 00 00 01 01 00 05 00 07 00 desc=REJECTED: a single loop has no legal loop-nesting limit one below its boundary
 
 # ── Group E: fluent chain X*.C against explicit call C(X*) ───
-family=spread-spelling-parity bytes=09 00 00 01 01 00 00 03 desc=root output rows from a sequence operand
-family=spread-spelling-parity bytes=09 00 00 01 01 00 01 06 desc=collecting-binding call collects the spread list items
-family=spread-spelling-parity bytes=09 00 00 01 01 00 01 02 desc=empty sequence operand contributes zero collected items
-family=spread-spelling-parity bytes=09 00 00 01 01 00 02 07 desc=list-literal element splice of a nested list
-family=spread-spelling-parity bytes=09 00 00 01 01 00 03 00 desc=single capture of an atom operand (total item view)
-family=spread-spelling-parity bytes=09 00 00 01 01 00 04 01 desc=grouped sequence join with a string operand
-family=spread-spelling-parity bytes=09 00 00 01 01 00 05 05 desc=chained spread opens one singleton-list boundary per layer
-family=spread-spelling-parity bytes=09 00 00 01 01 00 05 03 desc=chained spread over a sequence is a fixed point
-family=spread-spelling-parity bytes=09 00 00 01 01 01 00 06 desc=optimizers off: both spellings still charge identical work
-family=spread-spelling-parity bytes=09 00 02 01 01 00 01 06 desc=per-collection item limit classifies both spellings identically
+family=spread-spelling-parity bytes=09 00 00 01 01 00 00 03 desc=fluentRoot: MmC(MmX*) against MmX*.MmC, the collector receives the three items of a sequence operand
+family=spread-spelling-parity bytes=09 00 00 01 01 00 01 06 desc=fluentSuffix: MmC(MmX*, 99) against MmX*.MmC(99), the collector receives the three list items, then 99
+family=spread-spelling-parity bytes=09 00 00 01 01 00 01 02 desc=fluentSuffix over an empty sequence operand: no items before the suffix, both spellings collect [99]
+family=spread-spelling-parity bytes=09 00 00 01 01 00 02 07 desc=fluentDouble: MmC(MmX**) against MmX**.MmC over a nested list, the collector receives [1, 2] and [3, 4]
+family=spread-spelling-parity bytes=09 00 00 01 01 00 03 00 desc=fluentGroupedOperand: MmC((MmX)*) against (MmX)*.MmC, an atom operand supplies itself, collected as [7]
+family=spread-spelling-parity bytes=09 00 00 01 01 00 04 01 desc=fluentContinuation: MmC(MmX*).count against MmX*.MmC.count, a string operand supplies one item
+family=spread-spelling-parity bytes=09 00 00 01 01 00 05 05 desc=groupedRedundant: (MmX*) against ((MmX*)) over a singleton list, both give 7 and no work relation is claimed
+family=spread-spelling-parity bytes=09 00 00 01 01 00 05 03 desc=groupedRedundant over a sequence operand: both give (1, 2, 3) and no work relation is claimed
+family=spread-spelling-parity bytes=09 00 00 01 01 01 00 06 desc=optimizers off: the fluentRoot spellings over a list still charge identical work
+family=spread-spelling-parity bytes=09 00 02 01 01 00 01 06 desc=per-collection ceiling at the measured total of 10 items admits both fluentSuffix spellings over a list
 
 # Phase 3 Group A additions. Exported seed filenames include the manifest line number.
 family=optimizer-generic-parity bytes=05 00 00 01 01 00 10 01 desc=fused filter/count (fuse-dotted-range-filter-count) with the RIGHT member observed first
@@ -212,3 +212,7 @@ family=optimizer-generic-parity bytes=05 00 02 01 01 00 1d 00 desc=generous expl
 family=optimizer-generic-parity bytes=05 00 00 01 01 00 1e 00 desc=loop-with-string-constant runs a body expression generically inside the optimized loop
 family=optimizer-generic-parity bytes=05 00 00 01 01 00 0d 00 desc=repeat-nested-list-state carries [[1, 2], [3]] through a planned loop
 family=optimizer-generic-parity bytes=05 00 00 01 01 00 0f 00 desc=repeat-clause-family-step takes the loop fallback on both sides, the route the nested-list seed had when recorded
+
+# Phase 3 Group B additions: the cache sources no seed selected after grouped-receiver-property was inserted.
+family=cached-property-reuse bytes=06 00 00 01 01 00 10 01 00 desc=multi-output property MmA = 1, 2, 3 reified as one cached sequence (cached-multi-output-property): three uses, two hits
+family=cached-property-reuse bytes=06 00 00 01 01 00 13 00 01 desc=erroring property (erroring-property), right member observed first: both forms fail with IllegalInEval at the first use and nothing is stored

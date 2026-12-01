@@ -140,7 +140,8 @@ internal static class MetamorphicTables
     /// <summary>
     /// Compact receiver values spanning every KatLang value kind the collection view
     /// distinguishes. <c>CollectionItemCount</c> is the post-binding one-level view size and is
-    /// pinned against the runtime by a deterministic test.
+    /// pinned against the runtime by a deterministic test. Tracked payloads index this table (the
+    /// Group E pin checks the operand of each spread seed), so append new shapes.
     /// </summary>
     internal static readonly ImmutableArray<MetamorphicValueShape> ReceiverShapes =
     [

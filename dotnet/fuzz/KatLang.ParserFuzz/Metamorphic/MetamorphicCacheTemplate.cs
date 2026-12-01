@@ -41,8 +41,9 @@ internal sealed record MetamorphicCacheSource(
 /// machinery from one side and make the comparison about something else.</para>
 ///
 /// <para><b>Cache evidence.</b> The per-run zero-argument property cache is the thing under test,
-/// so the case is only admitted when the run PROVES it: the cached side must record at least
-/// <c>uses - 1</c> hits, and the rebuilt side must record none at all. Distinct property names
+/// so the rebuilt side must record zero hits. For sources that reach their repeated uses,
+/// the cached side must record at least <c>uses - 1</c> hits. The erroring property fails on
+/// its first lookup, before a value can be stored or reused. Distinct property names
 /// have distinct binding identities, so the rebuilt side cannot accidentally share an entry —
 /// and the evidence gate turns that from an argument into a measurement. HOW A PROPERTY VALUE
 /// IS CONSUMED DOES NOT AFFECT CACHING, so every use reads the one entry: a bare value-position
@@ -88,7 +89,14 @@ internal static class MetamorphicCacheTemplate
     internal static readonly ImmutableArray<MetamorphicExecutionOrder> Orders =
         [MetamorphicExecutionOrder.LeftFirst, MetamorphicExecutionOrder.RightFirst];
 
-    /// <summary>Reviewed (value, use) pairs spanning every value kind the cache can hold.</summary>
+    /// <summary>
+    /// Reviewed (value, use) pairs spanning every value kind the cache can hold.
+    ///
+    /// <para>Byte 6 selects a source by index, so append new sources: an insertion moves every
+    /// later selector. <c>MetamorphicPhase3FamilyTests.GroupBSeeds_SelectTheirRecordedCacheSources</c>
+    /// pins the source and required cache hits of every tracked seed, and the fuzz README's Seeds
+    /// section records the earlier insertion.</para>
+    /// </summary>
     internal static readonly ImmutableArray<MetamorphicCacheSource> Sources =
     [
         new("cached-atom", "7", Placeholder),
@@ -106,7 +114,7 @@ internal static class MetamorphicCacheTemplate
         // consumed does not affect caching — in the written spelling `sum(MmA)`, the dotted
         // spelling `MmA.sum` (dot-call passes the receiver as that ordinary leading argument), and
         // the redundantly grouped `(MmA).sum` (parentheses group syntax) alike, so the three
-        // entries below demand reuse evidence like the rest of the table. (Before September 27
+        // entries below all demand reuse evidence. (Before September 27
         // 2026 these slots demanded the property's algorithm directly and recorded no request.)
         // Pinned by MetamorphicPhase3FamilyTests.BuiltinCollectionSlot_ReadsTheCache_InEverySpelling.
         new("argument-position-property", "range(1, 6)", "sum(" + Placeholder + ")"),

@@ -311,9 +311,7 @@ internal static class MetamorphicFamilyRegistry
             // explicit `C(X*)` at parse time, so those contexts are the same program modulo
             // source spans: parse eligibility, values, structured errors, limit
             // classifications, AND charged evaluation work must all agree exactly. The
-            // headline relation is refined per context below: the redundant-grouping pair
-            // `(X*)` vs `((X*))` is semantically equal by sequence normalization but carries a
-            // real extra block layer, so it makes no operational claim.
+            // redundant-grouping pair `(X*)` vs `((X*))` checks semantic equality only.
             OperationalRelation: MetamorphicOperationalRelation.ExactObservedWorkEqual,
             LeanRepresentable: true,
             Description: "the fluent chain X*.C against the explicit call C(X*), plus grouped spread equivalences",

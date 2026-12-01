@@ -1518,6 +1518,68 @@ public class MetamorphicPhase2FamilyTests
         Assert.True(exactWork > 0, "the fluent spread contexts produced no exact-work witness");
     }
 
+    /// <summary>What a tracked Group E payload selects, and the work relation its context claims.</summary>
+    private readonly record struct SpreadSeedSelection(
+        string Context,
+        string Operand,
+        MetamorphicLimitMode Mode,
+        bool Optimizations,
+        MetamorphicOperationalRelation Relation);
+
+    /// <summary>
+    /// Pin the spread context, operand shape, limit mode, optimizer policy and operational relation
+    /// of every tracked Group E payload, from rows written by hand. <c>73648e93</c> replaced all six
+    /// contexts in place. All ten seeds still replay as accepted, so replay cannot see such a change.
+    /// </summary>
+    [Fact]
+    public void GroupESeeds_SelectTheirRecordedSpreadContexts()
+    {
+        const MetamorphicLimitMode Default = MetamorphicLimitMode.Default;
+        const MetamorphicLimitMode PerCollection = MetamorphicLimitMode.PerCollectionItems;
+        const MetamorphicOperationalRelation ExactWork = MetamorphicOperationalRelation.ExactObservedWorkEqual;
+        const MetamorphicOperationalRelation NoWorkClaim = MetamorphicOperationalRelation.NotCompared;
+        const bool On = true;
+        const bool Off = false;
+
+        (string Payload, SpreadSeedSelection Selection)[] recorded =
+        [
+            ("09 00 00 01 01 00 00 03", new("fluentRoot", "sequence", Default, On, ExactWork)),
+            ("09 00 00 01 01 00 01 06", new("fluentSuffix", "list", Default, On, ExactWork)),
+            ("09 00 00 01 01 00 01 02", new("fluentSuffix", "emptySequence", Default, On, ExactWork)),
+            ("09 00 00 01 01 00 02 07", new("fluentDouble", "nestedList", Default, On, ExactWork)),
+            ("09 00 00 01 01 00 03 00", new("fluentGroupedOperand", "atom", Default, On, ExactWork)),
+            ("09 00 00 01 01 00 04 01", new("fluentContinuation", "string", Default, On, ExactWork)),
+            ("09 00 00 01 01 00 05 05", new("groupedRedundant", "singletonList", Default, On, NoWorkClaim)),
+            ("09 00 00 01 01 00 05 03", new("groupedRedundant", "sequence", Default, On, NoWorkClaim)),
+            ("09 00 00 01 01 01 00 06", new("fluentRoot", "list", Default, Off, ExactWork)),
+            ("09 00 02 01 01 00 01 06", new("fluentSuffix", "list", PerCollection, On, ExactWork)),
+        ];
+
+        // Two entries sharing an ID would make moves between them invisible to the pin.
+        Assert.Equal(
+            MetamorphicSpreadSpellingTemplate.Contexts.Length,
+            MetamorphicSpreadSpellingTemplate.Contexts.Select(context => context.Id).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(
+            MetamorphicTables.ReceiverShapes.Length,
+            MetamorphicTables.ReceiverShapes.Select(shape => shape.Id).Distinct(StringComparer.Ordinal).Count());
+
+        var mismatches = MetamorphicSeedSelections.Mismatches(
+            MetamorphicFamily.SpreadSpellingParity,
+            recorded,
+            testCase => new SpreadSeedSelection(
+                MetamorphicSpreadSpellingTemplate.ContextOf(testCase.Parameters).Id,
+                MetamorphicSpreadSpellingTemplate.OperandOf(testCase.Parameters).Id,
+                testCase.Parameters.LimitMode,
+                testCase.EnableOptimizations,
+                testCase.OperationalRelation));
+
+        Assert.True(
+            mismatches.Count == 0,
+            "Group E seeds no longer select what they were recorded for. Append table entries at the end " +
+            "instead of inserting them; after a deliberate change, update the row and the seed's description:\n" +
+            string.Join("\n", mismatches));
+    }
+
     // ── Comparator ───────────────────────────────────────────────────────────
 
     [Fact]
