@@ -1053,6 +1053,33 @@ internal sealed class FrontEndTraversalObservations
         SummaryMemberFirstVisitDominatingEntries = checked(SummaryMemberFirstVisitDominatingEntries + entries);
     }
 
+    /// <summary>
+    /// CONTAINED READS: flat member seeds a copied member expansion read and did not unite, because a flat member seed it had
+    /// already united provably contains them.
+    /// </summary>
+    public long SummaryMemberContainedReads { get; private set; }
+
+    /// <summary>The own entries of those reads: the entries their unions would have visited.</summary>
+    public long SummaryMemberContainedReadEntries { get; private set; }
+
+    /// <summary>Attempts to find a containing seed's producing record, including misses before a record scan.</summary>
+    public long SummaryMemberContainedReadLookups { get; private set; }
+
+    internal void RecordSummaryMemberContainedReadLookup()
+        => SummaryMemberContainedReadLookups = checked(SummaryMemberContainedReadLookups + 1);
+
+    /// <summary>Expansion-record entries scanned to prove that containment, including scans that found no proof.</summary>
+    public long SummaryMemberContainedReadProbes { get; private set; }
+
+    internal void RecordSummaryMemberContainedRead(int entries)
+    {
+        SummaryMemberContainedReads = checked(SummaryMemberContainedReads + 1);
+        SummaryMemberContainedReadEntries = checked(SummaryMemberContainedReadEntries + entries);
+    }
+
+    internal void RecordSummaryMemberContainedReadProbes(int probes)
+        => SummaryMemberContainedReadProbes = checked(SummaryMemberContainedReadProbes + probes);
+
     /// <summary>Entries copied from small flat members by holding expansions, including duplicate inputs.</summary>
     public long MemberEntriesCopied { get; private set; }
     internal void RecordMemberEntriesCopied(int entries) => MemberEntriesCopied += entries;

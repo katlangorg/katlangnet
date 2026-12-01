@@ -3165,9 +3165,15 @@ internal static class PropertyDependencyGraphBuilder
     /// ORDERED HOLDER (<see cref="SummarySeed.MarkOrderedHolder"/>): it stands for that flat seed, and it is kept only when
     /// a held seed or its own entries prove the flat seed wider than <see cref="SummarySeed.CopiedCompletedEntries"/> and
     /// the fold budget is not spent (<see cref="HeldMemberSeeds.MustFoldOrdered"/>); otherwise it folds here.</para>
+    /// <para>CONTAINED READS (December 1 2026; implementation only): with <paramref name="records"/> (a member solve's
+    /// expansion records, <see cref="SolveMemberSeeds"/>), a flat member seed read where the expansion unites is left out
+    /// when the widest flat member seed the expansion has already united provably contains it: the expansion that produced
+    /// that seed read it (<see cref="ExpansionRecords.Contains"/>). Its read is recorded as before. Every entry it holds is
+    /// then already in this seed's own sets, and every reference with at most the bound owners it carries, so its union
+    /// would add nothing, narrow nothing and resize nothing, and it holds no part to absorb.</para>
     /// </summary>
     internal static SummarySeed ExpandAtLevel(SummarySeed baseSeed, LevelContext level, HeldMemberSeeds? held = null,
-        OrderedHolding ordering = OrderedHolding.None)
+        OrderedHolding ordering = OrderedHolding.None, in ExpansionRecords records = default)
     {
         // A seed with no requirement, name or reference has nothing to resolve, escape or qualify at any level: its
         // expansion is the empty seed, whatever the level.
@@ -3187,6 +3193,9 @@ internal static class PropertyDependencyGraphBuilder
         // member is a flat seed (a union) that a result holding parts stands for.
         var holdsOrdered = holdsMembers && ordering != OrderedHolding.None;
         var standsForFlat = holdsOrdered && ordering == OrderedHolding.InPlaceOfUnion;
+        // CONTAINED READS: the widest flat member seed this expansion has united, and its member's name.
+        SummarySeed? container = null;
+        string? containerName = null;
 
         foreach (var dependencyName in baseSeed.VisiblePropertyDependencyNames)
         {
@@ -3202,6 +3211,20 @@ internal static class PropertyDependencyGraphBuilder
                 else
                 {
                     holdsMembers = holdsOrdered = false;
+                    if (records.Available && localSummary.AbsorbedPartsWithoutFolding is null && localSummary.OwnEntryCount != 0)
+                    {
+                        // A flat seed cannot contain more distinct entries than it has in its own sets.
+                        if (container is null || localSummary.OwnEntryCount > container.OwnEntryCount)
+                        {
+                            container = localSummary;
+                            containerName = dependencyName;
+                        }
+                        else if (records.Contains(containerName!, container, localSummary, level.Memos.Observations, memo.CancellationToken))
+                        {
+                            continue;
+                        }
+                    }
+
                     expanded.UnionWith(localSummary);
                 }
 
@@ -3934,6 +3957,16 @@ internal static class PropertyDependencyGraphBuilder
     /// after reads whose own sets carry references, where those references, each at its first write, are the own seed's first
     /// in its order (<c>WritesOwnOrder</c>). Both keep every observation of the solve as before under either schedule (the
     /// seams <see cref="SelfReadingFirstVisitsCopiedForTesting"/> and <see cref="SelfReadsAfterReferencesCopiedForTesting"/>).</para>
+    ///
+    /// <para>CONTAINED READS (December 1 2026; implementation only). A full expansion that unites the member seeds it reads —
+    /// MEMBERS BY REFERENCE holds none once a read carries a reference, and a cycle member's copied expansion holds nothing —
+    /// united each one's own sets, also those of a read that a seed it had already united contains: the acyclic path chain
+    /// <c>P(i) = P(i-1) + P(i-2) + p(i)</c> looked up every entry of P(i-2) after copying P(i-1). Such an expansion now leaves
+    /// out a flat read that the widest flat seed it has already united provably contains — the expansion that produced that
+    /// seed read it (<see cref="ExpansionRecords.Contains"/>) — and records the read as before (<see cref="ExpandAtLevel"/>).
+    /// The union would add, narrow and resize nothing, so content, reference order, the order and storage of every own set,
+    /// part structure, schedule, checkpoints, charges and settlement are those of the solve as before under either schedule
+    /// (the seam <see cref="ContainedReadsUnitedForTesting"/>).</para>
     /// </summary>
     private static void SolveMemberSeeds(
         Algorithm algorithm,
@@ -4037,6 +4070,10 @@ internal static class PropertyDependencyGraphBuilder
         // representation, like the rule they extend, so only their own seams and that rule's turn them off.
         var firstVisits = !SelfReadingFirstVisitsCopiedForTesting.Value;
         var referencesBeforeOwn = !SelfReadsAfterReferencesCopiedForTesting.Value;
+        // CONTAINED READS: a full expansion that unites leaves out a flat read that a flat seed it has already united provably
+        // contains (ExpandAtLevel, ExpansionRecords.Contains). Exact under every schedule and representation; its own seam
+        // turns it off.
+        var containedReads = !ContainedReadsUnitedForTesting.Value;
         HashSet<string>? writtenBeforeOwn = null;
         bool[]? selfReading = null;
         // SELF-READING MEMBERS: by member index, the share its evaluation made last and the one nonempty seed that share took
@@ -4322,8 +4359,10 @@ internal static class PropertyDependencyGraphBuilder
                 var holding = holdsMembers
                     && (inCycle?[index] != true || shareShaped || ordering != OrderedHolding.None)
                     && (baseSeed.VisiblePropertyDependencyNames.Count != 0 || baseSeed.PendingReferences.Count != 0);
+                // CONTAINED READS: where the expansion unites, it leaves out a flat read a flat seed it united contains.
                 expanded = ExpandAtLevel(baseSeed, level, holding ? held ??= new(memos.Observations, memos.SharedMemo.CancellationToken) : null,
-                    holding ? ordering : OrderedHolding.None);
+                    holding ? ordering : OrderedHolding.None,
+                    containedReads ? new ExpansionRecords(equationOf, contents, expansions) : default);
                 memos.Observations?.RecordSummaryMemberExpansionStorage(expanded.OwnEntryCount, expanded.AbsorbedPartsWithoutFolding?.Count ?? 0);
                 if (expanded.IsOrderedHolder)
                 {
@@ -4594,14 +4633,7 @@ internal static class PropertyDependencyGraphBuilder
         }
 
         (string Name, SummarySeed Read)[]? ProducingReads(string name, SummarySeed producer, bool allowSharedResult)
-        {
-            if (expansions is null || contents[equationOf[name]] is not { } key || !expansions.TryGetValue(key, out var expansion))
-                return null;
-            if (ReferenceEquals(expansion.Result, producer)
-                || allowSharedResult && expansion.Result.AbsorbedPartsWithoutFolding is null && expansion.Result.SharesOwnSetsWith(producer))
-                return expansion.Reads;
-            return null;
-        }
+            => expansions is null ? null : new ExpansionRecords(equationOf, contents, expansions).ProducingReads(name, producer, allowSharedResult);
 
         // SELF-READING MEMBERS: the current seed S of member `index` — a member that forms a component of its own by reading
         // itself — when a later evaluation of it would copy a union equal to S folded, or null. The base reads only members
@@ -5474,6 +5506,13 @@ internal static class PropertyDependencyGraphBuilder
     internal static readonly AsyncLocal<bool> SelfReadsAfterReferencesCopiedForTesting = new();
 
     /// <summary>
+    /// TEST SEAM (<c>ContainedMemberReadTests</c>): while set on the calling flow, a full member expansion unites every member
+    /// seed it reads, even one that a flat seed it has already united provably contains — the member solve as it was before
+    /// CONTAINED READS (December 1 2026). Never set by production code.
+    /// </summary>
+    internal static readonly AsyncLocal<bool> ContainedReadsUnitedForTesting = new();
+
+    /// <summary>
     /// The member solver's worklist (<see cref="SolveMemberSeeds"/>). Each evaluation unit is RANKED by its position in the
     /// first-evaluation order and is queued at most once at a time; the solver always takes the queued unit of least rank.
     /// A unit re-queued because a member seed it read changed is therefore evaluated before every unit ranked after it: a
@@ -5871,10 +5910,89 @@ internal static class PropertyDependencyGraphBuilder
         }
     }
 
+    /// <summary>
+    /// A member solve's EXPANSION RECORDS (<see cref="SolveMemberSeeds"/>): for each base-seed content, the last seed a full
+    /// evaluation of it made and the member seeds that evaluation read, by name. The seed an evaluation makes contains every
+    /// member seed it reads — an expansion holds or copies each one, or leaves out one that a seed it copied contains
+    /// (CONTAINED READS), and the routes that take a seed prove that seed contains the others — and member seeds are never
+    /// changed in content, so a record's result contains each seed it read, every reference with at most the bound owners
+    /// that seed carries. A view over the solve's own collections, made on the stack where an expansion reads it; the
+    /// default view holds none.
+    /// </summary>
+    internal readonly struct ExpansionRecords(
+        Dictionary<string, int> equationOf,
+        SeedContent?[] contents,
+        Dictionary<SeedContent, (SummarySeed Result, (string Name, SummarySeed Read)[] Reads)>? expansions)
+    {
+        private readonly Dictionary<string, int> _equationOf = equationOf;
+        private readonly SeedContent?[] _contents = contents;
+        private readonly Dictionary<SeedContent, (SummarySeed Result, (string Name, SummarySeed Read)[] Reads)>? _expansions = expansions;
+
+        /// <summary>Whether this view holds the records of a solve.</summary>
+        public bool Available => _expansions is not null;
+
+        /// <summary>
+        /// The member seeds read by the evaluation that produced <paramref name="producer"/>, the seed of member
+        /// <paramref name="name"/>: its record's reads where the record's result is that seed or, with
+        /// <paramref name="allowSharedResult"/>, a flat seed over its own sets (a later evaluation of a member that reads
+        /// itself records such a seed). Null otherwise.
+        /// </summary>
+        public (string Name, SummarySeed Read)[]? ProducingReads(string name, SummarySeed producer, bool allowSharedResult)
+        {
+            if (_expansions is null || _contents[_equationOf[name]] is not { } key || !_expansions.TryGetValue(key, out var expansion))
+                return null;
+            if (ReferenceEquals(expansion.Result, producer)
+                || allowSharedResult && expansion.Result.AbsorbedPartsWithoutFolding is null && expansion.Result.SharesOwnSetsWith(producer))
+                return expansion.Reads;
+            return null;
+        }
+
+        /// <summary>
+        /// CONTAINED READS (<see cref="ExpandAtLevel"/>): whether the flat member seed <paramref name="read"/> lies within
+        /// <paramref name="container"/>, the flat seed of member <paramref name="containerName"/>, in content and bound
+        /// owners: it is that seed, or the evaluation that produced that seed read it (<see cref="ProducingReads"/>). The scan
+        /// visits at most as many record entries as <paramref name="read"/> has own entries, the entries uniting it visits.
+        /// A proof is counted with the entries it saves (<see cref="FrontEndTraversalObservations.SummaryMemberContainedReads"/>),
+        /// every scan with its probes.
+        /// </summary>
+        public bool Contains(string containerName, SummarySeed container, SummarySeed read,
+            FrontEndTraversalObservations? observations, CancellationToken cancellationToken)
+        {
+            if (!ReferenceEquals(container, read))
+            {
+                observations?.RecordSummaryMemberContainedReadLookup();
+                if (ProducingReads(containerName, container, allowSharedResult: true) is not { } reads)
+                    return false;
+                var allowance = read.OwnEntryCount;
+                var probes = 0;
+                var found = false;
+                foreach (var (_, produced) in reads)
+                {
+                    if (probes == allowance)
+                        break;
+                    if ((probes++ & 255) == 0)
+                        cancellationToken.ThrowIfCancellationRequested();
+                    if (ReferenceEquals(produced, read))
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+
+                observations?.RecordSummaryMemberContainedReadProbes(probes);
+                if (!found)
+                    return false;
+            }
+
+            observations?.RecordSummaryMemberContainedRead(read.OwnEntryCount);
+            return true;
+        }
+    }
+
     // A base seed's CONTENT as the expansion cache's key (SolveMemberSeeds): its order-independent hash, computed once per
     // member, and content equality (SummarySeed.ContentEquals) — the four sets themselves, never serialized text. Base seeds
     // are not mutated while their level is solved, so a key stays valid for the whole solve.
-    private readonly record struct SeedContent(SummarySeed Seed, int Hash)
+    internal readonly record struct SeedContent(SummarySeed Seed, int Hash)
     {
         public static SeedContent Of(SummarySeed seed, FrontEndTraversalObservations? observations)
         {

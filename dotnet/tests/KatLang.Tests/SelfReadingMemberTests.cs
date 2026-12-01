@@ -47,26 +47,28 @@ public sealed class SelfReadingMemberTests(ITestOutputHelper output)
     private static T AsBefore<T>(Func<T> work) => With(SelfReadingMembersCopiedForTesting, work);
 
     /// <summary>
-    /// The solves production is compared with: the solve before SELF-READING MEMBERS, and production with FIRST VISITS or
-    /// SELF-READS AFTER REFERENCES alone turned off.
+    /// The solves production is compared with: the solve before SELF-READING MEMBERS, production with FIRST VISITS or
+    /// SELF-READS AFTER REFERENCES alone turned off, and production with CONTAINED READS turned off
+    /// (<see cref="ContainedMemberReadTests"/>).
     /// </summary>
-    public enum Oracle { AsBefore, FirstVisitsCopied, ReferencesBeforeOwnCopied }
+    public enum Oracle { AsBefore, FirstVisitsCopied, ReferencesBeforeOwnCopied, ContainedReadsUnited }
 
-    private static T As<T>(Oracle oracle, Func<T> work) => oracle switch
+    internal static T As<T>(Oracle oracle, Func<T> work) => oracle switch
     {
         Oracle.AsBefore => AsBefore(work),
         Oracle.FirstVisitsCopied => With(SelfReadingFirstVisitsCopiedForTesting, work),
-        _ => With(SelfReadsAfterReferencesCopiedForTesting, work),
+        Oracle.ReferencesBeforeOwnCopied => With(SelfReadsAfterReferencesCopiedForTesting, work),
+        _ => With(ContainedReadsUnitedForTesting, work),
     };
 
     /// <summary>The former first-in, first-out schedule (MIXED-CYCLE SCHEDULE's oracle), or the ranked one.</summary>
     private static T Scheduled<T>(bool discoveryOrder, Func<T> work)
         => discoveryOrder ? With(MemberSolveInDiscoveryOrderForTesting, work) : work();
 
-    private sealed record Observed(string Diagnostics, string Metadata, FrontEndTraversalObservations Observations, ulong Sequence);
+    internal sealed record Observed(string Diagnostics, string Metadata, FrontEndTraversalObservations Observations, ulong Sequence);
 
     /// <summary>A parse with its ordered diagnostics, published metadata, counters and the sequence of every checkpoint kind.</summary>
-    private static Observed Parse(string source)
+    internal static Observed Parse(string source)
     {
         var sequence = 14695981039346656037UL;
         var observations = new FrontEndTraversalObservations
@@ -88,7 +90,7 @@ public sealed class SelfReadingMemberTests(ITestOutputHelper output)
     }
 
     /// <summary>The summary memo of a standalone summary build of <paramref name="root"/>.</summary>
-    private static SummaryMemo Memo(Algorithm root)
+    internal static SummaryMemo Memo(Algorithm root)
     {
         var memo = StandaloneSummaries.MemoFor(root);
         BuildSummaries(root, AnalyzedStaticStructures.ForBoundAst(root), memo);
@@ -100,7 +102,7 @@ public sealed class SelfReadingMemberTests(ITestOutputHelper output)
             .Concat(memo.ContextualAlgorithmSummaries?.Values ?? Enumerable.Empty<AlgorithmSummary>());
 
     /// <summary>The member seeds of the one summary that declares <paramref name="member"/>.</summary>
-    private static IReadOnlyDictionary<string, SummarySeed> MembersOf(SummaryMemo memo, string member)
+    internal static IReadOnlyDictionary<string, SummarySeed> MembersOf(SummaryMemo memo, string member)
         => Assert.Single(AllSummaries(memo), summary => summary.MemberSeeds.ContainsKey(member)).MemberSeeds;
 
     /// <summary>Every summary of <paramref name="root"/> in production and in the <paramref name="oracle"/>'s solve, paired.</summary>
@@ -156,7 +158,7 @@ public sealed class SelfReadingMemberTests(ITestOutputHelper output)
     /// reference order and part structure. Every evaluation the oracle expands is a full expansion, an own seed or a first
     /// visit's dominating read in production, and each oracle takes none of the routes it turns off.
     /// </summary>
-    private static (Observed Production, Observed AsBefore) AssertSameOutcome(string source, bool discoveryOrder = false,
+    internal static (Observed Production, Observed AsBefore) AssertSameOutcome(string source, bool discoveryOrder = false,
         Oracle oracle = Oracle.AsBefore)
     {
         var production = Scheduled(discoveryOrder, () => Parse(source));
@@ -209,6 +211,19 @@ public sealed class SelfReadingMemberTests(ITestOutputHelper output)
                 Assert.Equal(e.SummaryMemberSelfReadFolds, p.SummaryMemberSelfReadFolds);
                 Assert.Equal(e.SummaryMemberSelfReadCopies, p.SummaryMemberSelfReadCopies);
                 break;
+            case Oracle.ContainedReadsUnited:
+                // A union left out adds nothing, so every evaluation takes the route it took, and every expansion its result.
+                Assert.Equal(0, e.SummaryMemberContainedReads);
+                Assert.Equal(0, e.SummaryMemberContainedReadLookups);
+                Assert.Equal(0, e.SummaryMemberContainedReadProbes);
+                Assert.Equal(e.SummaryMemberExpansions, p.SummaryMemberExpansions);
+                Assert.Equal(e.SummaryMemberExpansionEntries, p.SummaryMemberExpansionEntries);
+                Assert.Equal(e.SummaryMemberSelfDominatingReads, p.SummaryMemberSelfDominatingReads);
+                Assert.Equal(e.SummaryMemberSelfReadFolds, p.SummaryMemberSelfReadFolds);
+                Assert.Equal(e.SummaryMemberSelfReadCopies, p.SummaryMemberSelfReadCopies);
+                Assert.Equal(e.SummaryMemberFirstVisitDominatingReads, p.SummaryMemberFirstVisitDominatingReads);
+                Assert.Equal(e.SummaryMemberSelfReadOrderEntries, p.SummaryMemberSelfReadOrderEntries);
+                break;
             default:
                 // Each own seed only production takes is a later visit the oracle copies, and a flat own seed folds nothing.
                 Assert.Equal(0, e.SummaryMemberSelfReadOrderEntries);
@@ -221,14 +236,30 @@ public sealed class SelfReadingMemberTests(ITestOutputHelper output)
 
         var root = SourceProvenance.ParseValid(source).Root;
         foreach (var (where, left, right) in Summaries(root, discoveryOrder, oracle))
+        {
             AssertSameContentOrderAndShape(left, right, where);
+            // CONTAINED READS writes nothing anywhere else: every requirement set enumerates in the oracle's order too.
+            if (oracle == Oracle.ContainedReadsUnited)
+                AssertSameRequirementOrder(left, right, where);
+        }
+
         return (production, expected);
     }
 
-    private static string Names(string prefix, int from, int to)
+    /// <summary>Two seeds' required names, visible names and owner-qualified parameters, folded, enumerate in the same order.</summary>
+    private static void AssertSameRequirementOrder(SummarySeed production, SummarySeed expected, string where)
+    {
+        production = production.Clone();
+        expected = expected.Clone();
+        Assert.True(expected.RequiredAncestorOwnedParameterNames.SequenceEqual(production.RequiredAncestorOwnedParameterNames), where);
+        Assert.True(expected.VisiblePropertyDependencyNames.SequenceEqual(production.VisiblePropertyDependencyNames), where);
+        Assert.True(expected.OwnerQualifiedParameters.SequenceEqual(production.OwnerQualifiedParameters), where);
+    }
+
+    internal static string Names(string prefix, int from, int to)
         => string.Join(", ", Enumerable.Range(from, to - from + 1).Select(i => $"{prefix}{i}"));
 
-    private static string Arguments(int count) => string.Join(", ", Enumerable.Range(1, count));
+    internal static string Arguments(int count) => string.Join(", ", Enumerable.Range(1, count));
 
     // ── Shapes ──────────────────────────────────────────────────────────────
 
@@ -236,7 +267,7 @@ public sealed class SelfReadingMemberTests(ITestOutputHelper output)
     /// <c>F(p1, …, pK)</c> declaring <c>Lib</c> and the members <c>P(i) = member(i)</c>, then <paramref name="extra"/> and the
     /// output row.
     /// </summary>
-    private static string Level(int members, Func<int, string> member, string row, string extra = "")
+    internal static string Level(int members, Func<int, string> member, string row, string extra = "")
     {
         var source = new StringBuilder($"F({Names("p", 1, members)}) = {{\nLib = {{\npublic X = 1\npublic Y = 2\n}}\n");
         for (var i = 1; i <= members; i++)

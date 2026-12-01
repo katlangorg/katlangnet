@@ -122,18 +122,19 @@ public class LazySlotZeroArgumentDemandTests
     [Fact]
     public void SelectedIfSlot_ReportsExactlyWhatTheBarePropertyReferenceReports()
     {
-        // The demand law is ONE law: the lazy slot's innermost error and message
-        // are those of `Inc` written as an output row (only the enclosing call
-        // context differs).
+        // Both reads demand Inc with zero arguments. The root reports the rejection alone.
+        // Inside Probe(unused), the closed list also explains which binding the read lacks.
         var bare = FailingError(Inc + "Inc");
         var slot = FailingError(Probed(Inc + "if(true, Inc, 0)"));
 
         Assert.Equal(DescribeErrorTree(Innermost(bare)), DescribeErrorTree(Innermost(slot)));
+        var bareMessage = KatLangError.FromEvalError(bare).Message;
+        Assert.Equal("Property 'Inc' expects 1 parameter, but was called with 0 arguments.", bareMessage);
         Assert.Equal(
-            KatLangError.FromEvalError(bare).Message,
-            KatLangError.FromEvalError(slot).Message
-                .Replace(ProbeFrame + ": ", string.Empty)
-                .Replace("while evaluating call to if: ", string.Empty));
+            ProbeFrame + ": while evaluating call to if: " + bareMessage
+                + "\nReading 'Inc' here supplies no arguments. There is no parameter named 'x' in scope to pass to it. "
+                + "Call 'Inc' explicitly with the values you want to pass.",
+            KatLangError.FromEvalError(slot).Message);
         Assert.Equal(["while evaluating property Inc"], ContextChain(bare));
         Assert.Equal([ProbeFrame, "while evaluating call to if", "while evaluating property Inc"], ContextChain(slot));
     }

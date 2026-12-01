@@ -350,7 +350,9 @@ public class ImplicitForwardingByBindingNameTests
     /// repeated-name special case: exactly what the same position does for a callee whose names are
     /// distinct: the reference stays the callable's own zero-argument demand in every position, a
     /// Math argument included (Q-15; formerly a strict Math position named the missing parameter
-    /// once in the front end).
+    /// once in the front end). Both callees report the same rejection. The explanation after it
+    /// names each callee's own missing inputs, every name once: <c>x</c> for <c>P(x, x)</c>,
+    /// <c>x</c> and <c>z</c> for <c>P(x, z)</c>.
     /// </summary>
     [Theory]
     [InlineData("Q(y) = [@][0]\nQ(7)")]
@@ -363,8 +365,15 @@ public class ImplicitForwardingByBindingNameTests
         SourceProvenance.ParseValid(repeated);
         SourceProvenance.ParseValid(distinct);
         var expected = await Outcome(distinct);
-        Assert.Contains("Property 'P' expects 2 parameters, but was called with 0 arguments.", expected, StringComparison.Ordinal);
-        Assert.Equal(expected, await Outcome(repeated));
+        var rejection = expected.Split('\n')[0];
+        Assert.StartsWith("err ArityMismatch: ", rejection, StringComparison.Ordinal);
+        Assert.EndsWith("Property 'P' expects 2 parameters, but was called with 0 arguments.", rejection, StringComparison.Ordinal);
+        Assert.Equal(rejection + Explanation("There are no parameters named 'x' and 'z'"), expected);
+        Assert.Equal(rejection + Explanation("There is no parameter named 'x'"), await Outcome(repeated));
+
+        static string Explanation(string unavailable)
+            => $"\nReading 'P' here supplies no arguments. {unavailable} in scope to pass to it. "
+                + "Call 'P' explicitly with the values you want to pass.";
     }
 
     [Theory]

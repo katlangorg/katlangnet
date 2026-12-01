@@ -224,6 +224,14 @@ public class RepeatedNameConstraintTests
     private static string IncValueDemand(string frames = "")
         => $"err ArityMismatch: {frames}Property 'Inc' expects 1 parameter, but was called with 0 arguments.";
 
+    /// <summary>
+    /// What follows <see cref="IncValueDemand"/> when the bare <c>Inc</c> is a formula read under a closed
+    /// parameter list that has no binding named <c>y</c> to pass to it.
+    /// </summary>
+    private const string IncClosedListExplanation =
+        "\nReading 'Inc' here supplies no arguments. There is no parameter named 'y' in scope to pass to it. "
+        + "Call 'Inc' explicitly with the values you want to pass.";
+
     private static string DivisionByZero(string frames = "") => $"err DivisionByZero: {frames}Division by zero";
 
     private static string Identity(string frames = "")
@@ -310,8 +318,8 @@ public class RepeatedNameConstraintTests
         { "family-failed-first", Bad + "E(x, x) = true\nE(x, y) = false\nE(Bad, 7)", DivisionByZero(Call("E")) + BadTraced },
         { "family-failed-second", Bad + "E(x, x) = true\nE(x, y) = false\nE(7, Bad)", DivisionByZero(Call("E")) + BadTraced },
         // A family argument is a value position an inferring root would lift (`Inc(y)`), so the
-        // callable-only argument is pinned under a closed list.
-        { "family-callable", Inc + "E(x, x) = true\nE(x, y) = false\nCheck(n) = E(Inc, n)\nCheck(1)", IncValueDemand(Call("Check") + Call("E")) },
+        // callable-only argument is pinned under a closed list, which has no `y` to pass to Inc.
+        { "family-callable", Inc + "E(x, x) = true\nE(x, y) = false\nCheck(n) = E(Inc, n)\nCheck(1)", IncValueDemand(Call("Check") + Call("E")) + IncClosedListExplanation },
         { "family-distinct-callables", "A = 5\nB = 5\nE(x, x) = true\nE(x, y) = false\nE(A, B)", "ok false" },
 
         // 9. Lists and sequences: the ONE structural, kind-sensitive value equality.
