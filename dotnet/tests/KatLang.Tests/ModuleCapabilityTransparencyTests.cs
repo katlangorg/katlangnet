@@ -821,6 +821,109 @@ public class ModuleCapabilityTransparencyTests
         }
     }
 
+    private static async Task<(RunOptions Options, Expr Program)> LoadCorpusProgramAsync(
+        string source, bool suspending, bool asyncHost)
+    {
+        var modules = ModuleDifferentialCorpus.Server();
+        var options = new RunOptions
+        {
+            AllowedHosts = modules.Options().AllowedHosts,
+            HostOperations = asyncHost ? HostOperationsFor([], withAsyncOperation: true) : null,
+            DownloadCode = suspending
+                ? async (url, cancellationToken) =>
+                {
+                    await Task.Yield();
+                    return await modules.Download(url, cancellationToken);
+                }
+                : modules.Download,
+        };
+
+        // Loading goes through the async parser. The fully elaborated fixture also admits synchronous evaluation.
+        var parsed = await SourceProvenance.ParseValidAsync(source, options);
+        return (options, new Expr.AlgorithmExpr(parsed.Root));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ParameterizedDefinition_HoldingAModuleThatNeedsAnInput_FailsAtItsWrittenDirective(
+        bool suspending, bool asyncHost)
+    {
+        var source = ModuleDifferentialCorpus.Cases.Single(c => c.Id == "no_implicit_argument").Source;
+        // The same module appears twice. Locate the directive written inside Quote, including its closing parenthesis.
+        var lines = source.Split('\n');
+        var definition = Assert.Single(lines, line => line.TrimStart().StartsWith("Quote(x)", StringComparison.Ordinal));
+        var lineNumber = Array.IndexOf(lines, definition) + 1;
+        var directive = definition.Split('=', 2)[1].Trim();
+        Assert.StartsWith("load('", directive);
+        Assert.EndsWith("')", directive);
+        var column = definition.IndexOf(directive, StringComparison.Ordinal) + 1;
+        var expected = new SourceSpan(lineNumber, column, lineNumber, column + directive.Length);
+
+        var (options, program) = await LoadCorpusProgramAsync(source, suspending, asyncHost);
+        var failure = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(source, options));
+        AssertLocation(Assert.Single(failure.Errors));
+        var thrown = await Assert.ThrowsAsync<KatLangException>(() => KatLangEngine.EvaluateToAtomsAsync(source, options));
+        AssertLocation(Assert.Single(thrown.Errors));
+
+        if (options.HostOperations is { } twin)
+        {
+            AssertFailure(await Evaluator.RunAsync(program, twin, null, null, CancellationToken.None));
+            AssertFailure(await Evaluator.RunFlatAsync(program, twin, null, null, CancellationToken.None));
+        }
+        else
+        {
+            AssertFailure(Evaluator.Run(program));
+            AssertFailure(Evaluator.RunFlat(program));
+            AssertFailure(await Evaluator.RunAsync(program));
+            AssertFailure(await Evaluator.RunFlatAsync(program));
+        }
+
+        void AssertFailure<T>(EvalResult<T> result)
+        {
+            Assert.True(result.IsError);
+            AssertLocation(KatLangError.FromEvalError(result.Error));
+        }
+
+        // ModuleDifferentialTests and the Lean guard independently pin the category and the missing name x.
+        void AssertLocation(KatLangError error)
+        {
+            Assert.Equal(KatLangErrorCode.UnresolvedImplicitParams, error.Code);
+            Assert.Equal(expected, error.Span);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ParameterizedDefinition_PassesItsArgumentToAnExplicitModuleMemberCall(bool suspending, bool asyncHost)
+    {
+        var source = ModuleDifferentialCorpus.Cases.Single(c => c.Id == "explicit_member_argument").Source;
+        var (options, program) = await LoadCorpusProgramAsync(source, suspending, asyncHost);
+        var success = Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(source, options));
+        const string expectedSequence = "S[30, 30, 30]";
+        Decimal128[] expectedAtoms = [30, 30, 30];
+        Assert.Equal(expectedSequence, Neutral(success.Value));
+        Assert.Equal(expectedAtoms, await KatLangEngine.EvaluateToAtomsAsync(source, options));
+
+        if (options.HostOperations is { } twin)
+        {
+            Assert.Equal(expectedSequence, Neutral((await Evaluator.RunAsync(program, twin, null, null, CancellationToken.None)).Value));
+            Assert.Equal(expectedAtoms, (await Evaluator.RunFlatAsync(program, twin, null, null, CancellationToken.None)).Value);
+        }
+        else
+        {
+            Assert.Equal(expectedSequence, Neutral(Evaluator.Run(program).Value));
+            Assert.Equal(expectedAtoms, Evaluator.RunFlat(program).Value);
+            Assert.Equal(expectedSequence, Neutral((await Evaluator.RunAsync(program)).Value));
+            Assert.Equal(expectedAtoms, (await Evaluator.RunFlatAsync(program)).Value);
+        }
+    }
+
     // ── Test F: branch-lazy (deferred) module regions ───────────────────────────────────────
 
     private const string NestedBranchBody = """

@@ -310,8 +310,11 @@ public sealed record SourceProcessingLimits
     }
 
     /// <summary>
-    /// Maximum aggregate charge in UTF-16 code units for the root source, module texts accepted
-    /// for parsing, and the distinct resolved module source of each cache-hit splice. Use <c>null</c> for
+    /// Maximum aggregate source charge for one run, in UTF-16 code units. The charge includes the
+    /// root source and every module text accepted for parsing. Each cache-hit splice charges the
+    /// source of the cached view's distinct resolved closure again. This includes the module and
+    /// every module actually spliced while that view was built, counting each canonical URL once.
+    /// Use <c>null</c> for
     /// <see cref="MaxSupportedAggregateSourceLength"/>. Values above the supported maximum are
     /// clamped down to it.
     /// </summary>

@@ -18,6 +18,9 @@ namespace KatLang.Tests;
 /// stack-calibration ratio, "the async twin always stops earlier", a budget that selects another
 /// evaluator — fails this suite. Phrases are matched on the rendered text (a <c>cref</c> renders as
 /// its simple name), case-insensitively.</para>
+///
+/// <para>The same file states what the aggregate source limit charges (MOD-09), so a documentation
+/// edit that drops part of that rule fails here too.</para>
 /// </summary>
 public class LimitDocumentationContractTests
 {
@@ -89,6 +92,23 @@ public class LimitDocumentationContractTests
 
         var runOptions = Member("P:KatLang.RunOptions.EvaluationLimits");
         AssertContains(runOptions, "Limits observe a run; they never choose how it runs");
+    }
+
+    /// <summary>
+    /// Pins the shipped description of MOD-09. <see cref="SpliceChargeCompatibilityTests"/> checks the corresponding
+    /// charges for shared dependencies, unselected branches, canonical URL aliases and non-ASCII source.
+    /// </summary>
+    [Fact]
+    public void MaxAggregateSourceLength_StatesAcceptedSourceAndTheDistinctResolvedClosureOfACachedSplice()
+    {
+        var doc = Member("P:KatLang.SourceProcessingLimits.MaxAggregateSourceLength");
+        AssertContains(doc, "in UTF-16 code units");
+        AssertContains(doc, "the root source");
+        AssertContains(doc, "every module text accepted for parsing");
+        AssertContains(doc, "each cache-hit splice charges");
+        AssertContains(doc, "distinct resolved closure");
+        AssertContains(doc, "the module and every module actually spliced while that view was built");
+        AssertContains(doc, "each canonical URL once");
     }
 
     /// <summary>
