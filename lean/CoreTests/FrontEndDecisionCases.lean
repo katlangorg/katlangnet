@@ -28,17 +28,19 @@ What is compared (generator: dotnet/tests/KatLang.Tests/FrontEndDecisionCorpus.c
   family's heads;
 - `Algorithm.elaborateClauseGroup` (clause grouping, Q-35) — on every clause group of the clause-grouping
   witnesses (dotnet/tests/KatLang.Tests/ClauseGroupingDifferential.cs; each a complete program, its source
-  below): the group's ordered pre-grouping clauses, each written head with its parsed body, recorded at the
-  parser's own call to `Algorithm.ElaborateClauseGroup` together with what that call returned. Lean's helper
-  is applied to the encoded clauses, and `groupsAs` requires the result C# returned, compared whole through
-  the total structural printer: ordinary or family, the installed parameter patterns, every open list (the
-  family's own and each branch body's), the bodies' properties and rows, and the branches in order. Where a
-  family's first clause writes an `open` beside a sibling that writes none, `exposesFirstBranchOpenLeak` checks
-  that the historical X-10 shape (the family also owning that open) fails the comparison from either side.
-  Outside the comparison: what the encoder does not print (spans, C#'s written-list flag, a recovered head),
-  how the parser forms a group (membership, order, visibility, output-spreading marker, diagnostics), and
+  below) and of every LanguageSpec program the parser accepts: the group's ordered pre-grouping clauses, each
+  written head with its parsed body, recorded at the parser's own call to `Algorithm.ElaborateClauseGroup`
+  together with what that call returned. Lean's helper is applied to the encoded clauses, and `groupsAs`
+  requires the result C# returned, compared whole through the total structural printer: ordinary or family,
+  the installed parameter patterns, every open list (the family's own and each branch body's), the bodies'
+  properties and rows, and the branches in order. Where a family's first clause writes an `open` beside a
+  sibling that writes none, `exposesFirstBranchOpenLeak` checks that the historical X-10 shape (the family
+  also owning that open) fails the comparison from either side. LanguageSpec groups whose clauses and result
+  print identically share one guard that names every one of them. Outside the comparison: what the encoder
+  does not print (spans, C#'s written-list flag, a recovered head), how the parser forms a group (membership,
+  order, visibility, output-spreading marker, diagnostics), the groups of a program the parser rejects, and
   inputs with no Lean spelling (a META binder, a recovery placeholder, a literal the core cannot spell, a body
-  that still holds a Grace marker);
+  that still holds a Grace marker; the LanguageSpec ones are counted by reason in the partition);
 - `shouldTreatAsImplicitParam` (promotion) — for each candidate name of an inferring level (a name its
   rows write), the detection operation's `IsInput` verdict: `some true` for an inferred input, `some false`
   for a resolved declaration and `ambiguousAt` for the matching ambiguous lookup error. Asked as
@@ -130,7 +132,11 @@ Partition:
 - declaration validity: 598 declaring levels checked (8 with a reported collision, 8 names);
   636 innermost chains checked (14 invalid)
 - clause grouping: 6 groups of 3 clause-grouping witnesses (3 ordinary,
-  3 families; 1 with a first-clause open beside an open-less sibling)
+  3 families; 1 with a first-clause open beside an open-less sibling);
+  LanguageSpec: 888 programs, 53 rejected by the parser (32 groups recorded there, not compared);
+  784 groups of 548 programs compared (729 ordinary, 55 families: 2 of one clause,
+  47 of two, 6 of three or more; 3 with a first-clause open beside an open-less sibling)
+  under 511 guards; excluded, no Lean spelling: 57 groups (a clause body still holds a Grace marker: 5; a clause head holds a literal the Lean core cannot spell: 1; a clause head binds a META name: 51)
 
 Regenerate from the repo root with:
   $env:KATLANG_REGENERATE_FRONT_END_DECISIONS = "1"
@@ -334,6 +340,2373 @@ def g4_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [.res
 def g5_clauses : List CondBranch := [⟨.sequenceValue [.listValue []], (alg [] [] [] [.num 0])⟩, ⟨.sequenceValue [.listValue [.bind "head", .bind "rest" true]], (alg [] [] [] [(.binary .add (.resolve "head") (.call (.resolve "Total") [.resolve "rest"]))])⟩]
 def g5_grouped : Algorithm := (.conditional none [] [⟨.sequenceValue [.listValue []], (alg [] [] [] [.num 0])⟩, ⟨.sequenceValue [.listValue [.bind "head", .bind "rest" true]], (alg [] [] [] [(.binary .add (.resolve "head") (.call (.resolve "Total") [.resolve "rest"]))])⟩])
 #guard groupsAs g5_clauses g5_grouped
+
+-- The same comparison on every clause group of the 835 LanguageSpec programs the parser accepts: 784 groups under 511 guards; 57 groups with no Lean spelling are not compared.
+-- spec/need-selected-signature-payload: Inc: (x) -> ordinary (x), opens []
+-- the same clauses and result, 45 more:
+--   spec/need-callable-projection-does-not-force-value `Inc`, spec/need-family-binder-keeps-the-callable `Inc`
+--   spec/collector-alias-keeps-callable-elements `Inc`
+--   spec/collector-reference-argument-keeps-callable-elements `Inc`
+--   spec/collector-member-path-keeps-callable-elements `Inc`
+--   spec/collected-callable-survives-explicit-respread `Inc`, spec/loop-meta-plain-and-dot `Inc`
+--   spec/loop-meta-spread-before-count `Inc`, spec/implicit-forwarding-is-by-binding-name `F`
+--   spec/formula-lifting-is-one-law-for-every-callable `Inc`
+--   spec/formula-lifting-follows-the-consumers-role `Inc`, spec/root-row-block-head-is-elaborated `Inc`
+--   spec/inline-alias-value-demand-is-the-target-contract `Inc`
+--   spec/inline-formula-block-keeps-unresolved-implicit-params `Inc`
+--   spec/alias-arguments-take-the-targets-roles `Inc`, spec/computed-dot-callee-is-not-callable `Inc`
+--   spec/capture-suppresses-higher-order-identity `Increment`, spec/callable-argument-parameter-shadowing `Add1`
+--   spec/value-argument-parameter-shadowing `Inc`, spec/value-parameter-shadowing-through-nested-scope `Inc`
+--   spec/value-binder-parameter-shadowing `Inc`, spec/ancestor-callable-visible-without-same-named-parameter `Inc`
+--   spec/builtin-callable-is-an-ordinary-prelude-binding `if`, spec/no-arity-based-callable-selection `if`
+--   spec/lazy-slot-demand-is-the-ordinary-zero-argument-demand `Inc`
+--   spec/lazy-slot-demand-covers-every-builtin-value-slot `Inc`
+--   spec/dot-string-receiver-is-a-zero-argument-value-demand `Inc`
+--   spec/parameter-named-if-carries-the-supplied-callable `Inc`
+--   spec/inner-property-lifetime-alias-in-every-call `Inc`, spec/reference-head-resolves-in-its-own-scope `Inc`
+--   spec/carrier-of-a-parameter-in-every-activation `Inc`
+--   spec/open-reference-private-member-provides-public-names `Q`
+--   spec/open-reference-private-member-keeps-private-names `Q`
+--   spec/open-runtime-link-provides-its-own-namespace `Inc`
+--   spec/output-spread-lifted-call-ends-known-positions `Inc`, spec/output-spread-reference-needs-call `Inc`
+--   spec/output-spread-reference-certainly-read `Inc`, spec/hunt-loop-carrier-step-forwards `Inc`
+--   spec/hunt-loop-nested-loop-is-one-slot `Inner`, spec/hunt-meta-sticky-supply-self-demand-cycle `F`
+--   spec/hunt-meta-arguments-count-inside-own-argument `F`
+--   spec/empty-parameter-list-bare-forwarding-is-closed `Inc`
+--   spec/empty-parameter-list-never-gains-a-lifted-parameter `Inc`
+--   spec/root-input-nested-parameter-is-not-a-root-input `F`, spec/capitalized-load-is-an-ordinary-name `Load`
+def c0_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.binary .add (.resolve "x") (.num 1))])⟩]
+def c0_grouped : Algorithm := (alg ["x"] [] [] [(.binary .add (.resolve "x") (.num 1))])
+#guard groupsAs c0_clauses c0_grouped
+-- spec/need-selected-signature-payload: F: (x, y) -> ordinary (x, y), opens []
+def c1_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [(.call (.resolve "x") [.resolve "y"])])⟩]
+def c1_grouped : Algorithm := (alg ["x", "y"] [] [] [(.call (.resolve "x") [.resolve "y"])])
+#guard groupsAs c1_clauses c1_grouped
+-- spec/need-variadic-minimum-payload: F: (x, *middle, z) -> ordinary (x, *middle, z), opens []
+def c2_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "middle" true, .bind "z"], (alg [] [] [] [(.binary .add (.resolve "x") (.resolve "z"))])⟩]
+def c2_grouped : Algorithm := (algWithParameters [{ name := "x" }, { name := "middle", kind := .collecting }, { name := "z" }] [] [] [(.binary .add (.resolve "x") (.resolve "z"))])
+#guard groupsAs c2_clauses c2_grouped
+-- spec/need-closed-core-demand-is-runtime: A: (q) -> ordinary (q), opens []
+-- the same clauses and result, 1 more:
+--   spec/need-closed-demand-can-remain-unused `A`
+def c3_clauses : List CondBranch := [⟨.bind "q", (alg [] [] [] [(.binary .add (.resolve "q") (.num 1))])⟩]
+def c3_grouped : Algorithm := (alg ["q"] [] [] [(.binary .add (.resolve "q") (.num 1))])
+#guard groupsAs c3_clauses c3_grouped
+-- spec/need-closed-core-demand-is-runtime: F: (x) -> ordinary (x), opens []
+def c4_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.binary .add (.resolve "A") (.num 0))])⟩]
+def c4_grouped : Algorithm := (alg ["x"] [] [] [(.binary .add (.resolve "A") (.num 0))])
+#guard groupsAs c4_clauses c4_grouped
+-- spec/need-unused-ordinary-argument: F: (x) -> ordinary (x), opens []
+-- the same clauses and result, 1 more:
+--   spec/need-forwarding-preserves-unused-cell `G`
+def c5_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [.num 10])⟩]
+def c5_grouped : Algorithm := (alg ["x"] [] [] [.num 10])
+#guard groupsAs c5_clauses c5_grouped
+-- spec/need-unused-collector-slice: F: (*xs) -> ordinary (*xs), opens []
+-- the same clauses and result, 1 more:
+--   spec/need-collector-forwarding-preserves-unused-slice `G`
+def c6_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [.num 10])⟩]
+def c6_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 10])
+#guard groupsAs c6_clauses c6_grouped
+-- spec/need-forwarding-preserves-unused-cell: F: (x) -> ordinary (x), opens []
+def c7_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [.resolve "G"])⟩]
+def c7_grouped : Algorithm := (alg ["x"] [] [] [.resolve "G"])
+#guard groupsAs c7_clauses c7_grouped
+-- spec/need-collector-forwarding-preserves-unused-slice: F: (*xs) -> ordinary (*xs), opens []
+def c8_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [.resolve "G"])⟩]
+def c8_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.resolve "G"])
+#guard groupsAs c8_clauses c8_grouped
+-- spec/need-ordinary-conditional-selects-one-cell: Choose: (true, yes, no), (false, yes, no) -> family, opens [] | (true, yes, no) opens [], parameters [] | (false, yes, no) opens [], parameters []
+def c9_clauses : List CondBranch := [⟨.sequenceValue [.litBool true, .bind "yes", .bind "no"], (alg [] [] [] [.resolve "yes"])⟩, ⟨.sequenceValue [.litBool false, .bind "yes", .bind "no"], (alg [] [] [] [.resolve "no"])⟩]
+def c9_grouped : Algorithm := (.conditional none [] [⟨.sequenceValue [.litBool true, .bind "yes", .bind "no"], (alg [] [] [] [.resolve "yes"])⟩, ⟨.sequenceValue [.litBool false, .bind "yes", .bind "no"], (alg [] [] [] [.resolve "no"])⟩])
+#guard groupsAs c9_clauses c9_grouped
+-- spec/need-family-shares-failed-attempt-value: F: (0, x), (n, 0) -> family, opens [] | (0, x) opens [], parameters [] | (n, 0) opens [], parameters []
+def c10_clauses : List CondBranch := [⟨.sequenceValue [.litInt 0, .bind "x"], (alg [] [] [] [.num 7])⟩, ⟨.sequenceValue [.bind "n", .litInt 0], (alg [] [] [] [.resolve "n"])⟩]
+def c10_grouped : Algorithm := (.conditional none [] [⟨.sequenceValue [.litInt 0, .bind "x"], (alg [] [] [] [.num 7])⟩, ⟨.sequenceValue [.bind "n", .litInt 0], (alg [] [] [] [.resolve "n"])⟩])
+#guard groupsAs c10_clauses c10_grouped
+-- spec/need-first-loop-step-can-ignore-initial: Step: (x) -> ordinary (x), opens []
+-- the same clauses and result, 4 more:
+--   spec/need-closed-demand-can-remain-unused `Keep`, spec/need-explicit-spread-precedes-arity `F`
+--   spec/list-call-boundary `One`, spec/tick-argument-is-one-lazy-computation `Ignore`
+def c11_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [.num 7])⟩]
+def c11_grouped : Algorithm := (alg ["x"] [] [] [.num 7])
+#guard groupsAs c11_clauses c11_grouped
+-- spec/need-closed-demand-can-remain-unused: F: (x) -> ordinary (x), opens []
+def c12_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.call (.resolve "Keep") [(.call (.resolve "count") [.resolve "A"])])])⟩]
+def c12_grouped : Algorithm := (alg ["x"] [] [] [(.call (.resolve "Keep") [(.call (.resolve "count") [.resolve "A"])])])
+#guard groupsAs c12_clauses c12_grouped
+-- spec/need-wrong-arity-precedes-cell-demand: F: (x) -> ordinary (x), opens []
+-- the same clauses and result, 2 more:
+--   spec/open-of-a-callable-alias-is-refused `Lib`, spec/map-identity-preserves-empty-elements `Id`
+def c13_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [.resolve "x"])⟩]
+def c13_grouped : Algorithm := (alg ["x"] [] [] [.resolve "x"])
+#guard groupsAs c13_clauses c13_grouped
+-- spec/need-collector-demand-materializes-whole-slice: F: (*xs) -> ordinary (*xs), opens []
+-- the same clauses and result, 7 more:
+--   spec/selective-collector-whole-value-stays-eager `F`, spec/values-stay-values `Coll`
+--   spec/selection-forms-agree `Coll`, spec/output-less-argument-is-not-an-omitted-argument `Coll`
+--   spec/zero-argument-demand-follows-actual-call-arity `Only`
+--   spec/hunt-need-spread-formed-before-ordinary-cells `F`, spec/hunt-forwarding-fixed-binding-passed-whole `Coll`
+def c14_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [.resolve "xs"])⟩]
+def c14_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.resolve "xs"])
+#guard groupsAs c14_clauses c14_grouped
+-- spec/need-callable-projection-does-not-force-value: Apply: (f) -> ordinary (f), opens []
+def c15_clauses : List CondBranch := [⟨.bind "f", (alg [] [] [] [(.call (.resolve "f") [.num 4])])⟩]
+def c15_grouped : Algorithm := (alg ["f"] [] [] [(.call (.resolve "f") [.num 4])])
+#guard groupsAs c15_clauses c15_grouped
+-- spec/need-demand-order-decides-the-first-failure: F: (x, y) -> ordinary (x, y), opens []
+def c16_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [(.binary .add (.resolve "y") (.resolve "x"))])⟩]
+def c16_grouped : Algorithm := (alg ["x", "y"] [] [] [(.binary .add (.resolve "y") (.resolve "x"))])
+#guard groupsAs c16_clauses c16_grouped
+-- spec/need-wrapper-keeps-builtin-if-selection: MyIf: (c, t, e) -> ordinary (c, t, e), opens []
+def c17_clauses : List CondBranch := [⟨.sequenceValue [.bind "c", .bind "t", .bind "e"], (alg [] [] [] [(.call (.resolve "if") [.resolve "c", .resolve "t", .resolve "e"])])⟩]
+def c17_grouped : Algorithm := (alg ["c", "t", "e"] [] [] [(.call (.resolve "if") [.resolve "c", .resolve "t", .resolve "e"])])
+#guard groupsAs c17_clauses c17_grouped
+-- spec/need-wrapper-keeps-builtin-if-selection: Apply3: (f, a, b, c) -> ordinary (f, a, b, c), opens []
+-- the same clauses and result, 1 more:
+--   spec/if-composition-forms-agree `Apply3`
+def c18_clauses : List CondBranch := [⟨.sequenceValue [.bind "f", .bind "a", .bind "b", .bind "c"], (alg [] [] [] [(.call (.resolve "f") [.resolve "a", .resolve "b", .resolve "c"])])⟩]
+def c18_grouped : Algorithm := (alg ["f", "a", "b", "c"] [] [] [(.call (.resolve "f") [.resolve "a", .resolve "b", .resolve "c"])])
+#guard groupsAs c18_clauses c18_grouped
+-- spec/need-dot-receiver-is-a-supplied-computation: Second: (a, b) -> ordinary (a, b), opens []
+def c19_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .bind "b"], (alg [] [] [] [.resolve "b"])⟩]
+def c19_grouped : Algorithm := (alg ["a", "b"] [] [] [.resolve "b"])
+#guard groupsAs c19_clauses c19_grouped
+-- spec/need-dot-receiver-follows-callee-demand-order: Flip: (a, b) -> ordinary (a, b), opens []
+def c20_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .bind "b"], (alg [] [] [] [(.binary .add (.resolve "b") (.resolve "a"))])⟩]
+def c20_grouped : Algorithm := (alg ["a", "b"] [] [] [(.binary .add (.resolve "b") (.resolve "a"))])
+#guard groupsAs c20_clauses c20_grouped
+-- spec/need-family-binder-keeps-the-callable: App: (f, 0), (f, n) -> family, opens [] | (f, 0) opens [], parameters [] | (f, n) opens [], parameters []
+def c21_clauses : List CondBranch := [⟨.sequenceValue [.bind "f", .litInt 0], (alg [] [] [] [.num 0])⟩, ⟨.sequenceValue [.bind "f", .bind "n"], (alg [] [] [] [(.call (.resolve "f") [.resolve "n"])])⟩]
+def c21_grouped : Algorithm := (.conditional none [] [⟨.sequenceValue [.bind "f", .litInt 0], (alg [] [] [] [.num 0])⟩, ⟨.sequenceValue [.bind "f", .bind "n"], (alg [] [] [] [(.call (.resolve "f") [.resolve "n"])])⟩])
+#guard groupsAs c21_clauses c21_grouped
+-- spec/need-family-binder-keeps-the-callable: R: (z) -> ordinary (z), opens []
+def c22_clauses : List CondBranch := [⟨.bind "z", (alg [] [] [] [(.call (.resolve "App") [.resolve "Inc", .num 5])])⟩]
+def c22_grouped : Algorithm := (alg ["z"] [] [] [(.call (.resolve "App") [.resolve "Inc", .num 5])])
+#guard groupsAs c22_clauses c22_grouped
+-- spec/need-deconstruction-runs-on-first-target-demand: I: (f) -> ordinary (f), opens []
+def c23_clauses : List CondBranch := [⟨.bind "f", (alg [] [] [] [.num 0])⟩]
+def c23_grouped : Algorithm := (alg ["f"] [] [] [.num 0])
+#guard groupsAs c23_clauses c23_grouped
+-- spec/collector-alias-keeps-known-slice: Coll: (*ys) -> ordinary (*ys), opens []
+-- the same clauses and result, 5 more:
+--   spec/collector-carrier-spread-is-arbitrary `Coll`, spec/collector-reference-argument-keeps-known-slice `Coll`
+--   spec/collector-reference-argument-carrier-stays-arbitrary `Coll`
+--   spec/collector-member-path-keeps-known-slice `Coll`
+--   spec/collector-member-nontransparent-spread-is-arbitrary `Coll`
+def c24_clauses : List CondBranch := [⟨.bind "ys" true, (alg [] [] [] [.num 0])⟩]
+def c24_grouped : Algorithm := (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0])
+#guard groupsAs c24_clauses c24_grouped
+-- spec/collector-alias-keeps-known-slice: F: (*xs) -> ordinary (*xs), opens []
+-- the same clauses and result, 2 more:
+--   spec/collector-alias-demand-raises-the-element-failure `F`, spec/collector-carrier-spread-is-arbitrary `F`
+def c25_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [privateProp "A" (alg [] [] [] [.resolve "xs"])] [(.call (.resolve "Coll") [(.sequenceSpread (.resolve "A"))])])⟩]
+def c25_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "A" (alg [] [] [] [.resolve "xs"])] [(.call (.resolve "Coll") [(.sequenceSpread (.resolve "A"))])])
+#guard groupsAs c25_clauses c25_grouped
+-- spec/collector-alias-keeps-callable-elements: Apply: (f) -> ordinary (f), opens []
+-- the same clauses and result, 2 more:
+--   spec/collector-member-path-keeps-callable-elements `Apply`
+--   spec/collected-callable-survives-explicit-respread `Apply`
+def c26_clauses : List CondBranch := [⟨.bind "f", (alg [] [] [] [(.call (.resolve "f") [.num 9])])⟩]
+def c26_grouped : Algorithm := (alg ["f"] [] [] [(.call (.resolve "f") [.num 9])])
+#guard groupsAs c26_clauses c26_grouped
+-- spec/collector-alias-keeps-callable-elements: Fwd: (*fs) -> ordinary (*fs), opens []
+def c27_clauses : List CondBranch := [⟨.bind "fs" true, (alg [] [] [privateProp "A" (alg [] [] [] [.resolve "fs"])] [(.call (.resolve "Apply") [(.sequenceSpread (.resolve "A"))])])⟩]
+def c27_grouped : Algorithm := (algWithParameters [{ name := "fs", kind := .collecting }] [] [privateProp "A" (alg [] [] [] [.resolve "fs"])] [(.call (.resolve "Apply") [(.sequenceSpread (.resolve "A"))])])
+#guard groupsAs c27_clauses c27_grouped
+-- spec/collector-alias-demand-raises-the-element-failure: Coll: (*ys) -> ordinary (*ys), opens []
+-- the same clauses and result, 1 more:
+--   spec/collector-member-path-demand-raises-the-element-failure `Coll`
+def c28_clauses : List CondBranch := [⟨.bind "ys" true, (alg [] [] [] [.resolve "ys"])⟩]
+def c28_grouped : Algorithm := (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.resolve "ys"])
+#guard groupsAs c28_clauses c28_grouped
+-- spec/collector-reference-argument-keeps-known-slice: Pass: (v) -> ordinary (v), opens []
+-- the same clauses and result, 1 more:
+--   spec/collector-reference-argument-carrier-stays-arbitrary `Pass`
+def c29_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [] [(.call (.resolve "Coll") [(.sequenceSpread (.resolve "v"))])])⟩]
+def c29_grouped : Algorithm := (alg ["v"] [] [] [(.call (.resolve "Coll") [(.sequenceSpread (.resolve "v"))])])
+#guard groupsAs c29_clauses c29_grouped
+-- spec/collector-reference-argument-keeps-known-slice: F: (*xs) -> ordinary (*xs), opens []
+-- the same clauses and result, 4 more:
+--   spec/collector-reference-argument-is-one-argument `F`
+--   spec/collector-reference-argument-keeps-callable-elements `F`
+--   spec/collector-reference-argument-arity-precedes-elements `F`
+--   spec/collector-reference-argument-carrier-stays-arbitrary `F`
+def c30_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [privateProp "A" (alg [] [] [] [.resolve "xs"])] [(.call (.resolve "Pass") [.resolve "A"])])⟩]
+def c30_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "A" (alg [] [] [] [.resolve "xs"])] [(.call (.resolve "Pass") [.resolve "A"])])
+#guard groupsAs c30_clauses c30_grouped
+-- spec/collector-reference-argument-is-one-argument: Count: (*ys) -> ordinary (*ys), opens []
+def c31_clauses : List CondBranch := [⟨.bind "ys" true, (alg [] [] [] [(.dotCall (.resolve "ys") "count" none)])⟩]
+def c31_grouped : Algorithm := (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [(.dotCall (.resolve "ys") "count" none)])
+#guard groupsAs c31_clauses c31_grouped
+-- spec/collector-reference-argument-is-one-argument: Pass: (v) -> ordinary (v), opens []
+def c32_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [] [(.call (.resolve "Count") [.resolve "v"]), (.call (.resolve "Count") [(.sequenceSpread (.resolve "v"))])])⟩]
+def c32_grouped : Algorithm := (alg ["v"] [] [] [(.call (.resolve "Count") [.resolve "v"]), (.call (.resolve "Count") [(.sequenceSpread (.resolve "v"))])])
+#guard groupsAs c32_clauses c32_grouped
+-- spec/collector-reference-argument-keeps-callable-elements: Apply: (f, *rest) -> ordinary (f, *rest), opens []
+def c33_clauses : List CondBranch := [⟨.sequenceValue [.bind "f", .bind "rest" true], (alg [] [] [] [(.call (.resolve "f") [.num 9])])⟩]
+def c33_grouped : Algorithm := (algWithParameters [{ name := "f" }, { name := "rest", kind := .collecting }] [] [] [(.call (.resolve "f") [.num 9])])
+#guard groupsAs c33_clauses c33_grouped
+-- spec/collector-reference-argument-keeps-callable-elements: Pass: (v) -> ordinary (v), opens []
+def c34_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [] [(.call (.resolve "Apply") [(.sequenceSpread (.resolve "v"))])])⟩]
+def c34_grouped : Algorithm := (alg ["v"] [] [] [(.call (.resolve "Apply") [(.sequenceSpread (.resolve "v"))])])
+#guard groupsAs c34_clauses c34_grouped
+-- spec/collector-reference-argument-arity-precedes-elements: Two: (a, b) -> ordinary (a, b), opens []
+-- the same clauses and result, 1 more:
+--   spec/arity-too-many-arguments `KeepFirst`
+def c35_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .bind "b"], (alg [] [] [] [.resolve "a"])⟩]
+def c35_grouped : Algorithm := (alg ["a", "b"] [] [] [.resolve "a"])
+#guard groupsAs c35_clauses c35_grouped
+-- spec/collector-reference-argument-arity-precedes-elements: Pass: (v) -> ordinary (v), opens []
+def c36_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [] [(.call (.resolve "Two") [(.sequenceSpread (.resolve "v"))])])⟩]
+def c36_grouped : Algorithm := (alg ["v"] [] [] [(.call (.resolve "Two") [(.sequenceSpread (.resolve "v"))])])
+#guard groupsAs c36_clauses c36_grouped
+-- spec/selective-collector-count-reads-positions: CountItems: (*xs) -> ordinary (*xs), opens []
+-- the same clauses and result, 6 more:
+--   spec/values-stay-values `Cnt`, spec/forwarded-callable-keeps-its-algorithm-channel `Cnt`
+--   spec/zero-argument-callable-name-is-read-not-lifted `Cnt`
+--   spec/hunt-output-spread-empty-rows-supply-nothing `G`
+--   spec/hunt-forwarding-collector-to-collector-respreads `Coll`
+--   spec/hunt-forwarding-collecting-only-callee-is-read `Cnt`
+def c37_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [(.dotCall (.resolve "xs") "count" none)])⟩]
+def c37_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.resolve "xs") "count" none)])
+#guard groupsAs c37_clauses c37_grouped
+-- spec/selective-collector-selection-demands-selected-positions: F: (*xs) -> ordinary (*xs), opens []
+def c38_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [(.index (.resolve "xs") [.num 1, .num 0, .num 1])])⟩]
+def c38_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.index (.resolve "xs") [.num 1, .num 0, .num 1])])
+#guard groupsAs c38_clauses c38_grouped
+-- spec/selective-collector-first-selects-one-element: FirstItem: (*xs) -> ordinary (*xs), opens []
+def c39_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [(.index (.resolve "xs") [.num 0])])⟩]
+def c39_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.index (.resolve "xs") [.num 0])])
+#guard groupsAs c39_clauses c39_grouped
+-- spec/selective-collector-take-demands-its-prefix: Prefix: (*xs) -> ordinary (*xs), opens []
+def c40_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [(.dotCall (.resolve "xs") "take" (some [.num 1]))])⟩]
+def c40_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.resolve "xs") "take" (some [.num 1]))])
+#guard groupsAs c40_clauses c40_grouped
+-- spec/selective-collector-take-needs-the-prefix-element: Prefix: (*xs) -> ordinary (*xs), opens []
+def c41_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [(.dotCall (.resolve "xs") "take" (some [.num 2]))])⟩]
+def c41_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.resolve "xs") "take" (some [.num 2]))])
+#guard groupsAs c41_clauses c41_grouped
+-- spec/selective-collector-effects-follow-first-demand: F: (*xs) -> ordinary (*xs), opens []
+def c42_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [(.index (.resolve "xs") [.num 1]), (.index (.resolve "xs") [.num 0]), (.index (.resolve "xs") [.num 1])])⟩]
+def c42_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.index (.resolve "xs") [.num 1]), (.index (.resolve "xs") [.num 0]), (.index (.resolve "xs") [.num 1])])
+#guard groupsAs c42_clauses c42_grouped
+-- spec/selective-collector-reads-through-a-transparent-reference: F: (*xs) -> ordinary (*xs), opens []
+def c43_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [privateProp "A" (alg [] [] [] [.resolve "xs"]), privateProp "Box" (alg [] [] [publicProp "B" (alg [] [] [] [.resolve "A"])] [.num 0])] [(.dotCall (.resolve "A") "count" none), (.index (.dotCall (.resolve "Box") "B" none) [.num 0])])⟩]
+def c43_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "A" (alg [] [] [] [.resolve "xs"]), privateProp "Box" (alg [] [] [publicProp "B" (alg [] [] [] [.resolve "A"])] [.num 0])] [(.dotCall (.resolve "A") "count" none), (.index (.dotCall (.resolve "Box") "B" none) [.num 0])])
+#guard groupsAs c43_clauses c43_grouped
+-- spec/selective-collector-written-list-stays-eager: F: (*xs) -> ordinary (*xs), opens []
+def c44_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [(.index (.listLiteral [(.sequenceSpread (.resolve "xs"))]) [.num 0])])⟩]
+def c44_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.index (.listLiteral [(.sequenceSpread (.resolve "xs"))]) [.num 0])])
+#guard groupsAs c44_clauses c44_grouped
+-- spec/selective-collector-carrier-stays-eager: F: (*xs) -> ordinary (*xs), opens []
+def c45_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [privateProp "A" (alg [] [] [] [.resolve "xs"])] [(.dotCall (.resolve "A") "count" none)])⟩]
+def c45_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "A" (alg [] [] [] [.resolve "xs"])] [(.dotCall (.resolve "A") "count" none)])
+#guard groupsAs c45_clauses c45_grouped
+-- spec/collector-member-path-keeps-known-slice: F: (*xs) -> ordinary (*xs), opens []
+-- the same clauses and result, 2 more:
+--   spec/collector-member-path-demand-raises-the-element-failure `F`
+--   spec/collector-member-nontransparent-spread-is-arbitrary `F`
+def c46_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [privateProp "Box" (alg [] [] [publicProp "A" (alg [] [] [] [.resolve "xs"])] [.num 0])] [(.call (.resolve "Coll") [(.sequenceSpread (.dotCall (.resolve "Box") "A" none))])])⟩]
+def c46_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "Box" (alg [] [] [publicProp "A" (alg [] [] [] [.resolve "xs"])] [.num 0])] [(.call (.resolve "Coll") [(.sequenceSpread (.dotCall (.resolve "Box") "A" none))])])
+#guard groupsAs c46_clauses c46_grouped
+-- spec/collector-member-path-keeps-callable-elements: Fwd: (*fs) -> ordinary (*fs), opens []
+def c47_clauses : List CondBranch := [⟨.bind "fs" true, (alg [] [] [privateProp "Box" (alg [] [] [publicProp "A" (alg [] [] [] [.resolve "fs"])] [.num 0])] [(.call (.resolve "Apply") [(.sequenceSpread (.dotCall (.resolve "Box") "A" none))])])⟩]
+def c47_grouped : Algorithm := (algWithParameters [{ name := "fs", kind := .collecting }] [] [privateProp "Box" (alg [] [] [publicProp "A" (alg [] [] [] [.resolve "fs"])] [.num 0])] [(.call (.resolve "Apply") [(.sequenceSpread (.dotCall (.resolve "Box") "A" none))])])
+#guard groupsAs c47_clauses c47_grouped
+-- spec/collected-callable-survives-explicit-respread: Fwd: (*fs) -> ordinary (*fs), opens []
+def c48_clauses : List CondBranch := [⟨.bind "fs" true, (alg [] [] [] [(.call (.resolve "Apply") [(.sequenceSpread (.resolve "fs"))])])⟩]
+def c48_grouped : Algorithm := (algWithParameters [{ name := "fs", kind := .collecting }] [] [] [(.call (.resolve "Apply") [(.sequenceSpread (.resolve "fs"))])])
+#guard groupsAs c48_clauses c48_grouped
+-- spec/boolean-predicates-and-patterns: F: (true), (false) -> family, opens [] | (true) opens [], parameters [] | (false) opens [], parameters []
+def c49_clauses : List CondBranch := [⟨.litBool true, (alg [] [] [] [.boolLiteral false])⟩, ⟨.litBool false, (alg [] [] [] [.boolLiteral true])⟩]
+def c49_grouped : Algorithm := (.conditional none [] [⟨.litBool true, (alg [] [] [] [.boolLiteral false])⟩, ⟨.litBool false, (alg [] [] [] [.boolLiteral true])⟩])
+#guard groupsAs c49_clauses c49_grouped
+-- spec/boolean-loop-state-transition: S: (x) -> ordinary (x), opens []
+def c50_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.call (.resolve "if") [(.comparison (.resolve "x") [{ op := .eq, operand := (.boolLiteral true) }]), .num 0, .boolLiteral true]), (.comparison (.resolve "x") [{ op := .ne, operand := (.num 0) }])])⟩]
+def c50_grouped : Algorithm := (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.resolve "x") [{ op := .eq, operand := (.boolLiteral true) }]), .num 0, .boolLiteral true]), (.comparison (.resolve "x") [{ op := .ne, operand := (.num 0) }])])
+#guard groupsAs c50_clauses c50_grouped
+-- spec/boolean-predicate-rejects-visible-empty: F: (x) -> ordinary (x), opens []
+def c51_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [.boolLiteral true, (.emptySequence 0)])⟩]
+def c51_grouped : Algorithm := (alg ["x"] [] [] [.boolLiteral true, (.emptySequence 0)])
+#guard groupsAs c51_clauses c51_grouped
+-- spec/logical-and-or-short-circuit: Safe: (n, d) -> ordinary (n, d), opens []
+def c52_clauses : List CondBranch := [⟨.sequenceValue [.bind "n", .bind "d"], (alg [] [] [] [(.binary .and (.comparison (.resolve "d") [{ op := .ne, operand := (.num 0) }]) (.comparison (.binary .div (.resolve "n") (.resolve "d")) [{ op := .gt, operand := (.num 1) }]))])⟩]
+def c52_grouped : Algorithm := (alg ["n", "d"] [] [] [(.binary .and (.comparison (.resolve "d") [{ op := .ne, operand := (.num 0) }]) (.comparison (.binary .div (.resolve "n") (.resolve "d")) [{ op := .gt, operand := (.num 1) }]))])
+#guard groupsAs c52_clauses c52_grouped
+-- spec/call-reentry-identity: I: (a) -> ordinary (a), opens []
+-- the same clauses and result, 3 more:
+--   spec/fixed-empty-arg-visible `F`, spec/fixed-empty-spread-zero-items `F`, spec/map-single-item `M`
+def c53_clauses : List CondBranch := [⟨.bind "a", (alg [] [] [] [.resolve "a"])⟩]
+def c53_grouped : Algorithm := (alg ["a"] [] [] [.resolve "a"])
+#guard groupsAs c53_clauses c53_grouped
+-- spec/call-value-boundary: F: (*a) -> ordinary (*a), opens []
+def c54_clauses : List CondBranch := [⟨.bind "a" true, (alg [] [] [] [.resolve "a"])⟩]
+def c54_grouped : Algorithm := (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.resolve "a"])
+#guard groupsAs c54_clauses c54_grouped
+-- spec/loop-result-is-one-value: Fibonacci: (a, b) -> ordinary (a, b), opens []
+-- the same clauses and result, 3 more:
+--   spec/loop-nested-step-row-is-one-slot `Fibonacci`, spec/output-spread-loop-step-through-a-wrapper `Fib`
+--   spec/output-spread-marked-call-as-loop-receiver `Fib`
+def c55_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .bind "b"], (alg [] [] [] [.resolve "b", (.binary .add (.resolve "a") (.resolve "b"))])⟩]
+def c55_grouped : Algorithm := (alg ["a", "b"] [] [] [.resolve "b", (.binary .add (.resolve "a") (.resolve "b"))])
+#guard groupsAs c55_clauses c55_grouped
+-- spec/loop-step-patterns-only-bind: Dup: (x, x) -> ordinary (x, x), opens []
+def c56_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [(.sequenceSpread (.capture [(.binary .add (.resolve "x") (.num 1)), (.binary .add (.resolve "x") (.num 1))]))])⟩]
+def c56_grouped : Algorithm := (alg ["x", "x"] [] [] [(.sequenceSpread (.capture [(.binary .add (.resolve "x") (.num 1)), (.binary .add (.resolve "x") (.num 1))]))])
+#guard groupsAs c56_clauses c56_grouped
+-- spec/loop-step-patterns-only-bind: Same: (x, x) -> ordinary (x, x), opens []
+def c57_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [(.binary .add (.resolve "x") (.num 1)), (.binary .add (.resolve "x") (.num 1))])⟩]
+def c57_grouped : Algorithm := (alg ["x", "x"] [] [] [(.binary .add (.resolve "x") (.num 1)), (.binary .add (.resolve "x") (.num 1))])
+#guard groupsAs c57_clauses c57_grouped
+-- spec/loop-step-patterns-only-bind: Step: ((a, b)) -> ordinary ((a, b)), opens []
+def c58_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue [.bind "a", .bind "b"]], (alg [] [] [] [(.capture [.resolve "b", (.binary .add (.resolve "a") (.resolve "b"))])])⟩]
+def c58_grouped : Algorithm := (algWithParameterPatterns [.sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.capture [.resolve "b", (.binary .add (.resolve "a") (.resolve "b"))])])
+#guard groupsAs c58_clauses c58_grouped
+-- spec/loop-nested-step-row-is-one-slot: Two: (a, b) -> ordinary (a, b), opens []
+def c59_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .bind "b"], (alg [] [] [] [(.sequenceSpread (.call (.resolve "repeat") [(.call (.resolve "Fibonacci") [.resolve "a", .resolve "b"]), .num 2]))])⟩]
+def c59_grouped : Algorithm := (alg ["a", "b"] [] [] [(.sequenceSpread (.call (.resolve "repeat") [(.call (.resolve "Fibonacci") [.resolve "a", .resolve "b"]), .num 2]))])
+#guard groupsAs c59_clauses c59_grouped
+-- spec/loop-step-clause-family: Step: (0), (n) -> family, opens [] | (0) opens [], parameters [] | (n) opens [], parameters []
+-- the same clauses and result, 1 more:
+--   spec/loop-step-alias-follows-target `Step`
+def c60_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [(.binary .sub (.resolve "n") (.num 1))])⟩]
+def c60_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [(.binary .sub (.resolve "n") (.num 1))])⟩])
+#guard groupsAs c60_clauses c60_grouped
+-- spec/loop-step-family-while: Countdown: (0), (n) -> family, opens [] | (0) opens [], parameters [] | (n) opens [], parameters []
+def c61_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [] [.num 0, .boolLiteral false])⟩, ⟨.bind "n", (alg [] [] [] [(.binary .sub (.resolve "n") (.num 1)), .boolLiteral true])⟩]
+def c61_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0, .boolLiteral false])⟩, ⟨.bind "n", (alg [] [] [] [(.binary .sub (.resolve "n") (.num 1)), .boolLiteral true])⟩])
+#guard groupsAs c61_clauses c61_grouped
+-- spec/loop-while-condition-first-skips-transition: Step: (x) -> ordinary (x), opens []
+def c62_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.binary .div (.num 10) (.binary .sub (.resolve "x") (.num 1))), (.comparison (.resolve "x") [{ op := .gt, operand := (.num 1) }])])⟩]
+def c62_grouped : Algorithm := (alg ["x"] [] [] [(.binary .div (.num 10) (.binary .sub (.resolve "x") (.num 1))), (.comparison (.resolve "x") [{ op := .gt, operand := (.num 1) }])])
+#guard groupsAs c62_clauses c62_grouped
+-- spec/loop-while-condition-first-trailing-empty-spread: Tail: (n) -> ordinary (n), opens []
+def c63_clauses : List CondBranch := [⟨.bind "n", (alg [] [] [] [(.emptySequence 0)])⟩]
+def c63_grouped : Algorithm := (alg ["n"] [] [] [(.emptySequence 0)])
+#guard groupsAs c63_clauses c63_grouped
+-- spec/loop-while-condition-first-trailing-empty-spread: Step: (n) -> ordinary (n), opens []
+def c64_clauses : List CondBranch := [⟨.bind "n", (alg [] [] [] [(.binary .add (.resolve "n") (.num 1)), (.comparison (.resolve "n") [{ op := .lt, operand := (.num 2) }]), (.sequenceSpread (.call (.resolve "Tail") [.resolve "n"]))])⟩]
+def c64_grouped : Algorithm := (alg ["n"] [] [] [(.binary .add (.resolve "n") (.num 1)), (.comparison (.resolve "n") [{ op := .lt, operand := (.num 2) }]), (.sequenceSpread (.call (.resolve "Tail") [.resolve "n"]))])
+#guard groupsAs c64_clauses c64_grouped
+-- spec/loop-while-condition-first-row-granular: Pack: (x) -> ordinary (x), opens []
+def c65_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.binary .sub (.resolve "x") (.num 1)), (.comparison (.resolve "x") [{ op := .gt, operand := (.num 1) }])])⟩]
+def c65_grouped : Algorithm := (alg ["x"] [] [] [(.binary .sub (.resolve "x") (.num 1)), (.comparison (.resolve "x") [{ op := .gt, operand := (.num 1) }])])
+#guard groupsAs c65_clauses c65_grouped
+-- spec/loop-while-condition-first-row-granular: Step: (x) -> ordinary (x), opens []
+def c66_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.sequenceSpread (.call (.resolve "Pack") [.resolve "x"]))])⟩]
+def c66_grouped : Algorithm := (alg ["x"] [] [] [(.sequenceSpread (.call (.resolve "Pack") [.resolve "x"]))])
+#guard groupsAs c66_clauses c66_grouped
+-- spec/loop-step-family-multi-slot: Gcd: (a, 0), (a, b) -> family, opens [] | (a, 0) opens [], parameters [] | (a, b) opens [], parameters []
+def c67_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .litInt 0], (alg [] [] [] [.resolve "a", .num 0, .boolLiteral false])⟩, ⟨.sequenceValue [.bind "a", .bind "b"], (alg [] [] [] [.resolve "b", (.binary .mod (.resolve "a") (.resolve "b")), .boolLiteral true])⟩]
+def c67_grouped : Algorithm := (.conditional none [] [⟨.sequenceValue [.bind "a", .litInt 0], (alg [] [] [] [.resolve "a", .num 0, .boolLiteral false])⟩, ⟨.sequenceValue [.bind "a", .bind "b"], (alg [] [] [] [.resolve "b", (.binary .mod (.resolve "a") (.resolve "b")), .boolLiteral true])⟩])
+#guard groupsAs c67_clauses c67_grouped
+-- spec/loop-step-builtin-is-one-row-wrapper: C: (c) -> ordinary (c), opens []
+def c68_clauses : List CondBranch := [⟨.bind "c", (alg [] [] [] [(.call (.resolve "count") [.resolve "c"])])⟩]
+def c68_grouped : Algorithm := (alg ["c"] [] [] [(.call (.resolve "count") [.resolve "c"])])
+#guard groupsAs c68_clauses c68_grouped
+-- spec/loop-step-value-is-rejected: Run: (f) -> ordinary (f), opens []
+def c69_clauses : List CondBranch := [⟨.bind "f", (alg [] [] [] [(.call (.resolve "repeat") [(.call (.resolve "f") [.num 0]), .num 1])])⟩]
+def c69_grouped : Algorithm := (alg ["f"] [] [] [(.call (.resolve "repeat") [(.call (.resolve "f") [.num 0]), .num 1])])
+#guard groupsAs c69_clauses c69_grouped
+-- spec/loop-step-zero-iterations-never-projects: Run: (f, s) -> ordinary (f, s), opens []
+def c70_clauses : List CondBranch := [⟨.sequenceValue [.bind "f", .bind "s"], (alg [] [] [] [(.call (.resolve "repeat") [(.call (.resolve "f") [.resolve "s"]), .num 0])])⟩]
+def c70_grouped : Algorithm := (alg ["f", "s"] [] [] [(.call (.resolve "repeat") [(.call (.resolve "f") [.resolve "s"]), .num 0])])
+#guard groupsAs c70_clauses c70_grouped
+-- spec/loop-step-family-no-match-is-ordinary: F: (0), (1) -> family, opens [] | (0) opens [], parameters [] | (1) opens [], parameters []
+def c71_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [] [.num 1])⟩, ⟨.litInt 1, (alg [] [] [] [.num 2])⟩]
+def c71_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1])⟩, ⟨.litInt 1, (alg [] [] [] [.num 2])⟩])
+#guard groupsAs c71_clauses c71_grouped
+-- spec/loop-step-builtin-argument-blame: G: (z) -> ordinary (z), opens []
+def c72_clauses : List CondBranch := [⟨.bind "z", (alg [] [] [] [(.call (.resolve "repeat") [(.call (.resolve "count") [(.algorithmExpr (alg [] [] [] [(.binary .add (.resolve "q") (.num 1))]))]), .num 1])])⟩]
+def c72_grouped : Algorithm := (alg ["z"] [] [] [(.call (.resolve "repeat") [(.call (.resolve "count") [(.algorithmExpr (alg [] [] [] [(.binary .add (.resolve "q") (.num 1))]))]), .num 1])])
+#guard groupsAs c72_clauses c72_grouped
+-- spec/loop-meta-plain-and-dot: Step: (x) -> ordinary (x), opens []
+-- the same clauses and result, 5 more:
+--   spec/loop-meta-no-implicit-provenance `Step`, spec/loop-meta-qualified-step `S`
+--   spec/loop-meta-exact-arity `Step`, spec/loop-meta-forwarding `Step`
+--   spec/call-reference-algorithm-loops `Step`
+def c73_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.binary .add (.resolve "x") (.num 1)), (.comparison (.resolve "x") [{ op := .lt, operand := (.num 3) }])])⟩]
+def c73_grouped : Algorithm := (alg ["x"] [] [] [(.binary .add (.resolve "x") (.num 1)), (.comparison (.resolve "x") [{ op := .lt, operand := (.num 3) }])])
+#guard groupsAs c73_clauses c73_grouped
+-- spec/loop-meta-forwarding: W: (step) -> ordinary (step), opens []
+def c74_clauses : List CondBranch := [⟨.bind "step", (alg [] [] [] [(.call (.resolve "while") [.resolve "step"])])⟩]
+def c74_grouped : Algorithm := (alg ["step"] [] [] [(.call (.resolve "while") [.resolve "step"])])
+#guard groupsAs c74_clauses c74_grouped
+-- spec/repeated-spread-fixed-point: Collect: (*items) -> ordinary (*items), opens []
+-- the same clauses and result, 7 more:
+--   spec/repeated-spread-singleton-opens `Collect`, spec/scalar-spread-neutral `Collect`
+--   spec/variadic-forwarding-list-spread `Target`, spec/variadic-receiver-distinction `Inspect`
+--   spec/parentheses-group-syntax `Collect`, spec/collecting-parameter-receives-a-list-at-every-length `Gather`
+--   spec/callback-variadic-collects `Collect`
+def c75_clauses : List CondBranch := [⟨.bind "items" true, (alg [] [] [] [.resolve "items"])⟩]
+def c75_grouped : Algorithm := (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.resolve "items"])
+#guard groupsAs c75_clauses c75_grouped
+-- spec/fixed-call-preserves-boundaries: Add: (x, y) -> ordinary (x, y), opens []
+-- the same clauses and result, 7 more:
+--   spec/call-reference-arguments-view `Add`, spec/arguments-spread-forwards-the-original-arguments `Add`
+--   spec/arguments-view-is-not-a-collection `Add`, spec/open-parameterized-fallback-row-is-refused `Add`
+--   spec/output-spread-argument-and-element-slots `Add`, spec/decon-argument-view-binds-each-fixed-target `Add`
+--   spec/decon-argument-view-lone-collector-lists-every-position `Add`
+def c76_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [(.binary .add (.resolve "x") (.resolve "y"))])⟩]
+def c76_grouped : Algorithm := (alg ["x", "y"] [] [] [(.binary .add (.resolve "x") (.resolve "y"))])
+#guard groupsAs c76_clauses c76_grouped
+-- spec/spread-fills-remaining-slots: Use: (a, b, c) -> ordinary (a, b, c), opens []
+-- the same clauses and result, 3 more:
+--   spec/list-call-boundary `F`, spec/same-arity-user-if-keeps-user-identity `if`
+--   spec/output-spread-receiver-edge-is-the-lowered-call `Add3`
+def c77_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .bind "b", .bind "c"], (alg [] [] [] [(.binary .add (.binary .add (.resolve "a") (.resolve "b")) (.resolve "c"))])⟩]
+def c77_grouped : Algorithm := (alg ["a", "b", "c"] [] [] [(.binary .add (.binary .add (.resolve "a") (.resolve "b")) (.resolve "c"))])
+#guard groupsAs c77_clauses c77_grouped
+-- spec/variadic-empty-arg-vs-spread: F: (*a) -> ordinary (*a), opens []
+def c78_clauses : List CondBranch := [⟨.bind "a" true, (alg [] [] [] [(.dotCall (.resolve "a") "count" none)])⟩]
+def c78_grouped : Algorithm := (algWithParameters [{ name := "a", kind := .collecting }] [] [] [(.dotCall (.resolve "a") "count" none)])
+#guard groupsAs c78_clauses c78_grouped
+-- spec/variadic-grouped-and-spread: G: (*x) -> ordinary (*x), opens []
+def c79_clauses : List CondBranch := [⟨.bind "x" true, (alg [] [] [] [(.dotCall (.resolve "x") "sum" none)])⟩]
+def c79_grouped : Algorithm := (algWithParameters [{ name := "x", kind := .collecting }] [] [] [(.dotCall (.resolve "x") "sum" none)])
+#guard groupsAs c79_clauses c79_grouped
+-- spec/variadic-siblings-preserved: G: (*x) -> ordinary (*x), opens []
+def c80_clauses : List CondBranch := [⟨.bind "x" true, (alg [] [] [] [(.dotCall (.resolve "x") "count" none)])⟩]
+def c80_grouped : Algorithm := (algWithParameters [{ name := "x", kind := .collecting }] [] [] [(.dotCall (.resolve "x") "count" none)])
+#guard groupsAs c80_clauses c80_grouped
+-- spec/variadic-capture-collects-list: F: (*x) -> ordinary (*x), opens []
+def c81_clauses : List CondBranch := [⟨.bind "x" true, (alg [] [] [] [.resolve "x"])⟩]
+def c81_grouped : Algorithm := (algWithParameters [{ name := "x", kind := .collecting }] [] [] [.resolve "x"])
+#guard groupsAs c81_clauses c81_grouped
+-- spec/variadic-forwarding-list-spread: Forward: (*items) -> ordinary (*items), opens []
+def c82_clauses : List CondBranch := [⟨.bind "items" true, (alg [] [] [] [(.call (.resolve "Target") [(.sequenceSpread (.resolve "items"))])])⟩]
+def c82_grouped : Algorithm := (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.call (.resolve "Target") [(.sequenceSpread (.resolve "items"))])])
+#guard groupsAs c82_clauses c82_grouped
+-- spec/implicit-forwarding-source-kind: Target: (tag, *items) -> ordinary (tag, *items), opens []
+-- the same clauses and result, 1 more:
+--   spec/forwarding-reused-binding-kind-preserves-values `Target`
+def c83_clauses : List CondBranch := [⟨.sequenceValue [.bind "tag", .bind "items" true], (alg [] [] [] [.resolve "items"])⟩]
+def c83_grouped : Algorithm := (algWithParameters [{ name := "tag" }, { name := "items", kind := .collecting }] [] [] [.resolve "items"])
+#guard groupsAs c83_clauses c83_grouped
+-- spec/implicit-forwarding-source-kind: Use: (tag, items) -> ordinary (tag, items), opens []
+def c84_clauses : List CondBranch := [⟨.sequenceValue [.bind "tag", .bind "items"], (alg [] [] [] [.resolve "Target"])⟩]
+def c84_grouped : Algorithm := (alg ["tag", "items"] [] [] [.resolve "Target"])
+#guard groupsAs c84_clauses c84_grouped
+-- spec/implicit-forwarding-source-kind: UseVariadic: (tag, *items) -> ordinary (tag, *items), opens []
+def c85_clauses : List CondBranch := [⟨.sequenceValue [.bind "tag", .bind "items" true], (alg [] [] [] [.resolve "Target"])⟩]
+def c85_grouped : Algorithm := (algWithParameters [{ name := "tag" }, { name := "items", kind := .collecting }] [] [] [.resolve "Target"])
+#guard groupsAs c85_clauses c85_grouped
+-- spec/dot-receiver-passes-a-value: Mean: (*Vector) -> ordinary (*Vector), opens []
+def c86_clauses : List CondBranch := [⟨.bind "Vector" true, (alg [] [] [] [(.binary .div (.dotCall (.resolve "Vector") "sum" none) (.dotCall (.resolve "Vector") "count" none))])⟩]
+def c86_grouped : Algorithm := (algWithParameters [{ name := "Vector", kind := .collecting }] [] [] [(.binary .div (.dotCall (.resolve "Vector") "sum" none) (.dotCall (.resolve "Vector") "count" none))])
+#guard groupsAs c86_clauses c86_grouped
+-- spec/values-stay-values: CntValue: (x) -> ordinary (x), opens []
+def c87_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.dotCall (.resolve "x") "count" none)])⟩]
+def c87_grouped : Algorithm := (alg ["x"] [] [] [(.dotCall (.resolve "x") "count" none)])
+#guard groupsAs c87_clauses c87_grouped
+-- spec/callback-element-is-one-argument: AddPair: ((x, y)) -> ordinary ((x, y)), opens []
+-- the same clauses and result, 3 more:
+--   spec/structural-patterns-open-only-their-own-kind `PairSum`
+--   spec/implicit-forwarding-preserves-structural-kind `Add`
+--   spec/bare-forwarding-never-manufactures-a-sequence `Add`
+def c88_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue [.bind "x", .bind "y"]], (alg [] [] [] [(.binary .add (.resolve "x") (.resolve "y"))])⟩]
+def c88_grouped : Algorithm := (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.binary .add (.resolve "x") (.resolve "y"))])
+#guard groupsAs c88_clauses c88_grouped
+-- spec/callback-element-is-one-argument: LAddPair: ([x, y]) -> ordinary ([x, y]), opens []
+-- the same clauses and result, 2 more:
+--   spec/list-patterns-cover-every-cardinality `Pair`, spec/structural-patterns-open-only-their-own-kind `ListSum`
+def c89_clauses : List CondBranch := [⟨.sequenceValue [.listValue [.bind "x", .bind "y"]], (alg [] [] [] [(.binary .add (.resolve "x") (.resolve "y"))])⟩]
+def c89_grouped : Algorithm := (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.binary .add (.resolve "x") (.resolve "y"))])
+#guard groupsAs c89_clauses c89_grouped
+-- spec/mixed-collecting-parameter: F: (x, *y, z) -> ordinary (x, *y, z), opens []
+def c90_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "y" true, .bind "z"], (alg [] [] [] [(.binary .add (.binary .add (.resolve "x") (.dotCall (.resolve "y") "sum" none)) (.resolve "z"))])⟩]
+def c90_grouped : Algorithm := (algWithParameters [{ name := "x" }, { name := "y", kind := .collecting }, { name := "z" }] [] [] [(.binary .add (.binary .add (.resolve "x") (.dotCall (.resolve "y") "sum" none)) (.resolve "z"))])
+#guard groupsAs c90_clauses c90_grouped
+-- spec/mixed-front-back-family: Head: (first, *rest) -> ordinary (first, *rest), opens []
+def c91_clauses : List CondBranch := [⟨.sequenceValue [.bind "first", .bind "rest" true], (alg [] [] [] [.resolve "first"])⟩]
+def c91_grouped : Algorithm := (algWithParameters [{ name := "first" }, { name := "rest", kind := .collecting }] [] [] [.resolve "first"])
+#guard groupsAs c91_clauses c91_grouped
+-- spec/mixed-front-back-family: Tail: (first, *rest) -> ordinary (first, *rest), opens []
+def c92_clauses : List CondBranch := [⟨.sequenceValue [.bind "first", .bind "rest" true], (alg [] [] [] [.resolve "rest"])⟩]
+def c92_grouped : Algorithm := (algWithParameters [{ name := "first" }, { name := "rest", kind := .collecting }] [] [] [.resolve "rest"])
+#guard groupsAs c92_clauses c92_grouped
+-- spec/mixed-front-back-family: Init: (*init, last) -> ordinary (*init, last), opens []
+def c93_clauses : List CondBranch := [⟨.sequenceValue [.bind "init" true, .bind "last"], (alg [] [] [] [.resolve "init"])⟩]
+def c93_grouped : Algorithm := (algWithParameters [{ name := "init", kind := .collecting }, { name := "last" }] [] [] [.resolve "init"])
+#guard groupsAs c93_clauses c93_grouped
+-- spec/mixed-front-back-family: Last: (*init, last) -> ordinary (*init, last), opens []
+def c94_clauses : List CondBranch := [⟨.sequenceValue [.bind "init" true, .bind "last"], (alg [] [] [] [.resolve "last"])⟩]
+def c94_grouped : Algorithm := (algWithParameters [{ name := "init", kind := .collecting }, { name := "last" }] [] [] [.resolve "last"])
+#guard groupsAs c94_clauses c94_grouped
+-- spec/collecting-minimum-arity: F: (first, *middle, last) -> ordinary (first, *middle, last), opens []
+def c95_clauses : List CondBranch := [⟨.sequenceValue [.bind "first", .bind "middle" true, .bind "last"], (alg [] [] [] [.resolve "middle"])⟩]
+def c95_grouped : Algorithm := (algWithParameters [{ name := "first" }, { name := "middle", kind := .collecting }, { name := "last" }] [] [] [.resolve "middle"])
+#guard groupsAs c95_clauses c95_grouped
+-- spec/variadic-grouped-vs-spread: H: (h, *t) -> ordinary (h, *t), opens []
+def c96_clauses : List CondBranch := [⟨.sequenceValue [.bind "h", .bind "t" true], (alg [] [] [] [.resolve "t"])⟩]
+def c96_grouped : Algorithm := (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.resolve "t"])
+#guard groupsAs c96_clauses c96_grouped
+-- spec/variadic-nested-not-flattened: Many: (*values) -> ordinary (*values), opens []
+-- the same clauses and result, 1 more:
+--   spec/supply-vs-value-patterns `CountValues`
+def c97_clauses : List CondBranch := [⟨.bind "values" true, (alg [] [] [] [(.dotCall (.resolve "values") "count" none)])⟩]
+def c97_grouped : Algorithm := (algWithParameters [{ name := "values", kind := .collecting }] [] [] [(.dotCall (.resolve "values") "count" none)])
+#guard groupsAs c97_clauses c97_grouped
+-- spec/supply-vs-value-patterns: CountSequenceValue: ((*values)) -> ordinary ((*values)), opens []
+-- the same clauses and result, 1 more:
+--   spec/redundant-call-parens-canonical `CountSequenceValue`
+def c98_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue [.bind "values" true]], (alg [] [] [] [(.dotCall (.resolve "values") "count" none)])⟩]
+def c98_grouped : Algorithm := (algWithParameterPatterns [.sequenceValue [.capture { name := "values", kind := .collecting }]] [] [] [(.dotCall (.resolve "values") "count" none)])
+#guard groupsAs c98_clauses c98_grouped
+-- spec/list-patterns-cover-every-cardinality: L: ([*xs]) -> ordinary ([*xs]), opens []
+def c99_clauses : List CondBranch := [⟨.sequenceValue [.listValue [.bind "xs" true]], (alg [] [] [] [.resolve "xs"])⟩]
+def c99_grouped : Algorithm := (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [.resolve "xs"])
+#guard groupsAs c99_clauses c99_grouped
+-- spec/list-patterns-cover-every-cardinality: Only: ([x]) -> ordinary ([x]), opens []
+-- the same clauses and result, 4 more:
+--   spec/implicit-forwarding-preserves-structural-kind `Single`
+--   spec/alias-structural-forwarding-and-written-call `Single`
+--   spec/bare-forwarding-never-reshapes-a-structural-parameter `Single`
+--   spec/alias-preserves-the-callee-signature `Single`
+def c100_clauses : List CondBranch := [⟨.sequenceValue [.listValue [.bind "x"]], (alg [] [] [] [.resolve "x"])⟩]
+def c100_grouped : Algorithm := (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.resolve "x"])
+#guard groupsAs c100_clauses c100_grouped
+-- spec/list-patterns-cover-every-cardinality: Ends: ([first, *middle, last]) -> ordinary ([first, *middle, last]), opens []
+def c101_clauses : List CondBranch := [⟨.sequenceValue [.listValue [.bind "first", .bind "middle" true, .bind "last"]], (alg [] [] [] [.resolve "first", .resolve "middle", .resolve "last"])⟩]
+def c101_grouped : Algorithm := (algWithParameterPatterns [.listValue [.capture { name := "first" }, .capture { name := "middle", kind := .collecting }, .capture { name := "last" }]] [] [] [.resolve "first", .resolve "middle", .resolve "last"])
+#guard groupsAs c101_clauses c101_grouped
+-- spec/nested-structural-patterns-keep-their-kind: F: (([x, y], z)) -> ordinary (([x, y], z)), opens []
+def c102_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue [.listValue [.bind "x", .bind "y"], .bind "z"]], (alg [] [] [] [(.binary .add (.binary .add (.resolve "x") (.resolve "y")) (.resolve "z"))])⟩]
+def c102_grouped : Algorithm := (algWithParameterPatterns [.sequenceValue [.listValue [.capture { name := "x" }, .capture { name := "y" }], .capture { name := "z" }]] [] [] [(.binary .add (.binary .add (.resolve "x") (.resolve "y")) (.resolve "z"))])
+#guard groupsAs c102_clauses c102_grouped
+-- spec/nested-structural-patterns-keep-their-kind: G: ([(x, y), z]) -> ordinary ([(x, y), z]), opens []
+def c103_clauses : List CondBranch := [⟨.sequenceValue [.listValue [.sequenceValue [.bind "x", .bind "y"], .bind "z"]], (alg [] [] [] [(.binary .add (.binary .add (.resolve "x") (.resolve "y")) (.resolve "z"))])⟩]
+def c103_grouped : Algorithm := (algWithParameterPatterns [.listValue [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }], .capture { name := "z" }]] [] [] [(.binary .add (.binary .add (.resolve "x") (.resolve "y")) (.resolve "z"))])
+#guard groupsAs c103_clauses c103_grouped
+-- spec/binding-failure-outranks-repeated-name-conflict: P: (x, x, (a, b)) -> ordinary (x, x, (a, b)), opens []
+def c104_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "x", .sequenceValue [.bind "a", .bind "b"]], (alg [] [] [] [.resolve "a"])⟩]
+def c104_grouped : Algorithm := (algWithParameterPatterns [.capture { name := "x" }, .capture { name := "x" }, .sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.resolve "a"])
+#guard groupsAs c104_clauses c104_grouped
+-- spec/repeated-name-binding-is-order-independent: P: (f, f, f) -> ordinary (f, f, f), opens []
+def c105_clauses : List CondBranch := [⟨.sequenceValue [.bind "f", .bind "f", .bind "f"], (alg [] [] [] [.resolve "f"])⟩]
+def c105_grouped : Algorithm := (alg ["f", "f", "f"] [] [] [.resolve "f"])
+#guard groupsAs c105_clauses c105_grouped
+-- spec/repeated-name-is-a-constraint-not-a-merge: Inc: (y) -> ordinary (y), opens []
+def c106_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [] [(.binary .add (.resolve "y") (.num 1))])⟩]
+def c106_grouped : Algorithm := (alg ["y"] [] [] [(.binary .add (.resolve "y") (.num 1))])
+#guard groupsAs c106_clauses c106_grouped
+-- spec/repeated-name-is-a-constraint-not-a-merge: P: (x, x) -> ordinary (x, x), opens []
+def c107_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.resolve "x", (.call (.resolve "x") [.num 5])])⟩]
+def c107_grouped : Algorithm := (alg ["x", "x"] [] [] [.resolve "x", (.call (.resolve "x") [.num 5])])
+#guard groupsAs c107_clauses c107_grouped
+-- spec/repeated-equal-values-require-one-callable-identity: A: (*xs) -> ordinary (*xs), opens []
+def c108_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [.num 5])⟩]
+def c108_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 5])
+#guard groupsAs c108_clauses c108_grouped
+-- spec/repeated-equal-values-require-one-callable-identity: B: (*xs) -> ordinary (*xs), opens []
+-- the same clauses and result, 2 more:
+--   spec/repeated-callable-success-preserves-both-channels `B`
+--   spec/repeated-genuine-aliases-preserve-complete-binding `A`
+def c109_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [(.binary .add (.num 5) (.dotCall (.resolve "xs") "count" none))])⟩]
+def c109_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .add (.num 5) (.dotCall (.resolve "xs") "count" none))])
+#guard groupsAs c109_clauses c109_grouped
+-- spec/repeated-equal-values-require-one-callable-identity: P: (f, f) -> ordinary (f, f), opens []
+-- the same clauses and result, 1 more:
+--   spec/repeated-callable-identity-includes-captured-activation `P`
+def c110_clauses : List CondBranch := [⟨.sequenceValue [.bind "f", .bind "f"], (alg [] [] [] [(.call (.resolve "f") [.num 1])])⟩]
+def c110_grouped : Algorithm := (alg ["f", "f"] [] [] [(.call (.resolve "f") [.num 1])])
+#guard groupsAs c110_clauses c110_grouped
+-- spec/forwarding-single-collector-by-shape: Get: ([*xs]) -> ordinary ([*xs]), opens []
+def c111_clauses : List CondBranch := [⟨.sequenceValue [.listValue [.bind "xs" true]], (alg [] [] [] [(.dotCall (.resolve "xs") "count" none)])⟩]
+def c111_grouped : Algorithm := (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.resolve "xs") "count" none)])
+#guard groupsAs c111_clauses c111_grouped
+-- spec/forwarding-single-collector-by-shape: Use: (*items) -> ordinary (*items), opens []
+def c112_clauses : List CondBranch := [⟨.bind "items" true, (alg [] [] [] [(.index (.listLiteral [.resolve "Get"]) [.num 0])])⟩]
+def c112_grouped : Algorithm := (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.index (.listLiteral [.resolve "Get"]) [.num 0])])
+#guard groupsAs c112_clauses c112_grouped
+-- spec/implicit-forwarding-is-by-binding-name: G: (x) -> ordinary (x), opens []
+-- the same clauses and result, 2 more:
+--   spec/alias-forwarding-and-explicit-call `Double`, spec/grace-in-redundant-group-is-grace-on-the-name `V`
+def c113_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.binary .mul (.resolve "x") (.num 2))])⟩]
+def c113_grouped : Algorithm := (alg ["x"] [] [] [(.binary .mul (.resolve "x") (.num 2))])
+#guard groupsAs c113_clauses c113_grouped
+-- spec/implicit-forwarding-is-by-binding-name: Common: (x, x) -> ordinary (x, x), opens []
+-- the same clauses and result, 3 more:
+--   spec/repeated-name-wrapper-keeps-independent-arguments `Common`, spec/alias-preserves-the-callee-signature `P`
+--   spec/hunt-need-repeated-name-value-contribution-anchors `Same`
+def c114_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.resolve "x"])⟩]
+def c114_grouped : Algorithm := (alg ["x", "x"] [] [] [.resolve "x"])
+#guard groupsAs c114_clauses c114_grouped
+-- spec/formula-lifting-is-one-law-for-every-callable: E: (0), (n) -> family, opens [] | (0) opens [], parameters [] | (n) opens [], parameters []
+def c115_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [] [.num 100])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩]
+def c115_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 100])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩])
+#guard groupsAs c115_clauses c115_grouped
+-- spec/formula-lifting-follows-the-consumers-role: Apply: (f) -> ordinary (f), opens []
+def c116_clauses : List CondBranch := [⟨.bind "f", (alg [] [] [] [(.call (.resolve "f") [.num 10])])⟩]
+def c116_grouped : Algorithm := (alg ["f"] [] [] [(.call (.resolve "f") [.num 10])])
+#guard groupsAs c116_clauses c116_grouped
+-- spec/unliftable-clause-family: S: (1), ((-1)) -> family, opens [] | (1) opens [], parameters [] | ((-1)) opens [], parameters []
+-- the same clauses and result, 1 more:
+--   spec/bare-forwarding-needs-parameter-names `S`
+def c117_clauses : List CondBranch := [⟨.litInt 1, (alg [] [] [] [.num 1])⟩, ⟨.litInt (-1), (alg [] [] [] [(.unary .minus (.num 1))])⟩]
+def c117_grouped : Algorithm := (.conditional none [] [⟨.litInt 1, (alg [] [] [] [.num 1])⟩, ⟨.litInt (-1), (alg [] [] [] [(.unary .minus (.num 1))])⟩])
+#guard groupsAs c117_clauses c117_grouped
+-- spec/root-row-block-head-reports-front-end-errors: C1: (a, *p) -> ordinary (a, *p), opens []
+def c118_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .bind "p" true], (alg [] [] [] [.resolve "a"])⟩]
+def c118_grouped : Algorithm := (algWithParameters [{ name := "a" }, { name := "p", kind := .collecting }] [] [] [.resolve "a"])
+#guard groupsAs c118_clauses c118_grouped
+-- spec/root-row-block-head-reports-front-end-errors: C2: (b, *q) -> ordinary (b, *q), opens []
+def c119_clauses : List CondBranch := [⟨.sequenceValue [.bind "b", .bind "q" true], (alg [] [] [] [.resolve "b"])⟩]
+def c119_grouped : Algorithm := (algWithParameters [{ name := "b" }, { name := "q", kind := .collecting }] [] [] [.resolve "b"])
+#guard groupsAs c119_clauses c119_grouped
+-- spec/repeated-name-wrapper-keeps-independent-arguments: Both: (a, b) -> ordinary (a, b), opens []
+def c120_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .bind "b"], (alg [] [] [] [(.call (.resolve "Common") [.resolve "a", .resolve "b"])])⟩]
+def c120_grouped : Algorithm := (alg ["a", "b"] [] [] [(.call (.resolve "Common") [.resolve "a", .resolve "b"])])
+#guard groupsAs c120_clauses c120_grouped
+-- spec/repeated-name-wrapper-keeps-independent-arguments: Twice: (v) -> ordinary (v), opens []
+def c121_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [] [(.call (.resolve "Common") [.resolve "v", .resolve "v"])])⟩]
+def c121_grouped : Algorithm := (alg ["v"] [] [] [(.call (.resolve "Common") [.resolve "v", .resolve "v"])])
+#guard groupsAs c121_clauses c121_grouped
+-- spec/implicit-forwarding-preserves-structural-kind: C: ((*xs)) -> ordinary ((*xs)), opens []
+def c122_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue [.bind "xs" true]], (alg [] [] [] [(.dotCall (.resolve "xs") "count" none)])⟩]
+def c122_grouped : Algorithm := (algWithParameterPatterns [.sequenceValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.resolve "xs") "count" none)])
+#guard groupsAs c122_clauses c122_grouped
+-- spec/implicit-forwarding-preserves-structural-kind: G: ([x]) -> ordinary ([x]), opens []
+-- the same clauses and result, 1 more:
+--   spec/alias-structural-forwarding-and-written-call `SameShape`
+def c123_clauses : List CondBranch := [⟨.sequenceValue [.listValue [.bind "x"]], (alg [] [] [] [.resolve "Single"])⟩]
+def c123_grouped : Algorithm := (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.resolve "Single"])
+#guard groupsAs c123_clauses c123_grouped
+-- spec/alias-forwarding-and-explicit-call: Other: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/bare-forwarding-never-renames-a-parameter `Other`
+def c124_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [] [(.binary .mul (.resolve "y") (.num 2))])⟩]
+def c124_grouped : Algorithm := (alg ["y"] [] [] [(.binary .mul (.resolve "y") (.num 2))])
+#guard groupsAs c124_clauses c124_grouped
+-- spec/alias-forwarding-and-explicit-call: Forward: (x) -> ordinary (x), opens []
+def c125_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [.resolve "Double"])⟩]
+def c125_grouped : Algorithm := (alg ["x"] [] [] [.resolve "Double"])
+#guard groupsAs c125_clauses c125_grouped
+-- spec/alias-forwarding-and-explicit-call: Explicit: (x) -> ordinary (x), opens []
+def c126_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.call (.resolve "Other") [.resolve "x"])])⟩]
+def c126_grouped : Algorithm := (alg ["x"] [] [] [(.call (.resolve "Other") [.resolve "x"])])
+#guard groupsAs c126_clauses c126_grouped
+-- spec/bare-forwarding-never-renames-a-parameter: Bad: (x) -> ordinary (x), opens []
+def c127_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [.resolve "Other"])⟩]
+def c127_grouped : Algorithm := (alg ["x"] [] [] [.resolve "Other"])
+#guard groupsAs c127_clauses c127_grouped
+-- spec/bare-forwarding-never-adds-a-parameter: F: (p, q) -> ordinary (p, q), opens []
+def c128_clauses : List CondBranch := [⟨.sequenceValue [.bind "p", .bind "q"], (alg [] [] [] [(.binary .add (.resolve "p") (.resolve "q"))])⟩]
+def c128_grouped : Algorithm := (alg ["p", "q"] [] [] [(.binary .add (.resolve "p") (.resolve "q"))])
+#guard groupsAs c128_clauses c128_grouped
+-- spec/bare-forwarding-never-adds-a-parameter: A: (p) -> ordinary (p), opens []
+def c129_clauses : List CondBranch := [⟨.bind "p", (alg [] [] [] [.resolve "F"])⟩]
+def c129_grouped : Algorithm := (alg ["p"] [] [] [.resolve "F"])
+#guard groupsAs c129_clauses c129_grouped
+-- spec/alias-structural-forwarding-and-written-call: Explicit: (x) -> ordinary (x), opens []
+def c130_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.call (.resolve "Single") [.resolve "x"])])⟩]
+def c130_grouped : Algorithm := (alg ["x"] [] [] [(.call (.resolve "Single") [.resolve "x"])])
+#guard groupsAs c130_clauses c130_grouped
+-- spec/bare-forwarding-never-reshapes-a-structural-parameter: Bad: (x) -> ordinary (x), opens []
+def c131_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [.resolve "Single"])⟩]
+def c131_grouped : Algorithm := (alg ["x"] [] [] [.resolve "Single"])
+#guard groupsAs c131_clauses c131_grouped
+-- spec/bare-forwarding-never-manufactures-a-sequence: G: (x, y) -> ordinary (x, y), opens []
+def c132_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.resolve "Add"])⟩]
+def c132_grouped : Algorithm := (alg ["x", "y"] [] [] [.resolve "Add"])
+#guard groupsAs c132_clauses c132_grouped
+-- spec/alias-preserves-the-callee-signature: E: ((), []) -> ordinary ((), []), opens []
+def c133_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue [], .listValue []], (alg [] [] [] [.num 1])⟩]
+def c133_grouped : Algorithm := (algWithParameterPatterns [.sequenceValue [], .listValue []] [] [] [.num 1])
+#guard groupsAs c133_clauses c133_grouped
+-- spec/inline-alias-value-demand-is-the-target-contract: K: (z) -> ordinary (z), opens []
+def c134_clauses : List CondBranch := [⟨.bind "z", (alg [] [] [] [(.call (.resolve "count") [(.algorithmExpr (alg [] [] [] [.resolve "Inc"]))])])⟩]
+def c134_grouped : Algorithm := (alg ["z"] [] [] [(.call (.resolve "count") [(.algorithmExpr (alg [] [] [] [.resolve "Inc"]))])])
+#guard groupsAs c134_clauses c134_grouped
+-- spec/inline-formula-block-keeps-unresolved-implicit-params: K: (z) -> ordinary (z), opens []
+def c135_clauses : List CondBranch := [⟨.bind "z", (alg [] [] [] [(.call (.resolve "count") [(.algorithmExpr (alg [] [] [] [(.binary .add (.resolve "Inc") (.num 0))]))])])⟩]
+def c135_grouped : Algorithm := (alg ["z"] [] [] [(.call (.resolve "count") [(.algorithmExpr (alg [] [] [] [(.binary .add (.resolve "Inc") (.num 0))]))])])
+#guard groupsAs c135_clauses c135_grouped
+-- spec/alias-of-a-builtin-is-the-builtin: Bad: (x) -> ordinary (x), opens []
+def c136_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.binary .div (.resolve "x") (.num 0))])⟩]
+def c136_grouped : Algorithm := (alg ["x"] [] [] [(.binary .div (.resolve "x") (.num 0))])
+#guard groupsAs c136_clauses c136_grouped
+-- spec/alias-of-a-clause-family-dispatches-as-the-family: Fact: (0), (n) -> family, opens [] | (0) opens [], parameters [] | (n) opens [], parameters []
+def c137_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [] [.num 1])⟩, ⟨.bind "n", (alg [] [] [] [(.binary .mul (.resolve "n") (.call (.resolve "Fact") [(.binary .sub (.resolve "n") (.num 1))]))])⟩]
+def c137_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1])⟩, ⟨.bind "n", (alg [] [] [] [(.binary .mul (.resolve "n") (.call (.resolve "Fact") [(.binary .sub (.resolve "n") (.num 1))]))])⟩])
+#guard groupsAs c137_clauses c137_grouped
+-- spec/bare-forwarding-needs-parameter-names: W: (x) -> ordinary (x), opens []
+def c138_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [.resolve "SA"])⟩]
+def c138_grouped : Algorithm := (alg ["x"] [] [] [.resolve "SA"])
+#guard groupsAs c138_clauses c138_grouped
+-- spec/alias-is-the-targets-callable: P: (f, f) -> ordinary (f, f), opens []
+def c139_clauses : List CondBranch := [⟨.sequenceValue [.bind "f", .bind "f"], (alg [] [] [] [(.call (.resolve "f") [.num 7])])⟩]
+def c139_grouped : Algorithm := (alg ["f", "f"] [] [] [(.call (.resolve "f") [.num 7])])
+#guard groupsAs c139_clauses c139_grouped
+-- spec/alias-is-the-targets-callable: Only: (*xs) -> ordinary (*xs), opens []
+def c140_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [.num 0])⟩]
+def c140_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 0])
+#guard groupsAs c140_clauses c140_grouped
+-- spec/reference-members-are-the-targets-carrier-members-its-own: Lib: (x) -> ordinary (x), opens []
+def c141_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [privateProp "K" (alg [] [] [] [.num 5])] [.resolve "x"])⟩]
+def c141_grouped : Algorithm := (alg ["x"] [] [privateProp "K" (alg [] [] [] [.num 5])] [.resolve "x"])
+#guard groupsAs c141_clauses c141_grouped
+-- spec/reference-members-are-the-targets-carrier-members-its-own: Navigate: (f) -> ordinary (f), opens []
+-- the same clauses and result, 1 more:
+--   spec/runtime-alias-transport-reads-the-target-members `Navigate`
+def c142_clauses : List CondBranch := [⟨.bind "f", (alg [] [] [] [(.dotCall (.resolve "f") "K" none)])⟩]
+def c142_grouped : Algorithm := (alg ["f"] [] [] [(.dotCall (.resolve "f") "K" none)])
+#guard groupsAs c142_clauses c142_grouped
+-- spec/reference-and-carrier-transport-the-whole-definition: F: (x) -> ordinary (x), opens []
+-- the same clauses and result, 9 more:
+--   spec/meta-capture-invokes-the-original-call `Square`
+--   spec/meta-capture-sees-through-forwarding-and-value `Square`
+--   spec/meta-refuses-anything-but-a-written-call `Square`, spec/invoke-needs-its-argument-list `Square`
+--   spec/call-reference-never-leaves-its-run `Square`, spec/call-reference-algorithm-projection `Square`
+--   spec/runtime-alias-of-a-parameter `Square`, spec/runtime-alias-of-a-projection `Square`
+--   spec/reference-behind-a-carrier-that-reads-it-back `F`
+def c143_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.binary .mul (.resolve "x") (.resolve "x"))])⟩]
+def c143_grouped : Algorithm := (alg ["x"] [] [] [(.binary .mul (.resolve "x") (.resolve "x"))])
+#guard groupsAs c143_clauses c143_grouped
+-- spec/reference-and-carrier-transport-the-whole-definition: GetQ: (f) -> ordinary (f), opens []
+def c144_clauses : List CondBranch := [⟨.bind "f", (alg [] [] [] [(.dotCall (.resolve "f") "Q" none)])⟩]
+def c144_grouped : Algorithm := (alg ["f"] [] [] [(.dotCall (.resolve "f") "Q" none)])
+#guard groupsAs c144_clauses c144_grouped
+-- spec/repeated-name-matches-definitions-by-identity: Same: (x, x), (x, y) -> family, opens [] | (x, x) opens [], parameters [] | (x, y) opens [], parameters []
+def c145_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩]
+def c145_grouped : Algorithm := (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩])
+#guard groupsAs c145_clauses c145_grouped
+-- spec/member-path-alias-is-a-member-reference: G: (x) -> ordinary (x), opens []
+-- the same clauses and result, 5 more:
+--   spec/grouped-structural-callee-is-the-member `G`, spec/runtime-alias-of-a-parameter-member `G`
+--   spec/runtime-alias-cell-fresh-in-every-call `Ten`
+--   spec/runtime-alias-cell-unused-sibling-changes-nothing `Ten`
+--   spec/runtime-alias-cell-read-from-outside-after-a-call `Ten`
+def c146_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.binary .mul (.resolve "x") (.num 10))])⟩]
+def c146_grouped : Algorithm := (alg ["x"] [] [] [(.binary .mul (.resolve "x") (.num 10))])
+#guard groupsAs c146_clauses c146_grouped
+-- spec/member-path-alias-is-a-member-reference: Use: (b) -> ordinary (b), opens []
+def c147_clauses : List CondBranch := [⟨.bind "b", (alg [] [] [privateProp "A" (alg [] [] [] [(.dotCall (.resolve "b") "G" none)])] [(.call (.resolve "A") [.num 3]), (.dotCall (.num 3) "A" none)])⟩]
+def c147_grouped : Algorithm := (alg ["b"] [] [privateProp "A" (alg [] [] [] [(.dotCall (.resolve "b") "G" none)])] [(.call (.resolve "A") [.num 3]), (.dotCall (.num 3) "A" none)])
+#guard groupsAs c147_clauses c147_grouped
+-- spec/bare-forwarding-keeps-each-parameter-kind: Add: ((a, b)) -> ordinary ((a, b)), opens []
+-- the same clauses and result, 1 more:
+--   spec/written-call-infers-its-written-names `Add`
+def c148_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue [.bind "a", .bind "b"]], (alg [] [] [] [(.binary .add (.resolve "a") (.resolve "b"))])⟩]
+def c148_grouped : Algorithm := (algWithParameterPatterns [.sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.binary .add (.resolve "a") (.resolve "b"))])
+#guard groupsAs c148_clauses c148_grouped
+-- spec/bare-forwarding-keeps-each-parameter-kind: Coll: (*vs) -> ordinary (*vs), opens []
+def c149_clauses : List CondBranch := [⟨.bind "vs" true, (alg [] [] [] [.resolve "vs"])⟩]
+def c149_grouped : Algorithm := (algWithParameters [{ name := "vs", kind := .collecting }] [] [] [.resolve "vs"])
+#guard groupsAs c149_clauses c149_grouped
+-- spec/bare-forwarding-keeps-each-parameter-kind: Mid: ([first, *middle, last]) -> ordinary ([first, *middle, last]), opens []
+def c150_clauses : List CondBranch := [⟨.sequenceValue [.listValue [.bind "first", .bind "middle" true, .bind "last"]], (alg [] [] [] [(.listLiteral [.resolve "first", .resolve "middle", .resolve "last"])])⟩]
+def c150_grouped : Algorithm := (algWithParameterPatterns [.listValue [.capture { name := "first" }, .capture { name := "middle", kind := .collecting }, .capture { name := "last" }]] [] [] [(.listLiteral [.resolve "first", .resolve "middle", .resolve "last"])])
+#guard groupsAs c150_clauses c150_grouped
+-- spec/bare-forwarding-keeps-each-parameter-kind: Pair: ((a, b)) -> ordinary ((a, b)), opens []
+def c151_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue [.bind "a", .bind "b"]], (alg [] [] [] [.resolve "Add"])⟩]
+def c151_grouped : Algorithm := (algWithParameterPatterns [.sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.resolve "Add"])
+#guard groupsAs c151_clauses c151_grouped
+-- spec/bare-forwarding-keeps-each-parameter-kind: Many: (*vs) -> ordinary (*vs), opens []
+def c152_clauses : List CondBranch := [⟨.bind "vs" true, (alg [] [] [] [.resolve "Coll"])⟩]
+def c152_grouped : Algorithm := (algWithParameters [{ name := "vs", kind := .collecting }] [] [] [.resolve "Coll"])
+#guard groupsAs c152_clauses c152_grouped
+-- spec/bare-forwarding-keeps-each-parameter-kind: Same: ([first, *middle, last]) -> ordinary ([first, *middle, last]), opens []
+def c153_clauses : List CondBranch := [⟨.sequenceValue [.listValue [.bind "first", .bind "middle" true, .bind "last"]], (alg [] [] [] [.resolve "Mid"])⟩]
+def c153_grouped : Algorithm := (algWithParameterPatterns [.listValue [.capture { name := "first" }, .capture { name := "middle", kind := .collecting }, .capture { name := "last" }]] [] [] [.resolve "Mid"])
+#guard groupsAs c153_clauses c153_grouped
+-- spec/written-call-infers-its-written-names: Single: ([a]) -> ordinary ([a]), opens []
+def c154_clauses : List CondBranch := [⟨.sequenceValue [.listValue [.bind "a"]], (alg [] [] [] [.resolve "a"])⟩]
+def c154_grouped : Algorithm := (algWithParameterPatterns [.listValue [.capture { name := "a" }]] [] [] [.resolve "a"])
+#guard groupsAs c154_clauses c154_grouped
+-- spec/repeated-callable-success-preserves-both-channels: P: (f, f, f, f, f) -> ordinary (f, f, f, f, f), opens []
+def c155_clauses : List CondBranch := [⟨.sequenceValue [.bind "f", .bind "f", .bind "f", .bind "f", .bind "f"], (alg [] [] [] [(.listLiteral [.resolve "f", (.call (.resolve "f") [.num 1]), (.call (.resolve "map") [(.listLiteral [.num 7]), .resolve "f"])])])⟩]
+def c155_grouped : Algorithm := (alg ["f", "f", "f", "f", "f"] [] [] [(.listLiteral [.resolve "f", (.call (.resolve "f") [.num 1]), (.call (.resolve "map") [(.listLiteral [.num 7]), .resolve "f"])])])
+#guard groupsAs c155_clauses c155_grouped
+-- spec/repeated-genuine-aliases-preserve-complete-binding: P: (f, f) -> ordinary (f, f), opens []
+def c156_clauses : List CondBranch := [⟨.sequenceValue [.bind "f", .bind "f"], (alg [] [] [] [(.listLiteral [.resolve "f", (.dotCall (.resolve "f") "count" none), (.call (.resolve "f") [.num 1]), (.call (.resolve "map") [(.listLiteral [.num 7]), .resolve "f"])])])⟩]
+def c156_grouped : Algorithm := (alg ["f", "f"] [] [] [(.listLiteral [.resolve "f", (.dotCall (.resolve "f") "count" none), (.call (.resolve "f") [.num 1]), (.call (.resolve "map") [(.listLiteral [.num 7]), .resolve "f"])])])
+#guard groupsAs c156_clauses c156_grouped
+-- spec/repeated-genuine-aliases-preserve-complete-binding: Both: (left, right) -> ordinary (left, right), opens []
+def c157_clauses : List CondBranch := [⟨.sequenceValue [.bind "left", .bind "right"], (alg [] [] [] [(.listLiteral [(.call (.resolve "P") [.resolve "left", .resolve "right"]), (.call (.resolve "P") [.resolve "right", .resolve "left"])])])⟩]
+def c157_grouped : Algorithm := (alg ["left", "right"] [] [] [(.listLiteral [(.call (.resolve "P") [.resolve "left", .resolve "right"]), (.call (.resolve "P") [.resolve "right", .resolve "left"])])])
+#guard groupsAs c157_clauses c157_grouped
+-- spec/repeated-genuine-aliases-preserve-complete-binding: Share: (original) -> ordinary (original), opens []
+def c158_clauses : List CondBranch := [⟨.bind "original", (alg [] [] [] [(.call (.resolve "Both") [.resolve "original", .resolve "original"])])⟩]
+def c158_grouped : Algorithm := (alg ["original"] [] [] [(.call (.resolve "Both") [.resolve "original", .resolve "original"])])
+#guard groupsAs c158_clauses c158_grouped
+-- spec/repeated-callable-identity-includes-captured-activation: Inner: (*xs) -> ordinary (*xs), opens []
+def c159_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [(.binary .add (.num 5) (.binary .mul (.resolve "n") (.dotCall (.resolve "xs") "count" none)))])⟩]
+def c159_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .add (.num 5) (.binary .mul (.resolve "n") (.dotCall (.resolve "xs") "count" none)))])
+#guard groupsAs c159_clauses c159_grouped
+-- spec/repeated-callable-identity-includes-captured-activation: Outer: (n, previous) -> ordinary (n, previous), opens []
+def c160_clauses : List CondBranch := [⟨.sequenceValue [.bind "n", .bind "previous"], (alg [] [] [privateProp "Inner" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .add (.num 5) (.binary .mul (.resolve "n") (.dotCall (.resolve "xs") "count" none)))])] [(.call (.resolve "if") [(.comparison (.resolve "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Outer") [.num 2, .resolve "Inner"]), (.call (.resolve "P") [.resolve "previous", .resolve "Inner"])])])⟩]
+def c160_grouped : Algorithm := (alg ["n", "previous"] [] [privateProp "Inner" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .add (.num 5) (.binary .mul (.resolve "n") (.dotCall (.resolve "xs") "count" none)))])] [(.call (.resolve "if") [(.comparison (.resolve "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Outer") [.num 2, .resolve "Inner"]), (.call (.resolve "P") [.resolve "previous", .resolve "Inner"])])])
+#guard groupsAs c160_clauses c160_grouped
+-- spec/repeated-dot-results-have-distinct-wrapper-identities: P: (f, f) -> ordinary (f, f), opens []
+def c161_clauses : List CondBranch := [⟨.sequenceValue [.bind "f", .bind "f"], (alg [] [] [] [.resolve "f"])⟩]
+def c161_grouped : Algorithm := (alg ["f", "f"] [] [] [.resolve "f"])
+#guard groupsAs c161_clauses c161_grouped
+-- spec/repeated-forwarded-dot-wrapper-keeps-identity: P: (f, f) -> ordinary (f, f), opens []
+def c162_clauses : List CondBranch := [⟨.sequenceValue [.bind "f", .bind "f"], (alg [] [] [] [(.call (.resolve "f") [])])⟩]
+def c162_grouped : Algorithm := (alg ["f", "f"] [] [] [(.call (.resolve "f") [])])
+#guard groupsAs c162_clauses c162_grouped
+-- spec/repeated-forwarded-dot-wrapper-keeps-identity: Pass: (g) -> ordinary (g), opens []
+def c163_clauses : List CondBranch := [⟨.bind "g", (alg [] [] [] [(.call (.resolve "P") [.resolve "g", .resolve "g"])])⟩]
+def c163_grouped : Algorithm := (alg ["g"] [] [] [(.call (.resolve "P") [.resolve "g", .resolve "g"])])
+#guard groupsAs c163_clauses c163_grouped
+-- spec/collecting-pattern-list-merges-after-the-collector: P: (x, *rest, x) -> ordinary (x, *rest, x), opens []
+def c164_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "rest" true, .bind "x"], (alg [] [] [] [.resolve "x"])⟩]
+def c164_grouped : Algorithm := (algWithParameters [{ name := "x" }, { name := "rest", kind := .collecting }, { name := "x" }] [] [] [.resolve "x"])
+#guard groupsAs c164_clauses c164_grouped
+-- spec/redundant-call-parens-canonical: NestedCount: ([(*values)]) -> ordinary ([(*values)]), opens []
+def c165_clauses : List CondBranch := [⟨.sequenceValue [.listValue [.sequenceValue [.bind "values" true]]], (alg [] [] [] [(.dotCall (.resolve "values") "count" none)])⟩]
+def c165_grouped : Algorithm := (algWithParameterPatterns [.listValue [.sequenceValue [.capture { name := "values", kind := .collecting }]]] [] [] [(.dotCall (.resolve "values") "count" none)])
+#guard groupsAs c165_clauses c165_grouped
+-- spec/call-spread-into-conditional-clauses: F: (0, 0), (x, y) -> family, opens [] | (0, 0) opens [], parameters [] | (x, y) opens [], parameters []
+-- the same clauses and result, 1 more:
+--   spec/call-spread-dispatches-before-clause-selection `F`
+def c166_clauses : List CondBranch := [⟨.sequenceValue [.litInt 0, .litInt 0], (alg [] [] [] [.num 100])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [(.binary .add (.resolve "x") (.resolve "y"))])⟩]
+def c166_grouped : Algorithm := (.conditional none [] [⟨.sequenceValue [.litInt 0, .litInt 0], (alg [] [] [] [.num 100])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [(.binary .add (.resolve "x") (.resolve "y"))])⟩])
+#guard groupsAs c166_clauses c166_grouped
+-- spec/patterned-user-call-is-one-value-boundary: F: ([x]) -> ordinary ([x]), opens []
+def c167_clauses : List CondBranch := [⟨.sequenceValue [.listValue [.bind "x"]], (alg [] [] [] [.num 1, .num 2])⟩]
+def c167_grouped : Algorithm := (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.num 1, .num 2])
+#guard groupsAs c167_clauses c167_grouped
+-- spec/conditional-one-element-list-pattern: F: ([x]), (n) -> family, opens [] | ([x]) opens [], parameters [] | (n) opens [], parameters []
+def c168_clauses : List CondBranch := [⟨.sequenceValue [.listValue [.bind "x"]], (alg [] [] [] [.resolve "x"])⟩, ⟨.bind "n", (alg [] [] [] [.num 0])⟩]
+def c168_grouped : Algorithm := (.conditional none [] [⟨.sequenceValue [.listValue [.bind "x"]], (alg [] [] [] [.resolve "x"])⟩, ⟨.bind "n", (alg [] [] [] [.num 0])⟩])
+#guard groupsAs c168_clauses c168_grouped
+-- spec/conditional-sequence-pattern-matches-sequence-values-only: F: ((x, y)), (z) -> family, opens [] | ((x, y)) opens [], parameters [] | (z) opens [], parameters []
+def c169_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue [.bind "x", .bind "y"]], (alg [] [] [] [(.binary .add (.resolve "x") (.resolve "y"))])⟩, ⟨.bind "z", (alg [] [] [] [.num 0])⟩]
+def c169_grouped : Algorithm := (.conditional none [] [⟨.sequenceValue [.sequenceValue [.bind "x", .bind "y"]], (alg [] [] [] [(.binary .add (.resolve "x") (.resolve "y"))])⟩, ⟨.bind "z", (alg [] [] [] [.num 0])⟩])
+#guard groupsAs c169_clauses c169_grouped
+-- spec/empty-structural-patterns-are-distinct-heads: Kind: (()), ([]), (x) -> family, opens [] | (()) opens [], parameters [] | ([]) opens [], parameters [] | (x) opens [], parameters []
+def c170_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue []], (alg [] [] [] [.stringLiteral "empty sequence"])⟩, ⟨.sequenceValue [.listValue []], (alg [] [] [] [.stringLiteral "empty list"])⟩, ⟨.bind "x", (alg [] [] [] [.stringLiteral "other"])⟩]
+def c170_grouped : Algorithm := (.conditional none [] [⟨.sequenceValue [.sequenceValue []], (alg [] [] [] [.stringLiteral "empty sequence"])⟩, ⟨.sequenceValue [.listValue []], (alg [] [] [] [.stringLiteral "empty list"])⟩, ⟨.bind "x", (alg [] [] [] [.stringLiteral "other"])⟩])
+#guard groupsAs c170_clauses c170_grouped
+-- spec/conditional-clause-pair-is-one-output-row: Choose: (true), (false) -> family, opens [] | (true) opens [], parameters [] | (false) opens [], parameters []
+def c171_clauses : List CondBranch := [⟨.litBool true, (alg [] [] [] [(.capture [.num 1, .num 2])])⟩, ⟨.litBool false, (alg [] [] [] [.num 0])⟩]
+def c171_grouped : Algorithm := (.conditional none [] [⟨.litBool true, (alg [] [] [] [(.capture [.num 1, .num 2])])⟩, ⟨.litBool false, (alg [] [] [] [.num 0])⟩])
+#guard groupsAs c171_clauses c171_grouped
+-- spec/conditional-clause-pair-is-one-output-row: F: (x) -> ordinary (x), opens []
+def c172_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.call (.resolve "Choose") [(.comparison (.resolve "x") [{ op := .gt, operand := (.num 0) }])])])⟩]
+def c172_grouped : Algorithm := (alg ["x"] [] [] [(.call (.resolve "Choose") [(.comparison (.resolve "x") [{ op := .gt, operand := (.num 0) }])])])
+#guard groupsAs c172_clauses c172_grouped
+-- spec/conditional-clause-head-rejects-extra-arguments: F: (0), (n) -> family, opens [] | (0) opens [], parameters [] | (n) opens [], parameters []
+def c173_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [] [.num 1])⟩, ⟨.bind "n", (alg [] [] [] [.num 2])⟩]
+def c173_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1])⟩, ⟨.bind "n", (alg [] [] [] [.num 2])⟩])
+#guard groupsAs c173_clauses c173_grouped
+-- spec/call-spread-into-patterned-callee: F: (x, x) -> ordinary (x, x), opens []
+def c174_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [(.binary .add (.resolve "x") (.num 1))])⟩]
+def c174_grouped : Algorithm := (alg ["x", "x"] [] [] [(.binary .add (.resolve "x") (.num 1))])
+#guard groupsAs c174_clauses c174_grouped
+-- spec/family-list-pattern-collects-tail: Tail: ([]), ([head, *rest]) -> family, opens [] | ([]) opens [], parameters [] | ([head, *rest]) opens [], parameters []
+def c175_clauses : List CondBranch := [⟨.sequenceValue [.listValue []], (alg [] [] [] [(.listLiteral [])])⟩, ⟨.sequenceValue [.listValue [.bind "head", .bind "rest" true]], (alg [] [] [] [.resolve "rest"])⟩]
+def c175_grouped : Algorithm := (.conditional none [] [⟨.sequenceValue [.listValue []], (alg [] [] [] [(.listLiteral [])])⟩, ⟨.sequenceValue [.listValue [.bind "head", .bind "rest" true]], (alg [] [] [] [.resolve "rest"])⟩])
+#guard groupsAs c175_clauses c175_grouped
+-- spec/literal-clause-sequence-pattern-collects-between-fixed-positions: Payload: (('packet', *fields, 'end')) -> family, opens [] | (('packet', *fields, 'end')) opens [], parameters []
+def c176_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue [.litString "packet", .bind "fields" true, .litString "end"]], (alg [] [] [] [.resolve "fields"])⟩]
+def c176_grouped : Algorithm := (.conditional none [] [⟨.sequenceValue [.sequenceValue [.litString "packet", .bind "fields" true, .litString "end"]], (alg [] [] [] [.resolve "fields"])⟩])
+#guard groupsAs c176_clauses c176_grouped
+-- spec/family-collecting-heads-fixed-and-collecting-are-distinct: K: ([x]), ([*xs]) -> family, opens [] | ([x]) opens [], parameters [] | ([*xs]) opens [], parameters []
+def c177_clauses : List CondBranch := [⟨.sequenceValue [.listValue [.bind "x"]], (alg [] [] [] [.stringLiteral "one"])⟩, ⟨.sequenceValue [.listValue [.bind "xs" true]], (alg [] [] [] [.stringLiteral "any"])⟩]
+def c177_grouped : Algorithm := (.conditional none [] [⟨.sequenceValue [.listValue [.bind "x"]], (alg [] [] [] [.stringLiteral "one"])⟩, ⟨.sequenceValue [.listValue [.bind "xs" true]], (alg [] [] [] [.stringLiteral "any"])⟩])
+#guard groupsAs c177_clauses c177_grouped
+-- spec/family-nested-collector-fallback-and-demand: Deep: (('pair', [x, (first, *others)])), ((tag, [x, *more])), (other) -> family, opens [] | (('pair', [x, (first, *others)])) opens [], parameters [] | ((tag, [x, *more])) opens [], parameters [] | (other) opens [], parameters []
+def c178_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue [.litString "pair", .listValue [.bind "x", .sequenceValue [.bind "first", .bind "others" true]]]], (alg [] [] [] [.resolve "others"])⟩, ⟨.sequenceValue [.sequenceValue [.bind "tag", .listValue [.bind "x", .bind "more" true]]], (alg [] [] [] [.resolve "more"])⟩, ⟨.bind "other", (alg [] [] [] [.stringLiteral "fallback"])⟩]
+def c178_grouped : Algorithm := (.conditional none [] [⟨.sequenceValue [.sequenceValue [.litString "pair", .listValue [.bind "x", .sequenceValue [.bind "first", .bind "others" true]]]], (alg [] [] [] [.resolve "others"])⟩, ⟨.sequenceValue [.sequenceValue [.bind "tag", .listValue [.bind "x", .bind "more" true]]], (alg [] [] [] [.resolve "more"])⟩, ⟨.bind "other", (alg [] [] [] [.stringLiteral "fallback"])⟩])
+#guard groupsAs c178_clauses c178_grouped
+-- spec/family-nested-collector-forwards-the-whole-slot: Target: ([head, *items]) -> ordinary ([head, *items]), opens []
+def c179_clauses : List CondBranch := [⟨.sequenceValue [.listValue [.bind "head", .bind "items" true]], (alg [] [] [] [(.dotCall (.resolve "items") "count" none)])⟩]
+def c179_grouped : Algorithm := (algWithParameterPatterns [.listValue [.capture { name := "head" }, .capture { name := "items", kind := .collecting }]] [] [] [(.dotCall (.resolve "items") "count" none)])
+#guard groupsAs c179_clauses c179_grouped
+-- spec/family-nested-collector-forwards-the-whole-slot: F: ([]), ([head, *items]) -> family, opens [] | ([]) opens [], parameters [] | ([head, *items]) opens [], parameters []
+def c180_clauses : List CondBranch := [⟨.sequenceValue [.listValue []], (alg [] [] [] [.num 0])⟩, ⟨.sequenceValue [.listValue [.bind "head", .bind "items" true]], (alg [] [] [] [.resolve "Target"])⟩]
+def c180_grouped : Algorithm := (.conditional none [] [⟨.sequenceValue [.listValue []], (alg [] [] [] [.num 0])⟩, ⟨.sequenceValue [.listValue [.bind "head", .bind "items" true]], (alg [] [] [] [.resolve "Target"])⟩])
+#guard groupsAs c180_clauses c180_grouped
+-- spec/captured-supply-of-one-item-is-that-item: CaptureItems: (items) -> ordinary (items), opens []
+def c181_clauses : List CondBranch := [⟨.bind "items", (alg [] [] [] [(.capture [(.sequenceSpread (.resolve "items"))])])⟩]
+def c181_grouped : Algorithm := (alg ["items"] [] [] [(.capture [(.sequenceSpread (.resolve "items"))])])
+#guard groupsAs c181_clauses c181_grouped
+-- spec/open-local-only-through-capture-row: Outer: (p) -> ordinary (p), opens [Lib]
+def c182_clauses : List CondBranch := [⟨.bind "p", (alg [] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "G" (alg [] [] [privateProp "Q" (alg [] [] [] [(.binary .add (.resolve "p") (.num 1))])] [.resolve "Q"])] [])] [.resolve "G"])⟩]
+def c182_grouped : Algorithm := (alg ["p"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "G" (alg [] [] [privateProp "Q" (alg [] [] [] [(.binary .add (.resolve "p") (.num 1))])] [.resolve "Q"])] [])] [.resolve "G"])
+#guard groupsAs c182_clauses c182_grouped
+-- spec/open-self-contained-beside-same-named-sibling: Outer: (p) -> ordinary (p), opens [Lib]
+def c183_clauses : List CondBranch := [⟨.bind "p", (alg [] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "G" (alg [] [] [privateProp "Q" (alg [] [] [] [.num 7])] [.resolve "Q"]), privateProp "Q" (alg [] [] [] [(.binary .add (.resolve "p") (.num 1))])] [])] [.resolve "G"])⟩]
+def c183_grouped : Algorithm := (alg ["p"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "G" (alg [] [] [privateProp "Q" (alg [] [] [] [.num 7])] [.resolve "Q"]), privateProp "Q" (alg [] [] [] [(.binary .add (.resolve "p") (.num 1))])] [])] [.resolve "G"])
+#guard groupsAs c183_clauses c183_grouped
+-- spec/dot-member-higher-order-parameter: K: (a, t) -> ordinary (a, t), opens []
+def c184_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .bind "t"], (alg [] [] [] [(.call (.resolve "t") [.resolve "a"])])⟩]
+def c184_grouped : Algorithm := (alg ["a", "t"] [] [] [(.call (.resolve "t") [.resolve "a"])])
+#guard groupsAs c184_clauses c184_grouped
+-- spec/dot-member-higher-order-parameter: D: (a, t) -> ordinary (a, t), opens []
+def c185_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .bind "t"], (alg [] [] [] [(.dotCall (.resolve "a") "t" none)])⟩]
+def c185_grouped : Algorithm := (alg ["a", "t"] [] [] [(.dotCall (.resolve "a") "t" none)])
+#guard groupsAs c185_clauses c185_grouped
+-- spec/grace-dot-keeps-structural-precedence: V: (x) -> ordinary (x), opens []
+-- the same clauses and result, 3 more:
+--   spec/dot-string-intrinsic-on-structural-miss `string`, spec/dot-chain-structural-member-beats-extension `Q`
+--   spec/capture-suppresses-structural-members `V`
+def c186_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [.num 99])⟩]
+def c186_grouped : Algorithm := (alg ["x"] [] [] [.num 99])
+#guard groupsAs c186_clauses c186_grouped
+-- spec/dot-member-fallback-in-closed-parameter-list: K: (x) -> ordinary (x), opens []
+def c187_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.dotCall (.resolve "x") "V" none)])⟩]
+def c187_grouped : Algorithm := (alg ["x"] [] [] [(.dotCall (.resolve "x") "V" none)])
+#guard groupsAs c187_clauses c187_grouped
+-- spec/dot-fallback-on-known-receiver-stays-valid: Double: (x) -> ordinary (x), opens []
+def c188_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.binary .mul (.num 2) (.resolve "x"))])⟩]
+def c188_grouped : Algorithm := (alg ["x"] [] [] [(.binary .mul (.num 2) (.resolve "x"))])
+#guard groupsAs c188_clauses c188_grouped
+-- spec/dot-fallback-on-known-receiver-stays-valid: Dubel: (a, b) -> ordinary (a, b), opens []
+def c189_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .bind "b"], (alg [] [] [] [(.binary .mul (.resolve "b") (.num 3))])⟩]
+def c189_grouped : Algorithm := (alg ["a", "b"] [] [] [(.binary .mul (.resolve "b") (.num 3))])
+#guard groupsAs c189_clauses c189_grouped
+-- spec/grouped-structural-callee-is-the-member: Apply: (f, v) -> ordinary (f, v), opens []
+def c190_clauses : List CondBranch := [⟨.sequenceValue [.bind "f", .bind "v"], (alg [] [] [] [(.call (.resolve "f") [.resolve "v"])])⟩]
+def c190_grouped : Algorithm := (alg ["f", "v"] [] [] [(.call (.resolve "f") [.resolve "v"])])
+#guard groupsAs c190_clauses c190_grouped
+-- spec/closed-list-must-fallback-name-is-checked: Get: (obj) -> ordinary (obj), opens []
+def c191_clauses : List CondBranch := [⟨.bind "obj", (alg [] [] [] [(.dotCall (.num 5) "size" none)])⟩]
+def c191_grouped : Algorithm := (alg ["obj"] [] [] [(.dotCall (.num 5) "size" none)])
+#guard groupsAs c191_clauses c191_grouped
+-- spec/closed-list-may-fallback-name-is-runtime: Get: (obj) -> ordinary (obj), opens []
+def c192_clauses : List CondBranch := [⟨.bind "obj", (alg [] [] [] [(.dotCall (.resolve "obj") "size" none)])⟩]
+def c192_grouped : Algorithm := (alg ["obj"] [] [] [(.dotCall (.resolve "obj") "size" none)])
+#guard groupsAs c192_clauses c192_grouped
+-- spec/closed-list-may-fallback-name-is-runtime: size: (v) -> ordinary (v), opens []
+def c193_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [] [.num 77])⟩]
+def c193_grouped : Algorithm := (alg ["v"] [] [] [.num 77])
+#guard groupsAs c193_clauses c193_grouped
+-- spec/branch-must-fallback-name-is-checked: F: (0), (n) -> family, opens [] | (0) opens [], parameters [] | (n) opens [], parameters []
+def c194_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [(.dotCall (.binary .add (.resolve "n") (.num 1)) "G" none)])⟩]
+def c194_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [(.dotCall (.binary .add (.resolve "n") (.num 1)) "G" none)])⟩])
+#guard groupsAs c194_clauses c194_grouped
+-- spec/open-parameterized-provider-rejected: Lib: (p) -> ordinary (p), opens []
+def c195_clauses : List CondBranch := [⟨.bind "p", (alg [] [] [publicProp "X" (alg [] [] [] [(.binary .add (.resolve "p") (.num 101))])] [.resolve "X"])⟩]
+def c195_grouped : Algorithm := (alg ["p"] [] [publicProp "X" (alg [] [] [] [(.binary .add (.resolve "p") (.num 101))])] [.resolve "X"])
+#guard groupsAs c195_clauses c195_grouped
+-- spec/open-provider-with-a-capture-free-list-input-is-refused: F: ([]) -> ordinary ([]), opens []
+def c196_clauses : List CondBranch := [⟨.sequenceValue [.listValue []], (alg [] [] [publicProp "X" (alg [] [] [] [.num 7])] [.num 0])⟩]
+def c196_grouped : Algorithm := (algWithParameterPatterns [.listValue []] [] [publicProp "X" (alg [] [] [] [.num 7])] [.num 0])
+#guard groupsAs c196_clauses c196_grouped
+-- spec/open-provider-with-a-capture-free-sequence-input-is-refused: F: (()) -> ordinary (()), opens []
+def c197_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue []], (alg [] [] [publicProp "X" (alg [] [] [] [.num 7])] [.num 0])⟩]
+def c197_grouped : Algorithm := (algWithParameterPatterns [.sequenceValue []] [] [publicProp "X" (alg [] [] [] [.num 7])] [.num 0])
+#guard groupsAs c197_clauses c197_grouped
+-- spec/open-local-only-member-inside-owner: Outer: (n) -> ordinary (n), opens [Inner]
+def c198_clauses : List CondBranch := [⟨.bind "n", (alg [] [.resolve "Inner"] [privateProp "Inner" (alg [] [] [publicProp "X" (alg [] [] [] [.resolve "n"])] [])] [(.binary .add (.resolve "X") (.num 0))])⟩]
+def c198_grouped : Algorithm := (alg ["n"] [.resolve "Inner"] [privateProp "Inner" (alg [] [] [publicProp "X" (alg [] [] [] [.resolve "n"])] [])] [(.binary .add (.resolve "X") (.num 0))])
+#guard groupsAs c198_clauses c198_grouped
+-- spec/open-local-only-member-read-by-inferring-sibling: Outer: (p) -> ordinary (p), opens [Lib]
+def c199_clauses : List CondBranch := [⟨.bind "p", (alg [] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.resolve "p"])] []), privateProp "Y" (alg [] [] [] [(.binary .add (.resolve "X") (.num 0))])] [.resolve "Y"])⟩]
+def c199_grouped : Algorithm := (alg ["p"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.resolve "p"])] []), privateProp "Y" (alg [] [] [] [(.binary .add (.resolve "X") (.num 0))])] [.resolve "Y"])
+#guard groupsAs c199_clauses c199_grouped
+-- spec/dot-local-only-member-outside-owner: Outer: (n) -> ordinary (n), opens []
+def c200_clauses : List CondBranch := [⟨.bind "n", (alg [] [] [privateProp "Inner" (alg [] [] [publicProp "X" (alg [] [] [] [.resolve "n"])] [])] [(.dotCall (.resolve "Inner") "X" none)])⟩]
+def c200_grouped : Algorithm := (alg ["n"] [] [privateProp "Inner" (alg [] [] [publicProp "X" (alg [] [] [] [.resolve "n"])] [])] [(.dotCall (.resolve "Inner") "X" none)])
+#guard groupsAs c200_clauses c200_grouped
+-- spec/dot-local-only-reference-target-walk: F: (y) -> ordinary (y), opens []
+def c201_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.num 0]), privateProp "L" (alg [] [] [] [(.dotCall (.resolve "Lib") "Sub" none)]), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.resolve "L") "Q" none) (.num 0))])] [.resolve "A"])⟩]
+def c201_grouped : Algorithm := (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.num 0]), privateProp "L" (alg [] [] [] [(.dotCall (.resolve "Lib") "Sub" none)]), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.resolve "L") "Q" none) (.num 0))])] [.resolve "A"])
+#guard groupsAs c201_clauses c201_grouped
+-- spec/dot-local-only-inline-block-head: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 2 more:
+--   spec/exposure-shape-inline-head-dot-path-row-capture-inside `F`
+--   spec/exposure-shape-inline-head-dot-path-row-capture-outside `F`
+def c202_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [])) "Sub" none) "Q" none) (.num 0))])] [.resolve "A"])⟩]
+def c202_grouped : Algorithm := (alg ["y"] [] [privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [])) "Sub" none) "Q" none) (.num 0))])] [.resolve "A"])
+#guard groupsAs c202_clauses c202_grouped
+-- spec/open-local-only-through-reference: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 2 more:
+--   spec/exposure-shape-member-open-of-reference-row-capture-inside `F`
+--   spec/exposure-shape-member-open-of-reference-row-capture-outside `F`
+def c203_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.num 0]), privateProp "L" (alg [] [] [] [(.dotCall (.resolve "Lib") "Sub" none)]), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c203_grouped : Algorithm := (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.num 0]), privateProp "L" (alg [] [] [] [(.dotCall (.resolve "Lib") "Sub" none)]), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c203_clauses c203_grouped
+-- spec/open-local-only-enclosing-level: F: (y) -> ordinary (y), opens [Lib.Sub]
+-- the same clauses and result, 2 more:
+--   spec/exposure-shape-member-enclosing-open-row-capture-inside `F`
+--   spec/exposure-shape-member-enclosing-open-row-capture-outside `F`
+def c204_clauses : List CondBranch := [⟨.bind "y", (alg [] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.num 0]), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c204_grouped : Algorithm := (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.num 0]), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c204_clauses c204_grouped
+-- spec/open-block-headed-reference-keeps-requirement: F: (y) -> ordinary (y), opens [L]
+def c205_clauses : List CondBranch := [⟨.bind "y", (alg [] [.resolve "L"] [privateProp "L" (alg [] [] [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [])) "Sub" none)]), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c205_grouped : Algorithm := (alg ["y"] [.resolve "L"] [privateProp "L" (alg [] [] [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [])) "Sub" none)]), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c205_clauses c205_grouped
+-- spec/impossible-read-in-untaken-branch-charges-nothing: F: (y) -> ordinary (y), opens []
+def c206_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "A" (alg [] [] [] [(.binary .add (.resolve "y") (.num 1))])] [.resolve "A"])⟩]
+def c206_grouped : Algorithm := (alg ["y"] [] [privateProp "A" (alg [] [] [] [(.binary .add (.resolve "y") (.num 1))])] [.resolve "A"])
+#guard groupsAs c206_clauses c206_grouped
+-- spec/open-reference-checked-where-it-is-opened: B: (z) -> ordinary (z), opens [L]
+def c207_clauses : List CondBranch := [⟨.bind "z", (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])⟩]
+def c207_grouped : Algorithm := (alg ["z"] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])
+#guard groupsAs c207_clauses c207_grouped
+-- spec/open-reference-checked-where-it-is-opened: Mid: (p) -> ordinary (p), opens []
+def c208_clauses : List CondBranch := [⟨.bind "p", (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "p"]), privateProp "B" (alg ["z"] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [(.call (.resolve "B") [.num 0])])⟩]
+def c208_grouped : Algorithm := (alg ["p"] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "p"]), privateProp "B" (alg ["z"] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [(.call (.resolve "B") [.num 0])])
+#guard groupsAs c208_clauses c208_grouped
+-- spec/open-reference-checked-where-it-is-opened: F: (y) -> ordinary (y), opens []
+def c209_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "L" (alg [] [] [] [(.dotCall (.dotCall (.resolve "Lib") "Mid" none) "Sub" none)]), privateProp "Lib" (alg [] [] [publicProp "Mid" (alg ["p"] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "p"]), privateProp "B" (alg ["z"] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [(.call (.resolve "B") [.num 0])])] [.num 0])] [(.dotCall (.resolve "Lib") "Mid" (some [.resolve "y"]))])⟩]
+def c209_grouped : Algorithm := (alg ["y"] [] [privateProp "L" (alg [] [] [] [(.dotCall (.dotCall (.resolve "Lib") "Mid" none) "Sub" none)]), privateProp "Lib" (alg [] [] [publicProp "Mid" (alg ["p"] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "p"]), privateProp "B" (alg ["z"] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [(.call (.resolve "B") [.num 0])])] [.num 0])] [(.dotCall (.resolve "Lib") "Mid" (some [.resolve "y"]))])
+#guard groupsAs c209_clauses c209_grouped
+-- spec/open-block-headed-reference-target-must-resolve: F: (y) -> ordinary (y), opens [L.Missing]
+def c210_clauses : List CondBranch := [⟨.bind "y", (alg [] [(.dotCall (.resolve "L") "Missing" none)] [privateProp "L" (alg [] [] [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [])) "Sub" none)])] [.num 1])⟩]
+def c210_grouped : Algorithm := (alg ["y"] [(.dotCall (.resolve "L") "Missing" none)] [privateProp "L" (alg [] [] [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [])) "Sub" none)])] [.num 1])
+#guard groupsAs c210_clauses c210_grouped
+-- spec/dot-exported-inline-block-head-member: F: (y) -> ordinary (y), opens []
+def c211_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.algorithmExpr (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [(.binary .add (.resolve "y") (.num 0))])) "Q" none) (.num 0))])] [.resolve "A"])⟩]
+def c211_grouped : Algorithm := (alg ["y"] [] [privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.algorithmExpr (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [(.binary .add (.resolve "y") (.num 0))])) "Q" none) (.num 0))])] [.resolve "A"])
+#guard groupsAs c211_clauses c211_grouped
+-- spec/dot-exported-value-only-reference: F: (y) -> ordinary (y), opens []
+def c212_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"]), privateProp "L" (alg [] [] [] [.resolve "Lib"]), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.resolve "L") "Q" none) (.num 0))])] [.resolve "A"])⟩]
+def c212_grouped : Algorithm := (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"]), privateProp "L" (alg [] [] [] [.resolve "Lib"]), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.resolve "L") "Q" none) (.num 0))])] [.resolve "A"])
+#guard groupsAs c212_clauses c212_grouped
+-- spec/open-exported-runtime-reference: F: (y) -> ordinary (y), opens [L, Other]
+def c213_clauses : List CondBranch := [⟨.bind "y", (alg [] [.resolve "L", .resolve "Other"] [privateProp "L" (alg [] [] [] [.resolve "y"]), privateProp "Other" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] []), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c213_grouped : Algorithm := (alg ["y"] [.resolve "L", .resolve "Other"] [privateProp "L" (alg [] [] [] [.resolve "y"]), privateProp "Other" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] []), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c213_clauses c213_grouped
+-- spec/dot-path-fallback-edges-charge-their-callee: T: (v) -> ordinary (v), opens []
+-- the same clauses and result, 1 more:
+--   spec/dot-path-fallback-edges-inline-block-head `T`
+def c214_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [] [(.binary .add (.resolve "v") (.resolve "y"))])⟩]
+def c214_grouped : Algorithm := (alg ["v"] [] [] [(.binary .add (.resolve "v") (.resolve "y"))])
+#guard groupsAs c214_clauses c214_grouped
+-- spec/dot-path-fallback-edges-charge-their-callee: U: (v) -> ordinary (v), opens []
+-- the same clauses and result, 6 more:
+--   spec/dot-path-fallback-edges-inline-block-head `U`, spec/ownership-lifted-parameter-property-collision `Need`
+--   spec/forwarded-parameter-names-nothing-in-a-closed-body `Need`
+--   spec/forwarding-never-supplies-a-property-an-open-or-a-builtin `Need`
+--   spec/hunt-exposure-call-reference-property-per-call `Id`
+--   spec/hunt-forwarding-new-parameter-beside-property-read `Need`
+def c215_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [] [.resolve "v"])⟩]
+def c215_grouped : Algorithm := (alg ["v"] [] [] [.resolve "v"])
+#guard groupsAs c215_clauses c215_grouped
+-- spec/dot-path-fallback-edges-charge-their-callee: F: (y) -> ordinary (y), opens []
+def c216_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Box" (alg [] [] [publicProp "S" (alg [] [] [] [.num 5])] []), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.dotCall (.resolve "Box") "S" none) "T" none) "U" none) (.num 0))]), privateProp "T" (alg ["v"] [] [] [(.binary .add (.resolve "v") (.resolve "y"))]), privateProp "U" (alg ["v"] [] [] [.resolve "v"])] [.resolve "A"])⟩]
+def c216_grouped : Algorithm := (alg ["y"] [] [privateProp "Box" (alg [] [] [publicProp "S" (alg [] [] [] [.num 5])] []), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.dotCall (.resolve "Box") "S" none) "T" none) "U" none) (.num 0))]), privateProp "T" (alg ["v"] [] [] [(.binary .add (.resolve "v") (.resolve "y"))]), privateProp "U" (alg ["v"] [] [] [.resolve "v"])] [.resolve "A"])
+#guard groupsAs c216_clauses c216_grouped
+-- spec/dot-path-fallback-edges-inline-block-head: F: (y) -> ordinary (y), opens []
+def c217_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.dotCall (.algorithmExpr (alg [] [] [publicProp "S" (alg [] [] [] [.num 5])] [])) "S" none) "T" none) "U" none) (.num 0))]), privateProp "T" (alg ["v"] [] [] [(.binary .add (.resolve "v") (.resolve "y"))]), privateProp "U" (alg ["v"] [] [] [.resolve "v"])] [.resolve "A"])⟩]
+def c217_grouped : Algorithm := (alg ["y"] [] [privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.dotCall (.algorithmExpr (alg [] [] [publicProp "S" (alg [] [] [] [.num 5])] [])) "S" none) "T" none) "U" none) (.num 0))]), privateProp "T" (alg ["v"] [] [] [(.binary .add (.resolve "v") (.resolve "y"))]), privateProp "U" (alg ["v"] [] [] [.resolve "v"])] [.resolve "A"])
+#guard groupsAs c217_clauses c217_grouped
+-- spec/deconstruction-source-inline-block-member: F: (y) -> ordinary (y), opens []
+def c218_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Q" (alg [] [] [] [(.capture [.resolve "y", (.binary .add (.resolve "y") (.num 1))])])] [])) "Q" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.resolve "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.resolve "b"])) [.resolve "$deconstruct$0"])])] [.resolve "a", .resolve "b"])⟩]
+def c218_grouped : Algorithm := (alg ["y"] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Q" (alg [] [] [] [(.capture [.resolve "y", (.binary .add (.resolve "y") (.num 1))])])] [])) "Q" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.resolve "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.resolve "b"])) [.resolve "$deconstruct$0"])])] [.resolve "a", .resolve "b"])
+#guard groupsAs c218_clauses c218_grouped
+-- spec/open-local-only-member-is-a-second-provider: Outer: (p) -> ordinary (p), opens []
+def c219_clauses : List CondBranch := [⟨.bind "p", (alg [] [] [publicProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [(.binary .add (.resolve "p") (.num 202))])] [])] [.num 0])⟩]
+def c219_grouped : Algorithm := (alg ["p"] [] [publicProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [(.binary .add (.resolve "p") (.num 202))])] [])] [.num 0])
+#guard groupsAs c219_clauses c219_grouped
+-- spec/dot-chain-nested-structural-members: D: (x) -> ordinary (x), opens []
+def c220_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [.num 93])⟩]
+def c220_grouped : Algorithm := (alg ["x"] [] [] [.num 93])
+#guard groupsAs c220_clauses c220_grouped
+-- spec/dot-chain-local-only-member-is-not-a-fallback: G: (x) -> ordinary (x), opens []
+def c221_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "x"])] [.num 0])⟩]
+def c221_grouped : Algorithm := (alg ["x"] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "x"])] [.num 0])
+#guard groupsAs c221_clauses c221_grouped
+-- spec/dot-chain-local-only-member-is-not-a-fallback: Q: (v) -> ordinary (v), opens []
+def c222_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [] [.num 99])⟩]
+def c222_grouped : Algorithm := (alg ["v"] [] [] [.num 99])
+#guard groupsAs c222_clauses c222_grouped
+-- spec/capture-suppresses-higher-order-identity: Probe: (u) -> ordinary (u), opens []
+def c223_clauses : List CondBranch := [⟨.bind "u", (alg [] [] [] [(.call (.resolve "Apply") [(.capture [.resolve "Increment", .resolve "Increment"])])])⟩]
+def c223_grouped : Algorithm := (alg ["u"] [] [] [(.call (.resolve "Apply") [(.capture [.resolve "Increment", .resolve "Increment"])])])
+#guard groupsAs c223_clauses c223_grouped
+-- spec/dot-call-structural-member-is-not-a-lexical-rewrite: B: (c) -> ordinary (c), opens []
+def c224_clauses : List CondBranch := [⟨.bind "c", (alg [] [] [] [(.binary .add (.resolve "c") (.num 1))])⟩]
+def c224_grouped : Algorithm := (alg ["c"] [] [] [(.binary .add (.resolve "c") (.num 1))])
+#guard groupsAs c224_clauses c224_grouped
+-- spec/dot-call-structural-member-is-not-a-lexical-rewrite: B: (a, c) -> ordinary (a, c), opens []
+def c225_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .bind "c"], (alg [] [] [] [(.binary .add (.binary .mul (.resolve "a") (.num 100)) (.resolve "c"))])⟩]
+def c225_grouped : Algorithm := (alg ["a", "c"] [] [] [(.binary .add (.binary .mul (.resolve "a") (.num 100)) (.resolve "c"))])
+#guard groupsAs c225_clauses c225_grouped
+-- spec/zero-arg-access-of-parametrized: Add: (a, b) -> ordinary (a, b), opens []
+-- the same clauses and result, 14 more:
+--   spec/builtin-call-assembly-respects-argument-roles `Add`, spec/adjacency-call-across-space `Add`
+--   spec/multiline-call-open-delimiter `Add`, spec/output-spread-lifted-call-ends-known-positions `Add`
+--   spec/output-spread-reference-needs-call `Add`, spec/output-spread-reference-certainly-read `Add`
+--   spec/hunt-meta-invoke-reuses-sticky-supply `Add`, spec/hunt-meta-arguments-count-demands-nothing `Add`
+--   spec/hunt-meta-arguments-selection-validates-before-reading `Add`
+--   spec/hunt-meta-extension-route-receiver-first `Add`, spec/hunt-meta-arguments-and-invoke-share-cells `Add`
+--   spec/hunt-output-spread-extension-receiver `Add`, spec/hunt-builtin-reduce-demands-initial-on-empty `Add`
+--   spec/empty-parameter-list-composes-with-public-and-output-spreading `Add`
+def c226_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .bind "b"], (alg [] [] [] [(.binary .add (.resolve "a") (.resolve "b"))])⟩]
+def c226_grouped : Algorithm := (alg ["a", "b"] [] [] [(.binary .add (.resolve "a") (.resolve "b"))])
+#guard groupsAs c226_clauses c226_grouped
+-- spec/filter-single-survivor: Big: (a) -> ordinary (a), opens []
+def c227_clauses : List CondBranch := [⟨.bind "a", (alg [] [] [] [(.comparison (.resolve "a") [{ op := .gt, operand := (.num 2) }])])⟩]
+def c227_grouped : Algorithm := (alg ["a"] [] [] [(.comparison (.resolve "a") [{ op := .gt, operand := (.num 2) }])])
+#guard groupsAs c227_clauses c227_grouped
+-- spec/filter-none-empty: No: (a) -> ordinary (a), opens []
+def c228_clauses : List CondBranch := [⟨.bind "a", (alg [] [] [] [.boolLiteral false])⟩]
+def c228_grouped : Algorithm := (alg ["a"] [] [] [.boolLiteral false])
+#guard groupsAs c228_clauses c228_grouped
+-- spec/map-pair-callback: Swap: ((a, b)) -> ordinary ((a, b)), opens []
+def c229_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue [.bind "a", .bind "b"]], (alg [] [] [] [(.capture [.resolve "b", .resolve "a"])])⟩]
+def c229_grouped : Algorithm := (algWithParameterPatterns [.sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.capture [.resolve "b", .resolve "a"])])
+#guard groupsAs c229_clauses c229_grouped
+-- spec/clause-family-multirow-callback-is-one-value: F: (0), (n) -> family, opens [] | (0) opens [], parameters [] | (n) opens [], parameters []
+-- the same clauses and result, 1 more:
+--   spec/hunt-output-spread-marked-family `M`
+def c230_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [] [.num 1, .num 2])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n", .resolve "n"])⟩]
+def c230_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1, .num 2])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n", .resolve "n"])⟩])
+#guard groupsAs c230_clauses c230_grouped
+-- spec/clause-family-multirow-reduce-step-is-one-value: R: (e, 0), (e, acc) -> family, opens [] | (e, 0) opens [], parameters [] | (e, acc) opens [], parameters []
+def c231_clauses : List CondBranch := [⟨.sequenceValue [.bind "e", .litInt 0], (alg [] [] [] [.resolve "e", .num 0])⟩, ⟨.sequenceValue [.bind "e", .bind "acc"], (alg [] [] [] [.resolve "e", .resolve "acc"])⟩]
+def c231_grouped : Algorithm := (.conditional none [] [⟨.sequenceValue [.bind "e", .litInt 0], (alg [] [] [] [.resolve "e", .num 0])⟩, ⟨.sequenceValue [.bind "e", .bind "acc"], (alg [] [] [] [.resolve "e", .resolve "acc"])⟩])
+#guard groupsAs c231_clauses c231_grouped
+-- spec/clause-family-callback-single-value-accepted: F: (0) -> family, opens [] | (0) opens [], parameters []
+def c232_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [] [.num 1, .num 2])⟩]
+def c232_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1, .num 2])⟩])
+#guard groupsAs c232_clauses c232_grouped
+-- spec/clause-family-callback-single-value-accepted: P: (0), (n) -> family, opens [] | (0) opens [], parameters [] | (n) opens [], parameters []
+def c233_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [] [(.capture [.num 1, .num 2])])⟩, ⟨.bind "n", (alg [] [] [] [(.capture [.resolve "n", .resolve "n"])])⟩]
+def c233_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [] [(.capture [.num 1, .num 2])])⟩, ⟨.bind "n", (alg [] [] [] [(.capture [.resolve "n", .resolve "n"])])⟩])
+#guard groupsAs c233_clauses c233_grouped
+-- spec/clause-family-callback-single-value-accepted: L: (0), (n) -> family, opens [] | (0) opens [], parameters [] | (n) opens [], parameters []
+def c234_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [] [(.listLiteral [])])⟩, ⟨.bind "n", (alg [] [] [] [(.listLiteral [.resolve "n"])])⟩]
+def c234_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [] [(.listLiteral [])])⟩, ⟨.bind "n", (alg [] [] [] [(.listLiteral [.resolve "n"])])⟩])
+#guard groupsAs c234_clauses c234_grouped
+-- spec/callback-result-is-the-ordinary-call-result: D: (x) -> ordinary (x), opens []
+def c235_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [.resolve "x", .resolve "x"])⟩]
+def c235_grouped : Algorithm := (alg ["x"] [] [] [.resolve "x", .resolve "x"])
+#guard groupsAs c235_clauses c235_grouped
+-- spec/callback-result-is-the-ordinary-call-result: G: (x) -> ordinary (x), opens []
+def c236_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.call (.resolve "D") [.resolve "x"])])⟩]
+def c236_grouped : Algorithm := (alg ["x"] [] [] [(.call (.resolve "D") [.resolve "x"])])
+#guard groupsAs c236_clauses c236_grouped
+-- spec/callback-result-is-the-ordinary-call-result: H: (x) -> ordinary (x), opens []
+def c237_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.capture [.resolve "x", .resolve "x"])])⟩]
+def c237_grouped : Algorithm := (alg ["x"] [] [] [(.capture [.resolve "x", .resolve "x"])])
+#guard groupsAs c237_clauses c237_grouped
+-- spec/lazy-list-pattern-checks-cardinality-before-its-fields: P: ([a, b]) -> ordinary ([a, b]), opens []
+def c238_clauses : List CondBranch := [⟨.sequenceValue [.listValue [.bind "a", .bind "b"]], (alg [] [] [] [.resolve "b"])⟩]
+def c238_grouped : Algorithm := (algWithParameterPatterns [.listValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.resolve "b"])
+#guard groupsAs c238_clauses c238_grouped
+-- spec/reduce-accumulators-are-evaluated-on-demand: Pick: (item, acc) -> ordinary (item, acc), opens []
+-- the same clauses and result, 1 more:
+--   spec/reduce-empty-collection-demands-initial-once `Pick`
+def c239_clauses : List CondBranch := [⟨.sequenceValue [.bind "item", .bind "acc"], (alg [] [] [] [.resolve "item"])⟩]
+def c239_grouped : Algorithm := (alg ["item", "acc"] [] [] [.resolve "item"])
+#guard groupsAs c239_clauses c239_grouped
+-- spec/reduce-demands-only-the-steps-it-needs: R: (item, acc) -> ordinary (item, acc), opens []
+def c240_clauses : List CondBranch := [⟨.sequenceValue [.bind "item", .bind "acc"], (alg [] [] [] [(.call (.resolve "if") [(.comparison (.resolve "item") [{ op := .eq, operand := (.num 1) }]), (.binary .div (.num 1) (.num 0)), .resolve "item"])])⟩]
+def c240_grouped : Algorithm := (alg ["item", "acc"] [] [] [(.call (.resolve "if") [(.comparison (.resolve "item") [{ op := .eq, operand := (.num 1) }]), (.binary .div (.num 1) (.num 0)), .resolve "item"])])
+#guard groupsAs c240_clauses c240_grouped
+-- spec/reduce-effects-follow-accumulator-demand: R: (item, acc) -> ordinary (item, acc), opens []
+def c241_clauses : List CondBranch := [⟨.sequenceValue [.bind "item", .bind "acc"], (alg [] [] [] [(.binary .add (.binary .mul (.call (.resolve "tick") []) (.resolve "item")) (.resolve "acc"))])⟩]
+def c241_grouped : Algorithm := (alg ["item", "acc"] [] [] [(.binary .add (.binary .mul (.call (.resolve "tick") []) (.resolve "item")) (.resolve "acc"))])
+#guard groupsAs c241_clauses c241_grouped
+-- spec/map-reads-each-source-position-before-its-transform: F: (x) -> ordinary (x), opens []
+-- the same clauses and result, 1 more:
+--   spec/expanded-map-calls-may-skip-indexed-arguments `F`
+def c242_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [.num 0])⟩]
+def c242_grouped : Algorithm := (alg ["x"] [] [] [.num 0])
+#guard groupsAs c242_clauses c242_grouped
+-- spec/reduce-accumulator-may-be-empty: R: (x, acc) -> ordinary (x, acc), opens []
+def c243_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "acc"], (alg [] [] [] [.resolve "acc"])⟩]
+def c243_grouped : Algorithm := (alg ["x", "acc"] [] [] [.resolve "acc"])
+#guard groupsAs c243_clauses c243_grouped
+-- spec/callback-mixed-variadic-rows: F: ((first, *middle, last)) -> ordinary ((first, *middle, last)), opens []
+def c244_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue [.bind "first", .bind "middle" true, .bind "last"]], (alg [] [] [] [.resolve "middle"])⟩]
+def c244_grouped : Algorithm := (algWithParameterPatterns [.sequenceValue [.capture { name := "first" }, .capture { name := "middle", kind := .collecting }, .capture { name := "last" }]] [] [] [.resolve "middle"])
+#guard groupsAs c244_clauses c244_grouped
+-- spec/callback-nested-pattern-binds-like-call: Head: ((x, *rest)) -> ordinary ((x, *rest)), opens []
+def c245_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue [.bind "x", .bind "rest" true]], (alg [] [] [] [(.listLiteral [.resolve "x", .resolve "rest"])])⟩]
+def c245_grouped : Algorithm := (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [(.listLiteral [.resolve "x", .resolve "rest"])])
+#guard groupsAs c245_clauses c245_grouped
+-- spec/forwarded-callable-keeps-its-algorithm-channel: Inner: (g) -> ordinary (g), opens []
+def c246_clauses : List CondBranch := [⟨.bind "g", (alg [] [] [] [(.dotCall (.resolve "xs") "map" (some [.resolve "g"]))])⟩]
+def c246_grouped : Algorithm := (alg ["g"] [] [] [(.dotCall (.resolve "xs") "map" (some [.resolve "g"]))])
+#guard groupsAs c246_clauses c246_grouped
+-- spec/forwarded-callable-keeps-its-algorithm-channel: SumWhile: (*s) -> ordinary (*s), opens []
+def c247_clauses : List CondBranch := [⟨.bind "s" true, (alg [] [] [] [(.binary .add (.dotCall (.resolve "s") "sum" none) (.num 1)), (.comparison (.binary .add (.dotCall (.resolve "s") "sum" none) (.num 1)) [{ op := .lt, operand := (.num 3) }])])⟩]
+def c247_grouped : Algorithm := (algWithParameters [{ name := "s", kind := .collecting }] [] [] [(.binary .add (.dotCall (.resolve "s") "sum" none) (.num 1)), (.comparison (.binary .add (.dotCall (.resolve "s") "sum" none) (.num 1)) [{ op := .lt, operand := (.num 3) }])])
+#guard groupsAs c247_clauses c247_grouped
+-- spec/forwarded-callable-keeps-its-algorithm-channel: Apply: (f, xs) -> ordinary (f, xs), opens []
+def c248_clauses : List CondBranch := [⟨.sequenceValue [.bind "f", .bind "xs"], (alg [] [] [] [(.dotCall (.resolve "xs") "map" (some [.resolve "f"]))])⟩]
+def c248_grouped : Algorithm := (alg ["f", "xs"] [] [] [(.dotCall (.resolve "xs") "map" (some [.resolve "f"]))])
+#guard groupsAs c248_clauses c248_grouped
+-- spec/forwarded-callable-keeps-its-algorithm-channel: Loop: (g) -> ordinary (g), opens []
+def c249_clauses : List CondBranch := [⟨.bind "g", (alg [] [] [] [(.call (.resolve "while") [(.call (.resolve "g") [.num 0])])])⟩]
+def c249_grouped : Algorithm := (alg ["g"] [] [] [(.call (.resolve "while") [(.call (.resolve "g") [.num 0])])])
+#guard groupsAs c249_clauses c249_grouped
+-- spec/forwarded-callable-keeps-its-algorithm-channel: Outer: (xs) -> ordinary (xs), opens []
+def c250_clauses : List CondBranch := [⟨.bind "xs", (alg [] [] [privateProp "Inner" (alg ["g"] [] [] [(.dotCall (.resolve "xs") "map" (some [.resolve "g"]))])] [(.call (.resolve "Inner") [.resolve "Cnt"])])⟩]
+def c250_grouped : Algorithm := (alg ["xs"] [] [privateProp "Inner" (alg ["g"] [] [] [(.dotCall (.resolve "xs") "map" (some [.resolve "g"]))])] [(.call (.resolve "Inner") [.resolve "Cnt"])])
+#guard groupsAs c250_clauses c250_grouped
+-- spec/reduce-accumulates-value: Append: (item, (*history)) -> ordinary (item, (*history)), opens []
+def c251_clauses : List CondBranch := [⟨.sequenceValue [.bind "item", .sequenceValue [.bind "history" true]], (alg [] [] [] [(.capture [(.sequenceSpread (.resolve "history")), .resolve "item"])])⟩]
+def c251_grouped : Algorithm := (algWithParameterPatterns [.capture { name := "item" }, .sequenceValue [.capture { name := "history", kind := .collecting }]] [] [] [(.capture [(.sequenceSpread (.resolve "history")), .resolve "item"])])
+#guard groupsAs c251_clauses c251_grouped
+-- spec/reduce-empty-initial-is-one-value: R: (x, acc) -> ordinary (x, acc), opens []
+def c252_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "acc"], (alg [] [] [] [(.binary .add (.resolve "acc") (.resolve "x"))])⟩]
+def c252_grouped : Algorithm := (alg ["x", "acc"] [] [] [(.binary .add (.resolve "acc") (.resolve "x"))])
+#guard groupsAs c252_clauses c252_grouped
+-- spec/variadic-selection-has-no-callable-identity: Apply: (f) -> ordinary (f), opens []
+-- the same clauses and result, 1 more:
+--   spec/tick-callable-reference-is-not-an-execution `Apply`
+def c253_clauses : List CondBranch := [⟨.bind "f", (alg [] [] [] [(.call (.resolve "f") [])])⟩]
+def c253_grouped : Algorithm := (alg ["f"] [] [] [(.call (.resolve "f") [])])
+#guard groupsAs c253_clauses c253_grouped
+-- spec/grace-in-branch-nested-block-belongs-to-the-block: Apply: (f) -> ordinary (f), opens []
+-- the same clauses and result, 1 more:
+--   spec/hunt-grace-block-inside-closed-branch `Apply`
+def c254_clauses : List CondBranch := [⟨.bind "f", (alg [] [] [] [(.call (.resolve "f") [.num 1, .num 10])])⟩]
+def c254_grouped : Algorithm := (alg ["f"] [] [] [(.call (.resolve "f") [.num 1, .num 10])])
+#guard groupsAs c254_clauses c254_grouped
+-- spec/grace-on-branch-binder-in-nested-block-rejected: Apply: (f) -> ordinary (f), opens []
+def c255_clauses : List CondBranch := [⟨.bind "f", (alg [] [] [] [(.call (.resolve "f") [.num 1])])⟩]
+def c255_grouped : Algorithm := (alg ["f"] [] [] [(.call (.resolve "f") [.num 1])])
+#guard groupsAs c255_clauses c255_grouped
+-- spec/spread-binds-before-list: X: (*vals) -> ordinary (*vals), opens []
+def c256_clauses : List CondBranch := [⟨.bind "vals" true, (alg [] [] [] [(.dotCall (.resolve "vals") "count" none)])⟩]
+def c256_grouped : Algorithm := (algWithParameters [{ name := "vals", kind := .collecting }] [] [] [(.dotCall (.resolve "vals") "count" none)])
+#guard groupsAs c256_clauses c256_grouped
+-- spec/argument-value-outcome-is-final: Plus: (f, x) -> ordinary (f, x), opens []
+def c257_clauses : List CondBranch := [⟨.sequenceValue [.bind "f", .bind "x"], (alg [] [] [] [(.binary .add (.resolve "f") (.resolve "x"))])⟩]
+def c257_grouped : Algorithm := (alg ["f", "x"] [] [] [(.binary .add (.resolve "f") (.resolve "x"))])
+#guard groupsAs c257_clauses c257_grouped
+-- spec/native-flat-callback-binding: F: (x) -> ordinary (x), opens []
+def c258_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.dotCall (.listLiteral [.num 1, (.unary .minus (.num 2))]) "map" (some [.resolve "abs"]))])⟩]
+def c258_grouped : Algorithm := (alg ["x"] [] [] [(.dotCall (.listLiteral [.num 1, (.unary .minus (.num 2))]) "map" (some [.resolve "abs"]))])
+#guard groupsAs c258_clauses c258_grouped
+-- spec/callable-argument-parameter-shadowing: F: (x) -> ordinary (x), opens []
+def c259_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.call (.resolve "Add1") [.resolve "A"])])⟩]
+def c259_grouped : Algorithm := (alg ["x"] [] [] [(.call (.resolve "Add1") [.resolve "A"])])
+#guard groupsAs c259_clauses c259_grouped
+-- spec/value-argument-parameter-shadowing: Inner: (f) -> ordinary (f), opens []
+def c260_clauses : List CondBranch := [⟨.bind "f", (alg [] [] [] [(.call (.resolve "f") [.num 2])])⟩]
+def c260_grouped : Algorithm := (alg ["f"] [] [] [(.call (.resolve "f") [.num 2])])
+#guard groupsAs c260_clauses c260_grouped
+-- spec/value-argument-parameter-shadowing: Apply: (f) -> ordinary (f), opens []
+def c261_clauses : List CondBranch := [⟨.bind "f", (alg [] [] [privateProp "Inner" (alg ["f"] [] [] [(.call (.resolve "f") [.num 2])])] [(.call (.resolve "Inner") [.num 5])])⟩]
+def c261_grouped : Algorithm := (alg ["f"] [] [privateProp "Inner" (alg ["f"] [] [] [(.call (.resolve "f") [.num 2])])] [(.call (.resolve "Inner") [.num 5])])
+#guard groupsAs c261_clauses c261_grouped
+-- spec/value-parameter-shadowing-through-nested-scope: Local: (y) -> ordinary (y), opens []
+def c262_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [] [(.call (.resolve "f") [.resolve "y"])])⟩]
+def c262_grouped : Algorithm := (alg ["y"] [] [] [(.call (.resolve "f") [.resolve "y"])])
+#guard groupsAs c262_clauses c262_grouped
+-- spec/value-parameter-shadowing-through-nested-scope: Inner: (f) -> ordinary (f), opens []
+def c263_clauses : List CondBranch := [⟨.bind "f", (alg [] [] [privateProp "Local" (alg ["y"] [] [] [(.call (.resolve "f") [.resolve "y"])])] [(.call (.resolve "Local") [.num 2])])⟩]
+def c263_grouped : Algorithm := (alg ["f"] [] [privateProp "Local" (alg ["y"] [] [] [(.call (.resolve "f") [.resolve "y"])])] [(.call (.resolve "Local") [.num 2])])
+#guard groupsAs c263_clauses c263_grouped
+-- spec/value-parameter-shadowing-through-nested-scope: Apply: (f) -> ordinary (f), opens []
+def c264_clauses : List CondBranch := [⟨.bind "f", (alg [] [] [privateProp "Inner" (alg ["f"] [] [privateProp "Local" (alg ["y"] [] [] [(.call (.resolve "f") [.resolve "y"])])] [(.call (.resolve "Local") [.num 2])])] [(.call (.resolve "Inner") [.num 5])])⟩]
+def c264_grouped : Algorithm := (alg ["f"] [] [privateProp "Inner" (alg ["f"] [] [privateProp "Local" (alg ["y"] [] [] [(.call (.resolve "f") [.resolve "y"])])] [(.call (.resolve "Local") [.num 2])])] [(.call (.resolve "Inner") [.num 5])])
+#guard groupsAs c264_clauses c264_grouped
+-- spec/value-binder-parameter-shadowing: Inner: (0), (f) -> family, opens [] | (0) opens [], parameters [] | (f) opens [], parameters []
+def c265_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "f", (alg [] [] [] [(.call (.resolve "f") [.num 2])])⟩]
+def c265_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "f", (alg [] [] [] [(.call (.resolve "f") [.num 2])])⟩])
+#guard groupsAs c265_clauses c265_grouped
+-- spec/value-binder-parameter-shadowing: Apply: (f) -> ordinary (f), opens []
+def c266_clauses : List CondBranch := [⟨.bind "f", (alg [] [] [privateProp "Inner" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "f", (alg [] [] [] [(.call (.resolve "f") [.num 2])])⟩])] [(.call (.resolve "Inner") [.num 5])])⟩]
+def c266_grouped : Algorithm := (alg ["f"] [] [privateProp "Inner" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "f", (alg [] [] [] [(.call (.resolve "f") [.num 2])])⟩])] [(.call (.resolve "Inner") [.num 5])])
+#guard groupsAs c266_clauses c266_grouped
+-- spec/ancestor-callable-visible-without-same-named-parameter: Inner: (x) -> ordinary (x), opens []
+def c267_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.call (.resolve "f") [.resolve "x"])])⟩]
+def c267_grouped : Algorithm := (alg ["x"] [] [] [(.call (.resolve "f") [.resolve "x"])])
+#guard groupsAs c267_clauses c267_grouped
+-- spec/ancestor-callable-visible-without-same-named-parameter: Apply: (f) -> ordinary (f), opens []
+def c268_clauses : List CondBranch := [⟨.bind "f", (alg [] [] [privateProp "Inner" (alg ["x"] [] [] [(.call (.resolve "f") [.resolve "x"])])] [(.call (.resolve "Inner") [.num 5])])⟩]
+def c268_grouped : Algorithm := (alg ["f"] [] [privateProp "Inner" (alg ["x"] [] [] [(.call (.resolve "f") [.resolve "x"])])] [(.call (.resolve "Inner") [.num 5])])
+#guard groupsAs c268_clauses c268_grouped
+-- spec/ownership-same-owner-nested-reference-rejected: Outer: (v) -> ordinary (v), opens []
+def c269_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [privateProp "v" (alg [] [] [] [.num 5]), privateProp "Inner" (alg [] [] [] [(.binary .add (.resolve "v") (.num 1))])] [.resolve "Inner"])⟩]
+def c269_grouped : Algorithm := (alg ["v"] [] [privateProp "v" (alg [] [] [] [.num 5]), privateProp "Inner" (alg [] [] [] [(.binary .add (.resolve "v") (.num 1))])] [.resolve "Inner"])
+#guard groupsAs c269_clauses c269_grouped
+-- spec/ownership-same-owner-later-property-rejected: Outer: (v) -> ordinary (v), opens []
+def c270_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [privateProp "Inner" (alg [] [] [] [(.binary .add (.resolve "v") (.num 1))]), privateProp "v" (alg [] [] [] [.num 5])] [.resolve "Inner"])⟩]
+def c270_grouped : Algorithm := (alg ["v"] [] [privateProp "Inner" (alg [] [] [] [(.binary .add (.resolve "v") (.num 1))]), privateProp "v" (alg [] [] [] [.num 5])] [.resolve "Inner"])
+#guard groupsAs c270_clauses c270_grouped
+-- spec/ownership-branch-binder-property-collision: F: (0), (v) -> family, opens [] | (0) opens [], parameters [] | (v) opens [], parameters []
+def c271_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "v", (alg [] [] [privateProp "v" (alg [] [] [] [.num 5]), privateProp "Inner" (alg [] [] [] [(.binary .add (.resolve "v") (.num 1))])] [.resolve "Inner"])⟩]
+def c271_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "v", (alg [] [] [privateProp "v" (alg [] [] [] [.num 5]), privateProp "Inner" (alg [] [] [] [(.binary .add (.resolve "v") (.num 1))])] [.resolve "Inner"])⟩])
+#guard groupsAs c271_clauses c271_grouped
+-- spec/forwarded-parameter-names-nothing-in-a-closed-body: F: (0), (n) -> family, opens [] | (0) opens [], parameters [] | (n) opens [], parameters []
+def c272_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "v"])⟩]
+def c272_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "v"])⟩])
+#guard groupsAs c272_clauses c272_grouped
+-- spec/forwarding-reuses-a-captured-ancestor-parameter: H: (y) -> ordinary (y), opens []
+def c273_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [] [.resolve "G"])⟩]
+def c273_grouped : Algorithm := (alg ["y"] [] [] [.resolve "G"])
+#guard groupsAs c273_clauses c273_grouped
+-- spec/forwarding-reuses-a-captured-ancestor-parameter: F: (y) -> ordinary (y), opens []
+def c274_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "G" (alg [] [] [] [(.binary .add (.binary .mul (.resolve "y") (.num 1000)) (.resolve "A"))]), privateProp "H" (alg ["y"] [] [] [.resolve "G"])] [(.call (.resolve "H") [.num 100])])⟩]
+def c274_grouped : Algorithm := (alg ["y"] [] [privateProp "G" (alg [] [] [] [(.binary .add (.binary .mul (.resolve "y") (.num 1000)) (.resolve "A"))]), privateProp "H" (alg ["y"] [] [] [.resolve "G"])] [(.call (.resolve "H") [.num 100])])
+#guard groupsAs c274_clauses c274_grouped
+-- spec/forwarding-reused-binding-kind-preserves-values: G: (q) -> ordinary (q), opens []
+-- the same clauses and result, 1 more:
+--   spec/forwarding-reused-binding-kind-preserves-values `G`
+def c275_clauses : List CondBranch := [⟨.bind "q", (alg [] [] [] [(.index (.listLiteral [.resolve "Target"]) [.num 0])])⟩]
+def c275_grouped : Algorithm := (alg ["q"] [] [] [(.index (.listLiteral [.resolve "Target"]) [.num 0])])
+#guard groupsAs c275_clauses c275_grouped
+-- spec/forwarding-reused-binding-kind-preserves-values: Collected: (tag, *items) -> ordinary (tag, *items), opens []
+def c276_clauses : List CondBranch := [⟨.sequenceValue [.bind "tag", .bind "items" true], (alg [] [] [privateProp "G" (alg ["q"] [] [] [(.index (.listLiteral [.resolve "Target"]) [.num 0])])] [(.call (.resolve "G") [.num 99])])⟩]
+def c276_grouped : Algorithm := (algWithParameters [{ name := "tag" }, { name := "items", kind := .collecting }] [] [privateProp "G" (alg ["q"] [] [] [(.index (.listLiteral [.resolve "Target"]) [.num 0])])] [(.call (.resolve "G") [.num 99])])
+#guard groupsAs c276_clauses c276_grouped
+-- spec/forwarding-reused-binding-kind-preserves-values: Fixed: (tag, items) -> ordinary (tag, items), opens []
+def c277_clauses : List CondBranch := [⟨.sequenceValue [.bind "tag", .bind "items"], (alg [] [] [privateProp "G" (alg ["q"] [] [] [(.index (.listLiteral [.resolve "Target"]) [.num 0])])] [(.call (.resolve "G") [.num 99])])⟩]
+def c277_grouped : Algorithm := (alg ["tag", "items"] [] [privateProp "G" (alg ["q"] [] [] [(.index (.listLiteral [.resolve "Target"]) [.num 0])])] [(.call (.resolve "G") [.num 99])])
+#guard groupsAs c277_clauses c277_grouped
+-- spec/forwarding-reused-binding-kind-preserves-values: Head: (x, *rest) -> ordinary (x, *rest), opens []
+def c278_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "rest" true], (alg [] [] [] [(.binary .add (.resolve "x") (.dotCall (.resolve "rest") "count" none))])⟩]
+def c278_grouped : Algorithm := (algWithParameters [{ name := "x" }, { name := "rest", kind := .collecting }] [] [] [(.binary .add (.resolve "x") (.dotCall (.resolve "rest") "count" none))])
+#guard groupsAs c278_clauses c278_grouped
+-- spec/forwarding-reused-binding-kind-preserves-values: Partial: (x) -> ordinary (x), opens []
+def c279_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [privateProp "H" (alg [] [] [] [(.index (.listLiteral [.resolve "Head"]) [.num 0])])] [(.listLiteral [.resolve "H", (.call (.resolve "H") [.num 10, .num 20])])])⟩]
+def c279_grouped : Algorithm := (alg ["x"] [] [privateProp "H" (alg [] [] [] [(.index (.listLiteral [.resolve "Head"]) [.num 0])])] [(.listLiteral [.resolve "H", (.call (.resolve "H") [.num 10, .num 20])])])
+#guard groupsAs c279_clauses c279_grouped
+-- spec/ownership-captured-parameter-beats-outer-property: Outer: (v) -> ordinary (v), opens []
+-- the same clauses and result, 1 more:
+--   spec/ownership-nearest-enclosing-parameter-wins `Mid`
+def c280_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [privateProp "Inner" (alg [] [] [] [(.binary .add (.resolve "v") (.num 1))])] [.resolve "Inner"])⟩]
+def c280_grouped : Algorithm := (alg ["v"] [] [privateProp "Inner" (alg [] [] [] [(.binary .add (.resolve "v") (.num 1))])] [.resolve "Inner"])
+#guard groupsAs c280_clauses c280_grouped
+-- spec/ownership-same-owner-parameter-beats-property: Outer: (v) -> ordinary (v), opens []
+def c281_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [privateProp "v" (alg [] [] [] [.num 5]), privateProp "Inner" (alg [] [] [] [(.binary .add (.resolve "v") (.num 1))])] [(.binary .add (.resolve "Inner") (.resolve "v"))])⟩]
+def c281_grouped : Algorithm := (alg ["v"] [] [privateProp "v" (alg [] [] [] [.num 5]), privateProp "Inner" (alg [] [] [] [(.binary .add (.resolve "v") (.num 1))])] [(.binary .add (.resolve "Inner") (.resolve "v"))])
+#guard groupsAs c281_clauses c281_grouped
+-- spec/ownership-nearer-property-beats-outer-parameter: Outer: (v) -> ordinary (v), opens []
+def c282_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "v" (alg [] [] [] [.num 5]), privateProp "Inner" (alg [] [] [] [(.binary .add (.resolve "v") (.num 1))])] [.resolve "Inner"])] [.resolve "Mid"])⟩]
+def c282_grouped : Algorithm := (alg ["v"] [] [privateProp "Mid" (alg [] [] [privateProp "v" (alg [] [] [] [.num 5]), privateProp "Inner" (alg [] [] [] [(.binary .add (.resolve "v") (.num 1))])] [.resolve "Inner"])] [.resolve "Mid"])
+#guard groupsAs c282_clauses c282_grouped
+-- spec/ownership-nearest-enclosing-parameter-wins: Outer: (v) -> ordinary (v), opens []
+def c283_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [privateProp "Mid" (alg ["v"] [] [privateProp "Inner" (alg [] [] [] [(.binary .add (.resolve "v") (.num 1))])] [.resolve "Inner"])] [(.call (.resolve "Mid") [.num 7])])⟩]
+def c283_grouped : Algorithm := (alg ["v"] [] [privateProp "Mid" (alg ["v"] [] [privateProp "Inner" (alg [] [] [] [(.binary .add (.resolve "v") (.num 1))])] [.resolve "Inner"])] [(.call (.resolve "Mid") [.num 7])])
+#guard groupsAs c283_clauses c283_grouped
+-- spec/ownership-parameter-beats-prelude-alias: Outer: (pi) -> ordinary (pi), opens []
+def c284_clauses : List CondBranch := [⟨.bind "pi", (alg [] [] [privateProp "Inner" (alg [] [] [] [(.binary .add (.resolve "pi") (.num 1))])] [.resolve "Inner"])⟩]
+def c284_grouped : Algorithm := (alg ["pi"] [] [privateProp "Inner" (alg [] [] [] [(.binary .add (.resolve "pi") (.num 1))])] [.resolve "Inner"])
+#guard groupsAs c284_clauses c284_grouped
+-- spec/ownership-parameter-beats-opened-name: Outer: (v) -> ordinary (v), opens [Lib]
+def c285_clauses : List CondBranch := [⟨.bind "v", (alg [] [.resolve "Lib"] [privateProp "Inner" (alg [] [] [] [(.binary .add (.resolve "v") (.num 1))])] [.resolve "Inner"])⟩]
+def c285_grouped : Algorithm := (alg ["v"] [.resolve "Lib"] [privateProp "Inner" (alg [] [] [] [(.binary .add (.resolve "v") (.num 1))])] [.resolve "Inner"])
+#guard groupsAs c285_clauses c285_grouped
+-- spec/ownership-open-target-parameter-rejected: F: (Lib) -> ordinary (Lib), opens [Lib]
+def c286_clauses : List CondBranch := [⟨.bind "Lib", (alg [] [.resolve "Lib"] [] [.resolve "X", (.dotCall (.resolve "Lib") "X" none)])⟩]
+def c286_grouped : Algorithm := (alg ["Lib"] [.resolve "Lib"] [] [.resolve "X", (.dotCall (.resolve "Lib") "X" none)])
+#guard groupsAs c286_clauses c286_grouped
+-- spec/ownership-open-target-parameter-without-farther-declaration: F: (Lib) -> ordinary (Lib), opens [Lib]
+def c287_clauses : List CondBranch := [⟨.bind "Lib", (alg [] [.resolve "Lib"] [] [.resolve "X"])⟩]
+def c287_grouped : Algorithm := (alg ["Lib"] [.resolve "Lib"] [] [.resolve "X"])
+#guard groupsAs c287_clauses c287_grouped
+-- spec/ownership-open-qualified-target-parameter-rejected: F: (Root) -> ordinary (Root), opens [Root.Sub]
+def c288_clauses : List CondBranch := [⟨.bind "Root", (alg [] [(.dotCall (.resolve "Root") "Sub" none)] [] [.resolve "X"])⟩]
+def c288_grouped : Algorithm := (alg ["Root"] [(.dotCall (.resolve "Root") "Sub" none)] [] [.resolve "X"])
+#guard groupsAs c288_clauses c288_grouped
+-- spec/ownership-open-target-enclosing-parameter-rejected: Outer: (Lib) -> ordinary (Lib), opens []
+def c289_clauses : List CondBranch := [⟨.bind "Lib", (alg [] [] [privateProp "Inner" (alg [] [.resolve "Lib"] [] [.resolve "X"])] [.resolve "Inner"])⟩]
+def c289_grouped : Algorithm := (alg ["Lib"] [] [privateProp "Inner" (alg [] [.resolve "Lib"] [] [.resolve "X"])] [.resolve "Inner"])
+#guard groupsAs c289_clauses c289_grouped
+-- spec/ownership-open-target-branch-binder-rejected: F: (0), (Lib) -> family, opens [] | (0) opens [], parameters [] | (Lib) opens [Lib], parameters []
+def c290_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "Lib", (alg [] [.resolve "Lib"] [] [.resolve "X"])⟩]
+def c290_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "Lib", (alg [] [.resolve "Lib"] [] [.resolve "X"])⟩])
+#guard groupsAs c290_clauses c290_grouped
+-- spec/ownership-open-target-collecting-parameter-rejected: F: (*Lib) -> ordinary (*Lib), opens [Lib]
+def c291_clauses : List CondBranch := [⟨.bind "Lib" true, (alg [] [.resolve "Lib"] [] [.resolve "X"])⟩]
+def c291_grouped : Algorithm := (algWithParameters [{ name := "Lib", kind := .collecting }] [.resolve "Lib"] [] [.resolve "X"])
+#guard groupsAs c291_clauses c291_grouped
+-- spec/ownership-open-target-grouped-binder-rejected: F: ((Lib, y)) -> ordinary ((Lib, y)), opens [Lib]
+def c292_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue [.bind "Lib", .bind "y"]], (alg [] [.resolve "Lib"] [] [(.binary .add (.resolve "X") (.resolve "y"))])⟩]
+def c292_grouped : Algorithm := (algWithParameterPatterns [.sequenceValue [.capture { name := "Lib" }, .capture { name := "y" }]] [.resolve "Lib"] [] [(.binary .add (.resolve "X") (.resolve "y"))])
+#guard groupsAs c292_clauses c292_grouped
+-- spec/ownership-open-target-captured-branch-binder-rejected: F: (0), (Lib) -> family, opens [] | (0) opens [], parameters [] | (Lib) opens [], parameters []
+def c293_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "Lib", (alg [] [] [privateProp "Inner" (alg [] [.resolve "Lib"] [] [.resolve "X"])] [.resolve "Inner"])⟩]
+def c293_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "Lib", (alg [] [] [privateProp "Inner" (alg [] [.resolve "Lib"] [] [.resolve "X"])] [.resolve "Inner"])⟩])
+#guard groupsAs c293_clauses c293_grouped
+-- spec/closed-list-strict-value-forwarding: F: (x) -> ordinary (x), opens []
+def c294_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.dotCall (.resolve "Math") "Abs" (some [.resolve "A"]))])⟩]
+def c294_grouped : Algorithm := (alg ["x"] [] [] [(.dotCall (.resolve "Math") "Abs" (some [.resolve "A"]))])
+#guard groupsAs c294_clauses c294_grouped
+-- spec/clause-family-nested-in-branch-body-binds-its-own-binders: G: (0), (n) -> family, opens [] | (0) opens [], parameters [] | (n) opens [], parameters []
+def c295_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [] [.stringLiteral "zero"])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩]
+def c295_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.stringLiteral "zero"])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩])
+#guard groupsAs c295_clauses c295_grouped
+-- spec/clause-family-nested-in-branch-body-binds-its-own-binders: F: (0), (k) -> family, opens [] | (0) opens [], parameters [] | (k) opens [], parameters []
+def c296_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [privateProp "G" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.stringLiteral "zero"])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩])] [(.call (.resolve "G") [.num 5])])⟩, ⟨.bind "k", (alg [] [] [] [.resolve "k"])⟩]
+def c296_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [privateProp "G" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.stringLiteral "zero"])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩])] [(.call (.resolve "G") [.num 5])])⟩, ⟨.bind "k", (alg [] [] [] [.resolve "k"])⟩])
+#guard groupsAs c296_clauses c296_grouped
+-- spec/conditional-branch-pattern-is-a-closed-input-specification: F: (0), (n) -> family, opens [] | (0) opens [], parameters [] | (n) opens [], parameters []
+-- the same clauses and result, 1 more:
+--   spec/hunt-forwarding-branch-formula-reuses-enclosing-parameter `K`
+def c297_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [] [(.binary .add (.resolve "A") (.num 0))])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩]
+def c297_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [] [(.binary .add (.resolve "A") (.num 0))])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩])
+#guard groupsAs c297_clauses c297_grouped
+-- spec/expression-position-block-closed-list-is-diagnosed: F: (x) -> ordinary (x), opens []
+def c298_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [.resolve "y"])⟩]
+def c298_grouped : Algorithm := (alg ["x"] [] [] [.resolve "y"])
+#guard groupsAs c298_clauses c298_grouped
+-- spec/conditional-branch-inline-open-exposes-members-to-the-branch: F: (0), (n) -> family, opens [] | (0) opens [{ … }], parameters [] | (n) opens [], parameters []
+def c299_clauses : List CondBranch := [⟨.litInt 0, (alg [] [(.algorithmExpr (alg [] [] [publicProp "Helper" (alg [] [] [] [.num 5])] []))] [] [.resolve "Helper"])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩]
+def c299_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [(.algorithmExpr (alg [] [] [publicProp "Helper" (alg [] [] [] [.num 5])] []))] [] [.resolve "Helper"])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩])
+#guard groupsAs c299_clauses c299_grouped
+#guard exposesFirstBranchOpenLeak c299_clauses c299_grouped
+-- spec/conditional-branch-inline-open-does-not-leak-to-sibling-branches: F: (0), (1), (n) -> family, opens [] | (0) opens [{ … }], parameters [] | (1) opens [], parameters [] | (n) opens [], parameters []
+-- the same clauses and result, 1 more:
+--   spec/conditional-branch-inline-open-does-not-shadow-an-enclosing-open-in-sibling-branches `F`
+def c300_clauses : List CondBranch := [⟨.litInt 0, (alg [] [(.algorithmExpr (alg [] [] [publicProp "Helper" (alg [] [] [] [.num 5])] []))] [] [.resolve "Helper"])⟩, ⟨.litInt 1, (alg [] [] [] [.resolve "Helper"])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩]
+def c300_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [(.algorithmExpr (alg [] [] [publicProp "Helper" (alg [] [] [] [.num 5])] []))] [] [.resolve "Helper"])⟩, ⟨.litInt 1, (alg [] [] [] [.resolve "Helper"])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩])
+#guard groupsAs c300_clauses c300_grouped
+#guard exposesFirstBranchOpenLeak c300_clauses c300_grouped
+-- spec/conditional-branch-local-library-is-openable-within-the-branch: F: (0), (n) -> family, opens [] | (0) opens [], parameters [] | (n) opens [], parameters []
+def c301_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] []), privateProp "G" (alg [] [.resolve "Lib"] [] [.resolve "X"])] [.resolve "G"])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩]
+def c301_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] []), privateProp "G" (alg [] [.resolve "Lib"] [] [.resolve "X"])] [.resolve "G"])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩])
+#guard groupsAs c301_clauses c301_grouped
+-- spec/conditional-branch-local-library-does-not-leak-to-sibling-branches: F: (0), (1), (n) -> family, opens [] | (0) opens [], parameters [] | (1) opens [], parameters [] | (n) opens [], parameters []
+def c302_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] []), privateProp "G" (alg [] [.resolve "Lib"] [] [.resolve "X"])] [.resolve "G"])⟩, ⟨.litInt 1, (alg [] [] [] [.resolve "X"])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩]
+def c302_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] []), privateProp "G" (alg [] [.resolve "Lib"] [] [.resolve "X"])] [.resolve "G"])⟩, ⟨.litInt 1, (alg [] [] [] [.resolve "X"])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩])
+#guard groupsAs c302_clauses c302_grouped
+-- spec/lazy-slot-demand-is-the-ordinary-zero-argument-demand: Probe: (u) -> ordinary (u), opens []
+def c303_clauses : List CondBranch := [⟨.bind "u", (alg [] [] [] [(.call (.resolve "if") [.boolLiteral true, .resolve "Inc", .num 0])])⟩]
+def c303_grouped : Algorithm := (alg ["u"] [] [] [(.call (.resolve "if") [.boolLiteral true, .resolve "Inc", .num 0])])
+#guard groupsAs c303_clauses c303_grouped
+-- spec/lazy-slot-demand-covers-every-builtin-value-slot: Step: (s) -> ordinary (s), opens []
+def c304_clauses : List CondBranch := [⟨.bind "s", (alg [] [] [] [(.binary .add (.resolve "s") (.num 1))])⟩]
+def c304_grouped : Algorithm := (alg ["s"] [] [] [(.binary .add (.resolve "s") (.num 1))])
+#guard groupsAs c304_clauses c304_grouped
+-- spec/lazy-slot-demand-covers-every-builtin-value-slot: Probe: (u) -> ordinary (u), opens []
+def c305_clauses : List CondBranch := [⟨.bind "u", (alg [] [] [] [(.call (.resolve "repeat") [(.call (.resolve "Step") [.num 0]), .resolve "Inc"])])⟩]
+def c305_grouped : Algorithm := (alg ["u"] [] [] [(.call (.resolve "repeat") [(.call (.resolve "Step") [.num 0]), .resolve "Inc"])])
+#guard groupsAs c305_clauses c305_grouped
+-- spec/dot-string-receiver-is-a-zero-argument-value-demand: Probe: (u) -> ordinary (u), opens []
+def c306_clauses : List CondBranch := [⟨.bind "u", (alg [] [] [] [(.dotCall (.resolve "Inc") "string" none)])⟩]
+def c306_grouped : Algorithm := (alg ["u"] [] [] [(.dotCall (.resolve "Inc") "string" none)])
+#guard groupsAs c306_clauses c306_grouped
+-- spec/dot-string-parameter-receiver-reports-the-written-argument: Show: (v) -> ordinary (v), opens []
+def c307_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [] [(.dotCall (.resolve "v") "string" none)])⟩]
+def c307_grouped : Algorithm := (alg ["v"] [] [] [(.dotCall (.resolve "v") "string" none)])
+#guard groupsAs c307_clauses c307_grouped
+-- spec/zero-argument-callable-name-is-read-not-lifted: Pair: (*xs) -> ordinary (*xs), opens []
+def c308_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [.num 10, .num 20])⟩]
+def c308_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 10, .num 20])
+#guard groupsAs c308_clauses c308_grouped
+-- spec/zero-argument-callable-name-is-read-not-lifted: Twice: (*items) -> ordinary (*items), opens []
+def c309_clauses : List CondBranch := [⟨.bind "items" true, (alg [] [] [] [(.binary .add (.resolve "Cnt") (.resolve "Cnt"))])⟩]
+def c309_grouped : Algorithm := (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.binary .add (.resolve "Cnt") (.resolve "Cnt"))])
+#guard groupsAs c309_clauses c309_grouped
+-- spec/parameter-named-if-carries-the-supplied-callable: Apply: (if, x) -> ordinary (if, x), opens []
+def c310_clauses : List CondBranch := [⟨.sequenceValue [.bind "if", .bind "x"], (alg [] [] [privateProp "Inner" (alg [] [] [] [(.call (.resolve "if") [.resolve "x"])])] [.resolve "Inner"])⟩]
+def c310_grouped : Algorithm := (alg ["if", "x"] [] [privateProp "Inner" (alg [] [] [] [(.call (.resolve "if") [.resolve "x"])])] [.resolve "Inner"])
+#guard groupsAs c310_clauses c310_grouped
+-- spec/ownership-open-provided-captured-member-read-by-sibling-is-local-only: Outer: (p) -> ordinary (p), opens [Lib]
+def c311_clauses : List CondBranch := [⟨.bind "p", (alg [] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.resolve "p"])] []), publicProp "Y" (alg [] [] [] [.resolve "X"])] [.resolve "Y"])⟩]
+def c311_grouped : Algorithm := (alg ["p"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.resolve "p"])] []), publicProp "Y" (alg [] [] [] [.resolve "X"])] [.resolve "Y"])
+#guard groupsAs c311_clauses c311_grouped
+-- spec/ownership-open-head-between-opener-and-settling-level-charges-the-capture: Outer: (p) -> ordinary (p), opens []
+def c312_clauses : List CondBranch := [⟨.bind "p", (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.resolve "p"])] []), privateProp "Inner" (alg [] [.resolve "Lib"] [] [.resolve "X"])] [.resolve "Inner"])] [.resolve "Mid"])⟩]
+def c312_grouped : Algorithm := (alg ["p"] [] [privateProp "Mid" (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.resolve "p"])] []), privateProp "Inner" (alg [] [.resolve "Lib"] [] [.resolve "X"])] [.resolve "Inner"])] [.resolve "Mid"])
+#guard groupsAs c312_clauses c312_grouped
+-- spec/repeated-name-keeps-first-equally-rich-representative: P: (x, x) -> ordinary (x, x), opens []
+def c313_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [(.dotCall (.resolve "x") "string" none)])⟩]
+def c313_grouped : Algorithm := (alg ["x", "x"] [] [] [(.dotCall (.resolve "x") "string" none)])
+#guard groupsAs c313_clauses c313_grouped
+-- spec/decimal-literal-patterns-match-by-value: Z: (0), (x) -> family, opens [] | (0) opens [], parameters [] | (x) opens [], parameters []
+def c314_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [] [.stringLiteral "zero"])⟩, ⟨.bind "x", (alg [] [] [] [.stringLiteral "other"])⟩]
+def c314_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.stringLiteral "zero"])⟩, ⟨.bind "x", (alg [] [] [] [.stringLiteral "other"])⟩])
+#guard groupsAs c314_clauses c314_grouped
+-- spec/string-literal-pattern-selects-a-clause: Greeting: ('en'), ('lv'), (x) -> family, opens [] | ('en') opens [], parameters [] | ('lv') opens [], parameters [] | (x) opens [], parameters []
+def c315_clauses : List CondBranch := [⟨.litString "en", (alg [] [] [] [.stringLiteral "Hello"])⟩, ⟨.litString "lv", (alg [] [] [] [.stringLiteral "Sveiki"])⟩, ⟨.bind "x", (alg [] [] [] [.stringLiteral "?"])⟩]
+def c315_grouped : Algorithm := (.conditional none [] [⟨.litString "en", (alg [] [] [] [.stringLiteral "Hello"])⟩, ⟨.litString "lv", (alg [] [] [] [.stringLiteral "Sveiki"])⟩, ⟨.bind "x", (alg [] [] [] [.stringLiteral "?"])⟩])
+#guard groupsAs c315_clauses c315_grouped
+-- spec/meta-capture-sees-through-forwarding-and-value: Fwd: (y) -> ordinary (y), opens []
+def c316_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [] [(.call (.resolve "Capture") [.resolve "y"])])⟩]
+def c316_grouped : Algorithm := (alg ["y"] [] [] [(.call (.resolve "Capture") [.resolve "y"])])
+#guard groupsAs c316_clauses c316_grouped
+-- spec/meta-capture-sees-through-forwarding-and-value: Use: (v) -> ordinary (v), opens []
+def c317_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [] [(.binary .add (.resolve "v") (.dotCall (.call (.resolve "Fwd") [.resolve "v"]) "Invoke" (some [])))])⟩]
+def c317_grouped : Algorithm := (alg ["v"] [] [] [(.binary .add (.resolve "v") (.dotCall (.call (.resolve "Fwd") [.resolve "v"]) "Invoke" (some [])))])
+#guard groupsAs c317_clauses c317_grouped
+-- spec/invoke-is-not-an-extension-call: Invoke: (r) -> ordinary (r), opens []
+-- the same clauses and result, 2 more:
+--   spec/arguments-is-not-an-extension-call `Arguments`, spec/algorithm-is-not-an-extension-call `Algorithm`
+def c318_clauses : List CondBranch := [⟨.bind "r", (alg [] [] [] [(.binary .add (.resolve "r") (.num 1))])⟩]
+def c318_grouped : Algorithm := (alg ["r"] [] [] [(.binary .add (.resolve "r") (.num 1))])
+#guard groupsAs c318_clauses c318_grouped
+-- spec/arguments-spread-forwards-the-original-arguments: First: (x, y) -> ordinary (x, y), opens []
+def c319_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.resolve "x"])⟩]
+def c319_grouped : Algorithm := (alg ["x", "y"] [] [] [.resolve "x"])
+#guard groupsAs c319_clauses c319_grouped
+-- spec/algorithm-projection-cycle: Hold: (g) -> ordinary (g), opens []
+def c320_clauses : List CondBranch := [⟨.bind "g", (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "g") [.num 0])])])⟩]
+def c320_grouped : Algorithm := (alg ["g"] [] [] [(.call (.resolve "Capture") [(.call (.resolve "g") [.num 0])])])
+#guard groupsAs c320_clauses c320_grouped
+-- spec/runtime-alias-of-a-parameter: Apply: (f, x) -> ordinary (f, x), opens []
+def c321_clauses : List CondBranch := [⟨.sequenceValue [.bind "f", .bind "x"], (alg [] [] [] [(.call (.resolve "f") [.resolve "x"])])⟩]
+def c321_grouped : Algorithm := (alg ["f", "x"] [] [] [(.call (.resolve "f") [.resolve "x"])])
+#guard groupsAs c321_clauses c321_grouped
+-- spec/runtime-alias-of-a-parameter: Use: (f) -> ordinary (f), opens []
+def c322_clauses : List CondBranch := [⟨.bind "f", (alg [] [] [privateProp "A" (alg [] [] [] [.resolve "f"])] [(.call (.resolve "A") [.num 9]), (.dotCall (.num 2) "A" none), (.call (.resolve "Apply") [.resolve "A", .num 4])])⟩]
+def c322_grouped : Algorithm := (alg ["f"] [] [privateProp "A" (alg [] [] [] [.resolve "f"])] [(.call (.resolve "A") [.num 9]), (.dotCall (.num 2) "A" none), (.call (.resolve "Apply") [.resolve "A", .num 4])])
+#guard groupsAs c322_clauses c322_grouped
+-- spec/runtime-alias-of-a-parameter-member: G: (o) -> ordinary (o), opens []
+def c323_clauses : List CondBranch := [⟨.bind "o", (alg [] [] [] [(.binary .add (.resolve "o") (.num 100))])⟩]
+def c323_grouped : Algorithm := (alg ["o"] [] [] [(.binary .add (.resolve "o") (.num 100))])
+#guard groupsAs c323_clauses c323_grouped
+-- spec/runtime-alias-of-a-parameter-member: Use: (b) -> ordinary (b), opens []
+def c324_clauses : List CondBranch := [⟨.bind "b", (alg [] [] [privateProp "A" (alg [] [] [] [(.dotCall (.resolve "b") "G" none)])] [(.call (.resolve "A") [.num 3])])⟩]
+def c324_grouped : Algorithm := (alg ["b"] [] [privateProp "A" (alg [] [] [] [(.dotCall (.resolve "b") "G" none)])] [(.call (.resolve "A") [.num 3])])
+#guard groupsAs c324_clauses c324_grouped
+-- spec/runtime-alias-transport-reads-the-target-members: Lib: (*xs) -> ordinary (*xs), opens []
+def c325_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [publicProp "K" (alg [] [] [] [.num 99])] [.num 0])⟩]
+def c325_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [publicProp "K" (alg [] [] [] [.num 99])] [.num 0])
+#guard groupsAs c325_clauses c325_grouped
+-- spec/runtime-alias-transport-reads-the-target-members: K: (v) -> ordinary (v), opens []
+def c326_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [] [.num 7])⟩]
+def c326_grouped : Algorithm := (alg ["v"] [] [] [.num 7])
+#guard groupsAs c326_clauses c326_grouped
+-- spec/runtime-alias-transport-reads-the-target-members: Use: (f) -> ordinary (f), opens []
+def c327_clauses : List CondBranch := [⟨.bind "f", (alg [] [] [privateProp "A" (alg [] [] [] [.resolve "f"])] [(.call (.resolve "Navigate") [.resolve "A"]), (.dotCall (.resolve "A") "K" none)])⟩]
+def c327_grouped : Algorithm := (alg ["f"] [] [privateProp "A" (alg [] [] [] [.resolve "f"])] [(.call (.resolve "Navigate") [.resolve "A"]), (.dotCall (.resolve "A") "K" none)])
+#guard groupsAs c327_clauses c327_grouped
+-- spec/runtime-alias-namespace-of-its-own-declarations: Outer: (n) -> ordinary (n), opens []
+def c328_clauses : List CondBranch := [⟨.bind "n", (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 10])] [.resolve "n"]), privateProp "P" (alg [] [.resolve "Lib"] [] [.resolve "X"])] [(.binary .add (.resolve "P") (.resolve "Lib"))])⟩]
+def c328_grouped : Algorithm := (alg ["n"] [] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 10])] [.resolve "n"]), privateProp "P" (alg [] [.resolve "Lib"] [] [.resolve "X"])] [(.binary .add (.resolve "P") (.resolve "Lib"))])
+#guard groupsAs c328_clauses c328_grouped
+-- spec/runtime-alias-cell-read-and-path-share-one-call: G: (x) -> ordinary (x), opens []
+-- the same clauses and result, 1 more:
+--   spec/runtime-alias-cell-explicit-call-is-fresh `G`
+def c329_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.binary .add (.call (.resolve "tick") []) (.binary .mul (.resolve "x") (.num 0)))])⟩]
+def c329_grouped : Algorithm := (alg ["x"] [] [] [(.binary .add (.call (.resolve "tick") []) (.binary .mul (.resolve "x") (.num 0)))])
+#guard groupsAs c329_clauses c329_grouped
+-- spec/runtime-alias-cell-read-and-path-share-one-call: F: (b) -> ordinary (b), opens []
+def c330_clauses : List CondBranch := [⟨.bind "b", (alg [] [] [privateProp "B" (alg [] [] [publicProp "A" (alg [] [] [] [(.dotCall (.resolve "b") "G" none)])] [(.binary .add (.resolve "A") (.num 0))])] [(.dotCall (.resolve "B") "A" none), .resolve "B"])⟩]
+def c330_grouped : Algorithm := (alg ["b"] [] [privateProp "B" (alg [] [] [publicProp "A" (alg [] [] [] [(.dotCall (.resolve "b") "G" none)])] [(.binary .add (.resolve "A") (.num 0))])] [(.dotCall (.resolve "B") "A" none), .resolve "B"])
+#guard groupsAs c330_clauses c330_grouped
+-- spec/runtime-alias-cell-explicit-call-is-fresh: F: (b) -> ordinary (b), opens []
+def c331_clauses : List CondBranch := [⟨.bind "b", (alg [] [] [privateProp "B" (alg [] [] [publicProp "A" (alg [] [] [] [(.dotCall (.resolve "b") "G" none)])] [(.binary .add (.resolve "A") (.num 0))])] [.resolve "B", .resolve "B", (.dotCall (.resolve "B") "A" none), (.dotCall (.resolve "B") "A" none), (.call (.resolve "B") []), (.dotCall (.resolve "B") "A" none)])⟩]
+def c331_grouped : Algorithm := (alg ["b"] [] [privateProp "B" (alg [] [] [publicProp "A" (alg [] [] [] [(.dotCall (.resolve "b") "G" none)])] [(.binary .add (.resolve "A") (.num 0))])] [.resolve "B", .resolve "B", (.dotCall (.resolve "B") "A" none), (.dotCall (.resolve "B") "A" none), (.call (.resolve "B") []), (.dotCall (.resolve "B") "A" none)])
+#guard groupsAs c331_clauses c331_grouped
+-- spec/runtime-alias-cell-fresh-in-every-call: Hun: (x) -> ordinary (x), opens []
+-- the same clauses and result, 2 more:
+--   spec/runtime-alias-cell-unused-sibling-changes-nothing `Hun`
+--   spec/runtime-alias-cell-read-from-outside-after-a-call `Hun`
+def c332_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.binary .mul (.resolve "x") (.num 100))])⟩]
+def c332_grouped : Algorithm := (alg ["x"] [] [] [(.binary .mul (.resolve "x") (.num 100))])
+#guard groupsAs c332_clauses c332_grouped
+-- spec/runtime-alias-cell-fresh-in-every-call: Pick: (n) -> ordinary (n), opens []
+-- the same clauses and result, 2 more:
+--   spec/runtime-alias-cell-unused-sibling-changes-nothing `Pick`
+--   spec/runtime-alias-cell-read-from-outside-after-a-call `Pick`
+def c333_clauses : List CondBranch := [⟨.bind "n", (alg [] [] [] [(.call (.resolve "if") [(.comparison (.resolve "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Cap") [(.call (.resolve "Ten") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Hun") [.num 0])])])])⟩]
+def c333_grouped : Algorithm := (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.resolve "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Cap") [(.call (.resolve "Ten") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Hun") [.num 0])])])])
+#guard groupsAs c333_clauses c333_grouped
+-- spec/runtime-alias-cell-fresh-in-every-call: Outer: (k) -> ordinary (k), opens []
+def c334_clauses : List CondBranch := [⟨.bind "k", (alg [] [] [privateProp "A" (alg [] [] [] [(.dotCall (.call (.resolve "Pick") [(.call (.resolve "tick") [])]) "Algorithm" none)])] [(.call (.resolve "A") [.num 1])])⟩]
+def c334_grouped : Algorithm := (alg ["k"] [] [privateProp "A" (alg [] [] [] [(.dotCall (.call (.resolve "Pick") [(.call (.resolve "tick") [])]) "Algorithm" none)])] [(.call (.resolve "A") [.num 1])])
+#guard groupsAs c334_clauses c334_grouped
+-- spec/runtime-alias-cell-unused-sibling-changes-nothing: F: (k) -> ordinary (k), opens []
+def c335_clauses : List CondBranch := [⟨.bind "k", (alg [] [] [privateProp "Outer" (alg [] [] [privateProp "U" (alg [] [] [] [(.binary .add (.resolve "k") (.num 0))]), privateProp "A" (alg [] [] [] [(.dotCall (.call (.resolve "Pick") [(.call (.resolve "tick") [])]) "Algorithm" none)])] [(.call (.resolve "A") [.num 1])])] [(.call (.resolve "Outer") []), (.call (.resolve "Outer") [])])⟩]
+def c335_grouped : Algorithm := (alg ["k"] [] [privateProp "Outer" (alg [] [] [privateProp "U" (alg [] [] [] [(.binary .add (.resolve "k") (.num 0))]), privateProp "A" (alg [] [] [] [(.dotCall (.call (.resolve "Pick") [(.call (.resolve "tick") [])]) "Algorithm" none)])] [(.call (.resolve "A") [.num 1])])] [(.call (.resolve "Outer") []), (.call (.resolve "Outer") [])])
+#guard groupsAs c335_clauses c335_grouped
+-- spec/runtime-alias-cell-read-from-outside-after-a-call: Outer: (k) -> ordinary (k), opens []
+def c336_clauses : List CondBranch := [⟨.bind "k", (alg [] [] [publicProp "A" (alg [] [] [] [(.dotCall (.call (.resolve "Pick") [(.call (.resolve "tick") [])]) "Algorithm" none)])] [(.call (.resolve "A") [.num 1])])⟩]
+def c336_grouped : Algorithm := (alg ["k"] [] [publicProp "A" (alg [] [] [] [(.dotCall (.call (.resolve "Pick") [(.call (.resolve "tick") [])]) "Algorithm" none)])] [(.call (.resolve "A") [.num 1])])
+#guard groupsAs c336_clauses c336_grouped
+-- spec/inner-property-lifetime-every-call-is-fresh: F: (x) -> ordinary (x), opens []
+def c337_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [privateProp "T" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.binary .add (.resolve "T") (.resolve "x"))])⟩]
+def c337_grouped : Algorithm := (alg ["x"] [] [privateProp "T" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.binary .add (.resolve "T") (.resolve "x"))])
+#guard groupsAs c337_clauses c337_grouped
+-- spec/inner-property-lifetime-inside-and-outside-a-call: F: (y) -> ordinary (y), opens []
+def c338_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [publicProp "A" (alg [] [] [] [(.call (.resolve "tick") [])])] [.resolve "A", (.dotCall (.resolve "F") "A" none)])⟩]
+def c338_grouped : Algorithm := (alg ["y"] [] [publicProp "A" (alg [] [] [] [(.call (.resolve "tick") [])])] [.resolve "A", (.dotCall (.resolve "F") "A" none)])
+#guard groupsAs c338_clauses c338_grouped
+-- spec/inner-property-lifetime-explicit-call-from-outside: F: (y) -> ordinary (y), opens []
+def c339_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [publicProp "A" (alg [] [] [] [(.call (.resolve "tick") [])])] [.resolve "A"])⟩]
+def c339_grouped : Algorithm := (alg ["y"] [] [publicProp "A" (alg [] [] [] [(.call (.resolve "tick") [])])] [.resolve "A"])
+#guard groupsAs c339_clauses c339_grouped
+-- spec/inner-property-lifetime-alias-in-every-call: F: (y) -> ordinary (y), opens []
+def c340_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "A" (alg [] [] [] [(.dotCall (.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 5])]) "Algorithm" none)]), privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 1]) (.num 0))])] [(.binary .add (.resolve "P") (.resolve "y")), (.call (.resolve "A") [.num 1]), (.call (.resolve "tick") [])])⟩]
+def c340_grouped : Algorithm := (alg ["y"] [] [privateProp "A" (alg [] [] [] [(.dotCall (.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 5])]) "Algorithm" none)]), privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 1]) (.num 0))])] [(.binary .add (.resolve "P") (.resolve "y")), (.call (.resolve "A") [.num 1]), (.call (.resolve "tick") [])])
+#guard groupsAs c340_clauses c340_grouped
+-- spec/reference-head-resolves-in-its-own-scope: Dec: (x) -> ordinary (x), opens []
+def c341_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.binary .sub (.resolve "x") (.num 1))])⟩]
+def c341_grouped : Algorithm := (alg ["x"] [] [] [(.binary .sub (.resolve "x") (.num 1))])
+#guard groupsAs c341_clauses c341_grouped
+-- spec/carrier-of-a-parameter-in-every-activation: F: (f, n) -> ordinary (f, n), opens []
+def c342_clauses : List CondBranch := [⟨.sequenceValue [.bind "f", .bind "n"], (alg [] [] [privateProp "A" (alg [] [] [] [.resolve "f"])] [(.call (.resolve "if") [(.comparison (.resolve "n") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "A") [.num 5]), (.call (.resolve "F") [.resolve "A", (.binary .sub (.resolve "n") (.num 1))])])])⟩]
+def c342_grouped : Algorithm := (alg ["f", "n"] [] [privateProp "A" (alg [] [] [] [.resolve "f"])] [(.call (.resolve "if") [(.comparison (.resolve "n") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "A") [.num 5]), (.call (.resolve "F") [.resolve "A", (.binary .sub (.resolve "n") (.num 1))])])])
+#guard groupsAs c342_clauses c342_grouped
+-- spec/reference-cycle-through-an-open-is-no-alias: Same: (x, x) -> ordinary (x, x), opens []
+-- the same clauses and result, 2 more:
+--   spec/reference-cycle-only-the-final-providers-close-is-no-alias `Same`
+--   spec/member-path-through-a-lower-cyclic-receiver-is-no-alias `Same`
+def c343_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.num 0])⟩]
+def c343_grouped : Algorithm := (alg ["x", "x"] [] [] [.num 0])
+#guard groupsAs c343_clauses c343_grouped
+-- spec/reference-to-a-carrier-that-leads-back-is-no-alias: G: (p) -> ordinary (p), opens []
+def c344_clauses : List CondBranch := [⟨.bind "p", (alg [] [] [] [(.dotCall (.resolve "A") "X" none)])⟩]
+def c344_grouped : Algorithm := (alg ["p"] [] [] [(.dotCall (.resolve "A") "X" none)])
+#guard groupsAs c344_clauses c344_grouped
+-- spec/member-miss-makes-the-body-its-own-structure: G: (p) -> ordinary (p), opens []
+def c345_clauses : List CondBranch := [⟨.bind "p", (alg [] [] [] [(.dotCall (.resolve "A") "bar" none)])⟩]
+def c345_grouped : Algorithm := (alg ["p"] [] [] [(.dotCall (.resolve "A") "bar" none)])
+#guard groupsAs c345_clauses c345_grouped
+-- spec/member-path-through-a-lower-cyclic-receiver-is-no-alias: X: (v) -> ordinary (v), opens []
+def c346_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [] [.num 0])⟩]
+def c346_grouped : Algorithm := (alg ["v"] [] [] [.num 0])
+#guard groupsAs c346_clauses c346_grouped
+-- spec/reference-head-is-the-parameter-its-own-scope-binds: G: (x) -> ordinary (x), opens []
+def c347_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.binary .add (.dotCall (.resolve "A") "W" none) (.num 0))])⟩]
+def c347_grouped : Algorithm := (alg ["x"] [] [] [(.binary .add (.dotCall (.resolve "A") "W" none) (.num 0))])
+#guard groupsAs c347_clauses c347_grouped
+-- spec/reference-head-is-the-parameter-its-own-scope-binds: F: (x) -> ordinary (x), opens []
+def c348_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [privateProp "A" (alg [] [] [] [.resolve "x"]), privateProp "G" (alg ["x"] [] [] [(.binary .add (.dotCall (.resolve "A") "W" none) (.num 0))])] [(.call (.resolve "G") [.num 5])])⟩]
+def c348_grouped : Algorithm := (alg ["x"] [] [privateProp "A" (alg [] [] [] [.resolve "x"]), privateProp "G" (alg ["x"] [] [] [(.binary .add (.dotCall (.resolve "A") "W" none) (.num 0))])] [(.call (.resolve "G") [.num 5])])
+#guard groupsAs c348_clauses c348_grouped
+-- spec/open-path-into-a-parameterized-body-is-its-own-namespace: Q: (p) -> ordinary (p), opens []
+def c349_clauses : List CondBranch := [⟨.bind "p", (alg [] [] [publicProp "M" (alg [] [] [] [.resolve "p"])] [.num 0])⟩]
+def c349_grouped : Algorithm := (alg ["p"] [] [publicProp "M" (alg [] [] [] [.resolve "p"])] [.num 0])
+#guard groupsAs c349_clauses c349_grouped
+-- spec/open-path-into-a-parameterized-body-is-its-own-namespace: F: (z) -> ordinary (z), opens [Q.M]
+def c350_clauses : List CondBranch := [⟨.bind "z", (alg [] [(.dotCall (.resolve "Q") "M" none)] [] [.resolve "K"])⟩]
+def c350_grouped : Algorithm := (alg ["z"] [(.dotCall (.resolve "Q") "M" none)] [] [.resolve "K"])
+#guard groupsAs c350_clauses c350_grouped
+-- spec/tick-argument-is-one-lazy-computation: Twice: (x) -> ordinary (x), opens []
+def c351_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.binary .add (.resolve "x") (.resolve "x"))])⟩]
+def c351_grouped : Algorithm := (alg ["x"] [] [] [(.binary .add (.resolve "x") (.resolve "x"))])
+#guard groupsAs c351_clauses c351_grouped
+-- spec/tick-is-an-ordinary-shadowable-binding: tick: (x) -> ordinary (x), opens []
+def c352_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.binary .add (.resolve "x") (.num 100))])⟩]
+def c352_grouped : Algorithm := (alg ["x"] [] [] [(.binary .add (.resolve "x") (.num 100))])
+#guard groupsAs c352_clauses c352_grouped
+-- spec/grouped-runtime-member-value-call: Use: (v) -> ordinary (v), opens []
+def c353_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [privateProp "Box" (alg [] [] [publicProp "A" (alg [] [] [] [.resolve "v"])] [.num 0])] [(.call (.dotCall (.resolve "Box") "A" none) [])])⟩]
+def c353_grouped : Algorithm := (alg ["v"] [] [privateProp "Box" (alg [] [] [publicProp "A" (alg [] [] [] [.resolve "v"])] [.num 0])] [(.call (.dotCall (.resolve "Box") "A" none) [])])
+#guard groupsAs c353_clauses c353_grouped
+-- spec/grouped-runtime-member-value-arity: Use: (v) -> ordinary (v), opens []
+def c354_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [privateProp "Box" (alg [] [] [publicProp "A" (alg [] [] [] [.resolve "v"])] [.num 0])] [(.call (.dotCall (.resolve "Box") "A" none) [.num 1])])⟩]
+def c354_grouped : Algorithm := (alg ["v"] [] [privateProp "Box" (alg [] [] [publicProp "A" (alg [] [] [] [.resolve "v"])] [.num 0])] [(.call (.dotCall (.resolve "Box") "A" none) [.num 1])])
+#guard groupsAs c354_clauses c354_grouped
+-- spec/open-calculation-link-is-refused: Mk: (t) -> ordinary (t), opens []
+-- the same clauses and result, 1 more:
+--   spec/open-reference-to-a-calculation-link-reports-the-target-refusal `Mk`
+def c355_clauses : List CondBranch := [⟨.bind "t", (alg [] [] [] [(.binary .add (.resolve "t") (.num 1))])⟩]
+def c355_grouped : Algorithm := (alg ["t"] [] [] [(.binary .add (.resolve "t") (.num 1))])
+#guard groupsAs c355_clauses c355_grouped
+-- spec/output-spread-marked-call-spreads-its-rows: A: (x, y) -> ordinary (x, y), opens []
+-- the same clauses and result, 18 more:
+--   spec/output-spread-argument-and-element-slots `A`, spec/output-spread-alias-inherits-the-marker `A`
+--   spec/output-spread-value-positions-keep-one-value `A`, spec/output-spread-builtin-argument-is-spread-too `A`
+--   spec/output-spread-not-through-a-parameter `A`, spec/output-spread-lifted-call-spreads `A`
+--   spec/output-spread-marker-on-an-alias-is-an-error `A`
+--   spec/output-spread-receiver-edge-is-the-lowered-call `A`, spec/hunt-output-spread-if-slot-no-exemption `A`
+--   spec/hunt-output-spread-selector-slot `A`, spec/hunt-output-spread-step-row-spreads `A`
+--   spec/hunt-output-spread-unmarked-step-row-is-one-slot `A`
+--   spec/hunt-output-spread-through-transparent-alias `A`, spec/hunt-output-spread-not-through-carrier `A`
+--   spec/hunt-output-spread-member-path-call `A`, spec/hunt-output-spread-nested-marked-calls `A`
+--   spec/hunt-output-spread-repeat-count-slot `A`, spec/hunt-output-spread-extension-receiver `A`
+def c356_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.resolve "x", .resolve "y"])⟩]
+def c356_grouped : Algorithm := (alg ["x", "y"] [] [] [.resolve "x", .resolve "y"])
+#guard groupsAs c356_clauses c356_grouped
+-- spec/output-spread-not-through-a-parameter: Apply: (f) -> ordinary (f), opens []
+def c357_clauses : List CondBranch := [⟨.bind "f", (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "f") [.num 1, .num 2])])])⟩]
+def c357_grouped : Algorithm := (alg ["f"] [] [] [(.call (.resolve "count") [(.call (.resolve "f") [.num 1, .num 2])])])
+#guard groupsAs c357_clauses c357_grouped
+-- spec/output-spread-loop-step-through-a-wrapper: Step: (a, b) -> ordinary (a, b), opens []
+def c358_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .bind "b"], (alg [] [] [] [(.call (.resolve "Fib") [.resolve "a", .resolve "b"])])⟩]
+def c358_grouped : Algorithm := (alg ["a", "b"] [] [] [(.call (.resolve "Fib") [.resolve "a", .resolve "b"])])
+#guard groupsAs c358_clauses c358_grouped
+-- spec/output-spread-argument-runs-at-formation: D: (x, y) -> ordinary (x, y), opens []
+def c359_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [(.binary .div (.resolve "x") (.resolve "y")), .resolve "y"])⟩]
+def c359_grouped : Algorithm := (alg ["x", "y"] [] [] [(.binary .div (.resolve "x") (.resolve "y")), .resolve "y"])
+#guard groupsAs c359_clauses c359_grouped
+-- spec/output-spread-argument-runs-at-formation: FirstOf: (a, *rest) -> ordinary (a, *rest), opens []
+def c360_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .bind "rest" true], (alg [] [] [] [.resolve "a"])⟩]
+def c360_grouped : Algorithm := (algWithParameters [{ name := "a" }, { name := "rest", kind := .collecting }] [] [] [.resolve "a"])
+#guard groupsAs c360_clauses c360_grouped
+-- spec/output-spread-lifted-call-ends-known-positions: P: (x) -> ordinary (x), opens []
+def c361_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.listLiteral [.resolve "x"])])⟩]
+def c361_grouped : Algorithm := (alg ["x"] [] [] [(.listLiteral [.resolve "x"])])
+#guard groupsAs c361_clauses c361_grouped
+-- spec/output-spread-reference-needs-call: Q: (x) -> ordinary (x), opens []
+def c362_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.listLiteral [(.listLiteral [.resolve "x"])])])⟩]
+def c362_grouped : Algorithm := (alg ["x"] [] [] [(.listLiteral [(.listLiteral [.resolve "x"])])])
+#guard groupsAs c362_clauses c362_grouped
+-- spec/exposure-shape-member-dot-path-row-capture-inside: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-member-dot-path-row-capture-outside `F`
+def c363_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.num 0]), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" none) (.num 0))])] [.resolve "A"])⟩]
+def c363_grouped : Algorithm := (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.num 0]), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" none) (.num 0))])] [.resolve "A"])
+#guard groupsAs c363_clauses c363_grouped
+-- spec/exposure-shape-member-dot-path-member-capture-inside: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-member-dot-path-member-capture-outside `F`
+def c364_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.num 0]), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" none) (.num 0))])] [.resolve "A"])⟩]
+def c364_grouped : Algorithm := (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.num 0]), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" none) (.num 0))])] [.resolve "A"])
+#guard groupsAs c364_clauses c364_grouped
+-- spec/exposure-shape-member-dotted-open-row-capture-inside: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-member-dotted-open-row-capture-outside `F`
+def c365_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.num 0]), privateProp "A" (alg [] [(.dotCall (.resolve "Lib") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c365_grouped : Algorithm := (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.num 0]), privateProp "A" (alg [] [(.dotCall (.resolve "Lib") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c365_clauses c365_grouped
+-- spec/exposure-shape-member-dotted-open-member-capture-inside: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-member-dotted-open-member-capture-outside `F`
+def c366_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.num 0]), privateProp "A" (alg [] [(.dotCall (.resolve "Lib") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c366_grouped : Algorithm := (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.num 0]), privateProp "A" (alg [] [(.dotCall (.resolve "Lib") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c366_clauses c366_grouped
+-- spec/exposure-shape-member-open-of-reference-member-capture-inside: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-member-open-of-reference-member-capture-outside `F`
+def c367_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.num 0]), privateProp "L" (alg [] [] [] [(.dotCall (.resolve "Lib") "Sub" none)]), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c367_grouped : Algorithm := (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.num 0]), privateProp "L" (alg [] [] [] [(.dotCall (.resolve "Lib") "Sub" none)]), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c367_clauses c367_grouped
+-- spec/exposure-shape-member-enclosing-open-member-capture-inside: F: (y) -> ordinary (y), opens [Lib.Sub]
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-member-enclosing-open-member-capture-outside `F`
+def c368_clauses : List CondBranch := [⟨.bind "y", (alg [] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.num 0]), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c368_grouped : Algorithm := (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.num 0]), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c368_clauses c368_grouped
+-- spec/exposure-shape-reference-dot-path-row-capture-inside: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-reference-dot-path-row-capture-outside `F`
+def c369_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.num 0]), privateProp "Ref" (alg [] [] [] [.resolve "Lib"]), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Ref") "Sub" none) "Q" none) (.num 0))])] [.resolve "A"])⟩]
+def c369_grouped : Algorithm := (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.num 0]), privateProp "Ref" (alg [] [] [] [.resolve "Lib"]), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Ref") "Sub" none) "Q" none) (.num 0))])] [.resolve "A"])
+#guard groupsAs c369_clauses c369_grouped
+-- spec/exposure-shape-reference-dot-path-member-capture-inside: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-reference-dot-path-member-capture-outside `F`
+def c370_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.num 0]), privateProp "Ref" (alg [] [] [] [.resolve "Lib"]), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Ref") "Sub" none) "Q" none) (.num 0))])] [.resolve "A"])⟩]
+def c370_grouped : Algorithm := (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.num 0]), privateProp "Ref" (alg [] [] [] [.resolve "Lib"]), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Ref") "Sub" none) "Q" none) (.num 0))])] [.resolve "A"])
+#guard groupsAs c370_clauses c370_grouped
+-- spec/exposure-shape-reference-dotted-open-row-capture-inside: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-reference-dotted-open-row-capture-outside `F`
+def c371_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.num 0]), privateProp "Ref" (alg [] [] [] [.resolve "Lib"]), privateProp "A" (alg [] [(.dotCall (.resolve "Ref") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c371_grouped : Algorithm := (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.num 0]), privateProp "Ref" (alg [] [] [] [.resolve "Lib"]), privateProp "A" (alg [] [(.dotCall (.resolve "Ref") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c371_clauses c371_grouped
+-- spec/exposure-shape-reference-dotted-open-member-capture-inside: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-reference-dotted-open-member-capture-outside `F`
+def c372_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.num 0]), privateProp "Ref" (alg [] [] [] [.resolve "Lib"]), privateProp "A" (alg [] [(.dotCall (.resolve "Ref") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c372_grouped : Algorithm := (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.num 0]), privateProp "Ref" (alg [] [] [] [.resolve "Lib"]), privateProp "A" (alg [] [(.dotCall (.resolve "Ref") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c372_clauses c372_grouped
+-- spec/exposure-shape-reference-open-of-reference-row-capture-inside: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-reference-open-of-reference-row-capture-outside `F`
+def c373_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.num 0]), privateProp "Ref" (alg [] [] [] [.resolve "Lib"]), privateProp "L" (alg [] [] [] [(.dotCall (.resolve "Ref") "Sub" none)]), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c373_grouped : Algorithm := (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.num 0]), privateProp "Ref" (alg [] [] [] [.resolve "Lib"]), privateProp "L" (alg [] [] [] [(.dotCall (.resolve "Ref") "Sub" none)]), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c373_clauses c373_grouped
+-- spec/exposure-shape-reference-open-of-reference-member-capture-inside: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-reference-open-of-reference-member-capture-outside `F`
+def c374_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.num 0]), privateProp "Ref" (alg [] [] [] [.resolve "Lib"]), privateProp "L" (alg [] [] [] [(.dotCall (.resolve "Ref") "Sub" none)]), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c374_grouped : Algorithm := (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.num 0]), privateProp "Ref" (alg [] [] [] [.resolve "Lib"]), privateProp "L" (alg [] [] [] [(.dotCall (.resolve "Ref") "Sub" none)]), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c374_clauses c374_grouped
+-- spec/exposure-shape-reference-enclosing-open-row-capture-inside: F: (y) -> ordinary (y), opens [Ref.Sub]
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-reference-enclosing-open-row-capture-outside `F`
+def c375_clauses : List CondBranch := [⟨.bind "y", (alg [] [(.dotCall (.resolve "Ref") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.num 0]), privateProp "Ref" (alg [] [] [] [.resolve "Lib"]), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c375_grouped : Algorithm := (alg ["y"] [(.dotCall (.resolve "Ref") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.num 0]), privateProp "Ref" (alg [] [] [] [.resolve "Lib"]), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c375_clauses c375_grouped
+-- spec/exposure-shape-reference-enclosing-open-member-capture-inside: F: (y) -> ordinary (y), opens [Ref.Sub]
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-reference-enclosing-open-member-capture-outside `F`
+def c376_clauses : List CondBranch := [⟨.bind "y", (alg [] [(.dotCall (.resolve "Ref") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.num 0]), privateProp "Ref" (alg [] [] [] [.resolve "Lib"]), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c376_grouped : Algorithm := (alg ["y"] [(.dotCall (.resolve "Ref") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.num 0]), privateProp "Ref" (alg [] [] [] [.resolve "Lib"]), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c376_clauses c376_grouped
+-- spec/exposure-shape-carrier-dot-path-row-capture-inside: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-carrier-dot-path-row-capture-outside `F`
+def c377_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.resolve "Base"]), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Car") "Sub" none) "Q" none) (.num 0))])] [.resolve "A"])⟩]
+def c377_grouped : Algorithm := (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.resolve "Base"]), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Car") "Sub" none) "Q" none) (.num 0))])] [.resolve "A"])
+#guard groupsAs c377_clauses c377_grouped
+-- spec/exposure-shape-carrier-dot-path-member-capture-inside: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-carrier-dot-path-member-capture-outside `F`
+def c378_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.resolve "Base"]), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Car") "Sub" none) "Q" none) (.num 0))])] [.resolve "A"])⟩]
+def c378_grouped : Algorithm := (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.resolve "Base"]), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Car") "Sub" none) "Q" none) (.num 0))])] [.resolve "A"])
+#guard groupsAs c378_clauses c378_grouped
+-- spec/exposure-shape-carrier-dotted-open-row-capture-inside: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-carrier-dotted-open-row-capture-outside `F`
+def c379_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.resolve "Base"]), privateProp "A" (alg [] [(.dotCall (.resolve "Car") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c379_grouped : Algorithm := (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.resolve "Base"]), privateProp "A" (alg [] [(.dotCall (.resolve "Car") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c379_clauses c379_grouped
+-- spec/exposure-shape-carrier-dotted-open-member-capture-inside: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-carrier-dotted-open-member-capture-outside `F`
+def c380_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.resolve "Base"]), privateProp "A" (alg [] [(.dotCall (.resolve "Car") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c380_grouped : Algorithm := (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.resolve "Base"]), privateProp "A" (alg [] [(.dotCall (.resolve "Car") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c380_clauses c380_grouped
+-- spec/exposure-shape-carrier-open-of-reference-row-capture-inside: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-carrier-open-of-reference-row-capture-outside `F`
+def c381_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.resolve "Base"]), privateProp "L" (alg [] [] [] [(.dotCall (.resolve "Car") "Sub" none)]), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c381_grouped : Algorithm := (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.resolve "Base"]), privateProp "L" (alg [] [] [] [(.dotCall (.resolve "Car") "Sub" none)]), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c381_clauses c381_grouped
+-- spec/exposure-shape-carrier-open-of-reference-member-capture-inside: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-carrier-open-of-reference-member-capture-outside `F`
+def c382_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.resolve "Base"]), privateProp "L" (alg [] [] [] [(.dotCall (.resolve "Car") "Sub" none)]), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c382_grouped : Algorithm := (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.resolve "Base"]), privateProp "L" (alg [] [] [] [(.dotCall (.resolve "Car") "Sub" none)]), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c382_clauses c382_grouped
+-- spec/exposure-shape-carrier-enclosing-open-row-capture-inside: F: (y) -> ordinary (y), opens [Car.Sub]
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-carrier-enclosing-open-row-capture-outside `F`
+def c383_clauses : List CondBranch := [⟨.bind "y", (alg [] [(.dotCall (.resolve "Car") "Sub" none)] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.resolve "Base"]), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c383_grouped : Algorithm := (alg ["y"] [(.dotCall (.resolve "Car") "Sub" none)] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [.resolve "Base"]), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c383_clauses c383_grouped
+-- spec/exposure-shape-carrier-enclosing-open-member-capture-inside: F: (y) -> ordinary (y), opens [Car.Sub]
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-carrier-enclosing-open-member-capture-outside `F`
+def c384_clauses : List CondBranch := [⟨.bind "y", (alg [] [(.dotCall (.resolve "Car") "Sub" none)] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.resolve "Base"]), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c384_grouped : Algorithm := (alg ["y"] [(.dotCall (.resolve "Car") "Sub" none)] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [.resolve "Base"]), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c384_clauses c384_grouped
+-- spec/exposure-shape-inline-head-dot-path-member-capture-inside: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-inline-head-dot-path-member-capture-outside `F`
+def c385_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [])) "Sub" none) "Q" none) (.num 0))])] [.resolve "A"])⟩]
+def c385_grouped : Algorithm := (alg ["y"] [] [privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [])) "Sub" none) "Q" none) (.num 0))])] [.resolve "A"])
+#guard groupsAs c385_clauses c385_grouped
+-- spec/exposure-shape-inline-head-dotted-open-row-capture-refused-open: F: (y) -> ordinary (y), opens []
+def c386_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "A" (alg [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [])) "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c386_grouped : Algorithm := (alg ["y"] [] [privateProp "A" (alg [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [])) "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c386_clauses c386_grouped
+-- spec/exposure-shape-inline-head-dotted-open-member-capture-inside: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-inline-head-dotted-open-member-capture-outside `F`
+def c387_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "A" (alg [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [])) "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c387_grouped : Algorithm := (alg ["y"] [] [privateProp "A" (alg [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [])) "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c387_clauses c387_grouped
+-- spec/exposure-shape-inline-head-open-of-reference-row-capture-inside: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-inline-head-open-of-reference-row-capture-outside `F`
+def c388_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "L" (alg [] [] [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [])) "Sub" none)]), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c388_grouped : Algorithm := (alg ["y"] [] [privateProp "L" (alg [] [] [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [])) "Sub" none)]), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c388_clauses c388_grouped
+-- spec/exposure-shape-inline-head-open-of-reference-member-capture-inside: F: (y) -> ordinary (y), opens []
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-inline-head-open-of-reference-member-capture-outside `F`
+def c389_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "L" (alg [] [] [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [])) "Sub" none)]), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c389_grouped : Algorithm := (alg ["y"] [] [privateProp "L" (alg [] [] [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [])) "Sub" none)]), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c389_clauses c389_grouped
+-- spec/exposure-shape-inline-head-enclosing-open-row-capture-refused-open: F: (y) -> ordinary (y), opens [{ … }.Sub]
+def c390_clauses : List CondBranch := [⟨.bind "y", (alg [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [])) "Sub" none)] [privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c390_grouped : Algorithm := (alg ["y"] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.resolve "y"])] [])) "Sub" none)] [privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c390_clauses c390_grouped
+-- spec/exposure-shape-inline-head-enclosing-open-member-capture-inside: F: (y) -> ordinary (y), opens [{ … }.Sub]
+-- the same clauses and result, 1 more:
+--   spec/exposure-shape-inline-head-enclosing-open-member-capture-outside `F`
+def c391_clauses : List CondBranch := [⟨.bind "y", (alg [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [])) "Sub" none)] [privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c391_grouped : Algorithm := (alg ["y"] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "y"])] [.num 0])] [])) "Sub" none)] [privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c391_clauses c391_grouped
+-- spec/check-site-never-passing-check-reader-inside-owner: H: (k) -> ordinary (k), opens []
+def c392_clauses : List CondBranch := [⟨.bind "k", (alg [] [] [] [(.binary .add (.dotCall (.resolve "Box") "R" none) (.resolve "k"))])⟩]
+def c392_grouped : Algorithm := (alg ["k"] [] [] [(.binary .add (.dotCall (.resolve "Box") "R" none) (.resolve "k"))])
+#guard groupsAs c392_clauses c392_grouped
+-- spec/check-site-never-passing-check-reader-inside-owner: F: (y) -> ordinary (y), opens []
+def c393_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "A" (alg [] [] [] [(.binary .add (.resolve "y") (.num 1))]), publicProp "H" (alg ["k"] [] [] [(.binary .add (.dotCall (.resolve "Box") "R" none) (.resolve "k"))])] [(.call (.resolve "H") [.num 1])])⟩]
+def c393_grouped : Algorithm := (alg ["y"] [] [privateProp "A" (alg [] [] [] [(.binary .add (.resolve "y") (.num 1))]), publicProp "H" (alg ["k"] [] [] [(.binary .add (.dotCall (.resolve "Box") "R" none) (.resolve "k"))])] [(.call (.resolve "H") [.num 1])])
+#guard groupsAs c393_clauses c393_grouped
+-- spec/check-site-never-passing-check-opened-name: H: (k) -> ordinary (k), opens []
+def c394_clauses : List CondBranch := [⟨.bind "k", (alg [] [] [] [(.binary .add (.resolve "R") (.resolve "k"))])⟩]
+def c394_grouped : Algorithm := (alg ["k"] [] [] [(.binary .add (.resolve "R") (.resolve "k"))])
+#guard groupsAs c394_clauses c394_grouped
+-- spec/check-site-never-passing-check-opened-name: F: (y) -> ordinary (y), opens [Box]
+def c395_clauses : List CondBranch := [⟨.bind "y", (alg [] [.resolve "Box"] [privateProp "A" (alg [] [] [] [(.binary .add (.resolve "y") (.num 1))]), publicProp "H" (alg ["k"] [] [] [(.binary .add (.resolve "R") (.resolve "k"))])] [(.call (.resolve "H") [.num 1])])⟩]
+def c395_grouped : Algorithm := (alg ["y"] [.resolve "Box"] [privateProp "A" (alg [] [] [] [(.binary .add (.resolve "y") (.num 1))]), publicProp "H" (alg ["k"] [] [] [(.binary .add (.resolve "R") (.resolve "k"))])] [(.call (.resolve "H") [.num 1])])
+#guard groupsAs c395_clauses c395_grouped
+-- spec/check-site-never-passing-check-receiver-value: H: (k) -> ordinary (k), opens []
+def c396_clauses : List CondBranch := [⟨.bind "k", (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Box") "R" none) "Inc" none) (.resolve "k"))])⟩]
+def c396_grouped : Algorithm := (alg ["k"] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Box") "R" none) "Inc" none) (.resolve "k"))])
+#guard groupsAs c396_clauses c396_grouped
+-- spec/check-site-never-passing-check-receiver-value: Inc: (a) -> ordinary (a), opens []
+def c397_clauses : List CondBranch := [⟨.bind "a", (alg [] [] [] [(.binary .add (.resolve "a") (.num 1))])⟩]
+def c397_grouped : Algorithm := (alg ["a"] [] [] [(.binary .add (.resolve "a") (.num 1))])
+#guard groupsAs c397_clauses c397_grouped
+-- spec/check-site-never-passing-check-receiver-value: F: (y) -> ordinary (y), opens []
+def c398_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "A" (alg [] [] [] [(.binary .add (.resolve "y") (.num 1))]), publicProp "H" (alg ["k"] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Box") "R" none) "Inc" none) (.resolve "k"))])] [(.call (.resolve "H") [.num 1])])⟩]
+def c398_grouped : Algorithm := (alg ["y"] [] [privateProp "A" (alg [] [] [] [(.binary .add (.resolve "y") (.num 1))]), publicProp "H" (alg ["k"] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Box") "R" none) "Inc" none) (.resolve "k"))])] [(.call (.resolve "H") [.num 1])])
+#guard groupsAs c398_clauses c398_grouped
+-- spec/check-site-unrelated-declaration-keeps-requirement: F: (x) -> ordinary (x), opens []
+def c399_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [publicProp "G" (alg [] [] [] [(.binary .add (.resolve "x") (.num 1))]), publicProp "W" (alg [] [] [] [(.dotCall (.resolve "F") "G" none)]), publicProp "X" (alg [] [] [] [(.index (.listLiteral [.resolve "W", .num 7]) [.num 1])])] [.resolve "X"])⟩]
+def c399_grouped : Algorithm := (alg ["x"] [] [publicProp "G" (alg [] [] [] [(.binary .add (.resolve "x") (.num 1))]), publicProp "W" (alg [] [] [] [(.dotCall (.resolve "F") "G" none)]), publicProp "X" (alg [] [] [] [(.index (.listLiteral [.resolve "W", .num 7]) [.num 1])])] [.resolve "X"])
+#guard groupsAs c399_clauses c399_grouped
+-- spec/check-site-demanded-impossible-access-fails-at-inner-member: M: (z) -> ordinary (z), opens []
+def c400_clauses : List CondBranch := [⟨.bind "z", (alg [] [] [] [(.binary .add (.dotCall (.resolve "F") "G" none) (.resolve "z"))])⟩]
+def c400_grouped : Algorithm := (alg ["z"] [] [] [(.binary .add (.dotCall (.resolve "F") "G" none) (.resolve "z"))])
+#guard groupsAs c400_clauses c400_grouped
+-- spec/check-site-demanded-impossible-access-fails-at-inner-member: F: (x) -> ordinary (x), opens []
+def c401_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [publicProp "G" (alg [] [] [] [(.binary .add (.resolve "x") (.num 1))]), publicProp "H" (alg [] [] [] [(.dotCall (.resolve "K") "M" (some [.num 1]))])] [.resolve "H"])⟩]
+def c401_grouped : Algorithm := (alg ["x"] [] [publicProp "G" (alg [] [] [] [(.binary .add (.resolve "x") (.num 1))]), publicProp "H" (alg [] [] [] [(.dotCall (.resolve "K") "M" (some [.num 1]))])] [.resolve "H"])
+#guard groupsAs c401_clauses c401_grouped
+-- spec/hunt-exposure-inline-block-head-per-call: F: (y) -> ordinary (y), opens []
+def c402_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.algorithmExpr (alg [] [] [publicProp "Q" (alg [] [] [] [(.binary .mul (.resolve "y") (.num 10))])] [])) "Q" none) (.num 0))])] [.resolve "A"])⟩]
+def c402_grouped : Algorithm := (alg ["y"] [] [privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.algorithmExpr (alg [] [] [publicProp "Q" (alg [] [] [] [(.binary .mul (.resolve "y") (.num 10))])] [])) "Q" none) (.num 0))])] [.resolve "A"])
+#guard groupsAs c402_clauses c402_grouped
+-- spec/hunt-exposure-opened-member-read-per-call: F: (y) -> ordinary (y), opens [B]
+def c403_clauses : List CondBranch := [⟨.bind "y", (alg [] [.resolve "B"] [privateProp "B" (alg [] [] [publicProp "Q" (alg [] [] [] [(.binary .mul (.resolve "y") (.num 10))])] []), privateProp "R" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "R"])⟩]
+def c403_grouped : Algorithm := (alg ["y"] [.resolve "B"] [privateProp "B" (alg [] [] [publicProp "Q" (alg [] [] [] [(.binary .mul (.resolve "y") (.num 10))])] []), privateProp "R" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "R"])
+#guard groupsAs c403_clauses c403_grouped
+-- spec/hunt-exposure-carrier-of-dependent-property-per-call: F: (y) -> ordinary (y), opens []
+def c404_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "B" (alg [] [] [] [(.binary .mul (.resolve "y") (.num 10))]), privateProp "A" (alg [] [] [] [.resolve "B"]), privateProp "R" (alg [] [] [] [(.binary .add (.resolve "A") (.num 0))])] [.resolve "R"])⟩]
+def c404_grouped : Algorithm := (alg ["y"] [] [privateProp "B" (alg [] [] [] [(.binary .mul (.resolve "y") (.num 10))]), privateProp "A" (alg [] [] [] [.resolve "B"]), privateProp "R" (alg [] [] [] [(.binary .add (.resolve "A") (.num 0))])] [.resolve "R"])
+#guard groupsAs c404_clauses c404_grouped
+-- spec/hunt-exposure-deconstruction-target-per-call: F: (y) -> ordinary (y), opens []
+def c405_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.binary .mul (.resolve "y") (.num 10)), .resolve "y"]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.resolve "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.resolve "b"])) [.resolve "$deconstruct$0"])]), privateProp "R" (alg [] [] [] [(.binary .add (.resolve "a") (.num 0))])] [.resolve "R"])⟩]
+def c405_grouped : Algorithm := (alg ["y"] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.binary .mul (.resolve "y") (.num 10)), .resolve "y"]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.resolve "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.resolve "b"])) [.resolve "$deconstruct$0"])]), privateProp "R" (alg [] [] [] [(.binary .add (.resolve "a") (.num 0))])] [.resolve "R"])
+#guard groupsAs c405_clauses c405_grouped
+-- spec/hunt-exposure-lifted-formula-uses-enclosing-parameter: F: (y) -> ordinary (y), opens []
+def c406_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "G" (alg [] [] [] [(.binary .add (.resolve "A") (.num 0))])] [.resolve "G"])⟩]
+def c406_grouped : Algorithm := (alg ["y"] [] [privateProp "G" (alg [] [] [] [(.binary .add (.resolve "A") (.num 0))])] [.resolve "G"])
+#guard groupsAs c406_clauses c406_grouped
+-- spec/hunt-exposure-bare-forwarding-clause-uses-enclosing-parameter: K: (0), (n) -> family, opens [] | (0) opens [], parameters [] | (n) opens [], parameters []
+def c407_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [] [.resolve "Inc"])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩]
+def c407_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.resolve "Inc"])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩])
+#guard groupsAs c407_clauses c407_grouped
+-- spec/hunt-exposure-bare-forwarding-clause-uses-enclosing-parameter: Inc: (y) -> ordinary (y), opens []
+def c408_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [] [(.binary .mul (.resolve "y") (.num 10))])⟩]
+def c408_grouped : Algorithm := (alg ["y"] [] [] [(.binary .mul (.resolve "y") (.num 10))])
+#guard groupsAs c408_clauses c408_grouped
+-- spec/hunt-exposure-bare-forwarding-clause-uses-enclosing-parameter: F: (y) -> ordinary (y), opens []
+def c409_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "G" (alg [] [] [] [(.binary .add (.call (.resolve "K") [.num 0]) (.num 0))]), privateProp "K" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.resolve "Inc"])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩])] [.resolve "G"])⟩]
+def c409_grouped : Algorithm := (alg ["y"] [] [privateProp "G" (alg [] [] [] [(.binary .add (.call (.resolve "K") [.num 0]) (.num 0))]), privateProp "K" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.resolve "Inc"])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩])] [.resolve "G"])
+#guard groupsAs c409_clauses c409_grouped
+-- spec/hunt-exposure-inline-open-target-lifted-with-enclosing-parameter: F: (y) -> ordinary (y), opens [{ … }]
+def c410_clauses : List CondBranch := [⟨.bind "y", (alg [] [(.algorithmExpr (alg [] [] [publicProp "Q" (alg [] [] [] [(.binary .mul (.resolve "y") (.num 10))])] []))] [privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])⟩]
+def c410_grouped : Algorithm := (alg ["y"] [(.algorithmExpr (alg [] [] [publicProp "Q" (alg [] [] [] [(.binary .mul (.resolve "y") (.num 10))])] []))] [privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])
+#guard groupsAs c410_clauses c410_grouped
+-- spec/hunt-exposure-self-contained-property-fresh-in-every-call: F: (y) -> ordinary (y), opens []
+def c411_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "A" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.binary .add (.resolve "A") (.binary .mul (.resolve "y") (.num 0)))])⟩]
+def c411_grouped : Algorithm := (alg ["y"] [] [privateProp "A" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.binary .add (.resolve "A") (.binary .mul (.resolve "y") (.num 0)))])
+#guard groupsAs c411_clauses c411_grouped
+-- spec/hunt-exposure-dependent-property-evaluated-per-call: F: (y) -> ordinary (y), opens []
+def c412_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "A" (alg [] [] [] [(.binary .add (.call (.resolve "tick") []) (.binary .mul (.resolve "y") (.num 0)))])] [.resolve "A"])⟩]
+def c412_grouped : Algorithm := (alg ["y"] [] [privateProp "A" (alg [] [] [] [(.binary .add (.call (.resolve "tick") []) (.binary .mul (.resolve "y") (.num 0)))])] [.resolve "A"])
+#guard groupsAs c412_clauses c412_grouped
+-- spec/hunt-exposure-call-reference-property-per-call: F: (y) -> ordinary (y), opens []
+def c413_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Id") [(.binary .mul (.resolve "y") (.num 10))])])])] [(.dotCall (.resolve "R") "Invoke" (some []))])⟩]
+def c413_grouped : Algorithm := (alg ["y"] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Id") [(.binary .mul (.resolve "y") (.num 10))])])])] [(.dotCall (.resolve "R") "Invoke" (some []))])
+#guard groupsAs c413_clauses c413_grouped
+-- spec/hunt-exposure-member-mixes-exported-and-dependent: F: (y) -> ordinary (y), opens []
+def c414_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "B" (alg [] [] [publicProp "P" (alg [] [] [] [(.call (.resolve "tick") [])]), publicProp "Q" (alg [] [] [] [(.binary .add (.resolve "P") (.resolve "y"))])] [])] [(.dotCall (.resolve "B") "Q" none)])⟩]
+def c414_grouped : Algorithm := (alg ["y"] [] [privateProp "B" (alg [] [] [publicProp "P" (alg [] [] [] [(.call (.resolve "tick") [])]), publicProp "Q" (alg [] [] [] [(.binary .add (.resolve "P") (.resolve "y"))])] [])] [(.dotCall (.resolve "B") "Q" none)])
+#guard groupsAs c414_clauses c414_grouped
+-- spec/hunt-cache-collecting-only-owner-read-and-calls: Only: (*xs) -> ordinary (*xs), opens []
+-- the same clauses and result, 2 more:
+--   spec/hunt-cache-alias-of-collecting-owner `Only`
+--   spec/hunt-builtin-map-callbacks-run-in-collection-order `Only`
+def c415_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [(.binary .add (.call (.resolve "tick") []) (.dotCall (.resolve "xs") "count" none))])⟩]
+def c415_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .add (.call (.resolve "tick") []) (.dotCall (.resolve "xs") "count" none))])
+#guard groupsAs c415_clauses c415_grouped
+-- spec/hunt-cache-collecting-only-owner-exported-member: Only: (*xs) -> ordinary (*xs), opens []
+def c416_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [privateProp "V" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.binary .add (.resolve "V") (.dotCall (.resolve "xs") "count" none))])⟩]
+def c416_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "V" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.binary .add (.resolve "V") (.dotCall (.resolve "xs") "count" none))])
+#guard groupsAs c416_clauses c416_grouped
+-- spec/hunt-collecting-owner-dependent-member-refused-at-root: Only: (*xs) -> ordinary (*xs), opens []
+def c417_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [privateProp "V" (alg [] [] [] [(.binary .add (.call (.resolve "tick") []) (.dotCall (.resolve "xs") "count" none))])] [.resolve "V"])⟩]
+def c417_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "V" (alg [] [] [] [(.binary .add (.call (.resolve "tick") []) (.dotCall (.resolve "xs") "count" none))])] [.resolve "V"])
+#guard groupsAs c417_clauses c417_grouped
+-- spec/hunt-cache-carrier-call-uses-declaring-activation: F: (y) -> ordinary (y), opens []
+def c418_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "O" (alg [] [] [publicProp "V" (alg [] [] [] [(.binary .add (.binary .mul (.resolve "y") (.num 0)) (.call (.resolve "tick") []))])] [.resolve "V"])] [(.call (.resolve "O") []), .resolve "O", (.dotCall (.resolve "O") "V" none)])⟩]
+def c418_grouped : Algorithm := (alg ["y"] [] [privateProp "O" (alg [] [] [publicProp "V" (alg [] [] [] [(.binary .add (.binary .mul (.resolve "y") (.num 0)) (.call (.resolve "tick") []))])] [.resolve "V"])] [(.call (.resolve "O") []), .resolve "O", (.dotCall (.resolve "O") "V" none)])
+#guard groupsAs c418_clauses c418_grouped
+-- spec/hunt-cache-explicit-owner-call-binds-fresh-activation: F: (y) -> ordinary (y), opens []
+def c419_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "O" (alg [] [] [publicProp "V" (alg [] [] [] [(.binary .add (.binary .mul (.resolve "y") (.num 0)) (.call (.resolve "tick") []))])] [(.binary .add (.resolve "V") (.num 0))])] [(.call (.resolve "O") []), .resolve "O", (.dotCall (.resolve "O") "V" none)])⟩]
+def c419_grouped : Algorithm := (alg ["y"] [] [privateProp "O" (alg [] [] [publicProp "V" (alg [] [] [] [(.binary .add (.binary .mul (.resolve "y") (.num 0)) (.call (.resolve "tick") []))])] [(.binary .add (.resolve "V") (.num 0))])] [(.call (.resolve "O") []), .resolve "O", (.dotCall (.resolve "O") "V" none)])
+#guard groupsAs c419_clauses c419_grouped
+-- spec/cache-member-first-explicit-owner-call-keeps-its-locals: F: (k) -> ordinary (k), opens []
+def c420_clauses : List CondBranch := [⟨.bind "k", (alg [] [] [privateProp "B" (alg [] [] [privateProp "V" (alg [] [] [] [(.binary .add (.resolve "k") (.call (.resolve "tick") []))])] [(.binary .add (.resolve "V") (.num 0))])] [(.dotCall (.resolve "B") "V" none), (.call (.resolve "B") []), .resolve "B", (.dotCall (.resolve "B") "V" none)])⟩]
+def c420_grouped : Algorithm := (alg ["k"] [] [privateProp "B" (alg [] [] [privateProp "V" (alg [] [] [] [(.binary .add (.resolve "k") (.call (.resolve "tick") []))])] [(.binary .add (.resolve "V") (.num 0))])] [(.dotCall (.resolve "B") "V" none), (.call (.resolve "B") []), .resolve "B", (.dotCall (.resolve "B") "V" none)])
+#guard groupsAs c420_clauses c420_grouped
+-- spec/hunt-cache-deconstruction-in-loop-step-per-round: Step: (n, s) -> ordinary (n, s), opens []
+def c421_clauses : List CondBranch := [⟨.sequenceValue [.bind "n", .bind "s"], (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.binary .add (.binary .mul (.resolve "n") (.num 10)) (.call (.resolve "tick") [])), .num 0]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.resolve "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.resolve "b"])) [.resolve "$deconstruct$0"])])] [(.binary .add (.resolve "n") (.num 1)), (.binary .add (.resolve "s") (.resolve "a")), (.comparison (.resolve "n") [{ op := .lt, operand := (.num 2) }])])⟩]
+def c421_grouped : Algorithm := (alg ["n", "s"] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.binary .add (.binary .mul (.resolve "n") (.num 10)) (.call (.resolve "tick") [])), .num 0]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.resolve "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.resolve "b"])) [.resolve "$deconstruct$0"])])] [(.binary .add (.resolve "n") (.num 1)), (.binary .add (.resolve "s") (.resolve "a")), (.comparison (.resolve "n") [{ op := .lt, operand := (.num 2) }])])
+#guard groupsAs c421_clauses c421_grouped
+-- spec/hunt-cache-carrier-forwards-supplied-calls-fresh: P: (x) -> ordinary (x), opens []
+def c422_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.binary .add (.resolve "x") (.call (.resolve "tick") []))])⟩]
+def c422_grouped : Algorithm := (alg ["x"] [] [] [(.binary .add (.resolve "x") (.call (.resolve "tick") []))])
+#guard groupsAs c422_clauses c422_grouped
+-- spec/hunt-runtime-alias-cell-lifetime-exported: Mul: (t) -> ordinary (t), opens []
+-- the same clauses and result, 2 more:
+--   spec/hunt-runtime-alias-cell-lifetime-local `Mul`, spec/hunt-runtime-alias-cell-lifetime-per-loop-round `Mul`
+def c423_clauses : List CondBranch := [⟨.bind "t", (alg [] [] [] [(.binary .mul (.resolve "t") (.num 10))])⟩]
+def c423_grouped : Algorithm := (alg ["t"] [] [] [(.binary .mul (.resolve "t") (.num 10))])
+#guard groupsAs c423_clauses c423_grouped
+-- spec/hunt-runtime-alias-cell-lifetime-exported: Pick: (t) -> ordinary (t), opens []
+-- the same clauses and result, 2 more:
+--   spec/hunt-runtime-alias-cell-lifetime-local `Pick`
+--   spec/hunt-runtime-alias-cell-lifetime-per-loop-round `Pick`
+def c424_clauses : List CondBranch := [⟨.bind "t", (alg [] [] [] [(.call (.resolve "if") [(.comparison (.resolve "t") [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Cap") [(.call (.resolve "Mul") [.resolve "t"])]), (.call (.resolve "Cap") [(.call (.resolve "Mul") [.num 0])])])])⟩]
+def c424_grouped : Algorithm := (alg ["t"] [] [] [(.call (.resolve "if") [(.comparison (.resolve "t") [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Cap") [(.call (.resolve "Mul") [.resolve "t"])]), (.call (.resolve "Cap") [(.call (.resolve "Mul") [.num 0])])])])
+#guard groupsAs c424_clauses c424_grouped
+-- spec/hunt-runtime-alias-cell-lifetime-exported: F: (k) -> ordinary (k), opens []
+def c425_clauses : List CondBranch := [⟨.bind "k", (alg [] [] [privateProp "A" (alg [] [] [] [(.dotCall (.call (.resolve "Pick") [(.call (.resolve "tick") [])]) "Algorithm" none)])] [(.call (.resolve "A") [.resolve "k"])])⟩]
+def c425_grouped : Algorithm := (alg ["k"] [] [privateProp "A" (alg [] [] [] [(.dotCall (.call (.resolve "Pick") [(.call (.resolve "tick") [])]) "Algorithm" none)])] [(.call (.resolve "A") [.resolve "k"])])
+#guard groupsAs c425_clauses c425_grouped
+-- spec/hunt-runtime-alias-cell-lifetime-local: F: (k) -> ordinary (k), opens []
+def c426_clauses : List CondBranch := [⟨.bind "k", (alg [] [] [privateProp "A" (alg [] [] [] [(.dotCall (.call (.resolve "Pick") [(.binary .add (.call (.resolve "tick") []) (.binary .mul (.resolve "k") (.num 0)))]) "Algorithm" none)])] [(.call (.resolve "A") [.resolve "k"])])⟩]
+def c426_grouped : Algorithm := (alg ["k"] [] [privateProp "A" (alg [] [] [] [(.dotCall (.call (.resolve "Pick") [(.binary .add (.call (.resolve "tick") []) (.binary .mul (.resolve "k") (.num 0)))]) "Algorithm" none)])] [(.call (.resolve "A") [.resolve "k"])])
+#guard groupsAs c426_clauses c426_grouped
+-- spec/hunt-runtime-alias-cell-lifetime-per-loop-round: Step: (n, acc) -> ordinary (n, acc), opens []
+def c427_clauses : List CondBranch := [⟨.sequenceValue [.bind "n", .bind "acc"], (alg [] [] [privateProp "A" (alg [] [] [] [(.dotCall (.call (.resolve "Pick") [(.binary .add (.call (.resolve "tick") []) (.binary .mul (.resolve "n") (.num 0)))]) "Algorithm" none)])] [(.binary .add (.resolve "n") (.num 1)), (.binary .add (.resolve "acc") (.call (.resolve "A") [.resolve "n"])), (.comparison (.resolve "n") [{ op := .lt, operand := (.num 3) }])])⟩]
+def c427_grouped : Algorithm := (alg ["n", "acc"] [] [privateProp "A" (alg [] [] [] [(.dotCall (.call (.resolve "Pick") [(.binary .add (.call (.resolve "tick") []) (.binary .mul (.resolve "n") (.num 0)))]) "Algorithm" none)])] [(.binary .add (.resolve "n") (.num 1)), (.binary .add (.resolve "acc") (.call (.resolve "A") [.resolve "n"])), (.comparison (.resolve "n") [{ op := .lt, operand := (.num 3) }])])
+#guard groupsAs c427_clauses c427_grouped
+-- spec/callback-invocation-establishes-no-cache-entry: Only: (*xs) -> ordinary (*xs), opens []
+def c428_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [(.call (.resolve "tick") [])])⟩]
+def c428_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "tick") [])])
+#guard groupsAs c428_clauses c428_grouped
+-- spec/hunt-need-collector-selection-demands-one-cell-once: F: (*xs) -> ordinary (*xs), opens []
+def c429_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [(.index (.resolve "xs") [.num 1]), (.index (.resolve "xs") [.num 1])])⟩]
+def c429_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.index (.resolve "xs") [.num 1]), (.index (.resolve "xs") [.num 1])])
+#guard groupsAs c429_clauses c429_grouped
+-- spec/hunt-need-family-shares-one-supply-across-clauses: K: (0, y), (x, y) -> family, opens [] | (0, y) opens [], parameters [] | (x, y) opens [], parameters []
+def c430_clauses : List CondBranch := [⟨.sequenceValue [.litInt 0, .bind "y"], (alg [] [] [] [.num 100])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [(.binary .add (.resolve "x") (.resolve "y"))])⟩]
+def c430_grouped : Algorithm := (.conditional none [] [⟨.sequenceValue [.litInt 0, .bind "y"], (alg [] [] [] [.num 100])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [(.binary .add (.resolve "x") (.resolve "y"))])⟩])
+#guard groupsAs c430_clauses c430_grouped
+-- spec/hunt-need-unused-fixed-argument-never-runs: F: (x, *rest) -> ordinary (x, *rest), opens []
+def c431_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "rest" true], (alg [] [] [] [.resolve "rest"])⟩]
+def c431_grouped : Algorithm := (algWithParameters [{ name := "x" }, { name := "rest", kind := .collecting }] [] [] [.resolve "rest"])
+#guard groupsAs c431_clauses c431_grouped
+-- spec/hunt-need-callback-argument-evaluated-once: Apply: (f, x) -> ordinary (f, x), opens []
+def c432_clauses : List CondBranch := [⟨.sequenceValue [.bind "f", .bind "x"], (alg [] [] [] [(.binary .add (.call (.resolve "f") [.resolve "x"]) (.call (.resolve "f") [.resolve "x"]))])⟩]
+def c432_grouped : Algorithm := (alg ["f", "x"] [] [] [(.binary .add (.call (.resolve "f") [.resolve "x"]) (.call (.resolve "f") [.resolve "x"]))])
+#guard groupsAs c432_clauses c432_grouped
+-- spec/hunt-need-callback-argument-evaluated-once: Inc: (v) -> ordinary (v), opens []
+-- the same clauses and result, 1 more:
+--   spec/hunt-output-spread-repeat-count-slot `Inc`
+def c433_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [] [(.binary .add (.resolve "v") (.num 1))])⟩]
+def c433_grouped : Algorithm := (alg ["v"] [] [] [(.binary .add (.resolve "v") (.num 1))])
+#guard groupsAs c433_clauses c433_grouped
+-- spec/hunt-loop-while-false-round-forms-no-earlier-rows: Step: (t, n) -> ordinary (t, n), opens []
+def c434_clauses : List CondBranch := [⟨.sequenceValue [.bind "t", .bind "n"], (alg [] [] [] [(.call (.resolve "tick") []), (.binary .add (.resolve "n") (.num 1)), (.comparison (.resolve "n") [{ op := .lt, operand := (.num 2) }])])⟩]
+def c434_grouped : Algorithm := (alg ["t", "n"] [] [] [(.call (.resolve "tick") []), (.binary .add (.resolve "n") (.num 1)), (.comparison (.resolve "n") [{ op := .lt, operand := (.num 2) }])])
+#guard groupsAs c434_clauses c434_grouped
+-- spec/hunt-loop-while-empty-trailing-spread-passed-over: Step: (t, n) -> ordinary (t, n), opens []
+def c435_clauses : List CondBranch := [⟨.sequenceValue [.bind "t", .bind "n"], (alg [] [] [] [(.call (.resolve "tick") []), (.binary .add (.resolve "n") (.num 1)), (.comparison (.resolve "n") [{ op := .lt, operand := (.num 2) }]), (.sequenceSpread (.emptySequence 0))])⟩]
+def c435_grouped : Algorithm := (alg ["t", "n"] [] [] [(.call (.resolve "tick") []), (.binary .add (.resolve "n") (.num 1)), (.comparison (.resolve "n") [{ op := .lt, operand := (.num 2) }]), (.sequenceSpread (.emptySequence 0))])
+#guard groupsAs c435_clauses c435_grouped
+-- spec/hunt-loop-while-single-item-state-and-flag: Step: (b) -> ordinary (b), opens []
+def c436_clauses : List CondBranch := [⟨.bind "b", (alg [] [] [] [(.unary .not (.resolve "b"))])⟩]
+def c436_grouped : Algorithm := (alg ["b"] [] [] [(.unary .not (.resolve "b"))])
+#guard groupsAs c436_clauses c436_grouped
+-- spec/hunt-loop-repeat-prepares-supply-before-count: S: (*xs) -> ordinary (*xs), opens []
+def c437_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [(.binary .mul (.dotCall (.resolve "xs") "sum" none) (.num 10)), .num 1])⟩]
+def c437_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .mul (.dotCall (.resolve "xs") "sum" none) (.num 10)), .num 1])
+#guard groupsAs c437_clauses c437_grouped
+-- spec/hunt-loop-repeat-zero-never-projects-step: R: (v) -> ordinary (v), opens []
+def c438_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [] [(.call (.resolve "repeat") [(.call (.resolve "v") [.num 1]), .num 0])])⟩]
+def c438_grouped : Algorithm := (alg ["v"] [] [] [(.call (.resolve "repeat") [(.call (.resolve "v") [.num 1]), .num 0])])
+#guard groupsAs c438_clauses c438_grouped
+-- spec/hunt-loop-repeat-step-without-callable: R: (v) -> ordinary (v), opens []
+def c439_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [] [(.call (.resolve "repeat") [(.call (.resolve "v") [.num 1]), .num 1])])⟩]
+def c439_grouped : Algorithm := (alg ["v"] [] [] [(.call (.resolve "repeat") [(.call (.resolve "v") [.num 1]), .num 1])])
+#guard groupsAs c439_clauses c439_grouped
+-- spec/hunt-loop-nested-loop-is-one-slot: Outer: (s, k) -> ordinary (s, k), opens []
+def c440_clauses : List CondBranch := [⟨.sequenceValue [.bind "s", .bind "k"], (alg [] [] [] [(.dotCall (.call (.resolve "Inner") [.resolve "s"]) "repeat" (some [.resolve "k"])), (.binary .add (.resolve "k") (.num 1))])⟩]
+def c440_grouped : Algorithm := (alg ["s", "k"] [] [] [(.dotCall (.call (.resolve "Inner") [.resolve "s"]) "repeat" (some [.resolve "k"])), (.binary .add (.resolve "k") (.num 1))])
+#guard groupsAs c440_clauses c440_grouped
+-- spec/hunt-loop-meta-parameter-cannot-forward-step: Step: (n) -> ordinary (n), opens []
+-- the same clauses and result, 1 more:
+--   spec/hunt-loop-bare-member-path-is-no-step `S`
+def c441_clauses : List CondBranch := [⟨.bind "n", (alg [] [] [] [(.binary .add (.resolve "n") (.num 1)), (.comparison (.resolve "n") [{ op := .lt, operand := (.num 3) }])])⟩]
+def c441_grouped : Algorithm := (alg ["n"] [] [] [(.binary .add (.resolve "n") (.num 1)), (.comparison (.resolve "n") [{ op := .lt, operand := (.num 3) }])])
+#guard groupsAs c441_clauses c441_grouped
+-- spec/hunt-loop-local-step-temporary-per-round: Step: (n, acc) -> ordinary (n, acc), opens []
+def c442_clauses : List CondBranch := [⟨.sequenceValue [.bind "n", .bind "acc"], (alg [] [] [privateProp "K" (alg [] [] [] [(.binary .add (.call (.resolve "tick") []) (.binary .mul (.resolve "n") (.num 0)))])] [(.binary .add (.resolve "n") (.num 1)), (.binary .add (.resolve "acc") (.resolve "K")), (.comparison (.resolve "n") [{ op := .lt, operand := (.num 3) }])])⟩]
+def c442_grouped : Algorithm := (alg ["n", "acc"] [] [privateProp "K" (alg [] [] [] [(.binary .add (.call (.resolve "tick") []) (.binary .mul (.resolve "n") (.num 0)))])] [(.binary .add (.resolve "n") (.num 1)), (.binary .add (.resolve "acc") (.resolve "K")), (.comparison (.resolve "n") [{ op := .lt, operand := (.num 3) }])])
+#guard groupsAs c442_clauses c442_grouped
+-- spec/hunt-loop-step-temporary-read-then-call: Step: (n, acc) -> ordinary (n, acc), opens []
+def c443_clauses : List CondBranch := [⟨.sequenceValue [.bind "n", .bind "acc"], (alg [] [] [privateProp "K" (alg [] [] [] [(.binary .add (.call (.resolve "tick") []) (.binary .mul (.resolve "n") (.num 0)))])] [(.binary .add (.resolve "n") (.num 1)), (.binary .add (.binary .add (.resolve "acc") (.resolve "K")) (.call (.resolve "K") [])), (.comparison (.resolve "n") [{ op := .lt, operand := (.num 3) }])])⟩]
+def c443_grouped : Algorithm := (alg ["n", "acc"] [] [privateProp "K" (alg [] [] [] [(.binary .add (.call (.resolve "tick") []) (.binary .mul (.resolve "n") (.num 0)))])] [(.binary .add (.resolve "n") (.num 1)), (.binary .add (.binary .add (.resolve "acc") (.resolve "K")) (.call (.resolve "K") [])), (.comparison (.resolve "n") [{ op := .lt, operand := (.num 3) }])])
+#guard groupsAs c443_clauses c443_grouped
+-- spec/hunt-loop-exported-temporary-call-is-fresh: Step: (n) -> ordinary (n), opens []
+def c444_clauses : List CondBranch := [⟨.bind "n", (alg [] [] [privateProp "K" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.binary .add (.resolve "n") (.call (.resolve "K") []))])⟩]
+def c444_grouped : Algorithm := (alg ["n"] [] [privateProp "K" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.binary .add (.resolve "n") (.call (.resolve "K") []))])
+#guard groupsAs c444_clauses c444_grouped
+-- spec/hunt-loop-step-structural-head-binds-state: Step: ((a, b), n) -> ordinary ((a, b), n), opens []
+def c445_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue [.bind "a", .bind "b"], .bind "n"], (alg [] [] [] [(.capture [.resolve "b", (.binary .add (.resolve "a") (.resolve "b"))]), (.binary .add (.resolve "n") (.num 1))])⟩]
+def c445_grouped : Algorithm := (algWithParameterPatterns [.sequenceValue [.capture { name := "a" }, .capture { name := "b" }], .capture { name := "n" }] [] [] [(.capture [.resolve "b", (.binary .add (.resolve "a") (.resolve "b"))]), (.binary .add (.resolve "n") (.num 1))])
+#guard groupsAs c445_clauses c445_grouped
+-- spec/hunt-loop-step-collecting-head-collects-state: Step: (*xs) -> ordinary (*xs), opens []
+def c446_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [(.dotCall (.resolve "xs") "sum" none), (.dotCall (.resolve "xs") "count" none)])⟩]
+def c446_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.resolve "xs") "sum" none), (.dotCall (.resolve "xs") "count" none)])
+#guard groupsAs c446_clauses c446_grouped
+-- spec/hunt-loop-step-repeated-name-must-agree: Step: (x, x) -> ordinary (x, x), opens []
+def c447_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [(.binary .add (.resolve "x") (.num 1)), (.binary .add (.resolve "x") (.num 2))])⟩]
+def c447_grouped : Algorithm := (alg ["x", "x"] [] [] [(.binary .add (.resolve "x") (.num 1)), (.binary .add (.resolve "x") (.num 2))])
+#guard groupsAs c447_clauses c447_grouped
+-- spec/hunt-meta-invoke-body-fresh-arguments-sticky: F: (x) -> ordinary (x), opens []
+-- the same clauses and result, 1 more:
+--   spec/hunt-meta-algorithm-call-takes-fresh-supply `F`
+def c448_clauses : List CondBranch := [⟨.bind "x", (alg [] [] [] [(.binary .add (.resolve "x") (.binary .mul (.call (.resolve "tick") []) (.num 100)))])⟩]
+def c448_grouped : Algorithm := (alg ["x"] [] [] [(.binary .add (.resolve "x") (.binary .mul (.call (.resolve "tick") []) (.num 100)))])
+#guard groupsAs c448_clauses c448_grouped
+-- spec/hunt-lifting-group-pattern-first-occurrence: P: ((x, a), x) -> ordinary ((x, a), x), opens []
+def c449_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue [.bind "x", .bind "a"], .bind "x"], (alg [] [] [] [(.binary .add (.binary .mul (.resolve "x") (.num 10)) (.resolve "a"))])⟩]
+def c449_grouped : Algorithm := (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "a" }], .capture { name := "x" }] [] [] [(.binary .add (.binary .mul (.resolve "x") (.num 10)) (.resolve "a"))])
+#guard groupsAs c449_clauses c449_grouped
+-- spec/hunt-lifting-group-pattern-second-occurrence: P: (x, (x, a)) -> ordinary (x, (x, a)), opens []
+def c450_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .sequenceValue [.bind "x", .bind "a"]], (alg [] [] [] [(.binary .add (.binary .mul (.resolve "x") (.num 10)) (.resolve "a"))])⟩]
+def c450_grouped : Algorithm := (algWithParameterPatterns [.capture { name := "x" }, .sequenceValue [.capture { name := "x" }, .capture { name := "a" }]] [] [] [(.binary .add (.binary .mul (.resolve "x") (.num 10)) (.resolve "a"))])
+#guard groupsAs c450_clauses c450_grouped
+-- spec/hunt-lifting-group-of-one-binder-is-the-binder: P: ((x, x)) -> ordinary ((x, x)), opens []
+def c451_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue [.bind "x", .bind "x"]], (alg [] [] [] [.resolve "x"])⟩]
+def c451_grouped : Algorithm := (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "x" }]] [] [] [.resolve "x"])
+#guard groupsAs c451_clauses c451_grouped
+-- spec/hunt-lifting-list-group-keeps-kind: P: (x, [x, a]) -> ordinary (x, [x, a]), opens []
+def c452_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .listValue [.bind "x", .bind "a"]], (alg [] [] [] [(.binary .add (.binary .mul (.resolve "x") (.num 10)) (.resolve "a"))])⟩]
+def c452_grouped : Algorithm := (algWithParameterPatterns [.capture { name := "x" }, .listValue [.capture { name := "x" }, .capture { name := "a" }]] [] [] [(.binary .add (.binary .mul (.resolve "x") (.num 10)) (.resolve "a"))])
+#guard groupsAs c452_clauses c452_grouped
+-- spec/hunt-lifting-shared-collector-name-is-one-binding: C: (n, *xs) -> ordinary (n, *xs), opens []
+def c453_clauses : List CondBranch := [⟨.sequenceValue [.bind "n", .bind "xs" true], (alg [] [] [] [(.binary .add (.resolve "n") (.dotCall (.resolve "xs") "count" none))])⟩]
+def c453_grouped : Algorithm := (algWithParameters [{ name := "n" }, { name := "xs", kind := .collecting }] [] [] [(.binary .add (.resolve "n") (.dotCall (.resolve "xs") "count" none))])
+#guard groupsAs c453_clauses c453_grouped
+-- spec/hunt-lifting-dot-call-order-receiver-member-arguments: T: (p, q) -> ordinary (p, q), opens []
+-- the same clauses and result, 1 more:
+--   spec/hunt-grace-on-dot-receiver `T`
+def c454_clauses : List CondBranch := [⟨.sequenceValue [.bind "p", .bind "q"], (alg [] [] [] [(.binary .add (.binary .mul (.resolve "p") (.num 10)) (.resolve "q"))])⟩]
+def c454_grouped : Algorithm := (alg ["p", "q"] [] [] [(.binary .add (.binary .mul (.resolve "p") (.num 10)) (.resolve "q"))])
+#guard groupsAs c454_clauses c454_grouped
+-- spec/hunt-lifting-clause-family-plain-binder-slot: Fam: (0), (n) -> family, opens [] | (0) opens [], parameters [] | (n) opens [], parameters []
+-- the same clauses and result, 1 more:
+--   spec/hunt-meta-family-redispatch-on-new-supply `K`
+def c455_clauses : List CondBranch := [⟨.litInt 0, (alg [] [] [] [.num 100])⟩, ⟨.bind "n", (alg [] [] [] [(.binary .mul (.resolve "n") (.num 2))])⟩]
+def c455_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 100])⟩, ⟨.bind "n", (alg [] [] [] [(.binary .mul (.resolve "n") (.num 2))])⟩])
+#guard groupsAs c455_clauses c455_grouped
+-- spec/hunt-lifting-through-alias-chain: Mul: (p, q) -> ordinary (p, q), opens []
+def c456_clauses : List CondBranch := [⟨.sequenceValue [.bind "p", .bind "q"], (alg [] [] [] [(.binary .mul (.resolve "p") (.resolve "q"))])⟩]
+def c456_grouped : Algorithm := (alg ["p", "q"] [] [] [(.binary .mul (.resolve "p") (.resolve "q"))])
+#guard groupsAs c456_clauses c456_grouped
+-- spec/hunt-lifting-if-branch-lifts-whether-selected: Need: (v) -> ordinary (v), opens []
+def c457_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [] [(.binary .mul (.resolve "v") (.num 10))])⟩]
+def c457_grouped : Algorithm := (alg ["v"] [] [] [(.binary .mul (.resolve "v") (.num 10))])
+#guard groupsAs c457_clauses c457_grouped
+-- spec/hunt-lifting-list-element-value-role: Sq: (v) -> ordinary (v), opens []
+def c458_clauses : List CondBranch := [⟨.bind "v", (alg [] [] [] [(.binary .mul (.resolve "v") (.resolve "v"))])⟩]
+def c458_grouped : Algorithm := (alg ["v"] [] [] [(.binary .mul (.resolve "v") (.resolve "v"))])
+#guard groupsAs c458_clauses c458_grouped
+-- spec/hunt-output-spread-marked-family: G: (a, b) -> ordinary (a, b), opens []
+-- the same clauses and result, 3 more:
+--   spec/hunt-output-spread-bare-read-is-one-value `G`, spec/hunt-output-spread-zero-supply-call-spreads `G`
+--   spec/hunt-output-spread-nested-marked-calls `G`
+def c459_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .bind "b"], (alg [] [] [] [(.binary .add (.binary .mul (.resolve "a") (.num 10)) (.resolve "b"))])⟩]
+def c459_grouped : Algorithm := (alg ["a", "b"] [] [] [(.binary .add (.binary .mul (.resolve "a") (.num 10)) (.resolve "b"))])
+#guard groupsAs c459_clauses c459_grouped
+-- spec/hunt-output-spread-step-row-spreads: S: (n) -> ordinary (n), opens []
+-- the same clauses and result, 1 more:
+--   spec/hunt-output-spread-unmarked-step-row-is-one-slot `S`
+def c460_clauses : List CondBranch := [⟨.bind "n", (alg [] [] [] [(.call (.resolve "A") [(.binary .add (.resolve "n") (.num 1)), (.comparison (.resolve "n") [{ op := .lt, operand := (.num 2) }])])])⟩]
+def c460_grouped : Algorithm := (alg ["n"] [] [] [(.call (.resolve "A") [(.binary .add (.resolve "n") (.num 1)), (.comparison (.resolve "n") [{ op := .lt, operand := (.num 2) }])])])
+#guard groupsAs c460_clauses c460_grouped
+-- spec/hunt-output-spread-marked-step-call-is-two-arguments: M: (n) -> ordinary (n), opens []
+def c461_clauses : List CondBranch := [⟨.bind "n", (alg [] [] [] [(.binary .add (.resolve "n") (.num 1)), (.comparison (.resolve "n") [{ op := .lt, operand := (.num 2) }])])⟩]
+def c461_grouped : Algorithm := (alg ["n"] [] [] [(.binary .add (.resolve "n") (.num 1)), (.comparison (.resolve "n") [{ op := .lt, operand := (.num 2) }])])
+#guard groupsAs c461_clauses c461_grouped
+-- spec/hunt-output-spread-through-transparent-alias: G: (a, b, c) -> ordinary (a, b, c), opens []
+-- the same clauses and result, 2 more:
+--   spec/hunt-output-spread-not-through-carrier `G`, spec/hunt-output-spread-member-path-call `G`
+def c462_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .bind "b", .bind "c"], (alg [] [] [] [(.binary .add (.binary .add (.binary .mul (.resolve "a") (.num 100)) (.binary .mul (.resolve "b") (.num 10))) (.resolve "c"))])⟩]
+def c462_grouped : Algorithm := (alg ["a", "b", "c"] [] [] [(.binary .add (.binary .add (.binary .mul (.resolve "a") (.num 100)) (.binary .mul (.resolve "b") (.num 10))) (.resolve "c"))])
+#guard groupsAs c462_clauses c462_grouped
+-- spec/hunt-output-spread-nested-marked-calls: B: (p, q, r) -> ordinary (p, q, r), opens []
+def c463_clauses : List CondBranch := [⟨.sequenceValue [.bind "p", .bind "q", .bind "r"], (alg [] [] [] [.resolve "p", (.binary .add (.resolve "q") (.resolve "r"))])⟩]
+def c463_grouped : Algorithm := (alg ["p", "q", "r"] [] [] [.resolve "p", (.binary .add (.resolve "q") (.resolve "r"))])
+#guard groupsAs c463_clauses c463_grouped
+-- spec/hunt-anchoring-carried-container-reads-the-current-call: F: (b, y) -> ordinary (b, y), opens []
+def c464_clauses : List CondBranch := [⟨.sequenceValue [.bind "b", .bind "y"], (alg [] [] [privateProp "p" (alg [] [] [privateProp "Q" (alg [] [] [] [.resolve "y"])] [.num 1])] [(.dotCall (.resolve "b") "Q" none)])⟩]
+def c464_grouped : Algorithm := (alg ["b", "y"] [] [privateProp "p" (alg [] [] [privateProp "Q" (alg [] [] [] [.resolve "y"])] [.num 1])] [(.dotCall (.resolve "b") "Q" none)])
+#guard groupsAs c464_clauses c464_grouped
+-- spec/hunt-anchoring-static-owner-above-activation-refused: p: (k) -> ordinary (k), opens []
+def c465_clauses : List CondBranch := [⟨.bind "k", (alg [] [] [privateProp "c" (alg [] [] [privateProp "Q" (alg [] [] [] [.resolve "y"])] [.num 1])] [(.call (.resolve "F") [.resolve "c", .num 5])])⟩]
+def c465_grouped : Algorithm := (alg ["k"] [] [privateProp "c" (alg [] [] [privateProp "Q" (alg [] [] [] [.resolve "y"])] [.num 1])] [(.call (.resolve "F") [.resolve "c", .num 5])])
+#guard groupsAs c465_clauses c465_grouped
+-- spec/hunt-anchoring-static-owner-above-activation-refused: F: (b, y) -> ordinary (b, y), opens []
+def c466_clauses : List CondBranch := [⟨.sequenceValue [.bind "b", .bind "y"], (alg [] [] [privateProp "p" (alg ["k"] [] [privateProp "c" (alg [] [] [privateProp "Q" (alg [] [] [] [.resolve "y"])] [.num 1])] [(.call (.resolve "F") [.resolve "c", .num 5])])] [(.dotCall (.resolve "b") "Q" none)])⟩]
+def c466_grouped : Algorithm := (alg ["b", "y"] [] [privateProp "p" (alg ["k"] [] [privateProp "c" (alg [] [] [privateProp "Q" (alg [] [] [] [.resolve "y"])] [.num 1])] [(.call (.resolve "F") [.resolve "c", .num 5])])] [(.dotCall (.resolve "b") "Q" none)])
+#guard groupsAs c466_clauses c466_grouped
+-- spec/hunt-anchoring-container-written-in-other-call-refused: H: (f, n) -> ordinary (f, n), opens []
+def c467_clauses : List CondBranch := [⟨.sequenceValue [.bind "f", .bind "n"], (alg [] [] [] [(.call (.resolve "if") [(.comparison (.resolve "n") [{ op := .ne, operand := (.num 0) }]), (.call (.resolve "H") [(.algorithmExpr (alg [] [] [privateProp "X" (alg [] [] [] [.resolve "n"])] [])), .num 0]), (.dotCall (.resolve "f") "X" none)])])⟩]
+def c467_grouped : Algorithm := (alg ["f", "n"] [] [] [(.call (.resolve "if") [(.comparison (.resolve "n") [{ op := .ne, operand := (.num 0) }]), (.call (.resolve "H") [(.algorithmExpr (alg [] [] [privateProp "X" (alg [] [] [] [.resolve "n"])] [])), .num 0]), (.dotCall (.resolve "f") "X" none)])])
+#guard groupsAs c467_clauses c467_grouped
+-- spec/hunt-anchoring-root-alias-of-container: F: (b, y) -> ordinary (b, y), opens []
+def c468_clauses : List CondBranch := [⟨.sequenceValue [.bind "b", .bind "y"], (alg [] [] [privateProp "p" (alg [] [] [privateProp "Q" (alg [] [] [] [(.binary .mul (.resolve "y") (.num 10))])] [.num 1])] [(.dotCall (.resolve "b") "Q" none)])⟩]
+def c468_grouped : Algorithm := (alg ["b", "y"] [] [privateProp "p" (alg [] [] [privateProp "Q" (alg [] [] [] [(.binary .mul (.resolve "y") (.num 10))])] [.num 1])] [(.dotCall (.resolve "b") "Q" none)])
+#guard groupsAs c468_clauses c468_grouped
+-- spec/hunt-anchoring-container-through-call-reference: F: (b, y) -> ordinary (b, y), opens []
+def c469_clauses : List CondBranch := [⟨.sequenceValue [.bind "b", .bind "y"], (alg [] [] [privateProp "p" (alg [] [] [privateProp "Q" (alg [] [] [] [(.binary .mul (.resolve "y") (.num 3))])] [.num 1])] [(.dotCall (.resolve "b") "Q" none)])⟩]
+def c469_grouped : Algorithm := (alg ["b", "y"] [] [privateProp "p" (alg [] [] [privateProp "Q" (alg [] [] [] [(.binary .mul (.resolve "y") (.num 3))])] [.num 1])] [(.dotCall (.resolve "b") "Q" none)])
+#guard groupsAs c469_clauses c469_grouped
+-- spec/hunt-anchoring-open-member-and-carried-container: F: (b, y) -> ordinary (b, y), opens []
+def c470_clauses : List CondBranch := [⟨.sequenceValue [.bind "b", .bind "y"], (alg [] [] [privateProp "p" (alg [] [] [publicProp "Q" (alg [] [] [] [(.binary .add (.resolve "y") (.num 1))])] [.num 1]), privateProp "G" (alg [] [.resolve "p"] [] [.resolve "Q"])] [(.binary .add (.resolve "G") (.dotCall (.resolve "b") "Q" none))])⟩]
+def c470_grouped : Algorithm := (alg ["b", "y"] [] [privateProp "p" (alg [] [] [publicProp "Q" (alg [] [] [] [(.binary .add (.resolve "y") (.num 1))])] [.num 1]), privateProp "G" (alg [] [.resolve "p"] [] [.resolve "Q"])] [(.binary .add (.resolve "G") (.dotCall (.resolve "b") "Q" none))])
+#guard groupsAs c470_clauses c470_grouped
+-- spec/hunt-anchoring-recursive-owner-innermost-call: F: (b, y) -> ordinary (b, y), opens []
+def c471_clauses : List CondBranch := [⟨.sequenceValue [.bind "b", .bind "y"], (alg [] [] [privateProp "p" (alg [] [] [privateProp "Q" (alg [] [] [] [.resolve "y"])] [.num 1])] [(.call (.resolve "if") [(.comparison (.resolve "y") [{ op := .gt, operand := (.num 0) }]), (.binary .add (.call (.resolve "F") [.resolve "b", (.binary .sub (.resolve "y") (.num 1))]) (.dotCall (.resolve "b") "Q" none)), (.dotCall (.resolve "b") "Q" none)])])⟩]
+def c471_grouped : Algorithm := (alg ["b", "y"] [] [privateProp "p" (alg [] [] [privateProp "Q" (alg [] [] [] [.resolve "y"])] [.num 1])] [(.call (.resolve "if") [(.comparison (.resolve "y") [{ op := .gt, operand := (.num 0) }]), (.binary .add (.call (.resolve "F") [.resolve "b", (.binary .sub (.resolve "y") (.num 1))]) (.dotCall (.resolve "b") "Q" none)), (.dotCall (.resolve "b") "Q" none)])])
+#guard groupsAs c471_clauses c471_grouped
+-- spec/hunt-family-repeated-name-identity-nonmatch: F: (x, x), (x, y) -> family, opens [] | (x, x) opens [], parameters [] | (x, y) opens [], parameters []
+def c472_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.stringLiteral "same"])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.stringLiteral "diff"])⟩]
+def c472_grouped : Algorithm := (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.stringLiteral "same"])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.stringLiteral "diff"])⟩])
+#guard groupsAs c472_clauses c472_grouped
+-- spec/hunt-family-empty-and-pair-sequence-patterns: F: (()), ((a, b)) -> family, opens [] | (()) opens [], parameters [] | ((a, b)) opens [], parameters []
+def c473_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue []], (alg [] [] [] [.stringLiteral "empty"])⟩, ⟨.sequenceValue [.sequenceValue [.bind "a", .bind "b"]], (alg [] [] [] [.stringLiteral "pair"])⟩]
+def c473_grouped : Algorithm := (.conditional none [] [⟨.sequenceValue [.sequenceValue []], (alg [] [] [] [.stringLiteral "empty"])⟩, ⟨.sequenceValue [.sequenceValue [.bind "a", .bind "b"]], (alg [] [] [] [.stringLiteral "pair"])⟩])
+#guard groupsAs c473_clauses c473_grouped
+-- spec/hunt-forwarding-closed-bare-row-uses-enclosing-parameter: H: (q) -> ordinary (q), opens []
+def c474_clauses : List CondBranch := [⟨.bind "q", (alg [] [] [] [.resolve "A"])⟩]
+def c474_grouped : Algorithm := (alg ["q"] [] [] [.resolve "A"])
+#guard groupsAs c474_clauses c474_grouped
+-- spec/hunt-forwarding-closed-bare-row-uses-enclosing-parameter: F: (y) -> ordinary (y), opens []
+def c475_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "H" (alg ["q"] [] [] [.resolve "A"])] [(.call (.resolve "H") [.num 0])])⟩]
+def c475_grouped : Algorithm := (alg ["y"] [] [privateProp "H" (alg ["q"] [] [] [.resolve "A"])] [(.call (.resolve "H") [.num 0])])
+#guard groupsAs c475_clauses c475_grouped
+-- spec/hunt-forwarding-closed-bare-row-uses-own-parameter: H: (y) -> ordinary (y), opens []
+def c476_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [] [.resolve "A"])⟩]
+def c476_grouped : Algorithm := (alg ["y"] [] [] [.resolve "A"])
+#guard groupsAs c476_clauses c476_grouped
+-- spec/hunt-forwarding-closed-bare-row-uses-own-parameter: F: (y) -> ordinary (y), opens []
+def c477_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "H" (alg ["y"] [] [] [.resolve "A"])] [(.call (.resolve "H") [.num 0])])⟩]
+def c477_grouped : Algorithm := (alg ["y"] [] [privateProp "H" (alg ["y"] [] [] [.resolve "A"])] [(.call (.resolve "H") [.num 0])])
+#guard groupsAs c477_clauses c477_grouped
+-- spec/hunt-forwarding-closed-formula-reuses-enclosing-parameter: H: (q) -> ordinary (q), opens []
+-- the same clauses and result, 1 more:
+--   spec/hunt-forwarding-closed-list-without-source-is-a-demand `H`
+def c478_clauses : List CondBranch := [⟨.bind "q", (alg [] [] [] [(.binary .add (.resolve "A") (.num 0))])⟩]
+def c478_grouped : Algorithm := (alg ["q"] [] [] [(.binary .add (.resolve "A") (.num 0))])
+#guard groupsAs c478_clauses c478_grouped
+-- spec/hunt-forwarding-closed-formula-reuses-enclosing-parameter: F: (y) -> ordinary (y), opens []
+def c479_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "H" (alg ["q"] [] [] [(.binary .add (.resolve "A") (.num 0))])] [(.call (.resolve "H") [.num 0])])⟩]
+def c479_grouped : Algorithm := (alg ["y"] [] [privateProp "H" (alg ["q"] [] [] [(.binary .add (.resolve "A") (.num 0))])] [(.call (.resolve "H") [.num 0])])
+#guard groupsAs c479_clauses c479_grouped
+-- spec/hunt-forwarding-branch-formula-reuses-enclosing-parameter: F: (y) -> ordinary (y), opens []
+def c480_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "K" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [(.binary .add (.resolve "A") (.num 0))])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩])] [(.call (.resolve "K") [.num 0])])⟩]
+def c480_grouped : Algorithm := (alg ["y"] [] [privateProp "K" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [(.binary .add (.resolve "A") (.num 0))])⟩, ⟨.bind "n", (alg [] [] [] [.resolve "n"])⟩])] [(.call (.resolve "K") [.num 0])])
+#guard groupsAs c480_clauses c480_grouped
+-- spec/hunt-forwarding-collector-to-collector-respreads: A: (p, *xs) -> ordinary (p, *xs), opens []
+def c481_clauses : List CondBranch := [⟨.sequenceValue [.bind "p", .bind "xs" true], (alg [] [] [] [.resolve "Coll"])⟩]
+def c481_grouped : Algorithm := (algWithParameters [{ name := "p" }, { name := "xs", kind := .collecting }] [] [] [.resolve "Coll"])
+#guard groupsAs c481_clauses c481_grouped
+-- spec/hunt-forwarding-fixed-binding-passed-whole: A: (xs) -> ordinary (xs), opens []
+def c482_clauses : List CondBranch := [⟨.bind "xs", (alg [] [] [] [.resolve "Coll"])⟩]
+def c482_grouped : Algorithm := (alg ["xs"] [] [] [.resolve "Coll"])
+#guard groupsAs c482_clauses c482_grouped
+-- spec/hunt-forwarding-collecting-only-callee-is-read: F: (*xs) -> ordinary (*xs), opens []
+def c483_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [privateProp "G" (alg [] [] [] [(.binary .add (.resolve "Cnt") (.num 0))])] [.resolve "G"])⟩]
+def c483_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "G" (alg [] [] [] [(.binary .add (.resolve "Cnt") (.num 0))])] [.resolve "G"])
+#guard groupsAs c483_clauses c483_grouped
+-- spec/hunt-forwarding-builtin-parameter-by-name: C: (collection) -> ordinary (collection), opens []
+def c484_clauses : List CondBranch := [⟨.bind "collection", (alg [] [] [] [.resolve "count"])⟩]
+def c484_grouped : Algorithm := (alg ["collection"] [] [] [.resolve "count"])
+#guard groupsAs c484_clauses c484_grouped
+-- spec/hunt-forwarding-enclosing-bindings-at-two-levels: H: (q) -> ordinary (q), opens []
+def c485_clauses : List CondBranch := [⟨.bind "q", (alg [] [] [] [(.binary .add (.resolve "A") (.resolve "q"))])⟩]
+def c485_grouped : Algorithm := (alg ["q"] [] [] [(.binary .add (.resolve "A") (.resolve "q"))])
+#guard groupsAs c485_clauses c485_grouped
+-- spec/hunt-forwarding-enclosing-bindings-at-two-levels: G: (z) -> ordinary (z), opens []
+def c486_clauses : List CondBranch := [⟨.bind "z", (alg [] [] [privateProp "H" (alg ["q"] [] [] [(.binary .add (.resolve "A") (.resolve "q"))])] [(.call (.resolve "H") [.num 1])])⟩]
+def c486_grouped : Algorithm := (alg ["z"] [] [privateProp "H" (alg ["q"] [] [] [(.binary .add (.resolve "A") (.resolve "q"))])] [(.call (.resolve "H") [.num 1])])
+#guard groupsAs c486_clauses c486_grouped
+-- spec/hunt-forwarding-enclosing-bindings-at-two-levels: F: (y) -> ordinary (y), opens []
+def c487_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "G" (alg ["z"] [] [privateProp "H" (alg ["q"] [] [] [(.binary .add (.resolve "A") (.resolve "q"))])] [(.call (.resolve "H") [.num 1])])] [(.call (.resolve "G") [.num 2])])⟩]
+def c487_grouped : Algorithm := (alg ["y"] [] [privateProp "G" (alg ["z"] [] [privateProp "H" (alg ["q"] [] [] [(.binary .add (.resolve "A") (.resolve "q"))])] [(.call (.resolve "H") [.num 1])])] [(.call (.resolve "G") [.num 2])])
+#guard groupsAs c487_clauses c487_grouped
+-- spec/hunt-forwarding-nearest-parameter-binding-wins: G: (y) -> ordinary (y), opens []
+def c488_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [] [(.binary .add (.resolve "A") (.num 0))])⟩]
+def c488_grouped : Algorithm := (alg ["y"] [] [] [(.binary .add (.resolve "A") (.num 0))])
+#guard groupsAs c488_clauses c488_grouped
+-- spec/hunt-forwarding-nearest-parameter-binding-wins: F: (y) -> ordinary (y), opens []
+def c489_clauses : List CondBranch := [⟨.bind "y", (alg [] [] [privateProp "G" (alg ["y"] [] [] [(.binary .add (.resolve "A") (.num 0))])] [(.call (.resolve "G") [.num 7])])⟩]
+def c489_grouped : Algorithm := (alg ["y"] [] [privateProp "G" (alg ["y"] [] [] [(.binary .add (.resolve "A") (.num 0))])] [(.call (.resolve "G") [.num 7])])
+#guard groupsAs c489_clauses c489_grouped
+-- spec/selective-collector-take-zero-demands-no-element: Prefix: (*xs) -> ordinary (*xs), opens []
+def c490_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [(.dotCall (.resolve "xs") "take" (some [.num 0]))])⟩]
+def c490_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.resolve "xs") "take" (some [.num 0]))])
+#guard groupsAs c490_clauses c490_grouped
+-- spec/selective-collector-take-count-error-precedes-elements: Prefix: (*xs) -> ordinary (*xs), opens []
+def c491_clauses : List CondBranch := [⟨.bind "xs" true, (alg [] [] [] [(.dotCall (.resolve "xs") "take" (some [(.binary .add (.stringLiteral "a") (.num 1))]))])⟩]
+def c491_grouped : Algorithm := (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.resolve "xs") "take" (some [(.binary .add (.stringLiteral "a") (.num 1))]))])
+#guard groupsAs c491_clauses c491_grouped
+-- spec/empty-parameter-list-declares-zero-parameters: UnitPrice: () -> ordinary (), opens []
+def c492_clauses : List CondBranch := [⟨.sequenceValue [], (alg [] [] [] [(.binary .add (.resolve "BasePrice") (.num 5))])⟩]
+def c492_grouped : Algorithm := (alg [] [] [] [(.binary .add (.resolve "BasePrice") (.num 5))])
+#guard groupsAs c492_clauses c492_grouped
+-- spec/empty-parameter-list-rejects-a-misspelled-name: UnitPrice: () -> ordinary (), opens []
+def c493_clauses : List CondBranch := [⟨.sequenceValue [], (alg [] [] [] [(.binary .add (.resolve "BasePrce") (.num 5))])⟩]
+def c493_grouped : Algorithm := (alg [] [] [] [(.binary .add (.resolve "BasePrce") (.num 5))])
+#guard groupsAs c493_clauses c493_grouped
+-- spec/empty-parameter-list-reads-an-enclosing-parameter: Total: () -> ordinary (), opens []
+def c494_clauses : List CondBranch := [⟨.sequenceValue [], (alg [] [] [] [.resolve "amount"])⟩]
+def c494_grouped : Algorithm := (alg [] [] [] [.resolve "amount"])
+#guard groupsAs c494_clauses c494_grouped
+-- spec/empty-parameter-list-reads-an-enclosing-parameter: Invoice: (amount) -> ordinary (amount), opens []
+def c495_clauses : List CondBranch := [⟨.bind "amount", (alg [] [] [privateProp "Total" (alg [] [] [] [.resolve "amount"])] [(.call (.resolve "Total") [])])⟩]
+def c495_grouped : Algorithm := (alg ["amount"] [] [privateProp "Total" (alg [] [] [] [.resolve "amount"])] [(.call (.resolve "Total") [])])
+#guard groupsAs c495_clauses c495_grouped
+-- spec/empty-parameter-list-read-is-cached-and-call-is-fresh: Next: () -> ordinary (), opens []
+-- the same clauses and result, 1 more:
+--   spec/empty-parameter-list-accepts-no-argument `Next`
+def c496_clauses : List CondBranch := [⟨.sequenceValue [], (alg [] [] [] [(.call (.resolve "tick") [])])⟩]
+def c496_grouped : Algorithm := (alg [] [] [] [(.call (.resolve "tick") [])])
+#guard groupsAs c496_clauses c496_grouped
+-- spec/empty-parameter-list-bare-forwarding-is-closed: A: () -> ordinary (), opens []
+def c497_clauses : List CondBranch := [⟨.sequenceValue [], (alg [] [] [] [.resolve "Inc"])⟩]
+def c497_grouped : Algorithm := (alg [] [] [] [.resolve "Inc"])
+#guard groupsAs c497_clauses c497_grouped
+-- spec/empty-parameter-list-never-gains-a-lifted-parameter: K: () -> ordinary (), opens []
+def c498_clauses : List CondBranch := [⟨.sequenceValue [], (alg [] [] [] [(.binary .add (.resolve "Inc") (.num 1))])⟩]
+def c498_grouped : Algorithm := (alg [] [] [] [(.binary .add (.resolve "Inc") (.num 1))])
+#guard groupsAs c498_clauses c498_grouped
+-- spec/empty-parameter-list-is-not-an-empty-pattern: S: (()) -> ordinary (()), opens []
+def c499_clauses : List CondBranch := [⟨.sequenceValue [.sequenceValue []], (alg [] [] [] [.stringLiteral "sequence"])⟩]
+def c499_grouped : Algorithm := (algWithParameterPatterns [.sequenceValue []] [] [] [.stringLiteral "sequence"])
+#guard groupsAs c499_clauses c499_grouped
+-- spec/empty-parameter-list-is-not-an-empty-pattern: L: ([]) -> ordinary ([]), opens []
+def c500_clauses : List CondBranch := [⟨.sequenceValue [.listValue []], (alg [] [] [] [.stringLiteral "list"])⟩]
+def c500_grouped : Algorithm := (algWithParameterPatterns [.listValue []] [] [] [.stringLiteral "list"])
+#guard groupsAs c500_clauses c500_grouped
+-- spec/empty-parameter-list-is-not-an-empty-pattern: Z: () -> ordinary (), opens []
+def c501_clauses : List CondBranch := [⟨.sequenceValue [], (alg [] [] [] [.stringLiteral "none"])⟩]
+def c501_grouped : Algorithm := (alg [] [] [] [.stringLiteral "none"])
+#guard groupsAs c501_clauses c501_grouped
+-- spec/empty-parameter-list-composes-with-public-and-output-spreading: Pair: () -> ordinary (), opens []
+def c502_clauses : List CondBranch := [⟨.sequenceValue [], (alg [] [] [] [.num 1, .num 2])⟩]
+def c502_grouped : Algorithm := (alg [] [] [] [.num 1, .num 2])
+#guard groupsAs c502_clauses c502_grouped
+-- spec/decon-argument-view-binds-its-argument-positions: F: (a, b) -> ordinary (a, b), opens []
+-- the same clauses and result, 2 more:
+--   spec/decon-argument-view-collected-position-fails-as-its-argument `F`
+--   spec/decon-argument-view-target-shares-the-arguments-one-evaluation `F`
+def c503_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .bind "b"], (alg [] [] [] [.num 0])⟩]
+def c503_grouped : Algorithm := (alg ["a", "b"] [] [] [.num 0])
+#guard groupsAs c503_clauses c503_grouped
+-- spec/decon-argument-view-empty-view: Zero: () -> ordinary (), opens []
+def c504_clauses : List CondBranch := [⟨.sequenceValue [], (alg [] [] [] [.num 7])⟩]
+def c504_grouped : Algorithm := (alg [] [] [] [.num 7])
+#guard groupsAs c504_clauses c504_grouped
+-- spec/decon-argument-view-prefix-collector-suffix: Pack: (*items) -> ordinary (*items), opens []
+-- the same clauses and result, 2 more:
+--   spec/decon-argument-view-keeps-a-structured-argument-whole `Pack`
+--   spec/decon-argument-view-unused-leaves-the-supply-unprepared `Pack`
+def c505_clauses : List CondBranch := [⟨.bind "items" true, (alg [] [] [] [.num 0])⟩]
+def c505_grouped : Algorithm := (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])
+#guard groupsAs c505_clauses c505_grouped
+-- spec/decon-argument-view-wrong-count-precedes-arguments: F: (a, b, c) -> ordinary (a, b, c), opens []
+-- the same clauses and result, 1 more:
+--   spec/decon-argument-view-collector-leaves-other-positions-suspended `F`
+def c506_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .bind "b", .bind "c"], (alg [] [] [] [.num 0])⟩]
+def c506_grouped : Algorithm := (alg ["a", "b", "c"] [] [] [.num 0])
+#guard groupsAs c506_clauses c506_grouped
+-- spec/decon-argument-view-leaves-spread-and-plain-uses-unchanged: Inc: (z) -> ordinary (z), opens []
+def c507_clauses : List CondBranch := [⟨.bind "z", (alg [] [] [] [(.binary .add (.resolve "z") (.num 1))])⟩]
+def c507_grouped : Algorithm := (alg ["z"] [] [] [(.binary .add (.resolve "z") (.num 1))])
+#guard groupsAs c507_clauses c507_grouped
+-- spec/decon-argument-view-leaves-spread-and-plain-uses-unchanged: F: (a, f) -> ordinary (a, f), opens []
+def c508_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .bind "f"], (alg [] [] [] [.num 0])⟩]
+def c508_grouped : Algorithm := (alg ["a", "f"] [] [] [.num 0])
+#guard groupsAs c508_clauses c508_grouped
+-- spec/decon-argument-view-leaves-spread-and-plain-uses-unchanged: Use: (x, f) -> ordinary (x, f), opens []
+def c509_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .bind "f"], (alg [] [] [] [(.binary .add (.call (.resolve "f") [.num 1]) (.resolve "x"))])⟩]
+def c509_grouped : Algorithm := (alg ["x", "f"] [] [] [(.binary .add (.call (.resolve "f") [.num 1]) (.resolve "x"))])
+#guard groupsAs c509_clauses c509_grouped
+-- spec/decon-argument-view-stored-in-a-member: F: (a, b) -> ordinary (a, b), opens []
+def c510_clauses : List CondBranch := [⟨.sequenceValue [.bind "a", .bind "b"], (alg [] [] [] [(.call (.resolve "tick") [])])⟩]
+def c510_grouped : Algorithm := (alg ["a", "b"] [] [] [(.call (.resolve "tick") [])])
+#guard groupsAs c510_clauses c510_grouped
 
 -- explorer/root__e: ()
 -- the same levels and decisions, 346 more:

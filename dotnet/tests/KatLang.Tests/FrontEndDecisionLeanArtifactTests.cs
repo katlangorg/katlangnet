@@ -19,9 +19,10 @@ namespace KatLang.Tests;
 /// declaring level <c>conflictingOwnedNames</c> and, at each innermost level, <c>validOwnedDeclarations</c>; and
 /// <c>liftingSlotRole</c>, as the whole table and at every written slot whose role the pipeline's output shows. See
 /// <see cref="FrontEndDecisionCorpus"/> for what counts as C#'s decision and as its input. Separately, for every clause
-/// group of the clause-grouping witnesses, Lean's <c>Algorithm.elaborateClauseGroup</c> is applied to the clauses the
-/// parser handed to <see cref="Algorithm.ElaborateClauseGroup"/> and must build that call's result
-/// (<see cref="ClauseGroupingDifferential"/>, Q-35).</para>
+/// group of the clause-grouping witnesses and of the LanguageSpec programs the parser accepts, Lean's
+/// <c>Algorithm.elaborateClauseGroup</c> is applied to the clauses the parser handed to
+/// <see cref="Algorithm.ElaborateClauseGroup"/> and must build that call's result (<see cref="ClauseGroupingDifferential"/>,
+/// Q-35).</para>
 ///
 /// <para>If a C# decision changes, this test fails (regenerate and review the diff); if Lean's specification
 /// function disagrees with the recorded decision, <c>lake build CoreTests</c> fails on the guard.</para>
@@ -489,6 +490,93 @@ public class FrontEndDecisionLeanArtifactTests
                 observed.Diagnostics.Select(static diagnostic => (diagnostic.Code, diagnostic.Message, diagnostic.Span)));
         });
     }
+
+    /// <summary>
+    /// The LanguageSpec groups the grouping comparison leaves out, pinned: the programs the parser rejects (the same
+    /// admission as the decision corpus, so the same count), and the groups with no Lean spelling by reason — the
+    /// META-binder groups counted, the others named. A new exclusion, or one for another reason, is a reviewed diff here;
+    /// a reason the comparison does not enumerate fails the collection itself.
+    /// </summary>
+    [Fact]
+    public void ClauseGrouping_CorpusExclusionsAreTheEnumeratedReasons()
+    {
+        var corpus = ClauseGroupingDifferential.Corpus;
+        Assert.Equal(LanguageSpec.LanguageSpecCorpus.AllCases().Count, corpus.Programs);
+        Assert.Equal(ExpectedSpecSyntaxErrors, corpus.RejectedPrograms);
+        Assert.Equal(
+            new Dictionary<string, int>
+            {
+                [ClauseGroupingDifferential.MetaBinder] = ExpectedCorpusMetaBinderGroups,
+                [ClauseGroupingDifferential.GraceMarker] = 5,
+                [ClauseGroupingDifferential.UnspellableLiteral] = 1,
+            },
+            corpus.Exclusions.GroupBy(static exclusion => exclusion.Reason).ToDictionary(static reason => reason.Key, static reason => reason.Count()));
+        Assert.Equal(
+            [
+                ("spec/grace-under-explicit-list-rejected", "K", ClauseGroupingDifferential.GraceMarker),
+                ("spec/grace-in-branch-deconstruction-rejected", "F", ClauseGroupingDifferential.GraceMarker),
+                ("spec/grace-in-branch-nested-block-belongs-to-the-block", "F", ClauseGroupingDifferential.GraceMarker),
+                ("spec/grace-on-branch-binder-in-nested-block-rejected", "F", ClauseGroupingDifferential.GraceMarker),
+                ("spec/decimal-literal-patterns-match-by-value", "F", ClauseGroupingDifferential.UnspellableLiteral),
+                ("spec/hunt-grace-block-inside-closed-branch", "F", ClauseGroupingDifferential.GraceMarker),
+            ],
+            corpus.Exclusions
+                .Where(static exclusion => exclusion.Reason != ClauseGroupingDifferential.MetaBinder)
+                .Select(static exclusion => (exclusion.Program, exclusion.Group, exclusion.Reason)));
+    }
+
+    // The call-reference and META-capture cases of the LanguageSpec corpus (`Capture(meta call)` and the like).
+    private const int ExpectedCorpusMetaBinderGroups = 51;
+
+    /// <summary>
+    /// Coverage ratchet of the LanguageSpec groups: the counts may only be raised (or lowered in a reviewed diff that
+    /// removes corpus cases), and the shapes that make them evidence beyond the hand-selected witnesses must stay
+    /// reached — literal heads of every kind, a literal beside a binder, a literal or collector inside a structural
+    /// argument, a structural argument two levels deep, an ordinary head with an empty structural argument, a family of
+    /// three clauses, an <c>open</c> in a later clause only, and the X-10 inputs.
+    /// </summary>
+    [Fact]
+    public void ClauseGrouping_CorpusCoverageCannotSilentlyShrink()
+    {
+        var groups = ClauseGroupingDifferential.Corpus.Comparisons;
+        var families = groups.Where(static group => group.IsFamily).ToList();
+        Assert.True(groups.Count >= MinimumCorpusGroups, $"compared LanguageSpec groups {groups.Count} < {MinimumCorpusGroups}");
+        Assert.True(families.Count >= MinimumCorpusFamilies, $"compared LanguageSpec families {families.Count} < {MinimumCorpusFamilies}");
+        Assert.True(SharedClauseGroups(groups).Count >= MinimumCorpusGuards, $"LanguageSpec grouping guards {SharedClauseGroups(groups).Count} < {MinimumCorpusGuards}");
+        Assert.True(groups.Count(static group => !group.IsFamily && group.Observed.Clauses[0].Body.Opens.Count > 0) >= 35);
+        Assert.True(groups.Count(static group => group.HasBranchOpenBesideOpenlessSibling) >= 3);
+
+        static IReadOnlyList<Pattern> Arguments(Pattern head) => head is Pattern.SequenceValue(var items) ? items : [head];
+        static bool IsLiteral(Pattern pattern) => pattern is Pattern.LitInt or Pattern.LitString or Pattern.LitBool;
+        static bool Holds(Pattern pattern, Func<Pattern, bool> predicate) => pattern switch
+        {
+            Pattern.SequenceValue(var items) => items.Any(item => predicate(item) || Holds(item, predicate)),
+            Pattern.ListValue(var items) => items.Any(item => predicate(item) || Holds(item, predicate)),
+            Pattern.Bind or Pattern.LitInt or Pattern.LitString or Pattern.LitBool => false,
+        };
+        static bool AnyHead(ClauseGroupComparison group, Func<Pattern, bool> predicate)
+            => group.Observed.Clauses.Any(clause => predicate(clause.Pattern));
+
+        Assert.Contains(families, static group => AnyHead(group, static head => Arguments(head).Any(static argument => argument is Pattern.LitBool)));
+        Assert.Contains(families, static group => AnyHead(group, static head => Arguments(head).Any(static argument => argument is Pattern.LitString)));
+        Assert.Contains(families, static group => AnyHead(group, static head =>
+            Arguments(head).Any(IsLiteral) && Arguments(head).Any(static argument => argument is Pattern.Bind)));
+        Assert.Contains(families, static group => AnyHead(group, static head =>
+            Arguments(head).Any(argument => argument is Pattern.SequenceValue or Pattern.ListValue && Holds(argument, IsLiteral))));
+        Assert.Contains(groups, static group => AnyHead(group, static head => Arguments(head).Any(static argument =>
+            argument is Pattern.SequenceValue && Holds(argument, static item => item is Pattern.Bind { ParameterKind: ParameterKind.Collecting }))));
+        Assert.Contains(groups, static group => AnyHead(group, static head => Arguments(head).Any(static argument =>
+            Holds(argument, static item => item is Pattern.SequenceValue or Pattern.ListValue))));
+        Assert.Contains(groups, static group => !group.IsFamily && AnyHead(group, static head => Arguments(head).Any(static argument =>
+            argument is Pattern.SequenceValue { Items.Count: 0 } or Pattern.ListValue { Items.Count: 0 })));
+        Assert.Contains(families, static group => group.Observed.Clauses.Count > 2);
+        Assert.Contains(families, static group => group.Observed.Clauses[0].Body.Opens.Count == 0
+            && group.Observed.Clauses.Skip(1).Any(static clause => clause.Body.Opens.Count > 0));
+    }
+
+    private const int MinimumCorpusGroups = 784;
+    private const int MinimumCorpusFamilies = 55;
+    private const int MinimumCorpusGuards = 511;
 
     private static readonly (string Program, int Level, string Name)[] ExposureSensitivePromotions =
     [
@@ -1081,6 +1169,8 @@ public class FrontEndDecisionLeanArtifactTests
         var programs = FrontEndDecisionCorpus.Programs;
         var totals = Totals.Of(programs);
         var grouping = ClauseGroupingDifferential.Comparisons;
+        var corpusGrouping = ClauseGroupingDifferential.Corpus;
+        var corpusGroups = corpusGrouping.Comparisons;
         var skipped = programs.Where(static program => program.Skip is not null).ToList();
         string CorpusCount(string corpus) => $"{programs.Count(program => program.Corpus == corpus)}";
 
@@ -1135,17 +1225,19 @@ public class FrontEndDecisionLeanArtifactTests
               family's heads;
             - `Algorithm.elaborateClauseGroup` (clause grouping, Q-35) — on every clause group of the clause-grouping
               witnesses (dotnet/tests/KatLang.Tests/ClauseGroupingDifferential.cs; each a complete program, its source
-              below): the group's ordered pre-grouping clauses, each written head with its parsed body, recorded at the
-              parser's own call to `Algorithm.ElaborateClauseGroup` together with what that call returned. Lean's helper
-              is applied to the encoded clauses, and `groupsAs` requires the result C# returned, compared whole through
-              the total structural printer: ordinary or family, the installed parameter patterns, every open list (the
-              family's own and each branch body's), the bodies' properties and rows, and the branches in order. Where a
-              family's first clause writes an `open` beside a sibling that writes none, `exposesFirstBranchOpenLeak` checks
-              that the historical X-10 shape (the family also owning that open) fails the comparison from either side.
-              Outside the comparison: what the encoder does not print (spans, C#'s written-list flag, a recovered head),
-              how the parser forms a group (membership, order, visibility, output-spreading marker, diagnostics), and
+              below) and of every LanguageSpec program the parser accepts: the group's ordered pre-grouping clauses, each
+              written head with its parsed body, recorded at the parser's own call to `Algorithm.ElaborateClauseGroup`
+              together with what that call returned. Lean's helper is applied to the encoded clauses, and `groupsAs`
+              requires the result C# returned, compared whole through the total structural printer: ordinary or family,
+              the installed parameter patterns, every open list (the family's own and each branch body's), the bodies'
+              properties and rows, and the branches in order. Where a family's first clause writes an `open` beside a
+              sibling that writes none, `exposesFirstBranchOpenLeak` checks that the historical X-10 shape (the family
+              also owning that open) fails the comparison from either side. LanguageSpec groups whose clauses and result
+              print identically share one guard that names every one of them. Outside the comparison: what the encoder
+              does not print (spans, C#'s written-list flag, a recovered head), how the parser forms a group (membership,
+              order, visibility, output-spreading marker, diagnostics), the groups of a program the parser rejects, and
               inputs with no Lean spelling (a META binder, a recovery placeholder, a literal the core cannot spell, a body
-              that still holds a Grace marker);
+              that still holds a Grace marker; the LanguageSpec ones are counted by reason in the partition);
             - `shouldTreatAsImplicitParam` (promotion) — for each candidate name of an inferring level (a name its
               rows write), the detection operation's `IsInput` verdict: `some true` for an inferred input, `some false`
               for a resolved declaration and `ambiguousAt` for the matching ambiguous lookup error. Asked as
@@ -1237,7 +1329,11 @@ public class FrontEndDecisionLeanArtifactTests
             - declaration validity: {totals.CollisionLevels} declaring levels checked ({totals.ConflictingLevels} with a reported collision, {totals.ConflictingNames} names);
               {totals.ValidityChains} innermost chains checked ({totals.InvalidChains} invalid)
             - clause grouping: {grouping.Count} groups of {ClauseGroupingDifferential.Witnesses.Count} clause-grouping witnesses ({grouping.Count(static group => !group.IsFamily)} ordinary,
-              {grouping.Count(static group => group.IsFamily)} families; {grouping.Count(static group => group.HasBranchOpenBesideOpenlessSibling)} with a first-clause open beside an open-less sibling)
+              {grouping.Count(static group => group.IsFamily)} families; {grouping.Count(static group => group.HasBranchOpenBesideOpenlessSibling)} with a first-clause open beside an open-less sibling);
+              LanguageSpec: {corpusGrouping.Programs} programs, {corpusGrouping.RejectedPrograms} rejected by the parser ({corpusGrouping.RejectedProgramGroups} groups recorded there, not compared);
+              {corpusGroups.Count} groups of {corpusGroups.Select(static group => group.Witness).Distinct().Count()} programs compared ({corpusGroups.Count(static group => !group.IsFamily)} ordinary, {corpusGroups.Count(static group => group.IsFamily)} families: {corpusGroups.Count(static group => group.IsFamily && group.Observed.Clauses.Count == 1)} of one clause,
+              {corpusGroups.Count(static group => group.IsFamily && group.Observed.Clauses.Count == 2)} of two, {corpusGroups.Count(static group => group.IsFamily && group.Observed.Clauses.Count > 2)} of three or more; {corpusGroups.Count(static group => group.HasBranchOpenBesideOpenlessSibling)} with a first-clause open beside an open-less sibling)
+              under {SharedClauseGroups(corpusGroups).Count} guards; excluded, no Lean spelling: {corpusGrouping.Exclusions.Count} groups ({string.Join("; ", corpusGrouping.Exclusions.GroupBy(static exclusion => exclusion.Reason).Select(static reason => $"{reason.Key}: {reason.Count()}"))})
 
             Regenerate from the repo root with:
               $env:KATLANG_REGENERATE_FRONT_END_DECISIONS = "1"
@@ -1413,11 +1509,14 @@ public class FrontEndDecisionLeanArtifactTests
     }
 
     /// <summary>
-    /// CLAUSE GROUPING (Q-35; formal correspondence ledger FD-11): every group of every clause-grouping witness, as
-    /// <see cref="ClauseGroupingDifferential"/> read it from the parser's own grouping call — the clauses handed to
-    /// <see cref="Algorithm.ElaborateClauseGroup"/> as a Lean <c>List CondBranch</c>, the call's result as a Lean
-    /// <c>Algorithm</c> — with the guard that Lean's helper builds that result from those clauses, and, for a family whose
-    /// first clause writes an <c>open</c> beside an open-less sibling, the guard that the X-10 shape fails the comparison.
+    /// CLAUSE GROUPING (Q-35; formal correspondence ledger FD-11): every group of every clause-grouping witness, then
+    /// every group of the LanguageSpec programs the parser accepts, as <see cref="ClauseGroupingDifferential"/> read it
+    /// from the parser's own grouping call — the clauses handed to <see cref="Algorithm.ElaborateClauseGroup"/> as a Lean
+    /// <c>List CondBranch</c>, the call's result as a Lean <c>Algorithm</c> — with the guard that Lean's helper builds
+    /// that result from those clauses, and, for a family whose first clause writes an <c>open</c> beside an open-less
+    /// sibling, the guard that the X-10 shape fails the comparison. The witness groups are emitted one by one with their
+    /// program's source (<c>g</c>); the LanguageSpec groups once per distinct printed text, each described and naming
+    /// every group that shares it (<c>c</c>).
     /// </summary>
     private static void AppendClauseGrouping(StringBuilder builder)
     {
@@ -1447,8 +1546,45 @@ public class FrontEndDecisionLeanArtifactTests
                 builder.Append($"#guard exposesFirstBranchOpenLeak g{index}_clauses g{index}_grouped\n");
         }
 
+        // The LanguageSpec groups: one guard per distinct printed (clauses, result), first occurrence first, naming every
+        // group that prints the same. Each group is described as C# grouped it: its heads in order, ordinary or family,
+        // and where each open list sits.
+        var corpus = ClauseGroupingDifferential.Corpus;
+        var shared = SharedClauseGroups(corpus.Comparisons);
+        builder.Append(
+            $"\n-- The same comparison on every clause group of the {corpus.Programs - corpus.RejectedPrograms} LanguageSpec programs the parser accepts: " +
+            $"{corpus.Comparisons.Count} groups under {shared.Count} guards; {corpus.Exclusions.Count} groups with no Lean spelling are not compared.\n");
+        for (var index = 0; index < shared.Count; index++)
+        {
+            var members = shared[index];
+            var first = members[0];
+            builder.Append($"-- {first.Witness}: {ClauseGroupingDifferential.Describe(first.Observed)}\n");
+            if (members.Count > 1)
+            {
+                builder.Append($"-- the same clauses and result, {members.Count - 1} more:\n");
+                foreach (var line in Wrap(members.Skip(1).Select(static member => $"{member.Witness} `{member.Observed.Name}`")))
+                    builder.Append($"--   {line}\n");
+            }
+
+            builder.Append($"def c{index}_clauses : List CondBranch := {first.LeanClauses}\n");
+            builder.Append($"def c{index}_grouped : Algorithm := {first.LeanGrouped}\n");
+            builder.Append($"#guard groupsAs c{index}_clauses c{index}_grouped\n");
+            if (first.HasBranchOpenBesideOpenlessSibling)
+                builder.Append($"#guard exposesFirstBranchOpenLeak c{index}_clauses c{index}_grouped\n");
+        }
+
         builder.Append('\n');
     }
+
+    /// <summary>
+    /// Groups whose clauses and result print identically, in first-occurrence order: one guard checks them all, as one
+    /// block checks every program whose levels and decisions are identical. Nothing is sampled.
+    /// </summary>
+    private static List<List<ClauseGroupComparison>> SharedClauseGroups(IReadOnlyList<ClauseGroupComparison> comparisons)
+        => comparisons
+            .GroupBy(static comparison => (comparison.LeanClauses, comparison.LeanGrouped))
+            .Select(static same => same.ToList())
+            .ToList();
 
     /// <summary>
     /// The whole <c>liftingSlotRole</c> table against <see cref="FormulaLiftingRoles.SlotRole"/>: every callee kind

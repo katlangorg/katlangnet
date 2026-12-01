@@ -2100,3 +2100,15 @@ Formal-evidence strengthening, over `main` @ `69af64e4`: no owner decision made,
 5. **Records.** `decision-lineages.md` § R-1 item 8; formal ledger rows R-1 and E-21 and the finite corpus comparisons; `docs/design/differential-observations.md`, `executable-language-spec.md`, `evaluator-and-hosting.md` and `SEMANTIC-ALIGNMENT.md`.
 
 Evidence: `artifacts/validation/r1-plain-sites/`.
+
+## FD-11 clause grouping on the LanguageSpec groups, and the C# side of the X-10 control — 2026-12-02 (evidence only; no owner decision)
+
+Formal-evidence strengthening, over `main` @ `54ffa9e2`. No owner decision was made. No law title, marker or registry status changed, and neither engine's behaviour changed; the totals are unchanged. FD-F1, FD-F2 and FD-6 are untouched, and so are the decision ledger's recounted totals and sharing figures, which another task refreshes.
+
+1. **What is compared.** Lean's `Algorithm.elaborateClauseGroup` is applied to the clauses the parser hands its grouping call and must build that call's result. This is now done for every clause group with a Lean spelling of the 835 LanguageSpec programs the parser accepts, as well as for the six witness groups. That is 784 groups of 548 programs (729 ordinary, 55 families), under 511 `groupsAs` guards. Two more guards are X-10 controls, for the three LanguageSpec families whose first clause writes an `open` beside an open-less sibling. Each excluded group has an enumerated reason: 51 bind a META name, 5 have a raw body that holds a Grace marker, and 1 has a head literal the core cannot spell. Any other refusal fails generation. Every guard holds.
+2. **Why the corpus and not only more witnesses.** By kind, head shape and open placement, the LanguageSpec groups fall into 56 classes, and the witnesses reach 4 of them. The added cost is about 7 s of Lean elaboration in a section measured alone, against a module of 300–390 s, and 275 KB of the generated module.
+3. **The C# side of the X-10 control.** Two mutants of `Algorithm.ElaborateClauseGroup` ran in separate git-archive exports, never in the checkout, against an unmodified export as the control. One copies the first clause's opens onto the family, as before `d8ac4613`; the other moves them there. Both fail `ClauseGrouping_ShowsTheReviewedGroups` and the Lean comparison of `PriceFor` and `Zero`. With this change's test code they also fail the comparison of the LanguageSpec X-10 families. Both stop the decision corpus from generating, and both change `PriceFor(1)` to `100`. The leak control `exposesFirstBranchOpenLeak` fails under the copy only, and only where the copied target is a named path.
+4. **Laws: not changed.** FORMAL-02's conformance qualification names the wider scope and carries a dated annotation.
+5. **Records.** `open-questions.md` § Q-35 gains a dated evidence item, and the earlier text is kept as a statement of its date; `decision-lineages.md` § Q-35 gains item 8. Formal ledger row FD-11 is restated, and a paragraph after the table records the census, the cost and the control. `executable-language-spec.md` names the new scope and tests.
+
+Evidence: `artifacts/validation/fd11-coverage/`.

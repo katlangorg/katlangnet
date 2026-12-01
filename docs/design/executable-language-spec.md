@@ -210,15 +210,22 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   resolved providers before exposure classification when a lookup site has opens. `forwardingSource` checks each requested
   capture against the actual synthesized argument, plus a refused forward where it names one binding. A bare-forwarding diagnostic identifies its own parameter even beside a pattern-form refusal. `conflictingOwnedNames`
   and `validOwnedDeclarations` check the collision diagnostics of the complete pipeline. CLAUSE GROUPING is compared directly
-  (Q-35): on the clause-grouping witnesses (`ClauseGroupingDifferential.cs`, complete programs), the parser records each
-  group's ordered pre-grouping clauses and the result of its own `Algorithm.ElaborateClauseGroup` call
-  (`Parser.ParseSyntaxObservingClauseGroups`), Lean's `Algorithm.elaborateClauseGroup` is applied to the encoded clauses, and
-  `groupsAs` requires C#'s result, compared whole through the total structural printer; a family whose first clause writes an
-  `open` beside an open-less sibling also checks that the historical X-10 shape fails (`exposesFirstBranchOpenLeak`). The
+  (Q-35): on the clause-grouping witnesses (`ClauseGroupingDifferential.cs`, complete programs) and on every clause group of
+  the LanguageSpec programs the parser accepts, the parser records each group's ordered pre-grouping clauses and the result
+  of its own `Algorithm.ElaborateClauseGroup` call (`Parser.ParseSyntaxObservingClauseGroups`), Lean's
+  `Algorithm.elaborateClauseGroup` is applied to the encoded clauses, and `groupsAs` requires C#'s result, compared whole
+  through the total structural printer; a family whose first clause writes an `open` beside an open-less sibling also checks
+  the modeled X-10 copy (`exposesFirstBranchOpenLeak`). In the C# mutation experiment, `groupsAs` detects both copying
+  and moving the first branch's opens, including inline targets. The separate leak guard detects the copy on the named
+  target in `PriceFor`. A LanguageSpec group with no Lean spelling (a META
+  binder, a Grace marker in a raw body, a literal the core cannot spell) is excluded by enumerated reason, any other refusal
+  fails generation, and groups that print identically share one guard. The
   correspondence ledger records the scope, counts, what the output cannot show, and the by-shape supply: FD-F1 (the
   language's rule, which `forwardingSource` has no arm for) and FD-F2 (open: an enclosing parameter binds the callee's name).
   `FrontEndDecisionLeanArtifactTests` pins the artifact, partition, coverage floors, the by-shape occurrences, each witness's
-  reviewed decisions and its member relation, and each grouping witness's reviewed groups (`ClauseGrouping_ShowsTheReviewedGroups`).
+  reviewed decisions and its member relation, each grouping witness's reviewed groups (`ClauseGrouping_ShowsTheReviewedGroups`),
+  and the LanguageSpec groups' exclusions and floors (`ClauseGrouping_CorpusExclusionsAreTheEnumeratedReasons`,
+  `ClauseGrouping_CorpusCoverageCannotSilentlyShrink`).
   To add a witness, add it to `FrontEndWitnesses.All`, write its reviewed decisions in `WitnessDecisions`, regenerate, and raise
   the floors; a grouping witness goes to `ClauseGroupingDifferential.Witnesses` with its reviewed groups. Regenerate with
   `$env:KATLANG_REGENERATE_FRONT_END_DECISIONS = "1"; dotnet test .\dotnet\KatLang.slnx --filter FrontEndDecisionLeanArtifact`
