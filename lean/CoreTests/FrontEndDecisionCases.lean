@@ -53,8 +53,9 @@ What is compared (generator: dotnet/tests/KatLang.Tests/FrontEndDecisionCorpus.c
   and, over an encoded tree only, a program with an invalid open target or an unsupported literal or anonymous block address.
   Promotion is decided at DETECTION, on declarations no pass has classified yet: an encoded tree holds every
   property as written (no local-only exposure), so a member or provider the complete pipeline later makes
-  local-only is found here as C# found it (FD-P1: seven probes answer otherwise over a tree taken after
-  exposure classification, pinned by `Promotion_FindsDeclarationsBeforeExposureClassifiesThem`);
+  local-only is found here as C# found it (FD-P1: over a tree taken after exposure classification such probes
+  answer otherwise, as the ledger's control records; `Promotion_FindsDeclarationsBeforeExposureClassifiesThem`
+  pins seven of them);
 - `forwardingSource` — each requested capture of a lifted call against the corresponding synthesized
   argument, in order (including repeated names). The entire set of lifts agrees with the resolver's
   synthesis counter. An argument reads a parameter added to this level, one it already owned or the

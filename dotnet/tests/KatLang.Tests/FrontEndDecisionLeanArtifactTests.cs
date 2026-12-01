@@ -361,13 +361,14 @@ public class FrontEndDecisionLeanArtifactTests
 
     /// <summary>
     /// FD-P1: promotion is decided at DETECTION, on declarations no pass has classified, so its Lean probe is asked over
-    /// the resolved tree BEFORE exposure classification. These are the probes that depend on it. The list is the result
+    /// the resolved tree BEFORE exposure classification. These are probes that depend on it. The list is the result
     /// of a Lean control, not of a C# criterion: the same artifact generated with every tree taken from the COMPLETE
-    /// pipeline (after exposure classification) fails <c>lake env lean</c> at exactly these seven guards — each
-    /// <c>promotesIn … == some false</c>, a name C# resolves through an open whose member or provider exposure later
-    /// makes local-only, which a lookup over the classified tree refuses (control run 2026-11-20; rerun it when the
-    /// list or the encoding changes). The test pins what C# can check: each is a guarded resolved probe over an encoded
-    /// tree, that tree holds no local-only exposure, and the program's complete tree does.
+    /// pipeline (after exposure classification) failed <c>lake env lean</c> at exactly these seven guards on 2026-11-20 —
+    /// each <c>promotesIn … == some false</c>, a name C# resolves through an open whose member or provider exposure later
+    /// makes local-only, which a lookup over the classified tree refuses. Its rerun of 2026-12-01 also fails at the
+    /// probes of 43 programs added since, which this list does not pin (ledger FD-P1); rerun it when the list, the
+    /// corpora or the encoding change. The test pins what C# can check: each is a guarded resolved probe over an
+    /// encoded tree, that tree holds no local-only exposure, and the program's complete tree does.
     /// </summary>
     [Fact]
     public void Promotion_FindsDeclarationsBeforeExposureClassifiesThem()
@@ -1159,8 +1160,9 @@ public class FrontEndDecisionLeanArtifactTests
               and, over an encoded tree only, a program with an invalid open target or an unsupported literal or anonymous block address.
               Promotion is decided at DETECTION, on declarations no pass has classified yet: an encoded tree holds every
               property as written (no local-only exposure), so a member or provider the complete pipeline later makes
-              local-only is found here as C# found it (FD-P1: seven probes answer otherwise over a tree taken after
-              exposure classification, pinned by `Promotion_FindsDeclarationsBeforeExposureClassifiesThem`);
+              local-only is found here as C# found it (FD-P1: over a tree taken after exposure classification such probes
+              answer otherwise, as the ledger's control records; `Promotion_FindsDeclarationsBeforeExposureClassifiesThem`
+              pins seven of them);
             - `forwardingSource` — each requested capture of a lifted call against the corresponding synthesized
               argument, in order (including repeated names). The entire set of lifts agrees with the resolver's
               synthesis counter. An argument reads a parameter added to this level, one it already owned or the
