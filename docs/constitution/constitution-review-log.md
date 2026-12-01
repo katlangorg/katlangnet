@@ -1959,3 +1959,13 @@ Formal-evidence strengthening, over `main` @ `fc385fa2`: no owner decision, no l
 4. **Records.** `decision-lineages.md` § R-1 — the `open`-target rule gains a dated evidence item; formal ledger rows R-1 and E-21 and `docs/design/differential-observations.md` § Open-target admission evidence state the comparison, its order argument and its limits.
 
 Evidence: `artifacts/validation/r1-receiver/`.
+
+## Conditional-patterns chains E and F, and Q-48 and Q-83 case references — 2026-12-01
+
+The issue ledger now dates its original chain E and F summaries to the 2026-09-27 snapshot. The current rules appear above each summary.
+
+- Chain E records the singleton-pattern diagnostic (PAT-06), selective demand and callable binders (PAT-07), and ordinary family dispatch in `repeat` and `while` (LOOP-08, PAT-11). It also qualifies the length rule for patterns with collectors (Q-47) and the zero-argument value-demand rule for families in inferring formulas (PAT-11).
+- Chain F distinguishes kind-specific ordinary structural patterns (PAT-06, PAT-08) from assignment deconstruction (VAR-05). The direct-call and callback cases show both the exact list bound by the nested collector and the type error on a scalar.
+- The Q-48 lineage and issue #25 cite the two canonical `Choose` programs. The Q-83 lineage and the resolved note in PROP-06 cite the member-first case. PROP-06 continues to record the named/inline carrier question separately as open (A-1).
+
+Evidence for the review of `main` at `7853ddbf` is in `artifacts/validation/issue-ledger-chain-e-f/`.
