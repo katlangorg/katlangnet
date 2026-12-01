@@ -17,7 +17,8 @@ namespace KatLang.Tests;
 ///   <item>a user algorithm (Math and host members included): the property-context
 ///   <see cref="EvalError.ArityMismatch"/> with its true minimum ("Property 'Inc' expects 1
 ///   parameter, but was called with 0 arguments."), exactly what the direct reference
-///   <c>count(Inc)</c> reports under a closed list;</item>
+///   <c>count(Inc)</c> reports under a closed list — except the direct reference's closed-list
+///   forwarding explanation, which only a formula read carries (an alias is never lifted);</item>
 ///   <item>a named alias <c>{ A }</c>: what <c>count(A)</c> reports; a member path
 ///   <c>{ Lib.F }</c>: the bare arity <c>count(Lib.F)</c> reports;</item>
 ///   <item>a clause family: its <see cref="EvalError.NoMatchingBranch"/>, named by the reference;</item>
@@ -57,6 +58,22 @@ public class InlineAliasValueDemandLawTests
     private static string WithoutSpan(string described) => described[..described.LastIndexOf(" @ ", StringComparison.Ordinal)];
 
     private static string SpanOf(string described) => described[(described.LastIndexOf(" @ ", StringComparison.Ordinal) + 3)..];
+
+    /// <summary>
+    /// The start of the line a closed list's blocked formula read adds to its rejection (<see cref="ClosedListForwardingGap"/>):
+    /// "Reading 'Inc' here supplies no arguments. …", the line right after the primary report.
+    /// </summary>
+    private const string ForwardingExplanationStart = "\nReading '";
+
+    /// <summary>A report without that one line (when it has it).</summary>
+    private static string WithoutForwardingExplanation(string report)
+    {
+        var at = report.IndexOf(ForwardingExplanationStart, StringComparison.Ordinal);
+        if (at < 0)
+            return report;
+        var next = report.IndexOf('\n', at + 1);
+        return next < 0 ? report[..at] : report[..at] + report[next..];
+    }
 
     private sealed class HostLog
     {
@@ -182,27 +199,36 @@ public class InlineAliasValueDemandLawTests
     /// <summary>
     /// Each inline alias renders EXACTLY like the direct reference to its target — the same code,
     /// message and context frames — and only the location differs (the reference inside the
-    /// block versus the direct argument). Before FA-OQ-1 only the builtin pair agreed.
+    /// block versus the direct argument). Before FA-OQ-1 only the builtin pair agreed. The one
+    /// addition the direct reference may carry is the closed list's forwarding explanation
+    /// (<see cref="ClosedListForwardingGap"/>, diagnostics only): a direct VALUE-role reference to a
+    /// callable with a lifting signature is a formula read that formula lifting would supply by name,
+    /// so its rejected demand explains that <c>K(z)</c> has no <c>x</c> to pass; an alias is never
+    /// lifted (FWD-02), so the inline form has nothing to explain and never carries it.
     /// </summary>
     [Theory]
-    [InlineData(Inc + "K(z) = count({ Inc })\nK(1)", Inc + "K(z) = count(Inc)\nK(1)")]
-    [InlineData(Inc + "A = Inc\nK(z) = count({ A })\nK(1)", Inc + "A = Inc\nK(z) = count(A)\nK(1)")]
-    [InlineData(Inc + "A = Inc\nB = A\nK(z) = count({ B })\nK(1)", Inc + "A = Inc\nB = A\nK(z) = count(B)\nK(1)")]
-    [InlineData("Add(a, b) = a + b\nK(z) = count({ Add })\nK(1)", "Add(a, b) = a + b\nK(z) = count(Add)\nK(1)")]
-    [InlineData("K(z) = count({ abs })\nK(1)", "K(z) = count(abs)\nK(1)")]
-    [InlineData("K(z) = count({ Math.Abs })\nK(1)", "K(z) = count(Math.Abs)\nK(1)")]
-    [InlineData("Lib = {\n    public F(x) = x\n}\nK(z) = count({ Lib.F })\nK(1)", "Lib = {\n    public F(x) = x\n}\nK(z) = count(Lib.F)\nK(1)")]
-    [InlineData("E(0) = 0\nE(n) = n\nK(z) = count({ E })\nK(1)", "E(0) = 0\nE(n) = n\nK(z) = count(E)\nK(1)")]
-    [InlineData("E(0) = 0\nE(n) = n\nA = E\nK(z) = count({ A })\nK(1)", "E(0) = 0\nE(n) = n\nA = E\nK(z) = count(A)\nK(1)")]
-    [InlineData("K(z) = count({ count })\nK(1)", "K(z) = count(count)\nK(1)")]
-    public async Task InlineAlias_RendersExactlyLikeTheDirectReference(string inline, string direct)
+    [InlineData(Inc + "K(z) = count({ Inc })\nK(1)", Inc + "K(z) = count(Inc)\nK(1)", true)]
+    [InlineData(Inc + "A = Inc\nK(z) = count({ A })\nK(1)", Inc + "A = Inc\nK(z) = count(A)\nK(1)", true)]
+    [InlineData(Inc + "A = Inc\nB = A\nK(z) = count({ B })\nK(1)", Inc + "A = Inc\nB = A\nK(z) = count(B)\nK(1)", true)]
+    [InlineData("Add(a, b) = a + b\nK(z) = count({ Add })\nK(1)", "Add(a, b) = a + b\nK(z) = count(Add)\nK(1)", true)]
+    [InlineData("K(z) = count({ abs })\nK(1)", "K(z) = count(abs)\nK(1)", true)]
+    [InlineData("K(z) = count({ Math.Abs })\nK(1)", "K(z) = count(Math.Abs)\nK(1)", false)]
+    [InlineData("Lib = {\n    public F(x) = x\n}\nK(z) = count({ Lib.F })\nK(1)", "Lib = {\n    public F(x) = x\n}\nK(z) = count(Lib.F)\nK(1)", false)]
+    [InlineData("E(0) = 0\nE(n) = n\nK(z) = count({ E })\nK(1)", "E(0) = 0\nE(n) = n\nK(z) = count(E)\nK(1)", false)]
+    [InlineData("E(0) = 0\nE(n) = n\nA = E\nK(z) = count({ A })\nK(1)", "E(0) = 0\nE(n) = n\nA = E\nK(z) = count(A)\nK(1)", false)]
+    [InlineData("K(z) = count({ count })\nK(1)", "K(z) = count(count)\nK(1)", false)]
+    public async Task InlineAlias_RendersExactlyLikeTheDirectReference(string inline, string direct, bool directExplainsForwarding)
     {
         var inlineOracle = await OnEveryRouteAsync(inline);
         var directOracle = await OnEveryRouteAsync(direct);
 
         Assert.Equal("err", inlineOracle.Kind);
         Assert.Equal(directOracle.Kind, inlineOracle.Kind);
-        Assert.Equal(WithoutSpan(Assert.Single(directOracle.Errors)), WithoutSpan(Assert.Single(inlineOracle.Errors)));
+        var inlineReport = WithoutSpan(Assert.Single(inlineOracle.Errors));
+        var directReport = WithoutSpan(Assert.Single(directOracle.Errors));
+        Assert.DoesNotContain(ForwardingExplanationStart, inlineReport, StringComparison.Ordinal);
+        Assert.Equal(directExplainsForwarding, directReport.Contains(ForwardingExplanationStart, StringComparison.Ordinal));
+        Assert.Equal(WithoutForwardingExplanation(directReport), inlineReport);
         Assert.Equal(directOracle.HostCalls, inlineOracle.HostCalls);
 
         // The neutral observation (FORMAL-06) and the structured payload agree as well.
@@ -215,10 +241,12 @@ public class InlineAliasValueDemandLawTests
     [Fact]
     public async Task NamedAlias_IsUnchanged()
     {
-        // The NAMED alias report predates FA-OQ-1 and is the model the inline alias now follows.
+        // The NAMED alias report predates FA-OQ-1 and is the model the inline alias now follows. Read
+        // directly in the closed list's value slot, the reference also explains the name `K(z)` cannot pass.
         var oracle = await OnEveryRouteAsync(Inc + "A = Inc\nK(z) = count(A)\nK(1)");
         Assert.Equal(
-            "ArityMismatch: while evaluating call to K: while evaluating call to count: Property 'A' expects 1 parameter, but was called with 0 arguments. @ [3:14, 3:15)",
+            "ArityMismatch: while evaluating call to K: while evaluating call to count: Property 'A' expects 1 parameter, but was called with 0 arguments.\n"
+            + "Reading 'A' here supplies no arguments. There is no parameter named 'x' in scope to pass to it. Call 'A' explicitly with the values you want to pass. @ [3:14, 3:15)",
             Assert.Single(oracle.Errors));
 
         // ... and so is a named alias read through a parameter, and at the root, where the formula

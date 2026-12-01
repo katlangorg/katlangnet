@@ -291,6 +291,11 @@ public sealed class KatLangError
     /// receiver-aware origin — are appended; the signatureless
     /// property/value-access phrasing hides the names entirely, so every note
     /// is rendered with its origin location.</item>
+    /// <item>The rejected zero-argument demand of a bare formula read that a closed
+    /// parameter list left unlifted (<see cref="EvalError.ArityMismatch.ForwardingGap"/>)
+    /// first explains why the callee received no arguments and offers the explicit call
+    /// (<see cref="FormatClosedListForwardingGap"/>); its notes follow, and only strong
+    /// near-misses stay beside that explanation (<see cref="KeepsSuggestionBesideForwardingGap"/>).</item>
     /// </list>
     /// Suggestions are read under ONE <see cref="MessageSuggestionAllowance"/> for the message, in note order: a note
     /// past it is rendered exactly as a note without a suggestion, so the work is bounded per message and the text
@@ -340,11 +345,18 @@ public sealed class KatLangError
                     return builder.ToString();
                 }
 
-            case EvalError.ArityMismatch { InferredImplicitParameters: { Count: > 0 } notes } arity:
+            case EvalError.ArityMismatch arity when arity.ForwardingGap is not null || arity.InferredImplicitParameters is { Count: > 0 }:
                 {
                     var signatureShown = arity.Signature is not null;
+                    var gap = arity.ForwardingGap;
                     var builder = new System.Text.StringBuilder(message);
-                    foreach (var note in notes)
+
+                    // The read's own explanation comes first: why the callee received zero arguments here, and the repair.
+                    if (gap is not null)
+                        builder.Append('\n').Append(RenderFragment(FormatClosedListForwardingGap(gap), renderFragment));
+
+                    HashSet<string>? missingNames = null;
+                    foreach (var note in arity.InferredImplicitParameters ?? [])
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         if (note.CycleOrigin is { } cycle)
@@ -353,7 +365,11 @@ public sealed class KatLangError
                             continue;
                         }
 
-                        var suggestedName = allowance.SuggestedName(note);
+                        // Charged exactly as without the explanation; beside it, only strong evidence is offered.
+                        var suggestedName = allowance.Suggestion(note) is { } offered
+                            && (gap is null || KeepsSuggestionBesideForwardingGap(offered, note, gap, ref missingNames))
+                                ? offered.EligibleName
+                                : null;
                         if (signatureShown && suggestedName is null && note.DotMemberOrigin is null)
                             continue;
 
@@ -377,6 +393,41 @@ public sealed class KatLangError
             default:
                 return message;
         }
+    }
+
+    /// <summary>
+    /// The first guidance of a bare formula read that a closed parameter list left without arguments
+    /// (<see cref="ClosedListForwardingGap"/>): the read supplies nothing, ONLY the names nothing in scope could pass
+    /// (in the callee's declaration order, rendered within the name bound), and the repair — an explicit call whose
+    /// arguments the programmer chooses.
+    /// </summary>
+    private static string FormatClosedListForwardingGap(ClosedListForwardingGap gap)
+    {
+        var read = ExprNameRenderer.BoundName(gap.ReadName);
+        var names = ImplicitArgumentResolver.FormatQuotedNameList(gap.MissingNames);
+        var unavailable = gap.MissingNames.Count == 1
+            ? $"There is no parameter named {names} in scope to pass to it."
+            : $"There are no parameters named {names} in scope to pass to it.";
+        return $"Reading '{read}' here supplies no arguments. {unavailable} Call '{read}' explicitly with the values you want to pass.";
+    }
+
+    /// <summary>
+    /// Whether a near-miss stays beside the closed list's forwarding explanation, as secondary guidance: receiver-member
+    /// evidence (a member of the statically known receiver the written dot edge missed) always does, and a bare lexical
+    /// correction does only for a name nothing in scope supplies that it changes in case alone or by one edit, an
+    /// adjacent transposition included (<see cref="NameSuggestion.IsOneEditLexicalCorrection"/>, the distance the
+    /// selection already computed). A weaker lexical near-miss, or one for a name the scope does supply, would point
+    /// away from the repair the explanation names.
+    /// </summary>
+    private static bool KeepsSuggestionBesideForwardingGap(
+        NameSuggestion suggestion, ImplicitParameterProvenance note, ClosedListForwardingGap gap, ref HashSet<string>? missingNames)
+    {
+        if (suggestion.IsReceiverMember)
+            return true;
+        if (!suggestion.IsOneEditLexicalCorrection)
+            return false;
+        missingNames ??= new HashSet<string>(gap.MissingNames, StringComparer.Ordinal);
+        return missingNames.Contains(note.Name);
     }
 
     /// <summary>

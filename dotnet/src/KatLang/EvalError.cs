@@ -339,6 +339,22 @@ public closed record EvalError
             get => _inferredImplicitParameters.Value;
             init => _inferredImplicitParameters = new(value);
         }
+
+        private readonly RuntimeStateSlot<ClosedListForwardingGap?> _forwardingGap;
+
+        /// <summary>
+        /// Diagnostic-only: on the rejected zero-argument value demand of a written bare reference that a closed
+        /// parameter list left unlifted, that occurrence's own <see cref="Expr.Resolve.ForwardingGap"/> — the names
+        /// nothing in scope could pass to the callee — so the rendered message explains why the callee received zero
+        /// arguments (<see cref="KatLangError"/>). <c>null</c> on every other error. C#-side presentation metadata with
+        /// no Lean counterpart, in an equality-transparent slot like <see cref="InferredImplicitParameters"/>: kind,
+        /// payload, code, span and equality are unchanged.
+        /// </summary>
+        internal ClosedListForwardingGap? ForwardingGap
+        {
+            get => _forwardingGap.Value;
+            init => _forwardingGap = new(value);
+        }
     }
 
     /// <summary>A variadic callable did not receive enough items for its fixed parameters.</summary>

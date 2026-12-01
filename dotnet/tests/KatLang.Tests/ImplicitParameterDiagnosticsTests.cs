@@ -583,6 +583,17 @@ public class ImplicitParameterDiagnosticsTests
         Assert.Equal("Value", SingleNote(error).SuggestedName);
         Assert.Contains("Did you mean 'Value'?", message, StringComparison.Ordinal);
 
+        // `Use + 0` is a formula read that Outer's closed list cannot supply, so the message first
+        // explains the zero arguments; the genuine one-edit correction stays beside it as secondary
+        // guidance (an adjacent transposition of the missing name).
+        Assert.Equal(
+            "while evaluating call to Outer: Property 'Use' expects 1 parameter, but was called with 0 arguments.\n"
+            + "Reading 'Use' here supplies no arguments. There is no parameter named 'Valeu' in scope to pass to it. "
+            + "Call 'Use' explicitly with the values you want to pass.\n"
+            + "An implicit parameter 'Valeu' was inferred at [6:5].\n"
+            + "Did you mean 'Value'?",
+            message);
+
         // The suggestion is actionable: the corrected program evaluates, and it
         // reads the parameter rather than either opened provider.
         var corrected = SourceProvenance.ParseValid(
@@ -899,6 +910,270 @@ public class ImplicitParameterDiagnosticsTests
             + "An implicit parameter 'Valeu' was inferred at [4:3].\n"
             + "Did you mean 'Value'?",
             message);
+    }
+
+    // ── A closed list that cannot pass a formula its inputs by name ───────
+
+    // The tutorial's shortened-name example ("Formulas That Use Formulas"). Formula lifting passes inputs by
+    // binding NAME, and KineticEnergy's closed list has nothing named `distance` or `time`, so the bare
+    // `Speed` stays its zero-argument demand (PAR-04, Q-15) and fails when the row reads it. The front end
+    // records why on that read (ClosedListForwardingGap), and the read's own rejection explains it.
+    private const string ShortenedNames =
+        """
+        Speed = distance / time
+        KineticEnergy(m, d, t) = m * Speed ^ 2 / 2
+
+        KineticEnergy(2, 10, 5)
+        """;
+
+    private const string ShortenedNamesMessage =
+        "while evaluating call to KineticEnergy: Property 'Speed' expects 2 parameters, but was called with 0 arguments.\n"
+        + "Reading 'Speed' here supplies no arguments. There are no parameters named 'distance' and 'time' in scope to pass to it. "
+        + "Call 'Speed' explicitly with the values you want to pass.\n"
+        + "An implicit parameter 'distance' was inferred at [1:9].\n"
+        + "An implicit parameter 'time' was inferred at [1:20].";
+
+    private static Algorithm.User BodyOf(Algorithm.User root, string name)
+        => Assert.IsType<Algorithm.User>(Assert.Single(root.Properties, property => property.Name == name).Value);
+
+    [Fact]
+    public void ClosedListFormulaRead_ExplainsTheZeroArgumentsFirst_WithoutTheWeakSuggestion()
+    {
+        var (message, error) = FailWithParity(ShortenedNames);
+
+        // The structured report is unchanged: the outer call's frame, the read's property frame and the
+        // all-or-nothing ArityMismatch (expected 2, actual 0), positioned at the written reference `Speed`.
+        Assert.Equal(new SourceSpan(2, 30, 2, 35), error.Span);
+        var call = Assert.IsType<EvalError.WithContext>(error);
+        Assert.Equal("KineticEnergy", Assert.IsType<CallContext>(call.ErrorContext).CalleeDescription);
+        var read = Assert.IsType<EvalError.WithContext>(call.Inner);
+        Assert.Equal("Speed", Assert.IsType<PropertyEvaluationContext>(read.ErrorContext).PropertyName);
+        var arity = Assert.IsType<EvalError.ArityMismatch>(read.Inner);
+        Assert.Equal(new EvalError.ArityMismatch(2, 0), arity with { Span = null });
+        Assert.Equal(KatLangErrorCode.ArityMismatch, KatLangError.FromEvalError(error).Code);
+
+        // The read's own note: only the names nothing in scope supplies, in Speed's declaration order.
+        var gap = Assert.IsType<ClosedListForwardingGap>(arity.ForwardingGap);
+        Assert.Equal("Speed", gap.ReadName);
+        Assert.Equal(["distance", "time"], gap.MissingNames);
+
+        // The explanation is the first guidance, the inference notes keep their locations, and the weak
+        // `distance` -> `distinct` near-miss (two edits) is still computed but not offered beside it.
+        Assert.Equal(ShortenedNamesMessage, message);
+        Assert.DoesNotContain("distinct", message, StringComparison.Ordinal);
+        Assert.Equal("distinct", Assert.Single(arity.InferredImplicitParameters!, static note => note.Name == "distance").SuggestedName);
+
+        // The repair the message offers works: an explicit call with the values the programmer chooses.
+        var repaired = SourceProvenance.ParseValid(
+            ShortenedNames.Replace("m * Speed ^ 2", "m * Speed(d, t) ^ 2", StringComparison.Ordinal)).Evaluate();
+        Assert.False(repaired.IsError);
+        Assert.Equal(new Result.Atom(4), repaired.Value);
+    }
+
+    /// <summary>
+    /// The note names exactly what the closed-list verdict found missing: a name the list declares, or one an
+    /// enclosing parameter binding supplies (Q-04), is available. The read still receives nothing (all or
+    /// nothing: the same ArityMismatch, expected 2 and actual 0). A callee whose parameters are written, so it
+    /// has no inference notes, is explained all the same.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "Speed = distance / time\nKineticEnergy(m, distance, t) = m * Speed ^ 2 / 2\nKineticEnergy(2, 10, 5)",
+        "time",
+        "while evaluating call to KineticEnergy: Property 'Speed' expects 2 parameters, but was called with 0 arguments.\n"
+        + "Reading 'Speed' here supplies no arguments. There is no parameter named 'time' in scope to pass to it. Call 'Speed' explicitly with the values you want to pass.\n"
+        + "An implicit parameter 'distance' was inferred at [1:9].\n"
+        + "An implicit parameter 'time' was inferred at [1:20].")]
+    [InlineData(
+        "Speed = distance / time\nOuter(distance) = {\n  KineticEnergy(m, t) = m * Speed ^ 2 / 2\n  KineticEnergy(2, 5)\n}\nOuter(10)",
+        "time",
+        "while evaluating call to Outer: while evaluating call to KineticEnergy: Property 'Speed' expects 2 parameters, but was called with 0 arguments.\n"
+        + "Reading 'Speed' here supplies no arguments. There is no parameter named 'time' in scope to pass to it. Call 'Speed' explicitly with the values you want to pass.\n"
+        + "An implicit parameter 'distance' was inferred at [1:9].\n"
+        + "An implicit parameter 'time' was inferred at [1:20].")]
+    [InlineData(
+        "Speed(time, distance) = distance / time\nKineticEnergy(m, d, t) = m * Speed ^ 2 / 2\nKineticEnergy(2, 10, 5)",
+        "time,distance",
+        "while evaluating call to KineticEnergy: Property 'Speed' expects 2 parameters, but was called with 0 arguments.\n"
+        + "Reading 'Speed' here supplies no arguments. There are no parameters named 'time' and 'distance' in scope to pass to it. Call 'Speed' explicitly with the values you want to pass.")]
+    public void ClosedListFormulaRead_NamesOnlyTheUnavailableInputs(string source, string missing, string expected)
+    {
+        var (message, error) = FailWithParity(source);
+
+        var arity = Assert.IsType<EvalError.ArityMismatch>(Innermost(error));
+        Assert.Equal((2, 0), (arity.Expected, arity.Actual));
+        Assert.Equal(missing.Split(','), Assert.IsType<ClosedListForwardingGap>(arity.ForwardingGap).MissingNames);
+        Assert.Equal(expected, message);
+    }
+
+    /// <summary>
+    /// Beside the explanation a near-miss is secondary guidance, kept only when strong: a bare lexical
+    /// correction of a MISSING name that changes it in case alone or by one edit, and receiver-member evidence
+    /// with its receiver-aware note. A one-edit correction of a name the closed list does supply would point
+    /// away from the repair, so it is not offered (the message's suggestion allowance is charged as before).
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "distance = 3\nSpeed = Distance / time\nK(m) = Speed + m\nK(1)",
+        "while evaluating call to K: Property 'Speed' expects 2 parameters, but was called with 0 arguments.\n"
+        + "Reading 'Speed' here supplies no arguments. There are no parameters named 'Distance' and 'time' in scope to pass to it. Call 'Speed' explicitly with the values you want to pass.\n"
+        + "An implicit parameter 'Distance' was inferred at [2:9].\n"
+        + "Did you mean 'distance'?\n"
+        + "An implicit parameter 'time' was inferred at [2:20].")]
+    [InlineData(
+        "M = { public Value = 42 }\nUse = M.Valeu + 0\nK(q) = Use + q\nK(1)",
+        "while evaluating call to K: Property 'Use' expects 1 parameter, but was called with 0 arguments.\n"
+        + "Reading 'Use' here supplies no arguments. There is no parameter named 'Valeu' in scope to pass to it. Call 'Use' explicitly with the values you want to pass.\n"
+        + "An implicit parameter 'Valeu' was inferred at [2:9].\n"
+        + "Property 'Valeu' was not found on `M`, so the dotted call fell back to a lexical callable named 'Valeu'.\n"
+        + "Did you mean 'M.Value'?")]
+    [InlineData(
+        "Value = 5\nSpeed = Valeu / time\nK(m, Valeu, t) = m * Speed\nK(1, 2, 3)",
+        "while evaluating call to K: Property 'Speed' expects 2 parameters, but was called with 0 arguments.\n"
+        + "Reading 'Speed' here supplies no arguments. There is no parameter named 'time' in scope to pass to it. Call 'Speed' explicitly with the values you want to pass.\n"
+        + "An implicit parameter 'Valeu' was inferred at [2:9].\n"
+        + "An implicit parameter 'time' was inferred at [2:17].")]
+    public void ClosedListFormulaRead_KeepsOnlyStrongSuggestionsBesideTheExplanation(string source, string expected)
+    {
+        var (message, error) = FailWithParity(source);
+        Assert.IsType<EvalError.ArityMismatch>(Innermost(error));
+        Assert.Equal(expected, message);
+    }
+
+    /// <summary>
+    /// The explanation belongs to a formula read under a closed list and to nothing else: a written call
+    /// <c>Speed()</c>, a bare program-root row and a lone-reference forwarding declaration keep their own
+    /// reports (the written call and the root row keep their suggestion too), and a failing read nothing
+    /// demands is never evaluated.
+    /// </summary>
+    [Fact]
+    public void OtherPathsToTheSameCallee_KeepTheirOwnReports_AndUnusedReadsStayUnevaluated()
+    {
+        const string speed = "Speed = distance / time\n";
+
+        var (writtenCall, writtenError) = FailWithParity(speed + "KineticEnergy(m, d, t) = m * Speed() ^ 2 / 2\nKineticEnergy(2, 10, 5)");
+        Assert.Equal(
+            "while evaluating call to KineticEnergy: Callable `Speed(distance, time)` expects 2 arguments, but was called with 0 arguments.\n"
+            + "An implicit parameter 'distance' was inferred at [1:9].\n"
+            + "Did you mean 'distinct'?",
+            writtenCall);
+        Assert.Null(Assert.IsType<EvalError.ArityMismatch>(Innermost(writtenError)).ForwardingGap);
+
+        var (rootRow, rootError) = FailWithParity(speed + "Speed");
+        Assert.Equal(
+            "Property 'Speed' expects 2 parameters, but was called with 0 arguments.\n"
+            + "An implicit parameter 'distance' was inferred at [1:9].\n"
+            + "Did you mean 'distinct'?\n"
+            + "An implicit parameter 'time' was inferred at [1:20].",
+            rootRow);
+        Assert.Null(Assert.IsType<EvalError.ArityMismatch>(Innermost(rootError)).ForwardingGap);
+
+        var forwarding = SourceProvenance.ExpectFrontEndError(speed + "KineticEnergy(m, d, t) = Speed\nKineticEnergy(2, 10, 5)")
+            .Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
+            .ToArray();
+        Assert.Equal([DiagnosticCode.UnforwardableParameter, DiagnosticCode.UnforwardableParameter], forwarding.Select(static d => d.Code));
+        Assert.All(forwarding, static d => Assert.DoesNotContain("supplies no arguments", d.Message, StringComparison.Ordinal));
+
+        // Lazy demand: a definition never called, and a read in a branch the run never selects, are never evaluated.
+        Assert.Equal(new Result.Atom(7), SourceProvenance.ParseValid(speed + "KineticEnergy(m, d, t) = m * Speed ^ 2 / 2\n7").Evaluate().Value);
+        Assert.Equal(new Result.Atom(2), SourceProvenance.ParseValid(speed + "KineticEnergy(m, d, t) = if(true, m, Speed)\nKineticEnergy(2, 10, 5)").Evaluate().Value);
+    }
+
+    /// <summary>
+    /// One message on every public route: the asynchronous twin (forced through its own cache seam), both
+    /// engine entries, and the terminal-safe rendering the CLI writes.
+    /// </summary>
+    [Fact]
+    public async Task ClosedListFormulaRead_MessageAgreesOnTheTwinTheEngineAndTerminalRendering()
+    {
+        var (message, _) = FailWithParity(ShortenedNames);
+        Assert.Equal(ShortenedNamesMessage, message);
+
+        var twin = await KatLang.Tests.AsyncEvaluation.AsyncEvaluationHarness.Complete(
+            Evaluator.RunCountedAsync(
+                Program(ShortenedNames),
+                new KatLang.Tests.AsyncEvaluation.PassThroughAsyncZeroArgPropertyResultCache()));
+        Assert.True(twin.IsError);
+        Assert.Equal(message, KatLangError.FromEvalError(twin.Error).Message);
+
+        var synchronous = Assert.Single(Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(ShortenedNames)).Errors);
+        var asynchronous = Assert.Single(Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(ShortenedNames)).Errors);
+        Assert.Equal(message, synchronous.Message);
+        Assert.Equal(message, asynchronous.Message);
+        Assert.Equal(KatLangErrorCode.ArityMismatch, synchronous.Code);
+        Assert.Equal(new SourceSpan(2, 30, 2, 35), synchronous.Span);
+        Assert.Equal("[2:30] " + message, synchronous.ToTerminalSafeString());
+    }
+
+    /// <summary>
+    /// The note is diagnostic-only and belongs to the reading OCCURRENCE, never to the callee: one callee read
+    /// under two closed lists carries a different note at each read (each names only what its own scope
+    /// lacks), a read the closed list fully supplies is lifted and carries none, and the note is invisible to
+    /// record equality and to the public surface.
+    /// </summary>
+    [Fact]
+    public void ForwardingGap_IsDiagnosticOnly_AndOwnedByTheReadingOccurrence()
+    {
+        const string definitions =
+            """
+            Speed = distance / time
+            Partial(m, distance) = Speed + m
+            Bare(m) = Speed + m
+            Full(distance, time) = Speed + 0
+
+            """;
+        var root = SourceProvenance.ParseValid(definitions + "1").Root;
+        Expr ReadIn(string owner) => Assert.IsType<Expr.Binary>(Assert.Single(BodyOf(root, owner).Output)).Left;
+
+        Assert.Equal(["time"], Assert.IsType<ClosedListForwardingGap>(Assert.IsType<Expr.Resolve>(ReadIn("Partial")).ForwardingGap).MissingNames);
+        var bare = Assert.IsType<Expr.Resolve>(ReadIn("Bare"));
+        Assert.Equal(["distance", "time"], Assert.IsType<ClosedListForwardingGap>(bare.ForwardingGap).MissingNames);
+        // Full's list supplies both names: the read is lifted to Speed(distance, time), and nothing is recorded.
+        Assert.Null(Assert.IsType<Expr.Resolve>(Assert.IsType<Expr.Call>(ReadIn("Full")).Function).ForwardingGap);
+
+        // Each evaluated read explains only its own scope's gap.
+        Assert.Contains(
+            "There is no parameter named 'time' in scope to pass to it.",
+            FailWithParity(definitions + "Partial(1, 10)").Message,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "There are no parameters named 'distance' and 'time' in scope to pass to it.",
+            FailWithParity(definitions + "Bare(1)").Message,
+            StringComparison.Ordinal);
+
+        // Equality-transparent, kept by `with` copies, and internal.
+        Assert.Equal(new Expr.Resolve("Speed") { Span = bare.Span }, bare);
+        Assert.Same(bare.ForwardingGap, (bare with { }).ForwardingGap);
+        Assert.Null((bare with { Name = "AnotherFormula" }).ForwardingGap);
+        Assert.False(typeof(ClosedListForwardingGap).IsPublic);
+        Assert.DoesNotContain(
+            typeof(Expr.Resolve).GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public),
+            static property => property.Name == "ForwardingGap");
+        Assert.DoesNotContain(
+            typeof(EvalError.ArityMismatch).GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public),
+            static property => property.Name == "ForwardingGap");
+    }
+
+    /// <summary>
+    /// The policy reads the winning distance the selection already computed — no second spelling search:
+    /// a case-only respelling is 0 and an adjacent transposition 1, both one-edit lexical corrections, while
+    /// <c>distance</c> → <c>distinct</c> is two edits and a receiver member is never a lexical correction.
+    /// </summary>
+    [Theory]
+    [InlineData("Valeu", "Value", 1, true)]
+    [InlineData("Distance", "distance", 0, true)]
+    [InlineData("distance", "distinct", 2, false)]
+    public void LexicalSelection_RecordsItsWinningDistance(string written, string candidate, int distance, bool oneEdit)
+    {
+        var lexical = Assert.IsType<NameSuggestion>(NameSuggestions.SelectLexicalName(written, [candidate], observations: null));
+        Assert.Equal(candidate, lexical.EligibleName);
+        Assert.Equal(distance, lexical.Distance);
+        Assert.Equal(oneEdit, lexical.IsOneEditLexicalCorrection);
+
+        var member = Assert.IsType<NameSuggestion>(NameSuggestions.SelectReceiverMember(written, [candidate], "M", observations: null));
+        Assert.Equal($"M.{candidate}", member.EligibleName);
+        Assert.True(member.IsReceiverMember);
+        Assert.False(member.IsOneEditLexicalCorrection);
     }
 
     // ── Suggestion distance basics (internal engine sanity) ────────────────

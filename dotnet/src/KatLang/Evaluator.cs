@@ -1523,6 +1523,27 @@ public static partial class Evaluator
     }
 
     /// <summary>
+    /// Diagnostics only: the rejection of a written bare reference's OWN zero-argument value
+    /// demand, carrying that occurrence's <see cref="Expr.Resolve.ForwardingGap"/> — the names its
+    /// closed parameter list could not pass to the callee — on the terminal
+    /// <see cref="EvalError.ArityMismatch"/> that <see cref="ZeroArgumentValueDemandRejection"/>
+    /// builds for a property read (<see cref="EvalError.ArityMismatch.ForwardingGap"/>), so the
+    /// message explains why the callee received zero arguments (<see cref="KatLangError"/>). An
+    /// unmarked reference and every other rejection shape (a clause family's own dispatch failure)
+    /// are returned unchanged. Kind, payload, code, span and context frames are unchanged, and
+    /// nothing is evaluated or demanded: a shared callee read from another scope has no note, because
+    /// the note belongs to the reading occurrence. Called by both <c>Resolve</c> reads
+    /// (<see cref="EvalResolveCounted"/> and its twin) and by <see cref="ZeroArgumentValueDemandError"/>,
+    /// out of line because it runs on the error path of a recursion-spine read.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static EvalError WithForwardingGap(EvalError rejection, Expr.Resolve reference)
+        => reference.ForwardingGap is { } gap
+            && rejection is EvalError.WithContext { ErrorContext: PropertyEvaluationContext, Inner: EvalError.ArityMismatch arity } frame
+                ? frame.WithInner(arity with { ForwardingGap = gap })
+                : rejection;
+
+    /// <summary>
     /// <see cref="ZeroArgumentValueDemandRejection"/> keyed by the written expression
     /// the demanded algorithm was resolved from: a lexical reference, an
     /// algorithm-channel parameter, a dot receiver, a written block, or nothing
@@ -1548,8 +1569,10 @@ public static partial class Evaluator
                 ZeroArgumentValueDemandError(alias.Target, algorithm) is { } rejection
                     ? AtSpanIfMissing(rejection, source.Span)
                     : null,
-            Expr.Resolve(var name) =>
-                ZeroArgumentValueDemandRejection(ZeroArgumentDemandShape.Property, name, source.Span, algorithm),
+            Expr.Resolve reference =>
+                ZeroArgumentValueDemandRejection(ZeroArgumentDemandShape.Property, reference.Name, source.Span, algorithm) is { } rejection
+                    ? WithForwardingGap(rejection, reference)
+                    : null,
             Expr.Param(var name) =>
                 ZeroArgumentValueDemandRejection(ZeroArgumentDemandShape.Parameter, name, source.Span, algorithm),
             Expr.DotCall dotCall =>

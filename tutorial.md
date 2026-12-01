@@ -606,7 +606,7 @@ H(3)
 
 [Open in Playground](https://katlang.org/#1/-sf-C2oRu)
 
-`H = F + G` means `H(x) = F(x) + G(x)`. Because the names matter, an explicit parameter list must use the same names: `KineticEnergy(mass, distance, time) = mass * Speed ^ 2 / 2` works, while `KineticEnergy(m, d, t) = m * Speed ^ 2 / 2` has nothing named `distance` or `time` to hand on, and calling it is an error. An algorithm with an explicit list never gains a parameter this way.
+`H = F + G` means `H(x) = F(x) + G(x)`. With an explicit parameter list, automatic passing works when every name the inner formula needs is available in scope. For example, `KineticEnergy(mass, distance, time) = mass * Speed ^ 2 / 2` works. With `KineticEnergy(m, d, t) = m * Speed ^ 2 / 2`, there is no `distance` or `time` to pass to `Speed`, so reading it fails. To use the shorter names, pass the values explicitly with `KineticEnergy(m, d, t) = m * Speed(d, t) ^ 2 / 2`. An algorithm with an explicit list never gains a parameter this way.
 
 A built-in operation that needs an input hands it on in the same way:
 

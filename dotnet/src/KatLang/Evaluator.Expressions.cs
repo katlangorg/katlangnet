@@ -905,8 +905,8 @@ public static partial class Evaluator
         => EvalParamCounted(name, expr.Span, ctx, valEnv);
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static EvalResult<CountedResult> EvalResolveCountedOf(Expr expr, string name, EvalCtx ctx, ValEnv valEnv)
-        => EvalResolveCounted(name, expr.Span, ctx, valEnv);
+    private static EvalResult<CountedResult> EvalResolveCountedOf(Expr.Resolve reference, EvalCtx ctx, ValEnv valEnv)
+        => EvalResolveCounted(reference, reference.Span, ctx, valEnv);
 
     private static EvalResult<CountedResult> EvalParamCounted(
         string name,
@@ -965,15 +965,18 @@ public static partial class Evaluator
     /// dispatch shared by both dispatcher spellings (the plain
     /// <see cref="Eval"/> arm projects its value). Resolution goes through the
     /// canonical binding-carrying <see cref="LookupLexical"/> chain, and
-    /// zero-argument access re-counts at the property value boundary.
+    /// zero-argument access re-counts at the property value boundary. A rejected
+    /// demand carries the written reference's own diagnostic note
+    /// (<see cref="WithForwardingGap"/>); resolution and evaluation read only its name.
     /// Lean: <c>evalCounted</c> Resolve(n).
     /// </summary>
     private static EvalResult<CountedResult> EvalResolveCounted(
-        string name,
+        Expr.Resolve reference,
         SourceSpan? span,
         EvalCtx ctx,
         ValEnv valEnv)
     {
+        var name = reference.Name;
         if (ctx.CallStack.Count == 0)
             return new EvalError.UnknownName(name) { Span = span };
 
@@ -985,7 +988,7 @@ public static partial class Evaluator
 
         if (resolvedR.Value.ResolvedAlgorithm is not Algorithm.Alias
             && ZeroArgumentValueDemandRejection(ZeroArgumentDemandShape.Property, name, span, resolvedR.Value.ResolvedAlgorithm) is { } rejection)
-            return rejection;
+            return WithForwardingGap(rejection, reference);
 
         // The property that lacks output is the TERMINAL binding a reference reads (M4★: a transparent
         // reference is its target), so the report names it — the written name for any other binding.
@@ -1089,7 +1092,7 @@ public static partial class Evaluator
                 expr, captureBody, EvalCaptureValue(captureBody, ctx, valEnv)),
 
             // Value projection of the canonical counted Resolve dispatch.
-            Expr.Resolve(var name) => ProjectCountedValue(EvalResolveCountedOf(expr, name, ctx, valEnv)),
+            Expr.Resolve reference => ProjectCountedValue(EvalResolveCountedOf(reference, ctx, valEnv)),
 
             // Lean: eval (.dotMember o n fallback mode argsOpt) => withCtx (CtxMsg.dotCall o n) do evalDotCall
             // (the context — which renders the receiver's name — is built only on error).
@@ -1178,7 +1181,7 @@ public static partial class Evaluator
             Expr.Capture(var captureBody) => CountValue(WithPreferredSpanOf(
                 expr, captureBody, EvalCaptureValue(captureBody, ctx, valEnv))),
 
-            Expr.Resolve(var name) => EvalResolveCountedOf(expr, name, ctx, valEnv),
+            Expr.Resolve reference => EvalResolveCountedOf(reference, ctx, valEnv),
 
             Expr.DotCall dotCallExpr => WithSpanOf(expr, WithDotCallCtx(dotCallExpr, ctx,
                 WithOutputSpreadNotes(dotCallExpr, EvalDotCallCounted(dotCallExpr, ctx, valEnv)))),

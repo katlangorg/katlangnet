@@ -1234,7 +1234,7 @@ public static partial class Evaluator
         // or joins the proven-leaf delegation group at the end — so a recursive variant
         // can never silently bypass the async twin family by evaluating its children
         // synchronously.
-        // The Param and Resolve arms read `expr.Span` here rather than through the sync
+        // The Param and Resolve arms read the expression's span here rather than through the sync
         // twin's `EvalParamCountedOf` / `EvalResolveCountedOf` leaf frames: those exist for the
         // SYNCHRONOUS stack envelope (a span copy per dispatch frame), whereas this state
         // machine hoists its temporaries; the positioned outcome is identical either way.
@@ -1257,7 +1257,7 @@ public static partial class Evaluator
                 expr, captureBody,
                 await EvalCaptureValueAsync(captureBody, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext))),
 
-            Expr.Resolve(var name) => await EvalResolveCountedAsync(name, expr.Span, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext),
+            Expr.Resolve reference => await EvalResolveCountedAsync(reference, reference.Span, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext),
 
             Expr.DotCall dotCallExpr => WithSpanOf(expr, WithDotCallCtx(dotCallExpr, ctx,
                 WithOutputSpreadNotes(dotCallExpr, await EvalDotCallCountedAsync(dotCallExpr, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext)))),
@@ -1327,11 +1327,12 @@ public static partial class Evaluator
     /// property access is awaited on the async cache seam.
     /// </summary>
     private static async ValueTask<EvalResult<CountedResult>> EvalResolveCountedAsync(
-        string name,
+        Expr.Resolve reference,
         SourceSpan? span,
         EvalCtx ctx,
         ValEnv valEnv)
     {
+        var name = reference.Name;
         if (ctx.CallStack.Count == 0)
             return new EvalError.UnknownName(name) { Span = span };
 
@@ -1341,7 +1342,7 @@ public static partial class Evaluator
 
         if (resolvedR.Value.ResolvedAlgorithm is not Algorithm.Alias
             && ZeroArgumentValueDemandRejection(ZeroArgumentDemandShape.Property, name, span, resolvedR.Value.ResolvedAlgorithm) is { } rejection)
-            return rejection;
+            return WithForwardingGap(rejection, reference);
 
         var propertyR = WithPropertyContextOnMissingOutput(resolvedR.Value.Binding.Name, span, resolvedR.Value.ResolvedAlgorithm,
             await ReadValueBindingCountedAsync(resolvedR.Value, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext));

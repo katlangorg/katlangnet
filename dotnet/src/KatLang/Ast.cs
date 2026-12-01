@@ -2154,7 +2154,26 @@ public closed record Expr
     public sealed record ListLiteral(OutputBundle Items) : Expr;
 
     /// <summary>Resolves a named algorithm by lexical lookup.</summary>
-    public sealed record Resolve(string Name) : Expr;
+    public sealed record Resolve(string Name) : Expr
+    {
+        private readonly RuntimeStateSlot<ClosedListForwardingGap?> _forwardingGap;
+
+        /// <summary>
+        /// Diagnostic-only: set by implicit-argument resolution on a bare VALUE-role reference that a CLOSED parameter
+        /// list leaves unlifted because it cannot supply every name the callee requires
+        /// (<see cref="ClosedListForwardingGap"/>); <c>null</c> on every other reference, on a raw parser tree and on a
+        /// host-built one. The reference resolves and evaluates exactly like any other: only the rejection of its own
+        /// zero-argument value demand reads the note. Carried in an equality-transparent slot, like
+        /// <see cref="DotCall.InferredFallbackProvenance"/>. Copies keep the evidence for the recorded name.
+        /// A host can use <c>with</c> to change <see cref="Name"/>, in which case the evidence no longer applies.
+        /// Record equality, hashing, printing and the Lean encoding ignore the slot.
+        /// </summary>
+        internal ClosedListForwardingGap? ForwardingGap
+        {
+            get => _forwardingGap.Value is { } gap && gap.ReadName == Name ? gap : null;
+            init => _forwardingGap = new(value);
+        }
+    }
 
     /// <summary>
     /// Dot-call syntax. <c>DotCall(a, "f", args?)</c> represents <c>a.f</c> or <c>a.f(args)</c>

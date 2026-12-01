@@ -1742,7 +1742,8 @@ internal static partial class ImplicitArgumentResolver
         /// The pass-wide diagnostic sink, threaded beside <see cref="Observations"/> so
         /// every region of one resolution appends to the SAME list. Null for the
         /// standalone entry points that only rewrite. A blocked lift returns the same
-        /// reference either way, so rewrite maps never depend on this field; the separate
+        /// rewrite either way (the bare reference, or under a closed list its copy that records the
+        /// missing names, <see cref="RecordForwardingGap"/>), so rewrite maps never depend on this field; the separate
         /// strict-visit set above tracks the reporting side effect.
         /// </summary>
         public readonly DiagnosticBag? Diagnostics = diagnostics;
@@ -3183,9 +3184,10 @@ internal static partial class ImplicitArgumentResolver
     /// <summary>
     /// The callee capture names a CLOSED explicit parameter list cannot supply — the ONE
     /// implementation of the closed-list forwarding verdict: <see cref="ClosedListBlocksLifting"/>
-    /// blocks exactly when it is non-empty, and the runtime value-demand rejection
-    /// names exactly these (both read it through the region's
-    /// <see cref="ResolverWalkMemos.MissingForwardingNames"/>). Forwarding availability and the
+    /// blocks exactly when it is non-empty, and a blocked bare reference keeps exactly these
+    /// (<see cref="RecordForwardingGap"/>) for the rejection of its run-time value demand to name
+    /// (both read it through the region's
+    /// <see cref="ResolverWalkMemos.MissingForwardingNames"/>, via <see cref="ClosedListMissingNames"/>). Forwarding availability and the
     /// names blamed for its absence therefore cannot drift apart: the caller's own forwarded
     /// collecting stream satisfies EVERY capture (so it yields no names at all), and otherwise a
     /// capture is missing exactly when the closed list does not declare it.
@@ -3242,8 +3244,20 @@ internal static partial class ImplicitArgumentResolver
         ImplicitRewriteContext context,
         IReadOnlyList<ParameterPattern> calleePatterns,
         ResolverWalkMemos memos)
+        => ClosedListMissingNames(context, calleePatterns, memos).Count > 0;
+
+    /// <summary>
+    /// The gate of <see cref="ClosedListBlocksLifting"/> as the names it blocks on: the closed list's
+    /// <see cref="ResolverWalkMemos.MissingForwardingNames"/> verdict for the callee, or empty in an inferring body
+    /// (which has no closed list and never blocks).
+    /// </summary>
+    private static IReadOnlyList<string> ClosedListMissingNames(
+        ImplicitRewriteContext context,
+        IReadOnlyList<ParameterPattern> calleePatterns,
+        ResolverWalkMemos memos)
         => context.ClosedParameterNames is { } closedParameterNames
-            && memos.MissingForwardingNames(calleePatterns, context, closedParameterNames).Count > 0;
+            ? memos.MissingForwardingNames(calleePatterns, context, closedParameterNames)
+            : [];
 
 
 
@@ -4810,7 +4824,9 @@ internal static partial class ImplicitArgumentResolver
     /// The bare-reference arm of <see cref="RewriteImplicitCallsCore"/>: a VALUE-role reference whose
     /// resolved callable has a lifting signature that REQUIRES supplied arguments lifts to an
     /// explicit implicit-argument call unless the caller's closed explicit parameter list blocks the
-    /// forwarding (the reference then stays bare: its run-time zero-argument demand, PAR-04 / Q-15). An unnameable clause family is
+    /// forwarding (the reference then stays bare: its run-time zero-argument demand, PAR-04 / Q-15,
+    /// and the occurrence records the names the list could not supply for that demand's diagnostic,
+    /// <see cref="RecordForwardingGap"/>). An unnameable clause family is
     /// reported (<see cref="DiagnosticCode.UnliftableClauseFamily"/>). Every other reference stays
     /// bare — a callable role, a callable that accepts zero supplied arguments (a cached
     /// property-style value demand, Q-03), or a reference with no lifting signature.
@@ -4825,8 +4841,8 @@ internal static partial class ImplicitArgumentResolver
         if (role != LiftingRole.Value || TryResolveLiftable(expr, paramMap, memos) is not { } liftable)
             return expr;
 
-        if (TryGetLiftArguments(expr, liftable, context, memos) is not { } implicitArgs)
-            return expr;
+        if (TryGetLiftArguments(expr, liftable, context, memos, out var closedListMissing) is not { } implicitArgs)
+            return closedListMissing is null ? expr : RecordForwardingGap((Expr.Resolve)expr, closedListMissing);
 
         // The arguments are the region's one shared bundle for this callee (FE-2); the call node is
         // this reference's own, and its callee keeps the reference's elaboration stamps.
@@ -4835,17 +4851,33 @@ internal static partial class ImplicitArgumentResolver
     }
 
     /// <summary>
+    /// A bare reference the closed list keeps unlifted, as the occurrence that records why — diagnostics only
+    /// (<see cref="ClosedListForwardingGap"/>): a copy of the written reference, with the same name, span and
+    /// elaboration stamps, carrying the names <paramref name="missing"/> that nothing in scope supplies, so the
+    /// rejection of THIS read's own zero-argument demand can name them. Resolution and evaluation read the copy exactly
+    /// as they read the written reference, and the region's rewrite memo hands every path to the written node the same
+    /// copy. Out of line, so the rewrite's recursion frame is unchanged.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static Expr.Resolve RecordForwardingGap(Expr.Resolve reference, IReadOnlyList<string> missing)
+        => reference with { ForwardingGap = new ClosedListForwardingGap(reference.Name, missing) };
+
+    /// <summary>
     /// The forwarding arguments of one value-role reference that lifts, or null when it does not:
     /// an unnameable family (reported in an inferring body), a callable that accepts zero supplied
     /// arguments (Q-03), or a closed list that cannot supply its parameters (PAR-04; never reported
-    /// statically — the bare reference is its run-time demand, Q-15).
+    /// statically — the bare reference is its run-time demand, Q-15). In that last case only,
+    /// <paramref name="closedListMissing"/> is the closed-list verdict's names
+    /// (<see cref="ClosedListMissingNames"/>, never empty); otherwise it is null.
     /// </summary>
     private static OutputBundle? TryGetLiftArguments(
         Expr reference,
         LiftableReference liftable,
         ImplicitRewriteContext context,
-        ResolverWalkMemos memos)
+        ResolverWalkMemos memos,
+        out IReadOnlyList<string>? closedListMissing)
     {
+        closedListMissing = null;
         if (liftable.Signature.Unnameable is { } unnameable)
         {
             // Only a body that would lift the family reports it — an inferring one. A closed list
@@ -4868,8 +4900,10 @@ internal static partial class ImplicitArgumentResolver
         if (!RequiresSuppliedArguments(signature))
             return null;
 
-        if (ClosedListBlocksLifting(context, signature.ParameterPatterns, memos))
+        // THE closed-list gate (ClosedListBlocksLifting), read as its names: the blocked reference keeps them.
+        if (ClosedListMissingNames(context, signature.ParameterPatterns, memos) is { Count: > 0 } missing)
         {
+            closedListMissing = missing;
             return null;
         }
 
@@ -4968,7 +5002,7 @@ internal static partial class ImplicitArgumentResolver
         {
             if (role == LiftingRole.Value
                 && TryResolveLiftable(dotCall, paramMap, memos) is { } liftable
-                && TryGetLiftArguments(dotCall, liftable, context, memos) is { } liftedArgs)
+                && TryGetLiftArguments(dotCall, liftable, context, memos, out _) is { } liftedArgs)
             {
                 return memos.SynthesizedImplicitCall(dotCall with
                 {

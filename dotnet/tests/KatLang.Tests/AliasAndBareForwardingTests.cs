@@ -703,11 +703,13 @@ public class AliasAndBareForwardingTests
     /// A FORMULA body under a closed list keeps formula lifting's closed-list rule (PAR-04): it may
     /// use the list's own same-named bindings and an enclosing parameter binding (Q-04), and a
     /// callee parameter neither supplies leaves the reference the zero-argument demand — the
-    /// program compiles and that demand fails at run time; nothing is renamed or added either way.
+    /// program compiles and that demand fails at run time, its message naming the parameter nothing
+    /// in scope could pass and the explicit call; nothing is renamed or added either way.
     /// </summary>
     [Theory]
     [InlineData("F(p) = p * 2\nA(p) = F + 1\nA(5)", "ok 11")]
-    [InlineData("F(q) = q * 2\nA(p) = F + 1\nA(5)", "err ArityMismatch: while evaluating call to A: Property 'F' expects 1 parameter, but was called with 0 arguments.")]
+    [InlineData("F(q) = q * 2\nA(p) = F + 1\nA(5)", "err ArityMismatch: while evaluating call to A: Property 'F' expects 1 parameter, but was called with 0 arguments.\n"
+        + "Reading 'F' here supplies no arguments. There is no parameter named 'q' in scope to pass to it. Call 'F' explicitly with the values you want to pass.")]
     [InlineData("F(q) = q * 2\nOuter(q) = {\n  A(p) = F + 1\n  A(5)\n}\nOuter(3)", "ok 7")]
     [InlineData("F(q) = q * 2\nOuter(q) = {\n  A(p) = F\n  A(5)\n}\nOuter(3)", "ok 6")]
     public async Task AClosedFormula_UsesOnlyExistingBindings_AndNeverRenames(string program, string expected)

@@ -419,11 +419,18 @@ public class TutorialSemanticContractTests
         Assert.Equal("4", Display(
             "Speed = distance / time\nKineticEnergy(mass, time, distance) = Speed ^ 2 * mass / 2\n\nKineticEnergy(2, 5, 10)"));
 
-        // ... so renamed inputs, even with the right number of parameters, leave Speed without its inputs.
+        // The shortened names leave Speed without its inputs. The error names both missing parameters.
         var renamed = RunFailure(
             "Speed = distance / time\nKineticEnergy(m, d, t) = m * Speed ^ 2 / 2\n\nKineticEnergy(2, 10, 5)",
             KatLangErrorCode.ArityMismatch);
         Assert.Contains("'Speed'", renamed.Message);
+        Assert.Contains(
+            "There are no parameters named 'distance' and 'time' in scope to pass to it. Call 'Speed' explicitly with the values you want to pass.",
+            renamed.Message);
+
+        // The explicit call passes the values the programmer chose.
+        Assert.Equal("4", Display(
+            "Speed = distance / time\nKineticEnergy(m, d, t) = m * Speed(d, t) ^ 2 / 2\n\nKineticEnergy(2, 10, 5)"));
     }
 
     // ── "Formulas That Use Formulas" and "Equal Arguments": one name is one input, however often it appears ──

@@ -180,7 +180,7 @@ internal static class NameSuggestions
         observations?.RecordSuggestionDistanceCells(cells);
         return bestIsAmbiguous || best is null
             ? null
-            : new NameSuggestion(best);
+            : new NameSuggestion(best, distance: bestDistance);
     }
 
     /// <summary>
@@ -252,7 +252,7 @@ internal static class NameSuggestions
         observations?.RecordSuggestionDistanceCells(cells);
         return bestIsAmbiguous || best is null
             ? null
-            : new NameSuggestion(best, qualifier, isReceiverMember: true);
+            : new NameSuggestion(best, qualifier, isReceiverMember: true, distance: bestDistance);
     }
 
     /// <summary>
@@ -625,6 +625,14 @@ internal struct MessageSuggestionAllowance()
     /// in the allowance (charged), otherwise none.
     /// </summary>
     internal string? SuggestedName(ImplicitParameterProvenance note)
+        => Suggestion(note)?.EligibleName;
+
+    /// <summary>
+    /// <see cref="SuggestedName"/> with the suggestion's kind and winning distance, charged identically: a renderer that
+    /// keeps only some suggestions (a closed list's forwarding explanation, <see cref="KatLangError"/>) still charges every
+    /// note it reads, so the allowance — and so every other note's text — is the same as without that choice.
+    /// </summary>
+    internal NameSuggestion? Suggestion(ImplicitParameterProvenance note)
     {
         var candidates = note.SuggestionCandidateCount;
         var confirmations = note.SuggestionConfirmationCount;
@@ -633,7 +641,7 @@ internal struct MessageSuggestionAllowance()
 
         _remainingCandidates -= candidates;
         _remainingConfirmations -= confirmations;
-        return note.SuggestedName;
+        return note.EligibleSuggestion;
     }
 }
 

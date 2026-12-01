@@ -104,6 +104,12 @@ internal sealed class ImplicitParameterProvenance
     internal string? SuggestedName => Suggestion?.EligibleName;
 
     /// <summary>
+    /// The suggestion <see cref="SuggestedName"/> spells, with its kind and winning distance (one evaluation: the same
+    /// published result). A rendered message reads it only within its allowance (<see cref="MessageSuggestionAllowance"/>).
+    /// </summary>
+    internal NameSuggestion? EligibleSuggestion => Suggestion;
+
+    /// <summary>
     /// Whether the suggestion has been computed — false until its first read (see the class
     /// documentation), so a front end that renders no diagnostic compares no candidate.
     /// </summary>
@@ -345,18 +351,34 @@ internal sealed record DotMemberFallbackOrigin(string ReceiverDescription);
 /// </summary>
 internal sealed class NameSuggestion
 {
-    internal NameSuggestion(string name, string? receiverQualifier = null, bool isReceiverMember = false)
+    internal NameSuggestion(string name, string? receiverQualifier = null, bool isReceiverMember = false, int? distance = null)
     {
         Name = name;
         ReceiverQualifier = receiverQualifier;
         IsReceiverMember = isReceiverMember;
+        Distance = distance;
     }
 
     private string Name { get; }
 
     private string? ReceiverQualifier { get; }
 
-    private bool IsReceiverMember { get; }
+    /// <summary>Whether this is a member of a statically known receiver (spelled with it), not a bare lexical name.</summary>
+    internal bool IsReceiverMember { get; }
+
+    /// <summary>
+    /// The winning distance of the selection that chose this suggestion (<see cref="NameSuggestions"/>): 0 for a
+    /// respelling that differs only in case, otherwise the optimal-string-alignment distance, an adjacent transposition
+    /// counting as one edit; null for a suggestion built without one.
+    /// </summary>
+    internal int? Distance { get; }
+
+    /// <summary>
+    /// A bare lexical correction that differs from the written name only in case or by one edit, an adjacent
+    /// transposition included: the strong near-miss a closed list's forwarding explanation keeps beside it
+    /// (<see cref="KatLangError"/>).
+    /// </summary>
+    internal bool IsOneEditLexicalCorrection => !IsReceiverMember && Distance is <= 1;
 
     // The completed tree may name a different receiver than the one the note
     // was recorded against. A spelling from that former receiver must also be a

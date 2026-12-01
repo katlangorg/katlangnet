@@ -329,6 +329,32 @@ public sealed class CliApplicationTests
             result.TrimmedError);
     }
 
+    [Fact]
+    // The tutorial's shortened-name example: the closed list `(m, d, t)` has nothing named `distance` or `time`
+    // to pass to `Speed` by name, so the read fails with zero arguments. The report stays at the written `Speed`
+    // under the call's context, first explains why (naming only the unavailable inputs) and offers the explicit
+    // call; the weak `distance` -> `distinct` near-miss is not offered. The repair the message offers runs.
+    public async Task Eval_ClosedListFormulaRead_ExplainsTheZeroArguments_AndTheExplicitCallRuns()
+    {
+        var failure = await Cli.InvokeAsync("eval", "Speed = distance / time\nKineticEnergy(m, d, t) = m * Speed ^ 2 / 2\n\nKineticEnergy(2, 10, 5)");
+
+        Assert.Equal(Failure, failure.ExitCode);
+        Assert.Equal("", failure.Output);
+        Assert.Equal(
+            "[2:30] while evaluating call to KineticEnergy: Property 'Speed' expects 2 parameters, but was called with 0 arguments.\n"
+            + "Reading 'Speed' here supplies no arguments. There are no parameters named 'distance' and 'time' in scope to pass to it. "
+            + "Call 'Speed' explicitly with the values you want to pass.\n"
+            + "An implicit parameter 'distance' was inferred at [1:9].\n"
+            + "An implicit parameter 'time' was inferred at [1:20].",
+            failure.TrimmedError);
+
+        var repaired = await Cli.InvokeAsync("eval", "Speed = distance / time\nKineticEnergy(m, d, t) = m * Speed(d, t) ^ 2 / 2\n\nKineticEnergy(2, 10, 5)");
+
+        Assert.Equal(Success, repaired.ExitCode);
+        Assert.Equal("", repaired.Error);
+        Assert.Equal("4", repaired.TrimmedOutput);
+    }
+
     [Theory]
     // The Q-27 + Q-06 error taxonomy as a user sees it: each message names the violated contract.
     [InlineData("map([1, 2], 5)", "[1:13] while evaluating call to map: The map transform is not callable: the argument supplied for it is a value, not an algorithm. Pass an algorithm: a named algorithm, a builtin, or a block { ... }.")]

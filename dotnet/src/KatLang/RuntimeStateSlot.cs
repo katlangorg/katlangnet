@@ -11,7 +11,9 @@ namespace KatLang;
 /// plan's route memoizes on its dot node (<see cref="Expr.DotCall.ArgumentlessEdge"/>, which validates the
 /// memo's owner so a <c>with</c> copy never reuses it),
 /// <see cref="EvalError.ArityMismatch.InferredImplicitParameters"/>,
-/// <see cref="EvalError.UnresolvedImplicitParams.InferredImplicitParameters"/>).
+/// <see cref="EvalError.UnresolvedImplicitParams.InferredImplicitParameters"/>, and a closed list's
+/// forwarding gap on a blocked bare reference and on its rejection,
+/// <see cref="Expr.Resolve.ForwardingGap"/> and <see cref="EvalError.ArityMismatch.ForwardingGap"/>).
 /// <para>Declared as a private field of the carrying record and exposed through an
 /// internal init-only property. The record's SYNTHESIZED copy constructor copies
 /// the one reference like any other field, so every <c>with</c> copy is a view of
