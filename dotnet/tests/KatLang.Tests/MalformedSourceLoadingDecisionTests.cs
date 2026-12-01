@@ -1,0 +1,536 @@
+using System.Collections.Concurrent;
+using KatLang.Semantics;
+
+namespace KatLang.Tests;
+
+/// <summary>
+/// Current behavior behind <c>docs/design/malformed-source-loading-owner-decision-brief-2026-12.md</c>:
+/// what a document whose own parse reported an error fetches, and what a module whose parse fails
+/// reports. Every observation goes through the public parse and run surfaces
+/// (<see cref="Parser.ParseAsync"/>, <see cref="KatLangEngine.RunAsync"/>, and the synchronous
+/// <see cref="Parser.Parse(string, RunOptions?)"/> / <see cref="KatLangEngine.Run"/>) with a
+/// deterministic in-memory downloader that records each request in order and a host operation
+/// <c>Probe()</c> that records whether evaluation started. Each section names the options of the brief
+/// that change its expectations; the controls change under none of them. Semantics are unchanged
+/// pending the owner's decision.
+/// </summary>
+public sealed class MalformedSourceLoadingDecisionTests
+{
+    private const string Host = "modules.example";
+    private const string Prefix = "https://" + Host + "/";
+
+    private const string GoodUrl = Prefix + "good.kat";
+    private const string ChainUrl = Prefix + "chain.kat";
+    private const string TypoUrl = Prefix + "typo.kat";
+    private const string LexicalUrl = Prefix + "lexical.kat";
+    private const string TwoErrorsUrl = Prefix + "twoerrors.kat";
+    private const string HtmlUrl = Prefix + "html.kat";
+    private const string ReservedUrl = Prefix + "reserved.kat";
+    private const string MixedFirstUrl = Prefix + "mixedfirst.kat";
+    private const string MixedLaterUrl = Prefix + "mixedlater.kat";
+    private const string DeepUrl = Prefix + "deep.kat";
+    private const string DeepReservedUrl = Prefix + "deepreserved.kat";
+    private const string ElabUrl = Prefix + "elab.kat";
+    private const string WarnUrl = Prefix + "warn.kat";
+    private const string NestedBadUrl = Prefix + "nestedbad.kat";
+    private const string BrokenLoaderUrl = Prefix + "brokenloader.kat";
+    private const string BigUrl = Prefix + "big.kat";
+    private const string AbsentUrl = Prefix + "absent.kat";
+    private const string CancelUrl = Prefix + "cancel.kat";
+
+    private const string LoadGood = "load('" + GoodUrl + "')";
+    private const string LoadChain = "load('" + ChainUrl + "')";
+    private const string LoadTypo = "load('" + TypoUrl + "')";
+    private const string LoadLexical = "load('" + LexicalUrl + "')";
+    private const string LoadTwoErrors = "load('" + TwoErrorsUrl + "')";
+    private const string LoadHtml = "load('" + HtmlUrl + "')";
+    private const string LoadReserved = "load('" + ReservedUrl + "')";
+    private const string LoadMixedFirst = "load('" + MixedFirstUrl + "')";
+    private const string LoadMixedLater = "load('" + MixedLaterUrl + "')";
+    private const string LoadDeep = "load('" + DeepUrl + "')";
+    private const string LoadDeepReserved = "load('" + DeepReservedUrl + "')";
+    private const string LoadElab = "load('" + ElabUrl + "')";
+    private const string LoadWarn = "load('" + WarnUrl + "')";
+    private const string LoadNestedBad = "load('" + NestedBadUrl + "')";
+    private const string LoadBrokenLoader = "load('" + BrokenLoaderUrl + "')";
+    private const string LoadBig = "load('" + BigUrl + "')";
+    private const string LoadAbsent = "load('" + AbsentUrl + "')";
+    private const string LoadCancel = "load('" + CancelUrl + "')";
+
+    /// <summary>A family whose second clause loads its module on demand, at line 3, column 7.</summary>
+    private const string BranchPrefix = "F(0) = 42\nF(n) = {\n  M = ";
+    private const string BranchSuffix = "\n  M.Value + n\n}\n";
+
+    /// <summary>Six hundred nested groups: more than the parser accepts in any document.</summary>
+    private static readonly string Deep = "Deep = " + new string('(', 600) + "1" + new string(')', 600);
+
+    private static readonly Dictionary<string, string> Texts = new(StringComparer.Ordinal)
+    {
+        [GoodUrl] = "public Value = 10\nValue",
+        [ChainUrl] = "public Inner = " + LoadGood + "\nInner",
+        // The group opened on line 3 is reported at the end of the text (line 4, column 2).
+        [TypoUrl] = "public A = 1\npublic B = 2\npublic C = (1, 2\nA",
+        [LexicalUrl] = "public A = 1\n@\nA",
+        [TwoErrorsUrl] = "public A = [1)\npublic B = (2\nA",
+        [HtmlUrl] = "<!doctype html>\n<html><body>Not found</body></html>",
+        [ReservedUrl] = "public A = 1\npublic load = 5\nA",
+        // A lexical error on line 1 precedes the reserved declaration on line 2.
+        [MixedFirstUrl] = "@\npublic load = 5\n1",
+        [MixedLaterUrl] = "public load = 5\nX = (1, 2\n1",
+        [DeepUrl] = Deep + "\n1",
+        [DeepReservedUrl] = "public load = 5\n" + Deep + "\n1",
+        // Parses; its closed list names an undeclared identifier.
+        [ElabUrl] = "F() = missing\npublic Value = 10\nValue",
+        // Parses with one warning (Q-49).
+        [WarnUrl] = "F(x) = 1\nF(0) = 2\npublic Value = F(0)\nValue",
+        [NestedBadUrl] = "public Inner = " + LoadTypo + "\nInner",
+        [BrokenLoaderUrl] = "public A = [1)\npublic B = " + LoadGood + "\nA",
+        // 225 UTF-16 code units.
+        [BigUrl] = "public Value = 10\n#" + new string('x', 200) + "\nValue",
+    };
+
+    private const string InvalidSourceAdvice =
+        "the downloaded content is not valid KatLang source. Check that the URL is correct and points directly to a KatLang .kat file.";
+
+    private const string Unreachable = "This clause is unreachable because the earlier 'F(x)' clause on line 1 matches every argument.";
+
+    /// <summary>
+    /// The deterministic downloader: serves <see cref="Texts"/>, fails an unknown address like a missing
+    /// file, and cancels the run's source-processing token when asked for <see cref="CancelUrl"/>. It
+    /// records every request in order, and <c>Probe()</c> counts the evaluations that reach it.
+    /// </summary>
+    private sealed class Library : IDisposable
+    {
+        private readonly CancellationTokenSource _cancel = new();
+        private readonly ConcurrentQueue<string> _requests = new();
+        private int _probeCalls;
+
+        public CancellationToken Token => _cancel.Token;
+
+        public string[] Fetched => [.. _requests.Select(static url => url[Prefix.Length..^".kat".Length])];
+
+        public int ProbeCalls => Volatile.Read(ref _probeCalls);
+
+        public RunOptions Options(SourceProcessingLimits? limits = null) => new()
+        {
+            DownloadCode = Download,
+            AllowedHosts = [Host],
+            HostOperations = ProbeOperation(),
+            SourceProcessingCancellationToken = _cancel.Token,
+            SourceProcessingLimits = limits,
+        };
+
+        public RunOptions WithoutDownloader() => new() { HostOperations = ProbeOperation() };
+
+        public void Dispose() => _cancel.Dispose();
+
+        private HostOperations ProbeOperation() => HostOperations.Create(HostOperation.Create("Probe", (_, _) =>
+        {
+            Interlocked.Increment(ref _probeCalls);
+            return new Result.Atom(1);
+        }));
+
+        private ValueTask<string> Download(string url, CancellationToken cancellationToken)
+        {
+            _requests.Enqueue(url);
+            if (url == CancelUrl)
+            {
+                _cancel.Cancel();
+                throw new OperationCanceledException(_cancel.Token);
+            }
+
+            return Texts.TryGetValue(url, out var text)
+                ? ValueTask.FromResult(text)
+                : throw new InvalidOperationException("404 Not Found");
+        }
+    }
+
+    private static string Show(SourceSpan? span)
+        => span is { } s ? $"{s.Start.Line}:{s.Start.Column}-{s.End.Line}:{s.End.Column}" : "-";
+
+    private static string Show(Diagnostic diagnostic)
+        => (diagnostic.Severity == DiagnosticSeverity.Warning ? "warning " : "") + $"{diagnostic.Code} @ {Show(diagnostic.Span)}";
+
+    private static string Show(KatLangError error) => $"{error.Code} @ {Show(error.Span)}";
+
+    private static SourceProcessingLimits? Limits(string? limit)
+    {
+        if (limit is null)
+            return null;
+        var parts = limit.Split(' ');
+        var value = int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
+        return parts[0] switch
+        {
+            "source" => new SourceProcessingLimits { MaxSourceLength = value },
+            "aggregate" => new SourceProcessingLimits { MaxAggregateSourceLength = value },
+            "modules" => new SourceProcessingLimits { MaxModuleCount = value },
+            "diagnostics" => new SourceProcessingLimits { MaxDiagnosticCount = value },
+            _ => throw new ArgumentOutOfRangeException(nameof(limit), limit, null),
+        };
+    }
+
+    /// <summary>
+    /// <see cref="Parser.ParseAsync"/> and then <see cref="KatLangEngine.RunAsync"/>, each with a fresh
+    /// downloader: both fetch <paramref name="fetched"/> in that order, the parse lists exactly
+    /// <paramref name="diagnostics"/>, the run is a <see cref="RunResult.ParseFailure"/> holding the
+    /// error-severity entries of that list, and nothing is evaluated.
+    /// </summary>
+    private static async Task<(ParseResult Parse, RunResult.ParseFailure Run)> ExpectRefusal(
+        string source, string? limit, string fetched, params string[] diagnostics)
+    {
+        using var parseLibrary = new Library();
+        var parse = await Parser.ParseAsync(source, parseLibrary.Options(Limits(limit)));
+        Assert.Equal(fetched.Split(' ', StringSplitOptions.RemoveEmptyEntries), parseLibrary.Fetched);
+        Assert.Equal(diagnostics, parse.Diagnostics.Select(Show));
+
+        using var runLibrary = new Library();
+        var run = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(source, runLibrary.Options(Limits(limit))));
+        Assert.Equal(fetched.Split(' ', StringSplitOptions.RemoveEmptyEntries), runLibrary.Fetched);
+        Assert.Equal(
+            parse.Diagnostics.Where(static d => d.Severity == DiagnosticSeverity.Error).Select(static d => (Show(d), d.Message)),
+            run.Errors.Select(static e => (Show(e), e.Message)));
+        Assert.Equal(0, runLibrary.ProbeCalls);
+        return (parse, run);
+    }
+
+    // ── The fetch decision: what F-B (and on the run surface F-C) would change ─────────────────
+    //
+    // A root parse error leaves the ordinary loader walk enabled. Admission, budgets, cancellation
+    // and cache hits still decide which eager directives reach the downloader.
+
+    [Theory]
+    // Error before the directive: the unclosed group swallows the next line, directive included.
+    [InlineData("X = (1, 2\nM = " + LoadGood + "\nM.Value + Probe()", "good",
+        "DeclarationInParentheses @ 2:1-2:2", "UnexpectedToken @ 3:18-3:18")]
+    // Error after the directive; a lexical error; the directive inside the malformed group itself.
+    [InlineData("M = " + LoadGood + "\nX = [1)\nM.Value + Probe()", "good", "UnexpectedToken @ 2:7-2:8")]
+    [InlineData("@\nM = " + LoadGood + "\nM.Value + Probe()", "good", "UnexpectedCharacter @ 1:1-1:2")]
+    [InlineData("M = (" + LoadGood + ", 2\nM", "good", "UnexpectedToken @ 2:2-2:2")]
+    // Q-62: the reserved declaration is a parser error, and the directive beside it is still fetched.
+    [InlineData("load(x) = x + 1\nAnswer = " + LoadGood + "\nAnswer", "good", "ReservedLoadBinding @ 1:1-1:5")]
+    // `open 'url'` sugar, and a module whose own directive is fetched too.
+    [InlineData("open '" + GoodUrl + "'\nX = [1)\nValue + Probe()", "good", "UnexpectedToken @ 2:7-2:8")]
+    [InlineData("X = [1)\nM = " + LoadChain + "\nM.Inner", "chain good", "UnexpectedToken @ 1:7-1:8")]
+    public Task ADocumentSyntaxError_StillFetchesItsEagerModules_AndNothingIsEvaluated(string source, string fetched, params string[] errors)
+        => ExpectRefusal(source, null, fetched, errors);
+
+    [Theory]
+    // A failed download, and an elaboration error of the module or of the document: each is reported
+    // after the document's own syntax errors, because the modules were fetched.
+    [InlineData("X = [1)\nM = " + LoadAbsent + "\nM", null, "absent",
+        "UnexpectedToken @ 1:7-1:8", "LoadFetchFailed @ 2:5-2:47")]
+    [InlineData("X = [1)\nM = " + LoadElab + "\nM.Value", null, "elab",
+        "UnexpectedToken @ 1:7-1:8", "UndeclaredIdentifier @ 2:1-2:2")]
+    [InlineData("X = [1)\nF() = missing\nM = " + LoadGood + "\nM.Value", null, "good",
+        "UnexpectedToken @ 1:7-1:8", "UndeclaredIdentifier @ 2:7-2:14")]
+    // Source-processing limits are charged and enforced for the fetched modules.
+    [InlineData("X = [1)\nM = " + LoadBig + "\nM", "source 120", "big",
+        "UnexpectedToken @ 1:7-1:8", "SourceLengthExceeded @ 2:5-2:44")]
+    [InlineData("X = [1)\nM = " + LoadBig + "\nM", "aggregate 150", "big",
+        "UnexpectedToken @ 1:7-1:8", "AggregateSourceLengthExceeded @ 2:5-2:44")]
+    [InlineData("X = [1)\nM = " + LoadChain + "\nM", "modules 1", "chain",
+        "UnexpectedToken @ 1:7-1:8", "ModuleCountExceeded @ 2:5-2:46")]
+    [InlineData("X = [1)\nM = " + LoadDeep + "\nM", null, "deep",
+        "UnexpectedToken @ 1:7-1:8", "ModuleNestingTooDeep @ 2:5-2:45")]
+    // A full list still fetches: the module's report is dropped behind the marker.
+    [InlineData("M = " + LoadTypo + "\nX = [1)\nM", "diagnostics 1", "typo",
+        "UnexpectedToken @ 2:7-2:8", "DiagnosticCountExceeded @ -")]
+    public Task ADocumentSyntaxError_IsFollowedByWhatItsFetchedModulesReport(
+        string source, string? limit, string fetched, params string[] diagnostics)
+        => ExpectRefusal(source, limit, fetched, diagnostics);
+
+    [Theory]
+    // Both decisions reach these: the fetch, and the summary of the malformed module it fetched. The
+    // directives are processed in written order: chain (with its nested good), typo, good from the cache, absent.
+    [InlineData("X = [1)\nM = " + LoadTypo + "\nM.A", "typo", "UnexpectedToken @ 1:7-1:8", "InvalidLoadedSource @ 2:5-2:45")]
+    [InlineData("A = " + LoadChain + "\nX = [1)\nB = " + LoadTypo + "\nC = " + LoadGood + "\nD = " + LoadAbsent + "\nA",
+        "chain good typo absent",
+        "UnexpectedToken @ 2:7-2:8", "InvalidLoadedSource @ 3:5-3:45", "LoadFetchFailed @ 5:5-5:47")]
+    public Task ADocumentSyntaxError_IsFollowedByTheSummaryOfAMalformedModule(string source, string fetched, params string[] diagnostics)
+        => ExpectRefusal(source, null, fetched, diagnostics);
+
+    [Fact]
+    public Task LoaderReportsFollowTheRecoveredTreeTraversalAcrossPropertiesAndOutputRows()
+    {
+        // The output block comes first in the text, but the root's properties are visited first.
+        const string source = "{\n  M = " + LoadAbsent + "\n  M\n}\nB = " + LoadTypo + "\nX = [1)\nProbe()";
+        return ExpectRefusal(source, null, "typo absent",
+            "UnexpectedToken @ 6:7-6:8", "InvalidLoadedSource @ 5:5-5:45", "LoadFetchFailed @ 2:7-2:49");
+    }
+
+    [Fact]
+    public async Task ADocumentSyntaxError_StillChargesACachedSplice_ItsDistinctResolvedClosure()
+    {
+        // The cached view contains another module. Charging just the top module would admit
+        // the second splice even at the lower limit. Neither limit causes a second download.
+        const string source = "X = [1)\nA = " + LoadChain + "\nB = " + LoadChain + "\nA";
+        var closureLength = Texts[ChainUrl].Length + Texts[GoodUrl].Length;
+        var admitting = source.Length + 2 * closureLength;
+        await ExpectRefusal(source, $"aggregate {admitting - 1}", "chain good",
+            "UnexpectedToken @ 1:7-1:8", "AggregateSourceLengthExceeded @ 3:5-3:46");
+        await ExpectRefusal(source, $"aggregate {admitting}", "chain good", "UnexpectedToken @ 1:7-1:8");
+    }
+
+    [Fact]
+    public async Task ADocumentSyntaxError_ListsAModuleWarningInTheParse_ButNotInTheRun()
+    {
+        var (parse, _) = await ExpectRefusal("X = [1)\nM = " + LoadWarn + "\nM.Value", null, "warn",
+            "UnexpectedToken @ 1:7-1:8", "warning UnreachableClauseAfterCatchAll @ 2:5-2:45");
+        Assert.Equal($"[while loading {WarnUrl}] {Unreachable}", parse.Diagnostics[1].Message);
+    }
+
+    [Fact]
+    public async Task ADocumentSyntaxError_CancelledDuringTheFetch_ThrowsInsteadOfReturningTheSyntaxError()
+    {
+        const string source = "X = [1)\nM = " + LoadCancel + "\nM";
+        using (var library = new Library())
+        {
+            var cancelled = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Parser.ParseAsync(source, library.Options()));
+            Assert.Equal(library.Token, cancelled.CancellationToken);
+            Assert.Equal(["cancel"], library.Fetched);
+        }
+
+        using (var library = new Library())
+        {
+            var cancelled = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => KatLangEngine.RunAsync(source, library.Options()));
+            Assert.Equal(library.Token, cancelled.CancellationToken);
+            Assert.Equal(["cancel"], library.Fetched);
+            Assert.Equal(0, library.ProbeCalls);
+        }
+    }
+
+    [Fact]
+    public async Task ADocumentSyntaxError_StillGivesEditorsTheModulesMembers()
+    {
+        // Only Parser.ParseAsync: the semantic model of the recovered document resolves the opened name
+        // through the fetched module.
+        using var library = new Library();
+        var parse = await Parser.ParseAsync("open '" + GoodUrl + "'\nX = [1)\nValue", library.Options());
+        Assert.Equal(["UnexpectedToken @ 2:7-2:8"], parse.Diagnostics.Select(Show));
+        Assert.Equal(["good"], library.Fetched);
+
+        var model = SemanticModelBuilder.Build(parse);
+        var value = model.FindResolutionAt(new SourcePosition(3, 1));
+        Assert.NotNull(value);
+        Assert.Equal("Value", value.Occurrence.Name);
+        Assert.Equal(IdentifierClassification.PropertyReference, value.Classification);
+        Assert.NotNull(value.ResolvedProperty);
+    }
+
+    // ── The module-diagnostic decision: what D-B (message) and D-C (code and message) would change ──
+    //
+    // A module whose parse fails is ONE error at the import site: the load call, or the URL of `open`
+    // sugar, in the loading document. Its message says neither where the module is malformed nor how.
+
+    [Theory]
+    [InlineData("M = " + LoadTypo + "\nProbe()", "typo", TypoUrl, "1:5-1:45")]
+    [InlineData("M = " + LoadLexical + "\nProbe()", "lexical", LexicalUrl, "1:5-1:48")]
+    [InlineData("M = " + LoadTwoErrors + "\nProbe()", "twoerrors", TwoErrorsUrl, "1:5-1:50")]
+    [InlineData("open '" + TypoUrl + "'\nProbe()", "typo", TypoUrl, "1:6-1:40")]
+    // The malformed module is reached through a valid one: the document's import site names the inner URL.
+    [InlineData("M = " + LoadNestedBad + "\nProbe()", "nestedbad typo", TypoUrl, "1:5-1:50")]
+    [InlineData("G = " + LoadGood + "\nM = " + LoadTypo + "\nG.Value + Probe()", "good typo", TypoUrl, "2:5-2:45")]
+    public async Task AMalformedModule_IsOneInvalidLoadedSource_AtTheImportSite_WithoutItsFirstError(
+        string source, string fetched, string named, string site)
+    {
+        var (parse, _) = await ExpectRefusal(source, null, fetched, $"InvalidLoadedSource @ {site}");
+        Assert.Equal($"load: cannot load '{named}': {InvalidSourceAdvice}", Assert.Single(parse.Diagnostics).Message);
+    }
+
+    [Fact]
+    public async Task AMalformedModule_IsFetchedAndReportedAgain_AtEveryWrittenSite()
+    {
+        // A failed module is not cached.
+        var (parse, _) = await ExpectRefusal("A = " + LoadTypo + "\nB = " + LoadTypo + "\nProbe()", null, "typo typo",
+            "InvalidLoadedSource @ 1:5-1:45", "InvalidLoadedSource @ 2:5-2:45");
+        Assert.All(parse.Diagnostics, d => Assert.Equal($"load: cannot load '{TypoUrl}': {InvalidSourceAdvice}", d.Message));
+    }
+
+    [Theory]
+    // A branch that loads its module on demand: the parse fetches only the eager modules; selecting the
+    // branch fetches its module during evaluation, and that evaluation fails at the branch's own directive.
+    [InlineData(BranchPrefix + LoadTypo + BranchSuffix + "Probe() + F(1)", "", "typo", TypoUrl, "3:7-3:47")]
+    [InlineData(BranchPrefix + LoadLexical + BranchSuffix + "Probe() + F(1)", "", "lexical", LexicalUrl, "3:7-3:50")]
+    [InlineData(BranchPrefix + LoadNestedBad + BranchSuffix + "Probe() + F(1)", "", "nestedbad typo", TypoUrl, "3:7-3:52")]
+    // The run stops at the first failed selection, after one fetch.
+    [InlineData(BranchPrefix + LoadTypo + BranchSuffix + "Probe() + F(1) + F(2)", "", "typo", TypoUrl, "3:7-3:47")]
+    [InlineData("G = " + LoadGood + "\n" + BranchPrefix + LoadTypo + BranchSuffix + "G.Value + Probe() + F(1)", "good", "good typo",
+        TypoUrl, "4:7-4:47")]
+    public async Task ASelectedDeferredMalformedModule_FailsThatEvaluation_AtTheBranchsDirective(
+        string source, string parsed, string fetched, string named, string site)
+    {
+        using var parseLibrary = new Library();
+        var parse = await Parser.ParseAsync(source, parseLibrary.Options());
+        Assert.Empty(parse.Diagnostics);
+        Assert.Equal(parsed.Split(' ', StringSplitOptions.RemoveEmptyEntries), parseLibrary.Fetched);
+
+        using var runLibrary = new Library();
+        var failure = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(source, runLibrary.Options()));
+        var error = Assert.Single(failure.Errors);
+        Assert.Equal($"InvalidLoadedSource @ {site}", Show(error));
+        Assert.Equal($"while evaluating call to F: load: cannot load '{named}': {InvalidSourceAdvice}", error.Message);
+        Assert.Equal(fetched.Split(' '), runLibrary.Fetched);
+        Assert.Equal(1, runLibrary.ProbeCalls);
+    }
+
+    // ── What only D-C would change, and only if an earlier error replaces Q-62's report ─────────
+    //
+    // Q-62: the reserved declaration is named even though a lexical error precedes it in the module.
+
+    [Fact]
+    public async Task AReservedDeclarationAfterAnEarlierModuleError_IsTheReportedClassification()
+    {
+        var (parse, _) = await ExpectRefusal("M = " + LoadMixedFirst + "\nProbe()", null, "mixedfirst", "ReservedLoadBinding @ 1:5-1:51");
+        Assert.Equal(
+            $"load: cannot load '{MixedFirstUrl}'. The module declares `load` at line 2, column 8. " +
+            "The name is reserved for module imports. Rename that declaration and its uses in the module.",
+            Assert.Single(parse.Diagnostics).Message);
+
+        using var library = new Library();
+        var failure = Assert.IsType<RunResult.EvalFailure>(
+            await KatLangEngine.RunAsync(BranchPrefix + LoadMixedFirst + BranchSuffix + "Probe() + F(1)", library.Options()));
+        var error = Assert.Single(failure.Errors);
+        Assert.Equal("ReservedLoadBinding @ 3:7-3:53", Show(error));
+        Assert.Contains("The module declares `load` at line 2, column 8.", error.Message, StringComparison.Ordinal);
+        Assert.Equal(["mixedfirst"], library.Fetched);
+        Assert.Equal(1, library.ProbeCalls);
+    }
+
+    // ── Controls: no option of the brief changes these ─────────────────────────────────────────
+
+    [Theory]
+    [InlineData(TypoUrl, "UnexpectedToken @ 4:2-4:2")]
+    [InlineData(TwoErrorsUrl, "UnexpectedToken @ 1:14-1:15", "UnexpectedToken @ 3:2-3:2")]
+    [InlineData(MixedFirstUrl, "UnexpectedCharacter @ 1:1-1:2", "ReservedLoadBinding @ 2:8-2:12")]
+    public void TheSameModuleTextParsedDirectly_HasItsOwnCoordinatesAndReportOrder(string url, params string[] errors)
+        => Assert.Equal(errors, SourceProvenance.ExpectFrontEndError(Texts[url]).Select(Show));
+
+    [Fact]
+    public async Task AValidDocument_FetchesItsModule_AndEvaluates()
+    {
+        using var library = new Library();
+        var result = await KatLangEngine.RunAsync("M = " + LoadGood + "\nM.Value + Probe()", library.Options());
+        Assert.Equal("11", Assert.IsType<RunResult.Success>(result).ToDisplayString());
+        Assert.Equal(["good"], library.Fetched);
+        Assert.Equal(1, library.ProbeCalls);
+    }
+
+    [Theory]
+    // A directive only a branch holds is never fetched by the parse, and a refused document never evaluates.
+    [InlineData(BranchPrefix + LoadGood + BranchSuffix + "X = [1)\nF(1)", "UnexpectedToken @ 6:7-6:8")]
+    [InlineData(BranchPrefix + LoadTypo + BranchSuffix + "X = [1)\nF(1)", "UnexpectedToken @ 6:7-6:8")]
+    public Task ADeferredDirective_IsNeverFetched_WhenTheDocumentHasASyntaxError(string source, string error)
+        => ExpectRefusal(source, null, "", error);
+
+    [Fact]
+    public void TheSynchronousSurfaces_NeverFetch()
+    {
+        const string source = "M = " + LoadGood + "\nX = [1)\nM.Value + Probe()";
+        using var library = new Library();
+
+        // Without a downloader: the syntax error, then the unavailable directive.
+        string[] expected = ["UnexpectedToken @ 2:7-2:8", "LoadElaborationUnavailable @ 1:5-1:45"];
+        Assert.Equal(expected, Parser.Parse(source, library.WithoutDownloader()).Diagnostics.Select(Show));
+        Assert.Equal(expected, Assert.IsType<RunResult.ParseFailure>(KatLangEngine.Run(source, library.WithoutDownloader())).Errors.Select(Show));
+
+        // With one: refused before parsing.
+        Assert.Throws<InvalidOperationException>(() => Parser.Parse(source, library.Options()));
+        Assert.Throws<InvalidOperationException>(() => KatLangEngine.Run(source, library.Options()));
+        Assert.Empty(library.Fetched);
+        Assert.Equal(0, library.ProbeCalls);
+    }
+
+    [Fact]
+    public async Task AMalformedModule_FetchesNoneOfItsOwnDirectives()
+    {
+        // The module writes a valid directive after its syntax error; only the module itself is fetched.
+        using var library = new Library();
+        var parse = await Parser.ParseAsync("M = " + LoadBrokenLoader + "\nProbe()", library.Options());
+        Assert.Equal(new SourceSpan(1, 5, 1, 53), Assert.Single(parse.Diagnostics).Span);
+        Assert.Equal(["brokenloader"], library.Fetched);
+    }
+
+    [Fact]
+    public async Task AnHtmlResponse_KeepsItsOwnAdvice()
+    {
+        var (parse, _) = await ExpectRefusal("M = " + LoadHtml + "\nProbe()", null, "html", "InvalidLoadedSource @ 1:5-1:45");
+        Assert.Equal(
+            $"load: cannot load '{HtmlUrl}': the URL returned HTML instead of KatLang source. " +
+            "Check that the URL is correct and points directly to a KatLang .kat file.",
+            Assert.Single(parse.Diagnostics).Message);
+    }
+
+    [Theory]
+    // Q-62: the first reserved declaration is named; another syntax error after it changes nothing.
+    [InlineData("M = " + LoadReserved + "\nProbe()", "reserved", ReservedUrl, "ReservedLoadBinding @ 1:5-1:49", "line 2, column 8")]
+    [InlineData("M = " + LoadMixedLater + "\nProbe()", "mixedlater", MixedLaterUrl, "ReservedLoadBinding @ 1:5-1:51", "line 1, column 8")]
+    // A structural refusal keeps its code, and still names a reserved declaration the parser reached.
+    [InlineData("M = " + LoadDeep + "\nProbe()", "deep", DeepUrl, "ModuleNestingTooDeep @ 1:5-1:45", null)]
+    [InlineData("M = " + LoadDeepReserved + "\nProbe()", "deepreserved", DeepReservedUrl, "ModuleNestingTooDeep @ 1:5-1:53", "line 1, column 8")]
+    public async Task ReservedAndStructuralModuleRefusals_KeepTheirClassification(
+        string source, string fetched, string named, string diagnostic, string? declaration)
+    {
+        var (parse, _) = await ExpectRefusal(source, null, fetched, diagnostic);
+        var message = Assert.Single(parse.Diagnostics).Message;
+        Assert.StartsWith(
+            diagnostic.StartsWith("Reserved", StringComparison.Ordinal) ? $"load: cannot load '{named}'." : $"load: loading '{named}' at this position",
+            message,
+            StringComparison.Ordinal);
+        if (declaration is null)
+            Assert.DoesNotContain("declares `load`", message, StringComparison.Ordinal);
+        else
+            Assert.Contains($"The module declares `load` at {declaration}.", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AModuleElaborationError_KeepsItsOwnCode_AtTheDeclaringName()
+    {
+        // The module parses, so no summary replaces the pass's own report; it is positioned at `M`.
+        var (parse, _) = await ExpectRefusal("M = " + LoadElab + "\nProbe()", null, "elab", "UndeclaredIdentifier @ 1:1-1:2");
+        Assert.Contains("Identifier 'missing'", Assert.Single(parse.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AModuleWarning_IsReportedAtTheImportSite_AndTheProgramRuns()
+    {
+        using var library = new Library();
+        var parse = await Parser.ParseAsync("M = " + LoadWarn + "\nProbe()", library.Options());
+        Assert.Equal(["warning UnreachableClauseAfterCatchAll @ 1:5-1:45"], parse.Diagnostics.Select(Show));
+
+        using var runLibrary = new Library();
+        Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync("M = " + LoadWarn + "\nProbe()", runLibrary.Options()));
+        Assert.Equal(1, runLibrary.ProbeCalls);
+    }
+
+    [Theory]
+    // Not selected: nothing is fetched and the program runs.
+    [InlineData(BranchPrefix + LoadTypo + BranchSuffix + "F(0) + Probe()", "", "ok 43")]
+    // Selected: a valid module, a reserved declaration, a structural refusal.
+    [InlineData(BranchPrefix + LoadGood + BranchSuffix + "Probe() + F(1)", "good", "ok 12")]
+    [InlineData(BranchPrefix + LoadReserved + BranchSuffix + "Probe() + F(1)", "reserved", "ReservedLoadBinding @ 3:7-3:51")]
+    [InlineData(BranchPrefix + LoadDeep + BranchSuffix + "Probe() + F(1)", "deep", "ModuleNestingTooDeep @ 3:7-3:47")]
+    public async Task DeferredSelections_Controls(string source, string fetched, string expected)
+    {
+        using var library = new Library();
+        var observed = await KatLangEngine.RunAsync(source, library.Options()) switch
+        {
+            RunResult.Success success => "ok " + success.ToDisplayString(),
+            RunResult.EvalFailure failure => Show(Assert.Single(failure.Errors)),
+            var other => other.ToDisplayString(),
+        };
+        Assert.Equal(expected, observed);
+        Assert.Equal(fetched.Split(' ', StringSplitOptions.RemoveEmptyEntries), library.Fetched);
+        Assert.Equal(1, library.ProbeCalls);
+    }
+
+    [Fact]
+    public async Task ADeferredFetchCancelled_ThrowsTheConfiguredToken()
+    {
+        using var library = new Library();
+        var cancelled = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => KatLangEngine.RunAsync(BranchPrefix + LoadCancel + BranchSuffix + "Probe() + F(1)", library.Options()));
+        Assert.Equal(library.Token, cancelled.CancellationToken);
+        Assert.Equal(["cancel"], library.Fetched);
+        Assert.Equal(1, library.ProbeCalls);
+    }
+}
