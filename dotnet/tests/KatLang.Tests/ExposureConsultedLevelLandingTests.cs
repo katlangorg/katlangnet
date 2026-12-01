@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using KatLang.ParserFuzz;
 
 namespace KatLang.Tests;
 
@@ -24,6 +25,11 @@ using Mode = PropertyExposureResolver.SettlementShareMode;
 /// path written in a selected member's body is checked where that body's scope and the reader's chain meet
 /// (<see cref="OffChainExposureDecisionTests"/>, <see cref="ExposureCheckSiteTests"/>): the landing rule here is unchanged, and
 /// two expectations of the clean program below moved with the check site, as their tests say.</para>
+/// <para>Under the check-site rule the archived input and the clean program no longer depend on the landing: their reader
+/// inside the level navigates into a sibling, whose member is checked from the level both chains share, and a scratch
+/// build without the landing publishes the same metadata for both. The landing is still the only record that keeps a
+/// settlement keyed above the level apart from readers outside it when a reader inside the level RE-ENTERS it by name
+/// (2026-12-01): see the re-entry shapes below.</para>
 /// </summary>
 public sealed class ExposureConsultedLevelLandingTests
 {
@@ -37,11 +43,14 @@ public sealed class ExposureConsultedLevelLandingTests
         finally { PropertyExposureResolver.SettlementShareModeForTesting.Value = previous; }
     }
 
-    private sealed record Published(Diagnostic[] Diagnostics, string Metadata, Algorithm.User Root, FrontEndTraversalObservations Observations);
+    private sealed record Published(Diagnostic[] Diagnostics, string Metadata, Algorithm.User Root,
+        FrontEndTraversalObservations Observations);
 
     /// <summary>
     /// The archived comparison's front-end settings: <see cref="Parser.ParseObserved"/> with default options apart from a
     /// source-processing token. The diagnostics are kept, as a recovery tree's metadata is published with them.
+    /// The parse fingerprint includes the exposure of declarations inside expressions. The requirement fingerprint
+    /// adds their required names and capture depths, and covers the stored children of aliases.
     /// </summary>
     private static Published Parse(string source, Mode mode)
         => InMode(mode, () =>
@@ -49,13 +58,15 @@ public sealed class ExposureConsultedLevelLandingTests
             var observations = new FrontEndTraversalObservations();
             using var cancellation = new CancellationTokenSource();
             var parsed = Parser.ParseObserved(source, new RunOptions { SourceProcessingCancellationToken = cancellation.Token }, observations);
-            return new Published([.. parsed.Diagnostics],
-                ExposureSettlementFrameChargeTests.Metadata(parsed.Root), parsed.Root, observations);
+            var metadata = FrontEndFingerprint.ComputeParseResult(parsed.Root, parsed.Diagnostics)
+                + "\n" + FrontEndMemoryProbe.RequirementFingerprint(parsed.Root);
+            return new Published([.. parsed.Diagnostics], metadata, parsed.Root, observations);
         });
 
     /// <summary>
-    /// Every share mode publishes the unshared settlement's diagnostics and metadata, and no declaration of the tree, those
-    /// written inside expressions included, publishes a requirement that no level of its chain can supply.
+    /// Every share mode publishes the unshared settlement's diagnostics and metadata, for every declaration of the tree,
+    /// those written inside expressions included, and none of them publishes a requirement that no level of its chain can
+    /// supply.
     /// </summary>
     private static Published AssertEveryModeIsTheUnsharedSettlement(string source)
     {
@@ -70,6 +81,26 @@ public sealed class ExposureConsultedLevelLandingTests
         }
 
         return production;
+    }
+
+    // The one declaration named `name` anywhere in the tree, those written inside expressions included, by the harness's
+    // one requirement walk.
+    private static Property Declared(Algorithm root, string name)
+    {
+        var finder = new DeclarationFinder(name);
+        finder.VisitAlgorithm(root);
+        return Assert.Single(finder.Found);
+    }
+
+    private sealed class DeclarationFinder(string name) : PublishedRequirementWalker
+    {
+        public List<Property> Found { get; } = [];
+
+        protected override void VisitRequirements(Property property)
+        {
+            if (property.Name == name)
+                Found.Add(property);
+        }
     }
 
     private static Property Member(Algorithm root, params string[] path) => ExposureOpenChainComplexityTests.Member(root, path);
@@ -424,6 +455,151 @@ public sealed class ExposureConsultedLevelLandingTests
     public async Task TheReachableCapture_DecidesEveryRead_OnBothEngines(string row, string expected)
     {
         foreach (var result in await BothEngines(Clean(row)))
+            Assert.Equal(expected, Outcome(result));
+    }
+
+    // ── A reader inside the consulted level that re-enters it by name ───────
+
+    /// <summary>
+    /// THE RE-ENTRY SHAPE (2026-12-01). <c>L(z)</c> opens <c>T.U</c>, and <c>U</c>, declared in <c>L</c>'s own member
+    /// <c>T</c>, reads <c>z</c> by its bare name. <c>B</c>, inside <c>L</c>, selects <c>L</c>'s member <c>D</c> through
+    /// <c>L</c>'s name, and <c>D</c> reads <c>C</c> through the open. <paramref name="reader"/> follows <c>L</c>: a reader of
+    /// <c>L.D</c> outside <c>L</c> and the program's output. LF lines and a final LF.
+    /// </summary>
+    internal static string Reentry(string reader) => $$"""
+        Apply(f) = 0
+        L(z) = {
+          open T.U
+          T = { public U = { public C = 1
+            z } }
+          public D = C + 0
+          public B = L.D
+          B
+        }
+        {{reader}}
+
+        """;
+
+    /// <summary>
+    /// The re-entry shapes: the outside reader written in an output row's block (the frontend fuzz seed
+    /// <c>px_consulted_level_reentry</c>, <see cref="FrontEndCaptureOwnerDepthInvariantTests"/>) or as a member of a sibling,
+    /// the inside reader written in a call argument's block, and the whole shape nested one level deeper, with a reader
+    /// below the consulted level and an outside reader below the sibling.
+    /// </summary>
+    internal static string ReentryShape(string shape) => shape switch
+    {
+        "row reader" => Reentry("{ public X = Apply(L.D)\n  X }.X"),
+        "property reader" => Reentry("P(p) = {\n  public X = L.D\n  p\n}\nL(1)"),
+        "argument-held inside reader" => """
+            Apply(f) = 0
+            L(z) = {
+              open T.U
+              T = { public U = { public C = 1
+                z } }
+              public D = C + 0
+              public B = Apply({ public K = L.D
+                K })
+              B
+            }
+            P(p) = {
+              public X = L.D
+              p
+            }
+            L(1)
+
+            """,
+        "deeper levels" => """
+            M(m) = {
+              L(z) = {
+                open T.U
+                T = { public U = { public C = 1
+                  z + m } }
+                public D = C + 0
+                N(w) = {
+                  public B = M.L.D + w
+                  w
+                }
+                N(2)
+              }
+              P(p) = {
+                R(r) = {
+                  public X = M.L.D + r
+                  r
+                }
+                R(p)
+              }
+              L(1) + P(3)
+            }
+            M(4)
+
+            """,
+        _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, null),
+    };
+
+    /// <summary>
+    /// THE LANDING IS STILL LOAD-BEARING. The reader inside <c>L</c> selects <c>D</c> through <c>L</c>'s name, so <c>D</c>'s
+    /// seed is anchored from the parent of its declaring namespace, at <c>L</c>'s parent, and checked where <c>L</c>'s scope
+    /// and the reader's chain meet, at <c>L</c> itself: a settlement keyed ABOVE the consulted level whose site is that level.
+    /// <c>D</c>'s <c>C</c> consults <c>L</c>'s opens, and the walk of <c>T.U</c> is settled at <c>L</c>. <c>U</c> is anchored
+    /// at <c>L</c>, which declares <c>T</c>. Searching outward from this anchor binds the bare <c>z</c> to <c>L</c>'s
+    /// parameter without recording a site lookup (<c>SummaryScope.ResolveRequirements</c>). Only the landing records that the
+    /// settlement holds only on chains through <c>L</c>, and its absence record is empty. Without the landing the share keeps
+    /// it for every site. A reader outside <c>L</c> selects <c>D</c> under the same key, checked from <c>L</c>'s parent: the
+    /// key's own level, where an absence test examines no level. On a scratch build without the landing that reader took the
+    /// settlement and published <c>z@-1</c> in production and ExactBoundOwners for every shape here, where the unshared
+    /// settlement charges it nothing of <c>L</c> (Q1). A distinct, reachable owner still counts: the deeper reader keeps
+    /// <c>m</c> of <c>M</c>. Without the landing, variants of these shapes still agreed in production where an outside
+    /// reader was settled before the inside one, where the bound owners differ, or where the inside settlement's absence
+    /// record was past its limit, which answers its own site alone.
+    /// </summary>
+    [Theory]
+    [InlineData("row reader")]
+    [InlineData("property reader")]
+    [InlineData("argument-held inside reader")]
+    [InlineData("deeper levels")]
+    public void AReaderThatReentersTheConsultedLevel_SharesNoSettlementWithAReaderOutsideIt(string shape)
+    {
+        var published = AssertEveryModeIsTheUnsharedSettlement(ReentryShape(shape));
+        Assert.Empty(published.Diagnostics);
+        var root = published.Root;
+        switch (shape)
+        {
+            case "row reader":
+                AssertRequires(Member(root, "L", "D"), ("z", 0));
+                AssertRequires(Member(root, "L", "B"), ("z", 0));
+                AssertRequires(Declared(root, "X"));
+                break;
+            case "property reader":
+                AssertRequires(Member(root, "L", "B"), ("z", 0));
+                AssertRequires(Member(root, "P", "X"));
+                break;
+            case "argument-held inside reader":
+                AssertRequires(Declared(root, "K"), ("z", 2));
+                AssertRequires(Member(root, "P", "X"));
+                break;
+            default:
+                AssertRequires(Member(root, "M", "L", "N", "B"), ("m", 2), ("w", 0), ("z", 1));
+                AssertRequires(Member(root, "M", "P", "R", "X"), ("m", 2), ("r", 0));
+                break;
+        }
+    }
+
+    /// <summary>
+    /// What the outside reader's capture decides on both engines. <c>X</c> passes <c>L.D</c> to <c>Apply</c>, which never
+    /// demands it: no access check is made and <c>X</c> is <c>0</c>, also beside <c>L(1)</c>, whose <c>B</c> reads <c>D</c>
+    /// inside <c>L</c>'s activation. Demanding <c>L.D</c> from outside <c>L</c> is refused where the evaluator checks it, at
+    /// <c>D</c>, and <c>L.B</c> read without an activation of <c>L</c> is refused at <c>B</c>. Without the landing, the
+    /// unreachable <c>z@-1</c> refused the first three rows at <c>X</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("{ public X = Apply(L.D)\n  X }.X", "0")]
+    [InlineData("L(1) + { public X = Apply(L.D)\n  X }.X", "1")]
+    [InlineData("{ public X = L.D\n  X }.X", "refused at D")]
+    [InlineData("L(1)", "1")]
+    [InlineData("L.B", "refused at B")]
+    public async Task AReaderOutsideTheReenteredLevel_IsRefusedOnlyWhereItsPathIsChecked_OnBothEngines(string reader, string expected)
+    {
+        foreach (var result in await BothEngines(Reentry(reader)))
             Assert.Equal(expected, Outcome(result));
     }
 

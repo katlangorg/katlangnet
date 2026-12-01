@@ -864,12 +864,15 @@ public sealed class FrontEndCaptureOwnerDepthInvariantTests
     // ── Seeds ───────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// The frontend seed corpus holds the minimized input, the clean program of its shape and a small program of valid
-    /// depths, so a campaign starts from the defect's neighborhood. Each seed is the text these tests use and passes.
+    /// The frontend seed corpus holds the minimized input, the clean program of its shape, a small program of valid depths
+    /// and the re-entry shape whose reader outside the consulted level is written in an output row's block (the witness
+    /// that the consulted level's landing is still needed), so a campaign starts from the defect's neighborhood. Each seed
+    /// is the text these tests use and passes.
     /// </summary>
     [Theory]
     [InlineData("px_consulted_level_reader")]
     [InlineData("px_consulted_level_clean")]
+    [InlineData("px_consulted_level_reentry")]
     [InlineData("px_capture_depths")]
     public void TheTrackedSeeds_AreTheWitnesses_AndPassEveryStage(string seed)
     {
@@ -877,6 +880,7 @@ public sealed class FrontEndCaptureOwnerDepthInvariantTests
         {
             "px_consulted_level_reader" => Landing.MinimizedInput,
             "px_consulted_level_clean" => Landing.Clean("P.X + L(3)"),
+            "px_consulted_level_reentry" => Landing.ReentryShape("row reader"),
             _ => Enclosing,
         };
         var path = Path.Combine(RepoRoot.Find(), "dotnet", "fuzz", "KatLang.ParserFuzz", "FrontendTestcases", seed);

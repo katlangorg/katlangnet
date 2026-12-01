@@ -166,7 +166,10 @@ generated off-chain programs and the tracked seeds pass as well.
 The seeds `px_consulted_level_reader` (that input, minimized), `px_consulted_level_clean` and
 `px_capture_depths` keep the shape in the frontend corpus, and
 `FrontEndCaptureOwnerDepthInvariantTests` gives the invariant the old publication on every pull
-request.
+request. Under the check-site rule (2026-11-29) those inputs no longer depend on the consulted
+level's landing. The seed `px_consulted_level_reentry` does: a reader inside the consulted level
+re-enters it by name, and a scratch build without the landing publishes `X`'s `z` at depth `-1`
+there, which the invariant fails (`ExposureConsultedLevelLandingTests`, the re-entry shapes).
 
 ### Deferred branches (frontend target, stages 8 and 9)
 

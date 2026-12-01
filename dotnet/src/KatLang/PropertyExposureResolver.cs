@@ -4016,6 +4016,9 @@ internal static class PropertyExposureResolver
                 self.SiteIsItsLevel = isConsultedLevel ? checkedFrom : null;
                 // The walk's own key includes the consulted level. An enclosing settlement can be keyed above it,
                 // where another reader's chain can miss that level. Propagate the dependency even on a cache hit.
+                // For example, an open-walk member's bare name can bind here. ResolveRequirements(names) searches
+                // outward from its anchor without recording a site lookup. A member seed anchored above this level
+                // can thus depend on it (ExposureConsultedLevelLandingTests, the re-entry shapes).
                 // A consulted level this chain LACKS needs no record of its own: the walk is then anchored through
                 // every level between it and the shared level, which qualifies what those levels bind with their
                 // owners, and each such owner is looked up from the shared level and recorded absent (THE ABSENCE

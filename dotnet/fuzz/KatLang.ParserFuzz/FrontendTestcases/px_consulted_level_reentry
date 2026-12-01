@@ -1,0 +1,11 @@
+Apply(f) = 0
+L(z) = {
+  open T.U
+  T = { public U = { public C = 1
+    z } }
+  public D = C + 0
+  public B = L.D
+  B
+}
+{ public X = Apply(L.D)
+  X }.X
