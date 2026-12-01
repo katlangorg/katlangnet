@@ -21,8 +21,27 @@ internal enum OpenSelectionSite : byte
     LinkReceiverCallee,
 
     /// <summary>
+    /// The CALLEE NAME of a PLANNED <c>.Algorithm</c> invocation's written receiver call (<c>Mk(k).Algorithm(5)</c> or
+    /// <c>(Mk(k).Algorithm)(5)</c>: <c>Mk</c>), resolved by the plan's retained receiver cell's VALUE — the ordinary
+    /// invocation receiver read (<c>Evaluator.EvalInvocationReceiver</c> over an
+    /// <c>Evaluator.InvocationReceiverSuspension</c> <see cref="OpenSelectionObservations.NoteInvocationReceiver"/>
+    /// registered; Lean <c>EvalBody.invocationReceiverValue</c> over the cell <c>NeedLink.receiverCell</c> allocates with
+    /// the role <c>NeedInvocationRole.receiver</c> and demands at once).
+    /// </summary>
+    InvocationReceiver,
+
+    /// <summary>
+    /// The HEAD NAME of a supplied link's dotted receiver (<c>A = Box.Mk(0).Algorithm</c>: <c>Box</c>), resolved by the
+    /// receiver plan's route (<c>Evaluator.ComputePlanRoute</c> over a receiver
+    /// <see cref="OpenSelectionObservations.NoteLinkReceiver"/> registered; Lean <c>classifyPlanRouteWith</c>'s receiver
+    /// resolution, the first step of the VALUE of the receiver cell <c>NeedLink.receiverCell</c> allocates and demands at
+    /// once). Lean's member route resolves the head once more in its callee phase; C# reuses the route's member.
+    /// </summary>
+    ReceiverHead,
+
+    /// <summary>
     /// Every other consumer of the selection: any other callee or value lookup (a plain supplied call's included),
-    /// a receiver head, an alias step.
+    /// another receiver head, an alias step.
     /// </summary>
     Other,
 }
@@ -57,9 +76,12 @@ internal sealed record ObservedOpenTargetStep(
 /// prefix ending at the refused step. <paramref name="LevelsResolved"/> and <paramref name="LevelsReused"/> count the
 /// open levels the attributed lookup itself resolved and read from a level state's memo (null for
 /// <see cref="OpenSelectionSite.Other"/>). <paramref name="Complete"/> is false when the observation's bound cut the
-/// steps short. <paramref name="Receiver"/> is, at <see cref="OpenSelectionSite.LinkReceiverCallee"/>, the ordinal of the
-/// consuming receiver among the run's supplied links' written-name call receivers in allocation order
-/// (<see cref="OpenSelectionObservations.NoteLinkReceiver"/>), and null elsewhere.
+/// steps short. <paramref name="Receiver"/> is, at a receiver site, the ordinal of the consuming receiver among the
+/// run's receivers of that site in allocation order — the supplied links' written-name call receivers
+/// (<see cref="OpenSelectionSite.LinkReceiverCallee"/>) and dotted receivers (<see cref="OpenSelectionSite.ReceiverHead"/>,
+/// <see cref="OpenSelectionObservations.NoteLinkReceiver"/>), the planned invocations' receivers
+/// (<see cref="OpenSelectionSite.InvocationReceiver"/>, <see cref="OpenSelectionObservations.NoteInvocationReceiver"/>) —
+/// and null elsewhere.
 /// </summary>
 internal sealed record ObservedOpenSelection(
     OpenSelectionSite Site,
@@ -81,26 +103,28 @@ internal sealed record ObservedOpenSelection(
 /// (ledger R-1, the <c>open</c>-target rule), carried by <see cref="EvaluationObservations.OpenSelections"/>: the
 /// ordered target evidence each consumption carries — replayed from the level states' memoized admissions, their
 /// remembered ranges expanded — and the steps the production replay noted from it. The host-parent differential
-/// compares the evidence of every consumption at a supplied name's projection, and at a supplied link receiver's
-/// callee, with the Lean model's at the same occurrence (<c>HostParentDifferentialTests</c>, <c>openConsumptions</c>
-/// and <c>openReceiverConsumptions</c>).
+/// compares the evidence of every consumption at a supplied name's projection, at a supplied link receiver's callee, at
+/// a planned <c>.Algorithm</c> invocation's receiver and at a supplied link's dotted receiver's head with the Lean
+/// model's at the same occurrence (<c>HostParentDifferentialTests</c>; <c>openConsumptions</c>,
+/// <c>openReceiverConsumptions</c>, <c>openInvocationReceiverConsumptions</c>, <c>openReceiverHeadConsumptions</c>).
 /// <para>Internal, test-only C# instrumentation, never language semantics. Created only by a test that asks for it:
 /// an ordinary run, or an observed run without it, records nothing and allocates nothing. Recording never influences
 /// evaluation — no demand, note, checkpoint or effect is added — and one instance belongs to one run; it is
 /// synchronized so a run's asynchronous continuations may record from any thread. The snapshots keep the names,
-/// counts, serials and receiver ordinals only. The receiver registry uses weak plan keys. Each replay writes its
-/// notes to its own entry. At most <see cref="MaxConsumptions"/> receiver ordinals, as many consumptions, and
-/// <see cref="MaxStepsPerConsumption"/> steps per list are kept. Exceeding a bound sets <see cref="Overflowed"/>.</para>
+/// counts, serials and receiver ordinals only. The receiver registries use weak keys. Each replay writes its
+/// notes to its own entry. At most <see cref="MaxConsumptions"/> ordinals per receiver registry, as many consumptions,
+/// and <see cref="MaxStepsPerConsumption"/> steps per list are kept. Exceeding a bound sets <see cref="Overflowed"/>.</para>
 /// </summary>
 internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int maxStepsPerConsumption = 4096)
 {
     private readonly Lock gate = new();
     private readonly List<Entry> consumptions = [];
-    private readonly ConditionalWeakTable<Evaluator.InvocationPlan, StrongBox<int>> receivers = new();
-    private int registeredReceivers;
+    private readonly Registry<Evaluator.InvocationPlan> linkReceivers = new();
+    private readonly Registry<Evaluator.InvocationPlan> headReceivers = new();
+    private readonly Registry<Evaluator.InvocationReceiverSuspension> invocationReceivers = new();
     private int unplannedReceivers;
 
-    /// <summary>The bound on consumptions and, independently, registered receiver ordinals.</summary>
+    /// <summary>The bound on consumptions and, independently, on each receiver registry's ordinals.</summary>
     internal int MaxConsumptions { get; } = maxConsumptions;
 
     /// <summary>The most steps kept per consumption, for its evidence and for its notes alike.</summary>
@@ -137,43 +161,79 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
             [.. step.Member.RequiredAncestorParameters], [.. step.Serials]);
 
     /// <summary>
-    /// A consuming lookup attributed to a compared site (<see cref="OpenSelectionSite.SuppliedName"/> or
-    /// <see cref="OpenSelectionSite.LinkReceiverCallee"/>): the run's open-level counts at its entry and, for a receiver's
-    /// callee, the receiver's ordinal (<see cref="LinkReceiverOrdinal"/>).
+    /// A consuming lookup attributed to a compared site (<see cref="OpenSelectionSite.SuppliedName"/>,
+    /// <see cref="OpenSelectionSite.LinkReceiverCallee"/>, <see cref="OpenSelectionSite.InvocationReceiver"/> or
+    /// <see cref="OpenSelectionSite.ReceiverHead"/>): the run's open-level counts at its entry and, at a receiver site, the
+    /// receiver's ordinal among that site's registered receivers.
     /// </summary>
     internal sealed record AttributedLookup(OpenSelectionSite Site, long Resolved, long Reused, int? Receiver = null);
 
     /// <summary>
     /// Registers the receiver cell a SUPPLIED <c>X.Algorithm</c> link has just allocated for its written, non-parameter
     /// receiver (<c>Evaluator.LinkSuspension</c>; Lean <c>NeedLink.receiverCell</c>): the link's channel demands it at
-    /// once. Only a call of a written name contributes to the comparison. A fresh plan for such a receiver gets the
-    /// next ordinal. A plain call receiver of a run that keeps no plans cannot be attributed,
-    /// and is counted (<see cref="UnplannedLinkReceivers"/>) so that a comparison refuses the run.
+    /// once. Two receiver shapes contribute to the comparison, each with its own ordinals: a call of a written name
+    /// (<see cref="OpenSelectionSite.LinkReceiverCallee"/>, <see cref="LinkReceiverOrdinal"/>) and an argument-bearing dot
+    /// edge whose receiver is a written name (<c>Box.Mk(0)</c>; <see cref="OpenSelectionSite.ReceiverHead"/>,
+    /// <see cref="ReceiverHeadOrdinal"/>). A fresh plan for such a receiver gets its registry's next ordinal. A plain cell
+    /// for such a receiver in a run that keeps no plans cannot be attributed, and is counted
+    /// (<see cref="UnplannedLinkReceivers"/>) so that a comparison refuses the run.
     /// </summary>
     internal void NoteLinkReceiver(NeedCell receiver)
     {
-        if (receiver.Source is not Expr.Call { Function: Expr.Resolve })
+        var dotted = receiver.Source is Expr.DotCall { Args: not null, Target: Expr.Resolve };
+        if (!dotted && receiver.Source is not Expr.Call { Function: Expr.Resolve })
             return;
 
         lock (gate)
         {
             if (receiver.Suspension is not Evaluator.InvocationPlan plan)
                 unplannedReceivers++;
-            else if (registeredReceivers >= MaxConsumptions)
+            else if (!(dotted ? headReceivers : linkReceivers).Register(plan, MaxConsumptions))
                 overflowed = true;
-            else
-                receivers.Add(plan, new StrongBox<int>(registeredReceivers++));
         }
     }
 
-    /// <summary>The ordinal of <paramref name="plan"/> among the registered link receivers, or null when it is none.</summary>
+    /// <summary>
+    /// Registers the receiver cell a PLANNED <c>.Algorithm</c> invocation's callee link has just allocated for its written,
+    /// non-parameter receiver (<c>Evaluator.LinkSuspension.InvocationReceiver</c>; Lean <c>NeedLink.supplyReceiver</c>, the
+    /// role <c>NeedInvocationRole.receiver</c>): every channel that establishes it demands it at once. Only a receiver
+    /// that is a call of a written name (<c>Mk(k)</c> in <c>Mk(k).Algorithm(5)</c>) contributes to the comparison
+    /// (<see cref="OpenSelectionSite.InvocationReceiver"/>); it gets the next ordinal (<see cref="InvocationReceiverOrdinal"/>).
+    /// </summary>
+    internal void NoteInvocationReceiver(Evaluator.InvocationReceiverSuspension receiver)
+    {
+        if (receiver.Edge.Target is not Expr.Call { Function: Expr.Resolve })
+            return;
+
+        lock (gate)
+        {
+            if (!invocationReceivers.Register(receiver, MaxConsumptions))
+                overflowed = true;
+        }
+    }
+
+    /// <summary>The ordinal of <paramref name="plan"/> among the registered link call receivers, or null when it is none.</summary>
     internal int? LinkReceiverOrdinal(Evaluator.InvocationPlan plan)
     {
         lock (gate)
-            return receivers.TryGetValue(plan, out var ordinal) ? ordinal.Value : null;
+            return linkReceivers.OrdinalOf(plan);
     }
 
-    /// <summary>The link receivers registered as plain calls outside an invocation plan (<see cref="NoteLinkReceiver"/>).</summary>
+    /// <summary>The ordinal of <paramref name="plan"/> among the registered dotted link receivers, or null when it is none.</summary>
+    internal int? ReceiverHeadOrdinal(Evaluator.InvocationPlan plan)
+    {
+        lock (gate)
+            return headReceivers.OrdinalOf(plan);
+    }
+
+    /// <summary>The ordinal of <paramref name="receiver"/> among the registered planned invocation receivers, or null.</summary>
+    internal int? InvocationReceiverOrdinal(Evaluator.InvocationReceiverSuspension receiver)
+    {
+        lock (gate)
+            return invocationReceivers.OrdinalOf(receiver);
+    }
+
+    /// <summary>The link receivers registered as plain cells outside an invocation plan (<see cref="NoteLinkReceiver"/>).</summary>
     internal int UnplannedLinkReceivers
     {
         get
@@ -183,15 +243,40 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
         }
     }
 
+    /// <summary>
+    /// One registry of receiver ordinals in allocation order, keyed weakly: by the receiver's plan, or, for a planned
+    /// invocation's receiver, by the receiver cell's own suspension. Callers hold the observer's gate.
+    /// </summary>
+    private sealed class Registry<TKey> where TKey : class
+    {
+        private readonly ConditionalWeakTable<TKey, StrongBox<int>> ordinals = new();
+        private int count;
+
+        internal bool Register(TKey key, int max)
+        {
+            if (count >= max)
+                return false;
+            ordinals.Add(key, new StrongBox<int>(count++));
+            return true;
+        }
+
+        internal int? OrdinalOf(TKey key) => ordinals.TryGetValue(key, out var ordinal) ? ordinal.Value : null;
+    }
+
     // ResolveAsync runs each synchronous resolution attempt wholly on one thread. Attempts on different
     // threads may overlap, so they cannot push and pop a single stack on the observer.
     private readonly Dictionary<int, AttributionScope> pending = [];
+
+    // The open FLOW attributions (AttributeFlow), most recent last: keyed by their context's call-stack object, never by
+    // a thread.
+    private readonly List<AttributionScope> flows = [];
 
     /// <summary>
     /// Opens a scope in which the FIRST consumption of the selected member <paramref name="name"/> in the very context
     /// whose call stack is <paramref name="callStack"/>, on this thread, is attributed with <paramref name="lookup"/>
     /// (<see cref="TakeAttribution"/>). The caller runs, inside the scope, the ONE consuming law whose first consumption
-    /// is that lookup (<c>Evaluator.ResolvePlannedCalleeObserved</c>: the callee law of a written name), so no production
+    /// is that lookup (<c>Evaluator.ResolvePlannedCalleeObserved</c>: the callee law of a written name;
+    /// <c>Evaluator.ResolvePlanReceiverObserved</c>: the receiver resolution of a dotted plan's route), so no production
     /// signature carries the observation; scopes nest, and disposing one restores the enclosing one.
     /// </summary>
     internal AttributionScope Attribute(AttributedLookup lookup, string name, object callStack)
@@ -207,18 +292,51 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
     }
 
     /// <summary>
-    /// The attribution of the open scope (<see cref="Attribute"/>) for a consumption of <paramref name="name"/> in the
-    /// context whose call stack is <paramref name="callStack"/>, taken once: null when no scope is open, it was taken,
-    /// or the consumption is of another name, context or thread.
+    /// Opens a FLOW scope: the first consumption of the selected member <paramref name="name"/> in the very context whose
+    /// call stack is <paramref name="callStack"/>, ON ANY THREAD, while the scope is open, is attributed with
+    /// <paramref name="lookup"/> (<see cref="TakeAttribution"/>). For a computation that awaits between the scope and the
+    /// consumption, so it may resume on another thread: a planned invocation's receiver read
+    /// (<c>Evaluator.EvalAlgorithmReceiverObserved</c> and its async twin), whose first consuming step is the callee law
+    /// of its written receiver call in its own context. The context's call-stack object identifies the scope, and only
+    /// that computation runs in that context before its first lookup; nested flow scopes of one context and name are
+    /// taken innermost first. Disposing the scope closes it.
+    /// </summary>
+    internal AttributionScope AttributeFlow(AttributedLookup lookup, string name, object callStack)
+    {
+        lock (gate)
+        {
+            var scope = new AttributionScope(this, thread: null, enclosing: null, lookup, name, callStack);
+            flows.Add(scope);
+            return scope;
+        }
+    }
+
+    /// <summary>
+    /// The attribution of an open scope for a consumption of <paramref name="name"/> in the context whose call stack is
+    /// <paramref name="callStack"/>, taken once: this thread's scope (<see cref="Attribute"/>) first, then the innermost
+    /// matching flow scope (<see cref="AttributeFlow"/>). Null when no matching scope is open or it was taken.
     /// </summary>
     internal AttributedLookup? TakeAttribution(string name, object callStack)
     {
         lock (gate)
-            return pending.TryGetValue(Environment.CurrentManagedThreadId, out var scope) ? scope.Take(name, callStack) : null;
+        {
+            if (pending.TryGetValue(Environment.CurrentManagedThreadId, out var scope) && scope.Take(name, callStack) is { } taken)
+                return taken;
+            for (var index = flows.Count - 1; index >= 0; index--)
+            {
+                if (flows[index].Take(name, callStack) is { } flowTaken)
+                    return flowTaken;
+            }
+
+            return null;
+        }
     }
 
-    /// <summary>The scope <see cref="Attribute"/> opened; disposing it restores the enclosing one.</summary>
-    internal sealed class AttributionScope(OpenSelectionObservations observer, int thread, AttributionScope? enclosing,
+    /// <summary>
+    /// A scope <see cref="Attribute"/> (on its thread) or <see cref="AttributeFlow"/> (<paramref name="thread"/> null)
+    /// opened; disposing it restores the enclosing thread scope, or closes the flow scope.
+    /// </summary>
+    internal sealed class AttributionScope(OpenSelectionObservations observer, int? thread, AttributionScope? enclosing,
         AttributedLookup lookup, string name, object callStack) : IDisposable
     {
         private bool taken;
@@ -235,10 +353,12 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
         {
             lock (observer.gate)
             {
-                if (enclosing is null)
-                    observer.pending.Remove(thread);
+                if (thread is not { } owner)
+                    observer.flows.Remove(this);
+                else if (enclosing is null)
+                    observer.pending.Remove(owner);
                 else
-                    observer.pending[thread] = enclosing;
+                    observer.pending[owner] = enclosing;
             }
         }
     }

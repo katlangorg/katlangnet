@@ -81,13 +81,16 @@ public static partial class Evaluator
         {
             if (InvocationReceiver && edge.Target is not Expr.Param)
             {
-                return new NeedCell(edge.Target, new InvocationReceiverSuspension(edge, Caller, Values), Caller.Budget,
-                    runtimeProjection: false, Caller.Budget.CancellationToken);
+                var suspension = new InvocationReceiverSuspension(edge, Caller, Values);
+                // A planned invocation's own receiver computation, registered for a run that observes its consumed open
+                // selections (ledger R-1, OpenSelectionSite.InvocationReceiver): observation only.
+                Caller.Observations?.OpenSelections?.NoteInvocationReceiver(suspension);
+                return new NeedCell(edge.Target, suspension, Caller.Budget, runtimeProjection: false, Caller.Budget.CancellationToken);
             }
 
             var receiver = SupplyCell(edge.Target, Caller, Values, retained: true);
             // A supplied link's own receiver computation, registered for a run that observes its consumed open selections
-            // (ledger R-1, OpenSelectionSite.LinkReceiverCallee): observation only.
+            // (ledger R-1, OpenSelectionSite.LinkReceiverCallee and OpenSelectionSite.ReceiverHead): observation only.
             if (!InvocationReceiver && edge.Target is not Expr.Param && Caller.Observations?.OpenSelections is { } observer)
                 observer.NoteLinkReceiver(receiver);
             return receiver;
@@ -120,19 +123,63 @@ public static partial class Evaluator
         internal Expr.DotCall Edge { get; } = edge;
     }
 
-    // Keep the receiver-specific context copies outside the recursive suspended-VALUE frame.
+    // Keep the receiver-specific context copies outside the recursive suspended-VALUE frame. One operand, as in the
+    // twin, which awaits it once: an observed run only chooses which read to use.
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static EvalResult<CountedResult> EvalInvocationReceiver(InvocationReceiverSuspension receiver)
     {
-        var value = EvalAlgorithmReceiver(receiver.Edge, receiver.Caller, receiver.Values);
+        var value = (receiver.Caller.Observations?.OpenSelections is null
+            ? EvalAlgorithmReceiver(receiver.Edge, receiver.Caller, receiver.Values)
+            : EvalAlgorithmReceiverObserved(receiver));
         return value.IsError ? value.Error : EvalResult<CountedResult>.Ok(new CountedResult(value.Value, value.Value.ValueCount()));
     }
 
     /// <summary>MIRROR OF <see cref="EvalInvocationReceiver"/> — keep in lock-step.</summary>
     private static async ValueTask<EvalResult<CountedResult>> EvalInvocationReceiverAsync(InvocationReceiverSuspension receiver)
     {
-        var value = await EvalAlgorithmReceiverAsync(receiver.Edge, receiver.Caller, receiver.Values).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var value = await (receiver.Caller.Observations?.OpenSelections is null
+            ? EvalAlgorithmReceiverAsync(receiver.Edge, receiver.Caller, receiver.Values)
+            : EvalAlgorithmReceiverObservedAsync(receiver)).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
         return value.IsError ? value.Error : EvalResult<CountedResult>.Ok(new CountedResult(value.Value, value.Value.ValueCount()));
+    }
+
+    /// <summary>
+    /// The receiver read of a planned <c>.Algorithm</c> invocation's receiver cell in a run that observes its consumed
+    /// <c>open</c> selections (<see cref="OpenSelectionObservations"/>): THE ONE invocation receiver read
+    /// (<see cref="EvalAlgorithmReceiver"/>), unchanged. For a registered receiver that is a call of a written name
+    /// (<see cref="OpenSelectionObservations.NoteInvocationReceiver"/>) the read runs inside a FLOW attribution scope
+    /// (<see cref="OpenSelectionObservations.AttributeFlow"/>): a call has no receiver identity
+    /// (<see cref="ResolveDotReceiver"/> looks nothing up), so the read's first consuming step is the callee law of that
+    /// call (<see cref="EvalCallCountedExpr"/> → <see cref="ResolveCallee"/> → <see cref="LookupLexicalNoted"/>) in this
+    /// very context, and that consumption is attributed to the receiver (<see cref="OpenSelectionSite.InvocationReceiver"/>,
+    /// ledger R-1; the site the host-parent differential compares with the Lean receiver cell's
+    /// <c>EvalBody.invocationReceiverValue</c>). The flow scope is keyed by the context, not the thread, because the
+    /// async twin may resume elsewhere before the lookup. Observation only, and never inlined.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static EvalResult<Result> EvalAlgorithmReceiverObserved(InvocationReceiverSuspension receiver)
+    {
+        using var attribution = AttributeInvocationReceiver(receiver);
+        return EvalAlgorithmReceiver(receiver.Edge, receiver.Caller, receiver.Values);
+    }
+
+    /// <summary>MIRROR OF <see cref="EvalAlgorithmReceiverObserved"/> — keep in lock-step.</summary>
+    private static async ValueTask<EvalResult<Result>> EvalAlgorithmReceiverObservedAsync(InvocationReceiverSuspension receiver)
+    {
+        using var attribution = AttributeInvocationReceiver(receiver);
+        return await EvalAlgorithmReceiverAsync(receiver.Edge, receiver.Caller, receiver.Values).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+    }
+
+    // The flow attribution of a registered planned invocation's receiver that is a call of a written name, or null.
+    private static OpenSelectionObservations.AttributionScope? AttributeInvocationReceiver(InvocationReceiverSuspension receiver)
+    {
+        var observations = receiver.Caller.Observations!;
+        var observer = observations.OpenSelections!;
+        if (receiver.Edge.Target is not Expr.Call { Function: Expr.Resolve(var name) } || observer.InvocationReceiverOrdinal(receiver) is not { } ordinal)
+            return null;
+        return observer.AttributeFlow(new OpenSelectionObservations.AttributedLookup(
+            OpenSelectionSite.InvocationReceiver, observations.OpenProviderLevelCount, observations.OpenLevelReuseCount, ordinal),
+            name, receiver.Caller.CallStack);
     }
 
     /// <summary>

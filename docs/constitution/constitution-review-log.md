@@ -1960,6 +1960,18 @@ Formal-evidence strengthening, over `main` @ `fc385fa2`: no owner decision, no l
 
 Evidence: `artifacts/validation/r1-receiver/`.
 
+## R-1 evidence at a planned invocation's receiver and a dotted link receiver's head — 2026-12-01 (evidence only; one owner decision raised)
+
+Formal-evidence strengthening, over `main` @ `c9b40505`: no owner decision made, no law text, title, marker or registry status changed, no observable behaviour change; Q-59 stays OPEN and the totals are unchanged.
+
+1. **What is compared.** Two consuming sites the receiver comparison left out. A planned `.Algorithm` invocation's receiver call (`Mk(k).Algorithm(5)`: `Mk`) is looked up by the plan's one retained receiver cell: C# attributes that lookup to the receiver cell its callee link allocated, with a flow scope around the unchanged invocation receiver read; Lean reads the cell marked `NeedInvocationRole.receiver`, whose read evaluates the call and looks the name up first. A supplied link's dotted receiver (`A = Box.Mk(0).Algorithm`: `Box`) has its head looked up by the receiver plan's route classification: C# attributes it inside `ComputePlanRoute`, Lean reads the receiver cell whose route classification resolves the head first. At both sites a receiver cell is allocated by the reader that demands it, so the receivers' allocation order is the order of their lookups.
+2. **Witnesses.** Every HP-19…HP-24 case has one `openInvocationReceiverConsumptions` and one `openReceiverHeadConsumptions` guard. HP-24g…n cover every reader of a planned receiver (dot and call form, the callee link's CALLABLE, two `Invoke()`s of one plan reading the receiver once), a memoized level, a refusal, two receivers that start in the reverse of their written order, and four lookups equal in pairs; HP-24o…r cover a cold and a refused head, two heads in their receivers' start order and two equal heads. Mutation guards reject the written order, a dropped lookup, a misattributed step, reordered steps and collapsed repeated lookups.
+3. **Owner decision raised, not made.** On the member route Lean's callee phase looks the dotted receiver's head up a second time; C# reuses the member its route selected. The repeat cannot change an outcome in the witnesses, but it is a difference between the engines. It is pinned (`openReceiverHeadRepeats`), not compared. Whether C# re-resolves, Lean keeps the route's member, or a law shows the second consumption notes nothing is for the owner.
+4. **Laws: not changed.** What remains unproved is unchanged: that the notes are all of a cell's input reads, and the other half of E-22. Plain supplied calls, value reads, a planned invocation's name or dotted receiver, other receiver heads, `.string` receivers and alias steps are not compared.
+5. **Records.** `decision-lineages.md` § R-1 — the `open`-target rule gains a dated evidence item; formal ledger rows R-1 and E-21, the finite corpus comparisons, `docs/design/differential-observations.md` § Open-target admission evidence and `evaluator-and-hosting.md` state the comparison, its order argument, the Lean-only repeat and the limits.
+
+Evidence: `artifacts/validation/r1-invocation-receiver/`.
+
 ## Conditional-patterns chains E and F, and Q-48 and Q-83 case references — 2026-12-01
 
 The issue ledger now dates its original chain E and F summaries to the 2026-09-27 snapshot. The current rules appear above each summary.

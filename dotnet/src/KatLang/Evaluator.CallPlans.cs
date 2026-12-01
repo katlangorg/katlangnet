@@ -178,7 +178,10 @@ public static partial class Evaluator
         }
 
         var dot = (Expr.DotCall)plan.Source;
-        var target = ResolveDotReceiver(dot.Target, ctx, out _);
+        // One resolution either way: an observed run only chooses whether it is attributed.
+        var target = ctx.Observations?.OpenSelections is null
+            ? ResolveDotReceiver(dot.Target, ctx, out _)
+            : ResolvePlanReceiverObserved(plan, dot.Target);
         if (target.IsError && !IsAbsentIdentity(target.Error))
             return target.Error;
         var receiver = target.IsError ? null : target.Value;
@@ -198,6 +201,34 @@ public static partial class Evaluator
             },
             _ => PlanRoute.Intrinsic,
         });
+    }
+
+    /// <summary>
+    /// The receiver resolution of a dotted plan's route (<see cref="ComputePlanRoute"/>) in a run that observes its
+    /// consumed <c>open</c> selections (<see cref="OpenSelectionObservations"/>): THE ONE receiver resolution
+    /// (<see cref="ResolveDotReceiver"/>), unchanged. For a supplied link's dotted receiver whose receiver is a written
+    /// name (<see cref="OpenSelectionObservations.NoteLinkReceiver"/>: <c>Box</c> in <c>A = Box.Mk(0).Algorithm</c>) the
+    /// resolution runs inside an attribution scope (<see cref="OpenSelectionObservations.Attribute"/>): its head arm
+    /// (<see cref="ResolveReceiverHead"/>) consumes that name's selection first, through <see cref="LookupLexicalNoted"/>
+    /// in this very context, so that consumption is attributed to the receiver (<see cref="OpenSelectionSite.ReceiverHead"/>,
+    /// ledger R-1; the site the host-parent differential compares with the Lean receiver cell's route classification,
+    /// <c>classifyPlanRouteWith</c>). A route is computed inside one synchronous attempt (the asynchronous engine runs
+    /// <see cref="PlanRouteOf"/> through <see cref="ResolveAsync{TState,T}"/>), so the thread scope holds. The member
+    /// route then reuses the selected member (<see cref="PlanRoute.Wired"/>), where Lean's callee phase resolves the head
+    /// once more. Observation only, and never inlined.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static EvalResult<Algorithm> ResolvePlanReceiverObserved(InvocationPlan plan, Expr target)
+    {
+        var ctx = plan.Caller;
+        var observations = ctx.Observations!;
+        var observer = observations.OpenSelections!;
+        if (target is not Expr.Resolve(var name) || observer.ReceiverHeadOrdinal(plan) is not { } receiver)
+            return ResolveDotReceiver(target, ctx, out _);
+        using var attribution = observer.Attribute(new OpenSelectionObservations.AttributedLookup(
+            OpenSelectionSite.ReceiverHead, observations.OpenProviderLevelCount, observations.OpenLevelReuseCount, receiver),
+            name, ctx.CallStack);
+        return ResolveDotReceiver(target, ctx, out _);
     }
 
     /// <summary>A callable route, or the D-1A refusal for an intrinsic route.</summary>

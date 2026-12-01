@@ -5,7 +5,7 @@ namespace KatLang.Tests;
 /// <summary>
 /// The C# half of the R-1 OPEN-TARGET EVIDENCE comparison (ledger R-1, the <c>open</c>-target rule): the consumed
 /// <c>open</c> selections of one run inside retained runtime-alias cells' computations
-/// (<see cref="OpenSelectionObservations"/>), read at TWO compared sites, each normalized to the text a generated Lean
+/// (<see cref="OpenSelectionObservations"/>), read at FOUR compared sites, each normalized to the text a generated Lean
 /// guard (<see cref="LeanDefinitions"/>) computes from the Lean model's own run:
 /// <list type="bullet">
 /// <item>the SUPPLIED-NAME PROJECTION (<c>openConsumptions</c>): a supplied written name's CALLABLE projection, in
@@ -13,7 +13,16 @@ namespace KatLang.Tests;
 /// <item>the LINK RECEIVER'S CALLEE (<c>openReceiverConsumptions</c>): the callee lookup of a supplied
 /// <c>X.Algorithm</c> link's receiver call (<c>A = Sel(1).Algorithm</c>: <c>Sel</c>), made by the receiver cell's
 /// VALUE execution, in consumption order — which is the receivers' allocation order (<see cref="Normalize"/> checks
-/// it), the order Lean reads the cells in.</item>
+/// it), the order Lean reads the cells in;</item>
+/// <item>the PLANNED INVOCATION'S RECEIVER (<c>openInvocationReceiverConsumptions</c>): the callee lookup of a planned
+/// <c>.Algorithm</c> invocation's written receiver call (<c>Mk(k).Algorithm(5)</c>: <c>Mk</c>), made by the plan's
+/// retained receiver cell's VALUE — the ordinary invocation receiver read — in consumption order, which is again the
+/// receivers' allocation order;</item>
+/// <item>the DOTTED RECEIVER'S HEAD (<c>openReceiverHeadConsumptions</c>): the head lookup of a supplied link's dotted
+/// receiver (<c>A = Box.Mk(0).Algorithm</c>: <c>Box</c>), made by the receiver plan's route classification, the first
+/// step of the receiver cell's VALUE, in consumption order, again the receivers' allocation order. Lean's member route
+/// resolves the head a second time in its execution's callee phase, which C# does not; that Lean-only repeat is pinned
+/// separately (<c>openReceiverHeadRepeats</c>) and is an owner decision, never folded into the comparison.</item>
 /// </list>
 /// <para><b>One entry per consumption</b>:
 /// <c>record|name|provider|exposure@reads|step;step;…</c>, each step <c>frame:receiver.member[exposure]@reads</c> —
@@ -25,12 +34,12 @@ namespace KatLang.Tests;
 /// compared entry of the same list mentions, in recording order (C# serials, Lean activation indices): the rank keeps
 /// which steps share an owner, which owner came first and every read's position, and drops only the engine-local
 /// numbering. The C# remembered ranges (<c>OpenTargetAdmission.Repeat</c>) are expanded exactly as the production
-/// replay expands them, so repetition is kept. Lookup occurrences and their steps keep their order. The supplied-name
-/// multi-lookup witness projects its compared cells in allocation order, the order Lean can recover from the final
-/// heap; a link's receiver cell is allocated by the channel that demands it, so the receivers' allocation order IS
-/// the order their callees were consumed. Every other consuming site — a plain supplied call's callee among them,
-/// whose cell is demanded in no order the final heap records — is counted (<see cref="Observation.OtherNames"/>) and
-/// not compared.</para>
+/// replay expands them, so repetition is kept. Lookup occurrences and their steps keep their order, and two
+/// occurrences with the same evidence stay two entries. The supplied-name multi-lookup witness projects its compared
+/// cells in allocation order, the order Lean can recover from the final heap; every receiver cell of the three receiver
+/// sites is allocated by the channel that demands it, so the receivers' allocation order IS the order their selections
+/// were consumed. Every other consuming site — a plain supplied call's callee among them, whose cell is demanded in no
+/// order the final heap records — is counted (<see cref="Observation.OtherNames"/>) and not compared.</para>
 /// <para><b>Independent checks.</b> Every observed consumption's production replay notes a prefix of its evidence, the
 /// whole of it on a run that succeeded, each receiver's computation consumes at most once and in its allocation order,
 /// and no link receiver ran outside an invocation plan, where its lookup could not be attributed
@@ -40,10 +49,18 @@ namespace KatLang.Tests;
 public static class OpenConsumptionTrace
 {
     /// <summary>
-    /// The compared entries of the two sites, each list in consumption order, and the selected names of the
-    /// consumptions at every other site, in consumption order.
+    /// The compared entries of the four sites, each list in consumption order — the supplied names' projections
+    /// (<see cref="Entries"/>), the link receivers' callees (<see cref="ReceiverEntries"/>), the planned invocations'
+    /// receivers (<see cref="InvocationReceiverEntries"/>) and the dotted link receivers' heads
+    /// (<see cref="ReceiverHeadEntries"/>) — and the selected names of the consumptions at every other site, in
+    /// consumption order.
     /// </summary>
-    public sealed record Observation(IReadOnlyList<string> Entries, IReadOnlyList<string> ReceiverEntries, IReadOnlyList<string> OtherNames)
+    public sealed record Observation(
+        IReadOnlyList<string> Entries,
+        IReadOnlyList<string> ReceiverEntries,
+        IReadOnlyList<string> OtherNames,
+        IReadOnlyList<string> InvocationReceiverEntries,
+        IReadOnlyList<string> ReceiverHeadEntries)
     {
         /// <summary>The number of consumptions at sites the comparison leaves out.</summary>
         public int OtherSites => OtherNames.Count;
@@ -52,15 +69,15 @@ public static class OpenConsumptionTrace
     /// <summary>
     /// Normalizes <paramref name="observer"/>'s record of one run of <paramref name="caseId"/>, after checking it: no bound
     /// was reached, every consumption's noted steps are a prefix of its evidence (all of it when
-    /// <paramref name="succeeded"/>), no supplied link's call receiver ran outside an invocation plan, and the link
-    /// receivers' consumptions are ONE per receiver in the receivers' allocation order (their ordinals strictly
-    /// increase). A violation throws, naming the case.
+    /// <paramref name="succeeded"/>), no supplied link's compared receiver ran outside an invocation plan, and at each
+    /// receiver site the recorded ordinals strictly increase. Structural lookups can leave gaps. A violation throws,
+    /// naming the case.
     /// </summary>
     internal static Observation Normalize(string caseId, OpenSelectionObservations observer, bool succeeded)
     {
         Require(caseId, !observer.Overflowed, "the open-selection observation reached its bound");
         Require(caseId, observer.UnplannedLinkReceivers == 0,
-            "a supplied link's call receiver ran outside an invocation plan, so its callee's consumption cannot be attributed");
+            "a supplied link's compared receiver ran outside an invocation plan, so its consumption cannot be attributed");
         var consumptions = observer.Consumptions;
         foreach (var consumption in consumptions)
         {
@@ -73,19 +90,31 @@ public static class OpenConsumptionTrace
         }
 
         var attributed = consumptions.Where(c => c.Site == OpenSelectionSite.SuppliedName).ToList();
-        var receivers = consumptions.Where(c => c.Site == OpenSelectionSite.LinkReceiverCallee).ToList();
+        var ranks = Ranks(attributed);
+        return new(attributed.Select(c => Render(c, ranks)).ToList(),
+            ReceiverSite(caseId, consumptions, OpenSelectionSite.LinkReceiverCallee),
+            consumptions.Where(c => c.Site == OpenSelectionSite.Other).Select(c => c.Name).ToList(),
+            ReceiverSite(caseId, consumptions, OpenSelectionSite.InvocationReceiver),
+            ReceiverSite(caseId, consumptions, OpenSelectionSite.ReceiverHead));
+    }
+
+    /// <summary>
+    /// The rendered consumptions of the receiver site <paramref name="site"/>, in consumption order, after checking that
+    /// the ordinals of receivers that consumed an open selection strictly increase.
+    /// </summary>
+    private static List<string> ReceiverSite(string caseId, IReadOnlyList<ObservedOpenSelection> consumptions, OpenSelectionSite site)
+    {
+        var receivers = consumptions.Where(c => c.Site == site).ToList();
         int? previous = null;
         foreach (var receiver in receivers)
         {
             Require(caseId, receiver.Receiver is { } ordinal && (previous is null || ordinal > previous),
-                $"the receivers' consumptions [{string.Join(", ", receivers.Select(r => $"{r.Name}#{r.Receiver}"))}] are not one per receiver in allocation order");
+                $"expected strictly increasing {site} receiver ordinals, observed [{string.Join(", ", receivers.Select(r => $"{r.Name}#{r.Receiver}"))}]");
             previous = receiver.Receiver;
         }
 
-        var ranks = Ranks(attributed);
-        var receiverRanks = Ranks(receivers);
-        return new(attributed.Select(c => Render(c, ranks)).ToList(), receivers.Select(c => Render(c, receiverRanks)).ToList(),
-            consumptions.Where(c => c.Site == OpenSelectionSite.Other).Select(c => c.Name).ToList());
+        var ranks = Ranks(receivers);
+        return receivers.Select(c => Render(c, ranks)).ToList();
     }
 
     /// <summary>The activations the consumptions mention, ascending: an activation's rank is its index here.</summary>
@@ -140,6 +169,21 @@ public static class OpenConsumptionTrace
     internal static string ReceiverGuard(string leanName, IReadOnlyList<string> entries, bool equal = true)
         => GuardOf("openReceiverConsumptions", leanName, entries, equal);
 
+    /// <summary>The <c>#guard</c> comparing Lean's planned-invocation receiver trace of <paramref name="leanName"/> with <paramref name="entries"/>.</summary>
+    internal static string InvocationReceiverGuard(string leanName, IReadOnlyList<string> entries, bool equal = true)
+        => GuardOf("openInvocationReceiverConsumptions", leanName, entries, equal);
+
+    /// <summary>The <c>#guard</c> comparing Lean's dotted-receiver head trace of <paramref name="leanName"/> with <paramref name="entries"/>.</summary>
+    internal static string ReceiverHeadGuard(string leanName, IReadOnlyList<string> entries, bool equal = true)
+        => GuardOf("openReceiverHeadConsumptions", leanName, entries, equal);
+
+    /// <summary>
+    /// The <c>#guard</c> pinning Lean's LEAN-ONLY repeat of the dotted receivers' head lookups in <paramref name="leanName"/>
+    /// (<c>openReceiverHeadRepeats</c>: the member route's callee phase, which C# does not run) as <paramref name="entries"/>.
+    /// </summary>
+    internal static string ReceiverHeadRepeatGuard(string leanName, IReadOnlyList<string> entries, bool equal = true)
+        => GuardOf("openReceiverHeadRepeats", leanName, entries, equal);
+
     /// <summary>
     /// The <c>#guard</c> comparing Lean's allocation order of <paramref name="leanName"/>'s plain supplied calls that
     /// consumed an <c>open</c> selection (<c>openPlainCallOrder</c>, not compared with C#) with <paramref name="names"/>.
@@ -158,10 +202,13 @@ public static class OpenConsumptionTrace
     /// <c>lookupLexicalPropertyNoted owner name caller</c> in that very context; so does the VALUE of a supplied link's
     /// receiver call of a written name (<c>NeedLink.receiverCell</c>, demanded at once; its plan's
     /// <c>NeedPlan.executeAlong</c>, whose callee phase is <c>resolveCalleeAlg</c> → <c>resolveAlg</c> →
-    /// <c>lookupLexicalProperty</c>), each hop pinned by a definitional example. The lookup is state-free
-    /// (<c>MemberSettled.lookup_admissions_everywhere</c>: a selection observed once carries the same admissions from
-    /// every state), so evaluating <c>lookupLexicalPropertyRaw</c> there from the final state yields exactly the
-    /// selection that consumption noted — its target admissions in order, then the member
+    /// <c>lookupLexicalProperty</c>), the VALUE of a planned invocation's receiver cell over a call of a written name (the
+    /// role <c>NeedInvocationRole.receiver</c>, demanded at once; <c>EvalBody.invocationReceiverValue</c>, whose call
+    /// receiver has no identity, then the call's callee law), and the VALUE of a supplied link's dotted receiver over a
+    /// written name (its route classification resolves that receiver first), each hop pinned by a definitional example.
+    /// The lookup is state-free (<c>MemberSettled.lookup_admissions_everywhere</c>: a selection observed once carries the
+    /// same admissions from every state), so evaluating <c>lookupLexicalPropertyRaw</c> there from the final state yields
+    /// exactly the selection that consumption noted — its target admissions in order, then the member
     /// (<c>RetainedCellReuse.noteOpenAccess_order</c>). The model records no trace (<c>EvalState</c> has no observation
     /// field); nothing here changes or reruns a semantic step.
     /// </summary>
@@ -225,6 +272,156 @@ public static class OpenConsumptionTrace
             ∃ k : ResolvedProperty → EvalM Algorithm,
               rec.lookupLexical owner name caller = (rec.lookupLexicalProperty owner name caller >>= k) :=
           ⟨_, rfl⟩
+
+        /-- Pin the PLANNED `.Algorithm` INVOCATION RECEIVER site used by `openInvocationReceiverConsumptions`, one step of
+            the evaluator at a time. (1) A planned invocation's callee link (`NeedInvocationRole.link`) keeps the
+            invocation receiver evaluator for a written receiver that is a call: it allocates ONE cell over its own edge
+            and marks it `NeedInvocationRole.receiver`; `NeedPlan.setInvocation` writes that role nowhere else. -/
+        example (source : Expr) (callee : Expr) (args : OutputBundle) (caller : EvalCtx) (values : ValEnv) :
+            NeedLink.supplyReceiver .link source (.call callee args) caller values =
+              (do let r ← allocateNeed (.expression source caller values); NeedPlan.setInvocation r .receiver; pure r) :=
+          rfl
+
+        /-- (2) Both readers that establish a link's receiver cell demand it at once: the link's own channels
+            (`NeedLink.decodeCallee`, pinned above) and the plan's callee read, which reads the link cell and then demands
+            the cell of a receiver that is a call. -/
+        example (rec : EvalRec) (link : Nat) :
+            ∃ k : Nat → NeedCell → Result → EvalM (Option Algorithm),
+              EvalBody.plannedLinkCallable rec link =
+                (show EvalM (Option Algorithm) from do
+                  let cell ← NeedLink.receiverCell link
+                  let some linkCell := (← get).needs[link]? | throw (Error.illegalInEval "invalid need address")
+                  EvalBody.plannedReceiverValue rec linkCell cell >>= k cell linkCell) :=
+          ⟨_, rfl⟩
+
+        example (rec : EvalRec) (cell : Nat) (link : NeedCell) (callee : Expr) (args : OutputBundle) (fallback : Expr)
+            (caller : EvalCtx) (values : ValEnv)
+            (h : link.suspension = .expression (.dotMember (.call callee args) "Algorithm" fallback none) caller values) :
+            EvalBody.plannedReceiverValue rec link cell = Prod.fst <$> rec.demandNeedRecursive cell := by
+          simp only [EvalBody.plannedReceiverValue, h, linkEdge?]
+          rfl
+
+        /-- (3) The receiver cell's VALUE: an argumentless edge is no plan (`NeedPlan.callShape?`), so the cell's own edge
+            goes to its evaluator, `EvalBody.evalSuppliedAt` at the cell's address, which reads a cell marked `receiver`
+            through the invocation receiver read of the edge's receiver. -/
+        example (ev : Expr → EvalCtx → ValEnv → EvalM CountedResult) (route : NeedPlan.Route)
+            (demand : Nat → EvalM CountedResult) (a : Nat) (receiver fallback : Expr) (caller : EvalCtx) (values : ValEnv) :
+            NeedDemand.suspendedValue ev route demand a (.expression (.dotMember receiver "Algorithm" fallback none) caller values) =
+              (reCountValueBoundary <$> ev (.dotMember receiver "Algorithm" fallback none) caller values) :=
+          rfl
+
+        example (rec : EvalRec) (a : Nat) (receiver fallback : Expr) (ctx : EvalCtx) (env : ValEnv) :
+            EvalBody.evalSuppliedAt rec a (.dotMember receiver "Algorithm" fallback none) ctx env =
+              (do if ← NeedLink.isInvocationReceiver a then
+                    let value ← EvalBody.invocationReceiverValue rec receiver ctx env
+                    pure (value, Result.valueCount value)
+                  else if ← rec.algorithmIntrinsicRoute receiver ctx then rec.linkValue a
+                  else rec.evalCounted (.dotMember receiver "Algorithm" fallback none) ctx env) :=
+          rfl
+
+        /-- (4) The invocation receiver read of a call: a call has no receiver identity — the identity attempt fails with
+            `notAnAlgorithm` before it reads or writes state, which is `none` — so the call is evaluated, and the first
+            step of a call of a written name is its callee law in the cell's own context (pinned above). -/
+        example (rec : EvalRec) (receiver : Expr) (ctx : EvalCtx) (env : ValEnv) :
+            ∃ k : Option Algorithm → EvalM Result,
+              EvalBody.invocationReceiverValue rec receiver ctx env = (rec.resolveDotReceiver? receiver ctx >>= k) ∧
+                k none = withNestedMissingOutput (rec.eval receiver ctx env) :=
+          ⟨_, rfl, rfl⟩
+
+        example (rec : EvalRec) (f : Expr) (args : OutputBundle) (ctx : EvalCtx) :
+            ∃ k : Except Error Algorithm → EvalM (Option Algorithm),
+              EvalBody.resolveDotReceiver? rec (.call f args) ctx = (evalAttempt (rec.resolveAlg (.call f args) ctx) >>= k) ∧
+                k (.error (Error.notAnAlgorithm "call expression")) = pure none :=
+          ⟨_, rfl, rfl⟩
+
+        example (rec : EvalRec) (f : Expr) (args : OutputBundle) (ctx : EvalCtx) :
+            EvalBody.resolveAlg rec (.call f args) ctx = .error (Error.notAnAlgorithm "call expression") :=
+          rfl
+
+        example (rec : EvalRec) (receiver : Expr) (ctx : EvalCtx) (env : ValEnv) :
+            ∃ k : CountedResult → EvalM Result, rec.eval receiver ctx env = (rec.evalCounted receiver ctx env >>= k) :=
+          ⟨_, rfl⟩
+
+        example (rec : EvalRec) (f : Expr) (args : OutputBundle) (ctx : EvalCtx) (env : ValEnv) :
+            EvalBody.evalCounted rec (.call f args) ctx env = rec.evalCallCountedExpr f args ctx env :=
+          rfl
+
+        example (rec : EvalRec) (name : Ident) (args : OutputBundle) (ctx : EvalCtx) (env : ValEnv) :
+            ∃ k : Algorithm → EvalM CountedResult,
+              EvalBody.evalCallCountedExpr rec (.resolve name) args ctx env =
+                (withCtx (CtxMsg.call (.resolve name)) (rec.resolveCalleeAlg (.resolve name) ctx) >>= k) :=
+          ⟨_, rfl⟩
+
+        /-- Pin the DOTTED RECEIVER HEAD site used by `openReceiverHeadConsumptions`. (1) The VALUE of a supplied link's
+            dotted receiver `X.M(args)` — a plan the link's channel allocates and demands at once (pinned above) — first
+            decides the plan's route, and a member route (`.call`) then executes along it. -/
+        example (ev : Expr → EvalCtx → ValEnv → EvalM CountedResult) (route : NeedPlan.Route)
+            (demand : Nat → EvalM CountedResult) (a : Nat) (name member : Ident) (fallback : Expr) (args : OutputBundle)
+            (caller : EvalCtx) (values : ValEnv) :
+            ∃ k : PlanRoute → EvalM CountedResult,
+              NeedDemand.suspendedValue ev route demand a
+                  (.expression (.dotMember (.resolve name) member fallback (some args)) caller values) =
+                (withCtx (CtxMsg.dotCall (.resolve name) member)
+                  (NeedPlan.routeOf route.classify a ⟨.dotMember (.resolve name) member fallback none, args, caller, values,
+                    .dot (.resolve name) member fallback⟩) >>= k) ∧
+              k .call = NeedPlan.executeAlong route a ⟨.dotMember (.resolve name) member fallback none, args, caller, values,
+                .dot (.resolve name) member fallback⟩ .call :=
+          ⟨_, rfl, rfl⟩
+
+        theorem openGetRunState (s : EvalState) : (get : EvalM EvalState).runState s = (.ok s, s) := rfl
+
+        /-- (2) A fresh cell's route is unrecorded, so it is classified (`InvocationPlan.routeOf_fresh`); a dot form's
+            classification resolves its receiver first, and a written name receiver's resolution begins with the noted
+            lookup in the cell's own context. -/
+        example (classify : NeedPlan.CallShape → EvalM PlanRoute) (a : Nat) (shape : NeedPlan.CallShape) (s : EvalState)
+            (cell : NeedCell) (h : s.needs[a]? = some cell) (hr : cell.route = none) :
+            ∃ record : PlanRoute → EvalM PlanRoute,
+              (NeedPlan.routeOf classify a shape).runState s = (classify shape >>= record).runState s := by
+          refine ⟨fun r => show EvalM PlanRoute from do
+            match ((← get).needs[a]?).bind NeedCell.route with
+            | some recorded => pure recorded
+            | none =>
+              NeedPlan.setRoute a r
+              pure r, ?_⟩
+          simp only [NeedPlan.routeOf, EvalM.bind_runState, openGetRunState, h, hr]
+          rfl
+
+        example (rec : EvalRec) (name member : Ident) (fallback : Expr) (args : OutputBundle) (caller : EvalCtx)
+            (values : ValEnv) :
+            ∃ k : Option Algorithm → EvalM PlanRoute,
+              rec.planRoute.classify ⟨.dotMember (.resolve name) member fallback none, args, caller, values,
+                  .dot (.resolve name) member fallback⟩ = (rec.resolveDotReceiver? (.resolve name) caller >>= k) :=
+          ⟨_, rfl⟩
+
+        example (rec : EvalRec) (name : Ident) (caller : EvalCtx) (owner : Algorithm) (rest : List Algorithm)
+            (h : caller.callStack = owner :: rest) :
+            ∃ k : ResolvedProperty → EvalM (Option Algorithm),
+              EvalBody.resolveDotReceiver? rec (.resolve name) caller = (lookupLexicalPropertyNoted owner name caller >>= k) := by
+          simp only [EvalBody.resolveDotReceiver?, h]
+          exact ⟨_, rfl⟩
+
+        /-- (3) NOT IN C#: on the member route the execution's callee phase (`NeedPlan.executeAlong`, pinned above)
+            resolves the member path again, so it consumes the head's selection a second time, in the same context; C#'s
+            member route reuses the member its route selected (`Evaluator.PlanRoute.Wired`). `openReceiverHeadRepeats`
+            reads these occurrences; they are pinned, never compared with C#. -/
+        example (rec : EvalRec) (name member : Ident) (fallback : Expr) (caller : EvalCtx) :
+            ∃ k : Option Algorithm → EvalM Algorithm,
+              EvalBody.resolveCalleeAlg rec (.dotMember (.resolve name) member fallback none) caller =
+                (rec.projectNeedStructuralMember (.dotMember (.resolve name) member fallback none) caller >>= k) :=
+          ⟨_, rfl⟩
+
+        example (rec : EvalRec) (name member : Ident) (fallback : Expr) (caller : EvalCtx) :
+            ∃ k : Option Algorithm → EvalM (Option Algorithm),
+              EvalBody.projectNeedStructuralMember rec (.dotMember (.resolve name) member fallback none) caller =
+                (rec.projectNeedStructuralMember (.resolve name) caller >>= k) :=
+          ⟨_, rfl⟩
+
+        example (rec : EvalRec) (name : Ident) (caller : EvalCtx) (owner : Algorithm) (rest : List Algorithm)
+            (h : caller.callStack = owner :: rest) :
+            ∃ k : ResolvedProperty → EvalM (Option Algorithm),
+              EvalBody.projectNeedStructuralMember rec (.resolve name) caller = (lookupLexicalPropertyNoted owner name caller >>= k) := by
+          simp only [EvalBody.projectNeedStructuralMember, h]
+          exact ⟨_, rfl⟩
 
         /-- R-1, THE OPEN-TARGET RULE'S EVIDENCE (`OpenConsumptionTrace`): a member's exposure as a consumption trace
             writes it. -/
@@ -379,6 +576,59 @@ public static class OpenConsumptionTrace
             | some (some entry) => names := names.push entry.name
           return names.toList
 
+        /-- THE CONSUMED `open` SELECTIONS OF ONE PLAIN RUN AT A PLANNED `.Algorithm` INVOCATION'S RECEIVER, inside
+            retained cells' computations: every cell marked `NeedInvocationRole.receiver` — the one receiver cell of a
+            planned invocation's callee link, over the link's own edge — whose edge's receiver is a call of a written name,
+            supplied in a context marked by a retained cell, and whose VALUE computation began — the invocation receiver
+            read, whose first consuming step is that call's callee lookup at the cell's own context (the pins above) — with
+            the selection that lookup consumed (`openConsumptionOf?`) when an `open` provided it. The cells are read in
+            allocation order, which is the order the receivers' computations began: each reader establishes the cell and
+            demands it at once. -/
+        def openInvocationReceiverConsumptionObservations (c : ProgramCase) : Option (List OpenConsumptionObservation) := do
+          let (_, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
+          guard (state.needs.size ≤ 1024)
+          let mut entries := #[]
+          for cell in state.needs do
+            if cell.invocation != .receiver then continue
+            let .expression source caller _ := cell.suspension | continue
+            let some (.call (.resolve name) _, _) := linkEdge? source | continue
+            if let .suspended := cell.state then continue
+            let some record := caller.inputRecord | continue
+            let owner :: _ := caller.callStack | continue
+            match openConsumptionOf? state record owner name caller with
+            | none => failure
+            | some none => continue
+            | some (some entry) => entries := entries.push entry
+          return entries.toList
+
+        /-- THE CONSUMED `open` SELECTIONS OF ONE PLAIN RUN AT A SUPPLIED LINK'S DOTTED RECEIVER'S HEAD, inside retained
+            cells' computations: every receiver cell of a supplied link (`suppliedLinkReceivers`) whose suspension is an
+            argument-bearing dot edge over a written name `X.M(args)`, supplied in a context marked by a retained cell, and
+            whose VALUE computation began — its route classification, whose first consuming step is the head's lookup at
+            the cell's own context (the pins above) — with the selection that lookup consumed (`openConsumptionOf?`) when
+            an `open` provided it, in allocation order (the order the receivers' computations began). With `repeats`, only
+            the cells whose recorded route is the member route `.call`: their execution's callee phase consumed the same
+            selection AGAIN (pin (3) of the head site), a Lean-only occurrence C# does not have. -/
+        def openReceiverHeadConsumptionObservations (c : ProgramCase) (repeats : Bool) :
+            Option (List OpenConsumptionObservation) := do
+          let (_, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
+          guard (state.needs.size ≤ 1024)
+          let receivers := suppliedLinkReceivers state.needs
+          let mut entries := #[]
+          for address in List.range state.needs.size do
+            if !receivers.contains address then continue
+            let some cell := state.needs[address]? | continue
+            let .expression (.dotMember (.resolve name) _ _ (some _)) caller _ := cell.suspension | continue
+            if let .suspended := cell.state then continue
+            if repeats && cell.route != some .call then continue
+            let some record := caller.inputRecord | continue
+            let owner :: _ := caller.callStack | continue
+            match openConsumptionOf? state record owner name caller with
+            | none => failure
+            | some none => continue
+            | some (some entry) => entries := entries.push entry
+          return entries.toList
+
         def openInsertRead (read : Nat) : List Nat → List Nat
           | [] => [read]
           | other :: rest =>
@@ -411,5 +661,18 @@ public static class OpenConsumptionTrace
         /-- The link-receiver trace, in receiver allocation order: the order the receivers' computations began. -/
         def openReceiverConsumptions (c : ProgramCase) : Option (List String) := do
           return openTrace (← openReceiverConsumptionObservations c)
+
+        /-- The planned-invocation receiver trace, in receiver allocation order: the order the receivers' reads began. -/
+        def openInvocationReceiverConsumptions (c : ProgramCase) : Option (List String) := do
+          return openTrace (← openInvocationReceiverConsumptionObservations c)
+
+        /-- The dotted-receiver head trace, in receiver allocation order: the route classifications' head lookups. -/
+        def openReceiverHeadConsumptions (c : ProgramCase) : Option (List String) := do
+          return openTrace (← openReceiverHeadConsumptionObservations c false)
+
+        /-- LEAN ONLY, NOT COMPARED: the member routes' second head lookups (their callee phases), in receiver allocation
+            order. C# reuses the member its route selected and consumes nothing there. -/
+        def openReceiverHeadRepeats (c : ProgramCase) : Option (List String) := do
+          return openTrace (← openReceiverHeadConsumptionObservations c true)
         """;
 }

@@ -2253,6 +2253,58 @@ public class DetachedExportedEvaluationTests
         Assert.Equal((OpenSelectionSite.LinkReceiverCallee, "A", "Sel", "Box", ""), (effect.Site, effect.Record, effect.Name, effect.Provider, Steps(effect)));
     }
 
+    /// <summary>
+    /// THE PLANNED INVOCATION'S RECEIVER AND THE DOTTED RECEIVER'S HEAD ON EVERY ROUTE (ledger R-1,
+    /// <see cref="OpenSelectionSite.InvocationReceiver"/> and <see cref="OpenSelectionSite.ReceiverHead"/>; compared with Lean
+    /// by the host-parent differential's <c>openInvocationReceiverConsumptions</c> and <c>openReceiverHeadConsumptions</c>
+    /// guards). A planned invocation's receiver <c>Mk(k)</c> selects <c>Mk</c> through <c>open Box.Sub</c> whichever reader
+    /// establishes its one receiver cell — the plan's VALUE in dot and call form (HP-24g/h), its callee link's CALLABLE
+    /// (HP-24i), two invocations of one plan (HP-24m) — from a cold level, and from a memoized one (HP-24n). HP-24k's
+    /// receivers consume in the order their reads began, <c>Mk2</c>'s first; HP-24l's four receivers keep their four
+    /// lookups, two per activation. A dotted receiver's route resolves its head <c>Box</c> through <c>open Lib.Sub</c>
+    /// once per receiver (HP-24o), and HP-24q's heads consume in their receivers' order, <c>Kit</c>'s first.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RoutesWithSuspension))]
+    public async Task R1_InvocationReceiversAndReceiverHeads_CarryTheirEvidenceInTheReceiversOrder_OnEveryRoute(Route route)
+    {
+        static Expr Program(string id) => HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id).Program;
+        static string Steps(ObservedOpenSelection consumption) => string.Join(";", consumption.Steps.Select(s => $"{s.Frame}:{s.Receiver}.{s.Member}"));
+        foreach (var (id, resolved, reused) in new[] { ("HP-24g", 1L, 0L), ("HP-24h", 1L, 0L), ("HP-24i", 1L, 0L), ("HP-24m", 1L, 0L), ("HP-24n", 0L, 1L) })
+        {
+            var consumption = Assert.Single(await ObserveConsumedSelections(Program(id), route));
+            Assert.Equal((OpenSelectionSite.InvocationReceiver, "A", "Mk", "Box.Sub", (long?)resolved, (long?)reused, "Box.Sub:Box.Sub"),
+                (consumption.Site, consumption.Record, consumption.Name, consumption.Provider, consumption.LevelsResolved,
+                    consumption.LevelsReused, Steps(consumption)));
+            Assert.Equal(consumption.Steps, consumption.Noted);
+        }
+
+        var two = await ObserveConsumedSelections(Program("HP-24k"), route);
+        Assert.Equal([("Mk2", "Lib.Inner", "Lib.Inner:Lib.Inner"), ("Mk", "Box.Sub", "Lib.Inner:Lib.Inner;Box.Sub:Box.Sub")],
+            two.Select(c => (c.Name, c.Provider, Steps(c))));
+        Assert.All(two, c => Assert.Equal(OpenSelectionSite.InvocationReceiver, c.Site));
+        Assert.True(two[0].Receiver < two[1].Receiver);
+
+        var four = await ObserveConsumedSelections(Program("HP-24l"), route);
+        Assert.Equal(4, four.Count);
+        Assert.All(four, c => Assert.Equal((OpenSelectionSite.InvocationReceiver, "Mk", "Box.Sub:Box.Sub"), (c.Site, c.Name, Steps(c))));
+        Assert.True(four.Zip(four.Skip(1)).All(pair => pair.First.Receiver < pair.Second.Receiver));
+        Assert.Equal(four[0].Steps, four[1].Steps);
+        Assert.Equal(four[2].Steps, four[3].Steps);
+        Assert.True(four[0].Steps[0].Serials.Single() < four[2].Steps[0].Serials.Single());
+
+        var head = Assert.Single(await ObserveConsumedSelections(Program("HP-24o"), route));
+        Assert.Equal((OpenSelectionSite.ReceiverHead, "A", "Box", "Lib.Sub", (long?)1, (long?)0, "Lib.Sub:Lib.Sub"),
+            (head.Site, head.Record, head.Name, head.Provider, head.LevelsResolved, head.LevelsReused, Steps(head)));
+        Assert.Equal(head.Steps, head.Noted);
+
+        var heads = await ObserveConsumedSelections(Program("HP-24q"), route);
+        Assert.Equal([("Kit", "Pkg.Inner", "Pkg.Inner:Pkg.Inner"), ("Box", "Lib.Sub", "Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub")],
+            heads.Select(c => (c.Name, c.Provider, Steps(c))));
+        Assert.All(heads, c => Assert.Equal(OpenSelectionSite.ReceiverHead, c.Site));
+        Assert.True(heads[0].Receiver < heads[1].Receiver);
+    }
+
     /// <summary>The consumed <c>open</c> selections one run of <paramref name="program"/> on <paramref name="route"/> records.</summary>
     private static async Task<IReadOnlyList<ObservedOpenSelection>> ObserveConsumedSelections(Expr program, Route route)
     {

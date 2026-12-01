@@ -45,7 +45,8 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// KL-06's failed-run publications HP-16, KL-07's neutral-text collision HP-17, EXPORTED-DETACHED's HP-18
 /// and R-1's retained runtime-alias cells HP-19, with their open route HP-20 and the open-target rule's
 /// witnesses HP-22, whose HP-22t…z carry several admissions in a fixed order for the admission-evidence comparison,
-/// and the same evidence at a supplied link receiver's callee, HP-24)
+/// and the same evidence at a supplied link receiver's callee, a planned `.Algorithm` invocation's receiver and a supplied
+/// link's dotted receiver's head, HP-24)
 /// plus the discovered shapes (record-equal / shared / reused host objects,
 /// parent-replacing wiring routes, alias and family variants). Pure, Lean-representable ASTs only: no host
 /// operations, integer numbers.
@@ -1091,6 +1092,53 @@ public static class HostParentDifferentialCorpus
                 Classified(OpenedReceiver), L("P")) { ExpectedTickCount = 1 });
             Case("HP-24f", "R-1 scope: Pick(a, b) = b + a demands H(k) before G(k); plain supplied calls stay outside the comparison",
                 Classified("Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public G(x) = x + 1\n      public H(x) = x + 2\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Pick(a, b) = b + a\n  Sel(k) = if(Pick(G(k), H(k)) > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n"), "P");
+
+            // HP-24g…n: THE ADMISSION EVIDENCE AT A PLANNED `.Algorithm` INVOCATION'S RECEIVER (ledger R-1; the
+            // openInvocationReceiverConsumptions guards, OpenConsumptionTrace). The planned invocation `Mk(k).Algorithm(5)`
+            // (or `(Mk(k).Algorithm)(5)`) inside the cell's computation reads its receiver `Mk(k)` through its plan's ONE
+            // retained receiver cell (InvocationReceiverSuspension; Lean NeedInvocationRole.receiver), whose VALUE selects Mk
+            // through the open: from the plan's VALUE, its call form, the link's own CALLABLE channel, a refused establishment,
+            // a memoized level; two receivers started in the reverse of their written order, each with its own consulted
+            // levels; two receivers with the same evidence in each of two activations (none may be collapsed); and one plan
+            // invoked twice, whose shared receiver is read once.
+            const string Planned = "Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public Mk(k) = Cap(Inc(k))\n      public H(k) = k\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Use(f) = f + 0\n  Twice(meta r) = r.Invoke() + r.Invoke()\n  Sel(k) = if(USE > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
+            static string PlannedWith(string use, string rows) => With(Planned.Replace("USE", use, StringComparison.Ordinal), rows);
+            Case("HP-24g", "R-1 invocation receiver: Use(Mk(k).Algorithm(5)) demands the plan, whose receiver cell's VALUE selects Mk through open Box.Sub, cold, with the step Sub",
+                Classified(PlannedWith("Use(Mk(k).Algorithm(5))", "A(5), P")), "P");
+            Case("HP-24h", "R-1 invocation receiver: the call form (Mk(k).Algorithm)(5) reads the same retained receiver cell",
+                Classified(PlannedWith("Use((Mk(k).Algorithm)(5))", "A(5), P")), "P");
+            Case("HP-24i", "R-1 invocation receiver: A's CALLABLE is the plan's callee link, whose own channel establishes and demands the receiver cell",
+                Classified("Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public Mk(k) = Cap(Inc(k))\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  M(k) = Cap(Mk(k).Algorithm(5))\n  A = M(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n"), "P");
+            Case("HP-24j", "R-1 invocation receiver: the falsely exported sibling establishes the cell, refused at the receiver's step Sub",
+                MisExposedSource(PlannedWith("Use(Mk(k).Algorithm(5))", "P, A(5)"), "F.P"), "P");
+            const string PlannedReceivers = "Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public Mk(k) = Cap(Inc(k))\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Dec(x) = x - 1\n  Both(f, g) = g + f\n  Sel(k) = {\n    open Lib.Inner\n    Lib = {\n      public Inner = {\n        public Mk2(j) = Cap(Dec(j))\n        k\n      }\n      0\n    }\n    if(Both(Mk(k).Algorithm(5), Mk2(k).Algorithm(5)) > 0, Cap(Inc(0)), Cap(Dec(0)))\n  }\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n";
+            Case("HP-24k", "R-1 invocation receivers: Both(f, g) = g + f demands Mk2's plan first, so its receiver (decided at Sel's level) starts before Mk's (Sel's level, then F's)",
+                Classified(PlannedReceivers), "P");
+            Case("HP-24l", "R-1 invocation receivers: two plans over Mk(k) in each of two activations; Both demands g first; four receivers with pairwise equal evidence",
+                Classified("Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public Mk(k) = Cap(Inc(k))\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Both(f, g) = g + f\n  Sel(k) = if(Both(Mk(k).Algorithm(5), Mk(k).Algorithm(6)) > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1), F(2)\n"), "P");
+            // Mk's body ticks once per evaluation: the receiver Mk(k) runs once although the plan runs twice.
+            cases.Add(new("HP-24m", "R-1 invocation receiver: Twice invokes one captured plan twice; its one retained receiver cell is read once (one tick)",
+                Classified(PlannedWith("Twice(Mk(k).Algorithm(5))", "A(5), P").Replace("public Mk(k) = Cap(Inc(k))",
+                    "public Mk(k) = if(tick() >= 0, Cap(Inc(k)), Cap(Inc(k)))", StringComparison.Ordinal)), L("P")) { ExpectedTickCount = 1 });
+            Case("HP-24n", "R-1 invocation receiver: the row's H(1) resolves the level first (memoized in C#), the receiver reuses it",
+                Classified(PlannedWith("Use(Mk(k).Algorithm(5))", "H(1), A(5), P")), "P");
+
+            // HP-24o…r: THE ADMISSION EVIDENCE AT A SUPPLIED LINK'S DOTTED RECEIVER'S HEAD (ledger R-1; the
+            // openReceiverHeadConsumptions guards). `A = Box.Mk(0).Algorithm` supplies the dotted receiver `Box.Mk(0)`, a plan
+            // whose VALUE first classifies its route, which resolves the head Box through open Lib.Sub: cold, refused at the
+            // target's step when the falsely exported sibling establishes the cell, two receivers started in the reverse of
+            // their written order, and two receivers with the same evidence. Lean's member route resolves the head again in
+            // its callee phase (openReceiverHeadRepeats, Lean only); C# reuses the member its route selected.
+            const string Dotted = "Cap(meta r) = r\nF(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public Box = { public Mk(k) = Cap(Inc(k)) }\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  A = Box.Mk(0).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
+            Case("HP-24o", "R-1 receiver head: the receiver Box.Mk(0)'s route resolves Box through open Lib.Sub, cold, with the step Sub",
+                Classified(With(Dotted, "A(5), P")), "P");
+            Case("HP-24p", "R-1 receiver head: the falsely exported sibling establishes the cell, refused at the head's step Sub",
+                MisExposedSource(With(Dotted, "P, A(5)"), "F.P"), "P");
+            const string DottedReceivers = "Cap(meta r) = r\nF(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public Box = { public Mk(k) = Cap(Inc(k)) }\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Dec(x) = x - 1\n  Both(f, g) = if(g(0) + f(0) > 0, Cap(Inc(0)), Cap(Dec(0)))\n  Sel(k) = {\n    open Pkg.Inner\n    Pkg = {\n      public Inner = {\n        public Kit = { public Mk2(j) = Cap(Dec(j)) }\n        k\n      }\n      0\n    }\n    Both(RECEIVERS)\n  }\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n";
+            Case("HP-24q", "R-1 receiver heads: Both(f, g) invokes g first, so Kit.Mk2(k)'s route (decided at Sel's level) resolves its head before Box.Mk(k)'s (Sel's level, then F's)",
+                Classified(DottedReceivers.Replace("RECEIVERS", "Box.Mk(k).Algorithm, Kit.Mk2(k).Algorithm", StringComparison.Ordinal)), "P");
+            Case("HP-24r", "R-1 receiver heads: two links over Box.Mk(k), each with its own receiver plan; two head lookups with equal evidence",
+                Classified(DottedReceivers.Replace("RECEIVERS", "Box.Mk(k).Algorithm, Box.Mk(k).Algorithm", StringComparison.Ordinal)), "P");
         }
 
         return cases.AsReadOnly();
@@ -1098,10 +1146,11 @@ public static class HostParentDifferentialCorpus
 
     /// <summary>
     /// The R-1 families — retained runtime-alias cells HP-19, their <c>open</c> route HP-20, the escaped projection HP-21,
-    /// the open-target rule's witnesses HP-22, the returned callables HP-23 and the link receivers' callees HP-24 — whose
+    /// the open-target rule's witnesses HP-22, the returned callables HP-23 and the receivers' evidence HP-24 — whose
     /// cases also compare the consumed <c>open</c> selections of their retained cells' computations with Lean
-    /// (<see cref="OpenConsumptionTrace"/>, the generated <c>openConsumptions</c> and <c>openReceiverConsumptions</c>
-    /// guards), the cases that consume none included.
+    /// (<see cref="OpenConsumptionTrace"/>, the generated <c>openConsumptions</c>, <c>openReceiverConsumptions</c>,
+    /// <c>openInvocationReceiverConsumptions</c> and <c>openReceiverHeadConsumptions</c> guards), the cases that consume none
+    /// included.
     /// </summary>
     public static IReadOnlyList<string> OpenConsumptionFamilies { get; } = ["HP-19", "HP-20", "HP-21", "HP-22", "HP-23", "HP-24"];
 

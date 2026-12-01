@@ -3256,8 +3256,8 @@ public static partial class Evaluator
     /// nothing), the provider, and the selection's target evidence as its replay will meet it — the earlier consulted
     /// levels', then the deciding level's (<see cref="ExpandOpenTargetAdmissions"/>) — attributed to its site by the caller
     /// (<paramref name="lookup"/>, a supplied name's projection) or by an open attribution scope
-    /// (<see cref="OpenSelectionObservations.TakeAttribution"/>, a link receiver's callee). Observation only; never
-    /// inlined, so an unobserved consumption's frame gains nothing.
+    /// (<see cref="OpenSelectionObservations.TakeAttribution"/>: a link receiver's callee, a planned invocation's receiver,
+    /// a dotted link receiver's head). Observation only; never inlined, so an unobserved consumption's frame gains nothing.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static OpenSelectionObservations.Entry? ObserveConsumedOpenSelection(

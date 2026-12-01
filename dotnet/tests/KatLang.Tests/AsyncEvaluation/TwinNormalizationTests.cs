@@ -387,6 +387,7 @@ public class TwinNormalizationTests(ITestOutputHelper output)
     internal static readonly string[] IdenticalPairs =
     [
         "Evaluator.EvalInvocationReceiverAsync ~ Evaluator.EvalInvocationReceiver",
+        "Evaluator.EvalAlgorithmReceiverObservedAsync ~ Evaluator.EvalAlgorithmReceiverObserved",
         "Evaluator.EvalDotAlgorithmIntrinsicCountedAsync ~ Evaluator.EvalDotAlgorithmIntrinsicCounted",
         "Evaluator.EvalRuntimeAliasValueCountedAsync ~ Evaluator.EvalRuntimeAliasValueCounted",
         "Evaluator.RetainedCellValueAsync ~ Evaluator.RetainedCellValue",
