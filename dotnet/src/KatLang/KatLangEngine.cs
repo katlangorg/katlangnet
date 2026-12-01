@@ -1360,9 +1360,12 @@ public static class KatLangEngine
     /// propagates unchanged.
     /// </summary>
     private static IReadOnlyList<Decimal128> RequireHostAtoms(RunResult.Success success, RunOptions? options)
-        => success.TryGetHostAtoms(out var atoms, out var refusal, options?.EvaluationCancellationToken ?? default)
+    {
+        options?.TraversalObservations?.BeforeHostAtomRequest?.Invoke();
+        return success.TryGetHostAtoms(out var atoms, out var refusal, options?.EvaluationCancellationToken ?? default)
             ? atoms
             : throw new KatLangException([refusal]);
+    }
 
     /// <summary>
     /// Asynchronous counterpart of <see cref="EvaluateToAtoms"/>: one <see cref="RunAsync"/>

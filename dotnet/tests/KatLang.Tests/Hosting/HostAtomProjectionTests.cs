@@ -12,12 +12,14 @@ namespace KatLang.Tests.Hosting;
 /// <para>Pinned here: the order and multiplicity of the projection, the exact bound and the first
 /// excess item, the atomless value, the originating run's limit on every copy, that nothing is
 /// evaluated again (a counting host operation), the caller's cancellation token during the walk
-/// and at its end, that no record member or presentation surface requests the projection, and
-/// that display settings and display limits keep their own outcomes. The large default-limit
-/// reproducer and its source-to-atoms conveniences are in
-/// <c>CollectionMaterializationLimitsTests</c>; the collector's shared-graph work bound is in
-/// <c>AtomViewSharedValueGraphTests</c>; a consumer's view is in the non-friend project
-/// (<c>HostAtomProjectionPublicContractTests</c>).</para>
+/// and at its end, the source-to-atoms conveniences' request under the run's evaluation token
+/// (placed after the run by the operation observer's hook), that no record member or
+/// presentation surface requests the projection, and that display settings and display limits
+/// keep their own outcomes. The large default-limit reproducer and its source-to-atoms
+/// conveniences are in <c>CollectionMaterializationLimitsTests</c>; the collector's shared-graph
+/// work bound is in <c>AtomViewSharedValueGraphTests</c>; a consumer's view is in the non-friend
+/// project (<c>HostAtomProjectionPublicContractTests</c>); the CLI, which prints the reproducer
+/// whole and requests no atoms, is pinned in <c>HostAtomProjectionCliTests</c>.</para>
 /// </summary>
 public class HostAtomProjectionTests
 {
@@ -423,6 +425,129 @@ public class HostAtomProjectionTests
             ? await Assert.ThrowsAsync<OperationCanceledException>(() => KatLangEngine.EvaluateToAtomsAsync("Stop(), 2", options))
             : Assert.Throws<OperationCanceledException>(() => { KatLangEngine.EvaluateToAtoms("Stop(), 2", options); });
         Assert.Equal(source.Token, thrown.CancellationToken);
+    }
+
+    public enum CancelledBeforeRequest
+    {
+        None,
+        Evaluation,
+        SourceProcessing,
+    }
+
+    public static TheoryData<Route, CancelledBeforeRequest, bool> ProjectionCases
+    {
+        get
+        {
+            var cases = new TheoryData<Route, CancelledBeforeRequest, bool>();
+            foreach (var route in Enum.GetValues<Route>())
+            foreach (var cancellation in Enum.GetValues<CancelledBeforeRequest>())
+            {
+                cases.Add(route, cancellation, false);
+                cases.Add(route, cancellation, true);
+            }
+
+            return cases;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ProjectionCases))]
+    public async Task SourceToAtomsConveniences_RequestUnderTheRunsEvaluationToken(
+        Route route, CancelledBeforeRequest cancellation, bool exceedsLimit)
+    {
+        using var evaluation = new CancellationTokenSource();
+        using var sourceProcessing = new CancellationTokenSource();
+        var release = new TaskCompletionSource<Result>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        var requests = 0;
+        var operation = route == Route.AsyncTwin
+            ? HostOperation.CreateAsync("Touch", (_, _) =>
+            {
+                calls++;
+                return new ValueTask<Result>(release.Task);
+            })
+            : HostOperation.Create("Touch", (_, _) =>
+            {
+                calls++;
+                return new Result.Atom(7);
+            });
+        var options = new RunOptions
+        {
+            HostOperations = HostOperations.Create(operation),
+            EvaluationLimits = exceedsLimit ? Items(2) : null,
+            EvaluationCancellationToken = evaluation.Token,
+            SourceProcessingCancellationToken = sourceProcessing.Token,
+            TraversalObservations = new FrontEndTraversalObservations
+            {
+                BeforeHostAtomRequest = () =>
+                {
+                    Assert.Equal(1, calls);
+                    requests++;
+                    if (cancellation == CancelledBeforeRequest.Evaluation)
+                        evaluation.Cancel();
+                    else if (cancellation == CancelledBeforeRequest.SourceProcessing)
+                        sourceProcessing.Cancel();
+                },
+            },
+        };
+
+        async Task<IReadOnlyList<Decimal128>> Project()
+        {
+            const string source = "[Touch(), 2], 7";
+            if (route == Route.Sync)
+                return KatLangEngine.EvaluateToAtoms(source, options);
+
+            var pending = KatLangEngine.EvaluateToAtomsAsync(source, options);
+            if (route == Route.AsyncTwin)
+            {
+                // Hold the host result until the convenience has returned an incomplete task.
+                Assert.False(pending.IsCompleted);
+                Assert.Equal(0, requests);
+                release.SetResult(new Result.Atom(7));
+            }
+            else
+            {
+                Assert.True(pending.IsCompleted);
+            }
+
+            return await pending;
+        }
+
+        if (cancellation == CancelledBeforeRequest.Evaluation)
+        {
+            var thrown = await Assert.ThrowsAsync<OperationCanceledException>(Project);
+            Assert.Equal(evaluation.Token, thrown.CancellationToken);
+        }
+        else if (exceedsLimit)
+        {
+            var thrown = await Assert.ThrowsAsync<KatLangException>(Project);
+            AssertRefusal(Assert.Single(thrown.Errors), 2);
+        }
+        else
+        {
+            Assert.Equal([7m, 2m, 7m], await Project());
+        }
+
+        Assert.Equal(1, calls);
+        Assert.Equal(1, requests);
+    }
+
+    [Theory]
+    [MemberData(nameof(Routes))]
+    public async Task SourceToAtomsConveniences_FailedRunSkipsProjection(Route route)
+    {
+        var requests = 0;
+        var options = new RunOptions
+        {
+            HostOperations = route == Route.AsyncTwin ? TwinOperations : null,
+            TraversalObservations = new FrontEndTraversalObservations { BeforeHostAtomRequest = () => requests++ },
+        };
+        var failure = route == Route.Sync
+            ? Assert.Throws<KatLangException>(() => KatLangEngine.EvaluateToAtoms("1 / 0", options))
+            : await Assert.ThrowsAsync<KatLangException>(() => KatLangEngine.EvaluateToAtomsAsync("1 / 0", options));
+
+        Assert.Equal(KatLangErrorCode.DivisionByZero, Assert.Single(failure.Errors).Code);
+        Assert.Equal(0, requests);
     }
 
     // ── Record members and presentation never request the projection ─────────

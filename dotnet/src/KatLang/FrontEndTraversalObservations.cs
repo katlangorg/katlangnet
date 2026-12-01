@@ -619,6 +619,12 @@ internal sealed class FrontEndTraversalObservations
         SuggestionCompared?.Invoke();
     }
 
+    /// <summary>
+    /// Lets a test cancel after a source-to-atoms run succeeds and before its explicit
+    /// <see cref="RunResult.Success.TryGetHostAtoms"/> request observes the token.
+    /// </summary>
+    internal Action? BeforeHostAtomRequest { get; init; }
+
     /// <summary>Exposure rewrite expansions (<c>PropertyExposureResolver.RewriteExpr</c>).</summary>
     public long ExposureRewriteExpansions { get; private set; }
 
