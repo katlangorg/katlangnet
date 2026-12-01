@@ -1977,7 +1977,11 @@ def Expr.compare (op : ComparisonOp) (left right : Expr) : Expr :=
 
   Even though `F(x) = 1` alone would qualify for ordinary elaboration, the
   full family must stay conditional because branch selection is defined at the
-  whole-group level. -/
+  whole-group level.
+
+  This classification, and the whole result of `Algorithm.elaborateClauseGroup`,
+  is normative for the C# front end on a complete ordered group of clauses
+  representable in both models (Q-35, owner decision 2026-11-30). -/
 inductive ClauseGroupDefinitionKind where
   | ordinary : List ParameterPattern -> ClauseGroupDefinitionKind
   | conditional : ClauseGroupDefinitionKind
@@ -3259,7 +3263,17 @@ namespace Algorithm
       a branch-local `open L` from the family's scope, where `L` is not
       visible. Clause bodies are brace blocks and may each declare their own
       opens, so branch opens routinely differ. C#: `Algorithm.ElaborateClauseGroup`
-      (`Opens: []`). -/
+      (`Opens: []`).
+
+      AUTHORITY (Q-35, owner decision 2026-11-30): NORMATIVE for a complete
+      ordered group of clauses representable in both models. The C# front end
+      must build the algorithm this helper builds from the same clauses; its
+      parser calls `Algorithm.ElaborateClauseGroup` once per group.
+      `CoreTests/FrontEndDecisionCases.lean` checks this directly (`groupsAs`,
+      formal correspondence ledger FD-11): the helper is applied to the clauses
+      the parser handed to that call and must build the call's result, compared
+      whole. C#'s written-list flag, source spans and a recovered head have no
+      counterpart here, and a META binder has no spelling in `Pattern.bind`. -/
   def elaborateClauseGroup : List CondBranch -> Algorithm
     | [branch] =>
         match clauseGroupDefinitionKind [branch] with
@@ -15006,8 +15020,24 @@ def formNeedSupply (args : OutputBundle) (ctx : EvalCtx) (env : ValEnv) : EvalM 
     A captured parameter therefore bypasses this probe; ownership selection
     below keeps it from losing to a farther property.
 
-    OPEN TARGETS: `lookupLexical` resolves the level's opens lazily, and a target
-    that resolves to nothing fails that resolution. The surface layer never lets
+    AUTHORITY (Q-35, owner decision 2026-11-30): a PARTIAL EXECUTABLE REFERENCE
+    MODEL of promotion. It answers whether a candidate name resolves in the
+    lookup environment it is given, at an inferring level. The caller decides
+    eligibility (C#'s participation and OD-B rules have no counterpart here),
+    excludes established parameter bindings, and supplies the declarations
+    visible at detection, before exposure classification. Two boundaries: a
+    C#-only prelude member (a `Math` binding such as `sign`) is absent from
+    `preludeAlg`, so a probe supplied with this prelude alone would promote it;
+    and a failed open target propagates (below), where the C# front end reports
+    `UnresolvedOpenTarget` statically. The C# detector's verdicts on comparable
+    inputs are compared with this probe by `CoreTests/FrontEndDecisionCases.lean`
+    (formal correspondence ledger FD-7), and the failed-target behavior is
+    guarded in `CoreTests/NameOwnership.lean`.
+
+    OPEN TARGETS: `lookupLexicalPropertyRaw` resolves the level's opens lazily,
+    and a target that resolves to nothing fails that resolution under its open's
+    context (`resolveAllOpens`'s `withCtx (CtxMsg.openMsg key)`), so the failure
+    never reaches the probe as a bare `unknownName`. The surface layer never lets
     such a failure reach promotion: it refuses every `open` target that resolves
     to nothing — an unknown head, a missing member, a non-public path step, from
     a name head or an inline block or module head alike — as a static diagnostic
@@ -15136,7 +15166,14 @@ inductive OwnedDeclaration where
     `.none` means no owner declares the name; the caller then applies the
     unchanged lookup/promotion policy — `shouldTreatAsImplicitParam`
     above for a body that infers implicit parameters, and an ordinary
-    `Expr.resolve` otherwise. -/
+    `Expr.resolve` otherwise.
+
+    AUTHORITY (Q-35, owner decision 2026-11-30): NORMATIVE for a supplied owner
+    chain. Given the same name and the same ordered levels, the C# front end must
+    select the same declaration kind and the same owning level, or report that no
+    level owns the name. How the chain is built, open lookup and promotion have
+    their own rules. `CoreTests/FrontEndDecisionCases.lean` compares C#'s
+    owned-binding fact with this walk (formal correspondence ledger FD-1). -/
 def selectOwnedDeclarationFrom : Nat -> List OwnerLevel -> Ident -> OwnedDeclaration
   | _, [],             _    => .none
   | i, level :: outer, name =>

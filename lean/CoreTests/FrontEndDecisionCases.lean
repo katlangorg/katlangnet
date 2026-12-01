@@ -26,6 +26,19 @@ What is compared (generator: dotnet/tests/KatLang.Tests/FrontEndDecisionCorpus.c
   chain of CALLABLE bindings (the never-called program root's phantom signature omitted: chains `_c`);
 - `familyLiftingSignature?` — `ImplicitArgumentResolver.DeriveFamilyLiftingSignature` on each clause
   family's heads;
+- `Algorithm.elaborateClauseGroup` (clause grouping, Q-35) — on every clause group of the clause-grouping
+  witnesses (dotnet/tests/KatLang.Tests/ClauseGroupingDifferential.cs; each a complete program, its source
+  below): the group's ordered pre-grouping clauses, each written head with its parsed body, recorded at the
+  parser's own call to `Algorithm.ElaborateClauseGroup` together with what that call returned. Lean's helper
+  is applied to the encoded clauses, and `groupsAs` requires the result C# returned, compared whole through
+  the total structural printer: ordinary or family, the installed parameter patterns, every open list (the
+  family's own and each branch body's), the bodies' properties and rows, and the branches in order. Where a
+  family's first clause writes an `open` beside a sibling that writes none, `exposesFirstBranchOpenLeak` checks
+  that the historical X-10 shape (the family also owning that open) fails the comparison from either side.
+  Outside the comparison: what the encoder does not print (spans, C#'s written-list flag, a recovered head),
+  how the parser forms a group (membership, order, visibility, output-spreading marker, diagnostics), and
+  inputs with no Lean spelling (a META binder, a recovery placeholder, a literal the core cannot spell, a body
+  that still holds a Grace marker);
 - `shouldTreatAsImplicitParam` (promotion) — for each candidate name of an inferring level (a name its
   rows write), the detection operation's `IsInput` verdict: `some true` for an inferred input, `some false`
   for a resolved declaration and `ambiguousAt` for the matching ambiguous lookup error. Asked as
@@ -115,6 +128,8 @@ Partition:
   the parser synthesized, 0 with no counterpart in the complete tree
 - declaration validity: 598 declaring levels checked (8 with a reported collision, 8 names);
   636 innermost chains checked (14 invalid)
+- clause grouping: 6 groups of 3 clause-grouping witnesses (3 ordinary,
+  3 families; 1 with a first-clause open beside an open-less sibling)
 
 Regenerate from the repo root with:
   $env:KATLANG_REGENERATE_FRONT_END_DECISIONS = "1"
@@ -212,6 +227,28 @@ def treeSite (program : Expr) (path : List SiteStep) : Option (Algorithm × Eval
         (wired, base.push wired)
   | _ => none
 
+/-- CLAUSE GROUPING (Q-35, decided 2026-11-30): whether Lean's own `Algorithm.elaborateClauseGroup`, applied to the
+    ordered pre-grouping clauses the C# parser handed to `Algorithm.ElaborateClauseGroup`, builds exactly the
+    algorithm that call returned. `Algorithm` has no `BEq`, so the two are compared whole through the total
+    structural printer (`reprStr`, which the evaluator's structural keys read as well): ordinary or family, every
+    parameter pattern, every open list (the family's own and each branch body's), the bodies' properties and rows,
+    and the branches in order with their heads. -/
+def groupsAs (clauses : List CondBranch) (grouped : Algorithm) : Bool :=
+  reprStr (Algorithm.elaborateClauseGroup clauses) == reprStr grouped
+
+/-- The historical X-10 shape (constitution PV-24, resolved 2026-09-29): the family ALSO owns its first branch's
+    opens, which then reach every sibling branch through the family scope. -/
+def ownsFirstBranchOpens : Algorithm -> Algorithm
+  | .conditional parent _ (first :: rest) declaration =>
+      .conditional parent (Algorithm.opens first.body) (first :: rest) declaration
+  | other => other
+
+/-- For a family whose first clause writes an `open` beside a sibling that writes none: the comparison fails on
+    the X-10 shape from either side — had C# returned it, or had Lean's helper built it. -/
+def exposesFirstBranchOpenLeak (clauses : List CondBranch) (grouped : Algorithm) : Bool :=
+  !groupsAs clauses (ownsFirstBranchOpens grouped)
+    && reprStr (ownsFirstBranchOpens (Algorithm.elaborateClauseGroup clauses)) != reprStr grouped
+
 -- liftingSlotRole: every callee kind, supplied positions 0..4, position known (true) and after a spread (false).
 #guard (List.range 5).map (fun position => liftingSlotRole .dynamic position true) == [.callable, .callable, .callable, .callable, .callable]
 #guard (List.range 5).map (fun position => liftingSlotRole .dynamic position false) == [.callable, .callable, .callable, .callable, .callable]
@@ -266,6 +303,36 @@ def treeSite (program : Expr) (path : List SiteStep) : Option (Algorithm × Eval
 #guard (List.range 5).map (fun position => liftingSlotRole (.builtin .tickBuiltin) position true) == [.value, .value, .value, .value, .value]
 #guard (List.range 5).map (fun position => liftingSlotRole (.builtin .tickBuiltin) position false) == [.value, .value, .value, .value, .value]
 -- 26 callee kinds, 260 roles.
+
+-- Algorithm.elaborateClauseGroup against the parser's own grouping call: 6 clause groups of 3 clause-grouping witnesses.
+-- grouping/owner-selection-witness: rate = 100 \n Quote(rate) = { \n     Line = rate + 1 \n     Line \n } \n Quote(4) \n rate
+-- `Quote`: 1 clause, an ordinary algorithm
+def g0_clauses : List CondBranch := [⟨.bind "rate", (alg [] [] [privateProp "Line" (alg [] [] [] [(.binary .add (.resolve "rate") (.num 1))])] [.resolve "Line"])⟩]
+def g0_grouped : Algorithm := (alg ["rate"] [] [privateProp "Line" (alg [] [] [] [(.binary .add (.resolve "rate") (.num 1))])] [.resolve "Line"])
+#guard groupsAs g0_clauses g0_grouped
+-- grouping/branch-open-stays-in-its-branch: open Defaults \n Defaults = { public Price = 2 } \n Special = { public Price = 100 } \n  \n PriceFor(0) = { \n     open Special \n     Price \n } \n PriceFor(item) = Price \n  \n PriceFor(0) \n PriceFor(1)
+-- `PriceFor`: 2 clauses, a clause family
+def g1_clauses : List CondBranch := [⟨.litInt 0, (alg [] [.resolve "Special"] [] [.resolve "Price"])⟩, ⟨.bind "item", (alg [] [] [] [.resolve "Price"])⟩]
+def g1_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [.resolve "Special"] [] [.resolve "Price"])⟩, ⟨.bind "item", (alg [] [] [] [.resolve "Price"])⟩])
+#guard groupsAs g1_clauses g1_grouped
+#guard exposesFirstBranchOpenLeak g1_clauses g1_grouped
+-- grouping/lone-heads-and-a-structural-family: Library = { public Base = 10 } \n Shift(x, (y, z), [w], *rest) = { \n     open Library \n     Base + x + y + z + w + rest.count \n } \n Answer() = 42 \n Zero(0) = { \n     open Library \n     Base \n } \n Total([]) = 0 \n Total([head, *rest]) = head + Total(rest) \n Shift(1, (2, 3), [4], 5, 6) \n Answer() \n Zero(0) \n Total([1, 2, 3])
+-- `Shift`: 1 clause, an ordinary algorithm
+def g2_clauses : List CondBranch := [⟨.sequenceValue [.bind "x", .sequenceValue [.bind "y", .bind "z"], .listValue [.bind "w"], .bind "rest" true], (alg [] [.resolve "Library"] [] [(.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.resolve "Base") (.resolve "x")) (.resolve "y")) (.resolve "z")) (.resolve "w")) (.dotCall (.resolve "rest") "count" none))])⟩]
+def g2_grouped : Algorithm := (algWithParameterPatterns [.capture { name := "x" }, .sequenceValue [.capture { name := "y" }, .capture { name := "z" }], .listValue [.capture { name := "w" }], .capture { name := "rest", kind := .collecting }] [.resolve "Library"] [] [(.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.resolve "Base") (.resolve "x")) (.resolve "y")) (.resolve "z")) (.resolve "w")) (.dotCall (.resolve "rest") "count" none))])
+#guard groupsAs g2_clauses g2_grouped
+-- `Answer`: 1 clause, an ordinary algorithm
+def g3_clauses : List CondBranch := [⟨.sequenceValue [], (alg [] [] [] [.num 42])⟩]
+def g3_grouped : Algorithm := (alg [] [] [] [.num 42])
+#guard groupsAs g3_clauses g3_grouped
+-- `Zero`: 1 clause, a clause family
+def g4_clauses : List CondBranch := [⟨.litInt 0, (alg [] [.resolve "Library"] [] [.resolve "Base"])⟩]
+def g4_grouped : Algorithm := (.conditional none [] [⟨.litInt 0, (alg [] [.resolve "Library"] [] [.resolve "Base"])⟩])
+#guard groupsAs g4_clauses g4_grouped
+-- `Total`: 2 clauses, a clause family
+def g5_clauses : List CondBranch := [⟨.sequenceValue [.listValue []], (alg [] [] [] [.num 0])⟩, ⟨.sequenceValue [.listValue [.bind "head", .bind "rest" true]], (alg [] [] [] [(.binary .add (.resolve "head") (.call (.resolve "Total") [.resolve "rest"]))])⟩]
+def g5_grouped : Algorithm := (.conditional none [] [⟨.sequenceValue [.listValue []], (alg [] [] [] [.num 0])⟩, ⟨.sequenceValue [.listValue [.bind "head", .bind "rest" true]], (alg [] [] [] [(.binary .add (.resolve "head") (.call (.resolve "Total") [.resolve "rest"]))])⟩])
+#guard groupsAs g5_clauses g5_grouped
 
 -- explorer/root__e: ()
 -- the same levels and decisions, 346 more:

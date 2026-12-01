@@ -996,4 +996,76 @@ def namedDottedOpenStillDeduplicates : Bool :=
 
 #guard namedDottedOpenStillDeduplicates
 
+--------------------------------------------------------------------------------
+-- The promotion probe over a failed open target (Q-35, decided 2026-11-30)
+--------------------------------------------------------------------------------
+-- `shouldTreatAsImplicitParam` answers whether a candidate name RESOLVES in the
+-- lookup environment it is given: `ok true` when nothing provides it, `ok false`
+-- when a declaration or an opened member does. A failed open-target lookup is not
+-- the candidate's absence. `resolveAllOpens` resolves every target of a consulted
+-- level under its own open context (`withCtx (CtxMsg.openMsg key)`), so the failure
+-- reaches the probe as `withContext "while resolving open: …" (unknownName …)`. The
+-- probe's bare `unknownName` arm does not match it, and the probe propagates it —
+-- also when the failed target and the probed name are spelled alike. (Q-35's
+-- registration of 2026-09-28 recorded the opposite, an unknown open head conflated
+-- with the probed name's absence; the probe does not do that today.)
+--
+-- The C# front end refuses such a target statically (`UnresolvedOpenTarget` at the
+-- target) and never runs the program, and the front-end decision differential does
+-- not ask this probe over a program with an invalid open target. These guards
+-- therefore check the Lean helper directly: the source
+-- `open Missing / Adjusted = amount + 1 / Adjusted(4)` and this probe are different
+-- entry points.
+
+/-- The lookup site of `Adjusted`'s body in `open … / Adjusted = amount + 1`, with the
+    given root `open` targets and further root declarations: the root wired under the
+    prelude as a run wires it, then `Adjusted`'s body wired to the root and pushed. -/
+def promotionSite (opens : List Expr) (declarations : List KatLang.PropDef) : Algorithm × KatLang.EvalCtx :=
+  let base : KatLang.EvalCtx := { callStack := [KatLang.preludeAlg] }
+  let adjusted := alg [] [] [] [.binary .add (.resolve "amount") (.num 1)]
+  let root := KatLang.wireToCaller base (alg [] opens (privateProp "Adjusted" adjusted :: declarations) [])
+  let rootCtx := base.push root
+  let body := KatLang.childOfInContext root adjusted rootCtx
+  (body, rootCtx.push body)
+
+/-- The probe at that site: its verdict, or the error it propagates. -/
+def promotionProbe (opens : List Expr) (declarations : List KatLang.PropDef) (name : String) : Except Error Bool :=
+  let (owner, ctx) := promotionSite opens declarations
+  match (KatLang.shouldTreatAsImplicitParam owner name ctx).run KatLang.EvalState.empty with
+  | .ok (promoted, _) => .ok promoted
+  | .error e => .error e
+
+/-- The verdict, when the probe gives one (`Error` has no `BEq`). -/
+def probeVerdict : Except Error Bool -> Option Bool
+  | .ok promoted => some promoted
+  | .error _ => none
+
+/-- The probe propagated the failed lookup of `target`, under that target's open context. -/
+def failsInOpen (target : String) : Except Error Bool -> Bool
+  | .error (.withContext context (.unknownName missing)) =>
+      context == KatLang.CtxMsg.openMsg target && missing == target
+  | _ => false
+
+def libraryDeclaring (member : String) : KatLang.PropDef :=
+  privateProp "Lib" (alg [] [] [publicProp member (alg [] [] [] [.num 3])] [])
+
+-- A genuinely absent candidate in a valid environment is promoted: with no open, and
+-- with a valid open whose provider does not declare it.
+#guard probeVerdict (promotionProbe [] [] "amount") == some true
+#guard probeVerdict (promotionProbe [.resolve "Lib"] [libraryDeclaring "rate"] "amount") == some true
+-- A candidate a valid open provides, or one the owner walk finds before any open is
+-- consulted, resolves.
+#guard probeVerdict (promotionProbe [.resolve "Lib"] [libraryDeclaring "amount"] "amount") == some false
+#guard probeVerdict (promotionProbe [.resolve "Missing"] [privateProp "amount" (alg [] [] [] [.num 3])] "amount") == some false
+-- A failed target lookup carries its open context, and the probe propagates it instead
+-- of promoting the candidate — whatever the candidate is called.
+#guard failsInOpen "Missing" (promotionProbe [.resolve "Missing"] [] "amount")
+#guard failsInOpen "Missing" (promotionProbe [.resolve "Missing"] [] "Missing")
+#guard probeVerdict (promotionProbe [.resolve "Missing"] [] "amount") == none
+
+-- Direction = sign(change): C# supplies the Math alias sign. At a site under
+-- Lean's core prelude the probe promotes sign, while the core builtin count resolves.
+#guard probeVerdict (promotionProbe [] [] "sign") == some true
+#guard probeVerdict (promotionProbe [] [] "count") == some false
+
 end KatLangTests

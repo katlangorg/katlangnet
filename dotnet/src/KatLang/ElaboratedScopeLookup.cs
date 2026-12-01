@@ -1209,6 +1209,13 @@ internal static class ElaboratedScopeLookup
     /// parameter intervenes: the same per-level
     /// <see cref="ElaboratedPropertyScope.TryLookupOwnProperty"/> over the same
     /// ordered level chain.</para>
+    ///
+    /// <para><b>Normative Lean (Q-35, owner decision 2026-11-30).</b> Lean's
+    /// <c>selectOwnedDeclaration</c> is normative for a supplied owner chain: for the same name
+    /// and the same ordered levels this walk must select the same declaration kind and owning
+    /// level, or none. How the chain is built, open lookup and promotion have their own rules.
+    /// The front-end decision differential compares the detection's owned-binding fact with it
+    /// (formal correspondence ledger FD-1).</para>
     /// </summary>
     public static OwnedDeclaration SelectOwnedDeclaration(
         ElaboratedPropertyScope scope,

@@ -18,7 +18,10 @@ namespace KatLang.Tests;
 /// for each forwarded binding and each refused forward that names one binding <c>forwardingSource</c>; for each
 /// declaring level <c>conflictingOwnedNames</c> and, at each innermost level, <c>validOwnedDeclarations</c>; and
 /// <c>liftingSlotRole</c>, as the whole table and at every written slot whose role the pipeline's output shows. See
-/// <see cref="FrontEndDecisionCorpus"/> for what counts as C#'s decision and as its input.</para>
+/// <see cref="FrontEndDecisionCorpus"/> for what counts as C#'s decision and as its input. Separately, for every clause
+/// group of the clause-grouping witnesses, Lean's <c>Algorithm.elaborateClauseGroup</c> is applied to the clauses the
+/// parser handed to <see cref="Algorithm.ElaborateClauseGroup"/> and must build that call's result
+/// (<see cref="ClauseGroupingDifferential"/>, Q-35).</para>
 ///
 /// <para>If a C# decision changes, this test fails (regenerate and review the diff); if Lean's specification
 /// function disagrees with the recorded decision, <c>lake build CoreTests</c> fails on the guard.</para>
@@ -388,6 +391,103 @@ public class FrontEndDecisionLeanArtifactTests
 
     private static bool HoldsLocalOnlyExposure(string encodedTree)
         => encodedTree.Contains("privateLocalProp", StringComparison.Ordinal) || encodedTree.Contains("publicLocalProp", StringComparison.Ordinal);
+
+    /// <summary>
+    /// CLAUSE GROUPING, reviewed by hand and never regenerated: what the parser's grouping call made of each witness group,
+    /// as a reader checks it against the rules — the whole group classified before anything else (PAT-01), a lone
+    /// literal-free head installed as the ordinary algorithm's parameter patterns with each structural kind kept, a family
+    /// that owns no open while each branch keeps exactly its own (MOD-05), and branch bodies with no parameter patterns of
+    /// their own. The artifact checks the same results against Lean's <c>Algorithm.elaborateClauseGroup</c>.
+    /// </summary>
+    [Fact]
+    public void ClauseGrouping_ShowsTheReviewedGroups()
+    {
+        Assert.Equal(
+            [
+                "Quote: (rate) -> ordinary (rate), opens []",
+                "PriceFor: (0), (item) -> family, opens [] | (0) opens [Special], parameters [] | (item) opens [], parameters []",
+                "Shift: (x, (y, z), [w], *rest) -> ordinary (x, (y, z), [w], *rest), opens [Library]",
+                "Answer: () -> ordinary (), opens []",
+                "Zero: (0) -> family, opens [] | (0) opens [Library], parameters []",
+                "Total: ([]), ([head, *rest]) -> family, opens [] | ([]) opens [], parameters [] | ([head, *rest]) opens [], parameters []",
+            ],
+            ClauseGroupingDifferential.Comparisons.Select(static comparison => ClauseGroupingDifferential.Describe(comparison.Observed)));
+    }
+
+    /// <summary>
+    /// The comparison covers the shapes Q-35's grouping rule distinguishes: a lone ordinary head that binds, a lone EMPTY
+    /// written head (Q-46), a lone literal head (a family of one branch), and a group of several clauses whose first clause
+    /// writes an <c>open</c> beside a sibling that writes none — the inputs on which the historical X-10 leak differs from
+    /// the rule. Each witness is a complete program the front end accepts.
+    /// </summary>
+    [Fact]
+    public void ClauseGrouping_CoversTheShapesTheRuleDistinguishes()
+    {
+        var groups = ClauseGroupingDifferential.Comparisons;
+        Assert.Contains(groups, static group => group.Observed.Clauses.Count == 1
+            && group.Observed.Grouped is Algorithm.User { ParameterPatterns.Count: > 0 });
+        Assert.Contains(groups, static group => group.Observed.Clauses is [{ Pattern: Pattern.SequenceValue { Items.Count: 0 } }]
+            && group.Observed.Grouped is Algorithm.User { ParameterPatterns.Count: 0 });
+        Assert.Contains(groups, static group => group.Observed.Clauses.Count == 1 && group.IsFamily);
+        Assert.Contains(groups, static group => group.Observed.Clauses.Count > 1 && group.HasBranchOpenBesideOpenlessSibling);
+        Assert.All(ClauseGroupingDifferential.Witnesses, static witness =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(witness.Shows), witness.Id);
+            Assert.Empty(SourceProvenance.ParseValid(witness.Source).Diagnostics);
+        });
+    }
+
+    /// <summary>
+    /// A group the Lean core cannot spell is refused, never approximated: a META binder (Lean's <c>Pattern.bind</c> carries
+    /// only its collecting flag), a literal that is not a canonical integer, and a body that still holds a Grace marker (the
+    /// parser's bodies are raw syntax; parameter detection strips Grace later). Each source is accepted by the front end.
+    /// </summary>
+    [Theory]
+    [InlineData("Twice(meta call) = call.Invoke() + call.Invoke()\nTwice(abs(-3))")]
+    [InlineData("Half(1.5) = 1\nHalf(1.5)")]
+    [InlineData("Scale(k) = {\n    Times = n~ * k\n    Times(3)\n}\nScale(2)")]
+    public void ClauseGrouping_RefusesAGroupWithNoLeanSpelling(string source)
+    {
+        Assert.Empty(SourceProvenance.ParseValid(source).Diagnostics);
+        Assert.Throws<NotSupportedException>(() => ClauseGroupingDifferential.Collect(new("refused", "a group with no Lean spelling", source)));
+    }
+
+    [Fact]
+    public void ClauseGrouping_ObservesTheHelperBeforeTheParserMarksItsResult()
+    {
+        const string marked = "Pair(x, y)* = x, y\nPair(1, 2)";
+        var parsed = Parser.ParseSyntax(marked);
+        Assert.Empty(parsed.Diagnostics);
+        Assert.NotNull(Assert.Single(parsed.Root.Properties).Value.OutputSpread);
+
+        var markedGroup = Assert.Single(ClauseGroupingDifferential.Collect(new("marked", "", marked)));
+        var plainGroup = Assert.Single(ClauseGroupingDifferential.Collect(new("plain", "", "Pair(x, y) = x, y\nPair(1, 2)")));
+        Assert.Null(markedGroup.Observed.Grouped.OutputSpread);
+        Assert.Equal(plainGroup.LeanClauses, markedGroup.LeanClauses);
+        Assert.Equal(plainGroup.LeanGrouped, markedGroup.LeanGrouped);
+    }
+
+    /// <summary>
+    /// Observing the grouping changes nothing: an observed parse of every witness has the tree and the diagnostics of the
+    /// unobserved one (the record only receives what the grouping call already received and returned).
+    /// </summary>
+    [Fact]
+    public void ClauseGrouping_ObservingTheParseChangesNothing()
+    {
+        Assert.All(ClauseGroupingDifferential.Witnesses, static witness =>
+        {
+            var observations = new ClauseGroupObservations();
+            var observed = Parser.ParseSyntaxObservingClauseGroups(witness.Source, observations);
+            var plain = Parser.ParseSyntax(witness.Source);
+            Assert.NotEmpty(observations.Groups);
+            Assert.Equal(
+                LeanAstEncoder.EncodeProgram(plain.Root, LeanEncodingDomain.SyntaxOnly),
+                LeanAstEncoder.EncodeProgram(observed.Root, LeanEncodingDomain.SyntaxOnly));
+            Assert.Equal(
+                plain.Diagnostics.Select(static diagnostic => (diagnostic.Code, diagnostic.Message, diagnostic.Span)),
+                observed.Diagnostics.Select(static diagnostic => (diagnostic.Code, diagnostic.Message, diagnostic.Span)));
+        });
+    }
 
     private static readonly (string Program, int Level, string Name)[] ExposureSensitivePromotions =
     [
@@ -979,6 +1079,7 @@ public class FrontEndDecisionLeanArtifactTests
     {
         var programs = FrontEndDecisionCorpus.Programs;
         var totals = Totals.Of(programs);
+        var grouping = ClauseGroupingDifferential.Comparisons;
         var skipped = programs.Where(static program => program.Skip is not null).ToList();
         string CorpusCount(string corpus) => $"{programs.Count(program => program.Corpus == corpus)}";
 
@@ -1031,6 +1132,19 @@ public class FrontEndDecisionLeanArtifactTests
               chain of CALLABLE bindings (the never-called program root's phantom signature omitted: chains `_c`);
             - `familyLiftingSignature?` — `ImplicitArgumentResolver.DeriveFamilyLiftingSignature` on each clause
               family's heads;
+            - `Algorithm.elaborateClauseGroup` (clause grouping, Q-35) — on every clause group of the clause-grouping
+              witnesses (dotnet/tests/KatLang.Tests/ClauseGroupingDifferential.cs; each a complete program, its source
+              below): the group's ordered pre-grouping clauses, each written head with its parsed body, recorded at the
+              parser's own call to `Algorithm.ElaborateClauseGroup` together with what that call returned. Lean's helper
+              is applied to the encoded clauses, and `groupsAs` requires the result C# returned, compared whole through
+              the total structural printer: ordinary or family, the installed parameter patterns, every open list (the
+              family's own and each branch body's), the bodies' properties and rows, and the branches in order. Where a
+              family's first clause writes an `open` beside a sibling that writes none, `exposesFirstBranchOpenLeak` checks
+              that the historical X-10 shape (the family also owning that open) fails the comparison from either side.
+              Outside the comparison: what the encoder does not print (spans, C#'s written-list flag, a recovered head),
+              how the parser forms a group (membership, order, visibility, output-spreading marker, diagnostics), and
+              inputs with no Lean spelling (a META binder, a recovery placeholder, a literal the core cannot spell, a body
+              that still holds a Grace marker);
             - `shouldTreatAsImplicitParam` (promotion) — for each candidate name of an inferring level (a name its
               rows write), the detection operation's `IsInput` verdict: `some true` for an inferred input, `some false`
               for a resolved declaration and `ambiguousAt` for the matching ambiguous lookup error. Asked as
@@ -1120,6 +1234,8 @@ public class FrontEndDecisionLeanArtifactTests
               the parser synthesized, {totals.NoFinalCounterpartSlots} with no counterpart in the complete tree
             - declaration validity: {totals.CollisionLevels} declaring levels checked ({totals.ConflictingLevels} with a reported collision, {totals.ConflictingNames} names);
               {totals.ValidityChains} innermost chains checked ({totals.InvalidChains} invalid)
+            - clause grouping: {grouping.Count} groups of {ClauseGroupingDifferential.Witnesses.Count} clause-grouping witnesses ({grouping.Count(static group => !group.IsFamily)} ordinary,
+              {grouping.Count(static group => group.IsFamily)} families; {grouping.Count(static group => group.HasBranchOpenBesideOpenlessSibling)} with a first-clause open beside an open-less sibling)
 
             Regenerate from the repo root with:
               $env:KATLANG_REGENERATE_FRONT_END_DECISIONS = "1"
@@ -1134,6 +1250,7 @@ public class FrontEndDecisionLeanArtifactTests
 
         AppendSharedDefinitions(builder);
         AppendRoleTable(builder);
+        AppendClauseGrouping(builder);
 
         var guardedIds = new List<string>();
         for (var index = 0; index < blocks.Count; index++)
@@ -1267,8 +1384,68 @@ public class FrontEndDecisionLeanArtifactTests
                     (wired, base.push wired)
               | _ => none
 
+            /-- CLAUSE GROUPING (Q-35, decided 2026-11-30): whether Lean's own `Algorithm.elaborateClauseGroup`, applied to the
+                ordered pre-grouping clauses the C# parser handed to `Algorithm.ElaborateClauseGroup`, builds exactly the
+                algorithm that call returned. `Algorithm` has no `BEq`, so the two are compared whole through the total
+                structural printer (`reprStr`, which the evaluator's structural keys read as well): ordinary or family, every
+                parameter pattern, every open list (the family's own and each branch body's), the bodies' properties and rows,
+                and the branches in order with their heads. -/
+            def groupsAs (clauses : List CondBranch) (grouped : Algorithm) : Bool :=
+              reprStr (Algorithm.elaborateClauseGroup clauses) == reprStr grouped
+
+            /-- The historical X-10 shape (constitution PV-24, resolved 2026-09-29): the family ALSO owns its first branch's
+                opens, which then reach every sibling branch through the family scope. -/
+            def ownsFirstBranchOpens : Algorithm -> Algorithm
+              | .conditional parent _ (first :: rest) declaration =>
+                  .conditional parent (Algorithm.opens first.body) (first :: rest) declaration
+              | other => other
+
+            /-- For a family whose first clause writes an `open` beside a sibling that writes none: the comparison fails on
+                the X-10 shape from either side — had C# returned it, or had Lean's helper built it. -/
+            def exposesFirstBranchOpenLeak (clauses : List CondBranch) (grouped : Algorithm) : Bool :=
+              !groupsAs clauses (ownsFirstBranchOpens grouped)
+                && reprStr (ownsFirstBranchOpens (Algorithm.elaborateClauseGroup clauses)) != reprStr grouped
+
 
             """.ReplaceLineEndings("\n"));
+    }
+
+    /// <summary>
+    /// CLAUSE GROUPING (Q-35; formal correspondence ledger FD-11): every group of every clause-grouping witness, as
+    /// <see cref="ClauseGroupingDifferential"/> read it from the parser's own grouping call — the clauses handed to
+    /// <see cref="Algorithm.ElaborateClauseGroup"/> as a Lean <c>List CondBranch</c>, the call's result as a Lean
+    /// <c>Algorithm</c> — with the guard that Lean's helper builds that result from those clauses, and, for a family whose
+    /// first clause writes an <c>open</c> beside an open-less sibling, the guard that the X-10 shape fails the comparison.
+    /// </summary>
+    private static void AppendClauseGrouping(StringBuilder builder)
+    {
+        var comparisons = ClauseGroupingDifferential.Comparisons;
+        builder.Append(
+            $"-- Algorithm.elaborateClauseGroup against the parser's own grouping call: {comparisons.Count} clause groups of " +
+            $"{ClauseGroupingDifferential.Witnesses.Count} clause-grouping witnesses.\n");
+        string? witness = null;
+        for (var index = 0; index < comparisons.Count; index++)
+        {
+            var comparison = comparisons[index];
+            var group = comparison.Observed;
+            if (comparison.Witness != witness)
+            {
+                witness = comparison.Witness;
+                var source = ClauseGroupingDifferential.Witnesses.Single(candidate => candidate.Id == witness).Source;
+                builder.Append($"-- grouping/{witness}: {source.Replace("\n", " \\n ", StringComparison.Ordinal)}\n");
+            }
+
+            builder.Append(
+                $"-- `{group.Name}`: {group.Clauses.Count} {(group.Clauses.Count == 1 ? "clause" : "clauses")}, " +
+                $"{(comparison.IsFamily ? "a clause family" : "an ordinary algorithm")}\n");
+            builder.Append($"def g{index}_clauses : List CondBranch := {comparison.LeanClauses}\n");
+            builder.Append($"def g{index}_grouped : Algorithm := {comparison.LeanGrouped}\n");
+            builder.Append($"#guard groupsAs g{index}_clauses g{index}_grouped\n");
+            if (comparison.HasBranchOpenBesideOpenlessSibling)
+                builder.Append($"#guard exposesFirstBranchOpenLeak g{index}_clauses g{index}_grouped\n");
+        }
+
+        builder.Append('\n');
     }
 
     /// <summary>

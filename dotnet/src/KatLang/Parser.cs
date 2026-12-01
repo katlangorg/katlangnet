@@ -32,6 +32,11 @@ public sealed class Parser
     // (PatternMatchEquivalenceIndex), so it cannot affect the AST, diagnostics, or spans.
     private readonly PatternComparisonObservations? _comparisonObservations;
 
+    // Optional, parse-scoped record of clause grouping (ParseSyntaxObservingClauseGroups). Null for
+    // every production parse; when set, the one grouping call hands it the group's pre-grouping
+    // clauses and the call's result, so it cannot affect the AST, diagnostics, or spans.
+    private ClauseGroupObservations? _clauseGroupObservations;
+
     // Source-processing cancellation observed inside clause-family duplicate detection (SEC-03):
     // the configured host token, checked FIRST so a host cancellation always carries its identity,
     // then the caller's active token (the module loader's materialization-linked token). Both are
@@ -475,6 +480,7 @@ public sealed class Parser
             comparisonObservations: null,
             initialNestingDebt: 0,
             traversalObservations: null,
+            clauseGroupObservations: null,
             diagnostics,
             CancellationToken.None,
             CancellationToken.None);
@@ -516,6 +522,7 @@ public sealed class Parser
             comparisonObservations,
             initialNestingDebt,
             traversalObservations: null,
+            clauseGroupObservations: null,
             diagnostics,
             sourceProcessingCancellationToken,
             activeCancellationToken);
@@ -537,6 +544,7 @@ public sealed class Parser
             comparisonObservations,
             initialNestingDebt,
             traversalObservations: null,
+            clauseGroupObservations: null,
             new DiagnosticBag(),
             cancellationToken,
             CancellationToken.None);
@@ -559,7 +567,32 @@ public sealed class Parser
             comparisonObservations: null,
             initialNestingDebt: 0,
             traversalObservations,
+            clauseGroupObservations: null,
             diagnostics ?? new DiagnosticBag(),
+            CancellationToken.None,
+            CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Raw parse that additionally records every clause group the parser elaborates into
+    /// <paramref name="clauseGroupObservations"/>: the group's ordered pre-grouping clauses and what
+    /// <see cref="Algorithm.ElaborateClauseGroup"/> returned for them, at the parser's one grouping call.
+    /// Test-only entry: the observed and unobserved paths share the one implementation below, so the
+    /// AST, diagnostics, and spans are identical. The front-end decision differential compares each
+    /// record with Lean's <c>Algorithm.elaborateClauseGroup</c> on the same clauses (Q-35).
+    /// </summary>
+    internal static SyntaxParseResult ParseSyntaxObservingClauseGroups(
+        string source,
+        ClauseGroupObservations clauseGroupObservations)
+    {
+        ArgumentNullException.ThrowIfNull(clauseGroupObservations);
+        return ParseSyntaxCore(
+            source,
+            comparisonObservations: null,
+            initialNestingDebt: 0,
+            traversalObservations: null,
+            clauseGroupObservations,
+            new DiagnosticBag(),
             CancellationToken.None,
             CancellationToken.None);
     }
@@ -569,6 +602,7 @@ public sealed class Parser
         PatternComparisonObservations? comparisonObservations,
         int initialNestingDebt,
         ParserTraversalObservations? traversalObservations,
+        ClauseGroupObservations? clauseGroupObservations,
         DiagnosticBag diagnostics,
         CancellationToken sourceProcessingCancellationToken,
         CancellationToken activeCancellationToken)
@@ -609,6 +643,7 @@ public sealed class Parser
         // one-above value is enough to reject immediately and avoids signed overflow
         // when an arbitrarily large debt is supplied.
         parser._nestingDepth = Math.Clamp(initialNestingDebt, 0, MaxNestingDepth + 1);
+        parser._clauseGroupObservations = clauseGroupObservations;
         Algorithm.User root;
         try
         {
@@ -2108,6 +2143,8 @@ public sealed class Parser
             var nameSpans = group.NameSpans;
             var isPublic = group.IsPublic;
             var elaboratedClauseGroup = Algorithm.ElaborateClauseGroup(group.Branches);
+            // A test observes the grouping operation itself, before the marker below (Q-35).
+            _clauseGroupObservations?.Record(name, group.Branches, elaboratedClauseGroup);
             if (FamilyOutputSpreadMarker(group) is { } familyMarker)
                 elaboratedClauseGroup = WithOutputSpreadMarker(elaboratedClauseGroup, familyMarker);
 

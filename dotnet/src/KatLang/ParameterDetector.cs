@@ -10,6 +10,12 @@ namespace KatLang;
 /// Lean spec anchor: <c>shouldTreatAsImplicitParam</c> — uses the full ownership-first
 /// lookup order (local → parent chain → opens) to determine if a name is an implicit parameter.
 /// No casing restriction: any unknown identifier becomes an implicit parameter, regardless of case.
+/// That Lean probe is a PARTIAL executable reference model of promotion (Q-35, owner decision
+/// 2026-11-30): it answers whether a candidate resolves in the lookup environment it is given,
+/// while this pass decides eligibility, excludes established parameter bindings and supplies
+/// the declarations visible at detection. Its boundaries are C#-only prelude members, which
+/// Lean's prelude lacks, and an invalid open target, which this front end reports statically
+/// (formal correspondence ledger FD-7).
 ///
 /// <para><b>Internal by design (v0.8.187):</b> this is ONE stage of the authoritative
 /// front-end pipeline (<see cref="FrontEndPipeline"/>), not a host-composable API.

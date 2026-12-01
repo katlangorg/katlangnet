@@ -3848,6 +3848,15 @@ public closed record Algorithm
     /// Otherwise the whole family remains conditional. This is intentional:
     /// later clauses may force the entire family to stay conditional, for
     /// example <c>F(0) = 0</c> followed by <c>F(x) = 1</c>.
+    ///
+    /// <para><b>Normative Lean (Q-35, owner decision 2026-11-30).</b> Lean's
+    /// <c>Algorithm.elaborateClauseGroup</c> is normative for a complete ordered group of
+    /// clauses representable in both models: this method must build the algorithm it builds
+    /// from the same clauses. The front-end decision differential applies it to the very
+    /// clauses the parser passes here and compares the result with this method's (formal
+    /// correspondence ledger FD-11).
+    /// <see cref="User.HasExplicitParameterList"/>, set below, is C# front-end metadata
+    /// with no Lean counterpart.</para>
     /// </summary>
     public static Algorithm ElaborateClauseGroup(IReadOnlyList<CondBranch> clauses)
     {

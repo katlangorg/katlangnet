@@ -607,6 +607,15 @@ public class MaintainedDocumentationConsistencyTests
             @"\bRunResult\.Success\.Atoms\b|\bshar(?:es|ing)\b[^.;\r\n]{0,60}\bvalue,\s+atoms\b|\beager(?:ly)?\b[^.;\r\n]{0,40}\bhost-atom\s+projection\b|\bprojection\b[^.;\r\n]{0,80}\bproduces\s+an\s+evaluation\s+failure\s+instead\s+of\s+a\s+success\b|\bfail(?:s|ing)?\s+a\s+successful(?:ly\s+evaluated)?\s+run\s+on\s+(?:its|the)\s+host-atom\s+projection\b",
             "an eagerly built atom list on a success, or a run failed by its host-atom projection (superseded by Q-40: the projection is requested with RunResult.Success.TryGetHostAtoms)"
         },
+        // THE AUTHORITY OF LEAN'S FRONT-END HELPERS (Q-35, owner decision of 2026-11-30): owner selection and clause grouping
+        // are normative, promotion is a partial executable reference model, and clause grouping is compared directly with the
+        // parser's own grouping call (ledger FD-11). So no current text says that clause grouping is compared with nothing or
+        // has no conformance check, that the helpers' status is an open sketch question, or that Lean's promotion probe
+        // conflates an unknown open head with the probed name's absence (the failure propagates with its open context).
+        {
+            @"\b(?:clause\s+grouping|elaborateClauseGroup`?)\b[^.;\r\n]{0,120}\b(?:ha(?:s|ve)\s+no\s+such\s+check|(?:is|are)\s+(?:still\s+)?compared\s+with\s+nothing)\b|\bsketch-status\s+question\s+remains\s+open\b|\bconflates\s+an\s+unknown\s+open\s+head\b",
+            "Lean's front-end helpers as uncompared sketches of open status (superseded by Q-35: owner selection and clause grouping normative and compared, promotion a partial reference model)"
+        },
     };
 
     [Theory]

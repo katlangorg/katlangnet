@@ -204,12 +204,18 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   or an unliftable-family diagnostic on the reference). `shouldTreatAsImplicitParam` checks the detector's inference decisions at each candidate name, using the
   resolved providers before exposure classification when a lookup site has opens. `forwardingSource` checks each requested
   capture against the actual synthesized argument, plus a refused forward where it names one binding. A bare-forwarding diagnostic identifies its own parameter even beside a pattern-form refusal. `conflictingOwnedNames`
-  and `validOwnedDeclarations` check the collision diagnostics of the complete pipeline. The correspondence ledger records the
-  scope, counts, what the output cannot show, and the by-shape supply: FD-F1 (the language's rule, which `forwardingSource`
-  has no arm for) and FD-F2 (open: an enclosing parameter binds the callee's name).
+  and `validOwnedDeclarations` check the collision diagnostics of the complete pipeline. CLAUSE GROUPING is compared directly
+  (Q-35): on the clause-grouping witnesses (`ClauseGroupingDifferential.cs`, complete programs), the parser records each
+  group's ordered pre-grouping clauses and the result of its own `Algorithm.ElaborateClauseGroup` call
+  (`Parser.ParseSyntaxObservingClauseGroups`), Lean's `Algorithm.elaborateClauseGroup` is applied to the encoded clauses, and
+  `groupsAs` requires C#'s result, compared whole through the total structural printer; a family whose first clause writes an
+  `open` beside an open-less sibling also checks that the historical X-10 shape fails (`exposesFirstBranchOpenLeak`). The
+  correspondence ledger records the scope, counts, what the output cannot show, and the by-shape supply: FD-F1 (the
+  language's rule, which `forwardingSource` has no arm for) and FD-F2 (open: an enclosing parameter binds the callee's name).
   `FrontEndDecisionLeanArtifactTests` pins the artifact, partition, coverage floors, the by-shape occurrences, each witness's
-  reviewed decisions and its member relation. To add a witness, add it to `FrontEndWitnesses.All`, write its reviewed decisions
-  in `WitnessDecisions`, regenerate, and raise the floors. Regenerate with
+  reviewed decisions and its member relation, and each grouping witness's reviewed groups (`ClauseGrouping_ShowsTheReviewedGroups`).
+  To add a witness, add it to `FrontEndWitnesses.All`, write its reviewed decisions in `WitnessDecisions`, regenerate, and raise
+  the floors; a grouping witness goes to `ClauseGroupingDifferential.Witnesses` with its reviewed groups. Regenerate with
   `$env:KATLANG_REGENERATE_FRONT_END_DECISIONS = "1"; dotnet test .\dotnet\KatLang.slnx --filter FrontEndDecisionLeanArtifact`
 - `lean/KatLangArityLaws/MayCaptureCallsCorpus.lean` (built by the canonical
   `KatLangArityLaws` target; ledger E-21) — the PLAN-RETENTION GATE
