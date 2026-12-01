@@ -634,6 +634,108 @@ public class AliasAndBareForwardingTests
         Assert.Equal("ok 11", await Outcome("F(value) = value * 2\nH = F + 1\nH(5)"));
     }
 
+    /// <summary>The source text a one-line span covers.</summary>
+    private static string SpannedText(string source, SourceSpan span)
+    {
+        Assert.Equal(span.Start.Line, span.End.Line);
+        return source.Split('\n')[span.Start.Line - 1][(span.Start.Column - 1)..(span.End.Column - 1)];
+    }
+
+    /// <summary>
+    /// RES-01's collector pair (Q-44) renames <c>Coll</c>'s parameter and its use in <c>Coll</c>'s body.
+    /// Renaming just <c>Many</c>'s parameter in the second pair produces the same program. In both pairs,
+    /// the row <c>Many</c> uses to read <c>Coll</c> is unchanged in the source. When the collecting
+    /// parameters have different names, <c>Many</c> receives both arguments and forwards neither.
+    /// </summary>
+    [Fact]
+    public async Task RenamingACollectorToAFreshName_ChangesWhatBareForwardingSupplies()
+    {
+        const string original = "Coll(*vs) = vs\nMany(*vs) = Coll\nMany(1, 2)";
+        const string sameNames = "Coll(*items) = items\nMany(*items) = Coll\nMany(1, 2)";
+        const string renamed = "Coll(*items) = items\nMany(*vs) = Coll\nMany(1, 2)";
+
+        // Each pair differs only by a rename to a name its program does not use.
+        Assert.DoesNotContain("items", original, StringComparison.Ordinal);
+        Assert.Equal(renamed, original.Replace("Coll(*vs) = vs", "Coll(*items) = items", StringComparison.Ordinal));
+        Assert.DoesNotContain("vs", sameNames, StringComparison.Ordinal);
+        Assert.Equal(renamed, sameNames.Replace("Many(*items)", "Many(*vs)", StringComparison.Ordinal));
+
+        // Before the rename, Many's own collector forwards everything it collected (FWD-02) ...
+        Assert.Equal("ok L[1, 2]", await Outcome(original));
+        Assert.Equal("vs*", Arguments(LoneCall(Owner(SourceProvenance.ParseValid(original).Root, "Many"), "Coll").Args));
+        Assert.Equal("ok L[1, 2]", await Outcome(sameNames));
+        Assert.Equal("items*", Arguments(LoneCall(Owner(SourceProvenance.ParseValid(sameNames).Root, "Many"), "Coll").Args));
+
+        // ... after it, nothing is forwarded, and no diagnostic, not even a warning, reports the change.
+        var parsed = SourceProvenance.ParseValid(renamed);
+        Assert.Empty(parsed.Diagnostics);
+        var many = Owner(parsed.Root, "Many");
+        Assert.Equal("*vs", Signature(many));
+        Assert.Equal("Coll", Assert.IsType<Expr.Resolve>(Assert.Single(many.Output)).Name);
+        Assert.Equal("ok L[]", await Outcome(renamed));
+
+        // Many still receives both arguments, and the written call passes them whatever the names are.
+        Assert.Equal("ok L[L[], L[1, 2]]", await Outcome("Coll(*items) = items\nMany(*vs) = [Coll, vs]\nMany(1, 2)"));
+        Assert.Equal("ok L[1, 2]", await Outcome("Coll(*items) = items\nMany(*vs) = Coll(vs*)\nMany(1, 2)"));
+    }
+
+    /// <summary>
+    /// RES-01's enclosing-supplier pair (Q-44), the complete programs: <c>G</c>'s closed list has no
+    /// <c>x</c>, so the value-position <c>F</c> of <c>[F][0]</c> takes the <c>x</c> of the enclosing
+    /// <c>Outer(x)</c> (Q-04, PAR-07), although <c>Outer</c>'s body never writes <c>x</c>. Renaming only
+    /// <c>Outer</c>'s parameter to the fresh <c>amount</c> edits no written reference, but no parameter
+    /// named <c>x</c> is left in scope and the closed list cannot gain one (PAR-04). The program still
+    /// parses cleanly, and <c>Outer(10)</c> changes from <c>20</c> to the zero-argument
+    /// <see cref="KatLangErrorCode.ArityMismatch"/> of the written <c>F</c> (Q-15), whose message names
+    /// the missing <c>x</c> and the explicit call.
+    /// </summary>
+    [Fact]
+    public async Task RenamingAnEnclosingSupplierToAFreshName_LeavesTheLiftedReadWithoutItsArgument()
+    {
+        const string original = "F(x) = x * 2\nOuter(x) = {\n  G(q) = [F][0]\n  G(7)\n}\nOuter(10)";
+        const string renamed = "F(x) = x * 2\nOuter(amount) = {\n  G(q) = [F][0]\n  G(7)\n}\nOuter(10)";
+        Assert.DoesNotContain("amount", original, StringComparison.Ordinal);
+        Assert.Equal(renamed, original.Replace("Outer(x)", "Outer(amount)", StringComparison.Ordinal));
+
+        // G keeps its written list `q` in both programs; only the supplier of F's `x` differs.
+        static (Algorithm.User G, Expr Selected) SelectedRead(SourceProvenance parsed)
+        {
+            var g = Owner(Owner(parsed.Root, "Outer"), "G");
+            var selection = Assert.IsType<Expr.Index>(Assert.Single(g.Output));
+            return (g, Assert.Single(Assert.IsType<Expr.ListLiteral>(selection.Target).Items));
+        }
+
+        // Before the rename, the read is lifted to F(x) over the enclosing parameter.
+        var (g, lifted) = SelectedRead(SourceProvenance.ParseValid(original));
+        Assert.Equal("q", Signature(g));
+        var call = Assert.IsType<Expr.Call>(lifted);
+        Assert.Equal("F", Assert.IsType<Expr.Resolve>(call.Function).Name);
+        Assert.Equal("x", Arguments(call.Args));
+        Assert.Equal("ok 20", await Outcome(original));
+
+        // After it, the front end reports nothing and the written F stays a bare read ...
+        var parsed = SourceProvenance.ParseValid(renamed);
+        Assert.Empty(parsed.Diagnostics);
+        var (renamedG, bare) = SelectedRead(parsed);
+        Assert.Equal("q", Signature(renamedG));
+        Assert.Equal("F", Assert.IsType<Expr.Resolve>(bare).Name);
+
+        // ... whose zero-argument demand fails when G runs, on every route, at that F.
+        var failure = await OnEveryRoute(renamed);
+        Assert.Equal(
+            "err ArityMismatch: while evaluating call to Outer: while evaluating call to G: Property 'F' expects 1 parameter, but was called with 0 arguments.\n"
+                + "Reading 'F' here supplies no arguments. There is no parameter named 'x' in scope to pass to it. Call 'F' explicitly with the values you want to pass.",
+            RepeatedNameConstraintTests.Rendered(failure));
+        var at = new SourceSpan(3, 11, 3, 12);
+        Assert.Equal(at.ToString(), failure.Location);
+        Assert.Equal("F", SpannedText(renamed, at));
+        var arity = parsed.ExpectEvaluationError<EvalError.ArityMismatch>();
+        Assert.Equal((1, 0), (arity.Expected, arity.Actual));
+
+        // The explicit call the message suggests restores the result.
+        Assert.Equal("ok 20", await Outcome(renamed.Replace("[F][0]", "[F(amount)][0]", StringComparison.Ordinal)));
+    }
+
     /// <summary>
     /// Bare forwarding never renames, whatever the arity: with one fixed parameter on each side, two,
     /// or three, a single differing name rejects the program; the explicit call accepts it.

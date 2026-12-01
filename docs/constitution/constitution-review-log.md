@@ -2046,3 +2046,12 @@ The owner decided that, for elaborated source, Lean independently specifies exac
 Dated notes that call Q-59 open are statements of their own dates and were not rewritten.
 
 Evidence: `artifacts/validation/q59-exposure-judgment/` and `artifacts/validation/q59-review/`.
+
+## Q-44 rename pairs as complete programs — 2026-12-01 (coverage and records only; no owner decision)
+
+The two rename pairs of RES-01 now run as complete programs, over `main` at `a056f51d`. The constitution registry keeps its totals and statuses.
+
+1. **Tests.** `AliasAndBareForwardingTests` runs both pairs as the Q-44 record writes them, before and after the rename, on every execution route. `Many(1, 2)` gives `[1, 2]` and then `[]` with no diagnostic, and the same change made on `Many`'s binding is covered too. `Outer(10)` gives `20` and then the zero-argument `ArityMismatch` at the written `F` (`[3:11, 3:12)`).
+2. **Records.** `open-questions.md`: the Q-44 record gains a dated evidence item naming the two tests, and its earlier statements, including that the repository did not run `Outer(amount)`, are kept as statements of their date. The tracked evidence of § Q-44 in `decision-lineages.md` and the renaming paragraph of `ownership-and-lookup.md` name the tests.
+
+Evidence: `artifacts/validation/q44-rename-pins/`.

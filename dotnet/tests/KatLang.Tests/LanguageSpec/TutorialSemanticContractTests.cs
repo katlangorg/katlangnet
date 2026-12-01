@@ -524,9 +524,11 @@ public class TutorialSemanticContractTests
         // "`Formula = Double + 1` ... means `Formula(x) = Double(x) + 1`".
         Assert.Equal(["x"], PropertyOf(root, "Formula").Value.Params);
 
-        // "Nothing is added to the list, and nothing is renamed: `Bad(x) = Other` is an error".
-        FrontEndRejection(formulas + "Bad(x) = Other\n\nBad(5)",
+        // "Nothing is added to the list and nothing is renamed: `Bad(x) = Other` is an error, because `Other`
+        // needs a `y` and `Bad` has none".
+        var bad = FrontEndRejection(formulas + "Bad(x) = Other\n\nBad(5)",
             DiagnosticCode.UnforwardableParameter, KatLangErrorCode.UnforwardableParameter);
+        Assert.Contains("its parameter 'y'", bad.Message, StringComparison.Ordinal);
 
         // "a parameter the called formula does not need simply stays unused (with `Ten = 10`,
         // `Always(p) = Ten` is `10` whatever it is given)".
@@ -578,27 +580,50 @@ public class TutorialSemanticContractTests
         Assert.Equal("5", Display(add + "Pair((a, b)) = Add\n\nPair((2, 3))"));
         Assert.Equal("5", Display(add + "Pair(a, b) = Add((a, b))\n\nPair(2, 3)"));
 
-        // "`Many(*vs) = Coll` with `Coll(*vs) = vs` means `Coll(vs*)`".
+        // In the Q-44 example, the shared name lets Many pass its collected arguments on to Coll.
         Assert.Equal("[1, 2]", Display("Coll(*vs) = vs\nMany(*vs) = Coll\n\nMany(1, 2)"));
     }
 
+    /// <summary>
+    /// Renaming Double's parameter from <c>x</c> to <c>value</c> changes each form as the tutorial's description
+    /// of that form implies, and the tutorial distinguishes the two diagnostics: forwarding by name that loses its
+    /// parameter "is an error" before the program runs, while a formula under an explicit list is accepted and
+    /// "reading it fails" ("Formulas That Use Formulas").
+    /// </summary>
     [Fact]
     public void AliasesForwardingAndExplicitCalls_RenamingAffectsEachFormAsTheTutorialStates()
     {
         const string original = "Double(x) = x * 2\n";
         const string renamed = "Double(value) = value * 2\n";
 
-        // "An alias takes the new names with it, and a formula that uses it takes them as its inputs."
+        // An alias "is `Double` under another name, with Double's parameters", and in `Formula = Double + 1`
+        // "Double's input becomes an input of `Formula`": both take the new name.
         Assert.Equal("value", AliasTargetSignature(PropertyOf(SourceProvenance.ParseValid(renamed + "Alias = Double\n\n0").Root, "Alias").Value));
         Assert.Equal(["value"], PropertyOf(SourceProvenance.ParseValid(renamed + "Formula = Double + 1\n\n0").Root, "Formula").Value.Params);
 
-        // "Forwarding by name must be updated to match, or it becomes an error."
+        // Forwarding by name: "`Double` receives the parameter of the same name. Nothing is added to the list
+        // and nothing is renamed". After the rename, `Forward(x) = Double` is the error of `Bad(x) = Other`:
+        // the front end rejects it at the written `Double`, which needs a `value` that `Forward` does not have.
         Assert.Equal("10", Display(original + "Forward(x) = Double\n\nForward(5)"));
-        FrontEndRejection(renamed + "Forward(x) = Double\n\nForward(5)",
+        var unforwardable = FrontEndRejection(renamed + "Forward(x) = Double\n\nForward(5)",
             DiagnosticCode.UnforwardableParameter, KatLangErrorCode.UnforwardableParameter);
+        Assert.Equal(new SourceSpan(2, 14, 2, 20), unforwardable.Span);
+        Assert.Contains("its parameter 'value'", unforwardable.Message, StringComparison.Ordinal);
 
-        // "An explicit call is unaffected ... renaming `Add`'s parameters to `left` and `right` changes
-        // nothing about `G`".
+        // A formula under an explicit list is the other case: "automatic passing works when every name the inner
+        // formula needs is available in scope", and otherwise "reading it fails". The renamed program is accepted;
+        // the run fails at the read of `Double`, whose message names `value` and suggests the explicit call.
+        Assert.Equal("11", Display(original + "Closed(x) = Double + 1\n\nClosed(5)"));
+        var reading = RunFailure(renamed + "Closed(x) = Double + 1\n\nClosed(5)", KatLangErrorCode.ArityMismatch);
+        Assert.Equal(new SourceSpan(2, 13, 2, 19), reading.Span);
+        Assert.Contains(
+            "Reading 'Double' here supplies no arguments. There is no parameter named 'value' in scope to pass to it. Call 'Double' explicitly with the values you want to pass.",
+            reading.Message,
+            StringComparison.Ordinal);
+
+        // An explicit call: "the arguments are passed exactly as written, so the names do not have to match".
+        // A written call likewise infers only the names written in it, so renaming the binders of `Add` changes
+        // nothing about `G = Add((x, y))` (an earlier edition's example).
         foreach (var callee in new[] { original, renamed })
             Assert.Equal("10", Display(callee + "Explicit(x) = Double(x)\n\nExplicit(5)"));
         foreach (var callee in new[] { "Add((a, b)) = a + b\n", "Add((left, right)) = left + right\n" })

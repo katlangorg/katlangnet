@@ -1080,29 +1080,113 @@ public class ImplicitParameterDiagnosticsTests
     }
 
     /// <summary>
+    /// The one public error of a failing run: the plain and counted evaluators, both engine entries and the
+    /// asynchronous twin (forced through its own cache seam) agree on its message, and both engine entries on its
+    /// code and span. Returns the synchronous engine's error and the plain evaluator's structured one.
+    /// </summary>
+    private static async Task<(KatLangError Public, EvalError Plain)> PublicFailure(string source)
+    {
+        var (message, plain) = FailWithParity(source);
+        var synchronous = Assert.Single(Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(source)).Errors);
+        var asynchronous = Assert.Single(Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(source)).Errors);
+        var twin = await KatLang.Tests.AsyncEvaluation.AsyncEvaluationHarness.Complete(
+            Evaluator.RunCountedAsync(Program(source), new KatLang.Tests.AsyncEvaluation.PassThroughAsyncZeroArgPropertyResultCache()));
+        Assert.True(twin.IsError);
+        Assert.Equal(message, synchronous.Message);
+        Assert.Equal(message, asynchronous.Message);
+        Assert.Equal(message, KatLangError.FromEvalError(twin.Error).Message);
+        Assert.Equal((synchronous.Code, synchronous.Span), (asynchronous.Code, asynchronous.Span));
+        return (synchronous, plain);
+    }
+
+    private static Result ValueOf(string source)
+    {
+        var result = SourceProvenance.ParseValid(source).Evaluate();
+        Assert.False(result.IsError, $"expected a value for: {source}");
+        return result.Value;
+    }
+
+    /// <summary>
+    /// A DOTTED structural member read under a closed list keeps its own report, without the explanation (the current
+    /// policy). The same closed-list gate blocks it as it blocks a bare name: a list that binds <c>x</c>, an inferring
+    /// definition and an enclosing <c>x</c> lift it, and the explicit call <c>Lib.F(z)</c> runs. But the verdict is not
+    /// recorded on the dot path, and its rejection is the member's receiver-aware ArityMismatch over the whole written
+    /// path. Any advice to call it would have to name that path: a bare <c>F(z)</c> in K is an undeclared name.
+    /// </summary>
+    [Fact]
+    public async Task ClosedListDottedMemberRead_KeepsItsOwnArityReport()
+    {
+        const string library = "Lib = {\n  public F(x) = x * 2\n}\n";
+        const string source = library + "K(z) = Lib.F + 1\nK(5)";
+
+        var (error, plain) = await PublicFailure(source);
+        Assert.Equal(KatLangErrorCode.ArityMismatch, error.Code);
+        Assert.Equal("while evaluating call to K: Property 'F' on `Lib` expects 1 parameter, but was called with 0 arguments.", error.Message);
+        Assert.Equal(new SourceSpan(4, 8, 4, 13), error.Span);
+        Assert.Equal("[4:8] " + error.Message, error.ToTerminalSafeString());
+        var arity = Assert.IsType<EvalError.ArityMismatch>(Innermost(plain));
+        Assert.Equal((1, 0), (arity.Expected, arity.Actual));
+        Assert.Null(arity.ForwardingGap);
+
+        // The read stays the argumentless dot path `Lib.F`.
+        var read = Assert.IsType<Expr.DotCall>(Assert.IsType<Expr.Binary>(Assert.Single(BodyOf(SourceProvenance.ParseValid(source).Root, "K").Output)).Left);
+        Assert.Null(read.Args);
+
+        Assert.Equal(new Result.Atom(11), ValueOf(library + "K(x) = Lib.F + 1\nK(5)"));
+        Assert.Equal(new Result.Atom(11), ValueOf(library + "K = Lib.F + 1\nK(5)"));
+        Assert.Equal(new Result.Atom(7), ValueOf(library + "Outer(x) = {\n  K(z) = Lib.F + 1\n  K(5)\n}\nOuter(3)"));
+        Assert.Equal(new Result.Atom(11), ValueOf(library + "K(z) = Lib.F(z) + 1\nK(5)"));
+        Assert.Equal(DiagnosticCode.UndeclaredIdentifier, Assert.Single(SourceProvenance.ExpectFrontEndError(library + "K(z) = F(z) + 1\nK(5)")).Code);
+    }
+
+    /// <summary>
+    /// A CLAUSE-FAMILY read under a closed list keeps its own report, without the explanation (the current policy). The
+    /// gate blocks it like a bare name, and the resolver records the read's missing name, but the rejection is the
+    /// family's own zero-argument contract: <see cref="EvalError.NoMatchingBranch"/> at the written name, which never
+    /// carries the note. The family still lifts where the name is available, and the explicit call runs. A family whose
+    /// clauses name no input has no lifting signature, so its read records nothing.
+    /// </summary>
+    [Fact]
+    public async Task ClosedListClauseFamilyRead_KeepsItsOwnBranchReport()
+    {
+        const string family = "F(0) = 0\nF(x) = x * 2\n";
+        const string source = family + "K(z) = F + 1\nK(5)";
+
+        var (error, plain) = await PublicFailure(source);
+        Assert.Equal(KatLangErrorCode.NoMatchingBranch, error.Code);
+        Assert.Equal("while evaluating call to K: No matching branch for 'F'", error.Message);
+        Assert.Equal(new SourceSpan(3, 8, 3, 9), error.Span);
+        Assert.Equal("[3:8] " + error.Message, error.ToTerminalSafeString());
+        Assert.IsType<EvalError.NoMatchingBranch>(Innermost(plain));
+
+        Expr.Resolve ReadIn(string program)
+            => Assert.IsType<Expr.Resolve>(Assert.IsType<Expr.Binary>(Assert.Single(BodyOf(SourceProvenance.ParseValid(program).Root, "K").Output)).Left);
+        Assert.Equal(["x"], Assert.IsType<ClosedListForwardingGap>(ReadIn(source).ForwardingGap).MissingNames);
+
+        Assert.Equal(new Result.Atom(11), ValueOf(family + "K(x) = F + 1\nK(5)"));
+        Assert.Equal(new Result.Atom(11), ValueOf(family + "K = F + 1\nK(5)"));
+        Assert.Equal(new Result.Atom(7), ValueOf(family + "Outer(x) = {\n  K(z) = F + 1\n  K(5)\n}\nOuter(3)"));
+        Assert.Equal(new Result.Atom(11), ValueOf(family + "K(z) = F(z) + 1\nK(5)"));
+
+        const string unnameable = "S(1) = 1\nS(-1) = -1\nK(z) = S + 0\nK(5)";
+        var (unnameableError, _) = await PublicFailure(unnameable);
+        Assert.Equal(KatLangErrorCode.NoMatchingBranch, unnameableError.Code);
+        Assert.Equal("while evaluating call to K: No matching branch for 'S'", unnameableError.Message);
+        Assert.Null(ReadIn(unnameable).ForwardingGap);
+    }
+
+    /// <summary>
     /// One message on every public route: the asynchronous twin (forced through its own cache seam), both
     /// engine entries, and the terminal-safe rendering the CLI writes.
     /// </summary>
     [Fact]
     public async Task ClosedListFormulaRead_MessageAgreesOnTheTwinTheEngineAndTerminalRendering()
     {
-        var (message, _) = FailWithParity(ShortenedNames);
-        Assert.Equal(ShortenedNamesMessage, message);
-
-        var twin = await KatLang.Tests.AsyncEvaluation.AsyncEvaluationHarness.Complete(
-            Evaluator.RunCountedAsync(
-                Program(ShortenedNames),
-                new KatLang.Tests.AsyncEvaluation.PassThroughAsyncZeroArgPropertyResultCache()));
-        Assert.True(twin.IsError);
-        Assert.Equal(message, KatLangError.FromEvalError(twin.Error).Message);
-
-        var synchronous = Assert.Single(Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(ShortenedNames)).Errors);
-        var asynchronous = Assert.Single(Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(ShortenedNames)).Errors);
-        Assert.Equal(message, synchronous.Message);
-        Assert.Equal(message, asynchronous.Message);
-        Assert.Equal(KatLangErrorCode.ArityMismatch, synchronous.Code);
-        Assert.Equal(new SourceSpan(2, 30, 2, 35), synchronous.Span);
-        Assert.Equal("[2:30] " + message, synchronous.ToTerminalSafeString());
+        var (error, _) = await PublicFailure(ShortenedNames);
+        Assert.Equal(ShortenedNamesMessage, error.Message);
+        Assert.Equal(KatLangErrorCode.ArityMismatch, error.Code);
+        Assert.Equal(new SourceSpan(2, 30, 2, 35), error.Span);
+        Assert.Equal("[2:30] " + ShortenedNamesMessage, error.ToTerminalSafeString());
     }
 
     /// <summary>
