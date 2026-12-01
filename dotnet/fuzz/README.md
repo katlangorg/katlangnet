@@ -847,18 +847,17 @@ One source through two of eight registered surfaces:
 | `evaluator-run-counted` | outcome, structured error, value, emitted count |
 | `evaluator-run` | outcome, structured error, value (no emitted count at all) |
 | `evaluator-run-flat` | outcome, structured error, host atoms |
-| `evaluator-run-counted-with-top-level-property` | the above, plus the engine's top-level property channel (`MinDecimalPlaces`, then `MaxDecimalPlaces`) |
+| `evaluator-run-counted-with-top-level-property` | outcome, structured error, value, emitted count, top-level properties (`MinDecimalPlaces` then `MaxDecimalPlaces`) |
 | `engine-run` | outcome, value, emitted count, host atoms, rendered text |
 | `engine-evaluate-to-atoms` | outcome, host atoms |
 | `engine-exact-formatter` | outcome, value, emitted count, host atoms, rendered text |
 
-A pair is compared on the **intersection** of what both surfaces project, so "these two entry points
-agree" can never quietly mean "neither could tell", and the registry refuses a pair whose intersection
-is only the outcome. The facet declarations were read off the production signatures rather than assumed:
-`Evaluator.Run` really has no emitted count, and the engine's public `KatLangError` really keeps a
-formatted message and a span rather than the structured `EvalError`, so **no engine surface claims the
-structured-error facet**. Only the observed evaluator entry point hands back a budget, so every other
-pair declares `NotCompared` rather than comparing two zeroes.
+A pair compares the **intersection** of the facets its adapters project. Each registered pair must
+share at least one facet beyond the outcome. On a failed run, a shared value, emitted count or atom
+projection can be absent on both sides. For some seeds the failed outcome is then the only
+substantive comparison. The public `KatLangError` exposes `Code` and `IsResourceLimit`. The engine
+adapters record the failed outcome and omit the structured-error facet. Only the observed evaluator
+entry point returns a budget, so the pairs in this table skip counter comparisons.
 
 **Rendering.** Each observation records which **projection** produced its text, and rendered text must
 be exactly equal wherever the two projections coincide, while the strict length bound is checked on both
@@ -868,7 +867,8 @@ alike. The `engine-exact-formatter` adapter performs two independent engine invo
 immutable `RunOptions` — one rendered by the formatter, one supplying the structured outcome — which is
 itself the "independent runs reusing one configuration agree" property. (Until the September 2026 public
 API audit this surface was `KatLangEngine.EvaluateToString`, a lossy atom-join convenience that was
-removed; its enum position is unchanged, so recorded seeds decode to the same cases.)
+removed. The two seeds that select pair `06` now run the exact formatter on the right. The mixed-rows
+seed gained a text equality check because the two adapters now use the same success projection.)
 
 **Limits** are held at the default or comfortably generous. Resource-failure coverage comes from source
 templates that exceed the always-on ceilings on their own, because the flat surfaces (`evaluator-run-flat`,
@@ -1215,13 +1215,11 @@ six seeds, and `68b36070` replaced `cached-receiver-sum` at `0b` in place. The `
 `argument-position-property`, but its reuse requirement changed on September 27 2026 (`ebf623eb`),
 when every consumer started reading the cache. In Group C, `3613d588`
 replaced the `engine-run-vs-engine-string` pair with `engine-run-vs-exact-formatter` in place. In
-Group E, `73648e93` replaced all six spread contexts in place. The Group C descriptions still match
-their cases. Phase 1, Phase 2 and Group D seeds still select what
-they were recorded for. The only change there is the rename of one callback projection from `Rest`
-to `Collecting`. Phase 1 has frozen tables and literal program/limit expectations in
+Group E, `73648e93` replaced all six spread contexts in place. Phase 1, Phase 2 and Group D seeds
+still select what they were recorded for. The only change there is the rename of one callback
+projection from `Rest` to `Collecting`. Phase 1 has frozen tables and literal program/limit expectations in
 `MetamorphicPhase2FamilyTests`. The first five registry slots are also pinned. Phase 2 checks
 seed categories, and Group D checks the set of loop-nesting source, law, and offset combinations.
-Group C has no payload-to-entry identity check.
 
 The descriptions of the eight changed Group B seeds and all ten Group E seeds now name the entry
 the seed selects and what replay observes. Hand-written rows pin both families as the Group A pin
@@ -1234,6 +1232,24 @@ context inserted at index 1 moved 8 of the 10 Group E seeds, and two kept every 
 `argument-position-property` claim no reuse or `fluentRoot` claim no work relation. Every moved
 seed stayed accepted. Each time, only the matching pin failed; replay and the other 186 fast tests
 of the four metamorphic classes that read the seeds passed.
+
+The thirteen Group C seeds retain their recorded source IDs. Only the pair at index `06` was
+replaced (§ Group C — entry-point parity). Five descriptions needed clarification.
+
+| Payload | Source; left / right surface | Former description | What replay compares |
+|---|---|---|---|
+| `07 00 00 01 01 00 09 02 00` | `top-level-property`; `evaluator-run-counted` / `evaluator-run-counted-with-top-level-property` | top-level property channel through both counted surfaces | the output `1.5` and its emitted count; only the right surface returns the property channel |
+| `07 00 00 01 01 00 0c 05 00` | `resource-failure-collection`; `evaluator-run-counted` / `engine-run` | the collection ceiling stops both surfaces | the failed outcome alone: only the left side returns `CollectionSizeLimitExceeded`, and a failed run has no value or emitted count |
+| `07 00 00 01 01 00 0d 04 00` | `resource-failure-depth`; `evaluator-run-flat` / `engine-run` | depth-limit failure through the flat and engine surfaces | the failed outcome alone: only the left side returns `EvaluationDepthExceeded`, and a failed run has no host atoms |
+| `07 00 00 01 01 00 0f 06 00` | `parse-failure`; `engine-run` / `engine-exact-formatter` | only the two engine surfaces can observe it | both adapters report a front-end failure and compare the rendered diagnostic. The engine atom adapter can also observe a failed outcome for this source |
+| `07 00 00 01 01 00 00 01 01` | `scalar-success`; `evaluator-run-counted` / `evaluator-run`, right first | plain Run against counted Run, right member observed first | the outcome and the value `3`; the plain `Run` is observed first and has no emitted count |
+
+`MetamorphicPhase3FamilyTests.GroupCSeeds_SelectTheirRecordedSourcesAndSurfaces`
+pins the source, both concrete surfaces, limit mode, execution order, and precondition of every Group C
+seed in hand-written rows. The same rows record what each side returns and which observations the
+comparator checks between sides. For example, changing a character of the mixed-rows text on
+either side must produce a `RenderedText` mismatch. Swapping `list-success` and `sequence-success`
+made the pin report both affected payloads (`02 05 00` and `03 07 00`). Replay accepted both.
 
 After the `50c74c1b` insertion, no seed selected `cached-multi-output-property` or `erroring-property`. The two
 Group B additions at the end of the manifest select them again, with the reuse count and order of

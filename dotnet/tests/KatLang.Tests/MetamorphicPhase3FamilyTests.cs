@@ -935,6 +935,237 @@ public class MetamorphicPhase3FamilyTests
         }
     }
 
+    /// <summary>What a tracked Group C payload selects, what each side observes, and what is compared.</summary>
+    /// <param name="Precondition"><c>ok</c>, or <c>rejected: </c> followed by the template's reason.</param>
+    /// <param name="LeftObserved">The left observation as <c>DescribeEntryPointSide</c> spells it, or <c>not run</c>.</param>
+    /// <param name="RightObserved">The right observation, spelled the same way.</param>
+    /// <param name="Compared">
+    /// The observations the comparator checks (<c>ComparedObservations</c>), or <c>nothing: </c>
+    /// followed by the executor's rejection reason.
+    /// </param>
+    private readonly record struct EntryPointSeedSelection(
+        string Source,
+        MetamorphicSurface Left,
+        MetamorphicSurface Right,
+        MetamorphicLimitMode Mode,
+        MetamorphicExecutionOrder Order,
+        string Precondition,
+        string LeftObserved,
+        string RightObserved,
+        string Compared);
+
+    /// <summary>
+    /// Pin the source, concrete surfaces, limit mode, execution order and precondition of every
+    /// tracked Group C payload, and what its replay observes and compares, from rows written by
+    /// hand. <c>3613d588</c> replaced the surface pair at index 6 in place, and the two seeds that
+    /// select it stayed accepted, so replay cannot see such a change. A pair is compared only on
+    /// the facets both of its surfaces project, so a description can claim an observation that
+    /// only one adapter returns, or that both leave empty after a failure, and the seed still
+    /// replays cleanly. The last three columns record what each adapter returned and which
+    /// observations the comparator actually checks.
+    /// </summary>
+    [Fact]
+    public void GroupCSeeds_SelectTheirRecordedSourcesAndSurfaces()
+    {
+        const MetamorphicSurface Observed = MetamorphicSurface.EvaluatorRunCountedObserved;
+        const MetamorphicSurface Counted = MetamorphicSurface.EvaluatorRunCounted;
+        const MetamorphicSurface Plain = MetamorphicSurface.EvaluatorRun;
+        const MetamorphicSurface Flat = MetamorphicSurface.EvaluatorRunFlat;
+        const MetamorphicSurface WithProperties = MetamorphicSurface.EvaluatorRunCountedWithTopLevelProperty;
+        const MetamorphicSurface EngineRun = MetamorphicSurface.EngineRun;
+        const MetamorphicSurface EngineAtoms = MetamorphicSurface.EngineEvaluateToAtoms;
+        const MetamorphicSurface Formatter = MetamorphicSurface.EngineExactFormatter;
+        const MetamorphicLimitMode Default = MetamorphicLimitMode.Default;
+        const MetamorphicLimitMode Generous = MetamorphicLimitMode.Generous;
+        const MetamorphicExecutionOrder LeftFirst = MetamorphicExecutionOrder.LeftFirst;
+        const MetamorphicExecutionOrder RightFirst = MetamorphicExecutionOrder.RightFirst;
+        const string Ok = "ok";
+        const string MixedRows =
+            "ok value=S[L[1, 'ab', L[2, 3]], S[4, 5]] emitted=2 atoms=A[1, 2, 3, 4, 5] text=structured-display";
+        const string EngineEvaluationFailure = "err stage=evaluation text=structured-display";
+        const string EngineParseFailure = "err stage=front-end text=structured-display";
+
+        (string Payload, EntryPointSeedSelection Selection)[] recorded =
+        [
+            ("07 00 00 01 01 00 00 00 00", new(
+                "scalar-success", Observed, Counted, Default, LeftFirst, Ok,
+                "ok value=3 emitted=1", "ok value=3 emitted=1", "outcome value emitted-count")),
+            ("07 00 00 01 01 00 02 05 00", new(
+                "list-success", Counted, EngineRun, Default, LeftFirst, Ok,
+                "ok value=L[1, L[2, 3]] emitted=1",
+                "ok value=L[1, L[2, 3]] emitted=1 atoms=A[1, 2, 3] text=structured-display",
+                "outcome value emitted-count")),
+            ("07 00 00 01 01 00 04 05 00", new(
+                "multiple-rows", Counted, EngineRun, Default, LeftFirst, Ok,
+                "ok value=S[1, 2, 3] emitted=3",
+                "ok value=S[1, 2, 3] emitted=3 atoms=A[1, 2, 3] text=structured-display",
+                "outcome value emitted-count")),
+            ("07 00 00 01 01 00 01 03 00", new(
+                "collection-success", Flat, EngineAtoms, Default, LeftFirst, Ok,
+                "ok atoms=A[1, 2, 3, 4, 5]", "ok atoms=A[1, 2, 3, 4, 5]", "outcome host-atoms")),
+            ("07 00 00 01 01 00 08 06 00", new(
+                "mixed-rows", EngineRun, Formatter, Default, LeftFirst, Ok,
+                MixedRows, MixedRows, "outcome value emitted-count host-atoms rendered-text")),
+            // Only the right surface reads MinDecimalPlaces and MaxDecimalPlaces.
+            ("07 00 00 01 01 00 09 02 00", new(
+                "top-level-property", Counted, WithProperties, Default, LeftFirst, Ok,
+                "ok value=1.5 emitted=1",
+                "ok value=1.5 emitted=1 property=kl-struct-v1:1:n3:1e0#1|kl-struct-v1:1:n3:2e0#1",
+                "outcome value emitted-count")),
+            ("07 00 00 01 01 00 0a 00 00", new(
+                "evaluator-failure", Observed, Counted, Default, LeftFirst, Ok,
+                "err kind=IllegalInEval", "err kind=IllegalInEval",
+                "outcome error-kind resource-verdict error-detail")),
+            // The engine adapter projects no error kind, and a failed run has no value or atoms.
+            ("07 00 00 01 01 00 0c 05 00", new(
+                "resource-failure-collection", Counted, EngineRun, Default, LeftFirst, Ok,
+                "err kind=CollectionSizeLimitExceeded resource-limit", EngineEvaluationFailure, "outcome")),
+            ("07 00 00 01 01 00 0d 04 00", new(
+                "resource-failure-depth", Flat, EngineRun, Default, LeftFirst, Ok,
+                "err kind=EvaluationDepthExceeded resource-limit", EngineEvaluationFailure, "outcome")),
+            ("07 00 00 01 01 00 0f 06 00", new(
+                "parse-failure", EngineRun, Formatter, Default, LeftFirst, Ok,
+                EngineParseFailure, EngineParseFailure, "outcome rendered-text")),
+            ("07 00 00 01 01 00 00 01 01", new(
+                "scalar-success", Counted, Plain, Default, RightFirst, Ok,
+                "ok value=3 emitted=1", "ok value=3", "outcome value")),
+            ("07 00 01 01 01 00 03 07 00", new(
+                "sequence-success", EngineAtoms, EngineRun, Generous, LeftFirst, Ok,
+                "ok atoms=A[1, 2, 3]",
+                "ok value=S[1, 2, 3] emitted=1 atoms=A[1, 2, 3] text=structured-display",
+                "outcome host-atoms")),
+            // Rejected before either side runs: neither surface accepts an unparsed source.
+            ("07 00 00 01 01 00 0f 00 00", new(
+                "parse-failure", Observed, Counted, Default, LeftFirst,
+                "rejected: surface-pair-requires-a-parsable-source",
+                "not run", "not run", "nothing: surface-pair-requires-a-parsable-source")),
+        ];
+
+        var mismatches = MetamorphicSeedSelections.Mismatches(
+            MetamorphicFamily.EntryPointParity,
+            recorded,
+            testCase =>
+            {
+                var execution = MetamorphicExecutor.Execute(testCase);
+                return new EntryPointSeedSelection(
+                    MetamorphicEntryPointTemplate.SourceOf(testCase.Parameters).Id,
+                    testCase.LeftProfile.Surface,
+                    testCase.RightProfile.Surface,
+                    testCase.Parameters.LimitMode,
+                    testCase.ExecutionOrder,
+                    testCase.Precondition.Satisfied ? Ok : "rejected: " + testCase.Precondition.Reason,
+                    DescribeEntryPointSide(execution.Left),
+                    DescribeEntryPointSide(execution.Right),
+                    execution is { Accepted: true, Left: { } left, Right: { } right }
+                        ? ComparedObservations(testCase, left, right)
+                        : "nothing: " + execution.RejectionReason);
+            });
+
+        Assert.True(
+            mismatches.Count == 0,
+            "Group C seeds no longer select or compare what they were recorded for. Append table entries at the " +
+            "end instead of inserting them; after a deliberate change, update the row and the seed's description:\n" +
+            string.Join("\n", mismatches));
+    }
+
+    /// <summary>One side's observation as the Group C rows spell it, or <c>not run</c>.</summary>
+    private static string DescribeEntryPointSide(MetamorphicOperationalObservation? observation)
+    {
+        if (observation is null) return "not run";
+
+        var semantic = observation.Semantic;
+        var projection = observation.Projection;
+        var parts = new List<string> { semantic.Outcome };
+        if (semantic.Structure is { } value) parts.Add("value=" + value);
+        if (semantic.EmittedCount is { } emitted) parts.Add("emitted=" + emitted.ToString(CultureInfo.InvariantCulture));
+        if (projection?.HostAtoms is { } atoms) parts.Add("atoms=" + atoms);
+        if (projection?.TopLevelProperty is { } property) parts.Add("property=" + property);
+        if (semantic.ErrorCategory is { } kind) parts.Add("kind=" + kind);
+        if (semantic.IsResourceLimit) parts.Add("resource-limit");
+        if (observation.FailureStage is { } stage) parts.Add("stage=" + stage);
+        if (projection is { RenderedText: { } text } && !string.IsNullOrWhiteSpace(text))
+            parts.Add("text=" + projection.RenderedProjection);
+        return string.Join(" ", parts);
+    }
+
+    /// <summary>
+    /// Identify pairwise comparisons of populated observations. A changed field must produce its
+    /// own mismatch from either side. Equal absences supply no evidence of parity.
+    /// </summary>
+    private static string ComparedObservations(
+        MetamorphicCase testCase, MetamorphicOperationalObservation left, MetamorphicOperationalObservation right)
+    {
+        if (MetamorphicComparator.Compare(testCase, left, right) is { } mismatch) return "mismatch: " + mismatch.Headline;
+
+        if (left.Projection?.RenderedText is { } display && right.Projection?.RenderedText is { } formatted)
+        {
+            var options = new RunOptions { EvaluationLimits = testCase.LeftProfile.Limits };
+            var expected = KatLangEngine.Run(testCase.LeftSource, options).ToDisplayString();
+            if (display != expected || formatted != expected)
+                return "rendered text differs from the engine display";
+        }
+
+        var leftFields = CheckedFields(left, changed => MetamorphicComparator.Compare(testCase, changed, right));
+        var rightFields = CheckedFields(right, changed => MetamorphicComparator.Compare(testCase, left, changed));
+        return leftFields == rightFields ? leftFields : $"left [{leftFields}] right [{rightFields}]";
+    }
+
+    private static string CheckedFields(
+        MetamorphicOperationalObservation observation,
+        Func<MetamorphicOperationalObservation, MetamorphicMismatch?> compare)
+    {
+        var semantic = observation.Semantic;
+        var projection = observation.Projection;
+        var fields = new List<string>();
+        void Check(string field, MetamorphicOperationalObservation changed, MetamorphicMismatchKind? expectedKind = null)
+        {
+            if (compare(changed) is { } mismatch)
+                fields.Add(mismatch.Kind == expectedKind ? field : $"{field} ({mismatch.Kind})");
+        }
+
+        Check("outcome", observation with { Semantic = semantic with { Outcome = semantic.Outcome == "ok" ? "err" : "ok" } },
+            MetamorphicMismatchKind.SemanticOutcome);
+        if (semantic.Value is not null)
+            Check("value", observation with { Semantic = MetamorphicSemanticObservation.OfValue(new Result.Str("changed"), semantic.EmittedCount) },
+                MetamorphicMismatchKind.SemanticStructure);
+        if (semantic.EmittedCount is { } emitted)
+            Check("emitted-count", observation with { Semantic = semantic with { EmittedCount = emitted + 1 } },
+                MetamorphicMismatchKind.EmittedCount);
+        if (projection?.HostAtoms is { } atoms)
+            Check("host-atoms", observation with { Projection = projection with { HostAtoms = atoms + "?" } },
+                MetamorphicMismatchKind.HostAtoms);
+        if (projection?.RenderedText is { Length: > 0 } text)
+        {
+            // Preserve the length so only text equality can distinguish these projections.
+            var changed = (text[0] == '?' ? '!' : '?') + text[1..];
+            Check("rendered-text", observation with { Projection = projection with { RenderedText = changed } },
+                MetamorphicMismatchKind.RenderedText);
+        }
+        if (projection?.TopLevelProperty is { } property)
+            Check("property-channel", observation with { Projection = projection with { TopLevelProperty = property + "?" } },
+                MetamorphicMismatchKind.TopLevelProperty);
+        if (semantic.ErrorCategory is { } kind)
+            Check("error-kind", observation with { Semantic = semantic with { ErrorCategory = kind + "?" } },
+                MetamorphicMismatchKind.SemanticErrorCategory);
+        if (semantic.Outcome == "err")
+            Check("resource-verdict", observation with { Semantic = semantic with { IsResourceLimit = !semantic.IsResourceLimit } },
+                MetamorphicMismatchKind.ResourceLimitVerdict);
+        if (semantic.ErrorPayload is { } payload)
+            Check("error-payload", observation with { Semantic = semantic with { ErrorPayload = payload + "?" } },
+                MetamorphicMismatchKind.SemanticErrorPayload);
+        if (semantic.ErrorDetail is { } detail)
+            Check("error-detail", observation with { Semantic = semantic with { ErrorDetail = detail with { Kind = detail.Kind + "?" } } },
+                MetamorphicMismatchKind.SemanticErrorPayload);
+        if (observation.FailureStage is { } stage)
+            Check("failure-stage", observation with { FailureStage = stage + "?" });
+        Check("counters", observation with
+        {
+            EvaluationSteps = observation.EvaluationSteps + 1,
+            MaterializedItems = observation.MaterializedItems + 1,
+        });
+        return string.Join(" ", fields);
+    }
+
     // ── Group D: budget laws ─────────────────────────────────────────────────
 
     /// <summary>Every accepted budget-law point satisfies the law it declared.</summary>

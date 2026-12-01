@@ -137,12 +137,12 @@ family=entry-point-parity bytes=07 00 00 01 01 00 02 05 00 desc=exact-list succe
 family=entry-point-parity bytes=07 00 00 01 01 00 04 05 00 desc=multiple emitted rows through the engine facade
 family=entry-point-parity bytes=07 00 00 01 01 00 01 03 00 desc=atom projection: RunFlat against EvaluateToAtoms
 family=entry-point-parity bytes=07 00 00 01 01 00 08 06 00 desc=display rendering: engine Run against the exact formatter
-family=entry-point-parity bytes=07 00 00 01 01 00 09 02 00 desc=top-level property channel through both counted surfaces
+family=entry-point-parity bytes=07 00 00 01 01 00 09 02 00 desc=both counted surfaces compare the output 1.5 and its emitted count. Only the right adapter reads MinDecimalPlaces and MaxDecimalPlaces
 family=entry-point-parity bytes=07 00 00 01 01 00 0a 00 00 desc=evaluator failure reported identically by both surfaces
-family=entry-point-parity bytes=07 00 00 01 01 00 0c 05 00 desc=resource failure: the collection ceiling stops both surfaces
-family=entry-point-parity bytes=07 00 00 01 01 00 0d 04 00 desc=depth-limit failure through the flat and engine surfaces
-family=entry-point-parity bytes=07 00 00 01 01 00 0f 06 00 desc=parse failure: only the two engine surfaces can observe it
-family=entry-point-parity bytes=07 00 00 01 01 00 00 01 01 desc=plain Run against counted Run, right member observed first
+family=entry-point-parity bytes=07 00 00 01 01 00 0c 05 00 desc=RunCounted reports CollectionSizeLimitExceeded from range(1, 200000).count. The pair compares only the failed outcome with engine Run
+family=entry-point-parity bytes=07 00 00 01 01 00 0d 04 00 desc=RunFlat reports EvaluationDepthExceeded. Both atom projections are absent, so the pair compares only the failed outcome with engine Run
+family=entry-point-parity bytes=07 00 00 01 01 00 0f 06 00 desc=engine Run and the exact formatter both report a front-end failure and compare the rendered diagnostic text
+family=entry-point-parity bytes=07 00 00 01 01 00 00 01 01 desc=counted Run against plain Run, with plain Run first. The pair compares the outcome and scalar value
 family=entry-point-parity bytes=07 00 01 01 01 00 03 07 00 desc=generous limits: engine atoms against the engine facade
 family=entry-point-parity bytes=07 00 00 01 01 00 0f 00 00 desc=REJECTED: a malformed source cannot reach an evaluator surface
 

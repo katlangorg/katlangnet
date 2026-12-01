@@ -29,14 +29,14 @@ internal sealed record MetamorphicSurfacePair(string Id, MetamorphicSurface Left
 /// same source text. What varies is the surface, and the claim is that KatLang's entry points are
 /// different PROJECTIONS of one evaluation rather than different evaluations. The comparison is
 /// therefore made on the intersection of what the two surfaces can actually report — never on a
-/// field one of them does not have, which would pass on two absences.</para>
+/// field outside that intersection. A shared facet can still be empty on both sides of a failed
+/// run, leaving only the failed outcome to compare.</para>
 ///
 /// <para><b>What each surface can honestly report</b> is declared once, in
 /// <see cref="MetamorphicSurfaces"/>, and was read off the production signatures rather than
 /// assumed: <c>Evaluator.Run</c> returns a value with no emitted count; <c>RunFlat</c> returns the
-/// host-atom projection and no structural value; the engine's public <c>KatLangError</c> keeps a
-/// formatted message and a span rather than the structured <c>EvalError</c>, so engine surfaces
-/// claim the outcome but not the error kind; and only <c>RunCountedObserved</c> hands back a
+/// host-atom projection and no structural value; the engine adapters record the failed outcome
+/// and omit the public error code and resource-limit verdict; and only <c>RunCountedObserved</c> hands back a
 /// budget, so every pair involving another surface declares
 /// <see cref="MetamorphicOperationalRelation.NotCompared"/> instead of comparing two zeroes.</para>
 ///
@@ -68,7 +68,15 @@ internal static class MetamorphicEntryPointTemplate
     private const string F = MetamorphicTables.NamePrefix + "F";
     private const string A = MetamorphicTables.NamePrefix + "A";
 
-    /// <summary>Reviewed program shapes: successes of every value kind, and every failure channel.</summary>
+    /// <summary>
+    /// Reviewed program shapes: successes of every value kind, and every failure channel.
+    ///
+    /// <para>Byte 6 selects a source and byte 7 a <see cref="Pairs"/> entry by index, so append new
+    /// entries to either table. An insertion or in-place replacement can change what a tracked seed
+    /// runs while preserving its replay verdict.
+    /// <c>MetamorphicPhase3FamilyTests.GroupCSeeds_SelectTheirRecordedSourcesAndSurfaces</c> pins the
+    /// source, both surfaces and the compared observations of every tracked seed.</para>
+    /// </summary>
     internal static readonly ImmutableArray<MetamorphicEntryPointSource> Sources =
     [
         new("scalar-success", "1 + 2"),
@@ -95,8 +103,9 @@ internal static class MetamorphicEntryPointTemplate
     internal static int SourceCount => Sources.Length;
 
     /// <summary>
-    /// Reviewed surface pairs. Every entry's intersection is more than the bare outcome, which the
-    /// static constructor enforces so a vacuous pair can never be registered.
+    /// Reviewed surface pairs. The static constructor requires each pair to share at least one
+    /// facet beyond the outcome. Append new pairs
+    /// (see <see cref="Sources"/>).
     /// </summary>
     internal static readonly ImmutableArray<MetamorphicSurfacePair> Pairs =
     [
