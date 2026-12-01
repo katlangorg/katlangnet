@@ -206,8 +206,9 @@ public static partial class Evaluator
     /// <summary>
     /// The receiver resolution of a dotted plan's route (<see cref="ComputePlanRoute"/>) in a run that observes its
     /// consumed <c>open</c> selections (<see cref="OpenSelectionObservations"/>): THE ONE receiver resolution
-    /// (<see cref="ResolveDotReceiver"/>), unchanged. For a supplied link's dotted receiver whose receiver is a written
-    /// name (<see cref="OpenSelectionObservations.NoteLinkReceiver"/>: <c>Box</c> in <c>A = Box.Mk(0).Algorithm</c>) the
+    /// (<see cref="ResolveDotReceiver"/>), unchanged. For a supplied link's dotted receiver whose receiver path starts from a
+    /// written name (<see cref="OpenSelectionObservations.NoteLinkReceiver"/>: <c>Box</c> in <c>A = Box.Mk(0).Algorithm</c>,
+    /// <c>Lib</c> in <c>A = Lib.Box.Mk(0).Algorithm</c>, whose argumentless edges resolve their receivers first) the
     /// resolution runs inside an attribution scope (<see cref="OpenSelectionObservations.Attribute"/>): its head arm
     /// (<see cref="ResolveReceiverHead"/>) consumes that name's selection first, through <see cref="LookupLexicalNoted"/>
     /// in this very context, so that consumption is attributed to the receiver (<see cref="OpenSelectionSite.ReceiverHead"/>,
@@ -223,7 +224,7 @@ public static partial class Evaluator
         var ctx = plan.Caller;
         var observations = ctx.Observations!;
         var observer = observations.OpenSelections!;
-        if (target is not Expr.Resolve(var name) || observer.ReceiverHeadOrdinal(plan) is not { } receiver)
+        if (OpenSelectionObservations.HeadNameOf(target) is not { } name || observer.ReceiverHeadOrdinal(plan) is not { } receiver)
             return ResolveDotReceiver(target, ctx, out _);
         using var attribution = observer.Attribute(new OpenSelectionObservations.AttributedLookup(
             OpenSelectionSite.ReceiverHead, observations.OpenProviderLevelCount, observations.OpenLevelReuseCount, receiver),

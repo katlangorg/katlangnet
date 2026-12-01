@@ -12,18 +12,21 @@ evaluator ran on every route (plain, counted, generic, optimized, suspending asy
 (per property name, and in total), on success and on failure alike (KL-06). A successful
 case's `structural` guard also pins the C# `kl-struct-v1` identity of its value against the
 Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). A case of an R-1
-family (HP-19 to HP-24) also guards its `openConsumptions`, `openReceiverConsumptions`,
+family (HP-19 to HP-26) also guards its `openConsumptions`, `openReceiverConsumptions`,
 `openInvocationReceiverConsumptions` and `openReceiverHeadConsumptions` (ledger R-1, the
 open-target rule's evidence): the open selections its retained cells' computations consume
 at a supplied name's projection, at a supplied link receiver's callee, at a planned
 `.Algorithm` invocation's receiver and at a supplied link's dotted receiver's head, each
 with its target admissions in order, against the C# observation (`OpenConsumptionTrace`).
-A failing guard is a Lean/C# divergence on that case.
+A failing guard is a Lean/C# divergence on that case. A reviewed divergence (the R-1
+head-repeat witnesses HP-25a…h, an owner decision) is excluded from the comparable partition:
+its guards pin Lean's own observation, refusal payload and publications, and that it is not
+C#'s; `openPlanRouteStates` pins each early-route witness's plan state (Lean only).
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
-- corpus cases: 228
-- comparable cases: 228
-- known HOST-LEAN-O6 divergences, pinned on both sides and excluded from comparison: 0
+- corpus cases: 254
+- comparable cases: 246
+- known divergences, pinned on both sides and excluded from comparison: 8
 
 Regenerate from the repo root with:
   $env:KATLANG_REGENERATE_HOST_PARENT_DIFFERENTIAL = "1"
@@ -450,6 +453,160 @@ example (rec : EvalRec) (name : Ident) (caller : EvalCtx) (owner : Algorithm) (r
   simp only [EvalBody.projectNeedStructuralMember, h]
   exact ⟨_, rfl⟩
 
+/-- (4) A HEAD REACHED THROUGH ARGUMENTLESS EDGES (`Lib.Box.Mk(0)`, December 2026): a dot form's classification
+    resolves its WHOLE receiver path first, whatever its shape, and an argumentless edge resolves its own receiver
+    first, so the path's first consuming step is its head's noted lookup (the `.resolve` pin above) in the cell's
+    own context. The member route's callee phase projects the same path from its head again (NOT IN C#). -/
+example (rec : EvalRec) (receiver : Expr) (member : Ident) (fallback : Expr) (args : OutputBundle) (caller : EvalCtx)
+    (values : ValEnv) :
+    ∃ k : Option Algorithm → EvalM PlanRoute,
+      rec.planRoute.classify ⟨.dotMember receiver member fallback none, args, caller, values,
+          .dot receiver member fallback⟩ = (rec.resolveDotReceiver? receiver caller >>= k) :=
+  ⟨_, rfl⟩
+
+example (rec : EvalRec) (o : Expr) (n : Ident) (fb : Expr) (ctx : EvalCtx) :
+    ∃ k : Option Algorithm → EvalM (Option Algorithm),
+      EvalBody.resolveDotReceiver? rec (.dotMember o n fb none) ctx = (rec.resolveDotReceiver? o ctx >>= k) :=
+  ⟨_, rfl⟩
+
+example (rec : EvalRec) (receiver : Expr) (member : Ident) (fallback : Expr) (caller : EvalCtx) :
+    ∃ k : Option Algorithm → EvalM Algorithm,
+      EvalBody.resolveCalleeAlg rec (.dotMember receiver member fallback none) caller =
+        (rec.projectNeedStructuralMember (.dotMember receiver member fallback none) caller >>= k) :=
+  ⟨_, rfl⟩
+
+example (rec : EvalRec) (o : Expr) (n : Ident) (fb : Expr) (ctx : EvalCtx) :
+    ∃ k : Option Algorithm → EvalM (Option Algorithm),
+      EvalBody.projectNeedStructuralMember rec (.dotMember o n fb none) ctx = (rec.projectNeedStructuralMember o ctx >>= k) :=
+  ⟨_, rfl⟩
+
+/-- (5) A planned invocation's NAME receiver (`R.Algorithm(5)`): the receiver read resolves the name's identity
+    first (pin (4) of the invocation receiver site, then the `.resolve` arm above), and an identified receiver is
+    then READ — `referenceReceiverValue` ends with `evalDotStringReceiverValue`, whose `.resolve` arm begins with the
+    same noted lookup; an unidentified one is evaluated, and a name's evaluation begins with it too. So a receiver
+    read that succeeds consumed the name's selection TWICE, in the cell's own context, and so did C#. -/
+example (rec : EvalRec) (receiver : Expr) (ctx : EvalCtx) (env : ValEnv) :
+    ∃ k : Option Algorithm → EvalM Result,
+      EvalBody.invocationReceiverValue rec receiver ctx env = (rec.resolveDotReceiver? receiver ctx >>= k) ∧
+        k none = withNestedMissingOutput (rec.eval receiver ctx env) ∧
+        ∀ alg, k (some alg) = rec.referenceReceiverValue receiver alg ctx env :=
+  ⟨_, rfl, rfl, fun _ => rfl⟩
+
+example (rec : EvalRec) (target : Expr) (alg : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
+    EvalBody.referenceReceiverValue rec target alg ctx env =
+      (do
+        let valueAlg := (← rec.resolveAliasValueTarget alg ctx).alg
+        if !(← hasSuppliedParameterCell target ctx env) then
+          match zeroArgumentDemandError? (some target) valueAlg with
+          | some err => .error err
+          | none => pure ()
+        rec.evalDotStringReceiverValue target alg ctx env) :=
+  rfl
+
+example (rec : EvalRec) (n : Ident) (alg : Algorithm) (ctx : EvalCtx) (env : ValEnv) (owner : Algorithm)
+    (rest : List Algorithm) (h : ctx.callStack = owner :: rest) :
+    ∃ k : ResolvedProperty → EvalM Result,
+      EvalBody.evalDotStringReceiverValue rec (.resolve n) alg ctx env =
+        withNestedMissingOutput (lookupLexicalPropertyNoted owner n ctx >>= k) := by
+  simp only [EvalBody.evalDotStringReceiverValue, h]
+  exact ⟨_, rfl⟩
+
+example (rec : EvalRec) (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
+    rec.eval e ctx env = (rec.evalCounted e ctx env >>= fun out => pure out.fst) :=
+  rfl
+
+example (rec : EvalRec) (n : Ident) (ctx : EvalCtx) (env : ValEnv) (owner : Algorithm) (rest : List Algorithm)
+    (h : ctx.callStack = owner :: rest) :
+    ∃ k : AliasTerminal → EvalM CountedResult,
+      EvalBody.evalCounted rec (.resolve n) ctx env = (rec.lookupLexicalValueProperty owner n ctx >>= k) := by
+  simp only [EvalBody.evalCounted, h]
+  exact ⟨_, rfl⟩
+
+example (rec : EvalRec) (owner : Algorithm) (n : Ident) (ctx : EvalCtx) :
+    ∃ k : ResolvedProperty → EvalM AliasTerminal,
+      EvalBody.lookupLexicalValueProperty rec owner n ctx = (lookupLexicalPropertyNoted owner n ctx >>= k) :=
+  ⟨_, rfl⟩
+
+/-- (6) A planned invocation's DOTTED-CALL receiver (`Box.Mk(k).Algorithm(5)`): an argument-bearing edge has the
+    identity of its memberless dot CARRIER, built without a lookup (a fresh runtime declaration over the edge, wired
+    to the caller), so the receiver is read as that carrier's zero-argument output: the body is entered — for this
+    parameterless body with no members, `ctx.push carrier` — and its one row, the edge, is evaluated there as a dot
+    call, which resolves its receiver path first. The first consuming step is the head's noted lookup one push below
+    the cell's context; C# evaluates the same carrier (`Evaluator.ResolveDotCallAlgorithm`). `openCarrierLookup`
+    enters a carrier exactly so; only its runtime declaration serial, which the final heap does not keep, comes
+    from the final state, and a body with no members, opens or parameters selects and reads nothing by it. -/
+example (rec : EvalRec) (o : Expr) (n : Ident) (fb : Expr) (args : OutputBundle) (ctx : EvalCtx) :
+    EvalBody.resolveDotReceiver? rec (.dotMember o n fb (some args)) ctx =
+      (do
+        match ← evalAttempt (rec.resolveAlg (.dotMember o n fb (some args)) ctx) with
+        | .ok a => pure (some a)
+        | .error (.notAnAlgorithm _) => pure none
+        | .error err => .error err) :=
+  rfl
+
+example (rec : EvalRec) (o : Expr) (n : Ident) (fb : Expr) (args : OutputBundle) (ctx : EvalCtx) :
+    EvalBody.resolveAlg rec (.dotMember o n fb (some args)) ctx =
+      identifyRuntimeAlgorithm (wireToCaller ctx (Algorithm.ofExpr (.dotMember o n fb (some args)))) :=
+  rfl
+
+example (ctx : EvalCtx) (e : Expr) (s : Nat) :
+    ∃ p, (wireToCaller ctx (Algorithm.ofExpr e)).withDeclarationId (some (.runtime s)) =
+      .mk p [] [] [] [e] (some (.runtime s)) := by
+  unfold wireToCaller Algorithm.ofExpr
+  split
+  · exact ⟨_, rfl⟩
+  · exact ⟨_, rfl⟩
+
+example (rec : EvalRec) (o : Expr) (n : Ident) (fb : Expr) (args : OutputBundle) (alg : Algorithm) (ctx : EvalCtx)
+    (env : ValEnv) :
+    EvalBody.evalDotStringReceiverValue rec (.dotMember o n fb (some args)) alg ctx env =
+      withNestedMissingOutput (rec.evalZeroArgumentDemandOutput alg ctx env) :=
+  rfl
+
+example (rec : EvalRec) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
+    rec.evalZeroArgumentDemandOutput a ctx env =
+      (rec.evalZeroArgumentDemandOutputCounted a ctx env >>= fun out => pure out.fst) :=
+  rfl
+
+example (rec : EvalRec) (p : Option ScopeCtx) (op : List Expr) (pr : List PropDef) (out : OutputBundle)
+    (id : Option PropertyIdentity) (ctx : EvalCtx) (env : ValEnv) :
+    EvalBody.evalZeroArgumentDemandOutputCounted rec (.mk p [] op pr out id) ctx env =
+      rec.evalAlgOutputCounted (.mk p [] op pr out id) ctx env :=
+  rfl
+
+example (rec : EvalRec) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
+    rec.evalAlgOutputCounted a ctx env = rec.evalAlgOutputCountedCore a ctx env :=
+  rfl
+
+example (rec : EvalRec) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
+    EvalBody.evalAlgOutputCountedCore rec a ctx env =
+      (rec.evalAlgOutputPreparedCore a ctx env >>= fun out => pure out.counted) :=
+  rfl
+
+example (rec : EvalRec) (p : Option ScopeCtx) (e : Expr) (id : Option PropertyIdentity) (ctx : EvalCtx) (env : ValEnv) :
+    ∃ k : EvalCtx → EvalM PreparedAlgorithmOutput,
+      EvalBody.evalAlgOutputPreparedCore rec (.mk p [] [] [] [e] id) ctx env =
+        (pure () >>= fun _ => pure () >>= fun _ => enterAlgorithmBody (.mk p [] [] [] [e] id) ctx env >>= k) :=
+  ⟨_, rfl⟩
+
+example (rec : EvalRec) (e : Expr) (rowCtx : EvalCtx) (env : ValEnv) :
+    ∃ k : CountedResult → EvalM PreparedAlgorithmOutput,
+      EvalBody.evalOutputRowsPreparedCore rec [e] rowCtx env =
+        (withNestedMissingOutput (rec.evalCounted e rowCtx env) >>= k) :=
+  ⟨_, rfl⟩
+
+example (rec : EvalRec) (o : Expr) (n : Ident) (fb : Expr) (argsOpt : Option OutputBundle) (ctx : EvalCtx)
+    (env : ValEnv) :
+    EvalBody.evalCounted rec (.dotMember o n fb argsOpt) ctx env =
+      withCtx (CtxMsg.dotCall o n) (rec.evalDotCallCounted o n fb argsOpt ctx env) :=
+  rfl
+
+example (rec : EvalRec) (o : Expr) (n : Ident) (fb : Expr) (argsOpt : Option OutputBundle) (ctx : EvalCtx)
+    (env : ValEnv) :
+    ∃ k : Option Algorithm → EvalM CountedResult,
+      EvalBody.evalDotCallCounted rec o n fb argsOpt ctx env = (rec.resolveDotReceiver? o ctx >>= k) :=
+  ⟨_, rfl⟩
+
 /-- R-1, THE OPEN-TARGET RULE'S EVIDENCE (`OpenConsumptionTrace`): a member's exposure as a consumption trace
     writes it. -/
 def openExposureText : PropExposure → String
@@ -603,39 +760,140 @@ def openPlainCallOrder (c : ProgramCase) : Option (List String) := do
     | some (some entry) => names := names.push entry.name
   return names.toList
 
+/-- The written HEAD name of a receiver path: the name itself, or the name a chain of ARGUMENTLESS dot edges starts
+    from (`Lib.Box`: `Lib`); none for every other receiver. Pins (4): the path's first consuming step is the
+    head's noted lookup. C#: `OpenSelectionObservations.HeadNameOf`. -/
+def openHeadName? : Expr → Option Ident
+  | .resolve name => some name
+  | .dotMember receiver _ _ none => openHeadName? receiver
+  | _ => none
+
+/-- The carrier a DOTTED-CALL receiver is read through, and the context its row is evaluated in (pins (6)): the
+    identity attempt's fresh runtime declaration over the edge, wired to the caller, entered as the evaluator enters
+    it. Only the runtime serial comes from `state` (the final heap keeps none); with the state after the entry. -/
+def openCarrierLookup (state : EvalState) (receiver : Expr) (caller : EvalCtx) (values : ValEnv) :
+    Option (Algorithm × EvalCtx × EvalState) :=
+  match (show EvalM (Algorithm × EvalCtx) from do
+      let carrier ← identifyRuntimeAlgorithm (wireToCaller caller (Algorithm.ofExpr receiver))
+      let entered ← enterAlgorithmBody carrier caller values
+      pure (carrier, entered)).runState state with
+  | (.ok (carrier, entered), after) => some (carrier, entered, after)
+  | _ => none
+
+/-- In the VALUE of one name receiver, stop at the second lookup. These are the two
+    continuations of `EvalBody.invocationReceiverValue`: a name with no identity
+    enters `evalCounted`, and an identified name passes the arity check in
+    `referenceReceiverValue` before entering `evalDotStringReceiverValue`. Both
+    operations start with the noted lookup in a nonempty call stack (drift pins
+    in `CoreTests.HostParentDifferential`). Identity and alias resolution itself
+    use the ordinary recursive answer, including all their nested calls. -/
+private def stopAtNameValue (next : EvalRec) : EvalRec := fun
+  | .evalCounted (.resolve _) _ _ => EvalM.incomplete
+  | .referenceReceiverValue target alg ctx env =>
+      EvalBody.referenceReceiverValue (fun
+        | .evalDotStringReceiverValue (.resolve _) _ _ _ => EvalM.incomplete
+        | call => next call) target alg ctx env
+  | call => next call
+
+/-- Run the model's fuel-indexed evaluator with a breakpoint in the supplied VALUE
+    of the specified receiver cell. An incomplete result escapes every handler. -/
+private def probeNameReceiver (address : Nat) (atEntry : Bool) : Nat → EvalRec
+  | 0 => fun _ => EvalM.incomplete
+  | Nat.succ fuel => fun call =>
+      let next := probeNameReceiver address atEntry fuel
+      match call with
+      | .evalSuppliedAt a e ctx env =>
+          if a == address then
+            if atEntry then EvalM.incomplete
+            else (EvalBody.evalSuppliedAt (stopAtNameValue next) a e ctx env).normalizeIncomplete
+          else (EvalBody.evalSuppliedAt next a e ctx env).normalizeIncomplete
+      | other => (evalStep next other).normalizeIncomplete
+
+/-- The current probe's domain consists of algorithm roots that accept zero supplied
+    arguments. Use the same validation, root call and export as the public entry.
+    The equation below checks that entry for every such root and every root-row input. -/
+def openNameRun (rec : EvalRec) (root : Algorithm) : EvalM Result := do
+  let e := Expr.algorithmExpr root
+  validateExplicitParamOutputInvariantExpr e
+  exportRunValue (← rec.evalRunValue e { callStack := [preludeAlg] } [])
+
+example (program : Expr) (rows : RootRowInputs) (root : Algorithm)
+    (identified : (identifyPropertyExpr program).run' 0 = .algorithmExpr root)
+    (ready : Algorithm.acceptsZeroSuppliedArguments (wireToCaller { callStack := [preludeAlg] } root) = true) :
+    runResultM program rows = openNameRun evalUnbounded root := by
+  simp only [runResultM, identified, ready, ite_true]
+  rfl
+
+/-- Measure the second read at its actual entry state, including in runs that
+    subsequently fail. The caller selected a marked name receiver with a nonempty
+    call stack at `address` in the plain run. The ordinary run must finish at the
+    selected fuel, and stopping at this cell's entry must interrupt the run.
+    The final replay moves the breakpoint to the value lookup. -/
+def nameReceiverReachedValue (expr : Expr) (address : Nat) : Option Bool := do
+  let .algorithmExpr root := (identifyPropertyExpr expr).run' 0 | failure
+  guard (Algorithm.acceptsZeroSuppliedArguments (wireToCaller { callStack := [preludeAlg] } root))
+  let interrupted := fun (rec : EvalRec) => ((openNameRun rec root).runState EvalState.empty).1.isIncomplete
+  guard (!interrupted (evalFuel initialFuel))
+  guard (interrupted (probeNameReceiver address true initialFuel))
+  return interrupted (probeNameReceiver address false initialFuel)
+
 /-- THE CONSUMED `open` SELECTIONS OF ONE PLAIN RUN AT A PLANNED `.Algorithm` INVOCATION'S RECEIVER, inside
     retained cells' computations: every cell marked `NeedInvocationRole.receiver` — the one receiver cell of a
-    planned invocation's callee link, over the link's own edge — whose edge's receiver is a call of a written name,
-    supplied in a context marked by a retained cell, and whose VALUE computation began — the invocation receiver
-    read, whose first consuming step is that call's callee lookup at the cell's own context (the pins above) — with
-    the selection that lookup consumed (`openConsumptionOf?`) when an `open` provided it. The cells are read in
-    allocation order, which is the order the receivers' computations began: each reader establishes the cell and
-    demands it at once. -/
+    planned invocation's callee link, over the link's own edge — supplied in a context marked by a retained cell,
+    whose VALUE computation began (the invocation receiver read), with the selection each of its consuming lookups
+    consumed (`openConsumptionOf?`) when an `open` provided it:
+    * a CALL of a written name (`Mk(k)`): its callee lookup, at the cell's own context, once;
+    * a written NAME (`R`): its identity lookup at the cell's own context, followed by its value lookup when
+      the evaluator reached it (pins (5), `nameReceiverReachedValue`), even if the value failed afterwards;
+    * an argument-bearing DOTTED CALL over a written head path (`Box.Mk(k)`, `Lib.Box.Mk(k)`, December 2026): the
+      head's lookup inside the receiver's dot carrier (pins (6), `openCarrierLookup`), once.
+    The cells are read in allocation order, which is the order the receivers' computations began: each reader
+    establishes the cell and demands it at once. -/
 def openInvocationReceiverConsumptionObservations (c : ProgramCase) : Option (List OpenConsumptionObservation) := do
   let (_, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
   guard (state.needs.size ≤ 1024)
   let mut entries := #[]
-  for cell in state.needs do
+  for address in List.range state.needs.size do
+    let some cell := state.needs[address]? | failure
     if cell.invocation != .receiver then continue
-    let .expression source caller _ := cell.suspension | continue
-    let some (.call (.resolve name) _, _) := linkEdge? source | continue
+    let .expression source caller values := cell.suspension | continue
+    let some (receiver, _) := linkEdge? source | continue
     if let .suspended := cell.state then continue
     let some record := caller.inputRecord | continue
     let owner :: _ := caller.callStack | continue
-    match openConsumptionOf? state record owner name caller with
-    | none => failure
-    | some none => continue
-    | some (some entry) => entries := entries.push entry
+    match receiver with
+    | .call (.resolve name) _ =>
+        match openConsumptionOf? state record owner name caller with
+        | none => failure
+        | some none => continue
+        | some (some entry) => entries := entries.push entry
+    | .resolve name =>
+        match openConsumptionOf? state record owner name caller with
+        | none => failure
+        | some none => continue
+        | some (some entry) =>
+            entries := entries.push entry
+            if ← nameReceiverReachedValue c.expr address then entries := entries.push entry
+    | .dotMember path _ _ (some _) =>
+        let some name := openHeadName? path | continue
+        let some (carrier, entered, after) := openCarrierLookup state receiver caller values | failure
+        match openConsumptionOf? after record carrier name entered with
+        | none => failure
+        | some none => continue
+        | some (some entry) => entries := entries.push entry
+    | _ => continue
   return entries.toList
 
 /-- THE CONSUMED `open` SELECTIONS OF ONE PLAIN RUN AT A SUPPLIED LINK'S DOTTED RECEIVER'S HEAD, inside retained
     cells' computations: every receiver cell of a supplied link (`suppliedLinkReceivers`) whose suspension is an
-    argument-bearing dot edge over a written name `X.M(args)`, supplied in a context marked by a retained cell, and
+    argument-bearing dot edge over a written head path `X.M(args)` — a name, or since December 2026 a name followed
+    by argumentless edges (`Lib.Box.Mk(0)`, `openHeadName?`) — supplied in a context marked by a retained cell, and
     whose VALUE computation began — its route classification, whose first consuming step is the head's lookup at
-    the cell's own context (the pins above) — with the selection that lookup consumed (`openConsumptionOf?`) when
-    an `open` provided it, in allocation order (the order the receivers' computations began). With `repeats`, only
-    the cells whose recorded route is the member route `.call`: their execution's callee phase consumed the same
-    selection AGAIN (pin (3) of the head site), a Lean-only occurrence C# does not have. -/
+    the cell's own context (the pins above, (4) for a path) — with the selection that lookup consumed
+    (`openConsumptionOf?`) when an `open` provided it, in allocation order (the order the receivers' computations
+    began). With `repeats`, only the cells whose recorded route is the member route `.call`: their execution's
+    callee phase consumed the same selection AGAIN (pins (3) and (4) of the head site), a Lean-only occurrence C#
+    does not have. -/
 def openReceiverHeadConsumptionObservations (c : ProgramCase) (repeats : Bool) :
     Option (List OpenConsumptionObservation) := do
   let (_, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
@@ -645,7 +903,8 @@ def openReceiverHeadConsumptionObservations (c : ProgramCase) (repeats : Bool) :
   for address in List.range state.needs.size do
     if !receivers.contains address then continue
     let some cell := state.needs[address]? | continue
-    let .expression (.dotMember (.resolve name) _ _ (some _)) caller _ := cell.suspension | continue
+    let .expression (.dotMember receiver _ _ (some _)) caller _ := cell.suspension | continue
+    let some name := openHeadName? receiver | continue
     if let .suspended := cell.state then continue
     if repeats && cell.route != some .call then continue
     let some record := caller.inputRecord | continue
@@ -701,6 +960,37 @@ def openReceiverHeadConsumptions (c : ProgramCase) : Option (List String) := do
     order. C# reuses the member its route selected and consumes nothing there. -/
 def openReceiverHeadRepeats (c : ProgramCase) : Option (List String) := do
   return openTrace (← openReceiverHeadConsumptionObservations c true)
+
+def openRouteText : Option PlanRoute → String
+  | some .call => "call"
+  | some .algorithm => "algorithm"
+  | some .extension => "extension"
+  | some .intrinsic => "intrinsic"
+  | none => "none"
+
+def openValueText : NeedState → String
+  | .suspended => "suspended"
+  | .evaluating => "evaluating"
+  | .completed (.ok _) => "ok"
+  | .completed (.error err) => "err " ++ errCategory err
+
+/-- LEAN ONLY, NOT COMPARED — THE EARLY ROUTE'S EVIDENCE (HP-25, December 2026): every plan of an argument-bearing
+    dot form over a written head path supplied in a context a retained cell marked, in allocation order, with the
+    route its first route-dependent operation recorded (`NeedCell.route`; written once, and only by a classification
+    that was admitted) and its VALUE state. A recorded member route `call` beside a VALUE refused at the head's step
+    is the trace of the Lean-only repeat: the classification consumed the head and was admitted, and the execution's
+    callee phase (pin (3)) consumed it again and was refused. C# executes over the member its route selected
+    (`Evaluator.PlanRoute.Wired`) and consumes nothing there. -/
+def openPlanRouteStates (c : ProgramCase) : Option (List String) := do
+  let (_, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
+  guard (state.needs.size ≤ 1024)
+  let mut entries := #[]
+  for cell in state.needs do
+    let .expression (.dotMember receiver member _ (some _)) caller _ := cell.suspension | continue
+    let some name := openHeadName? receiver | continue
+    let some _ := caller.inputRecord | continue
+    entries := entries.push (name ++ "." ++ member ++ " route=" ++ openRouteText cell.route ++ " value=" ++ openValueText cell.state)
+  return entries.toList
 
 -- Exporter cross-check (KL-07; StructuralIdentityExamples): every Lean-comparable example
 -- value was built by C# and is written here as a Lean literal; the expected text is the C#
@@ -3067,6 +3357,367 @@ def hp_24r : Expr :=
 #guard openInvocationReceiverConsumptions hp_24r == some []
 #guard openReceiverHeadConsumptions hp_24r == some ["A|Box|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "A|Box|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0"]
 
+-- HP-25a [KNOWN DIVERGENCE - excluded from the comparable partition]: R-1 head repeat: A(1) reads the held plan's .Arguments early (route decided, Box consumed); Q's demand of P's position runs the plan's VALUE
+-- Reason: R-1 HEAD-REPEAT (owner decision): Lean's member route consumes the receiver head's selection again in its execution's callee phase (NeedPlan.executeAlong), and a later served detached evaluation refuses that consumption; C# executes over the member its route selected (Evaluator.PlanRoute.Wired) and consumes nothing there
+-- C# observes ok raw=S[L[2], 1, 2] n=1 (pinned by HostParentDifferentialTests).
+def hp_25a : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Mk" (some [.num 0]))]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.binary .add (.index (.resolve "P") [.num 0]) (.num 0))]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.dotCall (.listLiteral [.num 1]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.binary .add (.param "n") (.param "v"))]))])), (.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 1) }]), (.dotCall (.dotCall (.call (.resolve "Cap") [.param "v"]) "Arguments" none) "count" none), .num 7])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [.resolve "P", (.call (.resolve "A") [.num 1]), .resolve "Q"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_25a == "err localOnlyProperty"
+#guard obs hp_25a != "ok raw=S[L[2], 1, 2] n=1"
+#guard errorObs hp_25a == .matched (some { kind := "localOnlyProperty", names := ["Sub", "captured"], counts := [] })
+#guard cacheEntries hp_25a "P" == some 1
+#guard cacheEntries hp_25a "Q" == some 0
+#guard cacheTotal hp_25a == some 1
+-- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
+#guard openPlanRouteStates hp_25a == some ["Box.Mk route=call value=err localOnlyProperty"]
+
+-- HP-25b [KNOWN DIVERGENCE - excluded from the comparable partition]: R-1 head repeat: the same early .Arguments; Q's demand runs Invoke() of the held plan
+-- Reason: R-1 HEAD-REPEAT (owner decision): Lean's member route consumes the receiver head's selection again in its execution's callee phase (NeedPlan.executeAlong), and a later served detached evaluation refuses that consumption; C# executes over the member its route selected (Evaluator.PlanRoute.Wired) and consumes nothing there
+-- C# observes ok raw=S[L[2], 1, 2] n=1 (pinned by HostParentDifferentialTests).
+def hp_25b : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Mk" (some [.num 0]))]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.binary .add (.index (.resolve "P") [.num 0]) (.num 0))]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.dotCall (.listLiteral [.num 1]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.binary .add (.param "n") (.dotCall (.call (.resolve "Cap") [.param "v"]) "Invoke" (some [])))]))])), (.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 1) }]), (.dotCall (.dotCall (.call (.resolve "Cap") [.param "v"]) "Arguments" none) "count" none), .num 7])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [.resolve "P", (.call (.resolve "A") [.num 1]), .resolve "Q"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_25b == "err localOnlyProperty"
+#guard obs hp_25b != "ok raw=S[L[2], 1, 2] n=1"
+#guard errorObs hp_25b == .matched (some { kind := "localOnlyProperty", names := ["Sub", "captured"], counts := [] })
+#guard cacheEntries hp_25b "P" == some 1
+#guard cacheEntries hp_25b "Q" == some 0
+#guard cacheTotal hp_25b == some 1
+-- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
+#guard openPlanRouteStates hp_25b == some ["Box.Mk route=call value=suspended"]
+
+-- HP-25c [KNOWN DIVERGENCE - excluded from the comparable partition]: R-1 head repeat: A(1) invokes the held plan's .Algorithm early (route, then its callee cell's projection); Q runs the plan's VALUE
+-- Reason: R-1 HEAD-REPEAT (owner decision): Lean's member route consumes the receiver head's selection again in its execution's callee phase (NeedPlan.executeAlong), and a later served detached evaluation refuses that consumption; C# executes over the member its route selected (Evaluator.PlanRoute.Wired) and consumes nothing there
+-- C# observes ok raw=S[L[2], 6, 2] n=1 (pinned by HostParentDifferentialTests).
+def hp_25c : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Mk" (some [.num 0]))]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.binary .add (.index (.resolve "P") [.num 0]) (.num 0))]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.dotCall (.listLiteral [.num 1]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.binary .add (.param "n") (.param "v"))]))])), (.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 1) }]), (.dotCall (.call (.resolve "Cap") [.param "v"]) "Algorithm" (some [.num 5])), .num 7])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [.resolve "P", (.call (.resolve "A") [.num 1]), .resolve "Q"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_25c == "err localOnlyProperty"
+#guard obs hp_25c != "ok raw=S[L[2], 6, 2] n=1"
+#guard errorObs hp_25c == .matched (some { kind := "localOnlyProperty", names := ["Sub", "captured"], counts := [] })
+#guard cacheEntries hp_25c "P" == some 1
+#guard cacheEntries hp_25c "Q" == some 0
+#guard cacheTotal hp_25c == some 1
+-- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
+#guard openPlanRouteStates hp_25c == some ["Box.Mk route=call value=err localOnlyProperty"]
+
+-- HP-25d [KNOWN DIVERGENCE - excluded from the comparable partition]: R-1 head repeat: the same early .Algorithm; Q runs Invoke()
+-- Reason: R-1 HEAD-REPEAT (owner decision): Lean's member route consumes the receiver head's selection again in its execution's callee phase (NeedPlan.executeAlong), and a later served detached evaluation refuses that consumption; C# executes over the member its route selected (Evaluator.PlanRoute.Wired) and consumes nothing there
+-- C# observes ok raw=S[L[2], 6, 2] n=1 (pinned by HostParentDifferentialTests).
+def hp_25d : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Mk" (some [.num 0]))]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.binary .add (.index (.resolve "P") [.num 0]) (.num 0))]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.dotCall (.listLiteral [.num 1]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.binary .add (.param "n") (.dotCall (.call (.resolve "Cap") [.param "v"]) "Invoke" (some [])))]))])), (.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 1) }]), (.dotCall (.call (.resolve "Cap") [.param "v"]) "Algorithm" (some [.num 5])), .num 7])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [.resolve "P", (.call (.resolve "A") [.num 1]), .resolve "Q"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_25d == "err localOnlyProperty"
+#guard obs hp_25d != "ok raw=S[L[2], 6, 2] n=1"
+#guard errorObs hp_25d == .matched (some { kind := "localOnlyProperty", names := ["Sub", "captured"], counts := [] })
+#guard cacheEntries hp_25d "P" == some 1
+#guard cacheEntries hp_25d "Q" == some 0
+#guard cacheTotal hp_25d == some 1
+-- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
+#guard openPlanRouteStates hp_25d == some ["Box.Mk route=call value=suspended"]
+
+-- HP-25e [KNOWN DIVERGENCE - excluded from the comparable partition]: R-1 head repeat: A(1) runs repeat(v, 2), whose setup decides the route early (its rounds project the callee); Q runs the plan's VALUE
+-- Reason: R-1 HEAD-REPEAT (owner decision): Lean's member route consumes the receiver head's selection again in its execution's callee phase (NeedPlan.executeAlong), and a later served detached evaluation refuses that consumption; C# executes over the member its route selected (Evaluator.PlanRoute.Wired) and consumes nothing there
+-- C# observes ok raw=S[L[2], 2, 2] n=1 (pinned by HostParentDifferentialTests).
+def hp_25e : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Mk" (some [.num 0]))]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.binary .add (.index (.resolve "P") [.num 0]) (.num 0))]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.dotCall (.listLiteral [.num 1]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.binary .add (.param "n") (.param "v"))]))])), (.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "repeat") [.param "v", .num 2]), .num 7])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [.resolve "P", (.call (.resolve "A") [.num 1]), .resolve "Q"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_25e == "err localOnlyProperty"
+#guard obs hp_25e != "ok raw=S[L[2], 2, 2] n=1"
+#guard errorObs hp_25e == .matched (some { kind := "localOnlyProperty", names := ["Sub", "captured"], counts := [] })
+#guard cacheEntries hp_25e "P" == some 1
+#guard cacheEntries hp_25e "Q" == some 0
+#guard cacheTotal hp_25e == some 1
+-- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
+#guard openPlanRouteStates hp_25e == some ["Box.Mk route=call value=err localOnlyProperty"]
+
+-- HP-25f [KNOWN DIVERGENCE - excluded from the comparable partition]: R-1 head repeat: the same early loop setup; Q runs Invoke()
+-- Reason: R-1 HEAD-REPEAT (owner decision): Lean's member route consumes the receiver head's selection again in its execution's callee phase (NeedPlan.executeAlong), and a later served detached evaluation refuses that consumption; C# executes over the member its route selected (Evaluator.PlanRoute.Wired) and consumes nothing there
+-- C# observes ok raw=S[L[2], 2, 2] n=1 (pinned by HostParentDifferentialTests).
+def hp_25f : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Mk" (some [.num 0]))]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.binary .add (.index (.resolve "P") [.num 0]) (.num 0))]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.dotCall (.listLiteral [.num 1]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.binary .add (.param "n") (.dotCall (.call (.resolve "Cap") [.param "v"]) "Invoke" (some [])))]))])), (.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "repeat") [.param "v", .num 2]), .num 7])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [.resolve "P", (.call (.resolve "A") [.num 1]), .resolve "Q"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_25f == "err localOnlyProperty"
+#guard obs hp_25f != "ok raw=S[L[2], 2, 2] n=1"
+#guard errorObs hp_25f == .matched (some { kind := "localOnlyProperty", names := ["Sub", "captured"], counts := [] })
+#guard cacheEntries hp_25f "P" == some 1
+#guard cacheEntries hp_25f "Q" == some 0
+#guard cacheTotal hp_25f == some 1
+-- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
+#guard openPlanRouteStates hp_25f == some ["Box.Mk route=call value=suspended"]
+
+-- HP-25g [KNOWN DIVERGENCE - excluded from the comparable partition]: R-1 head repeat through a local-only MEMBER access (Box.Mk, Mk captured y; no open): early .Arguments, the plan's VALUE late
+-- Reason: R-1 HEAD-REPEAT (owner decision): Lean's member route consumes the receiver head's selection again in its execution's callee phase (NeedPlan.executeAlong), and a later served detached evaluation refuses that consumption; C# executes over the member its route selected (Evaluator.PlanRoute.Wired) and consumes nothing there
+-- C# observes ok raw=S[L[2], 1, 2] n=1 (pinned by HostParentDifferentialTests).
+def hp_25g : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Mk" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Mk" (some [.num 0]))]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.binary .add (.index (.resolve "P") [.num 0]) (.num 0))]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.dotCall (.listLiteral [.num 1]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.binary .add (.param "n") (.param "v"))]))])), (.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 1) }]), (.dotCall (.dotCall (.call (.resolve "Cap") [.param "v"]) "Arguments" none) "count" none), .num 7])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [.resolve "P", (.call (.resolve "A") [.num 1]), .resolve "Q"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_25g == "err localOnlyProperty"
+#guard obs hp_25g != "ok raw=S[L[2], 1, 2] n=1"
+#guard errorObs hp_25g == .matched (some { kind := "localOnlyProperty", names := ["Mk", "captured"], counts := [] })
+#guard cacheEntries hp_25g "P" == some 1
+#guard cacheEntries hp_25g "Q" == some 0
+#guard cacheTotal hp_25g == some 1
+-- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
+#guard openPlanRouteStates hp_25g == some ["Box.Mk route=call value=err localOnlyProperty"]
+
+-- HP-25h [KNOWN DIVERGENCE - excluded from the comparable partition]: R-1 head repeat through the local-only member access: early .Arguments, Invoke() late
+-- Reason: R-1 HEAD-REPEAT (owner decision): Lean's member route consumes the receiver head's selection again in its execution's callee phase (NeedPlan.executeAlong), and a later served detached evaluation refuses that consumption; C# executes over the member its route selected (Evaluator.PlanRoute.Wired) and consumes nothing there
+-- C# observes ok raw=S[L[2], 1, 2] n=1 (pinned by HostParentDifferentialTests).
+def hp_25h : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Mk" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Mk" (some [.num 0]))]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.binary .add (.index (.resolve "P") [.num 0]) (.num 0))]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.dotCall (.listLiteral [.num 1]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.binary .add (.param "n") (.dotCall (.call (.resolve "Cap") [.param "v"]) "Invoke" (some [])))]))])), (.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 1) }]), (.dotCall (.dotCall (.call (.resolve "Cap") [.param "v"]) "Arguments" none) "count" none), .num 7])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [.resolve "P", (.call (.resolve "A") [.num 1]), .resolve "Q"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_25h == "err localOnlyProperty"
+#guard obs hp_25h != "ok raw=S[L[2], 1, 2] n=1"
+#guard errorObs hp_25h == .matched (some { kind := "localOnlyProperty", names := ["Mk", "captured"], counts := [] })
+#guard cacheEntries hp_25h "P" == some 1
+#guard cacheEntries hp_25h "Q" == some 0
+#guard cacheTotal hp_25h == some 1
+-- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
+#guard openPlanRouteStates hp_25h == some ["Box.Mk route=call value=suspended"]
+
+-- HP-25i: R-1 head repeat control: HP-25a correctly classified keeps S[L[2], 1, 2] in both engines
+def hp_25i : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Mk" (some [.num 0]))]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.resolve "A") [.num 0])])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "Q" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.index (.resolve "P") [.num 0]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.dotCall (.listLiteral [.num 1]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.binary .add (.param "n") (.param "v"))]))])), (.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 1) }]), (.dotCall (.dotCall (.call (.resolve "Cap") [.param "v"]) "Arguments" none) "count" none), .num 7])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [.resolve "P", (.call (.resolve "A") [.num 1]), .resolve "Q"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_25i == "ok raw=S[L[2], 1, 2] n=1"
+#guard structural hp_25i == some "kl-struct-v1:4:n3:2e0l1:0,;n3:1e0s3:1,2,0,;"
+#guard cacheEntries hp_25i "P" == some 1
+#guard cacheEntries hp_25i "Q" == some 1
+#guard cacheTotal hp_25i == some 2
+-- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
+#guard openConsumptions hp_25i == some []
+#guard openReceiverConsumptions hp_25i == some []
+#guard openInvocationReceiverConsumptions hp_25i == some []
+#guard openReceiverHeadConsumptions hp_25i == some []
+-- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
+#guard openPlanRouteStates hp_25i == some ["Box.Mk route=call value=ok"]
+
+-- HP-25j: R-1 head repeat control: no early route; Q's demand classifies the route itself, and both engines refuse that first consumption at Sub
+def hp_25j : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Mk" (some [.num 0]))]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.binary .add (.index (.resolve "P") [.num 0]) (.num 0))]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.dotCall (.listLiteral [.num 1]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.binary .add (.param "n") (.param "v"))]))])), (.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 1) }]), .num 7, .num 7])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [.resolve "P", (.call (.resolve "A") [.num 1]), .resolve "Q"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_25j == "err localOnlyProperty"
+#guard errorObs hp_25j == .matched (some { kind := "localOnlyProperty", names := ["Sub", "captured"], counts := [] })
+#guard cacheEntries hp_25j "P" == some 1
+#guard cacheEntries hp_25j "Q" == some 0
+#guard cacheTotal hp_25j == some 1
+-- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
+#guard openConsumptions hp_25j == some []
+#guard openReceiverConsumptions hp_25j == some []
+#guard openInvocationReceiverConsumptions hp_25j == some []
+#guard openReceiverHeadConsumptions hp_25j == some []
+-- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
+#guard openPlanRouteStates hp_25j == some ["Box.Mk route=none value=err localOnlyProperty"]
+
+-- HP-25k: R-1 head repeat control: the early route, then the ROW demands P's position attached; nothing detached is served and both engines return S[L[2], 1, 2]
+def hp_25k : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Mk" (some [.num 0]))]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.binary .add (.index (.resolve "P") [.num 0]) (.num 0))]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.dotCall (.listLiteral [.num 1]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.binary .add (.param "n") (.param "v"))]))])), (.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 1) }]), (.dotCall (.dotCall (.call (.resolve "Cap") [.param "v"]) "Arguments" none) "count" none), .num 7])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [.resolve "P", (.call (.resolve "A") [.num 1]), (.index (.resolve "P") [.num 0])])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_25k == "ok raw=S[L[2], 1, 2] n=1"
+#guard structural hp_25k == some "kl-struct-v1:4:n3:2e0l1:0,;n3:1e0s3:1,2,0,;"
+#guard cacheEntries hp_25k "P" == some 1
+#guard cacheEntries hp_25k "Q" == some 0
+#guard cacheTotal hp_25k == some 1
+-- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
+#guard openConsumptions hp_25k == some []
+#guard openReceiverConsumptions hp_25k == some []
+#guard openInvocationReceiverConsumptions hp_25k == some []
+#guard openReceiverHeadConsumptions hp_25k == some []
+-- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
+#guard openPlanRouteStates hp_25k == some ["Box.Mk route=call value=ok"]
+
+-- HP-25l: R-1 head repeat control: no early route through the member access; both engines refuse the classification at Mk
+def hp_25l : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Mk" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Mk" (some [.num 0]))]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.binary .add (.index (.resolve "P") [.num 0]) (.num 0))]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.dotCall (.listLiteral [.num 1]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.binary .add (.param "n") (.param "v"))]))])), (.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 1) }]), .num 7, .num 7])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [.resolve "P", (.call (.resolve "A") [.num 1]), .resolve "Q"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_25l == "err localOnlyProperty"
+#guard errorObs hp_25l == .matched (some { kind := "localOnlyProperty", names := ["Mk", "captured"], counts := [] })
+#guard cacheEntries hp_25l "P" == some 1
+#guard cacheEntries hp_25l "Q" == some 0
+#guard cacheTotal hp_25l == some 1
+#guard openConsumptions hp_25l == some []
+#guard openReceiverConsumptions hp_25l == some []
+#guard openInvocationReceiverConsumptions hp_25l == some []
+#guard openReceiverHeadConsumptions hp_25l == some []
+-- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
+#guard openPlanRouteStates hp_25l == some ["Box.Mk route=none value=err localOnlyProperty"]
+
+-- HP-25m: R-1 early route over a NAME receiver (R.Algorithm(5)): both engines read the receiver R at the late execution, and both refuse it at Sub
+def hp_25m : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "R" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 1])])])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Hold") [(.dotCall (.resolve "R") "Algorithm" (some [.num 5]))]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.binary .add (.index (.resolve "P") [.num 0]) (.num 0))]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.dotCall (.listLiteral [.num 1]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.binary .add (.param "n") (.param "v"))]))])), (.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 1) }]), (.dotCall (.dotCall (.call (.resolve "Cap") [.param "v"]) "Arguments" none) "count" none), .num 7])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [.resolve "P", (.call (.resolve "A") [.num 1]), .resolve "Q"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_25m == "err localOnlyProperty"
+#guard errorObs hp_25m == .matched (some { kind := "localOnlyProperty", names := ["Sub", "captured"], counts := [] })
+#guard cacheEntries hp_25m "P" == some 1
+#guard cacheEntries hp_25m "Q" == some 0
+#guard cacheTotal hp_25m == some 1
+-- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
+#guard openConsumptions hp_25m == some []
+#guard openReceiverConsumptions hp_25m == some []
+#guard openInvocationReceiverConsumptions hp_25m == some ["A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
+#guard openReceiverHeadConsumptions hp_25m == some []
+-- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
+#guard openPlanRouteStates hp_25m == some ["R.Algorithm route=algorithm value=err localOnlyProperty"]
+
+-- HP-25n: R-1 early route over a NAME receiver, correctly classified: S[L[7], 1, 7] in both engines
+def hp_25n : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "R" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 1])])])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Hold") [(.dotCall (.resolve "R") "Algorithm" (some [.num 5]))]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.resolve "A") [.num 0])])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "Q" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.index (.resolve "P") [.num 0]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.dotCall (.listLiteral [.num 1]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.binary .add (.param "n") (.param "v"))]))])), (.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 1) }]), (.dotCall (.dotCall (.call (.resolve "Cap") [.param "v"]) "Arguments" none) "count" none), .num 7])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [.resolve "P", (.call (.resolve "A") [.num 1]), .resolve "Q"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_25n == "ok raw=S[L[7], 1, 7] n=1"
+#guard structural hp_25n == some "kl-struct-v1:4:n3:7e0l1:0,;n3:1e0s3:1,2,0,;"
+#guard cacheEntries hp_25n "P" == some 1
+#guard cacheEntries hp_25n "Q" == some 1
+#guard cacheEntries hp_25n "R" == some 1
+#guard cacheTotal hp_25n == some 3
+-- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
+#guard openConsumptions hp_25n == some []
+#guard openReceiverConsumptions hp_25n == some []
+#guard openInvocationReceiverConsumptions hp_25n == some ["A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
+#guard openReceiverHeadConsumptions hp_25n == some []
+-- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
+#guard openPlanRouteStates hp_25n == some ["R.Algorithm route=algorithm value=ok"]
+
+-- HP-26a: R-1 receiver head through a prefix: the route of Lib.Box.Mk(0) resolves the path from Lib through open Pkg.Sub, cold, with the step Sub
+def hp_26a : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Pkg") "Sub" none)] [privateProp "Pkg" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Lib" (alg [] [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])])])] [])] [])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.dotCall (.dotCall (.resolve "Lib") "Box" none) "Mk" (some [.num 0])) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_26a == "ok raw=S[6, 6] n=1"
+#guard structural hp_26a == some "kl-struct-v1:2:n3:6e0s2:0,0,;"
+#guard cacheEntries hp_26a "P" == some 1
+#guard cacheTotal hp_26a == some 1
+#guard openConsumptions hp_26a == some []
+#guard openReceiverConsumptions hp_26a == some []
+#guard openInvocationReceiverConsumptions hp_26a == some []
+#guard openReceiverHeadConsumptions hp_26a == some ["A|Lib|Pkg.Sub|exported@|Pkg.Sub:Pkg.Sub[captured(y)]@0"]
+
+-- HP-26b: R-1 receiver head through a prefix: the falsely exported sibling establishes the cell, refused at the head's step Sub
+def hp_26b : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Pkg") "Sub" none)] [privateProp "Pkg" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Lib" (alg [] [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])])])] [])] [])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.dotCall (.dotCall (.resolve "Lib") "Box" none) "Mk" (some [.num 0])) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [.resolve "P", (.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_26b == "err localOnlyProperty"
+#guard errorObs hp_26b == .matched (some { kind := "localOnlyProperty", names := ["Sub", "captured"], counts := [] })
+#guard cacheEntries hp_26b "P" == some 0
+#guard cacheTotal hp_26b == some 0
+#guard openConsumptions hp_26b == some []
+#guard openReceiverConsumptions hp_26b == some []
+#guard openInvocationReceiverConsumptions hp_26b == some []
+#guard openReceiverHeadConsumptions hp_26b == some ["A|Lib|Pkg.Sub|exported@|Pkg.Sub:Pkg.Sub[captured(y)]@0"]
+
+-- HP-26c: R-1 receiver heads through prefixes: Both(f, g) invokes g first, so Kit.Tool.Mk2(k)'s route (Sel's level) resolves its head before Lib.Box.Mk(k)'s (Sel's level, then F's)
+def hp_26c : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Pkg") "Sub" none)] [privateProp "Pkg" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Lib" (alg [] [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])])])] [])] [])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.num 0]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Dec" (alg ["x"] [] [] [(.binary .sub (.param "x") (.num 1))]), privateProp "Both" (alg ["f", "g"] [] [] [(.call (.resolve "if") [(.comparison (.binary .add (.call (.param "g") [.num 0]) (.call (.param "f") [.num 0])) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Dec") [.num 0])])])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [(.dotCall (.resolve "Lib2") "Inner" none)] [privateProp "Lib2" (alg [] [] [{ (publicLocalProp "Inner" (.localCapturedAncestorParams ["k"]) (.alias none [] [publicProp "Kit" (alg [] [] [publicProp "Tool" (alg [] [] [publicProp "Mk2" (alg ["j"] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Dec") [.param "j"])])])] [])] [])] (.param "k") none false)) with requiredOwnerDepths := some [("k", some 1)] }] [.num 0])] [(.call (.resolve "Both") [(.dotCall (.dotCall (.dotCall (.resolve "Lib") "Box" none) "Mk" (some [.param "k"])) "Algorithm" none), (.dotCall (.dotCall (.dotCall (.resolve "Kit") "Tool" none) "Mk2" (some [.param "k"])) "Algorithm" none)])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_26c == "ok raw=S[4, 4] n=1"
+#guard structural hp_26c == some "kl-struct-v1:2:n3:4e0s2:0,0,;"
+#guard cacheEntries hp_26c "P" == some 1
+#guard cacheTotal hp_26c == some 1
+#guard openConsumptions hp_26c == some []
+#guard openReceiverConsumptions hp_26c == some []
+#guard openInvocationReceiverConsumptions hp_26c == some []
+#guard openReceiverHeadConsumptions hp_26c == some ["A|Kit|Lib2.Inner|exported@|Lib2.Inner:Lib2.Inner[captured(k)]@1", "A|Lib|Pkg.Sub|exported@|Lib2.Inner:Lib2.Inner[captured(k)]@1;Pkg.Sub:Pkg.Sub[captured(y)]@0"]
+
+-- HP-26d: R-1 receiver heads through prefixes: two links over Lib.Box.Mk(k), two head lookups with equal evidence
+def hp_26d : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Pkg") "Sub" none)] [privateProp "Pkg" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Lib" (alg [] [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])])])] [])] [])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.num 0]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Dec" (alg ["x"] [] [] [(.binary .sub (.param "x") (.num 1))]), privateProp "Both" (alg ["f", "g"] [] [] [(.call (.resolve "if") [(.comparison (.binary .add (.call (.param "g") [.num 0]) (.call (.param "f") [.num 0])) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Dec") [.num 0])])])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [(.dotCall (.resolve "Lib2") "Inner" none)] [privateProp "Lib2" (alg [] [] [{ (publicLocalProp "Inner" (.localCapturedAncestorParams ["k"]) (.alias none [] [publicProp "Kit" (alg [] [] [publicProp "Tool" (alg [] [] [publicProp "Mk2" (alg ["j"] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Dec") [.param "j"])])])] [])] [])] (.param "k") none false)) with requiredOwnerDepths := some [("k", some 1)] }] [.num 0])] [(.call (.resolve "Both") [(.dotCall (.dotCall (.dotCall (.resolve "Lib") "Box" none) "Mk" (some [.param "k"])) "Algorithm" none), (.dotCall (.dotCall (.dotCall (.resolve "Lib") "Box" none) "Mk" (some [.param "k"])) "Algorithm" none)])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_26d == "ok raw=S[6, 6] n=1"
+#guard structural hp_26d == some "kl-struct-v1:2:n3:6e0s2:0,0,;"
+#guard cacheEntries hp_26d "P" == some 1
+#guard cacheTotal hp_26d == some 1
+#guard openConsumptions hp_26d == some []
+#guard openReceiverConsumptions hp_26d == some []
+#guard openInvocationReceiverConsumptions hp_26d == some []
+#guard openReceiverHeadConsumptions hp_26d == some ["A|Lib|Pkg.Sub|exported@|Lib2.Inner:Lib2.Inner[captured(k)]@1;Pkg.Sub:Pkg.Sub[captured(y)]@0", "A|Lib|Pkg.Sub|exported@|Lib2.Inner:Lib2.Inner[captured(k)]@1;Pkg.Sub:Pkg.Sub[captured(y)]@0"]
+
+-- HP-26e: R-1 dotted-call invocation receiver: the receiver Box.Mk(k) is evaluated inside its dot carrier, whose head lookup selects Box through open Lib.Sub, cold, with the step Sub
+def hp_26e : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])])])] [])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.num 0]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Use" (alg ["f"] [] [] [(.binary .add (.param "f") (.num 0))]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "Use") [(.dotCall (.dotCall (.resolve "Box") "Mk" (some [.param "k"])) "Algorithm" (some [.num 5]))]) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_26e == "ok raw=S[6, 6] n=1"
+#guard structural hp_26e == some "kl-struct-v1:2:n3:6e0s2:0,0,;"
+#guard cacheEntries hp_26e "P" == some 1
+#guard cacheTotal hp_26e == some 1
+#guard openConsumptions hp_26e == some []
+#guard openReceiverConsumptions hp_26e == some []
+#guard openInvocationReceiverConsumptions hp_26e == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
+#guard openReceiverHeadConsumptions hp_26e == some []
+
+-- HP-26f: R-1 dotted-call invocation receiver: the falsely exported sibling establishes the cell, refused at the head's step Sub
+def hp_26f : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])])])] [])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.num 0]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Use" (alg ["f"] [] [] [(.binary .add (.param "f") (.num 0))]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "Use") [(.dotCall (.dotCall (.resolve "Box") "Mk" (some [.param "k"])) "Algorithm" (some [.num 5]))]) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "P", (.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_26f == "err localOnlyProperty"
+#guard errorObs hp_26f == .matched (some { kind := "localOnlyProperty", names := ["Sub", "captured"], counts := [] })
+#guard cacheEntries hp_26f "P" == some 0
+#guard cacheTotal hp_26f == some 0
+#guard openConsumptions hp_26f == some []
+#guard openReceiverConsumptions hp_26f == some []
+#guard openInvocationReceiverConsumptions hp_26f == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
+#guard openReceiverHeadConsumptions hp_26f == some []
+
+-- HP-26g: R-1 dotted-call invocation receivers: Both(f, g) = g + f demands Kit.Mk2(k)'s plan first, so its receiver (Sel's level) starts before Box.Mk(k)'s (Sel's level, then F's)
+def hp_26g : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])])])] []), publicProp "R" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 1])])])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.num 0]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Dec" (alg ["x"] [] [] [(.binary .sub (.param "x") (.num 1))]), privateProp "Both" (alg ["f", "g"] [] [] [(.binary .add (.param "g") (.param "f"))]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [(.dotCall (.resolve "Pkg") "Inner" none)] [privateProp "Pkg" (alg [] [] [{ (publicLocalProp "Inner" (.localCapturedAncestorParams ["k"]) (.alias none [] [publicProp "Kit" (alg [] [] [publicProp "Mk2" (alg ["j"] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Dec") [.param "j"])])])] []), publicProp "R2" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Dec") [.num 1])])])] (.param "k") none false)) with requiredOwnerDepths := some [("k", some 1)] }] [.num 0])] [(.call (.resolve "if") [(.comparison (.call (.resolve "Both") [(.dotCall (.dotCall (.resolve "Box") "Mk" (some [.param "k"])) "Algorithm" (some [.num 5])), (.dotCall (.dotCall (.resolve "Kit") "Mk2" (some [.param "k"])) "Algorithm" (some [.num 6]))]) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Dec") [.num 0])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_26g == "ok raw=S[6, 6] n=1"
+#guard structural hp_26g == some "kl-struct-v1:2:n3:6e0s2:0,0,;"
+#guard cacheEntries hp_26g "P" == some 1
+#guard cacheTotal hp_26g == some 1
+#guard openConsumptions hp_26g == some []
+#guard openReceiverConsumptions hp_26g == some []
+#guard openInvocationReceiverConsumptions hp_26g == some ["A|Kit|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|Box|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0"]
+#guard openReceiverHeadConsumptions hp_26g == some []
+
+-- HP-26h: R-1 dotted-call invocation receiver through a prefix: the carrier of Lib.Box.Mk(k) looks Lib up through open Pkg.Sub
+def hp_26h : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Pkg") "Sub" none)] [privateProp "Pkg" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Lib" (alg [] [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])])])] [])] [])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.num 0]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Use" (alg ["f"] [] [] [(.binary .add (.param "f") (.num 0))]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "Use") [(.dotCall (.dotCall (.dotCall (.resolve "Lib") "Box" none) "Mk" (some [.param "k"])) "Algorithm" (some [.num 5]))]) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_26h == "ok raw=S[6, 6] n=1"
+#guard structural hp_26h == some "kl-struct-v1:2:n3:6e0s2:0,0,;"
+#guard cacheEntries hp_26h "P" == some 1
+#guard cacheTotal hp_26h == some 1
+#guard openConsumptions hp_26h == some []
+#guard openReceiverConsumptions hp_26h == some []
+#guard openInvocationReceiverConsumptions hp_26h == some ["A|Lib|Pkg.Sub|exported@|Pkg.Sub:Pkg.Sub[captured(y)]@0"]
+#guard openReceiverHeadConsumptions hp_26h == some []
+
+-- HP-26i: R-1 name invocation receiver: the plan's route consumes R (another site), then its receiver read consumes R twice — identity, then value — cold, with the step Sub
+def hp_26i : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "R" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 1])])])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.num 0]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Use" (alg ["f"] [] [] [(.binary .add (.param "f") (.num 0))]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "Use") [(.dotCall (.resolve "R") "Algorithm" (some [.num 5]))]) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_26i == "ok raw=S[6, 6] n=1"
+#guard structural hp_26i == some "kl-struct-v1:2:n3:6e0s2:0,0,;"
+#guard cacheEntries hp_26i "P" == some 1
+#guard cacheEntries hp_26i "R" == some 1
+#guard cacheTotal hp_26i == some 2
+-- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
+#guard openConsumptions hp_26i == some []
+#guard openReceiverConsumptions hp_26i == some []
+#guard openInvocationReceiverConsumptions hp_26i == some ["A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
+#guard openReceiverHeadConsumptions hp_26i == some []
+
+-- HP-26j: R-1 name invocation receiver: the falsely exported sibling's plan route is refused at Sub before any receiver read
+def hp_26j : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "R" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 1])])])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.num 0]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Use" (alg ["f"] [] [] [(.binary .add (.param "f") (.num 0))]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "Use") [(.dotCall (.resolve "R") "Algorithm" (some [.num 5]))]) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "P", (.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_26j == "err localOnlyProperty"
+#guard errorObs hp_26j == .matched (some { kind := "localOnlyProperty", names := ["Sub", "captured"], counts := [] })
+#guard cacheEntries hp_26j "P" == some 0
+#guard cacheEntries hp_26j "R" == some 0
+#guard cacheTotal hp_26j == some 0
+-- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
+#guard openConsumptions hp_26j == some []
+#guard openReceiverConsumptions hp_26j == some []
+#guard openInvocationReceiverConsumptions hp_26j == some []
+#guard openReceiverHeadConsumptions hp_26j == some []
+
+-- HP-26k: R-1 name invocation receivers: Both(f, g) = g + f reads R2 (Sel's level) before R (Sel's level, then F's), each twice
+def hp_26k : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])])])] []), publicProp "R" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 1])])])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.num 0]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Dec" (alg ["x"] [] [] [(.binary .sub (.param "x") (.num 1))]), privateProp "Both" (alg ["f", "g"] [] [] [(.binary .add (.param "g") (.param "f"))]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [(.dotCall (.resolve "Pkg") "Inner" none)] [privateProp "Pkg" (alg [] [] [{ (publicLocalProp "Inner" (.localCapturedAncestorParams ["k"]) (.alias none [] [publicProp "Kit" (alg [] [] [publicProp "Mk2" (alg ["j"] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Dec") [.param "j"])])])] []), publicProp "R2" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Dec") [.num 1])])])] (.param "k") none false)) with requiredOwnerDepths := some [("k", some 1)] }] [.num 0])] [(.call (.resolve "if") [(.comparison (.call (.resolve "Both") [(.dotCall (.resolve "R") "Algorithm" (some [.num 5])), (.dotCall (.resolve "R2") "Algorithm" (some [.num 6]))]) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Dec") [.num 0])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_26k == "ok raw=S[6, 6] n=1"
+#guard structural hp_26k == some "kl-struct-v1:2:n3:6e0s2:0,0,;"
+#guard cacheEntries hp_26k "P" == some 1
+#guard cacheEntries hp_26k "R" == some 1
+#guard cacheEntries hp_26k "R2" == some 1
+#guard cacheTotal hp_26k == some 3
+-- C# also consumed 2 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
+#guard openConsumptions hp_26k == some []
+#guard openReceiverConsumptions hp_26k == some []
+#guard openInvocationReceiverConsumptions hp_26k == some ["A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0"]
+#guard openReceiverHeadConsumptions hp_26k == some []
+
+-- HP-26l: R-1 name invocation receiver: both lookups of R are admitted before its VALUE divides by zero
+def hp_26l : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "R" (alg [] [] [] [(.binary .idiv (.num 1) (.num 0))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.num 0]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Use" (alg ["f"] [] [] [(.binary .add (.param "f") (.num 0))]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "Use") [(.dotCall (.resolve "R") "Algorithm" (some [.num 5]))]) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_26l == "err div0"
+#guard errorObs hp_26l == .matched (some { kind := "div0", names := [], counts := [] })
+#guard cacheEntries hp_26l "P" == some 0
+#guard cacheEntries hp_26l "R" == some 0
+#guard cacheTotal hp_26l == some 0
+-- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
+#guard openConsumptions hp_26l == some []
+#guard openReceiverConsumptions hp_26l == some []
+#guard openInvocationReceiverConsumptions hp_26l == some ["A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
+#guard openReceiverHeadConsumptions hp_26l == some []
+
 -- KL-07 acceptance (HP-17a / HP-17b): both values have the neutral text ok raw=L['a', 'b'] n=1,
 -- pinned above, but different kl-struct-v1 identities: neither Lean value has the other's.
 #guard structural hp_17a != some "kl-struct-v1:2:t6:a', 'bl1:0,;"
@@ -3139,6 +3790,32 @@ def hp_24r : Expr :=
 -- one of the two equal head lookups dropped (a collapsed repeat)
 #guard openReceiverHeadConsumptions hp_24r != some ["A|Box|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0"]
 
+-- R-1 admission evidence at the ReceiverHead site (HP-26c): its guard compares the C# trace lookup by lookup;
+-- each list below differs from it by one mutation, and Lean's trace is none of them.
+-- the two prefixed receivers' head lookups in their links' written order
+#guard openReceiverHeadConsumptions hp_26c != some ["A|Lib|Pkg.Sub|exported@|Lib2.Inner:Lib2.Inner[captured(k)]@1;Pkg.Sub:Pkg.Sub[captured(y)]@0", "A|Kit|Lib2.Inner|exported@|Lib2.Inner:Lib2.Inner[captured(k)]@1"]
+-- the second lookup's deciding-level step attributed to the first lookup
+#guard openReceiverHeadConsumptions hp_26c != some ["A|Kit|Lib2.Inner|exported@|Lib2.Inner:Lib2.Inner[captured(k)]@1;Pkg.Sub:Pkg.Sub[captured(y)]@0", "A|Lib|Pkg.Sub|exported@|Lib2.Inner:Lib2.Inner[captured(k)]@1"]
+
+-- R-1 admission evidence at the ReceiverHead site (HP-26d): its guard compares the C# trace lookup by lookup;
+-- each list below differs from it by one mutation, and Lean's trace is none of them.
+-- one of the two equal prefixed head lookups dropped (a collapsed repeat)
+#guard openReceiverHeadConsumptions hp_26d != some ["A|Lib|Pkg.Sub|exported@|Lib2.Inner:Lib2.Inner[captured(k)]@1;Pkg.Sub:Pkg.Sub[captured(y)]@0"]
+
+-- R-1 admission evidence at the InvocationReceiver site (HP-26g): its guard compares the C# trace lookup by lookup;
+-- each list below differs from it by one mutation, and Lean's trace is none of them.
+-- the two dotted-call receivers' lookups in their plans' written order
+#guard openInvocationReceiverConsumptions hp_26g != some ["A|Box|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "A|Kit|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1"]
+-- the second lookup's two steps reordered
+#guard openInvocationReceiverConsumptions hp_26g != some ["A|Kit|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0;Pkg.Inner:Pkg.Inner[captured(k)]@1"]
+
+-- R-1 admission evidence at the InvocationReceiver site (HP-26k): its guard compares the C# trace lookup by lookup;
+-- each list below differs from it by one mutation, and Lean's trace is none of them.
+-- the name receivers' four lookups in their plans' written order
+#guard openInvocationReceiverConsumptions hp_26k != some ["A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1"]
+-- the first name receiver's value read dropped (one lookup per receiver)
+#guard openInvocationReceiverConsumptions hp_26k != some ["A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0"]
+
 -- R-1 receiver heads (HP-24o), LEAN ONLY: on the member route Lean's callee phase consumes each head's selection
 -- again (openReceiverHeadRepeats); C#'s member route reuses its route's member and consumes nothing there.
 -- Every receiver here takes the member route, so Lean repeats each compared head lookup.
@@ -3158,6 +3835,26 @@ def hp_24r : Expr :=
 -- again (openReceiverHeadRepeats); C#'s member route reuses its route's member and consumes nothing there.
 -- Every receiver here takes the member route, so Lean repeats each compared head lookup.
 #guard openReceiverHeadRepeats hp_24r == some ["A|Box|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "A|Box|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0"]
+
+-- R-1 receiver heads (HP-26a), LEAN ONLY: on the member route Lean's callee phase consumes each head's selection
+-- again (openReceiverHeadRepeats); C#'s member route reuses its route's member and consumes nothing there.
+-- Every receiver here takes the member route, so Lean repeats each compared head lookup.
+#guard openReceiverHeadRepeats hp_26a == some ["A|Lib|Pkg.Sub|exported@|Pkg.Sub:Pkg.Sub[captured(y)]@0"]
+
+-- R-1 receiver heads (HP-26b), LEAN ONLY: on the member route Lean's callee phase consumes each head's selection
+-- again (openReceiverHeadRepeats); C#'s member route reuses its route's member and consumes nothing there.
+-- The head's step is refused before the route is recorded, so Lean repeats nothing.
+#guard openReceiverHeadRepeats hp_26b == some []
+
+-- R-1 receiver heads (HP-26c), LEAN ONLY: on the member route Lean's callee phase consumes each head's selection
+-- again (openReceiverHeadRepeats); C#'s member route reuses its route's member and consumes nothing there.
+-- Every receiver here takes the member route, so Lean repeats each compared head lookup.
+#guard openReceiverHeadRepeats hp_26c == some ["A|Kit|Lib2.Inner|exported@|Lib2.Inner:Lib2.Inner[captured(k)]@1", "A|Lib|Pkg.Sub|exported@|Lib2.Inner:Lib2.Inner[captured(k)]@1;Pkg.Sub:Pkg.Sub[captured(y)]@0"]
+
+-- R-1 receiver heads (HP-26d), LEAN ONLY: on the member route Lean's callee phase consumes each head's selection
+-- again (openReceiverHeadRepeats); C#'s member route reuses its route's member and consumes nothing there.
+-- Every receiver here takes the member route, so Lean repeats each compared head lookup.
+#guard openReceiverHeadRepeats hp_26d == some ["A|Lib|Pkg.Sub|exported@|Lib2.Inner:Lib2.Inner[captured(k)]@1;Pkg.Sub:Pkg.Sub[captured(y)]@0", "A|Lib|Pkg.Sub|exported@|Lib2.Inner:Lib2.Inner[captured(k)]@1;Pkg.Sub:Pkg.Sub[captured(y)]@0"]
 
 -- R-1 scope (HP-24f): C# consumed H, G at plain supplied calls (sites outside the comparison);
 -- Lean's final heap holds their cells in allocation order, which the reconstruction reads, and keeps no demand order.
@@ -3396,17 +4093,42 @@ def comparableCaseIds : List String := [
   "HP-24o",
   "HP-24p",
   "HP-24q",
-  "HP-24r"
+  "HP-24r",
+  "HP-25i",
+  "HP-25j",
+  "HP-25k",
+  "HP-25l",
+  "HP-25m",
+  "HP-25n",
+  "HP-26a",
+  "HP-26b",
+  "HP-26c",
+  "HP-26d",
+  "HP-26e",
+  "HP-26f",
+  "HP-26g",
+  "HP-26h",
+  "HP-26i",
+  "HP-26j",
+  "HP-26k",
+  "HP-26l"
 ]
-#guard comparableCaseIds.length == 228
+#guard comparableCaseIds.length == 246
 
 /--
-Machine-checked known-divergence partition count (HOST-LEAN-O6 shapes pinned on both sides).
+Machine-checked known-divergence partition count (each reviewed case pinned on both sides).
 -/
 def divergentCaseIds : List String := [
-
+  "HP-25a",
+  "HP-25b",
+  "HP-25c",
+  "HP-25d",
+  "HP-25e",
+  "HP-25f",
+  "HP-25g",
+  "HP-25h"
 ]
-#guard divergentCaseIds.length == 0
+#guard divergentCaseIds.length == 8
 
--- 228 comparable cases, 0 known divergences.
+-- 246 comparable cases, 8 known divergences.
 end HostParentDifferential

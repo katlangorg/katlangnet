@@ -26,7 +26,10 @@ internal enum OpenSelectionSite : byte
     /// invocation receiver read (<c>Evaluator.EvalInvocationReceiver</c> over an
     /// <c>Evaluator.InvocationReceiverSuspension</c> <see cref="OpenSelectionObservations.NoteInvocationReceiver"/>
     /// registered; Lean <c>EvalBody.invocationReceiverValue</c> over the cell <c>NeedLink.receiverCell</c> allocates with
-    /// the role <c>NeedInvocationRole.receiver</c> and demands at once).
+    /// the role <c>NeedInvocationRole.receiver</c> and demands at once). Since December 2026 also a receiver that is a
+    /// written NAME (<c>R.Algorithm(5)</c>: <c>R</c>, consumed twice by that read — its identity, then its value) and a
+    /// DOTTED CALL from a written head (<c>Box.Mk(k).Algorithm(5)</c>: <c>Box</c>, consumed once inside the receiver's dot
+    /// carrier; <see cref="OpenSelectionObservations.InvocationReceiverHead"/>).
     /// </summary>
     InvocationReceiver,
 
@@ -35,7 +38,9 @@ internal enum OpenSelectionSite : byte
     /// receiver plan's route (<c>Evaluator.ComputePlanRoute</c> over a receiver
     /// <see cref="OpenSelectionObservations.NoteLinkReceiver"/> registered; Lean <c>classifyPlanRouteWith</c>'s receiver
     /// resolution, the first step of the VALUE of the receiver cell <c>NeedLink.receiverCell</c> allocates and demands at
-    /// once). Lean's member route resolves the head once more in its callee phase; C# reuses the route's member.
+    /// once). Since December 2026 also a head reached through argumentless edges (<c>Lib.Box.Mk(0)</c>: <c>Lib</c>,
+    /// <see cref="OpenSelectionObservations.HeadNameOf"/>). Lean's member route resolves the head once more in its callee
+    /// phase; C# reuses the route's member.
     /// </summary>
     ReceiverHead,
 
@@ -73,7 +78,8 @@ internal sealed record ObservedOpenTargetStep(
 /// the selection depended on, the earlier consulted levels' first, each REPEATED range of a remembered walk expanded
 /// in place, each step under the frame of the occurrence that reached it. <paramref name="Noted"/> are the steps the
 /// production replay then actually noted (<c>Evaluator.AdmitOpenTargetSteps</c>), in order — the whole list, or a
-/// prefix ending at the refused step. <paramref name="LevelsResolved"/> and <paramref name="LevelsReused"/> count the
+/// prefix ending at the refused step. <paramref name="TargetStepRefused"/> records a refusal at that step, including the
+/// last step of a complete replay. <paramref name="LevelsResolved"/> and <paramref name="LevelsReused"/> count the
 /// open levels the attributed lookup itself resolved and read from a level state's memo (null for
 /// <see cref="OpenSelectionSite.Other"/>). <paramref name="Complete"/> is false when the observation's bound cut the
 /// steps short. <paramref name="Receiver"/> is, at a receiver site, the ordinal of the consuming receiver among the
@@ -96,7 +102,8 @@ internal sealed record ObservedOpenSelection(
     long? LevelsResolved,
     long? LevelsReused,
     bool Complete,
-    int? Receiver = null);
+    int? Receiver = null,
+    bool TargetStepRefused = false);
 
 /// <summary>
 /// Passive, BOUNDED record of the <c>open</c> selections that retained runtime-alias cells' computations consume
@@ -173,14 +180,15 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
     /// receiver (<c>Evaluator.LinkSuspension</c>; Lean <c>NeedLink.receiverCell</c>): the link's channel demands it at
     /// once. Two receiver shapes contribute to the comparison, each with its own ordinals: a call of a written name
     /// (<see cref="OpenSelectionSite.LinkReceiverCallee"/>, <see cref="LinkReceiverOrdinal"/>) and an argument-bearing dot
-    /// edge whose receiver is a written name (<c>Box.Mk(0)</c>; <see cref="OpenSelectionSite.ReceiverHead"/>,
+    /// edge whose receiver path starts from a written name (<c>Box.Mk(0)</c>, <c>Lib.Box.Mk(0)</c>, <see cref="HeadNameOf"/>;
+    /// <see cref="OpenSelectionSite.ReceiverHead"/>,
     /// <see cref="ReceiverHeadOrdinal"/>). A fresh plan for such a receiver gets its registry's next ordinal. A plain cell
     /// for such a receiver in a run that keeps no plans cannot be attributed, and is counted
     /// (<see cref="UnplannedLinkReceivers"/>) so that a comparison refuses the run.
     /// </summary>
     internal void NoteLinkReceiver(NeedCell receiver)
     {
-        var dotted = receiver.Source is Expr.DotCall { Args: not null, Target: Expr.Resolve };
+        var dotted = receiver.Source is Expr.DotCall { Args: not null } edge && HeadNameOf(edge.Target) is not null;
         if (!dotted && receiver.Source is not Expr.Call { Function: Expr.Resolve })
             return;
 
@@ -196,13 +204,14 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
     /// <summary>
     /// Registers the receiver cell a PLANNED <c>.Algorithm</c> invocation's callee link has just allocated for its written,
     /// non-parameter receiver (<c>Evaluator.LinkSuspension.InvocationReceiver</c>; Lean <c>NeedLink.supplyReceiver</c>, the
-    /// role <c>NeedInvocationRole.receiver</c>): every channel that establishes it demands it at once. Only a receiver
-    /// that is a call of a written name (<c>Mk(k)</c> in <c>Mk(k).Algorithm(5)</c>) contributes to the comparison
+    /// role <c>NeedInvocationRole.receiver</c>): every channel that establishes it demands it at once. A receiver of one of the
+    /// shapes <see cref="InvocationReceiverHead"/> names — a call of a written name (<c>Mk(k)</c> in <c>Mk(k).Algorithm(5)</c>),
+    /// a written name, a dotted call from a written head — contributes to the comparison
     /// (<see cref="OpenSelectionSite.InvocationReceiver"/>); it gets the next ordinal (<see cref="InvocationReceiverOrdinal"/>).
     /// </summary>
     internal void NoteInvocationReceiver(Evaluator.InvocationReceiverSuspension receiver)
     {
-        if (receiver.Edge.Target is not Expr.Call { Function: Expr.Resolve })
+        if (InvocationReceiverHead(receiver.Edge.Target) is null)
             return;
 
         lock (gate)
@@ -211,6 +220,37 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
                 overflowed = true;
         }
     }
+
+    /// <summary>
+    /// The written HEAD name of a receiver path: <paramref name="target"/> itself when it is a written name, or the name a chain of
+    /// ARGUMENTLESS dot edges starts from (<c>Lib.Box</c>: <c>Lib</c>); null for every other receiver. The dot route resolves such a
+    /// path head first (<c>Evaluator.ResolveDotReceiver</c>, Lean <c>resolveDotReceiver?</c>), so the head's lookup is the path's first
+    /// consuming step.
+    /// </summary>
+    internal static string? HeadNameOf(Expr target)
+    {
+        while (target is Expr.DotCall { Args: null } edge)
+            target = edge.Target;
+        return target is Expr.Resolve(var name) ? name : null;
+    }
+
+    /// <summary>
+    /// How a planned invocation's written receiver (<paramref name="target"/>, the receiver of its callee link <c>t.Algorithm</c>)
+    /// consumes a name in the receiver cell's VALUE, or null for a receiver the comparison leaves out: a call of a written name
+    /// (<c>Mk(k)</c>) consumes its callee's selection ONCE, in the receiver's own context; a written NAME (<c>R</c>) consumes its
+    /// selection TWICE in that context — the receiver's identity resolution, then the receiver's value read
+    /// (<c>Evaluator.EvalDotStringReceiverAlgOutput</c>; Lean <c>evalDotStringReceiverValue</c>); an argument-bearing DOTTED call
+    /// whose path starts from a written name (<c>Box.Mk(k)</c>, <c>Lib.Box.Mk(k)</c>) has its carrier's identity and is
+    /// evaluated inside its memberless dot carrier, one push below the receiver's context, and that evaluation's head lookup
+    /// consumes the head's selection ONCE.
+    /// </summary>
+    internal static (string Name, int Lookups, bool ThroughCarrier)? InvocationReceiverHead(Expr target) => target switch
+    {
+        Expr.Call { Function: Expr.Resolve(var callee) } => (callee, 1, false),
+        Expr.Resolve(var name) => (name, 2, false),
+        Expr.DotCall { Args: not null } dotted when HeadNameOf(dotted.Target) is { } head => (head, 1, true),
+        _ => null,
+    };
 
     /// <summary>The ordinal of <paramref name="plan"/> among the registered link call receivers, or null when it is none.</summary>
     internal int? LinkReceiverOrdinal(Evaluator.InvocationPlan plan)
@@ -299,13 +339,17 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
     /// (<c>Evaluator.EvalAlgorithmReceiverObserved</c> and its async twin), whose first consuming step is the callee law
     /// of its written receiver call in its own context. The context's call-stack object identifies the scope, and only
     /// that computation runs in that context before its first lookup; nested flow scopes of one context and name are
-    /// taken innermost first. Disposing the scope closes it.
+    /// taken innermost first. The scope is taken <paramref name="lookups"/> times — twice for a NAME receiver, whose read
+    /// consumes it for its identity and again for its value — and, with <paramref name="throughCarrier"/>, only in a
+    /// context exactly ONE push below <paramref name="callStack"/> (<c>Evaluator.IsPushedOnce</c>): a dotted-call
+    /// receiver is evaluated inside its memberless dot carrier, whose row looks the head up there. Disposing the scope
+    /// closes it.
     /// </summary>
-    internal AttributionScope AttributeFlow(AttributedLookup lookup, string name, object callStack)
+    internal AttributionScope AttributeFlow(AttributedLookup lookup, string name, object callStack, int lookups = 1, bool throughCarrier = false)
     {
         lock (gate)
         {
-            var scope = new AttributionScope(this, thread: null, enclosing: null, lookup, name, callStack);
+            var scope = new AttributionScope(this, thread: null, enclosing: null, lookup, name, callStack, lookups, throughCarrier);
             flows.Add(scope);
             return scope;
         }
@@ -313,8 +357,8 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
 
     /// <summary>
     /// The attribution of an open scope for a consumption of <paramref name="name"/> in the context whose call stack is
-    /// <paramref name="callStack"/>, taken once: this thread's scope (<see cref="Attribute"/>) first, then the innermost
-    /// matching flow scope (<see cref="AttributeFlow"/>). Null when no matching scope is open or it was taken.
+    /// <paramref name="callStack"/>. A lexical lookup takes one use at entry, first from this thread's scope
+    /// (<see cref="Attribute"/>), then from the innermost matching flow scope (<see cref="AttributeFlow"/>).
     /// </summary>
     internal AttributedLookup? TakeAttribution(string name, object callStack)
     {
@@ -337,15 +381,16 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
     /// opened; disposing it restores the enclosing thread scope, or closes the flow scope.
     /// </summary>
     internal sealed class AttributionScope(OpenSelectionObservations observer, int? thread, AttributionScope? enclosing,
-        AttributedLookup lookup, string name, object callStack) : IDisposable
+        AttributedLookup lookup, string name, object callStack, int lookups = 1, bool throughCarrier = false) : IDisposable
     {
-        private bool taken;
+        private int remaining = lookups;
 
         internal AttributedLookup? Take(string selected, object stack)
         {
-            if (taken || selected != name || !ReferenceEquals(stack, callStack))
+            if (remaining == 0 || selected != name
+                || !(throughCarrier ? Evaluator.IsPushedOnce(stack, callStack) : ReferenceEquals(stack, callStack)))
                 return null;
-            taken = true;
+            remaining--;
             return lookup;
         }
 
@@ -398,6 +443,13 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
         private readonly string[] required = [.. member.RequiredAncestorParameters];
 
         private readonly List<ObservedOpenTargetStep> noted = [];
+        private bool targetStepRefused;
+
+        internal void RecordTargetRefusal()
+        {
+            lock (observer.gate)
+                targetStepRefused = true;
+        }
 
         internal void RecordNote(Evaluator.OpenTargetAdmission.Step step, Evaluator.OpenTargetAdmission occurrence)
         {
@@ -412,6 +464,6 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
 
         internal ObservedOpenSelection Snapshot()
             => new(site, record, name, provider, exposure, required, memberSerials, steps, [.. noted],
-                levelsResolved, levelsReused, complete, receiver);
+                levelsResolved, levelsReused, complete, receiver, targetStepRefused);
     }
 }

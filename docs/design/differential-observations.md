@@ -381,7 +381,10 @@ pre-wired, 181 named guards on successes) and are now the current counts: 113,
 family, and since ledger R-1 the HP-19 family, the HP-20 `open`-route family with the open-target rule's HP-20h/i, the HP-21 escaped projection and the HP-22 witnesses of the open-target rule, and since the returned-callable repair of
 2026-11-27 the HP-23 family; with the admission-evidence witnesses HP-22t…z of 2026-11-30, the receiver-callee
 witnesses HP-24a…f and the planned-invocation receiver and dotted receiver-head witnesses HP-24g…r of
-2026-12-01, 228 cases, 344 named guards, 76 of them on the 90 failing cases, and floors 228, 125 and 268.) `CoverageDropControl_LosingOneUnitOfAMetricFailsTheRatchet` takes
+2026-12-01, 228 cases, 344 named guards, 76 of them on the 90 failing cases, and floors 228, 125 and 268; with the
+early-route witnesses HP-25 and the further receiver shapes HP-26 of the same day, 254 cases — 246 comparable and the 8
+reviewed divergences HP-25a…h — 374 named guards on the comparable cases, 88 of them on the 97 failing ones, and floors
+246, 125 and 286.) `CoverageDropControl_LosingOneUnitOfAMetricFailsTheRatchet` takes
 one unit of exactly one metric away in memory — HP-16a removed; HP-02f run on a
 parent-free program; HP-10g no longer watching its unpublished `Large` — and
 requires the ratchet to report that metric alone. Against the old floors all
@@ -640,9 +643,15 @@ computation consumes it at one of four sites, each with its own generated guard:
   every `Invoke()`, its `.Algorithm` and a loop (D-3): C# `Evaluator.EvalInvocationReceiver`
   over `InvocationReceiverSuspension` (`EvalAlgorithmReceiver`, then the call's callee
   law), Lean `EvalBody.invocationReceiverValue` over the cell `NeedLink.receiverCell`
-  allocates with the role `NeedInvocationRole.receiver`;
+  allocates with the role `NeedInvocationRole.receiver`. A second extension the same
+  day added two receiver shapes read by that cell: a written NAME (`R.Algorithm(5)`
+  consumes `R` twice, its identity and then its value, in both engines) and a DOTTED
+  CALL from a written head (`Box.Mk(k).Algorithm(5)` consumes `Box` once, inside the
+  receiver's memberless dot carrier; `Lib.Box.Mk(k)` consumes `Lib`);
 - since 2026-12-01, the HEAD NAME of a supplied link's DOTTED receiver
-  (`openReceiverHeadConsumptions`; `A = Box.Mk(0).Algorithm` consumes `Box`), looked
+  (`openReceiverHeadConsumptions`; `A = Box.Mk(0).Algorithm` consumes `Box`, and since
+  the second extension a head reached through argumentless edges first:
+  `A = Lib.Box.Mk(0).Algorithm` consumes `Lib`), looked
   up by the receiver plan's route classification, the first step of the receiver
   cell's VALUE: C# `Evaluator.ComputePlanRoute` (`ResolveDotReceiver` →
   `ResolveReceiverHead`), Lean `classifyPlanRouteWith`'s `resolveDotReceiver?`. Lean's
@@ -650,11 +659,12 @@ computation consumes it at one of four sites, each with its own generated guard:
   *The receiver head's Lean-only repeat* below.
 
 Other consuming sites are observed in C# but not compared: a plain supplied call's
-callee (see the order below), any other callee or value lookup, a planned
-invocation's receiver that is a name or a dotted call (`R.Algorithm(5)`,
-`Box.Mk(0).Algorithm(5)`), a dotted receiver whose head is no written name or that
-navigates argumentless edges first (`Lib.Box.Mk(0)`), every other receiver head, a
-`.string` receiver, and an alias step or route decision.
+callee (see the order below), any other callee or value lookup, the route
+classification of a planned invocation over a NAME receiver (`R.Algorithm(5)`
+consumes `R` there once, before its receiver read; the plan cell is a plain
+supplied cell whose demand order the final heap does not record), a dotted receiver
+whose head is no written name, every other receiver head, a `.string` receiver, and an
+alias step or other route decision.
 
 **C#.** `EvaluationObservations.OpenSelections` (`OpenSelectionObservations`) is
 an opt-in, bounded, synchronized recorder that keeps strings, serials and receiver ordinals only.
@@ -689,13 +699,16 @@ keyed weakly by its `InvocationReceiverSuspension`), and the cell's observed VAL
 (`EvalAlgorithmReceiverObserved` and its async twin, a new identical twin pair) runs
 the unchanged `EvalAlgorithmReceiver` inside a FLOW scope (`AttributeFlow`): the async
 twin may resume on another thread between the scope and the lookup, so a flow scope is
-keyed by the context's call-stack object alone and taken once, innermost first. A call
-receiver has no identity (`ResolveDotReceiver` looks nothing up), so the callee law of
-the receiver call consumes first, and nothing else runs in that context before it.
+keyed by its call stack, innermost first. A call of a written name consumes its callee
+in that context. A name receiver can take the same scope twice. A dotted-call receiver
+takes its scope only in the pushed carrier context. The start of each lexical lookup
+supplies its own level counters.
 `OpenConsumptionTrace.Normalize` checks that each replay noted a prefix of its evidence
 and the whole list on a successful run, that no compared link receiver ran outside an
 invocation plan (only a run that keeps no plans has one, and its lookup could not be
-attributed), and that the observed receiver ordinals strictly increase at each site.
+attributed), and that receiver ordinals rise at each site with one consecutive repeat
+for a name receiver's two reads. The recorder marks a target-step refusal where the
+admission fails, even when the refused step is the last one.
 A receiver whose name resolves structurally has no open selection to record. The
 Lean guard and the hand-written witness expectations check the count and contents of
 the open selections. The generic, optimized and suspending async routes must agree on
@@ -734,15 +747,36 @@ an argumentless edge is no plan, so the cell's VALUE is `evalSuppliedAt`, which 
 marked cell through `EvalBody.invocationReceiverValue`; a call has no receiver
 identity (`resolveDotReceiver?`'s attempt fails with `notAnAlgorithm` before it reads
 or writes state), so the call is evaluated, and `evalCallCountedExpr`'s first step is
-`resolveCalleeAlg`, pinned above. `openReceiverHeadConsumptions` reads the supplied
-links' receiver cells whose suspension is `X.M(args)` over a written name, in a marked
-context, whose VALUE began. Its checks pin: such a cell's VALUE first decides its plan's
-route (`NeedDemand.suspendedValue`); a fresh cell's route is unrecorded, so it is
-classified (as `InvocationPlan.routeOf_fresh` states); a dot form's classification
-resolves its receiver first, and a written name's resolution begins with the noted
-lookup.
+`resolveCalleeAlg`, pinned above. A NAME receiver's read resolves its identity first
+(the `.resolve` arm's noted lookup) and, for an identified receiver, ends with
+`evalDotStringReceiverValue`, whose `.resolve` arm begins with the same noted lookup (an
+unidentified one is evaluated, and a name's evaluation begins with it too).
+`nameReceiverReachedValue` replays the public run at fixed fuel with a breakpoint at
+the selected cell's VALUE lookup. Its domain is an algorithm root accepting zero inputs,
+with an equation pinning its validation, root call and export to `runResultM`.
+The ordinary run must finish at that fuel and a
+breakpoint at the cell's entry must fire. This distinguishes refusal during identity
+resolution (HP-25m, one lookup) from a failing property body (HP-26l, two).
+A DOTTED-CALL receiver has the identity of its
+memberless dot carrier (`resolveAlg`, a fresh runtime declaration wired to the caller,
+no lookup); the read evaluates the carrier's zero-argument output, which enters the
+carrier (`enterAlgorithmBody`, for this body `ctx.push carrier`) and evaluates its one
+row, the edge, as a dot call that resolves its receiver path first. Each hop is pinned
+definitionally, and `openCarrierLookup` enters a carrier the same way; only the
+carrier's runtime declaration serial, which the final heap does not keep, comes from
+the final state, and a body with no members, opens or parameters selects nothing by
+it. C# evaluates the same carrier (`Evaluator.ResolveDotCallAlgorithm`) and attributes
+the lookup one push below the receiver's context (`Evaluator.IsPushedOnce`).
+`openReceiverHeadConsumptions` reads the supplied links' receiver cells whose
+suspension is `X.M(args)` over a written head path (`openHeadName?`: a name, or a name
+followed by argumentless edges), in a marked context, whose VALUE began. Its checks pin:
+such a cell's VALUE first decides its plan's route (`NeedDemand.suspendedValue`); a fresh
+cell's route is unrecorded, so it is classified (as `InvocationPlan.routeOf_fresh`
+states); a dot form's classification resolves its whole receiver path first, an
+argumentless edge resolves its own receiver first, and a written name's resolution
+begins with the noted lookup.
 
-**Occurrences and their order.** Each compared occurrence is ONE cell in both engines:
+**Occurrences and their order.** Each compared occurrence belongs to one cell in both engines:
 a supplied name's projection runs once per cell (`NeedCell.callable`, C#'s memoized
 projection), and a receiver's VALUE once (`NeedCell.state`, C#'s single flight; an
 `Invoke()` execution is never attributed). C# lists the consumptions in the order they
@@ -779,27 +813,99 @@ them; the collapsed lists, and HP-24l's activations interleaved, are guarded as 
 **The receiver head's Lean-only repeat (owner decision).** On the member route,
 Lean's `NeedPlan.executeAlong` resolves the member path again in its callee phase
 (`calleeAlong` → `resolveCalleeAlg` → `projectNeedStructuralMember`, whose head arm
-begins with `lookupLexicalPropertyNoted owner name caller`), so every member-routed
-dotted receiver consumes its head's selection TWICE in Lean: in its route
-classification and in its callee phase, in the same context with the same evidence. C#
-consumes it once: `ComputePlanRoute` keeps the selected member (`PlanRoute.Wired`) and
-`DispatchPlannedDotCounted` reuses it. The comparison does not fold the two: the
-compared trace is the route classification's occurrence, which both engines have, and
-`openReceiverHeadRepeats` reconstructs Lean's second occurrences from the cells whose
-recorded route is the member route `.call`, pinned for HP-24o/q/r as the C# head
-entries and for HP-24p (refused before its route is recorded) as none. A C# test checks
-that C# consumes each head once and nowhere else
-(`ReceiverHeads_CSharpConsumesEachHeadOnce_AndTheArtifactPinsLeansMemberRouteRepeat`).
-HP-24o/q/r have the same values and publications in both engines. In these witnesses
-the same evaluation is served between the two notes, and the second note adds no
-new activation. The difference could matter where a
-plan's route is decided by another operation (`.Arguments`, `.Algorithm`, a loop's
-setup) and the plan executes later under another served evaluation; no witness of that
-exists. Removing it is an owner decision: C#'s member route could resolve the member
-path on every execution as Lean does, or Lean's route could carry the selected member
-as C# does. A proof that the extra read preserves the outcome and cell state under
-specified conditions would justify a comparison of those observations. The ordered
-consumption traces would still differ by that read.
+begins with `lookupLexicalPropertyNoted owner name caller` and whose member step notes
+the member access) on EVERY execution — the plan's VALUE and each `Invoke()`. C#
+executes over the member its route selected (`ComputePlanRoute` keeps it as
+`PlanRoute.Wired`, `DispatchPlannedDotCounted` reuses it). Both engines decide the
+route once, by its first route-dependent operation, and both project the callee cell
+that `.Algorithm` and a loop's step read from the argumentless path (C#
+`CalleeCellOf` → `SupplyCell`), so only the execution's callee phase differs. The
+comparison does not fold the two: `openReceiverHeadRepeats` reconstructs Lean's second
+occurrences from the cells whose recorded route is the member route `.call`, pinned for
+HP-24o/q/r and HP-26a/c/d as the C# head entries and for HP-24p and HP-26b (refused
+before the route is recorded) as none, and
+`ReceiverHeads_CSharpConsumesEachHeadOnce_AndTheArtifactPinsLeansMemberRouteRepeat`
+checks that C# consumes each head once.
+
+The smallest open-step witness here is HP-25a. Its source template and the two
+host exposure overrides are in `HostParentDifferentialCorpus.cs` (`EarlyOpen`,
+`HeadRepeatWitness`). The override is part of the input. The following commands
+exercise the C# witnesses from the repository root and the encoded programs in Lean.
+
+```powershell
+dotnet test ./dotnet/tests/KatLang.Tests/KatLang.Tests.csproj --filter "FullyQualifiedName~EarlyRoute_CSharpConsumesTheHeadOnlyBeforeTheExecution"
+Push-Location ./lean
+lake build CoreTests.HostParentDifferential
+Pop-Location
+```
+
+*The repeat changes an outcome (witnessed 2026-12-01).* At the repeated note,
+`CellRecords.lateRefused` checks the currently served owners and the readers admitted
+to the input record or a record it forwards to. In HP-24o/q/r the immediate second note
+is admitted with the same observations. In HP-24p the first refusal stops classification
+before execution. A route decided EARLY
+separates the notes. HP-25 builds that schedule (HP-25i is the same program correctly
+classified). `Hold(v)` holds the plan `Box.Mk(0)` written in `A`'s row; the falsely
+exported `P = A(0)` is admitted to `A`'s cell first and takes a lazy position
+`[1].map{ n + v }`; the attached row's `A(1)` then decides the route early —
+`Cap(v).Arguments.count` (HP-25a/b), `Cap(v).Algorithm(5)` (HP-25c/d) or the setup of
+`repeat(v, 2)` (HP-25e/f) — consuming `Box` through `open Lib.Sub` while nothing
+detached is served; the falsely exported `Q = P[0] + 0` finally executes the plan, its
+VALUE (a/c/e) or `Cap(v).Invoke()` (b/d/f), while it serves `y`'s activation. C# returns
+`S[L[2], 1, 2]` (`S[L[2], 6, 2]` after `.Algorithm`, `S[L[2], 2, 2]` after the loop)
+and publishes `P` and `Q`; Lean refuses `Q` at the step `Sub` (`localOnlyProperty`,
+captured) and publishes `P` only. HP-25g/h do the same through a local-only MEMBER
+access instead of an `open` step (`Box.Mk`, `Mk` capturing `y`): Lean refuses at `Mk`.
+These eight cases are the corpus's only reviewed divergences
+(`Partition_DivergentCasesAreExactlyTheReviewedShapes`). Their guards pin Lean's
+neutral text, refusal payload and publications and that it is not C#'s observation,
+and `openPlanRouteStates` pins Lean's plan state: route `call` recorded — the early
+classification consumed the head and was admitted — and the VALUE refused, or never
+run after `Invoke()`. C#'s own account
+(`EarlyRoute_CSharpConsumesTheHeadOnlyBeforeTheExecution`): the head is consumed once
+(`.Arguments`) or twice (`.Algorithm` and the loop also project the callee cell),
+always whole and admitted, and never at the execution. The controls keep one outcome
+in both engines: without an early route the late classification is itself refused
+(HP-25j at `Sub`, HP-25l at `Mk`; the plan's route stays unrecorded); a late execution
+the attached row demands succeeds (HP-25k); and a planned invocation over a NAME
+receiver, whose receiver both engines read at the execution, is refused there in both
+(HP-25m; HP-25n correctly classified). All eight divergent witnesses force the exposure
+of two properties in an otherwise elaborated tree. HP-25i uses the front end's original
+classification and both engines succeed.
+
+*Causality (measured 2026-12-01 with scratch mutants, not kept; the kit is in the
+ignored `artifacts/validation/r1-head-repeat/`).* A Lean mutant whose member route
+resolves its callee in a context without an input record gives all eight witnesses C#'s
+values and publications, keeps every control, and keeps every guard of the 228
+earlier host-parent cases; the generated pin that the callee phase is the noted callee
+law fails, as it must. A C# mutant whose member route re-resolves
+`dot.ArgumentlessEdge()` on every execution refuses all eight with Lean's payloads and
+keeps every control.
+
+*What the owner chooses between.* (a) C# resolves the member path at every execution,
+as Lean does: C# then refuses these schedules; the cost is one noted path resolution
+per member-route execution. (b) Lean's route carries the selected member, as C# does:
+Lean then returns these values; the cost is in the laws that unfold `calleeAlong` and
+`executeAlong`. Building `KatLangArityLaws` against the scratch Lean mutant above,
+`InvocationPlan.disciplined_calleeAlong`, `PlanActiveCells`' and `EvaluatorMemoLinks`'
+twins of it need a case split on the written form, and `PlanConservativity.calleeAlong_target`
+states the very equation the change breaks (off the `.algorithm` and `.intrinsic` routes the
+callee phase IS `route.target eff.callee eff.caller`), so its statement and its users change;
+the modules below those four were not reached, so this is a lower bound. The Lean
+mutant still performed the lookup and measured the effect of suppressing its notes.
+A route carrying the selected member would also change the route representation.
+
+(c) A state/outcome equivalence law for omitting the repeat needs premises. For each
+replayed activation, the execution-time state must admit the note
+(`CellRecords.lateRefused` is false) and recording it must leave the observable input
+records unchanged, including forwarded records. A law about the whole path must also
+account for which member it resolves and any other observable state it touches.
+These are proof obligations. HP-25a…h refute unconditional equivalence: `P` was
+admitted **before** classification, and serving `Q` makes the later note fail.
+Counting readers admitted between classification and execution misses that case.
+Choosing (c) leaves HP-25a…h divergent. Which behavior R-1 intends — refuse the served reader
+(Lean), or let the route's earlier admitted consumption stand (C#) — is the semantic
+question, and this evidence does not decide it.
 
 **Normalization.** Each consumption is one text:
 `record|name|provider|exposure@reads|frame:receiver.member[exposure]@reads;…`.
@@ -817,12 +923,15 @@ The selected targets are identified by their provider and member spellings
 in these witnesses. The comparison does not equate arbitrary declarations
 from their display names.
 
-**Coverage.** Every comparable HP-19…HP-24 case is compared at all four sites: 94
+**Coverage.** Every comparable HP-19…HP-26 case is compared at all four sites: 112
 cases, one guard per site each. The supplied-name site has 29 consumptions and 40
 steps, the link-receiver site 7 consumptions and 6 steps, the planned-invocation
-receiver site 12 consumptions and 13 steps, the dotted-receiver head site 6
-consumptions and 9 steps, and 2 consumptions (HP-24f's) are left at other sites
-(`FidelityRatchet_EveryR1FamilyCaseGuardsItsOpenConsumptions`).
+receiver site 28 consumptions and 32 steps, the dotted-receiver head site 12
+consumptions and 18 steps, and 12 consumptions are left at other sites: HP-24f's two
+plain supplied calls, the early-route controls' route classifications (HP-25i/j/k),
+and the name receivers' route classifications (HP-25m/n, HP-26i/j/k/l)
+(`FidelityRatchet_EveryR1FamilyCaseGuardsItsOpenConsumptions`). The eight reviewed
+divergences HP-25a…h are outside the comparable partition and compare no trace.
 The supplied-name cases cover:
 - cold and memoized levels: HP-22b/c and HP-22e/f;
 - an unrelated target and a consulted level that does not decide: HP-22g/h/j;
@@ -882,11 +991,55 @@ four receivers with equal lookups in pairs. The dotted-receiver head site's witn
 (HP-24p), two receivers in their start order, `Kit` decided at `Sel`'s own level
 `Pkg.Inner` and `Box` through `Pkg.Inner` and then `F`'s level (HP-24q), and two
 receivers with equal lookups (HP-24r). A structural head consumes nothing (HP-19x).
+The further shapes (HP-26) select through `open Pkg.Sub`, `open Lib.Sub` and, at
+`Sel`'s level, `open Pkg.Inner` / `open Lib2.Inner`: a head reached through a prefix,
+`Lib.Box.Mk(0)`, cold (HP-26a), refused at the step (HP-26b), two receivers in their
+start order (HP-26c: `Kit.Tool.Mk2(k)` first) and two equal lookups (HP-26d), each
+member-routed one repeated by Lean (`openReceiverHeadRepeats`); a dotted-call
+invocation receiver, cold (HP-26e), refused (HP-26f), two in their start order (HP-26g:
+`Kit` first) and through a prefix (HP-26h: `Lib`); and a name invocation receiver, two
+lookups per receiver read (HP-26i), its route refused before any read (HP-26j), and
+two receivers in their start order (HP-26k: `R2, R2, R, R`). HP-26l admits
+the route and both receiver lookups before evaluating `R = 1 div 0`; both engines
+report division by zero and publish zero entries.
+
+The table gives the complete order of the marked open selections for these runs,
+including the route's lookup for a name receiver. A trailing `!` marks the target
+step that refused. C# recorded each consumption in the run. An independent scratch
+Lean build wrapped `noteOpenAccess` to print its input record, admitted readers,
+served owners and actual return status while returning the original outcome and
+state. The wrappers ran on the 26 HP-25/26 trees, with no change to the authoritative
+model. In HP-25a the first and second lookups used record 1 with reader activation 0
+already admitted. The served set changed from `[]` to `[0]`.
+
+| Case | C# open selections | Lean open selections |
+| --- | --- | --- |
+| HP-25a/b, early argument view | Box | Box, Box! |
+| HP-25c/d/e/f, early callee projection or loop setup | Box, Box | Box, Box, Box! |
+| HP-25m, late name receiver | R, R! | R, R! |
+| HP-26b, prefixed route refused | Lib! | Lib! |
+| HP-26c, prefixed receivers in demand order | Kit, Lib | Kit, Kit, Lib, Lib |
+| HP-26d, equal prefixed receivers | Lib, Lib | Lib, Lib, Lib, Lib |
+| HP-26f, dotted receiver refused | Box! | Box! |
+| HP-26g, dotted receivers in demand order | Kit, Box | Kit, Box |
+| HP-26h, dotted receiver with prefix | Lib | Lib |
+| HP-26i/l, name receiver with successful/failing body | R, R, R | R, R, R |
+| HP-26j, name route refused | R! | R! |
+| HP-26k, two name receivers | R2, R2, R2, R, R, R | R2, R2, R2, R, R, R |
+
+The same Lean run wrapped `noteMemberAccess` at `Mk`. In HP-25g/h it recorded two
+member accesses, admitted with `served=[]` and refused with `served=[0]`. Both open
+traces were empty. The scratch source and full output are in
+`artifacts/validation/r1-review/AdmissionTrace.lean` and `admission-trace.log`.
 The traces are written by hand (`OpenInvocationReceiverConsumptions_CSharpObservesTheReviewedTraces`,
 `OpenReceiverHeadConsumptions_CSharpObservesTheReviewedTraces`). The generator guards
 that Lean's traces of HP-24k and HP-24q are none of the four mutations above, that
-HP-24l's and HP-24r's are not their collapsed lists, and that HP-24l's is not its
-activations interleaved (`OpenReceiverSiteMutations`;
+HP-24l's and HP-24r's are not their collapsed lists, that HP-24l's is not its
+activations interleaved, that HP-26c's and HP-26g's are not their written order (nor
+HP-26c's with a misattributed step, nor HP-26g's with reordered steps), that HP-26d's
+is not its collapsed list, and that HP-26k's is neither its written order nor missing
+a value read (`OpenReceiverSiteMutations`;
+`FurtherReceiverShapes_StartInTheReceiversOrder_AndKeepEveryLookup`;
 `OpenReceiverSiteComparisons_FollowTheReceiversStart_AndRejectMutatedLookups`,
 `OpenReceiverSites_KeepEveryRepeatedLookup_AndAPlanReadsItsSharedReceiverOnce`).
 `OpenInvocationReceiverConsumptions_CarryOneEvidenceFromEveryLevelState_AndARefusedReplayStopsAtItsStep`
@@ -895,6 +1048,17 @@ pins the cold and memoized counts and both refused replays,
 adds the non-suspending async route, and
 `OpenReceiverAttribution_FlowScopesAreTakenOnAnyThread_InnermostFirst_AndOnlyWhileOpen`
 pins the flow scope.
+
+**Teeth of the second extension, measured 2026-12-01.** Against a no-op control (309 of 309
+host-parent and R-1 all-routes tests pass), three scratch C# attribution mutants fail 25, 25
+and 26 of them: a NAME receiver attributed once (its value read falls to another site), a
+dotted-call receiver's scope that does not cross the carrier push, and a head path that is
+not walked through its argumentless prefix. A scratch copy of the regenerated artifact with
+seven mutated guards — HP-26i without its value read, HP-26c in written order, HP-26e and
+HP-26a's repeat empty, HP-25a with C#'s value, HP-25b's plan state run, HP-25m refused at the
+wrong member — fails `lake env lean` at exactly those seven lines (62 s). Against the Lean
+mutant of the owner section, exactly the 44 HP-25a…h divergence guards fail, with the
+callee-phase pin; no guard of a comparable case does.
 
 **Teeth, measured 2026-11-30.** A scratch copy of the artifact had three equality
 guards mutated: HP-22t without one step, HP-22v with its levels exchanged, HP-22x

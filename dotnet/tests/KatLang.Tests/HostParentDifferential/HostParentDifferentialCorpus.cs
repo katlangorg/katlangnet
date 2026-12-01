@@ -16,7 +16,7 @@ namespace KatLang.Tests;
 /// <param name="WatchedProperties">Property names whose published zero-argument cache entries are
 /// compared (C# published entries per binding name vs Lean <c>zeroArgPropertyCache</c> entries), on
 /// success and failure alike (KL-06).</param>
-/// <param name="Divergence">Non-null exactly for a KNOWN Lean/C# model divergence (HOST-LEAN-O6):
+/// <param name="Divergence">Non-null exactly for a reviewed Lean/C# model divergence:
 /// the case is excluded from the comparable partition, and both sides' differing observations are
 /// pinned instead (C# by <c>HostParentDifferentialTests</c>, Lean by a generated guard).</param>
 public sealed record HostParentCase(
@@ -37,8 +37,21 @@ public sealed record HostParentCase(
 /// A reviewed, machine-checked model divergence: the exact C# neutral observation, the exact Lean
 /// neutral observation of the encoded program, and the named reason (an owner-level decision, not
 /// an encoder gap). Both observations are hand-reviewed constants, never regenerated from a run.
+/// A divergence may also pin each engine's OWN refusal payload and published entries, independently:
+/// <see cref="LeanErrorPayload"/> and <see cref="LeanPublications"/> become Lean guards, <see cref="CSharpPublications"/> is
+/// required of every C# route (the R-1 head-repeat witnesses HP-25, whose two engines publish differently).
 /// </summary>
-public sealed record HostParentDivergence(string Reason, string CSharpNeutral, string LeanNeutral);
+public sealed record HostParentDivergence(string Reason, string CSharpNeutral, string LeanNeutral)
+{
+    /// <summary>Lean's reviewed structured error payload, guarded by <c>errorObs</c>; null when Lean succeeds or it is not pinned.</summary>
+    public SharedErrorPayload? LeanErrorPayload { get; init; }
+
+    /// <summary>Lean's reviewed published entries (the watched names and the total), guarded like a comparable case's; null when not pinned.</summary>
+    public CachePublications? LeanPublications { get; init; }
+
+    /// <summary>C#'s reviewed published entries, required of the C# observation; null when not pinned.</summary>
+    public CachePublications? CSharpPublications { get; init; }
+}
 
 /// <summary>
 /// The host-parent differential corpus: the HP-01..HP-14 matrix of HOST-DIFF-1 (and DECON-CACHE-2's HP-15,
@@ -46,7 +59,8 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// and R-1's retained runtime-alias cells HP-19, with their open route HP-20 and the open-target rule's
 /// witnesses HP-22, whose HP-22t…z carry several admissions in a fixed order for the admission-evidence comparison,
 /// and the same evidence at a supplied link receiver's callee, a planned `.Algorithm` invocation's receiver and a supplied
-/// link's dotted receiver's head, HP-24)
+/// link's dotted receiver's head, HP-24; the early-route witnesses of the receiver head's Lean-only repeat, HP-25, whose
+/// HP-25a…h are the corpus's reviewed divergences; and the further receiver shapes, HP-26)
 /// plus the discovered shapes (record-equal / shared / reused host objects,
 /// parent-replacing wiring routes, alias and family variants). Pure, Lean-representable ASTs only: no host
 /// operations, integer numbers.
@@ -212,9 +226,7 @@ public static class HostParentDifferentialCorpus
     private static ReadOnlyCollection<HostParentCase> Build()
     {
         var cases = new List<HostParentCase>();
-        // Every case is comparable since HOST-LEAN-O6. A future reviewed model divergence is added with its
-        // HostParentDivergence (`cases.Add(new(id, description, program, watched, divergence))`) and named in
-        // HostParentDifferentialTests' exact partition guard.
+        // Case adds to the comparable partition. HeadRepeatWitness supplies the two reviewed outcomes for HP-25a…h.
         void Case(string id, string description, Expr program, params string[] watched)
             => cases.Add(new(id, description, program, L(watched)));
 
@@ -1139,6 +1151,110 @@ public static class HostParentDifferentialCorpus
                 Classified(DottedReceivers.Replace("RECEIVERS", "Box.Mk(k).Algorithm, Kit.Mk2(k).Algorithm", StringComparison.Ordinal)), "P");
             Case("HP-24r", "R-1 receiver heads: two links over Box.Mk(k), each with its own receiver plan; two head lookups with equal evidence",
                 Classified(DottedReceivers.Replace("RECEIVERS", "Box.Mk(k).Algorithm, Box.Mk(k).Algorithm", StringComparison.Ordinal)), "P");
+
+            // HP-25: AN EARLY ROUTE AND A LATE SERVED EXECUTION — THE RECEIVER HEAD'S LEAN-ONLY REPEAT CHANGES AN OUTCOME
+            // (ledger R-1; owner decision, December 2026). `Hold(v)` holds the dotted plan `Box.Mk(0)` supplied in A's row (an
+            // ordinary parameter transports the original plan cell). The falsely exported P reuses A's cell first and takes a
+            // lazy position whose VALUE executes the plan; the attached row's A(1) then decides the plan's ROUTE early
+            // (`.Arguments`, `.Algorithm` or a loop's setup), consuming Box's selection through open Lib.Sub (step Sub, captured
+            // y) while nothing detached is served; the falsely exported Q finally demands the position, executing the plan (its
+            // VALUE, or `Invoke()`) while it serves y's activation. C# executes the member route over the member its route
+            // selected (`PlanRoute.Wired`) and returns the value; Lean's callee phase (`NeedPlan.executeAlong`) consumes the head
+            // again and is refused at the step — the late refusal of a reader P admitted before the route was decided. HP-25g/h
+            // show the same through a local-only MEMBER access (Mk, captured y) instead of an open step. The controls keep one
+            // outcome in both engines: the program correctly classified (HP-25i), no early route — the classification itself is
+            // late and refused in both (HP-25j, HP-25l), the late execution attached (HP-25k), and a planned `.Algorithm`
+            // invocation over a NAME receiver, whose receiver both engines read at execution (HP-25m refused in both, HP-25n).
+            const string EarlyOpen = "Cap(meta r) = r\nF(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public Box = { public Mk(k) = k + 1 }\n      y\n    }\n    0\n  }\n  Hold(v) = {\n    G(x) = if(x == 0, [1].map{ n + LATE }, if(x == 1, EARLY, 7))\n    Cap(G(0))\n  }\n  A = Hold(Box.Mk(0)).Algorithm\n  P = A(0)\n  Q = P[0] + 0\n  ROWS\n}\nF(1)\n";
+            const string EarlyMember = "Cap(meta r) = r\nF(y) = {\n  Box = { public Mk(k) = if(true, k + 1, y + 0) }\n  Hold(v) = {\n    G(x) = if(x == 0, [1].map{ n + LATE }, if(x == 1, EARLY, 7))\n    Cap(G(0))\n  }\n  A = Hold(Box.Mk(0)).Algorithm\n  P = A(0)\n  Q = P[0] + 0\n  ROWS\n}\nF(1)\n";
+            const string EarlyName = "Cap(meta r) = r\nF(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public R = Cap(Inc(1))\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Hold(v) = {\n    G(x) = if(x == 0, [1].map{ n + LATE }, if(x == 1, EARLY, 7))\n    Cap(G(0))\n  }\n  A = Hold(R.Algorithm(5)).Algorithm\n  P = A(0)\n  Q = P[0] + 0\n  ROWS\n}\nF(1)\n";
+            static string Early(string template, string early, string late, string rows = "P, A(1), Q")
+                => template.Replace("EARLY", early, StringComparison.Ordinal).Replace("LATE", late, StringComparison.Ordinal)
+                    .Replace("ROWS", rows, StringComparison.Ordinal);
+            const string ArgumentsEarly = "Cap(v).Arguments.count";
+            const string AlgorithmEarly = "Cap(v).Algorithm(5)";
+            const string LoopEarly = "repeat(v, 2)";
+            const string ValueLate = "v";
+            const string InvokeLate = "Cap(v).Invoke()";
+            static HostParentDivergence HeadRepeat(string cSharp, string refusedMember) => new(
+                "R-1 HEAD-REPEAT (owner decision): Lean's member route consumes the receiver head's selection again in its execution's " +
+                "callee phase (NeedPlan.executeAlong), and a later served detached evaluation refuses that consumption; C# executes " +
+                "over the member its route selected (Evaluator.PlanRoute.Wired) and consumes nothing there",
+                cSharp, "err localOnlyProperty")
+            {
+                LeanErrorPayload = new("localOnlyProperty", [refusedMember, "captured"], []),
+                LeanPublications = new(new Dictionary<string, int>(StringComparer.Ordinal) { ["P"] = 1 }, 1),
+                CSharpPublications = new(new Dictionary<string, int>(StringComparer.Ordinal) { ["P"] = 1, ["Q"] = 1 }, 2),
+            };
+            void HeadRepeatWitness(string id, string description, string source, string cSharp, string refusedMember)
+                => cases.Add(new(id, description, MisExposedSource(source, "F.P", "F.Q"), L("P", "Q"), HeadRepeat(cSharp, refusedMember)));
+            HeadRepeatWitness("HP-25a", "R-1 head repeat: A(1) reads the held plan's .Arguments early (route decided, Box consumed); Q's demand of P's position runs the plan's VALUE",
+                Early(EarlyOpen, ArgumentsEarly, ValueLate), "ok raw=S[L[2], 1, 2] n=1", "Sub");
+            HeadRepeatWitness("HP-25b", "R-1 head repeat: the same early .Arguments; Q's demand runs Invoke() of the held plan",
+                Early(EarlyOpen, ArgumentsEarly, InvokeLate), "ok raw=S[L[2], 1, 2] n=1", "Sub");
+            HeadRepeatWitness("HP-25c", "R-1 head repeat: A(1) invokes the held plan's .Algorithm early (route, then its callee cell's projection); Q runs the plan's VALUE",
+                Early(EarlyOpen, AlgorithmEarly, ValueLate), "ok raw=S[L[2], 6, 2] n=1", "Sub");
+            HeadRepeatWitness("HP-25d", "R-1 head repeat: the same early .Algorithm; Q runs Invoke()",
+                Early(EarlyOpen, AlgorithmEarly, InvokeLate), "ok raw=S[L[2], 6, 2] n=1", "Sub");
+            HeadRepeatWitness("HP-25e", "R-1 head repeat: A(1) runs repeat(v, 2), whose setup decides the route early (its rounds project the callee); Q runs the plan's VALUE",
+                Early(EarlyOpen, LoopEarly, ValueLate), "ok raw=S[L[2], 2, 2] n=1", "Sub");
+            HeadRepeatWitness("HP-25f", "R-1 head repeat: the same early loop setup; Q runs Invoke()",
+                Early(EarlyOpen, LoopEarly, InvokeLate), "ok raw=S[L[2], 2, 2] n=1", "Sub");
+            HeadRepeatWitness("HP-25g", "R-1 head repeat through a local-only MEMBER access (Box.Mk, Mk captured y; no open): early .Arguments, the plan's VALUE late",
+                Early(EarlyMember, ArgumentsEarly, ValueLate), "ok raw=S[L[2], 1, 2] n=1", "Mk");
+            HeadRepeatWitness("HP-25h", "R-1 head repeat through the local-only member access: early .Arguments, Invoke() late",
+                Early(EarlyMember, ArgumentsEarly, InvokeLate), "ok raw=S[L[2], 1, 2] n=1", "Mk");
+            Case("HP-25i", "R-1 head repeat control: HP-25a correctly classified keeps S[L[2], 1, 2] in both engines",
+                Classified(Early(EarlyOpen, ArgumentsEarly, ValueLate)), "P", "Q");
+            Case("HP-25j", "R-1 head repeat control: no early route; Q's demand classifies the route itself, and both engines refuse that first consumption at Sub",
+                MisExposedSource(Early(EarlyOpen, "7", ValueLate), "F.P", "F.Q"), "P", "Q");
+            Case("HP-25k", "R-1 head repeat control: the early route, then the ROW demands P's position attached; nothing detached is served and both engines return S[L[2], 1, 2]",
+                MisExposedSource(Early(EarlyOpen, ArgumentsEarly, ValueLate, "P, A(1), P[0]"), "F.P", "F.Q"), "P", "Q");
+            Case("HP-25l", "R-1 head repeat control: no early route through the member access; both engines refuse the classification at Mk",
+                MisExposedSource(Early(EarlyMember, "7", ValueLate), "F.P", "F.Q"), "P", "Q");
+            Case("HP-25m", "R-1 early route over a NAME receiver (R.Algorithm(5)): both engines read the receiver R at the late execution, and both refuse it at Sub",
+                MisExposedSource(Early(EarlyName, ArgumentsEarly, ValueLate), "F.P", "F.Q"), "P", "Q");
+            Case("HP-25n", "R-1 early route over a NAME receiver, correctly classified: S[L[7], 1, 7] in both engines",
+                Classified(Early(EarlyName, ArgumentsEarly, ValueLate)), "P", "Q", "R");
+
+            // HP-26: THE ADMISSION EVIDENCE AT THREE FURTHER RECEIVER SHAPES (ledger R-1; the openReceiverHeadConsumptions and
+            // openInvocationReceiverConsumptions guards, December 2026). A supplied link's dotted receiver whose head is reached
+            // through ARGUMENTLESS edges first (`Lib.Box.Mk(0)`: the route resolves the path from its head Lib through open
+            // Pkg.Sub, and Lean's member route consumes Lib again — openReceiverHeadRepeats); a planned invocation whose receiver
+            // is a DOTTED CALL (`Box.Mk(k).Algorithm(5)`: its identity is its carrier, so the receiver evaluates the call inside
+            // its memberless dot carrier, whose head lookup consumes Box once; `Lib.Box.Mk(k)` through its prefix); and one
+            // whose receiver is a NAME (`R.Algorithm(5)`: the receiver read consumes R twice in both engines — its identity,
+            // then its value — after the plan's route consumed it once at another site). Cold, refused, two receivers started
+            // in the reverse of their written order, and two equal lookups.
+            const string Prefixed = "Cap(meta r) = r\nF(y) = {\n  open Pkg.Sub\n  Pkg = {\n    public Sub = {\n      public Lib = { public Box = { public Mk(k) = Cap(Inc(k)) } }\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  A = Lib.Box.Mk(0).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
+            Case("HP-26a", "R-1 receiver head through a prefix: the route of Lib.Box.Mk(0) resolves the path from Lib through open Pkg.Sub, cold, with the step Sub",
+                Classified(With(Prefixed, "A(5), P")), "P");
+            Case("HP-26b", "R-1 receiver head through a prefix: the falsely exported sibling establishes the cell, refused at the head's step Sub",
+                MisExposedSource(With(Prefixed, "P, A(5)"), "F.P"), "P");
+            const string PrefixedReceivers = "Cap(meta r) = r\nF(y) = {\n  open Pkg.Sub\n  Pkg = {\n    public Sub = {\n      public Lib = { public Box = { public Mk(k) = Cap(Inc(k)) } }\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Dec(x) = x - 1\n  Both(f, g) = if(g(0) + f(0) > 0, Cap(Inc(0)), Cap(Dec(0)))\n  Sel(k) = {\n    open Lib2.Inner\n    Lib2 = {\n      public Inner = {\n        public Kit = { public Tool = { public Mk2(j) = Cap(Dec(j)) } }\n        k\n      }\n      0\n    }\n    Both(RECEIVERS)\n  }\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n";
+            Case("HP-26c", "R-1 receiver heads through prefixes: Both(f, g) invokes g first, so Kit.Tool.Mk2(k)'s route (Sel's level) resolves its head before Lib.Box.Mk(k)'s (Sel's level, then F's)",
+                Classified(PrefixedReceivers.Replace("RECEIVERS", "Lib.Box.Mk(k).Algorithm, Kit.Tool.Mk2(k).Algorithm", StringComparison.Ordinal)), "P");
+            Case("HP-26d", "R-1 receiver heads through prefixes: two links over Lib.Box.Mk(k), two head lookups with equal evidence",
+                Classified(PrefixedReceivers.Replace("RECEIVERS", "Lib.Box.Mk(k).Algorithm, Lib.Box.Mk(k).Algorithm", StringComparison.Ordinal)), "P");
+            const string DottedCall = "Cap(meta r) = r\nF(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public Box = { public Mk(k) = Cap(Inc(k)) }\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Use(f) = f + 0\n  Sel(k) = if(Use(Box.Mk(k).Algorithm(5)) > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
+            Case("HP-26e", "R-1 dotted-call invocation receiver: the receiver Box.Mk(k) is evaluated inside its dot carrier, whose head lookup selects Box through open Lib.Sub, cold, with the step Sub",
+                Classified(With(DottedCall, "A(5), P")), "P");
+            Case("HP-26f", "R-1 dotted-call invocation receiver: the falsely exported sibling establishes the cell, refused at the head's step Sub",
+                MisExposedSource(With(DottedCall, "P, A(5)"), "F.P"), "P");
+            const string InvocationReceivers = "Cap(meta r) = r\nF(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public Box = { public Mk(k) = Cap(Inc(k)) }\n      public R = Cap(Inc(1))\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Dec(x) = x - 1\n  Both(f, g) = g + f\n  Sel(k) = {\n    open Pkg.Inner\n    Pkg = {\n      public Inner = {\n        public Kit = { public Mk2(j) = Cap(Dec(j)) }\n        public R2 = Cap(Dec(1))\n        k\n      }\n      0\n    }\n    if(Both(RECEIVERS) > 0, Cap(Inc(0)), Cap(Dec(0)))\n  }\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n";
+            Case("HP-26g", "R-1 dotted-call invocation receivers: Both(f, g) = g + f demands Kit.Mk2(k)'s plan first, so its receiver (Sel's level) starts before Box.Mk(k)'s (Sel's level, then F's)",
+                Classified(InvocationReceivers.Replace("RECEIVERS", "Box.Mk(k).Algorithm(5), Kit.Mk2(k).Algorithm(6)", StringComparison.Ordinal)), "P");
+            Case("HP-26h", "R-1 dotted-call invocation receiver through a prefix: the carrier of Lib.Box.Mk(k) looks Lib up through open Pkg.Sub",
+                Classified("Cap(meta r) = r\nF(y) = {\n  open Pkg.Sub\n  Pkg = {\n    public Sub = {\n      public Lib = { public Box = { public Mk(k) = Cap(Inc(k)) } }\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Use(f) = f + 0\n  Sel(k) = if(Use(Lib.Box.Mk(k).Algorithm(5)) > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n"), "P");
+            const string NameReceiver = "Cap(meta r) = r\nF(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public R = Cap(Inc(1))\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Use(f) = f + 0\n  Sel(k) = if(Use(R.Algorithm(5)) > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
+            Case("HP-26i", "R-1 name invocation receiver: the plan's route consumes R (another site), then its receiver read consumes R twice — identity, then value — cold, with the step Sub",
+                Classified(With(NameReceiver, "A(5), P")), "P", "R");
+            Case("HP-26j", "R-1 name invocation receiver: the falsely exported sibling's plan route is refused at Sub before any receiver read",
+                MisExposedSource(With(NameReceiver, "P, A(5)"), "F.P"), "P", "R");
+            Case("HP-26k", "R-1 name invocation receivers: Both(f, g) = g + f reads R2 (Sel's level) before R (Sel's level, then F's), each twice",
+                Classified(InvocationReceivers.Replace("RECEIVERS", "R.Algorithm(5), R2.Algorithm(6)", StringComparison.Ordinal)), "P", "R", "R2");
+            Case("HP-26l", "R-1 name invocation receiver: both lookups of R are admitted before its VALUE divides by zero",
+                Classified(With(NameReceiver.Replace("public R = Cap(Inc(1))", "public R = 1 div 0", StringComparison.Ordinal), "A(5), P")), "P", "R");
         }
 
         return cases.AsReadOnly();
@@ -1152,7 +1268,7 @@ public static class HostParentDifferentialCorpus
     /// <c>openInvocationReceiverConsumptions</c> and <c>openReceiverHeadConsumptions</c> guards), the cases that consume none
     /// included.
     /// </summary>
-    public static IReadOnlyList<string> OpenConsumptionFamilies { get; } = ["HP-19", "HP-20", "HP-21", "HP-22", "HP-23", "HP-24"];
+    public static IReadOnlyList<string> OpenConsumptionFamilies { get; } = ["HP-19", "HP-20", "HP-21", "HP-22", "HP-23", "HP-24", "HP-25", "HP-26"];
 
     /// <summary>Whether <paramref name="hostCase"/> belongs to <see cref="OpenConsumptionFamilies"/>.</summary>
     public static bool ObservesOpenConsumptions(HostParentCase hostCase)

@@ -3119,6 +3119,10 @@ public static partial class Evaluator
     private static EvalResult<ResolvedLexicalProperty> LookupLexicalNoted(
         Algorithm alg, string name, EvalCtx ctx, OpenSelectionObservations.AttributedLookup? lookup = null)
     {
+        // Snapshot each attributed lookup's own starting counters, including the second lookup of a name receiver.
+        if (lookup is null && ctx.Observations is { OpenSelections: { } observer } counts
+            && observer.TakeAttribution(name, ctx.CallStack) is { } attribution)
+            lookup = attribution with { Resolved = counts.OpenProviderLevelCount, Reused = counts.OpenLevelReuseCount };
         var resolved = LookupLexicalRaw(alg, name, ctx);
         return resolved.IsOk && resolved.Value.Open is not null
             ? AdmitOpenAccess(resolved.Value, ctx, lookup)
@@ -3212,7 +3216,10 @@ public static partial class Evaluator
             ctx.Observations?.RecordOpenTargetAdmissionNote();
             observed?.RecordNote(step, occurrence ?? step);
             if (!record.AdmitMemberAccess(step.Serials))
+            {
+                observed?.RecordTargetRefusal();
                 return step.Refusal(occurrence ?? step);
+            }
         }
     }
 
@@ -3283,7 +3290,6 @@ public static partial class Evaluator
         }
         complete = complete && ExpandOpenTargetAdmissions(open.Level, steps, max);
         var alias = record.Refusal() is EvalError.LocalOnlyProperty { PropertyName: var name } ? name : "?";
-        lookup ??= observer.TakeAttribution(resolved.Binding.Name, ctx.CallStack);
         return observer.RecordConsumption(alias, resolved.Binding, open.Provider, memberSerials, steps, complete, ctx.Observations!, lookup);
     }
 
@@ -5712,6 +5718,20 @@ public static partial class Evaluator
         return watermark != 0 && activation.Serial < watermark && IsDetachedOwner(activation, ctx);
     }
 
+    /// <summary>
+    /// Whether <paramref name="stack"/> is <paramref name="below"/> with exactly ONE algorithm pushed onto it (the node
+    /// <see cref="EvalCtx.Push(Algorithm, ScopeCtx?)"/> builds, annotated or not). Observation only: the open-selection
+    /// observer uses it to attribute the head lookup of a planned invocation's dotted-call receiver, which both engines
+    /// make inside the receiver's memberless dot carrier, one push below the receiver's own context
+    /// (<see cref="OpenSelectionObservations.AttributeFlow"/>).
+    /// </summary>
+    internal static bool IsPushedOnce(object stack, object below) => stack switch
+    {
+        AnnotatedPrependedReadOnlyList<Algorithm> pushed => ReferenceEquals(pushed.Below, below),
+        PrependedReadOnlyList<Algorithm> pushed => ReferenceEquals(pushed.Tail, below),
+        _ => false,
+    };
+
     // The owner half of IsDetached, out of line: only an activation already below the watermark comes here.
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static bool IsDetachedOwner(ParameterActivation activation, in EvalCtx ctx)
@@ -5730,6 +5750,9 @@ public static partial class Evaluator
         }
 
         public int Count { get; }
+
+        /// <summary>The stack this node extends: the next node outwards.</summary>
+        internal IReadOnlyList<T> Tail => _tail;
 
         public T this[int index]
             => index switch

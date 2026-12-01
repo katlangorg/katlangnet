@@ -2066,3 +2066,16 @@ The Q-41 record checked the success and program-framed missing-output completion
 4. **Maintained documents.** `docs/dotnet.md` states which program is `NoProgramOutput` and the cancellation boundaries of a run. `docs/cli.md` states that `run` and `eval` print a result whose rendering fits the display limit however many numbers it holds. `evaluator-and-hosting.md` names the completion boundary and its tests.
 
 Evidence: `artifacts/validation/q41-run-boundaries/`.
+
+## R-1 receiver head repeat under an early route, and three more receiver shapes — 2026-12-01 (evidence only; the raised owner decision now has a witness)
+
+Formal-evidence strengthening, over `main` @ `27096d5a`: no owner decision made, no law text, title, marker or registry status changed, no observable behaviour change in either engine; Q-59 stays OPEN and the totals are unchanged.
+
+1. **The repeat changes an outcome.** Lean's member route consumes the dotted receiver's head again at every execution of the plan; C# executes over the member its route selected. With the route decided early (`.Arguments`, `.Algorithm`, a loop's setup) after a falsely exported reader was admitted to the retained cell, and the plan executed later while a falsely exported evaluation that detaches the step's activation is served, Lean refuses the execution and C# returns a value. HP-25a…h (an `open` step, and a local-only member access) are the host-parent corpus's only reviewed divergences, each engine's neutral text and publications and Lean's refusal payload pinned; HP-25i…n are controls both engines agree on.
+2. **Causality.** Scratch mutants (not kept): Lean without the second consumption's notes, and C# re-resolving the member path per execution, each make both engines agree on all eight witnesses and change no control; the Lean mutant also keeps every guard of the 228 earlier host-parent cases.
+3. **Owner decision, still open.** C# re-resolves at every execution, Lean's route carries the selected member, or an equivalence law — whose unconditional form the witnesses refute — under execution-time admission and state-preservation premises. `docs/design/differential-observations.md` § The receiver head's Lean-only repeat states the options and their costs.
+4. **What else is compared.** A head reached through argumentless edges (`Lib.Box.Mk(0)`), a planned invocation's dotted-call receiver (looked up once inside its memberless dot carrier) and its name receiver (looked up twice, identity then value, in both engines; its route's own lookup stays uncompared) — HP-26a…l cover cold, refused, reverse-order and repeated lookups. HP-26l reaches both name lookups before division by zero. A bounded Lean replay checks the value lookup independently of the outcome.
+5. **Laws: not changed.** That the notes are all of a cell's input reads, and the other half of E-22, stay unproved.
+6. **Records.** `decision-lineages.md` § R-1 item 7; formal ledger rows R-1 and E-21; `docs/design/differential-observations.md`, `executable-language-spec.md`, `evaluator-and-hosting.md` and `SEMANTIC-ALIGNMENT.md`.
+
+Evidence: `artifacts/validation/r1-head-repeat/`.

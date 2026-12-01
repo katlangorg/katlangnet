@@ -146,12 +146,15 @@ public static partial class Evaluator
     /// <summary>
     /// The receiver read of a planned <c>.Algorithm</c> invocation's receiver cell in a run that observes its consumed
     /// <c>open</c> selections (<see cref="OpenSelectionObservations"/>): THE ONE invocation receiver read
-    /// (<see cref="EvalAlgorithmReceiver"/>), unchanged. For a registered receiver that is a call of a written name
+    /// (<see cref="EvalAlgorithmReceiver"/>), unchanged. For a registered receiver
     /// (<see cref="OpenSelectionObservations.NoteInvocationReceiver"/>) the read runs inside a FLOW attribution scope
-    /// (<see cref="OpenSelectionObservations.AttributeFlow"/>): a call has no receiver identity
+    /// (<see cref="OpenSelectionObservations.AttributeFlow"/>): a call of a written name has no receiver identity
     /// (<see cref="ResolveDotReceiver"/> looks nothing up), so the read's first consuming step is the callee law of that
     /// call (<see cref="EvalCallCountedExpr"/> → <see cref="ResolveCallee"/> → <see cref="LookupLexicalNoted"/>) in this
-    /// very context, and that consumption is attributed to the receiver (<see cref="OpenSelectionSite.InvocationReceiver"/>,
+    /// very context; a written name is looked up for its identity and again for its value
+    /// (<see cref="EvalDotStringReceiverAlgOutput"/>), both in this context; a dotted call is read through its memberless
+    /// dot carrier (<see cref="ResolveDotCallAlgorithm"/>), whose row looks the call's head up one push below. Those
+    /// consumptions are attributed to the receiver (<see cref="OpenSelectionSite.InvocationReceiver"/>,
     /// ledger R-1; the site the host-parent differential compares with the Lean receiver cell's
     /// <c>EvalBody.invocationReceiverValue</c>). The flow scope is keyed by the context, not the thread, because the
     /// async twin may resume elsewhere before the lookup. Observation only, and never inlined.
@@ -170,16 +173,19 @@ public static partial class Evaluator
         return await EvalAlgorithmReceiverAsync(receiver.Edge, receiver.Caller, receiver.Values).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
     }
 
-    // The flow attribution of a registered planned invocation's receiver that is a call of a written name, or null.
+    // The flow attribution of a registered planned invocation's receiver (OpenSelectionObservations.InvocationReceiverHead: a call of a
+    // written name, a written name, whose identity and value read both consume, or a dotted call from a written head, whose head is
+    // looked up inside its dot carrier, one push below the receiver's context), or null.
     private static OpenSelectionObservations.AttributionScope? AttributeInvocationReceiver(InvocationReceiverSuspension receiver)
     {
         var observations = receiver.Caller.Observations!;
         var observer = observations.OpenSelections!;
-        if (receiver.Edge.Target is not Expr.Call { Function: Expr.Resolve(var name) } || observer.InvocationReceiverOrdinal(receiver) is not { } ordinal)
+        if (OpenSelectionObservations.InvocationReceiverHead(receiver.Edge.Target) is not var (name, lookups, throughCarrier)
+            || observer.InvocationReceiverOrdinal(receiver) is not { } ordinal)
             return null;
         return observer.AttributeFlow(new OpenSelectionObservations.AttributedLookup(
             OpenSelectionSite.InvocationReceiver, observations.OpenProviderLevelCount, observations.OpenLevelReuseCount, ordinal),
-            name, receiver.Caller.CallStack);
+            name, receiver.Caller.CallStack, lookups, throughCarrier);
     }
 
     /// <summary>

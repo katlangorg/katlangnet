@@ -2262,7 +2262,11 @@ public class DetachedExportedEvaluationTests
     /// (HP-24i), two invocations of one plan (HP-24m) — from a cold level, and from a memoized one (HP-24n). HP-24k's
     /// receivers consume in the order their reads began, <c>Mk2</c>'s first; HP-24l's four receivers keep their four
     /// lookups, two per activation. A dotted receiver's route resolves its head <c>Box</c> through <c>open Lib.Sub</c>
-    /// once per receiver (HP-24o), and HP-24q's heads consume in their receivers' order, <c>Kit</c>'s first.
+    /// once per receiver (HP-24o), and HP-24q's heads consume in their receivers' order, <c>Kit</c>'s first. Since December
+    /// 2026 the further shapes (HP-26) on every route too: a head reached through argumentless edges (<c>Lib.Box.Mk(0)</c>,
+    /// HP-26a/c), a dotted-call receiver looked up once inside its dot carrier (HP-26e/g), a name receiver looked up twice
+    /// under one ordinal after its route's own lookup at another site (HP-26i/k), and an early route whose late execution
+    /// consumes nothing in C# (HP-25a: one lookup, the route's, whole).
     /// </summary>
     [Theory]
     [MemberData(nameof(RoutesWithSuspension))]
@@ -2303,6 +2307,27 @@ public class DetachedExportedEvaluationTests
             heads.Select(c => (c.Name, c.Provider, Steps(c))));
         Assert.All(heads, c => Assert.Equal(OpenSelectionSite.ReceiverHead, c.Site));
         Assert.True(heads[0].Receiver < heads[1].Receiver);
+
+        // HP-26: a prefixed head, dotted-call receivers through their carriers, name receivers (two lookups under one ordinal).
+        static string Shape(IReadOnlyList<ObservedOpenSelection> raw)
+            => string.Join(" ", raw.Select(c => $"{c.Site}:{c.Name}#{c.Receiver?.ToString(CultureInfo.InvariantCulture) ?? "-"}:{Steps(c)}"));
+        foreach (var (id, expected) in new[]
+        {
+            ("HP-26a", "ReceiverHead:Lib#0:Pkg.Sub:Pkg.Sub"),
+            ("HP-26c", "ReceiverHead:Kit#0:Lib2.Inner:Lib2.Inner ReceiverHead:Lib#1:Lib2.Inner:Lib2.Inner;Pkg.Sub:Pkg.Sub"),
+            ("HP-26e", "InvocationReceiver:Box#0:Lib.Sub:Lib.Sub"),
+            ("HP-26g", "InvocationReceiver:Kit#0:Pkg.Inner:Pkg.Inner InvocationReceiver:Box#1:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub"),
+            ("HP-26i", "Other:R#-:Lib.Sub:Lib.Sub InvocationReceiver:R#0:Lib.Sub:Lib.Sub InvocationReceiver:R#0:Lib.Sub:Lib.Sub"),
+            ("HP-26k", "Other:R2#-:Pkg.Inner:Pkg.Inner InvocationReceiver:R2#0:Pkg.Inner:Pkg.Inner InvocationReceiver:R2#0:Pkg.Inner:Pkg.Inner " +
+                "Other:R#-:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub InvocationReceiver:R#1:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub " +
+                "InvocationReceiver:R#1:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub"),
+            ("HP-25a", "Other:Box#-:Lib.Sub:Lib.Sub"),
+        })
+        {
+            var consumed = await ObserveConsumedSelections(Program(id), route);
+            Assert.Equal(expected, Shape(consumed));
+            Assert.All(consumed, c => Assert.Equal(c.Steps, c.Noted));
+        }
     }
 
     /// <summary>The consumed <c>open</c> selections one run of <paramref name="program"/> on <paramref name="route"/> records.</summary>
