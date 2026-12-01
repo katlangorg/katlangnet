@@ -203,3 +203,12 @@ family=spread-spelling-parity bytes=09 00 00 01 01 00 05 05 desc=chained spread 
 family=spread-spelling-parity bytes=09 00 00 01 01 00 05 03 desc=chained spread over a sequence is a fixed point
 family=spread-spelling-parity bytes=09 00 00 01 01 01 00 06 desc=optimizers off: both spellings still charge identical work
 family=spread-spelling-parity bytes=09 00 02 01 01 00 01 06 desc=per-collection item limit classifies both spellings identically
+
+# Phase 3 Group A additions. Exported seed filenames include the manifest line number.
+family=optimizer-generic-parity bytes=05 00 00 01 01 00 10 01 desc=fused filter/count (fuse-dotted-range-filter-count) with the RIGHT member observed first
+family=optimizer-generic-parity bytes=05 00 01 01 00 00 10 00 desc=fuse-dotted-range-filter-count fits the per-collection ceiling of 17 on both routes (18 measured items, largest collection 12)
+family=optimizer-generic-parity bytes=05 00 00 01 01 00 1c 00 desc=fuse-then-callback-error reaches IllegalInEval under both policies
+family=optimizer-generic-parity bytes=05 00 02 01 01 00 1d 00 desc=generous explicit limits with both optimizers active (loop-and-fusion)
+family=optimizer-generic-parity bytes=05 00 00 01 01 00 1e 00 desc=loop-with-string-constant runs a body expression generically inside the optimized loop
+family=optimizer-generic-parity bytes=05 00 00 01 01 00 0d 00 desc=repeat-nested-list-state carries [[1, 2], [3]] through a planned loop
+family=optimizer-generic-parity bytes=05 00 00 01 01 00 0f 00 desc=repeat-clause-family-step takes the loop fallback on both sides, the route the nested-list seed had when recorded

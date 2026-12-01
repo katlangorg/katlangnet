@@ -87,7 +87,9 @@ internal static class MetamorphicOptimizerTemplate
     /// drift away from what the optimizers actually do.
     ///
     /// <para>Byte 6 selects a source by index. Append new sources to preserve the indices in
-    /// canonical payloads. The fuzz README's Seeds section documents earlier insertions.</para>
+    /// canonical payloads. <c>MetamorphicPhase3FamilyTests.GroupASeeds_SelectTheirRecordedOptimizerSources</c>
+    /// pins the source every tracked seed selects, and the fuzz README's Seeds section documents
+    /// earlier insertions.</para>
     /// </summary>
     internal static readonly ImmutableArray<MetamorphicOptimizerSource> Sources =
     [

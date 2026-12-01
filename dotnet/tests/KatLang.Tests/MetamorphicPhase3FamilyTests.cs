@@ -463,6 +463,98 @@ public class MetamorphicPhase3FamilyTests
         }
     }
 
+    /// <summary>
+    /// Pin the current source IDs, limit modes, and execution orders of the tracked Group A
+    /// payloads. The original thirteen use the selections reviewed at c9b40505. An insertion
+    /// in the source table can change which program a seed runs while preserving its disposition.
+    /// </summary>
+    [Fact]
+    public void GroupASeeds_SelectTheirRecordedOptimizerSources()
+    {
+        const MetamorphicLimitMode Default = MetamorphicLimitMode.Default;
+        const MetamorphicLimitMode PerCollection = MetamorphicLimitMode.PerCollectionItems;
+        const MetamorphicLimitMode Generous = MetamorphicLimitMode.Generous;
+        const MetamorphicExecutionOrder LeftFirst = MetamorphicExecutionOrder.LeftFirst;
+        const MetamorphicExecutionOrder RightFirst = MetamorphicExecutionOrder.RightFirst;
+
+        (string Payload, string Source, MetamorphicLimitMode Mode, MetamorphicExecutionOrder Order)[] recorded =
+        [
+            ("05 00 00 01 01 00 00 00", "repeat-zero-iterations", Default, LeftFirst),
+            ("05 00 00 01 01 00 02 00", "repeat-many-iterations", Default, LeftFirst),
+            ("05 00 00 01 01 00 04 00", "while-scalar-state", Default, LeftFirst),
+            ("05 00 00 01 01 00 0a 00", "repeat-list-state", Default, LeftFirst),
+            ("05 00 00 01 01 00 1a 00", "fuse-then-callback-pipelines", Default, LeftFirst),
+            ("05 00 00 01 01 00 0c 00", "repeat-string-state", Default, LeftFirst),
+            ("05 00 00 01 01 00 0c 01", "repeat-string-state", Default, RightFirst),
+            ("05 00 00 01 01 00 15 00", "fuse-empty-list-source", Default, LeftFirst),
+            ("05 00 00 01 01 00 16 00", "fuse-nested-list-source", Default, LeftFirst),
+            ("05 00 00 01 01 00 18 00", "fuse-sequence-source", Default, LeftFirst),
+            ("05 00 01 01 01 00 15 00", "fuse-empty-list-source", PerCollection, LeftFirst),
+            ("05 00 01 01 00 00 0c 00", "repeat-string-state", PerCollection, LeftFirst),
+            ("05 00 02 01 01 00 19 00", "fuse-then-collection-builtins", Generous, LeftFirst),
+            ("05 00 00 01 01 00 10 01", "fuse-dotted-range-filter-count", Default, RightFirst),
+            ("05 00 01 01 00 00 10 00", "fuse-dotted-range-filter-count", PerCollection, LeftFirst),
+            ("05 00 00 01 01 00 1c 00", "fuse-then-callback-error", Default, LeftFirst),
+            ("05 00 02 01 01 00 1d 00", "loop-and-fusion", Generous, LeftFirst),
+            ("05 00 00 01 01 00 1e 00", "loop-with-string-constant", Default, LeftFirst),
+            ("05 00 00 01 01 00 0d 00", "repeat-nested-list-state", Default, LeftFirst),
+            ("05 00 00 01 01 00 0f 00", "repeat-clause-family-step", Default, LeftFirst),
+        ];
+
+        // Two entries sharing an ID would make moves between them invisible to the pin.
+        Assert.Equal(
+            MetamorphicOptimizerTemplate.Sources.Length,
+            MetamorphicOptimizerTemplate.Sources.Select(source => source.Id).Distinct(StringComparer.Ordinal).Count());
+
+        var problems = new List<string>();
+        var seeds = Directory.EnumerateFiles(SeedDirectory)
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .SelectMany(path => MetamorphicSeedFile.Load(path, problems))
+            .Where(seed => seed.DeclaredFamily == MetamorphicFamily.OptimizerGenericParity)
+            .ToList();
+        Assert.Empty(problems);
+
+        var pins = recorded.ToDictionary(row => row.Payload, StringComparer.Ordinal);
+        var tracked = new HashSet<string>(StringComparer.Ordinal);
+        var mismatches = new List<string>();
+        foreach (var seed in seeds)
+        {
+            var hex = string.Join(" ", seed.Payload.Select(b => b.ToString("x2", CultureInfo.InvariantCulture)));
+            if (!tracked.Add(hex))
+            {
+                mismatches.Add($"{seed.Location} {hex}: the payload is tracked twice.");
+                continue;
+            }
+
+            if (!pins.TryGetValue(hex, out var pin))
+            {
+                mismatches.Add($"{seed.Location} {hex}: no recorded selection; add a row for this seed.");
+                continue;
+            }
+
+            var parameters = MetamorphicDecoder.Decode(seed.Payload);
+            var selected = (
+                Source: MetamorphicOptimizerTemplate.SourceOf(parameters).Id,
+                Mode: parameters.LimitMode,
+                Order: MetamorphicOptimizerTemplate.OrderOf(parameters));
+            if (selected != (pin.Source, pin.Mode, pin.Order))
+            {
+                mismatches.Add(
+                    $"{seed.Location} {hex}: recorded for {pin.Source}/{pin.Mode}/{pin.Order}, " +
+                    $"now selects {selected.Source}/{selected.Mode}/{selected.Order}.");
+            }
+        }
+
+        mismatches.AddRange(pins.Keys
+            .Where(hex => !tracked.Contains(hex))
+            .Select(hex => $"{hex}: has a recorded selection but is no longer tracked."));
+
+        Assert.True(
+            mismatches.Count == 0,
+            "Group A seeds no longer select what they were recorded for. Append table entries at the end " +
+            "instead of inserting them:\n" + string.Join("\n", mismatches));
+    }
+
     // ── Group B: cached versus rebuilt ───────────────────────────────────────
 
     /// <summary>

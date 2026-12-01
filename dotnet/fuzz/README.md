@@ -1153,8 +1153,8 @@ dotnet run --project dotnet\fuzz\KatLang.ParserFuzz -- metamorphic-replay --raw 
 
 ### Seeds
 
-`KatLang.ParserFuzz/MetamorphicTestcases/seeds.txt` holds 147 seeds, including ten for loop nesting;
-replay accepts 139 of them and rejects 8.
+`KatLang.ParserFuzz/MetamorphicTestcases/seeds.txt` holds 154 seeds, including ten for loop nesting.
+Replay accepts 146 of them and rejects 8.
 A metamorphic seed is a **template payload**, not a source file — storing
 sources would duplicate text the template regenerates deterministically — so each line is
 `family=<id> bytes=<hex> desc=<note>`. The declared family is redundant on purpose: replay
@@ -1166,9 +1166,58 @@ Replay does **not** check which entry of its family's tables a payload selects, 
 inserted into a table moves every later selector. The Group A source table grew that way from 28 to
 32 entries: three Boolean loop sources after index 6 (`e4d19cc9`, September 2026) and
 `repeat-clause-family-step` after the list-state sources (`8f0ceb85`, October 2026). Every original
-canonical source index from `07` through `1b` now names a different source. Ten of the thirteen Group A seeds use
-such a selector and replay a different source than the one they were recorded for. Their payloads
-are kept. The fingerprint's `optimizerSource=` identifies the selected source.
+canonical source index from `07` through `1b` now names a different source. Ten of the thirteen
+original Group A seeds use such a selector and replay a different source than the one they were
+recorded for. Their payloads are kept. The fingerprint's `optimizerSource=` identifies the selected
+source.
+
+A moved seed can stay accepted, and then neither replay nor the rejection-annotation check below
+notices it. `MetamorphicPhase3FamilyTests.GroupASeeds_SelectTheirRecordedOptimizerSources` therefore
+pins the source, limit mode, and execution order of every Group A seed in hand-written rows, and
+names each seed whose selection changed. In a check with one planned loop inserted after index 6,
+17 of the 20 Group A seeds selected a different source. All 20 stayed accepted. The pin failed while replay,
+`EveryTrackedSeed_ReplaysDeterministicallyWithoutMismatch`, and `OptimizerSources_TakeExactlyTheDeclaredPath`
+still passed.
+
+The seven Group A additions are at the end of the manifest so existing replay locations and
+exported filenames keep their line numbers. Replay measured the following routes (optimized side first).
+
+| Payload | Source | Restores | Routes |
+|---|---|---|---|
+| `05 00 00 01 01 00 10 01` | `fuse-dotted-range-filter-count` | fusion with the right member observed first | `FusedPipelineExecuted` / `PipelineFallbackExecuted` |
+| `05 00 01 01 00 00 10 00` | `fuse-dotted-range-filter-count` | a fused non-empty range under a per-collection ceiling of 17, one below the 18 measured items | `FusedPipelineExecuted` / `PipelineFallbackExecuted` |
+| `05 00 00 01 01 00 1c 00` | `fuse-then-callback-error` | a callback error after fusion: both members fail with `IllegalInEval` | `FusedPipelineExecuted` / `PipelineFallbackExecuted` |
+| `05 00 02 01 01 00 1d 00` | `loop-and-fusion` | both optimizers in one program, under generous limits | `OptimizedLoopSelected+PlannedExpressionExecuted+FusedPipelineExecuted` / `LoopFallbackExecuted+GenericLoopExecuted+PipelineFallbackExecuted` |
+| `05 00 00 01 01 00 1e 00` | `loop-with-string-constant` | a selected plan that runs a body expression generically | `OptimizedLoopSelected+GenericExpressionInsideOptimizedLoop` / `LoopFallbackExecuted+GenericLoopExecuted` |
+| `05 00 00 01 01 00 0d 00` | `repeat-nested-list-state` | the nested list `[[1, 2], [3]]` carried as loop state | `OptimizedLoopSelected+PlannedExpressionExecuted` / `LoopFallbackExecuted+GenericLoopExecuted` |
+| `05 00 00 01 01 00 0f 00` | `repeat-clause-family-step` | a fallback on the optimized side, the route the nested-list seed took when recorded | `LoopFallbackExecuted+GenericLoopExecuted` / the same |
+
+The existing `fuse-then-callback-pipelines` seed (`1a`) already exercises a left-first fused
+range/filter/count under default limits. The original nested-list case exercised two things that
+now require separate seeds. Since `8f0ceb85`, the optimizer plans the nested-list loop (`0d`).
+The only source where the enabled loop optimizer takes the fallback is the clause-family step (`0f`).
+
+Seed coverage and sweep coverage are separate. The seeds are the tracked replay set and the starting
+corpus of a campaign. `OptimizerFamily_AgreesSemanticallyAndChargesExactlyTheGenericWork` does not
+read them. Its deterministic sweep runs every source in both orders under default limits. It
+also varies the policy at three (source, order) pairs, currently (`00`, left), (`10`, right),
+and (`1f`, right). The left-first per-collection `10` and generous `1d` seeds are outside that
+sweep. `OptimizerSources_TakeExactlyTheDeclaredPath` runs every source directly.
+
+An audit compared the 147 original payloads with replay at their respective recording commits.
+In three other families, seeds now select
+different entries. In Group B, `50c74c1b` inserted `grouped-receiver-property` at `0c`, which moved
+six seeds, and `68b36070` replaced `cached-receiver-sum` at `0b` in place. In Group C, `3613d588`
+replaced the `engine-run-vs-engine-string` pair with `engine-run-vs-exact-formatter` in place. In
+Group E, `73648e93` replaced all six spread contexts in place. The Group C descriptions still match
+their cases. Several Group B and Group E descriptions do not: they describe the entries their seeds
+were recorded for, and two Group B descriptions still say a reference is not cached, which stopped
+being true on September 27 2026 (`ebf623eb`). Phase 1, Phase 2 and Group D seeds still select what
+they were recorded for. The only change there is the rename of one callback projection from `Rest`
+to `Collecting`. Phase 1 has frozen tables and literal program/limit expectations in
+`MetamorphicPhase2FamilyTests`. The first five registry slots are also pinned. Phase 2 checks
+seed categories, and Group D checks the set of loop-nesting source, law, and offset combinations.
+Groups B, C, and E have no payload-to-entry identity check.
 
 Eight seeds exercise the **rejection** path, and exactly those eight have a description that starts
 with `REJECTED:` (`MetamorphicPhase3FamilyTests.EveryTrackedSeed_ReplaysDeterministicallyWithoutMismatch`
@@ -1184,8 +1233,10 @@ fused stage recorded its hit (`left-optimizer-path-not-exercised`). Since the fi
 `repeat-string-state`, which builds no collection, so the clamped ceiling never binds. The Q-39
 replay at `7853ddbf` already accepted it while the annotation still said `REJECTED:`.
 The fused source is accepted under the same limit bytes today as well
-(`05 00 01 01 00 00 10 00`): its run now reserves the generic composition's 18 items, so the
-ceiling is 17 and clears the range.
+(`05 00 01 01 00 00 10 00`, now a tracked seed): its run now reserves the generic composition's 18
+items, so the ceiling is 17 and clears the range. All 384 distinct canonical Group A payloads
+replay as accepted at this revision. Each of the 32 sources has two orders and six limit settings
+(default, generous, and four per-collection offsets).
 
 ### Phase 4: running and triaging a full campaign
 
