@@ -40,7 +40,7 @@ A direct lexical hit is never gated (`memberAccessible?`'s documentation: a name
 own chain is inside every owner of what it captures). For it the proposed invariant is
 `ReqActivated C S name a`: the algorithm `a`, on the runtime chain `C` that agrees with its static
 stack `S`, has every requirement collected by the candidate static selection model
-(`reqAlg ⟨false, true⟩`, the requirements `exposureFull` checks; the independent E-18 F1 review found
+(`reqAlg ⟨false, true, false⟩`, the requirements `exposureFull` checks; the independent E-18 F1 review found
 omitted intermediate selections and fired the front-end stop rule) on an ACTIVATED level of `C`. It gives the cell
 clause directly (`paramRowOwned_of_reqActivated`), with no gate, for an alias that is no loaded
 module's root (`NotModule`; the static model collects nothing of a module root's row).
@@ -252,7 +252,7 @@ def LevelActivated (C : Option ScopeCtx) (i : Nat) : Prop :=
     level of `C`. -/
 structure ReqActivated (C : Option ScopeCtx) (S : Stack) (name : Option Ident) (a : Algorithm) : Prop where
   shape : ShapeAgrees C S
-  activated : ∀ r ∈ reqAlg ⟨false, true⟩ S [] name a, LevelActivated C r.2
+  activated : ∀ r ∈ reqAlg ⟨false, true, false⟩ S [] name a, LevelActivated C r.2
 
 /-- **THE INVARIANT GIVES THE CELL CLAUSE, with no gate**: a parameter-row alias whose parameter
     is bound in its static stack is owned when it keeps `ReqActivated`. The alias is no loaded

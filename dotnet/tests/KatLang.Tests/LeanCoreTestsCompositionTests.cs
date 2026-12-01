@@ -32,6 +32,7 @@ public class LeanCoreTestsCompositionTests
         "CollectingBindings",
         "OutputBundle",
         "NameOwnership",
+        "ExposureJudgment",
         "ValueDemand",
         "ComparisonChains",
         "SelectionValueBoundary",

@@ -22,6 +22,7 @@ import CoreTests.LazyCollections
 import CoreTests.CollectingBindings
 import CoreTests.OutputBundle
 import CoreTests.NameOwnership
+import CoreTests.ExposureJudgment
 import CoreTests.ValueDemand
 import CoreTests.ComparisonChains
 import CoreTests.SelectionValueBoundary

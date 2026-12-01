@@ -6,9 +6,13 @@ namespace KatLang.Tests.ExposureCensus;
 /// <summary>
 /// The model check M (brief section 2), run OUTSIDE the canonical Lean targets: an emit step writes
 /// every tree's encoding into ignored Lean files that print, per encoding, its id, <c>paramsBound</c>,
-/// <c>exposureFull</c> and the Lean evaluator's outcome in the census's neutral rendering; after
-/// <c>lake env lean &lt;file&gt;</c> has run each file, a check step compares that output with the C#
-/// verdicts (O and the C# outcomes) and produces M1–M4.
+/// <c>exposureFull</c>, the Lean evaluator's outcome in the census's neutral rendering, whether the tree
+/// carries the classification THE EXPOSURE JUDGMENT derives (<c>exposureAgrees</c>, Q-59) and a
+/// fingerprint of that derived classification; after <c>lake env lean &lt;file&gt;</c> has run each file,
+/// a check step compares that output with the C# verdicts (O and the C# outcomes) and produces M1–M6:
+/// M5 is a real tree whose published classification is not the derived one, M6 a copy (the same tree
+/// with one requirement changed) whose derivation differs from its real tree's or whose changed metadata the
+/// comparison accepts.
 /// </summary>
 internal static class CensusLean
 {
@@ -18,6 +22,8 @@ internal static class CensusLean
     // with SemanticExplorerHarness.Neutral / ErrorCategory), plus the subject of the three name errors.
     private const string Preamble = """
         import KatLangArityLaws.NavigationSourceDomain
+        import CoreTests.ExposureJudgment
+        open ExposureJudgmentGuards (csharpPrelude)
         open KatLang KatLang.NavigationSourceDomain
         set_option maxRecDepth 100000
         set_option maxHeartbeats 0
@@ -74,8 +80,13 @@ internal static class CensusLean
           | .ok r => "ok " ++ neutral r
           | .error e => "err " ++ errCategory e ++ errSubject e
 
+        def judged (e : Expr) : String :=
+          match derivedExposures e csharpPrelude with
+          | some members => toString (hash (toString (repr members)))
+          | none => "incomplete"
+
         def report (id : String) (e : Expr) : IO Unit :=
-          IO.println s!"CENSUS\t{id}\t{paramsBound e}\t{exposureFull e}\t{render (runResult e)}"
+          IO.println s!"CENSUS\t{id}\t{paramsBound e}\t{exposureFull e}\t{render (runResult e)}\t{exposureAgrees e csharpPrelude}\t{judged e}"
 
         end ExposureCensus
         open ExposureCensus
@@ -119,7 +130,7 @@ internal static class CensusLean
         return batch;
     }
 
-    public sealed record LeanLine(string Id, bool ParamsBound, bool ExposureFull, string Outcome);
+    public sealed record LeanLine(string Id, bool ParamsBound, bool ExposureFull, string Outcome, bool JudgmentAgrees, string Judged);
 
     private static string ManifestLine(CensusLeanItem item, string encoding)
         => $"{item.Id}\t{item.CaseId}\t{item.CopyKey}\t{item.Role}\t{item.CSharpOutcome}\t"
@@ -133,14 +144,20 @@ internal static class CensusLean
             {
                 if (!line.StartsWith("CENSUS\t", StringComparison.Ordinal)) continue;
                 var parts = line.Split('\t');
-                if (parts.Length != 5 || !bool.TryParse(parts[2], out var bound) || !bool.TryParse(parts[3], out var full)
-                    || !lines.TryAdd(parts[1], new LeanLine(parts[1], bound, full, parts[4])))
+                if (parts.Length != 7 || !bool.TryParse(parts[2], out var bound) || !bool.TryParse(parts[3], out var full)
+                    || !bool.TryParse(parts[5], out var agrees)
+                    || !lines.TryAdd(parts[1], new LeanLine(parts[1], bound, full, parts[4], agrees, parts[6])))
                     throw new InvalidDataException($"Malformed or duplicate Lean observation in {path}: {line}");
             }
         return lines;
     }
 
-    /// <summary>M1–M4, requiring complete output and a manifest matching the current trees and C# verdicts.</summary>
+    /// <summary>
+    /// M1–M6, requiring complete output and a manifest matching the current trees and C# verdicts. M5: a real tree whose
+    /// published classification is not the one the exposure judgment derives (or whose derivation is incomplete). M6: a
+    /// copy whose derived classification differs from the real tree's of the same case and probe — a copy changes one
+    /// requirement of the metadata, which the judgment never reads.
+    /// </summary>
     public static List<CensusGap> Check(string directory, IReadOnlyList<CensusLeanItem> expected, string prefix = GridPrefix)
     {
         var manifest = File.ReadAllLines(Path.Combine(directory, ManifestName(prefix)));
@@ -164,8 +181,16 @@ internal static class CensusLean
             {
                 if (!line.ParamsBound || !line.ExposureFull)
                     gaps.Add(new CensusGap("M1", "model-refuses-source", caseId, "-", $"{probe}: paramsBound={line.ParamsBound}; exposureFull={line.ExposureFull}"));
+                if (!line.JudgmentAgrees)
+                    gaps.Add(new CensusGap("M5", "model-judgment-differs", caseId, "-", $"{probe}: derived={line.Judged}"));
                 continue;
             }
+            if (!lean.TryGetValue($"{caseId}#real#{probe}", out var real))
+                throw new InvalidDataException($"The copy {id} has no real tree of the same case and probe.");
+            if (line.JudgmentAgrees)
+                gaps.Add(new CensusGap("M6", "judgment-accepts-mutation", caseId, copyKey, probe));
+            if (line.Judged != real.Judged)
+                gaps.Add(new CensusGap("M6", "judgment-reads-metadata", caseId, copyKey, $"{probe}: copy={line.Judged}; real={real.Judged}"));
             var key = (caseId, copyKey);
             copyAdmission[key] = copyAdmission.TryGetValue(key, out var seen)
                 ? (role, seen.AnyFull || line.ExposureFull, seen.AllFull && line.ExposureFull)

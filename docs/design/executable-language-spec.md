@@ -36,7 +36,7 @@ either the implementation drifted (fix the implementation) or the language
 intentionally changed (edit the canonical case in a reviewed diff, then
 regenerate the derived artifacts).
 
-The [exposure-shape cases](../../conformance/features/exposure-shapes.json) cover the container, member route, capture position and access site. The feature file holds each program and its reviewed expectation. `PortableConformanceTests` checks that every matrix cell is represented. Both evaluators enforce the exposure classification.
+The [exposure-shape cases](../../conformance/features/exposure-shapes.json) cover the container, member route, capture position and access site. The feature file holds each program and its reviewed expectation. `PortableConformanceTests` checks that every matrix cell is represented. Both evaluators enforce the exposure classification, and since Q-59 the classification each Lean-guarded case's encoded tree carries is compared with Lean's exposure judgment (`exposureAgrees` over `languageSpecPrograms`, `lean/KatLangArityLaws/ExposureJudgmentCorpus.lean`).
 
 THE DEFERRED-BRANCH ROUTE of that matrix is C#-ONLY and is NOT part of this
 corpus: a clause that loads its module on demand needs a downloader and

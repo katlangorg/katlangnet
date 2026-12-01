@@ -1,5 +1,7 @@
 # KatLang Semantic Constitution: law summary
 
+> **Q-59 — owner decision of 2026-12-01, implemented and recorded 2026-12-01 (the exposure judgment).** For elaborated source, Lean independently specifies exactly which enclosing parameter or clause-binder bindings each declared member requires; an empty set makes the member exported, a nonempty set makes it local-only and names its owners; the optimized C# front end computes the same classification and bindings. Lean's `deriveExposure` is that specification, derived without reading the exposure metadata a tree carries; C# agreed on every compared program, so no behavior changed, and both evaluators keep enforcing the metadata they receive. RES-08 loses *(C#-only Open Q-59)* and PROP-08 *(Open Q-59)*; no law title changed, and no law was added, retired or renumbered.
+
 > **Q-44 resolved by owner decision (recorded 2026-12-01).** [RES-01](constitution.md#res-01--the-owner-walk-the-nearest-owning-scope-that-declares-a-name-decides) gives the scoped rename law. FWD-02 records the forwarding consequences and retains its C#-only classification.
 
 > **Q-41 resolved by owner decision on 2026-12-01.** [RUN-03](constitution.md#run-03--runtime-protection-is-host-policy-it-may-stop-a-run-never-redefine-it) records cancellation at engine entry and exit. RUN-01 covers strategy-neutral accounting on error paths and the host APIs for missing output. RUN-04 governs errors from source processing. Q-82 remains open under RUN-03.
@@ -171,7 +173,7 @@ Derived from the headings of `constitution.md`, which is the one maintained edit
 - **RES-05** A property may not share a name with a parameter of its own or of any enclosing owner
 - **RES-06** Builtins are ordinary, shadowable prelude bindings: the resolved identity decides, never the spelling or the argument count
 - **RES-07** A name inside a declaration denotes what its declaration site sees (lexical scoping), never what the caller or opener sees
-- **RES-08** Visibility selects; accessibility is checked on the selected member afterwards (K1-08) *(C#-only Open Q-59)*
+- **RES-08** Visibility selects; accessibility is checked on the selected member afterwards (K1-08)
 - **RES-09** One resolution for every layer, position and execution path
 - **RES-10** Declaration order within a scope is not observable
 
@@ -198,7 +200,7 @@ Derived from the headings of `constitution.md`, which is the one maintained edit
 - **PROP-05** How a property's value is consumed never causes its body to run again
 - **PROP-06** Only property-style reads reuse the entry: an explicit call invokes afresh and never reads or replaces it, a zero-supply call may only establish an empty one, and freshness is local *(Open)*
 - **PROP-07** Cache identity is the resolved binding, never the spelling or the access path
-- **PROP-08** Storage follows the declaring binding and its owning invocation: every actual call of an owner has fresh inner bindings, reads in one call share them, and a binding no call owns is one value per run; exposure decides accessibility and detachment, never lifetime *(Open Q-59)*
+- **PROP-08** Storage follows the declaring binding and its owning invocation: every actual call of an owner has fresh inner bindings, reads in one call share them, and a binding no call owns is one value per run; exposure decides accessibility and detachment, never lifetime
 - **PROP-09** A binding's entry is created only by its outermost evaluation, and only if it succeeds; the entry is final for the run
 
 ## BOOLCMP — Booleans, truth, comparison chains, and builtin `if`

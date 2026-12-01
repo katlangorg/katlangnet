@@ -62,7 +62,7 @@ namespace KatLang.Tests.ExposureCensus;
 /// <c>emit-lean</c> — writes the encodings of the grid's model sample (its 3-way subset, the fixed cases and the retained
 /// witnesses) and of the extension's (the extension cover, the settlement families, the module cover and the deconstruction
 /// and carrier families) as Lean batch files for <c>lake env lean</c>;
-/// <c>check-lean</c> — reads both samples' batch outputs and compares M1–M4 with the list;
+/// <c>check-lean</c> — reads both samples' batch outputs and compares M1–M6 with the list (M5 and M6: the exposure judgment, Q-59);
 /// <c>emit-head</c> — writes every valid case's probe programs and module fixtures for the HEAD a4b545e8 probe,
 /// the probe's scratch project (<see cref="CensusHeadProbe"/>, tracked in this folder) and the
 /// commands that build and run it;
@@ -937,7 +937,7 @@ public sealed class ExposureCensusTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// <c>check-lean</c>: M1–M4 over both model samples, each requiring its complete batch output and a manifest equal to the
+    /// <c>check-lean</c>: M1–M6 over both model samples, each requiring its complete batch output and a manifest equal to the
     /// current encodings and C# verdicts, compared with the ratchet's M lines (the grid's gaps in <c>lean-gaps.txt</c>, the
     /// extension's in <c>lean-extension-gaps.txt</c>).
     /// </summary>
@@ -960,7 +960,7 @@ public sealed class ExposureCensusTests(ITestOutputHelper output)
             ids.UnionWith(manifest.Select(l => l.Split('\t')[1]));
             gaps.AddRange(sample);
         }
-        AssertMatchesRatchet(gaps, ids, new HashSet<string>(["M", "M1", "M2", "M3", "M4"], StringComparer.Ordinal), "lean", completeDomain: true);
+        AssertMatchesRatchet(gaps, ids, new HashSet<string>(["M", "M1", "M2", "M3", "M4", "M5", "M6"], StringComparer.Ordinal), "lean", completeDomain: true);
     }
 
     // ── HEAD a4b545e8 comparison ────────────────────────────────────────────────────────────────────

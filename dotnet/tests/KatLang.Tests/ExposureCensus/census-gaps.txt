@@ -1,6 +1,6 @@
 # E-18 route census ratchet (ExposureCensusTests): every current gap, exactly.
 # Columns (tab-separated): check, class, case or family id, reader, detail.
-# Checks: U under-charge, O over-charge, E engine disagreement, T deconstruction twin, R static-route twin, P module provider (verdict, provider twin, validity), W work, M1-M4 model (check-lean mode).
+# Checks: U under-charge, O over-charge, E engine disagreement, T deconstruction twin, R static-route twin, P module provider (verdict, provider twin, validity), W work, M1-M4 model and M5-M6 exposure judgment (check-lean mode; M5 a published classification that is not the derived one, M6 a changed derivation or an accepted metadata mutation).
 # O over-charge tags (inherited/new) are decided against HEAD a4b545e8 by check-head mode.
 O	over-charge-inherited	selfcheck=I25-eager-own-open	A	r=y@0
 # The extension's model sample: the two M2 lines of the off-chain re-entry readers (settlement=re-entry-2 H and settlement=re-entry-4 H3, r=y@0; listed 2026-11-19 as the open owner question of 0a1718d2) are RETIRED. The owner decided it on 2026-11-29 (the check-site rule): the front end no longer charges those readers the y@0 of a check that can never pass, and the static model, which already admitted their copies without it, agrees (check-lean of 2026-11-29: no new gap, these two no longer occur).

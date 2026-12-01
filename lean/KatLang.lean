@@ -603,8 +603,12 @@ def CallableSignature.acceptsItemCount (signature : CallableSignature) (count : 
   | some _ => count >= signature.requiredNormalParameterCount
   | none => count == signature.parameters.length
 
-/-- Exposure classification of a `PropDef`: an INPUT to lookup, computed by the C# front
-    end and never derived here. SELECTION never depends on it: `open` selects public
+/-- Exposure classification of a `PropDef`: an INPUT to lookup, which the evaluator
+    enforces as the tree supplies it. For elaborated source, THE EXPOSURE JUDGMENT
+    (`deriveExposure`, at the end of this file; Q-59) specifies it exactly, with the owner
+    positions of `PropDef.requiredOwnerDepths`, and the C# front end computes the same
+    classification; a host-built tree is evaluated with the metadata its host wrote.
+    SELECTION never depends on it: `open` selects public
     members and structural dot access selects declared members; whether the selected
     member may be USED at an access site is `memberAccessible?`, decided after selection.
     `.localCapturedAncestorParams required`: the value requires the inputs `required`,
@@ -16173,7 +16177,7 @@ def exportRunValue (value : Result) : EvalM Result := do
 /-- ROOT ROW INPUTS (Q-42, owner decision of 2026-11-28): for each written OUTPUT ROW of the
     program root, in written order, the INFERRED ROOT INPUTS that row requires, in the root's
     signature order (`[]` for a row that requires none). An INPUT to the model, computed by the C#
-    front end and never derived here, exactly like `PropDef.exposure`: which names become inputs
+    front end and never derived here: which names become inputs
     of the root is inference, which Lean does not model (PAR-03), and a row requires an input
     exactly when a property declared at the root with that row as its body would be classified
     local-only on it — the input the row reads, the argument of a call formula lifting synthesized
@@ -16410,5 +16414,1498 @@ def postElabInvariantAlg : Algorithm -> Bool
 termination_by a => sizeOf a
 decreasing_by validation_decreasing
 end
+
+end KatLang
+
+/-! # Static exposure: the selection model (E-18) and the exposure judgment (Q-59)
+
+The STATIC facts of a program the evaluator's pre-evaluation validation does not check
+(`validateExprTree` accepts any `.param`; nothing reads `PropDef.exposure` before evaluation),
+stated as DECIDABLE functions of a program expression: binding, the static selection model of
+exposure and its admission predicates. The evaluator never evaluates them, and none of them is a
+rejecting check. THE EXPOSURE JUDGMENT (Q-59, the next section) derives the classification from
+them, and `KatLangArityLaws/NavigationSourceDomain.lean` states the source domain over them and
+proves its theorems (`NavigationContract` reduces "a reachable production navigation is a
+navigation-core run" to one per-body obligation whose cell clause rests on these facts).
+
+## The static scope stack
+
+A program is walked with the stack of the scope levels the evaluator will wire around each
+position, innermost first (`Level`: the names the level binds, the members it declares, its
+`open` targets, the property whose body it is, its path from the program root, and its declaration id):
+
+* `Algorithm.mk` pushes its own level (its parameter names, its properties, its opens); a LOADED
+  MODULE (`Algorithm.isModuleRoot`) is rooted at the prelude (`Algorithm.withParent`): its level
+  starts a fresh stack;
+* `Algorithm.alias` pushes its own level (no parameters, its own properties) — the alias is the head
+  when its row is resolved (`resolveAliasStepWith`, `aliasBindingCell`); a loaded module whose ROOT
+  is an alias is rooted at the prelude like any module, so its level starts a fresh stack too;
+* a clause family pushes, for each branch, the BINDER level of the branch's pattern (the family
+  scope `wireSelectedBranchBody` publishes: the family's identity and opens, the binders as
+  parameters) under the branch body's own level;
+* an inline block (`Expr.algorithmExpr`) is an algorithm at its written position (`wireToCaller`).
+
+The prelude level is not on the stack: it binds no parameter and declares only builtins, which the
+lookup reaches after every level's own declarations and BEFORE any `open` (`preludeDeclares`).
+
+## The predicates
+
+* `paramsBound` — every `.param x` occurrence is bound by a level of its stack. (An unbound
+  occurrence has no owner: `requiredParameterOwner?` finds none, the read falls to the reading
+  context's own tier, and a parameter-row alias over it allocates on every chase.)
+* `exposureFull` — STATIC EXPOSURE (value level): for every declared member, every
+  enclosing-level input collected below is among its declared requirements (`PropDef.exposure`, at
+  the owner positions of `PropDef.requiredOwnerDepths` when present, else the nearest owner of each
+  name), and every selection on the way is DECIDED. A row reaches
+  - a parameter it names (`.param`);
+  - what the declaration a NAME selects declares, by the evaluator's full lookup
+    (`lookupLexicalPropertyRaw`): the direct lexical chain, then the prelude, then the opens level
+    by level (`lookupOpenPropertiesInChain`): at each level the targets' PROVIDERS, each counted once
+    by static identity (`dedupKeys`, the static `resolveAllOpens` deduplication: the resolved
+    declaration in its declaring scope, normalized through transparent references). Independent
+    written blocks keep their positions. Module tokens and shared declarations in their declaring
+    scopes distinguish providers. The first level some provider provides the name publicly
+    decides — exactly one provider selects its member, two or more select NOTHING
+    (`ambiguousOpen`) and the search stops, a target that fails fails the level;
+  - what the declaration a STATIC DOTTED PATH selects declares (`resolveDotReceiver?`,
+    `selectDotEdge`): the head by the same full lookup, each receiver read through its STRUCTURE
+    (`resolveAliasStructure`: a transparent reference is what its target selects in the reference's
+    OWN scope by the full lookup, opens included — `staticPathSelectWith` — a carrier is itself, a
+    runtime row has none), each step a DECLARED member (private included). The receiver's value is
+    not read when the path selects a declaration; an edge that selects none (a structural miss, a
+    parameter or computed receiver: the fallback MAY be selected) requires its receiver and its
+    fallback.
+  - An `open` target is resolved as `resolveOpen` does: a direct-lexical head (`resolveAlgForOpen`),
+    PUBLIC steps, the provider read through `openStructure` (a reference's head direct-lexically; a
+    carrier, a runtime row, an `.Algorithm` link: its own namespace); a block at the prelude; a
+    builtin or argument-requiring provider refused.
+
+  Every selection returns its TRAIL (`Hit`): every declaration the evaluator access-checks on the
+  way (`memberAccessible?`) — each member a path step selects (an intermediate one included:
+  `Lib.Sub.Q` charges `Sub` and `Q`), the selections of every transparent reference's target walk it
+  crosses (made in the reference's own scope, through chains), the providers' walks of EVERY open
+  level a lookup consults up to and including the deciding one (`resolveAllOpens` resolves all of a
+  level's opens before the name is looked up, so a target that does not provide the name is on the
+  trail too), and an open-provided member. A name the owner walk finds, a reference found that way,
+  and a block head are not on it: their VALUE is not read when a member is selected. A selected
+  member's requirement counts at the level its position names; when the reader is not inside that
+  level (the anchoring of a container's chain, `75c3f1f2`), it is not the reader's. This is the
+  owner decision of 2026-11-13 (exposure charges exactly the access checks and value reads the
+  evaluator performs on static selections), which the C# front end now implements
+  (`PropertyExposureResolver`). The model records each check at the site where it occurs.
+  An impossible check at that site contributes no requirement.
+
+  A loaded module's identity is its declaration token. For another identified declaration
+  `Located.providerKey` compares its declaration in its declaring scope. An unidentified
+  declaration retains its position. Target walks precede deduplication and keep their original
+  trail and cycle keys. `Located.ownScope` cuts the chain of every loaded root, including an
+  alias: its row, opens and members are resolved there. Its transparent reference can consult its
+  own opens on a value walk, while an open-target walk uses direct lexical lookup. Outside a
+  module, `declaringScope` ends at the first freshly identified level and uses its position for
+  that level and the chain above. The associated source, host-built and corpus evidence and the
+  limits of these comparisons are recorded in [ledger E-18.12](../docs/design/formal-correspondence-ledger.md#e-1812-the-static-exposure-model-f1).
+
+  Runtime-only routes — parameter and computed heads, `.Algorithm` links, runtime reference rows —
+  contribute nothing statically (`Sel.runtime`). A chase meeting a key it already passed is the
+  alias cycle production refuses (nothing is read), or, deciding an `.Algorithm` row's route, the
+  runtime route (`aliasStepIsRuntime`). A selection the model cannot decide — the fuel `selFuel`
+  (derived from the program) exhausted — is `Sel.stuck`, and makes the member's check FALSE, never
+  "requires nothing". The metadata is required to be closed under these rules (a post-fixed point),
+  never least.
+* THE EAGER OWN-OPEN CHARGE (`Mode.eager`, `eagerOpenRequirements`): the walk of each dotted,
+  name-headed `open` target of a level the member's value enters, charged from that level whether
+  or not a lookup consults it (E-18 I25, left by decision). The current rule charges it
+  (`ruleMode`, `exposureRuleClosed`); `exposureFull` does not, and keeps its meaning for the
+  theorems stated over it.
+* `exposureComplete` — the DIRECT-LEXICAL FRAGMENT (no dotted or opened selection, every dot edge
+  charging its receiver and fallback), kept because the B2 preparation's results are stated over it.
+* `exposureDeep` — the direct-lexical closure over the member's WHOLE subtree, the bodies of the
+  members it declares and its open targets included: a container that declares a capturing member
+  is itself local-only.
+
+A requirement is `(name, depth)`: the parameter and the level that binds it, counted from the
+member's DECLARING level (depth 0), as `PropDef.requiredOwnerDepths` counts.
+
+## Termination
+
+Every selection function takes fuel; `selFuel R e` is derived from the selection's stack and
+expression. The argument: along one recursion path, a value-mode chase passes each transparent
+reference at most once (its key joins `visited`; a repeat is the cycle), so at most `A + 1` alias hops,
+`A` the alias declarations reachable; between hops it spends one frame on the path, at most
+`|S|` frames on the open levels of the head lookup (each level's providers in a fresh open-mode
+subtree of at most `(A + 1)(2L + 4) + 1` frames: open targets never consult an open), and at most
+`2L + 2` frames on the steps, `L` the longest written path. The trail adds no call: each function
+returns what its calls returned, appended, so the recursion and its frame count are unchanged. Reachable declarations lie in the
+declarations and open targets of the reader's stack and in the written expression, so `A`, `L` and
+every stack length are bounded by `n` (`selFuel`), and `4 n³ + 16` exceeds the count. This
+SUFFICIENCY is argued, NOT PROVED: a proof needs the invariant that every located algorithm is a
+subterm of the stack's declarations with a key no other alias declaration shares, which the
+model does not carry. Exhaustion is fail-closed either way: a selection never silently drops.
+
+## Parameter-row consequence
+
+`declared_paramRow` (`KatLangArityLaws/NavigationSourceDomain.lean`) concerns an exposed parameter-row alias other than a loaded module root.
+Given `memberExposed` and the nearest binding's owner index, its declared requirements contain
+that name and index. A module's chain begins at its own root. For the model's assumptions,
+the domain of the fixtures, the census and the source-entry obligation, see [ledger E-18.12](../docs/design/formal-correspondence-ledger.md#e-1812-the-static-exposure-model-f1).
+-/
+
+namespace KatLang.NavigationSourceDomain
+
+/-- One level of the static scope stack: the names it binds, the members it declares, its `open`
+    targets, the property whose body it is (`none` for a block, a branch body, the root), and its
+    positional key (a name path; an anonymous level is `"#"`). The algorithm's declaration id
+    supplies its module provenance for provider comparison. -/
+structure Level where
+  params : List Ident
+  props : List PropDef
+  opens : List Expr := []
+  self : Option Ident := none
+  key : List String := []
+  declarationId : Option PropertyIdentity := none
+  isPrelude : Bool := false
+
+/-- The static scope stack of a position, innermost level first. -/
+abbrev Stack := List Level
+
+/-- Only the host's additional prelude declarations survive a lexical cut. The ordinary Lean
+    builtins are recognized by `preludeDeclares` even with the default empty stack. -/
+def Stack.atPrelude (stack : Stack) : Stack :=
+  (stack.getLast?.filter (·.isPrelude)).toList
+
+
+/-- A required input of a member: the parameter and the depth of the level that binds it, counted
+    from the member's declaring level. -/
+abbrev Requirement := Ident × Nat
+
+/-- What a walk collects: `deep` walks declared members' bodies and open targets too; `full` counts
+    the dotted and opened selections; `eager` adds THE EAGER OWN-OPEN CHARGE of every level the walk
+    enters (`eagerOpenRequirements`), which the current rule charges and `exposureFull` does not. -/
+structure Mode where
+  deep : Bool
+  full : Bool
+  eager : Bool
+
+/-- The nearest level of `stack` that binds `name`. -/
+def ownerIndex? : Stack → Ident → Option Nat
+  | [], _ => none
+  | level :: rest, name =>
+      if level.params.contains name then some 0 else (ownerIndex? rest name).map (· + 1)
+
+/-- The nearest level of `stack` that declares a property `name`, with that property: the direct
+    lexical chain of `lookupLexicalPropertyRaw` (own properties, then the parents'). -/
+def propIndex? : Stack → Ident → Option (Nat × PropDef)
+  | [], _ => none
+  | level :: rest, name =>
+      match lookupPropDefAny? level.props name with
+      | some p => some (0, p)
+      | none => (propIndex? rest name).map (fun found => (found.1 + 1, found.2))
+
+/-- Whether the PRELUDE declares `name`. Every source chain ends at the prelude (a program's root and
+    a loaded module are wired under it), and the ownership-first lookup reaches it before any `open`:
+    a name it declares is a builtin, never an opened member. -/
+def preludeDeclares (name : Ident) : Bool := (Algorithm.lookupPropDefAny? preludeAlg name).isSome
+
+/-- A property name occupies one path segment. Double an initial `#` so host-built names
+    are disjoint from the walk's anonymous, block, open-target and alias-target segments. -/
+def propertySegment (name : Ident) : String :=
+  if name.startsWith "#" then "#" ++ name else name
+
+/-- The position of the head of a stack, or the empty path at its root. -/
+def stackKey (stack : Stack) : List String :=
+  match stack with | level :: _ => level.key | [] => []
+
+/-- The key of a level pushed on `stack` for the body of `self` (`"#"`: an anonymous level). -/
+def childKey (stack : Stack) (self : Option Ident) : List String :=
+  stackKey stack ++ [(self.map propertySegment).getD "#"]
+
+/-- A clause family's level pushed on `stack` (`params` its binders, none for the family's own
+    open-target level): the family's identity and opens. -/
+def familyLevel (params : List Ident) (opens : List Expr) (self : Option Ident) (stack : Stack) : Level :=
+  { params := params, props := [], opens := opens, self := self, key := childKey stack self }
+
+/-- The requirements a member DECLARES, as owner positions from its declaring level (the head of
+    `stack`): the retained positions when the tree carries them, else the nearest owner of each
+    named input — the convention `memberAccessible?` reads. -/
+def declared (stack : Stack) (p : PropDef) : List Requirement :=
+  match p.exposure with
+  | .exported => []
+  | .localConditional => []
+  | .localCapturedAncestorParams required =>
+      match p.requiredOwnerDepths with
+      | some positions => positions.filterMap (fun entry => entry.2.map (fun depth => (entry.1, depth)))
+      | none => required.filterMap (fun name => (ownerIndex? stack name).map (fun depth => (name, depth)))
+
+/-- A requirement written at index `index` of the stack `inner ++ outer`, as seen from OUTSIDE
+    `inner`: nothing when a level of `inner` supplies it. -/
+def escaping (inner : Stack) (name : Ident) (index : Nat) : List Requirement :=
+  if index < inner.length then [] else [(name, index - inner.length)]
+
+/-- What a reference to the property `name` requires of the levels outside `inner`: the declared
+    requirements of the member the direct lexical chain selects, re-based. A name no level declares
+    requires nothing here (see `openedRequirements`). -/
+def referenceRequirements (outer inner : Stack) (name : Ident) : List Requirement :=
+  match propIndex? (inner ++ outer) name with
+  | none => []
+  | some (index, p) =>
+      (declared ((inner ++ outer).drop index) p).flatMap fun requirement =>
+        escaping inner requirement.1 (index + requirement.2)
+
+/-! ## Static selection (the `full` mode) -/
+
+/-- The own level of an algorithm, `key` its static key, `self` naming the property whose body it is. -/
+def levelOf (key : List String) (self : Option Ident) (a : Algorithm) : Level :=
+  { params := a.params, props := a.props, opens := a.opens, self := self, key := key,
+    declarationId := a.declarationId }
+
+/-- An algorithm a static selection reaches, located relative to a READER's stack `R`: the property
+    whose body it is, the static stack of the level that declares it (its parent chain), for each
+    level of that stack its index on `R` when the reader is inside that level, the index on `R` of
+    its OWN level when the reader is inside it, its static KEY (the declaring level's key and its
+    name: the static identity of the declaration, never its spelling), and the declaration. -/
+structure Located where
+  name : Option Ident
+  alg : Algorithm
+  stack : Stack
+  map : List (Option Nat)
+  self : Option Nat
+  key : List String := []
+  prop : Option PropDef := none
+
+/-- The positions of `R`'s own levels from index `i`. -/
+def readerMap (R : Stack) (i : Nat) : List (Option Nat) :=
+  (List.range (R.length - i)).map fun k => some (i + k)
+
+/-- The index on `R` of the own level of property `name` declared at index `declaredAt` of `R`: the
+    level just inside, when it is that property's body (the reader is inside the property). -/
+def insideIndex (R : Stack) (declaredAt : Option Nat) (name : Ident) : Option Nat :=
+  match declaredAt with
+  | some (.succ k) => if (R[k]?.bind Level.self) = some name then some k else none
+  | _ => none
+
+/-- The property `p` found at index `i` of a scope stack `S` whose levels sit at `M` on `R`. -/
+def foundAt (R S : Stack) (M : List (Option Nat)) (i : Nat) (p : PropDef) : Located :=
+  { name := some p.name, alg := p.alg, stack := S.drop i, map := M.drop i,
+    self := insideIndex R (M[i]?.join) p.name,
+    key := (match S[i]? with | some level => level.key | none => []) ++ [propertySegment p.name], prop := some p }
+
+/-- The scope a located algorithm's OWN level heads, with the positions of its levels on `R`: its own
+    level over its declaring stack. It is the scope its members are declared in (`memberOf`) and, for
+    a transparent reference, the scope its target is resolved from (`structureOf`:
+    `resolveAliasStepWith` pushes the reference, `openStructure` looks the head up from it). A LOADED
+    MODULE is rooted at the prelude wherever it is held (`Algorithm.withParent`, a root that is an
+    alias included): its chain is CUT at its own level, so neither a member nor the root's own
+    target sees a level of its holder. The positional key is not cut: it stays the path from the
+    program root. -/
+def Located.ownScope (c : Located) : Stack × List (Option Nat) :=
+  let own := levelOf c.key c.name c.alg
+  if c.alg.isModuleRoot then
+    let global := c.stack.atPrelude
+    (own :: global, c.self :: global.map (fun _ => none))
+  else (own :: c.stack, c.self :: c.map)
+
+/-- The member `p` of a located container `c`, declared in the container's own scope
+    (`Located.ownScope`: cut at a loaded module). -/
+def memberOf (R : Stack) (c : Located) (p : PropDef) : Located :=
+  { name := some p.name, alg := p.alg, stack := c.ownScope.1, map := c.ownScope.2,
+    self := insideIndex R c.self p.name, key := c.key ++ [propertySegment p.name], prop := some p }
+
+/-- The OUTCOME of a static selection. -/
+inductive Sel (α : Type) where
+  /-- The selection reaches this. -/
+  | found (a : α)
+  /-- It selects nothing, as production: a structural miss, an undeclared name, a builtin, or a
+      production refusal (an ambiguous open level, a failing open target). `checked` holds the
+      declarations access-checked before it ended. -/
+  | miss (checked : List Located)
+  /-- Decided only at run time: a parameter or computed receiver, an `.Algorithm` link, a runtime
+      reference row. The end contributes nothing statically; `checked` holds the declarations
+      access-checked before it (the static prefix of `Lib.Sub.Algorithm` checks `Sub`). -/
+  | runtime (checked : List Located)
+  /-- The model cannot decide (the fuel ended): the member's check FAILS CLOSED. -/
+  | stuck
+  deriving Inhabited
+
+/-- What a selection reaches, with its TRAIL: every declaration the evaluator ACCESS-CHECKS on the way
+    (`memberAccessible?`), in order — each member a path step selects, the selections of every
+    transparent reference's target walk crossed (made in the reference's own scope), the providers'
+    walks of every open level a lookup consults (`resolveAllOpens` resolves them all, used or not),
+    and the member an open provides. A name the owner walk finds and a block head are not on it: their
+    VALUE is not read when a member is selected. -/
+structure Hit where
+  loc : Located
+  trail : List Located
+
+/-- Continue a selection with what it found. -/
+def Sel.bind {α β : Type} : Sel α → (α → Sel β) → Sel β
+  | .found a, f => f a
+  | .miss checked, _ => .miss checked
+  | .runtime checked, _ => .runtime checked
+  | .stuck, _ => .stuck
+
+/-- A selection made AFTER `checked` was access-checked: its trail, or the checked prefix of its
+    missing or runtime end, starts with `checked`. -/
+def Sel.after (checked : List Located) : Sel Hit → Sel Hit
+  | .found h => .found ⟨h.loc, checked ++ h.trail⟩
+  | .miss later => .miss (checked ++ later)
+  | .runtime later => .runtime (checked ++ later)
+  | .stuck => .stuck
+
+/-- THE SITE OF A CHECK (owner decision Q2, 2026-11-14). The evaluator makes an access check in ONE
+    scope: the reader's own for a written path and for the member an `open` provides, the CONSULTED
+    level's for an open target's walk (a crossed reference's target walk included), the REFERENCE's
+    own for a value crossing. A declared requirement counts at the level its position names only when
+    that level is on the chain of the scope the check is made in; a check made inside another one
+    counts only where both chains meet. `L.within scope` is the declaration `L` as checked from inside
+    the scope whose levels are at the positions `scope` of the reader's stack: every other position
+    names no level there. A check whose owner is not on its site's chain can never pass, so it
+    requires nothing (owner decision Q1 = (b), 2026-11-14). The reader's own scope holds every
+    position, so it restricts nothing. -/
+def Located.within (scope : List (Option Nat)) (L : Located) : Located :=
+  { L with map := L.map.map fun position => if position.isSome && scope.contains position then position else none }
+
+/-- Every check a selection made, as made from inside `scope`. The selected declaration is unchanged. -/
+def Sel.within (scope : List (Option Nat)) : Sel Hit → Sel Hit
+  | .found h => .found ⟨h.loc, h.trail.map (Located.within scope)⟩
+  | .miss checked => .miss (checked.map (Located.within scope))
+  | .runtime checked => .runtime (checked.map (Located.within scope))
+  | .stuck => .stuck
+
+/-- All of a level's providers, or the first outcome that is not one (a stuck provider first:
+    fail closed; then a failing target, which fails the whole open level in production). -/
+def Sel.all {α : Type} (xs : List (Sel α)) : Sel (List α) :=
+  if xs.any (fun x => match x with | .stuck => true | _ => false) then .stuck
+  else
+    let found := xs.filterMap fun x => match x with | .found a => some a | _ => none
+    if found.length = xs.length then .found found else .miss []
+
+/-- The DECLARING SCOPE of a shared declaration, as `sameDeclaringScope` compares it: `owners`, from
+    its immediate owner outward, the levels production identifies by a SUPPLIED identity — a shared
+    declaration, by its full identity (its view included) and binder names — and where they end:
+    * `anchor = none`: at the prelude. A loaded module is rooted there (it is the last owner), and so
+      is a declaration with no enclosing level at all, a block an `open` writes;
+    * `anchor = some key`: at the first level production identifies AFRESH. An unmarked occurrence
+      receives a fresh syntax id, so it is one scope exactly when it is one written occurrence: its
+      POSITION, which fixes every level above it too. -/
+structure DeclaringScope where
+  owners : List (PropertyIdentity × List Ident)
+  anchor : Option (List String)
+  deriving BEq
+
+/-- The declaring scope of a declaration whose declaring stack is `stack`. -/
+def declaringScope : Stack → DeclaringScope
+  | [] => ⟨[], none⟩
+  | level :: rest =>
+      match level.declarationId with
+      | some (.module token) => ⟨[(.module token, level.params)], none⟩
+      | some (.moduleView token view) => ⟨[(.moduleView token view, level.params)], none⟩
+      | some (.shared token) =>
+          let outer := declaringScope rest
+          ⟨(.shared token, level.params) :: outer.owners, outer.anchor⟩
+      | some (.sharedView token view) =>
+          let outer := declaringScope rest
+          ⟨(.sharedView token view, level.params) :: outer.owners, outer.anchor⟩
+      | _ => ⟨[], some level.key⟩
+
+/-- Identity for counting open providers: a declaration production identifies afresh by its written
+    POSITION; a declaration with a supplied identity — a loaded module, a shared declaration — by
+    that identity under its declaring scope, wherever it is written. Both alternatives are needed
+    side by side: a shared declaration under two unmarked owners is two providers, and one under one
+    declaring scope is one provider at any two positions. -/
+inductive ProviderKey where
+  | position (path : List String)
+  | declared (declaration : PropertyIdentity) (scope : DeclaringScope)
+  deriving BEq
+
+/-- A module is wired at the prelude regardless of its holder. A shared declaration also needs the
+    identity of its declaring scope (`declaringScope`), inside a module and outside one. In both
+    cases the provider's own view is erased as it is in `sameRepeatedCallableIdentity`. Navigation
+    and alias-cycle detection continue to use `c.key`. -/
+def Located.providerKey (c : Located) : ProviderKey :=
+  match PropertyIdentity.callableDeclaration c.alg.declarationId with
+  | some (.module token) => .declared (.module token) ⟨[], none⟩
+  | some (.shared token) => .declared (.shared token) (declaringScope c.stack)
+  | _ => .position c.key
+
+/-- Keep the first reach of each provider after collecting all target walks, before member lookup.
+    Two distinct providers that expose the same member still give two hits. -/
+def dedupKeys (seen : List ProviderKey) : List Located → List Located
+  | [] => []
+  | x :: rest =>
+      let key := x.providerKey
+      if seen.contains key then dedupKeys seen rest else x :: dedupKeys (key :: seen) rest
+
+/-- The positions of a list's elements. -/
+def indexed {α : Type} : Nat → List α → List (α × Nat)
+  | _, [] => []
+  | i, x :: rest => (x, i) :: indexed (i + 1) rest
+
+/-- What a path's walk reads: a VALUE or alias-target path (the full lookup, opens included, at the
+    head; declared members), the target path of a REFERENCE inside `openStructure` (direct-lexical
+    head; declared members), or an open TARGET (direct-lexical head; PUBLIC members). -/
+inductive Walk where
+  | value
+  | reference
+  | target
+  deriving DecidableEq
+
+mutual
+  /-- The STRUCTURE of a located algorithm, with the trail of the target walks it crosses. In the value
+      mode (`opn = false`) it is the structure chase (`resolveAliasChase false true`): a transparent
+      reference is the structure of what its target selects in the reference's own scope
+      (`staticPathSelectWith`: the full lookup, opens included), a carrier is itself, a runtime row is
+      `runtime`. In the open mode it is `openStructure`: the target's head is resolved direct-lexically
+      only, a runtime or non-static target is the reference's own namespace. Every member a target walk
+      selects is access-checked (`aliasStepNavigateWith`, `openNavigateWith`), so it joins the trail,
+      checked from the SITE the evaluator makes that check in (Q2). In the value mode that is the
+      reference's OWN scope (the chase pushes the reference): everything the chase checks, to its end,
+      is checked `within` that scope. In the open mode it is the site of whoever opened it
+      (`openStructure` keeps the consulted level's context through every reference it reads), so
+      nothing is restricted here. A runtime end in the open mode is the reference's own namespace,
+      reached AFTER the checks of its static prefix, which stay on the trail. A key met twice on one
+      chase is the alias cycle production refuses (`miss`), or — deciding an `.Algorithm` row's route —
+      the runtime route. The reference's own scope is `Located.ownScope`: a reference that is a LOADED
+      MODULE's root resolves its target on a chain ending at the prelude (`Algorithm.withParent`).
+      Only the value route can consult the reference's own opens (`walkPath`). -/
+  def structureOf (R : Stack) (opn : Bool) : Nat → List (List String) → Located → Sel Hit
+    | 0, _, c =>
+        match c.alg with
+        | .alias _ _ _ _ _ true => .stuck
+        | _ => .found ⟨c, []⟩
+    | .succ fuel, visited, c =>
+        match c.alg with
+        | .alias _ _ _ target _ true =>
+            -- A repeated key is an alias cycle: production refuses it (`illegalInEval`; in the open
+            -- mode `openStructure`'s exhausted fuel), unless it is met deciding an `.Algorithm` row's
+            -- route, where every failure is the runtime route (`aliasStepIsRuntime`).
+            let failed : List Located → Sel Hit := fun checked =>
+              if !opn && target.isRuntimeAliasRow then .runtime checked else .miss checked
+            if visited.contains c.key then failed []
+            else
+              match Expr.staticAliasPath? target with
+              | none => if opn then .found ⟨c, []⟩ else failed []
+              | some (head, steps) =>
+                  let scope := c.ownScope.1
+                  let own := c.ownScope.2
+                  let chased : Sel Hit :=
+                    match walkPath R (if opn then .reference else .value) fuel (c.key :: visited)
+                        scope own head steps (c.key ++ ["#target"]) with
+                    | .found v => Sel.after v.trail (structureOf R opn fuel (c.key :: visited) v.loc)
+                    | .runtime checked => if opn then .found ⟨c, checked⟩ else .runtime checked
+                    | .miss checked => failed checked
+                    | .stuck => .stuck
+                  if opn then chased else chased.within own
+        | _ => .found ⟨c, []⟩
+
+  /-- A static path from the scope stack `S` (its levels at `M` on `R`): its head — a name by the
+      full lookup (`value`: the direct chain, then the prelude, then the opens level by level) or the
+      direct chain only (`reference`, `target`), or a block (wired at `S`; an open target's block at
+      the prelude) — then its member steps. A head the owner walk finds, and a block head, are not on
+      the trail; an opened head is (with the walks of the open levels consulted). The walk's own
+      selections, its member steps and an opened head's provided member, are checked from the site of
+      whoever walks: nothing is restricted here. -/
+  def walkPath (R : Stack) (w : Walk) : Nat → List (List String) → Stack → List (Option Nat) → Expr →
+      List Ident → List String → Sel Hit
+    | 0, _, _, _, _, _, _ => .stuck
+    | .succ fuel, visited, S, M, head, steps, blockKey =>
+        let start : Sel Hit :=
+          match head with
+          | .resolve name =>
+              match propIndex? S name with
+              | some (i, p) => .found ⟨foundAt R S M i p, []⟩
+              | none => if w = .value && !preludeDeclares name then openedAt R fuel name S M else .miss []
+          | .algorithmExpr block =>
+              if w = .target then .found ⟨{ name := none, alg := block, stack := S.atPrelude, map := S.atPrelude.map (fun _ => none), self := none, key := blockKey }, []⟩
+              else .found ⟨{ name := none, alg := block, stack := S, map := M, self := none, key := blockKey }, []⟩
+          | _ => .miss []
+        match start with
+        | .found h => Sel.after h.trail (walkSteps R w fuel visited steps h.loc)
+        | other => other
+
+  /-- The member steps of a static path, each receiver read through its structure (the open mode's
+      for `reference` and `target`), each selected member on the trail after the target walks its
+      receiver's structure crossed. A missing step `Algorithm` is the runtime link (the reference's
+      own namespace in the open mode); an open target's step must be public. A step that ends the
+      walk keeps the checks made before it. -/
+  def walkSteps (R : Stack) (w : Walk) : Nat → List (List String) → List Ident → Located → Sel Hit
+    | _, _, [], c => .found ⟨c, []⟩
+    | 0, _, _ :: _, _ => .stuck
+    | .succ fuel, visited, m :: rest, c =>
+        match structureOf R (w != .value) fuel visited c with
+        | .found container =>
+            match lookupPropDefAny? (levelOf container.loc.key container.loc.name container.loc.alg).props m with
+            | some p =>
+                if w = .target && !p.isPublic then .miss container.trail
+                else
+                  let member := memberOf R container.loc p
+                  Sel.after (container.trail ++ [member]) (walkSteps R w fuel visited rest member)
+            | none => if m == "Algorithm" && w != .target then .runtime container.trail else .miss container.trail
+        | other => other
+
+  /-- The member a name an `open` provides, searched from the levels `S` (at `M` on `R`) outward:
+      at each level its targets' PROVIDERS, each once by static identity (`dedupKeys`: two reaches
+      of one loaded module, or of one declaration of it, are one provider, the first reach); the first
+      level some provider provides the name publicly decides — one provider selects its member, two
+      or more select nothing (`ambiguousOpen`) — and a target that fails fails the level. Every
+      provider's walk of every level consulted, up to and including the deciding one, is on the
+      trail (`resolveAllOpens` resolves them all before the name is looked up — a repeated reach of
+      a provider and a target that provides nothing included), then the member.
+      Each level's walks are checked from THAT level (`lookupOpenProperties` pushes the consulted
+      level as the site): `within` the positions `M` of `level :: rest`. The provided member is
+      checked from the scope whose body reads the name, so it is not restricted here. -/
+  def openedAt (R : Stack) : Nat → Ident → Stack → List (Option Nat) → Sel Hit
+    | 0, _, _, _ => .stuck
+    | .succ _, _, [], _ => .miss []
+    | .succ fuel, name, level :: rest, M =>
+        match Sel.all ((indexed 0 level.opens).map fun (e, j) => openProvider R fuel (level :: rest) M level.key j e) with
+        | .found providers =>
+            let walks := (providers.flatMap Hit.trail).map (Located.within M)
+            match (dedupKeys [] (providers.map Hit.loc)).filterMap fun provider =>
+                (lookupPropDefPublic? provider.alg.props name).map
+                  (memberOf R provider) with
+            | [] => (openedAt R fuel name rest (M.drop 1)).bind fun h => .found ⟨h.loc, walks ++ h.trail⟩
+            | [hit] => .found ⟨hit, walks ++ [hit]⟩
+            | _ => .miss []
+        | .stuck => .stuck
+        | _ => .miss []
+
+  /-- The provider an `open` target of the level `S` (at `M` on `R`; its key `levelKey`, the target
+      the `j`-th) opens (`resolveOpen`), with the trail of its walk: an inline block at the prelude, or
+      a static path resolved from that level (`resolveAlgForOpen`), read through `openStructure`; a
+      builtin or an argument-requiring provider is refused (`illegalInOpen`). Every step, and every
+      target walk `openStructure` reads through, is checked from the consulted level (`openedAt`). -/
+  def openProvider (R : Stack) : Nat → Stack → List (Option Nat) → List String → Nat → Expr → Sel Hit
+    | 0, _, _, _, _, _ => .stuck
+    | .succ fuel, S, M, levelKey, j, e =>
+        let check : Hit → Sel Hit := fun provider =>
+          if provider.loc.alg.isBuiltin || provider.loc.alg.requiresArguments then .miss provider.trail else .found provider
+        let blockKey := levelKey ++ ["#open" ++ toString j]
+        let target : Sel Hit :=
+          match e with
+          | .algorithmExpr block =>
+              .found ⟨{ name := none, alg := block, stack := S.atPrelude, map := S.atPrelude.map (fun _ => none), self := none, key := blockKey }, []⟩
+          | _ =>
+              match Expr.staticAliasPath? e with
+              | none => .miss []
+              | some (head, steps) => walkPath R .target fuel [] S M head steps blockKey
+        target.bind fun h => (Sel.after h.trail (structureOf R true fuel [] h.loc)).bind check
+end
+
+/-! ## The fuel, derived from the program -/
+
+mutual
+  /-- The SELECTION WEIGHT of an expression: its algorithm nodes and dot edges. -/
+  def weightExpr : Expr → Nat
+    | .param _ => 0
+    | .resolve _ => 0
+    | .num _ => 0
+    | .stringLiteral _ => 0
+    | .boolLiteral _ => 0
+    | .emptySequence _ => 0
+    | .unary _ e => weightExpr e
+    | .binary _ a b => weightExpr a + weightExpr b
+    | .comparison first links => weightExpr first + weightLinks links
+    | .index a selectors => weightExpr a + weightExprs selectors
+    | .sequenceConstruct a b => weightExpr a + weightExpr b
+    | .sequenceSpread e => weightExpr e
+    | .listLiteral items => weightExprs items
+    | .capture rows => weightExprs rows
+    | .algorithmExpr a => weightAlg a
+    | .call f args => weightExpr f + weightExprs args
+    | .dotMember target _ fallback none => 1 + weightExpr target + weightExpr fallback
+    | .dotMember target _ fallback (some args) => 1 + weightExpr target + weightExpr fallback + weightExprs args
+
+  def weightExprs : List Expr → Nat
+    | [] => 0
+    | e :: rest => weightExpr e + weightExprs rest
+
+  def weightLinks : List ComparisonLink → Nat
+    | [] => 0
+    | ⟨_, operand⟩ :: rest => weightExpr operand + weightLinks rest
+
+  def weightAlg : Algorithm → Nat
+    | .builtin _ => 1
+    | .mk _ _ opens props output _ => 1 + weightExprs opens + weightProps props + weightExprs output
+    | .conditional _ opens branches _ => 1 + weightExprs opens + weightBranches branches
+    | .alias _ opens props target _ _ => 1 + weightExprs opens + weightProps props + weightExpr target
+
+  def weightProps : List PropDef → Nat
+    | [] => 0
+    | ⟨_, a, _, _, _, _⟩ :: rest => weightAlg a + weightProps rest
+
+  def weightBranches : List CondBranch → Nat
+    | [] => 0
+    | ⟨_, body⟩ :: rest => weightAlg body + weightBranches rest
+end
+
+/-- **THE SELECTION FUEL** of a selection written as `e` at the stack `R`, derived from the program:
+    with `n` the levels of `R` plus the weight (algorithm nodes and dot edges) of every declaration
+    and `open` target of `R` and of `e` — a bound on the alias declarations `A`, the path length `L`
+    and the length of any stack a selection can build — `4 n³ + 16`, above the frame count of the
+    module note's termination argument. Exhaustion is `stuck`: the member's check fails, never
+    "requires nothing". -/
+def selFuel (R : Stack) (e : Expr) : Nat :=
+  let n := (R.map fun level => weightProps level.props + weightExprs level.opens + 1).sum + weightExpr e + 2
+  4 * n * n * n + 16
+
+/-! ## Requirements of a selection -/
+
+/-- What the reader (inside `inner`) requires of a selected declaration `L`: each declared requirement
+    at the level its position names, when the reader is inside that level. A block requires nothing. -/
+def selectedRequirements (inner : Stack) (L : Located) : List Requirement :=
+  match L.prop with
+  | none => []
+  | some p =>
+      (declared L.stack p).flatMap fun requirement =>
+        match L.map[requirement.2]?.join with
+        | some index => escaping inner requirement.1 index
+        | none => []
+
+/-- What a walk collects: the requirements, and whether every selection was DECIDED (`false` when
+    one is `stuck`: the check fails closed). -/
+abbrev Reqs := List Requirement × Bool
+
+/-- Two collections, together. -/
+def Reqs.cat (a b : Reqs) : Reqs := (a.1 ++ b.1, a.2 && b.2)
+
+/-- A selection's requirements as a collection: nothing selected requires nothing, `stuck` is undecided. -/
+def Reqs.ofSel : Sel (List Requirement) → Reqs
+  | .found requirements => (requirements, true)
+  | .miss _ => ([], true)
+  | .runtime _ => ([], true)
+  | .stuck => ([], false)
+
+/-- What the reader requires of every declaration a selection's trail access-checks. -/
+def trailRequirements (inner : Stack) (h : Hit) : List Requirement :=
+  h.trail.flatMap (selectedRequirements inner)
+
+/-- What a static DOTTED path (value position, argumentless edge) requires of the reader: every
+    declaration its selection access-checks — each member of the path, the target-walk selections
+    of every reference it crosses, an opened head with the walks of the open levels consulted;
+    `miss`/`runtime` when it selects no declaration. -/
+def dottedRequirements (outer inner : Stack) (e : Expr) : Sel (List Requirement) :=
+  let R := inner ++ outer
+  match Expr.staticAliasPath? e with
+  | none => .miss []
+  | some (head, steps) =>
+      (walkPath R .value (selFuel R e) [] R (readerMap R 0) head steps (stackKey R ++ ["#block"])).bind
+        fun h => .found (trailRequirements inner h)
+
+/-- What a name an `open` provides requires of the reader: the provided member and the walks of
+    every open level the lookup consulted. -/
+def openedRequirements (outer inner : Stack) (name : Ident) : Sel (List Requirement) :=
+  let R := inner ++ outer
+  (openedAt R (selFuel R (.resolve name)) name R (readerMap R 0)).bind
+    fun h => .found (trailRequirements inner h)
+
+/-- The requirements of a dot edge's selection (`full` mode): the selected declaration's only, or —
+    when the edge selects none — its receiver's and its fallback's (`receiverAndFallback`). -/
+def dotRequirements (outer inner : Stack) (e : Expr) (receiverAndFallback : Reqs) : Reqs :=
+  match dottedRequirements outer inner e with
+  | .found requirements => (requirements, true)
+  | .stuck => ([], false)
+  | _ => receiverAndFallback
+
+/-- THE EAGER OWN-OPEN CHARGE (E-18 I25: the current rule, left by decision). Each DOTTED,
+    name-headed `open` target of a level the walk enters (`open Lib.Sub`) is walked as that level
+    consults it — whether or not a lookup ever reaches the level's opens — and every declaration the
+    walk access-checks is charged, from that level (`openProvider` over the level and its chain, the
+    walk `openedAt` makes of a consulted level). A bare name (`open Lib`, `open L` through a
+    reference), a block head and every other target shape charge nothing here. It over-charges an
+    algorithm whose lookups never reach its opens (`A = { open Lib.Sub ⏎ 1 }` requires what `Sub`
+    requires); C#: `PropertyDependencyGraph.CollectOpenTargetSeeds`. -/
+def eagerOpenRequirements (outer inner : Stack) (levelKey : List String) (opens : List Expr) : Reqs :=
+  let R := inner ++ outer
+  (indexed 0 opens).foldr (fun (e, j) acc =>
+      match Expr.staticAliasPath? e with
+      | some (.resolve _, _ :: _) =>
+          Reqs.cat
+            (Reqs.ofSel ((openProvider R (selFuel R e) R (readerMap R 0) levelKey j e).bind
+              fun h => .found (trailRequirements inner h)))
+            acc
+      | _ => acc)
+    ([], true)
+
+/-! ## The walk -/
+
+mutual
+  /-- The enclosing-level inputs the expression requires of the levels outside `inner`, and whether
+      every selection was decided. An `open` target is a NAMESPACE use (`openStructure` reads the
+      target's declarations, never its rows), so at the value level it requires nothing itself. With
+      `full`, a name requires what the declaration the full lookup selects declares (an opened one
+      included), and a dot edge whose static path selects a declaration requires that declaration
+      ONLY — the evaluator reads the selected member, never the receiver's value — while an edge
+      selecting nothing (a miss, a runtime receiver: the fallback MAY be selected) requires its
+      receiver and its fallback. With `deep`, the open targets and the bodies of declared members
+      are walked too. A loaded module sees nothing outside itself. -/
+  def collectExpr (mode : Mode) (outer inner : Stack) : Expr → Reqs
+    | .param x =>
+        match ownerIndex? (inner ++ outer) x with
+        | some index => (escaping inner x index, true)
+        | none => ([], true)
+    | .resolve name =>
+        Reqs.cat (referenceRequirements outer inner name, true)
+          (if mode.full && (propIndex? (inner ++ outer) name).isNone && !preludeDeclares name then
+            Reqs.ofSel (openedRequirements outer inner name)
+          else ([], true))
+    | .num _ => ([], true)
+    | .stringLiteral _ => ([], true)
+    | .boolLiteral _ => ([], true)
+    | .emptySequence _ => ([], true)
+    | .unary _ e => collectExpr mode outer inner e
+    | .binary _ a b => Reqs.cat (collectExpr mode outer inner a) (collectExpr mode outer inner b)
+    | .comparison first links => Reqs.cat (collectExpr mode outer inner first) (collectLinks mode outer inner links)
+    | .index a selectors => Reqs.cat (collectExpr mode outer inner a) (collectExprs mode outer inner selectors)
+    | .sequenceConstruct a b => Reqs.cat (collectExpr mode outer inner a) (collectExpr mode outer inner b)
+    | .sequenceSpread e => collectExpr mode outer inner e
+    | .listLiteral items => collectExprs mode outer inner items
+    | .capture rows => collectExprs mode outer inner rows
+    | .algorithmExpr a => collectAlg mode outer inner none a
+    | .call f args => Reqs.cat (collectExpr mode outer inner f) (collectExprs mode outer inner args)
+    | .dotMember target n fallback none =>
+        let receiverAndFallback := Reqs.cat (collectExpr mode outer inner target) (collectExpr mode outer inner fallback)
+        if mode.full then dotRequirements outer inner (.dotMember target n fallback none) receiverAndFallback
+        else receiverAndFallback
+    | .dotMember target n fallback (some args) =>
+        let receiverAndFallback := Reqs.cat (collectExpr mode outer inner target) (collectExpr mode outer inner fallback)
+        Reqs.cat
+          (if mode.full then dotRequirements outer inner (.dotMember target n fallback none) receiverAndFallback
+          else receiverAndFallback)
+          (collectExprs mode outer inner args)
+
+  def collectExprs (mode : Mode) (outer inner : Stack) : List Expr → Reqs
+    | [] => ([], true)
+    | e :: rest => Reqs.cat (collectExpr mode outer inner e) (collectExprs mode outer inner rest)
+
+  def collectLinks (mode : Mode) (outer inner : Stack) : List ComparisonLink → Reqs
+    | [] => ([], true)
+    | ⟨_, operand⟩ :: rest => Reqs.cat (collectExpr mode outer inner operand) (collectLinks mode outer inner rest)
+
+  /-- The requirements of an algorithm written at the stack `inner ++ outer`; `self` names the
+      property whose body it is. A loaded module's chain is cut at its own level, whether its root is
+      a block or an alias (`Algorithm.withParent`). -/
+  def collectAlg (mode : Mode) (outer inner : Stack) (self : Option Ident) : Algorithm → Reqs
+    | .builtin _ => ([], true)
+    | a@(.mk _ _ opens props output _) =>
+        let level := levelOf (childKey (inner ++ outer) self) self a
+        let outer' := if a.isModuleRoot then (inner ++ outer).atPrelude else outer
+        let inner' := if a.isModuleRoot then [] else inner
+        Reqs.cat (collectExprs mode outer' (level :: inner') output)
+          (Reqs.cat
+            (if mode.eager then eagerOpenRequirements outer' (level :: inner') level.key opens else ([], true))
+            (if mode.deep then
+              Reqs.cat (collectExprs mode outer' (level :: inner') opens) (collectProps mode outer' (level :: inner') props)
+            else ([], true)))
+    | .conditional _ opens branches _ =>
+        Reqs.cat
+          (if mode.deep then collectExprs mode outer (familyLevel [] opens self (inner ++ outer) :: inner) opens
+          else ([], true))
+          (Reqs.cat
+            (if mode.eager then
+              eagerOpenRequirements outer (familyLevel [] opens self (inner ++ outer) :: inner)
+                (familyLevel [] opens self (inner ++ outer)).key opens
+            else ([], true))
+            (collectBranches mode outer inner self opens branches))
+    | a@(.alias _ opens props target _ _) =>
+        let level := levelOf (childKey (inner ++ outer) self) self a
+        let outer' := if a.isModuleRoot then (inner ++ outer).atPrelude else outer
+        let inner' := if a.isModuleRoot then [] else inner
+        Reqs.cat (collectExpr mode outer' (level :: inner') target)
+          (Reqs.cat
+            (if mode.eager then eagerOpenRequirements outer' (level :: inner') level.key opens else ([], true))
+            (if mode.deep then
+              Reqs.cat (collectExprs mode outer' (level :: inner') opens) (collectProps mode outer' (level :: inner') props)
+            else ([], true)))
+
+  def collectProps (mode : Mode) (outer inner : Stack) : List PropDef → Reqs
+    | [] => ([], true)
+    | ⟨name, a, _, _, _, _⟩ :: rest => Reqs.cat (collectAlg mode outer inner (some name) a) (collectProps mode outer inner rest)
+
+  /-- A family's branches: each body under its binder level, the family's scope. -/
+  def collectBranches (mode : Mode) (outer inner : Stack) (self : Option Ident) (opens : List Expr) :
+      List CondBranch → Reqs
+    | [] => ([], true)
+    | ⟨pattern, body⟩ :: rest =>
+        Reqs.cat
+          (collectAlg mode outer (familyLevel pattern.boundNames opens self (inner ++ outer) :: inner) none body)
+          (collectBranches mode outer inner self opens rest)
+end
+
+/-- The enclosing-level inputs an expression requires (`collectExpr`'s requirements). -/
+def reqExpr (mode : Mode) (outer inner : Stack) (e : Expr) : List Requirement := (collectExpr mode outer inner e).1
+
+/-- The enclosing-level inputs an algorithm requires (`collectAlg`'s requirements). -/
+def reqAlg (mode : Mode) (outer inner : Stack) (self : Option Ident) (a : Algorithm) : List Requirement :=
+  (collectAlg mode outer inner self a).1
+
+/-- What a traversal of the program checks. -/
+inductive Check where
+  /-- Every `.param` occurrence is bound by a level of its stack. -/
+  | bound
+  /-- Every member's declared requirements cover what it requires, in the mode given. -/
+  | exposure (mode : Mode)
+
+/-- One member's metadata against what the member requires: every selection is decided, every
+    requirement is declared, and every declared position names a level that binds the name. -/
+def memberExposed (mode : Mode) (stack : Stack) (p : PropDef) : Bool :=
+  (collectAlg mode stack [] (some p.name) p.alg).2 &&
+    ((reqAlg mode stack [] (some p.name) p.alg).all (fun requirement => (declared stack p).contains requirement) &&
+      (declared stack p).all fun requirement =>
+        match stack[requirement.2]? with
+        | some level => level.params.contains requirement.1
+        | none => false)
+
+/-- In the exact rule, blocks written in open targets start at the prelude. The historical
+    admission predicates retain the traversal on which their existing results were stated. -/
+def Check.openStack (check : Check) (stack : Stack) : Stack :=
+  match check with
+  | .exposure mode => if mode.eager then stack.atPrelude else stack
+  | .bound => stack
+
+mutual
+  def chkExpr (check : Check) (stack : Stack) : Expr → Bool
+    | .param x =>
+        match check with
+        | .bound => (ownerIndex? stack x).isSome
+        | .exposure _ => true
+    | .resolve _ => true
+    | .num _ => true
+    | .stringLiteral _ => true
+    | .boolLiteral _ => true
+    | .emptySequence _ => true
+    | .unary _ e => chkExpr check stack e
+    | .binary _ a b => chkExpr check stack a && chkExpr check stack b
+    | .comparison first links => chkExpr check stack first && chkLinks check stack links
+    | .index a selectors => chkExpr check stack a && chkExprs check stack selectors
+    | .sequenceConstruct a b => chkExpr check stack a && chkExpr check stack b
+    | .sequenceSpread e => chkExpr check stack e
+    | .listLiteral items => chkExprs check stack items
+    | .capture rows => chkExprs check stack rows
+    | .algorithmExpr a => chkAlg check stack none a
+    | .call f args => chkExpr check stack f && chkExprs check stack args
+    | .dotMember target _ fallback none => chkExpr check stack target && chkExpr check stack fallback
+    | .dotMember target _ fallback (some args) =>
+        chkExpr check stack target && chkExpr check stack fallback && chkExprs check stack args
+
+  def chkExprs (check : Check) (stack : Stack) : List Expr → Bool
+    | [] => true
+    | e :: rest => chkExpr check stack e && chkExprs check stack rest
+
+  def chkLinks (check : Check) (stack : Stack) : List ComparisonLink → Bool
+    | [] => true
+    | ⟨_, operand⟩ :: rest => chkExpr check stack operand && chkLinks check stack rest
+
+  def chkAlg (check : Check) (stack : Stack) (self : Option Ident) : Algorithm → Bool
+    | .builtin _ => true
+    | a@(.mk _ _ opens props output _) =>
+        let level := levelOf (childKey stack self) self a
+        let stack' := if a.isModuleRoot then stack.atPrelude else stack
+        chkExprs check (check.openStack (level :: stack')) opens && chkProps check (level :: stack') props &&
+          chkExprs check (level :: stack') output
+    | .conditional _ opens branches _ =>
+        chkExprs check (check.openStack (familyLevel [] opens self stack :: stack)) opens &&
+          chkBranches check stack self opens branches
+    | a@(.alias _ opens props target _ _) =>
+        let level := levelOf (childKey stack self) self a
+        let stack' := if a.isModuleRoot then stack.atPrelude else stack
+        chkExprs check (check.openStack (level :: stack')) opens && chkProps check (level :: stack') props &&
+          chkExpr check (level :: stack') target
+
+  /-- The members a level declares, each in that level's stack. -/
+  def chkProps (check : Check) (stack : Stack) : List PropDef → Bool
+    | [] => true
+    | ⟨name, a, isPublic, exposure, identity, positions⟩ :: rest =>
+        chkAlg check stack (some name) a &&
+          (match check with
+            | .bound => true
+            | .exposure mode => memberExposed mode stack ⟨name, a, isPublic, exposure, identity, positions⟩) &&
+          chkProps check stack rest
+
+  def chkBranches (check : Check) (stack : Stack) (self : Option Ident) (opens : List Expr) :
+      List CondBranch → Bool
+    | [] => true
+    | ⟨pattern, body⟩ :: rest =>
+        chkAlg check (familyLevel pattern.boundNames opens self stack :: stack) none body &&
+          chkBranches check stack self opens rest
+end
+
+/-- **BOUND PARAMETERS.** Every `.param x` occurrence of the program is bound by an enclosing
+    parameter list or clause binder. -/
+def paramsBound (program : Expr) : Bool := chkExpr .bound [] program
+
+/-- **STATIC EXPOSURE (value level).** Every member declares the enclosing-level inputs collected
+    by the selection model: every declaration a static selection access-checks (its trail) and every
+    value it reads. Fuel exhaustion fails closed. -/
+def exposureFull (program : Expr) : Bool := chkExpr (.exposure ⟨false, true, false⟩) [] program
+
+/-- **DIRECT-LEXICAL EXPOSURE CLOSURE (value level)**: no dotted or opened selection, every dot edge
+    charging its receiver and fallback — a fragment, not full completeness
+    (`NavigationSourceDomainGuards.ExposureFragment`). -/
+def exposureComplete (program : Expr) : Bool := chkExpr (.exposure ⟨false, false, false⟩) [] program
+
+/-- **DEEP EXPOSURE.** Every member declares the enclosing-level inputs its whole subtree requires
+    on the direct lexical chain: a container that declares a capturing member is itself local-only. -/
+def exposureDeep (program : Expr) : Bool := chkExpr (.exposure ⟨true, false, false⟩) [] program
+
+end KatLang.NavigationSourceDomain
+
+/-! ## The exposure judgment (Q-59)
+
+THE EXPOSURE JUDGMENT (Q-59, owner decision of 2026-12-01). For elaborated source, Lean specifies
+exactly which enclosing parameter or clause-binder bindings each declared member requires; the C#
+front end (`PropertyExposureResolver`) must publish the same classification and bindings. A member
+with no required binding is EXPORTED; one with some is LOCAL-ONLY, and its bindings name the owners:
+each is a parameter or binder NAME and the depth of the level that binds it, counted from the
+member's declaring level (`Requirement`, as `PropDef.requiredOwnerDepths` counts), so two
+same-named bindings of different owners are different requirements.
+
+The judgment is the LEAST metadata that the current rule charges (`ruleMode`): a member requires
+what its rows and alias target require at its own declaring stack — every parameter it reads, and
+every declaration a static selection on the way access-checks (`collectAlg`, the selection trail of
+`walkPath`, `openedAt` and `structureOf`, each check counted at its site and nothing for a check
+that can never pass there) — plus THE EAGER OWN-OPEN CHARGE of every level its value walks
+(`eagerOpenRequirements`, the documented exception of E-18 I25). A selected member contributes the
+requirements DERIVED for it, never the ones a tree supplies. `deriveExposure` computes that least
+solution by iteration from the empty classification (`mapExpr deriveRule`, every member recomputed
+from the previous round's metadata): selection never depends on exposure (K1-08), so a round only
+ever adds requirements, and a round that adds none is the answer. Every member is derived, whether
+or not an output row reaches it. A selection the model cannot decide (`Sel.stuck`), a fixed point
+the rule’s closure refuses, or a round bound reached first makes the derivation INCOMPLETE —
+evidence missing, never "requires nothing".
+
+The derivation reads the program only through `eraseExposure`: the exposure fields a tree carries
+for transport — the members' own and their dependencies' alike — take no part in it
+(`deriveExposure_eq_of_erase_eq`). Both evaluators still ENFORCE the metadata they receive
+(`memberAccessible?`, `localOnlyReadRefused`; C# `Evaluator.IsAccessibleFrom`), and a host-built,
+explicitly annotated tree is evaluated as supplied; `exposureAgrees` compares the classification a
+tree carries with the derived one, declaration by declaration, by name AND owner depth.
+
+Scope: the elaborated core in its lexical context and its optional additional signature-only prelude, with no host-wired parent scope (a source
+tree has none; such a tree is outside the judgment, which reports it incomplete). The judgment
+uses the prelude as the scope of every inline open target and loaded root. In a deferred
+publication, `deriveUnitExposure` derives the enclosing unit before locating the selected branch.
+The C# exposure-only bridge keeps Decimal128 and UTF-16 literal payloads as opaque data; the
+evaluator bridge retains its numerical domain. A META clause binder is illegal in source.
+Exposure governs accessibility and detachment; binding and invocation identity govern storage
+lifetime (PROP-08). -/
+
+namespace KatLang.NavigationSourceDomain
+
+/-- The mode of the current rule: the full selection model plus the eager own-open charge. -/
+def ruleMode : Mode := ⟨false, true, true⟩
+
+/-- Requirement order: by name, then by owner depth. -/
+def requirementLe (a b : Requirement) : Bool :=
+  decide (a.1 < b.1) || (a.1 == b.1 && a.2 ≤ b.2)
+
+def insertRequirement (r : Requirement) : List Requirement → List Requirement
+  | [] => [r]
+  | x :: rest =>
+      if x == r then x :: rest
+      else if requirementLe r x then r :: x :: rest
+      else x :: insertRequirement r rest
+
+/-- A requirement set in its canonical form: sorted, distinct. -/
+def normalizeRequirements (rs : List Requirement) : List Requirement :=
+  rs.foldl (fun acc r => insertRequirement r acc) []
+
+def insertIdent (n : Ident) : List Ident → List Ident
+  | [] => [n]
+  | x :: rest =>
+      if x == n then x :: rest
+      else if decide (n < x) then n :: x :: rest
+      else x :: insertIdent n rest
+
+/-- A name list in its canonical form: sorted, distinct. -/
+def normalizeIdents (ns : List Ident) : List Ident := ns.foldl (fun acc n => insertIdent n acc) []
+
+/-- The metadata of a requirement set: exported when empty; otherwise local-only with the sorted
+    distinct names and every exact owner position. -/
+def PropDef.withRequirements (p : PropDef) (rs : List Requirement) : PropDef :=
+  match normalizeRequirements rs with
+  | [] => { p with exposure := .exported, requiredOwnerDepths := none }
+  | reqs => { p with exposure := .localCapturedAncestorParams (normalizeIdents (reqs.map (·.1))),
+                     requiredOwnerDepths := some (reqs.map fun r => (r.1, some r.2)) }
+
+/-- What a round installs on a member, from its declaring stack, its name and its body. -/
+abbrev MemberRule := Stack → Ident → Algorithm → Reqs
+
+mutual
+  /-- Rebuild an expression with every member's metadata replaced by `f`'s answer, computed on the
+      tree as it WAS (the stacks hold the previous metadata), and whether every answer was decided. -/
+  def mapExpr (f : MemberRule) (stack : Stack) : Expr → Expr × Bool
+    | .param x => (.param x, true)
+    | .num n => (.num n, true)
+    | .stringLiteral s => (.stringLiteral s, true)
+    | .boolLiteral b => (.boolLiteral b, true)
+    | .emptySequence n => (.emptySequence n, true)
+    | .resolve n => (.resolve n, true)
+    | .unary op e => let r := mapExpr f stack e; (.unary op r.1, r.2)
+    | .binary op a b =>
+        let ra := mapExpr f stack a
+        let rb := mapExpr f stack b
+        (.binary op ra.1 rb.1, ra.2 && rb.2)
+    | .comparison first links =>
+        let rf := mapExpr f stack first
+        let rl := mapLinks f stack links
+        (.comparison rf.1 rl.1, rf.2 && rl.2)
+    | .index a selectors =>
+        let ra := mapExpr f stack a
+        let rs := mapExprs f stack selectors
+        (.index ra.1 rs.1, ra.2 && rs.2)
+    | .sequenceConstruct a b =>
+        let ra := mapExpr f stack a
+        let rb := mapExpr f stack b
+        (.sequenceConstruct ra.1 rb.1, ra.2 && rb.2)
+    | .sequenceSpread e => let r := mapExpr f stack e; (.sequenceSpread r.1, r.2)
+    | .listLiteral items => let r := mapExprs f stack items; (.listLiteral r.1, r.2)
+    | .capture rows => let r := mapExprs f stack rows; (.capture r.1, r.2)
+    | .algorithmExpr a => let r := mapAlg f stack none a; (.algorithmExpr r.1, r.2)
+    | .call fn args =>
+        let rf := mapExpr f stack fn
+        let ra := mapExprs f stack args
+        (.call rf.1 ra.1, rf.2 && ra.2)
+    | .dotMember target n fallback none =>
+        let rt := mapExpr f stack target
+        let rb := mapExpr f stack fallback
+        (.dotMember rt.1 n rb.1 none, rt.2 && rb.2)
+    | .dotMember target n fallback (some args) =>
+        let rt := mapExpr f stack target
+        let rb := mapExpr f stack fallback
+        let ra := mapExprs f stack args
+        (.dotMember rt.1 n rb.1 (some ra.1), rt.2 && rb.2 && ra.2)
+
+  def mapExprs (f : MemberRule) (stack : Stack) : List Expr → List Expr × Bool
+    | [] => ([], true)
+    | e :: rest =>
+        let r := mapExpr f stack e
+        let rs := mapExprs f stack rest
+        (r.1 :: rs.1, r.2 && rs.2)
+
+  def mapLinks (f : MemberRule) (stack : Stack) : List ComparisonLink → List ComparisonLink × Bool
+    | [] => ([], true)
+    | ⟨op, operand⟩ :: rest =>
+        let r := mapExpr f stack operand
+        let rs := mapLinks f stack rest
+        (⟨op, r.1⟩ :: rs.1, r.2 && rs.2)
+
+  /-- The levels are pushed exactly as `chkAlg` and `collectAlg` push them. -/
+  def mapAlg (f : MemberRule) (stack : Stack) (self : Option Ident) : Algorithm → Algorithm × Bool
+    | .builtin b => (.builtin b, true)
+    | a@(.mk parent patterns opens props output id) =>
+        let level := levelOf (childKey stack self) self a
+        let stack' := level :: (if a.isModuleRoot then stack.atPrelude else stack)
+        let ro := mapExprs f stack.atPrelude opens
+        let rp := mapProps f stack' props
+        let rr := mapExprs f stack' output
+        (.mk parent patterns ro.1 rp.1 rr.1 id, ro.2 && rp.2 && rr.2)
+    | .conditional parent opens branches id =>
+        let ro := mapExprs f stack.atPrelude opens
+        let rb := mapBranches f stack self opens branches
+        (.conditional parent ro.1 rb.1 id, ro.2 && rb.2)
+    | a@(.alias parent opens props target id reference) =>
+        let level := levelOf (childKey stack self) self a
+        let stack' := level :: (if a.isModuleRoot then stack.atPrelude else stack)
+        let ro := mapExprs f stack.atPrelude opens
+        let rp := mapProps f stack' props
+        let rt := mapExpr f stack' target
+        (.alias parent ro.1 rp.1 rt.1 id reference, ro.2 && rp.2 && rt.2)
+
+  def mapProps (f : MemberRule) (stack : Stack) : List PropDef → List PropDef × Bool
+    | [] => ([], true)
+    | ⟨name, a, isPublic, exposure, identity, positions⟩ :: rest =>
+        let rb := mapAlg f stack (some name) a
+        let reqs := f stack name a
+        let rs := mapProps f stack rest
+        ((PropDef.withRequirements ⟨name, rb.1, isPublic, exposure, identity, positions⟩ reqs.1) :: rs.1,
+          rb.2 && reqs.2 && rs.2)
+
+  def mapBranches (f : MemberRule) (stack : Stack) (self : Option Ident) (opens : List Expr) :
+      List CondBranch → List CondBranch × Bool
+    | [] => ([], true)
+    | ⟨pattern, body⟩ :: rest =>
+        let rb := mapAlg f (familyLevel pattern.boundNames opens self stack :: stack) none body
+        let rs := mapBranches f stack self opens rest
+        (⟨pattern, rb.1⟩ :: rs.1, rb.2 && rs.2)
+end
+
+/-- The empty classification: every member exported. -/
+def eraseRule : MemberRule := fun _ _ _ => ([], true)
+
+/-- One round of the judgment: a member requires what the current rule charges its body at its
+    declaring stack, its own level the innermost (`collectAlg` in `ruleMode`). -/
+def deriveRule : MemberRule := fun stack name a => collectAlg ruleMode stack [] (some name) a
+
+mutual
+  /-- Whether every algorithm of the expression is unwired (`Algorithm.parent` is `none`): the
+      judgment's domain. The C# front end wires no source tree; only a host pre-wires a parent. -/
+  def unwiredExpr : Expr → Bool
+    | .param _ => true
+    | .num _ => true
+    | .stringLiteral _ => true
+    | .boolLiteral _ => true
+    | .emptySequence _ => true
+    | .resolve _ => true
+    | .unary _ e => unwiredExpr e
+    | .binary _ a b => unwiredExpr a && unwiredExpr b
+    | .comparison first links => unwiredExpr first && unwiredLinks links
+    | .index a selectors => unwiredExpr a && unwiredExprs selectors
+    | .sequenceConstruct a b => unwiredExpr a && unwiredExpr b
+    | .sequenceSpread e => unwiredExpr e
+    | .listLiteral items => unwiredExprs items
+    | .capture rows => unwiredExprs rows
+    | .algorithmExpr a => unwiredAlg a
+    | .call fn args => unwiredExpr fn && unwiredExprs args
+    | .dotMember target _ fallback none => unwiredExpr target && unwiredExpr fallback
+    | .dotMember target _ fallback (some args) => unwiredExpr target && unwiredExpr fallback && unwiredExprs args
+  def unwiredExprs : List Expr → Bool
+    | [] => true
+    | e :: rest => unwiredExpr e && unwiredExprs rest
+  def unwiredLinks : List ComparisonLink → Bool
+    | [] => true
+    | ⟨_, operand⟩ :: rest => unwiredExpr operand && unwiredLinks rest
+  def unwiredAlg : Algorithm → Bool
+    | .builtin _ => true
+    | .mk parent _ opens props output _ =>
+        parent.isNone && unwiredExprs opens && unwiredProps props && unwiredExprs output
+    | .conditional parent opens branches _ =>
+        parent.isNone && unwiredExprs opens && unwiredBranches branches
+    | .alias parent opens props target _ _ =>
+        parent.isNone && unwiredExprs opens && unwiredProps props && unwiredExpr target
+  def unwiredProps : List PropDef → Bool
+    | [] => true
+    | ⟨_, a, _, _, _, _⟩ :: rest => unwiredAlg a && unwiredProps rest
+  def unwiredBranches : List CondBranch → Bool
+    | [] => true
+    | ⟨_, body⟩ :: rest => unwiredAlg body && unwiredBranches rest
+end
+
+mutual
+  /-- The members and the binder names of an expression: the round bound's inputs. -/
+  def sizeExpr : Expr → Nat × Nat
+    | .param _ => (0, 0)
+    | .num _ => (0, 0)
+    | .stringLiteral _ => (0, 0)
+    | .boolLiteral _ => (0, 0)
+    | .emptySequence _ => (0, 0)
+    | .resolve _ => (0, 0)
+    | .unary _ e => sizeExpr e
+    | .binary _ a b => let x := sizeExpr a; let y := sizeExpr b; (x.1 + y.1, x.2 + y.2)
+    | .comparison first links => let x := sizeExpr first; let y := sizeLinks links; (x.1 + y.1, x.2 + y.2)
+    | .index a selectors => let x := sizeExpr a; let y := sizeExprs selectors; (x.1 + y.1, x.2 + y.2)
+    | .sequenceConstruct a b => let x := sizeExpr a; let y := sizeExpr b; (x.1 + y.1, x.2 + y.2)
+    | .sequenceSpread e => sizeExpr e
+    | .listLiteral items => sizeExprs items
+    | .capture rows => sizeExprs rows
+    | .algorithmExpr a => sizeAlg a
+    | .call fn args => let x := sizeExpr fn; let y := sizeExprs args; (x.1 + y.1, x.2 + y.2)
+    | .dotMember target _ fallback none =>
+        let x := sizeExpr target; let y := sizeExpr fallback; (x.1 + y.1, x.2 + y.2)
+    | .dotMember target _ fallback (some args) =>
+        let x := sizeExpr target; let y := sizeExpr fallback; let z := sizeExprs args
+        (x.1 + y.1 + z.1, x.2 + y.2 + z.2)
+  def sizeExprs : List Expr → Nat × Nat
+    | [] => (0, 0)
+    | e :: rest => let x := sizeExpr e; let y := sizeExprs rest; (x.1 + y.1, x.2 + y.2)
+  def sizeLinks : List ComparisonLink → Nat × Nat
+    | [] => (0, 0)
+    | ⟨_, operand⟩ :: rest => let x := sizeExpr operand; let y := sizeLinks rest; (x.1 + y.1, x.2 + y.2)
+  def sizeAlg : Algorithm → Nat × Nat
+    | .builtin _ => (0, 0)
+    | a@(.mk _ _ opens props output _) =>
+        let x := sizeExprs opens; let y := sizeProps props; let z := sizeExprs output
+        (x.1 + y.1 + z.1, a.params.length + x.2 + y.2 + z.2)
+    | .conditional _ opens branches _ =>
+        let x := sizeExprs opens; let y := sizeBranches branches
+        (x.1 + y.1, x.2 + y.2)
+    | .alias _ opens props target _ _ =>
+        let x := sizeExprs opens; let y := sizeProps props; let z := sizeExpr target
+        (x.1 + y.1 + z.1, x.2 + y.2 + z.2)
+  def sizeProps : List PropDef → Nat × Nat
+    | [] => (0, 0)
+    | ⟨_, a, _, _, _, _⟩ :: rest => let x := sizeAlg a; let y := sizeProps rest; (1 + x.1 + y.1, x.2 + y.2)
+  def sizeBranches : List CondBranch → Nat × Nat
+    | [] => (0, 0)
+    | ⟨pattern, body⟩ :: rest =>
+        let x := sizeAlg body; let y := sizeBranches rest
+        (x.1 + y.1, pattern.boundNames.length + x.2 + y.2)
+end
+
+end KatLang.NavigationSourceDomain
+
+namespace KatLang
+
+open NavigationSourceDomain
+
+/-- One declaration's exposure as its metadata states it, in the canonical form compared by
+    `exposureAgrees`: its display path (property names, `#` an anonymous level or a clause
+    body; the positions in the list distinguish repeated paths), its classification with the names sorted and distinct, and its exact owner positions sorted
+    (`none` when the tree states none). -/
+structure MemberExposure where
+  path : List String
+  exposure : PropExposure
+  owners : Option (List (Ident × Option Nat))
+  deriving Repr, BEq
+
+def ownerLe (a b : Ident × Option Nat) : Bool :=
+  decide (a.1 < b.1) || (a.1 == b.1 && (a.2.getD 0) ≤ (b.2.getD 0))
+
+def insertOwner (o : Ident × Option Nat) : List (Ident × Option Nat) → List (Ident × Option Nat)
+  | [] => [o]
+  | x :: rest => if ownerLe o x then o :: x :: rest else x :: insertOwner o rest
+
+/-- A declaration's metadata in canonical form. -/
+def MemberExposure.ofPropDef (path : List String) (p : PropDef) : MemberExposure :=
+  { path := path
+    exposure := match p.exposure with
+      | .localCapturedAncestorParams names => .localCapturedAncestorParams (normalizeIdents names)
+      | other => other
+    owners := p.requiredOwnerDepths.map fun owners => owners.foldl (fun acc o => insertOwner o acc) [] }
+
+mutual
+  /-- Every declared member of an expression, in walk order (a member after the members its own
+      body declares), with its metadata in canonical form. -/
+  def exposuresExpr (path : List String) : Expr → List MemberExposure
+    | .param _ => []
+    | .num _ => []
+    | .stringLiteral _ => []
+    | .boolLiteral _ => []
+    | .emptySequence _ => []
+    | .resolve _ => []
+    | .unary _ e => exposuresExpr path e
+    | .binary _ a b => exposuresExpr path a ++ exposuresExpr path b
+    | .comparison first links => exposuresExpr path first ++ exposuresLinks path links
+    | .index a selectors => exposuresExpr path a ++ exposuresExprs path selectors
+    | .sequenceConstruct a b => exposuresExpr path a ++ exposuresExpr path b
+    | .sequenceSpread e => exposuresExpr path e
+    | .listLiteral items => exposuresExprs path items
+    | .capture rows => exposuresExprs path rows
+    | .algorithmExpr a => exposuresAlg (path ++ ["#"]) a
+    | .call fn args => exposuresExpr path fn ++ exposuresExprs path args
+    | .dotMember target _ fallback none => exposuresExpr path target ++ exposuresExpr path fallback
+    | .dotMember target _ fallback (some args) =>
+        exposuresExpr path target ++ exposuresExpr path fallback ++ exposuresExprs path args
+  def exposuresExprs (path : List String) : List Expr → List MemberExposure
+    | [] => []
+    | e :: rest => exposuresExpr path e ++ exposuresExprs path rest
+  def exposuresLinks (path : List String) : List ComparisonLink → List MemberExposure
+    | [] => []
+    | ⟨_, operand⟩ :: rest => exposuresExpr path operand ++ exposuresLinks path rest
+  def exposuresAlg (path : List String) : Algorithm → List MemberExposure
+    | .builtin _ => []
+    | .mk _ _ opens props output _ => exposuresExprs path opens ++ exposuresProps path props ++ exposuresExprs path output
+    | .conditional _ opens branches _ => exposuresExprs path opens ++ exposuresBranches path branches
+    | .alias _ opens props target _ _ => exposuresExprs path opens ++ exposuresProps path props ++ exposuresExpr path target
+  def exposuresProps (path : List String) : List PropDef → List MemberExposure
+    | [] => []
+    | ⟨name, a, isPublic, exposure, identity, positions⟩ :: rest =>
+        exposuresAlg (path ++ [propertySegment name]) a ++
+          MemberExposure.ofPropDef (path ++ [propertySegment name]) ⟨name, a, isPublic, exposure, identity, positions⟩ ::
+          exposuresProps path rest
+  def exposuresBranches (path : List String) : List CondBranch → List MemberExposure
+    | [] => []
+    | ⟨_, body⟩ :: rest => exposuresAlg (path ++ ["#"]) body ++ exposuresBranches path rest
+end
+
+/-- Every declared member of a program with the metadata the tree states, in walk order. -/
+def memberExposures (program : Expr) : List MemberExposure := exposuresExpr [] program
+
+/-- The program with every member exported and no owner metadata: all the judgment reads. -/
+def eraseExposure (program : Expr) : Expr := (mapExpr eraseRule [] program).1
+
+/-- Closed signature-only declarations supplied by the embedding prelude (e.g. Math or host
+    operations). Erase any transported annotations here just as on the program itself. -/
+def exposurePrelude (extra : List PropDef) : Stack :=
+  if extra.isEmpty then [] else [{ params := [], props := (mapProps eraseRule [] extra).1, isPrelude := true }]
+
+/-- Every member covers the requirements charged by the exact rule, and every position is bound. -/
+def exposureRuleClosed (program : Expr) (extraPrelude : List PropDef := []) : Bool :=
+  chkExpr (.exposure ruleMode) (exposurePrelude extraPrelude) program
+
+
+/-- The judgment's outcome: the program classified, with the number of rounds that added
+    requirements, or the reason the evidence is incomplete. -/
+inductive ExposureDerivation where
+  | complete (classified : Expr) (rounds : Nat)
+  | incomplete (reason : String)
+
+/-- The rounds of the judgment from `current` (its round number `round`), within `fuel` rounds. -/
+def deriveExposureRounds (context : Stack) : Nat → Nat → Expr → ExposureDerivation
+  | 0, _, _ => .incomplete "the round bound was reached before a fixed point"
+  | .succ fuel, round, current =>
+      let next := mapExpr deriveRule context current
+      if !next.2 then .incomplete "a static selection did not complete (selection fuel)"
+      else if memberExposures next.1 == memberExposures current then
+        if chkExpr (.exposure ruleMode) context current then .complete current round
+        else .incomplete "the fixed point is not admitted by the rule's closure"
+      else deriveExposureRounds context fuel (round + 1) next.1
+
+/-- The judgment on a tree whose metadata is already erased: the rounds from the empty
+    classification, within the round bound. -/
+def deriveErasedExposure (context : Stack) (erased : Expr) : ExposureDerivation :=
+  if !unwiredExpr erased then .incomplete "a host-wired parent scope is outside the judgment"
+  else
+    let (members, binders) := sizeExpr erased
+    let enclosingBinders := (context.map fun level => level.params.length).sum
+    deriveExposureRounds context (members * (binders + enclosingBinders + 1) + 2) 0 erased
+
+/-- **THE EXPOSURE JUDGMENT** (Q-59; AUTHORITY: owner decision of 2026-12-01, NORMATIVE for
+    elaborated source). The least classification the current rule charges (`ruleMode`), derived from
+    `eraseExposure program`, by rounds from the empty classification. Each round can only add a
+    requirement, and a member's requirements are positions on its own declaring stack, so at most
+    (members × binder names) rounds add any; the bound, members × (binder names + 1) + 2 rounds,
+    leaves room for the last round, which must change nothing. A tree with a host-wired parent is
+    outside the judgment. C#: `PropertyExposureResolver`
+    publishes the same classification (`Property.Exposure`, `RequiredAncestorParameters`,
+    `CaptureRequirements`), compared declaration by declaration by `exposureAgrees`. -/
+def deriveExposure (program : Expr) (extraPrelude : List PropDef := []) : ExposureDerivation :=
+  deriveErasedExposure (exposurePrelude extraPrelude) (eraseExposure program)
+
+/-- The derived classification of every declared member, in walk order; `none` when the evidence is
+    incomplete. -/
+def derivedExposures (program : Expr) (extraPrelude : List PropDef := []) : Option (List MemberExposure) :=
+  match deriveExposure program extraPrelude with
+  | .complete classified _ => some (memberExposures classified)
+  | .incomplete _ => none
+
+/-- Whether the classification a tree carries is the derived one, declaration by declaration: the
+    same exported or local-only verdict, the same names, and the same owner positions. Incomplete
+    evidence never agrees. -/
+def exposureAgrees (program : Expr) (extraPrelude : List PropDef := []) : Bool :=
+  derivedExposures program extraPrelude == some (memberExposures program)
+
+/-- The judgment reads the program only through `eraseExposure`: two trees that differ only in the
+    exposure fields they carry have the same derivation. -/
+theorem deriveExposure_eq_of_erase_eq {p q : Expr} {extraPrelude : List PropDef} (h : eraseExposure p = eraseExposure q) :
+    deriveExposure p extraPrelude = deriveExposure q extraPrelude := by
+  unfold deriveExposure
+  rw [h]
+
+/-- A completed round sequence ends at a tree admitted by the rule in its own lexical context. -/
+theorem deriveExposureRounds_admitted {context : Stack} {fuel round : Nat} {current classified : Expr} {rounds : Nat}
+    (h : deriveExposureRounds context fuel round current = .complete classified rounds) :
+    chkExpr (.exposure ruleMode) context classified = true := by
+  induction fuel generalizing round current with
+  | zero => simp [deriveExposureRounds] at h
+  | succ fuel ih =>
+      simp only [deriveExposureRounds] at h
+      split at h
+      · cases h
+      · split at h
+        · split at h
+          · rename_i hadmit
+            cases h
+            exact hadmit
+          · cases h
+        · exact ih h
+
+/-- **The judgment's answer is admitted**: a completed derivation classifies the program so that the
+    rule's closure holds in the applicable prelude. -/
+theorem deriveExposure_admitted {extraPrelude : List PropDef} {program classified : Expr} {rounds : Nat}
+    (h : deriveExposure program extraPrelude = .complete classified rounds) :
+    exposureRuleClosed classified extraPrelude = true := by
+  unfold deriveExposure deriveErasedExposure at h
+  split at h
+  · cases h
+  · exact deriveExposureRounds_admitted h
+
+/-- Address within a previously classified publication. Expression children follow written order
+    (a dot has receiver, fallback, then arguments). Properties and branches retain their own edges. -/
+inductive ExposureStep where
+  | member (name : Ident)
+  | branch (index : Nat)
+  | openTarget (index : Nat)
+  | child (index : Nat)
+
+private inductive ExposureNode where
+  | alg (self : Option Ident) (a : Algorithm)
+  | expr (e : Expr)
+
+private def exposureNode : Expr → ExposureNode
+  | .algorithmExpr a => .alg none a
+  | e => .expr e
+
+private def exposureChildren : Expr → List Expr
+  | .unary _ e | .sequenceSpread e => [e]
+  | .binary _ a b | .sequenceConstruct a b => [a, b]
+  | .comparison first links => first :: links.map (·.operand)
+  | .index head rest | .call head rest => head :: rest
+  | .listLiteral xs | .capture xs => xs
+  | .dotMember target _ fallback args => target :: fallback :: args.getD []
+  | .num _ | .stringLiteral _ | .boolLiteral _ | .emptySequence _ | .resolve _ | .param _ | .algorithmExpr _ => []
+
+/-- Locate a branch using the SAME lexical levels as the derivation. All the enclosing properties
+    at this point hold independently derived requirements from the previous publication. -/
+private def exposureBranchContext (context : Stack) (program : Expr)
+    (path : List ExposureStep) (clause : Nat) : Option Stack := do
+  let mut stack := context
+  let mut node := exposureNode program
+  for step in path ++ [.branch clause] do
+    match node, step with
+    | .alg self (.conditional _ opens branches _), .branch index =>
+        let branch ← branches[index]?
+        stack := familyLevel branch.pattern.boundNames opens self stack :: stack
+        node := .alg none branch.body
+    | .alg _ a, .openTarget index =>
+        let target ← a.opens[index]?
+        stack := stack.atPrelude
+        node := exposureNode target
+    | .alg self a, .member name =>
+        let p ← lookupPropDefAny? a.props name
+        stack := levelOf (childKey stack self) self a :: (if a.isModuleRoot then stack.atPrelude else stack)
+        node := .alg (some name) p.alg
+    | .alg self a, .child index =>
+        let rows ← match a with
+          | .mk _ _ _ _ rows _ => some rows
+          | .alias _ _ _ target _ _ => some [target]
+          | _ => none
+        let child ← rows[index]?
+        stack := levelOf (childKey stack self) self a :: (if a.isModuleRoot then stack.atPrelude else stack)
+        node := exposureNode child
+    | .expr e, .child index =>
+        let child ← (exposureChildren e)[index]?
+        node := exposureNode child
+    | _, _ => return ← none
+  return stack
+
+/-- At provisional elaboration a pending module is a namespace with no declarations. Its URL
+    cannot supply a binding. Only the static unit encoder uses this view. -/
+def pendingExposureModule (_url : String) : Expr := .algorithmExpr (.mk none [] [] [] [])
+
+/-- A root compilation and each successive publication of a selected branch. The enclosing family's
+    original classification is fixed at its publication, when pending modules had no members. A
+    loaded branch cannot retroactively change that family or any previously admitted reader. -/
+inductive ExposureUnit where
+  | program (tree : Expr)
+  | materialized (enclosing : ExposureUnit) (family : List ExposureStep) (clause : Nat) (body : Algorithm)
+
+private def deriveUnitIn (prelude : Stack) : ExposureUnit → Except String (Stack × Expr)
+  | .program tree => finish prelude tree
+  | .materialized enclosing family clause body => do
+      let (context, classified) ← deriveUnitIn prelude enclosing
+      let some stack := exposureBranchContext context classified family clause
+        | throw "the branch is absent from the enclosing publication"
+      finish stack (.algorithmExpr body)
+where
+  finish (context : Stack) (tree : Expr) : Except String (Stack × Expr) :=
+    match deriveErasedExposure context (eraseExposure tree) with
+    | .complete classified _ => .ok (context, classified)
+    | .incomplete reason => .error reason
+
+/-- Exact answer for the requested published unit, including its lexical context from previous
+    publications. Neither the enclosing nor the newly published unit supplies its classification. -/
+def deriveUnitExposure (unit : ExposureUnit) (extraPrelude : List PropDef := []) : Except String (List MemberExposure) :=
+  (deriveUnitIn (exposurePrelude extraPrelude) unit).map (fun (_, classified) => memberExposures classified)
+
+/-- Compare a unit whose declarations have all been published. A provisional body can also carry
+    declarations awaiting materialization. At that stage compare the published entries of
+    `deriveUnitExposure`; compare the body entries at their own publication. -/
+def unitExposureAgrees (unit : ExposureUnit) (extraPrelude : List PropDef := []) : Bool :=
+  let tree := match unit with
+    | .program program => program
+    | .materialized _ _ _ body => Expr.algorithmExpr body
+  match deriveUnitExposure unit extraPrelude with
+  | .ok entries => entries == memberExposures tree
+  | .error _ => false
 
 end KatLang

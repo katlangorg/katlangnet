@@ -2102,8 +2102,8 @@ theorem memberReadsHolder_module_sourceDomain :
 theorem moduleRoot_paramRow_requires_nothing :
     let holder : Level := { params := ["y"], props := [] }
     ownerIndex? [holder] "y" = some 0 ∧
-      reqAlg ⟨false, true⟩ [holder] [] (some "A") (.alias none [] [] (.param "y") (some (.module 1)) true) = [] ∧
-      reqAlg ⟨false, true⟩ [holder] [] (some "A") (.alias none [] [] (.param "y") none true) = [("y", 0)] := by
+      reqAlg ⟨false, true, false⟩ [holder] [] (some "A") (.alias none [] [] (.param "y") (some (.module 1)) true) = [] ∧
+      reqAlg ⟨false, true, false⟩ [holder] [] (some "A") (.alias none [] [] (.param "y") none true) = [("y", 0)] := by
   refine ⟨by cbv, by cbv, by cbv⟩
 
 end ReferenceRootCut

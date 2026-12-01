@@ -591,6 +591,14 @@ public class MaintainedDocumentationConsistencyTests
             @"\bexact\s+key\s+only\s+\(THE\s+OFF-CHAIN\s+GAP\)|\bTHE\s+OFF-CHAIN\s+GAP\s+is\s+the\s+owner's\s+decision\b|\buntil\s+the\s+owner\s+decides\s+THE\s+OFF-CHAIN\s+GAP\b|\bOFF-CHAIN\s+TERMINAL\s+\([^)]*\):\s+NOT\s+REPAIRED\b|\bSawOffChainLookup`?\s+disables\b",
             "the off-chain gap's exact-key reuse from every site and its resolution-wide gate (superseded 2026-11-29 by check-site settlement and absence records)"
         },
+        // THE EXPOSURE JUDGMENT (Q-59, owner decision of 2026-12-01): Lean specifies the classification of elaborated
+        // source exactly (`deriveExposure`), and the C# front end must publish the same one; both evaluators still enforce
+        // the metadata they receive. So no current text says that Lean takes the classification only as an input, that
+        // exposure classification has no Lean specification, that Lean trusts the resolver, or that Q-59 is still open.
+        {
+            @"\bLean\s+takes\s+(?:the|this|exposure|its)\s+classification\s+as\s+(?:an\s+)?input\b|\bexposure\s+classification\s+has\s+no\s+Lean\s+specification\b|\bLean\s+trusts\s+the\s+C#\s+`?PropertyExposureResolver\b|\bQ-59\s+(?:stays|is\s+still|remains)\s+open\b",
+            "exposure classified by the C# front end alone, Lean taking it as input (superseded 2026-12-01 by Q-59: the exposure judgment specifies it)"
+        },
         // THE LOOP-NESTING LIMIT (Q-39, owner decision of 2026-11-28; C#-only host resource policy): each loop that has
         // started running and has yet to finish counts once toward `EvaluationLimits.MaxLoopNesting`, on every route. So
         // no current text says that the async twin route has no separate limit on loop nesting, that such a limit is

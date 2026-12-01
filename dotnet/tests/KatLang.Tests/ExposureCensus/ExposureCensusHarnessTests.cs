@@ -1004,11 +1004,34 @@ public sealed class ExposureCensusHarnessTests
             CensusLean.Emit(items, directory);
             Assert.Throws<InvalidDataException>(() => CensusLean.Check(directory, items));
             var path = Path.Combine(directory, "census-0000.out");
-            const string observation = "CENSUS\tone#real#in5\ttrue\ttrue\tok 1\n";
+            const string observation = "CENSUS\tone#real#in5\ttrue\ttrue\tok 1\ttrue\t17\n";
             File.WriteAllText(path, observation + observation);
             Assert.Throws<InvalidDataException>(() => CensusLean.Check(directory, items));
             File.WriteAllText(path, observation.Replace("true", "unknown", StringComparison.Ordinal));
             Assert.Throws<InvalidDataException>(() => CensusLean.Check(directory, items));
+            // The observation of the time before the exposure judgment (five columns) is malformed now.
+            File.WriteAllText(path, "CENSUS\tone#real#in5\ttrue\ttrue\tok 1\n");
+            Assert.Throws<InvalidDataException>(() => CensusLean.Check(directory, items));
+            File.WriteAllText(path, observation);
+            Assert.Empty(CensusLean.Check(directory, items));
+
+            // M5: a real tree whose published classification is not the derived one. M6: a copy (the same tree with one
+            // requirement changed) whose derived classification differs from its real tree's.
+            CensusLeanItem copy = new("one#copy:A:y@0#in5", "one", "A:y@0", "copy-needed", root, "ok 1");
+            CensusLean.Emit([items[0], copy], directory);
+            const string copyKept = "CENSUS\tone#copy:A:y@0#in5\ttrue\tfalse\tok 1\tfalse\t17\n";
+            File.WriteAllText(path, observation + copyKept);
+            Assert.Empty(CensusLean.Check(directory, [items[0], copy]));
+            File.WriteAllText(path, observation.Replace("ok 1\ttrue", "ok 1\tfalse", StringComparison.Ordinal) + copyKept);
+            var m5 = Assert.Single(CensusLean.Check(directory, [items[0], copy]));
+            Assert.Equal(("M5", "model-judgment-differs", "one"), (m5.Check, m5.Class, m5.Id));
+            File.WriteAllText(path, observation + copyKept.Replace("\t17\n", "\t23\n", StringComparison.Ordinal));
+            var m6 = Assert.Single(CensusLean.Check(directory, [items[0], copy]));
+            Assert.Equal(("M6", "judgment-reads-metadata", "one"), (m6.Check, m6.Class, m6.Id));
+            File.WriteAllText(path, observation + copyKept.Replace("ok 1\tfalse", "ok 1\ttrue", StringComparison.Ordinal));
+            var acceptedCopy = Assert.Single(CensusLean.Check(directory, [items[0], copy]));
+            Assert.Equal(("M6", "judgment-accepts-mutation"), (acceptedCopy.Check, acceptedCopy.Class));
+            CensusLean.Emit(items, directory);
             File.WriteAllText(path, observation);
             Assert.Empty(CensusLean.Check(directory, items));
             Assert.Throws<InvalidDataException>(() => CensusLean.Check(directory,
@@ -1024,7 +1047,7 @@ public sealed class ExposureCensusHarnessTests
             Assert.True(File.Exists(Path.Combine(directory, "census-extension-0000.lean")));
             Assert.Equal("manifest-extension.tsv", CensusLean.ManifestName("census-extension"));
             Assert.Throws<InvalidDataException>(() => CensusLean.Check(directory, extension, "census-extension"));
-            File.WriteAllText(Path.Combine(directory, "census-extension-0000.out"), "CENSUS\ttwo#real#in5\ttrue\ttrue\tok 2\n");
+            File.WriteAllText(Path.Combine(directory, "census-extension-0000.out"), "CENSUS\ttwo#real#in5\ttrue\ttrue\tok 2\ttrue\t29\n");
             Assert.Empty(CensusLean.Check(directory, extension, "census-extension"));
             Assert.Empty(CensusLean.Check(directory, items));
             Assert.Throws<ArgumentException>(() => CensusLean.ManifestName("extension"));

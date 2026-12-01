@@ -8,8 +8,8 @@ using Mode = PropertyExposureResolver.SettlementShareMode;
 /// <summary>
 /// THE CHECK SITE OF A NAVIGATED MEMBER AND THE ABSENCE RECORD (owner decision of 2026-11-29, option C of
 /// <c>docs/design/offchain-exposure-owner-decision-brief-2026-11.md</c>; <c>evaluator-and-hosting.md</c>, sections of the
-/// same names; RES-08, "a check that can never pass"). C# exposure classification only: Lean takes the classification as
-/// input.
+/// same names; RES-08, "a check that can never pass"). The C# computation of the classification that Lean's exposure
+/// judgment specifies (Q-59: <see cref="ExposureJudgmentTests"/>).
 /// <list type="bullet">
 /// <item>THE RULE, route by route: a member a reader selects — by a written path, as a later member of one, as the receiver
 /// whose VALUE a lexical fallback demands, or as a name an <c>open</c> provides — has its body's written paths checked

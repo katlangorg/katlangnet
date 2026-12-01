@@ -86,6 +86,32 @@ public static class LeanAstEncoder
         var encoding = new LeanAstEncoding(root, domain);
         return encoding.Complete(encoding.EncodeProgram(root));
     }
+    /// <summary>
+    /// A Lean Boolean comparing exposure on the elaborated structure. Literal payloads are opaque to
+    /// this judgment. Keep the numeric and string node kinds, encoding a Decimal128 by all its bits
+    /// and a string by its UTF-16 code units. Only this entry uses that representation, and only the
+    /// comparison is returned. The evaluator encoder keeps its own exact-value admission rules.
+    /// </summary>
+    internal static string EncodeExposureAgreement(Algorithm root, string prelude)
+    {
+        var encoding = new LeanAstEncoding(root, LeanEncodingDomain.EvaluatorEvidence, exposureLiterals: true);
+        return $"exposureAgrees ({encoding.Complete(encoding.EncodeProgram(root))}) {prelude}";
+    }
+
+    /// <summary>A static compilation unit as seen by the eager family. Pending module namespaces
+    /// are empty at this stage. This typed term cannot serve as a Lean evaluator program.</summary>
+    internal static string EncodeProvisionalExposureUnit(Algorithm root)
+    {
+        var encoding = new LeanAstEncoding(root, LeanEncodingDomain.EvaluatorEvidence, exposureLiterals: true, provisional: true);
+        return $"ExposureUnit.program ({encoding.Complete(encoding.EncodeProgram(root))})";
+    }
+
+    // The Lean prelude already supplies the builtins. The signature-only Math namespace, its
+    // aliases and any host wrappers come from the same semantic prelude as the parsed program.
+    internal static string EncodeExposurePrelude(Algorithm.User prelude)
+        => "[" + string.Join(", ", prelude.Properties.Where(p => p.Value is not Algorithm.Builtin)
+            .Select(p => EncodeProperty(p))) + "]";
+
     public static string EncodeAlgorithm(Algorithm algorithm, LeanEncodingDomain domain = LeanEncodingDomain.EvaluatorEvidence)
     {
         var encoding = new LeanAstEncoding(algorithm, domain);
@@ -194,9 +220,14 @@ internal sealed class LeanAstEncoding
     private readonly Dictionary<object, Dictionary<object, string>> _terms = new(ReferenceEqualityComparer.Instance);
     private readonly List<string> _definitions = [];
 
-    public LeanAstEncoding(Algorithm root, LeanEncodingDomain domain)
+    private readonly bool _exposureLiterals;
+    private readonly bool _provisional;
+
+    public LeanAstEncoding(Algorithm root, LeanEncodingDomain domain, bool exposureLiterals = false, bool provisional = false)
     {
-        RequireAdmissibleGraph(root, domain);
+        _exposureLiterals = exposureLiterals;
+        _provisional = provisional;
+        RequireAdmissibleGraph(root, domain, provisional);
         _compact = NeedsCompactTerms(root);
         _sharing.VisitAlgorithm(root);
         _needsComponentProvenance = _sharing.NeedsComponentProvenance;
@@ -279,7 +310,7 @@ internal sealed class LeanAstEncoding
     /// the graph, including parent scopes. Its fresh memo belongs to this encoding. It requires no
     /// builtin registry lookup on host input, so the printer can diagnose unsupported builtin IDs.
     /// </summary>
-    private static void RequireAdmissibleGraph(object root, LeanEncodingDomain domain)
+    private static void RequireAdmissibleGraph(object root, LeanEncodingDomain domain, bool provisional = false)
     {
         const int maxDepth = EvaluationLimits.MaxSupportedAstDepth;
         var hasDeferredRegion = false;
@@ -298,7 +329,7 @@ internal sealed class LeanAstEncoding
                 $"({structuralError.Kind}); a cyclic or over-deep host graph has no finite Lean term.");
         }
 
-        if (hasDeferredRegion)
+        if (hasDeferredRegion && !provisional)
             throw new NotSupportedException(DeferredRegionRefusal);
     }
 
@@ -552,8 +583,12 @@ internal sealed class LeanAstEncoding
 
     private string EncodeExprCore(Expr expr) => expr switch
     {
-        Expr.Num(var value) => $".num {EncodeNumber(value)}",
-        Expr.StringLiteral(var value) => $".stringLiteral {Quote(value)}",
+        Expr.Call call when _provisional && call.TryGetUnresolvedLoadArguments(out var slots) =>
+            slots.Count == 1 && slots[0] is Expr.StringLiteral url
+                ? $"(pendingExposureModule {EncodeLiteralString(url.Value, true)})"
+                : throw new NotSupportedException("A provisional load without one literal URL has no admitted module namespace."),
+        Expr.Num(var value) => $".num {EncodeLiteralNumber(value, _exposureLiterals)}",
+        Expr.StringLiteral(var value) => $".stringLiteral {EncodeLiteralString(value, _exposureLiterals)}",
         Expr.BoolLiteral(var value) => $".boolLiteral {EncodeBool(value)}",
         Expr.EmptySequence(var depth) => EncodeEmptySequence(depth),
         Expr.Resolve(var name) => $".resolve {Quote(name)}",
@@ -745,7 +780,7 @@ internal sealed class LeanAstEncoding
             var conditionalOpens = EncodeOpens(conditional.Opens);
             var branches = EncodeList(
                 conditional.Branches,
-                branch => $"⟨{EncodePattern(branch.Pattern)}, {EncodeAlgorithm(branch.Body)}⟩");
+                branch => $"⟨{EncodePattern(branch.Pattern, _exposureLiterals)}, {EncodeAlgorithm(branch.Body)}⟩");
             return $"(.conditional none [{conditionalOpens}] [{branches}])";
         }
 
@@ -889,17 +924,17 @@ internal sealed class LeanAstEncoding
     /// family's call arguments), so the encoder decides nothing. Compiler-exhaustive over the closed
     /// Pattern hierarchy: a new variant fails this build until the encoder covers it.
     /// </summary>
-    public static string EncodePattern(Pattern pattern) => pattern switch
+    public static string EncodePattern(Pattern pattern, bool exposureLiterals = false) => pattern switch
     {
         Pattern.Bind { ParameterKind: ParameterKind.Collecting } collecting => $".bind {Quote(collecting.Name)} true",
         Pattern.Bind { ParameterKind: ParameterKind.Meta } =>
             throw new NotSupportedException("Lean clause binders cannot represent META bindings."),
         Pattern.Bind(var name) => $".bind {Quote(name)}",
-        Pattern.LitInt(var value) => $".litInt {EncodeNumber(value)}",
-        Pattern.LitString(var value) => $".litString {Quote(value)}",
+        Pattern.LitInt(var value) => $".litInt {EncodeLiteralNumber(value, exposureLiterals)}",
+        Pattern.LitString(var value) => $".litString {EncodeLiteralString(value, exposureLiterals)}",
         Pattern.LitBool(var value) => $".litBool {EncodeBool(value)}",
-        Pattern.SequenceValue(var items) => $".sequenceValue [{EncodeList(items, EncodePattern)}]",
-        Pattern.ListValue(var items) => $".listValue [{EncodeList(items, EncodePattern)}]",
+        Pattern.SequenceValue(var items) => $".sequenceValue [{EncodeList(items, item => EncodePattern(item, exposureLiterals))}]",
+        Pattern.ListValue(var items) => $".listValue [{EncodeList(items, item => EncodePattern(item, exposureLiterals))}]",
     };
 
     /// <summary>Lean's `Bool` literals are spelled exactly like KatLang's.</summary>
@@ -1000,6 +1035,16 @@ internal sealed class LeanAstEncoding
 
         return text.StartsWith('-') ? $"({text})" : text;
     }
+
+    private static string EncodeLiteralNumber(Decimal128 value, bool exposureLiterals)
+        => exposureLiterals
+            ? System.Runtime.CompilerServices.Unsafe.BitCast<Decimal128, UInt128>(value).ToString(CultureInfo.InvariantCulture)
+            : EncodeNumber(value);
+
+    private static string EncodeLiteralString(string value, bool exposureLiterals)
+        => exposureLiterals
+            ? Quote(string.Concat(value.Select(ch => ((int)ch).ToString("X4", CultureInfo.InvariantCulture))))
+            : Quote(value);
 
     private static string EncodeEmptySequence(int depth)
     {
