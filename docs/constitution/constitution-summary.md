@@ -1,5 +1,7 @@
 # KatLang Semantic Constitution: law summary
 
+> **Q-44 resolved by owner decision (recorded 2026-12-01).** [RES-01](constitution.md#res-01--the-owner-walk-the-nearest-owning-scope-that-declares-a-name-decides) gives the scoped rename law. FWD-02 records the forwarding consequences and retains its C#-only classification.
+
 > **Q-41 resolved by owner decision on 2026-12-01.** [RUN-03](constitution.md#run-03--runtime-protection-is-host-policy-it-may-stop-a-run-never-redefine-it) records cancellation at engine entry and exit. RUN-01 covers strategy-neutral accounting on error paths and the host APIs for missing output. RUN-04 governs errors from source processing. Q-82 remains open under RUN-03.
 
 > **Q-35 — owner decision of 2026-11-30, implemented and recorded 2026-12-01 (the authority of Lean's front-end helpers).** `selectOwnedDeclaration` is normative for a supplied owner chain and `Algorithm.elaborateClauseGroup` for a complete ordered group of clauses representable in both models; `shouldTreatAsImplicitParam` is a partial executable reference model of promotion, and the load prose stays descriptive (Q-63). Clause grouping is compared directly with the parser's own grouping call (formal correspondence ledger FD-11). The law headings follow `constitution.md`: no law title changed, no law was added, retired or renumbered, and no marker changed.
@@ -144,7 +146,7 @@ Derived from the headings of `constitution.md`, which is the one maintained edit
 - **VAR-05** Assignment deconstruction is the explicit unpacking receiver
 - **VAR-06** Deconstruction declares properties of the enclosing algorithm; its right-hand side is one row of that body, successfully evaluated at most once *(Open Q-70)*
 - **FWD-01** Forwarding collected arguments re-spreads the collector's own cells: spread(collect(S)) = S
-- **FWD-02** Bare forwarding reuses existing compatible bindings by name, and a written call means what it writes; every synthesized call forwards bindings unchanged and rebuilds each structural pattern as its own kind *(C#-only Open Q-44)*
+- **FWD-02** Bare forwarding reuses existing compatible bindings by name, and a written call means what it writes; every synthesized call forwards bindings unchanged and rebuilds each structural pattern as its own kind *(C#-only)*
 - **FWD-03** Whole-algorithm transport: an open body whose one row is a bare algorithm reference is a transparent reference when unbraced and a structural forwarding carrier when braced, and neither owns a zero-argument entry
 - **FWD-04** A runtime-target alias takes its callable from one binding cell per declaring activation: an identity of any arity is invoked freshly, absence leaves a value view, and a failure stays a failure
 
@@ -162,7 +164,7 @@ Derived from the headings of `constitution.md`, which is the one maintained edit
 
 ## RES — Name resolution and ownership
 
-- **RES-01** The owner walk: the nearest owning scope that declares a name decides *(Open Q-44)*
+- **RES-01** The owner walk: the nearest owning scope that declares a name decides
 - **RES-02** `open` is consulted only after the whole owner walk; an opened name never overrides anything owned
 - **RES-03** At the deciding open level one provider selects; two or more providers are an error, never a fall-through
 - **RES-04** A name becomes an implicit parameter only when nothing declares it and no open provides it

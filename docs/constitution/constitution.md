@@ -2,6 +2,8 @@
 
 **Status: draft for human review. This document is not authoritative in itself.**
 
+> **Q-44 resolved by owner decision (recorded 2026-12-01).** RES-01 states when a rename preserves the calculation. FWD-02 and Q-74 settled the behavior in September. The collector and enclosing-parameter examples in RES-01 show why the guarantee depends on the supplier of each implicit argument. The decision and its evidence are under [Already resolved](open-questions.md#already-resolved-do-not-re-open).
+
 > **Q-41 resolved by owner decision on 2026-12-01.** The owner confirmed existing C# host behavior. RUN-03 governs cancellation at engine entry and exit. RUN-01 covers strategy-neutral accounting on the error path and the public outcomes for missing output. RUN-04 retains the boundary between source processing and evaluation of a supplied tree. The decision and its evidence are under [Already resolved](open-questions.md#already-resolved-do-not-re-open).
 
 > **Q-35 — resolved by owner decision of 2026-11-30 (implemented and recorded 2026-12-01; the authority of Lean's front-end helpers; no KatLang program changes meaning).** `selectOwnedDeclaration` is normative for a supplied owner chain: given the same name and ordered levels, C# must select the same declaration kind and owning level, or report that no level owns it. `Algorithm.elaborateClauseGroup` is normative for a complete ordered group of clauses representable in both models: the whole group's heads decide ordinary algorithm versus clause family, an ordinary head installs its parameter patterns, and a family keeps the clause order, owns no `open` and leaves each `open` on the branch that wrote it. `shouldTreatAsImplicitParam` is a partial executable reference model of promotion, and the load prose stays descriptive (Q-63). Normative names the result C# must implement on the same admissible inputs; the evidence stays a finite comparison. Clause grouping, which no comparison reached before, is now compared directly: Lean's helper is applied to the clauses the parser hands to `Algorithm.ElaborateClauseGroup` and must build that call's result (formal correspondence ledger FD-11). The conflation of a failed open target with the probed name's absence, registered with Q-35, does not hold for today's Lean: the failure propagates with its open context. FORMAL-02 gains the authority bullet, and its C#-only bullet and two qualifications are restated; FORMAL-01 and FORMAL-03 each gain one qualification sentence. No law title changed, and no law was added, retired or renumbered. Records: `open-questions.md` § Already resolved, `decision-lineages.md` § Q-35, `constitution-review-log.md`. [FrontEndHelperAuthorityTests](../../dotnet/tests/KatLang.Tests/FrontEndHelperAuthorityTests.cs) · [ClauseGroupingDifferential](../../dotnet/tests/KatLang.Tests/ClauseGroupingDifferential.cs) · [FrontEndDecisionCases.lean](../../lean/CoreTests/FrontEndDecisionCases.lean) · [NameOwnership.lean](../../lean/CoreTests/NameOwnership.lean)
@@ -114,7 +116,7 @@ This document covers language semantics. The areas below are deliberately outsid
 
 Superseded spellings and laws (`;` joins, `...`, `spread(x)`, receiver segments, numeric truth, the colon selector, the retired loop interface, double-quoted strings and string interpolation, the single `DisplayDecimals` setting) are history, kept in the lineages. Current law is stated positively in the rules.
 
-*Open:* the scope of rename invariance is unstated (Q-44). An unconditional rename law would be false: formula lifting and bare forwarding work by parameter name (PAR-07, FWD-02), a name that coincides with a prelude or host-operation name is captured (RES-04, RES-06, RUN-05), some names are selected by spelling (`load`, the root `MinDecimalPlaces` and `MaxDecimalPlaces`, the contextual `meta`, and the dot intrinsics `.string`, `.Invoke`, `.Arguments` and `.Algorithm`), and first occurrence orders inferred parameters (PAR-05).
+*Resolved (Q-44, recorded 2026-12-01).* RES-01 states when a consistent rename preserves the calculation. It accounts for prelude and host-operation lookup, implicit arguments (PAR-07, FWD-02) and inferred parameter order (PAR-05). The spelling-specific roles of `load`, root `MinDecimalPlaces` and `MaxDecimalPlaces`, contextual `meta` and the dot intrinsics `.string`, `.Invoke`, `.Arguments` and `.Algorithm` remain outside the guarantee. Diagnostics and editor displays can show the new name (items 1 and 7).
 
 ## Law index
 
@@ -226,7 +228,7 @@ Superseded spellings and laws (`;` joins, `...`, `spread(x)`, receiver segments,
 | VAR-05 | Assignment deconstruction is the explicit unpacking receiver |  |
 | VAR-06 | Deconstruction declares properties of the enclosing algorithm; its right-hand side is one row of that body, successfully evaluated at most once | Open Q-70 |
 | FWD-01 | Forwarding collected arguments re-spreads the collector's own cells: spread(collect(S)) = S |  |
-| FWD-02 | Bare forwarding reuses existing compatible bindings by name, and a written call means what it writes; every synthesized call forwards bindings unchanged and rebuilds each structural pattern as its own kind | C#-only Open Q-44 |
+| FWD-02 | Bare forwarding reuses existing compatible bindings by name, and a written call means what it writes; every synthesized call forwards bindings unchanged and rebuilds each structural pattern as its own kind | C#-only |
 | FWD-03 | Whole-algorithm transport: an open body whose one row is a bare algorithm reference is a transparent reference when unbraced and a structural forwarding carrier when braced, and neither owns a zero-argument entry |  |
 | FWD-04 | A runtime-target alias takes its callable from one binding cell per declaring activation: an identity of any arity is invoked freshly, absence leaves a value view, and a failure stays a failure |  |
 
@@ -248,7 +250,7 @@ Superseded spellings and laws (`;` joins, `...`, `spread(x)`, receiver segments,
 
 | Law | Statement | Marker |
 | --- | --- | --- |
-| RES-01 | The owner walk: the nearest owning scope that declares a name decides | Open Q-44 |
+| RES-01 | The owner walk: the nearest owning scope that declares a name decides |  |
 | RES-02 | `open` is consulted only after the whole owner walk; an opened name never overrides anything owned |  |
 | RES-03 | At the deciding open level one provider selects; two or more providers are an error, never a fall-through |  |
 | RES-04 | A name becomes an implicit parameter only when nothing declares it and no open provides it |  |
@@ -2867,7 +2869,7 @@ Forward(), Forward(7), Forward((), [], (1, 2), [()]*), ForwardOne(1, 2)
 ### FWD-02 — Bare forwarding reuses existing compatible bindings by name, and a written call means what it writes; every synthesized call forwards bindings unchanged and rebuilds each structural pattern as its own kind
 
 *C#-only by design.*
-*Open: whether to state a rename-invariance law with its decided exclusions (Q-44).*
+*Resolved (Q-44, owner decision recorded 2026-12-01): RES-01 states when a rename to a fresh name preserves the calculation, and the renaming bullet below gives the consequences for bare forwarding and formula lifting.*
 
 - A lone reference body is not a formula. Its meaning, and that of the forms near it, is decided by what is written, never by compiler internals:
 
@@ -2903,7 +2905,11 @@ Forward(), Forward(7), Forward((), [], (1, 2), [()]*), ForwardOne(1, 2)
 - **Formula lifting keeps its by-name rules (PAR-07).** In a formula a callee group is rebuilt around the caller's bindings of the same names, and a group that binds no new name contributes nothing to the lifted signature and is rebuilt as the empty structure of its own kind.
   - Forwarding by shape forwards a caller whose whole list is one top-level collector into a callee whose whole list is one grouped collecting stream, `((*xs))` or `([*xs])`, as that group's own kind, whatever the two names are. The rebuilt group is exactly the written call `H((xs*))` or `H([xs*])`, so a sequence group given a one-item stream receives that item itself (VAL-03, PAT-06). The list form `([*xs])` keeps every cardinality.
   - Forwarding by shape is a formula rule only. It is an established conflict with by-name bare forwarding, minimized rather than excepted: `Use(*items) = [C][0]` with `C((*xs))` calls `C((items*))`, while the lone row `Use(*items) = C` forwards by name and is `UnforwardableParameter`.
-- **Renaming a callee's parameters.** An alias takes the new names with it. Bare forwarding may become unforwardable, as intended. An explicit call is unaffected. Formula lifting lifts the new name.
+- **Renaming.** Bare forwarding and formula lifting match a callee's parameter names with the bindings that supply them, so a rename on either side can change the supplier. RES-01 states when a rename to a fresh name preserves the calculation. An alias takes its target's new names with it. A written call supplies arguments by position. Renaming a callee parameter does not change which written argument occupies that position.
+  - A fixed parameter that loses its compatible supplier can give the front-end error `UnforwardableParameter`. If the caller no longer binds that name, an enclosing parameter can supply it. In the nested-scope example below, renaming `Local`'s `x` to `y` changes the result from `5` to `100`.
+  - A collecting parameter with no binding of its name receives no arguments. If the row then forwards nothing, it stays the target's cached bare read. In RES-01's first pair, renaming `Coll`'s collector changes `[1, 2]` to `[]` without an error.
+  - In a formula, a rename can change a lifted parameter's name, merge or separate inputs by name, or lose an enclosing parameter as supplier. RES-01's second pair shows the last case. PAR-05 and PAR-07 give the inference rules.
+  - Swapping two existing names illustrates the positional consequence of forwarding by name. With `Sub(y, x) = y - x`, the call `G(10, 3)` gives `-7` for `G(x, y) = Sub` and `7` for `G(y, x) = Sub`. RES-01's collector pair shows how a fresh name can also change a successful result.
 
 **Qualifications**
 - The root's rows are never completed: a root row is a value read (PROP-05).
@@ -3552,7 +3558,7 @@ KatLang decides what every written name denotes by one ordered model, the same i
 
 ### RES-01 — The owner walk: the nearest owning scope that declares a name decides
 
-*Open: whether to state a rename-invariance law, with its exclusions (Q-44).*
+*Resolved (Q-44, owner decision recorded 2026-12-01): the renaming bullets below state when a rename preserves the calculation. FWD-02 and Q-74 had decided the behavior on 2026-09-30, and this decision states the guarantee.*
 
 - A bare-name occurrence resolves by walking outward over its owning scopes, in this order: the body the name is written in; each enclosing algorithm body or clause-branch body; the program root; and the prelude, the outermost property level, which holds the builtins, `Math`, the Math aliases and the run's host operations.
 - At each level two kinds of declaration are asked, in this order: first the parameters that level binds for name resolution (written, inferred, collecting, pattern or grouped captures, or clause-branch binders); then the properties it declares, of any visibility.
@@ -3560,12 +3566,24 @@ KatLang decides what every written name denotes by one ordered model, the same i
 - The first level that declares the name decides, and farther levels are never consulted. So a captured ancestor parameter beats a same-named property of any farther owner, root and prelude included; of several same-named enclosing parameters the nearest wins; and a nested property hides an outer one.
 - Nesting depth adds no barrier to the walk. A reference written directly in an algorithm's body and one written in a body nested inside it select the same binding when the owner walk selects a declaration and no level between them, the nested body included, declares the name.
 - Names compare exactly (case-sensitive), and no naming convention decides what a name is.
+- **Renaming.** A consistent rename to a fresh name preserves the calculation when, throughout the program under consideration, each written reference still selects the corresponding declaration, each implicit argument still comes from the corresponding binding, and parameter order and spelling-specific language roles are preserved. For a public declaration, this scope includes the consuming files that refer to it directly or through `open`.
+- Formula lifting and bare forwarding observe names on both sides: the parameter a callee requests and the binding its caller or an enclosing scope supplies (PAR-07, FWD-02). An alias exposes its target's parameter names (FWD-03). A written call supplies its arguments in their written positions.
+- **Freshness.** Check the declarations and lookup sites affected by the new spelling, including existing uses of that spelling in client files.
+  - *Lexical bindings.* Each renamed reference must still reach its declaration along the owner walk. The new spelling must keep distinct declarations distinct, including same-name clause groups (PROP-01, PAT-01), and must respect RES-05's parameter–property collision rule even for unused declarations.
+  - *Newly captured references.* Check uses that already have the new spelling. A nearer declaration can capture a reference to an outer binding, displace an opened member (RES-02) or prevent promotion of a free name to a parameter (RES-04). At a dot site, a newly matching declared member takes precedence over an intrinsic or an extension that the site previously selected (DOT-01).
+  - *Opened providers.* A renamed use through `open` must still select the corresponding public member. First check the whole owner walk, including the prelude (RES-02). Then check that the first open level providing the new name selects the same provider uniquely (RES-03). Also check existing uses of the new spelling that the renamed member might now supply or make ambiguous.
+  - *The prelude and host operations.* The prelude owns builtins, `Math`, its aliases and the run's host operations (RES-06, RUN-05). A reference previously selecting one of these must still select it. Conversely, an open cannot supply a renamed reference if the prelude already owns the new spelling.
+- A public member rename can require edits in clients of a loaded module, including qualified member reads and uses through an `open`. The guarantee applies to the uses covered by the rename. A use the rename does not cover keeps the old name and is resolved anew, so it can select another declaration or none.
+- **Spelling-specific roles.** The guarantee excludes changes to the `load` directive (MOD-07), the root settings `MinDecimalPlaces` and `MaxDecimalPlaces` (RUN-06), contextual `meta` (SYN-01), and the dot intrinsics `.string`, `.Invoke`, `.Arguments` and `.Algorithm` (DOT-01, DOT-08). The role depends on the site. For example, `F(meta)` declares an ordinary parameter, whereas `F(meta op)` uses `meta` as a modifier.
+- **Parameter order.** Written parameters keep their positions. PAR-05 orders a level's own inferred names by first semantic occurrence, with Grace reordering those names (PAR-06). Lifted names follow in first-callee-reference order and each callee's parameter order. A rename that merges or separates inputs, or changes the binding supplied to a lifted parameter, can change the calculation even though every occurrence stays in place.
+- The guarantee concerns the calculation. Diagnostics and editor displays can show the new spelling (items 1 and 7 of § Scope).
 
 **Qualifications**
 - Opens are not levels of this walk (RES-02). If the name is left to the opens, an open of the nested level is consulted first (RES-03): `F = {` / `open { public x = 1 }` / `x + {` / `open { public x = 5 }` / `x` / `}` / `}` / `F` gives `6`. An inline `{ … }` open target and a loaded module are rooted at the prelude and are not nested bodies in this sense (MOD-06, MOD-08).
 - "Parameter before property" at one level matters only in invalid source, because such a pair is a declaration error (RES-05). Recovery trees still select the parameter deterministically; that is editor behaviour only.
 - Which channel a bound parameter occupies, and that it shadows caller bindings on every channel, is PAR-01's law.
 - Indentation is not nesting. `Inner = v + 1` / `Outer(v) = Inner` / `Outer(7)` is `8` because `Outer`'s lone bare row reuses its own parameter `v` by name (FWD-02), not through ownership.
+- A rename can change the length of the source, which the source-length limits count. Limits are host policy (item 2 of § Scope; RUN-03).
 
 ```katlang
 v = 99
@@ -3588,6 +3606,46 @@ Outer(7), B(7), F(2), count
 ⇒ `S[8, 8, 3, 7]`
 
 The parameter `v` beats the root `v` through two nested levels, a clause-branch binder owns its name the same way, a parameter named `pi` beats the prelude alias, and the root `count` beats the builtin. `x = 1` / `X = 2` / `F = Rate * 2` / `x + X, F(5)` gives `S[3, 10]`: names are case-sensitive, and the capitalised free name `Rate` is inferred like any other.
+
+Each pair differs only by a rename to a fresh name. The first changes what reaches a collector. The second removes the enclosing supplier for a lifted call.
+
+```katlang
+Coll(*vs) = vs
+Many(*vs) = Coll
+Many(1, 2)
+```
+⇒ `L[1, 2]`
+
+```katlang
+Coll(*items) = items
+Many(*vs) = Coll
+Many(1, 2)
+```
+⇒ `L[]`
+
+`Many` still receives both arguments. Its binding `vs` supplies nothing to `Coll`'s `items`, so the bare row reads `Coll`'s zero-argument value (FWD-02). No diagnostic reports the change.
+
+```katlang
+F(x) = x * 2
+Outer(x) = {
+  G(q) = [F][0]
+  G(7)
+}
+Outer(10)
+```
+⇒ `20`
+
+```katlang
+F(x) = x * 2
+Outer(amount) = {
+  G(q) = [F][0]
+  G(7)
+}
+Outer(10)
+```
+⇒ `ArityMismatch`
+
+The value-position use of `F` in `G` gets its `x` from `Outer(10)` (PAR-07). The body of `Outer` contains no written reference to its own `x`, so renaming that parameter to `amount` edits no reference. It leaves `G` with no parameter named `x` in scope, and `G`'s closed list cannot gain one (PAR-04). When the formula demands `F`, the run fails with `ArityMismatch` on a zero-argument demand.
 
 ### RES-02 — `open` is consulted only after the whole owner walk; an opened name never overrides anything owned
 
