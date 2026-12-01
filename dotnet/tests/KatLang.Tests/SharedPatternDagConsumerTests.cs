@@ -14,8 +14,11 @@ namespace KatLang.Tests;
 /// library's <see cref="AstWalker"/> subclasses read a host-built pattern that holds the same
 /// sub-pattern twice per level with work linear in its distinct nodes, and with the verdicts of the
 /// equivalent tree. Open-provider admission (<see cref="Evaluator.RequiresArguments"/>) reads no
-/// pattern at all: it counts the top-level patterns (MOD-04, Q-58). For a tree every helper is exactly
-/// its per-occurrence twin.
+/// pattern at all: it counts the top-level patterns (MOD-04, Q-58). The refusal's quote of the names
+/// keeps one name per capture occurrence, lazily and in declaration order, with work in the distinct
+/// nodes plus the names it shows, whatever mix of shared capture-free and capture-bearing groups the
+/// signature holds (<see cref="ParameterPattern.EnumerateCapturesSkippingBarrenNodes"/>). For a tree
+/// every helper is exactly its per-occurrence twin.
 /// </summary>
 public class SharedPatternDagConsumerTests(ITestOutputHelper output)
 {
@@ -106,6 +109,61 @@ public class SharedPatternDagConsumerTests(ITestOutputHelper output)
         output.WriteLine($"1000 cases, {sharedCases} with shared nodes, {unequalPairs} unequal contract pairs");
         Assert.True(sharedCases > 500);
         Assert.True(unequalPairs > 200);
+    }
+
+    [Fact]
+    public void BarrenSkippingLazyWalk_IsTheFlattenOccurrenceForOccurrence_AtEveryPrefix()
+    {
+        // EnumerateCapturesSkippingBarrenNodes is FlattenCaptures — the same declarations by reference, in order,
+        // duplicates included — on random DAGs and on their cloned trees, and a caller that stops after k captures
+        // has received exactly the flatten's first k.
+        var random = new Random(20261201);
+        var sharedCases = 0;
+        var repeatedOccurrences = 0;
+        for (var round = 0; round < 1000; round++)
+        {
+            var (dag, sharesNodes) = RandomDag(random);
+            sharedCases += sharesNodes ? 1 : 0;
+            var origin = new Dictionary<ParameterPattern, ParameterPattern>(ReferenceEqualityComparer.Instance);
+            var tree = dag.Select(pattern => CloneTree(pattern, origin)).ToArray();
+            var context = $"round {round}: {string.Join(", ", tree.Select(static p => p.DisplayName))}";
+            var expected = ParameterPattern.FlattenCaptures(tree);
+            repeatedOccurrences += expected.Count - expected.Distinct(ReferenceEqualityComparer.Instance).Count();
+            foreach (var patterns in new IReadOnlyList<ParameterPattern>[] { dag, tree })
+            {
+                for (var taken = 0; taken <= expected.Count + 1; taken++)
+                {
+                    Assert.True(expected.Take(taken).SequenceEqual(
+                        ParameterPattern.EnumerateCapturesSkippingBarrenNodes(patterns).Take(taken), ReferenceEqualityComparer.Instance), context);
+                }
+            }
+        }
+
+        output.WriteLine($"1000 cases, {sharedCases} with shared nodes, {repeatedOccurrences} repeated capture occurrences");
+        Assert.True(sharedCases > 500);
+        Assert.True(repeatedOccurrences > 500);
+    }
+
+    [Fact]
+    public void BarrenSkippingLazyWalk_IsCallLocal_AndIterative()
+    {
+        // The memo of completed groups lives for one walk: the host fills a shared capture-free group, and all three
+        // of its occurrences contribute on the next call.
+        var items = new List<ParameterPattern> { new ListValueParameterPattern([]) };
+        var shared = new ListValueParameterPattern(items);
+        ParameterPattern[] patterns = [new SequenceValueParameterPattern([shared, shared]), shared];
+        Assert.Empty(ParameterPattern.EnumerateCapturesSkippingBarrenNodes(patterns));
+        items.Add(new CaptureParameterPattern("q"));
+        Assert.Equal(["q", "q", "q"], ParameterPattern.EnumerateCapturesSkippingBarrenNodes(patterns).Select(static capture => capture.Name));
+        items.RemoveAt(1);
+        Assert.Empty(ParameterPattern.EnumerateCapturesSkippingBarrenNodes(patterns));
+
+        // A host pattern far deeper than any structural gate admits is walked without recursion.
+        ParameterPattern chain = new CaptureParameterPattern("deep");
+        ParameterPattern empty = new ListValueParameterPattern([]);
+        for (var level = 0; level < 200_000; level++)
+            chain = new ListValueParameterPattern([empty, chain]);
+        Assert.Equal("deep", Assert.Single(ParameterPattern.EnumerateCapturesSkippingBarrenNodes([chain, empty])).Name);
     }
 
     [Fact]
@@ -439,8 +497,7 @@ public class SharedPatternDagConsumerTests(ITestOutputHelper output)
     public void OpenOfASharedCaptureFreeSignature_IsRefusedWithoutAName_AndLinear(string kind)
     {
         // A pattern that binds no name is still an input (MOD-04, Q-58): the tree and the DAG are refused alike,
-        // and the reason quotes nothing. The quote walks per occurrence, so a list without any capture is
-        // decided by the expand-once test first and the refusal reads the DAG's distinct nodes, not its paths.
+        // and the reason quotes nothing. The formatter visits each capture-free group once.
         var expected = Outcome(Evaluator.Run(OpenRoot(Tree(kind, Bottom("empty"), 4))));
         Assert.StartsWith("IllegalInOpen", expected);
         Assert.Contains("'F' cannot be opened because open providers must have an empty effective parameter list.", expected);
@@ -452,6 +509,311 @@ public class SharedPatternDagConsumerTests(ITestOutputHelper output)
             Assert.Equal(expected, Outcome(Evaluator.Run(OpenRoot(Diamond(kind, Bottom("empty"), levels, budget)))));
             return budget.Reads;
         });
+    }
+
+    // ── 4a. The refusal's quote: distinct nodes plus the names it shows ─────
+
+    // The signatures a refused provider `F` can have, by what its quote must keep: no name at all, a shared
+    // capture-free group before, after, inside or between names (mixed), names only, and a shared
+    // capture-bearing group whose names repeat per occurrence (alone or after a capture-free group).
+    private static readonly string[] QuoteShapes =
+        ["zero-name", "barren first", "barren last", "barren in a group", "barren between names", "fully named", "repeated", "barren then repeated"];
+
+    public static TheoryData<string, string> QuoteCases()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var kind in KindNames)
+        foreach (var shape in QuoteShapes)
+            data.Add(kind, shape);
+        return data;
+    }
+
+    // The quote shown for the 9-level tree twin, the size where the repeated shapes are truncated.
+    private static string ExpectedQuote(string shape) => shape switch
+    {
+        "zero-name" => "",
+        "barren first" or "barren last" or "barren in a group" => "x",
+        "barren between names" => "a, b",
+        "fully named" => "a, b, c",
+        // 171 names fit the 512-unit bound; the 172nd one's separator is cut to its first character.
+        "repeated" => string.Join(", ", Enumerable.Repeat("x", 171)) + "," + ExprNameRenderer.TruncationMarker,
+        _ => string.Join(", ", Enumerable.Range(0, 171).Select(static index => index % 2 == 0 ? "x" : "y")) + "," + ExprNameRenderer.TruncationMarker,
+    };
+
+    // Reads of the two instrumented item edges per diamond level. An empty diamond is fully visited.
+    // A diamond of names needs its first edge at every level, then just enough second edges to fill
+    // the quote by replay. A pair at the bottom needs one fewer doubling than a single name.
+    private static (int PerLevel, int Constant) QuoteReads(string shape) => shape switch
+    {
+        "fully named" => (0, 0),
+        "repeated" => (1, 8),
+        "barren then repeated" => (3, 7),
+        _ => (2, 0),
+    };
+
+    private static ParameterPattern[] QuoteSignature(string kind, string shape, Func<string, ParameterPattern> group) => shape switch
+    {
+        "zero-name" => [group("empty")],
+        "barren first" => [group("empty"), new CaptureParameterPattern("x")],
+        "barren last" => [new CaptureParameterPattern("x"), group("empty")],
+        "barren in a group" => [Structural(kind, [group("empty"), new CaptureParameterPattern("x")])],
+        "barren between names" => [new CaptureParameterPattern("a"), group("empty"), new CaptureParameterPattern("b")],
+        "fully named" => [new CaptureParameterPattern("a"), new CaptureParameterPattern("b"), new CaptureParameterPattern("c")],
+        "repeated" => [group("x")],
+        _ => [group("empty"), group("pair")],
+    };
+
+    private static string RefusalReason(string quote)
+        => $"'F' cannot be opened because open providers must have an empty effective parameter list{(quote.Length == 0 ? "" : $" (found: {quote})")}.";
+
+    [Theory]
+    [MemberData(nameof(QuoteCases))]
+    public async Task RefusalQuote_OfASharedSignature_IsTheTreeQuote_WithWorkInDistinctNodesPlusTheNamesShown(string kind, string shape)
+    {
+        // The small tree-equivalent control: the same shape with a fresh node per occurrence, at a size that still
+        // shows the repeated shapes truncated. Its quote is the expected one on every entry point.
+        var expected = RefusalReason(ExpectedQuote(shape));
+        var tree = QuoteSignature(kind, shape, bottom => Tree(kind, Bottom(bottom), 9));
+        Assert.Equal(expected, EvaluatorRefusal(Evaluator.Run(OpenRoot(tree))));
+        Assert.Equal(expected, EvaluatorRefusal(await Evaluator.RunAsync(OpenRoot(tree))));
+        Assert.Equal(expected, ValidatorRefusal(tree));
+        Assert.Equal(expected, Evaluator.FormatOpenTargetRequiresArguments("F", Callee(tree)));
+
+        // Each visited item edge is read once. The repeated cases stop partway through their diamonds.
+        var (perLevel, constant) = QuoteReads(shape);
+        var diamonds = 0;
+        _ = QuoteSignature(kind, shape, bottom =>
+        {
+            diamonds++;
+            return Bottom(bottom);
+        });
+        var namesShown = ExpectedQuote(shape).Length == 0 ? 0 : ExpectedQuote(shape).Split(", ").Length;
+        Assert.InRange(perLevel, 0, 2 * diamonds);
+        Assert.InRange(constant, 0, namesShown);
+        foreach (var levels in new[] { 9, Levels, 2 * Levels })
+        {
+            // The quote alone, as the evaluator and the front end build it: exact reads at every size.
+            foreach (var sourceBacked in new[] { false, true })
+            {
+                var budget = new PatternReadBudget(BudgetLimit);
+                var provider = Callee(QuoteSignature(kind, shape, bottom => Diamond(kind, Bottom(bottom), levels, budget)));
+                Assert.Equal(expected, Evaluator.FormatOpenTargetRequiresArguments("F", provider, sourceBacked));
+                Assert.Equal(perLevel * levels + constant, budget.Reads);
+            }
+
+            // The ordinary diagnostic entry points: the evaluator's own open resolution on both routes and the
+            // front end's open-provider validation. Each reads a distinct item edge a bounded number of times.
+            var runBudget = new PatternReadBudget(BudgetLimit);
+            Assert.Equal(expected, EvaluatorRefusal(Evaluator.Run(OpenRoot(QuoteSignature(kind, shape, bottom => Diamond(kind, Bottom(bottom), levels, runBudget))))));
+            var asyncBudget = new PatternReadBudget(BudgetLimit);
+            Assert.Equal(expected, EvaluatorRefusal(await Evaluator.RunAsync(OpenRoot(QuoteSignature(kind, shape, bottom => Diamond(kind, Bottom(bottom), levels, asyncBudget))))));
+            var validatorBudget = new PatternReadBudget(BudgetLimit);
+            Assert.Equal(expected, ValidatorRefusal(QuoteSignature(kind, shape, bottom => Diamond(kind, Bottom(bottom), levels, validatorBudget))));
+            output.WriteLine($"{kind}/{shape}: {levels} levels, quote reads = {perLevel * levels + constant}, "
+                + $"Run reads = {runBudget.Reads}, RunAsync reads = {asyncBudget.Reads}, validator reads = {validatorBudget.Reads}");
+            foreach (var reads in new[] { runBudget.Reads, asyncBudget.Reads, validatorBudget.Reads })
+                Assert.InRange(reads, perLevel * levels + constant, ReadsPerEdge * 2 * levels * diamonds + constant);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void RefusalQuote_OfAWrittenSharedSignature_SkipsSpanlessCapturesOnlyInTheFrontEnd(string kind)
+    {
+        // A written list's one spanless capture is the parser's recovery binder, which the front end never names;
+        // the evaluator, and the front end for an inferred list, name every capture. The filter reads only the
+        // declarations the quote examines, so the walk and its reads are the same either way.
+        static ParameterPattern Located(string name, int column)
+            => new CaptureParameterPattern(new ParameterDeclaration(name) { Span = new SourceSpan(2, column, 2, column + 1) });
+        ParameterPattern[] Signature(ParameterPattern barren)
+            => [Located("a", 3), barren, new CaptureParameterPattern("hidden"), Located("b", 9)];
+
+        var tree = Signature(Tree(kind, Bottom("empty"), 4));
+        Assert.Equal(RefusalReason("a, b"), ValidatorRefusal(tree, explicitList: true));
+        Assert.Equal(RefusalReason("a, hidden, b"), ValidatorRefusal(tree, explicitList: false));
+        Assert.Equal(RefusalReason("a, hidden, b"), EvaluatorRefusal(Evaluator.Run(OpenRoot(tree))));
+
+        foreach (var levels in new[] { Levels, 2 * Levels })
+        {
+            foreach (var (sourceBacked, explicitList, quote) in new[] { (true, true, "a, b"), (true, false, "a, hidden, b"), (false, true, "a, hidden, b") })
+            {
+                var budget = new PatternReadBudget(BudgetLimit);
+                var provider = new Algorithm.User(null, Signature(Diamond(kind, Bottom("empty"), levels, budget)), [], [], [new Expr.Num(1)])
+                {
+                    HasExplicitParameterList = explicitList,
+                };
+                Assert.Equal(RefusalReason(quote), Evaluator.FormatOpenTargetRequiresArguments("F", provider, sourceBacked));
+                // Each level of the intervening empty group contributes two item reads.
+                Assert.Equal(2 * levels, budget.Reads);
+            }
+
+            var validatorBudget = new PatternReadBudget(BudgetLimit);
+            Assert.Equal(RefusalReason("a, b"), ValidatorRefusal(Signature(Diamond(kind, Bottom("empty"), levels, validatorBudget)), explicitList: true));
+            Assert.InRange(validatorBudget.Reads, 2 * levels, ReadsPerEdge * 2 * levels);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void RefusalQuote_ReadsAWideGroupOnlyUpToTheNamesItShows(string kind)
+    {
+        // The first name is inside the wide group. A preliminary search for that name must also
+        // respect the prefix consumed by the quote: x and p0 through p103 (cut inside p103).
+        var wideBudget = new PatternReadBudget(BudgetLimit);
+        var wide = new SelfReferencingItems(wideBudget) { new CaptureParameterPattern("x") };
+        for (var index = 0; index < 100_000; index++)
+            wide.Add(new CaptureParameterPattern($"p{index}"));
+        var quote = "x, " + string.Join(", ", Enumerable.Range(0, 103).Select(static index => $"p{index}")) + ", p" + ExprNameRenderer.TruncationMarker;
+        foreach (var levels in new[] { Levels, 2 * Levels })
+        {
+            wideBudget.Reads = 0;
+            var budget = new PatternReadBudget(BudgetLimit);
+            ParameterPattern[] signature = [Diamond(kind, Bottom("empty"), levels, budget), Structural(kind, wide)];
+            Assert.Equal(RefusalReason(quote), Evaluator.FormatOpenTargetRequiresArguments("F", Callee(signature)));
+            Assert.Equal(105, wideBudget.Reads);
+            Assert.Equal(2 * levels, budget.Reads);
+        }
+    }
+
+    [Fact]
+    public void RefusalQuote_ReusesCompletedEmptyTemplateFacts()
+    {
+        var budget = new PatternReadBudget(BudgetLimit);
+        var template = ImplicitSignatureTemplate.Flat([Diamond("list", Bottom("empty"), 4, budget)]);
+        var provider = new Algorithm.User(null, template, [], [], [new Expr.Num(1)]);
+        Assert.Equal(RefusalReason(""), Evaluator.FormatOpenTargetRequiresArguments("F", provider));
+        Assert.Equal(8, budget.Reads);
+        Assert.Null(template.ComputedFacts);
+
+        Assert.Equal(0, template.Facts.CaptureCount);
+        budget.Reads = 0;
+        Assert.Equal(RefusalReason(""), Evaluator.FormatOpenTargetRequiresArguments("F", provider));
+        Assert.Equal(0, budget.Reads);
+    }
+
+    [Fact]
+    public void RefusalQuote_AppliesTheDeclarationLimitBeforeFilteringRecoveryBinders()
+    {
+        var visible = new CaptureParameterPattern(new ParameterDeclaration("visible") { Span = new SourceSpan(2, 3, 2, 10) });
+        foreach (var levels in new[] { 9, 10 })
+        {
+            var budget = new PatternReadBudget(BudgetLimit);
+            var hidden = Diamond("list", new CaptureParameterPattern("hidden"), levels, budget);
+            var provider = Callee([visible, hidden, visible]) with { HasExplicitParameterList = true };
+            Assert.Equal(RefusalReason("visible"), Evaluator.FormatOpenTargetRequiresArguments("F", provider, sourceBacked: true));
+            // After the first visible name, 511 spanless occurrences fill the 512-declaration allowance.
+            Assert.Equal(levels + 9, budget.Reads);
+        }
+    }
+
+    [Theory]
+    [InlineData("sequence")]
+    [InlineData("list")]
+    public async Task RefusalQuote_OfAHostEditedDeferredSignature_IsBoundedOnTheAsyncRunRoute(string kind)
+    {
+        // A deferred branch keeps its raw body's public pattern memberships until a selection materializes it
+        // (SharedSignatureDagEndToEndTests), so a host can give the branch's `G` a mixed shared signature before the
+        // materialization's front end refuses `open G`: the ordinary front-end route of a host-built signature.
+        const string source = "F(0) = 0\nF(n) = { open 'https://katlang.org/shared-dag-probe', G\nG([x, x]) = 1\n7 }\nF(1)";
+        foreach (var levels in new[] { Levels, 2 * Levels })
+        {
+            var downloads = 0;
+            var parsed = await SourceProvenance.ParseValidAsync(source, new RunOptions
+            {
+                DownloadCode = (_, _) => { downloads++; return ValueTask.FromResult("public ModuleValue = 1"); },
+            });
+            var family = Assert.IsType<Algorithm.Conditional>(parsed.Root.Properties.Single(static p => p.Name == "F").Value);
+            var provider = Assert.IsType<Algorithm.User>(family.Branches[1].Body.Properties.Single(static p => p.Name == "G").Value);
+            var group = Assert.IsType<ListValueParameterPattern>(Assert.Single(provider.ParameterPatterns));
+            var items = Assert.IsAssignableFrom<IList<ParameterPattern>>(group.Items);
+            var budget = new PatternReadBudget(BudgetLimit);
+            // The written `x` stays second: `G([⟨shared capture-free group⟩, x])`.
+            items[0] = Diamond(kind, Bottom("empty"), levels, budget);
+
+            var result = await Evaluator.RunAsync(new Expr.AlgorithmExpr(parsed.Root));
+            Assert.Equal(1, downloads);
+            Assert.True(result.IsError);
+            var failure = Assert.IsType<EvalError.ModuleRegionMaterializationFailed>(Unwrap(result.Error));
+            var refusal = Assert.Single(failure.Diagnostics);
+            Assert.Equal(DiagnosticCode.IllegalInOpen, refusal.Code);
+            Assert.Equal("'G' cannot be opened because open providers must have an empty effective parameter list (found: x).", refusal.Message);
+            // The written target `G` of the open list on line 2.
+            Assert.Equal(new SourceSpan(2, 55, 2, 56), refusal.Span);
+            output.WriteLine($"deferred/{kind}: {levels} levels, reads = {budget.Reads}");
+            // The quote alone reads both items of each level once.
+            Assert.InRange(budget.Reads, 2 * levels, 2 * ReadsPerEdge * 2 * levels);
+        }
+    }
+
+    /// <summary>
+    /// Small source-written signatures: the front end, both engine routes and the evaluator's own open resolution of
+    /// the unelaborated tree quote the same names, one per capture occurrence in declaration order, and no name for
+    /// an input that binds none.
+    /// </summary>
+    [Theory]
+    [InlineData("F([])", "")]
+    [InlineData("F([], x)", "x")]
+    [InlineData("F(x, ())", "x")]
+    [InlineData("F(a, [], b)", "a, b")]
+    [InlineData("F([], (a, []), *rest)", "a, rest")]
+    [InlineData("F(a, b, c)", "a, b, c")]
+    [InlineData("F(x, (x, y))", "x, x, y")]
+    public async Task RefusalQuote_OfASmallSourceWrittenSignature_NamesEachOccurrenceInDeclarationOrder(string head, string quote)
+    {
+        var reason = RefusalReason(quote);
+        var target = new SourceSpan(1, 6, 1, 7);
+        var source = $"open F\n{head} = {{ public X = 7\n         0 }}\nX";
+
+        var diagnostic = Assert.Single(SourceProvenance.ExpectFrontEndError(source));
+        Assert.Equal(DiagnosticCode.IllegalInOpen, diagnostic.Code);
+        Assert.Equal(reason, diagnostic.Message);
+        Assert.Equal(target, diagnostic.Span);
+        foreach (var run in new[] { KatLangEngine.Run(source), await KatLangEngine.RunAsync(source) })
+        {
+            var error = Assert.Single(Assert.IsType<RunResult.ParseFailure>(run).Errors);
+            Assert.Equal(KatLangErrorCode.IllegalInOpen, error.Code);
+            Assert.Equal(reason, error.Message);
+            Assert.Equal(target, error.Span);
+        }
+
+        var result = Evaluator.Run(new Expr.AlgorithmExpr(SourceProvenance.ParseSyntaxValidRoot(source)));
+        Assert.True(result.IsError);
+        var refusal = Assert.IsType<EvalError.IllegalInOpen>(Unwrap(result.Error));
+        Assert.Equal(reason, refusal.Reason);
+        Assert.Equal(target, refusal.Span);
+    }
+
+    [Fact]
+    public void RefusalQuote_OfAWrittenMixedSignature_NeverNamesTheRecoveryBinder()
+    {
+        // `*` alone is a malformed item: the parser reports it and binds a spanless recovery binder in its place,
+        // which the front end's quote skips while it keeps the names around it.
+        var parsed = SourceProvenance.ParseAllowingDiagnostics("open F\nF([], a, *, ()) = a\n1");
+        Assert.Contains(parsed.Diagnostics, static diagnostic => diagnostic.Code == DiagnosticCode.InvalidCollectMarker);
+        var refusal = Assert.Single(parsed.Diagnostics, static diagnostic => diagnostic.Code == DiagnosticCode.IllegalInOpen);
+        Assert.Equal(RefusalReason("a"), refusal.Message);
+    }
+
+    // The innermost evaluator error of a run that must refuse the open: its reason.
+    private static string EvaluatorRefusal(EvalResult<Result> result)
+    {
+        Assert.True(result.IsError);
+        var refusal = Assert.IsType<EvalError.IllegalInOpen>(Unwrap(result.Error));
+        Assert.Null(refusal.Span);
+        return refusal.Reason;
+    }
+
+    // The front end's one diagnostic for `open F` written at a source position, `F` declared with this signature.
+    private static string ValidatorRefusal(ParameterPattern[] signature, bool explicitList = false)
+    {
+        var target = new SourceSpan(1, 6, 1, 7);
+        var provider = Callee(signature) with { HasExplicitParameterList = explicitList };
+        var root = new Algorithm.User(null, [], [new Expr.Resolve("F") { Span = target }], [new Property("F", provider)], [new Expr.Num(7)]);
+        var diagnostics = new DiagnosticBag();
+        OpenProviderValidator.Validate(root, diagnostics, hostOperations: null);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal((DiagnosticCode.IllegalInOpen, DiagnosticSeverity.Error, target), (diagnostic.Code, diagnostic.Severity, diagnostic.Span));
+        return diagnostic.Message;
     }
 
     /// <summary>
@@ -643,10 +1005,16 @@ public class SharedPatternDagConsumerTests(ITestOutputHelper output)
             : new Pattern.SequenceValue([HeadTree(levels - 1), HeadTree(levels - 1)]);
 
     private static Algorithm.User Callee(ParameterPattern pattern)
-        => new(null, [pattern], [], [], [new Expr.Num(1)]);
+        => Callee([pattern]);
+
+    private static Algorithm.User Callee(ParameterPattern[] signature)
+        => new(null, signature, [], [], [new Expr.Num(1)]);
 
     private static Expr OpenRoot(ParameterPattern shared)
-        => new Expr.AlgorithmExpr(new Algorithm.User(null, [], [new Expr.Resolve("F")], [new Property("F", Callee(shared))], [new Expr.Resolve("Q")]));
+        => OpenRoot([shared]);
+
+    private static Expr OpenRoot(ParameterPattern[] signature)
+        => new Expr.AlgorithmExpr(new Algorithm.User(null, [], [new Expr.Resolve("F")], [new Property("F", Callee(signature))], [new Expr.Resolve("Q")]));
 
     private static Algorithm.User ModelRoot(ParameterPattern shared)
     {

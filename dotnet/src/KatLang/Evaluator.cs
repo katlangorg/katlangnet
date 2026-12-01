@@ -856,23 +856,27 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// The parameter names a diagnostic may quote, lazily in declaration order: every parameter
-    /// except the parser's spanless recovery binder for a malformed pattern item
-    /// (`F(a, *) = …`), which is not source-backed and must never be named to the user. Only the
-    /// front-end validator identifies recovery binders this way: a host-built algorithm keeps
+    /// The parameter names a diagnostic may quote, lazily in declaration order, one per capture
+    /// occurrence: every parameter except the parser's spanless recovery binder for a malformed
+    /// pattern item (`F(a, *) = …`), which is not source-backed and must never be named to the user.
+    /// Only the front-end validator identifies recovery binders this way: a host-built algorithm keeps
     /// every name, regardless of which parameters the host supplied spans for. At most
     /// <see cref="ExprNameRenderer.MaxRenderedNameLength"/> declarations are examined — more
-    /// names than a bounded list can show — so quoting a huge list costs a constant whatever
-    /// the filter skips. A list with no capture at all (<c>F([])</c>, refused for its one input)
-    /// quotes nothing, and is decided by the expand-once test before the per-occurrence walk, so a
-    /// shared host-built signature without a name costs its distinct nodes, never its paths.
+    /// names than a bounded list can show. The limit applies before the recovery-binder filter.
+    /// <see cref="ParameterPattern.EnumerateCapturesSkippingBarrenNodes"/> expands each group once
+    /// and replays its captures on demand. A capture-free input such as <c>F([])</c> quotes nothing.
     /// </summary>
     private static IEnumerable<string> NamedParameters(Algorithm provider, bool sourceBacked)
     {
-        if (provider is not Algorithm.User user || !user.HasAnyParameter)
+        if (provider is not Algorithm.User user)
             return [];
 
-        var parameters = ParameterPattern.EnumerateCaptures(user.ParameterPatterns)
+        // Keep the constant-time answer from a completed template. For every other signature,
+        // the quote's own lazy walk discovers the first capture or the end of the list.
+        if (user.ParameterPatterns is ImplicitSignatureTemplate { ComputedFacts.CaptureCount: 0 })
+            return [];
+
+        var parameters = ParameterPattern.EnumerateCapturesSkippingBarrenNodes(user.ParameterPatterns)
             .Take(ExprNameRenderer.MaxRenderedNameLength);
 
         // Only a WRITTEN (explicit) list can contain the recovery binder: an inferred

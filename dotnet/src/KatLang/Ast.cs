@@ -1230,9 +1230,10 @@ public closed record ParameterPattern
 
     /// <summary>
     /// The capture declarations of a pattern list in <see cref="FlattenCaptures"/> order, produced
-    /// LAZILY: a caller that stops early — a diagnostic quoting a bounded prefix of a parameter
-    /// list — reads only the captures it consumed, however wide the list or its groups are. Walked
-    /// with index cursors on an explicit stack, never recursing on the caller's stack.
+    /// LAZILY: a caller that stops early reads only the captures it consumed, however wide the list
+    /// or its groups are. Walked with index cursors on an explicit stack, never recursing on the
+    /// caller's stack. Every occurrence of a shared group is walked again, so a consumer that must stay
+    /// bounded on a host-built signature reads <see cref="EnumerateCapturesSkippingBarrenNodes"/>.
     /// </summary>
     internal static IEnumerable<ParameterDeclaration> EnumerateCaptures(IReadOnlyList<ParameterPattern> patterns)
     {
@@ -1249,6 +1250,79 @@ public closed record ParameterPattern
                 cursors.Push((groupItems, 0));
             else
                 yield return ((CaptureParameterPattern)item).Parameter;
+        }
+    }
+
+    /// <summary>
+    /// <see cref="FlattenCaptures"/> — exactly, occurrence for occurrence, in the same left-to-right
+    /// depth-first order, duplicates included — produced LAZILY and with OUTPUT-SENSITIVE work on a
+    /// host-built pattern that shares structural nodes: the lazy twin of
+    /// <see cref="SelectCapturesSkippingBarrenNodes"/>, for a consumer that stops early, such as a
+    /// diagnostic quoting a bounded prefix of a parameter list. Index cursors read an item only when
+    /// the walk reaches it, so the caller reads only up to the capture it consumed, however wide the
+    /// list or its groups are. SHARED-DAG RULE: the captures produced by a structural node's first
+    /// COMPLETE expansion are a contiguous run of the captures produced so far, remembered by
+    /// reference identity for this call only; a later occurrence replays that run — or skips the node
+    /// when the run is empty — without reading its items again. Each structural node's items are
+    /// therefore read at most once, and a later occurrence costs one lookup plus the captures it
+    /// produces: O(distinct nodes + their item edges + captures produced). The captures produced
+    /// inside groups are kept for the replays, so a caller that bounds what it takes bounds that store
+    /// too. For a tree — every parsed program — no node is met twice and the sequence is
+    /// <see cref="EnumerateCaptures"/>'s. Nothing is attached to a pattern: a host that mutates a
+    /// retained items list sees its current content on the next call. Iterative, for an arbitrarily
+    /// deep host pattern; a cycle, which the structural preflight rejects at every entry point, has
+    /// no finite expansion.
+    /// </summary>
+    internal static IEnumerable<ParameterDeclaration> EnumerateCapturesSkippingBarrenNodes(IReadOnlyList<ParameterPattern> patterns)
+    {
+        // The captures produced inside groups, in order: the source of every replay. A capture produced
+        // outside all groups belongs to no run, so a flat list stores nothing.
+        List<ParameterDeclaration>? produced = null;
+        // Each structural node whose first expansion completed, with its run in `produced`.
+        Dictionary<ParameterPattern, (int Start, int Count)>? completed = null;
+        // The groups waiting for a nested one: their items, the next item, the group and its run's start.
+        Stack<(IReadOnlyList<ParameterPattern> Items, int Next, ParameterPattern? Group, int Start)>? suspended = null;
+        var (items, next, group, start) = (patterns, 0, (ParameterPattern?)null, 0);
+        while (true)
+        {
+            if (next == items.Count)
+            {
+                if (group is null)
+                    yield break;
+
+                (completed ??= new Dictionary<ParameterPattern, (int Start, int Count)>(ReferenceEqualityComparer.Instance))[group] =
+                    (start, (produced?.Count ?? 0) - start);
+                (items, next, group, start) = suspended!.Pop();
+                continue;
+            }
+
+            var item = items[next++];
+            if (StructuralItems(item) is not { } nestedItems)
+            {
+                var parameter = ((CaptureParameterPattern)item).Parameter;
+                if (group is not null)
+                    (produced ??= []).Add(parameter);
+                yield return parameter;
+                continue;
+            }
+
+            if (completed is not null && completed.TryGetValue(item, out var run))
+            {
+                // The run precedes everything appended here; reading through the list keeps every
+                // source index valid while the list grows.
+                for (var index = 0; index < run.Count; index++)
+                {
+                    var parameter = produced![run.Start + index];
+                    if (group is not null)
+                        produced.Add(parameter);
+                    yield return parameter;
+                }
+
+                continue;
+            }
+
+            (suspended ??= new Stack<(IReadOnlyList<ParameterPattern> Items, int Next, ParameterPattern? Group, int Start)>()).Push((items, next, group, start));
+            (items, next, group, start) = (nestedItems, 0, item, produced?.Count ?? 0);
         }
     }
 
