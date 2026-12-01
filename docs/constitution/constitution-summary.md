@@ -1,5 +1,7 @@
 # KatLang Semantic Constitution: law summary
 
+> **Q-41 resolved by owner decision on 2026-12-01.** [RUN-03](constitution.md#run-03--runtime-protection-is-host-policy-it-may-stop-a-run-never-redefine-it) records cancellation at engine entry and exit. RUN-01 covers strategy-neutral accounting on error paths and the host APIs for missing output. RUN-04 governs errors from source processing. Q-82 remains open under RUN-03.
+
 > **Q-35 — owner decision of 2026-11-30, implemented and recorded 2026-12-01 (the authority of Lean's front-end helpers).** `selectOwnedDeclaration` is normative for a supplied owner chain and `Algorithm.elaborateClauseGroup` for a complete ordered group of clauses representable in both models; `shouldTreatAsImplicitParam` is a partial executable reference model of promotion, and the load prose stays descriptive (Q-63). Clause grouping is compared directly with the parser's own grouping call (formal correspondence ledger FD-11). The law headings follow `constitution.md`: no law title changed, no law was added, retired or renumbered, and no marker changed.
 
 > **Q-40 — owner decision, implemented and recorded 2026-11-30 (C#-only host policy).** A successful structured evaluation stays successful when flattening its result would exceed the host's collection limit; only a request for the flat numeric projection (`RunResult.Success.TryGetHostAtoms`) can be refused on that bound, with `CollectionSizeLimitExceeded` at the first excess item, and the success stays usable. A host-operation return is admitted per value, every distinct nested list or sequence and every string, and adds no charge to the cumulative budgets; KatLang charges what it then constructs. The law headings follow `constitution.md`: no law title changed, and no law was added, retired or renumbered. RUN-03 loses *(Open Q-40)* and keeps *(Open Q-41)*; RUN-05 and RUN-06 keep *(C#-only)*.
@@ -303,10 +305,10 @@ Derived from the headings of `constitution.md`, which is the one maintained edit
 
 ## RUN — Runtime transparency, evaluation outcome, host policy, and seeded randomness
 
-- **RUN-01** The meaning of a program is independent of the execution route *(Open Q-41 C#-only)*
+- **RUN-01** The meaning of a program is independent of the execution route *(C#-only)*
 - **RUN-02** The run is the unit of evaluation state
-- **RUN-03** Runtime protection is host policy: it may stop a run, never redefine it *(Open Q-41)*
-- **RUN-04** A source with any front-end error is never evaluated, and recovery gives malformed text no meaning *(Open Q-41 C#-only)*
+- **RUN-03** Runtime protection is host policy: it may stop a run, never redefine it *(Open Q-82)*
+- **RUN-04** A source with any front-end error is never evaluated, and recovery gives malformed text no meaning *(C#-only)*
 - **RUN-05** Host operations are ordinary prelude members; each executed call invokes the host exactly once *(C#-only)*
 - **RUN-06** Presentation is not meaning: display settings change only rendered text *(C#-only)*
 - **RUN-07** A run yields its output or exactly one error: errors are not values, cannot be caught, and end the run; the outcome is the first RAISED failure in the evaluation order the rules fix

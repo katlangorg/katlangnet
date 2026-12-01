@@ -70,7 +70,7 @@ else
 
 ### The structured value and its flat numbers
 
-A `RunResult.Success` holds the result as the program computed it. `Value` is the complete structured `Result`: numbers, Booleans, strings, sequences and lists. `OutputRows` gives its separately written rows, and `var (root, value) = success;` deconstructs a success into the elaborated program and that value. A run is a `Success` whenever evaluation succeeds; the size of the value plays no part.
+A `RunResult.Success` holds the result as the program computed it. `Value` is the complete structured `Result`: numbers, Booleans, strings, sequences and lists. `OutputRows` gives its separately written rows, and `var (root, value) = success;` deconstructs a success into the elaborated program and that value. The engine applies the flat-atom limit when a host requests that projection.
 
 A host that wants only the numbers asks for them:
 
@@ -181,7 +181,7 @@ KatLang reports one warning, `DiagnosticCode.UnreachableClauseAfterCatchAll`, on
 
 **A host reads warnings from the parse.** `Parser.Parse` and `Parser.ParseAsync` return a `ParseResult`. Its `Diagnostics` list contains retained warnings and errors in parse order. Read each diagnostic’s `Severity`, `Code`, `Message` and optional `Span`. Q-49 has severity `DiagnosticSeverity.Warning`. The parse’s own diagnostic-limit marker has no span and takes the highest omitted severity.
 
-`KatLangEngine.Run` and `RunAsync` evaluate after a warning-only parse. Execution can still fail. A successful run returns `Success` or `NoProgramOutput`, and `ParseFailure.Errors` contains only parse errors. No `RunResult` variant delivers warnings, and the host needs no warning event or callback. Running the engine alone processes the root source once. If a host independently calls `Parser.ParseAsync` and `KatLangEngine.RunAsync`, each call runs the front end and downloads its eager modules.
+`KatLangEngine.Run` and `RunAsync` evaluate after a warning-only parse. Execution can still fail. `RunResult.IsFailure` is false for both `Success` and `NoProgramOutput`. `ParseFailure.Errors` contains only parse errors. No `RunResult` variant delivers warnings, and the host needs no warning event or callback. Running the engine alone processes the root source once. If a host independently calls `Parser.ParseAsync` and `KatLangEngine.RunAsync`, each call runs the front end and downloads its eager modules.
 
 **Warnings of loaded modules.** With `RunOptions.DownloadCode`, `Parser.ParseAsync` can fetch eager imports such as `Lib = load('…')` or `open '…'`. After a module’s source parses without errors, the loader forwards its retained warnings with their code and severity. The span points to the load in the document the host parsed, including the outer load for a nested import. The message begins with `[while loading <url>]` and the catch-all line it names belongs to the module. Reusing a cached module emits no further warning. A syntax error in the module prevents its warnings from being forwarded.
 
