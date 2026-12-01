@@ -767,9 +767,10 @@ no evidence requirement (pinned by
 #### Group A — optimized versus generic
 
 One trusted source run twice: optimizations **on** as the left member, **off** as the right. Direction
-is fixed and recorded (`direction=optimized-left`), so the inequality always reads "left never exceeds
-right"; what the payload varies instead is the **execution order**, because a relation that only holds
-when a policy runs on a clean process is a state leak rather than an optimization.
+is fixed and recorded (`direction=optimized-left`), and since Q-09b both members must charge exactly the
+same work (`ExactObservedWorkEqual`, § Declared relations); what the payload varies instead is the
+**execution order**, because a relation that only holds when a policy runs on a clean process is a
+state leak rather than an optimization.
 
 **Optimizer-hit proof.** A case is *not* classified as optimizer-versus-generic unless the optimized
 run is measured to have taken the intended path. The evidence comes from the runtime's own
@@ -779,14 +780,14 @@ parameters on the internal `Evaluator.RunCountedObserved` — the same channel t
 null-conditional call, so supplying one cannot change optimizer eligibility, evaluation order, or any
 result (pinned by `ObservedExecution_DoesNotChangeSemanticsOrCounters`). No public API changed.
 
-Seven paths are distinguished, and the 28-entry source table exercises all of them:
+Replay records these optimizer diagnostics for the 32 Group A sources:
 
 | Path | Meaning |
 |---|---|
 | `OptimizedLoopSelected` | a loop plan was selected and entered |
 | `PlannedExpressionExecuted` | a planned expression really ran inside that plan |
 | `GenericExpressionInsideOptimizedLoop` | the plan was selected but the body fell back per expression |
-| `LoopFallbackExecuted` | the optimizer was consulted and declined |
+| `LoopFallbackExecuted` | the loop took the fallback, including when optimizations were disabled |
 | `GenericLoopExecuted` | the generic loop ran *after* a recorded fallback |
 | `LoopShortCircuited` | the loop returned before the optimizer was consulted at all |
 | `FusedPipelineExecuted` / `PipelineFallbackExecuted` | sequence-pipeline fusion hit, or fell back |
@@ -806,6 +807,10 @@ merely not generated (the transparency law itself is pinned by `LimitConfigurati
 and by the budget-law family's in-budget-neutral law). The per-collection ceiling *is* kept, because
 the runtime explicitly promises it is optimizer-independent (a fused pipeline reserves, and so rejects,
 exactly the collection sizes a generic one does — `EvaluationBudget.TryReserveCollection`).
+`PerCollectionItems` adds the secondary offset to the left member's **cumulative** materialized
+item count, with a minimum ceiling of 1. Each individual collection must fit that ceiling. If the
+source range exceeds it before fusion records a hit, the harness rejects the comparison with
+`left-optimizer-path-not-exercised`. See [Seeds](#seeds) for the recorded example.
 
 #### Group B — cached versus rebuilt
 
@@ -907,10 +912,15 @@ A source with one loop has no legal limit one below its boundary and is rejected
 `MetamorphicLoopNestingBoundaryTests` checks every derived boundary against loop counts written from the
 programs, and the refusal, peaks, steps, effects and cleanup just below, at and above it.
 
-**Holding the policy constant matters.** Configuring any step budget switches the loop optimizer off, and
-either string budget switches the sequence-pipeline optimizer off (`Evaluator.CreateRootCtx`). Those
-dimensions therefore *measure* under a deliberately non-binding limit of their own kind, so the
-measurement describes the same execution the sweep will run.
+**Holding the policy constant matters.** Every dimension measures with default limits
+(`Baseline` is `null`), and both members enable optimizations. Under Q-09b,
+`Evaluator.CreateRootCtx` passes the loop-planning and fusion flags through unchanged. The tracked
+`counted-loop` executes six planned expressions at step limits 6 and 7. The tracked `string-rows`
+has no loop or fusible pipeline. A source that does use fusion, `fuse-string-list-source`, still
+fuses at both its per-string and cumulative-string boundaries. A binding evaluation limit can stop
+execution before a hit. For example, a per-collection ceiling below a pipeline's source range stops
+the range before fusion records a hit. The ordinary one-below sweep checks the resource error or
+truncated rendering and leaves optimizer evidence unobserved.
 
 **Stack sufficiency is deliberately absent.** The host-stack backstop can only stop a run earlier than
 the deterministic depth limit and is machine-dependent, so it is never a boundary: a case that hits it is
@@ -1094,7 +1104,8 @@ as the *boundary* offset). No existing family's supported-mode list, dimension s
 changed, so `ShortPayloads_NeverSelectAPhase3Family` and
 `EveryLegacyParameterPoint_KeepsItsExactPrePhase3ExecutionShape` hold by construction. The Phase 3
 additions to the case model are all `init` properties whose defaults are the Phase 1/2 values, so a
-legacy case is not merely decoded the same — it is *executed* the same.
+legacy case is not merely decoded the same — it is *executed* the same. For later changes to Phase 3's
+own Group A source selectors, see [Seeds](#seeds).
 
 What appending a family *does* change is the meaning of byte-0 values at or above the old family
 count for payloads **longer than six bytes**: the family index is a modulus over the registry, so a
@@ -1142,18 +1153,39 @@ dotnet run --project dotnet\fuzz\KatLang.ParserFuzz -- metamorphic-replay --raw 
 
 ### Seeds
 
-`KatLang.ParserFuzz/MetamorphicTestcases/seeds.txt` holds 147 seeds, including ten for loop nesting.
+`KatLang.ParserFuzz/MetamorphicTestcases/seeds.txt` holds 147 seeds, including ten for loop nesting;
+replay accepts 139 of them and rejects 8.
 A metamorphic seed is a **template payload**, not a source file — storing
 sources would duplicate text the template regenerates deterministically — so each line is
 `family=<id> bytes=<hex> desc=<note>`. The declared family is redundant on purpose: replay
-checks it against the family the payload decodes to, so a stale seed is reported instead of
-silently replaying a different case. `metamorphic-seeds OUTDIR MANIFEST` materializes the raw
-payload bytes as a libFuzzer seed corpus.
+checks it against the family the payload decodes to, so a seed whose family moved is reported
+instead of silently replaying a different case. `metamorphic-seeds OUTDIR MANIFEST` materializes
+the raw payload bytes as a libFuzzer seed corpus.
 
-Eight seeds exercise the **rejection** path. These cover two non-equivalent callback projections,
+Replay does **not** check which entry of its family's tables a payload selects, so an entry
+inserted into a table moves every later selector. The Group A source table grew that way from 28 to
+32 entries: three Boolean loop sources after index 6 (`e4d19cc9`, September 2026) and
+`repeat-clause-family-step` after the list-state sources (`8f0ceb85`, October 2026). Every original
+canonical source index from `07` through `1b` now names a different source. Ten of the thirteen Group A seeds use
+such a selector and replay a different source than the one they were recorded for. Their payloads
+are kept. The fingerprint's `optimizerSource=` identifies the selected source.
+
+Eight seeds exercise the **rejection** path, and exactly those eight have a description that starts
+with `REJECTED:` (`MetamorphicPhase3FamilyTests.EveryTrackedSeed_ReplaysDeterministicallyWithoutMismatch`
+checks both directions). These cover two non-equivalent callback projections,
 two cumulative budgets a cached and a rebuilt form cannot share, a malformed source aimed at an
 evaluator surface, a display limit asked to fail a reservation, an equivalent-form pair asked to
 share a work boundary it does not have, and a single loop asked for a limit below one.
+
+`05 00 01 01 00 00 0c 00` was originally a rejection. Its selector then named
+`fuse-dotted-range-filter-count`, and before Q-09b the fused run charged no materialized items, so
+the ceiling one below its measured total was clamped to 1; that stopped the 12-item range before the
+fused stage recorded its hit (`left-optimizer-path-not-exercised`). Since the first insertion it selects
+`repeat-string-state`, which builds no collection, so the clamped ceiling never binds. The Q-39
+replay at `7853ddbf` already accepted it while the annotation still said `REJECTED:`.
+The fused source is accepted under the same limit bytes today as well
+(`05 00 01 01 00 00 10 00`): its run now reserves the generic composition's 18 items, so the
+ceiling is 17 and clears the range.
 
 ### Phase 4: running and triaging a full campaign
 
@@ -1264,11 +1296,12 @@ shown invalid independently.
 
 *Phase 3:*
 
-* Group A uses only the modes its mixed loop/sequence table was measured under (since Q-09b every
-  mode would keep the declared optimizer hit, but the generated set is unchanged). Group B rejects cumulative budgets because a limit
+* Group A generates the three modes listed under [optimized versus generic](#group-a--optimized-versus-generic).
+  Optimizer eligibility is independent of budget configuration. An early resource error can still
+  prevent the source from reaching its declared path. Group B rejects cumulative budgets because a limit
   derived from the cheaper cached side can legitimately stop the rebuilt side. Varying budgets is
   the budget-law family's job.
-* Group A's optimizer sources are a fixed reviewed table of 28 programs with **declared** paths; the
+* Group A's optimizer sources are a fixed reviewed table of programs with **declared** paths; the
   fuzzer selects a source, it never assembles one. A source whose optimizer shape changes makes the
   case rejected (and the committed sweep fail), never silently compared.
 * Group C compares the intersection of two surfaces' facets. Where that intersection excludes

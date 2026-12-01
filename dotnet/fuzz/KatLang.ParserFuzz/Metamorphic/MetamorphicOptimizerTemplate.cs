@@ -32,8 +32,8 @@ internal sealed record MetamorphicOptimizerSource(
 /// strategy charges every budget identically (Q-09b, 2026-10-04 — limits observe a run and never
 /// choose its strategy), so the operational relation is
 /// <see cref="MetamorphicOperationalRelation.ExactObservedWorkEqual"/>: materialized items, string
-/// units, evaluation steps, and peak dynamic depth all equal (the optimizer EVIDENCE differs by
-/// design, so it is not compared). (It was the directional
+/// units, evaluation steps, peak dynamic depth, and peak loop nesting all equal. Each side has its
+/// own optimizer evidence requirements. (It was the directional
 /// <c>WorkNeverIncreases</c> while planned loops charged no per-iteration step and fused pipelines
 /// reserved nothing.)</para>
 ///
@@ -85,6 +85,9 @@ internal static class MetamorphicOptimizerTemplate
     /// (<c>MetamorphicPhase3FamilyTests.OptimizerSources_TakeExactlyTheDeclaredPath</c>) runs
     /// every entry and fails if the optimized execution does not show it, so the table cannot
     /// drift away from what the optimizers actually do.
+    ///
+    /// <para>Byte 6 selects a source by index. Append new sources to preserve the indices in
+    /// canonical payloads. The fuzz README's Seeds section documents earlier insertions.</para>
     /// </summary>
     internal static readonly ImmutableArray<MetamorphicOptimizerSource> Sources =
     [
@@ -179,8 +182,8 @@ internal static class MetamorphicOptimizerTemplate
         [MetamorphicExecutionOrder.LeftFirst, MetamorphicExecutionOrder.RightFirst];
 
     /// <summary>
-    /// The limit modes this family may run under. Only fusion-neutral budgets are generated;
-    /// see the type doc for why a cumulative budget cannot be used here.
+    /// The limit modes covered by this family. See the type summary for the per-collection
+    /// comparison and the budget-law family for other resource boundaries.
     /// </summary>
     internal static readonly ImmutableArray<MetamorphicLimitMode> LimitModes =
     [

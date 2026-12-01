@@ -106,16 +106,16 @@ family=builtin-callback-wrapper bytes=04 00 00 01 01 00 00 00 00 03 desc=REJECTE
 family=optimizer-generic-parity bytes=05 00 00 01 01 00 00 00 desc=zero-iteration loop: the count check short-circuits before the optimizer
 family=optimizer-generic-parity bytes=05 00 00 01 01 00 02 00 desc=multi-iteration repeat with a planned loop expression
 family=optimizer-generic-parity bytes=05 00 00 01 01 00 04 00 desc=while loop with a scalar continuation slot
-family=optimizer-generic-parity bytes=05 00 00 01 01 00 0a 00 desc=nested-list loop state: the optimizer is consulted and falls back
-family=optimizer-generic-parity bytes=05 00 00 01 01 00 1a 00 desc=string constant inside an optimized loop body
-family=optimizer-generic-parity bytes=05 00 00 01 01 00 0c 00 desc=fused filter/count pipeline: the optimized side materializes less
-family=optimizer-generic-parity bytes=05 00 00 01 01 00 0c 01 desc=the same fused pipeline with the RIGHT member observed first
-family=optimizer-generic-parity bytes=05 00 00 01 01 00 15 00 desc=fused chain crossed with the whole collection-builtin surface
-family=optimizer-generic-parity bytes=05 00 00 01 01 00 16 00 desc=fused chain crossed with callback pipelines and a reducer
-family=optimizer-generic-parity bytes=05 00 00 01 01 00 18 00 desc=fusion followed by a callback error: both policies fail identically
-family=optimizer-generic-parity bytes=05 00 01 01 01 00 15 00 desc=per-collection ceiling at the measured total: optimized and generic share the verdict
-family=optimizer-generic-parity bytes=05 00 01 01 00 00 0c 00 desc=REJECTED: a ceiling below the source range stops the run before it can fuse
-family=optimizer-generic-parity bytes=05 00 02 01 01 00 19 00 desc=generous explicit limits with both optimizers active
+family=optimizer-generic-parity bytes=05 00 00 01 01 00 0a 00 desc=list loop state (repeat-list-state): planned, because a suspended state cell stays demandable in a plan
+family=optimizer-generic-parity bytes=05 00 00 01 01 00 1a 00 desc=fused filter/count beside callback pipelines and a reducer (fuse-then-callback-pipelines)
+family=optimizer-generic-parity bytes=05 00 00 01 01 00 0c 00 desc=string loop state (repeat-string-state): a planned loop that builds no collection
+family=optimizer-generic-parity bytes=05 00 00 01 01 00 0c 01 desc=the same string-state loop with the RIGHT member observed first
+family=optimizer-generic-parity bytes=05 00 00 01 01 00 15 00 desc=fused filter/count over an empty list property (fuse-empty-list-source)
+family=optimizer-generic-parity bytes=05 00 00 01 01 00 16 00 desc=fused filter/count over a nested-list property (fuse-nested-list-source)
+family=optimizer-generic-parity bytes=05 00 00 01 01 00 18 00 desc=fused filter/count over a sequence property (fuse-sequence-source)
+family=optimizer-generic-parity bytes=05 00 01 01 01 00 15 00 desc=fuse-empty-list-source fits the clamped per-collection ceiling of 1 on both routes, with a fusion hit on the optimized side
+family=optimizer-generic-parity bytes=05 00 01 01 00 00 0c 00 desc=ACCEPTED: repeat-string-state builds no collection and fits the clamped ceiling of 1 (originally rejected when 0c selected a 12-item range that exceeded the ceiling before fusion)
+family=optimizer-generic-parity bytes=05 00 02 01 01 00 19 00 desc=generous explicit limits on fusion crossed with the collection-builtin surface (fuse-then-collection-builtins)
 
 # ── Phase 3 Group B: a reused zero-argument property against the rebuilt form ──────────────
 family=cached-property-reuse bytes=06 00 00 01 01 00 0b 01 00 desc=dotted-receiver reference: measured NOT to consult the cache, like the written argument

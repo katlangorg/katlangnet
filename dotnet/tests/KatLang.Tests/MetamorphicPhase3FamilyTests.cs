@@ -189,7 +189,10 @@ public class MetamorphicPhase3FamilyTests
         }
     }
 
-    /// <summary>The whole tracked seed corpus still replays with no mismatch and no non-determinism.</summary>
+    /// <summary>
+    /// Tracked seeds replay deterministically, agree with their rejection annotations, and satisfy
+    /// their declared relations.
+    /// </summary>
     [Fact]
     public void EveryTrackedSeed_ReplaysDeterministicallyWithoutMismatch()
     {
@@ -213,6 +216,12 @@ public class MetamorphicPhase3FamilyTests
             Assert.Equal(first.Execution.Right, again.Execution.Right);
             if (first.Mismatch is { } mismatch)
                 Assert.Fail($"{seed.Location}: {MetamorphicInvariants.Describe(first, mismatch)}");
+
+            var markedRejected = seed.Description.StartsWith("REJECTED:", StringComparison.Ordinal);
+            Assert.True(
+                markedRejected != first.Accepted,
+                $"{seed.Location} replayed as {(first.Accepted ? "accepted" : "rejected (" + first.RejectionReason + ")")}. " +
+                $"Seed description: {seed.Description}");
         }
     }
 

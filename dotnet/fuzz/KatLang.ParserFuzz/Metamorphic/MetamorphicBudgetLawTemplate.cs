@@ -74,9 +74,10 @@ internal sealed record MetamorphicEquivalentForms(
 /// exercises and where that dimension's boundary came from
 /// (<see cref="MetamorphicBoundaryPolicy"/>): five dimensions are read straight off the run's own
 /// budget, two are found by a bounded deterministic probe, and the rendered-length one is measured
-/// from the text the engine returned. Exactly ONE limit ever varies between the two members; every
-/// other policy — including the optimizer-eligibility consequences of configuring a step or string
-/// budget — is held constant by the dimension's own baseline.</para>
+/// from the text the engine returned. Every dimension uses default limits as its baseline. Both
+/// members enable optimizations, and only the selected limit may vary. Under Q-09b, configuring
+/// a step or string budget preserves loop-planning and fusion eligibility. A binding evaluation
+/// limit can still stop the run before it reaches either optimizer.</para>
 ///
 /// <para><b>Stack sufficiency is deliberately absent.</b> The host-stack backstop can only stop a
 /// run EARLIER than the deterministic depth limit and is machine-dependent, so it is never used as
@@ -374,8 +375,8 @@ internal static class MetamorphicBudgetLawTemplate
             SemanticRelation = offset < 0
                 ? MetamorphicSemanticRelation.SameResourceBoundary
                 : MetamorphicSemanticRelation.MonotonicSuccess,
-            // Below the boundary the right member aborts, so its counters are a partial prefix.
-            // At or above it, a limit that does not bind must not change the work either.
+            // Below the boundary the law checks the resource error or truncated rendering.
+            // At or above it, the two runs must also agree on work and optimizer evidence.
             OperationalRelation = offset < 0
                 ? MetamorphicOperationalRelation.NotCompared
                 : MetamorphicOperationalRelation.IdenticalWork,
