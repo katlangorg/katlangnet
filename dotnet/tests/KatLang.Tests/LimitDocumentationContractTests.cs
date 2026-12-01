@@ -19,12 +19,17 @@ namespace KatLang.Tests;
 /// evaluator — fails this suite. Phrases are matched on the rendered text (a <c>cref</c> renders as
 /// its simple name), case-insensitively.</para>
 ///
-/// <para>The same file states what the aggregate source limit charges (MOD-09), so a documentation
-/// edit that drops part of that rule fails here too.</para>
+/// <para>The same file states what the aggregate source limit charges (MOD-09) in three public entries:
+/// the type's <c>Aggregate source</c> bullet, <see cref="SourceProcessingLimits.MaxSupportedAggregateSourceLength"/>
+/// and <see cref="SourceProcessingLimits.MaxAggregateSourceLength"/>. Each check covers the root source,
+/// module text accepted for parsing, and the distinct resolved modules charged at each cached splice.</para>
 /// </summary>
 public class LimitDocumentationContractTests
 {
-    private static readonly Lazy<IReadOnlyDictionary<string, string>> Members = new(LoadMembers);
+    private static readonly Lazy<IReadOnlyDictionary<string, XElement>> MemberElements = new(LoadMemberElements);
+
+    private static readonly Lazy<IReadOnlyDictionary<string, string>> Members = new(
+        () => MemberElements.Value.ToDictionary(entry => entry.Key, entry => Render(entry.Value), StringComparer.Ordinal));
 
     [Fact]
     public void MaxSupportedDepth_IsASemanticBound_NotAStackCalibration()
@@ -112,6 +117,51 @@ public class LimitDocumentationContractTests
     }
 
     /// <summary>
+    /// Pins MOD-09 as the supported ceiling states it. <see cref="SpliceChargeCompatibilityTests"/> checks
+    /// which modules belong to a cached closure and how much each splice charges.
+    /// </summary>
+    [Fact]
+    public void MaxSupportedAggregateSourceLength_StatesTheRootAcceptedModuleTextAndTheClosureEveryCachedSpliceCharges()
+    {
+        var doc = Member("F:KatLang.SourceProcessingLimits.MaxSupportedAggregateSourceLength");
+        AssertContains(doc, "the TOTAL source length one run is charged");
+        AssertContains(doc, "the main program");
+        AssertContains(doc, "every module text accepted for parsing");
+        AssertContains(doc, "every further splice of an already-loaded module");
+        AssertContains(doc, "in UTF-16 code units");
+        AssertContains(doc, "every splice served from the module cache, eager or deferred, " +
+            "therefore charges the source of the view's DISTINCT RESOLVED CLOSURE");
+        AssertContains(doc, "the module's own text and the text of every module actually spliced while the view was built");
+        AssertContains(doc, "each canonical URL once");
+        AssertContains(doc, "a dependency written only in a branch that was not selected then is no part of it");
+        AssertContains(doc, "two URLs that serve identical text are two modules");
+        AssertContains(doc, "every splice charges the whole closure again");
+        AssertContains(doc, "charged once per splice of that view and never once per path");
+    }
+
+    /// <summary>
+    /// Pins MOD-09 as the type's <c>Aggregate source</c> bullet states it. The assertions read that bullet alone,
+    /// because the type's other bullets and paragraphs also name the main program, the modules a run loads and its
+    /// splices. <see cref="SourceProcessingLimitsTests.CachedRepeatedModule_IsDownloadedOnce_ButEverySpliceChargesTheAggregate"/>
+    /// checks that a repeated load downloads nothing and is still charged, and
+    /// <see cref="SpliceChargeCompatibilityTests"/> checks what each splice charges.
+    /// </summary>
+    [Fact]
+    public void AggregateSourceBullet_StatesTheMainProgramAcceptedModuleTextAndTheDistinctModulesEveryCachedSpliceCharges()
+    {
+        var bullet = Bullet("T:KatLang.SourceProcessingLimits", "Aggregate source");
+        AssertContains(bullet, "Aggregate source (MaxAggregateSourceLength) bounds the TOTAL source one run is CHARGED");
+        AssertContains(bullet, "the main program");
+        AssertContains(bullet, "every module text accepted for parsing");
+        AssertContains(bullet, "every further SPLICE of a module the run has already loaded");
+        AssertContains(bullet, "a repeated load of a cached URL charges the source of the distinct modules that module's view resolved");
+        AssertContains(bullet, "the module itself and every module spliced while it was built");
+        AssertContains(bullet, "each canonical URL once");
+        AssertContains(bullet, "although it downloads nothing");
+        AssertContains(bullet, "counts once per splice, never once per path");
+    }
+
+    /// <summary>
     /// No documented member — public or internal — restates a retired claim in the present tense.
     /// Historical narrative (past tense, dated) stays legal; the patterns target the claims X-34
     /// removed and the selector Q-09b deleted.
@@ -161,17 +211,35 @@ public class LimitDocumentationContractTests
             ? doc
             : throw new Xunit.Sdk.XunitException($"No documentation for {name} in the shipped KatLang.xml.");
 
-    private static IReadOnlyDictionary<string, string> LoadMembers()
+    /// <summary>
+    /// Plain text of the one list item in <paramref name="name"/>'s documentation whose bold lead-in is
+    /// <paramref name="lead"/>, so that text elsewhere in the member cannot satisfy an assertion about that item.
+    /// </summary>
+    private static string Bullet(string name, string lead)
+    {
+        if (!MemberElements.Value.TryGetValue(name, out var member))
+            throw new Xunit.Sdk.XunitException($"No documentation for {name} in the shipped KatLang.xml.");
+
+        var items = member.Descendants("item")
+            .Where(item => item.Element("b") is { } bold && string.Equals(bold.Value.Trim(), lead, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        return items.Count == 1
+            ? Render(items[0])
+            : throw new Xunit.Sdk.XunitException(
+                $"Expected one \"{lead}\" item in the documentation of {name} in the shipped KatLang.xml, found {items.Count}.");
+    }
+
+    private static IReadOnlyDictionary<string, XElement> LoadMemberElements()
     {
         var path = Path.ChangeExtension(typeof(EvaluationLimits).Assembly.Location, ".xml");
         if (!File.Exists(path))
             throw new Xunit.Sdk.XunitException($"The KatLang XML documentation must ship beside the assembly: {path}");
 
         return XDocument.Load(path).Root!.Element("members")!.Elements("member")
-            .ToDictionary(member => (string)member.Attribute("name")!, Render, StringComparer.Ordinal);
+            .ToDictionary(member => (string)member.Attribute("name")!, StringComparer.Ordinal);
     }
 
-    /// <summary>Plain text of one member's documentation: a cross-reference renders as its simple name.</summary>
+    /// <summary>Plain text of one member's documentation, or of one element of it: a cross-reference renders as its simple name.</summary>
     private static string Render(XElement member)
     {
         var text = new StringBuilder();
