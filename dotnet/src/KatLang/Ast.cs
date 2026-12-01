@@ -801,32 +801,48 @@ public closed record ParameterPattern
         if (StructuralItems(pattern) is not { } items)
             return match(state, ((CaptureParameterPattern)pattern).Parameter);
 
+        return FindMatchingCapture(items, items.Count, state, match, enteredGroup: pattern) is not null;
+    }
+
+    /// <summary>The first matching capture in a prefix of at most <paramref name="count"/> patterns.
+    /// One depth-first search shares its visited groups across the prefix and stops at the match.</summary>
+    internal static ParameterDeclaration? FindCaptureInPrefix(
+        IReadOnlyList<ParameterPattern> patterns, int count, Predicate<ParameterDeclaration> match)
+        => FindMatchingCapture(patterns, Math.Min(count, patterns.Count), match,
+            static (predicate, capture) => predicate(capture), enteredGroup: null);
+
+    private static ParameterDeclaration? FindMatchingCapture<TState>(
+        IReadOnlyList<ParameterPattern> items, int end, TState state,
+        Func<TState, ParameterDeclaration, bool> match, ParameterPattern? enteredGroup)
+    {
         // The groups whose remaining items wait for a nested group, and the groups expanded so far.
-        Stack<(IReadOnlyList<ParameterPattern> Items, int Next)>? suspended = null;
+        Stack<(IReadOnlyList<ParameterPattern> Items, int Next, int End)>? suspended = null;
         HashSet<ParameterPattern>? expanded = null;
         var next = 0;
         while (true)
         {
-            if (next < items.Count)
+            if (next < end)
             {
                 var item = items[next++];
                 if (StructuralItems(item) is not { } nestedItems)
                 {
-                    if (match(state, ((CaptureParameterPattern)item).Parameter))
-                        return true;
+                    var capture = ((CaptureParameterPattern)item).Parameter;
+                    if (match(state, capture))
+                        return capture;
                 }
-                else if ((expanded ??= new HashSet<ParameterPattern>(ReferenceEqualityComparer.Instance) { pattern }).Add(item))
+                else if (!ReferenceEquals(item, enteredGroup)
+                    && (expanded ??= new(ReferenceEqualityComparer.Instance)).Add(item))
                 {
-                    (suspended ??= new Stack<(IReadOnlyList<ParameterPattern> Items, int Next)>()).Push((items, next));
-                    (items, next) = (nestedItems, 0);
+                    (suspended ??= new()).Push((items, next, end));
+                    (items, next, end) = (nestedItems, 0, nestedItems.Count);
                 }
 
                 continue;
             }
 
             if (suspended is null || !suspended.TryPop(out var outer))
-                return false;
-            (items, next) = outer;
+                return null;
+            (items, next, end) = outer;
         }
     }
 

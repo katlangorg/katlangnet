@@ -728,6 +728,11 @@ public static class SemanticModelBuilder
 
         private IReadOnlyDictionary<string, SymbolDefinition> ImplicitParameterTable(ImplicitSignatureTemplate template)
         {
+            // Lifting sets ForwardingParameterStart, so CreateScope uses the name-resolution prefix
+            // for a parser-produced owner. A host can reuse its template on a fresh User. Within
+            // that template the detected head is flat and MergeLiftedTail keeps each new name once.
+            // The interner freezes group membership. Owners may share a tail, but its groups form
+            // a tree within one signature. The editor sees a deferred branch's placeholder.
             // A composed signature: its owner-local head's symbols over the tail's shared table
             // (disjoint names; enumeration keeps the head-then-tail order the per-owner table had).
             if (template.Tail is { } tail)

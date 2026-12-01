@@ -2079,3 +2079,12 @@ Formal-evidence strengthening, over `main` @ `27096d5a`: no owner decision made,
 6. **Records.** `decision-lineages.md` § R-1 item 7; formal ledger rows R-1 and E-21; `docs/design/differential-observations.md`, `executable-language-spec.md`, `evaluator-and-hosting.md` and `SEMANTIC-ALIGNMENT.md`.
 
 Evidence: `artifacts/validation/r1-head-repeat/`.
+
+## Q-58 name-quote scan clarified — 2026-12-01 (records only; no owner decision)
+
+The Q-58 records say that the repair's C# name quote decides a capture-free list with a separate test before its per-occurrence walk. `db3b1e0b` (2026-12-01) removed that test; this entry is made over `main` at `7119940a`. The quote's own walk, `ParameterPattern.EnumerateCapturesSkippingBarrenNodes`, now finds the first name or the end of the list by itself, expanding each group once, and a completed implicit-signature template that records no capture is answered from its facts. The refusal, the laws, the register totals and every status are unchanged.
+
+1. **Records.** `open-questions.md`: the Q-58 record gains a dated clarification after its *Repair* item. `decision-lineages.md` § Q-58: step 12 gains a dated parenthetical. Both keep their earlier statements as statements of their date, and so does item 6 of this log's Q-58 entry.
+2. **Outside the records.** The same task bounded the anchor search of the inferred-output check (X-07), which a host edit of a deferred body could make walk a shared signature once per path, and recorded in `evaluator-and-hosting.md` § Shared-DAG guarantee why the editor's per-template parameter table never meets a shared node. Neither changes a law or a record: the report's position and wording are unchanged.
+
+Evidence: `artifacts/validation/q58-anchor-table/`.

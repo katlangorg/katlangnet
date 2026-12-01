@@ -171,17 +171,18 @@ internal sealed class InferredParameterOutputValidator : AstWalker
     /// for the program root, which no definition writes, the first row it writes; else the import
     /// site of the module content it lies in. Null for a host-built tree that carries none of these.
     /// </summary>
+    /// <remarks>
+    /// A host edit before deferred materialization can supply shared structural patterns. Search
+    /// the name-resolution prefix in declaration order, stopping at the first located inference.
+    /// Re-entering a group would only repeat declarations already examined.
+    /// </remarks>
     private SourceSpan? AnchorOf(Algorithm.User algorithm, SourceSpan? definition)
     {
         var ownCount = algorithm.ForwardingParameterStart ?? algorithm.ParameterPatterns.Count;
-        for (var index = 0; index < ownCount; index++)
-        {
-            foreach (var capture in ParameterPattern.EnumerateCaptures([algorithm.ParameterPatterns[index]]))
-            {
-                if (capture.InferredProvenance?.Span is { } occurrence)
-                    return occurrence;
-            }
-        }
+        var inferred = ParameterPattern.FindCaptureInPrefix(algorithm.ParameterPatterns, ownCount,
+            static capture => capture.InferredProvenance?.Span is not null);
+        if (inferred?.InferredProvenance?.Span is { } occurrence)
+            return occurrence;
 
         if (definition is { } written)
             return written;

@@ -17,8 +17,10 @@ namespace KatLang.Tests;
 /// pattern at all: it counts the top-level patterns (MOD-04, Q-58). The refusal's quote of the names
 /// keeps one name per capture occurrence, lazily and in declaration order, with work in the distinct
 /// nodes plus the names it shows, whatever mix of shared capture-free and capture-bearing groups the
-/// signature holds (<see cref="ParameterPattern.EnumerateCapturesSkippingBarrenNodes"/>). For a tree
-/// every helper is exactly its per-occurrence twin.
+/// signature holds (<see cref="ParameterPattern.EnumerateCapturesSkippingBarrenNodes"/>). The
+/// inferred-output report (X-07) is anchored at the first located inference, reading each visited
+/// group's edges at most once, also when a host appends a member to a deferred body before it
+/// materializes. For a tree every helper is exactly its per-occurrence twin.
 /// </summary>
 public class SharedPatternDagConsumerTests(ITestOutputHelper output)
 {
@@ -814,6 +816,186 @@ public class SharedPatternDagConsumerTests(ITestOutputHelper output)
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal((DiagnosticCode.IllegalInOpen, DiagnosticSeverity.Error, target), (diagnostic.Code, diagnostic.Severity, diagnostic.Span));
         return diagnostic.Message;
+    }
+
+    // ── 4b. The inferred-output anchor: the first inferred name, each node expanded once ──
+
+    // The signatures of an inferring, output-less `H` (X-07) whose report is positioned at its first inferred name,
+    // searched in the patterns name resolution established: after a shared capture-free group (alone, inside a group,
+    // or eight top-level references to one node), after a shared group of names no promotion inferred, nowhere (the
+    // definition anchors), before the shared group, or only inside a group that forwarding appended.
+    private static readonly string[] AnchorShapes =
+    [
+        "barren then inferred", "barren in a group then inferred", "repeated barren then inferred",
+        "uninferred names then inferred", "barren only", "inferred then barren", "forwarded inference",
+    ];
+
+    public static TheoryData<string, string> AnchorCases()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var kind in KindNames)
+        foreach (var shape in AnchorShapes)
+            data.Add(kind, shape);
+        return data;
+    }
+
+    // `group(bottom)` builds one group per call; the DAG answers "repeated" with one node every time.
+    private static ParameterPattern[] AnchorSignature(string kind, string shape, CaptureParameterPattern inferred, Func<string, ParameterPattern> group)
+        => shape switch
+        {
+            "barren then inferred" => [group("empty"), inferred],
+            "barren in a group then inferred" => [Structural(kind, [group("empty"), inferred])],
+            "repeated barren then inferred" => [.. Enumerable.Range(0, 8).Select(_ => group("repeated")), inferred],
+            "uninferred names then inferred" => [group("pair"), inferred],
+            "barren only" => [group("empty")],
+            "inferred then barren" => [inferred, group("empty")],
+            "forwarded inference" => [new CaptureParameterPattern("local"), Structural(kind, [group("empty"), inferred])],
+            _ => throw new ArgumentOutOfRangeException(nameof(shape)),
+        };
+
+    private static readonly SourceSpan AnchorDefinition = new(3, 1, 3, 2);
+
+    // `x` as parameter detection infers it from the deconstruction of `H = { a, b = x, 1 ⏎ a }`: its promotion is at 1:14.
+    private static CaptureParameterPattern InferredCapture()
+    {
+        var h = Assert.IsType<Algorithm.User>(SourceProvenance.ParseValid("H = { a, b = x, 1\n  a }\n5").Root.Properties.Single(static p => p.Name == "H").Value);
+        var capture = Assert.IsType<CaptureParameterPattern>(Assert.Single(h.ParameterPatterns));
+        Assert.Equal(new SourceSpan(1, 14, 1, 15), capture.InferredProvenance?.Span);
+        return capture;
+    }
+
+    // The front end's one report for an inferring, output-less `H` declared at AnchorDefinition with this signature,
+    // of which forwarding appended everything from `forwardingStart` on.
+    private static Diagnostic InferredOutputReport(ParameterPattern[] signature, int? forwardingStart)
+    {
+        var h = new Algorithm.User(null, signature, [], [new Property("V", new Algorithm.User(null, [], [], [], [new Expr.Num(1)]))], [])
+        {
+            ForwardingParameterStart = forwardingStart,
+        };
+        var root = new Algorithm.User(null, [], [], [new Property("H", h) { DeclarationSpans = [AnchorDefinition] }], [new Expr.Num(5)]);
+        var diagnostics = new DiagnosticBag();
+        InferredParameterOutputValidator.ValidateProgram(root, diagnostics);
+        var report = Assert.Single(diagnostics);
+        Assert.Equal((DiagnosticCode.ExplicitParametersRequireOutput, DiagnosticSeverity.Error), (report.Code, report.Severity));
+        return report;
+    }
+
+    [Theory]
+    [MemberData(nameof(AnchorCases))]
+    public void InferredOutputAnchor_OfASharedSignature_IsTheTreeAnchor_AndReadsEachDistinctEdgeOnce(string kind, string shape)
+    {
+        // The small tree-equivalent control: a fresh node per occurrence, at the size of the first DAG below.
+        var inferred = InferredCapture();
+        int? forwardingStart = shape == "forwarded inference" ? 1 : null;
+        var tree = InferredOutputReport(AnchorSignature(kind, shape, inferred, bottom => Tree(kind, Bottom(bottom == "repeated" ? "empty" : bottom), 9)), forwardingStart);
+        Assert.Equal(shape is "barren only" or "forwarded inference" ? AnchorDefinition : inferred.InferredProvenance!.Span, tree.Span);
+
+        foreach (var levels in new[] { 9, Levels, 2 * Levels })
+        {
+            var budget = new PatternReadBudget(BudgetLimit);
+            ParameterPattern? repeated = null;
+            var signature = AnchorSignature(kind, shape, inferred, bottom => bottom == "repeated"
+                ? repeated ??= Diamond(kind, Bottom("empty"), levels, budget)
+                : Diamond(kind, Bottom(bottom), levels, budget));
+            // The message names a bounded prefix of the signature. Its reads are measured alone and subtracted, which
+            // leaves the anchor search: the validator's own walk reads no pattern.
+            _ = AlgorithmValidation.InferredParametersRequireOutputMessage(signature);
+            var messageReads = budget.Reads;
+            budget.Reads = 0;
+            var report = InferredOutputReport(signature, forwardingStart);
+            var anchorReads = budget.Reads - messageReads;
+            output.WriteLine($"{kind}/{shape}: {levels} levels, anchor reads = {anchorReads}, message reads = {messageReads}");
+            Assert.Equal(tree.Span, report.Span);
+            if (levels == 9)
+                Assert.Equal(tree.Message, report.Message);
+
+            // Each distinct item edge of the searched patterns is read once (two per diamond level), never once per
+            // path, wherever the first inferred name stands. A group that forwarding appended is never searched.
+            Assert.Equal(shape is "forwarded inference" or "inferred then barren" ? 0 : 2 * levels, anchorReads);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void InferredOutputAnchor_StopsAtTheFirstLocatedCaptureInAWideGroup(string kind)
+    {
+        var first = InferredCapture();
+        var later = new CaptureParameterPattern(first.Name)
+        {
+            InferredProvenance = new(first.Name, new SourceSpan(2, 1, 2, 2), suggestion: null),
+        };
+        var budget = new PatternReadBudget(BudgetLimit);
+        var items = new SelfReferencingItems(budget) { first };
+        for (var index = 0; index < 1024; index++)
+            items.Add(later);
+        ParameterPattern[] signature = [Structural(kind, items)];
+        _ = AlgorithmValidation.InferredParametersRequireOutputMessage(signature);
+        var messageReads = budget.Reads;
+        budget.Reads = 0;
+        var report = InferredOutputReport(signature, forwardingStart: null);
+        Assert.Equal(first.InferredProvenance!.Span, report.Span);
+        Assert.Equal(1, budget.Reads - messageReads);
+    }
+
+    /// <summary>
+    /// The public route of a host-built signature to the anchor search. A parsed deferred placeholder holds the same
+    /// empty <c>Opens</c> list of the block <c>{ 4 }</c> as its raw body, so a host can append an inline open target
+    /// before a selection materializes the branch, and the materialization's front end judges the target's member: an
+    /// inferring, output-less algorithm whose one pattern is a shared capture-free group, declared where the host says.
+    /// The search finds no inferred name and the report anchors at that declaration, as for the member's tree twin.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public async Task InferredOutputAnchor_OfAMemberAppendedToADeferredBody_IsTheTreeReport_AndLinear(string kind)
+    {
+        const string source = "F(0) = 0\nF(n) = { open 'https://katlang.org/shared-dag-probe'\nD = { 4 } + 1\n7 }\nF(1)";
+        // The written `D`, whose block the host extends.
+        var declaration = new SourceSpan(3, 1, 3, 2);
+
+        async Task<(Diagnostic Report, int Reads)> Materialize(Func<PatternReadBudget, ParameterPattern> group)
+        {
+            var downloads = 0;
+            var parsed = await SourceProvenance.ParseValidAsync(source, new RunOptions
+            {
+                DownloadCode = (_, _) => { downloads++; return ValueTask.FromResult("public ModuleValue = 1"); },
+            });
+            var family = Assert.IsType<Algorithm.Conditional>(parsed.Root.Properties.Single(static p => p.Name == "F").Value);
+            var body = Assert.IsType<Algorithm.User>(family.Branches[1].Body);
+            var d = Assert.IsType<Algorithm.User>(body.Properties.Single(static p => p.Name == "D").Value);
+            var block = Assert.IsType<Algorithm.User>(Assert.IsType<Expr.AlgorithmExpr>(Assert.IsType<Expr.Binary>(d.Output[0]).Left).Algorithm);
+            var opens = Assert.IsAssignableFrom<IList<Expr>>(block.Opens);
+            var budget = new PatternReadBudget(BudgetLimit);
+            var member = new Algorithm.User(null, [group(budget)], [],
+                [new Property("V", new Algorithm.User(null, [], [], [], [new Expr.Num(1)]), IsPublic: true)], []);
+            opens.Add(new Expr.AlgorithmExpr(new Algorithm.User(null, [], [],
+                [new Property("M", member, IsPublic: true) { DeclarationSpans = [declaration] }], [])));
+
+            var result = await Evaluator.RunAsync(new Expr.AlgorithmExpr(parsed.Root));
+            Assert.Equal(1, downloads);
+            Assert.True(result.IsError);
+            var failure = Assert.IsType<EvalError.ModuleRegionMaterializationFailed>(Unwrap(result.Error));
+            return (Assert.Single(failure.Diagnostics), budget.Reads);
+        }
+
+        var (expected, _) = await Materialize(_ => Tree(kind, Bottom("empty"), 9));
+        Assert.Equal((DiagnosticCode.ExplicitParametersRequireOutput, declaration), (expected.Code, expected.Span));
+        Assert.StartsWith("This algorithm takes the implicit parameter '", expected.Message, StringComparison.Ordinal);
+
+        var reads = new Dictionary<int, int>();
+        foreach (var levels in new[] { 9, Levels, 2 * Levels })
+        {
+            var (report, routeReads) = await Materialize(budget => Diamond(kind, Bottom("empty"), levels, budget));
+            output.WriteLine($"deferred anchor/{kind}: {levels} levels, reads = {routeReads}");
+            Assert.Equal((expected.Code, expected.Span), (report.Code, report.Span));
+            if (levels == 9)
+                Assert.Equal(expected.Message, report.Message);
+            // Admission, loading, detection, selection, the validators and the anchor search each read the group's
+            // distinct item edges a bounded number of times.
+            Assert.InRange(routeReads, 2 * levels, 2 * ReadsPerEdge * 2 * levels);
+            reads[levels] = routeReads;
+        }
+
+        Assert.InRange(reads[2 * Levels], 1, 2 * reads[Levels] + 2 * ReadsPerEdge);
     }
 
     /// <summary>
