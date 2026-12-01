@@ -65,10 +65,11 @@ internal static partial class Driver
 
     internal static List<List<string>>? Frames;
 
-    internal static async Task<Seen> Run(Prog program, Route route, Mode mode, bool oracles)
+    internal static async Task<Seen> Run(Prog program, Route route, Mode mode, bool oracles, Graph.Q1MemoMode memo = Graph.Q1MemoMode.Production)
     {
         Graph.Q1Reset();
         Graph.Q1Mode = route;
+        Graph.Q1Memo = memo;
         Graph.Q1Oracles = oracles;
         Graph.Q1LivePurity = oracles;
         Graph.Q1Case = $"{program.Name}|{route}|{mode}";
@@ -572,8 +573,11 @@ internal static partial class Driver
     private static async Task<int> Main(string[] args)
     {
         var command = args.Length > 0 ? args[0] : "core";
-        // The limits experiment (Limits.cs) has its own commands and its own exit codes.
+        // The limits experiment (Limits.cs), the view-specific memo experiment (Views.cs) and the retention
+        // measurement (Retention.cs) have their own commands and their own exit codes.
         if (args.Length > 0 && await LimitCommand(args) is { } limited) return limited;
+        if (args.Length > 0 && await ViewCommand(args) is { } viewed) return viewed;
+        if (args.Length > 0 && await RetentionCommand(args) is { } retained) return retained;
         switch (command)
         {
             case "core":

@@ -5,13 +5,19 @@
 # November 29, 2026: the direct empty-seed shortcut for the bounded class against today's route (both corpora and
 # the two-width counters), instead of the Q1 sweeps. -Limits runs, after that witness, only the limits experiment of
 # November 30, 2026: whether the static-work charge can decide between acceptance and refusal of a later selection.
+# -Views runs, after that witness, only the view-specific memo experiment of December 1, 2026: the summary memo keeps
+# the resolved and the classified view apart, or binds a contextual hit to the requested view, against today's route,
+# the forced walk, the reference, the direct shortcut and the A2 redirect, with a search for the opposite direction.
+# -Retention runs, after that witness, only the rebuilt allocation and retained-heap measurement (one child process
+# per arm, module root, holder and width). -Compatibility builds the test project against the same instrumented
+# library in a scratch copy of the tracked tree and runs six classes under production's memo, Apart and Bind.
 #
 # The expectations below are those of the commit the decision brief names for each experiment. The script copies the
 # CURRENT library sources, so at another commit the measured charges may differ and a check fails by design: the
 # figures of November 29 (368 against 366, 213 against 211, forty and forty-one differing programs) reproduce with
 # the script of the commits that section of the brief names.
 param([Parameter(Mandatory)][string]$Repository, [switch]$WitnessOnly, [switch]$Direct, [switch]$Limits,
-      [ValidateSet('e58d2ae4', '30b9149c')][string]$SixAt)
+      [switch]$Views, [switch]$Retention, [switch]$Compatibility, [ValidateSet('e58d2ae4', '30b9149c')][string]$SixAt)
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path -LiteralPath $Repository).Path
 $dest = Join-Path ([IO.Path]::GetTempPath()) ('katlang-q1-' + [Guid]::NewGuid().ToString('N'))
@@ -46,10 +52,10 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'instrument.py') -Destination $d
 # The project files are tracked as templates. They build only in this temporary tree, and every tracked *.csproj
 # outside the solution has to be a declared standalone tool (ContinuousIntegrationPolicyTests).
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'probe/probe.csproj.template') -Destination (Join-Path $dest 'probe/probe.csproj')
-foreach ($source in 'Program.cs', 'Limits.cs') {
+foreach ($source in 'Program.cs', 'Limits.cs', 'Views.cs', 'Retention.cs') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "probe/$source") -Destination (Join-Path $dest "probe/$source")
 }
-foreach ($source in 'Q1Probe.cs', 'LimitProbe.cs') {
+foreach ($source in 'Q1Probe.cs', 'LimitProbe.cs', 'ViewProbe.cs') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $source) -Destination (Join-Path $dest "dotnet/src/KatLang/$source")
 }
 "commit $revision" | Set-Content -LiteralPath (Join-Path $dest 'BASE_COMMIT.txt')
@@ -154,6 +160,222 @@ if ($Direct) {
     $free = '(?m)^\s*{0}\s+last selection, every counter the same at both widths: True\s*$'
     if ([regex]::Matches($widths, ($free -f 'DirectOwnHolder')).Count -ne 16) { throw 'Unexpected width result for the direct shortcut.' }
     if ([regex]::Matches($widths, ($free -f 'Existing')).Count -ne 2) { throw 'Unexpected width result for the existing route.' }
+    exit 0
+}
+
+function Invoke-Probe([string]$Name, [int]$Expected, [string[]]$Arguments) {
+    dotnet $probe @Arguments *> "$Name.log"
+    if ($LASTEXITCODE -ne $Expected) { Get-Content "$Name.log" -Tail 30; throw "$Name ended with exit code $LASTEXITCODE, expected $Expected. See $dest/$Name.log" }
+    Get-Content -Raw -LiteralPath "$Name.log"
+}
+
+function Assert-Count([string]$Log, [int]$Count, [string]$Key, [string]$What) {
+    Assert-Line $Log "$Count  $Key" $What
+}
+
+# A table line whatever its column padding.
+function Assert-Words([string]$Log, [string]$Line, [string]$What) {
+    Assert-Line ($Log -replace '[ 	]+', ' ') ($Line -replace '[ 	]+', ' ') $What
+}
+
+if ($Views) {
+    # Eleven arms through the public engine: the limits experiment's five (today, forced-walk, direct, redirect,
+    # reference) and each view-specific memo (apart, bind) on today's route, the forced walk and the reference.
+    $memoArms = 'apart', 'apart-forced', 'apart-reference', 'bind', 'bind-forced', 'bind-reference'
+
+    # 1. THE FOOTPRINT MEMBERSHIP. Inside sixteen owners the walked routes read one membership more (an off-chain owner)
+    #    and their settlements outgrow the footprint; with either memo no route does, the forced walk and the reference
+    #    included, and every route charges what the skipped routes charge.
+    $owners = Invoke-Probe 'views-owners' 3 @('views-owners', 'literal+inside', '12', '13', '18')
+    foreach ($arm in 'today', 'forced-walk', 'reference') { Assert-Words $owners "$arm 11412 (4119) [466 / 1]" 'Sixteen owners, walked' }
+    foreach ($arm in @('direct', 'redirect') + $memoArms) { Assert-Words $owners "$arm 8608 (1315) [0 / 0]" 'Sixteen owners, either view memo' }
+    foreach ($arm in @('direct', 'redirect') + $memoArms) { Assert-Words $owners "$arm 11894 (5817) [466 / 0]" 'Seventeen owners, either view memo' }
+
+    # 2. THE ADMITTED BOUND. At 22 links every memo arm accepts the selection the walked routes are refused, at the
+    #    skipped routes' charge and with every other ledger field equal; also for the module the shipped shortcut skips.
+    function Get-Accepts([int]$Work, [int]$Bound) { (@('direct', 'redirect') + $memoArms | ForEach-Object { "$_ accepts, $Work of $Bound" }) }
+    function Get-Line([int]$Links, [string]$Walked, [int]$Work, [int]$Bound) {
+        $skipped = Get-Accepts $Work $Bound
+        "$Links links: today $Walked; forced-walk $Walked; $($skipped[0]); $($skipped[1]); reference $Walked; " + ($skipped[2..7] -join '; ')
+    }
+    $literal = Invoke-Probe 'views-links-literal' 1 @('views-links', 'literal+inside@16', '20', '23')
+    Assert-Text $literal (Get-Line 20 'accepts, 148890 of 1090560' 12536 1090560) 'The 20-link program, literal row'
+    Assert-Text $literal (Get-Line 21 'accepts, 233747 of 1119232' 13027 1119232) 'The 21-link program, literal row'
+    Assert-Text $literal (Get-Line 22 'REFUSED at 1147904' 13518 1147904) 'The 22-link program, literal row'
+    Assert-Text $literal (Get-Line 23 'REFUSED at 1176576' 14009 1176576) 'The 23-link program, literal row'
+    Assert-Text $literal "with that ledger's bound lifted: Success 1 1, whole work 4051100" 'The lifted bound at 22 links'
+    Assert-Text $literal "with that ledger's bound lifted: Success 1 1, whole work 6548008" 'The lifted bound at 23 links'
+    if ($literal -cmatch 'LEDGER FIELDS OTHER THAN WORK DIFFER') { throw 'Completing a selection changed a ledger field other than work.' }
+    $none = Invoke-Probe 'views-links-none' 1 @('views-links', 'none+inside@16', '21', '22')
+    $skipped = (Get-Accepts 13518 1145856)
+    Assert-Text $none ("22 links: today accepts, 13518 of 1145856; forced-walk REFUSED at 1145856; $($skipped[0]); $($skipped[1]); reference REFUSED at 1145856; " + ($skipped[2..7] -join '; ')) 'The 22-link program, no opens or rows'
+    $opened = Invoke-Probe 'views-links-open' 1 @('views-links', 'open+inside@16', '21', '22')
+    Assert-Text $opened (Get-Line 21 'accepts, 233747 of 1141760' 13027 1141760) 'The 21-link program, root open'
+    Assert-Text $opened (Get-Line 22 'REFUSED at 1170432' 13518 1170432) 'The 22-link program, root open'
+    foreach ($log in $none, $opened) { if ($log -cmatch 'LEDGER FIELDS OTHER THAN WORK DIFFER') { throw 'Completing a selection changed a ledger field other than work.' } }
+
+    # 3. THE CORPORA: nothing else differs. The Q1 and direct-shortcut corpora and the conformance corpus charge every
+    #    arm what today's route charges; the owner-sensitive programs differ only where the skipped routes do.
+    $corpus = Invoke-Probe 'views-corpus' 0 @('views-corpus')
+    foreach ($arm in @('forced-walk', 'direct', 'redirect', 'reference') + $memoArms) { Assert-Count $corpus 2333 "views: $arm / today: same" 'The hand corpus' }
+    foreach ($arm in $memoArms) { Assert-Count $corpus 0 "views: off-chain owners, $arm" 'The hand corpus' }
+    $conformance = Invoke-Probe 'views-conformance' 0 @('views-conformance', (Join-Path $repo 'conformance/features'))
+    if ($conformance -notmatch '(?m)^== ([1-9]\d*) programs ==\s*$') { throw 'Missing conformance programs.' }
+    $count = $Matches[1]
+    foreach ($arm in @('forced-walk', 'direct', 'redirect', 'reference') + $memoArms) { Assert-Count $conformance $count "views: $arm / today: same" 'The conformance corpus' }
+    $scan = Invoke-Probe 'views-scan' 0 @('views-scan')
+    foreach ($arm in @('direct', 'redirect') + $memoArms) {
+        Assert-Count $scan 18 "views: $arm / today: charges less" 'The owner-sensitive programs'
+        Assert-Count $scan 411 "views: $arm / today: same" 'The owner-sensitive programs'
+    }
+    foreach ($memo in 'apart', 'bind') { Assert-Count $scan 286 "views: $memo / direct (class of Q2): same" 'The owner-sensitive programs' }
+    foreach ($log in $corpus, $conformance, $scan) {
+        if ($log -cmatch 'views: [^\r\n]+: DIFFERENT') { throw 'View comparison changed a public outcome or a recorded ledger.' }
+        if ($log -cmatch 'views: (direct|redirect|apart[a-z-]*|bind[a-z-]*) / today: (CHARGES MORE|DIFFERENT)') { throw 'A candidate charges more than today''s route or differs in more than work.' }
+    }
+
+    # 4. HOW BIND IS BUILT MATTERS. Rebinding each stored seed once (per pair, or through the union of every pair's map)
+    #    charges what today's route charges; fresh copies at every hit charge one settlement frame more in 35 programs.
+    $variants = Invoke-Probe 'views-bind-variants' 0 @('views-bind-variants')
+    Assert-Count $variants 2333 'views: bind / today: same' 'The Bind variants'
+    Assert-Count $variants 2333 'views: bind-union / today: same' 'The Bind variants'
+    Assert-Count $variants 35 'views: bind-fresh / today: CHARGES MORE at some selection' 'The Bind variants'
+    $witness = Invoke-Probe 'views-witnesses' 0 @('views-witnesses')
+    Assert-Text $witness 'views: bind-fresh / today [witness/fresh-copy-bind] MORE work at a selection: 501/109 whole 685/151 / 501/110 whole 685/152' 'The fresh-copy witness'
+    foreach ($arm in 'direct', 'redirect', 'apart', 'bind', 'bind-union') { Assert-Count $witness 1 "views: $arm / today: same" 'The fresh-copy witness' }
+
+    # 5. THE OPPOSITE DIRECTION, a bounded negative search: generated and random owner-sensitive programs on today's
+    #    route and the four candidates. No candidate refuses where today's route accepts, and none charges more.
+    $opposite = Invoke-Probe 'views-opposite' 0 @('views-opposite')
+    Assert-Count $opposite 1320 'views: programs that succeed today' 'The generated family'
+    $random = Invoke-Probe 'views-random' 0 @('views-random', '3000', '20261201')
+    Assert-Count $random 3000 'views: programs that succeed today' 'The random family'
+    $general = Invoke-Probe 'views-general-row' 0 @('views-program', 'opposite/minimal/row/16/chain-first')
+    foreach ($arm in @('today', 'direct', 'redirect') + $memoArms) {
+        $later = if ($arm -in $memoArms) { 5404 } else { 5512 }
+        if ($general -notmatch "(?m)^\s*$arm\s+work [\d/]+ whole \d+/$later/$later/$later;") {
+            throw "$arm did not reproduce the later selections of the general-row module."
+        }
+    }
+    $export = Invoke-Probe 'views-list-witness' 0 @('views-list', 'witness/fresh-copy-bind')
+    foreach ($file in 'main.kat','lib.kat','litmod.kat') { Assert-Text $export $file 'The reduced witness and its modules' }
+    foreach ($log in $opposite, $random) {
+        if ($log -cmatch 'CHARGES MORE|DIFFERENT|REFUSES WHERE TODAY ACCEPTS') { throw 'A candidate charges more, refuses or differs in the opposite-direction search.' }
+    }
+
+    # 6. THE MEMO ITSELF. Production answers exact requests for the classified view with the resolved view's entries
+    #    (every hit across bodies is such a pair); Apart never does; under Bind every rebound hit equals the requested
+    #    view's own summary from a fresh memo without the share. Q1's oracles run in every memo, and every run has the
+    #    outcome, materializations, exposure metadata, downloads and ledgers of a production run.
+    $features = Join-Path $repo 'conformance/features'
+    $census = Invoke-Probe 'census-core-Production' 0 @('views-census', 'Production', 'core')
+    Assert-Count $census 28842 'views/hit/Production/resolved-entry-for-classified-request' 'The production census'
+    $census = Invoke-Probe 'census-conformance-Production' 0 @('views-census', 'Production', 'conformance', $features)
+    Assert-Count $census 3921 'views/hit/Production/resolved-entry-for-classified-request' 'The production census'
+    $oracle = Invoke-Probe 'oracle-core-Production' 0 @('views-oracle', 'Production', 'core')
+    Assert-Count $oracle 8383 'live/exact-read-of-a-classified-body/Existing/class/contextual-hit/returns-R-owned' 'Production''s exact reads'
+    foreach ($memo in 'Apart', 'Bind') {
+        foreach ($set in @(@('core', 2333, $null), @('conformance', 1184, $features))) {
+            $arguments = @('views-oracle', $memo, $set[0]) + @($set[2] | Where-Object { $_ })
+            $oracle = Invoke-Probe "oracle-$($set[0])-$memo" 0 $arguments
+            Assert-Count $oracle $set[1] "$memo with oracles / production: same" "The $memo memo with oracles"
+            if ($oracle -cmatch 'returns-R-owned|FINDING|another-body') { throw "The $memo memo returned a resolved-view owner or a finding on $($set[0])." }
+        }
+    }
+    Assert-Count (Get-Content -Raw -LiteralPath 'oracle-core-Bind.log') 187783 'views/bind/rebound-equals-own-summary/resolved-entry-for-classified-request' 'Bind''s rebound hits'
+    Assert-Count (Get-Content -Raw -LiteralPath 'oracle-conformance-Bind.log') 39495 'views/bind/rebound-equals-own-summary/resolved-entry-for-classified-request' 'Bind''s rebound hits'
+    Write-Output "Scratch tree and full logs in $dest"
+    foreach ($log in 'views-owners', 'views-links-literal', 'views-links-none') { Write-Output "== $log.log"; Get-Content "$log.log" | Where-Object { $_ } | ForEach-Object { $_.Substring(0, [Math]::Min(240, $_.Length)) } }
+    exit 0
+}
+
+if ($Retention) {
+    # THE REBUILT MEASUREMENT (the November 27 archive is lost). One child process per arm, module root, holder and
+    # width runs the six-branch program twice and measures the second round. Allocations and heap are printed and
+    # quoted by the brief, not checked; the counters are deterministic and are checked here, at 4,000 members.
+    $matrix = Invoke-Probe 'retention' 0 @('retention-matrix', '250', '1000', '4000')
+    $expected = @(
+        # A branch that only holds the module. The shipped shortcut's class costs one evaluation; with a literal row, a
+        # root open or a general row today's route evaluates the width at every later selection; the direct shortcut
+        # does not, where it applies; A2 keeps the whole summary at the first later selection; the memos are today's.
+        'counters plain/held-only/4000 today: evaluations 4004/1/1/1/1/1 | kept 0/0/0/0/0/0 | adopted 0/0/0/0/0/0 | published 0',
+        'counters literal/held-only/4000 today: evaluations 4004/4002/4002/4002/4002/4002 | kept 0/0/0/0/0/0 | adopted 0/0/0/0/0/0 | published 0',
+        'counters literal/held-only/4000 direct: evaluations 4004/1/1/1/1/1 | kept 0/0/0/0/0/0 | adopted 0/0/0/0/0/0 | published 0',
+        'counters literal/held-only/4000 redirect: evaluations 4004/4002/1/1/1/1 | kept 0/1/0/0/0/0 | adopted 0/0/1/1/1/1 | published 1',
+        'counters literal/held-only/4000 apart: evaluations 4004/4002/4002/4002/4002/4002 | kept 0/0/0/0/0/0 | adopted 0/0/0/0/0/0 | published 0',
+        'counters literal/held-only/4000 bind: evaluations 4004/4002/4002/4002/4002/4002 | kept 0/0/0/0/0/0 | adopted 0/0/0/0/0/0 | published 0',
+        'counters open/held-only/4000 direct: evaluations 4005/1/1/1/1/1 | kept 0/0/0/0/0/0 | adopted 0/0/0/0/0/0 | published 0',
+        'counters open/held-only/4000 redirect: evaluations 4005/4002/1/1/1/1 | kept 0/1/0/0/0/0 | adopted 0/0/1/1/1/1 | published 1',
+        'counters row/held-only/4000 direct: evaluations 4004/4002/4002/4002/4002/4002 | kept 0/0/0/0/0/0 | adopted 0/0/0/0/0/0 | published 0',
+        'counters row/held-only/4000 redirect-all: evaluations 4004/4002/1/1/1/1 | kept 0/1/0/0/0/0 | adopted 0/0/1/1/1/1 | published 1',
+        # A branch that reads a member. The shipped shortcut's class keeps three entries; with a row or an open today's
+        # route walks both views at every later selection and keeps nothing; the direct shortcut and A2 keep at the
+        # first later selection; Apart keeps the same entries but still walks the resolved view; Bind keeps nothing.
+        'counters plain/member-read/4000 today: evaluations 4004/8003/1/1/1/1 | kept 0/2/1/0/0/0 | adopted 0/0/2/3/3/3 | published 3',
+        'counters literal/member-read/4000 today: evaluations 4004/8003/8003/8003/8003/8003 | kept 0/0/0/0/0/0 | adopted 0/0/0/0/0/0 | published 0',
+        'counters literal/member-read/4000 direct: evaluations 4004/8003/1/1/1/1 | kept 0/2/1/0/0/0 | adopted 0/0/2/3/3/3 | published 3',
+        'counters literal/member-read/4000 redirect: evaluations 4004/8003/1/1/1/1 | kept 0/2/1/0/0/0 | adopted 0/0/2/3/3/3 | published 3',
+        'counters literal/member-read/4000 apart: evaluations 4004/12004/4002/4002/4002/4002 | kept 0/2/1/0/0/0 | adopted 0/0/2/3/3/3 | published 3',
+        'counters literal/member-read/4000 bind: evaluations 4004/8003/8003/8003/8003/8003 | kept 0/0/0/0/0/0 | adopted 0/0/0/0/0/0 | published 0',
+        'counters row/member-read/4000 apart: evaluations 4004/12004/4002/4002/4002/4002 | kept 0/2/1/0/0/0 | adopted 0/0/2/3/3/3 | published 3',
+        'counters row/member-read/4000 redirect-all: evaluations 4004/8003/1/1/1/1 | kept 0/2/1/0/0/0 | adopted 0/0/2/3/3/3 | published 3'
+    )
+    foreach ($line in $expected) { Assert-Text $matrix $line 'The retention counters' }
+    Write-Output "Scratch tree and full logs in $dest"
+    Get-Content retention.log
+    exit 0
+}
+
+if ($Compatibility) {
+    # WHICH TRACKED TESTS EACH MEMO FLIPS. A scratch copy of the tracked tree (tests, tools and the files they read)
+    # with the instrumented library; the probe's memo starts as Q1_MEMO names it. The six classes are those of the
+    # compatibility evidence of November 27, the slow test of December 1 included.
+    $compat = Join-Path $dest 'compat'
+    foreach ($file in (git -C $repo ls-files -- dotnet global.json KatLangVersion.props AGENTS.md conformance docs/design lean/KatLang.lean)) {
+        $target = Join-Path $compat $file
+        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target)) | Out-Null
+        Copy-Item -LiteralPath (Join-Path $repo $file) -Destination $target
+    }
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'instrument.py') -Destination $compat
+    foreach ($source in 'Q1Probe.cs', 'LimitProbe.cs', 'ViewProbe.cs') {
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $source) -Destination (Join-Path $compat "dotnet/src/KatLang/$source")
+    }
+    python (Join-Path $compat 'instrument.py') $repo
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    $tests = Join-Path $compat 'dotnet/tests/KatLang.Tests/KatLang.Tests.csproj'
+    dotnet build $tests -nologo -v q *> build-compat.log
+    if ($LASTEXITCODE -ne 0) { Get-Content build-compat.log | Select-Object -Last 30; exit $LASTEXITCODE }
+    $classes = 'CompletedProviderSummaryTests', 'CompletedModuleSpliceTests', 'DeferredInlineOpenTargetExposureTests',
+        'DeferredAttemptCacheRetentionTests', 'DeferredMaterializationCancellationTests', 'DeferredRegionSourceAccountingTests'
+    $filter = ($classes | ForEach-Object { "FullyQualifiedName~KatLang.Tests.$_." }) -join '|'
+    $flipped = @{}
+    foreach ($memo in 'Production', 'Apart', 'Bind') {
+        $env:Q1_MEMO = $memo
+        try {
+            dotnet test $tests --no-build --filter $filter *> "compat-$memo.log"
+            $testExit = $LASTEXITCODE
+        } finally { Remove-Item Env:Q1_MEMO }
+        $log = Get-Content -Raw -LiteralPath "compat-$memo.log"
+        if ($log -notmatch '(?m)Failed:\s+(\d+), Passed:\s+(\d+), Skipped:\s+0, Total:\s+545\b') { throw "Incomplete $memo run. See $dest/compat-$memo.log" }
+        $failed = [int]$Matches[1]
+        $expectedFailures = @{ Production = 0; Apart = 24; Bind = 3 }[$memo]
+        $expectedExit = if ($expectedFailures) { 1 } else { 0 }
+        if ($testExit -ne $expectedExit -or $failed -ne $expectedFailures -or $failed + [int]$Matches[2] -ne 545) {
+            throw "$memo completed with exit $testExit and $failed failures. See $dest/compat-$memo.log"
+        }
+        $flipped[$memo] = @([regex]::Matches($log, '(?m)^\s+Failed (KatLang\.Tests\.[A-Za-z]+\.[A-Za-z_]+)') | ForEach-Object { $_.Groups[1].Value } | Group-Object | ForEach-Object { "$($_.Count)  $($_.Name)" } | Sort-Object)
+        Write-Output "== $memo flips $failed of 545 tests"
+        $flipped[$memo] | ForEach-Object { Write-Output "   $_" }
+    }
+    $charge = @('2  KatLang.Tests.CompletedProviderSummaryTests.ALaterSelectionInsideSixteenOwners_IsRefusedAtTwentyTwoLinks_OnlyWhereTheResolvedViewIsWalked',
+        '1  KatLang.Tests.CompletedProviderSummaryTests.WalkingTheResolvedView_CostsEveryLaterReaderOneFootprintMembership')
+    $keeping = @('9  KatLang.Tests.CompletedProviderSummaryTests.AModuleWithOpensOrALiteralRow_IsStillWalked_AndALaterReadPaysTheReferencesFrames',
+        '5  KatLang.Tests.CompletedProviderSummaryTests.BranchOwnedModuleWithOutputOrOpens_SummarizesBothViewsAtEverySelection_AndKeepsNothing',
+        '7  KatLang.Tests.CompletedProviderSummaryTests.TheResolvedAndTheClassifiedView_SummarizeAlikeUnderDifferentOwners_AndOneMemoMixesThem')
+    if ($flipped['Production'].Count -ne 0) { throw 'A test fails on the instrumented library with production''s memo.' }
+    if (Compare-Object $flipped['Bind'] ($charge | Sort-Object)) { throw 'Bind flips other tests than the two charge pins.' }
+    if (Compare-Object $flipped['Apart'] (($charge + $keeping) | Sort-Object)) { throw 'Apart flips other tests than the charge pins and the keeping pins.' }
+    Write-Output "Scratch tree and full logs in $dest"
     exit 0
 }
 

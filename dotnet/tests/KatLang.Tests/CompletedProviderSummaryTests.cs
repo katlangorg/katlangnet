@@ -38,7 +38,8 @@ namespace KatLang.Tests;
 ///   unit keeps nothing it completed itself, and sixteen witnesses of that output seed are the same with and without
 ///   the share; the resolved and the classified view of a module summarize alike under different owner objects, and
 ///   a memo that holds the resolved view's results answers exact requests for the classified view with them, which
-///   costs a later member read its settlement reuse; the empty-seed shortcut keeps its class of no opens and no rows
+///   costs a later member read its settlement reuse and, at the admitted work bound inside sixteen owners, decides
+///   a refusal at 22 links (slow tier); the empty-seed shortcut keeps its class of no opens and no rows
 ///   (extending it to root opens or one literal row was evaluated and changes that charge), so every such shape is
 ///   still walked, takes the reference's frames, and costs a branch that only holds the module its width.</item>
 /// </list>
@@ -1223,9 +1224,10 @@ public class CompletedProviderSummaryTests
     /// (<see cref="ExposureSettlementFootprintTests.BranchingLines"/>). That link reads every owner's parameter, so each
     /// settlement that reaches it reads one bound-owner membership per owner.
     /// </summary>
-    private static string OwnerBoundReadUnderOwners(int owners, int links)
+    private static string OwnerBoundReadUnderOwners(int owners, int links, bool withUnusedRead = false)
     {
         var body = new StringBuilder($"L = load('{Url("lib")}')\n");
+        if (withUnusedRead) body.Append("    Unused = L.FB(n)\n");
         for (var owner = 1; owner <= owners; owner++)
             body.Append(' ', 4 * owner).Append($"O{owner}(p{owner}) = {{\n");
         var inner = new string(' ', 4 * (owners + 1));
@@ -1258,7 +1260,7 @@ public class CompletedProviderSummaryTests
     /// experiment the walked route's later selection exceeds its work bound at twenty-two links
     /// (<see cref="DiagnosticCode.StaticStructureLimitExceeded"/>, the operation's work bound of 1,147,904 units, stopped
     /// at a settlement frame) where the skipped one is charged 13,518 units; that run settles more than a million
-    /// frames and is reproduced by the experiment's script, not here.</para>
+    /// frames and is covered by the public slow-tier theory below.</para>
     /// </summary>
     [Fact]
     public async Task WalkingTheResolvedView_CostsEveryLaterReaderOneFootprintMembership()
@@ -1312,6 +1314,70 @@ public class CompletedProviderSummaryTests
             }
         }
     }
+
+    private static async Task AssertSixteenOwnerChainSelection(string shape, int links, bool refused)
+    {
+        var module = shape switch
+        {
+            "plain" => OwnerBoundMember,
+            "literal" => OwnerBoundMember + "7\n",
+            "open" => $"open '{Url("tiny2")}'\n" + OwnerBoundMember,
+            _ => throw new ArgumentOutOfRangeException(nameof(shape)),
+        };
+        var body = OwnerBoundReadUnderOwners(16, links, withUnusedRead: true);
+        var source = $"G0(0) = 0\nG0(n) = {{\n    L = load('{Url("lib")}')\n    L.FB(n)\n}}\n"
+            + $"G1(0) = 0\nG1(n) = {{\n    {body}\n}}\nG0(1)\nG1(1)\n";
+        var host = new RunHost(new Dictionary<string, string>(StringComparer.Ordinal) { ["lib"] = module, ["tiny2"] = Tiny2 });
+        var result = await KatLangEngine.RunAsync(source, host.Options);
+        Assert.Equal(1, host.Fetches.GetValueOrDefault(Url("lib")));
+        Assert.Equal(shape == "open" ? 1 : 0, host.Fetches.GetValueOrDefault(Url("tiny2")));
+        if (!refused)
+        {
+            Assert.Equal("1 1", Assert.IsType<RunResult.Success>(result).ToDisplayString().ReplaceLineEndings(" "));
+            return;
+        }
+
+        // The operation that materializes the second branch exceeds its admitted work bound, reported at the call that
+        // selects that branch: the program's last row.
+        var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(result).Errors);
+        Assert.Equal(KatLangErrorCode.StaticStructureLimitExceeded, error.Code);
+        Assert.Contains("The static operation exceeded its work bound", error.Message, StringComparison.Ordinal);
+        var row = source.Count(static character => character == '\n');
+        Assert.Equal(new SourceSpan(row, 1, row, 6), error.Span);
+    }
+
+    /// <summary>
+    /// THE PUBLIC BOUNDARY OF THE CHARGE (slow tier; the limits experiment of November 30, 2026, whose script runs three controls
+    /// on the unmodified library): with no host limit set, through the public engine, a later selection that
+    /// reads the owner-bound member inside sixteen owners is accepted at 21 links of the branching chain and refused at 22
+    /// by its operation's work bound (<see cref="DiagnosticCode.StaticStructureLimitExceeded"/>) where today's route walks
+    /// the module's resolved view (a literal row or a root open), and accepted at 22 links where the shipped empty shortcut
+    /// skips that walk (the same module with no opens or rows). The refused run settles more than a million frames
+    /// (<see cref="WalkingTheResolvedView_CostsEveryLaterReaderOneFootprintMembership"/> pins the mechanism per pull
+    /// request). Either answer of the owner's charge-reference decision moves one of these rows
+    /// (<c>docs/design/completed-module-output-seed-owner-decision-brief-2026-11.md</c>).
+    /// </summary>
+    [Theory]
+    [Trait("Tier", "Slow")]
+    [InlineData("plain", 21, false)]
+    [InlineData("plain", 22, false)]
+    [InlineData("literal", 21, false)]
+    [InlineData("literal", 22, true)]
+    [InlineData("open", 21, false)]
+    [InlineData("open", 22, true)]
+    public Task ALaterSelectionInsideSixteenOwners_IsRefusedAtTwentyTwoLinks_OnlyWhereTheResolvedViewIsWalked(string shape, int links, bool refused)
+        => AssertSixteenOwnerChainSelection(shape, links, refused);
+
+    /// <summary>
+    /// The per-pull-request slice of
+    /// <see cref="ALaterSelectionInsideSixteenOwners_IsRefusedAtTwentyTwoLinks_OnlyWhereTheResolvedViewIsWalked"/>: both
+    /// accepted sides of the refusal, the walked module one link below it and the skipped module at its length.
+    /// </summary>
+    [Theory]
+    [InlineData("literal", 21, false)]
+    [InlineData("plain", 22, false)]
+    public Task ALaterSelectionInsideSixteenOwners_IsAcceptedOnEitherSideOfTheRefusal(string shape, int links, bool refused)
+        => AssertSixteenOwnerChainSelection(shape, links, refused);
 
     // ── The class the direct empty-seed shortcut was proposed for (evaluated 2026-11-29, not adopted) ──
 

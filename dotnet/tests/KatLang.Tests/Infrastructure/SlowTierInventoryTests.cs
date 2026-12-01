@@ -128,6 +128,14 @@ public class SlowTierInventoryTests
             "Every budget case, primary limit and probe under each unrelated limit at every non-binding value and "
             + "every pair of unrelated limits at every combination of their values (276 configurations per probe).",
             "BudgetCrossTalkMatrixTests.BudgetConfiguration_UnrelatedLimitValueDoesNotChangeVerdict_ForEveryPairAtItsFirstValues"),
+        new("CompletedProviderSummaryTests.ALaterSelectionInsideSixteenOwners_IsRefusedAtTwentyTwoLinks_OnlyWhereTheResolvedViewIsWalked",
+            Category.ExhaustiveScan,
+            "The admitted work bound of a later selection reached through source, at its boundary: a branching chain inside "
+            + "sixteen owners at both adjacent lengths (21 and 22) for every root of the limits experiment (plain, literal, "
+            + "open). Each case checks public downloads and outcome. Each refused run settles more than a million "
+            + "frames. The slice keeps both accepted sides, and the footprint mechanism behind the refusal stays per pull "
+            + "request (WalkingTheResolvedView_CostsEveryLaterReaderOneFootprintMembership).",
+            "CompletedProviderSummaryTests.ALaterSelectionInsideSixteenOwners_IsAcceptedOnEitherSideOfTheRefusal"),
 
         // ── Old-versus-new algorithm checks ──
         new("AliasAndBareForwardingTests.AnAlias_IsItsCallee_ForEverySupply",

@@ -9,8 +9,8 @@ using Mode = KatLang.CompletedProviderSummaries.Mode;
 
 internal static partial class Driver
 {
-    /// <summary>One way of answering the output request, in one share mode.</summary>
-    internal sealed record Arm(string Label, Route Route, Mode Mode);
+    /// <summary>One way of answering the output request, in one share mode, with one summary memo (ViewProbe.cs).</summary>
+    internal sealed record Arm(string Label, Route Route, Mode Mode, Graph.Q1MemoMode Memo = Graph.Q1MemoMode.Production);
 
     /// <summary>Today's route: the shipped empty shortcut for a module with no opens and no rows, the ordinary walk otherwise.</summary>
     private static readonly Arm Today = new("today", Route.Existing, Mode.Shared);
@@ -41,7 +41,7 @@ internal static partial class Driver
         long Storage, long WorkBound, long StorageBound, long FinalAdapter, long FinalMetadata, long FinalPeak, long FinalStorage);
 
     internal sealed record Limited(string Outcome, Operation[] Operations, Graph.Q1Refusal[] Refusals, int Materializations, int Downloads, long Charges,
-        long[] ChargesAtStart)
+        long[] ChargesAtStart, IReadOnlyDictionary<int, Graph.Q1FootprintCounts>? Footprints = null, IReadOnlyDictionary<string, long>? Paths = null)
     {
         public IEnumerable<Operation> Deferred => Operations.Where(static operation => operation.Deferred);
 
@@ -82,6 +82,7 @@ internal static partial class Driver
     {
         Graph.Q1Reset();
         Graph.Q1Mode = arm.Route;
+        Graph.Q1Memo = arm.Memo;
         Graph.Q1Oracles = false;
         Graph.Q1LivePurity = false;
         Graph.Q1Case = $"{program.Name}|{arm.Label}";
@@ -126,7 +127,8 @@ internal static partial class Driver
             ledger?.Q1Cell.Materialization ?? -1, ledger?.Q1Cell.Ordinal ?? -1, snapshot.Work, ledger?.WorkCharged ?? -1,
             snapshot.Adapter, snapshot.Metadata, snapshot.Peak, snapshot.Storage, ledger?.Q1Cell.Bound ?? -1, ledger?.Q1StorageBound ?? -1,
             ledger?.AdapterWork ?? -1, ledger?.MetadataUnits ?? -1, ledger?.PeakStorageUnits ?? -1, ledger?.StorageUnits ?? -1)).ToArray();
-        var seen = new Limited(outcome, operations, [.. Graph.Q1Refusals], Graph.Q1Materializations, downloads, Graph.Q1Charges, [.. chargesAtStart]);
+        var seen = new Limited(outcome, operations, [.. Graph.Q1Refusals], Graph.Q1Materializations, downloads, Graph.Q1Charges, [.. chargesAtStart],
+            new SortedDictionary<int, Graph.Q1FootprintCounts>(Graph.Q1Footprints), new SortedDictionary<string, long>(Graph.Q1Paths, StringComparer.Ordinal));
         Graph.Q1LimitReset();
         return seen;
     }
@@ -371,8 +373,9 @@ internal static partial class Driver
     /// arm's public outcome is recorded. Then the first bound at which two arms disagree, with the refusal's
     /// diagnostic and the charge it stopped at. Returns 1 when the arms disagree at some bound.
     /// </summary>
-    private static async Task<int> LimitBoundary(Prog program, int target)
+    private static async Task<int> LimitBoundary(Prog program, int target, Arm[]? armList = null)
     {
+        var LimitArms = armList ?? Driver.LimitArms;
         Console.WriteLine($"--- {program.Name}\n{program.Source}\n--- lib\n{program.Library.GetValueOrDefault("lib")}");
         var free = new Dictionary<Arm, Limited>();
         foreach (var arm in LimitArms) free[arm] = await RunPublic(program, arm);
@@ -700,14 +703,16 @@ internal static partial class Driver
     /// tree is parsed by the front-end pipeline and evaluated by the evaluator's own entry, so that each
     /// materialization can be given its own observations.
     /// </summary>
-    private static async Task<int> LimitDetail(Prog program, int target)
+    private static async Task<int> LimitDetail(Prog program, int target, Arm[]? armList = null)
     {
+        var LimitArms = armList ?? Driver.LimitArms;
         Console.WriteLine($"--- {program.Name}: materialization {target}");
         var seen = new List<(Arm Arm, string Outcome, SortedDictionary<string, long>? Counters)>();
         foreach (var arm in LimitArms)
         {
             Graph.Q1Reset();
             Graph.Q1Mode = arm.Route;
+            Graph.Q1Memo = arm.Memo;
             Graph.Q1Oracles = false;
             Graph.Q1LivePurity = false;
             Graph.Q1Case = $"{program.Name}|{arm.Label}";
@@ -741,7 +746,12 @@ internal static partial class Driver
                 loader.TraversalObservations = null;
             }
 
-            seen.Add((arm, outcome, target < observations.Count ? Counters(observations[target]) : null));
+            var counters = target < observations.Count ? Counters(observations[target]) : null;
+            // The probe's own footprint counts of that materialization (ViewProbe.cs), beside the library's observations.
+            if (counters is not null && Graph.Q1Footprints.TryGetValue(target, out var footprint))
+                (counters["~probe: memberships present"], counters["~probe: memberships absent"], counters["~probe: off-chain owners"], counters["~probe: footprint overflows"])
+                    = (footprint.Present, footprint.Absent, footprint.Missing, footprint.Overflows);
+            seen.Add((arm, outcome, counters));
             Graph.Q1LimitReset();
         }
 

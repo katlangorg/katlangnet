@@ -79,6 +79,67 @@ g.replace('            memos.Observations?.RecordCompletedProviderSummaryKept();
           '            memos.Observations?.RecordCompletedProviderSummaryKept();\n            Q1Staged = true;\n        }\n'
           '        Q1Path(memos, algorithm, exactContext, context, Q1Staged ? "window-kept" : keeps ? "window-unstorable" : "window-refused", result);\n'
           '        Q1Staged = false;\n\n        return result;')
+
+# View-specific memo experiment (December 1, 2026; ViewProbe.cs). Every contextual read and write of the summary memo
+# goes through one probe call, which answers it as production does (Q1MemoMode.Production), from entries kept apart by
+# the view that computed them (Apart), or from production's entry with its owners bound by the requested view (Bind).
+# The window bookkeeping still sees the stored object, so what a window counts as reuse is production's.
+g.replace('        if (cache.TryGetValue(key, out var result))\n        {\n            memos.SharedMemo.UseContext();\n'
+          '            memos.SharedMemo.NoteProviderWindowReuse(result);\n',
+          '        if (Q1ContextualHit(memos, cache, key, algorithm, context, out var result, out var q1Stored))\n        {\n'
+          '            memos.SharedMemo.UseContext();\n            memos.SharedMemo.NoteProviderWindowReuse(q1Stored);\n')
+g.replace('                cache[key] = adopted;', '                Q1ContextualStore(memos.SharedMemo, cache, key, algorithm, adopted);')
+g.replace('            if (uses == memos.SharedMemo.ContextUses) independent.Add(algorithm, result);\n            else cache[key] = result;',
+          '            if (uses == memos.SharedMemo.ContextUses) independent.Add(algorithm, result);\n'
+          '            else Q1ContextualStore(memos.SharedMemo, cache, key, algorithm, result);')
+g.replace('        if (isIndependent) independent.Add(algorithm, result);\n        else cache[key] = result;',
+          '        if (isIndependent) independent.Add(algorithm, result);\n'
+          '        else Q1ContextualStore(memos.SharedMemo, cache, key, algorithm, result);')
+assert 'cache[key] =' not in g.text, 'a contextual store the view experiment does not route'
+g.before('        internal readonly BranchContextInterner BranchContexts = new();',
+         '        // The body each contextual entry was computed for (Bind, the census), and the entries kept apart by that body (Apart).\n'
+         '        internal Dictionary<(StaticLookupFacts Facts, StaticScopeKey Key), Algorithm>? Q1ComputedFor;\n'
+         '        internal Dictionary<Q1ViewKey, AlgorithmSummary>? Q1ByView;\n'
+         '        internal bool Q1OrdinaryOracle;\n\n')
+# A copy of a completed seed with every owner it names (bound owners, qualifying owners) replaced: the absorbed parts,
+# their order and sharing, and the deferred-member marks are those of the original (Reanchored's walk).
+g.before('        internal void MarkDeferredMember() => _deferredMember = true;',
+         '        internal SummarySeed Q1Rebound(Func<Algorithm, Algorithm> map, Dictionary<SummarySeed, SummarySeed> copies)\n'
+         '        {\n'
+         '            if (copies.TryGetValue(this, out var cached))\n'
+         '                return cached;\n'
+         '            var pending = new Stack<(SummarySeed Seed, bool PartsDone)>();\n'
+         '            pending.Push((this, false));\n'
+         '            while (pending.TryPop(out var frame))\n'
+         '            {\n'
+         '                var (seed, partsDone) = frame;\n'
+         '                if (copies.ContainsKey(seed))\n'
+         '                    continue;\n'
+         '                if (!partsDone && seed._absorbed is { Count: > 0 } parts)\n'
+         '                {\n'
+         '                    pending.Push((seed, true));\n'
+         '                    for (var i = parts.Count - 1; i >= 0; i--)\n'
+         '                        pending.Push((parts[i], false));\n'
+         '                    continue;\n'
+         '                }\n\n'
+         '                var copy = new SummarySeed(seed._requiredAncestorOwnedParameterNames, seed._visiblePropertyDependencyNames,\n'
+         '                    ownerQualifiedParameters: seed._ownerQualifiedParameters?.Select(parameter => parameter.Owner is { } owner\n'
+         '                        ? new OwnerQualifiedParameter(parameter.Name, map(owner)) : parameter).ToArray());\n'
+         '                copy._deferredMember = seed._deferredMember;\n'
+         '                copy._orderedHolder = seed._orderedHolder;\n'
+         '                if (seed._pendingReferences is { Count: > 0 } references)\n'
+         '                {\n'
+         '                    var rebound = copy._pendingReferences = new PendingReferenceSet();\n'
+         '                    foreach (var reference in references)\n'
+         '                        rebound.Add(reference.BoundOwners.Count == 0 ? reference : reference.WithBoundOwners([.. reference.BoundOwners.Select(map)]));\n'
+         '                }\n\n'
+         '                if (seed._absorbed is { } children)\n'
+         '                    foreach (var child in children)\n'
+         '                        copy.AbsorbReference(copies[child]);\n'
+         '                copies.Add(seed, copy);\n'
+         '            }\n\n'
+         '            return copies[this];\n'
+         '        }\n\n')
 g.write()
 
 e = Patch('PropertyExposureResolver.cs')
@@ -109,7 +170,23 @@ e.replace('            ledger?.Work(units, cancellationToken);\n            memo
           '            ' + charge + '"seed-part work (PendingResolution.ChargeSeedPartWork)", units, cancellationToken);\n'
           '            memos.Observations?.RecordSettlementSeedPartWork(units);')
 assert 'ledger?.Work(' not in e.text, 'an exposure charge the limits experiment does not name'
+# View-specific memo experiment: the bound-owner memberships a settlement reads from its site, the owners it finds on no
+# level of the chain, and the settlements whose footprint outgrows SettlementShare.MaxFootprint.
+e.before('            reader?.NoteMembership(requirement.Owner, bound);',
+         '            PropertyDependencyGraphBuilder.Q1MembershipRead(bound);\n')
+if sys.argv[2:] != ['e58d2ae4']:  # The parent of the absence-record change records no missing owner.
+    e.before('                reader?.NoteMissingOwner(requirement.Owner);',
+             '                PropertyDependencyGraphBuilder.Q1MissingOwnerRead();\n')
+e.replace('                if (_footprint.Count == SettlementShare.MaxFootprint)\n                {\n',
+          '                if (_footprint.Count == SettlementShare.MaxFootprint)\n                {\n'
+          '                    PropertyDependencyGraphBuilder.Q1FootprintOverflow();\n')
 e.write()
+
+# View-specific memo experiment: the registered resolved-to-classified pairs, for the occurrence map that Bind uses.
+u = Patch('ModuleUnits.cs')
+u.after('    internal bool HasCompleted(Algorithm resolved) => _published[(int)ModuleUnitPass.Exposure].ContainsKey(resolved);',
+        '\n\n    internal IReadOnlyDictionary<Algorithm, Algorithm> Q1ExposurePairs => _published[(int)ModuleUnitPass.Exposure];')
+u.write()
 
 # Limits experiment: a ledger reports the bounds it enforces and the charge a work-bound refusal stopped at, and takes
 # the work bound planned for the running materialization (a scratch seam; no host setting moves that bound).
@@ -140,4 +217,4 @@ s.replace('            else if (!ReferenceEquals(existing, key)) _children = _ch
 s.before('                    _resources?.Metadata(2);\n                    RetainedStorageUnits += 2;\n                    _alternateChildDeclarations = _alternateChildDeclarations.Add(alternate);',
          '                    PropertyDependencyGraphBuilder.Q1AlternateDeclarations++;\n')
 s.write()
-print('instrumented', [p.name for p in (g, e, s, b, d)])
+print('instrumented', [p.name for p in (g, e, s, b, d, u)])

@@ -3,7 +3,8 @@
 // and scope K. Nothing here is a production design: the redirect exists so its results can be compared.
 // The two Direct routes (November 29, 2026) answer the same eligible requests with a fresh empty seed instead, the
 // shipped empty-output shortcut extended to the bounded class, so that skipping the walk can be compared with making it.
-// The ForcedWalk route and LimitProbe.cs (November 30, 2026) belong to the limits experiment.
+// The ForcedWalk route and LimitProbe.cs (November 30, 2026) belong to the limits experiment, and ViewProbe.cs
+// (December 1, 2026) to the view-specific memo experiment, whose memo modes combine with every route here.
 namespace KatLang;
 
 internal static partial class PropertyDependencyGraphBuilder
@@ -82,6 +83,7 @@ internal static partial class PropertyDependencyGraphBuilder
         Q1Ledgers.Clear();
         q1Views.Clear();
         Q1LimitReset();
+        Q1ViewReset();
     }
 
     private static void Q1Count(string key) => Q1Census[key] = Q1Census.GetValueOrDefault(key) + 1;
@@ -479,7 +481,7 @@ internal static partial class PropertyDependencyGraphBuilder
     }
 
     /// <summary>A fresh memo with no share: nothing adopted, kept or shortcut (the independent oracle).</summary>
-    private static SummaryMemo Q1Unshared(SummaryMemo live) => new(null) { SharedBodies = live.SharedBodies, CancellationToken = live.CancellationToken };
+    private static SummaryMemo Q1Unshared(SummaryMemo live) => new(null) { Q1OrdinaryOracle = true, SharedBodies = live.SharedBodies, CancellationToken = live.CancellationToken };
 
     /// <summary>
     /// A fresh memo under the live resolution's share conditions, with an attempt of its own over the loader's published
@@ -742,6 +744,7 @@ internal static partial class PropertyDependencyGraphBuilder
         var memo = memos.SharedMemo;
         memo.Q1LastPath = path;
         if (q1Busy) return;
+        Q1Paths[path] = Q1Paths.GetValueOrDefault(path) + 1;
         if (exactContext is not null && memo.PublishedModules?.HasCompleted(algorithm) == true)
         {
             // An EXACT request for a resolved module view: a second way the resolved view enters a live memo.
