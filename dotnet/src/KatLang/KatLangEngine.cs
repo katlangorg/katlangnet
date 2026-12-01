@@ -957,6 +957,7 @@ public static class KatLangEngine
                 options?.MinDecimalPlaces,
                 options?.MaxDecimalPlaces,
                 diagnosticDisplayOptions,
+                options?.TraversalObservations,
                 evaluationCancellationToken),
             observationSink);
     }
@@ -1091,6 +1092,7 @@ public static class KatLangEngine
                 options?.MinDecimalPlaces,
                 options?.MaxDecimalPlaces,
                 diagnosticDisplayOptions,
+                options?.TraversalObservations,
                 evaluationCancellationToken),
             observationSink);
     }
@@ -1176,6 +1178,13 @@ public static class KatLangEngine
     /// success carries the run's effective collection limit, and a host that wants the flat
     /// numeric list requests it (<see cref="RunResult.Success.TryGetHostAtoms"/>), which is the
     /// only place that bound can refuse.</para>
+    /// <para>This is the run's COMPLETION BOUNDARY (RUN-03, Q-41): once the evaluator has
+    /// returned, a cancellation of the evaluation token observed by these checks throws, carrying
+    /// that token, instead of returning the computed <see cref="RunResult.Success"/>,
+    /// <see cref="RunResult.EvalFailure"/> or <see cref="RunResult.NoProgramOutput"/>. The
+    /// operation observer's test hook
+    /// (<see cref="FrontEndTraversalObservations.BeforeRunCompletionChecks"/>) runs first and
+    /// does nothing in production.</para>
     /// </summary>
     private static RunResult ProjectEvaluationOutcome(
         FrontEndResult frontEndResult,
@@ -1184,8 +1193,11 @@ public static class KatLangEngine
         int? hostMinDecimalPlaces,
         int? hostMaxDecimalPlaces,
         DisplayOptions diagnosticDisplayOptions,
+        FrontEndTraversalObservations? observations,
         CancellationToken evaluationCancellationToken)
     {
+        observations?.BeforeRunCompletionChecks?.Invoke(evalResult.IsError ? evalResult.Error : null);
+
         if (evalResult.IsError)
         {
             var evalError = KatLangError.FromRunEvalError(evalResult.Error, evaluationCancellationToken);

@@ -68,6 +68,8 @@ else
 
 `RunResult` is a C# `closed` record hierarchy: those four variants are the only ones and no other assembly can add one, so a switch *expression* like the one above needs no catch-all arm — the compiler proves it exhaustive and reports a missing variant (warning `CS8509`, worth promoting to an error in your project). A switch *statement* over the same value compiles without that check, so use the expression form when you want the guarantee. `Result`, `Algorithm`, `Pattern`, `Expr`, `ErrorContext`, and the parameter-pattern hierarchy are closed the same way. One `Result` variant, `Result.CallReference` (the run-scoped value a `meta` parameter captures, and its argument view `R.Arguments`), never reaches a host — every run result, host-operation argument and display boundary refuses it — so a host switch names it only to stay exhaustive. `EvalError` is closed too but keeps one internal variant, so classify errors through `KatLangError.Code` rather than by enumerating its variants.
 
+`NoProgramOutput` means the program writes no output row: `Rate = 7` declares a property and asks for nothing. That result is neither `IsSuccess` nor `IsFailure`, and `EvaluateToAtoms` throws a `KatLangException` carrying its diagnostic. A program whose row is `()` succeeds with the empty sequence. A row that demands a body without output, such as `{}`, or `Settings` after `Settings = { Rate = 7 }`, is an `EvalFailure` with `MissingOutput`.
+
 ### The structured value and its flat numbers
 
 A `RunResult.Success` holds the result as the program computed it. `Value` is the complete structured `Result`: numbers, Booleans, strings, sequences and lists. `OutputRows` gives its separately written rows, and `var (root, value) = success;` deconstructs a success into the elaborated program and that value. The engine applies the flat-atom limit when a host requests that projection.
@@ -154,6 +156,12 @@ else
     }
 }
 ```
+
+`SourceProcessingCancellationToken` covers parsing, module loading and elaboration, including a branch loaded when evaluation selects it. `EvaluationCancellationToken` covers evaluation and completion. Pass the same token to both options for one stop signal.
+
+- If the front end reports errors, `Run` and awaited `RunAsync` return `ParseFailure` even when the evaluation token is already cancelled. After a successful front end, the engine checks `EvaluationCancellationToken` before evaluation begins.
+- If the engine observes evaluation cancellation at entry, during evaluation or at completion, the call throws `OperationCanceledException` carrying the evaluation token. The engine checks before returning a computed success, and before and after rendering the diagnostic for `EvalFailure` or `NoProgramOutput`.
+- Once the call returns, its result is final. A later `TryGetHostAtoms` request observes only its caller's token. `EvaluateToAtoms` and `EvaluateToAtomsAsync` pass the evaluation token to that request, so either the run or the request can throw.
 
 `EvaluationLimits` holds the run's resource limits, each independent of the others. A limit can stop a run and never changes the result of a run that completes; one that is reached ends the run with an `EvalFailure` whose error has `IsResourceLimit` set and a code of its own, so a host can report which limit it was.
 

@@ -625,6 +625,16 @@ internal sealed class FrontEndTraversalObservations
     /// </summary>
     internal Action? BeforeHostAtomRequest { get; init; }
 
+    /// <summary>
+    /// Lets a test act at the completion boundary of <c>KatLangEngine.Run</c> and <c>RunAsync</c> (RUN-03, Q-41):
+    /// invoked once the evaluator has returned the run's outcome — <c>null</c> for a value, otherwise its error — and
+    /// before the shared outcome projection (<c>KatLangEngine.ProjectEvaluationOutcome</c>) observes the evaluation
+    /// token at its exit checks, so a cancellation requested here reaches exactly those checks. A run that never
+    /// returns an outcome to the engine (a front-end failure, a cancellation at entry or inside evaluation) never
+    /// invokes it.
+    /// </summary>
+    internal Action<EvalError?>? BeforeRunCompletionChecks { get; init; }
+
     /// <summary>Exposure rewrite expansions (<c>PropertyExposureResolver.RewriteExpr</c>).</summary>
     public long ExposureRewriteExpansions { get; private set; }
 

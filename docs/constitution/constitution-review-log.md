@@ -2055,3 +2055,14 @@ The two rename pairs of RES-01 now run as complete programs, over `main` at `a05
 2. **Records.** `open-questions.md`: the Q-44 record gains a dated evidence item naming the two tests, and its earlier statements, including that the repository did not run `Outer(amount)`, are kept as statements of their date. The tracked evidence of § Q-44 in `decision-lineages.md` and the renaming paragraph of `ownership-and-lookup.md` name the tests.
 
 Evidence: `artifacts/validation/q44-rename-pins/`.
+
+## Q-41 run boundaries as engine tests — 2026-12-01 (coverage, internal test seams and records only; no owner decision)
+
+The Q-41 record checked the success and program-framed missing-output completion checks, and the engine outcomes of `{}` and the `Settings` program, by reading the code. They now run as tests, over `main` at `610d6fb5`. The constitution registry keeps its totals and statuses, the accepted laws are unchanged, RUN-03 keeps its *Open Q-82* marker and the historical Q-40 record is untouched.
+
+1. **Tests.** `KatLangEngineTests` runs the four programs of RUN-01's exception 3 and the RUN-03 entry example `A @= 1` / `A, tick()` on `Run` and on awaited `RunAsync`, with a sync-only and a twin configuration. It cancels the evaluation token at the completion boundary for a computed success, the empty sequence, three evaluation failures and the program-framed missing output, also after a genuine suspension, and it separates that cancellation from a later `TryGetHostAtoms` request. `HostAtomProjectionCliTests` checks the new sentence of the CLI guide.
+2. **Internal test seams (no behavior change).** `FrontEndTraversalObservations.BeforeRunCompletionChecks`, invoked first in `KatLangEngine.ProjectEvaluationOutcome`, lets a test cancel after the evaluator has returned. `TickCounterTestSeam.Runs` counts the runs whose budget was created under the seam.
+3. **Records.** `open-questions.md`: the Q-41 record gains three dated evidence items, and its earlier statements, including that two completion checks were verified by reading the code, are kept as statements of their date. The tracked evidence of § Q-41 in `decision-lineages.md` names the tests.
+4. **Maintained documents.** `docs/dotnet.md` states which program is `NoProgramOutput` and the cancellation boundaries of a run. `docs/cli.md` states that `run` and `eval` print a result whose rendering fits the display limit however many numbers it holds. `evaluator-and-hosting.md` names the completion boundary and its tests.
+
+Evidence: `artifacts/validation/q41-run-boundaries/`.

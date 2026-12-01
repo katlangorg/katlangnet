@@ -388,7 +388,7 @@ internal sealed class EvaluationBudget
     // The run's `tick()` counter: zero when the run starts, never reset, never shared with another
     // run (a run started reentrantly by host code creates its own budget). It is independent of the
     // step, depth, item and string counters, of property-cache statistics and of the random stream.
-    private long _tickCount = TickCounterTestSeam.Current?.InitialCount ?? 0;
+    private long _tickCount = TickCounterTestSeam.StartingCountForNewRun();
 
     /// <summary>The number of <c>tick()</c> executions this run has performed (test observation).</summary>
     internal long TickCount => Interlocked.Read(ref _tickCount);

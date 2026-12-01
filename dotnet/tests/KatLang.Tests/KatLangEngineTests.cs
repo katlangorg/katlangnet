@@ -1,3 +1,5 @@
+using KatLang.Evaluation;
+
 namespace KatLang.Tests;
 
 public class KatLangEngineTests
@@ -1547,5 +1549,438 @@ public class KatLangEngineTests
         Assert.Contains("KatLang interprets it as an implicit parameter", error.Message);
         Assert.Contains("Its value is provided by the caller", error.Message);
         Assert.DoesNotContain("not defined in the current scope", error.Message);
+    }
+
+    // ── Q-41: the public run's outcomes and its cancellation boundaries ─────
+    //
+    // RUN-01 exception 3 (which program is NoProgramOutput) and RUN-03's phase-token rule (entry, exit and the later
+    // projection request) on KatLangEngine.Run and awaited RunAsync. Every theory runs the synchronous entry, the async
+    // entry over a sync-only configuration and the async twin route. The completion boundary is reached through the
+    // operation observer's internal hook (FrontEndTraversalObservations.BeforeRunCompletionChecks): it runs once the
+    // evaluator has returned and before ProjectEvaluationOutcome observes the evaluation token, so every cancellation
+    // below is requested at a fixed point and drives the engine's real exit checks, never a race.
+
+    public enum Route
+    {
+        /// <summary><c>KatLangEngine.Run</c>.</summary>
+        Sync,
+
+        /// <summary>Awaited <c>KatLangEngine.RunAsync</c> over a sync-only configuration.</summary>
+        AsyncEntry,
+
+        /// <summary>Awaited <c>KatLangEngine.RunAsync</c> on the async twin route: an asynchronous host operation is configured and never called.</summary>
+        AsyncTwin,
+    }
+
+    public static TheoryData<Route> Routes => new() { Route.Sync, Route.AsyncEntry, Route.AsyncTwin };
+
+    private static readonly HostOperations UncalledAsynchronousOperation = HostOperations.Create(
+        HostOperation.CreateAsync("Later", static (_, _) => new ValueTask<Result>(new Result.Atom(0))));
+
+    /// <summary>The Q-41 program whose root row reads a property-only block.</summary>
+    private const string SettingsSource = "Settings = {\n  Rate = 7\n}\nSettings";
+
+    private static RunOptions RouteOptions(
+        Route route,
+        FrontEndTraversalObservations? observations = null,
+        bool observePropertyValues = false,
+        CancellationToken evaluation = default,
+        CancellationToken sourceProcessing = default)
+        => new()
+        {
+            HostOperations = route == Route.AsyncTwin ? UncalledAsynchronousOperation : null,
+            EvaluationCancellationToken = evaluation,
+            SourceProcessingCancellationToken = sourceProcessing,
+            TraversalObservations = observations,
+            ObservePropertyValues = observePropertyValues,
+        };
+
+    private static async Task<RunResult> RunOn(Route route, string source, RunOptions options)
+        => route == Route.Sync ? KatLangEngine.Run(source, options) : await KatLangEngine.RunAsync(source, options);
+
+    private static async Task<IReadOnlyList<System.Numerics.Decimal128>> EvaluateToAtomsOn(Route route, string source, RunOptions options)
+        => route == Route.Sync ? KatLangEngine.EvaluateToAtoms(source, options) : await KatLangEngine.EvaluateToAtomsAsync(source, options);
+
+    private static EvalError TerminalOf(EvalError error)
+    {
+        while (error is EvalError.WithContext frame)
+            error = frame.Inner;
+        return error;
+    }
+
+    /// <summary>Whether the evaluator framed <paramref name="error"/> as the program's own missing output.</summary>
+    private static bool IsProgramFramed(EvalError error)
+    {
+        while (error is EvalError.WithContext frame)
+        {
+            if (frame.ErrorContext is ProgramEvaluationContext)
+                return true;
+            error = frame.Inner;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// <c>Rate = 7</c>: a root with no output rows. The evaluator reports the program-framed missing output, that frame
+    /// alone makes the engine's <see cref="RunResult.NoProgramOutput"/>, and the result is neither a success nor a
+    /// failure, while the source-to-atoms conveniences throw its diagnostic. Nothing reads <c>Rate</c>: a read would
+    /// publish its value, and the passive observation of root properties records none.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Routes))]
+    public async Task Q41_RootWithoutOutputRows_IsNoProgramOutput(Route route)
+    {
+        var evaluated = new List<EvalError?>();
+        var result = await RunOn(route, "Rate = 7", RouteOptions(
+            route, observations: new() { BeforeRunCompletionChecks = evaluated.Add }, observePropertyValues: true));
+
+        var noOutput = Assert.IsType<RunResult.NoProgramOutput>(result);
+        Assert.False(result.IsSuccess);
+        Assert.False(result.IsFailure);
+        Assert.True(result.IsNoProgramOutput);
+        Assert.Empty(noOutput.Root.Output);
+        Assert.Equal(KatLangErrorCode.MissingOutput, noOutput.Diagnostic.Code);
+        Assert.Equal(RunResult.NoProgramOutput.DefaultMessage, noOutput.Message);
+        var framed = Assert.IsType<EvalError.WithContext>(Assert.Single(evaluated));
+        Assert.IsType<ProgramEvaluationContext>(framed.ErrorContext);
+        Assert.IsType<EvalError.MissingOutput>(framed.Inner);
+        Assert.Same(framed, noOutput.Diagnostic.Source);
+        Assert.NotNull(result.PropertyObservations);
+        Assert.Empty(result.PropertyObservations);
+
+        var thrown = await Assert.ThrowsAsync<KatLangException>(() => EvaluateToAtomsOn(route, "Rate = 7", RouteOptions(route)));
+        var diagnostic = Assert.Single(thrown.Errors);
+        Assert.Equal(KatLangErrorCode.MissingOutput, diagnostic.Code);
+        Assert.Equal(noOutput.Message, diagnostic.Message);
+    }
+
+    /// <summary><c>()</c>: one output row holding the empty sequence value, a success with no numbers.</summary>
+    [Theory]
+    [MemberData(nameof(Routes))]
+    public async Task Q41_EmptySequenceRow_SucceedsWithTheEmptySequence(Route route)
+    {
+        var evaluated = new List<EvalError?>();
+        var result = await RunOn(route, "()", RouteOptions(
+            route, observations: new() { BeforeRunCompletionChecks = evaluated.Add }, observePropertyValues: true));
+
+        var success = Assert.IsType<RunResult.Success>(result);
+        Assert.True(result.IsSuccess);
+        Assert.False(result.IsFailure);
+        Assert.False(result.IsNoProgramOutput);
+        Assert.Null(Assert.Single(evaluated));
+        Assert.Empty(Assert.IsType<Result.SequenceValue>(success.Value).Items);
+        Assert.Empty(Assert.IsType<Result.SequenceValue>(Assert.Single(success.OutputRows)).Items);
+        Assert.Equal(new[] { 1 }, success.OutputRowCounts);
+        Assert.Equal("()", success.ToDisplayString());
+        Assert.True(success.TryGetHostAtoms(out var atoms, out var refusal));
+        Assert.Empty(atoms);
+        Assert.Null(refusal);
+        Assert.NotNull(result.PropertyObservations);
+        Assert.Empty(result.PropertyObservations);
+        Assert.Empty(await EvaluateToAtomsOn(route, "()", RouteOptions(route)));
+    }
+
+    /// <summary>
+    /// <c>{}</c>: the root has one output row, which demands a body without output. That is an ordinary
+    /// <see cref="RunResult.EvalFailure"/> with <c>MissingOutput</c> and the generic report, not the program's.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Routes))]
+    public async Task Q41_EmptyBracesRow_IsAnEvaluationFailure_WithMissingOutput(Route route)
+        => await AssertOrdinaryMissingOutput(
+            route,
+            "{}",
+            "Algorithm has no defined output.\nAdd an output expression, or use `()` if the empty sequence value was intended.",
+            new SourcePosition(1, 1));
+
+    /// <summary>
+    /// <c>Settings = { Rate = 7 }</c> read by the root's row: the row demands a property-only block, an ordinary
+    /// <see cref="RunResult.EvalFailure"/> with <c>MissingOutput</c> that names the property (the member access it
+    /// suggests uses the fixed placeholder <c>X</c>). Nothing is published: the failed read of <c>Settings</c> is never
+    /// stored.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Routes))]
+    public async Task Q41_RootReadOfAPropertyOnlyBlock_IsAnEvaluationFailure_WithMissingOutput(Route route)
+        => await AssertOrdinaryMissingOutput(
+            route,
+            SettingsSource,
+            "Property 'Settings' has no defined output.\nAdd an output expression to 'Settings', or use `()` if the empty "
+            + "sequence value was intended. To use one of its properties, write `Settings.X`.",
+            new SourcePosition(4, 1));
+
+    private static async Task AssertOrdinaryMissingOutput(Route route, string source, string message, SourcePosition start)
+    {
+        var evaluated = new List<EvalError?>();
+        var result = await RunOn(route, source, RouteOptions(
+            route, observations: new() { BeforeRunCompletionChecks = evaluated.Add }, observePropertyValues: true));
+
+        var failure = Assert.IsType<RunResult.EvalFailure>(result);
+        Assert.False(result.IsSuccess);
+        Assert.True(result.IsFailure);
+        Assert.False(result.IsNoProgramOutput);
+        Assert.Single(failure.Root.Output);
+        var error = Assert.Single(failure.Errors);
+        Assert.Equal(KatLangErrorCode.MissingOutput, error.Code);
+        Assert.Equal(message, error.Message);
+        Assert.Equal(start, Assert.NotNull(error.Span).Start);
+        var raw = Assert.Single(evaluated);
+        Assert.NotNull(raw);
+        Assert.IsType<EvalError.MissingOutput>(TerminalOf(raw));
+        Assert.False(IsProgramFramed(raw));
+        Assert.Same(raw, error.Source);
+        Assert.NotNull(result.PropertyObservations);
+        Assert.Empty(result.PropertyObservations);
+
+        var thrown = await Assert.ThrowsAsync<KatLangException>(() => EvaluateToAtomsOn(route, source, RouteOptions(route)));
+        Assert.Equal(message, Assert.Single(thrown.Errors).Message);
+    }
+
+    /// <summary>
+    /// RUN-03 at entry, with only the evaluation token cancelled before the call. The written program
+    /// <c>A @= 1</c> / <c>A, tick()</c> has a lexer error, and the engine returns it as <see cref="RunResult.ParseFailure"/>
+    /// exactly as with a live token. Without the <c>@</c> the front end succeeds, and the engine throws
+    /// <see cref="OperationCanceledException"/> carrying the evaluation token before evaluation starts, while the
+    /// source-processing token stays live. Neither call creates a run, and only a run's budget can execute
+    /// <c>tick()</c>, so it never runs and no outcome reaches the completion checks. The control evaluates the valid
+    /// program once with a live token, where its <c>tick()</c> returns 1.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Routes))]
+    public async Task Q41_PreCancelledEvaluationToken_FrontEndErrorWins_ValidSourceThrowsThatToken_AndTickNeverRuns(Route route)
+    {
+        const string written = "A @= 1\nA, tick()";
+        const string valid = "A = 1\nA, tick()";
+        using var evaluation = new CancellationTokenSource();
+        evaluation.Cancel();
+        using var sourceProcessing = new CancellationTokenSource();
+        var completions = 0;
+        RunOptions Options(CancellationToken evaluationToken) => RouteOptions(
+            route, observations: new() { BeforeRunCompletionChecks = _ => completions++ },
+            evaluation: evaluationToken, sourceProcessing: sourceProcessing.Token);
+
+        using var activation = TickCounterTestSeam.Activate(0);
+        var seam = Assert.IsType<TickCounterTestSeam>(TickCounterTestSeam.Current);
+
+        var parseFailure = Assert.IsType<RunResult.ParseFailure>(await RunOn(route, written, Options(evaluation.Token)));
+        var error = Assert.Single(parseFailure.Errors);
+        Assert.Equal(KatLangErrorCode.UnexpectedCharacter, error.Code);
+        Assert.Equal(new SourcePosition(1, 3), Assert.NotNull(error.Span).Start);
+        var uncancelled = Assert.IsType<RunResult.ParseFailure>(await RunOn(route, written, Options(CancellationToken.None)));
+        Assert.Equal(error.ToString(), Assert.Single(uncancelled.Errors).ToString());
+
+        var thrown = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RunOn(route, valid, Options(evaluation.Token)));
+        Assert.Equal(evaluation.Token, thrown.CancellationToken);
+        Assert.False(sourceProcessing.IsCancellationRequested);
+
+        Assert.Equal(0, seam.Runs);
+        Assert.Equal(0, completions);
+
+        var success = Assert.IsType<RunResult.Success>(await RunOn(route, valid, Options(CancellationToken.None)));
+        Assert.Equal(new Result[] { new Result.Atom(1), new Result.Atom(1) }, success.OutputRows);
+        Assert.Equal(1, seam.Runs);
+        Assert.Equal(1, completions);
+    }
+
+    /// <summary>The programs whose completed evaluation reaches the exit checks, with the outcome each one returns.</summary>
+    private static readonly Dictionary<string, (string Source, Type Outcome)> CompletionPrograms = new()
+    {
+        ["computed success"] = ("A = 1\nA, tick()", typeof(RunResult.Success)),
+        ["empty sequence"] = ("()", typeof(RunResult.Success)),
+        ["empty braces"] = ("{}", typeof(RunResult.EvalFailure)),
+        ["property-only block"] = (SettingsSource, typeof(RunResult.EvalFailure)),
+        ["near-miss name"] = ("Price = 10\nPrise * 2", typeof(RunResult.EvalFailure)),
+        ["no output rows"] = ("Rate = 7", typeof(RunResult.NoProgramOutput)),
+    };
+
+    public static TheoryData<Route, string> CompletionCases
+    {
+        get
+        {
+            var cases = new TheoryData<Route, string>();
+            foreach (var route in Enum.GetValues<Route>())
+            {
+                foreach (var program in CompletionPrograms.Keys)
+                    cases.Add(route, program);
+            }
+
+            return cases;
+        }
+    }
+
+    /// <summary>
+    /// RUN-03 at exit. Once the evaluator has returned a computed success, an evaluation failure or the program-framed
+    /// missing output, a cancellation of the evaluation token requested before the engine's completion checks throws
+    /// <see cref="OperationCanceledException"/> carrying that token instead of the <see cref="RunResult.Success"/>,
+    /// <see cref="RunResult.EvalFailure"/> or <see cref="RunResult.NoProgramOutput"/> the same program returns with a
+    /// live token. The failure path observes the token before it renders the diagnostic: a failure whose message
+    /// compares near-miss names compares none once the token is cancelled.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(CompletionCases))]
+    public async Task Q41_CancellationAtTheCompletionBoundary_ThrowsTheEvaluationToken_InsteadOfTheOutcome(Route route, string program)
+    {
+        var (source, outcome) = CompletionPrograms[program];
+        var nearMiss = program == "near-miss name";
+
+        var controlEvaluated = new List<EvalError?>();
+        var control = new FrontEndTraversalObservations { BeforeRunCompletionChecks = controlEvaluated.Add };
+        var returned = await RunOn(route, source, RouteOptions(route, observations: control));
+        Assert.IsType(outcome, returned);
+        var controlOutcome = Assert.Single(controlEvaluated);
+        Assert.Equal(outcome == typeof(RunResult.Success), controlOutcome is null);
+        Assert.Equal(outcome == typeof(RunResult.NoProgramOutput), controlOutcome is not null && IsProgramFramed(controlOutcome));
+        Assert.Equal(nearMiss, control.SuggestionCandidatesExamined > 0);
+        if (nearMiss)
+            Assert.Contains("Did you mean 'Price'", Assert.Single(Assert.IsType<RunResult.EvalFailure>(returned).Errors).Message, StringComparison.Ordinal);
+
+        using var evaluation = new CancellationTokenSource();
+        using var sourceProcessing = new CancellationTokenSource();
+        var evaluated = new List<EvalError?>();
+        var observations = new FrontEndTraversalObservations
+        {
+            BeforeRunCompletionChecks = error =>
+            {
+                evaluated.Add(error);
+                evaluation.Cancel();
+            },
+        };
+
+        var thrown = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => RunOn(route, source, RouteOptions(route, observations, evaluation: evaluation.Token, sourceProcessing: sourceProcessing.Token)));
+
+        Assert.Equal(evaluation.Token, thrown.CancellationToken);
+        Assert.False(sourceProcessing.IsCancellationRequested);
+        var cancelledOutcome = Assert.Single(evaluated);
+        Assert.Equal(controlOutcome?.Code, cancelledOutcome?.Code);
+        Assert.Equal(controlOutcome is not null && IsProgramFramed(controlOutcome), cancelledOutcome is not null && IsProgramFramed(cancelledOutcome));
+        Assert.Equal(0, observations.SuggestionCandidatesExamined);
+    }
+
+    /// <summary>
+    /// The same exit checks after the async twin genuinely suspended: the run awaits a held host result, its evaluator
+    /// returns in a continuation, and a cancellation requested there still throws the evaluation token instead of the
+    /// computed success or failure that the run returns otherwise.
+    /// </summary>
+    [Theory]
+    [InlineData("Held() + 1", "2")]
+    [InlineData("Held() / 0", null)]
+    public async Task Q41_CompletionBoundaryCancellation_AfterAGenuineSuspension_ThrowsTheEvaluationToken(string source, string? value)
+    {
+        foreach (var cancel in new[] { false, true })
+        {
+            var release = new TaskCompletionSource<Result>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var evaluation = new CancellationTokenSource();
+            var evaluated = new List<EvalError?>();
+            var options = new RunOptions
+            {
+                HostOperations = HostOperations.Create(
+                    HostOperation.CreateAsync("Held", (_, _) => new ValueTask<Result>(release.Task))),
+                EvaluationCancellationToken = evaluation.Token,
+                TraversalObservations = new FrontEndTraversalObservations
+                {
+                    BeforeRunCompletionChecks = error =>
+                    {
+                        evaluated.Add(error);
+                        if (cancel)
+                            evaluation.Cancel();
+                    },
+                },
+            };
+
+            var pending = KatLangEngine.RunAsync(source, options);
+            Assert.False(pending.IsCompleted);
+            Assert.Empty(evaluated);
+            release.SetResult(new Result.Atom(1));
+
+            if (cancel)
+            {
+                var thrown = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
+                Assert.Equal(evaluation.Token, thrown.CancellationToken);
+            }
+            else if (value is null)
+            {
+                Assert.Equal(KatLangErrorCode.DivisionByZero, Assert.Single(Assert.IsType<RunResult.EvalFailure>(await pending).Errors).Code);
+            }
+            else
+            {
+                Assert.Equal(value, Assert.IsType<RunResult.Success>(await pending).ToDisplayString());
+            }
+
+            Assert.Equal(value is null, Assert.Single(evaluated) is not null);
+        }
+    }
+
+    /// <summary>
+    /// Two phases. A cancellation observed while the run produces its result ends the call itself with the evaluation
+    /// token and leaves no result, so a source-to-atoms convenience never makes its request; cancelled just before that
+    /// request instead, the convenience throws the same token from the request, after the completion checks passed. A
+    /// returned success is final: cancelling the run's evaluation token afterwards changes nothing, and the explicit
+    /// <see cref="RunResult.Success.TryGetHostAtoms"/> request observes only the token its caller passes (RUN-06).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Routes))]
+    public async Task Q41_CancellingTheRunResult_IsNotCancellingTheLaterHostAtomRequest(Route route)
+    {
+        const string source = "L = [1, 2]\nL, [L, 3]";
+        System.Numerics.Decimal128[] numbers = [1, 2, 1, 2, 3];
+
+        RunOptions Arrange(CancellationTokenSource evaluation, List<string> phases, string? cancelAt) => RouteOptions(
+            route,
+            observations: new()
+            {
+                BeforeRunCompletionChecks = _ =>
+                {
+                    phases.Add("completion");
+                    if (cancelAt == "completion")
+                        evaluation.Cancel();
+                },
+                BeforeHostAtomRequest = () =>
+                {
+                    phases.Add("request");
+                    if (cancelAt == "request")
+                        evaluation.Cancel();
+                },
+            },
+            evaluation: evaluation.Token);
+
+        foreach (var (convenience, cancelAt, phasesReached) in new[]
+                 {
+                     (false, "completion", new[] { "completion" }),
+                     (true, "completion", new[] { "completion" }),
+                     (true, "request", new[] { "completion", "request" }),
+                 })
+        {
+            using var evaluation = new CancellationTokenSource();
+            var phases = new List<string>();
+            var options = Arrange(evaluation, phases, cancelAt);
+            var thrown = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                () => convenience ? EvaluateToAtomsOn(route, source, options) : RunOn(route, source, options));
+            Assert.Equal(evaluation.Token, thrown.CancellationToken);
+            Assert.Equal(phasesReached, phases);
+        }
+
+        using (var evaluation = new CancellationTokenSource())
+        {
+            var phases = new List<string>();
+            var success = Assert.IsType<RunResult.Success>(await RunOn(route, source, Arrange(evaluation, phases, cancelAt: null)));
+            Assert.Equal(new[] { "completion" }, phases);
+
+            evaluation.Cancel();
+            Assert.True(success.TryGetHostAtoms(out var atoms, out var refusal));
+            Assert.Null(refusal);
+            Assert.Equal(numbers, atoms);
+
+            using var caller = new CancellationTokenSource();
+            caller.Cancel();
+            var refused = Assert.Throws<OperationCanceledException>(() => success.TryGetHostAtoms(out _, out _, caller.Token));
+            Assert.Equal(caller.Token, refused.CancellationToken);
+            Assert.NotEqual(evaluation.Token, refused.CancellationToken);
+
+            Assert.True(success.TryGetHostAtoms(out var again, out _, CancellationToken.None));
+            Assert.Equal(numbers, again);
+            Assert.Equal(new[] { "completion" }, phases);
+        }
     }
 }

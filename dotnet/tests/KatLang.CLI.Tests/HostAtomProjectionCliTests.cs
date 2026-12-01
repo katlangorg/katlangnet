@@ -21,7 +21,7 @@ namespace KatLang.CLI.Tests;
 /// BUILT as one list, and a range one past the limit, fail the run at their source positions, while a range exactly
 /// at the limit is printed.</item>
 /// </list>
-/// The CLI assembly references no member that builds or requests flat atoms.
+/// The CLI assembly references no member that builds or requests flat atoms, and the CLI guide states the contract.
 /// </summary>
 public sealed class HostAtomProjectionCliTests
 {
@@ -161,6 +161,26 @@ public sealed class HostAtomProjectionCliTests
         Assert.Equal(Success, result.ExitCode);
         Assert.Equal("", result.Error);
         Assert.Equal(RenderedRange(100_000) + Environment.NewLine, result.Output);
+    }
+
+    /// <summary>
+    /// The CLI guide states the contract the tests above pin (<c>docs/cli.md</c> § Output and exit status): a result is
+    /// printed whenever its rendering fits the display limit, however many numbers it flattens to, with the reproducer as
+    /// its example.
+    /// </summary>
+    [Fact]
+    public void CliGuide_StatesThatAFittingResultIsPrintedWhateverItFlattensTo()
+    {
+        var guide = File.ReadAllText(Path.Combine(RepoRoot.Find(), "docs/cli.md"));
+
+        Assert.Contains(
+            "`run` and `eval` print a successful result whenever its rendering fits the display limit, however many numbers it holds",
+            guide,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "`L = range(1, 60000)` followed by the row `[L, L]` prints both 60,000-item lists, 120,000 numbers in all, and exits with status 0.",
+            guide,
+            StringComparison.Ordinal);
     }
 
     /// <summary>
