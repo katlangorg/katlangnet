@@ -216,7 +216,10 @@ public static partial class Evaluator
     /// <c>classifyPlanRouteWith</c>). A route is computed inside one synchronous attempt (the asynchronous engine runs
     /// <see cref="PlanRouteOf"/> through <see cref="ResolveAsync{TState,T}"/>), so the thread scope holds. The member
     /// route then reuses the selected member (<see cref="PlanRoute.Wired"/>), where Lean's callee phase resolves the head
-    /// once more. Observation only, and never inlined.
+    /// once more. Since December 2026 the same scope attributes a PLAIN supplied dotted plan's head — no supplied link's
+    /// receiver, in a retained cell's computation (<c>R</c> in <c>Use(R.Algorithm(5))</c>, <c>Box</c> in
+    /// <c>Hold(Box.Mk(0))</c>) — to <see cref="OpenSelectionSite.PlainRouteHead"/>, whichever route-dependent operation
+    /// classifies the route first (<see cref="PlanLookupSite"/>). Observation only, and never inlined.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static EvalResult<Algorithm> ResolvePlanReceiverObserved(InvocationPlan plan, Expr target)
@@ -224,12 +227,31 @@ public static partial class Evaluator
         var ctx = plan.Caller;
         var observations = ctx.Observations!;
         var observer = observations.OpenSelections!;
-        if (OpenSelectionObservations.HeadNameOf(target) is not { } name || observer.ReceiverHeadOrdinal(plan) is not { } receiver)
+        if (OpenSelectionObservations.HeadNameOf(target) is not { } name
+            || PlanLookupSite(observer, plan, ctx.InputRecord is not null, observer.ReceiverHeadOrdinal(plan),
+                OpenSelectionSite.ReceiverHead, OpenSelectionSite.PlainRouteHead) is not { } attributed)
             return ResolveDotReceiver(target, ctx, out _);
         using var attribution = observer.Attribute(new OpenSelectionObservations.AttributedLookup(
-            OpenSelectionSite.ReceiverHead, observations.OpenProviderLevelCount, observations.OpenLevelReuseCount, receiver),
+            attributed.Site, observations.OpenProviderLevelCount, observations.OpenLevelReuseCount, attributed.Receiver),
             name, ctx.CallStack);
         return ResolveDotReceiver(target, ctx, out _);
+    }
+
+    /// <summary>
+    /// The compared site of a plan's consuming lookup in a run that observes its consumed <c>open</c> selections: the link
+    /// receiver site <paramref name="linkSite"/> at the ordinal <paramref name="linkOrdinal"/> for a supplied link's registered
+    /// receiver (<see cref="OpenSelectionObservations.NoteLinkReceiver"/>); otherwise <paramref name="plainSite"/> for a PLAIN
+    /// supplied plan whose context is <paramref name="marked"/> by a retained cell (an input record, the only context in which a
+    /// consumption is recorded; Lean <c>EvalCtx.inputRecord</c>), at its first-attribution ordinal
+    /// (<see cref="OpenSelectionObservations.PlainPlanOrdinal"/>); null — no attribution — for an unmarked plain plan or once
+    /// the plain registry's bound is reached.
+    /// </summary>
+    private static (OpenSelectionSite Site, int Receiver)? PlanLookupSite(OpenSelectionObservations observer, InvocationPlan plan,
+        bool marked, int? linkOrdinal, OpenSelectionSite linkSite, OpenSelectionSite plainSite)
+    {
+        if (linkOrdinal is { } link)
+            return (linkSite, link);
+        return marked && observer.PlainPlanOrdinal(plan) is { } plain ? (plainSite, plain) : null;
     }
 
     /// <summary>A callable route, or the D-1A refusal for an intrinsic route.</summary>
@@ -985,17 +1007,22 @@ public static partial class Evaluator
     /// <see cref="LookupLexicalNoted"/> in this very context, so that consumption is attributed to the receiver
     /// (<see cref="OpenSelectionSite.LinkReceiverCallee"/>, ledger R-1; the site the host-parent differential compares with
     /// the Lean receiver cell's <c>NeedPlan.executeAlong</c>). Every later consumption — an alias normalization's, in
-    /// another context — keeps its site. Observation only, and never inlined, so the execution's own frame gains nothing.
+    /// another context — keeps its site. Since December 2026 the same scope attributes a PLAIN supplied call's callee — no
+    /// supplied link's receiver, in a retained cell's computation (<c>G</c> in <c>Pick(G(k), H(k))</c>) — to
+    /// <see cref="OpenSelectionSite.PlainCallCallee"/> (<see cref="PlanLookupSite"/>). Observation only, and never inlined,
+    /// so the execution's own frame gains nothing.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static EvalResult<Algorithm> ResolvePlannedCalleeObserved(InvocationPlan plan, Expr callee, EvalCtx ctx)
     {
         var observations = ctx.Observations!;
         var observer = observations.OpenSelections!;
-        if (callee is not Expr.Resolve(var name) || observer.LinkReceiverOrdinal(plan) is not { } receiver)
+        if (callee is not Expr.Resolve(var name)
+            || PlanLookupSite(observer, plan, ctx.InputRecord is not null, observer.LinkReceiverOrdinal(plan),
+                OpenSelectionSite.LinkReceiverCallee, OpenSelectionSite.PlainCallCallee) is not { } attributed)
             return ResolveCallee(callee, ctx);
         using var attribution = observer.Attribute(new OpenSelectionObservations.AttributedLookup(
-            OpenSelectionSite.LinkReceiverCallee, observations.OpenProviderLevelCount, observations.OpenLevelReuseCount, receiver),
+            attributed.Site, observations.OpenProviderLevelCount, observations.OpenLevelReuseCount, attributed.Receiver),
             name, ctx.CallStack);
         return ResolveCallee(callee, ctx);
     }

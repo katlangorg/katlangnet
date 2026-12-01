@@ -13,10 +13,11 @@ namespace KatLang.Tests;
 /// with the Lean exporter's text: unlike <see cref="Neutral"/>, it never writes two values alike.
 /// A case of an R-1 family (<see cref="HostParentDifferentialCorpus.ObservesOpenConsumptions"/>) also carries
 /// the consumed <c>open</c> selections of its retained cells' computations at a supplied name's projection, at a
-/// supplied link receiver's callee, at a planned <c>.Algorithm</c> invocation's receiver and at a supplied link's dotted
-/// receiver's head (<see cref="OpenConsumptionTrace"/>), which the generated <c>openConsumptions</c>,
-/// <c>openReceiverConsumptions</c>, <c>openInvocationReceiverConsumptions</c> and <c>openReceiverHeadConsumptions</c>
-/// guards compare with Lean's.
+/// supplied link receiver's callee, at a planned <c>.Algorithm</c> invocation's receiver, at a supplied link's dotted
+/// receiver's head, at a plain supplied call's callee and at a plain supplied dotted plan's route head
+/// (<see cref="OpenConsumptionTrace"/>), which the generated <c>openConsumptions</c>, <c>openReceiverConsumptions</c>,
+/// <c>openInvocationReceiverConsumptions</c>, <c>openReceiverHeadConsumptions</c>, <c>openPlainCallConsumptions</c> and
+/// <c>openPlainRouteConsumptions</c> guards compare with Lean's.
 /// </summary>
 public sealed record HostParentObservation(
     string Neutral,
@@ -110,6 +111,8 @@ public static class HostParentDifferentialHarness
                     && generic.ReceiverEntries.SequenceEqual(other.ReceiverEntries, StringComparer.Ordinal)
                     && generic.InvocationReceiverEntries.SequenceEqual(other.InvocationReceiverEntries, StringComparer.Ordinal)
                     && generic.ReceiverHeadEntries.SequenceEqual(other.ReceiverHeadEntries, StringComparer.Ordinal)
+                    && generic.PlainCallEntries.SequenceEqual(other.PlainCallEntries, StringComparer.Ordinal)
+                    && generic.PlainRouteEntries.SequenceEqual(other.PlainRouteEntries, StringComparer.Ordinal)
                     && generic.OtherNames.SequenceEqual(other.OtherNames, StringComparer.Ordinal),
                 $"generic and {name} routes observed different open consumptions: {Describe(generic)} vs {Describe(other)}");
         }
@@ -120,7 +123,8 @@ public static class HostParentDifferentialHarness
     private static string Describe(OpenConsumptionTrace.Observation observed)
         => $"[{string.Join(", ", observed.Entries)}] receivers [{string.Join(", ", observed.ReceiverEntries)}] " +
             $"invocation receivers [{string.Join(", ", observed.InvocationReceiverEntries)}] " +
-            $"receiver heads [{string.Join(", ", observed.ReceiverHeadEntries)}] (+[{string.Join(", ", observed.OtherNames)}] at other sites)";
+            $"receiver heads [{string.Join(", ", observed.ReceiverHeadEntries)}] plain calls [{string.Join(", ", observed.PlainCallEntries)}] " +
+            $"plain routes [{string.Join(", ", observed.PlainRouteEntries)}] (+[{string.Join(", ", observed.OtherNames)}] at other sites)";
 
     private static void Require(string caseId, bool condition, string what)
     {

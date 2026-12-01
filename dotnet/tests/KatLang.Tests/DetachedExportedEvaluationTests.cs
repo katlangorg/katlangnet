@@ -2265,8 +2265,10 @@ public class DetachedExportedEvaluationTests
     /// once per receiver (HP-24o), and HP-24q's heads consume in their receivers' order, <c>Kit</c>'s first. Since December
     /// 2026 the further shapes (HP-26) on every route too: a head reached through argumentless edges (<c>Lib.Box.Mk(0)</c>,
     /// HP-26a/c), a dotted-call receiver looked up once inside its dot carrier (HP-26e/g), a name receiver looked up twice
-    /// under one ordinal after its route's own lookup at another site (HP-26i/k), and an early route whose late execution
-    /// consumes nothing in C# (HP-25a: one lookup, the route's, whole).
+    /// under one ordinal after its route's own lookup at the plain route-head site (HP-26i/k), and an early route whose late
+    /// execution consumes nothing in C# (HP-25a: one lookup, the route's, whole). Since the plain sites (December 2026) also
+    /// plain supplied calls in their DEMAND order (HP-24f, HP-27a: H before G; the second G, H, the first G) and three name
+    /// receivers' routes interleaved with their receivers' reads, R2 first (HP-27c).
     /// </summary>
     [Theory]
     [MemberData(nameof(RoutesWithSuspension))]
@@ -2317,11 +2319,18 @@ public class DetachedExportedEvaluationTests
             ("HP-26c", "ReceiverHead:Kit#0:Lib2.Inner:Lib2.Inner ReceiverHead:Lib#1:Lib2.Inner:Lib2.Inner;Pkg.Sub:Pkg.Sub"),
             ("HP-26e", "InvocationReceiver:Box#0:Lib.Sub:Lib.Sub"),
             ("HP-26g", "InvocationReceiver:Kit#0:Pkg.Inner:Pkg.Inner InvocationReceiver:Box#1:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub"),
-            ("HP-26i", "Other:R#-:Lib.Sub:Lib.Sub InvocationReceiver:R#0:Lib.Sub:Lib.Sub InvocationReceiver:R#0:Lib.Sub:Lib.Sub"),
-            ("HP-26k", "Other:R2#-:Pkg.Inner:Pkg.Inner InvocationReceiver:R2#0:Pkg.Inner:Pkg.Inner InvocationReceiver:R2#0:Pkg.Inner:Pkg.Inner " +
-                "Other:R#-:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub InvocationReceiver:R#1:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub " +
+            ("HP-26i", "PlainRouteHead:R#0:Lib.Sub:Lib.Sub InvocationReceiver:R#0:Lib.Sub:Lib.Sub InvocationReceiver:R#0:Lib.Sub:Lib.Sub"),
+            ("HP-26k", "PlainRouteHead:R2#0:Pkg.Inner:Pkg.Inner InvocationReceiver:R2#0:Pkg.Inner:Pkg.Inner InvocationReceiver:R2#0:Pkg.Inner:Pkg.Inner " +
+                "PlainRouteHead:R#1:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub InvocationReceiver:R#1:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub " +
                 "InvocationReceiver:R#1:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub"),
-            ("HP-25a", "Other:Box#-:Lib.Sub:Lib.Sub"),
+            ("HP-25a", "PlainRouteHead:Box#0:Lib.Sub:Lib.Sub"),
+            // The plain sites (December 2026): plain calls and name receivers' routes in the order they were demanded.
+            ("HP-24f", "PlainCallCallee:H#0:Box.Sub:Box.Sub PlainCallCallee:G#1:Box.Sub:Box.Sub"),
+            ("HP-27a", "PlainCallCallee:G#0:Box.Sub:Box.Sub PlainCallCallee:H#1:Box.Sub:Box.Sub PlainCallCallee:G#2:Box.Sub:Box.Sub"),
+            ("HP-27c", "PlainRouteHead:R2#0:Pkg.Inner:Pkg.Inner InvocationReceiver:R2#0:Pkg.Inner:Pkg.Inner InvocationReceiver:R2#0:Pkg.Inner:Pkg.Inner " +
+                "PlainRouteHead:R#1:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub InvocationReceiver:R#1:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub " +
+                "InvocationReceiver:R#1:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub PlainRouteHead:R#2:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub " +
+                "InvocationReceiver:R#2:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub InvocationReceiver:R#2:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub"),
         })
         {
             var consumed = await ObserveConsumedSelections(Program(id), route);

@@ -159,11 +159,12 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   had pre-wired parents. There were 344 named cache guards, 268 on the 138 successful cases and 76 on the 90 failing
   cases. Later that day the early-route witnesses HP-25 and the further receiver shapes HP-26 brought the corpus to
   254 cases: 246 comparable (125 with pre-wired parents) and 8 reviewed divergences, HP-25a…h, the receiver head's
-  Lean-only repeat (`docs/design/differential-observations.md`), which pin each engine's own observation. The
-  comparable cases have 374 named cache guards, 286 on the 149 successful cases and 88 on the 97 failing cases. Each
+  Lean-only repeat (`docs/design/differential-observations.md`), which pin each engine's own observation. The plain
+  sites' demand-order witnesses HP-27 then brought it to 258 cases, 250 comparable (125 with pre-wired parents). The
+  comparable cases have 382 named cache guards, 293 on the 152 successful cases and 89 on the 98 failing cases. Each
   successful case also has a structural guard, with two additional negative cross-checks for HP-17a/b.
-  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (246),
-  `MinimumComparableCasesWithPreWiredParents` (125) and `MinimumSuccessCacheGuards` (286).
+  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (250),
+  `MinimumComparableCasesWithPreWiredParents` (125) and `MinimumSuccessCacheGuards` (293).
   Each coverage-drop control subtracts one from its measured metric and requires the reduced corpus to fall
   below the floor. When a metric grows, raise the corresponding floor in the same change.
   A future reviewed model divergence would be excluded from the

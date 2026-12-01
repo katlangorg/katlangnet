@@ -15,7 +15,7 @@ namespace KatLang.Tests;
 /// (KL-06), and, on success, the Lean exporter's <c>kl-struct-v1</c> text of the value against the C#
 /// encoder's text of the C# value (KL-07 pilot, <see cref="StructuralIdentityExamples"/>), and, for a case of an R-1
 /// family, the consumed <c>open</c> selections of its retained cells' computations with their ordered target admissions
-/// (<see cref="OpenConsumptionTrace"/>, the four site-specific consumption guards); <c>lake build CoreTests</c>
+/// (<see cref="OpenConsumptionTrace"/>, the six site-specific consumption guards); <c>lake build CoreTests</c>
 /// compiles it (it is imported by <c>lean/CoreTests.lean</c>). The eight reviewed divergences HP-25a…h
 /// pin each engine's own outcome and publications. HP-14b is comparable since HOST-LEAN-O6.
 ///
@@ -61,7 +61,7 @@ public class HostParentDifferentialTests
         Assert.Contains("\nimport CoreTests.HostParentDifferential\n", root, StringComparison.Ordinal);
     }
 
-    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the receiver head's Lean-only repeat HP-25 and the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers).</summary>
+    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the receiver head's Lean-only repeat HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers) and the plain sites' demand order HP-27.</summary>
     [Fact]
     public void CorpusIds_AreStableUnique_AndCoverTheWholeMatrix()
     {
@@ -70,7 +70,7 @@ public class HostParentDifferentialTests
         Assert.Equal(cases.Count, cases.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(cases.Count, cases.Select(c => c.LeanName).Distinct(StringComparer.Ordinal).Count());
         var families = cases.Select(c => c.Id[..5]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(Enumerable.Range(1, 26).Select(n => $"HP-{n:00}"), families);
+        Assert.Equal(Enumerable.Range(1, 27).Select(n => $"HP-{n:00}"), families);
         Assert.All(cases, c => Assert.False(string.IsNullOrWhiteSpace(c.Description), c.Id));
     }
 
@@ -110,12 +110,13 @@ public class HostParentDifferentialTests
     /// 2026: HP-20h/i and HP-22b/c/e/f/g/h/j, one success guard each, are refusals now; it rose to 252 with the
     /// admission-evidence witnesses HP-22t…y, ledger R-1, to 258 with the receiver-callee witnesses HP-24a/b/d/e/f, and to 268 with
     /// the planned-invocation receiver and dotted receiver-head witnesses HP-24g/h/i/k/l/m/n/o/q/r, and to 286 with the
-    /// early-route controls HP-25i/k/n and the further receiver shapes HP-26a/c/d/e/g/h/i/k. The comparable floor rose
-    /// from 228 to 246 with HP-25i…n and HP-26: the eight early-route witnesses HP-25a…h are reviewed divergences.)
+    /// early-route controls HP-25i/k/n and the further receiver shapes HP-26a/c/d/e/g/h/i/k, and to 293 with the plain sites'
+    /// order witnesses HP-27a/c/d. The comparable floor rose from 228 to 246 with HP-25i…n and HP-26: the eight early-route
+    /// witnesses HP-25a…h are reviewed divergences; and to 250 with HP-27.)
     /// </summary>
-    private const int MinimumComparableCases = 246;
+    private const int MinimumComparableCases = 250;
     private const int MinimumComparableCasesWithPreWiredParents = 125;
-    private const int MinimumSuccessCacheGuards = 286;
+    private const int MinimumSuccessCacheGuards = 293;
 
     private const string ComparableMetric = "comparable";
     private const string PreWiredMetric = "pre-wired";
@@ -299,6 +300,8 @@ public class HostParentDifferentialTests
         // refused witnesses: a prefixed head, a dotted-call receiver and a name receiver's route.
         ("HP-25j", ["P", "Q"]), ("HP-25l", ["P", "Q"]), ("HP-25m", ["P", "Q"]),
         ("HP-26b", ["P"]), ("HP-26f", ["P"]), ("HP-26j", ["P", "R"]), ("HP-26l", ["P", "R"]),
+        // The plain sites' refused witness: the plain call demanded first is refused at its step.
+        ("HP-27b", ["P"]),
     ];
 
     /// <summary>
@@ -458,8 +461,9 @@ public class HostParentDifferentialTests
     /// order with their own owners, the inner level's step reading the later activation (HP-22v). A failed lookup and a
     /// shadowing declaration consume nothing (HP-22l/m/n), nor do the families without <c>open</c>s (HP-19a, HP-23a), and
     /// HP-20f consumes <c>Sel</c> as a link receiver's callee, which the receiver trace compares
-    /// (<see cref="OpenReceiverConsumptions_CSharpObservesTheReviewedTraces"/>). HP-24f's plain supplied calls are the only
-    /// consumptions of these witnesses at a site neither trace compares. The generated guards then require Lean's trace
+    /// (<see cref="OpenReceiverConsumptions_CSharpObservesTheReviewedTraces"/>). HP-24f's plain supplied calls are compared at the
+    /// plain-call site (<see cref="OpenPlainCallConsumptions_CSharpObservesTheReviewedTraces"/>), and no consumption of these
+    /// witnesses is left at another site. The generated guards then require Lean's trace
     /// of each case to be this one.
     /// </summary>
     [Theory]
@@ -493,7 +497,7 @@ public class HostParentDifferentialTests
     [InlineData("HP-23a", 0, "")]
     [InlineData("HP-24a", 0, "")]
     [InlineData("HP-24d", 0, "")]
-    [InlineData("HP-24f", 2, "")]
+    [InlineData("HP-24f", 0, "")]
     public void OpenConsumptions_CSharpObservesTheReviewedTraces(string id, int otherSites, string entries)
     {
         var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id);
@@ -509,14 +513,14 @@ public class HostParentDifferentialTests
     /// <summary>
     /// R-1 ADMISSION EVIDENCE AT THE LINK RECEIVER'S CALLEE, C# half (<see cref="OpenConsumptionTrace"/>): the reviewed
     /// receiver traces, written by hand from the witnesses' programs, not from a run, with the names consumed at sites
-    /// neither trace compares. A structural callee consumes nothing (HP-19z's root <c>Sel</c>, HP-20a's root <c>Cap</c>).
+    /// no guard compares (none since December 2026). A structural callee consumes nothing (HP-19z's root <c>Sel</c>, HP-20a's root <c>Cap</c>).
     /// HP-20f's receiver <c>Sel(1)</c> selects the local-only <c>Sel</c> through <c>open Box</c> (a name target: no step),
     /// and so does its correctly classified program HP-24e. HP-24a/b/c select the exported <c>Mk</c> through
     /// <c>open Box.Sub</c>, with its step <c>Sub</c> (captured <c>y</c>), from a cold level, a memoized one and as a
     /// refused consumption. In HP-24d the receiver <c>Mk2(k)</c>, decided at <c>Sel</c>'s own level with its step
     /// <c>Inner</c> (captured <c>k</c>, the later activation), starts before <c>Mk(k)</c>, which consults that level
     /// before <c>F</c>'s. HP-24f's <c>H(k)</c> and <c>G(k)</c> are plain supplied calls, consumed in that order at
-    /// another site. The generated guards then require Lean's receiver trace of each case to be this one.
+    /// the plain-call site. The generated guards then require Lean's receiver trace of each case to be this one.
     /// </summary>
     [Theory]
     [InlineData("HP-19z", "", "")]
@@ -528,7 +532,7 @@ public class HostParentDifferentialTests
     [InlineData("HP-24d", "A|Mk2|Lib.Inner|exported@|Lib.Inner:Lib.Inner[captured(k)]@1\n" +
         "A|Mk|Box.Sub|exported@|Lib.Inner:Lib.Inner[captured(k)]@1;Box.Sub:Box.Sub[captured(y)]@0", "")]
     [InlineData("HP-24e", "A|Sel|Box|captured(y)@0|", "")]
-    [InlineData("HP-24f", "", "H\nG")]
+    [InlineData("HP-24f", "", "")]
     public void OpenReceiverConsumptions_CSharpObservesTheReviewedTraces(string id, string receivers, string others)
     {
         var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id);
@@ -554,7 +558,7 @@ public class HostParentDifferentialTests
     /// a DOTTED CALL (HP-26e/h; HP-26f refused at its step; HP-26g's <c>Kit</c> before <c>Box</c>) is looked up once, inside
     /// its dot carrier, from its head (<c>Box</c>, through a prefix <c>Lib</c>); a NAME (HP-26i; HP-26k's <c>R2</c> before
     /// <c>R</c>) is looked up twice, its identity and then its value — and its plan's route consumed it once before, at
-    /// another site (the <c>others</c> column), which alone is refused when the falsely exported sibling establishes the
+    /// the plain route-head site (no longer an other site: the <c>others</c> column is empty), which alone is refused when the falsely exported sibling establishes the
     /// cell (HP-26j). HP-25m reads the name receiver late, under the served <c>Q</c>, and is refused at its identity lookup;
     /// HP-25n is its control. The generated guards then require Lean's trace of each case to be this one.
     /// </summary>
@@ -576,14 +580,14 @@ public class HostParentDifferentialTests
     [InlineData("HP-26g", "A|Kit|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1\n" +
         "A|Box|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "")]
     [InlineData("HP-26h", "A|Lib|Pkg.Sub|exported@|Pkg.Sub:Pkg.Sub[captured(y)]@0", "")]
-    [InlineData("HP-26i", "A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0\nA|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "R")]
-    [InlineData("HP-26l", "A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0\nA|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "R")]
-    [InlineData("HP-26j", "", "R")]
+    [InlineData("HP-26i", "A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0\nA|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "")]
+    [InlineData("HP-26l", "A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0\nA|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "")]
+    [InlineData("HP-26j", "", "")]
     [InlineData("HP-26k", "A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1\nA|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1\n" +
         "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0\n" +
-        "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "R2\nR")]
-    [InlineData("HP-25m", "A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "R")]
-    [InlineData("HP-25n", "A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0\nA|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "R")]
+        "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "")]
+    [InlineData("HP-25m", "A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "")]
+    [InlineData("HP-25n", "A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0\nA|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "")]
     public void OpenInvocationReceiverConsumptions_CSharpObservesTheReviewedTraces(string id, string receivers, string others)
     {
         var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id);
@@ -639,24 +643,30 @@ public class HostParentDifferentialTests
     /// <summary>
     /// R-1 admission-evidence ratchet, read back from the GENERATED text: every comparable case of an R-1 family has
     /// exactly ONE equality guard per compared site — <c>openConsumptions</c>, <c>openReceiverConsumptions</c>,
-    /// <c>openInvocationReceiverConsumptions</c> and <c>openReceiverHeadConsumptions</c>, each the C# observation, empty
-    /// lists included — and no other case has any, so no case can leave the comparison silently. The numbers of guarded
-    /// cases, compared consumptions and compared steps of each site, and of the consumptions left at other sites, are
-    /// pinned exactly: a corpus change that moves them is reviewed here.
+    /// <c>openInvocationReceiverConsumptions</c>, <c>openReceiverHeadConsumptions</c>, <c>openPlainCallConsumptions</c> and
+    /// <c>openPlainRouteConsumptions</c>, each the C# observation, empty lists included — and no other case has any, so no
+    /// case can leave the comparison silently. The numbers of guarded cases, compared consumptions and compared steps of
+    /// each site, and of the consumptions left at other sites, are pinned exactly: a corpus change that moves them is
+    /// reviewed here. Since the plain sites (December 2026) no comparable case leaves a consumption at another site: the
+    /// twelve that were (HP-24f's two plain calls and the route heads of HP-25i/j/k/m/n and HP-26i/j/k/l) are compared there.
     /// </summary>
     [Fact]
     public void FidelityRatchet_EveryR1FamilyCaseGuardsItsOpenConsumptions()
     {
-        const int GuardedCases = 112;
+        const int GuardedCases = 116;
         const int ComparedConsumptions = 29;
         const int ComparedSteps = 40;
         const int ComparedReceiverConsumptions = 7;
         const int ComparedReceiverSteps = 6;
-        const int ComparedInvocationReceiverConsumptions = 28;
-        const int ComparedInvocationReceiverSteps = 32;
+        const int ComparedInvocationReceiverConsumptions = 38;
+        const int ComparedInvocationReceiverSteps = 48;
         const int ComparedReceiverHeadConsumptions = 12;
         const int ComparedReceiverHeadSteps = 18;
-        const int OtherSiteConsumptions = 12;
+        const int ComparedPlainCallConsumptions = 6;
+        const int ComparedPlainCallSteps = 6;
+        const int ComparedPlainRouteConsumptions = 15;
+        const int ComparedPlainRouteSteps = 19;
+        const int OtherSiteConsumptions = 0;
 
         var cases = HostParentDifferentialCorpus.AllCases();
         var lines = GenerateArtifact(cases).Split('\n');
@@ -669,6 +679,8 @@ public class HostParentDifferentialTests
             ("openReceiverConsumptions", o => o.ReceiverEntries, (lean, entries) => OpenConsumptionTrace.ReceiverGuard(lean, entries)),
             ("openInvocationReceiverConsumptions", o => o.InvocationReceiverEntries, (lean, entries) => OpenConsumptionTrace.InvocationReceiverGuard(lean, entries)),
             ("openReceiverHeadConsumptions", o => o.ReceiverHeadEntries, (lean, entries) => OpenConsumptionTrace.ReceiverHeadGuard(lean, entries)),
+            ("openPlainCallConsumptions", o => o.PlainCallEntries, (lean, entries) => OpenConsumptionTrace.PlainCallGuard(lean, entries)),
+            ("openPlainRouteConsumptions", o => o.PlainRouteEntries, (lean, entries) => OpenConsumptionTrace.PlainRouteGuard(lean, entries)),
         };
         var guards = sites.Select(site => EqualityGuards(site.Function)).ToList();
         var guarded = 0;
@@ -705,6 +717,8 @@ public class HostParentDifferentialTests
                 ComparedInvocationReceiverConsumptions, ComparedInvocationReceiverSteps, ComparedReceiverHeadConsumptions,
                 ComparedReceiverHeadSteps, OtherSiteConsumptions),
             (guarded, consumptions[0], steps[0], consumptions[1], steps[1], consumptions[2], steps[2], consumptions[3], steps[3], others));
+        Assert.Equal((ComparedPlainCallConsumptions, ComparedPlainCallSteps, ComparedPlainRouteConsumptions, ComparedPlainRouteSteps),
+            (consumptions[4], steps[4], consumptions[5], steps[5]));
     }
 
     /// <summary>
@@ -1042,23 +1056,25 @@ public class HostParentDifferentialTests
     /// refuses those executions at the head's step (the generated <c>openPlanRouteStates</c> guards: route <c>call</c>, VALUE
     /// refused or never run). The controls agree in both engines: the late classification itself is refused at its step
     /// (HP-25j), the attached late read succeeds (HP-25k), and a NAME receiver is read at the execution in both engines,
-    /// refused there (HP-25m: its route was consumed early at another site, its receiver identity late).
+    /// refused there (HP-25m: its route was consumed early, its receiver identity late). Since December 2026 the route's
+    /// classification is the plain route-head site (<see cref="OpenSelectionSite.PlainRouteHead"/>), compared for the controls;
+    /// the callee cell's projection after <c>.Algorithm</c> and the loop (HP-25c…f) stays at another site.
     /// </summary>
     [Theory]
-    [InlineData("HP-25a", "Other:Box", true)]
-    [InlineData("HP-25b", "Other:Box", true)]
-    [InlineData("HP-25c", "Other:Box Other:Box", true)]
-    [InlineData("HP-25d", "Other:Box Other:Box", true)]
-    [InlineData("HP-25e", "Other:Box Other:Box", true)]
-    [InlineData("HP-25f", "Other:Box Other:Box", true)]
+    [InlineData("HP-25a", "PlainRouteHead:Box", true)]
+    [InlineData("HP-25b", "PlainRouteHead:Box", true)]
+    [InlineData("HP-25c", "PlainRouteHead:Box Other:Box", true)]
+    [InlineData("HP-25d", "PlainRouteHead:Box Other:Box", true)]
+    [InlineData("HP-25e", "PlainRouteHead:Box Other:Box", true)]
+    [InlineData("HP-25f", "PlainRouteHead:Box Other:Box", true)]
     [InlineData("HP-25g", "", true)]
     [InlineData("HP-25h", "", true)]
-    [InlineData("HP-25i", "Other:Box", true)]
-    [InlineData("HP-25j", "Other:Box!", false)]
-    [InlineData("HP-25k", "Other:Box", true)]
+    [InlineData("HP-25i", "PlainRouteHead:Box", true)]
+    [InlineData("HP-25j", "PlainRouteHead:Box!", false)]
+    [InlineData("HP-25k", "PlainRouteHead:Box", true)]
     [InlineData("HP-25l", "", false)]
-    [InlineData("HP-25m", "Other:R InvocationReceiver:R!", false)]
-    [InlineData("HP-25n", "Other:R InvocationReceiver:R InvocationReceiver:R", true)]
+    [InlineData("HP-25m", "PlainRouteHead:R InvocationReceiver:R!", false)]
+    [InlineData("HP-25n", "PlainRouteHead:R InvocationReceiver:R InvocationReceiver:R", true)]
     public void EarlyRoute_CSharpConsumesTheHeadOnlyBeforeTheExecution(string id, string consumptions, bool succeeds)
     {
         var cases = HostParentDifferentialCorpus.AllCases();
@@ -1089,7 +1105,7 @@ public class HostParentDifferentialTests
     /// with its multiplicity and its refusal. Prefixed heads (HP-26c) start in the reverse of their links' written order and
     /// keep two equal lookups apart (HP-26d); dotted-call receivers (HP-26g) likewise, each looked up once inside its dot
     /// carrier; a NAME receiver is looked up twice under one ordinal — its identity, then its value — after its plan's route
-    /// consumed it once at another site (HP-26i, HP-26k), and that route alone is consumed, and refused, when the falsely
+    /// consumed it once at the plain route-head site (HP-26i, HP-26k), and that route alone is consumed, and refused, when the falsely
     /// exported sibling establishes the cell (HP-26j). The artifact guards the written order, a dropped equal lookup and a
     /// dropped value read as not Lean's.
     /// </summary>
@@ -1111,17 +1127,17 @@ public class HostParentDifferentialTests
         Assert.Equal("InvocationReceiver:Kit#0 InvocationReceiver:Box#1", Shape(Raw("HP-26g")));
         Assert.Equal("InvocationReceiver:Lib#0", Shape(Raw("HP-26h")));
         var nameReads = Raw("HP-26i");
-        Assert.Equal("Other:R#- InvocationReceiver:R#0 InvocationReceiver:R#0", Shape(nameReads));
+        Assert.Equal("PlainRouteHead:R#0 InvocationReceiver:R#0 InvocationReceiver:R#0", Shape(nameReads));
         Assert.True(nameReads[1].LevelsReused > 0);
         Assert.Equal((nameReads[1].LevelsResolved, nameReads[1].LevelsReused), (nameReads[2].LevelsResolved, nameReads[2].LevelsReused));
         var lateFailure = cases.Single(c => c.Id == "HP-26l");
-        Assert.Equal("Other:R#- InvocationReceiver:R#0 InvocationReceiver:R#0", Shape(Raw(lateFailure.Id)));
+        Assert.Equal("PlainRouteHead:R#0 InvocationReceiver:R#0 InvocationReceiver:R#0", Shape(Raw(lateFailure.Id)));
         Assert.Equal(new SharedErrorPayload("div0", [], []), HostParentDifferentialHarness.Observe(lateFailure).ErrorPayload);
-        Assert.Equal("Other:R2#- InvocationReceiver:R2#0 InvocationReceiver:R2#0 Other:R#- InvocationReceiver:R#1 InvocationReceiver:R#1",
+        Assert.Equal("PlainRouteHead:R2#0 InvocationReceiver:R2#0 InvocationReceiver:R2#0 PlainRouteHead:R#1 InvocationReceiver:R#1 InvocationReceiver:R#1",
             Shape(Raw("HP-26k")));
         // The refused witnesses stop at their step: the head (HP-26b), the dotted-call receiver (HP-26f), the name's route (HP-26j).
         var refusal = new SharedErrorPayload("localOnlyProperty", ["Sub", "captured"], []);
-        foreach (var (id, shape) in new[] { ("HP-26b", "ReceiverHead:Lib#0!"), ("HP-26f", "InvocationReceiver:Box#0!"), ("HP-26j", "Other:R#-!") })
+        foreach (var (id, shape) in new[] { ("HP-26b", "ReceiverHead:Lib#0!"), ("HP-26f", "InvocationReceiver:Box#0!"), ("HP-26j", "PlainRouteHead:R#0!") })
         {
             var refused = Assert.Single(Raw(id));
             Assert.Equal(shape, Shape([refused]));
@@ -1140,7 +1156,8 @@ public class HostParentDifferentialTests
         Assert.Equal((names[0], names[2]), (names[1], names[3]));
         Assert.Contains(OpenConsumptionTrace.InvocationReceiverGuard("hp_26k", [names[2], names[3], names[0], names[1]], equal: false), lines);
         Assert.Contains(OpenConsumptionTrace.InvocationReceiverGuard("hp_26k", [names[0], names[2], names[3]], equal: false), lines);
-        Assert.Equal(["R2", "R"], Observed("HP-26k").OtherNames);
+        Assert.Empty(Observed("HP-26k").OtherNames);
+        Assert.Equal(["R2", "R"], Observed("HP-26k").PlainRouteEntries.Select(EntryName));
     }
 
     [Fact]
@@ -1226,27 +1243,139 @@ public class HostParentDifferentialTests
     }
 
     /// <summary>
-    /// WHY A PLAIN SUPPLIED CALL IS NOT COMPARED (HP-24f). <c>Pick(G(k), H(k))</c> allocates <c>G(k)</c>'s cell, then
-    /// <c>H(k)</c>'s, and <c>Pick(a, b) = b + a</c> demands <c>H(k)</c> first: C# consumes <c>H</c>, then <c>G</c>, at a
-    /// site neither trace compares, while Lean's final heap holds the cells in allocation order and records no demand
-    /// order. The artifact guards Lean's order as the reviewed <c>G, H</c> and as not C#'s.
+    /// R-1 ADMISSION EVIDENCE AT A PLAIN SUPPLIED CALL'S CALLEE, C# half (<see cref="OpenConsumptionTrace"/>, December 2026): the
+    /// reviewed traces, written by hand from the programs, in the order the calls were DEMANDED. <c>Pick(G(k), H(k))</c>
+    /// allocates <c>G(k)</c>'s cell first, and <c>Pick(a, b) = b + a</c> demands <c>H(k)</c> first: <c>H</c>, then <c>G</c>
+    /// (HP-24f). <c>Pick3(a, b, c) = b + c + a</c> over <c>G(k), G(k), H(k)</c> demands the second <c>G(k)</c>, then
+    /// <c>H(k)</c>, then the first <c>G(k)</c>: two equal lookups kept apart around <c>H</c> (HP-27a). When the falsely exported
+    /// sibling establishes the cell, <c>H(k)</c> — demanded first — is refused at its step <c>Sub</c> and <c>G(k)</c> is never
+    /// demanded (HP-27b). A link receiver's call (HP-24a) and a dotted plan's route (HP-26i) are other sites. Each selects
+    /// through <c>open Box.Sub</c> with its step <c>Sub</c> (captured <c>y</c>). The generated guards then require Lean's
+    /// trace — its plain calls ordered by breakpoint replays of the Lean run — to be this one.
+    /// </summary>
+    [Theory]
+    [InlineData("HP-24a", "")]
+    [InlineData("HP-26i", "")]
+    [InlineData("HP-24f", "A|H|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0\nA|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0")]
+    [InlineData("HP-27a", "A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0\nA|H|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0\n" +
+        "A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0")]
+    [InlineData("HP-27b", "A|H|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0")]
+    public void OpenPlainCallConsumptions_CSharpObservesTheReviewedTraces(string id, string calls)
+    {
+        var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id);
+        Assert.True(HostParentDifferentialCorpus.ObservesOpenConsumptions(hostCase), id);
+        var observed = Assert.IsType<OpenConsumptionTrace.Observation>(HostParentDifferentialHarness.Observe(hostCase).OpenConsumptions);
+        Assert.Equal(calls.Length == 0 ? [] : calls.Split('\n'), observed.PlainCallEntries);
+        Assert.Empty(observed.OtherNames);
+        Assert.Equal(OpenConsumptionTrace.PlainCallGuard(hostCase.LeanName, observed.PlainCallEntries),
+            Assert.Single(GenerateArtifact([hostCase]).Split('\n'), line => line.StartsWith("#guard openPlainCallConsumptions ", StringComparison.Ordinal)
+                && line.Contains(" == some [", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// R-1 ADMISSION EVIDENCE AT A PLAIN SUPPLIED DOTTED PLAN'S ROUTE HEAD, C# half (<see cref="OpenConsumptionTrace"/>, December
+    /// 2026): the reviewed traces, written by hand from the programs, in the order the routes were CLASSIFIED. The held plan
+    /// <c>Box.Mk(0)</c>'s route resolves <c>Box</c> through <c>open Lib.Sub</c> early (HP-25i/k, by <c>.Arguments</c>) or late and
+    /// refused (HP-25j); a planned invocation <c>R.Algorithm(5)</c> classifies its route through its NAME receiver <c>R</c> before
+    /// any receiver read — early (HP-25m/n), from its VALUE (HP-26i, HP-26l), refused before any receiver read (HP-26j) —
+    /// and its later receiver reads stay at the planned-invocation receiver site. <c>Both(f, g) = g + f</c> classifies
+    /// <c>R2</c>'s route (<c>Sel</c>'s level) before <c>R</c>'s (<c>Sel</c>'s level, then <c>F</c>'s), against their plans'
+    /// allocation order (HP-26k); <c>Tri(f, g, h) = g + h + f</c> over <c>R</c>, <c>R2</c>, <c>R</c> classifies <c>R2</c>, then the
+    /// second <c>R</c>, then the first: two equal lookups (HP-27c). A supplied link's dotted receiver (HP-24o) and a plain call
+    /// (HP-24f) are other sites. The generated guards then require Lean's trace — its routes ordered by breakpoint replays of
+    /// the Lean run — to be this one.
+    /// </summary>
+    [Theory]
+    [InlineData("HP-24o", "")]
+    [InlineData("HP-24f", "")]
+    [InlineData("HP-25i", "A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0")]
+    [InlineData("HP-25j", "A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0")]
+    [InlineData("HP-25k", "A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0")]
+    [InlineData("HP-25m", "A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0")]
+    [InlineData("HP-25n", "A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0")]
+    [InlineData("HP-26i", "A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0")]
+    [InlineData("HP-26j", "A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0")]
+    [InlineData("HP-26l", "A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0")]
+    [InlineData("HP-26k", "A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1\n" +
+        "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0")]
+    [InlineData("HP-27c", "A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1\n" +
+        "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0\n" +
+        "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0")]
+    public void OpenPlainRouteConsumptions_CSharpObservesTheReviewedTraces(string id, string routes)
+    {
+        var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id);
+        Assert.True(HostParentDifferentialCorpus.ObservesOpenConsumptions(hostCase), id);
+        var observed = Assert.IsType<OpenConsumptionTrace.Observation>(HostParentDifferentialHarness.Observe(hostCase).OpenConsumptions);
+        Assert.Equal(routes.Length == 0 ? [] : routes.Split('\n'), observed.PlainRouteEntries);
+        Assert.Empty(observed.OtherNames);
+        Assert.Equal(OpenConsumptionTrace.PlainRouteGuard(hostCase.LeanName, observed.PlainRouteEntries),
+            Assert.Single(GenerateArtifact([hostCase]).Split('\n'), line => line.StartsWith("#guard openPlainRouteConsumptions ", StringComparison.Ordinal)
+                && line.Contains(" == some [", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// THE PLAIN SITES FOLLOW THE DEMAND ORDER, KEEP REPEATS AND STOP AT A REFUSAL (December 2026). C#'s raw record of each
+    /// witness, consumption by consumption, with the plain plan's first-attribution ordinal: HP-24f consumes <c>H</c> before
+    /// <c>G</c>; HP-27a <c>G</c>, <c>H</c>, <c>G</c> — three plans, the two <c>G</c> lookups equal; HP-27b only <c>H</c>, refused at
+    /// its first step with the run's payload; HP-27c interleaves each plan's ROUTE with its receiver's two reads — <c>R2</c>'s,
+    /// then the second <c>R</c>'s, then the first <c>R</c>'s — so each name receiver's classification precedes its receiver's
+    /// identity and value reads, and the three routes run against their allocation order. The artifact pins Lean's allocation
+    /// order of each witness (<see cref="PlainAllocationOrderWitnesses"/>, Lean only) as not the compared order, and guards
+    /// that Lean's compared trace is neither that allocation order nor a collapsed repeat (<see cref="OpenReceiverSiteMutations"/>).
     /// </summary>
     [Fact]
-    public void PlainSuppliedCalls_ConsumeOutOfAllocationOrder_AndStayOutsideTheComparison()
+    public void PlainSites_FollowTheDemandOrder_KeepRepeats_AndStopAtARefusal()
     {
-        var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == "HP-24f");
-        Assert.Equal([("H", OpenSelectionSite.Other), ("G", OpenSelectionSite.Other)],
-            ObserveRawOpenSelections(hostCase.Program).Consumptions.Select(c => (c.Name, c.Site)));
-        var observed = Assert.IsType<OpenConsumptionTrace.Observation>(HostParentDifferentialHarness.Observe(hostCase).OpenConsumptions);
-        Assert.Empty(observed.Entries);
-        Assert.Empty(observed.ReceiverEntries);
-        Assert.Equal(["H", "G"], observed.OtherNames);
-        var witness = Assert.Single(PlainCallOrderWitnesses);
-        Assert.Equal("HP-24f", witness.Id);
-        Assert.Equal(["G", "H"], witness.AllocationOrder);
-        var lines = GenerateArtifact([hostCase]).Split('\n');
-        Assert.Contains(OpenConsumptionTrace.PlainCallOrderGuard(hostCase.LeanName, ["G", "H"]), lines);
-        Assert.Contains(OpenConsumptionTrace.PlainCallOrderGuard(hostCase.LeanName, ["H", "G"], equal: false), lines);
+        var cases = HostParentDifferentialCorpus.AllCases();
+        var lines = GenerateArtifact(cases).Split('\n');
+        IReadOnlyList<ObservedOpenSelection> Raw(string id) => ObserveRawOpenSelections(cases.Single(c => c.Id == id).Program).Consumptions;
+        static string Shape(IReadOnlyList<ObservedOpenSelection> raw)
+            => string.Join(" ", raw.Select(c => $"{c.Site}:{c.Name}#{c.Receiver?.ToString(CultureInfo.InvariantCulture) ?? "-"}{(c.TargetStepRefused ? "!" : "")}"));
+        OpenConsumptionTrace.Observation Observed(string id)
+            => Assert.IsType<OpenConsumptionTrace.Observation>(HostParentDifferentialHarness.Observe(cases.Single(c => c.Id == id)).OpenConsumptions);
+
+        Assert.Equal("PlainCallCallee:H#0 PlainCallCallee:G#1", Shape(Raw("HP-24f")));
+        Assert.Equal("PlainCallCallee:G#0 PlainCallCallee:H#1 PlainCallCallee:G#2", Shape(Raw("HP-27a")));
+        var repeated = Observed("HP-27a").PlainCallEntries;
+        Assert.Equal(repeated[0], repeated[2]);
+        Assert.NotEqual(repeated[0], repeated[1]);
+        var refused = Assert.Single(Raw("HP-27b"));
+        Assert.Equal("PlainCallCallee:H#0!", Shape([refused]));
+        Assert.Equal([refused.Steps[0]], refused.Noted);
+        Assert.Equal(new SharedErrorPayload("localOnlyProperty", ["Sub", "captured"], []),
+            HostParentDifferentialHarness.Observe(cases.Single(c => c.Id == "HP-27b")).ErrorPayload);
+        Assert.Equal("PlainRouteHead:R2#0 InvocationReceiver:R2#0 InvocationReceiver:R2#0 PlainRouteHead:R#1 InvocationReceiver:R#1 " +
+            "InvocationReceiver:R#1 PlainRouteHead:R#2 InvocationReceiver:R#2 InvocationReceiver:R#2", Shape(Raw("HP-27c")));
+        var routes = Observed("HP-27c").PlainRouteEntries;
+        Assert.Equal(routes[1], routes[2]);
+        Assert.Equal(6, Observed("HP-27c").InvocationReceiverEntries.Count);
+
+        // Reading g's .Arguments classifies R without demanding its value. Both reads of R2 intervene.
+        Assert.Equal(["PlainRouteHead:R", "PlainRouteHead:R2", "InvocationReceiver:R2", "InvocationReceiver:R2",
+                "InvocationReceiver:R", "InvocationReceiver:R"],
+            Raw("HP-27d").Select(read => $"{read.Site}:{read.Name}"));
+
+        // Lean's allocation order is pinned as not the compared order, and the compared trace's mutations are guarded as not Lean's.
+        Assert.Equal(["HP-24f", "HP-27a", "HP-26k", "HP-27c"], PlainAllocationOrderWitnesses.Select(w => w.Id));
+        foreach (var (id, site, allocationOrder) in PlainAllocationOrderWitnesses)
+        {
+            var leanName = cases.Single(c => c.Id == id).LeanName;
+            var consumed = ReceiverSiteEntries(Observed(id), site).Select(EntryName).ToList();
+            Assert.NotEqual(allocationOrder, consumed);
+            Assert.Equal(allocationOrder.Order(StringComparer.Ordinal), consumed.Order(StringComparer.Ordinal));
+            Assert.Contains(PlainAllocationOrderGuard(site, leanName, allocationOrder), lines);
+            Assert.Contains(PlainAllocationOrderGuard(site, leanName, consumed, equal: false), lines);
+        }
+
+        var plainMutations = OpenReceiverSiteMutations.Where(m => m.Site is OpenSelectionSite.PlainCallCallee or OpenSelectionSite.PlainRouteHead).ToList();
+        Assert.Equal(7, plainMutations.Count);
+        foreach (var (id, site, _, mutate) in plainMutations)
+        {
+            var consumed = ReceiverSiteEntries(Observed(id), site);
+            var mutated = mutate(consumed);
+            Assert.False(mutated.SequenceEqual(consumed, StringComparer.Ordinal), id);
+            Assert.Contains(ReceiverSiteGuard(site, cases.Single(c => c.Id == id).LeanName, mutated, equal: false), lines);
+        }
     }
 
     /// <summary>
@@ -1587,13 +1716,18 @@ public class HostParentDifferentialTests
             (per property name, and in total), on success and on failure alike (KL-06). A successful
             case's `structural` guard also pins the C# `kl-struct-v1` identity of its value against the
             Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). A case of an R-1
-            family (HP-19 to HP-26) also guards its `openConsumptions`, `openReceiverConsumptions`,
-            `openInvocationReceiverConsumptions` and `openReceiverHeadConsumptions` (ledger R-1, the
-            open-target rule's evidence): the open selections its retained cells' computations consume
-            at a supplied name's projection, at a supplied link receiver's callee, at a planned
-            `.Algorithm` invocation's receiver and at a supplied link's dotted receiver's head, each
-            with its target admissions in order, against the C# observation (`OpenConsumptionTrace`).
-            A failing guard is a Lean/C# divergence on that case. A reviewed divergence (the R-1
+            family (HP-19 to HP-27) also guards its `openConsumptions`, `openReceiverConsumptions`,
+            `openInvocationReceiverConsumptions`, `openReceiverHeadConsumptions`,
+            `openPlainCallConsumptions` and `openPlainRouteConsumptions` (ledger R-1, the open-target
+            rule's evidence): the open selections its retained cells' computations consume at a supplied
+            name's projection, at a supplied link receiver's callee, at a planned `.Algorithm`
+            invocation's receiver, at a supplied link's dotted receiver's head, at a plain supplied
+            call's callee and at a plain supplied dotted plan's route head, each with its target
+            admissions in order, against the C# observation (`OpenConsumptionTrace`). The two plain
+            sites follow the demand order that breakpoint replays of the Lean run observe
+            (`openBreakAt`, `openDemandOrder`). An equality guard requires a definite observation from Lean.
+            A missing trace also fails the guard, including a suspended open-provided head with no recorded route.
+            A reviewed divergence (the R-1
             head-repeat witnesses HP-25a…h, an owner decision) is excluded from the comparable partition:
             its guards pin Lean's own observation, refusal payload and publications, and that it is not
             C#'s; `openPlanRouteStates` pins each early-route witness's plan state (Lean only).
@@ -1711,7 +1845,8 @@ public class HostParentDifferentialTests
             // successful owners published, and a watched name with no entry is guarded at zero.
             ZeroArgPublicationObserver.AppendCacheGuards(builder, hostCase.LeanName, hostCase.WatchedProperties, observation.Publications);
             // R-1: the consumed open selections of the retained cells' computations, at a supplied name's projection,
-            // a supplied link receiver's callee, a planned invocation's receiver and a dotted link receiver's head.
+            // a supplied link receiver's callee, a planned invocation's receiver, a dotted link receiver's head, a plain
+            // supplied call's callee and a plain supplied dotted plan's route head.
             if (observation.OpenConsumptions is { } consumptions)
             {
                 if (consumptions.OtherSites > 0)
@@ -1724,6 +1859,8 @@ public class HostParentDifferentialTests
                 builder.Append(OpenConsumptionTrace.ReceiverGuard(hostCase.LeanName, consumptions.ReceiverEntries)).Append('\n');
                 builder.Append(OpenConsumptionTrace.InvocationReceiverGuard(hostCase.LeanName, consumptions.InvocationReceiverEntries)).Append('\n');
                 builder.Append(OpenConsumptionTrace.ReceiverHeadGuard(hostCase.LeanName, consumptions.ReceiverHeadEntries)).Append('\n');
+                builder.Append(OpenConsumptionTrace.PlainCallGuard(hostCase.LeanName, consumptions.PlainCallEntries)).Append('\n');
+                builder.Append(OpenConsumptionTrace.PlainRouteGuard(hostCase.LeanName, consumptions.PlainRouteEntries)).Append('\n');
             }
 
             AppendPlanRouteStateGuard(builder, hostCase);
@@ -1803,8 +1940,10 @@ public class HostParentDifferentialTests
     /// witness's receivers start in the reverse of it), one lookup dropped, a step of one lookup attributed to the other,
     /// a lookup's own steps reordered; for a witness whose receivers consume EQUAL evidence (HP-24l, HP-24r), one of two
     /// equal lookups dropped — what collapsing repeated lookups into a set would leave — and, across two activations,
-    /// the activations' lookups interleaved. The generator emits each as a Lean guard that the Lean trace of that site is
-    /// NOT that list, beside the guard that it IS the C# observation.
+    /// the activations' lookups interleaved. At the two PLAIN sites (December 2026) the lookups in their cells' ALLOCATION
+    /// order — the order the final heap records, which the demand order reverses in each witness (HP-24f, HP-27a, HP-26k,
+    /// HP-27c) — and one of two equal lookups dropped (HP-27a, HP-27c). The generator emits each as a Lean guard that the
+    /// Lean trace of that site is NOT that list, beside the guard that it IS the C# observation.
     /// </summary>
     internal static IReadOnlyList<(string Id, OpenSelectionSite Site, string Mutation, Func<IReadOnlyList<string>, List<string>> Entries)> OpenReceiverSiteMutations { get; } =
     [
@@ -1829,13 +1968,23 @@ public class HostParentDifferentialTests
         ("HP-26g", OpenSelectionSite.InvocationReceiver, "the second lookup's two steps reordered", lookups => [lookups[0], MutateEntrySteps(lookups[1], steps => [steps[1], steps[0]])]),
         ("HP-26k", OpenSelectionSite.InvocationReceiver, "the name receivers' four lookups in their plans' written order", lookups => [lookups[2], lookups[3], lookups[0], lookups[1]]),
         ("HP-26k", OpenSelectionSite.InvocationReceiver, "the first name receiver's value read dropped (one lookup per receiver)", lookups => [lookups[0], .. lookups.Skip(2)]),
+        // The plain sites (December 2026): their cells' allocation order — what the final heap records — and a collapsed repeat.
+        ("HP-24f", OpenSelectionSite.PlainCallCallee, "the two plain calls' lookups in their cells' allocation order", lookups => [lookups[1], lookups[0]]),
+        ("HP-27a", OpenSelectionSite.PlainCallCallee, "the three plain calls' lookups in their cells' allocation order G, G, H", lookups => [lookups[0], lookups[2], lookups[1]]),
+        ("HP-27a", OpenSelectionSite.PlainCallCallee, "one of the two equal G lookups dropped (a collapsed repeat)", lookups => [lookups[0], lookups[1]]),
+        ("HP-26k", OpenSelectionSite.PlainRouteHead, "the two routes' head lookups in their plans' allocation order", lookups => [lookups[1], lookups[0]]),
+        ("HP-27c", OpenSelectionSite.PlainRouteHead, "the three routes' head lookups in their plans' allocation order R, R2, R", lookups => [lookups[1], lookups[0], lookups[2]]),
+        ("HP-27c", OpenSelectionSite.PlainRouteHead, "one of the two equal R route lookups dropped (a collapsed repeat)", lookups => [lookups[0], lookups[1]]),
+        ("HP-27d", OpenSelectionSite.PlainRouteHead, "ordering classifications by the later receiver value demands, R2 then R", lookups => [lookups[1], lookups[0]]),
     ];
 
-    /// <summary>The compared receiver entries of <paramref name="site"/> in <paramref name="observed"/>.</summary>
+    /// <summary>The compared receiver or plain plan entries of <paramref name="site"/> in <paramref name="observed"/>.</summary>
     internal static IReadOnlyList<string> ReceiverSiteEntries(OpenConsumptionTrace.Observation observed, OpenSelectionSite site) => site switch
     {
         OpenSelectionSite.InvocationReceiver => observed.InvocationReceiverEntries,
         OpenSelectionSite.ReceiverHead => observed.ReceiverHeadEntries,
+        OpenSelectionSite.PlainCallCallee => observed.PlainCallEntries,
+        OpenSelectionSite.PlainRouteHead => observed.PlainRouteEntries,
         _ => throw new ArgumentOutOfRangeException(nameof(site), site, "Not a receiver site with mutation witnesses."),
     };
 
@@ -1844,8 +1993,13 @@ public class HostParentDifferentialTests
     {
         OpenSelectionSite.InvocationReceiver => OpenConsumptionTrace.InvocationReceiverGuard(leanName, entries, equal),
         OpenSelectionSite.ReceiverHead => OpenConsumptionTrace.ReceiverHeadGuard(leanName, entries, equal),
+        OpenSelectionSite.PlainCallCallee => OpenConsumptionTrace.PlainCallGuard(leanName, entries, equal),
+        OpenSelectionSite.PlainRouteHead => OpenConsumptionTrace.PlainRouteGuard(leanName, entries, equal),
         _ => throw new ArgumentOutOfRangeException(nameof(site), site, "Not a receiver site with mutation witnesses."),
     };
+
+    /// <summary>The selected name of a compared entry (its second field).</summary>
+    internal static string EntryName(string entry) => entry.Split('|')[1];
 
     /// <summary>
     /// THE LEAN-ONLY REPEAT AT THE DOTTED-RECEIVER HEAD SITE (<c>openReceiverHeadRepeats</c>, an owner decision, never compared):
@@ -1918,23 +2072,35 @@ public class HostParentDifferentialTests
             + $"; total {publications.Total}";
 
     /// <summary>
-    /// THE SCOPE WITNESS of the receiver site (<c>openPlainCallOrder</c>): a case whose PLAIN supplied calls consume their
-    /// callees' selections in an order that differs from their cells' allocation order — the reviewed order, written by
-    /// hand from the program, in which Lean's final heap holds those cells. The generator requires the C# consumption order
-    /// at the other sites to be a different arrangement of the same names, and guards that Lean's order is the reviewed one
-    /// and not C#'s.
+    /// THE ALLOCATION-ORDER WITNESSES of the two plain sites (<c>openPlainCallOrder</c>, <c>openPlainRouteOrder</c>, LEAN ONLY):
+    /// cases whose plain supplied plans consume their selections in an order that differs from their cells' allocation order —
+    /// the reviewed order, written by hand from the program, in which Lean's final heap holds those cells and which is all a
+    /// reconstruction from it can give. The generator requires the C# consumption order at the site (its compared entries'
+    /// names) to be a different arrangement of the same names, and guards that Lean's allocation order is the reviewed one and
+    /// not the consumption order, beside the compared trace that follows the demand order.
     /// </summary>
-    internal static IReadOnlyList<(string Id, IReadOnlyList<string> AllocationOrder)> PlainCallOrderWitnesses { get; } =
+    internal static IReadOnlyList<(string Id, OpenSelectionSite Site, IReadOnlyList<string> AllocationOrder)> PlainAllocationOrderWitnesses { get; } =
     [
-        ("HP-24f", ["G", "H"]),
+        ("HP-24f", OpenSelectionSite.PlainCallCallee, ["G", "H"]),
+        ("HP-27a", OpenSelectionSite.PlainCallCallee, ["G", "G", "H"]),
+        ("HP-26k", OpenSelectionSite.PlainRouteHead, ["R", "R2"]),
+        ("HP-27c", OpenSelectionSite.PlainRouteHead, ["R", "R2", "R"]),
     ];
+
+    /// <summary>The <c>#guard</c> of <paramref name="site"/>'s Lean-only allocation order of <paramref name="leanName"/> against <paramref name="names"/>.</summary>
+    internal static string PlainAllocationOrderGuard(OpenSelectionSite site, string leanName, IReadOnlyList<string> names, bool equal = true) => site switch
+    {
+        OpenSelectionSite.PlainCallCallee => OpenConsumptionTrace.PlainCallOrderGuard(leanName, names, equal),
+        OpenSelectionSite.PlainRouteHead => OpenConsumptionTrace.PlainRouteOrderGuard(leanName, names, equal),
+        _ => throw new ArgumentOutOfRangeException(nameof(site), site, "Not a plain plan site."),
+    };
 
     /// <summary>
     /// The R-1 mutation guards (<see cref="OpenConsumptionMutations"/>, <see cref="OpenReceiverConsumptionMutations"/>,
     /// <see cref="OpenReceiverSiteMutations"/>): for each generated witness, one guard per mutation that Lean's trace
     /// differs from the mutated list; for each Lean-only repeat witness (<see cref="ReceiverHeadRepeatWitnesses"/>), Lean's
-    /// second head lookups; and for each scope witness (<see cref="PlainCallOrderWitnesses"/>), the reviewed allocation
-    /// order of its plain supplied calls and that it is not their C# consumption order. Generation fails loudly when a
+    /// second head lookups; and for each allocation-order witness of a plain site (<see cref="PlainAllocationOrderWitnesses"/>),
+    /// the reviewed allocation order of its plain supplied plans and that it is not their C# consumption order. Generation fails loudly when a
     /// witness does not observe the shape its mutations need or a mutation leaves its trace unchanged.
     /// </summary>
     private static void AppendOpenConsumptionMutationGuards(
@@ -2039,22 +2205,24 @@ public class HostParentDifferentialTests
             builder.Append(OpenConsumptionTrace.ReceiverHeadRepeatGuard(observed.Case.LeanName, memberRoutes ? heads : [])).Append("\n\n");
         }
 
-        foreach (var (id, allocationOrder) in PlainCallOrderWitnesses)
+        foreach (var (id, site, allocationOrder) in PlainAllocationOrderWitnesses)
         {
             if (!comparable.TryGetValue(id, out var observed))
                 continue;
-            var encountered = observed.Observation.OpenConsumptions?.OtherNames ?? [];
+            var encountered = observed.Observation.OpenConsumptions is { } consumptions
+                ? ReceiverSiteEntries(consumptions, site).Select(EntryName).ToList() : [];
             if (encountered.SequenceEqual(allocationOrder, StringComparer.Ordinal)
                 || !encountered.Order(StringComparer.Ordinal).SequenceEqual(allocationOrder.Order(StringComparer.Ordinal), StringComparer.Ordinal))
             {
                 throw new InvalidOperationException(
-                    $"R-1 scope witness {id} must consume its plain supplied calls' selections in another order than their reviewed allocation order.");
+                    $"R-1 {site} order witness {id} must consume its plain plans' selections in another order than their reviewed allocation order.");
             }
 
-            builder.Append($"-- R-1 scope ({id}): C# consumed {string.Join(", ", encountered)} at plain supplied calls (sites outside the comparison);\n");
-            builder.Append("-- Lean's final heap holds their cells in allocation order, which the reconstruction reads, and keeps no demand order.\n");
-            builder.Append(OpenConsumptionTrace.PlainCallOrderGuard(observed.Case.LeanName, allocationOrder)).Append('\n');
-            builder.Append(OpenConsumptionTrace.PlainCallOrderGuard(observed.Case.LeanName, encountered, equal: false)).Append("\n\n");
+            builder.Append($"-- R-1 {site} demand order ({id}), LEAN ONLY: the final heap holds the compared cells in allocation order " +
+                $"{string.Join(", ", allocationOrder)};\n");
+            builder.Append($"-- the compared trace follows the demand order {string.Join(", ", encountered)}, which the breakpoint replays observe.\n");
+            builder.Append(PlainAllocationOrderGuard(site, observed.Case.LeanName, allocationOrder)).Append('\n');
+            builder.Append(PlainAllocationOrderGuard(site, observed.Case.LeanName, encountered, equal: false)).Append("\n\n");
         }
     }
 

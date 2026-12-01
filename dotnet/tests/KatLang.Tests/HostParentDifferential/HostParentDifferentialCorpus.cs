@@ -1089,7 +1089,8 @@ public static class HostParentDifferentialCorpus
             // through the open: from a cold and a memoized level, refused at the target's step when the falsely exported
             // sibling establishes the cell, and HP-20f's program correctly classified. HP-24d's two receivers start in the
             // reverse of their links' written order, each with its own consulted levels; HP-24f's plain supplied calls are
-            // demanded in the reverse of their allocation order, which is why such calls are not compared.
+            // demanded in the reverse of their allocation order, which Lean's breakpoint replays observe (the plain-call site,
+            // openPlainCallConsumptions).
             const string Receiver = "Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public Mk(k) = Cap(Inc(k))\n      public H(k) = k\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  A = Mk(0).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
             Case("HP-24a", "R-1 receiver callee: the receiver Mk(0)'s VALUE selects Mk through open Box.Sub, cold, with the step Sub",
                 Classified(With(Receiver, "A(5), P")), "P");
@@ -1102,7 +1103,7 @@ public static class HostParentDifferentialCorpus
                 Classified(Receivers), "P");
             cases.Add(new("HP-24e", "R-1 receiver callee: HP-20f correctly classified; the same evidence, and the effect runs once",
                 Classified(OpenedReceiver), L("P")) { ExpectedTickCount = 1 });
-            Case("HP-24f", "R-1 scope: Pick(a, b) = b + a demands H(k) before G(k); plain supplied calls stay outside the comparison",
+            Case("HP-24f", "R-1 plain calls: Pick(a, b) = b + a demands H(k) before G(k), the reverse of their allocation order G, H",
                 Classified("Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public G(x) = x + 1\n      public H(x) = x + 2\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Pick(a, b) = b + a\n  Sel(k) = if(Pick(G(k), H(k)) > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n"), "P");
 
             // HP-24g…n: THE ADMISSION EVIDENCE AT A PLANNED `.Algorithm` INVOCATION'S RECEIVER (ledger R-1; the
@@ -1224,7 +1225,7 @@ public static class HostParentDifferentialCorpus
             // is a DOTTED CALL (`Box.Mk(k).Algorithm(5)`: its identity is its carrier, so the receiver evaluates the call inside
             // its memberless dot carrier, whose head lookup consumes Box once; `Lib.Box.Mk(k)` through its prefix); and one
             // whose receiver is a NAME (`R.Algorithm(5)`: the receiver read consumes R twice in both engines — its identity,
-            // then its value — after the plan's route consumed it once at another site). Cold, refused, two receivers started
+            // then its value — after the plan's route consumed it once at the plain route-head site). Cold, refused, two receivers started
             // in the reverse of their written order, and two equal lookups.
             const string Prefixed = "Cap(meta r) = r\nF(y) = {\n  open Pkg.Sub\n  Pkg = {\n    public Sub = {\n      public Lib = { public Box = { public Mk(k) = Cap(Inc(k)) } }\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  A = Lib.Box.Mk(0).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
             Case("HP-26a", "R-1 receiver head through a prefix: the route of Lib.Box.Mk(0) resolves the path from Lib through open Pkg.Sub, cold, with the step Sub",
@@ -1247,7 +1248,7 @@ public static class HostParentDifferentialCorpus
             Case("HP-26h", "R-1 dotted-call invocation receiver through a prefix: the carrier of Lib.Box.Mk(k) looks Lib up through open Pkg.Sub",
                 Classified("Cap(meta r) = r\nF(y) = {\n  open Pkg.Sub\n  Pkg = {\n    public Sub = {\n      public Lib = { public Box = { public Mk(k) = Cap(Inc(k)) } }\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Use(f) = f + 0\n  Sel(k) = if(Use(Lib.Box.Mk(k).Algorithm(5)) > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n"), "P");
             const string NameReceiver = "Cap(meta r) = r\nF(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public R = Cap(Inc(1))\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Use(f) = f + 0\n  Sel(k) = if(Use(R.Algorithm(5)) > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
-            Case("HP-26i", "R-1 name invocation receiver: the plan's route consumes R (another site), then its receiver read consumes R twice — identity, then value — cold, with the step Sub",
+            Case("HP-26i", "R-1 name invocation receiver: the plan's route consumes R (the plain route-head site), then its receiver read consumes R twice — identity, then value — cold, with the step Sub",
                 Classified(With(NameReceiver, "A(5), P")), "P", "R");
             Case("HP-26j", "R-1 name invocation receiver: the falsely exported sibling's plan route is refused at Sub before any receiver read",
                 MisExposedSource(With(NameReceiver, "P, A(5)"), "F.P"), "P", "R");
@@ -1255,6 +1256,30 @@ public static class HostParentDifferentialCorpus
                 Classified(InvocationReceivers.Replace("RECEIVERS", "R.Algorithm(5), R2.Algorithm(6)", StringComparison.Ordinal)), "P", "R", "R2");
             Case("HP-26l", "R-1 name invocation receiver: both lookups of R are admitted before its VALUE divides by zero",
                 Classified(With(NameReceiver.Replace("public R = Cap(Inc(1))", "public R = 1 div 0", StringComparison.Ordinal), "A(5), P")), "P", "R");
+
+            // HP-27: THE PLAIN SITES' DEMAND ORDER (ledger R-1; the openPlainCallConsumptions and openPlainRouteConsumptions
+            // guards, December 2026). A plain supplied plan — no supplied link's receiver — is demanded whenever its consumer
+            // needs it, so its consuming lookup runs in DEMAND order, which Lean's breakpoint replays observe and the final
+            // heap's allocation order does not record. Plain calls: three cells over G, G, H demanded as b, c, a — the second G
+            // first, so two equal lookups around H, against the allocation order G, G, H (HP-27a); HP-24f's calls with the
+            // falsely exported sibling establishing the cell, refused at H's step before G is demanded (HP-27b). Plain route
+            // heads: three planned invocations over the NAME receivers R, R2, R demanded as g, h, f — R2's route first, then the
+            // second R's, then the first R's — each route consumed once and each receiver read twice at the invocation
+            // receiver site (HP-27c).
+            const string PlainCalls = "Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public G(x) = x + 1\n      public H(x) = x + 2\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  PICK\n  Sel(k) = if(CALL > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
+            static string PlainCallsWith(string pick, string call, string rows)
+                => With(PlainCalls.Replace("PICK", pick, StringComparison.Ordinal).Replace("CALL", call, StringComparison.Ordinal), rows);
+            Case("HP-27a", "R-1 plain calls: Pick3(a, b, c) = b + c + a demands the second G(k), then H(k), then the first G(k): two equal lookups around H, against the allocation order G, G, H",
+                Classified(PlainCallsWith("Pick3(a, b, c) = b + c + a", "Pick3(G(k), G(k), H(k))", "A(5), P")), "P");
+            Case("HP-27b", "R-1 plain calls: the falsely exported sibling establishes the cell; H(k), demanded first, is refused at its step Sub and G(k) is never demanded",
+                MisExposedSource(PlainCallsWith("Pick(a, b) = b + a", "Pick(G(k), H(k))", "P, A(5)"), "F.P"), "P");
+            Case("HP-27c", "R-1 plain route heads: Tri(f, g, h) = g + h + f classifies R2.Algorithm(6) first, then R.Algorithm(7), then R.Algorithm(5): routes R2, R, R against the allocation order R, R2, R",
+                Classified("Cap(meta r) = r\nF(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public R = Cap(Inc(1))\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Dec(x) = x - 1\n  Tri(f, g, h) = g + h + f\n  Sel(k) = {\n    open Pkg.Inner\n    Pkg = {\n      public Inner = {\n        public R2 = Cap(Dec(1))\n        k\n      }\n      0\n    }\n    if(Tri(R.Algorithm(5), R2.Algorithm(6), R.Algorithm(7)) > 0, Cap(Inc(0)), Cap(Dec(0)))\n  }\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n"),
+                "P", "R", "R2");
+            Case("HP-27d", "R-1 name receivers: .Arguments classifies g before f, then f's receiver is read before g's",
+                Classified(InvocationReceivers
+                    .Replace("Both(f, g) = g + f", "Both(f, g) = Cap(g).Arguments.count + f + g", StringComparison.Ordinal)
+                    .Replace("RECEIVERS", "R2.Algorithm(6), R.Algorithm(5)", StringComparison.Ordinal)), "P", "R", "R2");
         }
 
         return cases.AsReadOnly();
@@ -1262,13 +1287,14 @@ public static class HostParentDifferentialCorpus
 
     /// <summary>
     /// The R-1 families — retained runtime-alias cells HP-19, their <c>open</c> route HP-20, the escaped projection HP-21,
-    /// the open-target rule's witnesses HP-22, the returned callables HP-23 and the receivers' evidence HP-24 — whose
-    /// cases also compare the consumed <c>open</c> selections of their retained cells' computations with Lean
-    /// (<see cref="OpenConsumptionTrace"/>, the generated <c>openConsumptions</c>, <c>openReceiverConsumptions</c>,
-    /// <c>openInvocationReceiverConsumptions</c> and <c>openReceiverHeadConsumptions</c> guards), the cases that consume none
-    /// included.
+    /// the open-target rule's witnesses HP-22, the returned callables HP-23, the receivers' evidence HP-24, the early-route
+    /// witnesses HP-25, the further receiver shapes HP-26 and the plain sites' demand order HP-27 — whose cases also compare
+    /// the consumed <c>open</c> selections of their retained cells' computations with Lean (<see cref="OpenConsumptionTrace"/>,
+    /// the generated <c>openConsumptions</c>, <c>openReceiverConsumptions</c>, <c>openInvocationReceiverConsumptions</c>,
+    /// <c>openReceiverHeadConsumptions</c>, <c>openPlainCallConsumptions</c> and <c>openPlainRouteConsumptions</c> guards),
+    /// the cases that consume none included.
     /// </summary>
-    public static IReadOnlyList<string> OpenConsumptionFamilies { get; } = ["HP-19", "HP-20", "HP-21", "HP-22", "HP-23", "HP-24", "HP-25", "HP-26"];
+    public static IReadOnlyList<string> OpenConsumptionFamilies { get; } = ["HP-19", "HP-20", "HP-21", "HP-22", "HP-23", "HP-24", "HP-25", "HP-26", "HP-27"];
 
     /// <summary>Whether <paramref name="hostCase"/> belongs to <see cref="OpenConsumptionFamilies"/>.</summary>
     public static bool ObservesOpenConsumptions(HostParentCase hostCase)

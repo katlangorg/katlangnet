@@ -5,7 +5,7 @@ namespace KatLang.Tests;
 /// <summary>
 /// The C# half of the R-1 OPEN-TARGET EVIDENCE comparison (ledger R-1, the <c>open</c>-target rule): the consumed
 /// <c>open</c> selections of one run inside retained runtime-alias cells' computations
-/// (<see cref="OpenSelectionObservations"/>), read at FOUR compared sites, each normalized to the text a generated Lean
+/// (<see cref="OpenSelectionObservations"/>), read at SIX compared sites, each normalized to the text a generated Lean
 /// guard (<see cref="LeanDefinitions"/>) computes from the Lean model's own run:
 /// <list type="bullet">
 /// <item>the SUPPLIED-NAME PROJECTION (<c>openConsumptions</c>): a supplied written name's CALLABLE projection, in
@@ -25,8 +25,24 @@ namespace KatLang.Tests;
 /// <c>Lib.Box.Mk(0)</c>: <c>Lib</c>), made by the receiver plan's route classification, the first
 /// step of the receiver cell's VALUE, in consumption order, again the receivers' allocation order. Lean's member route
 /// resolves the head a second time in its execution's callee phase, which C# does not; that Lean-only repeat is pinned
-/// separately (<c>openReceiverHeadRepeats</c>) and is an owner decision, never folded into the comparison.</item>
+/// separately (<c>openReceiverHeadRepeats</c>) and is an owner decision, never folded into the comparison;</item>
+/// <item>since December 2026, a PLAIN SUPPLIED CALL'S CALLEE (<c>openPlainCallConsumptions</c>): the callee lookup of a
+/// supplied call's plan that is no supplied link's receiver (<c>G</c> in <c>Pick(G(k), H(k))</c>), made by the plan's VALUE
+/// execution, in consumption order — the DEMAND order, which such a cell does not share with its allocation order;</item>
+/// <item>since December 2026, a PLAIN SUPPLIED DOTTED PLAN'S ROUTE HEAD (<c>openPlainRouteConsumptions</c>): the head lookup
+/// of the route classification of a supplied dotted plan that is no supplied link's receiver (<c>R</c> in
+/// <c>Use(R.Algorithm(5))</c>, <c>Box</c> in <c>Hold(Box.Mk(0))</c>), made by the plan's first route-dependent operation, in
+/// consumption order. A name receiver's later receiver reads stay at the planned-invocation receiver site.</item>
 /// </list>
+/// <para><b>Lean's demand order.</b> The final heap records allocation order only, so for the two plain sites the
+/// generated Lean definitions OBSERVE the order: a replay of the plain run through the model's own fuel-indexed evaluator
+/// with a breakpoint (<c>openBreakAt</c>, which with a breakpoint that never fires IS <c>evalFuel</c>) stops at the first
+/// recursive call whose entry state satisfies a predicate. Each compared cell has a monotone TRACE in the state — its VALUE
+/// began (<c>NeedCell.state</c> left <c>suspended</c>, written only by <c>NeedDemand.step</c>), or for a route also its route
+/// was recorded (<c>NeedCell.route</c>, written once by <c>NeedPlan.routeOf</c>). In these witnesses no other compared lookup
+/// intervenes between the state change and its lookup. One replay per ordered pair asks whether some call boundary sees one
+/// trace set and the other unset (<c>openDemandOrder</c>). Exactly one direction must hold. A suspended plain dotted plan
+/// with an open-provided head and no route record makes the route comparison inconclusive.</para>
 /// <para><b>One entry per consumption</b>:
 /// <c>record|name|provider|exposure@reads|step;step;…</c>, each step <c>frame:receiver.member[exposure]@reads</c> —
 /// the alias whose cell's computation consumed the selection, the selected member, the providing <c>open</c>, the
@@ -41,29 +57,33 @@ namespace KatLang.Tests;
 /// occurrences with the same evidence stay two entries. The supplied-name multi-lookup witness projects its compared
 /// cells in allocation order, the order Lean can recover from the final heap; every receiver cell of the three receiver
 /// sites is allocated by the channel that demands it, so the receivers' allocation order IS the order their selections
-/// were consumed. Every other consuming site — a plain supplied call's callee among them, whose cell is demanded in no
-/// order the final heap records — is counted (<see cref="Observation.OtherNames"/>) and not compared.</para>
+/// were consumed; the two plain sites are compared in the demand order Lean's breakpoint replays observe. Every other
+/// consuming site — an <c>Invoke()</c> execution's callee, a list element's call, an alias step — is counted
+/// (<see cref="Observation.OtherNames"/>) and not compared.</para>
 /// <para><b>Independent checks.</b> Every observed consumption's production replay notes a prefix of its evidence, the
-/// whole of it on a run that succeeded, each receiver consumes in allocation order (a name may consume twice),
-/// and no link receiver ran outside an invocation plan, where its lookup could not be attributed
-/// (<see cref="Normalize"/>); the three observed routes agree. The values, payloads and publication guards of the case
-/// stay what they are: this comparison adds to them.</para>
+/// whole of it on a run that succeeded, each receiver consumes in allocation order (a name may consume twice), each
+/// plain plan consumes once, and no link receiver ran outside an invocation plan, where its lookup could not be
+/// attributed (<see cref="Normalize"/>); the three observed routes agree. The values, payloads and publication guards of
+/// the case stay what they are: this comparison adds to them.</para>
 /// </summary>
 public static class OpenConsumptionTrace
 {
     /// <summary>
-    /// The compared entries of the four sites, each list in consumption order — the supplied names' projections
+    /// The compared entries of the six sites, each list in consumption order — the supplied names' projections
     /// (<see cref="Entries"/>), the link receivers' callees (<see cref="ReceiverEntries"/>), the planned invocations'
-    /// receivers (<see cref="InvocationReceiverEntries"/>) and the dotted link receivers' heads
-    /// (<see cref="ReceiverHeadEntries"/>) — and the selected names of the consumptions at every other site, in
-    /// consumption order.
+    /// receivers (<see cref="InvocationReceiverEntries"/>), the dotted link receivers' heads
+    /// (<see cref="ReceiverHeadEntries"/>), the plain supplied calls' callees (<see cref="PlainCallEntries"/>) and the plain
+    /// supplied dotted plans' route heads (<see cref="PlainRouteEntries"/>) — and the selected names of the consumptions at
+    /// every other site, in consumption order.
     /// </summary>
     public sealed record Observation(
         IReadOnlyList<string> Entries,
         IReadOnlyList<string> ReceiverEntries,
         IReadOnlyList<string> OtherNames,
         IReadOnlyList<string> InvocationReceiverEntries,
-        IReadOnlyList<string> ReceiverHeadEntries)
+        IReadOnlyList<string> ReceiverHeadEntries,
+        IReadOnlyList<string> PlainCallEntries,
+        IReadOnlyList<string> PlainRouteEntries)
     {
         /// <summary>The number of consumptions at sites the comparison leaves out.</summary>
         public int OtherSites => OtherNames.Count;
@@ -73,8 +93,9 @@ public static class OpenConsumptionTrace
     /// Normalizes <paramref name="observer"/>'s record of one run of <paramref name="caseId"/>, after checking it: no bound
     /// was reached, every consumption's noted steps are a prefix of its evidence (all of it when
     /// <paramref name="succeeded"/>), no supplied link's compared receiver ran outside an invocation plan, and at each
-    /// receiver site the recorded ordinals increase, with one repeat allowed for a name's VALUE read. Structural lookups can leave gaps. A violation throws,
-    /// naming the case.
+    /// receiver site the recorded ordinals increase, with one repeat allowed for a name's VALUE read; at the two plain plan
+    /// sites the ordinals increase too, so no plain plan consumed twice. Structural lookups can leave gaps. A violation
+    /// throws, naming the case.
     /// </summary>
     internal static Observation Normalize(string caseId, OpenSelectionObservations observer, bool succeeded)
     {
@@ -98,15 +119,18 @@ public static class OpenConsumptionTrace
             ReceiverSite(caseId, consumptions, OpenSelectionSite.LinkReceiverCallee),
             consumptions.Where(c => c.Site == OpenSelectionSite.Other).Select(c => c.Name).ToList(),
             ReceiverSite(caseId, consumptions, OpenSelectionSite.InvocationReceiver),
-            ReceiverSite(caseId, consumptions, OpenSelectionSite.ReceiverHead));
+            ReceiverSite(caseId, consumptions, OpenSelectionSite.ReceiverHead),
+            ReceiverSite(caseId, consumptions, OpenSelectionSite.PlainCallCallee),
+            ReceiverSite(caseId, consumptions, OpenSelectionSite.PlainRouteHead));
     }
 
     /// <summary>
-    /// The rendered consumptions of the receiver site <paramref name="site"/>, in consumption order, after checking that
-    /// the ordinals of receivers that consumed an open selection strictly increase — except that a planned invocation's
-    /// receiver that is a written NAME consumes its selection twice in a row, its identity resolution and then its value
-    /// read (<see cref="OpenSelectionObservations.InvocationReceiverHead"/>), so at that site an ordinal may appear twice,
-    /// consecutively, and never more.
+    /// The rendered consumptions of the receiver or plain plan site <paramref name="site"/>, in consumption order, after
+    /// checking that the ordinals of receivers that consumed an open selection strictly increase — except that a planned
+    /// invocation's receiver that is a written NAME consumes its selection twice in a row, its identity resolution and then
+    /// its value read (<see cref="OpenSelectionObservations.InvocationReceiverHead"/>), so at that site an ordinal may appear
+    /// twice, consecutively, and never more. A plain plan's ordinal is assigned by its first attributed lookup
+    /// (<see cref="OpenSelectionObservations.PlainPlanOrdinal"/>), so there the check is that no plain plan consumed twice.
     /// </summary>
     private static List<string> ReceiverSite(string caseId, IReadOnlyList<ObservedOpenSelection> consumptions, OpenSelectionSite site)
     {
@@ -203,10 +227,26 @@ public static class OpenConsumptionTrace
 
     /// <summary>
     /// The <c>#guard</c> comparing Lean's allocation order of <paramref name="leanName"/>'s plain supplied calls that
-    /// consumed an <c>open</c> selection (<c>openPlainCallOrder</c>, not compared with C#) with <paramref name="names"/>.
+    /// consumed an <c>open</c> selection (<c>openPlainCallOrder</c>, Lean only: the order the final heap keeps, which the
+    /// compared demand order reverses in its witnesses) with <paramref name="names"/>.
     /// </summary>
     internal static string PlainCallOrderGuard(string leanName, IReadOnlyList<string> names, bool equal = true)
         => GuardOf("openPlainCallOrder", leanName, names, equal);
+
+    /// <summary>
+    /// The <c>#guard</c> comparing Lean's allocation order of <paramref name="leanName"/>'s plain supplied dotted plans whose
+    /// route consumed an <c>open</c> selection (<c>openPlainRouteOrder</c>, Lean only) with <paramref name="names"/>.
+    /// </summary>
+    internal static string PlainRouteOrderGuard(string leanName, IReadOnlyList<string> names, bool equal = true)
+        => GuardOf("openPlainRouteOrder", leanName, names, equal);
+
+    /// <summary>The <c>#guard</c> comparing Lean's plain-call trace of <paramref name="leanName"/>, in demand order, with <paramref name="entries"/>.</summary>
+    internal static string PlainCallGuard(string leanName, IReadOnlyList<string> entries, bool equal = true)
+        => GuardOf("openPlainCallConsumptions", leanName, entries, equal);
+
+    /// <summary>The <c>#guard</c> comparing Lean's plain route-head trace of <paramref name="leanName"/>, in demand order, with <paramref name="entries"/>.</summary>
+    internal static string PlainRouteGuard(string leanName, IReadOnlyList<string> entries, bool equal = true)
+        => GuardOf("openPlainRouteConsumptions", leanName, entries, equal);
 
     private static string GuardOf(string function, string leanName, IReadOnlyList<string> entries, bool equal)
         => $"#guard {function} {leanName} {(equal ? "==" : "!=")} some [{string.Join(", ", entries.Select(LeanAstEncoder.QuoteString))}]";
@@ -227,7 +267,10 @@ public static class OpenConsumptionTrace
     /// same admissions from every state), so evaluating <c>lookupLexicalPropertyRaw</c> there from the final state yields
     /// exactly the selection that consumption noted — its target admissions in order, then the member
     /// (<c>RetainedCellReuse.noteOpenAccess_order</c>). The model records no trace (<c>EvalState</c> has no observation
-    /// field); nothing here changes or reruns a semantic step.
+    /// field); nothing here changes a semantic step. The two PLAIN sites (a plain supplied call's callee, a plain supplied
+    /// dotted plan's route head) read the same occurrences and order them by REPLAYING the plain run through the model's
+    /// own evaluator with a breakpoint (<c>openBreakAt</c>, <c>openDemandOrder</c>): the replay only reads the state at each
+    /// recursive call, and one that never stops is <c>evalFuel</c> itself.
     /// </summary>
     internal const string LeanDefinitions = """
         /-- Pin the consumption site used by the reconstruction below. With this caller, the name projection
@@ -725,28 +768,6 @@ public static class OpenConsumptionTrace
             | some (some entry) => entries := entries.push entry
           return entries.toList
 
-        /-- NOT COMPARED, AND WHY: the callee names of the PLAIN supplied calls — no supplied link's receiver — whose VALUE
-            computation began inside a retained cell's computation and selected through an `open`, in allocation order.
-            Such a cell is allocated when its call's supply is formed and demanded whenever its consumer needs it, and the
-            final heap keeps no record of that order: allocation order is all this reconstruction can give. -/
-        def openPlainCallOrder (c : ProgramCase) : Option (List String) := do
-          let (_, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
-          guard (state.needs.size ≤ 1024)
-          let receivers := suppliedLinkReceivers state.needs
-          let mut names := #[]
-          for address in List.range state.needs.size do
-            if receivers.contains address then continue
-            let some cell := state.needs[address]? | continue
-            let .expression (.call (.resolve name) _) caller _ := cell.suspension | continue
-            if let .suspended := cell.state then continue
-            let some record := caller.inputRecord | continue
-            let owner :: _ := caller.callStack | continue
-            match openConsumptionOf? state record owner name caller with
-            | none => failure
-            | some none => continue
-            | some (some entry) => names := names.push entry.name
-          return names.toList
-
         /-- The written HEAD name of a receiver path: the name itself, or the name a chain of ARGUMENTLESS dot edges starts
             from (`Lib.Box`: `Lib`); none for every other receiver. Pins (4): the path's first consuming step is the
             head's noted lookup. C#: `OpenSelectionObservations.HeadNameOf`. -/
@@ -978,5 +999,163 @@ public static class OpenConsumptionTrace
             let some _ := caller.inputRecord | continue
             entries := entries.push (name ++ "." ++ member ++ " route=" ++ openRouteText cell.route ++ " value=" ++ openValueText cell.state)
           return entries.toList
+
+        /-- THE PLAIN SITES AND THEIR DEMAND ORDER (December 2026). A PLAIN supplied plan — a supplied call or dotted plan that
+            is no supplied link's receiver — is allocated when its consumer's supply is formed and demanded whenever that
+            consumer needs it, so the final heap's allocation order is not the order of its consuming lookups (HP-24f:
+            `Pick(G(k), H(k))` allocates `G(k)` first, `Pick(a, b) = b + a` demands `H(k)` first). The order is OBSERVED: the plain
+            run is replayed through the model's own fuel-indexed evaluator with a breakpoint, and each compared cell carries a
+            monotone TRACE in the state that flips at its consuming lookup. (P1) The VALUE trace: demanding a suspended cell
+            marks it `evaluating` before its computation starts (`NeedDemand.step` is the only writer of `NeedCell.state`). For
+            a call of a written name the computation's route needs no lookup and its execution's first phase is the callee's
+            noted lookup (pins (2) and (3) of the receiver site), so no other cell's VALUE starts between the trace and the
+            lookup. (P2) The ROUTE trace: a fresh plan's route is recorded right after its classification (pin (2) of the head
+            site), and a dotted plan's classification begins with its head's noted lookup (pins (2) and (4) of the head site);
+            a classification its plan's VALUE runs is preceded by that VALUE's trace instead. Between a written head's lookup
+            and the record the classification demands no cell unless the head's binding is a runtime-target alias
+            (`resolveAliasStructure`), which no compared witness selects. -/
+        example (ev : Expr → EvalCtx → ValEnv → EvalM CountedResult) (route : NeedPlan.Route)
+            (demand : Nat → EvalM CountedResult) (a : Nat) (s : EvalState) (cell : NeedCell)
+            (h : s.needs[a]? = some cell) (hs : cell.state = .suspended) :
+            ∃ k : Except Error CountedResult → EvalM CountedResult,
+              (NeedDemand.step ev route demand a).runState s =
+                (evalAttempt (NeedDemand.suspendedValue ev route demand a cell.suspension) >>= k).runState
+                  { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } := by
+          refine ⟨fun outcome => show EvalM CountedResult from do
+            modify fun s => { s with needs := s.needs.modify a (fun cell => { cell with state := .completed outcome }) }
+            return ← outcome, ?_⟩
+          simp only [NeedDemand.step, EvalM.bind_runState, openGetRunState, h, hs, EvalM.modify_runState]
+
+        /-- THE BREAKPOINT REPLAY: the model's fuel-indexed evaluator (`evalFuel`), except that a recursive call whose ENTRY
+            state satisfies `stop` ends the run with the incomplete outcome, which escapes every handler. Until it fires, the
+            replay runs `evalStep` exactly as `evalFuel` does; a breakpoint that never fires IS `evalFuel`
+            (`openBreakAt_never`). -/
+        def openBreakAt (stop : EvalState → Bool) : Nat → EvalRec
+          | 0 => fun _ => EvalM.incomplete
+          | Nat.succ fuel => fun call =>
+              (show EvalM call.Ret from do
+                if stop (← get) then EvalM.incomplete else evalStep (openBreakAt stop fuel) call).normalizeIncomplete
+
+        theorem openBreakAt_never : ∀ n, openBreakAt (fun _ => false) n = evalFuel n
+          | 0 => rfl
+          | Nat.succ n => by
+            funext call
+            show EvalM.normalizeIncomplete _ = EvalM.normalizeIncomplete _
+            rw [openBreakAt_never n]
+            congr 1
+
+        /-- Whether the plain public run of `expr` reaches a recursive call whose entry state satisfies `stop`. The domain is
+            `openNameRun`'s (an algorithm root accepting zero inputs, pinned to `runResultM` above), and the ordinary run must
+            complete at `initialFuel`, the fuel production tries first, so the replay runs the very computation whose final
+            state the reconstruction reads. -/
+        def openRunStops (expr : Expr) (stop : EvalState → Bool) : Option Bool := do
+          let .algorithmExpr root := (identifyPropertyExpr expr).run' 0 | failure
+          guard (Algorithm.acceptsZeroSuppliedArguments (wireToCaller { callStack := [preludeAlg] } root))
+          let stopped := fun (rec : EvalRec) => ((openNameRun rec root).runState EvalState.empty).1.isIncomplete
+          guard (!stopped (evalFuel initialFuel))
+          return stopped (openBreakAt stop initialFuel)
+
+        /-- (P1) Cell `a`'s VALUE began. -/
+        def openBegun (a : Nat) (s : EvalState) : Bool :=
+          match s.needs[a]? with
+          | some { state := .suspended, .. } => false
+          | some _ => true
+          | none => false
+
+        /-- (P2) Plan `a`'s route was classified: recorded, or classified by its VALUE (which began first). -/
+        def openRouted (a : Nat) (s : EvalState) : Bool :=
+          match s.needs[a]? with
+          | some cell => cell.route.isSome || openBegun a s
+          | none => false
+
+        /-- THE DEMAND ORDER of the compared `cells` (address and observation, in allocation order) of one run, by their
+            traces: for each pair one replay asks whether some call boundary sees the first's trace set and the second's not,
+            another the converse, and exactly one must hold — two traces that flip between the same two boundaries are
+            refused (`none`). The traces are monotone and each flips at its cell's consuming lookup, so the order of the flips
+            is the order of the lookups. Equal observations stay separate entries. -/
+        def openDemandOrder {α : Type} (expr : Expr) (trace : Nat → EvalState → Bool) (cells : List (Nat × α)) :
+            Option (List α) := do
+          let n := cells.length
+          let mut later := Array.replicate n 0
+          for i in List.range n do
+            for j in List.range n do
+              if i < j then
+                let some (a, _) := cells[i]? | failure
+                let some (b, _) := cells[j]? | failure
+                let aFirst ← openRunStops expr (fun s => trace a s && !trace b s)
+                let bFirst ← openRunStops expr (fun s => trace b s && !trace a s)
+                guard (aFirst != bFirst)
+                later := if aFirst then later.modify j (· + 1) else later.modify i (· + 1)
+          let mut ordered := #[]
+          for rank in List.range n do
+            let some i := (List.range n).find? (fun i => later[i]? == some rank) | failure
+            let some (_, x) := cells[i]? | failure
+            ordered := ordered.push x
+          return ordered.toList
+
+        /-- The PLAIN SUPPLIED CALLS of one plain run, in allocation order: every cell whose suspension is a call of a written
+            name, no supplied link's receiver, supplied in a context a retained cell marked, whose VALUE began — its plan's
+            execution, whose first consuming step is the callee's noted lookup — with the selection that lookup consumed
+            (`openConsumptionOf?`) when an `open` provided it. -/
+        def openPlainCallCells (c : ProgramCase) : Option (List (Nat × OpenConsumptionObservation)) := do
+          let (_, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
+          guard (state.needs.size ≤ 1024)
+          let receivers := suppliedLinkReceivers state.needs
+          let mut cells := #[]
+          for address in List.range state.needs.size do
+            if receivers.contains address then continue
+            let some cell := state.needs[address]? | continue
+            let .expression (.call (.resolve name) _) caller _ := cell.suspension | continue
+            if !openBegun address state then continue
+            let some record := caller.inputRecord | continue
+            let owner :: _ := caller.callStack | continue
+            match openConsumptionOf? state record owner name caller with
+            | none => failure
+            | some none => continue
+            | some (some entry) => cells := cells.push (address, entry)
+          return cells.toList
+
+        /-- The PLAIN SUPPLIED DOTTED PLANS of one plain run, in allocation order: every cell whose suspension is an
+            argument-bearing dot edge over a written head path (`openHeadName?`), no supplied link's receiver, supplied in a
+            context a retained cell marked, whose route was classified (`openRouted`) — a classification whose first consuming
+            step is the head's noted lookup — with the selection that lookup consumed when an `open` provided it.
+            An open-provided head on a suspended cell with no recorded route is ambiguous: an early classification can
+            consume its head and fail before recording the route. Refuse the comparison in this state. A member route's
+            second head lookup belongs to its execution. -/
+        def openPlainRouteCells (c : ProgramCase) : Option (List (Nat × OpenConsumptionObservation)) := do
+          let (_, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
+          guard (state.needs.size ≤ 1024)
+          let receivers := suppliedLinkReceivers state.needs
+          let mut cells := #[]
+          for address in List.range state.needs.size do
+            if receivers.contains address then continue
+            let some cell := state.needs[address]? | continue
+            let .expression (.dotMember receiver _ _ (some _)) caller _ := cell.suspension | continue
+            let some name := openHeadName? receiver | continue
+            let some record := caller.inputRecord | continue
+            let owner :: _ := caller.callStack | continue
+            match openConsumptionOf? state record owner name caller with
+            | none => failure
+            | some none => continue
+            | some (some entry) =>
+              guard (openRouted address state)
+              cells := cells.push (address, entry)
+          return cells.toList
+
+        /-- The plain-call trace, in the DEMAND order the breakpoint replays observe. -/
+        def openPlainCallConsumptions (c : ProgramCase) : Option (List String) := do
+          return openTrace (← openDemandOrder c.expr openBegun (← openPlainCallCells c))
+
+        /-- The plain route-head trace, in the order the classifications ran. -/
+        def openPlainRouteConsumptions (c : ProgramCase) : Option (List String) := do
+          return openTrace (← openDemandOrder c.expr openRouted (← openPlainRouteCells c))
+
+        /-- LEAN ONLY: the plain supplied calls' callee names in ALLOCATION order, the order the final heap keeps. -/
+        def openPlainCallOrder (c : ProgramCase) : Option (List String) := do
+          return (← openPlainCallCells c).map (·.2.name)
+
+        /-- LEAN ONLY: the plain dotted plans' head names in ALLOCATION order. -/
+        def openPlainRouteOrder (c : ProgramCase) : Option (List String) := do
+          return (← openPlainRouteCells c).map (·.2.name)
         """;
 }

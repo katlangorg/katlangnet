@@ -12,20 +12,25 @@ evaluator ran on every route (plain, counted, generic, optimized, suspending asy
 (per property name, and in total), on success and on failure alike (KL-06). A successful
 case's `structural` guard also pins the C# `kl-struct-v1` identity of its value against the
 Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). A case of an R-1
-family (HP-19 to HP-26) also guards its `openConsumptions`, `openReceiverConsumptions`,
-`openInvocationReceiverConsumptions` and `openReceiverHeadConsumptions` (ledger R-1, the
-open-target rule's evidence): the open selections its retained cells' computations consume
-at a supplied name's projection, at a supplied link receiver's callee, at a planned
-`.Algorithm` invocation's receiver and at a supplied link's dotted receiver's head, each
-with its target admissions in order, against the C# observation (`OpenConsumptionTrace`).
-A failing guard is a Lean/C# divergence on that case. A reviewed divergence (the R-1
+family (HP-19 to HP-27) also guards its `openConsumptions`, `openReceiverConsumptions`,
+`openInvocationReceiverConsumptions`, `openReceiverHeadConsumptions`,
+`openPlainCallConsumptions` and `openPlainRouteConsumptions` (ledger R-1, the open-target
+rule's evidence): the open selections its retained cells' computations consume at a supplied
+name's projection, at a supplied link receiver's callee, at a planned `.Algorithm`
+invocation's receiver, at a supplied link's dotted receiver's head, at a plain supplied
+call's callee and at a plain supplied dotted plan's route head, each with its target
+admissions in order, against the C# observation (`OpenConsumptionTrace`). The two plain
+sites follow the demand order that breakpoint replays of the Lean run observe
+(`openBreakAt`, `openDemandOrder`). An equality guard requires a definite observation from Lean.
+A missing trace also fails the guard, including a suspended open-provided head with no recorded route.
+A reviewed divergence (the R-1
 head-repeat witnesses HP-25a…h, an owner decision) is excluded from the comparable partition:
 its guards pin Lean's own observation, refusal payload and publications, and that it is not
 C#'s; `openPlanRouteStates` pins each early-route witness's plan state (Lean only).
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
-- corpus cases: 254
-- comparable cases: 246
+- corpus cases: 258
+- comparable cases: 250
 - known divergences, pinned on both sides and excluded from comparison: 8
 
 Regenerate from the repo root with:
@@ -738,28 +743,6 @@ def openReceiverConsumptionObservations (c : ProgramCase) : Option (List OpenCon
     | some (some entry) => entries := entries.push entry
   return entries.toList
 
-/-- NOT COMPARED, AND WHY: the callee names of the PLAIN supplied calls — no supplied link's receiver — whose VALUE
-    computation began inside a retained cell's computation and selected through an `open`, in allocation order.
-    Such a cell is allocated when its call's supply is formed and demanded whenever its consumer needs it, and the
-    final heap keeps no record of that order: allocation order is all this reconstruction can give. -/
-def openPlainCallOrder (c : ProgramCase) : Option (List String) := do
-  let (_, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
-  guard (state.needs.size ≤ 1024)
-  let receivers := suppliedLinkReceivers state.needs
-  let mut names := #[]
-  for address in List.range state.needs.size do
-    if receivers.contains address then continue
-    let some cell := state.needs[address]? | continue
-    let .expression (.call (.resolve name) _) caller _ := cell.suspension | continue
-    if let .suspended := cell.state then continue
-    let some record := caller.inputRecord | continue
-    let owner :: _ := caller.callStack | continue
-    match openConsumptionOf? state record owner name caller with
-    | none => failure
-    | some none => continue
-    | some (some entry) => names := names.push entry.name
-  return names.toList
-
 /-- The written HEAD name of a receiver path: the name itself, or the name a chain of ARGUMENTLESS dot edges starts
     from (`Lib.Box`: `Lib`); none for every other receiver. Pins (4): the path's first consuming step is the
     head's noted lookup. C#: `OpenSelectionObservations.HeadNameOf`. -/
@@ -991,6 +974,164 @@ def openPlanRouteStates (c : ProgramCase) : Option (List String) := do
     let some _ := caller.inputRecord | continue
     entries := entries.push (name ++ "." ++ member ++ " route=" ++ openRouteText cell.route ++ " value=" ++ openValueText cell.state)
   return entries.toList
+
+/-- THE PLAIN SITES AND THEIR DEMAND ORDER (December 2026). A PLAIN supplied plan — a supplied call or dotted plan that
+    is no supplied link's receiver — is allocated when its consumer's supply is formed and demanded whenever that
+    consumer needs it, so the final heap's allocation order is not the order of its consuming lookups (HP-24f:
+    `Pick(G(k), H(k))` allocates `G(k)` first, `Pick(a, b) = b + a` demands `H(k)` first). The order is OBSERVED: the plain
+    run is replayed through the model's own fuel-indexed evaluator with a breakpoint, and each compared cell carries a
+    monotone TRACE in the state that flips at its consuming lookup. (P1) The VALUE trace: demanding a suspended cell
+    marks it `evaluating` before its computation starts (`NeedDemand.step` is the only writer of `NeedCell.state`). For
+    a call of a written name the computation's route needs no lookup and its execution's first phase is the callee's
+    noted lookup (pins (2) and (3) of the receiver site), so no other cell's VALUE starts between the trace and the
+    lookup. (P2) The ROUTE trace: a fresh plan's route is recorded right after its classification (pin (2) of the head
+    site), and a dotted plan's classification begins with its head's noted lookup (pins (2) and (4) of the head site);
+    a classification its plan's VALUE runs is preceded by that VALUE's trace instead. Between a written head's lookup
+    and the record the classification demands no cell unless the head's binding is a runtime-target alias
+    (`resolveAliasStructure`), which no compared witness selects. -/
+example (ev : Expr → EvalCtx → ValEnv → EvalM CountedResult) (route : NeedPlan.Route)
+    (demand : Nat → EvalM CountedResult) (a : Nat) (s : EvalState) (cell : NeedCell)
+    (h : s.needs[a]? = some cell) (hs : cell.state = .suspended) :
+    ∃ k : Except Error CountedResult → EvalM CountedResult,
+      (NeedDemand.step ev route demand a).runState s =
+        (evalAttempt (NeedDemand.suspendedValue ev route demand a cell.suspension) >>= k).runState
+          { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } := by
+  refine ⟨fun outcome => show EvalM CountedResult from do
+    modify fun s => { s with needs := s.needs.modify a (fun cell => { cell with state := .completed outcome }) }
+    return ← outcome, ?_⟩
+  simp only [NeedDemand.step, EvalM.bind_runState, openGetRunState, h, hs, EvalM.modify_runState]
+
+/-- THE BREAKPOINT REPLAY: the model's fuel-indexed evaluator (`evalFuel`), except that a recursive call whose ENTRY
+    state satisfies `stop` ends the run with the incomplete outcome, which escapes every handler. Until it fires, the
+    replay runs `evalStep` exactly as `evalFuel` does; a breakpoint that never fires IS `evalFuel`
+    (`openBreakAt_never`). -/
+def openBreakAt (stop : EvalState → Bool) : Nat → EvalRec
+  | 0 => fun _ => EvalM.incomplete
+  | Nat.succ fuel => fun call =>
+      (show EvalM call.Ret from do
+        if stop (← get) then EvalM.incomplete else evalStep (openBreakAt stop fuel) call).normalizeIncomplete
+
+theorem openBreakAt_never : ∀ n, openBreakAt (fun _ => false) n = evalFuel n
+  | 0 => rfl
+  | Nat.succ n => by
+    funext call
+    show EvalM.normalizeIncomplete _ = EvalM.normalizeIncomplete _
+    rw [openBreakAt_never n]
+    congr 1
+
+/-- Whether the plain public run of `expr` reaches a recursive call whose entry state satisfies `stop`. The domain is
+    `openNameRun`'s (an algorithm root accepting zero inputs, pinned to `runResultM` above), and the ordinary run must
+    complete at `initialFuel`, the fuel production tries first, so the replay runs the very computation whose final
+    state the reconstruction reads. -/
+def openRunStops (expr : Expr) (stop : EvalState → Bool) : Option Bool := do
+  let .algorithmExpr root := (identifyPropertyExpr expr).run' 0 | failure
+  guard (Algorithm.acceptsZeroSuppliedArguments (wireToCaller { callStack := [preludeAlg] } root))
+  let stopped := fun (rec : EvalRec) => ((openNameRun rec root).runState EvalState.empty).1.isIncomplete
+  guard (!stopped (evalFuel initialFuel))
+  return stopped (openBreakAt stop initialFuel)
+
+/-- (P1) Cell `a`'s VALUE began. -/
+def openBegun (a : Nat) (s : EvalState) : Bool :=
+  match s.needs[a]? with
+  | some { state := .suspended, .. } => false
+  | some _ => true
+  | none => false
+
+/-- (P2) Plan `a`'s route was classified: recorded, or classified by its VALUE (which began first). -/
+def openRouted (a : Nat) (s : EvalState) : Bool :=
+  match s.needs[a]? with
+  | some cell => cell.route.isSome || openBegun a s
+  | none => false
+
+/-- THE DEMAND ORDER of the compared `cells` (address and observation, in allocation order) of one run, by their
+    traces: for each pair one replay asks whether some call boundary sees the first's trace set and the second's not,
+    another the converse, and exactly one must hold — two traces that flip between the same two boundaries are
+    refused (`none`). The traces are monotone and each flips at its cell's consuming lookup, so the order of the flips
+    is the order of the lookups. Equal observations stay separate entries. -/
+def openDemandOrder {α : Type} (expr : Expr) (trace : Nat → EvalState → Bool) (cells : List (Nat × α)) :
+    Option (List α) := do
+  let n := cells.length
+  let mut later := Array.replicate n 0
+  for i in List.range n do
+    for j in List.range n do
+      if i < j then
+        let some (a, _) := cells[i]? | failure
+        let some (b, _) := cells[j]? | failure
+        let aFirst ← openRunStops expr (fun s => trace a s && !trace b s)
+        let bFirst ← openRunStops expr (fun s => trace b s && !trace a s)
+        guard (aFirst != bFirst)
+        later := if aFirst then later.modify j (· + 1) else later.modify i (· + 1)
+  let mut ordered := #[]
+  for rank in List.range n do
+    let some i := (List.range n).find? (fun i => later[i]? == some rank) | failure
+    let some (_, x) := cells[i]? | failure
+    ordered := ordered.push x
+  return ordered.toList
+
+/-- The PLAIN SUPPLIED CALLS of one plain run, in allocation order: every cell whose suspension is a call of a written
+    name, no supplied link's receiver, supplied in a context a retained cell marked, whose VALUE began — its plan's
+    execution, whose first consuming step is the callee's noted lookup — with the selection that lookup consumed
+    (`openConsumptionOf?`) when an `open` provided it. -/
+def openPlainCallCells (c : ProgramCase) : Option (List (Nat × OpenConsumptionObservation)) := do
+  let (_, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
+  guard (state.needs.size ≤ 1024)
+  let receivers := suppliedLinkReceivers state.needs
+  let mut cells := #[]
+  for address in List.range state.needs.size do
+    if receivers.contains address then continue
+    let some cell := state.needs[address]? | continue
+    let .expression (.call (.resolve name) _) caller _ := cell.suspension | continue
+    if !openBegun address state then continue
+    let some record := caller.inputRecord | continue
+    let owner :: _ := caller.callStack | continue
+    match openConsumptionOf? state record owner name caller with
+    | none => failure
+    | some none => continue
+    | some (some entry) => cells := cells.push (address, entry)
+  return cells.toList
+
+/-- The PLAIN SUPPLIED DOTTED PLANS of one plain run, in allocation order: every cell whose suspension is an
+    argument-bearing dot edge over a written head path (`openHeadName?`), no supplied link's receiver, supplied in a
+    context a retained cell marked, whose route was classified (`openRouted`) — a classification whose first consuming
+    step is the head's noted lookup — with the selection that lookup consumed when an `open` provided it.
+    An open-provided head on a suspended cell with no recorded route is ambiguous: an early classification can
+    consume its head and fail before recording the route. Refuse the comparison in this state. A member route's
+    second head lookup belongs to its execution. -/
+def openPlainRouteCells (c : ProgramCase) : Option (List (Nat × OpenConsumptionObservation)) := do
+  let (_, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
+  guard (state.needs.size ≤ 1024)
+  let receivers := suppliedLinkReceivers state.needs
+  let mut cells := #[]
+  for address in List.range state.needs.size do
+    if receivers.contains address then continue
+    let some cell := state.needs[address]? | continue
+    let .expression (.dotMember receiver _ _ (some _)) caller _ := cell.suspension | continue
+    let some name := openHeadName? receiver | continue
+    let some record := caller.inputRecord | continue
+    let owner :: _ := caller.callStack | continue
+    match openConsumptionOf? state record owner name caller with
+    | none => failure
+    | some none => continue
+    | some (some entry) =>
+      guard (openRouted address state)
+      cells := cells.push (address, entry)
+  return cells.toList
+
+/-- The plain-call trace, in the DEMAND order the breakpoint replays observe. -/
+def openPlainCallConsumptions (c : ProgramCase) : Option (List String) := do
+  return openTrace (← openDemandOrder c.expr openBegun (← openPlainCallCells c))
+
+/-- The plain route-head trace, in the order the classifications ran. -/
+def openPlainRouteConsumptions (c : ProgramCase) : Option (List String) := do
+  return openTrace (← openDemandOrder c.expr openRouted (← openPlainRouteCells c))
+
+/-- LEAN ONLY: the plain supplied calls' callee names in ALLOCATION order, the order the final heap keeps. -/
+def openPlainCallOrder (c : ProgramCase) : Option (List String) := do
+  return (← openPlainCallCells c).map (·.2.name)
+
+/-- LEAN ONLY: the plain dotted plans' head names in ALLOCATION order. -/
+def openPlainRouteOrder (c : ProgramCase) : Option (List String) := do
+  return (← openPlainRouteCells c).map (·.2.name)
 
 -- Exporter cross-check (KL-07; StructuralIdentityExamples): every Lean-comparable example
 -- value was built by C# and is written here as a Lean literal; the expected text is the C#
@@ -2208,6 +2349,8 @@ def hp_19a : Expr :=
 #guard openReceiverConsumptions hp_19a == some []
 #guard openInvocationReceiverConsumptions hp_19a == some []
 #guard openReceiverHeadConsumptions hp_19a == some []
+#guard openPlainCallConsumptions hp_19a == some []
+#guard openPlainRouteConsumptions hp_19a == some []
 
 -- HP-19b: R-1: the same sibling establishing the cell itself is refused at the written y, the direct read's unknownName (the other row order)
 def hp_19b : Expr :=
@@ -2220,6 +2363,8 @@ def hp_19b : Expr :=
 #guard openReceiverConsumptions hp_19b == some []
 #guard openInvocationReceiverConsumptions hp_19b == some []
 #guard openReceiverHeadConsumptions hp_19b == some []
+#guard openPlainCallConsumptions hp_19b == some []
+#guard openPlainRouteConsumptions hp_19b == some []
 
 -- HP-19c: R-1: a falsely exported bare read of a parameter-rooted path alias after an attached read is refused (the value route)
 def hp_19c : Expr :=
@@ -2232,6 +2377,8 @@ def hp_19c : Expr :=
 #guard openReceiverConsumptions hp_19c == some []
 #guard openInvocationReceiverConsumptions hp_19c == some []
 #guard openReceiverHeadConsumptions hp_19c == some []
+#guard openPlainCallConsumptions hp_19c == some []
+#guard openPlainRouteConsumptions hp_19c == some []
 
 -- HP-19d: R-1: a local-only HIT inside the cell's computation is recorded, so the reuse is refused
 def hp_19d : Expr :=
@@ -2245,6 +2392,8 @@ def hp_19d : Expr :=
 #guard openReceiverConsumptions hp_19d == some []
 #guard openInvocationReceiverConsumptions hp_19d == some []
 #guard openReceiverHeadConsumptions hp_19d == some []
+#guard openPlainCallConsumptions hp_19d == some []
+#guard openPlainRouteConsumptions hp_19d == some []
 
 -- HP-19e: R-1: a cell whose computation reuses another retained cell takes its read, so the reuse is refused
 def hp_19e : Expr :=
@@ -2257,6 +2406,8 @@ def hp_19e : Expr :=
 #guard openReceiverConsumptions hp_19e == some []
 #guard openInvocationReceiverConsumptions hp_19e == some []
 #guard openReceiverHeadConsumptions hp_19e == some []
+#guard openPlainCallConsumptions hp_19e == some []
+#guard openPlainRouteConsumptions hp_19e == some []
 
 -- HP-19f: R-1 control: an INDEPENDENT local-only alias cell is shared with the falsely exported sibling
 def hp_19f : Expr :=
@@ -2269,6 +2420,8 @@ def hp_19f : Expr :=
 #guard openReceiverConsumptions hp_19f == some []
 #guard openInvocationReceiverConsumptions hp_19f == some []
 #guard openReceiverHeadConsumptions hp_19f == some []
+#guard openPlainCallConsumptions hp_19f == some []
+#guard openPlainRouteConsumptions hp_19f == some []
 
 -- HP-19g: R-1 control: the witness correctly classified keeps S[S[6, 6], S[10, 10]]
 def hp_19g : Expr :=
@@ -2281,6 +2434,8 @@ def hp_19g : Expr :=
 #guard openReceiverConsumptions hp_19g == some []
 #guard openInvocationReceiverConsumptions hp_19g == some []
 #guard openReceiverHeadConsumptions hp_19g == some []
+#guard openPlainCallConsumptions hp_19g == some []
+#guard openPlainRouteConsumptions hp_19g == some []
 
 -- HP-19h: R-1: a falsely exported sibling reading a lazy position of a reused cell is refused at the deferred read (formerly S[S[2, 2], S[2, 3]], unrefused)
 def hp_19h : Expr :=
@@ -2294,6 +2449,8 @@ def hp_19h : Expr :=
 #guard openReceiverConsumptions hp_19h == some []
 #guard openInvocationReceiverConsumptions hp_19h == some []
 #guard openReceiverHeadConsumptions hp_19h == some []
+#guard openPlainCallConsumptions hp_19h == some []
+#guard openPlainRouteConsumptions hp_19h == some []
 
 -- HP-19i: R-1: the same sibling establishing the cell itself is refused at the same deferred read (the other row order)
 def hp_19i : Expr :=
@@ -2307,6 +2464,8 @@ def hp_19i : Expr :=
 #guard openReceiverConsumptions hp_19i == some []
 #guard openInvocationReceiverConsumptions hp_19i == some []
 #guard openReceiverHeadConsumptions hp_19i == some []
+#guard openPlainCallConsumptions hp_19i == some []
+#guard openPlainRouteConsumptions hp_19i == some []
 
 -- HP-19j: R-1 (owner decision): after the sibling read only the count, the attached row's later read of a position uses the row's own input
 def hp_19j : Expr :=
@@ -2320,6 +2479,8 @@ def hp_19j : Expr :=
 #guard openReceiverConsumptions hp_19j == some []
 #guard openInvocationReceiverConsumptions hp_19j == some []
 #guard openReceiverHeadConsumptions hp_19j == some []
+#guard openPlainCallConsumptions hp_19j == some []
+#guard openPlainRouteConsumptions hp_19j == some []
 
 -- HP-19k: R-1: a lazy value carried out of the sibling unread and read by the ROW is the row's own read
 def hp_19k : Expr :=
@@ -2333,6 +2494,8 @@ def hp_19k : Expr :=
 #guard openReceiverConsumptions hp_19k == some []
 #guard openInvocationReceiverConsumptions hp_19k == some []
 #guard openReceiverHeadConsumptions hp_19k == some []
+#guard openPlainCallConsumptions hp_19k == some []
+#guard openPlainRouteConsumptions hp_19k == some []
 
 -- HP-19l: R-1: a cell whose VALUE is another cell's lazy value is refused at the deferred read
 def hp_19l : Expr :=
@@ -2347,6 +2510,8 @@ def hp_19l : Expr :=
 #guard openReceiverConsumptions hp_19l == some []
 #guard openInvocationReceiverConsumptions hp_19l == some []
 #guard openReceiverHeadConsumptions hp_19l == some []
+#guard openPlainCallConsumptions hp_19l == some []
+#guard openPlainRouteConsumptions hp_19l == some []
 
 -- HP-19m: R-1 control: an INDEPENDENT lazy value is shared with the falsely exported sibling
 def hp_19m : Expr :=
@@ -2360,6 +2525,8 @@ def hp_19m : Expr :=
 #guard openReceiverConsumptions hp_19m == some []
 #guard openInvocationReceiverConsumptions hp_19m == some []
 #guard openReceiverHeadConsumptions hp_19m == some []
+#guard openPlainCallConsumptions hp_19m == some []
+#guard openPlainRouteConsumptions hp_19m == some []
 
 -- HP-19n: R-1 control: the lazy witness correctly classified keeps S[S[2, 2], S[2, 3]]
 def hp_19n : Expr :=
@@ -2373,6 +2540,8 @@ def hp_19n : Expr :=
 #guard openReceiverConsumptions hp_19n == some []
 #guard openInvocationReceiverConsumptions hp_19n == some []
 #guard openReceiverHeadConsumptions hp_19n == some []
+#guard openPlainCallConsumptions hp_19n == some []
+#guard openPlainRouteConsumptions hp_19n == some []
 
 -- HP-19o: R-1 (owner decision): the count-only sibling FIRST establishes the cell at the call's own watermark, and the row's later position read uses the row's own input
 def hp_19o : Expr :=
@@ -2386,6 +2555,8 @@ def hp_19o : Expr :=
 #guard openReceiverConsumptions hp_19o == some []
 #guard openInvocationReceiverConsumptions hp_19o == some []
 #guard openReceiverHeadConsumptions hp_19o == some []
+#guard openPlainCallConsumptions hp_19o == some []
+#guard openPlainRouteConsumptions hp_19o == some []
 
 -- HP-19p: R-1: a warm cell still enforces the reader's access — the sibling demands a position the row already read, and its reuse is refused
 def hp_19p : Expr :=
@@ -2399,6 +2570,8 @@ def hp_19p : Expr :=
 #guard openReceiverConsumptions hp_19p == some []
 #guard openInvocationReceiverConsumptions hp_19p == some []
 #guard openReceiverHeadConsumptions hp_19p == some []
+#guard openPlainCallConsumptions hp_19p == some []
+#guard openPlainRouteConsumptions hp_19p == some []
 
 -- HP-19q: R-1: a second falsely exported sibling that demands the escaped position is refused at the deferred read
 def hp_19q : Expr :=
@@ -2413,6 +2586,8 @@ def hp_19q : Expr :=
 #guard openReceiverConsumptions hp_19q == some []
 #guard openInvocationReceiverConsumptions hp_19q == some []
 #guard openReceiverHeadConsumptions hp_19q == some []
+#guard openPlainCallConsumptions hp_19q == some []
+#guard openPlainRouteConsumptions hp_19q == some []
 
 -- HP-19r: R-1 control (correctly classified): a list forwarded through a second root alias keeps its freshly owned input
 def hp_19r : Expr :=
@@ -2427,6 +2602,8 @@ def hp_19r : Expr :=
 #guard openReceiverConsumptions hp_19r == some []
 #guard openInvocationReceiverConsumptions hp_19r == some []
 #guard openReceiverHeadConsumptions hp_19r == some []
+#guard openPlainCallConsumptions hp_19r == some []
+#guard openPlainRouteConsumptions hp_19r == some []
 
 -- HP-19s: R-1 control (correctly classified): the same with the count reads in the other order
 def hp_19s : Expr :=
@@ -2441,6 +2618,8 @@ def hp_19s : Expr :=
 #guard openReceiverConsumptions hp_19s == some []
 #guard openInvocationReceiverConsumptions hp_19s == some []
 #guard openReceiverHeadConsumptions hp_19s == some []
+#guard openPlainCallConsumptions hp_19s == some []
+#guard openPlainRouteConsumptions hp_19s == some []
 
 -- HP-19t: R-1 control (correctly classified): the same with the exported reader establishing the second alias
 def hp_19t : Expr :=
@@ -2455,6 +2634,8 @@ def hp_19t : Expr :=
 #guard openReceiverConsumptions hp_19t == some []
 #guard openInvocationReceiverConsumptions hp_19t == some []
 #guard openReceiverHeadConsumptions hp_19t == some []
+#guard openPlainCallConsumptions hp_19t == some []
+#guard openPlainRouteConsumptions hp_19t == some []
 
 -- HP-19u: R-1: an admitted access of a local-only member is the cell's input read, so the sibling's reuse is refused although the member's body never reads y
 def hp_19u : Expr :=
@@ -2467,6 +2648,8 @@ def hp_19u : Expr :=
 #guard openReceiverConsumptions hp_19u == some []
 #guard openInvocationReceiverConsumptions hp_19u == some []
 #guard openReceiverHeadConsumptions hp_19u == some []
+#guard openPlainCallConsumptions hp_19u == some []
+#guard openPlainRouteConsumptions hp_19u == some []
 
 -- HP-19v: R-1: the same sibling establishing the cell is refused at the member access (the other row order)
 def hp_19v : Expr :=
@@ -2479,6 +2662,8 @@ def hp_19v : Expr :=
 #guard openReceiverConsumptions hp_19v == some []
 #guard openInvocationReceiverConsumptions hp_19v == some []
 #guard openReceiverHeadConsumptions hp_19v == some []
+#guard openPlainCallConsumptions hp_19v == some []
+#guard openPlainRouteConsumptions hp_19v == some []
 
 -- HP-19w: R-1 control: the member witness correctly classified keeps S[6, 6]
 def hp_19w : Expr :=
@@ -2491,6 +2676,8 @@ def hp_19w : Expr :=
 #guard openReceiverConsumptions hp_19w == some []
 #guard openInvocationReceiverConsumptions hp_19w == some []
 #guard openReceiverHeadConsumptions hp_19w == some []
+#guard openPlainCallConsumptions hp_19w == some []
+#guard openPlainRouteConsumptions hp_19w == some []
 
 -- HP-19x: R-1: the same through a CALL of the local-only member as the cell's receiver
 def hp_19x : Expr :=
@@ -2503,6 +2690,8 @@ def hp_19x : Expr :=
 #guard openReceiverConsumptions hp_19x == some []
 #guard openInvocationReceiverConsumptions hp_19x == some []
 #guard openReceiverHeadConsumptions hp_19x == some []
+#guard openPlainCallConsumptions hp_19x == some []
+#guard openPlainRouteConsumptions hp_19x == some []
 
 -- HP-19y: R-1: the member call with the sibling first is refused at the member access
 def hp_19y : Expr :=
@@ -2515,6 +2704,8 @@ def hp_19y : Expr :=
 #guard openReceiverConsumptions hp_19y == some []
 #guard openInvocationReceiverConsumptions hp_19y == some []
 #guard openReceiverHeadConsumptions hp_19y == some []
+#guard openPlainCallConsumptions hp_19y == some []
+#guard openPlainRouteConsumptions hp_19y == some []
 
 -- HP-19z: R-1: a cold VALUE channel of a cell known to depend on y is refused before it runs
 def hp_19z : Expr :=
@@ -2527,6 +2718,8 @@ def hp_19z : Expr :=
 #guard openReceiverConsumptions hp_19z == some []
 #guard openInvocationReceiverConsumptions hp_19z == some []
 #guard openReceiverHeadConsumptions hp_19z == some []
+#guard openPlainCallConsumptions hp_19z == some []
+#guard openPlainRouteConsumptions hp_19z == some []
 
 -- HP-20a: R-1 (open route): an open-provided local-only member's admitted access is the cell's input read, so the sibling's reuse is refused (formerly S[6, 6], unrefused)
 def hp_20a : Expr :=
@@ -2539,6 +2732,8 @@ def hp_20a : Expr :=
 #guard openReceiverConsumptions hp_20a == some []
 #guard openInvocationReceiverConsumptions hp_20a == some []
 #guard openReceiverHeadConsumptions hp_20a == some []
+#guard openPlainCallConsumptions hp_20a == some []
+#guard openPlainRouteConsumptions hp_20a == some []
 
 -- HP-20b: R-1 (open route): the same sibling establishing the cell is refused at the member access in the row (the other row order)
 def hp_20b : Expr :=
@@ -2551,6 +2746,8 @@ def hp_20b : Expr :=
 #guard openReceiverConsumptions hp_20b == some []
 #guard openInvocationReceiverConsumptions hp_20b == some []
 #guard openReceiverHeadConsumptions hp_20b == some []
+#guard openPlainCallConsumptions hp_20b == some []
+#guard openPlainRouteConsumptions hp_20b == some []
 
 -- HP-20c: R-1 control: the open witness correctly classified keeps S[6, 6]
 def hp_20c : Expr :=
@@ -2563,6 +2760,8 @@ def hp_20c : Expr :=
 #guard openReceiverConsumptions hp_20c == some []
 #guard openInvocationReceiverConsumptions hp_20c == some []
 #guard openReceiverHeadConsumptions hp_20c == some []
+#guard openPlainCallConsumptions hp_20c == some []
+#guard openPlainRouteConsumptions hp_20c == some []
 
 -- HP-20d: R-1 (open route): the access recorded on a cell whose reuse the row's cell makes is forwarded, so the sibling's reuse is refused
 def hp_20d : Expr :=
@@ -2575,6 +2774,8 @@ def hp_20d : Expr :=
 #guard openReceiverConsumptions hp_20d == some []
 #guard openInvocationReceiverConsumptions hp_20d == some []
 #guard openReceiverHeadConsumptions hp_20d == some []
+#guard openPlainCallConsumptions hp_20d == some []
+#guard openPlainRouteConsumptions hp_20d == some []
 
 -- HP-20e: R-1 (open route): the forwarded shape with the sibling first is refused at the member access
 def hp_20e : Expr :=
@@ -2587,6 +2788,8 @@ def hp_20e : Expr :=
 #guard openReceiverConsumptions hp_20e == some []
 #guard openInvocationReceiverConsumptions hp_20e == some []
 #guard openReceiverHeadConsumptions hp_20e == some []
+#guard openPlainCallConsumptions hp_20e == some []
+#guard openPlainRouteConsumptions hp_20e == some []
 
 -- HP-20f: R-1 (open route): a cold VALUE channel of a cell known to depend on an open access is refused before its effect runs
 def hp_20f : Expr :=
@@ -2600,6 +2803,8 @@ def hp_20f : Expr :=
 #guard openReceiverConsumptions hp_20f == some ["A|Sel|Box|captured(y)@0|"]
 #guard openInvocationReceiverConsumptions hp_20f == some []
 #guard openReceiverHeadConsumptions hp_20f == some []
+#guard openPlainCallConsumptions hp_20f == some []
+#guard openPlainRouteConsumptions hp_20f == some []
 
 -- HP-20g: R-1 control: an EXPORTED member of a local-only provider is no input; the exported sibling shares the cell
 def hp_20g : Expr :=
@@ -2612,6 +2817,8 @@ def hp_20g : Expr :=
 #guard openReceiverConsumptions hp_20g == some []
 #guard openInvocationReceiverConsumptions hp_20g == some []
 #guard openReceiverHeadConsumptions hp_20g == some []
+#guard openPlainCallConsumptions hp_20g == some []
+#guard openPlainRouteConsumptions hp_20g == some []
 
 -- HP-20h: R-1 open-target rule: a local-only open target's path step is the cell's input read, so the sibling's reuse is refused (attached read first; formerly S[6, 6], unrefused)
 def hp_20h : Expr :=
@@ -2624,6 +2831,8 @@ def hp_20h : Expr :=
 #guard openReceiverConsumptions hp_20h == some []
 #guard openInvocationReceiverConsumptions hp_20h == some []
 #guard openReceiverHeadConsumptions hp_20h == some []
+#guard openPlainCallConsumptions hp_20h == some []
+#guard openPlainRouteConsumptions hp_20h == some []
 
 -- HP-20i: R-1 open-target rule: the sibling first is refused at the target's step Sub (formerly S[6, 6], unrefused)
 def hp_20i : Expr :=
@@ -2636,6 +2845,8 @@ def hp_20i : Expr :=
 #guard openReceiverConsumptions hp_20i == some []
 #guard openInvocationReceiverConsumptions hp_20i == some []
 #guard openReceiverHeadConsumptions hp_20i == some []
+#guard openPlainCallConsumptions hp_20i == some []
+#guard openPlainRouteConsumptions hp_20i == some []
 
 -- HP-22a: R-1 open-target rule: the sibling's own direct use through open Box.Sub is refused at the step Sub
 def hp_22a : Expr :=
@@ -2648,6 +2859,8 @@ def hp_22a : Expr :=
 #guard openReceiverConsumptions hp_22a == some []
 #guard openInvocationReceiverConsumptions hp_22a == some []
 #guard openReceiverHeadConsumptions hp_22a == some []
+#guard openPlainCallConsumptions hp_22a == some []
+#guard openPlainRouteConsumptions hp_22a == some []
 
 -- HP-22b: R-1 open-target rule: open L with L = Box.Sub, attached read first — the reuse is refused (formerly unrefused)
 def hp_22b : Expr :=
@@ -2660,6 +2873,8 @@ def hp_22b : Expr :=
 #guard openReceiverConsumptions hp_22b == some []
 #guard openInvocationReceiverConsumptions hp_22b == some []
 #guard openReceiverHeadConsumptions hp_22b == some []
+#guard openPlainCallConsumptions hp_22b == some []
+#guard openPlainRouteConsumptions hp_22b == some []
 
 -- HP-22c: R-1 open-target rule: open L with L = Box.Sub, the sibling first — refused at the reference's step Sub (formerly unrefused)
 def hp_22c : Expr :=
@@ -2672,6 +2887,8 @@ def hp_22c : Expr :=
 #guard openReceiverConsumptions hp_22c == some []
 #guard openInvocationReceiverConsumptions hp_22c == some []
 #guard openReceiverHeadConsumptions hp_22c == some []
+#guard openPlainCallConsumptions hp_22c == some []
+#guard openPlainRouteConsumptions hp_22c == some []
 
 -- HP-22d: R-1 open-target rule: the sibling's own direct use through open L is refused at the reference's step Sub
 def hp_22d : Expr :=
@@ -2684,6 +2901,8 @@ def hp_22d : Expr :=
 #guard openReceiverConsumptions hp_22d == some []
 #guard openInvocationReceiverConsumptions hp_22d == some []
 #guard openReceiverHeadConsumptions hp_22d == some []
+#guard openPlainCallConsumptions hp_22d == some []
+#guard openPlainRouteConsumptions hp_22d == some []
 
 -- HP-22e: R-1 open-target rule: the row reads through the level first (memoized in C#), attached read of the cell next — the reuse is refused, as from a cold level
 def hp_22e : Expr :=
@@ -2696,6 +2915,8 @@ def hp_22e : Expr :=
 #guard openReceiverConsumptions hp_22e == some []
 #guard openInvocationReceiverConsumptions hp_22e == some []
 #guard openReceiverHeadConsumptions hp_22e == some []
+#guard openPlainCallConsumptions hp_22e == some []
+#guard openPlainRouteConsumptions hp_22e == some []
 
 -- HP-22f: R-1 open-target rule: the row reads through the level first, the sibling establishes the cell — refused at the step, as from a cold level
 def hp_22f : Expr :=
@@ -2708,6 +2929,8 @@ def hp_22f : Expr :=
 #guard openReceiverConsumptions hp_22f == some []
 #guard openInvocationReceiverConsumptions hp_22f == some []
 #guard openReceiverHeadConsumptions hp_22f == some []
+#guard openPlainCallConsumptions hp_22f == some []
+#guard openPlainRouteConsumptions hp_22f == some []
 
 -- HP-22g: R-1 open-target rule: G from the self-contained Other beside a local-only sibling target, attached read first — the unrelated target's admission is recorded, the reuse refused
 def hp_22g : Expr :=
@@ -2720,6 +2943,8 @@ def hp_22g : Expr :=
 #guard openReceiverConsumptions hp_22g == some []
 #guard openInvocationReceiverConsumptions hp_22g == some []
 #guard openReceiverHeadConsumptions hp_22g == some []
+#guard openPlainCallConsumptions hp_22g == some []
+#guard openPlainRouteConsumptions hp_22g == some []
 
 -- HP-22h: R-1 open-target rule: the unrelated local-only sibling target, the sibling first — refused at the unrelated target's step
 def hp_22h : Expr :=
@@ -2732,6 +2957,8 @@ def hp_22h : Expr :=
 #guard openReceiverConsumptions hp_22h == some []
 #guard openInvocationReceiverConsumptions hp_22h == some []
 #guard openReceiverHeadConsumptions hp_22h == some []
+#guard openPlainCallConsumptions hp_22h == some []
+#guard openPlainRouteConsumptions hp_22h == some []
 
 -- HP-22i: R-1 open-target rule: the sibling's own direct use is refused at the unrelated target's step (fail-fast resolution)
 def hp_22i : Expr :=
@@ -2744,6 +2971,8 @@ def hp_22i : Expr :=
 #guard openReceiverConsumptions hp_22i == some []
 #guard openInvocationReceiverConsumptions hp_22i == some []
 #guard openReceiverHeadConsumptions hp_22i == some []
+#guard openPlainCallConsumptions hp_22i == some []
+#guard openPlainRouteConsumptions hp_22i == some []
 
 -- HP-22j: R-1 open-target rule: a consulted level that does not decide the name (the root's open Other does), the sibling first — refused at that level's step
 def hp_22j : Expr :=
@@ -2756,6 +2985,8 @@ def hp_22j : Expr :=
 #guard openReceiverConsumptions hp_22j == some []
 #guard openInvocationReceiverConsumptions hp_22j == some []
 #guard openReceiverHeadConsumptions hp_22j == some []
+#guard openPlainCallConsumptions hp_22j == some []
+#guard openPlainRouteConsumptions hp_22j == some []
 
 -- HP-22k: R-1 open-target rule: the sibling's own direct use is refused at the consulted level's step
 def hp_22k : Expr :=
@@ -2768,6 +2999,8 @@ def hp_22k : Expr :=
 #guard openReceiverConsumptions hp_22k == some []
 #guard openInvocationReceiverConsumptions hp_22k == some []
 #guard openReceiverHeadConsumptions hp_22k == some []
+#guard openPlainCallConsumptions hp_22k == some []
+#guard openPlainRouteConsumptions hp_22k == some []
 
 -- HP-22l: R-1 open-target rule: a sibling target that can never pass fails every lookup of its level (genuinely exported P)
 def hp_22l : Expr :=
@@ -2780,6 +3013,8 @@ def hp_22l : Expr :=
 #guard openReceiverConsumptions hp_22l == some []
 #guard openInvocationReceiverConsumptions hp_22l == some []
 #guard openReceiverHeadConsumptions hp_22l == some []
+#guard openPlainCallConsumptions hp_22l == some []
+#guard openPlainRouteConsumptions hp_22l == some []
 
 -- HP-22m: R-1 open-target rule control: F's own G shadows the open-provided one, no open is consulted; the genuinely exported sibling shares
 def hp_22m : Expr :=
@@ -2792,6 +3027,8 @@ def hp_22m : Expr :=
 #guard openReceiverConsumptions hp_22m == some []
 #guard openInvocationReceiverConsumptions hp_22m == some []
 #guard openReceiverHeadConsumptions hp_22m == some []
+#guard openPlainCallConsumptions hp_22m == some []
+#guard openPlainRouteConsumptions hp_22m == some []
 
 -- HP-22n: R-1 open-target rule: two providers offer G (host tree), the sibling first — the lookup's ambiguousOpen
 def hp_22n : Expr :=
@@ -2804,6 +3041,8 @@ def hp_22n : Expr :=
 #guard openReceiverConsumptions hp_22n == some []
 #guard openInvocationReceiverConsumptions hp_22n == some []
 #guard openReceiverHeadConsumptions hp_22n == some []
+#guard openPlainCallConsumptions hp_22n == some []
+#guard openPlainRouteConsumptions hp_22n == some []
 
 -- HP-22o: R-1 open-target rule: the falsely exported sibling's own direct use on the ambiguous host tree is refused at Sub first
 def hp_22o : Expr :=
@@ -2816,6 +3055,8 @@ def hp_22o : Expr :=
 #guard openReceiverConsumptions hp_22o == some []
 #guard openInvocationReceiverConsumptions hp_22o == some []
 #guard openReceiverHeadConsumptions hp_22o == some []
+#guard openPlainCallConsumptions hp_22o == some []
+#guard openPlainRouteConsumptions hp_22o == some []
 
 -- HP-22p: R-1 open-target rule control: an exported target step is admitted through no activation; the genuinely exported sibling shares
 def hp_22p : Expr :=
@@ -2828,6 +3069,8 @@ def hp_22p : Expr :=
 #guard openReceiverConsumptions hp_22p == some []
 #guard openInvocationReceiverConsumptions hp_22p == some []
 #guard openReceiverHeadConsumptions hp_22p == some []
+#guard openPlainCallConsumptions hp_22p == some []
+#guard openPlainRouteConsumptions hp_22p == some []
 
 -- HP-22q: R-1 open-target rule control: the same exported step through L = Box.Sub
 def hp_22q : Expr :=
@@ -2840,6 +3083,8 @@ def hp_22q : Expr :=
 #guard openReceiverConsumptions hp_22q == some []
 #guard openInvocationReceiverConsumptions hp_22q == some []
 #guard openReceiverHeadConsumptions hp_22q == some []
+#guard openPlainCallConsumptions hp_22q == some []
+#guard openPlainRouteConsumptions hp_22q == some []
 
 -- HP-22r: R-1 open-target rule control: a nearer level decides the name, F's local-only target is never consulted; the genuinely exported sibling shares
 def hp_22r : Expr :=
@@ -2852,6 +3097,8 @@ def hp_22r : Expr :=
 #guard openReceiverConsumptions hp_22r == some []
 #guard openInvocationReceiverConsumptions hp_22r == some []
 #guard openReceiverHeadConsumptions hp_22r == some []
+#guard openPlainCallConsumptions hp_22r == some []
+#guard openPlainRouteConsumptions hp_22r == some []
 
 -- HP-22s: R-1 open-target rule control: correctly classified, the local-only sibling reads the cell through open L attached
 def hp_22s : Expr :=
@@ -2864,6 +3111,8 @@ def hp_22s : Expr :=
 #guard openReceiverConsumptions hp_22s == some []
 #guard openInvocationReceiverConsumptions hp_22s == some []
 #guard openReceiverHeadConsumptions hp_22s == some []
+#guard openPlainCallConsumptions hp_22s == some []
+#guard openPlainRouteConsumptions hp_22s == some []
 
 -- HP-22t: R-1 admission evidence: open L, M, N over one reference path Box.Sub.Bin — six steps, each later target's walk replayed under its own frame
 def hp_22t : Expr :=
@@ -2876,6 +3125,8 @@ def hp_22t : Expr :=
 #guard openReceiverConsumptions hp_22t == some []
 #guard openInvocationReceiverConsumptions hp_22t == some []
 #guard openReceiverHeadConsumptions hp_22t == some []
+#guard openPlainCallConsumptions hp_22t == some []
+#guard openPlainRouteConsumptions hp_22t == some []
 
 -- HP-22u: R-1 admission evidence: a nested shared prefix (M = L.Next, N = M) beside the self-contained provider Other — eight steps
 def hp_22u : Expr :=
@@ -2888,6 +3139,8 @@ def hp_22u : Expr :=
 #guard openReceiverConsumptions hp_22u == some []
 #guard openInvocationReceiverConsumptions hp_22u == some []
 #guard openReceiverHeadConsumptions hp_22u == some []
+#guard openPlainCallConsumptions hp_22u == some []
+#guard openPlainRouteConsumptions hp_22u == some []
 
 -- HP-22v: R-1 admission evidence: Inner's Lib.Sub (owner z) before Outer's Box.Sub (owner y); the consuming lookup resolves the host's open Other
 def hp_22v : Expr :=
@@ -2901,6 +3154,8 @@ def hp_22v : Expr :=
 #guard openReceiverConsumptions hp_22v == some []
 #guard openInvocationReceiverConsumptions hp_22v == some []
 #guard openReceiverHeadConsumptions hp_22v == some []
+#guard openPlainCallConsumptions hp_22v == some []
+#guard openPlainRouteConsumptions hp_22v == some []
 
 -- HP-22w: R-1 admission evidence: open Box.Sub, L with L = Box.Sub — one provider, the admissions of both walks
 def hp_22w : Expr :=
@@ -2913,6 +3168,8 @@ def hp_22w : Expr :=
 #guard openReceiverConsumptions hp_22w == some []
 #guard openInvocationReceiverConsumptions hp_22w == some []
 #guard openReceiverHeadConsumptions hp_22w == some []
+#guard openPlainCallConsumptions hp_22w == some []
+#guard openPlainRouteConsumptions hp_22w == some []
 
 -- HP-22x: R-1 admission evidence: open L, M with M = L — the second walk jumps to the first's remembered end and replays its step
 def hp_22x : Expr :=
@@ -2925,6 +3182,8 @@ def hp_22x : Expr :=
 #guard openReceiverConsumptions hp_22x == some []
 #guard openInvocationReceiverConsumptions hp_22x == some []
 #guard openReceiverHeadConsumptions hp_22x == some []
+#guard openPlainCallConsumptions hp_22x == some []
+#guard openPlainRouteConsumptions hp_22x == some []
 
 -- HP-22y: R-1 admission evidence: a repeated written key walks once per lookup; B then A select different providers in each of two activations
 def hp_22y : Expr :=
@@ -2937,6 +3196,8 @@ def hp_22y : Expr :=
 #guard openReceiverConsumptions hp_22y == some []
 #guard openInvocationReceiverConsumptions hp_22y == some []
 #guard openReceiverHeadConsumptions hp_22y == some []
+#guard openPlainCallConsumptions hp_22y == some []
+#guard openPlainRouteConsumptions hp_22y == some []
 
 -- HP-22z: R-1 admission evidence: the shared paths of HP-22t with a falsely exported P first — the same six-step evidence, refused at its first step
 def hp_22z : Expr :=
@@ -2949,6 +3210,8 @@ def hp_22z : Expr :=
 #guard openReceiverConsumptions hp_22z == some []
 #guard openInvocationReceiverConsumptions hp_22z == some []
 #guard openReceiverHeadConsumptions hp_22z == some []
+#guard openPlainCallConsumptions hp_22z == some []
+#guard openPlainRouteConsumptions hp_22z == some []
 
 -- HP-21a: the escaped element projects its alias under the element's detached watermark and refuses y before tick
 def hp_21a : Expr :=
@@ -2962,6 +3225,8 @@ def hp_21a : Expr :=
 #guard openReceiverConsumptions hp_21a == some []
 #guard openInvocationReceiverConsumptions hp_21a == some []
 #guard openReceiverHeadConsumptions hp_21a == some []
+#guard openPlainCallConsumptions hp_21a == some []
+#guard openPlainRouteConsumptions hp_21a == some []
 
 -- HP-23a: returned callable: the row establishes B first, the detached Observe reads Build's z through it (formerly unknownName z)
 def hp_23a : Expr :=
@@ -2974,6 +3239,8 @@ def hp_23a : Expr :=
 #guard openReceiverConsumptions hp_23a == some []
 #guard openInvocationReceiverConsumptions hp_23a == some []
 #guard openReceiverHeadConsumptions hp_23a == some []
+#guard openPlainCallConsumptions hp_23a == some []
+#guard openPlainRouteConsumptions hp_23a == some []
 
 -- HP-23b: returned callable: the detached Observe first (S[6, 7] before and after)
 def hp_23b : Expr :=
@@ -2986,6 +3253,8 @@ def hp_23b : Expr :=
 #guard openReceiverConsumptions hp_23b == some []
 #guard openInvocationReceiverConsumptions hp_23b == some []
 #guard openReceiverHeadConsumptions hp_23b == some []
+#guard openPlainCallConsumptions hp_23b == some []
+#guard openPlainRouteConsumptions hp_23b == some []
 
 -- HP-23c: returned callable inside a call of F, the row first: F's activation encloses Observe, Build's does not
 def hp_23c : Expr :=
@@ -2998,6 +3267,8 @@ def hp_23c : Expr :=
 #guard openReceiverConsumptions hp_23c == some []
 #guard openInvocationReceiverConsumptions hp_23c == some []
 #guard openReceiverHeadConsumptions hp_23c == some []
+#guard openPlainCallConsumptions hp_23c == some []
+#guard openPlainRouteConsumptions hp_23c == some []
 
 -- HP-23d: returned callable inside fresh calls F(1), F(2), the sibling first
 def hp_23d : Expr :=
@@ -3010,6 +3281,8 @@ def hp_23d : Expr :=
 #guard openReceiverConsumptions hp_23d == some []
 #guard openInvocationReceiverConsumptions hp_23d == some []
 #guard openReceiverHeadConsumptions hp_23d == some []
+#guard openPlainCallConsumptions hp_23d == some []
+#guard openPlainRouteConsumptions hp_23d == some []
 
 -- HP-23e: the callable of a call-reference value, C.Algorithm(2) first
 def hp_23e : Expr :=
@@ -3023,6 +3296,8 @@ def hp_23e : Expr :=
 #guard openReceiverConsumptions hp_23e == some []
 #guard openInvocationReceiverConsumptions hp_23e == some []
 #guard openReceiverHeadConsumptions hp_23e == some []
+#guard openPlainCallConsumptions hp_23e == some []
+#guard openPlainRouteConsumptions hp_23e == some []
 
 -- HP-23f: a local-only member of the callable's level, keyed on Build's activation, read by the callable for the detached Observe
 def hp_23f : Expr :=
@@ -3036,6 +3311,8 @@ def hp_23f : Expr :=
 #guard openReceiverConsumptions hp_23f == some []
 #guard openInvocationReceiverConsumptions hp_23f == some []
 #guard openReceiverHeadConsumptions hp_23f == some []
+#guard openPlainCallConsumptions hp_23f == some []
+#guard openPlainRouteConsumptions hp_23f == some []
 
 -- HP-23g: R-1: a local-only alias of the callable's level read Mk's y; the reuse judgment admits the detached Observe (dependsFor)
 def hp_23g : Expr :=
@@ -3048,6 +3325,8 @@ def hp_23g : Expr :=
 #guard openReceiverConsumptions hp_23g == some []
 #guard openInvocationReceiverConsumptions hp_23g == some []
 #guard openReceiverHeadConsumptions hp_23g == some []
+#guard openPlainCallConsumptions hp_23g == some []
+#guard openPlainRouteConsumptions hp_23g == some []
 
 -- HP-23h: R-1: a retained cell's row invokes another cell's returned callable; the detached Observe reuses it
 def hp_23h : Expr :=
@@ -3061,6 +3340,8 @@ def hp_23h : Expr :=
 #guard openReceiverConsumptions hp_23h == some []
 #guard openInvocationReceiverConsumptions hp_23h == some []
 #guard openReceiverHeadConsumptions hp_23h == some []
+#guard openPlainCallConsumptions hp_23h == some []
+#guard openPlainRouteConsumptions hp_23h == some []
 
 -- HP-23i: the callable reads F's y too: forced exported, the detached Observe is refused at y (the row first)
 def hp_23i : Expr :=
@@ -3073,6 +3354,8 @@ def hp_23i : Expr :=
 #guard openReceiverConsumptions hp_23i == some []
 #guard openInvocationReceiverConsumptions hp_23i == some []
 #guard openReceiverHeadConsumptions hp_23i == some []
+#guard openPlainCallConsumptions hp_23i == some []
+#guard openPlainRouteConsumptions hp_23i == some []
 
 -- HP-23j: the callable reads F's y too: forced exported, refused at y (the sibling first)
 def hp_23j : Expr :=
@@ -3085,6 +3368,8 @@ def hp_23j : Expr :=
 #guard openReceiverConsumptions hp_23j == some []
 #guard openInvocationReceiverConsumptions hp_23j == some []
 #guard openReceiverHeadConsumptions hp_23j == some []
+#guard openPlainCallConsumptions hp_23j == some []
+#guard openPlainRouteConsumptions hp_23j == some []
 
 -- HP-23k: a falsely exported Q declared in the callable's level, read through the callable, is refused at z
 def hp_23k : Expr :=
@@ -3097,6 +3382,8 @@ def hp_23k : Expr :=
 #guard openReceiverConsumptions hp_23k == some []
 #guard openInvocationReceiverConsumptions hp_23k == some []
 #guard openReceiverHeadConsumptions hp_23k == some []
+#guard openPlainCallConsumptions hp_23k == some []
+#guard openPlainRouteConsumptions hp_23k == some []
 
 -- HP-23l: a deferred position of the returned callable's cell reads its own captured y while Observe is served
 def hp_23l : Expr :=
@@ -3110,6 +3397,8 @@ def hp_23l : Expr :=
 #guard openReceiverConsumptions hp_23l == some []
 #guard openInvocationReceiverConsumptions hp_23l == some []
 #guard openReceiverHeadConsumptions hp_23l == some []
+#guard openPlainCallConsumptions hp_23l == some []
+#guard openPlainRouteConsumptions hp_23l == some []
 
 -- HP-23n: R-1: the reader's own enclosing call is recorded after the cell's read of Mk's y; the record keeps every read and the reader detaches none
 def hp_23n : Expr :=
@@ -3122,6 +3411,8 @@ def hp_23n : Expr :=
 #guard openReceiverConsumptions hp_23n == some []
 #guard openInvocationReceiverConsumptions hp_23n == some []
 #guard openReceiverHeadConsumptions hp_23n == some []
+#guard openPlainCallConsumptions hp_23n == some []
+#guard openPlainRouteConsumptions hp_23n == some []
 
 -- HP-23m: per-call isolation: each call of F has its own activation of Build and its own exported T, shared by the row and Observe
 def hp_23m : Expr :=
@@ -3136,6 +3427,8 @@ def hp_23m : Expr :=
 #guard openReceiverConsumptions hp_23m == some []
 #guard openInvocationReceiverConsumptions hp_23m == some []
 #guard openReceiverHeadConsumptions hp_23m == some []
+#guard openPlainCallConsumptions hp_23m == some []
+#guard openPlainRouteConsumptions hp_23m == some []
 
 -- HP-24a: R-1 receiver callee: the receiver Mk(0)'s VALUE selects Mk through open Box.Sub, cold, with the step Sub
 def hp_24a : Expr :=
@@ -3148,6 +3441,8 @@ def hp_24a : Expr :=
 #guard openReceiverConsumptions hp_24a == some ["A|Mk|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openInvocationReceiverConsumptions hp_24a == some []
 #guard openReceiverHeadConsumptions hp_24a == some []
+#guard openPlainCallConsumptions hp_24a == some []
+#guard openPlainRouteConsumptions hp_24a == some []
 
 -- HP-24b: R-1 receiver callee: the row's H(1) resolves the level first (memoized in C#), the receiver reuses it
 def hp_24b : Expr :=
@@ -3160,6 +3455,8 @@ def hp_24b : Expr :=
 #guard openReceiverConsumptions hp_24b == some ["A|Mk|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openInvocationReceiverConsumptions hp_24b == some []
 #guard openReceiverHeadConsumptions hp_24b == some []
+#guard openPlainCallConsumptions hp_24b == some []
+#guard openPlainRouteConsumptions hp_24b == some []
 
 -- HP-24c: R-1 receiver callee: the falsely exported sibling establishes the cell, refused at the receiver's step Sub
 def hp_24c : Expr :=
@@ -3172,6 +3469,8 @@ def hp_24c : Expr :=
 #guard openReceiverConsumptions hp_24c == some ["A|Mk|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openInvocationReceiverConsumptions hp_24c == some []
 #guard openReceiverHeadConsumptions hp_24c == some []
+#guard openPlainCallConsumptions hp_24c == some []
+#guard openPlainRouteConsumptions hp_24c == some []
 
 -- HP-24d: R-1 receiver callees: Both(f, g) invokes g first, so Mk2's receiver (decided at Sel's level) starts before Mk's (Sel's level, then F's)
 def hp_24d : Expr :=
@@ -3184,6 +3483,8 @@ def hp_24d : Expr :=
 #guard openReceiverConsumptions hp_24d == some ["A|Mk2|Lib.Inner|exported@|Lib.Inner:Lib.Inner[captured(k)]@1", "A|Mk|Box.Sub|exported@|Lib.Inner:Lib.Inner[captured(k)]@1;Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openInvocationReceiverConsumptions hp_24d == some []
 #guard openReceiverHeadConsumptions hp_24d == some []
+#guard openPlainCallConsumptions hp_24d == some []
+#guard openPlainRouteConsumptions hp_24d == some []
 
 -- HP-24e: R-1 receiver callee: HP-20f correctly classified; the same evidence, and the effect runs once
 def hp_24e : Expr :=
@@ -3198,19 +3499,22 @@ def hp_24e : Expr :=
 #guard openReceiverConsumptions hp_24e == some ["A|Sel|Box|captured(y)@0|"]
 #guard openInvocationReceiverConsumptions hp_24e == some []
 #guard openReceiverHeadConsumptions hp_24e == some []
+#guard openPlainCallConsumptions hp_24e == some []
+#guard openPlainRouteConsumptions hp_24e == some []
 
--- HP-24f: R-1 scope: Pick(a, b) = b + a demands H(k) before G(k); plain supplied calls stay outside the comparison
+-- HP-24f: R-1 plain calls: Pick(a, b) = b + a demands H(k) before G(k), the reverse of their allocation order G, H
 def hp_24f : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Box") "Sub" none)] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), publicProp "H" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 2))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.num 0]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Pick" (alg ["a", "b"] [] [] [(.binary .add (.param "b") (.param "a"))]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "Pick") [(.call (.resolve "G") [.param "k"]), (.call (.resolve "H") [.param "k"])]) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_24f == "ok raw=S[6, 6] n=1"
 #guard structural hp_24f == some "kl-struct-v1:2:n3:6e0s2:0,0,;"
 #guard cacheEntries hp_24f "P" == some 1
 #guard cacheTotal hp_24f == some 1
--- C# also consumed 2 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
 #guard openConsumptions hp_24f == some []
 #guard openReceiverConsumptions hp_24f == some []
 #guard openInvocationReceiverConsumptions hp_24f == some []
 #guard openReceiverHeadConsumptions hp_24f == some []
+#guard openPlainCallConsumptions hp_24f == some ["A|H|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0", "A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
+#guard openPlainRouteConsumptions hp_24f == some []
 
 -- HP-24g: R-1 invocation receiver: Use(Mk(k).Algorithm(5)) demands the plan, whose receiver cell's VALUE selects Mk through open Box.Sub, cold, with the step Sub
 def hp_24g : Expr :=
@@ -3223,6 +3527,8 @@ def hp_24g : Expr :=
 #guard openReceiverConsumptions hp_24g == some []
 #guard openInvocationReceiverConsumptions hp_24g == some ["A|Mk|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openReceiverHeadConsumptions hp_24g == some []
+#guard openPlainCallConsumptions hp_24g == some []
+#guard openPlainRouteConsumptions hp_24g == some []
 
 -- HP-24h: R-1 invocation receiver: the call form (Mk(k).Algorithm)(5) reads the same retained receiver cell
 def hp_24h : Expr :=
@@ -3235,6 +3541,8 @@ def hp_24h : Expr :=
 #guard openReceiverConsumptions hp_24h == some []
 #guard openInvocationReceiverConsumptions hp_24h == some ["A|Mk|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openReceiverHeadConsumptions hp_24h == some []
+#guard openPlainCallConsumptions hp_24h == some []
+#guard openPlainRouteConsumptions hp_24h == some []
 
 -- HP-24i: R-1 invocation receiver: A's CALLABLE is the plan's callee link, whose own channel establishes and demands the receiver cell
 def hp_24i : Expr :=
@@ -3247,6 +3555,8 @@ def hp_24i : Expr :=
 #guard openReceiverConsumptions hp_24i == some []
 #guard openInvocationReceiverConsumptions hp_24i == some ["A|Mk|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openReceiverHeadConsumptions hp_24i == some []
+#guard openPlainCallConsumptions hp_24i == some []
+#guard openPlainRouteConsumptions hp_24i == some []
 
 -- HP-24j: R-1 invocation receiver: the falsely exported sibling establishes the cell, refused at the receiver's step Sub
 def hp_24j : Expr :=
@@ -3259,6 +3569,8 @@ def hp_24j : Expr :=
 #guard openReceiverConsumptions hp_24j == some []
 #guard openInvocationReceiverConsumptions hp_24j == some ["A|Mk|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openReceiverHeadConsumptions hp_24j == some []
+#guard openPlainCallConsumptions hp_24j == some []
+#guard openPlainRouteConsumptions hp_24j == some []
 
 -- HP-24k: R-1 invocation receivers: Both(f, g) = g + f demands Mk2's plan first, so its receiver (decided at Sel's level) starts before Mk's (Sel's level, then F's)
 def hp_24k : Expr :=
@@ -3271,6 +3583,8 @@ def hp_24k : Expr :=
 #guard openReceiverConsumptions hp_24k == some []
 #guard openInvocationReceiverConsumptions hp_24k == some ["A|Mk2|Lib.Inner|exported@|Lib.Inner:Lib.Inner[captured(k)]@1", "A|Mk|Box.Sub|exported@|Lib.Inner:Lib.Inner[captured(k)]@1;Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openReceiverHeadConsumptions hp_24k == some []
+#guard openPlainCallConsumptions hp_24k == some []
+#guard openPlainRouteConsumptions hp_24k == some []
 
 -- HP-24l: R-1 invocation receivers: two plans over Mk(k) in each of two activations; Both demands g first; four receivers with pairwise equal evidence
 def hp_24l : Expr :=
@@ -3283,6 +3597,8 @@ def hp_24l : Expr :=
 #guard openReceiverConsumptions hp_24l == some []
 #guard openInvocationReceiverConsumptions hp_24l == some ["A|Mk|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0", "A|Mk|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0", "A|Mk|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@1", "A|Mk|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@1"]
 #guard openReceiverHeadConsumptions hp_24l == some []
+#guard openPlainCallConsumptions hp_24l == some []
+#guard openPlainRouteConsumptions hp_24l == some []
 
 -- HP-24m: R-1 invocation receiver: Twice invokes one captured plan twice; its one retained receiver cell is read once (one tick)
 def hp_24m : Expr :=
@@ -3296,6 +3612,8 @@ def hp_24m : Expr :=
 #guard openReceiverConsumptions hp_24m == some []
 #guard openInvocationReceiverConsumptions hp_24m == some ["A|Mk|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openReceiverHeadConsumptions hp_24m == some []
+#guard openPlainCallConsumptions hp_24m == some []
+#guard openPlainRouteConsumptions hp_24m == some []
 
 -- HP-24n: R-1 invocation receiver: the row's H(1) resolves the level first (memoized in C#), the receiver reuses it
 def hp_24n : Expr :=
@@ -3308,6 +3626,8 @@ def hp_24n : Expr :=
 #guard openReceiverConsumptions hp_24n == some []
 #guard openInvocationReceiverConsumptions hp_24n == some ["A|Mk|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openReceiverHeadConsumptions hp_24n == some []
+#guard openPlainCallConsumptions hp_24n == some []
+#guard openPlainRouteConsumptions hp_24n == some []
 
 -- HP-24o: R-1 receiver head: the receiver Box.Mk(0)'s route resolves Box through open Lib.Sub, cold, with the step Sub
 def hp_24o : Expr :=
@@ -3320,6 +3640,8 @@ def hp_24o : Expr :=
 #guard openReceiverConsumptions hp_24o == some []
 #guard openInvocationReceiverConsumptions hp_24o == some []
 #guard openReceiverHeadConsumptions hp_24o == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
+#guard openPlainCallConsumptions hp_24o == some []
+#guard openPlainRouteConsumptions hp_24o == some []
 
 -- HP-24p: R-1 receiver head: the falsely exported sibling establishes the cell, refused at the head's step Sub
 def hp_24p : Expr :=
@@ -3332,6 +3654,8 @@ def hp_24p : Expr :=
 #guard openReceiverConsumptions hp_24p == some []
 #guard openInvocationReceiverConsumptions hp_24p == some []
 #guard openReceiverHeadConsumptions hp_24p == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
+#guard openPlainCallConsumptions hp_24p == some []
+#guard openPlainRouteConsumptions hp_24p == some []
 
 -- HP-24q: R-1 receiver heads: Both(f, g) invokes g first, so Kit.Mk2(k)'s route (decided at Sel's level) resolves its head before Box.Mk(k)'s (Sel's level, then F's)
 def hp_24q : Expr :=
@@ -3344,6 +3668,8 @@ def hp_24q : Expr :=
 #guard openReceiverConsumptions hp_24q == some []
 #guard openInvocationReceiverConsumptions hp_24q == some []
 #guard openReceiverHeadConsumptions hp_24q == some ["A|Kit|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|Box|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0"]
+#guard openPlainCallConsumptions hp_24q == some []
+#guard openPlainRouteConsumptions hp_24q == some []
 
 -- HP-24r: R-1 receiver heads: two links over Box.Mk(k), each with its own receiver plan; two head lookups with equal evidence
 def hp_24r : Expr :=
@@ -3356,6 +3682,8 @@ def hp_24r : Expr :=
 #guard openReceiverConsumptions hp_24r == some []
 #guard openInvocationReceiverConsumptions hp_24r == some []
 #guard openReceiverHeadConsumptions hp_24r == some ["A|Box|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "A|Box|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0"]
+#guard openPlainCallConsumptions hp_24r == some []
+#guard openPlainRouteConsumptions hp_24r == some []
 
 -- HP-25a [KNOWN DIVERGENCE - excluded from the comparable partition]: R-1 head repeat: A(1) reads the held plan's .Arguments early (route decided, Box consumed); Q's demand of P's position runs the plan's VALUE
 -- Reason: R-1 HEAD-REPEAT (owner decision): Lean's member route consumes the receiver head's selection again in its execution's callee phase (NeedPlan.executeAlong), and a later served detached evaluation refuses that consumption; C# executes over the member its route selected (Evaluator.PlanRoute.Wired) and consumes nothing there
@@ -3477,11 +3805,12 @@ def hp_25i : Expr :=
 #guard cacheEntries hp_25i "P" == some 1
 #guard cacheEntries hp_25i "Q" == some 1
 #guard cacheTotal hp_25i == some 2
--- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
 #guard openConsumptions hp_25i == some []
 #guard openReceiverConsumptions hp_25i == some []
 #guard openInvocationReceiverConsumptions hp_25i == some []
 #guard openReceiverHeadConsumptions hp_25i == some []
+#guard openPlainCallConsumptions hp_25i == some []
+#guard openPlainRouteConsumptions hp_25i == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25i == some ["Box.Mk route=call value=ok"]
 
@@ -3493,11 +3822,12 @@ def hp_25j : Expr :=
 #guard cacheEntries hp_25j "P" == some 1
 #guard cacheEntries hp_25j "Q" == some 0
 #guard cacheTotal hp_25j == some 1
--- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
 #guard openConsumptions hp_25j == some []
 #guard openReceiverConsumptions hp_25j == some []
 #guard openInvocationReceiverConsumptions hp_25j == some []
 #guard openReceiverHeadConsumptions hp_25j == some []
+#guard openPlainCallConsumptions hp_25j == some []
+#guard openPlainRouteConsumptions hp_25j == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25j == some ["Box.Mk route=none value=err localOnlyProperty"]
 
@@ -3509,11 +3839,12 @@ def hp_25k : Expr :=
 #guard cacheEntries hp_25k "P" == some 1
 #guard cacheEntries hp_25k "Q" == some 0
 #guard cacheTotal hp_25k == some 1
--- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
 #guard openConsumptions hp_25k == some []
 #guard openReceiverConsumptions hp_25k == some []
 #guard openInvocationReceiverConsumptions hp_25k == some []
 #guard openReceiverHeadConsumptions hp_25k == some []
+#guard openPlainCallConsumptions hp_25k == some []
+#guard openPlainRouteConsumptions hp_25k == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25k == some ["Box.Mk route=call value=ok"]
 
@@ -3529,6 +3860,8 @@ def hp_25l : Expr :=
 #guard openReceiverConsumptions hp_25l == some []
 #guard openInvocationReceiverConsumptions hp_25l == some []
 #guard openReceiverHeadConsumptions hp_25l == some []
+#guard openPlainCallConsumptions hp_25l == some []
+#guard openPlainRouteConsumptions hp_25l == some []
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25l == some ["Box.Mk route=none value=err localOnlyProperty"]
 
@@ -3540,11 +3873,12 @@ def hp_25m : Expr :=
 #guard cacheEntries hp_25m "P" == some 1
 #guard cacheEntries hp_25m "Q" == some 0
 #guard cacheTotal hp_25m == some 1
--- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
 #guard openConsumptions hp_25m == some []
 #guard openReceiverConsumptions hp_25m == some []
 #guard openInvocationReceiverConsumptions hp_25m == some ["A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openReceiverHeadConsumptions hp_25m == some []
+#guard openPlainCallConsumptions hp_25m == some []
+#guard openPlainRouteConsumptions hp_25m == some ["A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25m == some ["R.Algorithm route=algorithm value=err localOnlyProperty"]
 
@@ -3557,11 +3891,12 @@ def hp_25n : Expr :=
 #guard cacheEntries hp_25n "Q" == some 1
 #guard cacheEntries hp_25n "R" == some 1
 #guard cacheTotal hp_25n == some 3
--- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
 #guard openConsumptions hp_25n == some []
 #guard openReceiverConsumptions hp_25n == some []
 #guard openInvocationReceiverConsumptions hp_25n == some ["A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openReceiverHeadConsumptions hp_25n == some []
+#guard openPlainCallConsumptions hp_25n == some []
+#guard openPlainRouteConsumptions hp_25n == some ["A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25n == some ["R.Algorithm route=algorithm value=ok"]
 
@@ -3576,6 +3911,8 @@ def hp_26a : Expr :=
 #guard openReceiverConsumptions hp_26a == some []
 #guard openInvocationReceiverConsumptions hp_26a == some []
 #guard openReceiverHeadConsumptions hp_26a == some ["A|Lib|Pkg.Sub|exported@|Pkg.Sub:Pkg.Sub[captured(y)]@0"]
+#guard openPlainCallConsumptions hp_26a == some []
+#guard openPlainRouteConsumptions hp_26a == some []
 
 -- HP-26b: R-1 receiver head through a prefix: the falsely exported sibling establishes the cell, refused at the head's step Sub
 def hp_26b : Expr :=
@@ -3588,6 +3925,8 @@ def hp_26b : Expr :=
 #guard openReceiverConsumptions hp_26b == some []
 #guard openInvocationReceiverConsumptions hp_26b == some []
 #guard openReceiverHeadConsumptions hp_26b == some ["A|Lib|Pkg.Sub|exported@|Pkg.Sub:Pkg.Sub[captured(y)]@0"]
+#guard openPlainCallConsumptions hp_26b == some []
+#guard openPlainRouteConsumptions hp_26b == some []
 
 -- HP-26c: R-1 receiver heads through prefixes: Both(f, g) invokes g first, so Kit.Tool.Mk2(k)'s route (Sel's level) resolves its head before Lib.Box.Mk(k)'s (Sel's level, then F's)
 def hp_26c : Expr :=
@@ -3600,6 +3939,8 @@ def hp_26c : Expr :=
 #guard openReceiverConsumptions hp_26c == some []
 #guard openInvocationReceiverConsumptions hp_26c == some []
 #guard openReceiverHeadConsumptions hp_26c == some ["A|Kit|Lib2.Inner|exported@|Lib2.Inner:Lib2.Inner[captured(k)]@1", "A|Lib|Pkg.Sub|exported@|Lib2.Inner:Lib2.Inner[captured(k)]@1;Pkg.Sub:Pkg.Sub[captured(y)]@0"]
+#guard openPlainCallConsumptions hp_26c == some []
+#guard openPlainRouteConsumptions hp_26c == some []
 
 -- HP-26d: R-1 receiver heads through prefixes: two links over Lib.Box.Mk(k), two head lookups with equal evidence
 def hp_26d : Expr :=
@@ -3612,6 +3953,8 @@ def hp_26d : Expr :=
 #guard openReceiverConsumptions hp_26d == some []
 #guard openInvocationReceiverConsumptions hp_26d == some []
 #guard openReceiverHeadConsumptions hp_26d == some ["A|Lib|Pkg.Sub|exported@|Lib2.Inner:Lib2.Inner[captured(k)]@1;Pkg.Sub:Pkg.Sub[captured(y)]@0", "A|Lib|Pkg.Sub|exported@|Lib2.Inner:Lib2.Inner[captured(k)]@1;Pkg.Sub:Pkg.Sub[captured(y)]@0"]
+#guard openPlainCallConsumptions hp_26d == some []
+#guard openPlainRouteConsumptions hp_26d == some []
 
 -- HP-26e: R-1 dotted-call invocation receiver: the receiver Box.Mk(k) is evaluated inside its dot carrier, whose head lookup selects Box through open Lib.Sub, cold, with the step Sub
 def hp_26e : Expr :=
@@ -3624,6 +3967,8 @@ def hp_26e : Expr :=
 #guard openReceiverConsumptions hp_26e == some []
 #guard openInvocationReceiverConsumptions hp_26e == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openReceiverHeadConsumptions hp_26e == some []
+#guard openPlainCallConsumptions hp_26e == some []
+#guard openPlainRouteConsumptions hp_26e == some []
 
 -- HP-26f: R-1 dotted-call invocation receiver: the falsely exported sibling establishes the cell, refused at the head's step Sub
 def hp_26f : Expr :=
@@ -3636,6 +3981,8 @@ def hp_26f : Expr :=
 #guard openReceiverConsumptions hp_26f == some []
 #guard openInvocationReceiverConsumptions hp_26f == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openReceiverHeadConsumptions hp_26f == some []
+#guard openPlainCallConsumptions hp_26f == some []
+#guard openPlainRouteConsumptions hp_26f == some []
 
 -- HP-26g: R-1 dotted-call invocation receivers: Both(f, g) = g + f demands Kit.Mk2(k)'s plan first, so its receiver (Sel's level) starts before Box.Mk(k)'s (Sel's level, then F's)
 def hp_26g : Expr :=
@@ -3648,6 +3995,8 @@ def hp_26g : Expr :=
 #guard openReceiverConsumptions hp_26g == some []
 #guard openInvocationReceiverConsumptions hp_26g == some ["A|Kit|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|Box|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openReceiverHeadConsumptions hp_26g == some []
+#guard openPlainCallConsumptions hp_26g == some []
+#guard openPlainRouteConsumptions hp_26g == some []
 
 -- HP-26h: R-1 dotted-call invocation receiver through a prefix: the carrier of Lib.Box.Mk(k) looks Lib up through open Pkg.Sub
 def hp_26h : Expr :=
@@ -3660,8 +4009,10 @@ def hp_26h : Expr :=
 #guard openReceiverConsumptions hp_26h == some []
 #guard openInvocationReceiverConsumptions hp_26h == some ["A|Lib|Pkg.Sub|exported@|Pkg.Sub:Pkg.Sub[captured(y)]@0"]
 #guard openReceiverHeadConsumptions hp_26h == some []
+#guard openPlainCallConsumptions hp_26h == some []
+#guard openPlainRouteConsumptions hp_26h == some []
 
--- HP-26i: R-1 name invocation receiver: the plan's route consumes R (another site), then its receiver read consumes R twice — identity, then value — cold, with the step Sub
+-- HP-26i: R-1 name invocation receiver: the plan's route consumes R (the plain route-head site), then its receiver read consumes R twice — identity, then value — cold, with the step Sub
 def hp_26i : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "R" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 1])])])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.num 0]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Use" (alg ["f"] [] [] [(.binary .add (.param "f") (.num 0))]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "Use") [(.dotCall (.resolve "R") "Algorithm" (some [.num 5]))]) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_26i == "ok raw=S[6, 6] n=1"
@@ -3669,11 +4020,12 @@ def hp_26i : Expr :=
 #guard cacheEntries hp_26i "P" == some 1
 #guard cacheEntries hp_26i "R" == some 1
 #guard cacheTotal hp_26i == some 2
--- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
 #guard openConsumptions hp_26i == some []
 #guard openReceiverConsumptions hp_26i == some []
 #guard openInvocationReceiverConsumptions hp_26i == some ["A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openReceiverHeadConsumptions hp_26i == some []
+#guard openPlainCallConsumptions hp_26i == some []
+#guard openPlainRouteConsumptions hp_26i == some ["A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 
 -- HP-26j: R-1 name invocation receiver: the falsely exported sibling's plan route is refused at Sub before any receiver read
 def hp_26j : Expr :=
@@ -3683,11 +4035,12 @@ def hp_26j : Expr :=
 #guard cacheEntries hp_26j "P" == some 0
 #guard cacheEntries hp_26j "R" == some 0
 #guard cacheTotal hp_26j == some 0
--- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
 #guard openConsumptions hp_26j == some []
 #guard openReceiverConsumptions hp_26j == some []
 #guard openInvocationReceiverConsumptions hp_26j == some []
 #guard openReceiverHeadConsumptions hp_26j == some []
+#guard openPlainCallConsumptions hp_26j == some []
+#guard openPlainRouteConsumptions hp_26j == some ["A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 
 -- HP-26k: R-1 name invocation receivers: Both(f, g) = g + f reads R2 (Sel's level) before R (Sel's level, then F's), each twice
 def hp_26k : Expr :=
@@ -3698,11 +4051,12 @@ def hp_26k : Expr :=
 #guard cacheEntries hp_26k "R" == some 1
 #guard cacheEntries hp_26k "R2" == some 1
 #guard cacheTotal hp_26k == some 3
--- C# also consumed 2 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
 #guard openConsumptions hp_26k == some []
 #guard openReceiverConsumptions hp_26k == some []
 #guard openInvocationReceiverConsumptions hp_26k == some ["A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openReceiverHeadConsumptions hp_26k == some []
+#guard openPlainCallConsumptions hp_26k == some []
+#guard openPlainRouteConsumptions hp_26k == some ["A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0"]
 
 -- HP-26l: R-1 name invocation receiver: both lookups of R are admitted before its VALUE divides by zero
 def hp_26l : Expr :=
@@ -3712,11 +4066,72 @@ def hp_26l : Expr :=
 #guard cacheEntries hp_26l "P" == some 0
 #guard cacheEntries hp_26l "R" == some 0
 #guard cacheTotal hp_26l == some 0
--- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
 #guard openConsumptions hp_26l == some []
 #guard openReceiverConsumptions hp_26l == some []
 #guard openInvocationReceiverConsumptions hp_26l == some ["A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openReceiverHeadConsumptions hp_26l == some []
+#guard openPlainCallConsumptions hp_26l == some []
+#guard openPlainRouteConsumptions hp_26l == some ["A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
+
+-- HP-27a: R-1 plain calls: Pick3(a, b, c) = b + c + a demands the second G(k), then H(k), then the first G(k): two equal lookups around H, against the allocation order G, G, H
+def hp_27a : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Box") "Sub" none)] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), publicProp "H" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 2))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.num 0]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Pick3" (alg ["a", "b", "c"] [] [] [(.binary .add (.binary .add (.param "b") (.param "c")) (.param "a"))]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "Pick3") [(.call (.resolve "G") [.param "k"]), (.call (.resolve "G") [.param "k"]), (.call (.resolve "H") [.param "k"])]) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_27a == "ok raw=S[6, 6] n=1"
+#guard structural hp_27a == some "kl-struct-v1:2:n3:6e0s2:0,0,;"
+#guard cacheEntries hp_27a "P" == some 1
+#guard cacheTotal hp_27a == some 1
+#guard openConsumptions hp_27a == some []
+#guard openReceiverConsumptions hp_27a == some []
+#guard openInvocationReceiverConsumptions hp_27a == some []
+#guard openReceiverHeadConsumptions hp_27a == some []
+#guard openPlainCallConsumptions hp_27a == some ["A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0", "A|H|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0", "A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
+#guard openPlainRouteConsumptions hp_27a == some []
+
+-- HP-27b: R-1 plain calls: the falsely exported sibling establishes the cell; H(k), demanded first, is refused at its step Sub and G(k) is never demanded
+def hp_27b : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Box") "Sub" none)] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), publicProp "H" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 2))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.num 0]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Pick" (alg ["a", "b"] [] [] [(.binary .add (.param "b") (.param "a"))]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "Pick") [(.call (.resolve "G") [.param "k"]), (.call (.resolve "H") [.param "k"])]) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "P", (.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_27b == "err localOnlyProperty"
+#guard errorObs hp_27b == .matched (some { kind := "localOnlyProperty", names := ["Sub", "captured"], counts := [] })
+#guard cacheEntries hp_27b "P" == some 0
+#guard cacheTotal hp_27b == some 0
+#guard openConsumptions hp_27b == some []
+#guard openReceiverConsumptions hp_27b == some []
+#guard openInvocationReceiverConsumptions hp_27b == some []
+#guard openReceiverHeadConsumptions hp_27b == some []
+#guard openPlainCallConsumptions hp_27b == some ["A|H|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
+#guard openPlainRouteConsumptions hp_27b == some []
+
+-- HP-27c: R-1 plain route heads: Tri(f, g, h) = g + h + f classifies R2.Algorithm(6) first, then R.Algorithm(7), then R.Algorithm(5): routes R2, R, R against the allocation order R, R2, R
+def hp_27c : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "R" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 1])])])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.num 0]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Dec" (alg ["x"] [] [] [(.binary .sub (.param "x") (.num 1))]), privateProp "Tri" (alg ["f", "g", "h"] [] [] [(.binary .add (.binary .add (.param "g") (.param "h")) (.param "f"))]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [(.dotCall (.resolve "Pkg") "Inner" none)] [privateProp "Pkg" (alg [] [] [{ (publicLocalProp "Inner" (.localCapturedAncestorParams ["k"]) (.alias none [] [publicProp "R2" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Dec") [.num 1])])])] (.param "k") none false)) with requiredOwnerDepths := some [("k", some 1)] }] [.num 0])] [(.call (.resolve "if") [(.comparison (.call (.resolve "Tri") [(.dotCall (.resolve "R") "Algorithm" (some [.num 5])), (.dotCall (.resolve "R2") "Algorithm" (some [.num 6])), (.dotCall (.resolve "R") "Algorithm" (some [.num 7]))]) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Dec") [.num 0])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_27c == "ok raw=S[6, 6] n=1"
+#guard structural hp_27c == some "kl-struct-v1:2:n3:6e0s2:0,0,;"
+#guard cacheEntries hp_27c "P" == some 1
+#guard cacheEntries hp_27c "R" == some 1
+#guard cacheEntries hp_27c "R2" == some 1
+#guard cacheTotal hp_27c == some 3
+#guard openConsumptions hp_27c == some []
+#guard openReceiverConsumptions hp_27c == some []
+#guard openInvocationReceiverConsumptions hp_27c == some ["A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0"]
+#guard openReceiverHeadConsumptions hp_27c == some []
+#guard openPlainCallConsumptions hp_27c == some []
+#guard openPlainRouteConsumptions hp_27c == some ["A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0"]
+
+-- HP-27d: R-1 name receivers: .Arguments classifies g before f, then f's receiver is read before g's
+def hp_27d : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])])])] []), publicProp "R" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 1])])])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.num 0]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Dec" (alg ["x"] [] [] [(.binary .sub (.param "x") (.num 1))]), privateProp "Both" (alg ["f", "g"] [] [] [(.binary .add (.binary .add (.dotCall (.dotCall (.call (.resolve "Cap") [.param "g"]) "Arguments" none) "count" none) (.param "f")) (.param "g"))]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [(.dotCall (.resolve "Pkg") "Inner" none)] [privateProp "Pkg" (alg [] [] [{ (publicLocalProp "Inner" (.localCapturedAncestorParams ["k"]) (.alias none [] [publicProp "Kit" (alg [] [] [publicProp "Mk2" (alg ["j"] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Dec") [.param "j"])])])] []), publicProp "R2" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Dec") [.num 1])])])] (.param "k") none false)) with requiredOwnerDepths := some [("k", some 1)] }] [.num 0])] [(.call (.resolve "if") [(.comparison (.call (.resolve "Both") [(.dotCall (.resolve "R2") "Algorithm" (some [.num 6])), (.dotCall (.resolve "R") "Algorithm" (some [.num 5]))]) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Dec") [.num 0])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_27d == "ok raw=S[6, 6] n=1"
+#guard structural hp_27d == some "kl-struct-v1:2:n3:6e0s2:0,0,;"
+#guard cacheEntries hp_27d "P" == some 1
+#guard cacheEntries hp_27d "R" == some 1
+#guard cacheEntries hp_27d "R2" == some 1
+#guard cacheTotal hp_27d == some 3
+#guard openConsumptions hp_27d == some []
+#guard openReceiverConsumptions hp_27d == some []
+#guard openInvocationReceiverConsumptions hp_27d == some ["A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0"]
+#guard openReceiverHeadConsumptions hp_27d == some []
+#guard openPlainCallConsumptions hp_27d == some []
+#guard openPlainRouteConsumptions hp_27d == some ["A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1"]
 
 -- KL-07 acceptance (HP-17a / HP-17b): both values have the neutral text ok raw=L['a', 'b'] n=1,
 -- pinned above, but different kl-struct-v1 identities: neither Lean value has the other's.
@@ -3816,6 +4231,35 @@ def hp_26l : Expr :=
 -- the first name receiver's value read dropped (one lookup per receiver)
 #guard openInvocationReceiverConsumptions hp_26k != some ["A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0"]
 
+-- R-1 admission evidence at the PlainCallCallee site (HP-24f): its guard compares the C# trace lookup by lookup;
+-- each list below differs from it by one mutation, and Lean's trace is none of them.
+-- the two plain calls' lookups in their cells' allocation order
+#guard openPlainCallConsumptions hp_24f != some ["A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0", "A|H|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
+
+-- R-1 admission evidence at the PlainCallCallee site (HP-27a): its guard compares the C# trace lookup by lookup;
+-- each list below differs from it by one mutation, and Lean's trace is none of them.
+-- the three plain calls' lookups in their cells' allocation order G, G, H
+#guard openPlainCallConsumptions hp_27a != some ["A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0", "A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0", "A|H|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
+-- one of the two equal G lookups dropped (a collapsed repeat)
+#guard openPlainCallConsumptions hp_27a != some ["A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0", "A|H|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
+
+-- R-1 admission evidence at the PlainRouteHead site (HP-26k): its guard compares the C# trace lookup by lookup;
+-- each list below differs from it by one mutation, and Lean's trace is none of them.
+-- the two routes' head lookups in their plans' allocation order
+#guard openPlainRouteConsumptions hp_26k != some ["A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1"]
+
+-- R-1 admission evidence at the PlainRouteHead site (HP-27c): its guard compares the C# trace lookup by lookup;
+-- each list below differs from it by one mutation, and Lean's trace is none of them.
+-- the three routes' head lookups in their plans' allocation order R, R2, R
+#guard openPlainRouteConsumptions hp_27c != some ["A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0"]
+-- one of the two equal R route lookups dropped (a collapsed repeat)
+#guard openPlainRouteConsumptions hp_27c != some ["A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0"]
+
+-- R-1 admission evidence at the PlainRouteHead site (HP-27d): its guard compares the C# trace lookup by lookup;
+-- each list below differs from it by one mutation, and Lean's trace is none of them.
+-- ordering classifications by the later receiver value demands, R2 then R
+#guard openPlainRouteConsumptions hp_27d != some ["A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0"]
+
 -- R-1 receiver heads (HP-24o), LEAN ONLY: on the member route Lean's callee phase consumes each head's selection
 -- again (openReceiverHeadRepeats); C#'s member route reuses its route's member and consumes nothing there.
 -- Every receiver here takes the member route, so Lean repeats each compared head lookup.
@@ -3856,10 +4300,25 @@ def hp_26l : Expr :=
 -- Every receiver here takes the member route, so Lean repeats each compared head lookup.
 #guard openReceiverHeadRepeats hp_26d == some ["A|Lib|Pkg.Sub|exported@|Lib2.Inner:Lib2.Inner[captured(k)]@1;Pkg.Sub:Pkg.Sub[captured(y)]@0", "A|Lib|Pkg.Sub|exported@|Lib2.Inner:Lib2.Inner[captured(k)]@1;Pkg.Sub:Pkg.Sub[captured(y)]@0"]
 
--- R-1 scope (HP-24f): C# consumed H, G at plain supplied calls (sites outside the comparison);
--- Lean's final heap holds their cells in allocation order, which the reconstruction reads, and keeps no demand order.
+-- R-1 PlainCallCallee demand order (HP-24f), LEAN ONLY: the final heap holds the compared cells in allocation order G, H;
+-- the compared trace follows the demand order H, G, which the breakpoint replays observe.
 #guard openPlainCallOrder hp_24f == some ["G", "H"]
 #guard openPlainCallOrder hp_24f != some ["H", "G"]
+
+-- R-1 PlainCallCallee demand order (HP-27a), LEAN ONLY: the final heap holds the compared cells in allocation order G, G, H;
+-- the compared trace follows the demand order G, H, G, which the breakpoint replays observe.
+#guard openPlainCallOrder hp_27a == some ["G", "G", "H"]
+#guard openPlainCallOrder hp_27a != some ["G", "H", "G"]
+
+-- R-1 PlainRouteHead demand order (HP-26k), LEAN ONLY: the final heap holds the compared cells in allocation order R, R2;
+-- the compared trace follows the demand order R2, R, which the breakpoint replays observe.
+#guard openPlainRouteOrder hp_26k == some ["R", "R2"]
+#guard openPlainRouteOrder hp_26k != some ["R2", "R"]
+
+-- R-1 PlainRouteHead demand order (HP-27c), LEAN ONLY: the final heap holds the compared cells in allocation order R, R2, R;
+-- the compared trace follows the demand order R2, R, R, which the breakpoint replays observe.
+#guard openPlainRouteOrder hp_27c == some ["R", "R2", "R"]
+#guard openPlainRouteOrder hp_27c != some ["R2", "R", "R"]
 
 /--
 Machine-checked comparable partition count: the id list is built by the loop that emits the guards
@@ -4111,9 +4570,13 @@ def comparableCaseIds : List String := [
   "HP-26i",
   "HP-26j",
   "HP-26k",
-  "HP-26l"
+  "HP-26l",
+  "HP-27a",
+  "HP-27b",
+  "HP-27c",
+  "HP-27d"
 ]
-#guard comparableCaseIds.length == 246
+#guard comparableCaseIds.length == 250
 
 /--
 Machine-checked known-divergence partition count (each reviewed case pinned on both sides).
@@ -4130,5 +4593,5 @@ def divergentCaseIds : List String := [
 ]
 #guard divergentCaseIds.length == 8
 
--- 246 comparable cases, 8 known divergences.
+-- 250 comparable cases, 8 known divergences.
 end HostParentDifferential

@@ -45,8 +45,29 @@ internal enum OpenSelectionSite : byte
     ReceiverHead,
 
     /// <summary>
-    /// Every other consumer of the selection: any other callee or value lookup (a plain supplied call's included),
-    /// another receiver head, an alias step.
+    /// The CALLEE NAME of a PLAIN supplied call's plan — an <c>Evaluator.InvocationPlan</c> over a call of a written name that
+    /// is no supplied link's receiver (<c>G(k)</c> in <c>Pick(G(k), H(k))</c>: <c>G</c>) — resolved by the plan's VALUE
+    /// execution (<c>Evaluator.EvalPlannedCallCounted</c>; Lean <c>NeedPlan.executeAlong</c>'s callee phase, the first
+    /// consuming step after the cell's VALUE began). Such a cell is demanded whenever its consumer needs it, so the order
+    /// of these lookups is the DEMAND order, not the allocation order (December 2026; the host-parent differential observes
+    /// Lean's with a breakpoint replay, <c>openPlainCallConsumptions</c>). An <c>Invoke()</c> execution is never attributed.
+    /// </summary>
+    PlainCallCallee,
+
+    /// <summary>
+    /// The HEAD NAME of a PLAIN supplied dotted plan's route — an <c>Evaluator.InvocationPlan</c> over an argument-bearing dot
+    /// edge whose receiver path starts from a written name and that is no supplied link's receiver (<c>R.Algorithm(5)</c> in
+    /// <c>Use(R.Algorithm(5))</c>: <c>R</c>; <c>Box.Mk(0)</c> in <c>Hold(Box.Mk(0))</c>: <c>Box</c>) — resolved by the route's
+    /// classification (<c>Evaluator.ComputePlanRoute</c>; Lean <c>classifyPlanRouteWith</c>), which the plan's first
+    /// route-dependent operation runs: its VALUE, <c>.Arguments</c>, <c>.Algorithm</c>, a loop's setup or an <c>Invoke()</c>.
+    /// Ordered as the classifications ran (December 2026, <c>openPlainRouteConsumptions</c>). A planned invocation's name
+    /// receiver is consumed here by the route and at <see cref="InvocationReceiver"/> by its later receiver read.
+    /// </summary>
+    PlainRouteHead,
+
+    /// <summary>
+    /// Every other consumer of the selection: any other callee or value lookup, a list element's call, an <c>Invoke()</c>
+    /// execution's callee, another receiver head, an alias step.
     /// </summary>
     Other,
 }
@@ -87,7 +108,9 @@ internal sealed record ObservedOpenTargetStep(
 /// (<see cref="OpenSelectionSite.LinkReceiverCallee"/>) and dotted receivers (<see cref="OpenSelectionSite.ReceiverHead"/>,
 /// <see cref="OpenSelectionObservations.NoteLinkReceiver"/>), the planned invocations' receivers
 /// (<see cref="OpenSelectionSite.InvocationReceiver"/>, <see cref="OpenSelectionObservations.NoteInvocationReceiver"/>) —
-/// and null elsewhere.
+/// at a plain plan's site the ordinal of the consuming plan among the plain plans in the order their attributed lookups
+/// began (<see cref="OpenSelectionSite.PlainCallCallee"/>, <see cref="OpenSelectionSite.PlainRouteHead"/>,
+/// <see cref="OpenSelectionObservations.PlainPlanOrdinal"/>), and null elsewhere.
 /// </summary>
 internal sealed record ObservedOpenSelection(
     OpenSelectionSite Site,
@@ -111,9 +134,11 @@ internal sealed record ObservedOpenSelection(
 /// ordered target evidence each consumption carries — replayed from the level states' memoized admissions, their
 /// remembered ranges expanded — and the steps the production replay noted from it. The host-parent differential
 /// compares the evidence of every consumption at a supplied name's projection, at a supplied link receiver's callee, at
-/// a planned <c>.Algorithm</c> invocation's receiver and at a supplied link's dotted receiver's head with the Lean
-/// model's at the same occurrence (<c>HostParentDifferentialTests</c>; <c>openConsumptions</c>,
-/// <c>openReceiverConsumptions</c>, <c>openInvocationReceiverConsumptions</c>, <c>openReceiverHeadConsumptions</c>).
+/// a planned <c>.Algorithm</c> invocation's receiver, at a supplied link's dotted receiver's head, at a plain supplied
+/// call's callee and at a plain supplied dotted plan's route head with the Lean model's at the same occurrence
+/// (<c>HostParentDifferentialTests</c>; <c>openConsumptions</c>, <c>openReceiverConsumptions</c>,
+/// <c>openInvocationReceiverConsumptions</c>, <c>openReceiverHeadConsumptions</c>, <c>openPlainCallConsumptions</c>,
+/// <c>openPlainRouteConsumptions</c>).
 /// <para>Internal, test-only C# instrumentation, never language semantics. Created only by a test that asks for it:
 /// an ordinary run, or an observed run without it, records nothing and allocates nothing. Recording never influences
 /// evaluation — no demand, note, checkpoint or effect is added — and one instance belongs to one run; it is
@@ -129,6 +154,7 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
     private readonly Registry<Evaluator.InvocationPlan> linkReceivers = new();
     private readonly Registry<Evaluator.InvocationPlan> headReceivers = new();
     private readonly Registry<Evaluator.InvocationReceiverSuspension> invocationReceivers = new();
+    private readonly Registry<Evaluator.InvocationPlan> plainPlans = new();
     private int unplannedReceivers;
 
     /// <summary>The bound on consumptions and, independently, on each receiver registry's ordinals.</summary>
@@ -169,9 +195,10 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
 
     /// <summary>
     /// A consuming lookup attributed to a compared site (<see cref="OpenSelectionSite.SuppliedName"/>,
-    /// <see cref="OpenSelectionSite.LinkReceiverCallee"/>, <see cref="OpenSelectionSite.InvocationReceiver"/> or
-    /// <see cref="OpenSelectionSite.ReceiverHead"/>): the run's open-level counts at its entry and, at a receiver site, the
-    /// receiver's ordinal among that site's registered receivers.
+    /// <see cref="OpenSelectionSite.LinkReceiverCallee"/>, <see cref="OpenSelectionSite.InvocationReceiver"/>,
+    /// <see cref="OpenSelectionSite.ReceiverHead"/>, <see cref="OpenSelectionSite.PlainCallCallee"/> or
+    /// <see cref="OpenSelectionSite.PlainRouteHead"/>): the run's open-level counts at its entry and, at a receiver or plain
+    /// plan site, the receiver's ordinal among that site's registered receivers (<see cref="PlainPlanOrdinal"/> for a plain plan).
     /// </summary>
     internal sealed record AttributedLookup(OpenSelectionSite Site, long Resolved, long Reused, int? Receiver = null);
 
@@ -273,6 +300,27 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
             return invocationReceivers.OrdinalOf(receiver);
     }
 
+    /// <summary>
+    /// The ordinal of a PLAIN supplied plan — one no supplied link's receiver registry holds — whose consuming lookup is
+    /// about to be attributed (<see cref="OpenSelectionSite.PlainCallCallee"/>, <see cref="OpenSelectionSite.PlainRouteHead"/>):
+    /// registered by its first attribution, so ordinals follow the order those lookups began — the DEMAND order, which a
+    /// plain supplied cell does not share with its allocation order. A plan attributed a second time keeps its ordinal,
+    /// and the comparison's normalization refuses that repeat. Null, with <see cref="Overflowed"/> set, once the bound is
+    /// reached.
+    /// </summary>
+    internal int? PlainPlanOrdinal(Evaluator.InvocationPlan plan)
+    {
+        lock (gate)
+        {
+            if (plainPlans.OrdinalOf(plan) is { } known)
+                return known;
+            if (plainPlans.Register(plan, MaxConsumptions))
+                return plainPlans.OrdinalOf(plan);
+            overflowed = true;
+            return null;
+        }
+    }
+
     /// <summary>The link receivers registered as plain cells outside an invocation plan (<see cref="NoteLinkReceiver"/>).</summary>
     internal int UnplannedLinkReceivers
     {
@@ -284,8 +332,8 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
     }
 
     /// <summary>
-    /// One registry of receiver ordinals in allocation order, keyed weakly: by the receiver's plan, or, for a planned
-    /// invocation's receiver, by the receiver cell's own suspension. Callers hold the observer's gate.
+    /// Ordinals in registration order. A receiver registers at allocation and a plain plan at its first attributed
+    /// lookup. Weak keys let a completed run release the cells. Callers hold the observer's gate.
     /// </summary>
     private sealed class Registry<TKey> where TKey : class
     {
