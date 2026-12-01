@@ -14,8 +14,11 @@ namespace KatLang;
 /// was reported at parse time and is never reported twice — reporting the same error kind
 /// (<see cref="DiagnosticCode.ExplicitParametersRequireOutput"/>) before evaluation, positioned where
 /// the source explains it (<see cref="AnchorOf"/>) and worded for inferred parameters
-/// (<see cref="AlgorithmValidation.InferredParametersRequireOutputMessage"/>). A violation with no
-/// position at all (a host-built tree) is left to the evaluator's gate, which reports the same kind.
+/// (<see cref="AlgorithmValidation.InferredParametersRequireOutputMessage"/>). When no anchor is
+/// available, a whole host-built tree is still checked by the evaluator's gate. The gate skips
+/// deferred placeholders, so this pass can leave a host-added member unreported at materialization
+/// (see the pending owner decision in
+/// <c>docs/design/positionless-deferred-member-owner-decision-brief-2026-12.md</c>).
 /// Lean: <c>validateExplicitParamOutputInvariant</c>, which <c>runResultM</c> runs before
 /// evaluation; the phase, the position and the wording are C#-only.
 /// </summary>
