@@ -251,7 +251,9 @@ public closed record EvalError
     /// <summary>
     /// Property exists but is local-only and the access site lies outside an owner of what it
     /// captures (structural dot access, an <c>open</c> path step, or an <c>open</c>-provided name),
-    /// or is declared only inside a conditional family's branches.
+    /// or is declared only inside a conditional family's branches; or a detached reader's reuse of a
+    /// retained runtime-alias binding cell is refused, naming the alias with its own exposure, which
+    /// may be <see cref="PropertyExposure.Exported"/>.
     /// </summary>
     public sealed record LocalOnlyProperty(string ObjectDesc, string PropertyName, PropertyExposure Exposure) : EvalError
     {

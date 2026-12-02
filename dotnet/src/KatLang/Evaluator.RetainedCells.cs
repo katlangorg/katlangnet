@@ -76,8 +76,8 @@ public static partial class Evaluator
 
         /// <summary>
         /// WHAT A DETACHED REUSE REPORTS (Lean <c>aliasReuseRefusal</c>): the
-        /// <see cref="EvalError.LocalOnlyProperty"/> of the alias's own property — the cell is a binding of an
-        /// enclosing call — or, for an alias that is no property of its declaring scope, of the name
+        /// <see cref="EvalError.LocalOnlyProperty"/> of the alias's own property, with its stored exposure,
+        /// or, for an alias that is no property of its declaring scope, of the name
         /// <c>alias</c>. Built when it is reported, from the alias the cell's row was entered under (the head
         /// of the row's context), so the record keeps no reference of its own to it.
         /// </summary>
@@ -250,7 +250,7 @@ public static partial class Evaluator
         }
     }
 
-    // How a refused detached reuse names where the binding lives. Presentation only (Lean `detachedReadDescription`).
+    // Describes the source of the refused input (Lean `detachedReadDescription`). Even a root alias can record one.
     private const string DetachedReuseDescription = "an enclosing call";
 
     /// <summary>

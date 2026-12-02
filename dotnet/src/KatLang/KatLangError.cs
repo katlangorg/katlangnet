@@ -1206,6 +1206,11 @@ public sealed class KatLangError
             ? $"parameter '{names[0]}'"
             : $"parameters {string.Join(", ", names.Select(static name => $"'{name}'"))}";
 
+    /// <summary>
+    /// A retained alias reuse refusal carries the declaration's own exposure. For an exported alias,
+    /// <c>Evaluator.AliasCellInputs.Refusal</c> describes the source of the recorded input as
+    /// <c>an enclosing call</c>. The payload does not identify a particular call or parameter.
+    /// </summary>
     private static string FormatLocalOnlyProperty(string objectDesc, string propertyName, PropertyExposure exposure, IReadOnlyList<string>? requiredParameters)
         => exposure switch
         {
@@ -1215,6 +1220,8 @@ public sealed class KatLangError
                 $"Property '{propertyName}' on `{objectDesc}` is local-only because it depends on parameter(s) owned by the enclosing algorithm.",
             PropertyExposure.LocalOnlyConditionalAlgorithm =>
                 $"Property '{propertyName}' on `{objectDesc}` is local-only because properties defined inside conditional algorithms are not publicly visible.",
+            PropertyExposure.Exported =>
+                $"Cannot reuse the binding of exported property '{propertyName}' here because it depends on an input from {objectDesc}.",
             _ => $"Property '{propertyName}' on `{objectDesc}` is local-only.",
         };
 

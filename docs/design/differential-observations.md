@@ -1053,6 +1053,41 @@ Choosing (c) leaves HP-25a…h divergent. Which behavior R-1 intends — refuse 
 (Lean), or let the route's earlier admitted consumption stand (C#) — is the semantic
 question, and this evidence does not decide it.
 
+*From ordinary source (2026-12-02).* HP-25a…h force two exposures; the tracked replay
+[`experiments/receiver-head/`](experiments/receiver-head/README.md) (`409074d9`; CI
+builds it, `16ad4b03`, and does not run it) retains HP-25a as its forced calibration.
+All 29 source variants use the exposures produced by elaboration. Its witness W is parsed and
+elaborated by the production front end, and Lean's exposure judgment derives the same
+classification (`exposureAgrees`): `P` and `Q` exported, `Box.Mk` requiring `F`'s `y`.
+The root aliases `B = F(1).Algorithm` and `A = B(0).Algorithm` lead the exported readers
+back into `F(1)`, where `A`'s computation holds the plan `Box.Mk(5)`. The rows
+`B(7), A(0), B(1), A(1), B(2)` admit `P` to `A`'s cell, select the member early in the
+attached row `A(1)`, and execute the plan while `Q` is served. Re-run on `main` @
+`d4f44922` with the replay's commands:
+
+| Source | C# | Lean | Published by C# / Lean |
+|---|---|---|---|
+| W | `S[7, L[6], L[6], 1, 6]`, emitted 5 | `localOnlyProperty [Mk, captured]` | P,Q / P |
+| WC1: `A(1)` → `A(0)` | `localOnlyProperty [Mk, captured]` | Same | P / P |
+| WC4: `B(1)` and `A(1)` exchanged | `localOnlyProperty [A, exported]` | Same | None / none |
+
+W is this section's divergence with a CORRECT classification. Its readers are exported
+because nothing they read statically needs `y`, and the second consumption of `Mk` is
+decided as in HP-25g. WC1 and WC4 are AGREED refusals of a correctly classified program.
+Without an early route both engines refuse the first access of `Mk` under `Q`; with the
+route selected before `P` is admitted both refuse `P`'s reuse of `A` before its channel
+runs. The evidence therefore separates two owner decisions. The first is the one above,
+which engine executes W correctly. Option (a) or (b) settles W only: WC1's refusal is the
+plan's first consumption and WC4's is the reuse judgment, and neither option changes
+those. The second is the static exposure judgment: whether a classification should
+account for what a returned callable leads an exported evaluation back to, or such
+programs stay refused (`evaluator-and-hosting.md` § Detached evaluation of exported
+properties, "Neutrality"). None of these programs is a conformance case. Until
+2026-12-02 WC4's C# message called the exported `A` local-only
+(``Property 'A' on `an enclosing call` is local-only.``). It now says that `A`'s binding
+cannot be reused because its computation read an input of an enclosing call; the code,
+payload and position are unchanged (`RetainedCellReuseMessageTests`).
+
 **Normalization.** Each consumption is one text:
 `record|name|provider|exposure@reads|frame:receiver.member[exposure]@reads;…`.
 Each activation appears as its rank among the activations the run's compared

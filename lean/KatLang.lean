@@ -4878,8 +4878,8 @@ def spreadCollectorSlice? (operand : Expr) (caller : EvalCtx) : EvalM (Option (L
     `EvalCtx.usableActivation`): inside an exported evaluation the activations of its enclosing
     calls that existed when it started are identities, never inputs, so a local-only member one of
     them owns is inaccessible — the same `localOnlyProperty` report (`EvalCtx.isDetached`; the
-    level of a callable another computation returned is no enclosing call, and its local-only
-    members stay accessible to the callable's body). `lexicalChainContains` needs no watermark of its own: the
+    level of a returned callable still supplies its members' required activations when those
+    owners are usable in the reading context). `lexicalChainContains` needs no watermark of its own: the
     level it accepts carries the owner's own activation (`compatibleActivations`), which this test
     has already found usable.
     `.localConditional` is never assigned to a `PropDef`; declared by a host, it is
@@ -8222,10 +8222,9 @@ def aliasCellContext (wired : Algorithm) (ctx : EvalCtx) (state : EvalState) : E
     | none => ctx
 
 /-- WHAT A DETACHED REUSE OF THE ALIAS'S BINDING CELL REPORTS (ledger R-1, `CellInputs.refusal`): the
-    `localOnlyProperty` of the alias's own property — the report of a local-only read keyed on a
-    detached activation (`localOnlyReadRefused`), for the cell is such a binding of an enclosing
-    call. An alias with no property of its own names itself `alias`. Presentation only beyond the
-    error kind. -/
+    alias's own name and exposure in `localOnlyProperty`. The description refers to the enclosing
+    input on which reuse depends. A root alias can record such an input too. An alias with no
+    property of its own uses the name `alias` and the `.localConditional` exposure. -/
 def aliasReuseRefusal (wired : Algorithm) : Error :=
   match aliasOwnProperty? wired with
   | some property => Error.localOnlyProperty detachedReadDescription property.name property.exposure
@@ -8244,9 +8243,9 @@ def recordCellInputs (address watermark : Nat) (refusal : Error) : EvalM Unit :=
     `aliasBindingCellKey`, read in the state the use starts from (before the alias's own body
     entry). The row's context is MARKED with the new cell (`EvalCtx.inputRecord`; the cell is the
     next address, `supplyNeed` allocating it) and the cell's input record opens under the
-    activations recorded when the use started, so every input read of its computation through an
-    activation that existed then is recorded on it (ledger R-1; an exported alias's row is detached
-    there, so it records none). -/
+    activations recorded when the use started, so every input read of its computation through a
+    usable activation that existed then is recorded on it (ledger R-1). Even an exported alias can
+    reach such an activation through a returned callable (`receiver-head` replay, WC4). -/
 def aliasBindingCellRecorded (wired : Algorithm) (target : Expr) (ctx : EvalCtx) : EvalM Nat := do
   let state ← get
   let key := aliasBindingCellKey wired ctx state

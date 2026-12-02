@@ -106,3 +106,38 @@ For WI, explicit invocation attempts execution while the plan's ordinary value
 remains suspended. A second lookup alone is insufficient to distinguish the
 engines. The observable result here depends on which activation is being served
 at that lookup.
+
+## Re-run on main, 2026-12-02
+
+On `d4f44922265c890ba603aedf6c4aa44f9c21b40c` the commands above reproduce
+the tables for all 29 source variants and both calibrations. Exposure agrees for
+all 29 and the original source. The deliberately forced HP-25a calibration still
+fails `exposureAgrees`, as its guard requires.
+
+For WC4 and M2C3, the public C# message on that revision ended with
+
+```text
+Property 'A' on `an enclosing call` is local-only.
+```
+
+With the formatter change, the same refusal ends with
+
+```text
+Cannot reuse the binding of exported property 'A' here because it depends on an input from an enclosing call.
+```
+
+The code, the payload `[A, exported]`, the position and the publications are
+unchanged. [RetainedCellReuseMessageTests](../../../../dotnet/tests/KatLang.Tests/RetainedCellReuseMessageTests.cs)
+pins that message, the local-only message of WC1 and that of a local-only
+alias.
+
+The current records are row R-1 of the
+[formal correspondence ledger](../../formal-correspondence-ledger.md), "From
+ordinary source" in the R-1 section of
+[differential-observations.md](../../differential-observations.md), item 10 of
+R-1 in [decision-lineages.md](../../../constitution/decision-lineages.md) and
+"Neutrality" in
+[evaluator-and-hosting.md](../../language-rules/evaluator-and-hosting.md). Two
+owner decisions stay open: which of W's two outcomes is right, and whether the
+static exposure judgment should account for what a returned callable leads an
+exported evaluation back to.

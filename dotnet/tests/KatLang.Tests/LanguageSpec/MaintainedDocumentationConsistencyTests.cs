@@ -624,6 +624,17 @@ public class MaintainedDocumentationConsistencyTests
             @"\b(?:clause\s+grouping|elaborateClauseGroup`?)\b[^.;\r\n]{0,120}\b(?:ha(?:s|ve)\s+no\s+such\s+check|(?:is|are)\s+(?:still\s+)?compared\s+with\s+nothing)\b|\bsketch-status\s+question\s+remains\s+open\b|\bconflates\s+an\s+unknown\s+open\s+head\b",
             "Lean's front-end helpers as uncompared sketches of open status (superseded by Q-35: owner selection and clause grouping normative and compared, promotion a partial reference model)"
         },
+        // DETACHMENT FROM ORDINARY SOURCE (evidence of 2026-12-02, no owner decision; ledger R-1): exposure is a static
+        // classification, and a callable that an enclosing call returned can lead an exported evaluation back to that call's
+        // inputs through a retained runtime-alias cell. The tracked replay `docs/design/experiments/receiver-head/` refuses
+        // programs whose classification Lean's exposure judgment derives too (WC1, WC4). So no current text says that a
+        // correctly exported body reads none of the refused inputs, or that such a refusal proves the classification wrong.
+        {
+            @"\bcorrectly\s+`?Exported`?\s+body\s+reads\s+none\s+of\s+the\s+refused\s+inputs\b|\bstarts\s+failing\s+with\s+one\s+of\s+these\s+refusals,\s+the\s+classification\s+is\s+wrong\b"
+            + @"|\bonly a mis-exposed tree is affected\b|\bobservable only for misclassified and host-built trees\b"
+            + @"|\bnever weaken an exposure refusal\s+—\s+fix the classification\b|\ba correctly classified program is unaffected\b",
+            "detachment neutral for every correctly classified program, each refusal proving the classification wrong (corrected 2026-12-02: the receiver-head replay's WC1 and WC4 are refused with classifications Lean's exposure judgment derives too)"
+        },
     };
 
     [Theory]
