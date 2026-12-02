@@ -89,7 +89,13 @@ the harness never asserts that malformed input is rejected.
    column within the line's width (allowing the one-past-end EOF position). The check
    reproduces the lexer's exact bookkeeping: a line boundary is `\n` only, `\r` is
    transparent, and every other character advances the column by one — so CRLF,
-   lone-CR, empty input, and EOF spans do not produce false positives.
+   lone-CR, empty input, and EOF spans do not produce false positives. Only two kinds of
+   diagnostic have no span: the whole-document source-length limits, and the
+   `DiagnosticCountExceeded` marker that ends a list truncated at the diagnostic limit
+   (1,000 by default). An unpositioned marker earlier in the list fails the check. Before
+   2026-12-02 the check rejected the final unpositioned marker as well, so an input with
+   more raw diagnostics than the limit crashed the raw, frontend and UTF-16 targets
+   (`FuzzRawDiagnosticSpanInvariantTests`).
 2. **AST traversal is total and terminates.** The full raw AST (every algorithm,
    property, branch, pattern, expression, and nested block) is walked via the shared
    `AstWalker`, without assuming the program is semantically valid.
@@ -162,7 +168,15 @@ settlement share handed four of its declarations a sibling's `z` at depth `-1`
 (`evaluator-and-hosting.md`, THE CONSULTED LEVEL IS A LANDING). On 2026-11-30, `frontend-replay`
 over the 24,000 archived programs of that differential failed exactly that input with the front
 end of `aac4b59d` (the repair's parent) and none with `cceb2dc2` or `b80f35b3`; the 4,000
-generated off-chain programs and the tracked seeds pass as well.
+generated off-chain programs and the tracked seeds pass as well. On 2026-12-02 all 24,000 passed
+again on `7f2e5d2c` through the module-aware replay entry point. The off-chain
+audit's generators recreate every file exactly (`gen_fuzz.py` with seeds 11 and 33,
+`gen_fuzz2.py` with seeds 22 and 44, for 4,000, 6,000, 6,000 and 8,000 programs). The SHA-256 of
+the [per-file manifest](manifests/f5scc-fuzz.sha256) in `sha256sum` format is
+`1a30fb14465e349f25e42e7c533846d4ca4e356e5ccebf52340915029757db29`. None of them loads a
+module, so every one skips stages 8 and 9: 1,450 have no diagnostics and skip without the load
+search, and 22,550 skip after it. These cohorts therefore test the capture check on no-download
+trees only.
 The seeds `px_consulted_level_reader` (that input, minimized), `px_consulted_level_clean` and
 `px_capture_depths` keep the shape in the frontend corpus, and
 `FrontEndCaptureOwnerDepthInvariantTests` gives the invariant the old publication on every pull
@@ -209,10 +223,10 @@ immediately. A result with diagnostics also ends there if the production load wa
 Any other URL fails the way a missing file does (`LoadFetchFailed`). The downloader completes
 every request synchronously and logs it, and nothing reads the network, the clock or a random
 source, so an input replays from its bytes. `frontend-replay` adds a line counting what its passing
-inputs that load reached (the frontend seeds on 2026-12-01):
+inputs that load reached (the frontend seeds on 2026-12-02):
 
 ```text
-frontend-replay: 96 input(s), 0 failure(s).
+frontend-replay: 97 input(s), 0 failure(s).
 frontend-replay modules: 14 passing input(s) with a load, 7 with deferred branches; 12 branch(es): 5 materialized, 3 refused, 4 untaken.
 ```
 
@@ -226,6 +240,42 @@ the downloader answers. `FrontEndCaptureOwnerDepthInvariantTests` pins what each
 the URLs it requests in order. It also pins that an evaluation of the same source requests the
 stages' modules first, that one input requests at most 16, and that a negative depth on any
 declaration these trees hold fails the invariant.
+
+**Which seeds reach stages 8 and 9 (measured 2026-12-02).** Matched 600-second campaigns ran on
+`7f2e5d2c` with the invariant repair above, all with the same build, engine seeds 7101 to 7103 and
+`-Mode frontend -MaxLen 16384 -Timeout 5 -RssLimitMb 2048`. They started from
+`Testcases/` (T), `FrontendTestcases/` (F) or a directory holding copies of both (U). Each
+writable corpus started empty. The retained files differed from the seed files by content.
+The configured input bound was the same, but libFuzzer's observed mutation length limit stayed
+at the largest seed size (123 bytes for T and 2,801 for F and U). The following counts are
+means over the three engine seeds unless marked otherwise.
+
+| | T | F | U |
+|---|---:|---:|---:|
+| executions (exec/s) | 72,019 (119) | 38,842 (64) | 44,529 (73) |
+| retained inputs that kept a load (stage 8) | 836 | 1,299 | 1,254 |
+| ... with deferred branches | 218 | 764 | 703 |
+| ... that made a selection (stage 9) | 4.3 | 12.3 | 9.0 |
+| ... with a refused selection | 2.7 | 11.0 | 8.7 |
+| ... that published a body | 1.7 | 1.3 | 0.3 |
+| ... that fetched a served module | 47 | 156 | 215 |
+| capture requirements read before selection | 201 | 3,316 | 2,553 |
+| additional capture requirements observed after selection | 1.7 | 3.7 | 1.0 |
+| distinct stage 8/9 outcomes over the three runs | 21 | 84 | 70 |
+
+F gave the broadest selection and refusal coverage at 54% of T's throughput and a similar
+feature gain. Outcomes distinguish region counts, selections, publications, refusals and URL
+observations. U shared 49 outcomes with F and added 21 that F missed. It also fetched served
+modules in more retained inputs. About 98% of retained mutants with deferred branches had
+front-end errors that precluded selection. A separate repeat of seed 7101 for each arm found
+five body-publishing inputs in U, including a nested region. These sparse counts do not
+establish a best corpus for materializing bodies.
+
+Use `FrontendTestcases/` for broader stage-8 and refusal coverage. Three same-seed repeats
+agreed for the first 55 to 343 logged NEW/REDUCE events before diverging. Replay of the
+saved bytes gave identical module counts. Before a fresh run,
+rename the previous `dotnet/fuzz/artifacts/corpus-frontend` instead of passing `-FreshCorpus`,
+which deletes it.
 
 ## Prerequisites
 

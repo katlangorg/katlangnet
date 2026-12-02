@@ -14,6 +14,8 @@ internal sealed class FuzzInvariantException(string message) : Exception(message
 /// Invariants:
 ///   1. Diagnostic spans are well-formed and in-bounds for the source, matching the
 ///      lexer's exact line/column bookkeeping (see <see cref="SourceSpanValidator"/>).
+///      Only the whole-document source-length limits and the final marker of a truncated
+///      list (<see cref="DiagnosticCode.DiagnosticCountExceeded"/>) have no span.
 ///   2. The full AST (algorithms, properties, branches, patterns, expressions, nested
 ///      blocks) can be traversed to termination without assuming a valid program.
 ///   3. The surface parser never produces <see cref="Expr.SequenceConstruct"/>, an
@@ -28,16 +30,20 @@ internal static class FuzzInvariants
     }
 
     // ── Invariant 1: diagnostic spans ────────────────────────────────────────
-    private static void CheckDiagnosticSpans(string source, IReadOnlyList<Diagnostic> diagnostics)
+    internal static void CheckDiagnosticSpans(string source, IReadOnlyList<Diagnostic> diagnostics)
     {
         var lineWidths = SourceSpanValidator.LineWidths(source);
-        foreach (var d in diagnostics)
+        for (var i = 0; i < diagnostics.Count; i++)
         {
+            var d = diagnostics[i];
             if (d.Span is not { } span)
             {
-                // The raw parser positions every diagnostic at a token or a node; the only
-                // unpositioned ones are the whole-document source-length limits.
+                // The raw parser positions every diagnostic at a token or a node. The unpositioned
+                // ones are the whole-document source-length limits and the marker that ends a
+                // truncated list (DiagnosticCountExceeded), a fact about the list that comes last.
                 if (d.Code is DiagnosticCode.SourceLengthExceeded or DiagnosticCode.AggregateSourceLengthExceeded)
+                    continue;
+                if (d.Code is DiagnosticCode.DiagnosticCountExceeded && i == diagnostics.Count - 1)
                     continue;
                 throw new FuzzInvariantException($"Diagnostic span is null: message='{d.Message}'");
             }
