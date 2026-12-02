@@ -526,7 +526,10 @@ public sealed class FrontEndCaptureOwnerDepthInvariantTests
     /// its own, selected inside the published body. Declarations held by call arguments and output rows, in the branch and
     /// in a module. Refused selections: an enclosing parameter the module would receive implicitly, a load cycle and invalid
     /// module source (a missing module stays untaken and is never requested). A recovery tree: checked provisionally, never
-    /// selected. Modules loaded eagerly, one with a deferred family. The last seed is in the corpus a default frontend
+    /// selected. Modules loaded eagerly, one with a deferred family. Clean, selectable load-bearing clause families
+    /// (<see cref="ClauseFamilySeeds"/>): one published branch, a published body that declares captures, a <c>load</c>
+    /// holder, two published branches of one family, and published bodies that hold a load-bearing family of their own,
+    /// written in the input and, one level further in, in a module. The last seed is in the corpus a default frontend
     /// campaign starts from.
     /// </summary>
     public static TheoryData<string, string, string> ModuleSeeds => new()
@@ -538,6 +541,12 @@ public sealed class FrontEndCaptureOwnerDepthInvariantTests
         { "FrontendTestcases", "md_refused_loads", "selectable: 3 region(s), 0 materialized, 2 refused, 1 untaken; requested [cycle.kat, bad.kat], 0 eagerly" },
         { "FrontendTestcases", "md_recovery", "recovery: 1 region(s), 0 materialized, 0 refused, 1 untaken; requested [], 0 eagerly" },
         { "FrontendTestcases", "md_eager_modules", "selectable: 1 region(s), 1 materialized, 0 refused, 0 untaken; requested [e.kat, d.kat, a.kat], 2 eagerly" },
+        { "FrontendTestcases", "mc_value", "selectable: 1 region(s), 1 materialized, 0 refused, 0 untaken; requested [a.kat], 0 eagerly" },
+        { "FrontendTestcases", "mc_capture", "selectable: 1 region(s), 1 materialized, 0 refused, 0 untaken; requested [a.kat], 0 eagerly" },
+        { "FrontendTestcases", "mc_load_holder", "selectable: 1 region(s), 1 materialized, 0 refused, 0 untaken; requested [f.kat], 0 eagerly" },
+        { "FrontendTestcases", "mc_alternating", "selectable: 3 region(s), 2 materialized, 0 refused, 1 untaken; requested [a.kat, f.kat], 0 eagerly" },
+        { "FrontendTestcases", "mc_nested_root", "selectable: 2 region(s), 2 materialized, 0 refused, 0 untaken; requested [a.kat, f.kat], 0 eagerly" },
+        { "FrontendTestcases", "mc_nested_module", "selectable: 3 region(s), 3 materialized, 0 refused, 0 untaken; requested [a.kat, d.kat], 0 eagerly" },
         { "Testcases", "clause_load_branch", "selectable: 3 region(s), 2 materialized, 0 refused, 1 untaken; requested [d.kat, a.kat], 0 eagerly" },
     };
 
@@ -569,6 +578,88 @@ public sealed class FrontEndCaptureOwnerDepthInvariantTests
         var all = PublishedCaptures([report.Root, .. bodies]);
         Assert.Equal(all.Count, report.FinalCaptures);
         Assert.DoesNotContain(all, capture => capture.Contains("@-", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Every region a selection published, as "depth origin": depth 0 in the eager tree and d + 1 inside a body published at
+    /// depth d; origin "input" for a region written in the input, otherwise the module whose text holds it. By the
+    /// independent walk, each region once.
+    /// </summary>
+    private static List<string> PublishedRegions(Algorithm root)
+    {
+        var published = new List<string>();
+        var seen = new HashSet<DeferredModuleRegion>(ReferenceEqualityComparer.Instance);
+        List<Algorithm> level = [root];
+        for (var depth = 0; level.Count > 0; depth++)
+        {
+            var regions = new List<DeferredModuleRegion>();
+            Walk(level, enterPublishedBodies: false, declaration: null, regions.Add);
+            level = [];
+            foreach (var region in regions)
+            {
+                if (!seen.Add(region) || !region.TryGetMaterialized(out var body))
+                    continue;
+                published.Add($"{depth} {(region.ImportChain.IsEmpty ? "input" : Short(region.ImportChain[^1]))}");
+                level.Add(body);
+            }
+        }
+
+        published.Sort(StringComparer.Ordinal);
+        return published;
+    }
+
+    /// <summary>
+    /// THE CLAUSE-FAMILY SEEDS (<c>mc_*</c>), with the value an evaluation gives and every region their selections publish.
+    /// Two publish inside a published body: <c>mc_nested_root</c> a family written in the input, and <c>mc_nested_module</c>
+    /// one more level down, the family of <c>d.kat</c> (depth 2).
+    /// </summary>
+    public static TheoryData<string, string, string[]> ClauseFamilySeeds => new()
+    {
+        { "mc_value", "2", ["0 input"] },
+        { "mc_capture", "7", ["0 input"] },
+        { "mc_load_holder", "3", ["0 input"] },
+        { "mc_alternating", "4", ["0 input", "0 input"] },
+        { "mc_nested_root", "3", ["0 input", "1 input"] },
+        { "mc_nested_module", "2", ["0 input", "1 input", "2 d.kat"] },
+    };
+
+    /// <summary>
+    /// The clause-family seeds are CLEAN and SELECTABLE, so a campaign starts from inputs whose branches stage 9 selects.
+    /// Without a downloader each reports unavailable loads and nothing else. With the in-memory modules the front end
+    /// reports nothing, no selection is refused, exactly the listed regions publish a body, and an evaluation gives a value
+    /// requesting exactly what the stages requested.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ClauseFamilySeeds))]
+    public async Task TheClauseFamilySeeds_AreCleanAndSelectable_AndPublishAtTheirDepths(string seed, string value, string[] published)
+    {
+        var source = SeedText("FrontendTestcases", seed);
+        var withoutModules = FrontEndPipeline.Process(source);
+        Assert.NotEmpty(withoutModules.Diagnostics);
+        Assert.All(withoutModules.Diagnostics, diagnostic => Assert.Equal(DiagnosticCode.LoadElaborationUnavailable, diagnostic.Code));
+
+        var options = new RunOptions
+        {
+            DownloadCode = new FrontEndModuleDownloader().Download,
+            SourceProcessingLimits = FrontEndModuleStage.Limits,
+        };
+        var withModules = await FrontEndPipeline.ProcessAsync(source, options);
+        Assert.Empty(withModules.Diagnostics);
+        Assert.True(withModules.HasDeferredModuleRegions);
+
+        var report = RunStages(source);
+        Assert.True(report.Selectable);
+        Assert.Equal(0, report.Refused);
+        Assert.Equal(published, PublishedRegions(report.Root));
+
+        var downloader = new FrontEndModuleDownloader();
+        var run = await KatLangEngine.RunAsync(source, new RunOptions
+        {
+            DownloadCode = downloader.Download,
+            SourceProcessingLimits = FrontEndModuleStage.Limits,
+        });
+        Assert.Equal(value, Assert.IsType<RunResult.Success>(run).ToDisplayString());
+        Assert.Equal(report.Requested, downloader.Log);
     }
 
     /// <summary>
@@ -726,6 +817,8 @@ public sealed class FrontEndCaptureOwnerDepthInvariantTests
         { "md_nested", "Z", 1 },            // the body published inside a published body
         { "md_eager_modules", "Q", -1 },    // a module's call argument spliced by the eager front end
         { "md_recovery", "W", -1 },         // the untaken branch of a recovery tree
+        { "mc_capture", "Z", 0 },           // a published body's capture of the clause binder and the host's parameter
+        { "mc_nested_root", "W", 1 },       // a body published inside a published body, both written in the input
     };
 
     /// <summary>

@@ -239,26 +239,33 @@ source, so an input replays from its bytes. `frontend-replay` adds a line counti
 inputs that load reached (the frontend seeds on 2026-12-02):
 
 ```text
-frontend-replay: 97 input(s), 0 failure(s).
-frontend-replay modules: 14 passing input(s) with a load, 7 with deferred branches; 12 branch(es): 5 materialized, 3 refused, 4 untaken.
+frontend-replay: 103 input(s), 0 failure(s).
+frontend-replay modules: 20 passing input(s) with a load, 13 with deferred branches; 23 branch(es): 15 materialized, 3 refused, 5 untaken.
 ```
 
-The `md_*` seeds of `FrontendTestcases/` and `Testcases/clause_load_branch` reach both stages:
-selected and untaken branches of one family, a deferred family inside a published body,
-declarations in output rows and call arguments, refused selections, a recovery tree and eagerly
-loaded modules. `Testcases/` is the corpus a default `-Mode frontend` campaign starts from; pass
-`-SeedDir "$PWD\dotnet\fuzz\KatLang.ParserFuzz\FrontendTestcases"` to `scripts\fuzz-parser.ps1` to
-start from the frontend seeds. `katlang.dict` lists every served URL, so the mutator can write a load
-the downloader answers. `FrontEndCaptureOwnerDepthInvariantTests` pins what each seed reaches and
-the URLs it requests in order. It also pins that an evaluation of the same source requests the
-stages' modules first, that one input requests at most 16, and that a negative depth on any
-declaration these trees hold fails the invariant.
+The `md_*` and `mc_*` seeds of `FrontendTestcases/` and `Testcases/clause_load_branch` reach
+both stages. The `md_*` seeds cover selected and untaken branches of one family, a deferred family
+inside a published body, declarations in output rows and call arguments, refused selections, a
+recovery tree and eagerly loaded modules. The `mc_*` seeds are clean clause families: with the
+modules served they have no front-end error, so stage 9 selects their branches, and every selected
+branch publishes its body. They cover a value member (`mc_value`), a body that captures the clause
+binder and the host's parameter (`mc_capture`), a load held by a declaration (`mc_load_holder`),
+three load-bearing branches with one untaken (`mc_alternating`) and bodies published inside
+published bodies: a family written in the input at depth 1 (`mc_nested_root`) and a module's
+family at depth 2 (`mc_nested_module`). `Testcases/` is the corpus a default `-Mode frontend`
+campaign starts from; pass `-SeedDir "$PWD\dotnet\fuzz\KatLang.ParserFuzz\FrontendTestcases"` to
+`scripts\fuzz-parser.ps1` to start from the frontend seeds. `katlang.dict` lists every served URL,
+so the mutator can write a load the downloader answers. `FrontEndCaptureOwnerDepthInvariantTests`
+pins what each seed reaches and the URLs it requests in order, and for each `mc_*` seed the depth
+and origin of every published body and the value an evaluation returns. It also pins that an
+evaluation of the same source requests the stages' modules first, that one input requests at most
+16, and that a negative depth on any declaration these trees hold fails the invariant.
 
 **Which seeds reach stages 8 and 9 (measured 2026-12-02).** Matched 600-second campaigns ran on
 `7f2e5d2c` with the invariant repair above, all with the same build, engine seeds 7101 to 7103 and
 `-Mode frontend -MaxLen 16384 -Timeout 5 -RssLimitMb 2048`. They started from
-`Testcases/` (T), `FrontendTestcases/` (F) or a directory holding copies of both (U). Each
-writable corpus started empty. The retained files differed from the seed files by content.
+`Testcases/` (T), `FrontendTestcases/` before the `mc_*` seeds (F) or a directory holding copies
+of both (U). Each writable corpus started empty. The retained files differed from the seed files by content.
 The configured input bound was the same, but libFuzzer's observed mutation length limit stayed
 at the largest seed size (123 bytes for T and 2,801 for F and U). The following counts are
 means over the three engine seeds unless marked otherwise.
@@ -289,6 +296,105 @@ agreed for the first 55 to 343 logged NEW/REDUCE events before diverging. Replay
 saved bytes gave identical module counts. Before a fresh run,
 rename the previous `dotnet/fuzz/artifacts/corpus-frontend` instead of passing `-FreshCorpus`,
 which deletes it.
+
+**Clean clause-family seeds (measured 2026-12-02).** Twelve 600-second campaigns compared the
+frontend seeds without the `mc_*` seeds (C, 97 files) and with them (P, 103 files). All used one
+instrumented publish of `d4f44922` and the settings above. Engine seeds 7101 to 7105 ran in
+alternating arm order, and seed 7101 ran once more for each arm. Each writable corpus started
+empty. Deterministic replay of the starting seeds gave these counts before any mutation.
+
+| Initial seeds | Inputs | Kept a load | Made a selection | Published a body (nested) | Branches selected / published / refused / untaken |
+|---|---:|---:|---:|---:|---:|
+| C | 97 | 14 | 6 | 4 (1) | 8 / 5 / 3 / 4 |
+| Six additions alone | 6 | 6 | 6 | 6 (2) | 10 / 10 / 0 / 1 |
+| P | 103 | 20 | 12 | 10 (3) | 18 / 15 / 3 / 5 |
+
+The mutation counts exclude the initial seeds and three retained files with the same bytes as
+a seed in that run's starting set. The table gives means over the five matched starts.
+
+| | C | P |
+|---|---:|---:|
+| executions (exec/s) | 25,275 (41) | 25,682 (42) |
+| features gained after the seeds (`ft` at DONE minus INITED) | 67,614 | 63,960 |
+| retained mutated inputs | 3,156 | 3,235 |
+| ... that kept a load (stage 8) | 972 | 1,386 |
+| ... with deferred branches | 520 | 815 |
+| ... that made a selection (stage 9) | 9.2 (5 to 14) | 20.8 (18 to 27) |
+| ... that published a body | 1.4 (0 to 3) | 6.6 (5 to 8) |
+| ... with a nested publication | 0.4 (0 to 1) | 1.2 (1 to 2) |
+| ... that had a selection refused | 7.8 | 17.2 |
+| ... that published one body and refused another | 0 | 3.0 (0 to 5) |
+| branches selected / published / refused | 12.2 / 1.8 / 10.4 | 26.6 / 7.8 / 18.8 |
+| branches left untaken | 781 | 1,093 |
+
+Over the five starts C retained 15,780 mutated file occurrences (15,776 distinct by SHA-256)
+and P retained 16,176 (16,175 distinct). C had 7 distinct publishing inputs, including 2 with
+nested publications. P had 33, including 6 with nested publications. Of the 6, one published
+a nested family written in the input. The others published a family from a module. Text similarity
+puts 21 of P's 33 closest to an `mc_*` seed. This cannot establish parentage. The closest seed
+was an `mc_*` seed for 2,825 of P's 6,932 stage-8 inputs and 472 of C's 4,860, even though C
+never saw one.
+
+A publication shape records the depth and origin of each body stage 9 published, retaining
+multiplicity. The six seeds added three shapes to the starting set. The two depth-0 bodies of
+`mc_alternating` occurred only in seed replay. P's mutants retained the shape of
+`mc_nested_root` once in the matched starts and that of `mc_nested_module` once in the repeat.
+Every observed mutant shape already occurred in at least one seed. Six further *outcomes*
+combined a publication with a refusal. The table below gives one retained input for each.
+Recovery trees still held 98% (C) and 97% (P) of the mutants with deferred branches, and P
+gained 5% fewer features after initialization. For engine seed 7101 the original and repeat runs
+retained 3 and 4 publishing inputs in C, and 5 and 4 in P. Their retained files overlapped by
+6.7% and 8.5% respectively (Jaccard).
+
+Each listed edit applies to the seed's LF bytes. The parenthesized digest is the first 12 hex
+digits of the resulting SHA-256. These are harness selections. In ordinary evaluation the
+`G(0)` mutant returns 0 after fetching only `a.kat`, and the depth-2 mutant reports
+`UnresolvedImplicitParams` before fetching a module. Their unmodified seeds evaluate to 3 and 2.
+
+| Published; refused | Input | Run |
+|---|---|---|
+| depth 0 and 1, both written in the input | `mc_nested_root`; mutant `G(1)` to `G(0)` (`0a0295df854c`) | P-7105 |
+| depth 0, 1 and 2 (`d.kat`) | `mc_nested_module`; delete the three bytes `= n` from `F(n) = n`, keeping the preceding space (`626bacc8282a`) | P-7101, repeat |
+| depth 0; depth 0, `InvalidLoadUrl` | `mc_alternating`, `katlang` to `katlalg` in the first URL (`4b47cb8e2784`) | P-7103 |
+| depth 0; depth 0, `LoadFetchFailed` | `mc_alternating`, 37 bytes `0xA6`, one `0xE6` and 48 `0xA6` inserted after `fuz` in the first URL (`de9cc59293a6`) | P-7105 |
+| depth 0; depth 0, `UndeclaredIdentifier` | `mc_alternating`, `F(n) = {` to `F(nnot) = {` (`f8df45ce7581`) | P-7103 |
+| depth 0; depth 1, `InvalidLoadUrl` | `mc_nested_module`, the `/` after `katlang.org` in the second URL to byte `0xAF` (`d03bd80fd27a`) | P-7101, repeat |
+| depth 0; depth 1, `LoadFetchFailed` | `mc_nested_module`, `fuzz` to `fuzj` in the second URL (`74ac2b0c9f1d`) | P-7102 |
+| depth 0; depth 1, `UnforwardableParameter` | `mc_nested_root`, `Inc(m)` to `InC(m)` (`e5b2c484f858`) | P-7104 |
+
+To rerun one pair from the repository root, start with the driver's writable directories
+(`corpus-frontend` and `crashes-frontend`) absent. Rename any earlier runs you want to keep.
+The driver prints its libFuzzer exit code and crash count. Both were zero for all twelve runs.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$artifacts = "$PWD\dotnet\fuzz\artifacts"
+$pair = [guid]::NewGuid().ToString('N')
+$P = "$PWD\dotnet\fuzz\KatLang.ParserFuzz\FrontendTestcases"
+$C = New-Item -ItemType Directory -Path "$artifacts\seeds-C-$pair"
+Get-ChildItem -File "$P\*" -Exclude 'mc_*' | Copy-Item -Destination $C.FullName
+$seedDirs = @{ C = $C.FullName; P = $P }
+$options = @('-Mode', 'frontend', '-FuzzerSeed', '7101', '-MaxTotalTime', '600',
+             '-MaxLen', '16384', '-Timeout', '5', '-RssLimitMb', '2048')
+foreach ($arm in 'C', 'P') {
+    if ((Test-Path "$artifacts\corpus-frontend") -or (Test-Path "$artifacts\crashes-frontend")) {
+        throw 'Archive the previous frontend corpus and crash directories before starting a new arm.'
+    }
+    $log = "$artifacts\campaign-$arm-$pair.log"
+    powershell -ExecutionPolicy Bypass -File scripts\fuzz-parser.ps1 -SeedDir $seedDirs[$arm] @options |
+        Tee-Object -FilePath $log
+    if ($LASTEXITCODE -or !(Select-String -Quiet -Path $log -Pattern '^libFuzzer exit code: 0$') -or
+        !(Select-String -Quiet -Path $log -Pattern '^crash artifacts: 0 ')) { throw "Check $log" }
+    Rename-Item "$artifacts\corpus-frontend" "corpus-$arm-$pair"
+    Rename-Item "$artifacts\crashes-frontend" "crashes-$arm-$pair"
+    dotnet run --project dotnet\fuzz\KatLang.ParserFuzz -- frontend-replay "$artifacts\corpus-$arm-$pair"
+    if ($LASTEXITCODE) { throw "Replay failed for $arm" }
+    $options += '-SkipBuild'
+}
+```
+
+Replay reports raw totals for each saved corpus. For mutation-only counts, exclude files whose
+SHA-256 matches any seed in that arm. Keep repeated starts separate from the matched means.
 
 ## Prerequisites
 

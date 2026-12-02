@@ -1,0 +1,6 @@
+F(0) = 0
+F(n) = {
+  M = load('https://katlang.org/fuzz/f.kat')
+  M.Inc(n)
+}
+F(2)

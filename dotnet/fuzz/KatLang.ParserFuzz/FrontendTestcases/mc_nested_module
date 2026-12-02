@@ -1,0 +1,11 @@
+F(0) = {
+  open 'https://katlang.org/fuzz/a.kat'
+  G(0) = {
+    open 'https://katlang.org/fuzz/d.kat'
+    D(A)
+  }
+  G(m) = m
+  G(0)
+}
+F(n) = n
+F(0)

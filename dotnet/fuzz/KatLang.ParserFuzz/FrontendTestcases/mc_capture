@@ -1,0 +1,10 @@
+Host(y) = {
+  F(0) = 0
+  F(k) = {
+    open 'https://katlang.org/fuzz/a.kat'
+    Z = A + k * y
+    Z
+  }
+  F(2)
+}
+Host(3)
