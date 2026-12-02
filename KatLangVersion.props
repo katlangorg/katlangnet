@@ -23,7 +23,7 @@
     published one.
   -->
   <PropertyGroup>
-    <KatLangVersion>0.9.1</KatLangVersion>
+    <KatLangVersion>0.9.2</KatLangVersion>
   </PropertyGroup>
 
 </Project>
