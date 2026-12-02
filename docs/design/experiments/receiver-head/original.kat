@@ -1,0 +1,20 @@
+Cap(meta r) = r
+F(y) = {
+  open Lib.Sub
+  Lib = {
+    public Sub = {
+      public Box = { public Mk(k) = k + 1 }
+      y
+    }
+    0
+  }
+  Hold(v) = {
+    G(x) = if(x == 0, [1].map{ n + v }, if(x == 1, Cap(v).Arguments.count, 7))
+    Cap(G(0))
+  }
+  A = Hold(Box.Mk(0)).Algorithm
+  P = A(0)
+  Q = P[0] + 0
+  P, A(1), Q
+}
+F(1)

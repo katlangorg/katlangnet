@@ -1,0 +1,15 @@
+Cap(meta r) = r
+Hold(v) = {
+  G(x) = if(x == 0, [v], Cap(v).Arguments.count)
+  Cap(G(0))
+}
+F(y) = {
+  Box = { public Mk(k) = if(true, k + 1, y + 0) }
+  P = A(0)
+  Q = P[0]
+  Sel(k) = if(k == 0, Hold(Box.Mk(5)), if(k == 1, P, if(k == 2, Q, 7)))
+  Cap(Sel(0))
+}
+B = F(1).Algorithm
+A = B(0).Algorithm
+B(7), A(0), B(1), A(1), B(2)

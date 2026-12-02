@@ -1,0 +1,108 @@
+# A held member call can distinguish Lean and C# in ordinary source
+
+On `8ee0a3cefd0454fe9fa5b315284766e2cc19f4c1`, C# returns
+`S[7, L[6], L[6], 1, 6]` (five emitted values) for [witness.kat](witness.kat).
+Lean refuses the second read of `Box.Mk` with
+`localOnlyProperty "Box" "Mk" (localCapturedAncestorParams ["y"])`.
+The production parser accepts this program. Lean's independent `exposureAgrees`
+check succeeds, including the required binding names and declaring-owner depths.
+This was the smallest complete witness in the 29-source search.
+
+## Reproduce from the repository root
+
+Run each command after its predecessor succeeds. The first two commands replay
+the existing HP-25 controls. The additional Lean module provides the C# prelude
+for the exposure judgment.
+
+```powershell
+dotnet test ./dotnet/tests/KatLang.Tests/KatLang.Tests.csproj --filter "FullyQualifiedName~EarlyRoute_CSharpConsumesTheHeadOnlyBeforeTheExecution"
+cd lean
+lake build CoreTests.HostParentDifferential
+lake build CoreTests.ExposureJudgment
+cd ..
+dotnet run --project docs/design/experiments/receiver-head/Replay.csproj -- artifacts/validation/receiver-head-replay
+cd lean
+lake env lean ../artifacts/validation/receiver-head-replay/Replay.lean
+cd ..
+```
+
+For just the public C# result, run
+`dotnet run --project dotnet/src/KatLang.CLI -- run docs/design/experiments/receiver-head/witness.kat`.
+The replay writes the literal text of each source variant and its Lean encoding
+under the requested output directory. It uses `KatLangEngine.Run` on each source
+and sends the same cleanly elaborated tree to the five-route C# harness and
+`LeanAstEncoder`. The Lean replay checks exposure for every case and prints
+the outcome, error payload on failure, publications, plan route and retained-cell
+records. The sole forced tree comes from the existing HP-25a corpus fixture.
+
+## Calibration and exposure
+
+| Input | C# | Lean | Published by C# / Lean | Exposure agrees |
+|---|---|---|---|---|
+| [Original HP-25i](original.kat) | `S[L[2], 1, 2]`, emitted 1 | Same | P,Q / P,Q | Yes |
+| HP-25a, with only P and Q forced exported | Same as HP-25i | `localOnlyProperty [Sub, captured]` | P,Q / P | No |
+| Source witness W | `S[7, L[6], L[6], 1, 6]`, emitted 5 | `localOnlyProperty [Mk, captured]` | P,Q / P | Yes |
+
+| Elaboration | Exported, with no required bindings | Local-only, with binding and owner depth |
+|---|---|---|
+| Original | `Cap`, `F`, `F.Lib`, `F.Lib.Sub.Box`, `F.Lib.Sub.Box.Mk`, `F.Hold` | `F.A`, `F.P`, `F.Q` require `y@0`. Public `F.Lib.Sub` requires `y@1`. `F.Hold.G` requires `v@0`. |
+| W | `Cap`, `Hold`, `F`, `F.Box`, `F.P`, `F.Q`, root aliases `B` and `A` | Public `F.Box.Mk` requires `y@1`. `F.Sel` requires `y@0`. `Hold.G` requires `v@0`. |
+
+## The first different lookup
+
+1. `B(7)` establishes the returned `Sel` callable and the activation of `F(1)`
+   that binds `y`. `A(0)` establishes a second alias cell. Its computation
+   reaches that earlier activation through `B(0)` and creates the held
+   `Box.Mk(5)` inside `Hold(v)`.
+2. `B(1)` reads exported `P`. As it detaches `F(1)`, its reuse of `A` is
+   admitted. The cell has yet to record any read of that activation. The list
+   `[v]` still has a suspended element when P publishes.
+3. `A(1)` inspects `Cap(v).Arguments.count`. This selects the member and
+   records its capture of `F(1)` while that activation is attached.
+4. `B(2)` reads exported `Q`. As Q serves the detached `F(1)`, `P[0]`
+   executes the held plan. C# uses the member stored in `PlanRoute.Wired`.
+   Lean's `NeedPlan.executeAlong` runs the callee phase, which consumes the
+   member path again. That second access to `Mk` produces the refusal.
+
+In the instrumented Lean run, P was admitted to cell 16 with detached owner 0
+and an empty read set. Plan 22 then selected `Mk` with `serving=[]`. The same
+member note on cell 16 with `serving=[0]` was refused. The uninstrumented
+model's final record has `reads=[0]` and `readers=[0]` on cell 16. In the
+opened-path variant WO the C# observer records one successful consumption of
+`Box` through `Lib.Sub` at route selection. Lean refuses the repeated step at
+`Sub`. C#'s observer covers open selections. For the direct member, the C#
+evidence is the member dispatch implementation and the public result.
+
+The static dependency of P is the exported root alias A. At runtime the
+returned callable lets A reach P's own enclosing activation. F1 additionally
+stores the plan in a local alias `A1`. Its cell 25 forwards to cell 16, where
+reader 0 was admitted. The same value/refusal split survives that forwarding.
+
+## Controls and search results
+
+| Single edit to W | C# and Lean | Publications in each |
+|---|---|---|
+| `A(1)` → `A(0)` in the output (WC1, like HP-25j) | Both refuse at the first access to `Mk` under Q | P |
+| Final `B(2)` → `B(1)[0]` (WC2, like HP-25k) | Both return W's C# value, emitted 5 | P |
+| Remove the initial `B(7)` (WC3) | Both return `S[L[6], L[6], 1, 6]`, emitted 4 | P,Q |
+| Exchange `B(1)` and `A(1)` (WC4) | Both refuse P's reuse of `A`, payload `[A, exported]` | None |
+
+The commands above replay the 29 variants defined in [Sources.cs](Sources.cs).
+All 29 encoded, passed the exposure check, and produced a complete value or
+structured failure on each engine. All five C# routes agreed.
+
+| Variants | Variation | Observed pair |
+|---|---|---|
+| S01–S04, WO | Opened path, including early argument inspection, callee projection or loop setup, and a late `Invoke()` | C# value and P,Q. Lean refuses `Sub` and publishes P. |
+| M1, M2, M2INV, M3, M4, W, WI | Direct member, lazy map or list, optional arithmetic, late value or invocation | C# value and P,Q. Lean refuses `Mk` and publishes P. |
+| M9, M10, M11, F1 | Parameter receiver, nested scope, extra demand, forwarded record | C# value and P,Q. Lean refuses `Mk` and publishes P. |
+| M5 | `Mk(k) = if(true, k, y)` | C# `unknownName [y]`. Lean refuses `Mk`. Both publish P. |
+| S05, M2C1, WC1, WOC1 | No early selection | Both refuse at `Sub` or `Mk` and publish P. |
+| S06, M2C2, WC2 | Attached demand | Both return the value and publish P. |
+| M2C3, WC4 | Selection before admission | Both refuse reuse at `A`. No publications. |
+| M2C4, WC3, M8 | Remove the separate warmup or use a plain call | Both return the value and publish P,Q. |
+
+For WI, explicit invocation attempts execution while the plan's ordinary value
+remains suspended. A second lookup alone is insufficient to distinguish the
+engines. The observable result here depends on which activation is being served
+at that lookup.
