@@ -40,7 +40,10 @@ definitions for the F01 loop cases (`PlannedLoopPublicationTests` checks its tex
 A sixth generated artifact, `lean/CoreTests/PlannedLoopTempFamily.lean`
 (`PlannedLoopTempFamilyTests`, § Planned-loop temp family), emits the shared and
 cache definitions and adds its own tick observation; it has no failing case, so
-it emits no `errorObs` guard.
+it emits no `errorObs` guard. A seventh,
+`lean/CoreTests/ConsultedLevelReentryFamily.lean`
+(`ConsultedLevelReentryFamilyTests`, § Consulted-level re-entry family), is an
+exposure artifact: it embeds none of these definitions and runs no program.
 The public engine adds one run only on failures and parse rejections where it
 was previously skipped. Q-67 changed no production evaluator code and no
 normal-run overhead. The F01 decision of 2026-11-21 added one production hook,
@@ -1510,6 +1513,117 @@ tests) runs in about 2 s.
 **Not covered.** The family does not cover explicit temp calls (`T()`), alias
 temps, failing temps or handovers (the F01 table covers them). It also leaves
 out host operations, cancellation and resource limits.
+
+## Consulted-level re-entry family (2026-12-02)
+
+The witness family of THE CONSULTED LEVEL IS A LANDING
+(`language-rules/evaluator-and-hosting.md`): a small deterministic generator
+(`SemanticGrammar.BuildConsultedLevelReentry`, enumerated by `ConsultedLevelReentryFamily` with
+the grammar's `ChoiceTreeChooser` and checked by `ConsultedLevelReentryFamilyTests`,
+Lean half in the generated `lean/CoreTests/ConsultedLevelReentryFamily.lean`,
+flag `KATLANG_REGENERATE_CONSULTED_LEVEL_REENTRY_FAMILY`). It grows the frontend
+fuzz seed `px_consulted_level_reentry` and the four hand-written re-entry shapes
+of `ExposureConsultedLevelLandingTests` into ordinary-source variants. The seed
+file stays in the frontend corpus unchanged, and it is one generated case byte
+for byte (`clr/root-level/name-member/row-name`). The fuzz host's `frontend-reentry-source`
+command lists every ID and emits the source of a selected ID (`dotnet/fuzz/README.md`).
+The family is an exposure
+corpus: its programs join the plan-retention gate differential (E-21) and the
+Q-59 corpus comparison, and its module runs no program.
+
+**The family.** Every program declares `L(z)` with `open T.U`. `U`, declared in
+`L`'s own member `T`, reads a binding by its bare name, and `public D = C + 0`
+reads `U`'s `C` through the open. `L`'s output is its inside reader `B`.
+
+| Factor | Levels |
+| --- | --- |
+| Inside route | `L.D`; `A.D` with `A = L` declared inside `L`; `A.D` with `A = L` declared beside `L` |
+| Inside holder | `public B = …`; a block held by a call argument, `Apply({ public K = … ⏎ K })`; a block held by a list item, `[{ public K = … ⏎ K }][0]` |
+| Outside reader, after `L` | an output row's block, `{ public X = Apply(L.D) ⏎ X }.X`; a sibling's member, `P(p) = { public X = L.D ⏎ p }` with the row `L(1)`; one level further down, in `P`'s `R(r)`, with the row `L(1) + P(3)` |
+| Outside route | `L.D`; `A.D` through the alias beside `L` |
+| Binding | re-entry: `L`'s own `z` at the root, `z` inside `M(m)`, or `z + m`; control: `m` alone, owned by `M` |
+
+The 27 re-entry cases take every (inside route, holder, outside reader) once.
+Their binding is `(r + i + o) mod 3` over the three re-entry levels and their
+outside route is the alias where `(r + 2i + o) mod 3 = 1`, with `r`, `i`, `o` the
+factor positions. So each binding meets each level of every other factor three
+times, and the alias meets each level three times. Each control repeats its
+re-entry case with `m` alone: 54 cases.
+
+**Expectations, constructed from the exposure rule.** `D`, `U` and the inside
+readers `B` and `K` require the binding at their own positions: `z` at `L`, `m`
+at `M`. `L` and an alias of it require what is bound above `L`. The outside
+reader keeps only what its own check site reaches (Q1): never `L`'s `z`, `m`
+when `M` binds it, and `R`'s `r`. Every other declaration is exported. The run
+value is constructed as well: `B` is `1`, or `Apply`'s `0` when `K` is a call
+argument; the row reader's row is `0`.
+
+**Generated, admitted and checked.** No rule excludes a case.
+
+| Check | Side | Cases |
+| --- | --- | --- |
+| Frontend fuzz target (`FrontEndInvariants.Check`), with wrapper parity and input independence sampled; every source is load-free and skips module stages 8 and 9 | C# | 54 |
+| Clean parse; Footprint and ExactBoundOwners publish the Unshared settlement's diagnostics and metadata; no unsupplied requirement | C# | 54 |
+| Every declaration's classification, names and owner positions against the constructed ones | C# | 54 |
+| Value on both engines and the async twin against the constructed one | C# | 54 |
+| Structural preflight admits the tree; plan-retention gate verdict (none may capture calls) | C#, Lean `MayCaptureCallsCorpus.lean` | 54 |
+| Lean's own derivation (`derivedExposures`, carried metadata erased) states the constructed classification of every declaration (`derivesExactly`) | Lean | 54 |
+| Q-59: the carried metadata is the derived one (`disagreements`), and the missing-capture, spurious-capture and wrong-owner controls hold (`failedControls`) | Lean `ExposureJudgmentCorpus.lean` | 54, all controlled |
+
+**Different cases.** The 54 programs publish 54 different parse and requirement
+fingerprints. The protected outside readers sit at six positions: the root's
+row block, `P.X` and `P.R.X`, and the same three inside `M`. Inside readers
+select the same member through three routes from three holders. The four hand-written
+shapes have no alias route, list holder, deeper reader at the root or
+outer-binding control.
+
+**Without the landing (scratch, 2026-12-02; not in the suite).** Two exports
+of `e4731b63`: production, whose `PropertyExposureResolver.cs` is byte-identical
+to this revision's (SHA-256 `d1eb69bd…`), and the same tree without the guarded
+call `if (isConsultedLevel) self.NoteSiteLanding(checkedFrom.Depth);` in
+`PendingResolution.ResolveReference` (`c0f0fb55…`).
+
+- *Exploration* (the scratch generator before the family existed): 360
+  variants over the five factors, `z`, `z + m` or `m` alone, and the outside
+  reader declared before or after `L`. All 360 publish the same diagnostics and
+  metadata in Footprint, ExactBoundOwners and Unshared, and the constructed
+  classification and value above hold for all 1,080 (variant, mode)
+  observations. Without the landing, exactly the 162 variants whose `U` reads
+  `L`'s `z` and whose outside reader follows `L` change, in Footprint and
+  ExactBoundOwners only. In each, the one changed declaration is the outside
+  reader, which gains `z@-1`, and a row reader's run becomes
+  `LocalOnlyProperty(X)` (54 variants). None of the 90 outer-binding variants
+  and none of the 144 variants with the outside reader first changed. So the
+  family writes the outside reader after `L` and uses the outer binding as its
+  control.
+- *The family's own tests on that build*: 37 of 112 fail. The admission test
+  fails on exactly the 27 re-entry cases, each at the frontend fuzz invariant
+  (`X` requires `z` at owner depth -1); the run test fails on the 9 re-entry
+  cases with a row reader (`LocalOnlyProperty(X)`); the Lean-module test fails
+  because that export has no module. No control fails any test.
+- *Lean*: that build's regenerated module differs from this one in exactly 27
+  lines, each a re-entry case's tree carrying `("z", none)` on `X`; every
+  constructed derivation guard still holds on those trees, because the
+  derivation erases the carried metadata. The Q-59 comparison (`exposureAgrees`
+  with the C# prelude) reports exactly the 27 re-entry cases, and none of the
+  production trees.
+
+The earlier hand-written comparisons stay in
+`artifacts/validation/consulted-level-landing-2026-12-02/` (ignored); these
+inputs, tools, observations, TRX results and Lean outputs are in
+`artifacts/validation/consulted-level-reentry-family-2026-12-02/` (ignored).
+
+**Cost (2026-12-02).** The module is 132,712 bytes with 55 guards: one
+derivation guard per case and the count guard. `lake build
+CoreTests.ConsultedLevelReentryFamily` took 13 s, and rebuilding
+`MayCaptureCallsCorpus` and `ExposureJudgmentCorpus` with the new list 41 s and
+26 s. The C# class (112 tests) runs in about 2 s.
+
+**Not covered.** A qualified route through an enclosing namespace (`M.L.D`, the
+hand-written deeper shape), an absence record past its limit, a recovery tree
+with diagnostics, a level a module load supplies, and the evaluator's view of a
+host-built tree. Whether a more precise cache rule could replace the landing is
+an owner decision; the family pins today's classification only.
 
 ## Module programs (MODULE-DIFF-1 pilot)
 

@@ -222,6 +222,23 @@ internal static class SemanticGrammar
 
     // ── Families ────────────────────────────────────────────────────────────
 
+    /// <summary>A complete frontend program. The outside reader follows the namespace in source order.</summary>
+    internal static ConsultedLevelReentryCase BuildConsultedLevelReentry(SemanticChooser chooser)
+    {
+        var outerControl = chooser.Pick("reentry.outerControl", 2) == 1;
+        var route = chooser.Pick("reentry.insideRoute", 3);
+        var holder = chooser.Pick("reentry.insideHolder", 3);
+        var reader = chooser.Pick("reentry.outsideReader", 3);
+        var binding = outerControl
+            ? ConsultedLevelReentryFamily.Binding.WrappedOuter
+            : (ConsultedLevelReentryFamily.Binding)((route + holder + reader) % 3);
+        var outsideRoute = (route + 2 * holder + reader) % 3 == 1
+            ? ConsultedLevelReentryFamily.OutsideRoute.Alias
+            : ConsultedLevelReentryFamily.OutsideRoute.Name;
+        return new(binding, (ConsultedLevelReentryFamily.Route)route, (ConsultedLevelReentryFamily.InsideReader)holder,
+            (ConsultedLevelReentryFamily.OutsideReader)reader, outsideRoute);
+    }
+
     /// <summary>One family's production. Its decisions form a <c>production</c> span (SEM-2C reduction metadata).</summary>
     internal static SemanticFragment Build(string family, Gen g, bool failing)
     {

@@ -184,6 +184,19 @@ request. Under the check-site rule (2026-11-29) those inputs no longer depend on
 level's landing. The seed `px_consulted_level_reentry` does: a reader inside the consulted level
 re-enters it by name, and a scratch build without the landing publishes `X`'s `z` at depth `-1`
 there, which the invariant fails (`ExposureConsultedLevelLandingTests`, the re-entry shapes).
+The fuzz grammar generates 27 re-entry cases over the inside route (name or transparent alias),
+inside holder and outside reader, each with an outer-binding control. Its first case reproduces
+the tracked seed byte for byte. The family tests run the frontend checks on all 54 sources.
+Wrapper parity and input independence follow their usual sampling. All 54 skip the module stages.
+On the scratch build the capture invariant fails all 27 re-entry cases and passes all 27 controls
+(`docs/design/differential-observations.md`, Consulted-level re-entry family).
+
+List the case IDs, then pass an ID to print its ordinary source:
+
+```powershell
+dotnet run --project dotnet/fuzz/KatLang.ParserFuzz -- frontend-reentry-source
+dotnet run --no-build --project dotnet/fuzz/KatLang.ParserFuzz -- frontend-reentry-source clr/root-level/name-member/row-name
+```
 
 ### Deferred branches (frontend target, stages 8 and 9)
 

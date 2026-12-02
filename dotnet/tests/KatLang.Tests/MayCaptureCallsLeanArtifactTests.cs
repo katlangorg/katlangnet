@@ -13,7 +13,8 @@ namespace KatLang.Tests;
 /// program of the differential corpora: <see cref="LanguageSpecCorpus"/>, <see cref="SemanticExplorerCorpus"/>
 /// (surface and internal-node cases), the SEM-2C generated cases (<see cref="SemanticGeneratedLeanArtifactTests"/>,
 /// base and transformation members), <see cref="HostParentDifferentialCorpus"/> (host-attached parent scopes),
-/// <see cref="ModuleDifferentialCorpus"/> (loaded modules), and <see cref="PlannedLoopTempFamily"/> (loop steps).
+/// <see cref="ModuleDifferentialCorpus"/> (loaded modules), <see cref="PlannedLoopTempFamily"/> (loop steps), and
+/// <see cref="ConsultedLevelReentryFamily"/> (readers that re-enter a consulted level).
 ///
 /// <para><b>The two sides.</b> C#'s verdict is the fact the run's own admission walk decides
 /// (<see cref="AstStructuralPreflight.CheckAdmittedProgram"/>: <c>MayCaptureCalls</c>) over the elaborated tree the
@@ -48,6 +49,7 @@ public class MayCaptureCallsLeanArtifactTests
     internal const string HostParentCorpus = "host-parent";
     internal const string ModuleCorpus = "modules";
     private const string LoopTempCorpus = "planned-loop-temps";
+    private const string ReentryCorpus = "consulted-level-reentry";
 
     /// <summary>The corpora in emission order, each with the Lean namespace of its generated module.</summary>
     internal static readonly IReadOnlyList<(string Corpus, string LeanNamespace, string ListName)> Corpora =
@@ -59,6 +61,7 @@ public class MayCaptureCallsLeanArtifactTests
         (HostParentCorpus, "HostParentDifferential", "hostParentPrograms"),
         (ModuleCorpus, "ModuleDifferential", "modulePrograms"),
         (LoopTempCorpus, "PlannedLoopTempFamily", "plannedLoopTempPrograms"),
+        (ReentryCorpus, "ConsultedLevelReentryFamily", "consultedLevelReentryPrograms"),
     ];
 
     /// <summary>Why a corpus program has no guard.</summary>
@@ -149,6 +152,7 @@ public class MayCaptureCallsLeanArtifactTests
         Assert.Equal(hostParent.Count, CountOf(HostParentCorpus));
         Assert.Equal(ModuleDifferentialCorpus.Cases.Count, CountOf(ModuleCorpus));
         Assert.Equal(PlannedLoopTempFamily.Cases.Count, CountOf(LoopTempCorpus));
+        Assert.Equal(ConsultedLevelReentryFamily.Cases.Count, CountOf(ReentryCorpus));
 
         Assert.Equal(spec.Count(static c => c.IsLeanRepresentable), Guarded(SpecCorpus));
         Assert.Equal(explorer.Count(static c => c.LeanProgram is not null), Guarded(ExplorerCorpus));
@@ -157,6 +161,7 @@ public class MayCaptureCallsLeanArtifactTests
         Assert.Equal(hostParent.Count, Guarded(HostParentCorpus));
         Assert.Equal(ModuleDifferentialCorpus.Cases.Count(c => c.Exclusion is null), Guarded(ModuleCorpus));
         Assert.Equal(PlannedLoopTempFamily.Cases.Count, Guarded(LoopTempCorpus));
+        Assert.Equal(ConsultedLevelReentryFamily.Cases.Count, Guarded(ReentryCorpus));
         Assert.All(Corpora, corpus => Assert.True(Guarded(corpus.Corpus) > 0, corpus.Corpus));
 
         // The three rules below exclude a program that HAS a Lean program. Each is counted in the artifact's
@@ -251,6 +256,7 @@ public class MayCaptureCallsLeanArtifactTests
             "lean/CoreTests/HostParentDifferential.lean",
             "lean/CoreTests/ModuleDifferential.lean",
             "lean/CoreTests/PlannedLoopTempFamily.lean",
+            "lean/CoreTests/ConsultedLevelReentryFamily.lean",
         ];
         foreach (var path in paths)
         {
@@ -376,6 +382,13 @@ public class MayCaptureCallsLeanArtifactTests
                 "PlannedLoopTempFamily." + loopCase.LeanName, new Expr.AlgorithmExpr(root)));
         }
 
+        foreach (var reentryCase in ConsultedLevelReentryFamily.Cases)
+        {
+            var root = ParseRoot(ReentryCorpus, reentryCase.Id, reentryCase.Source);
+            programs.Add(Decide(ReentryCorpus, reentryCase.Id,
+                "ConsultedLevelReentryFamily." + reentryCase.LeanName, new Expr.AlgorithmExpr(root)));
+        }
+
         return programs.AsReadOnly();
 
         GateProgram Decide(string corpus, string id, string leanReference, Expr tree)
@@ -430,6 +443,7 @@ public class MayCaptureCallsLeanArtifactTests
             import CoreTests.HostParentDifferential
             import CoreTests.ModuleDifferential
             import CoreTests.PlannedLoopTempFamily
+            import CoreTests.ConsultedLevelReentryFamily
 
             /-!
             GENERATED FILE - DO NOT EDIT BY HAND.

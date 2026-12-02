@@ -69,6 +69,10 @@ internal static class RegenerationFlags
         Prefix + "PLANNED_LOOP_TEMP_FAMILY",
         "lean/CoreTests/PlannedLoopTempFamily.lean");
 
+    public static readonly RegenerationFlag ConsultedLevelReentryFamily = new(
+        Prefix + "CONSULTED_LEVEL_REENTRY_FAMILY",
+        "lean/CoreTests/ConsultedLevelReentryFamily.lean");
+
     public static readonly RegenerationFlag TutorialPlaygroundLinks = new(
         Prefix + "TUTORIAL_PLAYGROUND_LINKS",
         "the Open in Playground link after every example in tutorial.md");
@@ -90,7 +94,7 @@ internal static class RegenerationFlags
     public static readonly IReadOnlyList<RegenerationFlag> All =
     [
         LanguageSpec, SemanticExplorer, PublicApi, HostParentDifferential, SignatureCompletionBridge, SemanticGenerated, FrontEndDecisions,
-        MayCaptureCalls, ModuleDifferential, PlannedLoopTempFamily, TutorialPlaygroundLinks,
+        MayCaptureCalls, ModuleDifferential, PlannedLoopTempFamily, ConsultedLevelReentryFamily, TutorialPlaygroundLinks,
         MemberRereadInstances, PublishedCallableInstances, EvaluatorPublications,
     ];
 }

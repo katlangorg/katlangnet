@@ -64,3 +64,4 @@ import CoreTests.ModuleDifferential
 import CoreTests.SpreadFailureOrigin
 import CoreTests.SemanticGeneratedCases
 import CoreTests.FrontEndDecisionCases
+import CoreTests.ConsultedLevelReentryFamily

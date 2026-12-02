@@ -242,12 +242,13 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   differential. For every Lean-comparable program of the six evaluation corpora
   (LanguageSpec, the semantic explorer with its internal-node cases, the SEM-2C
   generated cases, the host-built HOST-DIFF-1 corpus, the module pilot and the
-  planned-loop temp family) one guard pins C#'s
+  planned-loop temp family) and of the consulted-level re-entry family, an
+  exposure corpus, one guard pins C#'s
   verdict of `AstStructuralPreflight.MayCaptureCalls` (J7) against Lean's
   `Expr.mayCaptureCalls`. The file imports those corpus modules and re-emits no
   program: `MayCaptureCallsLeanArtifactTests` re-encodes each tree and requires it
   to equal the definition the corpus module holds, and every program without a
-  guard is excluded by a counted rule. Regenerate AFTER any of the six corpus
+  guard is excluded by a counted rule. Regenerate AFTER any of the seven corpus
   artifacts with
   `$env:KATLANG_REGENERATE_MAY_CAPTURE_CALLS = "1"; dotnet test ./dotnet/tests/KatLang.Tests/KatLang.Tests.csproj --filter MayCaptureCallsLeanArtifact`
 - `lean/CoreTests/ModuleDifferential.lean` (MODULE-DIFF-1, imported by the
@@ -265,6 +266,18 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   count at the expectation the generator constructs. `PlannedLoopTempFamilyTests`
   checks the same expectations on the C# routes. Regenerate with
   `$env:KATLANG_REGENERATE_PLANNED_LOOP_TEMP_FAMILY = "1"; dotnet test ./dotnet/tests/KatLang.Tests/KatLang.Tests.csproj --filter PlannedLoopTempFamilyTests.GeneratedLeanModule`
+- `lean/CoreTests/ConsultedLevelReentryFamily.lean` (imported by the canonical
+  `CoreTests` target) is an exposure artifact, not an evaluation artifact: it
+  holds the 54 generated programs of `ConsultedLevelReentryFamily`, readers
+  that re-enter a consulted level by name or through a transparent alias, each
+  with an outer-binding control, as their unmodified front-end trees, and
+  guards each with Lean's own exposure derivation at the classification the
+  generator constructs. It runs no program. `ConsultedLevelReentryFamilyTests`
+  checks the same classification on the C# side, and
+  `KatLangArityLaws/ExposureJudgmentCorpus.lean` compares the trees' carried
+  metadata with the derivation (Q-59). Regenerate BEFORE
+  `MayCaptureCallsCorpus.lean` with
+  `$env:KATLANG_REGENERATE_CONSULTED_LEVEL_REENTRY_FAMILY = "1"; dotnet test ./dotnet/tests/KatLang.Tests/KatLang.Tests.csproj --filter ConsultedLevelReentryFamilyTests.GeneratedLeanModule`
 
 The six evaluation artifacts above embed the same observation machinery (`neutral`,
 `errCategory`, `runCountedM`, `obs`, and Q-67's `sharedError`/`errorObs`),

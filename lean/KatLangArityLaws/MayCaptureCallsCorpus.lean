@@ -5,6 +5,7 @@ import CoreTests.SemanticGeneratedCases
 import CoreTests.HostParentDifferential
 import CoreTests.ModuleDifferential
 import CoreTests.PlannedLoopTempFamily
+import CoreTests.ConsultedLevelReentryFamily
 
 /-!
 GENERATED FILE - DO NOT EDIT BY HAND.
@@ -23,8 +24,8 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 4789
-- guarded: 4628 (773 may capture calls, 3855 cannot)
+- corpus programs: 4843
+- guarded: 4682 (773 may capture calls, 3909 cannot)
 - excluded: 161
   language-spec: 888 programs, 752 guarded (102 may capture calls), 112 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2821 programs, 2808 guarded (131 may capture calls), 13 excluded: the source does not parse (Lean has no surface parser)
@@ -33,6 +34,7 @@ Partition (machine-checked by the `*.length` guards below; nothing is sampled):
   host-parent: 266 programs, 266 guarded (139 may capture calls)
   modules: 15 programs, 12 guarded (0 may capture calls), 3 excluded: C#-only by the corpus's reviewed reason
   planned-loop-temps: 36 programs, 36 guarded (36 may capture calls)
+  consulted-level-reentry: 54 programs, 54 guarded (0 may capture calls)
 
 Exclusion rules that currently exclude nothing: a tree the structural preflight refuses (no
 run admits it); a tree that holds a deferred module region (C#'s first clause; Lean has no
@@ -9372,5 +9374,123 @@ def plannedLoopTempPrograms : List Expr := [
 #guard plannedLoopTempPrograms.length == 36
 #guard (plannedLoopTempPrograms.filter Expr.mayCaptureCalls).length == 36
 
--- 4628 gate guards over 4789 corpus programs.
+/-! ## consulted-level-reentry -/
+
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrRootLevelNameMemberRowName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedLevelNameMemberMemberAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothNameMemberDeeperName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedLevelNameArgumentRowName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothNameArgumentMemberName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrRootLevelNameArgumentDeeperAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothNameListRowAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrRootLevelNameListMemberName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedLevelNameListDeeperName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedLevelAliasInsideMemberRowAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothAliasInsideMemberMemberName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrRootLevelAliasInsideMemberDeeperName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothAliasInsideArgumentRowName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrRootLevelAliasInsideArgumentMemberAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedLevelAliasInsideArgumentDeeperName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrRootLevelAliasInsideListRowName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedLevelAliasInsideListMemberName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothAliasInsideListDeeperAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothAliasOutsideMemberRowName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrRootLevelAliasOutsideMemberMemberName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedLevelAliasOutsideMemberDeeperAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrRootLevelAliasOutsideArgumentRowAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedLevelAliasOutsideArgumentMemberName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothAliasOutsideArgumentDeeperName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedLevelAliasOutsideListRowName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothAliasOutsideListMemberAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrRootLevelAliasOutsideListDeeperName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterNameMemberRowName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterNameMemberMemberAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterNameMemberDeeperName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterNameArgumentRowName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterNameArgumentMemberName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterNameArgumentDeeperAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterNameListRowAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterNameListMemberName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterNameListDeeperName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterAliasInsideMemberRowAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterAliasInsideMemberMemberName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterAliasInsideMemberDeeperName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterAliasInsideArgumentRowName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterAliasInsideArgumentMemberAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterAliasInsideArgumentDeeperName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterAliasInsideListRowName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterAliasInsideListMemberName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterAliasInsideListDeeperAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideMemberRowName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideMemberMemberName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideMemberDeeperAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideArgumentRowAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideArgumentMemberName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideArgumentDeeperName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideListRowName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideListMemberAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideListDeeperName == false
+
+/-- The guarded programs of this corpus, listed by the loop that emits the guards above; the
+    expected totals are computed independently from the corpus partition and from C#'s verdicts. -/
+def consultedLevelReentryPrograms : List Expr := [
+  ConsultedLevelReentryFamily.clrRootLevelNameMemberRowName,
+  ConsultedLevelReentryFamily.clrWrappedLevelNameMemberMemberAlias,
+  ConsultedLevelReentryFamily.clrWrappedBothNameMemberDeeperName,
+  ConsultedLevelReentryFamily.clrWrappedLevelNameArgumentRowName,
+  ConsultedLevelReentryFamily.clrWrappedBothNameArgumentMemberName,
+  ConsultedLevelReentryFamily.clrRootLevelNameArgumentDeeperAlias,
+  ConsultedLevelReentryFamily.clrWrappedBothNameListRowAlias,
+  ConsultedLevelReentryFamily.clrRootLevelNameListMemberName,
+  ConsultedLevelReentryFamily.clrWrappedLevelNameListDeeperName,
+  ConsultedLevelReentryFamily.clrWrappedLevelAliasInsideMemberRowAlias,
+  ConsultedLevelReentryFamily.clrWrappedBothAliasInsideMemberMemberName,
+  ConsultedLevelReentryFamily.clrRootLevelAliasInsideMemberDeeperName,
+  ConsultedLevelReentryFamily.clrWrappedBothAliasInsideArgumentRowName,
+  ConsultedLevelReentryFamily.clrRootLevelAliasInsideArgumentMemberAlias,
+  ConsultedLevelReentryFamily.clrWrappedLevelAliasInsideArgumentDeeperName,
+  ConsultedLevelReentryFamily.clrRootLevelAliasInsideListRowName,
+  ConsultedLevelReentryFamily.clrWrappedLevelAliasInsideListMemberName,
+  ConsultedLevelReentryFamily.clrWrappedBothAliasInsideListDeeperAlias,
+  ConsultedLevelReentryFamily.clrWrappedBothAliasOutsideMemberRowName,
+  ConsultedLevelReentryFamily.clrRootLevelAliasOutsideMemberMemberName,
+  ConsultedLevelReentryFamily.clrWrappedLevelAliasOutsideMemberDeeperAlias,
+  ConsultedLevelReentryFamily.clrRootLevelAliasOutsideArgumentRowAlias,
+  ConsultedLevelReentryFamily.clrWrappedLevelAliasOutsideArgumentMemberName,
+  ConsultedLevelReentryFamily.clrWrappedBothAliasOutsideArgumentDeeperName,
+  ConsultedLevelReentryFamily.clrWrappedLevelAliasOutsideListRowName,
+  ConsultedLevelReentryFamily.clrWrappedBothAliasOutsideListMemberAlias,
+  ConsultedLevelReentryFamily.clrRootLevelAliasOutsideListDeeperName,
+  ConsultedLevelReentryFamily.clrWrappedOuterNameMemberRowName,
+  ConsultedLevelReentryFamily.clrWrappedOuterNameMemberMemberAlias,
+  ConsultedLevelReentryFamily.clrWrappedOuterNameMemberDeeperName,
+  ConsultedLevelReentryFamily.clrWrappedOuterNameArgumentRowName,
+  ConsultedLevelReentryFamily.clrWrappedOuterNameArgumentMemberName,
+  ConsultedLevelReentryFamily.clrWrappedOuterNameArgumentDeeperAlias,
+  ConsultedLevelReentryFamily.clrWrappedOuterNameListRowAlias,
+  ConsultedLevelReentryFamily.clrWrappedOuterNameListMemberName,
+  ConsultedLevelReentryFamily.clrWrappedOuterNameListDeeperName,
+  ConsultedLevelReentryFamily.clrWrappedOuterAliasInsideMemberRowAlias,
+  ConsultedLevelReentryFamily.clrWrappedOuterAliasInsideMemberMemberName,
+  ConsultedLevelReentryFamily.clrWrappedOuterAliasInsideMemberDeeperName,
+  ConsultedLevelReentryFamily.clrWrappedOuterAliasInsideArgumentRowName,
+  ConsultedLevelReentryFamily.clrWrappedOuterAliasInsideArgumentMemberAlias,
+  ConsultedLevelReentryFamily.clrWrappedOuterAliasInsideArgumentDeeperName,
+  ConsultedLevelReentryFamily.clrWrappedOuterAliasInsideListRowName,
+  ConsultedLevelReentryFamily.clrWrappedOuterAliasInsideListMemberName,
+  ConsultedLevelReentryFamily.clrWrappedOuterAliasInsideListDeeperAlias,
+  ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideMemberRowName,
+  ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideMemberMemberName,
+  ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideMemberDeeperAlias,
+  ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideArgumentRowAlias,
+  ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideArgumentMemberName,
+  ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideArgumentDeeperName,
+  ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideListRowName,
+  ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideListMemberAlias,
+  ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideListDeeperName
+]
+#guard consultedLevelReentryPrograms.length == 54
+#guard (consultedLevelReentryPrograms.filter Expr.mayCaptureCalls).length == 0
+
+-- 4682 gate guards over 4843 corpus programs.
 end KatLang.MayCaptureCallsCorpus

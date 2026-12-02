@@ -29,6 +29,22 @@ internal static class Program
             return DepthProbe.RunParent(args);  // coordinator: exp+binary search
         if (args.Length > 0 && args[0] == "frontend-replay")
             return FrontEndReplay.Run(args);    // Phase-3 phase-aware frontend replay
+        if (args.Length > 0 && args[0] == "frontend-reentry-source")
+        {
+            var cases = ConsultedLevelReentryFamily.Cases;
+            if (args.Length == 1)
+            {
+                foreach (var item in cases) Console.WriteLine(item.Id);
+                return 0;
+            }
+            if (args.Length == 2 && cases.FirstOrDefault(item => item.Id == args[1]) is { } selected)
+            {
+                Console.Write(selected.Source);
+                return 0;
+            }
+            Console.Error.WriteLine("usage: frontend-reentry-source [CASE-ID] (omit CASE-ID to list the generated cases)");
+            return 2;
+        }
 
         // Phase-4 evaluator subcommands.
         if (args.Length > 0 && args[0] == "eval-probe-child")

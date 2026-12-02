@@ -43,7 +43,7 @@ public sealed class ExposureConsultedLevelLandingTests
         finally { PropertyExposureResolver.SettlementShareModeForTesting.Value = previous; }
     }
 
-    private sealed record Published(Diagnostic[] Diagnostics, string Metadata, Algorithm.User Root,
+    internal sealed record Published(Diagnostic[] Diagnostics, string Metadata, Algorithm.User Root,
         FrontEndTraversalObservations Observations);
 
     /// <summary>
@@ -52,7 +52,7 @@ public sealed class ExposureConsultedLevelLandingTests
     /// The parse fingerprint includes the exposure of declarations inside expressions. The requirement fingerprint
     /// adds their required names and capture depths, and covers the stored children of aliases.
     /// </summary>
-    private static Published Parse(string source, Mode mode)
+    internal static Published Parse(string source, Mode mode)
         => InMode(mode, () =>
         {
             var observations = new FrontEndTraversalObservations();
@@ -68,7 +68,7 @@ public sealed class ExposureConsultedLevelLandingTests
     /// those written inside expressions included, and none of them publishes a requirement that no level of its chain can
     /// supply.
     /// </summary>
-    private static Published AssertEveryModeIsTheUnsharedSettlement(string source)
+    internal static Published AssertEveryModeIsTheUnsharedSettlement(string source)
     {
         var unshared = Parse(source, Mode.Unshared);
         var production = Parse(source, Mode.Footprint);
@@ -108,7 +108,7 @@ public sealed class ExposureConsultedLevelLandingTests
     private static void AssertRequires(Property property, params (string Name, int Depth)[] requirements)
         => ExposureOpenChainComplexityTests.AssertRequires(property, requirements);
 
-    private static async Task<RunResult[]> BothEngines(string source)
+    internal static async Task<RunResult[]> BothEngines(string source)
     {
         SourceProvenance.ParseValid(source);
         // RunAsync with a sync-only configuration delegates to the sync evaluator; an unused async operation routes the
@@ -119,7 +119,7 @@ public sealed class ExposureConsultedLevelLandingTests
             await KatLangEngine.RunAsync(source, new RunOptions { HostOperations = operations })];
     }
 
-    private static string Outcome(RunResult result)
+    internal static string Outcome(RunResult result)
     {
         if (result is RunResult.Success success)
             return success.ToDisplayString();

@@ -6,20 +6,19 @@ import CoreTests.ExposureJudgment
 
 The C# front end's classification of every SOURCE program of the Lean differential corpora is compared
 with THE EXPOSURE JUDGMENT (`KatLang.deriveExposure`, `lean/KatLang.lean`): the LanguageSpec, surface
-explorer, SEM-2B generated, loaded-module and planned-loop programs that `MayCaptureCallsCorpus.lean`
-lists. Each program is the definition its corpus's own generated module holds — the encoded elaborated
-tree, whose declarations carry, for transport, the exposure C# published. `exposureAgrees` derives the
-classification from the tree with that metadata erased and requires, declaration by declaration, the
-same exported or local-only verdict, the same names and the same owner positions. The explorer's
-internal-node trees and the host-parent trees are host-built: a host annotates them, both evaluators
-evaluate them as supplied, and the judgment does not concern them.
+explorer, SEM-2B generated, loaded-module, planned-loop and consulted-level re-entry programs that
+`MayCaptureCallsCorpus.lean` lists. Each program is the definition its corpus's own generated module
+holds — the encoded elaborated tree, whose declarations carry, for transport, the exposure C#
+published. `exposureAgrees` derives the classification from the tree with that metadata erased and
+requires, declaration by declaration, the same exported or local-only verdict, the same names and the
+same owner positions. The explorer's internal-node trees and the host-parent trees are host-built: a
+host annotates them, both evaluators evaluate them as supplied, and the judgment does not concern them.
 
-The controls run on the same trees. For each program with a local-only member, each such member
-is given one mutation at a time on top of the derived classification: a missing
-capture (its first required binding dropped), a spurious capture (a binding of its declaring chain it
-does not require, when the chain has one), and the right name paired with the wrong owner (the first
-required name at another level of its declaring chain, a same-named binder of another owner when there
-is one). Each changed tree has the derivation of the unchanged one, and the comparison refuses it.
+The controls start from each program's derived classification. For a program with local-only
+members they make three copies. One drops the first required binding of every local-only member,
+one adds a spurious binding to each, and one pairs each member's first required name with a wrong
+owner. The latter two prefer bindings or levels in the declaring chain when available. Every copy
+must keep the derivation of the original program and fail the comparison.
 
 A failing guard names no program; `disagreements` and `failedControls` give the indices in the list
 (`#eval`). Counts are pinned by the corpus module's own length guards.
@@ -89,6 +88,7 @@ def controlled (programs : List Expr) : Nat :=
 #guard disagreements generatedPrograms == []
 #guard disagreements modulePrograms == []
 #guard disagreements plannedLoopTempPrograms == []
+#guard disagreements consultedLevelReentryPrograms == []
 
 -- The controls: every changed tree keeps the derivation and is refused.
 #guard failedControls languageSpecPrograms == []
@@ -96,9 +96,12 @@ def controlled (programs : List Expr) : Nat :=
 #guard failedControls generatedPrograms == []
 #guard failedControls modulePrograms == []
 #guard failedControls plannedLoopTempPrograms == []
--- They change trees in the corpora that have local-only members.
+#guard failedControls consultedLevelReentryPrograms == []
+-- They change trees in the corpora that have local-only members. Every consulted-level re-entry
+-- program has one: `D` requires the binding `U` reads, so the controls run on all 54.
 #guard controlled languageSpecPrograms > 0
 #guard controlled explorerPrograms > 0
 #guard controlled generatedPrograms > 0
+#guard controlled consultedLevelReentryPrograms == 54
 
 end KatLang.ExposureJudgmentCorpus
