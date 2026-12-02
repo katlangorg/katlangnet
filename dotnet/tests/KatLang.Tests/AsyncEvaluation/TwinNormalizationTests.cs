@@ -282,7 +282,7 @@ public class TwinNormalizationTests(ITestOutputHelper output)
             "the callee cell's callable is projected through ProjectCellCallableAsync"),
         new("Evaluator.EvalPlannedCallCountedAsync", "Evaluator.EvalPlannedCallCounted", "ea933baffe5bd1a7", OP | FS,
             "strategy pin asserted; EvalPlannedAlgorithmCalleeCallCounted's body (projection, failure report, planned dispatch) is inline"),
-        new("Evaluator.DispatchPlannedDotAsync", "Evaluator.DispatchPlannedDotCounted", "cd2e50b33c7d4271", RA,
+        new("Evaluator.DispatchPlannedDotAsync", "Evaluator.DispatchPlannedDotCounted", "ac793752d46eb178", RA,
             "the stored fallback identity's callee lookups go through ResolveAsync"),
         new("Evaluator.DispatchPlannedAsync", "Evaluator.DispatchPlannedCounted", "a9529f6698a6a52f", SH, HopReason),
         new("Evaluator.DispatchPlannedUserAsync", "Evaluator.DispatchPlannedUserCounted", "f50c64803cb8a749", SH, HopReason),

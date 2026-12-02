@@ -2268,7 +2268,10 @@ public class DetachedExportedEvaluationTests
     /// under one ordinal after its route's own lookup at the plain route-head site (HP-26i/k), and an early route whose late
     /// execution consumes nothing in C# (HP-25a: one lookup, the route's, whole). Since the plain sites (December 2026) also
     /// plain supplied calls in their DEMAND order (HP-24f, HP-27a: H before G; the second G, H, the first G) and three name
-    /// receivers' routes interleaved with their receivers' reads, R2 first (HP-27c).
+    /// receivers' routes interleaved with their receivers' reads, R2 first (HP-27c). Since the invoke site (December 2026) also
+    /// each <c>Invoke()</c> execution's callee, one lookup per execution under its own ordinal, whichever thread the execution
+    /// resumes on: two executions of one plan (HP-28a), around the plan's memoized VALUE (HP-28b), two plans' executions
+    /// interleaved (HP-28c), and an extension route's fallback after its one classification of the head (HP-28e).
     /// </summary>
     [Theory]
     [MemberData(nameof(RoutesWithSuspension))]
@@ -2331,6 +2334,11 @@ public class DetachedExportedEvaluationTests
                 "PlainRouteHead:R#1:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub InvocationReceiver:R#1:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub " +
                 "InvocationReceiver:R#1:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub PlainRouteHead:R#2:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub " +
                 "InvocationReceiver:R#2:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub InvocationReceiver:R#2:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub"),
+            // The invoke site (December 2026): one lookup per Invoke() execution, in execution order.
+            ("HP-28a", "InvokeCallee:G#0:Box.Sub:Box.Sub InvokeCallee:G#1:Box.Sub:Box.Sub"),
+            ("HP-28b", "InvokeCallee:G#0:Box.Sub:Box.Sub PlainCallCallee:G#0:Box.Sub:Box.Sub InvokeCallee:G#1:Box.Sub:Box.Sub"),
+            ("HP-28c", "InvokeCallee:G#0:Box.Sub:Box.Sub InvokeCallee:H#1:Box.Sub:Box.Sub InvokeCallee:G#2:Box.Sub:Box.Sub"),
+            ("HP-28e", "PlainRouteHead:V#0:Box.Sub:Box.Sub InvokeCallee:Ext#0:Box.Sub:Box.Sub InvokeCallee:Ext#1:Box.Sub:Box.Sub"),
         })
         {
             var consumed = await ObserveConsumedSelections(Program(id), route);

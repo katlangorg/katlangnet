@@ -963,6 +963,18 @@ public static partial class Evaluator
     internal static async ValueTask<EvalResult<CountedResult>> InvokePlanAsync(InvocationPlan plan)
         => ReCountValueBoundary(await EvalPlannedCallCountedAsync(plan, byInvocation: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
 
+    /// <summary>Attribute just the named callee lookup. Both routes run their synchronous resolution
+    /// inside the async resolution adapter when necessary, after route selection has finished.</summary>
+    private static OpenSelectionObservations.AttributionScope? AttributeInvokeCallee(EvalCtx ctx, string name)
+    {
+        if (ctx.InputRecord is null || ctx.Observations?.OpenSelections is not { } observer
+            || observer.InvokeExecutionOrdinal() is not { } execution)
+            return null;
+        return observer.Attribute(new OpenSelectionObservations.AttributedLookup(
+            OpenSelectionSite.InvokeCallee, ctx.Observations.OpenProviderLevelCount, ctx.Observations.OpenLevelReuseCount, execution, ctx.Budget.TickCount),
+            name, ctx.CallStack);
+    }
+
     /// <summary>
     /// One execution of <paramref name="plan"/>. As the owner's VALUE it runs inside that cell's single
     /// flight (<paramref name="byInvocation"/> false); as an explicit invocation it runs outside it. The
@@ -990,16 +1002,17 @@ public static partial class Evaluator
                 return EvalPlannedAlgorithmCalleeCallCounted(plan, call, name, byInvocation);
         }
         // One operand, as in the twin, which awaits it once: an observed run only chooses which resolution to use.
-        var callee = (byInvocation || ctx.Observations?.OpenSelections is null
+        var callee = (ctx.Observations?.OpenSelections is null
             ? ResolveCallee(call.Function, ctx)
-            : ResolvePlannedCalleeObserved(plan, call.Function, ctx));
+            : ResolvePlannedCalleeObserved(plan, call.Function, ctx, byInvocation));
         if (callee.IsError)
             return WithSpanOf<CountedResult>(call, CalleeResolutionFailure(name, ctx, callee.Error));
         return WithSpanOf(call, WithCallCtx(name, ctx, WithOutputSpreadNotes(call.Args, DispatchPlannedCounted(plan, callee.Value, name, byInvocation, CalleeOrigin.Written(call.Function)))));
     }
 
     /// <summary>
-    /// The callee of a plan's VALUE execution in a run that observes its consumed <c>open</c> selections
+    /// The callee of an observed plan execution. An explicit invocation attributes just its named lookup
+    /// with <see cref="AttributeInvokeCallee"/>. For a VALUE execution, the plan identifies the site of its consumed selections
     /// (<see cref="OpenSelectionObservations"/>): THE ONE callee law (<see cref="ResolveCallee"/>), unchanged. For a
     /// supplied link's receiver whose callee is a written name, the law runs inside an attribution scope
     /// (<see cref="OpenSelectionObservations.Attribute"/>): the law's name arm (<see cref="ResolveAlg"/> →
@@ -1013,12 +1026,18 @@ public static partial class Evaluator
     /// so the execution's own frame gains nothing.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static EvalResult<Algorithm> ResolvePlannedCalleeObserved(InvocationPlan plan, Expr callee, EvalCtx ctx)
+    private static EvalResult<Algorithm> ResolvePlannedCalleeObserved(InvocationPlan plan, Expr callee, EvalCtx ctx, bool byInvocation)
     {
         var observations = ctx.Observations!;
         var observer = observations.OpenSelections!;
-        if (callee is not Expr.Resolve(var name)
-            || PlanLookupSite(observer, plan, ctx.InputRecord is not null, observer.LinkReceiverOrdinal(plan),
+        if (callee is not Expr.Resolve(var name))
+            return ResolveCallee(callee, ctx);
+        if (byInvocation)
+        {
+            using var execution = AttributeInvokeCallee(ctx, name);
+            return ResolveCallee(callee, ctx);
+        }
+        if (PlanLookupSite(observer, plan, ctx.InputRecord is not null, observer.LinkReceiverOrdinal(plan),
                 OpenSelectionSite.LinkReceiverCallee, OpenSelectionSite.PlainCallCallee) is not { } attributed)
             return ResolveCallee(callee, ctx);
         using var attribution = observer.Attribute(new OpenSelectionObservations.AttributedLookup(
@@ -1031,8 +1050,8 @@ public static partial class Evaluator
     /// The async twin's observed callee: <see cref="ResolvePlannedCalleeObserved"/> through
     /// <see cref="ResolveAsync{TState,T}"/>, exactly as <see cref="ResolveCalleeAsync"/> runs the law.
     /// </summary>
-    private static ValueTask<EvalResult<Algorithm>> ResolvePlannedCalleeObservedAsync(InvocationPlan plan, Expr callee, EvalCtx ctx)
-        => ResolveAsync(ctx, (plan, callee, ctx), static state => ResolvePlannedCalleeObserved(state.plan, state.callee, state.ctx));
+    private static ValueTask<EvalResult<Algorithm>> ResolvePlannedCalleeObservedAsync(InvocationPlan plan, Expr callee, EvalCtx ctx, bool byInvocation)
+        => ResolveAsync(ctx, (plan, callee, ctx, byInvocation), static state => ResolvePlannedCalleeObserved(state.plan, state.callee, state.ctx, state.byInvocation));
 
     /// <summary>
     /// A planned <c>(t.Algorithm)(args)</c> on the intrinsic route: exactly <see cref="EvalAlgorithmCalleeCallCounted"/>
@@ -1049,6 +1068,12 @@ public static partial class Evaluator
         if (callee.IsError)
             return WithSpanOf<CountedResult>(call, CalleeResolutionFailure(name, ctx, callee.Error));
         return WithSpanOf(call, WithCallCtx(name, ctx, WithOutputSpreadNotes(call.Args, DispatchPlannedCounted(plan, callee.Value.Callee, callee.Value.Name, byInvocation, CalleeOrigin.Cell(callee.Value.Cell)))));
+    }
+
+    private static EvalResult<Algorithm> ResolvePlannedExtensionName(string name, EvalCtx ctx, bool byInvocation)
+    {
+        using var attribution = byInvocation ? AttributeInvokeCallee(ctx, name) : null;
+        return ResolveNamedAlgorithm(name, span: null, ctx);
     }
 
     /// <summary>
@@ -1084,7 +1109,7 @@ public static partial class Evaluator
             {
                 // MIRROR OF CallLexicalWithReceiverCounted: the stored fallback identity decides the channel.
                 var callee = dot.EffectiveLexicalFallback is Expr.Resolve(var fallbackName)
-                    ? ResolveNamedAlgorithm(fallbackName, span: null, ctx)
+                    ? ResolvePlannedExtensionName(fallbackName, ctx, byInvocation)
                     : ResolveAlg(dot.EffectiveLexicalFallback, ctx);
                 if (callee.IsError) return callee.Error;
                 var name = dot.EffectiveLexicalFallback is Expr.Resolve(var known) ? known : dot.Name;
@@ -1290,9 +1315,9 @@ public static partial class Evaluator
         // META-S3-0b: the ONE callee law through the async resolution adapter. ONE await of the chosen resolution: a
         // conditional with an await in each arm would spill its result into the state machine, which a Debug run
         // allocates for every execution.
-        var callee = await (byInvocation || ctx.Observations?.OpenSelections is null
+        var callee = await (ctx.Observations?.OpenSelections is null
             ? ResolveCalleeAsync(call.Function, ctx)
-            : ResolvePlannedCalleeObservedAsync(plan, call.Function, ctx)).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            : ResolvePlannedCalleeObservedAsync(plan, call.Function, ctx, byInvocation)).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
         if (callee.IsError)
             return WithSpanOf<CountedResult>(call, CalleeResolutionFailure(name, ctx, callee.Error));
         return WithSpanOf(call, WithCallCtx(name, ctx, WithOutputSpreadNotes(call.Args,
@@ -1322,7 +1347,7 @@ public static partial class Evaluator
             {
                 var fallback = dot.EffectiveLexicalFallback;
                 var callee = fallback is Expr.Resolve(var fallbackName)
-                    ? await ResolveAsync(ctx, (fallbackName, ctx), static state => ResolveNamedAlgorithm(state.fallbackName, span: null, state.ctx)).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
+                    ? await ResolveAsync(ctx, (fallbackName, ctx, byInvocation), static state => ResolvePlannedExtensionName(state.fallbackName, state.ctx, state.byInvocation)).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
                     : await ResolveAsync(ctx, (fallback, ctx), static state => ResolveAlg(state.fallback, state.ctx)).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
                 if (callee.IsError) return callee.Error;
                 var name = fallback is Expr.Resolve(var known) ? known : dot.Name;

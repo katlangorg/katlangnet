@@ -1280,6 +1280,38 @@ public static class HostParentDifferentialCorpus
                 Classified(InvocationReceivers
                     .Replace("Both(f, g) = g + f", "Both(f, g) = Cap(g).Arguments.count + f + g", StringComparison.Ordinal)
                     .Replace("RECEIVERS", "R2.Algorithm(6), R.Algorithm(5)", StringComparison.Ordinal)), "P", "R", "R2");
+
+            // HP-28: EACH Invoke() EXECUTION'S CALLEE (ledger R-1; the openInvokeCalleeConsumptions guards, December 2026). A plan
+            // captured in A's retained cell's computation is executed by R.Invoke() — every execution re-reads its callee through
+            // open Box.Sub (step Sub, captured y), in the plan's own context — beside the reads that happen ONCE per plan: the
+            // memoized VALUE (the plain-call site), the callee cell's memoized projection (the supplied-name site), the route's
+            // classification (the plain route-head site) and an .Algorithm route's receiver (the planned-invocation receiver
+            // site). Every compared callee ticks once per execution, after its lookup: the run's tick() counter numbers the
+            // executions, which is how Lean's breakpoint replays order them, and each case's tick guard pins how many ran. Two
+            // executions of one plan (HP-28a), interleaved with the VALUE (HP-28b, HP-28h), of two plans interleaved (HP-28c),
+            // around the callee cell's projection (HP-28d), on the extension route after its one classification (HP-28e),
+            // refused at the first execution when the falsely exported sibling establishes the cell (HP-28f), and the .Algorithm
+            // route, whose executions read no callee afresh (HP-28g).
+            const string InvokePlans = "Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public G(x) = x + tick()\n      public H(x) = x + 2 + tick()\n      public V = 7\n      public Ext(a, b) = b + tick()\n      public R = Cap(Inc(1))\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  USE\n  Sel(k) = if(CALL > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
+            static string InvokePlansWith(string use, string call, string rows)
+                => With(InvokePlans.Replace("USE", use, StringComparison.Ordinal).Replace("CALL", call, StringComparison.Ordinal), rows);
+            const string Twice = "Twice(meta r) = r.Invoke() + r.Invoke()";
+            cases.Add(new("HP-28a", "R-1 invoke callee: Twice runs one captured plan G(k) twice; each execution reads G afresh (two equal lookups, two ticks)",
+                Classified(InvokePlansWith(Twice, "Twice(G(k))", "A(5), P")), L("P")) { ExpectedTickCount = 2 });
+            cases.Add(new("HP-28b", "R-1 invoke callee: Invoke(), the VALUE, Invoke(), the VALUE again — G read twice by the executions and once by the memoized VALUE (three ticks)",
+                Classified(InvokePlansWith("Mix(v) = Cap(v).Invoke() + v + Cap(v).Invoke() + v", "Mix(G(k))", "A(5), P")), L("P")) { ExpectedTickCount = 3 });
+            cases.Add(new("HP-28c", "R-1 invoke callees: g, h, g executions of two plans interleave G, H, G against the allocation order G, H",
+                Classified(InvokePlansWith("Inter(meta g, meta h) = g.Invoke() + h.Invoke() + g.Invoke()", "Inter(G(k), H(k))", "A(5), P")), L("P")) { ExpectedTickCount = 3 });
+            cases.Add(new("HP-28d", "R-1 invoke callee: two executions around two calls of the projected callee cell, whose projection reads G once (four ticks)",
+                Classified(InvokePlansWith("Proj(meta r) = r.Invoke() + r.Algorithm(5) + r.Invoke() + r.Algorithm(6)", "Proj(G(k))", "A(5), P")), L("P")) { ExpectedTickCount = 4 });
+            cases.Add(new("HP-28e", "R-1 invoke callee on the extension route: the first execution classifies V.Ext(k) (V once), each execution reads Ext afresh",
+                Classified(InvokePlansWith(Twice, "Twice(V.Ext(k))", "A(5), P")), L("P")) { ExpectedTickCount = 2 });
+            cases.Add(new("HP-28f", "R-1 invoke callee: the falsely exported sibling establishes the cell; the first execution's lookup of G is refused at its step Sub, and no second execution runs",
+                MisExposedSource(InvokePlansWith(Twice, "Twice(G(k))", "P, A(5)"), "F.P"), L("P")) { ExpectedTickCount = 0 });
+            cases.Add(new("HP-28g", "R-1 invoke control: two executions of an .Algorithm-route plan read no callee afresh; its route reads R once and its retained receiver R twice",
+                Classified(InvokePlansWith(Twice, "Twice(R.Algorithm(5))", "A(5), P")), L("P", "R")) { ExpectedTickCount = 0 });
+            cases.Add(new("HP-28h", "R-1 invoke callee: the VALUE first (G once, memoized), then one execution reads G afresh (two ticks)",
+                Classified(InvokePlansWith("Mix2(v) = v + Cap(v).Invoke() + v", "Mix2(G(k))", "A(5), P")), L("P")) { ExpectedTickCount = 2 });
         }
 
         return cases.AsReadOnly();
@@ -1288,13 +1320,15 @@ public static class HostParentDifferentialCorpus
     /// <summary>
     /// The R-1 families — retained runtime-alias cells HP-19, their <c>open</c> route HP-20, the escaped projection HP-21,
     /// the open-target rule's witnesses HP-22, the returned callables HP-23, the receivers' evidence HP-24, the early-route
-    /// witnesses HP-25, the further receiver shapes HP-26 and the plain sites' demand order HP-27 — whose cases also compare
+    /// witnesses HP-25, the further receiver shapes HP-26, the plain sites' demand order HP-27 and the Invoke() executions'
+    /// callees HP-28 — whose cases also compare
     /// the consumed <c>open</c> selections of their retained cells' computations with Lean (<see cref="OpenConsumptionTrace"/>,
     /// the generated <c>openConsumptions</c>, <c>openReceiverConsumptions</c>, <c>openInvocationReceiverConsumptions</c>,
-    /// <c>openReceiverHeadConsumptions</c>, <c>openPlainCallConsumptions</c> and <c>openPlainRouteConsumptions</c> guards),
+    /// <c>openReceiverHeadConsumptions</c>, <c>openPlainCallConsumptions</c>, <c>openPlainRouteConsumptions</c> and
+    /// <c>openInvokeCalleeConsumptions</c> guards),
     /// the cases that consume none included.
     /// </summary>
-    public static IReadOnlyList<string> OpenConsumptionFamilies { get; } = ["HP-19", "HP-20", "HP-21", "HP-22", "HP-23", "HP-24", "HP-25", "HP-26", "HP-27"];
+    public static IReadOnlyList<string> OpenConsumptionFamilies { get; } = ["HP-19", "HP-20", "HP-21", "HP-22", "HP-23", "HP-24", "HP-25", "HP-26", "HP-27", "HP-28"];
 
     /// <summary>Whether <paramref name="hostCase"/> belongs to <see cref="OpenConsumptionFamilies"/>.</summary>
     public static bool ObservesOpenConsumptions(HostParentCase hostCase)

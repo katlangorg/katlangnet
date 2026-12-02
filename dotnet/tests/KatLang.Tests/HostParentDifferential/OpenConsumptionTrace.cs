@@ -5,7 +5,7 @@ namespace KatLang.Tests;
 /// <summary>
 /// The C# half of the R-1 OPEN-TARGET EVIDENCE comparison (ledger R-1, the <c>open</c>-target rule): the consumed
 /// <c>open</c> selections of one run inside retained runtime-alias cells' computations
-/// (<see cref="OpenSelectionObservations"/>), read at SIX compared sites, each normalized to the text a generated Lean
+/// (<see cref="OpenSelectionObservations"/>), read at SEVEN compared sites, each normalized to the text a generated Lean
 /// guard (<see cref="LeanDefinitions"/>) computes from the Lean model's own run:
 /// <list type="bullet">
 /// <item>the SUPPLIED-NAME PROJECTION (<c>openConsumptions</c>): a supplied written name's CALLABLE projection, in
@@ -33,16 +33,25 @@ namespace KatLang.Tests;
 /// of the route classification of a supplied dotted plan that is no supplied link's receiver (<c>R</c> in
 /// <c>Use(R.Algorithm(5))</c>, <c>Box</c> in <c>Hold(Box.Mk(0))</c>), made by the plan's first route-dependent operation, in
 /// consumption order. A name receiver's later receiver reads stay at the planned-invocation receiver site.</item>
+/// <item>since December 2026, EACH <c>Invoke()</c> EXECUTION'S CALLEE (<c>openInvokeCalleeConsumptions</c>): the fresh callee
+/// lookup every execution of a plan by <c>R.Invoke()</c> makes in the plan's own context — a call plan's written callee
+/// (<c>G</c> in <c>Twice(G(k))</c>), an extension-route plan's fallback (<c>F</c> in <c>V.F(k)</c>) — one entry per
+/// execution, in execution order. The plan's route, its memoized VALUE and its callee cell are read once and stay at their
+/// own sites.</item>
 /// </list>
 /// <para><b>Lean's demand order.</b> The final heap records allocation order only, so for the two plain sites the
 /// generated Lean definitions OBSERVE the order: a replay of the plain run through the model's own fuel-indexed evaluator
-/// with a breakpoint (<c>openBreakAt</c>, which with a breakpoint that never fires IS <c>evalFuel</c>) stops at the first
-/// recursive call whose entry state satisfies a predicate. Each compared cell has a monotone TRACE in the state — its VALUE
+/// with a breakpoint (<c>openBreakAt</c>, which until it stops IS <c>evalFuel</c> at the same fuel) stops at the first
+/// recursive call whose call and entry state satisfy a predicate. Each compared cell has a monotone TRACE in the state — its VALUE
 /// began (<c>NeedCell.state</c> left <c>suspended</c>, written only by <c>NeedDemand.step</c>), or for a route also its route
 /// was recorded (<c>NeedCell.route</c>, written once by <c>NeedPlan.routeOf</c>). In these witnesses no other compared lookup
 /// intervenes between the state change and its lookup. One replay per ordered pair asks whether some call boundary sees one
 /// trace set and the other unset (<c>openDemandOrder</c>). Exactly one direction must hold. A suspended plain dotted plan
-/// with an open-provided head and no route record makes the route comparison inconclusive.</para>
+/// with an open-provided head and no route record makes the route comparison inconclusive. The invoke site's executions are
+/// replays that stop at an <c>Invoke()</c> of one plan entered at one value of the run's <c>tick()</c> counter, which each
+/// compared callee advances once per execution (<c>openInvokeCalleeConsumptions</c>). The replay and its kernel theorems —
+/// its calls and states are the ordinary prefix through the first match — are the
+/// maintained <c>lean/KatLangArityLaws/BreakpointReplay.lean</c>.</para>
 /// <para><b>One entry per consumption</b>:
 /// <c>record|name|provider|exposure@reads|step;step;…</c>, each step <c>frame:receiver.member[exposure]@reads</c> —
 /// the alias whose cell's computation consumed the selection, the selected member, the providing <c>open</c>, the
@@ -57,24 +66,25 @@ namespace KatLang.Tests;
 /// occurrences with the same evidence stay two entries. The supplied-name multi-lookup witness projects its compared
 /// cells in allocation order, the order Lean can recover from the final heap; every receiver cell of the three receiver
 /// sites is allocated by the channel that demands it, so the receivers' allocation order IS the order their selections
-/// were consumed; the two plain sites are compared in the demand order Lean's breakpoint replays observe. Every other
-/// consuming site — an <c>Invoke()</c> execution's callee, a list element's call, an alias step — is counted
+/// were consumed; the two plain sites are compared in the demand order, and the invoke site in the execution order, that
+/// Lean's breakpoint replays observe. Every other consuming site — a list element's call, an alias step — is counted
 /// (<see cref="Observation.OtherNames"/>) and not compared.</para>
 /// <para><b>Independent checks.</b> Every observed consumption's production replay notes a prefix of its evidence, the
 /// whole of it on a run that succeeded, each receiver consumes in allocation order (a name may consume twice), each
-/// plain plan consumes once, and no link receiver ran outside an invocation plan, where its lookup could not be
+/// plain plan consumes once, each <c>Invoke()</c> execution consumes once, and no link receiver ran outside an invocation
+/// plan, where its lookup could not be
 /// attributed (<see cref="Normalize"/>); the three observed routes agree. The values, payloads and publication guards of
 /// the case stay what they are: this comparison adds to them.</para>
 /// </summary>
 public static class OpenConsumptionTrace
 {
     /// <summary>
-    /// The compared entries of the six sites, each list in consumption order — the supplied names' projections
+    /// The compared entries of the seven sites, each list in consumption order — the supplied names' projections
     /// (<see cref="Entries"/>), the link receivers' callees (<see cref="ReceiverEntries"/>), the planned invocations'
     /// receivers (<see cref="InvocationReceiverEntries"/>), the dotted link receivers' heads
     /// (<see cref="ReceiverHeadEntries"/>), the plain supplied calls' callees (<see cref="PlainCallEntries"/>) and the plain
-    /// supplied dotted plans' route heads (<see cref="PlainRouteEntries"/>) — and the selected names of the consumptions at
-    /// every other site, in consumption order.
+    /// supplied dotted plans' route heads (<see cref="PlainRouteEntries"/>), the <c>Invoke()</c> executions' callees
+    /// (<see cref="InvokeCalleeEntries"/>) — and the selected names of the consumptions at every other site, in consumption order.
     /// </summary>
     public sealed record Observation(
         IReadOnlyList<string> Entries,
@@ -83,7 +93,9 @@ public static class OpenConsumptionTrace
         IReadOnlyList<string> InvocationReceiverEntries,
         IReadOnlyList<string> ReceiverHeadEntries,
         IReadOnlyList<string> PlainCallEntries,
-        IReadOnlyList<string> PlainRouteEntries)
+        IReadOnlyList<string> PlainRouteEntries,
+        IReadOnlyList<string> InvokeCalleeEntries,
+        IReadOnlyList<long> InvokeTicks)
     {
         /// <summary>The number of consumptions at sites the comparison leaves out.</summary>
         public int OtherSites => OtherNames.Count;
@@ -94,7 +106,8 @@ public static class OpenConsumptionTrace
     /// was reached, every consumption's noted steps are a prefix of its evidence (all of it when
     /// <paramref name="succeeded"/>), no supplied link's compared receiver ran outside an invocation plan, and at each
     /// receiver site the recorded ordinals increase, with one repeat allowed for a name's VALUE read; at the two plain plan
-    /// sites the ordinals increase too, so no plain plan consumed twice. Structural lookups can leave gaps. A violation
+    /// sites the ordinals increase too, so no plain plan consumed twice, and at the invoke site, so no <c>Invoke()</c>
+    /// execution consumed twice. Structural lookups can leave gaps. A violation
     /// throws, naming the case.
     /// </summary>
     internal static Observation Normalize(string caseId, OpenSelectionObservations observer, bool succeeded)
@@ -121,7 +134,10 @@ public static class OpenConsumptionTrace
             ReceiverSite(caseId, consumptions, OpenSelectionSite.InvocationReceiver),
             ReceiverSite(caseId, consumptions, OpenSelectionSite.ReceiverHead),
             ReceiverSite(caseId, consumptions, OpenSelectionSite.PlainCallCallee),
-            ReceiverSite(caseId, consumptions, OpenSelectionSite.PlainRouteHead));
+            ReceiverSite(caseId, consumptions, OpenSelectionSite.PlainRouteHead),
+            ReceiverSite(caseId, consumptions, OpenSelectionSite.InvokeCallee),
+            consumptions.Where(c => c.Site == OpenSelectionSite.InvokeCallee)
+                .Select(c => c.InvokeTick ?? throw new InvalidOperationException($"{caseId}: missing invoke tick")).ToList());
     }
 
     /// <summary>
@@ -130,7 +146,9 @@ public static class OpenConsumptionTrace
     /// invocation's receiver that is a written NAME consumes its selection twice in a row, its identity resolution and then
     /// its value read (<see cref="OpenSelectionObservations.InvocationReceiverHead"/>), so at that site an ordinal may appear
     /// twice, consecutively, and never more. A plain plan's ordinal is assigned by its first attributed lookup
-    /// (<see cref="OpenSelectionObservations.PlainPlanOrdinal"/>), so there the check is that no plain plan consumed twice.
+    /// (<see cref="OpenSelectionObservations.PlainPlanOrdinal"/>), so there the check is that no plain plan consumed twice. Each
+    /// <c>Invoke()</c> execution takes its own ordinal (<see cref="OpenSelectionObservations.InvokeExecutionOrdinal"/>), so at the
+    /// invoke site the check is that no execution consumed twice.
     /// </summary>
     private static List<string> ReceiverSite(string caseId, IReadOnlyList<ObservedOpenSelection> consumptions, OpenSelectionSite site)
     {
@@ -248,6 +266,10 @@ public static class OpenConsumptionTrace
     internal static string PlainRouteGuard(string leanName, IReadOnlyList<string> entries, bool equal = true)
         => GuardOf("openPlainRouteConsumptions", leanName, entries, equal);
 
+    /// <summary>The <c>#guard</c> comparing Lean's invoke trace of <paramref name="leanName"/>, in execution order, with <paramref name="entries"/>.</summary>
+    internal static string InvokeCalleeGuard(string leanName, IReadOnlyList<string> entries, bool equal = true)
+        => GuardOf("openInvokeCalleeConsumptions", leanName, entries, equal);
+
     private static string GuardOf(string function, string leanName, IReadOnlyList<string> entries, bool equal)
         => $"#guard {function} {leanName} {(equal ? "==" : "!=")} some [{string.Join(", ", entries.Select(LeanAstEncoder.QuoteString))}]";
 
@@ -269,8 +291,11 @@ public static class OpenConsumptionTrace
     /// (<c>RetainedCellReuse.noteOpenAccess_order</c>). The model records no trace (<c>EvalState</c> has no observation
     /// field); nothing here changes a semantic step. The two PLAIN sites (a plain supplied call's callee, a plain supplied
     /// dotted plan's route head) read the same occurrences and order them by REPLAYING the plain run through the model's
-    /// own evaluator with a breakpoint (<c>openBreakAt</c>, <c>openDemandOrder</c>): the replay only reads the state at each
-    /// recursive call, and one that never stops is <c>evalFuel</c> itself.
+    /// own evaluator with a breakpoint (<c>openBreakAt</c>, <c>openDemandOrder</c>), and the invoke site orders each
+    /// <c>Invoke()</c> execution the same way: the replay only reads each recursive call and its entry state. The replay and its
+    /// kernel theorems — at the same fuel it IS the ordinary run until it stops, and it stops exactly when no ordinary
+    /// derivation avoids its stop points — are the maintained <c>lean/KatLangArityLaws/BreakpointReplay.lean</c>, which the
+    /// generated artifact imports.
     /// </summary>
     internal const string LeanDefinitions = """
         /-- Pin the consumption site used by the reconstruction below. With this caller, the name projection
@@ -788,62 +813,46 @@ public static class OpenConsumptionTrace
           | (.ok (carrier, entered), after) => some (carrier, entered, after)
           | _ => none
 
-        /-- In the VALUE of one name receiver, stop at the second lookup. These are the two
-            continuations of `EvalBody.invocationReceiverValue`: a name with no identity
-            enters `evalCounted`, and an identified name passes the arity check in
-            `referenceReceiverValue` before entering `evalDotStringReceiverValue`. Both
-            operations start with the noted lookup in a nonempty call stack (drift pins
-            in `CoreTests.HostParentDifferential`). Identity and alias resolution itself
-            use the ordinary recursive answer, including all their nested calls. -/
-        private def stopAtNameValue (next : EvalRec) : EvalRec := fun
-          | .evalCounted (.resolve _) _ _ => EvalM.incomplete
-          | .referenceReceiverValue target alg ctx env =>
-              EvalBody.referenceReceiverValue (fun
-                | .evalDotStringReceiverValue (.resolve _) _ _ _ => EvalM.incomplete
-                | call => next call) target alg ctx env
-          | call => next call
-
-        /-- Run the model's fuel-indexed evaluator with a breakpoint in the supplied VALUE
-            of the specified receiver cell. An incomplete result escapes every handler. -/
-        private def probeNameReceiver (address : Nat) (atEntry : Bool) : Nat → EvalRec
-          | 0 => fun _ => EvalM.incomplete
-          | Nat.succ fuel => fun call =>
-              let next := probeNameReceiver address atEntry fuel
-              match call with
-              | .evalSuppliedAt a e ctx env =>
-                  if a == address then
-                    if atEntry then EvalM.incomplete
-                    else (EvalBody.evalSuppliedAt (stopAtNameValue next) a e ctx env).normalizeIncomplete
-                  else (EvalBody.evalSuppliedAt next a e ctx env).normalizeIncomplete
-              | other => (evalStep next other).normalizeIncomplete
-
-        /-- The current probe's domain consists of algorithm roots that accept zero supplied
-            arguments. Use the same validation, root call and export as the public entry.
-            The equation below checks that entry for every such root and every root-row input. -/
-        def openNameRun (rec : EvalRec) (root : Algorithm) : EvalM Result := do
-          let e := Expr.algorithmExpr root
-          validateExplicitParamOutputInvariantExpr e
-          exportRunValue (← rec.evalRunValue e { callStack := [preludeAlg] } [])
-
+        /-- THE BREAKPOINT REPLAYS of this artifact are the maintained `KatLang.BreakpointReplay` (`lean/KatLangArityLaws/
+            BreakpointReplay.lean`): `openBreakAt stop` runs the model's fuel-indexed evaluator and ends the run with THE incomplete
+            outcome at the first recursive call whose entry satisfies `stop call state`; `openRunStops expr stop` answers whether
+            the replayed plain run of `expr` stops, for a zero-input root whose ordinary run completes (`openRunRoot?`). Its
+            kernel theorems give its ordinary call and state prefix through the first match (`openBreakAt_ordered_prefix`),
+            and identify the observed bit with that match in the ordinary run (`openRunStops_firstStop`);
+            `runResultM_eq_openNameRun` pins the replayed run to the public entry. -/
         example (program : Expr) (rows : RootRowInputs) (root : Algorithm)
             (identified : (identifyPropertyExpr program).run' 0 = .algorithmExpr root)
             (ready : Algorithm.acceptsZeroSuppliedArguments (wireToCaller { callStack := [preludeAlg] } root) = true) :
-            runResultM program rows = openNameRun evalUnbounded root := by
-          simp only [runResultM, identified, ready, ite_true]
-          rfl
+            runResultM program rows = openNameRun evalUnbounded root :=
+          runResultM_eq_openNameRun program rows root identified ready
 
-        /-- Measure the second read at its actual entry state, including in runs that
-            subsequently fail. The caller selected a marked name receiver with a nonempty
-            call stack at `address` in the plain run. The ordinary run must finish at the
-            selected fuel, and stopping at this cell's entry must interrupt the run.
-            The final replay moves the breakpoint to the value lookup. -/
-        def nameReceiverReachedValue (expr : Expr) (address : Nat) : Option Bool := do
-          let .algorithmExpr root := (identifyPropertyExpr expr).run' 0 | failure
-          guard (Algorithm.acceptsZeroSuppliedArguments (wireToCaller { callStack := [preludeAlg] } root))
-          let interrupted := fun (rec : EvalRec) => ((openNameRun rec root).runState EvalState.empty).1.isIncomplete
-          guard (!interrupted (evalFuel initialFuel))
-          guard (interrupted (probeNameReceiver address true initialFuel))
-          return interrupted (probeNameReceiver address false initialFuel)
+        /-- The VALUE computation of the receiver cell at `address` begins with this call (pin (3)). -/
+        def openSuppliedAt (address : Nat) (call : EvalCall) (_ : EvalState) : Bool :=
+          match call with
+          | .evalSuppliedAt a _ _ _ => a == address
+          | _ => false
+
+        /-- A name receiver's SECOND lookup, its VALUE read: the two continuations of `EvalBody.invocationReceiverValue` — a
+            name with no identity enters `evalCounted`, an identified name passes the arity check in `referenceReceiverValue`
+            and enters `evalDotStringReceiverValue` — are recursive calls over the written name, each starting with the noted
+            lookup in the cell's own context (pins (5)). The breakpoint is the first such call entered while the receiver cell's
+            VALUE is in flight (`NeedCell.state` evaluating, written only by `NeedDemand.step`); the identity resolution before
+            it makes none. -/
+        def openNameValueRead (address : Nat) (name : Ident) (call : EvalCall) (s : EvalState) : Bool :=
+          (match s.needs[address]? with
+           | some { state := .evaluating, .. } => true
+           | _ => false) &&
+          (match call with
+           | .evalCounted (.resolve n) _ _ => n == name
+           | .evalDotStringReceiverValue (.resolve n) _ _ _ => n == name
+           | _ => false)
+
+        /-- Whether the name receiver `name` at `address` reached its VALUE read, by breakpoint replays of the plain run, in
+            runs that fail afterwards too: stopping at the cell's VALUE must interrupt the run, and the answer is whether
+            stopping at its value read does (`openRunStops_spec` states both answers). -/
+        def nameReceiverReachedValue (expr : Expr) (address : Nat) (name : Ident) : Option Bool := do
+          guard (← openRunStops expr (openSuppliedAt address))
+          openRunStops expr (openNameValueRead address name)
 
         /-- THE CONSUMED `open` SELECTIONS OF ONE PLAIN RUN AT A PLANNED `.Algorithm` INVOCATION'S RECEIVER, inside
             retained cells' computations: every cell marked `NeedInvocationRole.receiver` — the one receiver cell of a
@@ -881,7 +890,7 @@ public static class OpenConsumptionTrace
                 | some none => continue
                 | some (some entry) =>
                     entries := entries.push entry
-                    if ← nameReceiverReachedValue c.expr address then entries := entries.push entry
+                    if ← nameReceiverReachedValue c.expr address name then entries := entries.push entry
             | .dotMember path _ _ (some _) =>
                 let some name := openHeadName? path | continue
                 let some (carrier, entered, after) := openCarrierLookup state receiver caller values | failure
@@ -1026,35 +1035,6 @@ public static class OpenConsumptionTrace
             return ← outcome, ?_⟩
           simp only [NeedDemand.step, EvalM.bind_runState, openGetRunState, h, hs, EvalM.modify_runState]
 
-        /-- THE BREAKPOINT REPLAY: the model's fuel-indexed evaluator (`evalFuel`), except that a recursive call whose ENTRY
-            state satisfies `stop` ends the run with the incomplete outcome, which escapes every handler. Until it fires, the
-            replay runs `evalStep` exactly as `evalFuel` does; a breakpoint that never fires IS `evalFuel`
-            (`openBreakAt_never`). -/
-        def openBreakAt (stop : EvalState → Bool) : Nat → EvalRec
-          | 0 => fun _ => EvalM.incomplete
-          | Nat.succ fuel => fun call =>
-              (show EvalM call.Ret from do
-                if stop (← get) then EvalM.incomplete else evalStep (openBreakAt stop fuel) call).normalizeIncomplete
-
-        theorem openBreakAt_never : ∀ n, openBreakAt (fun _ => false) n = evalFuel n
-          | 0 => rfl
-          | Nat.succ n => by
-            funext call
-            show EvalM.normalizeIncomplete _ = EvalM.normalizeIncomplete _
-            rw [openBreakAt_never n]
-            congr 1
-
-        /-- Whether the plain public run of `expr` reaches a recursive call whose entry state satisfies `stop`. The domain is
-            `openNameRun`'s (an algorithm root accepting zero inputs, pinned to `runResultM` above), and the ordinary run must
-            complete at `initialFuel`, the fuel production tries first, so the replay runs the very computation whose final
-            state the reconstruction reads. -/
-        def openRunStops (expr : Expr) (stop : EvalState → Bool) : Option Bool := do
-          let .algorithmExpr root := (identifyPropertyExpr expr).run' 0 | failure
-          guard (Algorithm.acceptsZeroSuppliedArguments (wireToCaller { callStack := [preludeAlg] } root))
-          let stopped := fun (rec : EvalRec) => ((openNameRun rec root).runState EvalState.empty).1.isIncomplete
-          guard (!stopped (evalFuel initialFuel))
-          return stopped (openBreakAt stop initialFuel)
-
         /-- (P1) Cell `a`'s VALUE began. -/
         def openBegun (a : Nat) (s : EvalState) : Bool :=
           match s.needs[a]? with
@@ -1069,10 +1049,13 @@ public static class OpenConsumptionTrace
           | none => false
 
         /-- THE DEMAND ORDER of the compared `cells` (address and observation, in allocation order) of one run, by their
-            traces: for each pair one replay asks whether some call boundary sees the first's trace set and the second's not,
-            another the converse, and exactly one must hold — two traces that flip between the same two boundaries are
-            refused (`none`). The traces are monotone and each flips at its cell's consuming lookup, so the order of the flips
-            is the order of the lookups. Equal observations stay separate entries. -/
+            traces and breakpoint replays of the plain run (`openRunStops`, `KatLang.BreakpointReplay`): for each pair one
+            replay asks whether some call entry sees the first's trace set and the second's not, another the converse, and
+            exactly one must hold — two traces that flip between the same two entries are refused (`none`). A replay that does
+            not stop IS the ordinary run, and one that stops reaches the first matching ordinary entry
+            (`openRunStops_firstStop`). The traces are monotone, and each flips next to its cell's consuming lookup — just before it
+            (P1) or just after it (P2) — with no other compared flip between, so the order of the flips is the order of the
+            lookups. Equal observations stay separate entries. -/
         def openDemandOrder {α : Type} (expr : Expr) (trace : Nat → EvalState → Bool) (cells : List (Nat × α)) :
             Option (List α) := do
           let n := cells.length
@@ -1082,8 +1065,8 @@ public static class OpenConsumptionTrace
               if i < j then
                 let some (a, _) := cells[i]? | failure
                 let some (b, _) := cells[j]? | failure
-                let aFirst ← openRunStops expr (fun s => trace a s && !trace b s)
-                let bFirst ← openRunStops expr (fun s => trace b s && !trace a s)
+                let aFirst ← openRunStops expr (fun _ s => trace a s && !trace b s)
+                let bFirst ← openRunStops expr (fun _ s => trace b s && !trace a s)
                 guard (aFirst != bFirst)
                 later := if aFirst then later.modify j (· + 1) else later.modify i (· + 1)
           let mut ordered := #[]
@@ -1157,5 +1140,101 @@ public static class OpenConsumptionTrace
         /-- LEAN ONLY: the plain dotted plans' head names in ALLOCATION order. -/
         def openPlainRouteOrder (c : ProgramCase) : Option (List String) := do
           return (← openPlainRouteCells c).map (·.2.name)
+
+        /-- THE INVOKE SITE (December 2026): the callee lookup that EACH `Invoke()` execution of a plan makes. `R.Invoke()`
+            reaches `invokeCallReferenceValue` with R's VALUE, a call reference, and runs `NeedPlan.invoke`; every execution
+            runs the plan's callee phase again (`NeedPlan.execute` → `NeedPlan.executeAlong` → `NeedPlan.calleeAlong`), which on
+            a route that names its callee — the written callee on the call route, an extension's fallback — is the ordinary
+            callee law (`route.target`, production `resolveCalleeAlg`), a fresh noted lookup in the plan's own context (pin (3) of
+            the receiver site). Nothing else an execution reads is fresh: the route is classified once and recorded
+            (`NeedPlan.routeOf`, pins below), the VALUE is memoized in the cell (`NeedDemand.step`) and never written by an
+            invocation, and the callee cell is recorded once (`NeedPlan.calleeCell`) with its CALLABLE memoized. A member route's
+            callee phase reads the receiver's HEAD again (the Lean-only repeat of HP-25, never compared) and the `.Algorithm`
+            route reads its callee cell, so neither plan is a candidate. C#: `OpenSelectionSite.InvokeCallee`. -/
+        example (rec : EvalRec) (a : Nat) :
+            EvalBody.invokeCallReferenceValue rec (.callRef a) = NeedPlan.invoke rec.planRoute ⟨a⟩ :=
+          rfl
+
+        example (route : NeedPlan.Route) (a : Nat) (shape : NeedPlan.CallShape) :
+            ∃ k : PlanRoute → EvalM CountedResult,
+              NeedPlan.execute route a shape = (withCtx shape.ctxMsg (NeedPlan.routeOf route.classify a shape) >>= k) ∧
+                k .call = NeedPlan.executeAlong route a shape .call ∧
+                k .extension = NeedPlan.executeAlong route a shape .extension :=
+          ⟨_, rfl, rfl, rfl⟩
+
+        example (route : NeedPlan.Route) (a : Nat) (eff : NeedPlan.CallShape) :
+            NeedPlan.calleeAlong route a eff .call = route.target eff.callee eff.caller ∧
+              NeedPlan.calleeAlong route a eff .extension = route.target eff.callee eff.caller :=
+          ⟨rfl, rfl⟩
+
+        example (receiver : Expr) (name : Ident) (fallback : Expr) (args : OutputBundle) (caller : EvalCtx)
+            (values : ValEnv) :
+            (NeedPlan.effective ⟨.dotMember receiver name fallback none, args, caller, values, .dot receiver name fallback⟩
+              .extension).callee = fallback :=
+          rfl
+
+        /-- A recorded route is returned as it is: no execution after the first classifies again. -/
+        example (classify : NeedPlan.CallShape → EvalM PlanRoute) (a : Nat) (shape : NeedPlan.CallShape) (s : EvalState)
+            (cell : NeedCell) (r : PlanRoute) (h : s.needs[a]? = some cell) (hr : cell.route = some r) :
+            (NeedPlan.routeOf classify a shape).runState s = (.ok r, s) := by
+          simp only [NeedPlan.routeOf, EvalM.bind_runState, openGetRunState, h, hr]
+          rfl
+
+        /-- The callee name and context of a plan whose executions read their callee afresh: a call of a written name, or a
+            dotted plan whose recorded route is the extension route and whose fallback is a written name. -/
+        def openInvokeCallee? (cell : NeedCell) : Option (Ident × EvalCtx) :=
+          match cell.suspension with
+          | .expression (.call (.resolve name) _) caller _ => some (name, caller)
+          | .expression (.dotMember _ _ (.resolve name) (some _)) caller _ =>
+              if cell.route == some .extension then some (name, caller) else none
+          | _ => none
+
+        /-- Whether `call` is an `Invoke()` execution of plan `a` (C#: `Evaluator.InvokeCallReferenceValue` over a reference
+            to that plan). -/
+        def openInvokeOf (a : Nat) : EvalCall → Bool
+          | .invokeCallReferenceValue (.callRef b) => b == a
+          | _ => false
+
+        /-- THE INVOKE TRACE: the callee lookups of the `Invoke()` executions of one plain run, one entry per execution, in
+            the order the executions ran. Candidates are the plans `openInvokeCallee?` names, supplied in a context a retained
+            cell marked, whose callee an `open` provided (`openConsumptionOf?` gives the evidence, the same for every execution
+            of one plan: one context, one state-free lookup). The executions are OBSERVED by breakpoint replays of the plain
+            run (`openRunStops`, `KatLang.BreakpointReplay`) that stop at an `Invoke()` of one plan entered while the run's
+            `tick()` counter (`EvalState.tickCounter`, genuine language state, advanced only by `runTick`) has one value. The
+            compared callees tick once in each body, after their callee lookup, so the counter numbers the executions in
+            order: one replay per candidate and counter value decides which plan's `Invoke()` ran at that value, and two plans
+            at one value are refused (`none`). Two executions of ONE plan at one value — the first ticking nothing — would
+            merge into one entry; the case's tick guard and C#'s trace then disagree, so such a case fails rather than
+            passes. -/
+        def openInvokeExecutions (c : ProgramCase) : Option (List (Nat × OpenConsumptionObservation)) := do
+          let (_, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
+          guard (state.needs.size ≤ 1024)
+          let mut plans := #[]
+          for address in List.range state.needs.size do
+            let some cell := state.needs[address]? | continue
+            let some (name, caller) := openInvokeCallee? cell | continue
+            let some record := caller.inputRecord | continue
+            let owner :: _ := caller.callStack | continue
+            match openConsumptionOf? state record owner name caller with
+            | none => failure
+            | some none => continue
+            | some (some entry) => plans := plans.push (address, entry)
+          if plans.isEmpty then return []
+          let root ← openRunRoot? c.expr
+          let mut entries := #[]
+          for tick in List.range (state.tickCounter + 1) do
+            let mut found : Option OpenConsumptionObservation := none
+            for (a, entry) in plans do
+              if openReplayStops root (fun call s => openInvokeOf a call && s.tickCounter == tick) then
+                guard found.isNone
+                found := some entry
+            if let some entry := found then entries := entries.push (tick, entry)
+          return entries.toList
+
+        def openInvokeCalleeConsumptions (c : ProgramCase) : Option (List String) := do
+          return openTrace ((← openInvokeExecutions c).map Prod.snd)
+
+        def openInvokeTicks (c : ProgramCase) : Option (List Nat) := do
+          return (← openInvokeExecutions c).map Prod.fst
         """;
 }

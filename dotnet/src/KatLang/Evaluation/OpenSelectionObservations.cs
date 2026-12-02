@@ -66,8 +66,22 @@ internal enum OpenSelectionSite : byte
     PlainRouteHead,
 
     /// <summary>
-    /// Every other consumer of the selection: any other callee or value lookup, a list element's call, an <c>Invoke()</c>
-    /// execution's callee, another receiver head, an alias step.
+    /// The CALLEE NAME that ONE <c>Invoke()</c> EXECUTION of a plan reads afresh (December 2026): the written callee of a call
+    /// plan (<c>G</c> in <c>Twice(G(k))</c> with <c>Twice(meta r) = r.Invoke() + r.Invoke()</c>) or the fallback of a dotted
+    /// plan on the extension route (<c>F</c> in <c>V.F(k)</c>), looked up by the execution's callee phase in the plan's own
+    /// context (<c>Evaluator.InvokePlan</c> → <c>Evaluator.EvalPlannedCallCounted</c>; Lean <c>NeedPlan.invoke</c> →
+    /// <c>NeedPlan.executeAlong</c>'s callee phase). Every execution consumes it once, in execution order (each receives the
+    /// next ordinal, <see cref="OpenSelectionObservations.InvokeExecutionOrdinal"/>), unlike the plan's route classification
+    /// (<see cref="PlainRouteHead"/>, once), its memoized VALUE (<see cref="PlainCallCallee"/>, once) and its callee cell's
+    /// memoized projection (<see cref="SuppliedName"/>, once). A member route consumes nothing here (C# reuses the member its
+    /// route selected; Lean's re-read of the head is the HP-25 divergence) and the <c>.Algorithm</c> route reads its callee
+    /// cell.
+    /// </summary>
+    InvokeCallee,
+
+    /// <summary>
+    /// Every other consumer of the selection: any other callee or value lookup, a list element's call, another receiver head,
+    /// an alias step.
     /// </summary>
     Other,
 }
@@ -110,7 +124,10 @@ internal sealed record ObservedOpenTargetStep(
 /// (<see cref="OpenSelectionSite.InvocationReceiver"/>, <see cref="OpenSelectionObservations.NoteInvocationReceiver"/>) —
 /// at a plain plan's site the ordinal of the consuming plan among the plain plans in the order their attributed lookups
 /// began (<see cref="OpenSelectionSite.PlainCallCallee"/>, <see cref="OpenSelectionSite.PlainRouteHead"/>,
-/// <see cref="OpenSelectionObservations.PlainPlanOrdinal"/>), and null elsewhere.
+/// <see cref="OpenSelectionObservations.PlainPlanOrdinal"/>), at the invoke site the ordinal of the consuming <c>Invoke()</c>
+/// execution among the run's attributed executions (<see cref="OpenSelectionSite.InvokeCallee"/>,
+/// <see cref="OpenSelectionObservations.InvokeExecutionOrdinal"/>), and null elsewhere. <c>InvokeTick</c> records the
+/// language tick counter immediately before this execution's named lookup.
 /// </summary>
 internal sealed record ObservedOpenSelection(
     OpenSelectionSite Site,
@@ -126,7 +143,8 @@ internal sealed record ObservedOpenSelection(
     long? LevelsReused,
     bool Complete,
     int? Receiver = null,
-    bool TargetStepRefused = false);
+    bool TargetStepRefused = false,
+    long? InvokeTick = null);
 
 /// <summary>
 /// Passive, BOUNDED record of the <c>open</c> selections that retained runtime-alias cells' computations consume
@@ -135,10 +153,10 @@ internal sealed record ObservedOpenSelection(
 /// remembered ranges expanded — and the steps the production replay noted from it. The host-parent differential
 /// compares the evidence of every consumption at a supplied name's projection, at a supplied link receiver's callee, at
 /// a planned <c>.Algorithm</c> invocation's receiver, at a supplied link's dotted receiver's head, at a plain supplied
-/// call's callee and at a plain supplied dotted plan's route head with the Lean model's at the same occurrence
-/// (<c>HostParentDifferentialTests</c>; <c>openConsumptions</c>, <c>openReceiverConsumptions</c>,
+/// call's callee, at a plain supplied dotted plan's route head and at each <c>Invoke()</c> execution's callee with the Lean
+/// model's at the same occurrence (<c>HostParentDifferentialTests</c>; <c>openConsumptions</c>, <c>openReceiverConsumptions</c>,
 /// <c>openInvocationReceiverConsumptions</c>, <c>openReceiverHeadConsumptions</c>, <c>openPlainCallConsumptions</c>,
-/// <c>openPlainRouteConsumptions</c>).
+/// <c>openPlainRouteConsumptions</c>, <c>openInvokeCalleeConsumptions</c>).
 /// <para>Internal, test-only C# instrumentation, never language semantics. Created only by a test that asks for it:
 /// an ordinary run, or an observed run without it, records nothing and allocates nothing. Recording never influences
 /// evaluation — no demand, note, checkpoint or effect is added — and one instance belongs to one run; it is
@@ -156,6 +174,7 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
     private readonly Registry<Evaluator.InvocationReceiverSuspension> invocationReceivers = new();
     private readonly Registry<Evaluator.InvocationPlan> plainPlans = new();
     private int unplannedReceivers;
+    private int invokeExecutions;
 
     /// <summary>The bound on consumptions and, independently, on each receiver registry's ordinals.</summary>
     internal int MaxConsumptions { get; } = maxConsumptions;
@@ -196,11 +215,12 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
     /// <summary>
     /// A consuming lookup attributed to a compared site (<see cref="OpenSelectionSite.SuppliedName"/>,
     /// <see cref="OpenSelectionSite.LinkReceiverCallee"/>, <see cref="OpenSelectionSite.InvocationReceiver"/>,
-    /// <see cref="OpenSelectionSite.ReceiverHead"/>, <see cref="OpenSelectionSite.PlainCallCallee"/> or
-    /// <see cref="OpenSelectionSite.PlainRouteHead"/>): the run's open-level counts at its entry and, at a receiver or plain
-    /// plan site, the receiver's ordinal among that site's registered receivers (<see cref="PlainPlanOrdinal"/> for a plain plan).
+    /// <see cref="OpenSelectionSite.ReceiverHead"/>, <see cref="OpenSelectionSite.PlainCallCallee"/>,
+    /// <see cref="OpenSelectionSite.PlainRouteHead"/> or <see cref="OpenSelectionSite.InvokeCallee"/>): the run's open-level
+    /// counts at its entry and, at a receiver, plain plan or invoke site, the receiver's ordinal among that site's registered
+    /// receivers (<see cref="PlainPlanOrdinal"/> for a plain plan, <see cref="InvokeExecutionOrdinal"/> for an execution).
     /// </summary>
-    internal sealed record AttributedLookup(OpenSelectionSite Site, long Resolved, long Reused, int? Receiver = null);
+    internal sealed record AttributedLookup(OpenSelectionSite Site, long Resolved, long Reused, int? Receiver = null, long? InvokeTick = null);
 
     /// <summary>
     /// Registers the receiver cell a SUPPLIED <c>X.Algorithm</c> link has just allocated for its written, non-parameter
@@ -316,6 +336,22 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
                 return known;
             if (plainPlans.Register(plan, MaxConsumptions))
                 return plainPlans.OrdinalOf(plan);
+            overflowed = true;
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The ordinal of an <c>Invoke()</c> EXECUTION beginning its named callee lookup (<see cref="OpenSelectionSite.InvokeCallee"/>):
+    /// every execution takes the next one, so the ordinals follow the order the executions began, and two executions of one
+    /// plan never share one. Null, with <see cref="Overflowed"/> set, once <see cref="MaxConsumptions"/> executions were numbered.
+    /// </summary>
+    internal int? InvokeExecutionOrdinal()
+    {
+        lock (gate)
+        {
+            if (invokeExecutions < MaxConsumptions)
+                return invokeExecutions++;
             overflowed = true;
             return null;
         }
@@ -476,7 +512,7 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
             if (!complete)
                 overflowed = true;
             var entry = new Entry(this, lookup?.Site ?? OpenSelectionSite.Other, record, member, provider, [.. memberSerials ?? []], [.. steps],
-                counts.OpenProviderLevelCount - lookup?.Resolved, counts.OpenLevelReuseCount - lookup?.Reused, complete, lookup?.Receiver);
+                counts.OpenProviderLevelCount - lookup?.Resolved, counts.OpenLevelReuseCount - lookup?.Reused, complete, lookup?.Receiver, lookup?.InvokeTick);
             consumptions.Add(entry);
             return entry;
         }
@@ -484,7 +520,7 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
 
     internal sealed class Entry(
         OpenSelectionObservations observer, OpenSelectionSite site, string record, Property member, string provider, long[] memberSerials,
-        ObservedOpenTargetStep[] steps, long? levelsResolved, long? levelsReused, bool complete, int? receiver)
+        ObservedOpenTargetStep[] steps, long? levelsResolved, long? levelsReused, bool complete, int? receiver, long? invokeTick)
     {
         private readonly string name = member.Name;
         private readonly PropertyExposure exposure = member.Exposure;
@@ -512,6 +548,6 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
 
         internal ObservedOpenSelection Snapshot()
             => new(site, record, name, provider, exposure, required, memberSerials, steps, [.. noted],
-                levelsResolved, levelsReused, complete, receiver, targetStepRefused);
+                levelsResolved, levelsReused, complete, receiver, targetStepRefused, invokeTick);
     }
 }
