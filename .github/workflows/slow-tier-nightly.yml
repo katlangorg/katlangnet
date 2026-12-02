@@ -7,8 +7,7 @@ name: slow tier nightly
 # whatever the outcome. The slow tests' medians over ten validate.yml runs (2026-11-20) sum to 77.5
 # test-minutes, about 63 after that week's reductions of Q09, EditorReadiness and ScopeVisibility, so
 # four workers need about 16 minutes plus the build; slow runners take about 1.7 times as long. On a
-# 4-processor ARM VPS the whole phase took 34 minutes (2026-11-21). The job allows 60 minutes, like
-# the validation jobs.
+# 4-processor ARM VPS the whole phase took 34 minutes (2026-11-21). The job allows 60 minutes.
 on:
   schedule:
     - cron: "41 1 * * *"

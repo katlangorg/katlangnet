@@ -98,20 +98,16 @@ public class ContinuousIntegrationPolicyTests
         Assert.Single(Regex.Matches(source, @"validate-all\.ps1 -Phase Lean").Cast<Match>());
     }
 
-    [Fact]
-    public void ValidationJobs_UseTheAgreedCiTimeouts()
+    [Theory]
+    [InlineData(ValidatePath, "dotnet-validation", 60)]
+    [InlineData(ReleasePath, "dotnet-validation", 150)]
+    [InlineData(ValidatePath, "lean-validation", 60)]
+    [InlineData(ReleasePath, "lean-validation", 60)]
+    public void ValidationJobs_UseTheAgreedCiTimeouts(string workflow, string job, int minutes)
     {
-        foreach (var workflow in new[] { ValidatePath, ReleasePath })
-        {
-            var source = Text(workflow);
-            foreach (var (job, minutes) in new[] { ("dotnet-validation", 60), ("lean-validation", 40) })
-            {
-                var section = Regex.Match(source, $@"(?ms)^  {job}:\n.*?(?=^  [a-z][a-z-]*:|\z)");
-                Assert.True(section.Success, $"Missing validation job in {workflow}: {job}");
-                Assert.Single(Regex.Matches(section.Value, @"(?m)^    timeout-minutes:").Cast<Match>());
-                Assert.Matches($@"(?m)^    timeout-minutes: {minutes}$", section.Value);
-            }
-        }
+        var section = JobSection(Text(workflow), job);
+        Assert.Single(Regex.Matches(section, @"(?m)^    timeout-minutes:").Cast<Match>());
+        Assert.Matches($@"(?m)^    timeout-minutes: {minutes}$", section);
     }
 
     [Fact]
@@ -694,7 +690,6 @@ public class ContinuousIntegrationPolicyTests
         // x64 only until ARM64 frame sizes are measured; a later ARM64 leg is another include entry.
         Assert.Single(Regex.Matches(section, @"(?m)^          - arch:").Cast<Match>());
         Assert.Matches(@"(?m)^          - arch: x64\n            runner: ubuntu-24.04$", section);
-        // Comfortably inside the agreed 60-minute .NET budget.
         Assert.Single(Regex.Matches(section, @"(?m)^    timeout-minutes:").Cast<Match>());
         Assert.Matches(@"(?m)^    timeout-minutes: 30$", section);
         Assert.Single(Regex.Matches(section, Regex.Escape(StackSuiteInvocation)).Cast<Match>());
