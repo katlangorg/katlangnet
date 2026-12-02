@@ -71,15 +71,20 @@ theorem runTick_strictly_increases (s : EvalState) (h : s.tickCounter < tickCoun
 /-- Every run starts with the counter at zero. -/
 theorem tick_counter_starts_at_zero : EvalState.empty.tickCounter = 0 := rfl
 
-/-- A bare VALUE demand of `tick` is refused as invocation-required and changes no state. -/
-theorem tick_value_demand_is_refused_without_effect (s : EvalState) :
-    (evalBuiltinValueCounted .tickBuiltin).runState s
+/-- A bare VALUE demand of `tick` is refused as invocation-required and changes no state. The
+    zero-argument value demand of a builtin reaches the output reader
+    (`EvalBody.evalAlgOutputPreparedCore`, here over EVERY evaluator answer), whose builtin arm is
+    the bare builtin refusal `bareBuiltinError`. -/
+theorem tick_value_demand_is_refused_without_effect (rec : EvalRec) (ctx : EvalCtx) (env : ValEnv)
+    (s : EvalState) :
+    (EvalBody.evalAlgOutputPreparedCore rec (.builtin .tickBuiltin) ctx env).runState s
       = (.error (Error.illegalInEval (builtinInvocationRequiredMessage .tickBuiltin)), s) := rfl
 
 /-- Every other builtin keeps the very arity rejection its empty call reports. -/
 theorem nonzero_arity_builtin_value_demand_is_its_arity_error (b : Builtin) (h : b ≠ .tickBuiltin)
-    (s : EvalState) :
-    (evalBuiltinValueCounted b).runState s = (.error (builtinArityError b 0), s) := by
+    (rec : EvalRec) (ctx : EvalCtx) (env : ValEnv) (s : EvalState) :
+    (EvalBody.evalAlgOutputPreparedCore rec (.builtin b) ctx env).runState s
+      = (.error (builtinArityError b 0), s) := by
   cases b <;> first | exact absurd rfl h | rfl
 
 /-- The accepted zero-argument application of `tick` IS one execution of the primitive. -/

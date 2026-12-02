@@ -600,7 +600,7 @@ theorem slots_of_body {row : Expr → Bool} {P : Result → Prop} (hg : RowsGive
   have hbody : (EvalBody.evalAlgOutputSlots evalUnbounded b ctx env).runState s =
       (OutputRows.formLeftToRight (formOutputRow (enteredCtx b ctx s) env) b.output).runState
         (enteredState b ctx env s) :=
-    readRows_entered (EvalRec.formOutputRow evalUnbounded) _ _ b hn hp ctx env s
+    readRows_entered (EvalRec.formOutputRow evalUnbounded) _ b hn hp ctx env s
   have hc : ProductionCompletes (evalUnbounded (.evalAlgOutputSlots b ctx env)) s := by
     unfold ProductionCompletes
     show ((evalAlgOutputSlots b ctx env).runState s).1 ≠ _

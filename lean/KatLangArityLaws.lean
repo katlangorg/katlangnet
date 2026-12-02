@@ -556,12 +556,12 @@ theorem rejects_zero_required_suffix
       = false := rfl
 
 /-- A builtin never accepts a zero-argument supply (`sum()` is an arity error);
-its rejection stays owned by `evalBuiltinValueCounted`. -/
+its rejection stays owned by the bare builtin refusal `bareBuiltinError`. -/
 theorem builtin_never_accepts_zero_supply (b : Builtin) :
     Algorithm.acceptsZeroSuppliedArguments (.builtin b) = false := rfl
 
 /-- ELIGIBILITY EQUIVALENCE. Away from builtins (whose rejection the law
-deliberately leaves to `evalBuiltinValueCounted`), the zero-argument value-demand
+deliberately leaves to the bare builtin refusal `bareBuiltinError`), the zero-argument value-demand
 law accepts EXACTLY the callables that accept zero supplied arguments. -/
 theorem zero_argument_value_demand_accepts_exactly_zero_supply_callables
     (a : Algorithm) (h : ∀ b, a ≠ Algorithm.builtin b) :
@@ -4117,7 +4117,7 @@ theorem builtin_reference_lifts_and_is_never_cacheable (b : Builtin) (h : b ≠ 
 
 /-- The zero-arity builtin `tick`: its lifting signature requires nothing, so a bare `tick` in a value
     role is never lifted into a call; it stays the bare reference, whose VALUE demand is the
-    invocation-required refusal (`evalBuiltinValueCounted`) — never a cached value — while its CALLABLE
+    invocation-required refusal (`bareBuiltinError`) — never a cached value — while its CALLABLE
     is the builtin itself. -/
 theorem tick_reference_is_neither_lifted_nor_a_value :
     Algorithm.acceptsZeroSuppliedArguments (.builtin .tickBuiltin) = false

@@ -19,8 +19,9 @@ ordinary row formation it passes, and the production operations themselves.
 
 * **The activated-body boundary** (`ActivatedBody.readRows`, the one TOTAL setup shared by
   `evalAlgOutputSlots` and `whileVerdictSlots`). The body checks are state-free and fail before
-  anything else (`readRows_check_fails`: no entry, no row); a builtin body is one atomic counted
-  value (`readRows_builtin`); otherwise the body is ENTERED ONCE and the rest of the run IS the
+  anything else (`readRows_check_fails`: no entry, no row); a builtin body is the bare builtin
+  refusal, from the entry state (`readRows_builtin`); otherwise the body is ENTERED ONCE and the
+  rest of the run IS the
   reader over the ONE closure `form pushed env` from the entered state (`readRows_entered`), so
   the run depends on `form` only at that one context and environment
   (`readRows_uses_one_context`). `enterAlgorithmBody` never fails, allocates no cell, keeps the
@@ -39,7 +40,7 @@ ordinary row formation it passes, and the production operations themselves.
   production row formation does, and then they are EQUAL.
 * **Production CF laws** (`production_cf1_false_skips_earlier_rows`, `…cf2…`, `…cf5…`,
   `production_cf_all_rows_empty_no_flag`, `production_check_failure_reaches_no_row`,
-  `production_builtin_body_atomic`): the existing row-control theorems composed with the boundary,
+  `production_builtin_body_refused`): the existing row-control theorems composed with the boundary,
   stated about the production `whileVerdictSlots`, with the rows formed by the production
   `formOutputRow` in the ONE entered context.
 * **The round's dispatch** (`runNeedWhileRound_user`, `…_family`, `…_builtin`, `…_alias`): a
@@ -214,21 +215,25 @@ theorem entered_state (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalSt
        else s.lexicalActivations) := by
   unfold enteredState; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
-/-- A builtin body: its ONE counted value, read by the receiver's atomic route; no check, no
-    entry, no row. -/
+/-- A builtin body: the bare builtin refusal (`bareBuiltinError`) — no check, no entry, no row,
+    and the entry state unchanged (`EvalM.error`). -/
 theorem readRows_builtin {α : Type} (form : EvalCtx → ValEnv → Expr → EvalM (List Result))
-    (read : (Expr → EvalM (List Result)) → List Expr → EvalM α) (atomic : CountedResult → EvalM α)
+    (read : (Expr → EvalM (List Result)) → List Expr → EvalM α)
     (b : Builtin) (ctx : EvalCtx) (env : ValEnv) :
-    ActivatedBody.readRows form read atomic (.builtin b) ctx env =
-      (evalBuiltinValueCounted b >>= atomic) := rfl
+    ActivatedBody.readRows form read (.builtin b) ctx env = .error (bareBuiltinError b) := rfl
+
+/-- The bare builtin refusal is an ordinary failure, never the R7 incomplete outcome. -/
+theorem bareBuiltinError_ne_fuelExhausted (b : Builtin) : bareBuiltinError b ≠ .fuelExhausted := by
+  unfold bareBuiltinError builtinArityError
+  split <;> intro h <;> cases h
 
 /-- Not a builtin. -/
 def NotBuiltin (a : Algorithm) : Prop := ∀ b, a ≠ .builtin b
 
 theorem readRows_nonbuiltin {α : Type} (form : EvalCtx → ValEnv → Expr → EvalM (List Result))
-    (read : (Expr → EvalM (List Result)) → List Expr → EvalM α) (atomic : CountedResult → EvalM α)
+    (read : (Expr → EvalM (List Result)) → List Expr → EvalM α)
     (a : Algorithm) (ha : NotBuiltin a) (ctx : EvalCtx) (env : ValEnv) :
-    ActivatedBody.readRows form read atomic a ctx env =
+    ActivatedBody.readRows form read a ctx env =
       (do ActivatedBody.check a
           let pushedCtx ← enterAlgorithmBody a ctx env
           read (form pushedCtx env) (Algorithm.output a)) := by
@@ -239,11 +244,11 @@ theorem readRows_nonbuiltin {α : Type} (form : EvalCtx → ValEnv → Expr → 
 /-- **A failed check reaches nothing**: the check's error, from the entry state — no body entry,
     no row. -/
 theorem readRows_check_fails {α : Type} (form : EvalCtx → ValEnv → Expr → EvalM (List Result))
-    (read : (Expr → EvalM (List Result)) → List Expr → EvalM α) (atomic : CountedResult → EvalM α)
+    (read : (Expr → EvalM (List Result)) → List Expr → EvalM α)
     (a : Algorithm) (ha : NotBuiltin a) (e : Error) (hf : Fails a e) (ctx : EvalCtx) (env : ValEnv)
     (s : EvalState) :
-    (ActivatedBody.readRows form read atomic a ctx env).runState s = (.error e, s) := by
-  rw [readRows_nonbuiltin form read atomic a ha, EvalM.bind_runState, hf s]
+    (ActivatedBody.readRows form read a ctx env).runState s = (.error e, s) := by
+  rw [readRows_nonbuiltin form read a ha, EvalM.bind_runState, hf s]
 
 /-- **ONE body entry, ONE context for every row** (CF-4): after passing checks the body is entered
     exactly once, and the rest of the run IS the reader over the ONE closure
@@ -251,11 +256,11 @@ theorem readRows_check_fails {α : Type} (form : EvalCtx → ValEnv → Expr →
     discovery and transitions alike — is formed by that closure, from the state the previous
     row left: no second entry, no rebinding, no restored state. -/
 theorem readRows_entered {α : Type} (form : EvalCtx → ValEnv → Expr → EvalM (List Result))
-    (read : (Expr → EvalM (List Result)) → List Expr → EvalM α) (atomic : CountedResult → EvalM α)
+    (read : (Expr → EvalM (List Result)) → List Expr → EvalM α)
     (a : Algorithm) (ha : NotBuiltin a) (hp : Passes a) (ctx : EvalCtx) (env : ValEnv) (s : EvalState) :
-    (ActivatedBody.readRows form read atomic a ctx env).runState s =
+    (ActivatedBody.readRows form read a ctx env).runState s =
       (read (form (enteredCtx a ctx s) env) a.output).runState (enteredState a ctx env s) := by
-  rw [readRows_nonbuiltin form read atomic a ha, EvalM.bind_runState, hp s]
+  rw [readRows_nonbuiltin form read a ha, EvalM.bind_runState, hp s]
   simp only
   rw [EvalM.bind_runState, enter_run]
 
@@ -264,14 +269,14 @@ theorem readRows_entered {α : Type} (form : EvalCtx → ValEnv → Expr → Eva
     re-entered the body or rebound its parameters between discovery and the transitions would
     form rows at another context, which this excludes. -/
 theorem readRows_uses_one_context {α : Type} (form form' : EvalCtx → ValEnv → Expr → EvalM (List Result))
-    (read : (Expr → EvalM (List Result)) → List Expr → EvalM α) (atomic : CountedResult → EvalM α)
+    (read : (Expr → EvalM (List Result)) → List Expr → EvalM α)
     (a : Algorithm) (ha : NotBuiltin a) (ctx : EvalCtx) (env : ValEnv) (s : EvalState)
     (hagree : form (enteredCtx a ctx s) env = form' (enteredCtx a ctx s) env) :
-    (ActivatedBody.readRows form read atomic a ctx env).runState s =
-      (ActivatedBody.readRows form' read atomic a ctx env).runState s := by
+    (ActivatedBody.readRows form read a ctx env).runState s =
+      (ActivatedBody.readRows form' read a ctx env).runState s := by
   rcases check_dichotomy a with hp | ⟨e, hf⟩
-  · rw [readRows_entered form read atomic a ha hp, readRows_entered form' read atomic a ha hp, hagree]
-  · rw [readRows_check_fails form read atomic a ha e hf, readRows_check_fails form' read atomic a ha e hf]
+  · rw [readRows_entered form read a ha hp, readRows_entered form' read a ha hp, hagree]
+  · rw [readRows_check_fails form read a ha e hf, readRows_check_fails form' read a ha e hf]
 
 /-! ## 2. Ordinary row formation at the production evaluator -/
 
@@ -414,11 +419,11 @@ theorem finite_readRows {α : Type}
     (read : (Expr → EvalM (List Result)) → List Expr → EvalM α)
     (hread : ∀ form : EvalRec → Expr → EvalM (List Result), FiniteForm form →
       ∀ rows, Finite (fun rec => read (form rec) rows))
-    (atomic : CountedResult → EvalM α) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    Finite (fun rec => ActivatedBody.readRows (EvalRec.formOutputRow rec) read atomic a ctx env) := by
+    (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
+    Finite (fun rec => ActivatedBody.readRows (EvalRec.formOutputRow rec) read a ctx env) := by
   unfold ActivatedBody.readRows
   cases a with
-  | builtin b => exact finite_bind (finite_const _) (fun _ => finite_const _)
+  | builtin b => exact finite_const _
   | _ =>
     exact finite_bind (finite_const _) (fun _ => finite_bind (finite_const _)
       (fun pushed => hread _ (finiteForm_formOutputRow pushed env) _))
@@ -462,11 +467,11 @@ theorem production_of_answer_free (c : EvalCall) (s : EvalState) (r : Except Err
 
 theorem finite_whileVerdictSlots (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
     Finite (fun rec => EvalBody.whileVerdictSlots rec a ctx env) :=
-  finite_readRows WhileRound.conditionFirst (fun form hf rows => finite_conditionFirst form hf rows) _ a ctx env
+  finite_readRows WhileRound.conditionFirst (fun form hf rows => finite_conditionFirst form hf rows) a ctx env
 
 theorem finite_evalAlgOutputSlots (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
     Finite (fun rec => EvalBody.evalAlgOutputSlots rec a ctx env) :=
-  finite_readRows OutputRows.formLeftToRight (fun form hf rows => finite_formLeftToRight form hf rows) _ a ctx env
+  finite_readRows OutputRows.formLeftToRight (fun form hf rows => finite_formLeftToRight form hf rows) a ctx env
 
 /-- **The production `while` reader IS its activated-body run** wherever that completes: the
     same outcome and state (`whileVerdictSlots_completes_iff` is the completion equivalence). -/
@@ -499,7 +504,7 @@ theorem whileVerdictSlots_entered (a : Algorithm) (ha : NotBuiltin a) (hp : Pass
   have hbody : (EvalBody.whileVerdictSlots evalUnbounded a ctx env).runState s =
       (WhileRound.conditionFirst (formOutputRow (enteredCtx a ctx s) env) a.output).runState
         (enteredState a ctx env s) :=
-    readRows_entered (EvalRec.formOutputRow evalUnbounded) _ _ a ha hp ctx env s
+    readRows_entered (EvalRec.formOutputRow evalUnbounded) _ a ha hp ctx env s
   rw [whileVerdictSlots_production a ctx env s (by unfold ProductionCompletes; rw [hbody]; exact hc), hbody]
 
 /-- **CF-4 at the production supply reader** (`repeat`): every row formed once, left to right, in
@@ -514,7 +519,7 @@ theorem evalAlgOutputSlots_entered (a : Algorithm) (ha : NotBuiltin a) (hp : Pas
   have hbody : (EvalBody.evalAlgOutputSlots evalUnbounded a ctx env).runState s =
       (OutputRows.formLeftToRight (formOutputRow (enteredCtx a ctx s) env) a.output).runState
         (enteredState a ctx env s) :=
-    readRows_entered (EvalRec.formOutputRow evalUnbounded) _ _ a ha hp ctx env s
+    readRows_entered (EvalRec.formOutputRow evalUnbounded) _ a ha hp ctx env s
   rw [evalAlgOutputSlots_production a ctx env s (by unfold ProductionCompletes; rw [hbody]; exact hc), hbody]
 
 /-! ## 4. The condition-first laws at the production `while` reader
@@ -620,18 +625,20 @@ theorem production_check_failure_reaches_no_row (a : Algorithm) (ha : NotBuiltin
     (evalAlgOutputSlots a ctx env).runState s = (.error e, s) := by
   constructor
   · exact production_of_answer_free (.whileVerdictSlots a ctx env) s _
-      (fun rec => readRows_check_fails _ _ _ a ha e hf ctx env s) (by intro h; apply he; injection h)
+      (fun rec => readRows_check_fails _ _ a ha e hf ctx env s) (by intro h; apply he; injection h)
   · exact production_of_answer_free (.evalAlgOutputSlots a ctx env) s _
-      (fun rec => readRows_check_fails _ _ _ a ha e hf ctx env s) (by intro h; apply he; injection h)
+      (fun rec => readRows_check_fails _ _ a ha e hf ctx env s) (by intro h; apply he; injection h)
 
-/-- A builtin body (a host-built clause body) is ONE atomic row at production: its counted value,
-    split as one supply (`WhileRound.ofSupply`) — no check, no entry, no row. -/
-theorem production_builtin_body_atomic (b : Builtin) (ctx : EvalCtx) (env : ValEnv) (s : EvalState)
-    (hc : ((evalBuiltinValueCounted b >>= fun out => WhileRound.ofSupply [out.fst]).runState s).1 ≠
-      .error .fuelExhausted) :
-    (whileVerdictSlots (.builtin b) ctx env).runState s =
-      (evalBuiltinValueCounted b >>= fun out => WhileRound.ofSupply [out.fst]).runState s :=
-  production_of_answer_free (.whileVerdictSlots (.builtin b) ctx env) s _ (fun _ => rfl) hc
+/-- A builtin body (a host-built clause body) is the bare builtin refusal at production, from
+    every entry state and without a completion premise: `bareBuiltinError` with the state
+    unchanged — no check, no entry, no row — for both row readers. -/
+theorem production_builtin_body_refused (b : Builtin) (ctx : EvalCtx) (env : ValEnv) (s : EvalState) :
+    (whileVerdictSlots (.builtin b) ctx env).runState s = (.error (bareBuiltinError b), s) ∧
+    (evalAlgOutputSlots (.builtin b) ctx env).runState s = (.error (bareBuiltinError b), s) :=
+  ⟨production_of_answer_free (.whileVerdictSlots (.builtin b) ctx env) s _ (fun _ => rfl)
+      (by intro h; apply bareBuiltinError_ne_fuelExhausted b; injection h),
+   production_of_answer_free (.evalAlgOutputSlots (.builtin b) ctx env) s _ (fun _ => rfl)
+      (by intro h; apply bareBuiltinError_ne_fuelExhausted b; injection h)⟩
 
 /-! ## 5. The round's dispatch: one invocation, then ONE body reader
 

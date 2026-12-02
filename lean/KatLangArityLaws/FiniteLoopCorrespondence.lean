@@ -398,29 +398,15 @@ theorem finite_collect (ctx : EvalCtx) (env : ValEnv) (rows : List Expr) :
     refine finite_bind hrow (fun out => ?_)
     cases e <;> exact ih _ _
 
+/-- The output reader of a non-builtin body IS the ONE body admission, one body entry and the rows
+    core over the entered context — by definition (it calls `ActivatedBody.check`). -/
 theorem prepared_body (rec : EvalRec) (a : Algorithm) (ha : NotBuiltin a) (ctx : EvalCtx) (env : ValEnv) :
     EvalBody.evalAlgOutputPreparedCore rec a ctx env =
       (ActivatedBody.check a >>= fun _ => enterAlgorithmBody a ctx env >>= fun pushed =>
         rec.evalOutputRowsPreparedCore (Algorithm.output a) pushed env) := by
-  have herr : ∀ {β : Type} (e : Error) (k : Unit → EvalM β), (.error e : EvalM Unit) >>= k = .error e :=
-    fun e k => EvalM.ext fun s => by rw [EvalM.bind_runState]; rfl
-  have hpure : ∀ {β : Type} (k : Unit → EvalM β), (pure () : EvalM Unit) >>= k = k () :=
-    fun k => EvalM.ext fun s => by rw [EvalM.bind_runState]; rfl
-  unfold EvalBody.evalAlgOutputPreparedCore ActivatedBody.check
   cases a with
   | builtin b => exact absurd rfl (ha b)
-  | _ =>
-    dsimp only
-    cases Algorithm.findDuplicatePropName _ with
-    | some n => dsimp only; rw [herr]
-    | none =>
-      dsimp only
-      cases conditionalValueAccessError? "conditional" _ with
-      | some err => dsimp only; simp only [herr]
-      | none =>
-        dsimp only
-        repeat' split
-        all_goals first | rfl | simp only [herr, hpure]
+  | _ => rfl
 
 theorem prepared_entered_run (rec : EvalRec) (a : Algorithm) (ha : NotBuiltin a) (hp : Passes a)
     (ctx : EvalCtx) (env : ValEnv) (s : EvalState) :
@@ -484,7 +470,7 @@ theorem reader_agreement (a : Algorithm) (ha : NotBuiltin a) (hp : Passes a) (ct
   have hbody : (EvalBody.evalAlgOutputSlots evalUnbounded a ctx env).runState s =
       (OutputRows.formLeftToRight (formOutputRow (enteredCtx a ctx s) env) a.output).runState
         (enteredState a ctx env s) :=
-    readRows_entered (EvalRec.formOutputRow evalUnbounded) _ _ a ha hp ctx env s
+    readRows_entered (EvalRec.formOutputRow evalUnbounded) _ a ha hp ctx env s
   have hL : ProductionCompletes (evalAlgOutputSlots a ctx env) s ↔
       ProductionCompletes (OutputRows.formLeftToRight (formOutputRow (enteredCtx a ctx s) env) a.output)
         (enteredState a ctx env s) := by

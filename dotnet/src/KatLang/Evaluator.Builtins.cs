@@ -318,7 +318,7 @@ public static partial class Evaluator
     // a call. (The empty sequence value is written `()`, not a builtin.) A builtin whose
     // arity IS zero (`tick`) is refused as an INVOCATION-REQUIRED demand, never with the
     // misleading "expected 0, received 0" arity report; every other builtin keeps the very
-    // arity error its empty call reports. Lean: `evalBuiltinValueCounted`.
+    // arity error its empty call reports. Lean: `bareBuiltinError`.
     private static EvalResult<CountedResult> EvalBuiltinValueCounted(BuiltinId builtin)
         => BuiltinRegistry.GetBuiltin(builtin).FixedArity == 0
             ? new EvalError.IllegalInEval(BuiltinInvocationRequiredMessage(builtin))

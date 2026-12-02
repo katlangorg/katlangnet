@@ -235,17 +235,17 @@ theorem pilot_evalNeedFamilySupply (callee : Algorithm) (cells : List Nat) (ctx 
   all_goals first | assumption | solve_by_elim
 
 /-- BODY ENTRY: an algorithm's output, entered once. VCs: the one-run contract of the body entry
-    (`enterAlgorithmBody`, which records an activation), of the builtin's value, and the
-    precondition of the rows' evaluation in the entered context. -/
+    (`enterAlgorithmBody`, which records an activation) and the precondition of the rows'
+    evaluation in the entered context. The body admission (`ActivatedBody.check`, unfolded) and a
+    builtin body's refusal (`bareBuiltinError`) are failures or `pure` steps the procedure closes. -/
 theorem pilot_evalAlgOutputPreparedCore (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalState)
-    (vcBuiltin : ∀ b, Agree K s (evalBuiltinValueCounted b) (evalBuiltinValueCounted b) (fun _ _ => True))
     (vcEnter : ∀ t, Agree K t (enterAlgorithmBody a ctx env) (enterAlgorithmBody a ctx env) (fun _ _ => True))
     (vcRows : ∀ entered t, K.inv t → K.pre (.evalOutputRowsPreparedCore (Algorithm.output a) entered env) t) :
     Agree K s (evalStep rec (.evalAlgOutputPreparedCore a ctx env))
       (evalStep (K.guard rec) (.evalAlgOutputPreparedCore a ctx env)) (fun _ _ => True) := by
   show Agree K s (EvalBody.evalAlgOutputPreparedCore rec a ctx env)
     (EvalBody.evalAlgOutputPreparedCore (K.guard rec) a ctx env) _
-  unfold EvalBody.evalAlgOutputPreparedCore
+  unfold EvalBody.evalAlgOutputPreparedCore ActivatedBody.check
   agree_tac
   all_goals first | assumption | solve_by_elim
 

@@ -5333,7 +5333,7 @@ def flatBinderUserEquivalent? (callee : Algorithm) : Option Algorithm :=
       (`flatBinderUserEquivalent?`) always has at least two parameters, so it
       never accepts;
     * a BUILTIN never accepts (`sum()` is an arity error). Its rejection stays
-      owned by `evalBuiltinValueCounted` / `builtinArityError b 0`, which is the
+      owned by the bare builtin refusal `bareBuiltinError` (`builtinArityError b 0`), which is the
       very report `sum()` produces, so `zeroArgumentDemandError?` deliberately
       does not intercept builtins.
 
@@ -5591,16 +5591,20 @@ def builtinInvocationRequiredMessage (b : Builtin) : String :=
   let name := builtinDisplayName b
   s!"`{name}` is a builtin operation that runs only when it is invoked: write `{name}()`."
 
--- No builtin is valid as a bare zero-argument value; every builtin requires a
--- call. (The empty sequence value is written `()`, not a builtin.) A builtin whose
--- arity is zero (`tick`) is refused as INVOCATION REQUIRED (`illegalInEval`); every
--- other builtin keeps the very arity error its empty call reports.
-def evalBuiltinValueCounted : Builtin -> EvalM CountedResult
-  | b =>
-      if builtinMinimumArity b == 0 then
-        .error (Error.illegalInEval (builtinInvocationRequiredMessage b))
-      else
-        .error (builtinArityError b 0)
+/-- THE BARE BUILTIN REFUSAL. No builtin is valid as a bare zero-argument value; every builtin
+    requires a call. (The empty sequence value is written `()`, not a builtin.) A builtin whose
+    arity is zero (`tick`) is refused as INVOCATION REQUIRED (`illegalInEval`); every other builtin
+    keeps the very arity error its empty call reports. Every body reader refuses a builtin body with
+    this error before it enters anything, so a bare builtin read never succeeds and changes no state
+    (`ActivatedBody.readRows`, `EvalBody.evalAlgOutputPreparedCore`,
+    `EvalBody.evalExplicitSequenceValueItems`; laws `KatLangArityLaws/BodyAdmission.lean`). An actual
+    invocation is the builtin dispatch (`EvalBody.applyBuiltinCounted`), never this refusal.
+    C#: `Evaluator.EvalBuiltinValueCounted`. -/
+def bareBuiltinError (b : Builtin) : Error :=
+  if builtinMinimumArity b == 0 then
+    Error.illegalInEval (builtinInvocationRequiredMessage b)
+  else
+    builtinArityError b 0
 
 /-- The largest value a run's `tick()` counter can return: 2^63 - 1 = 9223372036854775807, an
     exact integer in C#'s Decimal128 and the C# counter's `long.MaxValue`. C#:
@@ -6308,7 +6312,7 @@ def zeroArgumentDemandError? (source? : Option Expr) (a : Algorithm) : Option Er
   match a with
   | .builtin _ =>
       -- A builtin is deliberately NOT decided here: its zero-argument rejection
-      -- is owned by `evalBuiltinValueCounted` (`builtinArityError b 0` — the very
+      -- is owned by the bare builtin refusal `bareBuiltinError` (`builtinArityError b 0` — the very
       -- error `sum()` reports), and intercepting it would replace that report
       -- with a parameter-list one.
       none
@@ -6337,7 +6341,7 @@ def zeroArgumentDemandError? (source? : Option Expr) (a : Algorithm) : Option Er
     `zeroArgumentDemandError?` lets the demand proceed. It differs from
     `Algorithm.acceptsZeroSuppliedArguments` only for a BUILTIN, which the law
     deliberately passes through to its own arity rejection
-    (`evalBuiltinValueCounted`) — the law
+    (`bareBuiltinError`) — the law
     `zero_argument_value_demand_accepts_exactly_zero_supply_callables` in
     `KatLangArityLaws.lean` proves the two agree everywhere else. Used by the
     demand sites that decide the same question without building a report: the
@@ -6789,8 +6793,8 @@ def splitContSlots (outputSlots : List Result) : EvalM (List Result × Bool) := 
   | none => WhileRound.noFlag
   | some last => pure (WhileRound.nextSlots outputSlots, ← WhileRound.flag last)
 
-/-- A `while` round over a supply that is ONE atomic row (a builtin step, a builtin clause body):
-    there are no earlier rows to skip, so the round is the ordinary split. C#:
+/-- A `while` round over a supply that is ONE atomic row (a builtin step's result): there are no
+    earlier rows to skip, so the round is the ordinary split. C#:
     `Evaluator.WhileVerdictOfSupply`. -/
 def WhileRound.ofSupply (supply : List Result) : EvalM (Option (List Result)) := do
   let (next, cont) ← splitContSlots supply
@@ -6815,19 +6819,24 @@ def WhileRound.advance (round : List (Nat × Option Expr) → EvalM (Option (Lis
 Both receivers of a step body's rows — the supply reader (`evalAlgOutputSlots`, so `repeat`) and
 the `while` round (`whileVerdictSlots`) — set the body up the SAME way and differ only in the
 ORDER in which they request rows. `ActivatedBody.readRows` is that one setup, TOTAL and
-parameterized by the row-forming capability `form` (the evaluator passes `formOutputRow`), the
-row reader `read` (`OutputRows.formLeftToRight` or `WhileRound.conditionFirst`) and the reading of
-a builtin body's ONE atomic row: a builtin body is one counted value; any other body passes the
-body checks (`check`), is ENTERED ONCE (`enterAlgorithmBody`), and `read` receives the ONE
+parameterized by the row-forming capability `form` (the evaluator passes `formOutputRow`) and the
+row reader `read` (`OutputRows.formLeftToRight` or `WhileRound.conditionFirst`): a builtin body has
+no rows and is refused as a bare builtin (`bareBuiltinError`); any other body passes the ONE body
+admission (`check`), is ENTERED ONCE (`enterAlgorithmBody`), and `read` receives the ONE
 `form pushedCtx env` closure over that entered context — so every row the reader requests,
 discovery and transitions alike, is formed in the same context, environment and parameter cells,
 from the state the previous row left. Laws: `KatLangArityLaws/WhileRoundProduction.lean`. -/
 
 namespace ActivatedBody
 
-/-- The body checks of a row reader, in order: a duplicate property name (`duplicateProperty`),
-    a clause family read as a value (`conditionalValueAccessError?`), a user body without written
-    output (`missingOutput`). Reads no state and writes none. C#: `Evaluator.OutputRowsAccessError`. -/
+/-- THE BODY ADMISSION: the one implementation of the checks every reader of a non-builtin body
+    makes before entering it — the row readers (`readRows`), the output reader
+    (`EvalBody.evalAlgOutputPreparedCore`), the written-slot reader
+    (`EvalBody.evalExplicitSequenceValueItems`) and a property-style read
+    (`EvalBody.evalPropertyDemandCounted`). In order: a duplicate property name
+    (`duplicateProperty`), a clause family read as a value (`conditionalValueAccessError?`), a user
+    body without written output (`missingOutput`). Reads no state and writes none.
+    C#: `Evaluator.OutputRowsAccessError`. -/
 def check (a : Algorithm) : EvalM Unit := do
   match a.findDuplicatePropName with
   | some n => .error (Error.duplicateProperty n)
@@ -6839,17 +6848,16 @@ def check (a : Algorithm) : EvalM Unit := do
     | .mk _ _ _ _ [] _ => .error (Error.missingOutput .own)
     | _ => pure ()
 
-/-- Read a body's rows in ONE activation: a builtin body is one atomic counted value (`atomic`);
-    any other body is checked (`check`), entered once (`enterAlgorithmBody`), and its written rows
-    are read by `read` over the one `form pushedCtx env` closure. C#: the shared prelude of
-    `Evaluator.EvalAlgOutputSlots` / `Evaluator.EvalWhileVerdictSlots` and their async mirrors. -/
+/-- Read a body's rows in ONE activation: a builtin body is the bare builtin refusal
+    (`bareBuiltinError`: no check, no entry, no row, no state change); any other body is checked
+    (`check`), entered once (`enterAlgorithmBody`), and its written rows are read by `read` over the
+    one `form pushedCtx env` closure. C#: the shared prelude of `Evaluator.EvalAlgOutputSlots` /
+    `Evaluator.EvalWhileVerdictSlots` and their async mirrors. -/
 def readRows {α : Type} (form : EvalCtx → ValEnv → Expr → EvalM (List Result))
     (read : (Expr → EvalM (List Result)) → List Expr → EvalM α)
-    (atomic : CountedResult → EvalM α) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM α :=
+    (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM α :=
   match a with
-  | .builtin b => do
-      let out <- evalBuiltinValueCounted b
-      atomic out
+  | .builtin b => .error (bareBuiltinError b)
   | _ => do
       check a
       let pushedCtx <- enterAlgorithmBody a ctx env
@@ -12405,15 +12413,14 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       in every step. The internal `sequenceConstruct` join (never
       parser-produced) is a non-spread row like any other: it supplies exactly ONE slot (it
       emits at most one value, `Result.valueCount` of its constructed sequence; a constructed
-      `()` is kept as its one slot by the `out.snd = 0` arm). A builtin has no written rows, so its value is ONE
-      row (LOOP-03, Q-23) — never a re-counted supply that would read a `()` result
-      as zero slots; a builtin loop step never reaches this arm (`runNeedStepSlots`
-      invokes it over the state supply), only a host-built clause body that IS a
-      builtin does, read with nothing supplied as the ordinary family call reads it.
-      The body checks, the ONE body entry and the builtin route are the shared activated-body
-      boundary `ActivatedBody.readRows` (CF-4). C#: `Evaluator.EvalAlgOutputSlots`. -/
+      `()` is kept as its one slot by the `out.snd = 0` arm). A builtin body has no written rows:
+      it is the bare builtin refusal (`bareBuiltinError`), exactly as the ordinary family call
+      reads it with nothing supplied; a builtin loop step never reaches this arm
+      (`runNeedStepSlots` invokes it over the state supply), only a host-built clause body that IS
+      a builtin does. The body checks, the ONE body entry and the builtin refusal are the shared
+      activated-body boundary `ActivatedBody.readRows` (CF-4). C#: `Evaluator.EvalAlgOutputSlots`. -/
   def EvalBody.evalAlgOutputSlots (rec : EvalRec) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM (List Result) :=
-    ActivatedBody.readRows rec.formOutputRow OutputRows.formLeftToRight (fun out => pure [out.fst]) a ctx env
+    ActivatedBody.readRows rec.formOutputRow OutputRows.formLeftToRight a ctx env
 
   /-- Form ONE output row in an activated body: one ordinary counted evaluation of the row's
       expression, contributing `OutputRows.items` (LOOP-03). The one row formation of both row
@@ -12429,11 +12436,10 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       `WhileRound.conditionFirst` over the one `formOutputRow pushedCtx env` closure, so the flag
       row and the transition rows share the entered context, its parameter cells and the evolving
       state (CF-4; laws `KatLangArityLaws/WhileRoundProduction.lean`). `none` is a `false` verdict
-      (no earlier row formed); `some next` the next state. A builtin body is one atomic row
-      (`WhileRound.ofSupply`). C#: `Evaluator.EvalWhileVerdictSlots`. -/
+      (no earlier row formed); `some next` the next state. A builtin body is the bare builtin
+      refusal (`bareBuiltinError`). C#: `Evaluator.EvalWhileVerdictSlots`. -/
   def EvalBody.whileVerdictSlots (rec : EvalRec) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM (Option (List Result)) :=
-    ActivatedBody.readRows rec.formOutputRow WhileRound.conditionFirst
-      (fun out => WhileRound.ofSupply [out.fst]) a ctx env
+    ActivatedBody.readRows rec.formOutputRow WhileRound.conditionFirst a ctx env
 
   /-- Evaluate an algorithm's output expressions once, retaining both the combined counted
       value and the explicit evaluated output-slot view. The slot list is the accumulator
@@ -12443,24 +12449,19 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       A parenthesized sequence-value expression such as `(a, b)` counts as one emitted value,
       while multiple top-level output expressions `a, b` count as two. Body/root output
       accumulation and the loop-step row protocol retain this distinction. A map/reduce
-      callback instead returns its ordinary call result at the value boundary (Q-25). -/
+      callback instead returns its ordinary call result at the value boundary (Q-25).
+
+      A builtin body is the bare builtin refusal (`bareBuiltinError`): nothing is checked, entered
+      or read. Any other body passes the ONE body admission (`ActivatedBody.check`), is entered
+      once (`enterAlgorithmBody`), and its rows are read in the entered context
+      (`evalOutputRowsPreparedCore`). -/
   def EvalBody.evalAlgOutputPreparedCore (rec : EvalRec) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM PreparedAlgorithmOutput := do
     match a with
-    | .builtin b => do
-        let counted <- evalBuiltinValueCounted b
-        pure { counted := counted, outputSlots := countedTopLevelValues counted }
+    | .builtin b => .error (bareBuiltinError b)
     | _ =>
-      match a.findDuplicatePropName with
-      | some n => .error (Error.duplicateProperty n)
-      | none =>
-        match conditionalValueAccessError? "conditional" a with
-        | some err => .error err
-        | none => pure ()
-        match a with
-        | .mk _ _ _ _ [] _ => .error (Error.missingOutput .own)
-        | _ => pure ()
-        let pushedCtx <- enterAlgorithmBody a ctx env
-        rec.evalOutputRowsPreparedCore (Algorithm.output a) pushedCtx env
+      ActivatedBody.check a
+      let pushedCtx <- enterAlgorithmBody a ctx env
+      rec.evalOutputRowsPreparedCore (Algorithm.output a) pushedCtx env
 
   /-- The ONE shared output-row supply loop: evaluates ordered `OutputBundle`
       rows left to right (a spread row contributes its supplied items, a
@@ -13478,23 +13479,18 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
         | _, _ =>
             .error (builtinArityError b args.length)
 
+  /-- The written slots of a plain-output algorithm's rows (the `algorithmExpr` arm of
+      `evalExplicitSequenceValueExprSlots`). A builtin body is the bare builtin refusal
+      (`bareBuiltinError`); any other body passes the ONE body admission (`ActivatedBody.check`), is
+      entered once (`enterAlgorithmBody`), and contributes each row's explicit written slots in the
+      entered context (`evalExplicitSequenceValueRowSlots`). C#: `EvalExplicitSequenceValueItems`. -/
   def EvalBody.evalExplicitSequenceValueItems (rec : EvalRec) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM (List Result) := do
     match a with
-    | .builtin b => do
-        let out <- evalBuiltinValueCounted b
-        pure (countedTopLevelValues out)
+    | .builtin b => .error (bareBuiltinError b)
     | _ =>
-      match a.findDuplicatePropName with
-      | some n => .error (Error.duplicateProperty n)
-      | none =>
-        match conditionalValueAccessError? "conditional" a with
-        | some err => .error err
-        | none => pure ()
-        match a with
-        | .mk _ _ _ _ [] _ => .error (Error.missingOutput .own)
-        | _ => pure ()
-        let pushedCtx <- enterAlgorithmBody a ctx env
-        rec.evalExplicitSequenceValueRowSlots (Algorithm.output a) pushedCtx env
+      ActivatedBody.check a
+      let pushedCtx <- enterAlgorithmBody a ctx env
+      rec.evalExplicitSequenceValueRowSlots (Algorithm.output a) pushedCtx env
 
   /-- The shared written-slot loop over ordered bundle rows: each row
       contributes its explicit written slots. Algorithm-shaped groupings reach
