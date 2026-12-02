@@ -54,7 +54,7 @@ Parsing that text directly reports `UnexpectedToken` at **4:2** with “Expected
 | Several ordinary syntax errors | One summary per failed parse. A malformed module skips its own imports. Another site can retry the failed URL. A nested failure names the inner URL at the outermost root directive. |
 | `@` on line 1, `public load = 5` on line 2, then `1` | Direct parsing reports `UnexpectedCharacter` at 1:1, then `ReservedLoadBinding` at 2:8. The import summary selects `ReservedLoadBinding`. Its span is the root import site and its **message** names module line 2, column 8. |
 | Excessive nesting or HTML | The nesting refusal keeps `ModuleNestingTooDeep` and also names a reserved declaration the parser reached. An HTML response gets a specific hint under `InvalidLoadedSource`. |
-| Module parses, then fails elaboration | `F() = missing` yields `UndeclaredIdentifier`. For the direct holder above, the span is on `M`. This message has neither the module URL nor its position. |
+| Module parses, then fails elaboration | `F() = missing` yields `UndeclaredIdentifier`. For the direct holder above, the span is on `M`. This message has neither the module URL nor its position. See the [elaboration-origin assessment](module-elaboration-origin-assessment-2026-12.md). |
 
 A deferred import shows where evaluation starts.
 
