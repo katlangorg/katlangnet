@@ -1,0 +1,4 @@
+Inc(n) = n + 1
+Pos(n) = n > 0
+K(k) = range(1, 1000).map(Inc).filter(Pos).count + k * 0
+map(range(1, 100), K).sum

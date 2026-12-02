@@ -178,7 +178,10 @@ internal static class SequencePipelineOptimizer
         if (status == FilterCountRecognitionStatus.Error) return true;
         if (status != FilterCountRecognitionStatus.Recognized)
             throw new InvalidOperationException($"Unexpected committed filter-count status '{status}'.");
-        result = WithContext(plan!.EvaluationSyntax, ctx, ExecuteFilterCount(plan, ctx, valEnv, diagnostics));
+        diagnostics?.RecordFilterCountFusionHit();
+        result = plan!.SourcePlan is FilterCountSourcePlan.Generic { SourceItems: Evaluator.LazyIterationItems lazySource } lazyPlan
+            ? ExecuteLazyFilterCount(plan, lazyPlan, lazySource.Positions, ctx, valEnv, diagnostics)
+            : WithContext(plan.EvaluationSyntax, ctx, ExecuteFilterCount(plan, ctx, valEnv, diagnostics));
         return true;
     }
 
@@ -731,13 +734,6 @@ internal static class SequencePipelineOptimizer
         ValEnv valEnv,
         SequencePipelineDiagnostics? diagnostics)
     {
-        diagnostics?.RecordFilterCountFusionHit();
-
-        // A receiver evaluated on demand (lazy collections, issue #204) is read position by
-        // position, and nothing is known about its cardinality before it is read.
-        if (plan.SourcePlan is FilterCountSourcePlan.Generic { SourceItems: Evaluator.LazyIterationItems lazySource } lazyPlan)
-            return ExecuteLazyFilterCount(plan, lazyPlan, lazySource.Positions, ctx, valEnv, diagnostics);
-
         var emptySource = plan.SourcePlan switch
         {
             FilterCountSourcePlan.Generic generic => generic.SourceItems.Count == 0,
@@ -787,9 +783,10 @@ internal static class SequencePipelineOptimizer
         long keptCount = 0;
         var index = 0;
         EvalError? failure = null;
+        bool discoveryFailed;
         for (; ; index++)
         {
-            var itemR = Evaluator.ReadFilterSourcePosition(positions, index);
+            var itemR = Evaluator.ReadFilterSourcePosition(positions, index, out discoveryFailed);
             if (itemR.IsError)
             {
                 failure = itemR.Error;
@@ -833,9 +830,12 @@ internal static class SequencePipelineOptimizer
             avoidedFilteredResultMaterializationCount: keptCount,
             avoidedSourceMaterializationCount: 0);
         diagnostics?.RecordAvoidedFilteredResultMaterialization(keptCount);
-        return failure is not null
-            ? failure
-            : EvalResult<Evaluator.CountedResult>.Ok(new Evaluator.CountedResult(new Result.Atom(keptCount), 1));
+        if (failure is null)
+            return EvalResult<Evaluator.CountedResult>.Ok(new Evaluator.CountedResult(new Result.Atom(keptCount), 1));
+
+        // The ordinary scan discovers a position before it enters the outer filter's verdict.
+        // Only reading that position, judging it and reserving the accepted items belong to this stage.
+        return discoveryFailed ? failure : WithContext<Evaluator.CountedResult>(plan.EvaluationSyntax, ctx, failure);
     }
 
     private static EvalResult<Evaluator.CountedResult> ExecuteGenericFilterCount(

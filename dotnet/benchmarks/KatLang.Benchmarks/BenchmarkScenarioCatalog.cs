@@ -377,6 +377,53 @@ internal static class BenchmarkScenarioCatalog
 			resourceName: "KatLang.Benchmarks.Scenarios.sequence-property-filter-count-100k.kat",
 			expectedAtoms: [100000m]));
 
+	private const string LazyReceiverOrigin = "Lazy-receiver filter→count fusion measurement (2026-12-02), after the two-consumer audit at 8ee0a3ce.";
+
+	private static readonly Lazy<BenchmarkScenario> SequenceLazySharedPrefixFilterCountScenario =
+		new(() => Load(
+			id: "sequence-lazy-shared-prefix-filter-count",
+			displayName: "Sequence lazy shared-prefix filter count",
+			description: "The two-consumer audit's fused row without host operations: P = M.take(1) is counted first, then M.take(2).filter{x > 0}.count reads the shared prefix of the map stage M over the filter stage F of a five-element literal; the receiver M.take(2) is a list evaluated on demand.",
+			origin: LazyReceiverOrigin,
+			resourceName: "KatLang.Benchmarks.Scenarios.sequence-lazy-shared-prefix-filter-count.kat",
+			expectedAtoms: [1m, 2m, 202m, 204m]));
+
+	private static readonly Lazy<BenchmarkScenario> SequenceLazyRepeatedSharedPrefixFilterCountScenario =
+		new(() => Load(
+			id: "sequence-lazy-repeated-shared-prefix-filter-count",
+			displayName: "Sequence lazy repeated shared-prefix filter count",
+			description: "range(1, 2000).map(Round).sum where each Round(i) builds a fresh instance of the shared-prefix pipeline over [S(i), …, S(i + 3), 1 / 0] and adds P.count and M.take(2).filter{x > 0}.count: 2,000 small lazy-receiver pipelines per run.",
+			origin: LazyReceiverOrigin,
+			resourceName: "KatLang.Benchmarks.Scenarios.sequence-lazy-repeated-shared-prefix-filter-count.kat",
+			expectedAtoms: [6000m]));
+
+	private static readonly Lazy<BenchmarkScenario> SequenceLazyMappedFilterCount100kScenario =
+		new(() => Load(
+			id: "sequence-lazy-mapped-filter-count-100k",
+			displayName: "Sequence lazy mapped filter count 100k",
+			description: "range(1, 100000).map(Inc).filter(Pos).count with Inc(n) = n + 1 and Pos(n) = n > 0: the receiver is a 100,000-position map stage, a list evaluated on demand, and every item is kept.",
+			origin: LazyReceiverOrigin,
+			resourceName: "KatLang.Benchmarks.Scenarios.sequence-lazy-mapped-filter-count-100k.kat",
+			expectedAtoms: [100000m]));
+
+	private static readonly Lazy<BenchmarkScenario> SequenceLazyRepeatedShortMappedFilterCountScenario =
+		new(() => Load(
+			id: "sequence-lazy-repeated-short-mapped-filter-count",
+			displayName: "Sequence lazy repeated short mapped filter count",
+			description: "map(range(1, 100), K).sum where K runs range(1, 1000).map(Inc).filter(Pos).count: 100 lazy map-stage receivers of 1,000 positions, the same 100,000 mapper and predicate calls as the 100k shape without a large list.",
+			origin: LazyReceiverOrigin,
+			resourceName: "KatLang.Benchmarks.Scenarios.sequence-lazy-repeated-short-mapped-filter-count.kat",
+			expectedAtoms: [100000m]));
+
+	private static readonly Lazy<BenchmarkScenario> SequenceLazyStackedFilterCount100kScenario =
+		new(() => Load(
+			id: "sequence-lazy-stacked-filter-count-100k",
+			displayName: "Sequence lazy stacked filter count 100k",
+			description: "range(1, 100000).filter(Pos).filter(IsEven).count: the receiver is a filter stage over the range (a list whose positions are found by discovery) that keeps all 100,000 items; the counted filter keeps 50,000.",
+			origin: LazyReceiverOrigin,
+			resourceName: "KatLang.Benchmarks.Scenarios.sequence-lazy-stacked-filter-count-100k.kat",
+			expectedAtoms: [50000m]));
+
 	private static readonly Lazy<BenchmarkScenario> SequenceOrderFraction100kScenario =
 		new(() => Load(
 			id: "sequence-order-fraction-100k",
@@ -565,6 +612,16 @@ internal static class BenchmarkScenarioCatalog
 	public static BenchmarkScenario SequenceRetainedTake100k => SequenceRetainedTake100kScenario.Value;
 
 	public static BenchmarkScenario SequencePropertyFilterCount100k => SequencePropertyFilterCount100kScenario.Value;
+
+	public static BenchmarkScenario SequenceLazySharedPrefixFilterCount => SequenceLazySharedPrefixFilterCountScenario.Value;
+
+	public static BenchmarkScenario SequenceLazyRepeatedSharedPrefixFilterCount => SequenceLazyRepeatedSharedPrefixFilterCountScenario.Value;
+
+	public static BenchmarkScenario SequenceLazyMappedFilterCount100k => SequenceLazyMappedFilterCount100kScenario.Value;
+
+	public static BenchmarkScenario SequenceLazyRepeatedShortMappedFilterCount => SequenceLazyRepeatedShortMappedFilterCountScenario.Value;
+
+	public static BenchmarkScenario SequenceLazyStackedFilterCount100k => SequenceLazyStackedFilterCount100kScenario.Value;
 
 	public static BenchmarkScenario SequenceOrderFraction100k => SequenceOrderFraction100kScenario.Value;
 

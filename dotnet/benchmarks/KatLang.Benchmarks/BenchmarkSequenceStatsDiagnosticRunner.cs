@@ -18,6 +18,11 @@ internal static class BenchmarkSequenceStatsDiagnosticRunner
 		BenchmarkScenarioCatalog.SequenceRepeatedFilterCount100k,
 		BenchmarkScenarioCatalog.SequenceRepeatedShortFilterCount,
 		BenchmarkScenarioCatalog.SequencePropertyFilterCount100k,
+		BenchmarkScenarioCatalog.SequenceLazySharedPrefixFilterCount,
+		BenchmarkScenarioCatalog.SequenceLazyRepeatedSharedPrefixFilterCount,
+		BenchmarkScenarioCatalog.SequenceLazyMappedFilterCount100k,
+		BenchmarkScenarioCatalog.SequenceLazyRepeatedShortMappedFilterCount,
+		BenchmarkScenarioCatalog.SequenceLazyStackedFilterCount100k,
 	];
 
 	public static bool TryRun(string[] args)
@@ -28,6 +33,7 @@ internal static class BenchmarkSequenceStatsDiagnosticRunner
 		}
 
 		WriteComparisonReport();
+		BenchmarkLazyReceiverComparison.WriteReport();
 		return true;
 	}
 

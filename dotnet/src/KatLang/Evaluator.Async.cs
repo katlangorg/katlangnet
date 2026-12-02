@@ -900,7 +900,7 @@ public static partial class Evaluator
                 randomSeed,
                 treeRequiresAsyncEvaluation,
                 rootOutputRows,
-                cancellationToken);
+                cancellationToken: cancellationToken);
         }
 
         // Twin path: the same shared preparation as RunCountedObserved; only the

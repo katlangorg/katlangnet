@@ -1,0 +1,7 @@
+S(k) = k
+Keep(n) = n mod 2 == 0
+Project(n) = 200 + n
+F = [S(1), S(2), S(3), S(4), 1 / 0].filter(Keep)
+M = F.map(Project)
+P = M.take(1)
+P.count, M.take(2).filter{x > 0}.count, M[0], M[1]

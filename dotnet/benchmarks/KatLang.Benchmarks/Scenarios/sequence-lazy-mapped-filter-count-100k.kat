@@ -1,0 +1,3 @@
+Inc(n) = n + 1
+Pos(n) = n > 0
+range(1, 100000).map(Inc).filter(Pos).count

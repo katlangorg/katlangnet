@@ -4716,6 +4716,8 @@ public static partial class Evaluator
     /// path the optimizers actually took (planned, fused, fallen back, or generic). They are
     /// write-only counters the evaluator increments through a null-conditional call: supplying
     /// one cannot change optimizer eligibility, evaluation order, or any result.</para>
+    /// <para>The loop strategy defaults to <paramref name="enableOptimizations"/>. A comparison
+    /// that varies only sequence fusion can hold it fixed with <paramref name="enableLoopOptimization"/>.</para>
     ///
     /// <para><paramref name="rootOutputRows"/> attaches a caller-made root output-row recorder
     /// (<see cref="RootOutputRowRecorder"/>, made over the root's own output rows) for this run's
@@ -4734,12 +4736,13 @@ public static partial class Evaluator
         long? randomSeed = null,
         TreeRouteFact? treeRequiresAsyncEvaluation = null,
         RootOutputRowRecorder? rootOutputRows = null,
+        bool? enableLoopOptimization = null,
         CancellationToken cancellationToken = default)
     {
         using var preparation = PrepareSynchronousRun(
             expr,
             zeroArgPropertyResultCache ?? new RunScopedZeroArgPropertyResultCache(collectStatistics: false),
-            enableLoopOptimization: enableOptimizations,
+            enableLoopOptimization: enableLoopOptimization ?? enableOptimizations,
             loopDiagnostics,
             enableSequencePipelineOptimization: enableOptimizations,
             sequenceDiagnostics,

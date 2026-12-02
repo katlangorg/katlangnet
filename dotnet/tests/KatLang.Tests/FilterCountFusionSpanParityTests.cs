@@ -83,6 +83,21 @@ public class FilterCountFusionSpanParityTests
         Assert.Equal(generic.Span, optimized.Span);
     }
 
+    [Theory]
+    [InlineData("F = range(1, 5).filter{10 / (x - 3) > 0}\nF.filter{x > 0}.count", false)]
+    [InlineData("F = range(1, 5).filter{10 / (x - 3) > 0}.take(5)\nF.filter{x > 0}.count", false)]
+    [InlineData("F = range(1, 5).filter{10 / (x - 3) > 0}.map{x}\ncount(F.filter{x > 0})", false)]
+    [InlineData("F = [1, 1 / 0, 3]\nF.filter{x > 0}.count", true)]
+    [InlineData("F = range(1, 5).map{10 / (x - 3)}\nF.filter{x > 0}.count", true)]
+    public async Task LazyReceiver_FiltersFrameStartsWhenAnExistingPositionIsRead(string source, bool inVerdict)
+    {
+        var diagnostic = AssertFusionTransparentFailure(source);
+        Assert.Equal(nameof(EvalError.DivByZero), diagnostic.Kind);
+        Assert.Equal(inVerdict, diagnostic.Message.Contains("while evaluating dotCall .filter of F:", StringComparison.Ordinal));
+        var observation = await SixRouteAgreement.OnEveryRouteAsync(source);
+        Assert.Equal("err", observation.Kind);
+    }
+
     /// <summary>
     /// Runs a failing program with fusion off and on and asserts the complete
     /// observable diagnostic is identical. <paramref name="expectFusion"/> demands the

@@ -1105,13 +1105,15 @@ public static partial class Evaluator
     /// <summary>
     /// The fused <c>filter</c>…<c>count</c> executor's read of ONE source position of a receiver
     /// evaluated on demand: the position is found (no further than it), then read; <c>null</c>
-    /// when the receiver has no such position. The synchronous route only (the asynchronous
+    /// when the receiver has no such position. A failure during discovery precedes the filter's
+    /// verdict, while a value-read failure belongs to that verdict. The synchronous route only (the asynchronous
     /// twin pins fusion off).
     /// </summary>
-    internal static EvalResult<CountedResult?> ReadFilterSourcePosition(LazyList positions, int index)
+    internal static EvalResult<CountedResult?> ReadFilterSourcePosition(LazyList positions, int index, out bool discoveryFailed)
     {
         var has = HasPosition(positions, index, asynchronous: false).GetAwaiter().GetResult();
-        if (has.IsError) return has.Error;
+        discoveryFailed = has.IsError;
+        if (discoveryFailed) return has.Error;
         if (!has.Value) return EvalResult<CountedResult?>.Ok(null);
         var item = ForcePosition(positions.Slot(index), asynchronous: false).GetAwaiter().GetResult();
         return item.IsError
