@@ -1,4 +1,8 @@
-"""Recount an emitted FrontEndDecisionCases.lean, optionally writing its unshared timing control."""
+"""Recount an emitted FrontEndDecisionCases.lean, optionally writing its unshared timing control.
+
+Decision guards are counted by corpus and Lean function, once per program a block names. The FD-P1 control's
+`afterExposureAt` guards are not decisions; they are counted on their own line, by blocks, lines and probes.
+"""
 
 import argparse
 from collections import Counter
@@ -20,8 +24,12 @@ def main():
     args = parser.parse_args()
     source = args.artifact.read_text(encoding="utf-8")
     program_header = re.compile(r"^-- ((?:explorer|spec|sem2b|tutorial|witness)/\S+?): ", re.M)
+    first_definition = re.compile(r"^(?!--).*$", re.M)
     tail_start = source.index("/--\nMachine-checked partition count:")
-    headers = list(program_header.finditer(source, 0, tail_start))
+    # A program block's header is followed, after its membership comments, by the block's own definitions. The
+    # clause-grouping section (FD-11) also opens comments with a LanguageSpec id; those precede `c<n>_` definitions.
+    headers = [header for header in program_header.finditer(source, 0, tail_start)
+               if first_definition.search(source, header.end())[0].startswith("def p")]
     tail = source[tail_start:]
     guarded, skipped = tail.split("def skippedProgramIds :", 1)
     id_lines = re.compile(r'^  "([^"]+)",?$', re.M)
@@ -32,6 +40,9 @@ def main():
     shared_programs = Counter()
     within_corpus_savings = Counter()
     mixed_blocks = empty_blocks = empty_members = 0
+    control_blocks = control_programs = control_lines = refused_lines = 0
+    control_probes = Counter()
+    refused_probes = Counter()
     guard_lines = 0
     per_program_lines = 0
     expanded = [source[:headers[0].start()]] if args.expanded else None
@@ -51,6 +62,7 @@ def main():
         decisions = Counter()
         body = []
         block_guards = 0
+        block_control = block_refused = 0
         for line in lines[first:]:
             copies = 1
             if line.startswith("#guard "):
@@ -58,12 +70,25 @@ def main():
                 if suffix:
                     copies = int(suffix[1])
                     line = line[:suffix.start()]
-                decisions[line.split()[1]] += copies
-                block_guards += 1
+                if line.split()[1] == "afterExposureAt":
+                    block_control += copies
+                    block_refused += copies * line.endswith("== .refusedLocalOnly")
+                else:
+                    decisions[line.split()[1]] += copies
+                    block_guards += 1
             if expanded is not None:
                 body.extend([line] * copies)
         members_seen.update(members)
         guard_lines += block_guards
+        if block_control:
+            control_blocks += 1
+            control_programs += len(members)
+            control_lines += sum(1 for line in lines[first:] if line.startswith("#guard afterExposureAt "))
+            refused_lines += sum(1 for line in lines[first:] if line.startswith("#guard afterExposureAt ")
+                                 and re.sub(r" -- x\d+$", "", line).endswith("== .refusedLocalOnly"))
+            for member in members:
+                control_probes[member.split("/", 1)[0]] += block_control
+                refused_probes[member.split("/", 1)[0]] += block_refused
         per_program_lines += block_guards * len(members)
         sizes = Counter(member.split("/", 1)[0] for member in members)
         if len(members) > 1:
@@ -91,6 +116,9 @@ def main():
     print(f"Programs in shared blocks: {dict(shared_programs)}; mixed-corpus blocks: {mixed_blocks}")
     print(f"Lines saved within each corpus by block sharing: {dict(within_corpus_savings)}")
     print(f"{empty_members} programs in {empty_blocks} blocks without decision guards")
+    print(f"FD-P1 control (afterExposureAt): {control_blocks} blocks naming {control_programs} programs, {control_lines} guard lines "
+          f"for {control_probes.total()} probes {dict(control_probes)}; refused as local-only: {refused_lines} lines "
+          f"for {refused_probes.total()} probes {dict(refused_probes)}")
     if expanded is not None:
         with args.expanded.open("x", encoding="utf-8", newline="\n") as out:
             out.writelines(expanded)

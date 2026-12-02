@@ -271,20 +271,74 @@ The 2026-12-01 recount used `2c8701d2`, which includes the root-open (`80bae3d6`
 the FD-P1 header comment. The table counts each block's `#guard` lines with their ` -- xN` multiplicities once per named
 program, using that program's corpus. The sharing count then keeps each emitted line once per block. The same procedure on
 `3fb45cf5` (2026-11-23) reproduces 58,540 decisions, 1,759 blocks, 34,797 block guard lines and 34,859 module guard lines.
+On 2026-12-02 at `464e8072`, with the FD-P1 control (below) added to the artifact, the recount reproduces every count in the
+table and the sharing figures (59,558 decisions; 53,476 lines before sharing; 35,832 lines in 1,817 blocks) and counts the
+control's 72 guard lines separately.
 
 From the repository root, `python scripts/recount-front-end-decisions.py lean/CoreTests/FrontEndDecisionCases.lean` prints the
 counts by corpus and Lean function and checks membership against the guarded and skipped ID lists. Promotion combines `promotes`,
-`promotesIn` and `ambiguousAt`. For input-only counts, the corresponding query inside `FrontEndDecisionLeanArtifactTests` is
-`FrontEndDecisionCorpus.Programs.GroupBy(p => p.Corpus).ToDictionary(g => g.Key, g => Totals.Of(g))`.
-All 58 fields sum to their whole-corpus totals.
+`promotesIn` and `ambiguousAt`. The FD-P1 control's `afterExposureAt` guards are not decisions; the script prints them on a
+line of their own. It skips the clause-grouping comments, which also open with a LanguageSpec id: from `c120aa6e`, which added
+them, until 2026-12-02 they stopped the script. For input-only counts, the corresponding query inside
+`FrontEndDecisionLeanArtifactTests` is `FrontEndDecisionCorpus.Programs.GroupBy(p => p.Corpus).ToDictionary(g => g.Key, g => Totals.Of(g))`.
+All 61 fields sum to their whole-corpus totals.
 [Generated partition](../../lean/CoreTests/FrontEndDecisionCases.lean)
 
 The input checks run with `dotnet test dotnet/tests/KatLang.Tests/KatLang.Tests.csproj --filter FrontEndDecisionLeanArtifactTests`.
-`SkippedPrograms_AreExactlyTheEnumeratedReasons` checks exclusions. The coverage minima are pooled across corpora. All 25
-lower bounds in `CoverageRatchet_GuardedDecisionsCannotSilentlyShrink` and `SlotRoles_AreShownForEveryCalleeKindAndRole` hold.
-The five counts at their minimum (observed / floor) are parameter-owned open heads 9/9, conflicting levels 8/8, ambiguous probes 9/9,
-multi-name refusals 3/3 and reported value roles 3/3. The program and name-occurrence counts are 4,611/4,024 and 23,147/17,778.
+`SkippedPrograms_AreExactlyTheEnumeratedReasons` checks exclusions.
 [Test definitions](../../dotnet/tests/KatLang.Tests/FrontEndDecisionLeanArtifactTests.cs)
+
+**Coverage baseline (2026-12-02).** The coverage ratchet keeps one row per corpus (`CoverageBaseline`): the corpus's program
+count, a fingerprint of its inputs and 25 measures over its guarded programs. `CoverageRatchet_GuardedDecisionsCannotSilentlyShrink`
+checks the input count (including skipped programs) and each guarded measure against that corpus's row. Until
+2026-12-02 the 25 floors were pooled across corpora. The guarded program and name occurrence floors were 4,024 and 17,778
+against counts of 4,611 and 23,147. Between the ledger's table of 2026-11-21 (`1da02bc0`) and the 2026-12-01 recount the
+tutorial went from 189 fences to 180 and from 184 guarded programs to 174 while the pooled guarded count grew from 4,091 to 4,611.
+`CoverageRatchet_CatchesALossInOneCorpusThatAGainInAnotherHides` shows the difference on the current corpora: nine guarded
+tutorial programs lose their coverage and the same nine count again in the explorer, so all 25 pooled sums stay equal and only
+the tutorial's row fails. Moving a single skipped fence also fails the tutorial input floor while every guarded measure stays equal.
+
+The fingerprint covers the ordered program ids and sources. It uses the first 16 hex digits of SHA-256 over each UTF-8
+`id + "\n" + source + "\n\0"`, with CRLF normalized to LF. A shortfall with the same fingerprint reports ACCIDENTAL LOSS.
+With a different fingerprint it reports CORPUS REVISION. A source change can coincide with a collector regression. Check
+the corpus diff to establish which programs and decisions account for the shortfall. For a deliberate reduction, confirm the
+counts in the regenerated artifact with the recount script and record the revision, old and new row, and reason here before
+adopting the observed row printed by the test. Gains pass, and a recount may raise the rows.
+
+The rows were counted on 2026-12-02 at `464e8072`, where the decision counts are those of the 2026-12-01 recount (table below),
+and every measure stands at its row. The last column is the pooled sum, with the former pooled floor in parentheses.
+
+| Measure | Explorer | LanguageSpec | SEM-2B | Tutorial | Witnesses | All (former floor) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Programs | 2,821 | 888 | 744 | 180 | 48 | 4,681 |
+| Fingerprint | `14ba50b5792e5f5e` | `78e804310061e547` | `ed157409851cf14a` | `a13ecf339f1c9021` | `402511bb2da01cd9` | |
+| Guarded programs | 2,814 | 835 | 740 | 174 | 48 | 4,611 (4,024) |
+| Name occurrences | 8,817 | 4,239 | 8,917 | 835 | 339 | 23,147 (17,778) |
+| Parameter verdicts | 3,287 | 1,165 | 3,318 | 286 | 111 | 8,167 (6,169) |
+| Open heads | 42 | 111 | 0 | 3 | 0 | 156 (92) |
+| Parameter-owned open heads | 0 | 9 | 0 | 0 | 0 | 9 (9) |
+| Clause families | 57 | 59 | 22 | 16 | 9 | 163 (106) |
+| Families with no lifting signature | 5 | 15 | 0 | 7 | 3 | 30 (21) |
+| Levels with a forwarded parameter | 70 | 52 | 0 | 9 | 21 | 152 (81) |
+| Promotion probes over an owner chain | 4,729 | 1,847 | 3,400 | 398 | 150 | 10,524 (8,364) |
+| Promotion probes over an encoded tree | 34 | 103 | 0 | 5 | 6 | 148 (70) |
+| Promoted names | 199 | 144 | 0 | 69 | 0 | 412 (154) |
+| Names resolved through an open | 15 | 72 | 0 | 2 | 3 | 92 (36) |
+| Ambiguous probes | 3 | 5 | 0 | 1 | 0 | 9 (9) |
+| Own forwarding sources | 65 | 27 | 0 | 3 | 12 | 107 (45) |
+| Captured forwarding sources | 2 | 20 | 0 | 2 | 0 | 24 (9) |
+| Forwarded forwarding sources | 176 | 80 | 0 | 12 | 21 | 289 (113) |
+| Unavailable sources | 2 | 11 | 0 | 0 | 12 | 25 (20) |
+| Unavailable sources from bare-forwarding reports | 0 | 5 | 0 | 0 | 9 | 14 (13) |
+| Collision-checked levels | 121 | 381 | 81 | 12 | 3 | 598 (225) |
+| Levels with a reported collision | 0 | 6 | 2 | 0 | 0 | 8 (8) |
+| Validity-checked chains | 187 | 352 | 81 | 13 | 3 | 636 (213) |
+| Value roles shown | 6 | 7 | 0 | 1 | 24 | 38 (35) |
+| Unliftable-family reports | 0 | 0 | 0 | 0 | 3 | 3 (3) |
+| Callable roles shown | 251 | 71 | 12 | 20 | 36 | 390 (335) |
+| Multi-name refusals | 0 | 0 | 0 | 0 | 3 | 3 (3) |
+
+The decision census by corpus, as recounted on 2026-12-01 at `2c8701d2` and reproduced on 2026-12-02 at `464e8072`:
 
 | Corpus | Guarded / total programs | Decision guards before sharing | Promotion | Forwarding | Slots showing a role / candidate positions | Conflicting levels / checked | Invalid chains / checked |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -308,8 +362,12 @@ All 34 programs of each of its 65 value templates have the same levels and decis
 and the 604 admitted `special__` programs into 450 (12 shared with the templates). A block names more than one program for 2,446 of the 2,814 explorer programs, 299 of the 740 SEM-2B programs (a
 case's base and declaration-reorder share 25 blocks, its base and alpha-rename one, and the other 247 programs share with other
 cases), 253 of the 835 LanguageSpec programs, 63 of the 174 tutorial fences and 1 of the 48 witness members; 96 blocks name
-programs of two or three corpora. The module has 35,901 guard lines, including the 52 role-table, three prelude, seven
-clause-grouping and seven partition guards. FD-F1 and FD-F2 below record the by-shape supply. Their programs and every other
+programs of two or three corpora. On 2026-12-01 at `2c8701d2` the module had 35,901 guard lines: these 35,832 and the 52
+role-table, three prelude, seven clause-grouping and seven partition guards. FD-11's LanguageSpec grouping checks (`c120aa6e`,
+2026-12-02) raised it to 36,414 guard lines, 520 of them clause grouping: the seven witness checks, 511 LanguageSpec grouping
+checks and two leak controls. The FD-P1 control's 72 guard lines (below) raise it to 36,486; the 35,832 decision lines in 1,817
+blocks are unchanged. The clause-grouping checks are module-level, not decisions of the census, and the timings below stay
+attributed to the revision they measured. FD-F1 and FD-F2 below record the by-shape supply. Their programs and every other
 comparable decision stay in the differential.
 
 On 2026-12-01 at `2c8701d2`, the shared module took **299 s** to elaborate, and the same inputs expanded to one block per
@@ -430,13 +488,51 @@ over an open chain reads the resolved provider tree before exposure classificati
 same artifact with every tree taken from the complete pipeline instead: `lake env lean` then failed at exactly seven guards,
 each `promotesIn … == some false` for a name C# resolves through an open whose member or provider exposure later makes
 local-only, and the other 63 tree probes agreed. Rerun on 2026-12-01 at `2c8701d2` (in the scratch generator, `EncodeForPromotion(complete.Root, complete, walk.Levels)` in place of
-`EncodeForPromotion(beforeExposure, complete, walk.Levels)`, then `lake env lean` on its generated file), the control fails at 48 guard lines, 50 of the 148 tree probes, every one a
+`EncodeForPromotion(beforeExposure, complete, walk.Levels)`, then `lake env lean` on its generated file), the control failed at 48 guard lines, 50 of the 148 tree probes, every one a
 `promotesIn … == some false`: the seven of 2026-11-20, 40 cases of the exposure-shape family added on 2026-11-21 (two of them
 share a block with two of the seven) and three bug-hunt cases added on 2026-11-22 (`special__huntA7Anchor1H05OpenHeadBetween`,
 `hunt-exposure-opened-member-read-per-call`, `hunt-anchoring-open-member-and-carried-container`). With the pre-exposure tree all
-148 agree with C#, the nine ambiguous ones among them. `Promotion_FindsDeclarationsBeforeExposureClassifiesThem` pins the seven
-occurrences of 2026-11-20, not the 43 found since, and requires that no encoded tree holds a local-only exposure. The case
-`open-local-only-member-read-by-inferring-sibling` also checks that the later call can read the captured member.
+148 agree with C#, the nine ambiguous ones among them.
+
+Since 2026-12-02 the artifact maintains this control. Lean checks it when `lake build CoreTests` elaborates the module. Where the complete pipeline's
+tree, after exposure classification, prints differently from the detected one, the block also holds that tree (`_classified`)
+and asks each of the program's tree probes over it at a site of its own (`_c`): 62 of the 110 programs whose probes read a tree,
+in 59 blocks, with 75 probes on 72 `afterExposureAt` guard lines. A probe `ExposureSensitivePromotions` lists must be refused
+there as a local-only read (`.refusedLocalOnly`: `localOnlyProperty`, bare or under any context, such as the open's resolution); every other
+one must answer as at detection (`.resolved`, `.promoted` or `.ambiguous`). So Lean fails both when a listed probe stops being
+exposure-sensitive and when an unlisted one becomes so, and the list changes only with that evidence. It holds the 50 probes of
+the 2026-12-01 rerun, which the control finds unchanged at `464e8072`: they are refused on 48 lines, 28 bare (the opened member
+is local-only) and 20 under `while resolving open: …` (its provider is), and the other 25 probes, on 24 lines, answer as at
+detection (23 lines resolve, one is ambiguous). `Promotion_FindsDeclarationsBeforeExposureClassifiesThem` pins what C# can
+check: 50 distinct entries, 2 explorer and 48 LanguageSpec; each a guarded resolved probe over an encoded tree that holds no
+local-only exposure, in a program whose complete tree, the one the control reads, does and prints differently; the two blocks
+that each name two listed programs (`open-local-only-through-reference` with
+`exposure-shape-member-open-of-reference-row-capture-outside`, `open-local-only-enclosing-level` with
+`exposure-shape-member-enclosing-open-row-capture-outside`); exactly 48 emitted `.refusedLocalOnly` lines, each paired with a
+`promotesIn … == some false` guard at the same level and name and counted for every program in the block header; and
+no local-only exposure in any encoded tree the probes read. A listed program that leaves its corpus, is renamed or is no longer
+asked there fails that test. The case `open-local-only-member-read-by-inferring-sibling` also checks that the later call can
+read the captured member. The control adds 59 classified trees and 72 guard lines to the module. On 2026-12-02
+`lake build CoreTests` built the module in 296 s while building other modules in parallel, a figure not comparable with the
+timings recorded above.
+
+Negative controls (2026-12-02, at `464e8072` with this change, in scratch files, never the checkout). In Lean, on a file holding
+the artifact's definitions and its 59 controlled blocks verbatim (1,341 guards, about ten seconds per `lake env lean`): as
+generated, every guard holds. With each block's probe tree replaced by its classified one, the FD-P1 bug, exactly the 48
+`promotesIn … == some false` lines of the listed probes fail, the lines whose control expects `.refusedLocalOnly`. Each of the
+following fails at exactly one guard, the control of the probe it targets: expecting `.resolved` for a listed probe (run for
+`hunt-anchoring-open-member-and-carried-container`, and for the line `open-local-only-through-reference` shares), expecting
+`.refusedLocalOnly` for an unlisted one (`open-local-only-through-capture-row`: its classified tree makes `G` and `Q`
+local-only, but the probe reads `Q` at its own level inside `G`, not through the open), and printing a listed probe's
+classified tree with its local-only members as ordinary ones (`exposure-shape-carrier-dotted-open-row-capture-inside`). In C#,
+a `git archive` export with this change and three mutants behind an environment switch (one build; one run of
+`FrontEndDecisionLeanArtifactTests` each, whose 31 tests pass unswitched): taking the classified tree as the probes' tree fails
+`Promotion_FindsDeclarationsBeforeExposureClassifiesThem` on all 50 entries (their classified tree now prints as the detected
+one, so no control is asked) and the artifact freshness test. Removing `hunt-anchoring-open-member-and-carried-container`
+from the LanguageSpec corpus fails the FD-P1 test (the entry names no program), the freshness test and the ratchet, as a
+LanguageSpec CORPUS REVISION (887 programs against 888, nine measures below the row). A skip rule that swallows the tutorial
+fences from `fence-171` on fails the ratchet as a tutorial ACCIDENTAL LOSS (fingerprint unchanged; guarded programs 166
+against 174, three more measures below the row), `SkippedPrograms_AreExactlyTheEnumeratedReasons` and the freshness test.
 
 Mutation evidence (2026-11-15, in a scratch `git archive` export, never the checkout): with `StaticStructureOperation.Binding`
 changed so that a captured ancestor parameter named `pi` no longer owns the name, exactly one verdict flips

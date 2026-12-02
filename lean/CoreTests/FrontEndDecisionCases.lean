@@ -55,9 +55,11 @@ What is compared (generator: dotnet/tests/KatLang.Tests/FrontEndDecisionCorpus.c
   and, over an encoded tree only, a program with an invalid open target or an unsupported literal or anonymous block address.
   Promotion is decided at DETECTION, on declarations no pass has classified yet: an encoded tree holds every
   property as written (no local-only exposure), so a member or provider the complete pipeline later makes
-  local-only is found here as C# found it (FD-P1: over a tree taken after exposure classification such probes
-  answer otherwise, as the ledger's control records; `Promotion_FindsDeclarationsBeforeExposureClassifiesThem`
-  pins seven of them);
+  local-only is found here as C# found it. THE FD-P1 CONTROL: where the complete pipeline's tree, after exposure
+  classification, prints differently (`_classified`), every probe over the tree is asked over that tree too
+  (`afterExposureAt`, sites `_c`) and must answer as it did at detection, or, for each probe
+  `Promotion_FindsDeclarationsBeforeExposureClassifiesThem` pins as exposure-sensitive, be refused there as a
+  local-only read: the probes a generator that took that tree would get wrong;
 - `forwardingSource` — each requested capture of a lifted call against the corresponding synthesized
   argument, in order (including repeated names). The entire set of lifts agrees with the resolver's
   synthesis counter. An argument reads a parameter added to this level, one it already owned or the
@@ -119,6 +121,8 @@ Partition:
   of 110 programs): 412 promoted, 10251 resolved (92 through an open), 9 ambiguous; not asked: 276 owned
   by an enclosing parameter, 768 not participating, 41 a C#-only prelude member;
   not guarded over an encoded tree: 17 in a program with an invalid open, 1 in a program the encoder cannot spell, 2 with no property path
+- FD-P1 control: 62 of those 110 programs have a tree that prints differently after exposure classification;
+  their 75 probes over it: 50 refused as a local-only read (pinned as exposure-sensitive), 25 answer as at detection
 - forwarding: 420 reads (107 own, 24 captured, 289 forwarded) in 267 lifted calls;
   10 of the own reads supplied by shape under another name (7 FD-F1, 3 FD-F2); unattributed lifts: 0
 - refused forwards: 25 unavailable sources (11 at closed value operands, 14 from bare-forwarding reports);
@@ -233,6 +237,35 @@ def treeSite (program : Expr) (path : List SiteStep) : Option (Algorithm × Eval
           pure (child, site.2.push child))
         (wired, base.push wired)
   | _ => none
+
+/-- FD-P1 CONTROL. Promotion is decided at detection, on declarations no pass has classified, so every probe over
+    an encoded tree reads it BEFORE exposure classification (`_tree`). Where the tree the complete pipeline
+    returns, after exposure classification, prints differently (`_classified`), each such probe is asked over it
+    as well, at a site of its own (`_c`): it must answer as it did at detection, or, where
+    `Promotion_FindsDeclarationsBeforeExposureClassifiesThem` pins it as exposure-sensitive, be refused there as
+    a local-only read, because that tree makes the member or the provider its open names local-only. A
+    generator that took the classified tree would get exactly those probes wrong. -/
+inductive AfterExposure where
+  | promoted
+  | resolved
+  | ambiguous
+  | refusedLocalOnly
+  | other
+  deriving BEq, Repr
+
+/-- A local-only refusal, under any context an open's resolution wraps it in. -/
+def refusesLocalOnly : Error -> Bool
+  | .localOnlyProperty .. => true
+  | .withContext _ inner => refusesLocalOnly inner
+  | _ => false
+
+def afterExposureAt (site : Option (Algorithm × EvalCtx)) (name : Ident) : AfterExposure :=
+  match promotionAt site name with
+  | some (.ok true) => .promoted
+  | some (.ok false) => .resolved
+  | some (.error (.ambiguousOpen found _)) => if found == name then .ambiguous else .other
+  | some (.error error) => if refusesLocalOnly error then .refusedLocalOnly else .other
+  | none => .other
 
 /-- CLAUSE GROUPING (Q-35, decided 2026-11-30): whether Lean's own `Algorithm.elaborateClauseGroup`, applied to the
     ordered pre-grouping clauses the C# parser handed to `Algorithm.ElaborateClauseGroup`, builds exactly the
@@ -5244,6 +5277,9 @@ def p139_4 : List OwnerLevel := { parameters := [], properties := [] } :: p139_3
 def p139_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (.alias none [(.dotCall (.resolve "Outer") "Lib" none)] [] (.resolve "X") none false), privateProp "Outer" (alg ["p"] [] [publicProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [(.binary .add (.param "p") (.num 101))])] [])] [.num 0])] [.resolve "A"])
 def p139_s1 : Option (Algorithm × EvalCtx) := treeSite p139_tree [.property "A"]
+def p139_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "A" (.alias none [(.dotCall (.resolve "Outer") "Lib" none)] [] (.resolve "X") none false), privateProp "Outer" (alg ["p"] [] [publicProp "Lib" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["p"]) (alg [] [] [] [(.binary .add (.param "p") (.num 101))])) with requiredOwnerDepths := some [("p", some 1)] }] [])] [.num 0])] [.resolve "A"])
+def p139_c1 : Option (Algorithm × EvalCtx) := treeSite p139_classified [.property "A"]
 #guard selectOwnedDeclaration p139_1 "Outer" == .property 1
 #guard openHead? (elaborateOpenHead p139_1 "Outer") == some (false, "Outer")
 #guard selectOwnedDeclaration p139_1 "X" == .none
@@ -5254,6 +5290,7 @@ def p139_s1 : Option (Algorithm × EvalCtx) := treeSite p139_tree [.property "A"
 #guard elaboratesToParameter p139_0 "A" == false
 #guard promotes p139_0 "A" == some false
 #guard promotesIn p139_s1 "X" == some false
+#guard afterExposureAt p139_c1 "X" == .refusedLocalOnly
 #guard ownedConflicts p139_2 == []
 #guard ownedConflicts p139_3 == []
 #guard validOwnedDeclarations p139_4 == true
@@ -5655,6 +5692,9 @@ def p161_6 : List OwnerLevel := { parameters := [], properties := [] } :: p161_5
 def p161_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Pub" (alg [] [] [publicProp "X" (alg [] [] [] [.num 101])] []), privateProp "A" (alg [] [.resolve "Pub", (.dotCall (.resolve "Outer") "Lib" none)] [] [.resolve "X"]), privateProp "Outer" (alg ["p"] [] [publicProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [(.binary .add (.param "p") (.num 202))])] [])] [.num 0])] [.resolve "A"])
 def p161_s3 : Option (Algorithm × EvalCtx) := treeSite p161_tree [.property "A"]
+def p161_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Pub" (alg [] [] [publicProp "X" (alg [] [] [] [.num 101])] []), privateProp "A" (alg [] [.resolve "Pub", (.dotCall (.resolve "Outer") "Lib" none)] [] [.resolve "X"]), privateProp "Outer" (alg ["p"] [] [publicProp "Lib" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["p"]) (alg [] [] [] [(.binary .add (.param "p") (.num 202))])) with requiredOwnerDepths := some [("p", some 1)] }] [])] [.num 0])] [.resolve "A"])
+def p161_c3 : Option (Algorithm × EvalCtx) := treeSite p161_classified [.property "A"]
 #guard selectOwnedDeclaration p161_3 "Pub" == .property 1
 #guard openHead? (elaborateOpenHead p161_3 "Pub") == some (false, "Pub")
 #guard selectOwnedDeclaration p161_3 "Outer" == .property 1
@@ -5667,6 +5707,7 @@ def p161_s3 : Option (Algorithm × EvalCtx) := treeSite p161_tree [.property "A"
 #guard elaboratesToParameter p161_0 "A" == false
 #guard promotes p161_0 "A" == some false
 #guard ambiguousAt p161_s3 "X"
+#guard afterExposureAt p161_c3 "X" == .ambiguous
 #guard ownedConflicts p161_4 == []
 #guard ownedConflicts p161_5 == []
 #guard validOwnedDeclarations p161_6 == true
@@ -12148,6 +12189,11 @@ def p346_tree : Expr :=
 def p346_s3 : Option (Algorithm × EvalCtx) := treeSite p346_tree [.property "F", .property "P3"]
 def p346_s6 : Option (Algorithm × EvalCtx) := treeSite p346_tree [.property "F", .property "B4", .property "Q"]
 def p346_s7 : Option (Algorithm × EvalCtx) := treeSite p346_tree [.property "F", .property "B4", .property "R"]
+def p346_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [.resolve "B4"] [{ (privateLocalProp "P2" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.binary .mul (.num 3) (.param "y")) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P3" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.resolve "if") [(.comparison (.resolve "P2") [{ op := .gt, operand := (.num 4) }]), (.index (.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), (.algorithmExpr (alg ["x"] [] [] [(.binary .mul (.param "x") (.resolve "P2"))]))]) [.num 1]), .num 5])])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "B4" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.index (.listLiteral [.resolve "P2", .resolve "P3"]) [.num 0])])) with requiredOwnerDepths := some [("y", some 1)] }, { (publicLocalProp "R" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.param "y"))])) with requiredOwnerDepths := some [("y", some 1)] }] []), { (privateLocalProp "K1" (.localCapturedAncestorParams ["y"]) (.conditional none [] [⟨.litInt 0, (alg [] [] [] [(.binary .sub (.num 2) (.binary .mul (.param "y") (.param "y")))])⟩, ⟨.bind "m", (alg [] [] [] [(.binary .add (.param "m") (.num 8))])⟩])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "H5" (.localCapturedAncestorParams ["y"]) (alg ["z"] [] [] [(.binary .add (.binary .add (.binary .add (.param "z") (.dotCall (.resolve "B4") "Q" none)) (.dotCall (.resolve "B4") "Q" none)) (.dotCall (.resolve "B4") "R" none))])) with requiredOwnerDepths := some [("y", some 0)] }] [(.binary .add (.binary .add (.dotCall (.resolve "B4") "Q" none) (.resolve "R")) (.resolve "Q"))])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2])])
+def p346_c3 : Option (Algorithm × EvalCtx) := treeSite p346_classified [.property "F", .property "P3"]
+def p346_c6 : Option (Algorithm × EvalCtx) := treeSite p346_classified [.property "F", .property "B4", .property "Q"]
+def p346_c7 : Option (Algorithm × EvalCtx) := treeSite p346_classified [.property "F", .property "B4", .property "R"]
 #guard selectOwnedDeclaration p346_1 "B4" == .property 0 -- x2
 #guard openHead? (elaborateOpenHead p346_1 "B4") == some (false, "B4")
 #guard selectOwnedDeclaration p346_2 "y" == .parameter 1
@@ -12191,13 +12237,19 @@ def p346_s7 : Option (Algorithm × EvalCtx) := treeSite p346_tree [.property "F"
 #guard elaboratesToParameter p346_0 "F" == false -- x2
 #guard promotes p346_0 "F" == some false
 #guard promotesIn p346_s3 "if" == some false
+#guard afterExposureAt p346_c3 "if" == .resolved
 #guard promotesIn p346_s3 "P2" == some false
+#guard afterExposureAt p346_c3 "P2" == .resolved
 #guard promotesIn p346_s3 "map" == some false
+#guard afterExposureAt p346_c3 "map" == .resolved
 -- promotion at level 4 of "x" omitted (no property path)
 -- promotion at level 4 of "P2" omitted (no property path)
 #guard promotesIn p346_s6 "P2" == some false
+#guard afterExposureAt p346_c6 "P2" == .resolved
 #guard promotesIn p346_s6 "P3" == some false
+#guard afterExposureAt p346_c6 "P3" == .resolved
 #guard promotesIn p346_s7 "Q" == some false
+#guard afterExposureAt p346_c7 "Q" == .resolved
 #guard ownedConflicts p346_1 == []
 #guard ownedConflicts p346_5 == []
 #guard validOwnedDeclarations p346_2 == true
@@ -14772,6 +14824,9 @@ def p421_5 : List OwnerLevel := { parameters := [], properties := [] } :: p421_2
 def p421_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [] [privateProp "Mid" (.alias none [] [privateProp "Lib" (alg [] [] [publicProp "X" (.alias none [] [] (.param "p"))] []), privateProp "Inner" (.alias none [.resolve "Lib"] [] (.resolve "X") none false)] (.resolve "Inner") none false)] [.resolve "Mid"])] [(.call (.resolve "Outer") [.num 1]), (.call (.resolve "Outer") [.num 2])])
 def p421_s5 : Option (Algorithm × EvalCtx) := treeSite p421_tree [.property "Outer", .property "Mid", .property "Inner"]
+def p421_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [] [{ (privateLocalProp "Mid" (.localCapturedAncestorParams ["p"]) (.alias none [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["p"]) (.alias none [] [] (.param "p"))) with requiredOwnerDepths := some [("p", some 2)] }] []), { (privateLocalProp "Inner" (.localCapturedAncestorParams ["p"]) (.alias none [.resolve "Lib"] [] (.resolve "X") none false)) with requiredOwnerDepths := some [("p", some 1)] }] (.resolve "Inner") none false)) with requiredOwnerDepths := some [("p", some 0)] }] [.resolve "Mid"])] [(.call (.resolve "Outer") [.num 1]), (.call (.resolve "Outer") [.num 2])])
+def p421_c5 : Option (Algorithm × EvalCtx) := treeSite p421_classified [.property "Outer", .property "Mid", .property "Inner"]
 #guard selectOwnedDeclaration p421_4 "p" == .parameter 3
 #guard elaboratesToParameter p421_4 "p" == true
 #guard selectOwnedDeclaration p421_5 "Lib" == .property 1
@@ -14787,6 +14842,7 @@ def p421_s5 : Option (Algorithm × EvalCtx) := treeSite p421_tree [.property "Ou
 #guard promotes p421_0 "Outer" == some false
 #guard promotes p421_2 "Inner" == some false
 #guard promotesIn p421_s5 "X" == some false
+#guard afterExposureAt p421_c5 "X" == .refusedLocalOnly
 #guard ownedConflicts p421_1 == []
 #guard ownedConflicts p421_2 == []
 #guard ownedConflicts p421_3 == []
@@ -18574,6 +18630,9 @@ def p624_4 : List OwnerLevel := { parameters := [], properties := [] } :: p624_3
 def p624_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "G" (.alias none [] [privateProp "Q" (alg [] [] [] [(.binary .add (.param "p") (.num 1))])] (.resolve "Q") none false)] [])] [.resolve "G"])] [(.call (.resolve "Outer") [.num 1])])
 def p624_s3 : Option (Algorithm × EvalCtx) := treeSite p624_tree [.property "Outer", .property "Lib", .property "G"]
+def p624_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "G" (.localCapturedAncestorParams ["p"]) (.alias none [] [{ (privateLocalProp "Q" (.localCapturedAncestorParams ["p"]) (alg [] [] [] [(.binary .add (.param "p") (.num 1))])) with requiredOwnerDepths := some [("p", some 2)] }] (.resolve "Q") none false)) with requiredOwnerDepths := some [("p", some 1)] }] [])] [.resolve "G"])] [(.call (.resolve "Outer") [.num 1])])
+def p624_c3 : Option (Algorithm × EvalCtx) := treeSite p624_classified [.property "Outer", .property "Lib", .property "G"]
 #guard selectOwnedDeclaration p624_1 "Lib" == .property 0
 #guard openHead? (elaborateOpenHead p624_1 "Lib") == some (false, "Lib")
 #guard selectOwnedDeclaration p624_4 "p" == .parameter 3
@@ -18586,6 +18645,7 @@ def p624_s3 : Option (Algorithm × EvalCtx) := treeSite p624_tree [.property "Ou
 #guard elaboratesToParameter p624_0 "Outer" == false
 #guard promotes p624_0 "Outer" == some false
 #guard promotesIn p624_s3 "Q" == some false
+#guard afterExposureAt p624_c3 "Q" == .resolved
 #guard ownedConflicts p624_1 == []
 #guard ownedConflicts p624_2 == []
 #guard ownedConflicts p624_3 == []
@@ -18601,6 +18661,9 @@ def p625_5 : List OwnerLevel := { parameters := [], properties := [] } :: p625_2
 def p625_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "G" (.alias none [] [privateProp "Q" (alg [] [] [] [.num 7])] (.resolve "Q") none false), privateProp "Q" (alg [] [] [] [(.binary .add (.param "p") (.num 1))])] [])] [.resolve "G"])] [(.call (.resolve "Outer") [.num 1])])
 def p625_s3 : Option (Algorithm × EvalCtx) := treeSite p625_tree [.property "Outer", .property "Lib", .property "G"]
+def p625_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "G" (.alias none [] [privateProp "Q" (alg [] [] [] [.num 7])] (.resolve "Q") none false), { (privateLocalProp "Q" (.localCapturedAncestorParams ["p"]) (alg [] [] [] [(.binary .add (.param "p") (.num 1))])) with requiredOwnerDepths := some [("p", some 1)] }] [])] [.resolve "G"])] [(.call (.resolve "Outer") [.num 1])])
+def p625_c3 : Option (Algorithm × EvalCtx) := treeSite p625_classified [.property "Outer", .property "Lib", .property "G"]
 #guard selectOwnedDeclaration p625_1 "Lib" == .property 0
 #guard openHead? (elaborateOpenHead p625_1 "Lib") == some (false, "Lib")
 #guard selectOwnedDeclaration p625_3 "Q" == .property 0
@@ -18613,6 +18676,7 @@ def p625_s3 : Option (Algorithm × EvalCtx) := treeSite p625_tree [.property "Ou
 #guard elaboratesToParameter p625_0 "Outer" == false
 #guard promotes p625_0 "Outer" == some false
 #guard promotesIn p625_s3 "Q" == some false
+#guard afterExposureAt p625_c3 "Q" == .resolved
 #guard ownedConflicts p625_1 == []
 #guard ownedConflicts p625_2 == []
 #guard ownedConflicts p625_3 == []
@@ -18885,6 +18949,9 @@ def p643_4 : List OwnerLevel := { parameters := [], properties := [] } :: p643_1
 def p643_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "X" (.alias none [] [] (.param "p"))] []), privateProp "Y" (alg [] [] [] [(.binary .add (.resolve "X") (.num 0))])] [.resolve "Y"])] [(.call (.resolve "Outer") [.num 1])])
 def p643_s4 : Option (Algorithm × EvalCtx) := treeSite p643_tree [.property "Outer", .property "Y"]
+def p643_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["p"]) (.alias none [] [] (.param "p"))) with requiredOwnerDepths := some [("p", some 1)] }] []), { (privateLocalProp "Y" (.localCapturedAncestorParams ["p"]) (alg [] [] [] [(.binary .add (.resolve "X") (.num 0))])) with requiredOwnerDepths := some [("p", some 0)] }] [.resolve "Y"])] [(.call (.resolve "Outer") [.num 1])])
+def p643_c4 : Option (Algorithm × EvalCtx) := treeSite p643_classified [.property "Outer", .property "Y"]
 #guard selectOwnedDeclaration p643_1 "Lib" == .property 0
 #guard openHead? (elaborateOpenHead p643_1 "Lib") == some (false, "Lib")
 #guard selectOwnedDeclaration p643_3 "p" == .parameter 2
@@ -18897,6 +18964,7 @@ def p643_s4 : Option (Algorithm × EvalCtx) := treeSite p643_tree [.property "Ou
 #guard elaboratesToParameter p643_0 "Outer" == false
 #guard promotes p643_0 "Outer" == some false
 #guard promotesIn p643_s4 "X" == some false
+#guard afterExposureAt p643_c4 "X" == .refusedLocalOnly
 #guard ownedConflicts p643_1 == []
 #guard ownedConflicts p643_2 == []
 #guard validOwnedDeclarations p643_3 == true
@@ -18998,6 +19066,9 @@ def p647_6 : List OwnerLevel := { parameters := [], properties := [] } :: p647_1
 def p647_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)] [.num 0]), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none))), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p647_s6 : Option (Algorithm × EvalCtx) := treeSite p647_tree [.property "F", .property "A"]
+def p647_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p647_c6 : Option (Algorithm × EvalCtx) := treeSite p647_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p647_3 "y" == .parameter 2
 #guard elaboratesToParameter p647_3 "y" == true
 #guard selectOwnedDeclaration p647_5 "Lib" == .property 1
@@ -19017,6 +19088,7 @@ def p647_s6 : Option (Algorithm × EvalCtx) := treeSite p647_tree [.property "F"
 #guard promotes p647_0 "F" == some false
 #guard promotes p647_5 "Lib" == some false
 #guard promotesIn p647_s6 "Q" == some false
+#guard afterExposureAt p647_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p647_1 == []
 #guard ownedConflicts p647_2 == []
 #guard ownedConflicts p647_3 == []
@@ -19036,6 +19108,9 @@ def p648_5 : List OwnerLevel := { parameters := [], properties := [] } :: p648_1
 def p648_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)] [.num 0]), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p648_s5 : Option (Algorithm × EvalCtx) := treeSite p648_tree [.property "F", .property "A"]
+def p648_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p648_c5 : Option (Algorithm × EvalCtx) := treeSite p648_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p648_1 "Lib" == .property 0
 #guard openHead? (elaborateOpenHead p648_1 "Lib") == some (false, "Lib")
 #guard selectOwnedDeclaration p648_3 "y" == .parameter 2
@@ -19050,6 +19125,7 @@ def p648_s5 : Option (Algorithm × EvalCtx) := treeSite p648_tree [.property "F"
 #guard elaboratesToParameter p648_0 "A" == false
 #guard promotes p648_0 "F" == some false
 #guard promotesIn p648_s5 "Q" == some false
+#guard afterExposureAt p648_c5 "Q" == .refusedLocalOnly
 #guard ownedConflicts p648_1 == []
 #guard ownedConflicts p648_2 == []
 #guard ownedConflicts p648_3 == []
@@ -19067,6 +19143,9 @@ def p649_6 : List OwnerLevel := { parameters := [], properties := [] } :: p649_1
 def p649_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [.resolve "L"] [privateProp "L" (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (.alias none [] [] (.param "y"))] [.num 0])] [])) "Sub" none))), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p649_s6 : Option (Algorithm × EvalCtx) := treeSite p649_tree [.property "F", .property "A"]
+def p649_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [.resolve "L"] [privateProp "L" (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 3)] }] [.num 0])] [])) "Sub" none))), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p649_c6 : Option (Algorithm × EvalCtx) := treeSite p649_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p649_1 "L" == .property 0
 #guard openHead? (elaborateOpenHead p649_1 "L") == some (false, "L")
 #guard selectOwnedDeclaration p649_5 "y" == .parameter 4
@@ -19081,6 +19160,7 @@ def p649_s6 : Option (Algorithm × EvalCtx) := treeSite p649_tree [.property "F"
 #guard elaboratesToParameter p649_0 "F" == false -- x2
 #guard promotes p649_0 "F" == some false
 #guard promotesIn p649_s6 "Q" == some false
+#guard afterExposureAt p649_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p649_1 == []
 #guard ownedConflicts p649_3 == []
 #guard ownedConflicts p649_4 == []
@@ -19236,6 +19316,9 @@ def p655_5 : List OwnerLevel := { parameters := [], properties := [] } :: p655_1
 def p655_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [.resolve "L", .resolve "Other"] [privateProp "L" (.alias none [] [] (.param "y")), privateProp "Other" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] []), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p655_s5 : Option (Algorithm × EvalCtx) := treeSite p655_tree [.property "F", .property "A"]
+def p655_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [.resolve "L", .resolve "Other"] [{ (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Other" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] []), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p655_c5 : Option (Algorithm × EvalCtx) := treeSite p655_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p655_1 "L" == .property 0
 #guard openHead? (elaborateOpenHead p655_1 "L") == some (false, "L")
 #guard selectOwnedDeclaration p655_1 "Other" == .property 0
@@ -19252,6 +19335,7 @@ def p655_s5 : Option (Algorithm × EvalCtx) := treeSite p655_tree [.property "F"
 #guard elaboratesToParameter p655_0 "A" == false
 #guard promotes p655_0 "F" == some false
 #guard promotesIn p655_s5 "Q" == some false
+#guard afterExposureAt p655_c5 "Q" == .resolved
 #guard ownedConflicts p655_1 == []
 #guard ownedConflicts p655_3 == []
 #guard validOwnedDeclarations p655_2 == true
@@ -21789,6 +21873,9 @@ def p802_4 : List OwnerLevel := { parameters := [], properties := [] } :: p802_1
 def p802_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "X" (.alias none [] [] (.param "p"))] []), publicProp "Y" (.alias none [] [] (.resolve "X"))] [.resolve "Y"])] [(.dotCall (.resolve "Outer") "Y" none)])
 def p802_s4 : Option (Algorithm × EvalCtx) := treeSite p802_tree [.property "Outer", .property "Y"]
+def p802_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["p"]) (.alias none [] [] (.param "p"))) with requiredOwnerDepths := some [("p", some 1)] }] []), { (publicLocalProp "Y" (.localCapturedAncestorParams ["p"]) (.alias none [] [] (.resolve "X"))) with requiredOwnerDepths := some [("p", some 0)] }] [.resolve "Y"])] [(.dotCall (.resolve "Outer") "Y" none)])
+def p802_c4 : Option (Algorithm × EvalCtx) := treeSite p802_classified [.property "Outer", .property "Y"]
 #guard selectOwnedDeclaration p802_1 "Lib" == .property 0
 #guard openHead? (elaborateOpenHead p802_1 "Lib") == some (false, "Lib")
 #guard selectOwnedDeclaration p802_3 "p" == .parameter 2
@@ -21803,6 +21890,7 @@ def p802_s4 : Option (Algorithm × EvalCtx) := treeSite p802_tree [.property "Ou
 #guard elaboratesToParameter p802_0 "Y" == false
 #guard promotes p802_0 "Outer" == some false
 #guard promotesIn p802_s4 "X" == some false
+#guard afterExposureAt p802_c4 "X" == .refusedLocalOnly
 #guard ownedConflicts p802_1 == []
 #guard ownedConflicts p802_2 == []
 #guard validOwnedDeclarations p802_3 == true
@@ -21818,6 +21906,9 @@ def p803_5 : List OwnerLevel := { parameters := [], properties := [] } :: p803_2
 def p803_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [] [privateProp "Mid" (.alias none [] [privateProp "Lib" (alg [] [] [publicProp "X" (.alias none [] [] (.param "p"))] []), privateProp "Inner" (.alias none [.resolve "Lib"] [] (.resolve "X") none false)] (.resolve "Inner") none false)] [.resolve "Mid"])] [(.dotCall (.resolve "Outer") "Mid" none)])
 def p803_s5 : Option (Algorithm × EvalCtx) := treeSite p803_tree [.property "Outer", .property "Mid", .property "Inner"]
+def p803_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [] [{ (privateLocalProp "Mid" (.localCapturedAncestorParams ["p"]) (.alias none [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["p"]) (.alias none [] [] (.param "p"))) with requiredOwnerDepths := some [("p", some 2)] }] []), { (privateLocalProp "Inner" (.localCapturedAncestorParams ["p"]) (.alias none [.resolve "Lib"] [] (.resolve "X") none false)) with requiredOwnerDepths := some [("p", some 1)] }] (.resolve "Inner") none false)) with requiredOwnerDepths := some [("p", some 0)] }] [.resolve "Mid"])] [(.dotCall (.resolve "Outer") "Mid" none)])
+def p803_c5 : Option (Algorithm × EvalCtx) := treeSite p803_classified [.property "Outer", .property "Mid", .property "Inner"]
 #guard selectOwnedDeclaration p803_4 "p" == .parameter 3
 #guard elaboratesToParameter p803_4 "p" == true
 #guard selectOwnedDeclaration p803_5 "Lib" == .property 1
@@ -21835,6 +21926,7 @@ def p803_s5 : Option (Algorithm × EvalCtx) := treeSite p803_tree [.property "Ou
 #guard promotes p803_0 "Outer" == some false
 #guard promotes p803_2 "Inner" == some false
 #guard promotesIn p803_s5 "X" == some false
+#guard afterExposureAt p803_c5 "X" == .refusedLocalOnly
 #guard ownedConflicts p803_1 == []
 #guard ownedConflicts p803_2 == []
 #guard ownedConflicts p803_3 == []
@@ -22359,6 +22451,9 @@ def p834_4 : List OwnerLevel := { parameters := [], properties := [] } :: p834_1
 def p834_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["n"] [] [privateProp "Lib" (.alias none [] [publicProp "X" (alg [] [] [] [.num 10])] (.param "n") none false), privateProp "P" (.alias none [.resolve "Lib"] [] (.resolve "X") none false)] [(.binary .add (.resolve "P") (.resolve "Lib"))])] [(.call (.resolve "Outer") [.num 1])])
 def p834_s4 : Option (Algorithm × EvalCtx) := treeSite p834_tree [.property "Outer", .property "P"]
+def p834_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["n"] [] [{ (privateLocalProp "Lib" (.localCapturedAncestorParams ["n"]) (.alias none [] [publicProp "X" (alg [] [] [] [.num 10])] (.param "n") none false)) with requiredOwnerDepths := some [("n", some 0)] }, privateProp "P" (.alias none [.resolve "Lib"] [] (.resolve "X") none false)] [(.binary .add (.resolve "P") (.resolve "Lib"))])] [(.call (.resolve "Outer") [.num 1])])
+def p834_c4 : Option (Algorithm × EvalCtx) := treeSite p834_classified [.property "Outer", .property "P"]
 #guard selectOwnedDeclaration p834_2 "n" == .parameter 1
 #guard elaboratesToParameter p834_2 "n" == true
 #guard selectOwnedDeclaration p834_4 "Lib" == .property 1
@@ -22373,6 +22468,7 @@ def p834_s4 : Option (Algorithm × EvalCtx) := treeSite p834_tree [.property "Ou
 #guard elaboratesToParameter p834_0 "Outer" == false
 #guard promotes p834_0 "Outer" == some false
 #guard promotesIn p834_s4 "X" == some false
+#guard afterExposureAt p834_c4 "X" == .resolved
 #guard ownedConflicts p834_1 == []
 #guard ownedConflicts p834_2 == []
 #guard validOwnedDeclarations p834_3 == true
@@ -24077,6 +24173,9 @@ def p906_5 : List OwnerLevel := { parameters := [], properties := [] } :: p906_1
 def p906_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)] [.num 0]), privateProp "A" (alg [] [(.dotCall (.resolve "Lib") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p906_s5 : Option (Algorithm × EvalCtx) := treeSite p906_tree [.property "F", .property "A"]
+def p906_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Lib") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p906_c5 : Option (Algorithm × EvalCtx) := treeSite p906_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p906_3 "y" == .parameter 2
 #guard elaboratesToParameter p906_3 "y" == true
 #guard selectOwnedDeclaration p906_5 "Lib" == .property 1
@@ -24089,6 +24188,7 @@ def p906_s5 : Option (Algorithm × EvalCtx) := treeSite p906_tree [.property "F"
 #guard elaboratesToParameter p906_0 "F" == false -- x2
 #guard promotes p906_0 "F" == some false
 #guard promotesIn p906_s5 "Q" == some false
+#guard afterExposureAt p906_c5 "Q" == .refusedLocalOnly
 #guard ownedConflicts p906_1 == []
 #guard ownedConflicts p906_2 == []
 #guard ownedConflicts p906_3 == []
@@ -24105,6 +24205,9 @@ def p907_5 : List OwnerLevel := { parameters := [], properties := [] } :: p907_1
 def p907_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)] [.num 0]), privateProp "A" (alg [] [(.dotCall (.resolve "Lib") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p907_s5 : Option (Algorithm × EvalCtx) := treeSite p907_tree [.property "F", .property "A"]
+def p907_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Lib") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p907_c5 : Option (Algorithm × EvalCtx) := treeSite p907_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p907_3 "y" == .parameter 2
 #guard elaboratesToParameter p907_3 "y" == true
 #guard selectOwnedDeclaration p907_5 "Lib" == .property 1
@@ -24119,6 +24222,7 @@ def p907_s5 : Option (Algorithm × EvalCtx) := treeSite p907_tree [.property "F"
 #guard elaboratesToParameter p907_0 "A" == false
 #guard promotes p907_0 "F" == some false
 #guard promotesIn p907_s5 "Q" == some false
+#guard afterExposureAt p907_c5 "Q" == .refusedLocalOnly
 #guard ownedConflicts p907_1 == []
 #guard ownedConflicts p907_2 == []
 #guard ownedConflicts p907_3 == []
@@ -24135,6 +24239,9 @@ def p908_5 : List OwnerLevel := { parameters := [], properties := [] } :: p908_1
 def p908_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (.alias none [] [] (.param "y"))] [.num 0])] [.num 0]), privateProp "A" (alg [] [(.dotCall (.resolve "Lib") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p908_s5 : Option (Algorithm × EvalCtx) := treeSite p908_tree [.property "F", .property "A"]
+def p908_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Lib") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p908_c5 : Option (Algorithm × EvalCtx) := treeSite p908_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p908_4 "y" == .parameter 3
 #guard elaboratesToParameter p908_4 "y" == true
 #guard selectOwnedDeclaration p908_5 "Lib" == .property 1
@@ -24147,6 +24254,7 @@ def p908_s5 : Option (Algorithm × EvalCtx) := treeSite p908_tree [.property "F"
 #guard elaboratesToParameter p908_0 "F" == false -- x2
 #guard promotes p908_0 "F" == some false
 #guard promotesIn p908_s5 "Q" == some false
+#guard afterExposureAt p908_c5 "Q" == .refusedLocalOnly
 #guard ownedConflicts p908_1 == []
 #guard ownedConflicts p908_2 == []
 #guard ownedConflicts p908_3 == []
@@ -24163,6 +24271,9 @@ def p909_5 : List OwnerLevel := { parameters := [], properties := [] } :: p909_1
 def p909_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (.alias none [] [] (.param "y"))] [.num 0])] [.num 0]), privateProp "A" (alg [] [(.dotCall (.resolve "Lib") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p909_s5 : Option (Algorithm × EvalCtx) := treeSite p909_tree [.property "F", .property "A"]
+def p909_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Lib") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p909_c5 : Option (Algorithm × EvalCtx) := treeSite p909_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p909_4 "y" == .parameter 3
 #guard elaboratesToParameter p909_4 "y" == true
 #guard selectOwnedDeclaration p909_5 "Lib" == .property 1
@@ -24177,6 +24288,7 @@ def p909_s5 : Option (Algorithm × EvalCtx) := treeSite p909_tree [.property "F"
 #guard elaboratesToParameter p909_0 "A" == false
 #guard promotes p909_0 "F" == some false
 #guard promotesIn p909_s5 "Q" == some false
+#guard afterExposureAt p909_c5 "Q" == .refusedLocalOnly
 #guard ownedConflicts p909_1 == []
 #guard ownedConflicts p909_2 == []
 #guard ownedConflicts p909_3 == []
@@ -24194,6 +24306,9 @@ def p910_6 : List OwnerLevel := { parameters := [], properties := [] } :: p910_1
 def p910_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)] [.num 0]), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none))), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p910_s6 : Option (Algorithm × EvalCtx) := treeSite p910_tree [.property "F", .property "A"]
+def p910_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p910_c6 : Option (Algorithm × EvalCtx) := treeSite p910_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p910_3 "y" == .parameter 2
 #guard elaboratesToParameter p910_3 "y" == true
 #guard selectOwnedDeclaration p910_5 "Lib" == .property 1
@@ -24211,6 +24326,7 @@ def p910_s6 : Option (Algorithm × EvalCtx) := treeSite p910_tree [.property "F"
 #guard promotes p910_0 "F" == some false
 #guard promotes p910_5 "Lib" == some false
 #guard promotesIn p910_s6 "Q" == some false
+#guard afterExposureAt p910_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p910_1 == []
 #guard ownedConflicts p910_2 == []
 #guard ownedConflicts p910_3 == []
@@ -24229,6 +24345,9 @@ def p911_6 : List OwnerLevel := { parameters := [], properties := [] } :: p911_1
 def p911_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (.alias none [] [] (.param "y"))] [.num 0])] [.num 0]), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none))), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p911_s6 : Option (Algorithm × EvalCtx) := treeSite p911_tree [.property "F", .property "A"]
+def p911_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none))), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p911_c6 : Option (Algorithm × EvalCtx) := treeSite p911_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p911_4 "y" == .parameter 3
 #guard elaboratesToParameter p911_4 "y" == true
 #guard selectOwnedDeclaration p911_5 "Lib" == .property 1
@@ -24246,6 +24365,7 @@ def p911_s6 : Option (Algorithm × EvalCtx) := treeSite p911_tree [.property "F"
 #guard promotes p911_0 "F" == some false
 #guard promotes p911_5 "Lib" == some false
 #guard promotesIn p911_s6 "Q" == some false
+#guard afterExposureAt p911_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p911_1 == []
 #guard ownedConflicts p911_2 == []
 #guard ownedConflicts p911_3 == []
@@ -24264,6 +24384,9 @@ def p912_6 : List OwnerLevel := { parameters := [], properties := [] } :: p912_1
 def p912_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (.alias none [] [] (.param "y"))] [.num 0])] [.num 0]), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none))), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p912_s6 : Option (Algorithm × EvalCtx) := treeSite p912_tree [.property "F", .property "A"]
+def p912_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none))), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p912_c6 : Option (Algorithm × EvalCtx) := treeSite p912_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p912_4 "y" == .parameter 3
 #guard elaboratesToParameter p912_4 "y" == true
 #guard selectOwnedDeclaration p912_5 "Lib" == .property 1
@@ -24283,6 +24406,7 @@ def p912_s6 : Option (Algorithm × EvalCtx) := treeSite p912_tree [.property "F"
 #guard promotes p912_0 "F" == some false
 #guard promotes p912_5 "Lib" == some false
 #guard promotesIn p912_s6 "Q" == some false
+#guard afterExposureAt p912_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p912_1 == []
 #guard ownedConflicts p912_2 == []
 #guard ownedConflicts p912_3 == []
@@ -24300,6 +24424,9 @@ def p913_5 : List OwnerLevel := { parameters := [], properties := [] } :: p913_1
 def p913_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)] [.num 0]), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p913_s5 : Option (Algorithm × EvalCtx) := treeSite p913_tree [.property "F", .property "A"]
+def p913_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p913_c5 : Option (Algorithm × EvalCtx) := treeSite p913_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p913_1 "Lib" == .property 0
 #guard openHead? (elaborateOpenHead p913_1 "Lib") == some (false, "Lib")
 #guard selectOwnedDeclaration p913_3 "y" == .parameter 2
@@ -24312,6 +24439,7 @@ def p913_s5 : Option (Algorithm × EvalCtx) := treeSite p913_tree [.property "F"
 #guard elaboratesToParameter p913_0 "F" == false -- x2
 #guard promotes p913_0 "F" == some false
 #guard promotesIn p913_s5 "Q" == some false
+#guard afterExposureAt p913_c5 "Q" == .refusedLocalOnly
 #guard ownedConflicts p913_1 == []
 #guard ownedConflicts p913_2 == []
 #guard ownedConflicts p913_3 == []
@@ -24328,6 +24456,9 @@ def p914_5 : List OwnerLevel := { parameters := [], properties := [] } :: p914_1
 def p914_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (.alias none [] [] (.param "y"))] [.num 0])] [.num 0]), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p914_s5 : Option (Algorithm × EvalCtx) := treeSite p914_tree [.property "F", .property "A"]
+def p914_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p914_c5 : Option (Algorithm × EvalCtx) := treeSite p914_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p914_1 "Lib" == .property 0
 #guard openHead? (elaborateOpenHead p914_1 "Lib") == some (false, "Lib")
 #guard selectOwnedDeclaration p914_4 "y" == .parameter 3
@@ -24340,6 +24471,7 @@ def p914_s5 : Option (Algorithm × EvalCtx) := treeSite p914_tree [.property "F"
 #guard elaboratesToParameter p914_0 "F" == false -- x2
 #guard promotes p914_0 "F" == some false
 #guard promotesIn p914_s5 "Q" == some false
+#guard afterExposureAt p914_c5 "Q" == .refusedLocalOnly
 #guard ownedConflicts p914_1 == []
 #guard ownedConflicts p914_2 == []
 #guard ownedConflicts p914_3 == []
@@ -24356,6 +24488,9 @@ def p915_5 : List OwnerLevel := { parameters := [], properties := [] } :: p915_1
 def p915_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (.alias none [] [] (.param "y"))] [.num 0])] [.num 0]), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p915_s5 : Option (Algorithm × EvalCtx) := treeSite p915_tree [.property "F", .property "A"]
+def p915_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p915_c5 : Option (Algorithm × EvalCtx) := treeSite p915_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p915_1 "Lib" == .property 0
 #guard openHead? (elaborateOpenHead p915_1 "Lib") == some (false, "Lib")
 #guard selectOwnedDeclaration p915_4 "y" == .parameter 3
@@ -24370,6 +24505,7 @@ def p915_s5 : Option (Algorithm × EvalCtx) := treeSite p915_tree [.property "F"
 #guard elaboratesToParameter p915_0 "A" == false
 #guard promotes p915_0 "F" == some false
 #guard promotesIn p915_s5 "Q" == some false
+#guard afterExposureAt p915_c5 "Q" == .refusedLocalOnly
 #guard ownedConflicts p915_1 == []
 #guard ownedConflicts p915_2 == []
 #guard ownedConflicts p915_3 == []
@@ -24519,6 +24655,9 @@ def p920_6 : List OwnerLevel := { parameters := [], properties := [] } :: p920_1
 def p920_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), privateProp "A" (alg [] [(.dotCall (.resolve "Ref") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p920_s6 : Option (Algorithm × EvalCtx) := treeSite p920_tree [.property "F", .property "A"]
+def p920_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Ref") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p920_c6 : Option (Algorithm × EvalCtx) := treeSite p920_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p920_3 "y" == .parameter 2
 #guard elaboratesToParameter p920_3 "y" == true
 #guard selectOwnedDeclaration p920_5 "Lib" == .property 1
@@ -24534,6 +24673,7 @@ def p920_s6 : Option (Algorithm × EvalCtx) := treeSite p920_tree [.property "F"
 #guard promotes p920_0 "F" == some false
 #guard promotes p920_5 "Lib" == some false
 #guard promotesIn p920_s6 "Q" == some false
+#guard afterExposureAt p920_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p920_1 == []
 #guard ownedConflicts p920_2 == []
 #guard ownedConflicts p920_3 == []
@@ -24552,6 +24692,9 @@ def p921_6 : List OwnerLevel := { parameters := [], properties := [] } :: p921_1
 def p921_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), privateProp "A" (alg [] [(.dotCall (.resolve "Ref") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p921_s6 : Option (Algorithm × EvalCtx) := treeSite p921_tree [.property "F", .property "A"]
+def p921_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Ref") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p921_c6 : Option (Algorithm × EvalCtx) := treeSite p921_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p921_3 "y" == .parameter 2
 #guard elaboratesToParameter p921_3 "y" == true
 #guard selectOwnedDeclaration p921_5 "Lib" == .property 1
@@ -24569,6 +24712,7 @@ def p921_s6 : Option (Algorithm × EvalCtx) := treeSite p921_tree [.property "F"
 #guard promotes p921_0 "F" == some false
 #guard promotes p921_5 "Lib" == some false
 #guard promotesIn p921_s6 "Q" == some false
+#guard afterExposureAt p921_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p921_1 == []
 #guard ownedConflicts p921_2 == []
 #guard ownedConflicts p921_3 == []
@@ -24587,6 +24731,9 @@ def p922_6 : List OwnerLevel := { parameters := [], properties := [] } :: p922_1
 def p922_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (.alias none [] [] (.param "y"))] [.num 0])] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), privateProp "A" (alg [] [(.dotCall (.resolve "Ref") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p922_s6 : Option (Algorithm × EvalCtx) := treeSite p922_tree [.property "F", .property "A"]
+def p922_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Ref") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p922_c6 : Option (Algorithm × EvalCtx) := treeSite p922_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p922_4 "y" == .parameter 3
 #guard elaboratesToParameter p922_4 "y" == true
 #guard selectOwnedDeclaration p922_5 "Lib" == .property 1
@@ -24602,6 +24749,7 @@ def p922_s6 : Option (Algorithm × EvalCtx) := treeSite p922_tree [.property "F"
 #guard promotes p922_0 "F" == some false
 #guard promotes p922_5 "Lib" == some false
 #guard promotesIn p922_s6 "Q" == some false
+#guard afterExposureAt p922_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p922_1 == []
 #guard ownedConflicts p922_2 == []
 #guard ownedConflicts p922_3 == []
@@ -24620,6 +24768,9 @@ def p923_6 : List OwnerLevel := { parameters := [], properties := [] } :: p923_1
 def p923_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (.alias none [] [] (.param "y"))] [.num 0])] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), privateProp "A" (alg [] [(.dotCall (.resolve "Ref") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p923_s6 : Option (Algorithm × EvalCtx) := treeSite p923_tree [.property "F", .property "A"]
+def p923_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Ref") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p923_c6 : Option (Algorithm × EvalCtx) := treeSite p923_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p923_4 "y" == .parameter 3
 #guard elaboratesToParameter p923_4 "y" == true
 #guard selectOwnedDeclaration p923_5 "Lib" == .property 1
@@ -24637,6 +24788,7 @@ def p923_s6 : Option (Algorithm × EvalCtx) := treeSite p923_tree [.property "F"
 #guard promotes p923_0 "F" == some false
 #guard promotes p923_5 "Lib" == some false
 #guard promotesIn p923_s6 "Q" == some false
+#guard afterExposureAt p923_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p923_1 == []
 #guard ownedConflicts p923_2 == []
 #guard ownedConflicts p923_3 == []
@@ -24656,6 +24808,9 @@ def p924_7 : List OwnerLevel := { parameters := [], properties := [] } :: p924_1
 def p924_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Ref") "Sub" none))), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p924_s7 : Option (Algorithm × EvalCtx) := treeSite p924_tree [.property "F", .property "A"]
+def p924_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Ref") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p924_c7 : Option (Algorithm × EvalCtx) := treeSite p924_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p924_3 "y" == .parameter 2
 #guard elaboratesToParameter p924_3 "y" == true
 #guard selectOwnedDeclaration p924_5 "Lib" == .property 1
@@ -24676,6 +24831,7 @@ def p924_s7 : Option (Algorithm × EvalCtx) := treeSite p924_tree [.property "F"
 #guard promotes p924_5 "Lib" == some false
 #guard promotes p924_6 "Ref" == some false
 #guard promotesIn p924_s7 "Q" == some false
+#guard afterExposureAt p924_c7 "Q" == .refusedLocalOnly
 #guard ownedConflicts p924_1 == []
 #guard ownedConflicts p924_2 == []
 #guard ownedConflicts p924_3 == []
@@ -24696,6 +24852,9 @@ def p925_7 : List OwnerLevel := { parameters := [], properties := [] } :: p925_1
 def p925_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Ref") "Sub" none))), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p925_s7 : Option (Algorithm × EvalCtx) := treeSite p925_tree [.property "F", .property "A"]
+def p925_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Ref") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p925_c7 : Option (Algorithm × EvalCtx) := treeSite p925_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p925_3 "y" == .parameter 2
 #guard elaboratesToParameter p925_3 "y" == true
 #guard selectOwnedDeclaration p925_5 "Lib" == .property 1
@@ -24718,6 +24877,7 @@ def p925_s7 : Option (Algorithm × EvalCtx) := treeSite p925_tree [.property "F"
 #guard promotes p925_5 "Lib" == some false
 #guard promotes p925_6 "Ref" == some false
 #guard promotesIn p925_s7 "Q" == some false
+#guard afterExposureAt p925_c7 "Q" == .refusedLocalOnly
 #guard ownedConflicts p925_1 == []
 #guard ownedConflicts p925_2 == []
 #guard ownedConflicts p925_3 == []
@@ -24738,6 +24898,9 @@ def p926_7 : List OwnerLevel := { parameters := [], properties := [] } :: p926_1
 def p926_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (.alias none [] [] (.param "y"))] [.num 0])] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Ref") "Sub" none))), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p926_s7 : Option (Algorithm × EvalCtx) := treeSite p926_tree [.property "F", .property "A"]
+def p926_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Ref") "Sub" none))), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p926_c7 : Option (Algorithm × EvalCtx) := treeSite p926_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p926_4 "y" == .parameter 3
 #guard elaboratesToParameter p926_4 "y" == true
 #guard selectOwnedDeclaration p926_5 "Lib" == .property 1
@@ -24758,6 +24921,7 @@ def p926_s7 : Option (Algorithm × EvalCtx) := treeSite p926_tree [.property "F"
 #guard promotes p926_5 "Lib" == some false
 #guard promotes p926_6 "Ref" == some false
 #guard promotesIn p926_s7 "Q" == some false
+#guard afterExposureAt p926_c7 "Q" == .refusedLocalOnly
 #guard ownedConflicts p926_1 == []
 #guard ownedConflicts p926_2 == []
 #guard ownedConflicts p926_3 == []
@@ -24778,6 +24942,9 @@ def p927_7 : List OwnerLevel := { parameters := [], properties := [] } :: p927_1
 def p927_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (.alias none [] [] (.param "y"))] [.num 0])] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Ref") "Sub" none))), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p927_s7 : Option (Algorithm × EvalCtx) := treeSite p927_tree [.property "F", .property "A"]
+def p927_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Ref") "Sub" none))), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p927_c7 : Option (Algorithm × EvalCtx) := treeSite p927_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p927_4 "y" == .parameter 3
 #guard elaboratesToParameter p927_4 "y" == true
 #guard selectOwnedDeclaration p927_5 "Lib" == .property 1
@@ -24800,6 +24967,7 @@ def p927_s7 : Option (Algorithm × EvalCtx) := treeSite p927_tree [.property "F"
 #guard promotes p927_5 "Lib" == some false
 #guard promotes p927_6 "Ref" == some false
 #guard promotesIn p927_s7 "Q" == some false
+#guard afterExposureAt p927_c7 "Q" == .refusedLocalOnly
 #guard ownedConflicts p927_1 == []
 #guard ownedConflicts p927_2 == []
 #guard ownedConflicts p927_3 == []
@@ -24820,6 +24988,10 @@ def p928_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Ref") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p928_s5 : Option (Algorithm × EvalCtx) := treeSite p928_tree [.property "F", .property "Ref"]
 def p928_s6 : Option (Algorithm × EvalCtx) := treeSite p928_tree [.property "F", .property "A"]
+def p928_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Ref") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p928_c5 : Option (Algorithm × EvalCtx) := treeSite p928_classified [.property "F", .property "Ref"]
+def p928_c6 : Option (Algorithm × EvalCtx) := treeSite p928_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p928_1 "Ref" == .property 0
 #guard openHead? (elaborateOpenHead p928_1 "Ref") == some (false, "Ref")
 #guard selectOwnedDeclaration p928_3 "y" == .parameter 2
@@ -24834,7 +25006,9 @@ def p928_s6 : Option (Algorithm × EvalCtx) := treeSite p928_tree [.property "F"
 #guard elaboratesToParameter p928_0 "F" == false -- x2
 #guard promotes p928_0 "F" == some false
 #guard promotesIn p928_s5 "Lib" == some false
+#guard afterExposureAt p928_c5 "Lib" == .resolved
 #guard promotesIn p928_s6 "Q" == some false
+#guard afterExposureAt p928_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p928_1 == []
 #guard ownedConflicts p928_2 == []
 #guard ownedConflicts p928_3 == []
@@ -24854,6 +25028,10 @@ def p929_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Ref") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p929_s5 : Option (Algorithm × EvalCtx) := treeSite p929_tree [.property "F", .property "Ref"]
 def p929_s6 : Option (Algorithm × EvalCtx) := treeSite p929_tree [.property "F", .property "A"]
+def p929_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Ref") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p929_c5 : Option (Algorithm × EvalCtx) := treeSite p929_classified [.property "F", .property "Ref"]
+def p929_c6 : Option (Algorithm × EvalCtx) := treeSite p929_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p929_1 "Ref" == .property 0
 #guard openHead? (elaborateOpenHead p929_1 "Ref") == some (false, "Ref")
 #guard selectOwnedDeclaration p929_3 "y" == .parameter 2
@@ -24870,7 +25048,9 @@ def p929_s6 : Option (Algorithm × EvalCtx) := treeSite p929_tree [.property "F"
 #guard elaboratesToParameter p929_0 "A" == false
 #guard promotes p929_0 "F" == some false
 #guard promotesIn p929_s5 "Lib" == some false
+#guard afterExposureAt p929_c5 "Lib" == .resolved
 #guard promotesIn p929_s6 "Q" == some false
+#guard afterExposureAt p929_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p929_1 == []
 #guard ownedConflicts p929_2 == []
 #guard ownedConflicts p929_3 == []
@@ -24890,6 +25070,10 @@ def p930_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Ref") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (.alias none [] [] (.param "y"))] [.num 0])] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p930_s5 : Option (Algorithm × EvalCtx) := treeSite p930_tree [.property "F", .property "Ref"]
 def p930_s6 : Option (Algorithm × EvalCtx) := treeSite p930_tree [.property "F", .property "A"]
+def p930_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Ref") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p930_c5 : Option (Algorithm × EvalCtx) := treeSite p930_classified [.property "F", .property "Ref"]
+def p930_c6 : Option (Algorithm × EvalCtx) := treeSite p930_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p930_1 "Ref" == .property 0
 #guard openHead? (elaborateOpenHead p930_1 "Ref") == some (false, "Ref")
 #guard selectOwnedDeclaration p930_4 "y" == .parameter 3
@@ -24904,7 +25088,9 @@ def p930_s6 : Option (Algorithm × EvalCtx) := treeSite p930_tree [.property "F"
 #guard elaboratesToParameter p930_0 "F" == false -- x2
 #guard promotes p930_0 "F" == some false
 #guard promotesIn p930_s5 "Lib" == some false
+#guard afterExposureAt p930_c5 "Lib" == .resolved
 #guard promotesIn p930_s6 "Q" == some false
+#guard afterExposureAt p930_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p930_1 == []
 #guard ownedConflicts p930_2 == []
 #guard ownedConflicts p930_3 == []
@@ -24924,6 +25110,10 @@ def p931_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Ref") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (.alias none [] [] (.param "y"))] [.num 0])] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p931_s5 : Option (Algorithm × EvalCtx) := treeSite p931_tree [.property "F", .property "Ref"]
 def p931_s6 : Option (Algorithm × EvalCtx) := treeSite p931_tree [.property "F", .property "A"]
+def p931_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Ref") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] [.num 0]), privateProp "Ref" (.alias none [] [] (.resolve "Lib")), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p931_c5 : Option (Algorithm × EvalCtx) := treeSite p931_classified [.property "F", .property "Ref"]
+def p931_c6 : Option (Algorithm × EvalCtx) := treeSite p931_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p931_1 "Ref" == .property 0
 #guard openHead? (elaborateOpenHead p931_1 "Ref") == some (false, "Ref")
 #guard selectOwnedDeclaration p931_4 "y" == .parameter 3
@@ -24940,7 +25130,9 @@ def p931_s6 : Option (Algorithm × EvalCtx) := treeSite p931_tree [.property "F"
 #guard elaboratesToParameter p931_0 "A" == false
 #guard promotes p931_0 "F" == some false
 #guard promotesIn p931_s5 "Lib" == some false
+#guard afterExposureAt p931_c5 "Lib" == .resolved
 #guard promotesIn p931_s6 "Q" == some false
+#guard afterExposureAt p931_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p931_1 == []
 #guard ownedConflicts p931_2 == []
 #guard ownedConflicts p931_3 == []
@@ -25091,6 +25283,9 @@ def p936_6 : List OwnerLevel := { parameters := [], properties := [] } :: p936_1
 def p936_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)] (.resolve "Base") none false), privateProp "A" (alg [] [(.dotCall (.resolve "Car") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p936_s6 : Option (Algorithm × EvalCtx) := treeSite p936_tree [.property "F", .property "A"]
+def p936_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] (.resolve "Base") none false), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Car") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p936_c6 : Option (Algorithm × EvalCtx) := treeSite p936_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p936_4 "y" == .parameter 2
 #guard elaboratesToParameter p936_4 "y" == true
 #guard selectOwnedDeclaration p936_3 "Base" == .property 1
@@ -25106,6 +25301,7 @@ def p936_s6 : Option (Algorithm × EvalCtx) := treeSite p936_tree [.property "F"
 #guard promotes p936_0 "F" == some false
 #guard promotes p936_3 "Base" == some false
 #guard promotesIn p936_s6 "Q" == some false
+#guard afterExposureAt p936_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p936_1 == []
 #guard ownedConflicts p936_3 == []
 #guard ownedConflicts p936_4 == []
@@ -25124,6 +25320,9 @@ def p937_6 : List OwnerLevel := { parameters := [], properties := [] } :: p937_1
 def p937_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)] (.resolve "Base") none false), privateProp "A" (alg [] [(.dotCall (.resolve "Car") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p937_s6 : Option (Algorithm × EvalCtx) := treeSite p937_tree [.property "F", .property "A"]
+def p937_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] (.resolve "Base") none false), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Car") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p937_c6 : Option (Algorithm × EvalCtx) := treeSite p937_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p937_4 "y" == .parameter 2
 #guard elaboratesToParameter p937_4 "y" == true
 #guard selectOwnedDeclaration p937_3 "Base" == .property 1
@@ -25141,6 +25340,7 @@ def p937_s6 : Option (Algorithm × EvalCtx) := treeSite p937_tree [.property "F"
 #guard promotes p937_0 "F" == some false
 #guard promotes p937_3 "Base" == some false
 #guard promotesIn p937_s6 "Q" == some false
+#guard afterExposureAt p937_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p937_1 == []
 #guard ownedConflicts p937_3 == []
 #guard ownedConflicts p937_4 == []
@@ -25159,6 +25359,9 @@ def p938_6 : List OwnerLevel := { parameters := [], properties := [] } :: p938_1
 def p938_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (alg [] [] [publicProp "Q" (.alias none [] [] (.param "y"))] [.num 0])] (.resolve "Base") none false), privateProp "A" (alg [] [(.dotCall (.resolve "Car") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p938_s6 : Option (Algorithm × EvalCtx) := treeSite p938_tree [.property "F", .property "A"]
+def p938_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] (.resolve "Base") none false), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Car") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p938_c6 : Option (Algorithm × EvalCtx) := treeSite p938_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p938_5 "y" == .parameter 3
 #guard elaboratesToParameter p938_5 "y" == true
 #guard selectOwnedDeclaration p938_3 "Base" == .property 1
@@ -25174,6 +25377,7 @@ def p938_s6 : Option (Algorithm × EvalCtx) := treeSite p938_tree [.property "F"
 #guard promotes p938_0 "F" == some false
 #guard promotes p938_3 "Base" == some false
 #guard promotesIn p938_s6 "Q" == some false
+#guard afterExposureAt p938_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p938_1 == []
 #guard ownedConflicts p938_3 == []
 #guard ownedConflicts p938_4 == []
@@ -25192,6 +25396,9 @@ def p939_6 : List OwnerLevel := { parameters := [], properties := [] } :: p939_1
 def p939_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (alg [] [] [publicProp "Q" (.alias none [] [] (.param "y"))] [.num 0])] (.resolve "Base") none false), privateProp "A" (alg [] [(.dotCall (.resolve "Car") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p939_s6 : Option (Algorithm × EvalCtx) := treeSite p939_tree [.property "F", .property "A"]
+def p939_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] (.resolve "Base") none false), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.resolve "Car") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p939_c6 : Option (Algorithm × EvalCtx) := treeSite p939_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p939_5 "y" == .parameter 3
 #guard elaboratesToParameter p939_5 "y" == true
 #guard selectOwnedDeclaration p939_3 "Base" == .property 1
@@ -25209,6 +25416,7 @@ def p939_s6 : Option (Algorithm × EvalCtx) := treeSite p939_tree [.property "F"
 #guard promotes p939_0 "F" == some false
 #guard promotes p939_3 "Base" == some false
 #guard promotesIn p939_s6 "Q" == some false
+#guard afterExposureAt p939_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p939_1 == []
 #guard ownedConflicts p939_3 == []
 #guard ownedConflicts p939_4 == []
@@ -25228,6 +25436,9 @@ def p940_7 : List OwnerLevel := { parameters := [], properties := [] } :: p940_1
 def p940_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)] (.resolve "Base") none false), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Car") "Sub" none))), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p940_s7 : Option (Algorithm × EvalCtx) := treeSite p940_tree [.property "F", .property "A"]
+def p940_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] (.resolve "Base") none false), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Car") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p940_c7 : Option (Algorithm × EvalCtx) := treeSite p940_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p940_4 "y" == .parameter 2
 #guard elaboratesToParameter p940_4 "y" == true
 #guard selectOwnedDeclaration p940_3 "Base" == .property 1
@@ -25248,6 +25459,7 @@ def p940_s7 : Option (Algorithm × EvalCtx) := treeSite p940_tree [.property "F"
 #guard promotes p940_3 "Base" == some false
 #guard promotes p940_6 "Car" == some false
 #guard promotesIn p940_s7 "Q" == some false
+#guard afterExposureAt p940_c7 "Q" == .refusedLocalOnly
 #guard ownedConflicts p940_1 == []
 #guard ownedConflicts p940_3 == []
 #guard ownedConflicts p940_4 == []
@@ -25268,6 +25480,9 @@ def p941_7 : List OwnerLevel := { parameters := [], properties := [] } :: p941_1
 def p941_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)] (.resolve "Base") none false), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Car") "Sub" none))), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p941_s7 : Option (Algorithm × EvalCtx) := treeSite p941_tree [.property "F", .property "A"]
+def p941_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] (.resolve "Base") none false), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Car") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p941_c7 : Option (Algorithm × EvalCtx) := treeSite p941_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p941_4 "y" == .parameter 2
 #guard elaboratesToParameter p941_4 "y" == true
 #guard selectOwnedDeclaration p941_3 "Base" == .property 1
@@ -25290,6 +25505,7 @@ def p941_s7 : Option (Algorithm × EvalCtx) := treeSite p941_tree [.property "F"
 #guard promotes p941_3 "Base" == some false
 #guard promotes p941_6 "Car" == some false
 #guard promotesIn p941_s7 "Q" == some false
+#guard afterExposureAt p941_c7 "Q" == .refusedLocalOnly
 #guard ownedConflicts p941_1 == []
 #guard ownedConflicts p941_3 == []
 #guard ownedConflicts p941_4 == []
@@ -25310,6 +25526,9 @@ def p942_7 : List OwnerLevel := { parameters := [], properties := [] } :: p942_1
 def p942_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (alg [] [] [publicProp "Q" (.alias none [] [] (.param "y"))] [.num 0])] (.resolve "Base") none false), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Car") "Sub" none))), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p942_s7 : Option (Algorithm × EvalCtx) := treeSite p942_tree [.property "F", .property "A"]
+def p942_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] (.resolve "Base") none false), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Car") "Sub" none))), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p942_c7 : Option (Algorithm × EvalCtx) := treeSite p942_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p942_5 "y" == .parameter 3
 #guard elaboratesToParameter p942_5 "y" == true
 #guard selectOwnedDeclaration p942_3 "Base" == .property 1
@@ -25330,6 +25549,7 @@ def p942_s7 : Option (Algorithm × EvalCtx) := treeSite p942_tree [.property "F"
 #guard promotes p942_3 "Base" == some false
 #guard promotes p942_6 "Car" == some false
 #guard promotesIn p942_s7 "Q" == some false
+#guard afterExposureAt p942_c7 "Q" == .refusedLocalOnly
 #guard ownedConflicts p942_1 == []
 #guard ownedConflicts p942_3 == []
 #guard ownedConflicts p942_4 == []
@@ -25350,6 +25570,9 @@ def p943_7 : List OwnerLevel := { parameters := [], properties := [] } :: p943_1
 def p943_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (alg [] [] [publicProp "Q" (.alias none [] [] (.param "y"))] [.num 0])] (.resolve "Base") none false), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Car") "Sub" none))), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p943_s7 : Option (Algorithm × EvalCtx) := treeSite p943_tree [.property "F", .property "A"]
+def p943_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] (.resolve "Base") none false), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Car") "Sub" none))), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p943_c7 : Option (Algorithm × EvalCtx) := treeSite p943_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p943_5 "y" == .parameter 3
 #guard elaboratesToParameter p943_5 "y" == true
 #guard selectOwnedDeclaration p943_3 "Base" == .property 1
@@ -25372,6 +25595,7 @@ def p943_s7 : Option (Algorithm × EvalCtx) := treeSite p943_tree [.property "F"
 #guard promotes p943_3 "Base" == some false
 #guard promotes p943_6 "Car" == some false
 #guard promotesIn p943_s7 "Q" == some false
+#guard afterExposureAt p943_c7 "Q" == .refusedLocalOnly
 #guard ownedConflicts p943_1 == []
 #guard ownedConflicts p943_3 == []
 #guard ownedConflicts p943_4 == []
@@ -25392,6 +25616,10 @@ def p944_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Car") "Sub" none)] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)] (.resolve "Base") none false), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p944_s3 : Option (Algorithm × EvalCtx) := treeSite p944_tree [.property "F", .property "Car"]
 def p944_s6 : Option (Algorithm × EvalCtx) := treeSite p944_tree [.property "F", .property "A"]
+def p944_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Car") "Sub" none)] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] (.resolve "Base") none false), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p944_c3 : Option (Algorithm × EvalCtx) := treeSite p944_classified [.property "F", .property "Car"]
+def p944_c6 : Option (Algorithm × EvalCtx) := treeSite p944_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p944_1 "Car" == .property 0
 #guard openHead? (elaborateOpenHead p944_1 "Car") == some (false, "Car")
 #guard selectOwnedDeclaration p944_4 "y" == .parameter 2
@@ -25406,7 +25634,9 @@ def p944_s6 : Option (Algorithm × EvalCtx) := treeSite p944_tree [.property "F"
 #guard elaboratesToParameter p944_0 "F" == false -- x2
 #guard promotes p944_0 "F" == some false
 #guard promotesIn p944_s3 "Base" == some false
+#guard afterExposureAt p944_c3 "Base" == .resolved
 #guard promotesIn p944_s6 "Q" == some false
+#guard afterExposureAt p944_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p944_1 == []
 #guard ownedConflicts p944_3 == []
 #guard ownedConflicts p944_4 == []
@@ -25426,6 +25656,10 @@ def p945_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Car") "Sub" none)] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)] (.resolve "Base") none false), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p945_s3 : Option (Algorithm × EvalCtx) := treeSite p945_tree [.property "F", .property "Car"]
 def p945_s6 : Option (Algorithm × EvalCtx) := treeSite p945_tree [.property "F", .property "A"]
+def p945_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Car") "Sub" none)] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] (.resolve "Base") none false), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p945_c3 : Option (Algorithm × EvalCtx) := treeSite p945_classified [.property "F", .property "Car"]
+def p945_c6 : Option (Algorithm × EvalCtx) := treeSite p945_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p945_1 "Car" == .property 0
 #guard openHead? (elaborateOpenHead p945_1 "Car") == some (false, "Car")
 #guard selectOwnedDeclaration p945_4 "y" == .parameter 2
@@ -25442,7 +25676,9 @@ def p945_s6 : Option (Algorithm × EvalCtx) := treeSite p945_tree [.property "F"
 #guard elaboratesToParameter p945_0 "A" == false
 #guard promotes p945_0 "F" == some false
 #guard promotesIn p945_s3 "Base" == some false
+#guard afterExposureAt p945_c3 "Base" == .resolved
 #guard promotesIn p945_s6 "Q" == some false
+#guard afterExposureAt p945_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p945_1 == []
 #guard ownedConflicts p945_3 == []
 #guard ownedConflicts p945_4 == []
@@ -25462,6 +25698,10 @@ def p946_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Car") "Sub" none)] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (alg [] [] [publicProp "Q" (.alias none [] [] (.param "y"))] [.num 0])] (.resolve "Base") none false), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p946_s3 : Option (Algorithm × EvalCtx) := treeSite p946_tree [.property "F", .property "Car"]
 def p946_s6 : Option (Algorithm × EvalCtx) := treeSite p946_tree [.property "F", .property "A"]
+def p946_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Car") "Sub" none)] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] (.resolve "Base") none false), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p946_c3 : Option (Algorithm × EvalCtx) := treeSite p946_classified [.property "F", .property "Car"]
+def p946_c6 : Option (Algorithm × EvalCtx) := treeSite p946_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p946_1 "Car" == .property 0
 #guard openHead? (elaborateOpenHead p946_1 "Car") == some (false, "Car")
 #guard selectOwnedDeclaration p946_5 "y" == .parameter 3
@@ -25476,7 +25716,9 @@ def p946_s6 : Option (Algorithm × EvalCtx) := treeSite p946_tree [.property "F"
 #guard elaboratesToParameter p946_0 "F" == false -- x2
 #guard promotes p946_0 "F" == some false
 #guard promotesIn p946_s3 "Base" == some false
+#guard afterExposureAt p946_c3 "Base" == .resolved
 #guard promotesIn p946_s6 "Q" == some false
+#guard afterExposureAt p946_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p946_1 == []
 #guard ownedConflicts p946_3 == []
 #guard ownedConflicts p946_4 == []
@@ -25496,6 +25738,10 @@ def p947_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Car") "Sub" none)] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (alg [] [] [publicProp "Q" (.alias none [] [] (.param "y"))] [.num 0])] (.resolve "Base") none false), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p947_s3 : Option (Algorithm × EvalCtx) := treeSite p947_tree [.property "F", .property "Car"]
 def p947_s6 : Option (Algorithm × EvalCtx) := treeSite p947_tree [.property "F", .property "A"]
+def p947_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Car") "Sub" none)] [privateProp "Base" (alg [] [] [] [.num 0]), privateProp "Car" (.alias none [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] (.resolve "Base") none false), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p947_c3 : Option (Algorithm × EvalCtx) := treeSite p947_classified [.property "F", .property "Car"]
+def p947_c6 : Option (Algorithm × EvalCtx) := treeSite p947_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p947_1 "Car" == .property 0
 #guard openHead? (elaborateOpenHead p947_1 "Car") == some (false, "Car")
 #guard selectOwnedDeclaration p947_5 "y" == .parameter 3
@@ -25512,7 +25758,9 @@ def p947_s6 : Option (Algorithm × EvalCtx) := treeSite p947_tree [.property "F"
 #guard elaboratesToParameter p947_0 "A" == false
 #guard promotes p947_0 "F" == some false
 #guard promotesIn p947_s3 "Base" == some false
+#guard afterExposureAt p947_c3 "Base" == .resolved
 #guard promotesIn p947_s6 "Q" == some false
+#guard afterExposureAt p947_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p947_1 == []
 #guard ownedConflicts p947_3 == []
 #guard ownedConflicts p947_4 == []
@@ -25624,6 +25872,9 @@ def p952_5 : List OwnerLevel := { parameters := ["y"], properties := [] } :: p95
 def p952_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "A" (alg [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg ["y"] [] [] [.param "y"])] [.num 0])] [])) "Sub" none)] [] [(.binary .add (.call (.resolve "Q") [.param "y"]) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p952_s2 : Option (Algorithm × EvalCtx) := treeSite p952_tree [.property "F", .property "A"]
+def p952_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg ["y"] [] [] [.param "y"])] [.num 0])] [])) "Sub" none)] [] [(.binary .add (.call (.resolve "Q") [.param "y"]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p952_c2 : Option (Algorithm × EvalCtx) := treeSite p952_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p952_5 "y" == .parameter 0
 #guard elaboratesToParameter p952_5 "y" == true
 #guard selectOwnedDeclaration p952_2 "Q" == .none
@@ -25634,6 +25885,7 @@ def p952_s2 : Option (Algorithm × EvalCtx) := treeSite p952_tree [.property "F"
 #guard elaboratesToParameter p952_0 "F" == false -- x2
 #guard promotes p952_0 "F" == some false
 #guard promotesIn p952_s2 "Q" == some false
+#guard afterExposureAt p952_c2 "Q" == .resolved
 #guard forwardingSource p952_2 true "y" == .capturedParameter 1
 #guard promotes p952_5 "y" == some true
 #guard ownedConflicts p952_1 == []
@@ -25649,6 +25901,9 @@ def p953_5 : List OwnerLevel := { parameters := ["y"], properties := [] } :: p95
 def p953_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "A" (alg [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg ["y"] [] [] [.param "y"])] [.num 0])] [])) "Sub" none)] [] [(.binary .add (.call (.resolve "Q") [.param "y"]) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p953_s2 : Option (Algorithm × EvalCtx) := treeSite p953_tree [.property "F", .property "A"]
+def p953_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg ["y"] [] [] [.param "y"])] [.num 0])] [])) "Sub" none)] [] [(.binary .add (.call (.resolve "Q") [.param "y"]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p953_c2 : Option (Algorithm × EvalCtx) := treeSite p953_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p953_5 "y" == .parameter 0
 #guard elaboratesToParameter p953_5 "y" == true
 #guard selectOwnedDeclaration p953_2 "Q" == .none
@@ -25661,6 +25916,7 @@ def p953_s2 : Option (Algorithm × EvalCtx) := treeSite p953_tree [.property "F"
 #guard elaboratesToParameter p953_0 "A" == false
 #guard promotes p953_0 "F" == some false
 #guard promotesIn p953_s2 "Q" == some false
+#guard afterExposureAt p953_c2 "Q" == .resolved
 #guard forwardingSource p953_2 true "y" == .capturedParameter 1
 #guard promotes p953_5 "y" == some true
 #guard ownedConflicts p953_1 == []
@@ -25677,6 +25933,9 @@ def p954_6 : List OwnerLevel := { parameters := [], properties := [] } :: p954_1
 def p954_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "L" (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)] [])) "Sub" none))), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p954_s6 : Option (Algorithm × EvalCtx) := treeSite p954_tree [.property "F", .property "A"]
+def p954_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 2)] }] [])) "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p954_c6 : Option (Algorithm × EvalCtx) := treeSite p954_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p954_4 "y" == .parameter 3
 #guard elaboratesToParameter p954_4 "y" == true
 #guard selectOwnedDeclaration p954_2 "Sub" == .none
@@ -25691,6 +25950,7 @@ def p954_s6 : Option (Algorithm × EvalCtx) := treeSite p954_tree [.property "F"
 #guard elaboratesToParameter p954_0 "F" == false -- x2
 #guard promotes p954_0 "F" == some false
 #guard promotesIn p954_s6 "Q" == some false
+#guard afterExposureAt p954_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p954_1 == []
 #guard ownedConflicts p954_3 == []
 #guard ownedConflicts p954_4 == []
@@ -25708,6 +25968,9 @@ def p955_6 : List OwnerLevel := { parameters := [], properties := [] } :: p955_1
 def p955_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "L" (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)] [])) "Sub" none))), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p955_s6 : Option (Algorithm × EvalCtx) := treeSite p955_tree [.property "F", .property "A"]
+def p955_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 2)] }] [])) "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p955_c6 : Option (Algorithm × EvalCtx) := treeSite p955_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p955_4 "y" == .parameter 3
 #guard elaboratesToParameter p955_4 "y" == true
 #guard selectOwnedDeclaration p955_2 "Sub" == .none
@@ -25724,6 +25987,7 @@ def p955_s6 : Option (Algorithm × EvalCtx) := treeSite p955_tree [.property "F"
 #guard elaboratesToParameter p955_0 "A" == false
 #guard promotes p955_0 "F" == some false
 #guard promotesIn p955_s6 "Q" == some false
+#guard afterExposureAt p955_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p955_1 == []
 #guard ownedConflicts p955_3 == []
 #guard ownedConflicts p955_4 == []
@@ -25741,6 +26005,9 @@ def p956_6 : List OwnerLevel := { parameters := [], properties := [] } :: p956_1
 def p956_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "L" (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (.alias none [] [] (.param "y"))] [.num 0])] [])) "Sub" none))), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p956_s6 : Option (Algorithm × EvalCtx) := treeSite p956_tree [.property "F", .property "A"]
+def p956_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "L" (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 3)] }] [.num 0])] [])) "Sub" none))), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p956_c6 : Option (Algorithm × EvalCtx) := treeSite p956_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p956_5 "y" == .parameter 4
 #guard elaboratesToParameter p956_5 "y" == true
 #guard selectOwnedDeclaration p956_2 "Sub" == .none
@@ -25755,6 +26022,7 @@ def p956_s6 : Option (Algorithm × EvalCtx) := treeSite p956_tree [.property "F"
 #guard elaboratesToParameter p956_0 "F" == false -- x2
 #guard promotes p956_0 "F" == some false
 #guard promotesIn p956_s6 "Q" == some false
+#guard afterExposureAt p956_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p956_1 == []
 #guard ownedConflicts p956_3 == []
 #guard ownedConflicts p956_4 == []
@@ -25772,6 +26040,9 @@ def p957_6 : List OwnerLevel := { parameters := [], properties := [] } :: p957_1
 def p957_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "L" (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (.alias none [] [] (.param "y"))] [.num 0])] [])) "Sub" none))), privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p957_s6 : Option (Algorithm × EvalCtx) := treeSite p957_tree [.property "F", .property "A"]
+def p957_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "L" (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 3)] }] [.num 0])] [])) "Sub" none))), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p957_c6 : Option (Algorithm × EvalCtx) := treeSite p957_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p957_5 "y" == .parameter 4
 #guard elaboratesToParameter p957_5 "y" == true
 #guard selectOwnedDeclaration p957_2 "Sub" == .none
@@ -25788,6 +26059,7 @@ def p957_s6 : Option (Algorithm × EvalCtx) := treeSite p957_tree [.property "F"
 #guard elaboratesToParameter p957_0 "A" == false
 #guard promotes p957_0 "F" == some false
 #guard promotesIn p957_s6 "Q" == some false
+#guard afterExposureAt p957_c6 "Q" == .refusedLocalOnly
 #guard ownedConflicts p957_1 == []
 #guard ownedConflicts p957_3 == []
 #guard ownedConflicts p957_4 == []
@@ -25827,6 +26099,9 @@ def p959_5 : List OwnerLevel := { parameters := [], properties := [] } :: p959_1
 def p959_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg ["y"] [] [] [.param "y"])] [.num 0])] [])) "Sub" none)] [privateProp "A" (alg [] [] [] [(.binary .add (.call (.resolve "Q") [.param "y"]) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
 def p959_s5 : Option (Algorithm × EvalCtx) := treeSite p959_tree [.property "F", .property "A"]
+def p959_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg ["y"] [] [] [.param "y"])] [.num 0])] [])) "Sub" none)] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "Q") [.param "y"]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
+def p959_c5 : Option (Algorithm × EvalCtx) := treeSite p959_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p959_4 "y" == .parameter 0
 #guard elaboratesToParameter p959_4 "y" == true
 #guard selectOwnedDeclaration p959_5 "Q" == .none
@@ -25838,6 +26113,7 @@ def p959_s5 : Option (Algorithm × EvalCtx) := treeSite p959_tree [.property "F"
 #guard promotes p959_0 "F" == some false
 #guard promotes p959_4 "y" == some true
 #guard promotesIn p959_s5 "Q" == some false
+#guard afterExposureAt p959_c5 "Q" == .resolved
 #guard forwardingSource p959_5 true "y" == .capturedParameter 1
 #guard ownedConflicts p959_1 == []
 #guard validOwnedDeclarations p959_5 == true
@@ -25852,6 +26128,9 @@ def p960_5 : List OwnerLevel := { parameters := [], properties := [] } :: p960_1
 def p960_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg ["y"] [] [] [.param "y"])] [.num 0])] [])) "Sub" none)] [privateProp "A" (alg [] [] [] [(.binary .add (.call (.resolve "Q") [.param "y"]) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
 def p960_s5 : Option (Algorithm × EvalCtx) := treeSite p960_tree [.property "F", .property "A"]
+def p960_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg ["y"] [] [] [.param "y"])] [.num 0])] [])) "Sub" none)] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "Q") [.param "y"]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)])
+def p960_c5 : Option (Algorithm × EvalCtx) := treeSite p960_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p960_4 "y" == .parameter 0
 #guard elaboratesToParameter p960_4 "y" == true
 #guard selectOwnedDeclaration p960_5 "Q" == .none
@@ -25865,6 +26144,7 @@ def p960_s5 : Option (Algorithm × EvalCtx) := treeSite p960_tree [.property "F"
 #guard promotes p960_0 "F" == some false
 #guard promotes p960_4 "y" == some true
 #guard promotesIn p960_s5 "Q" == some false
+#guard afterExposureAt p960_c5 "Q" == .resolved
 #guard forwardingSource p960_5 true "y" == .capturedParameter 1
 #guard ownedConflicts p960_1 == []
 #guard validOwnedDeclarations p960_5 == true
@@ -26074,6 +26354,9 @@ def p967_4 : List OwnerLevel := { parameters := [], properties := [] } :: p967_1
 def p967_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [.resolve "B"] [privateProp "B" (alg [] [] [publicProp "Q" (alg [] [] [] [(.binary .mul (.param "y") (.num 10))])] []), privateProp "R" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "R"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2]), (.call (.resolve "map") [(.listLiteral [.num 3, .num 4]), .resolve "F"])])
 def p967_s4 : Option (Algorithm × EvalCtx) := treeSite p967_tree [.property "F", .property "R"]
+def p967_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [.resolve "B"] [privateProp "B" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .mul (.param "y") (.num 10))])) with requiredOwnerDepths := some [("y", some 1)] }] []), { (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "R"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2]), (.call (.resolve "map") [(.listLiteral [.num 3, .num 4]), .resolve "F"])])
+def p967_c4 : Option (Algorithm × EvalCtx) := treeSite p967_classified [.property "F", .property "R"]
 #guard selectOwnedDeclaration p967_1 "B" == .property 0
 #guard openHead? (elaborateOpenHead p967_1 "B") == some (false, "B")
 #guard selectOwnedDeclaration p967_3 "y" == .parameter 2
@@ -26089,6 +26372,7 @@ def p967_s4 : Option (Algorithm × EvalCtx) := treeSite p967_tree [.property "F"
 #guard promotes p967_0 "F" == some false
 #guard promotes p967_0 "map" == some false
 #guard promotesIn p967_s4 "Q" == some false
+#guard afterExposureAt p967_c4 "Q" == .refusedLocalOnly
 #guard liftingSlotRole (.builtin .mapBuiltin) 1 true == .callable -- map: F
 #guard ownedConflicts p967_1 == []
 #guard ownedConflicts p967_2 == []
@@ -26197,6 +26481,9 @@ def p971_4 : List OwnerLevel := { parameters := [], properties := [] } :: p971_1
 def p971_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.algorithmExpr (alg [] [] [publicProp "Q" (alg ["y"] [] [] [(.binary .mul (.param "y") (.num 10))])] []))] [privateProp "A" (alg [] [] [] [(.binary .add (.call (.resolve "Q") [.param "y"]) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2]), (.call (.resolve "map") [(.listLiteral [.num 3, .num 4]), .resolve "F"])])
 def p971_s4 : Option (Algorithm × EvalCtx) := treeSite p971_tree [.property "F", .property "A"]
+def p971_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.algorithmExpr (alg [] [] [publicProp "Q" (alg ["y"] [] [] [(.binary .mul (.param "y") (.num 10))])] []))] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "Q") [.param "y"]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2]), (.call (.resolve "map") [(.listLiteral [.num 3, .num 4]), .resolve "F"])])
+def p971_c4 : Option (Algorithm × EvalCtx) := treeSite p971_classified [.property "F", .property "A"]
 #guard selectOwnedDeclaration p971_3 "y" == .parameter 0
 #guard elaboratesToParameter p971_3 "y" == true
 #guard selectOwnedDeclaration p971_4 "Q" == .none
@@ -26211,6 +26498,7 @@ def p971_s4 : Option (Algorithm × EvalCtx) := treeSite p971_tree [.property "F"
 #guard promotes p971_0 "map" == some false
 #guard promotes p971_3 "y" == some true
 #guard promotesIn p971_s4 "Q" == some false
+#guard afterExposureAt p971_c4 "Q" == .resolved
 #guard forwardingSource p971_4 true "y" == .capturedParameter 1
 #guard liftingSlotRole (.builtin .mapBuiltin) 1 true == .callable -- map: F
 #guard ownedConflicts p971_1 == []
@@ -28114,6 +28402,9 @@ def p1058_4 : List OwnerLevel := { parameters := [], properties := [] } :: p1058
 def p1058_tree : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["b", "y"] [] [privateProp "p" (alg [] [] [publicProp "Q" (alg [] [] [] [(.binary .add (.param "y") (.num 1))])] [.num 1]), privateProp "G" (.alias none [.resolve "p"] [] (.resolve "Q") none false)] [(.binary .add (.resolve "G") (.dotCall (.param "b") "Q" none))])] [(.call (.resolve "F") [(.dotCall (.resolve "F") "p" none), .num 1])])
 def p1058_s4 : Option (Algorithm × EvalCtx) := treeSite p1058_tree [.property "F", .property "G"]
+def p1058_classified : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["b", "y"] [] [privateProp "p" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.param "y") (.num 1))])) with requiredOwnerDepths := some [("y", some 1)] }] [.num 1]), { (privateLocalProp "G" (.localCapturedAncestorParams ["y"]) (.alias none [.resolve "p"] [] (.resolve "Q") none false)) with requiredOwnerDepths := some [("y", some 0)] }] [(.binary .add (.resolve "G") (.dotCall (.param "b") "Q" none))])] [(.call (.resolve "F") [(.dotCall (.resolve "F") "p" none), .num 1])])
+def p1058_c4 : Option (Algorithm × EvalCtx) := treeSite p1058_classified [.property "F", .property "G"]
 #guard selectOwnedDeclaration p1058_3 "y" == .parameter 2
 #guard elaboratesToParameter p1058_3 "y" == true
 #guard selectOwnedDeclaration p1058_4 "p" == .property 1
@@ -28132,6 +28423,7 @@ def p1058_s4 : Option (Algorithm × EvalCtx) := treeSite p1058_tree [.property "
 #guard elaboratesToParameter p1058_0 "p" == false
 #guard promotes p1058_0 "F" == some false
 #guard promotesIn p1058_s4 "Q" == some false
+#guard afterExposureAt p1058_c4 "Q" == .refusedLocalOnly
 #guard ownedConflicts p1058_1 == []
 #guard ownedConflicts p1058_2 == []
 #guard validOwnedDeclarations p1058_3 == true

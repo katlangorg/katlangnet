@@ -312,6 +312,14 @@ internal sealed record FrontEndProgram(
 
     /// <summary>The closed lone rows bare forwarding refused.</summary>
     public IReadOnlyList<FrontEndBareRefusal> BareRefusals { get; init; } = [];
+
+    /// <summary>
+    /// FD-P1 CONTROL: the complete pipeline's tree, taken AFTER exposure classification and encoded as <see cref="Tree"/>
+    /// is (null where <see cref="Tree"/> is). Where it prints differently from <see cref="Tree"/>, the artifact asks every
+    /// tree probe of the program over it as well, and requires the answer the probe gave at detection, or a local-only
+    /// refusal for each probe pinned as exposure-sensitive.
+    /// </summary>
+    public string? ClassifiedTree { get; init; }
 }
 
 /// <summary>
@@ -366,7 +374,9 @@ internal readonly record struct FinalTreeConfirmation(int Confirmed, int NoSpan,
 /// scope keys: each level's key must have the enclosing level's key as its parent. Automatic forwarding runs after
 /// detection, so a detected body's parameters are name-resolution parameters only; what forwarding added is the
 /// resolved view's signature minus the detected one. A level whose chain writes an <c>open</c> asks promotion over
-/// the resolved tree before exposure classification instead (<c>treeSite</c>), reached from the root by property names.</para>
+/// the resolved tree before exposure classification instead (<c>treeSite</c>), reached from the root by property names.
+/// The complete pipeline's tree, after exposure classification, is kept beside it (<see cref="FrontEndProgram.ClassifiedTree"/>)
+/// as the input of the FD-P1 control, never as the probes' own input.</para>
 ///
 /// <para>Shapes the walk does not understand throw instead of being approximated.</para>
 /// </summary>
@@ -502,7 +512,7 @@ internal static class FrontEndDecisionCorpus
                 throw new InvalidOperationException($"Found {lifts.Attributed + lifts.Unattributed} lifted calls, but the resolver synthesized {observations.ImplicitCallsSynthesized}.");
             var (slotRoles, slotOutcomes) = AttributeSlotRoles(complete, walk, operation);
             var bareRefusals = AttributeBareRefusals(complete.Diagnostics, walk, operation);
-            var (tree, treeSkip) = EncodeForPromotion(beforeExposure, complete, walk.Levels);
+            var (tree, classifiedTree, treeSkip) = EncodeForPromotion(beforeExposure, complete, walk.Levels);
 
             return new(corpus, id, source, null, walk.Levels, walk.Occurrences, walk.Families, finalTree, lifts, tree, treeSkip)
             {
@@ -511,6 +521,7 @@ internal static class FrontEndDecisionCorpus
                 WrittenCalls = walk.Calls.Count,
                 WrittenPositions = walk.Calls.Sum(static call => call.Slots.Count),
                 BareRefusals = bareRefusals,
+                ClassifiedTree = classifiedTree,
             };
         }
         catch (Exception error) when (error is InvalidOperationException or NotSupportedException)
@@ -1226,24 +1237,25 @@ internal static class FrontEndDecisionCorpus
     /// <summary>
     /// Lean needs the providers' resolved reference shapes for open lookup. Exposure is decided later and is
     /// absent at detection. Programs with invalid targets or an unrepresentable literal carry a counted skip reason.
+    /// The complete pipeline's tree, after exposure classification, is encoded the same way for the FD-P1 control.
     /// </summary>
-    private static (string? Tree, string? SkipReason) EncodeForPromotion(Algorithm beforeExposure, SourceProvenance complete, IReadOnlyList<FrontEndLevel> levels)
+    private static (string? Tree, string? ClassifiedTree, string? SkipReason) EncodeForPromotion(Algorithm beforeExposure, SourceProvenance complete, IReadOnlyList<FrontEndLevel> levels)
     {
         if (!levels.Any(static level => level.HasOpens && level.Promotions.Any(static promotion => promotion.IsAsked)))
-            return (null, null);
+            return (null, null, null);
         // The probe requires valid open targets. Other diagnostics (including an ambiguous *use* of valid opens)
         // leave that premise intact. Use the resolved providers of the detected tree, before exposure classification.
         if (complete.Diagnostics.Any(diagnostic => diagnostic.Code is DiagnosticCode.BadOpenForm or DiagnosticCode.OpenTargetIsParameter
                 or DiagnosticCode.IllegalInOpen or DiagnosticCode.UnresolvedOpenTarget))
-            return (null, InvalidOpenTarget);
+            return (null, null, InvalidOpenTarget);
 
         try
         {
-            return (LeanAstEncoder.EncodeProgram(beforeExposure), null);
+            return (LeanAstEncoder.EncodeProgram(beforeExposure), LeanAstEncoder.EncodeProgram(complete.Root), null);
         }
         catch (NotSupportedException error) when (error.Message.StartsWith("LeanAstEncoder cannot encode the non-integer or non-finite number", StringComparison.Ordinal))
         {
-            return (null, UnspellableLiteral);
+            return (null, null, UnspellableLiteral);
         }
     }
 

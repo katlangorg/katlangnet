@@ -208,7 +208,10 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   and `elaborateOpenHead`, the family heads with `familyLiftingSignature?`, and `liftingSlotRole` with the entire role table and
   with the role of every written slot the pipeline's output shows (a lifted reference, one left bare where its lift was available,
   or an unliftable-family diagnostic on the reference). `shouldTreatAsImplicitParam` checks the detector's inference decisions at each candidate name, using the
-  resolved providers before exposure classification when a lookup site has opens. `forwardingSource` checks each requested
+  resolved providers before exposure classification when a lookup site has opens. Where exposure classification changes that
+  tree, the same probes are asked over the classified tree as well (`afterExposureAt`, ledger FD-P1): each probe
+  `ExposureSensitivePromotions` lists must be refused there as a local-only read, and every other one must answer as at
+  detection. `forwardingSource` checks each requested
   capture against the actual synthesized argument, plus a refused forward where it names one binding. A bare-forwarding diagnostic identifies its own parameter even beside a pattern-form refusal. `conflictingOwnedNames`
   and `validOwnedDeclarations` check the collision diagnostics of the complete pipeline. CLAUSE GROUPING is compared directly
   (Q-35): on the clause-grouping witnesses (`ClauseGroupingDifferential.cs`, complete programs) and on every clause group of
@@ -223,12 +226,16 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   fails generation, and groups that print identically share one guard. The
   correspondence ledger records the scope, counts, what the output cannot show, and the by-shape supply: FD-F1 (the
   language's rule, which `forwardingSource` has no arm for) and FD-F2 (open: an enclosing parameter binds the callee's name).
-  `FrontEndDecisionLeanArtifactTests` pins the artifact, partition, coverage floors, the by-shape occurrences, each witness's
+  `FrontEndDecisionLeanArtifactTests` pins the artifact, partition, each corpus's coverage baseline row (ledger FD, "Coverage
+  baseline"), the by-shape occurrences, each witness's
   reviewed decisions and its member relation, each grouping witness's reviewed groups (`ClauseGrouping_ShowsTheReviewedGroups`),
   and the LanguageSpec groups' exclusions and floors (`ClauseGrouping_CorpusExclusionsAreTheEnumeratedReasons`,
   `ClauseGrouping_CorpusCoverageCannotSilentlyShrink`).
   To add a witness, add it to `FrontEndWitnesses.All`, write its reviewed decisions in `WitnessDecisions`, regenerate, and raise
-  the floors; a grouping witness goes to `ClauseGroupingDifferential.Witnesses` with its reviewed groups. Regenerate with
+  the witnesses' baseline row; a grouping witness goes to `ClauseGroupingDifferential.Witnesses` with its reviewed groups. A
+  corpus input count or guarded measure below its row fails `CoverageRatchet_GuardedDecisionsCannotSilentlyShrink`: as an ACCIDENTAL LOSS while
+  the corpus's ids and sources are unchanged, to be fixed, or as a CORPUS REVISION, whose row is replaced by the observed one
+  the failure prints only when the revision removes that coverage on purpose, recorded in the ledger. Regenerate with
   `$env:KATLANG_REGENERATE_FRONT_END_DECISIONS = "1"; dotnet test .\dotnet\KatLang.slnx --filter FrontEndDecisionLeanArtifact`
 - `lean/KatLangArityLaws/MayCaptureCallsCorpus.lean` (built by the canonical
   `KatLangArityLaws` target; ledger E-21) — the PLAN-RETENTION GATE
@@ -438,6 +445,11 @@ The front-end decision corpus also reads each example's source and identifies
 it by fence order. When adding, editing, removing or reordering examples changes
 the generated decisions or their IDs, regenerate `FrontEndDecisionCases.lean`
 with `KATLANG_REGENERATE_FRONT_END_DECISIONS=1` and include it with the tutorial edit.
+An edit that leaves the tutorial with fewer fences or less guarded coverage than its row of the
+front-end coverage baseline fails as a tutorial CORPUS REVISION. When the edit
+removes that coverage on purpose, replace the row with the observed one the
+failure prints and record the change in the correspondence ledger (FD,
+"Coverage baseline"); otherwise restore the coverage.
 
 The deliberately narrow fence contract is a column-zero, untagged, exactly
 three-backtick fence; tagged, indented/list/blockquote, longer, and trailing-

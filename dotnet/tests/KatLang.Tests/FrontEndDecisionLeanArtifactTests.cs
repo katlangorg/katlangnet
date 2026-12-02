@@ -1,4 +1,6 @@
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using KatLang.ParserFuzz;
 
 namespace KatLang.Tests;
@@ -362,21 +364,29 @@ public class FrontEndDecisionLeanArtifactTests
 
     /// <summary>
     /// FD-P1: promotion is decided at DETECTION, on declarations no pass has classified, so its Lean probe is asked over
-    /// the resolved tree BEFORE exposure classification. These are probes that depend on it. The list is the result
-    /// of a Lean control, not of a C# criterion: the same artifact generated with every tree taken from the COMPLETE
-    /// pipeline (after exposure classification) failed <c>lake env lean</c> at exactly these seven guards on 2026-11-20 —
-    /// each <c>promotesIn … == some false</c>, a name C# resolves through an open whose member or provider exposure later
-    /// makes local-only, which a lookup over the classified tree refuses. Its rerun of 2026-12-01 also fails at the
-    /// probes of 43 programs added since, which this list does not pin (ledger FD-P1); rerun it when the list, the
-    /// corpora or the encoding change. The test pins what C# can check: each is a guarded resolved probe over an
-    /// encoded tree, that tree holds no local-only exposure, and the program's complete tree does.
+    /// the resolved tree BEFORE exposure classification. <see cref="ExposureSensitivePromotions"/> lists the probes that
+    /// depend on it. The list is the result of a Lean control, not of a C# criterion, and the artifact maintains that
+    /// control: wherever the complete pipeline's tree, after exposure classification, prints differently, every tree
+    /// probe is asked over it as well (<c>afterExposureAt</c>), and <c>lake build CoreTests</c> requires a local-only
+    /// refusal for exactly the listed probes and the detection answer for every other one. So the Lean side fails when a
+    /// listed probe stops being exposure-sensitive and when an unlisted one becomes so. This test pins what C# can check:
+    /// each entry is a guarded resolved probe over an encoded tree; that tree holds no local-only exposure, while the
+    /// program's complete tree, which the control reads, does; the 50 probes are emitted as 48 guard lines, because two
+    /// blocks each name two listed programs; and no encoded tree the probes read holds a local-only exposure. A listed
+    /// program removed from its corpus, renamed or no longer asked there fails here.
     /// </summary>
     [Fact]
     public void Promotion_FindsDeclarationsBeforeExposureClassifiesThem()
     {
+        Assert.Equal(50, ExposureSensitivePromotions.Length);
+        Assert.Equal(ExposureSensitivePromotions.Length, ExposureSensitivePromotions.Distinct().Count());
+        Assert.Equal(
+            new Dictionary<string, int> { [FrontEndDecisionCorpus.ExplorerCorpus] = 2, [FrontEndDecisionCorpus.LanguageSpecCorpus] = 48 },
+            ExposureSensitivePromotions.GroupBy(static entry => entry.Program[..entry.Program.IndexOf('/')]).ToDictionary(static corpus => corpus.Key, static corpus => corpus.Count()));
+
         Assert.All(ExposureSensitivePromotions, entry =>
         {
-            var program = FrontEndDecisionCorpus.Programs.Single(program => $"{program.Corpus}/{program.Id}" == entry.Program);
+            var program = ListedProgram(entry.Program);
             Assert.Null(program.Skip);
             var level = program.Levels[entry.Level];
             Assert.Equal(SiteKind.Tree, PromotionSite(program, level));
@@ -385,11 +395,57 @@ public class FrontEndDecisionLeanArtifactTests
 
             var afterExposure = LeanAstEncoder.EncodeProgram(SourceProvenance.ParseAllowingDiagnostics(program.Source).Root);
             Assert.True(HoldsLocalOnlyExposure(afterExposure), $"{entry.Program}: the complete pipeline's tree holds no local-only exposure.");
+            Assert.True(afterExposure == program.ClassifiedTree, $"{entry.Program}: the control does not read the complete pipeline's tree.");
+            Assert.True(HasExposureControl(program), $"{entry.Program}: the classified tree prints as the detected one, so the artifact asks no control.");
         });
 
         Assert.All(FrontEndDecisionCorpus.Programs.Where(static program => program.Tree is not null), static program =>
             Assert.False(HoldsLocalOnlyExposure(program.Tree!), $"{program.Corpus}/{program.Id}: an encoded tree holds a local-only exposure."));
+        AssertExposureGuards(GenerateArtifact());
     }
+
+    private static void AssertExposureGuards(string artifact)
+    {
+        // Read both guards and the membership comments from the emitted blocks. Collector metadata alone would
+        // still describe 50 probes if the generator stopped emitting a detector guard beside its control.
+        var occurrences = new List<(string Program, int Level, string Name)>();
+        var shared = new List<string[]>();
+        var guardLines = 0;
+        var refusal = new Regex(@"^#guard afterExposureAt (p\d+)_c(\d+) ""([^""]+)"" == \.refusedLocalOnly", RegexOptions.Multiline);
+        foreach (var block in artifact.Split("\n\n"))
+        {
+            var matches = refusal.Matches(block);
+            if (matches.Count == 0)
+                continue;
+
+            var lines = block.Split('\n');
+            var members = lines.Where(static line => line.StartsWith("--   ", StringComparison.Ordinal))
+                .SelectMany(static line => line[5..].Split(", "))
+                .Prepend(lines[0][3..lines[0].IndexOf(':')]).ToArray();
+            foreach (Match match in matches)
+            {
+                var name = match.Groups[3].Value;
+                var level = int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+                Assert.Contains(match.Value, lines); // Exactly one probe per named member, with no -- xN multiplier.
+                Assert.Contains($"#guard promotesIn {match.Groups[1].Value}_s{level} \"{name}\" == some false", lines);
+                occurrences.AddRange(members.Select(member => (member, level, name)));
+                if (members.Length > 1)
+                    shared.Add(members);
+            }
+            guardLines += matches.Count;
+        }
+        Assert.Equal(ExposureSensitivePromotions.Order(), occurrences.Order());
+        Assert.Equal(48, guardLines);
+        Assert.Equal(
+            [
+                ["spec/open-local-only-through-reference", "spec/exposure-shape-member-open-of-reference-row-capture-outside"],
+                ["spec/open-local-only-enclosing-level", "spec/exposure-shape-member-enclosing-open-row-capture-outside"],
+            ],
+            shared);
+    }
+
+    private static FrontEndProgram ListedProgram(string id)
+        => FrontEndDecisionCorpus.Programs.Single(program => $"{program.Corpus}/{program.Id}" == id);
 
     private static bool HoldsLocalOnlyExposure(string encodedTree)
         => encodedTree.Contains("privateLocalProp", StringComparison.Ordinal) || encodedTree.Contains("publicLocalProp", StringComparison.Ordinal);
@@ -578,8 +634,18 @@ public class FrontEndDecisionLeanArtifactTests
     private const int MinimumCorpusFamilies = 55;
     private const int MinimumCorpusGuards = 511;
 
+    /// <summary>
+    /// THE EXPOSURE-SENSITIVE PROMOTION PROBES (ledger FD-P1), by program, level and candidate name: C# resolves the name
+    /// through an open at detection, and over the complete pipeline's tree the same probe is refused as a local-only read.
+    /// Found by Lean, never by a C# criterion: the control of 2026-11-20 found the first seven, its rerun of 2026-12-01
+    /// (at <c>2c8701d2</c>) 43 more, and the control the artifact maintains since 2026-12-02 finds exactly these 50.
+    /// Edit this list only together with the Lean evidence: <c>lake build CoreTests</c> on the regenerated artifact
+    /// fails at <c>afterExposureAt</c> for every probe wrongly listed or wrongly left out.
+    /// </summary>
     private static readonly (string Program, int Level, string Name)[] ExposureSensitivePromotions =
     [
+        // The control of 2026-11-20: the opened member, or its provider, captures an enclosing parameter, so exposure
+        // classification makes it local-only.
         ("explorer/special__openLocalOnlyCapturedParamsOutsideOwner", 1, "X"),
         ("spec/open-local-only-member-read-by-inferring-sibling", 4, "X"),
         ("spec/open-local-only-through-reference", 6, "Q"),
@@ -587,69 +653,311 @@ public class FrontEndDecisionLeanArtifactTests
         ("spec/open-block-headed-reference-keeps-requirement", 6, "Q"),
         ("spec/ownership-open-provided-captured-member-read-by-sibling-is-local-only", 4, "X"),
         ("spec/ownership-open-head-between-opener-and-settling-level-charges-the-capture", 5, "X"),
+
+        // The exposure-shape family (2026-11-21): a member, reference or carrier provider opened by a dotted path, through
+        // a reference or by an enclosing open, and an inline-block head opened through a reference; the capture in the
+        // row or in the member, inside or outside the owner. Two of them share a block with two of the seven above.
+        ("spec/exposure-shape-member-dotted-open-row-capture-inside", 5, "Q"),
+        ("spec/exposure-shape-member-dotted-open-row-capture-outside", 5, "Q"),
+        ("spec/exposure-shape-member-dotted-open-member-capture-inside", 5, "Q"),
+        ("spec/exposure-shape-member-dotted-open-member-capture-outside", 5, "Q"),
+        ("spec/exposure-shape-member-open-of-reference-row-capture-inside", 6, "Q"),
+        ("spec/exposure-shape-member-open-of-reference-row-capture-outside", 6, "Q"),
+        ("spec/exposure-shape-member-open-of-reference-member-capture-inside", 6, "Q"),
+        ("spec/exposure-shape-member-open-of-reference-member-capture-outside", 6, "Q"),
+        ("spec/exposure-shape-member-enclosing-open-row-capture-inside", 5, "Q"),
+        ("spec/exposure-shape-member-enclosing-open-row-capture-outside", 5, "Q"),
+        ("spec/exposure-shape-member-enclosing-open-member-capture-inside", 5, "Q"),
+        ("spec/exposure-shape-member-enclosing-open-member-capture-outside", 5, "Q"),
+        ("spec/exposure-shape-reference-dotted-open-row-capture-inside", 6, "Q"),
+        ("spec/exposure-shape-reference-dotted-open-row-capture-outside", 6, "Q"),
+        ("spec/exposure-shape-reference-dotted-open-member-capture-inside", 6, "Q"),
+        ("spec/exposure-shape-reference-dotted-open-member-capture-outside", 6, "Q"),
+        ("spec/exposure-shape-reference-open-of-reference-row-capture-inside", 7, "Q"),
+        ("spec/exposure-shape-reference-open-of-reference-row-capture-outside", 7, "Q"),
+        ("spec/exposure-shape-reference-open-of-reference-member-capture-inside", 7, "Q"),
+        ("spec/exposure-shape-reference-open-of-reference-member-capture-outside", 7, "Q"),
+        ("spec/exposure-shape-reference-enclosing-open-row-capture-inside", 6, "Q"),
+        ("spec/exposure-shape-reference-enclosing-open-row-capture-outside", 6, "Q"),
+        ("spec/exposure-shape-reference-enclosing-open-member-capture-inside", 6, "Q"),
+        ("spec/exposure-shape-reference-enclosing-open-member-capture-outside", 6, "Q"),
+        ("spec/exposure-shape-carrier-dotted-open-row-capture-inside", 6, "Q"),
+        ("spec/exposure-shape-carrier-dotted-open-row-capture-outside", 6, "Q"),
+        ("spec/exposure-shape-carrier-dotted-open-member-capture-inside", 6, "Q"),
+        ("spec/exposure-shape-carrier-dotted-open-member-capture-outside", 6, "Q"),
+        ("spec/exposure-shape-carrier-open-of-reference-row-capture-inside", 7, "Q"),
+        ("spec/exposure-shape-carrier-open-of-reference-row-capture-outside", 7, "Q"),
+        ("spec/exposure-shape-carrier-open-of-reference-member-capture-inside", 7, "Q"),
+        ("spec/exposure-shape-carrier-open-of-reference-member-capture-outside", 7, "Q"),
+        ("spec/exposure-shape-carrier-enclosing-open-row-capture-inside", 6, "Q"),
+        ("spec/exposure-shape-carrier-enclosing-open-row-capture-outside", 6, "Q"),
+        ("spec/exposure-shape-carrier-enclosing-open-member-capture-inside", 6, "Q"),
+        ("spec/exposure-shape-carrier-enclosing-open-member-capture-outside", 6, "Q"),
+        ("spec/exposure-shape-inline-head-open-of-reference-row-capture-inside", 6, "Q"),
+        ("spec/exposure-shape-inline-head-open-of-reference-row-capture-outside", 6, "Q"),
+        ("spec/exposure-shape-inline-head-open-of-reference-member-capture-inside", 6, "Q"),
+        ("spec/exposure-shape-inline-head-open-of-reference-member-capture-outside", 6, "Q"),
+
+        // The bug hunt (2026-11-22).
+        ("explorer/special__huntA7Anchor1H05OpenHeadBetween", 5, "X"),
+        ("spec/hunt-exposure-opened-member-read-per-call", 4, "Q"),
+        ("spec/hunt-anchoring-open-member-and-carried-container", 4, "Q"),
     ];
 
     /// <summary>
-    /// Coverage ratchet: the number of decisions each specification function is checked on may only be RAISED (or
-    /// lowered in a reviewed diff that deliberately removes corpus cases), so a walk that silently stops reaching a
-    /// kind of occurrence cannot pass.
+    /// COVERAGE RATCHET, corpus by corpus (ledger FD, "Coverage baseline"): no measure of any corpus may fall below its
+    /// row of <see cref="CoverageBaseline"/>, so a walk that silently stops reaching a kind of occurrence cannot pass, and
+    /// a gain in one corpus never pays for a loss in another, as it did under pooled floors. A shortfall is classified by
+    /// the corpus inputs. While the corpus's ids and sources are the ones its row counted
+    /// (<see cref="CoverageRow.Fingerprint"/>), the front end, a skip reason or the collector lost coverage on unchanged
+    /// programs: an ACCIDENTAL loss, to be fixed. Otherwise the corpus was revised since its row was recorded: a
+    /// CORPUS REVISION, whose row is replaced by the observed one the message prints only when the revision removes that
+    /// coverage on purpose, with the old and new rows and the reason recorded in the ledger. Gains pass; a recount
+    /// raises the rows.
     /// </summary>
     [Fact]
     public void CoverageRatchet_GuardedDecisionsCannotSilentlyShrink()
     {
-        var totals = Totals.Of(FrontEndDecisionCorpus.Programs);
+        var shortfalls = CoverageShortfalls(CoverageBaseline, CoverageByCorpus(FrontEndDecisionCorpus.Programs));
+        Assert.True(shortfalls.Count == 0, string.Join(Environment.NewLine, shortfalls));
 
-        Assert.True(totals.Programs >= MinimumPrograms, $"guarded programs {totals.Programs} < {MinimumPrograms}");
-        Assert.True(totals.NameOccurrences >= MinimumNameOccurrences, $"name occurrences {totals.NameOccurrences} < {MinimumNameOccurrences}");
-        Assert.True(totals.ParameterVerdicts >= MinimumParameterVerdicts, $"parameter verdicts {totals.ParameterVerdicts} < {MinimumParameterVerdicts}");
-        Assert.True(totals.OpenHeads >= MinimumOpenHeads, $"open heads {totals.OpenHeads} < {MinimumOpenHeads}");
-        Assert.True(totals.ParameterOpenHeads >= MinimumParameterOpenHeads, $"parameter-owned open heads {totals.ParameterOpenHeads} < {MinimumParameterOpenHeads}");
-        Assert.True(totals.Families >= MinimumFamilies, $"clause families {totals.Families} < {MinimumFamilies}");
-        Assert.True(totals.UnnameableFamilies >= MinimumUnnameableFamilies, $"unnameable families {totals.UnnameableFamilies} < {MinimumUnnameableFamilies}");
-        Assert.True(totals.ForwardedLevels >= MinimumForwardedLevels, $"levels with a forwarded parameter {totals.ForwardedLevels} < {MinimumForwardedLevels}");
-        Assert.True(totals.PromotionsOverChain >= MinimumPromotionsOverChain, $"promotion decisions over an owner chain {totals.PromotionsOverChain} < {MinimumPromotionsOverChain}");
-        Assert.True(totals.PromotionsOverTree >= MinimumPromotionsOverTree, $"promotion decisions over an encoded tree {totals.PromotionsOverTree} < {MinimumPromotionsOverTree}");
-        Assert.True(totals.PromotedNames >= MinimumPromotedNames, $"promoted names {totals.PromotedNames} < {MinimumPromotedNames}");
-        Assert.True(totals.ResolvedThroughOpen >= MinimumResolvedThroughOpen, $"names resolved through an open {totals.ResolvedThroughOpen} < {MinimumResolvedThroughOpen}");
-        Assert.True(totals.ForwardingOwn >= MinimumForwardingOwn, $"own forwarding sources {totals.ForwardingOwn} < {MinimumForwardingOwn}");
-        Assert.True(totals.ForwardingCaptured >= MinimumForwardingCaptured, $"captured forwarding sources {totals.ForwardingCaptured} < {MinimumForwardingCaptured}");
-        Assert.True(totals.ForwardingForwarded >= MinimumForwardingForwarded, $"forwarded forwarding sources {totals.ForwardingForwarded} < {MinimumForwardingForwarded}");
-        Assert.True(totals.CollisionLevels >= MinimumCollisionLevels, $"collision-checked levels {totals.CollisionLevels} < {MinimumCollisionLevels}");
-        Assert.True(totals.ConflictingLevels >= MinimumConflictingLevels, $"levels with a reported collision {totals.ConflictingLevels} < {MinimumConflictingLevels}");
-        Assert.True(totals.ValidityChains >= MinimumValidityChains, $"validity-checked chains {totals.ValidityChains} < {MinimumValidityChains}");
-        Assert.True(totals.GuardedAmbiguousOpen >= 9);
-        Assert.True(totals.ForwardingUnavailable >= MinimumForwardingUnavailable, $"unavailable sources {totals.ForwardingUnavailable} < {MinimumForwardingUnavailable}");
-        Assert.True(totals.UnavailableFromBareForwarding >= MinimumUnavailableFromBareForwarding, $"unavailable sources from bare-forwarding reports {totals.UnavailableFromBareForwarding} < {MinimumUnavailableFromBareForwarding}");
-        Assert.True(totals.ShownValue >= MinimumShownValue, $"value roles shown {totals.ShownValue} < {MinimumShownValue}");
-        Assert.True(totals.ShownCallable >= MinimumShownCallable, $"callable roles shown {totals.ShownCallable} < {MinimumShownCallable}");
-        Assert.True(totals.MultiNameRefusals >= MinimumMultiNameRefusals, $"multi-name refusals {totals.MultiNameRefusals} < {MinimumMultiNameRefusals}");
+        var totals = Totals.Of(FrontEndDecisionCorpus.Programs);
         Assert.Equal(0, totals.UnattributedLifts);
         Assert.Equal(0, totals.FinalTreeNoCounterpart);
     }
 
-    private const int MinimumPrograms = 4024;
-    private const int MinimumNameOccurrences = 17778;
-    private const int MinimumParameterVerdicts = 6169;
-    private const int MinimumOpenHeads = 92;
-    private const int MinimumParameterOpenHeads = 9;
-    private const int MinimumFamilies = 106;
-    private const int MinimumUnnameableFamilies = 21;
-    private const int MinimumForwardedLevels = 81;
-    private const int MinimumPromotionsOverChain = 8364;
-    private const int MinimumPromotionsOverTree = 70;
-    private const int MinimumPromotedNames = 154;
-    private const int MinimumResolvedThroughOpen = 36;
-    private const int MinimumForwardingOwn = 45;
-    private const int MinimumForwardingCaptured = 9;
-    private const int MinimumForwardingForwarded = 113;
-    private const int MinimumCollisionLevels = 225;
-    private const int MinimumConflictingLevels = 8;
-    private const int MinimumValidityChains = 213;
-    private const int MinimumForwardingUnavailable = 20;
-    private const int MinimumUnavailableFromBareForwarding = 13;
-    private const int MinimumShownValue = 35;
-    private const int MinimumShownCallable = 335;
-    private const int MinimumMultiNameRefusals = 3;
+    /// <summary>
+    /// A loss in one corpus is caught although a gain in another pays for it in every pooled count. Nine guarded
+    /// tutorial programs lose their coverage, and the same nine programs count again in the explorer, so no pooled
+    /// measure falls. (Between the ledger's counts of 2026-11-21 and 2026-12-01 the tutorial's guarded programs did fall,
+    /// 184 to 174, while the pooled ones grew, 4,091 to 4,611, and no pooled floor could notice.) The tutorial's own row
+    /// fails either way, and names the kind of loss: an ACCIDENTAL loss while its ids and sources are unchanged (a skip
+    /// reason swallows the nine), a CORPUS REVISION once the nine are removed from the corpus. The rows compared are the
+    /// current ones, so the demonstration does not depend on the recorded baseline.
+    /// </summary>
+    [Fact]
+    public void CoverageRatchet_CatchesALossInOneCorpusThatAGainInAnotherHides()
+    {
+        var programs = FrontEndDecisionCorpus.Programs;
+        var current = CoverageByCorpus(programs);
+        var tutorial = current[FrontEndDecisionCorpus.TutorialCorpusName];
+        var lost = programs.Where(static program => program.Corpus == FrontEndDecisionCorpus.TutorialCorpusName && program.Skip is null)
+            .TakeLast(9).ToHashSet();
+        var moved = lost.Select(static program => program with { Corpus = FrontEndDecisionCorpus.ExplorerCorpus, Id = $"moved/{program.Id}" });
+
+        var swallowed = programs.Select(program => lost.Contains(program) ? program with { Skip = FrontEndSkip.UndecidedInference } : program).Concat(moved);
+        var revised = programs.Where(program => !lost.Contains(program)).Concat(moved);
+        foreach (var (variant, kind) in new[] { (swallowed, "ACCIDENTAL LOSS"), (revised, "CORPUS REVISION") })
+        {
+            var observed = CoverageByCorpus(variant);
+            Assert.Empty(PooledShortfalls(current, observed));
+            Assert.All(CoverageMeasures, measure => Assert.Equal(current.Values.Sum(measure.Read), observed.Values.Sum(measure.Read)));
+
+            var shortfall = Assert.Single(CoverageShortfalls(current, observed));
+            Assert.StartsWith($"{FrontEndDecisionCorpus.TutorialCorpusName}: {kind}", shortfall, StringComparison.Ordinal);
+            Assert.Contains($"guarded programs {tutorial.Guarded - 9} < {tutorial.Guarded}", shortfall, StringComparison.Ordinal);
+        }
+
+        // An excluded fence still belongs to the tutorial. Moving it leaves every guarded measure unchanged.
+        var skipped = programs.First(static program => program.Corpus == FrontEndDecisionCorpus.TutorialCorpusName && program.Skip is not null);
+        var relocated = programs.Select(program => ReferenceEquals(program, skipped)
+            ? program with { Corpus = FrontEndDecisionCorpus.ExplorerCorpus, Id = $"moved/{program.Id}" }
+            : program);
+        var inputLoss = Assert.Single(CoverageShortfalls(current, CoverageByCorpus(relocated)));
+        Assert.StartsWith($"{FrontEndDecisionCorpus.TutorialCorpusName}: CORPUS REVISION", inputLoss, StringComparison.Ordinal);
+        Assert.Contains($"input programs {tutorial.Programs - 1} < {tutorial.Programs}", inputLoss, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// THE COVERAGE BASELINE (ledger FD, "Coverage baseline"): each corpus's row as recounted on 2026-12-02 at
+    /// <c>464e8072</c>, where the decision counts are those of the 2026-12-01 recount at <c>2c8701d2</c>. To update a
+    /// row, rerun <see cref="CoverageRatchet_GuardedDecisionsCannotSilentlyShrink"/>, whose message prints each failing
+    /// corpus's observed row, confirm the loss with <c>scripts/recount-front-end-decisions.py</c> on the regenerated
+    /// artifact, and record the revision, the old and new rows and the reason in the ledger in the same change.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, CoverageRow> CoverageBaseline = new Dictionary<string, CoverageRow>(StringComparer.Ordinal)
+    {
+        [FrontEndDecisionCorpus.ExplorerCorpus] = new(Programs: 2821, Fingerprint: "14ba50b5792e5f5e", Guarded: 2814, NameOccurrences: 8817,
+            ParameterVerdicts: 3287, OpenHeads: 42, ParameterOpenHeads: 0, Families: 57, UnnameableFamilies: 5, ForwardedLevels: 70,
+            PromotionsOverChain: 4729, PromotionsOverTree: 34, PromotedNames: 199, ResolvedThroughOpen: 15, AmbiguousProbes: 3,
+            ForwardingOwn: 65, ForwardingCaptured: 2, ForwardingForwarded: 176, ForwardingUnavailable: 2, UnavailableFromBareForwarding: 0,
+            CollisionLevels: 121, ConflictingLevels: 0, ValidityChains: 187, ShownValue: 6, ReportedValue: 0, ShownCallable: 251,
+            MultiNameRefusals: 0),
+        [FrontEndDecisionCorpus.LanguageSpecCorpus] = new(Programs: 888, Fingerprint: "78e804310061e547", Guarded: 835, NameOccurrences: 4239,
+            ParameterVerdicts: 1165, OpenHeads: 111, ParameterOpenHeads: 9, Families: 59, UnnameableFamilies: 15, ForwardedLevels: 52,
+            PromotionsOverChain: 1847, PromotionsOverTree: 103, PromotedNames: 144, ResolvedThroughOpen: 72, AmbiguousProbes: 5,
+            ForwardingOwn: 27, ForwardingCaptured: 20, ForwardingForwarded: 80, ForwardingUnavailable: 11, UnavailableFromBareForwarding: 5,
+            CollisionLevels: 381, ConflictingLevels: 6, ValidityChains: 352, ShownValue: 7, ReportedValue: 0, ShownCallable: 71,
+            MultiNameRefusals: 0),
+        [FrontEndDecisionCorpus.SemanticGeneratedCorpus] = new(Programs: 744, Fingerprint: "ed157409851cf14a", Guarded: 740, NameOccurrences: 8917,
+            ParameterVerdicts: 3318, OpenHeads: 0, ParameterOpenHeads: 0, Families: 22, UnnameableFamilies: 0, ForwardedLevels: 0,
+            PromotionsOverChain: 3400, PromotionsOverTree: 0, PromotedNames: 0, ResolvedThroughOpen: 0, AmbiguousProbes: 0,
+            ForwardingOwn: 0, ForwardingCaptured: 0, ForwardingForwarded: 0, ForwardingUnavailable: 0, UnavailableFromBareForwarding: 0,
+            CollisionLevels: 81, ConflictingLevels: 2, ValidityChains: 81, ShownValue: 0, ReportedValue: 0, ShownCallable: 12,
+            MultiNameRefusals: 0),
+        [FrontEndDecisionCorpus.TutorialCorpusName] = new(Programs: 180, Fingerprint: "a13ecf339f1c9021", Guarded: 174, NameOccurrences: 835,
+            ParameterVerdicts: 286, OpenHeads: 3, ParameterOpenHeads: 0, Families: 16, UnnameableFamilies: 7, ForwardedLevels: 9,
+            PromotionsOverChain: 398, PromotionsOverTree: 5, PromotedNames: 69, ResolvedThroughOpen: 2, AmbiguousProbes: 1,
+            ForwardingOwn: 3, ForwardingCaptured: 2, ForwardingForwarded: 12, ForwardingUnavailable: 0, UnavailableFromBareForwarding: 0,
+            CollisionLevels: 12, ConflictingLevels: 0, ValidityChains: 13, ShownValue: 1, ReportedValue: 0, ShownCallable: 20,
+            MultiNameRefusals: 0),
+        [FrontEndDecisionCorpus.WitnessCorpus] = new(Programs: 48, Fingerprint: "402511bb2da01cd9", Guarded: 48, NameOccurrences: 339,
+            ParameterVerdicts: 111, OpenHeads: 0, ParameterOpenHeads: 0, Families: 9, UnnameableFamilies: 3, ForwardedLevels: 21,
+            PromotionsOverChain: 150, PromotionsOverTree: 6, PromotedNames: 0, ResolvedThroughOpen: 3, AmbiguousProbes: 0,
+            ForwardingOwn: 12, ForwardingCaptured: 0, ForwardingForwarded: 21, ForwardingUnavailable: 12, UnavailableFromBareForwarding: 9,
+            CollisionLevels: 3, ConflictingLevels: 0, ValidityChains: 3, ShownValue: 24, ReportedValue: 3, ShownCallable: 36,
+            MultiNameRefusals: 3),
+    };
+
+    /// <summary>
+    /// One corpus's row of the coverage baseline: its programs and a fingerprint of their ids and sources (the INPUTS the
+    /// row counted), then the ratchet's measures over its guarded programs (<see cref="CoverageMeasures"/>).
+    /// </summary>
+    private sealed record CoverageRow(
+        int Programs,
+        string Fingerprint,
+        int Guarded,
+        int NameOccurrences,
+        int ParameterVerdicts,
+        int OpenHeads,
+        int ParameterOpenHeads,
+        int Families,
+        int UnnameableFamilies,
+        int ForwardedLevels,
+        int PromotionsOverChain,
+        int PromotionsOverTree,
+        int PromotedNames,
+        int ResolvedThroughOpen,
+        int AmbiguousProbes,
+        int ForwardingOwn,
+        int ForwardingCaptured,
+        int ForwardingForwarded,
+        int ForwardingUnavailable,
+        int UnavailableFromBareForwarding,
+        int CollisionLevels,
+        int ConflictingLevels,
+        int ValidityChains,
+        int ShownValue,
+        int ReportedValue,
+        int ShownCallable,
+        int MultiNameRefusals)
+    {
+        public static CoverageRow Of(IReadOnlyList<FrontEndProgram> programs)
+        {
+            var totals = Totals.Of(programs);
+            return new(programs.Count, CorpusFingerprint(programs), totals.Programs, totals.NameOccurrences, totals.ParameterVerdicts,
+                totals.OpenHeads, totals.ParameterOpenHeads, totals.Families, totals.UnnameableFamilies, totals.ForwardedLevels,
+                totals.PromotionsOverChain, totals.PromotionsOverTree, totals.PromotedNames, totals.ResolvedThroughOpen,
+                totals.GuardedAmbiguousOpen, totals.ForwardingOwn, totals.ForwardingCaptured, totals.ForwardingForwarded,
+                totals.ForwardingUnavailable, totals.UnavailableFromBareForwarding, totals.CollisionLevels, totals.ConflictingLevels,
+                totals.ValidityChains, totals.ShownValue, totals.ReportedValue, totals.ShownCallable, totals.MultiNameRefusals);
+        }
+
+        /// <summary>The row as the C# expression a baseline update pastes.</summary>
+        public string ToSource()
+            => $"new(Programs: {Programs}, Fingerprint: \"{Fingerprint}\", "
+                + string.Join(", ", CoverageMeasures.Select(measure => $"{measure.Field}: {measure.Read(this)}")) + ")";
+    }
+
+    /// <summary>The ratchet's measures: the name a shortfall reports, the row's field, and how to read it.</summary>
+    private static readonly (string Name, string Field, Func<CoverageRow, int> Read)[] CoverageMeasures =
+    [
+        ("guarded programs", nameof(CoverageRow.Guarded), static row => row.Guarded),
+        ("name occurrences", nameof(CoverageRow.NameOccurrences), static row => row.NameOccurrences),
+        ("parameter verdicts", nameof(CoverageRow.ParameterVerdicts), static row => row.ParameterVerdicts),
+        ("open heads", nameof(CoverageRow.OpenHeads), static row => row.OpenHeads),
+        ("parameter-owned open heads", nameof(CoverageRow.ParameterOpenHeads), static row => row.ParameterOpenHeads),
+        ("clause families", nameof(CoverageRow.Families), static row => row.Families),
+        ("families with no lifting signature", nameof(CoverageRow.UnnameableFamilies), static row => row.UnnameableFamilies),
+        ("levels with a forwarded parameter", nameof(CoverageRow.ForwardedLevels), static row => row.ForwardedLevels),
+        ("promotion probes over an owner chain", nameof(CoverageRow.PromotionsOverChain), static row => row.PromotionsOverChain),
+        ("promotion probes over an encoded tree", nameof(CoverageRow.PromotionsOverTree), static row => row.PromotionsOverTree),
+        ("promoted names", nameof(CoverageRow.PromotedNames), static row => row.PromotedNames),
+        ("names resolved through an open", nameof(CoverageRow.ResolvedThroughOpen), static row => row.ResolvedThroughOpen),
+        ("ambiguous probes", nameof(CoverageRow.AmbiguousProbes), static row => row.AmbiguousProbes),
+        ("own forwarding sources", nameof(CoverageRow.ForwardingOwn), static row => row.ForwardingOwn),
+        ("captured forwarding sources", nameof(CoverageRow.ForwardingCaptured), static row => row.ForwardingCaptured),
+        ("forwarded forwarding sources", nameof(CoverageRow.ForwardingForwarded), static row => row.ForwardingForwarded),
+        ("unavailable sources", nameof(CoverageRow.ForwardingUnavailable), static row => row.ForwardingUnavailable),
+        ("unavailable sources from bare-forwarding reports", nameof(CoverageRow.UnavailableFromBareForwarding), static row => row.UnavailableFromBareForwarding),
+        ("collision-checked levels", nameof(CoverageRow.CollisionLevels), static row => row.CollisionLevels),
+        ("levels with a reported collision", nameof(CoverageRow.ConflictingLevels), static row => row.ConflictingLevels),
+        ("validity-checked chains", nameof(CoverageRow.ValidityChains), static row => row.ValidityChains),
+        ("value roles shown", nameof(CoverageRow.ShownValue), static row => row.ShownValue),
+        ("unliftable-family reports", nameof(CoverageRow.ReportedValue), static row => row.ReportedValue),
+        ("callable roles shown", nameof(CoverageRow.ShownCallable), static row => row.ShownCallable),
+        ("multi-name refusals", nameof(CoverageRow.MultiNameRefusals), static row => row.MultiNameRefusals),
+    ];
+
+    private static Dictionary<string, CoverageRow> CoverageByCorpus(IEnumerable<FrontEndProgram> programs)
+        => programs.GroupBy(static program => program.Corpus, StringComparer.Ordinal)
+            .ToDictionary(static corpus => corpus.Key, static corpus => CoverageRow.Of(corpus.ToList()), StringComparer.Ordinal);
+
+    /// <summary>
+    /// SHA-256 over program ids and sources in corpus order, truncated to 16 hex digits. Normalize CRLF for
+    /// cross-platform sources. A lone CR or Unicode line separator is distinct from a physical KatLang newline.
+    /// </summary>
+    private static string CorpusFingerprint(IEnumerable<FrontEndProgram> programs)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (var program in programs)
+            hash.AppendData(Encoding.UTF8.GetBytes($"{program.Id}\n{program.Source.Replace("\r\n", "\n", StringComparison.Ordinal)}\n\0"));
+        return Convert.ToHexStringLower(hash.GetHashAndReset())[..16];
+    }
+
+    [Fact]
+    public void CoverageFingerprint_PreservesSourceCharactersAcrossCheckouts()
+    {
+        var program = FrontEndDecisionCorpus.Programs[0];
+        string Fingerprint(string separator) => CorpusFingerprint([program with { Source = $"a{separator}b" }]);
+        var physicalLines = Fingerprint("\n");
+        Assert.Equal(physicalLines, Fingerprint("\r\n"));
+        Assert.NotEqual(physicalLines, Fingerprint("\r"));
+        Assert.NotEqual(physicalLines, Fingerprint("\u2028"));
+    }
+
+    /// <summary>
+    /// Every corpus with a measure below its baseline row, one line each: the kind of loss (see
+    /// <see cref="CoverageRatchet_GuardedDecisionsCannotSilentlyShrink"/>), each measure that fell, and the observed row.
+    /// </summary>
+    private static List<string> CoverageShortfalls(IReadOnlyDictionary<string, CoverageRow> baseline, IReadOnlyDictionary<string, CoverageRow> observed)
+    {
+        var shortfalls = new List<string>();
+        foreach (var (corpus, row) in baseline)
+        {
+            if (!observed.TryGetValue(corpus, out var now))
+            {
+                shortfalls.Add($"{corpus}: the corpus contributes no program; its baseline row is {row.ToSource()}");
+                continue;
+            }
+
+            var fallen = CoverageMeasures.Where(measure => measure.Read(now) < measure.Read(row))
+                .Select(measure => $"{measure.Name} {measure.Read(now)} < {measure.Read(row)}")
+                .ToList();
+            if (now.Programs < row.Programs)
+                fallen.Insert(0, $"input programs {now.Programs} < {row.Programs}");
+            if (fallen.Count == 0)
+                continue;
+
+            var kind = now.Fingerprint == row.Fingerprint
+                ? "ACCIDENTAL LOSS: its ids and sources are the ones its baseline row counted, so the front end, a skip reason or " +
+                  "the collector lost this coverage; fix that, or lower the row only for a reviewed reason recorded in the ledger"
+                : $"CORPUS REVISION since its baseline row ({now.Programs} programs, {row.Programs} then): if the revision removes this " +
+                  "coverage on purpose, replace the row with the observed one and record the change in the ledger; otherwise investigate the loss";
+            shortfalls.Add($"{corpus}: {kind}. Below the baseline: {string.Join(", ", fallen)}. Observed row: {now.ToSource()}");
+        }
+
+        shortfalls.AddRange(observed.Keys.Where(corpus => !baseline.ContainsKey(corpus))
+            .Select(corpus => $"{corpus}: no baseline row; add the observed row {observed[corpus].ToSource()}"));
+        return shortfalls;
+    }
+
+    /// <summary>The measures whose sum over all corpora falls below the baseline's: all that a pooled floor sees.</summary>
+    private static List<string> PooledShortfalls(IReadOnlyDictionary<string, CoverageRow> baseline, IReadOnlyDictionary<string, CoverageRow> observed)
+        => CoverageMeasures
+            .Where(measure => observed.Values.Sum(measure.Read) < baseline.Values.Sum(measure.Read))
+            .Select(measure => $"{measure.Name} {observed.Values.Sum(measure.Read)} < {baseline.Values.Sum(measure.Read)}")
+            .ToList();
 
     /// <summary>
     /// MANUALLY REVIEWED goldens of the collector, one per kind of decision. Everything else in the artifact is
@@ -1084,7 +1392,10 @@ public class FrontEndDecisionLeanArtifactTests
         int PositionNotRead,
         int SynthesizedCallSlots,
         int NoFinalCounterpartSlots,
-        int RoleProgramsShown)
+        int RoleProgramsShown,
+        int ControlPrograms,
+        int ControlProbes,
+        int ControlRefused)
     {
         public static Totals Of(IEnumerable<FrontEndProgram> programs)
         {
@@ -1160,7 +1471,10 @@ public class FrontEndDecisionLeanArtifactTests
                 Slots(FrontEndSlotOutcome.PositionNotRead),
                 Slots(FrontEndSlotOutcome.SynthesizedCall),
                 Slots(FrontEndSlotOutcome.NoFinalCounterpart),
-                guarded.Count(static program => program.SlotRoles.Count > 0));
+                guarded.Count(static program => program.SlotRoles.Count > 0),
+                guarded.Count(static program => ExposureControlProbes(program).Any()),
+                guarded.Sum(static program => ExposureControlProbes(program).Count()),
+                guarded.Sum(static program => ExposureControlProbes(program).Count(entry => IsExposureSensitive(program, entry.Level, entry.Promotion.Name))));
         }
     }
 
@@ -1252,9 +1566,11 @@ public class FrontEndDecisionLeanArtifactTests
               and, over an encoded tree only, a program with an invalid open target or an unsupported literal or anonymous block address.
               Promotion is decided at DETECTION, on declarations no pass has classified yet: an encoded tree holds every
               property as written (no local-only exposure), so a member or provider the complete pipeline later makes
-              local-only is found here as C# found it (FD-P1: over a tree taken after exposure classification such probes
-              answer otherwise, as the ledger's control records; `Promotion_FindsDeclarationsBeforeExposureClassifiesThem`
-              pins seven of them);
+              local-only is found here as C# found it. THE FD-P1 CONTROL: where the complete pipeline's tree, after exposure
+              classification, prints differently (`_classified`), every probe over the tree is asked over that tree too
+              (`afterExposureAt`, sites `_c`) and must answer as it did at detection, or, for each probe
+              `Promotion_FindsDeclarationsBeforeExposureClassifiesThem` pins as exposure-sensitive, be refused there as a
+              local-only read: the probes a generator that took that tree would get wrong;
             - `forwardingSource` — each requested capture of a lifted call against the corresponding synthesized
               argument, in order (including repeated names). The entire set of lifts agrees with the resolver's
               synthesis counter. An argument reads a parameter added to this level, one it already owned or the
@@ -1316,6 +1632,8 @@ public class FrontEndDecisionLeanArtifactTests
               of {totals.TreePrograms} programs): {totals.PromotedNames} promoted, {totals.ResolvedNames} resolved ({totals.ResolvedThroughOpen} through an open), {totals.GuardedAmbiguousOpen} ambiguous; not asked: {totals.NotAskedEnclosingParameter} owned
               by an enclosing parameter, {totals.NotAskedNotParticipating} not participating, {totals.NotAskedPreludeOnly} a C#-only prelude member;
               not guarded over an encoded tree: {totals.UnguardedRejected} in a program with an invalid open, {totals.UnguardedUnspellable} in a program the encoder cannot spell, {totals.UnguardedNoPath} with no property path
+            - FD-P1 control: {totals.ControlPrograms} of those {totals.TreePrograms} programs have a tree that prints differently after exposure classification;
+              their {totals.ControlProbes} probes over it: {totals.ControlRefused} refused as a local-only read (pinned as exposure-sensitive), {totals.ControlProbes - totals.ControlRefused} answer as at detection
             - forwarding: {totals.ForwardingOwn + totals.ForwardingCaptured + totals.ForwardingForwarded} reads ({totals.ForwardingOwn} own, {totals.ForwardingCaptured} captured, {totals.ForwardingForwarded} forwarded) in {totals.AttributedLifts} lifted calls;
               {totals.ByShapeSupplies} of the own reads supplied by shape under another name ({totals.ByShapeSupplies - totals.ByShapeBesideEnclosingBinding} FD-F1, {totals.ByShapeBesideEnclosingBinding} FD-F2); unattributed lifts: {totals.UnattributedLifts}
             - refused forwards: {totals.ForwardingUnavailable} unavailable sources ({totals.ForwardingUnavailable - totals.UnavailableFromBareForwarding} at closed value operands, {totals.UnavailableFromBareForwarding} from bare-forwarding reports);
@@ -1481,6 +1799,35 @@ public class FrontEndDecisionLeanArtifactTests
                       pure (child, site.2.push child))
                     (wired, base.push wired)
               | _ => none
+
+            /-- FD-P1 CONTROL. Promotion is decided at detection, on declarations no pass has classified, so every probe over
+                an encoded tree reads it BEFORE exposure classification (`_tree`). Where the tree the complete pipeline
+                returns, after exposure classification, prints differently (`_classified`), each such probe is asked over it
+                as well, at a site of its own (`_c`): it must answer as it did at detection, or, where
+                `Promotion_FindsDeclarationsBeforeExposureClassifiesThem` pins it as exposure-sensitive, be refused there as
+                a local-only read, because that tree makes the member or the provider its open names local-only. A
+                generator that took the classified tree would get exactly those probes wrong. -/
+            inductive AfterExposure where
+              | promoted
+              | resolved
+              | ambiguous
+              | refusedLocalOnly
+              | other
+              deriving BEq, Repr
+
+            /-- A local-only refusal, under any context an open's resolution wraps it in. -/
+            def refusesLocalOnly : Error -> Bool
+              | .localOnlyProperty .. => true
+              | .withContext _ inner => refusesLocalOnly inner
+              | _ => false
+
+            def afterExposureAt (site : Option (Algorithm × EvalCtx)) (name : Ident) : AfterExposure :=
+              match promotionAt site name with
+              | some (.ok true) => .promoted
+              | some (.ok false) => .resolved
+              | some (.error (.ambiguousOpen found _)) => if found == name then .ambiguous else .other
+              | some (.error error) => if refusesLocalOnly error then .refusedLocalOnly else .other
+              | none => .other
 
             /-- CLAUSE GROUPING (Q-35, decided 2026-11-30): whether Lean's own `Algorithm.elaborateClauseGroup`, applied to the
                 ordered pre-grouping clauses the C# parser handed to `Algorithm.ElaborateClauseGroup`, builds exactly the
@@ -1662,6 +2009,26 @@ public class FrontEndDecisionLeanArtifactTests
             : program.Tree is not null && level.Path is not null ? SiteKind.Tree
             : SiteKind.None;
 
+    /// <summary>
+    /// FD-P1: whether the program's tree probes are asked over the complete pipeline's tree too — the tree after
+    /// exposure classification prints differently from the one the probes read. Where both print alike, every probe
+    /// over the classified tree would be its own guard again.
+    /// </summary>
+    private static bool HasExposureControl(FrontEndProgram program)
+        => program.Tree is not null && program.ClassifiedTree is not null && !string.Equals(program.Tree, program.ClassifiedTree, StringComparison.Ordinal);
+
+    /// <summary>The asked probes of a program the FD-P1 control asks over its classified tree, with their levels.</summary>
+    private static IEnumerable<(FrontEndLevel Level, FrontEndPromotion Promotion)> ExposureControlProbes(FrontEndProgram program)
+        => HasExposureControl(program)
+            ? program.Levels
+                .Where(level => PromotionSite(program, level) == SiteKind.Tree)
+                .SelectMany(static level => level.Promotions.Where(static promotion => promotion.IsAsked).Select(promotion => (level, promotion)))
+            : [];
+
+    /// <summary>Whether the probe is one <see cref="ExposureSensitivePromotions"/> pins.</summary>
+    private static bool IsExposureSensitive(FrontEndProgram program, FrontEndLevel level, string name)
+        => ExposureSensitivePromotions.Contains(($"{program.Corpus}/{program.Id}", level.Index, name));
+
     /// <summary>One program's level definitions and guards, with <see cref="PrefixPlaceholder"/> for the definition prefix.</summary>
     private static string RenderProgram(FrontEndProgram program)
     {
@@ -1702,16 +2069,24 @@ public class FrontEndDecisionLeanArtifactTests
         var treeLevels = program.Levels
             .Where(level => PromotionSite(program, level) == SiteKind.Tree && level.Promotions.Any(static promotion => promotion.IsAsked))
             .ToList();
+        string Steps(FrontEndLevel level) => string.Join(", ", level.Path!.Select(step => step.Branch is { } index
+            ? $".branch {LeanAstEncoder.QuoteString(step.Property)} {index}"
+            : $".property {LeanAstEncoder.QuoteString(step.Property)}"));
         if (treeLevels.Count > 0)
         {
             builder.Append($"def {prefix}_tree : Expr :=\n  {program.Tree}\n");
             foreach (var level in treeLevels)
-            {
-                var steps = level.Path!.Select(step => step.Branch is { } index
-                    ? $".branch {LeanAstEncoder.QuoteString(step.Property)} {index}"
-                    : $".property {LeanAstEncoder.QuoteString(step.Property)}");
-                builder.Append($"def {prefix}_s{level.Index} : Option (Algorithm × EvalCtx) := treeSite {prefix}_tree [{string.Join(", ", steps)}]\n");
-            }
+                builder.Append($"def {prefix}_s{level.Index} : Option (Algorithm × EvalCtx) := treeSite {prefix}_tree [{Steps(level)}]\n");
+        }
+
+        // FD-P1 CONTROL: where the complete pipeline's tree, after exposure classification, prints differently, the same
+        // probes are asked over it, at sites of their own (an identical print would give every probe its own answer).
+        var controlled = treeLevels.Count > 0 && HasExposureControl(program);
+        if (controlled)
+        {
+            builder.Append($"def {prefix}_classified : Expr :=\n  {program.ClassifiedTree}\n");
+            foreach (var level in treeLevels)
+                builder.Append($"def {prefix}_c{level.Index} : Option (Algorithm × EvalCtx) := treeSite {prefix}_classified [{Steps(level)}]\n");
         }
 
         var guards = new List<string>();
@@ -1768,6 +2143,20 @@ public class FrontEndDecisionLeanArtifactTests
                     Guard($"#guard ambiguousAt {prefix}_s{level.Index} {name}");
                 else
                     Guard($"#guard {probe} == {expected}");
+
+                if (controlled && site == SiteKind.Tree)
+                {
+                    // The same probe over the classified tree: the answer it gave at detection, or, for a probe pinned as
+                    // exposure-sensitive, a local-only refusal (the answer a generator that took this tree would compare).
+                    var control = IsExposureSensitive(program, level, promotion.Name) ? ".refusedLocalOnly"
+                        : promotion.Class switch
+                        {
+                            FrontEndPromotionClass.Promoted => ".promoted",
+                            FrontEndPromotionClass.AmbiguousOpen => ".ambiguous",
+                            _ => ".resolved",
+                        };
+                    Guard($"#guard afterExposureAt {prefix}_c{level.Index} {name} == {control}");
+                }
             }
 
             foreach (var forwarding in level.Forwardings)
