@@ -17,9 +17,11 @@ Set-StrictMode -Version Latest
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
 $solution = "./dotnet/KatLang.slnx"
 # Every tracked project that dotnet/KatLang.slnx omits, and why it stays outside:
+# - docs/design/experiments/receiver-head: replays a design experiment using the differential test harness.
 # - dotnet/fuzz/KatLang.ParserFuzz: the SharpFuzz harness; kept out so solution validation never depends
 #   on it (see the csproj comment and dotnet/fuzz/README.md "Layout").
 $standaloneProjects = @(
+    "docs/design/experiments/receiver-head/Replay.csproj"
     "dotnet/fuzz/KatLang.ParserFuzz/KatLang.ParserFuzz.csproj"
 )
 $configurations = @("Debug", "Release")

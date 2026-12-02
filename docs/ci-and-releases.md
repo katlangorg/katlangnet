@@ -54,9 +54,9 @@ How the GitHub workflows validate and release the repository, and the rules for 
   x64 (whose Release frames and stack-probe behaviour differ), so it cannot
   guarantee detection of a Windows x64-only Release stack regression; a
   Windows x64 matrix leg is the open follow-up.
-- `dotnet/KatLang.slnx` deliberately omits the standalone tool projects (today only the
-  SharpFuzz harness `dotnet/fuzz/KatLang.ParserFuzz`), so the .NET phase never compiles
-  them. The fourth `validate.yml` job, `Standalone tool build`
+- The SharpFuzz harness (`dotnet/fuzz/KatLang.ParserFuzz`) and the receiver-head
+  replay (`docs/design/experiments/receiver-head/Replay.csproj`) live outside
+  `dotnet/KatLang.slnx`. The fourth `validate.yml` job, `Standalone tool build`
   (`standalone-tool-build`, 15 minutes), runs
   `scripts/build-standalone-tools.ps1`, which compiles each of them in Debug and
   Release and fails on a build failure or when its project list differs from the

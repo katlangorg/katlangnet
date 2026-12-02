@@ -922,6 +922,7 @@ public class ContinuousIntegrationPolicyTests
     // Every tracked project dotnet/KatLang.slnx omits; the build-only job compiles each of them.
     private static readonly string[] StandaloneProjects =
     [
+        "docs/design/experiments/receiver-head/Replay.csproj",
         "dotnet/fuzz/KatLang.ParserFuzz/KatLang.ParserFuzz.csproj",
     ];
 

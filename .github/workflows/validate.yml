@@ -110,8 +110,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  # The solution deliberately omits the standalone tool projects (the SharpFuzz harness), so the
-  # .NET validation job never compiles them. This build-only job does; it runs no tool or test.
+  # Compile every tracked project outside the solution in Debug and Release.
   standalone-tool-build:
     name: Standalone tool build
     runs-on: ubuntu-24.04
