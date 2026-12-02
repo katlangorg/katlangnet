@@ -8528,8 +8528,10 @@ recursive over syntax; the fuel index bounds the depth of active calls instead).
 Do not add non-evaluating helpers here — define them above the core so
 Lean checks them as total definitions with their own laws. A new recursive operation is a new
 `EvalCall` constructor, `EvalCall.Ret` arm, `EvalRec` helper, body and `evalStep` arm (and its
-production wrapper below the core); `KatLangArityLaws/EvaluatorCore.lean` then needs its
-monotonicity lemma and `KatLangArityLaws/EvaluatorDiscipline.lean` its discipline lemma.
+production wrapper below the core); `evalStep_sequential` (`KatLangArityLaws/EvaluatorDialogue.lean`)
+then reads its body as an ordered dialogue, from which its monotonicity is derived (a recursive
+helper new to the bodies needs its own dialogue lemma there), and
+`KatLangArityLaws/EvaluatorDiscipline.lean` needs its discipline lemma.
 Write a new forward or projection of an existing answer as a derived operation
 (`EvalRec.<name>` over its twin, § Derived answers). Its production operation uses the same
 projection, and each whole-run law reaches it through the twin. The counted projection

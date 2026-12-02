@@ -1,4 +1,5 @@
 import KatLangArityLaws.EvaluatorDialogue
+import KatLangArityLaws.EvaluatorCore
 
 open KatLang KatLang.EvaluatorCore
 open Lean.Order

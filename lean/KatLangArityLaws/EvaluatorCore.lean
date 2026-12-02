@@ -1,5 +1,6 @@
 import Lean
 import KatLang
+import KatLangArityLaws.EvaluatorDialogue
 
 open KatLang
 open Lean.Order
@@ -9,14 +10,18 @@ open Lean.Order
 
 `lean/KatLang.lean` § The fuel-indexed evaluator core defines the recursive evaluator as the
 functional `evalStep : EvalRec → EvalRec` over the call universe `EvalCall` (one constructor per
-recursive evaluator operation plus the `while` round, 81 in all; the 22 derived `EvalRec`
+recursive evaluator operation plus the `while` round, 82 in all; the 22 derived `EvalRec`
 operations forward or project a call's answer without adding a constructor), iterated by
 `evalFuel n`, and runs production as the fuel search
 `evalUnbounded` over the same core. This module proves, with standard axioms only:
 
 * **Monotonicity** `evalStep_monotone` (in `EvalM.Approx`: the incomplete outcome below every
-  answer, a completed answer only below itself), from one lemma per body (`EvalBody.*_mono`) and per
-  total helper that takes an evaluator callback (§ Monotonicity of the total helpers).
+  answer, a completed answer only below itself), derived from the ordered-dialogue witness
+  `EvaluatorDialogue.evalStep_sequential` by `EvaluatorDialogue.Sequential.monotone`
+  (interpreting a dialogue is monotone in its recursive oracle, `Dialogue.run_approx`), with no
+  second enumeration of the bodies. The total helpers that take evaluator callbacks are monotone
+  in arbitrary callbacks and capabilities (§ Monotonicity of the total helpers), for the proofs
+  that compose them directly.
 * **Fuel laws.** Law 1 `completed_stable` (outcome AND final state, for every larger fuel);
   law 3 `completed_deterministic`; law 4 `completed_failure_stable`; the incomplete outcome is
   THE canonical one (`evalFuel_incomplete_normal`). Law 2 is `derives_iff_fuel`: the relational
@@ -99,17 +104,6 @@ macro "mono_cb_tac" : tactic =>
 /-- The body tactic: zeta-reduce local definitions first, then the same procedure. -/
 macro "mono_tac" : tactic => `(tactic| (try dsimp only) <;> mono_cb_tac)
 
-open Lean Elab Tactic in
-/-- Runs a tactic without recording info trees; the proof it builds is unchanged. The command-line
-    driver keeps every command's info tree until the end of the module, and backtracking through
-    `first` keeps the info nodes of the alternatives that failed, each pinning a
-    metavariable-context snapshot. The downstream whole-body procedures (`pres_tac`, `disc_tac`,
-    `link_tac`, `ht_tac`) try dozens of alternatives at every step of a large evaluator body, so
-    recording them made `EvaluatorCacheLaws` alone commit about 13 GB, and the 16 GB CI runner ran
-    out of memory building two such modules at once; unrecorded it stays under 3 GB. Only the
-    editor's goal view inside the procedure is lost. -/
-elab "without_info_trees " tac:tacticSeq : tactic => withEnableInfoTree false (evalTactic tac)
-
 /-- THE ONE ACCESSOR LIST of the per-body procedures (`pres_tac`, `disc_tac`, `link_tac`, `pub_tac`,
     `act_tac`, `ht_tac`). `evalrec_unfold cfg [extra, …]` is `dsimp cfg only [<accessors>, extra, …] at *`:
     a call accessor `rec.f args` becomes `rec (.f args)`, a DERIVED answer (`rec.eval …`,
@@ -158,8 +152,10 @@ macro "evalrec_unfold" cfg:Lean.Parser.Tactic.optConfig " [" extra:Lean.Parser.T
 /-! ## Monotonicity of the total helpers the bodies call with evaluator callbacks
 
 Each lemma states that a total helper is monotone in the callbacks it is given (`γ` is any
-order; in use, the evaluator answer `EvalRec`). They are what lets the syntax-directed
-`monotonicity` tactic cross a helper call inside a body. -/
+order; in use, a function of the evaluator answer `EvalRec`). Registered for the syntax-directed
+`monotonicity` tactic, they let a proof cross a helper call, as the loop correspondence does for
+its activations (`FiniteLoopCorrespondence.lean`). `evalStep_monotone` needs none of them: it is
+derived from the ordered-dialogue witness. -/
 
 section Helpers
 variable {γ : Type} [PartialOrder γ]
@@ -716,9 +712,6 @@ theorem planRoute_mono {γ : Type} [PartialOrder γ] (recOf : γ → EvalRec) (h
    monotone_classifyPlanRouteWith _ (fun _ _ hxy _ _ => h _ _ hxy _) _ (fun _ _ hxy _ _ => h _ _ hxy _),
    fun _ _ hxy link => EvalBody.plannedLinkCallable_mono link _ _ (h _ _ hxy)⟩
 
-theorem planRoute_classify_mono : monotone (fun rec : EvalRec => rec.planRoute.classify) :=
-  (planRoute_mono (fun rec : EvalRec => rec) (fun _ _ h => h)).classify
-
 theorem bindingCaps_mono {γ : Type} [PartialOrder γ] (recOf : γ → EvalRec) (h : monotone recOf) :
     CapsMono (fun x => (recOf x).bindingChannels.capabilities) := by
   have hvalue : monotone (fun x => (recOf x).bindingChannels.value) := by
@@ -760,220 +753,7 @@ theorem bindingCaps_mono {γ : Type} [PartialOrder γ] (recOf : γ → EvalRec) 
     monotone (fun x => NeedDemand.step (ev x) (recOf x).planRoute (recOf x).demandNeedRecursive a) :=
   monotone_demandStep ev hev _ (planRoute_mono recOf h) _ (fun _ _ hxy _ => h _ _ hxy _) a
 
-
-/-! ### The bodies' local loops (structural `let rec` helpers over lists) -/
-
-section LocalLoops
-variable {γ : Type} [PartialOrder γ] (recOf : γ → EvalRec) (h : monotone recOf)
-include h
-
-@[partial_fixpoint_monotone] theorem monotone_outputRowsCollect (rowCtx : EvalCtx) (env : ValEnv)
-    (rows : List Expr) (acc : List Result) (emitted : Nat) :
-    monotone (fun ρ => EvalBody.evalOutputRowsPreparedCore.collect (recOf ρ) rowCtx env rows acc emitted) := by
-  induction rows generalizing acc emitted with
-  | nil => unfold EvalBody.evalOutputRowsPreparedCore.collect; mono_tac
-  | cons e rest ih => unfold EvalBody.evalOutputRowsPreparedCore.collect; mono_tac
-
-@[partial_fixpoint_monotone] theorem monotone_explicitRowsCollect (rowCtx : EvalCtx) (env : ValEnv)
-    (rows : List Expr) (acc : List Result) :
-    monotone (fun ρ => EvalBody.evalExplicitSequenceValueRowSlots.collect (recOf ρ) rowCtx env rows acc) := by
-  induction rows generalizing acc with
-  | nil => unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; mono_tac
-  | cons e rest ih => unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; mono_tac
-
-@[partial_fixpoint_monotone] theorem monotone_listLiteralCollect (ctx : EvalCtx) (env : ValEnv)
-    (elements : List Expr) (acc : List Result) :
-    monotone (fun ρ => EvalBody.evalListLiteralCounted.collect (recOf ρ) ctx env elements acc) := by
-  induction elements generalizing acc with
-  | nil => unfold EvalBody.evalListLiteralCounted.collect; mono_tac
-  | cons e rest ih => unfold EvalBody.evalListLiteralCounted.collect; mono_tac
-
-@[partial_fixpoint_monotone] theorem monotone_sequenceConstructLoop (ctx : EvalCtx) (env : ValEnv)
-    (leaves : List Expr) (items : List Result) :
-    monotone (fun ρ => EvalBody.evalSequenceConstructCounted.loop (recOf ρ) ctx env leaves items) := by
-  induction leaves generalizing items with
-  | nil => unfold EvalBody.evalSequenceConstructCounted.loop; mono_tac
-  | cons e rest ih => unfold EvalBody.evalSequenceConstructCounted.loop; mono_tac
-
-@[partial_fixpoint_monotone] theorem monotone_prepareControls (b : Builtin) (ctx : EvalCtx) (env : ValEnv)
-    (descriptors : List SequenceBuiltinSuffixArgDescriptor) (items : List CallableCallItem) :
-    monotone (fun ρ => EvalBody.bindSequenceBuiltinArguments.prepareControls (recOf ρ) b ctx env descriptors items) := by
-  induction descriptors generalizing items with
-  | nil => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; mono_tac)
-  | cons d rest ih => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; mono_tac)
-
-@[partial_fixpoint_monotone] theorem monotone_filterLoop (predicateAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
-    (index : Nat) (items : List CountedResult) :
-    monotone (fun ρ => EvalBody.evalFilterCounted.filterLoop (recOf ρ) predicateAlg ctx env index items) := by
-  induction items generalizing index with
-  | nil => unfold EvalBody.evalFilterCounted.filterLoop; mono_tac
-  | cons i rest ih => unfold EvalBody.evalFilterCounted.filterLoop; mono_tac
-
-@[partial_fixpoint_monotone] theorem monotone_mapLoop (transformAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
-    (items : List CountedResult) :
-    monotone (fun ρ => EvalBody.evalMapCounted.mapLoop (recOf ρ) transformAlg ctx env items) := by
-  induction items with
-  | nil => unfold EvalBody.evalMapCounted.mapLoop; mono_tac
-  | cons i rest ih => unfold EvalBody.evalMapCounted.mapLoop; mono_tac
-
-@[partial_fixpoint_monotone] theorem monotone_repeatLoop (ctx : EvalCtx) (env : ValEnv)
-    (step : ResolvedArgumentAlgorithm) (stepName : String) (remaining : Nat) (cells : List NeedSupply.Sourced) :
-    monotone (fun ρ => EvalBody.applyBuiltinCounted.repeatLoop (recOf ρ) ctx env step stepName remaining cells) := by
-  induction remaining generalizing cells with
-  | zero => unfold EvalBody.applyBuiltinCounted.repeatLoop; mono_tac
-  | succ k ih => unfold EvalBody.applyBuiltinCounted.repeatLoop; mono_tac
-
-end LocalLoops
-
-theorem EvalBody.whileLoop_mono (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (stepName : String) (cells : List NeedSupply.Sourced) :
-    monotone (fun rec : EvalRec => EvalBody.whileLoop rec step ctx env stepName cells) := by
-  unfold EvalBody.whileLoop; mono_tac
-
-theorem EvalBody.aliasStepIsRuntime_mono (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List String) :
-    monotone (fun rec : EvalRec => EvalBody.aliasStepIsRuntime rec step target ctx visited) := by
-  unfold EvalBody.aliasStepIsRuntime; mono_tac
-
-theorem EvalBody.aliasValue_mono (wired : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.aliasValue rec wired ctx env) := by
-  unfold EvalBody.aliasValue; mono_tac
-
-theorem EvalBody.resolveAliasChase_mono (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List String) (last : Option (Algorithm × PropDef)) :
-    monotone (fun rec : EvalRec => EvalBody.resolveAliasChase rec followCarriers projectRuntime a ctx visited last) := by
-  unfold EvalBody.resolveAliasChase; mono_tac
-
-theorem EvalBody.resolveAliasTarget_mono (a : Algorithm) (ctx : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.resolveAliasTarget rec a ctx) := by
-  unfold EvalBody.resolveAliasTarget; mono_tac
-
-theorem EvalBody.resolveAliasStructure_mono (a : Algorithm) (ctx : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.resolveAliasStructure rec a ctx) := by
-  unfold EvalBody.resolveAliasStructure; mono_tac
-
-theorem EvalBody.resolveAliasValueTarget_mono (a : Algorithm) (ctx : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.resolveAliasValueTarget rec a ctx) := by
-  unfold EvalBody.resolveAliasValueTarget; mono_tac
-
-theorem EvalBody.lookupLexicalProperty_mono (a : Algorithm) (name : Ident) (ctx : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.lookupLexicalProperty rec a name ctx) := by
-  unfold EvalBody.lookupLexicalProperty; mono_tac
-
-theorem EvalBody.lookupLexicalValueProperty_mono (a : Algorithm) (name : Ident) (ctx : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.lookupLexicalValueProperty rec a name ctx) := by
-  unfold EvalBody.lookupLexicalValueProperty; mono_tac
-
-theorem EvalBody.needPlanNormalizeCallee_mono (callee : Algorithm) (ctx : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.needPlanNormalizeCallee rec callee ctx) := by
-  unfold EvalBody.needPlanNormalizeCallee; mono_tac
-
-theorem EvalBody.resolveAlg_mono (e : Expr) (ctx : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.resolveAlg rec e ctx) := by
-  unfold EvalBody.resolveAlg; mono_tac
-
-theorem EvalBody.projectNeedCallable_mono (address : Nat) :
-    monotone (fun rec : EvalRec => EvalBody.projectNeedCallable rec address) := by
-  unfold EvalBody.projectNeedCallable; mono_tac
-
-theorem EvalBody.projectNeedWrittenAt_mono (address : Nat) (source : Expr) (caller : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.projectNeedWrittenAt rec address source caller) := by
-  unfold EvalBody.projectNeedWrittenAt; mono_tac
-
-theorem EvalBody.linkCallable_mono (address : Nat) :
-    monotone (fun rec : EvalRec => EvalBody.linkCallable rec address) := by
-  have := planRoute_classify_mono; unfold EvalBody.linkCallable; mono_tac
-
-theorem EvalBody.projectParameterCallable_mono (x : Ident) (ctx : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.projectParameterCallable rec x ctx) := by
-  unfold EvalBody.projectParameterCallable; mono_tac
-
-theorem EvalBody.projectNeedWritten_mono (source : Expr) (caller : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.projectNeedWritten rec source caller) := by
-  unfold EvalBody.projectNeedWritten; mono_tac
-
-theorem EvalBody.projectNeedStructuralMember_mono (source : Expr) (ctx : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.projectNeedStructuralMember rec source ctx) := by
-  unfold EvalBody.projectNeedStructuralMember; mono_tac
-
-theorem EvalBody.resolveCalleeAlg_mono (f : Expr) (ctx : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.resolveCalleeAlg rec f ctx) := by
-  unfold EvalBody.resolveCalleeAlg; mono_tac
-
-theorem EvalBody.expectPreparedSequenceBuiltinAlgorithmSuffixArg_mono (b : Builtin) (descriptors : List SequenceBuiltinSuffixArgDescriptor) (args : List PreparedSequenceBuiltinSuffixArg) (index : Nat) :
-    monotone (fun rec : EvalRec => EvalBody.expectPreparedSequenceBuiltinAlgorithmSuffixArg rec b descriptors args index) := by
-  unfold EvalBody.expectPreparedSequenceBuiltinAlgorithmSuffixArg; mono_tac
-
-theorem EvalBody.resolveDotReceiver?_mono (e : Expr) (ctx : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.resolveDotReceiver? rec e ctx) := by
-  unfold EvalBody.resolveDotReceiver?; mono_tac
-
-theorem EvalBody.resolveDotReceiver_mono (e : Expr) (ctx : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.resolveDotReceiver rec e ctx) := by
-  unfold EvalBody.resolveDotReceiver; mono_tac
-
-theorem EvalBody.algorithmIntrinsicRoute_mono (receiver : Expr) (ctx : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.algorithmIntrinsicRoute rec receiver ctx) := by
-  unfold EvalBody.algorithmIntrinsicRoute; mono_tac
-
-theorem EvalBody.demandNeedRecursive_mono (address : Nat) :
-    monotone (fun rec : EvalRec => EvalBody.demandNeedRecursive rec address) := by
-  unfold EvalBody.demandNeedRecursive; mono_tac
-
-theorem EvalBody.evalSuppliedAt_mono (address : Nat) (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalSuppliedAt rec address e ctx env) := by
-  have := EvalBody.invocationReceiverValue_mono; unfold EvalBody.evalSuppliedAt; mono_tac
-
-theorem EvalBody.linkValue_mono (address : Nat) :
-    monotone (fun rec : EvalRec => EvalBody.linkValue rec address) := by
-  have := planRoute_classify_mono; unfold EvalBody.linkValue; mono_tac
-
-theorem EvalBody.algorithmOfValue_mono (val : Result) (argsOpt : Option OutputBundle) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.algorithmOfValue rec val argsOpt ctx env) := by
-  have := planRoute_classify_mono; unfold EvalBody.algorithmOfValue; mono_tac
-
-theorem EvalBody.capturedCallee_mono (callee : Nat) :
-    monotone (fun rec : EvalRec => EvalBody.capturedCallee rec callee) := by
-  unfold EvalBody.capturedCallee; mono_tac
-
-theorem EvalBody.referenceReceiverValue_mono (target : Expr) (targetAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.referenceReceiverValue rec target targetAlg ctx env) := by
-  unfold EvalBody.referenceReceiverValue; mono_tac
-
-theorem EvalBody.algorithmCalleeOf_mono (receiver : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.algorithmCalleeOf rec receiver ctx env) := by
-  have := planRoute_classify_mono; have := EvalBody.invocationReceiverValue_mono
-  unfold EvalBody.algorithmCalleeOf; mono_tac
-
--- CACHE-PUB-1: the origin-binding helpers the dispatch calls with the evaluator answer.
-theorem EvalBody.publicationBinding?_mono (owner : Algorithm) (binding : PropDef) (wired : Algorithm) (ctx : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.publicationBinding? rec owner binding wired ctx) := by
-  unfold EvalBody.publicationBinding?; mono_tac
-
-theorem EvalBody.writtenCalleeBinding?_mono (callee : Expr) (caller : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.writtenCalleeBinding? rec callee caller) := by
-  have := EvalBody.publicationBinding?_mono
-  unfold EvalBody.writtenCalleeBinding?; mono_tac
-
-theorem EvalBody.cellCalleeBinding?_mono (address : Nat) :
-    monotone (fun rec : EvalRec => EvalBody.cellCalleeBinding? rec address) := by
-  have := EvalBody.writtenCalleeBinding?_mono
-  unfold EvalBody.cellCalleeBinding?; mono_tac
-
-theorem EvalBody.aliasOriginBinding?_mono (a : Algorithm) (ctx : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.aliasOriginBinding? rec a ctx) := by
-  have := planRoute_classify_mono
-  have := EvalBody.cellCalleeBinding?_mono
-  unfold EvalBody.aliasOriginBinding?; mono_tac
-
-theorem EvalBody.originBinding?_mono (origin : CalleeOrigin) (ctx : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.originBinding? rec origin ctx) := by
-  have := EvalBody.publicationBinding?_mono
-  have := EvalBody.writtenCalleeBinding?_mono
-  have := EvalBody.cellCalleeBinding?_mono
-  unfold EvalBody.originBinding?; mono_tac
-
-theorem EvalBody.evalSuppliedCallCounted_mono (origin : CalleeOrigin) (callee : Algorithm) (cells : List NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) (calleeName : String) :
-    monotone (fun rec : EvalRec => EvalBody.evalSuppliedCallCounted rec origin callee cells ctx env calleeName) := by
-  have := EvalBody.originBinding?_mono origin ctx
-  unfold EvalBody.evalSuppliedCallCounted; mono_tac
+/-! ### The head binder over an evaluator answer (issue #207) -/
 
 /-- The unpacking of an argument view (issue #207): the right-hand side's VALUE and the view's
     supply are evaluator answers; the rest is fixed. -/
@@ -1027,368 +807,19 @@ theorem EvalBody.bindUserHead_ordinary (rec : EvalRec) (patterns : List NeedPatt
 theorem bindUserHead_is_core (patterns : List NeedPattern) (cells : List Nat) :
     bindUserHead patterns cells = EvalBody.bindUserHead evalUnbounded patterns cells := rfl
 
-theorem EvalBody.evalNeedUserSupplyOutput_mono (callee : Algorithm) (cells : List Nat) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalNeedUserSupplyOutput rec callee cells ctx env) := by
-  have := EvalBody.bindUserHead_mono
-  unfold EvalBody.evalNeedUserSupplyOutput; mono_tac
+/-! ## Monotonicity of the evaluator functional -/
 
-theorem EvalBody.evalNeedUserSupply_mono (callee : Algorithm) (cells : List Nat) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalNeedUserSupply rec callee cells ctx env) := by
-  have := EvalBody.evalNeedUserSupplyOutput_mono callee cells ctx env
-  unfold EvalBody.evalNeedUserSupply; mono_tac
+/-- **Monotonicity of `evalStep`**, DERIVED from the ordered-dialogue witness: at each entry state
+    every call's body is one dialogue (`EvaluatorDialogue.evalStep_sequential`), and interpreting a
+    dialogue is monotone in its recursive oracle (`EvaluatorDialogue.Dialogue.run_approx`), so each
+    body is monotone (`EvaluatorDialogue.Sequential.monotone`), with no premise on the answers. -/
+theorem evalStep_monotone : monotone evalStep :=
+  fun _ _ h c => (EvaluatorDialogue.evalStep_sequential c).monotone _ _ h
 
-theorem EvalBody.evalNeedFamilySupply_mono (callee : Algorithm) (cells : List Nat) (ctx : EvalCtx) (env : ValEnv) (calleeName : String) :
-    monotone (fun rec : EvalRec => EvalBody.evalNeedFamilySupply rec callee cells ctx env calleeName) := by
-  unfold EvalBody.evalNeedFamilySupply; mono_tac
+/-- info: 'KatLang.EvaluatorCore.evalStep_monotone' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms evalStep_monotone
 
-theorem EvalBody.invokeNeed_mono (arg : ResolvedArgumentAlgorithm) :
-    monotone (fun rec : EvalRec => EvalBody.invokeNeed rec arg) := by
-  unfold EvalBody.invokeNeed; mono_tac
-
-theorem EvalBody.argumentNeed_mono (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.argumentNeed rec arg ctx env) := by
-  unfold EvalBody.argumentNeed; mono_tac
-
-theorem EvalBody.runNeedStepSlots_mono (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String) :
-    monotone (fun rec : EvalRec => EvalBody.runNeedStepSlots rec step ctx env cells stepName) := by
-  have := EvalBody.bindUserHead_mono
-  unfold EvalBody.runNeedStepSlots EvalBody.runNeedStepWith; mono_tac
-
-theorem EvalBody.runNeedWhileRound_mono (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String) :
-    monotone (fun rec : EvalRec => EvalBody.runNeedWhileRound rec step ctx env cells stepName) := by
-  have := EvalBody.bindUserHead_mono
-  unfold EvalBody.runNeedWhileRound EvalBody.runNeedStepWith; mono_tac
-
-theorem EvalBody.evalAlgOutputSlots_mono (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalAlgOutputSlots rec a ctx env) := by
-  unfold EvalBody.evalAlgOutputSlots ActivatedBody.readRows; mono_tac
-
-theorem EvalBody.formOutputRow_mono (ctx : EvalCtx) (env : ValEnv) (e : Expr) :
-    monotone (fun rec : EvalRec => EvalBody.formOutputRow rec ctx env e) := by
-  unfold EvalBody.formOutputRow; mono_tac
-
-theorem EvalBody.whileVerdictSlots_mono (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.whileVerdictSlots rec a ctx env) := by
-  unfold EvalBody.whileVerdictSlots ActivatedBody.readRows; mono_tac
-
-theorem EvalBody.evalAlgOutputPreparedCore_mono (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalAlgOutputPreparedCore rec a ctx env) := by
-  unfold EvalBody.evalAlgOutputPreparedCore; mono_tac
-
-theorem EvalBody.evalOutputRowsPreparedCore_mono (rows : OutputBundle) (rowCtx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalOutputRowsPreparedCore rec rows rowCtx env) := by
-  unfold EvalBody.evalOutputRowsPreparedCore; mono_tac
-
-theorem EvalBody.evalAlgOutputCountedCore_mono (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalAlgOutputCountedCore rec a ctx env) := by
-  unfold EvalBody.evalAlgOutputCountedCore; mono_tac
-
--- OD-E (M4★): the bare read at a VALUE terminal, a plain helper over evaluator answers.
-theorem EvalBody.terminalAccess_mono (t : AliasTerminal) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.terminalAccess rec t ctx env) := by
-  unfold EvalBody.terminalAccess; mono_tac
-
-theorem EvalBody.evalZeroArgumentDemandOutputCounted_mono (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalZeroArgumentDemandOutputCounted rec a ctx env) := by
-  have := EvalBody.terminalAccess_mono
-  unfold EvalBody.evalZeroArgumentDemandOutputCounted; mono_tac
-
-theorem EvalBody.evalArgumentValueCounted_mono (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalArgumentValueCounted rec arg ctx env) := by
-  unfold EvalBody.evalArgumentValueCounted; mono_tac
-
-theorem EvalBody.evalPropertyDemandCounted_mono (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalPropertyDemandCounted rec a ctx env) := by
-  unfold EvalBody.evalPropertyDemandCounted; mono_tac
-
-theorem EvalBody.zeroArgPropertyCalculation_mono (request : ZeroArgPropertyRequest) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.zeroArgPropertyCalculation rec request resolvedAlgorithm ctx env) := by
-  have := EvalBody.evalNeedUserSupplyOutput_mono resolvedAlgorithm [] ctx env
-  have := EvalBody.evalPropertyDemandCounted_mono resolvedAlgorithm ctx env
-  unfold EvalBody.zeroArgPropertyCalculation; mono_tac
-
-theorem EvalBody.zeroArgPropertyPublication_mono (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
-    monotone (fun rec : EvalRec => EvalBody.zeroArgPropertyPublication rec accessKind owner binding resolvedAlgorithm ctx env request) := by
-  have := EvalBody.zeroArgPropertyCalculation_mono request resolvedAlgorithm ctx env
-  unfold EvalBody.zeroArgPropertyPublication; mono_tac
-
-/-- The access is the publication law in the context its binding's exposure requires
-    (EXPORTED-DETACHED): the detached context for an exported binding, a refusal or the accessing
-    context for a local-only one. Every arm is the publication law or a constant. -/
-theorem EvalBody.evalZeroArgPropertyAccessCounted_mono (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (resolvedAlgorithm : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest) :
-    monotone (fun rec : EvalRec => EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding resolvedAlgorithm ctx env request) := by
-  unfold EvalBody.evalZeroArgPropertyAccessCounted; mono_tac
-  all_goals exact EvalBody.zeroArgPropertyPublication_mono _ _ _ _ _ _ _
-
-theorem EvalBody.evalConditionalCallbackCallCounted_mono (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv) (calleeName : String) :
-    monotone (fun rec : EvalRec => EvalBody.evalConditionalCallbackCallCounted rec callee args ctx env calleeName) := by
-  unfold EvalBody.evalConditionalCallbackCallCounted; mono_tac
-
-theorem EvalBody.evalUserCallbackCallCounted_mono (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalUserCallbackCallCounted rec callee args ctx env) := by
-  unfold EvalBody.evalUserCallbackCallCounted; mono_tac
-
-theorem EvalBody.evalResolvedCallbackCallCounted_mono (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv) (calleeName : String) :
-    monotone (fun rec : EvalRec => EvalBody.evalResolvedCallbackCallCounted rec callee args ctx env calleeName) := by
-  unfold EvalBody.evalResolvedCallbackCallCounted; mono_tac
-
-theorem EvalBody.demandSequenceBuiltinCallItemValue_mono (item : CallableCallItem) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.demandSequenceBuiltinCallItemValue rec item ctx env) := by
-  unfold EvalBody.demandSequenceBuiltinCallItemValue; mono_tac
-
-theorem EvalBody.staticReferenceTerminal_mono (owner : Algorithm) (reference : Expr) (ctx : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.staticReferenceTerminal rec owner reference ctx) := by
-  unfold EvalBody.staticReferenceTerminal; mono_tac
-
-theorem EvalBody.transparentRetainedCell_mono (reference : Expr) (ctx : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.transparentRetainedCell? rec reference ctx) := by
-  have := EvalBody.staticReferenceTerminal_mono
-  unfold EvalBody.transparentRetainedCell?; mono_tac
-
-theorem EvalBody.retainedCellSlice_mono (fuel address : Nat) :
-    monotone (fun rec : EvalRec => EvalBody.retainedCellSlice? rec fuel address) := by
-  have := EvalBody.transparentRetainedCell_mono
-  induction fuel generalizing address with
-  | zero => unfold EvalBody.retainedCellSlice?; mono_tac
-  | succ n ih => unfold EvalBody.retainedCellSlice?; mono_tac
-
-theorem EvalBody.retainedSliceAt_mono (address : Nat) :
-    monotone (fun rec : EvalRec => EvalBody.retainedSliceAt? rec address) := by
-  have := EvalBody.retainedCellSlice_mono
-  unfold EvalBody.retainedSliceAt?; mono_tac
-
-theorem EvalBody.writtenCollectorSlice_mono (receiver : Expr) (ctx : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.writtenCollectorSlice? rec receiver ctx) := by
-  have := EvalBody.transparentRetainedCell_mono
-  have := EvalBody.retainedSliceAt_mono
-  unfold EvalBody.writtenCollectorSlice?; mono_tac
-
-theorem EvalBody.bindSequenceBuiltinArguments_mono (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env) := by
-  have := EvalBody.retainedSliceAt_mono
-  unfold EvalBody.bindSequenceBuiltinArguments; mono_tac
-
-theorem EvalBody.evalReduceCounted_mono (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalReduceCounted rec collection stepAlg start ctx env) := by
-  unfold EvalBody.evalReduceCounted; mono_tac
-
-theorem EvalBody.evalFilterCounted_mono (start : Nat) (items : List CountedResult) (predicateAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalFilterCounted rec start items predicateAlg ctx env) := by
-  unfold EvalBody.evalFilterCounted; mono_tac
-
-theorem EvalBody.evalMapCounted_mono (collection : List CountedResult) (transformAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalMapCounted rec collection transformAlg ctx env) := by
-  unfold EvalBody.evalMapCounted; mono_tac
-
-theorem EvalBody.applyBuiltinCountedSequence_mono (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.applyBuiltinCountedSequence rec b metadata args ctx env) := by
-  unfold EvalBody.applyBuiltinCountedSequence; mono_tac
-
-theorem EvalBody.applyBuiltinCounted_mono (b : Builtin) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.applyBuiltinCounted rec b args ctx env) := by
-  have := planRoute_classify_mono; unfold EvalBody.applyBuiltinCounted; mono_tac
-
-theorem EvalBody.evalExplicitSequenceValueItems_mono (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalExplicitSequenceValueItems rec a ctx env) := by
-  unfold EvalBody.evalExplicitSequenceValueItems; mono_tac
-
-theorem EvalBody.evalExplicitSequenceValueRowSlots_mono (rows : OutputBundle) (rowCtx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalExplicitSequenceValueRowSlots rec rows rowCtx env) := by
-  unfold EvalBody.evalExplicitSequenceValueRowSlots; mono_tac
-
-theorem EvalBody.evalExplicitSequenceValueExprSlots_mono (expr : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalExplicitSequenceValueExprSlots rec expr ctx env) := by
-  unfold EvalBody.evalExplicitSequenceValueExprSlots; mono_tac
-
-theorem EvalBody.evalUserCallCounted_mono (callee : Algorithm) (args : OutputBundle) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalUserCallCounted rec callee args ctx env) := by
-  unfold EvalBody.evalUserCallCounted; mono_tac
-
-theorem EvalBody.evalConditionalCallCounted_mono (callee : Algorithm) (args : OutputBundle) (ctx : EvalCtx) (env : ValEnv) (calleeName : String) :
-    monotone (fun rec : EvalRec => EvalBody.evalConditionalCallCounted rec callee args ctx env calleeName) := by
-  unfold EvalBody.evalConditionalCallCounted; mono_tac
-
-theorem EvalBody.evalResolvedCallCounted_mono (callee : Algorithm) (args : OutputBundle) (ctx : EvalCtx) (env : ValEnv) (calleeName : String) (origin : CalleeOrigin) :
-    monotone (fun rec : EvalRec => EvalBody.evalResolvedCallCounted rec callee args ctx env calleeName origin) := by
-  unfold EvalBody.evalResolvedCallCounted; mono_tac
-
-theorem EvalBody.evalCallCountedExpr_mono (f : Expr) (args : OutputBundle) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalCallCountedExpr rec f args ctx env) := by
-  unfold EvalBody.evalCallCountedExpr; mono_tac
-
-theorem EvalBody.callLexicalWithReceiverCounted_mono (name : Ident) (receiver : Expr) (fallback : Expr) (extraArgs : Option OutputBundle) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.callLexicalWithReceiverCounted rec name receiver fallback extraArgs ctx env) := by
-  unfold EvalBody.callLexicalWithReceiverCounted; mono_tac
-
-theorem EvalBody.rejectDotStringIntrinsicArguments_mono (argsOpt : Option OutputBundle) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.rejectDotStringIntrinsicArguments rec argsOpt ctx env) := by
-  unfold EvalBody.rejectDotStringIntrinsicArguments; mono_tac
-
-theorem EvalBody.evalDotStringReceiverValue_mono (target : Expr) (targetAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalDotStringReceiverValue rec target targetAlg ctx env) := by
-  have := EvalBody.terminalAccess_mono
-  unfold EvalBody.evalDotStringReceiverValue; mono_tac
-
-theorem EvalBody.evalDotCallCounted_mono (target : Expr) (name : Ident) (fallback : Expr) (argsOpt : Option OutputBundle) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalDotCallCounted rec target name fallback argsOpt ctx env) := by
-  have := EvalBody.terminalAccess_mono
-  unfold EvalBody.evalDotCallCounted; mono_tac
-
-theorem EvalBody.rejectInvokeIntrinsicArguments_mono (argsOpt : Option OutputBundle) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.rejectInvokeIntrinsicArguments rec argsOpt ctx env) := by
-  unfold EvalBody.rejectInvokeIntrinsicArguments; mono_tac
-
-theorem EvalBody.invokeCallReferenceValue_mono (val : Result) :
-    monotone (fun rec : EvalRec => EvalBody.invokeCallReferenceValue rec val) := by
-  unfold EvalBody.invokeCallReferenceValue; mono_tac
-
-theorem EvalBody.argumentViewCells_mono (a : Nat) :
-    monotone (fun rec : EvalRec => EvalBody.argumentViewCells rec a) := by
-  have := planRoute_classify_mono; unfold EvalBody.argumentViewCells; mono_tac
-
-theorem EvalBody.evalArgumentViewBuiltin_mono (b : Builtin) (a : Nat) :
-    monotone (fun rec : EvalRec => EvalBody.evalArgumentViewBuiltin rec b a) := by
-  unfold EvalBody.evalArgumentViewBuiltin; mono_tac
-
-theorem EvalBody.evalSequenceSpreadOperandValue_mono (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalSequenceSpreadOperandValue rec e ctx env) := by
-  have := EvalBody.terminalAccess_mono
-  unfold EvalBody.evalSequenceSpreadOperandValue; mono_tac
-theorem EvalBody.evalRunValue_mono (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalRunValue rec e ctx env) := by
-  have := EvalBody.terminalAccess_mono
-  unfold EvalBody.evalRunValue; mono_tac
-
-theorem EvalBody.evalSequenceSpreadCounted_mono (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalSequenceSpreadCounted rec e ctx env) := by
-  unfold EvalBody.evalSequenceSpreadCounted; mono_tac
-
-theorem EvalBody.transparentCollectorSlice_mono (e : Expr) (ctx : EvalCtx) :
-    monotone (fun rec : EvalRec => EvalBody.transparentCollectorSlice? rec e ctx) := by
-  have := EvalBody.writtenCollectorSlice_mono
-  unfold EvalBody.transparentCollectorSlice?; mono_tac
-
-theorem EvalBody.evalSupplySpread_mono (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalSupplySpread rec e ctx env) := by
-  have := planRoute_classify_mono
-  have := EvalBody.transparentCollectorSlice_mono
-  unfold EvalBody.evalSupplySpread; mono_tac
-
-theorem EvalBody.evalListLiteralCounted_mono (elements : List Expr) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalListLiteralCounted rec elements ctx env) := by
-  unfold EvalBody.evalListLiteralCounted; mono_tac
-
-theorem EvalBody.evalSequenceConstructCounted_mono (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalSequenceConstructCounted rec e ctx env) := by
-  unfold EvalBody.evalSequenceConstructCounted; mono_tac
-
-theorem EvalBody.evalUnaryCounted_mono (op : UnaryOp) (operand : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalUnaryCounted rec op operand ctx env) := by
-  unfold EvalBody.evalUnaryCounted; mono_tac
-
-theorem EvalBody.evalBinaryCounted_mono (op : BinaryOp) (a b : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalBinaryCounted rec op a b ctx env) := by
-  unfold EvalBody.evalBinaryCounted; mono_tac
-
-theorem EvalBody.evalComparisonCounted_mono (first : Expr) (links : List ComparisonLink) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalComparisonCounted rec first links ctx env) := by
-  unfold EvalBody.evalComparisonCounted; mono_tac
-
-theorem EvalBody.evalComparisonLinksCounted_mono (previousExpr : Expr) (previous : Result) (holds : Bool) (links : List ComparisonLink) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalComparisonLinksCounted rec previousExpr previous holds links ctx env) := by
-  unfold EvalBody.evalComparisonLinksCounted; mono_tac
-
-theorem EvalBody.evalCounted_mono (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    monotone (fun rec : EvalRec => EvalBody.evalCounted rec e ctx env) := by
-  have := EvalBody.terminalAccess_mono
-  have := EvalBody.writtenCollectorSlice_mono
-  unfold EvalBody.evalCounted; mono_tac
-
-theorem evalStep_monotone : monotone evalStep := by
-  intro r₁ r₂ h c
-  cases c with
-  | whileLoop step ctx env stepName cells => exact EvalBody.whileLoop_mono step ctx env stepName cells _ _ h
-  | aliasStepIsRuntime step target ctx visited => exact EvalBody.aliasStepIsRuntime_mono step target ctx visited _ _ h
-  | aliasValue wired ctx env => exact EvalBody.aliasValue_mono wired ctx env _ _ h
-  | resolveAliasChase followCarriers projectRuntime a ctx visited last => exact EvalBody.resolveAliasChase_mono followCarriers projectRuntime a ctx visited last _ _ h
-  | resolveAliasTarget a ctx => exact EvalBody.resolveAliasTarget_mono a ctx _ _ h
-  | resolveAliasStructure a ctx => exact EvalBody.resolveAliasStructure_mono a ctx _ _ h
-  | resolveAliasValueTarget a ctx => exact EvalBody.resolveAliasValueTarget_mono a ctx _ _ h
-  | aliasOriginBinding? a ctx => exact EvalBody.aliasOriginBinding?_mono a ctx _ _ h
-  | lookupLexicalProperty a name ctx => exact EvalBody.lookupLexicalProperty_mono a name ctx _ _ h
-  | lookupLexicalValueProperty a name ctx => exact EvalBody.lookupLexicalValueProperty_mono a name ctx _ _ h
-  | needPlanNormalizeCallee callee ctx => exact EvalBody.needPlanNormalizeCallee_mono callee ctx _ _ h
-  | resolveAlg e ctx => exact EvalBody.resolveAlg_mono e ctx _ _ h
-  | projectNeedCallable address => exact EvalBody.projectNeedCallable_mono address _ _ h
-  | projectNeedWrittenAt address source caller => exact EvalBody.projectNeedWrittenAt_mono address source caller _ _ h
-  | linkCallable address => exact EvalBody.linkCallable_mono address _ _ h
-  | projectParameterCallable x ctx => exact EvalBody.projectParameterCallable_mono x ctx _ _ h
-  | projectNeedWritten source caller => exact EvalBody.projectNeedWritten_mono source caller _ _ h
-  | projectNeedStructuralMember source ctx => exact EvalBody.projectNeedStructuralMember_mono source ctx _ _ h
-  | resolveCalleeAlg f ctx => exact EvalBody.resolveCalleeAlg_mono f ctx _ _ h
-  | expectPreparedSequenceBuiltinAlgorithmSuffixArg b descriptors args index => exact EvalBody.expectPreparedSequenceBuiltinAlgorithmSuffixArg_mono b descriptors args index _ _ h
-  | resolveDotReceiver? e ctx => exact EvalBody.resolveDotReceiver?_mono e ctx _ _ h
-  | resolveDotReceiver e ctx => exact EvalBody.resolveDotReceiver_mono e ctx _ _ h
-  | algorithmIntrinsicRoute receiver ctx => exact EvalBody.algorithmIntrinsicRoute_mono receiver ctx _ _ h
-  | demandNeedRecursive address => exact EvalBody.demandNeedRecursive_mono address _ _ h
-  | evalSuppliedAt address e ctx env => exact EvalBody.evalSuppliedAt_mono address e ctx env _ _ h
-  | linkValue address => exact EvalBody.linkValue_mono address _ _ h
-  | algorithmOfValue val argsOpt ctx env => exact EvalBody.algorithmOfValue_mono val argsOpt ctx env _ _ h
-  | capturedCallee callee => exact EvalBody.capturedCallee_mono callee _ _ h
-  | referenceReceiverValue target targetAlg ctx env => exact EvalBody.referenceReceiverValue_mono target targetAlg ctx env _ _ h
-  | algorithmCalleeOf receiver ctx env => exact EvalBody.algorithmCalleeOf_mono receiver ctx env _ _ h
-  | evalSuppliedCallCounted origin callee cells ctx env calleeName => exact EvalBody.evalSuppliedCallCounted_mono origin callee cells ctx env calleeName _ _ h
-  | evalNeedUserSupply callee cells ctx env => exact EvalBody.evalNeedUserSupply_mono callee cells ctx env _ _ h
-  | evalNeedFamilySupply callee cells ctx env calleeName => exact EvalBody.evalNeedFamilySupply_mono callee cells ctx env calleeName _ _ h
-  | invokeNeed arg => exact EvalBody.invokeNeed_mono arg _ _ h
-  | argumentNeed arg ctx env => exact EvalBody.argumentNeed_mono arg ctx env _ _ h
-  | runNeedStepSlots step ctx env cells stepName => exact EvalBody.runNeedStepSlots_mono step ctx env cells stepName _ _ h
-  | runNeedWhileRound step ctx env cells stepName => exact EvalBody.runNeedWhileRound_mono step ctx env cells stepName _ _ h
-  | evalAlgOutputSlots a ctx env => exact EvalBody.evalAlgOutputSlots_mono a ctx env _ _ h
-  | formOutputRow ctx env e => exact EvalBody.formOutputRow_mono ctx env e _ _ h
-  | whileVerdictSlots a ctx env => exact EvalBody.whileVerdictSlots_mono a ctx env _ _ h
-  | evalAlgOutputPreparedCore a ctx env => exact EvalBody.evalAlgOutputPreparedCore_mono a ctx env _ _ h
-  | evalOutputRowsPreparedCore rows rowCtx env => exact EvalBody.evalOutputRowsPreparedCore_mono rows rowCtx env _ _ h
-  | evalAlgOutputCountedCore a ctx env => exact EvalBody.evalAlgOutputCountedCore_mono a ctx env _ _ h
-  | evalZeroArgumentDemandOutputCounted a ctx env => exact EvalBody.evalZeroArgumentDemandOutputCounted_mono a ctx env _ _ h
-  | evalArgumentValueCounted arg ctx env => exact EvalBody.evalArgumentValueCounted_mono arg ctx env _ _ h
-  | evalZeroArgPropertyAccessCounted accessKind owner binding resolvedAlgorithm ctx env request => exact EvalBody.evalZeroArgPropertyAccessCounted_mono accessKind owner binding resolvedAlgorithm ctx env request _ _ h
-  | evalConditionalCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalConditionalCallbackCallCounted_mono callee args ctx env calleeName _ _ h
-  | evalUserCallbackCallCounted callee args ctx env => exact EvalBody.evalUserCallbackCallCounted_mono callee args ctx env _ _ h
-  | evalResolvedCallbackCallCounted callee args ctx env calleeName => exact EvalBody.evalResolvedCallbackCallCounted_mono callee args ctx env calleeName _ _ h
-  | demandSequenceBuiltinCallItemValue item ctx env => exact EvalBody.demandSequenceBuiltinCallItemValue_mono item ctx env _ _ h
-  | bindSequenceBuiltinArguments b metadata args ctx env => exact EvalBody.bindSequenceBuiltinArguments_mono b metadata args ctx env _ _ h
-  | evalReduceCounted collection stepAlg start ctx env => exact EvalBody.evalReduceCounted_mono collection stepAlg start ctx env _ _ h
-  | evalFilterCounted start items predicateAlg ctx env => exact EvalBody.evalFilterCounted_mono start items predicateAlg ctx env _ _ h
-  | evalMapCounted collection transformAlg ctx env => exact EvalBody.evalMapCounted_mono collection transformAlg ctx env _ _ h
-  | applyBuiltinCountedSequence b metadata args ctx env => exact EvalBody.applyBuiltinCountedSequence_mono b metadata args ctx env _ _ h
-  | applyBuiltinCounted b args ctx env => exact EvalBody.applyBuiltinCounted_mono b args ctx env _ _ h
-  | evalExplicitSequenceValueItems a ctx env => exact EvalBody.evalExplicitSequenceValueItems_mono a ctx env _ _ h
-  | evalExplicitSequenceValueRowSlots rows rowCtx env => exact EvalBody.evalExplicitSequenceValueRowSlots_mono rows rowCtx env _ _ h
-  | evalExplicitSequenceValueExprSlots expr ctx env => exact EvalBody.evalExplicitSequenceValueExprSlots_mono expr ctx env _ _ h
-  | evalUserCallCounted callee args ctx env => exact EvalBody.evalUserCallCounted_mono callee args ctx env _ _ h
-  | evalConditionalCallCounted callee args ctx env calleeName => exact EvalBody.evalConditionalCallCounted_mono callee args ctx env calleeName _ _ h
-  | evalResolvedCallCounted callee args ctx env calleeName origin => exact EvalBody.evalResolvedCallCounted_mono callee args ctx env calleeName origin _ _ h
-  | evalCallCountedExpr f args ctx env => exact EvalBody.evalCallCountedExpr_mono f args ctx env _ _ h
-  | callLexicalWithReceiverCounted name receiver fallback extraArgs ctx env => exact EvalBody.callLexicalWithReceiverCounted_mono name receiver fallback extraArgs ctx env _ _ h
-  | rejectDotStringIntrinsicArguments argsOpt ctx env => exact EvalBody.rejectDotStringIntrinsicArguments_mono argsOpt ctx env _ _ h
-  | evalDotStringReceiverValue target targetAlg ctx env => exact EvalBody.evalDotStringReceiverValue_mono target targetAlg ctx env _ _ h
-  | evalDotCallCounted target name fallback argsOpt ctx env => exact EvalBody.evalDotCallCounted_mono target name fallback argsOpt ctx env _ _ h
-  | rejectInvokeIntrinsicArguments argsOpt ctx env => exact EvalBody.rejectInvokeIntrinsicArguments_mono argsOpt ctx env _ _ h
-  | invokeCallReferenceValue val => exact EvalBody.invokeCallReferenceValue_mono val _ _ h
-  | argumentViewCells a => exact EvalBody.argumentViewCells_mono a _ _ h
-  | evalArgumentViewBuiltin b a => exact EvalBody.evalArgumentViewBuiltin_mono b a _ _ h
-  | evalSequenceSpreadOperandValue e ctx env => exact EvalBody.evalSequenceSpreadOperandValue_mono e ctx env _ _ h
-  | evalRunValue e ctx env => exact EvalBody.evalRunValue_mono e ctx env _ _ h
-  | evalSequenceSpreadCounted e ctx env => exact EvalBody.evalSequenceSpreadCounted_mono e ctx env _ _ h
-  | evalSupplySpread e ctx env => exact EvalBody.evalSupplySpread_mono e ctx env _ _ h
-  | evalListLiteralCounted elements ctx env => exact EvalBody.evalListLiteralCounted_mono elements ctx env _ _ h
-  | evalSequenceConstructCounted e ctx env => exact EvalBody.evalSequenceConstructCounted_mono e ctx env _ _ h
-  | evalUnaryCounted op operand ctx env => exact EvalBody.evalUnaryCounted_mono op operand ctx env _ _ h
-  | evalBinaryCounted op a b ctx env => exact EvalBody.evalBinaryCounted_mono op a b ctx env _ _ h
-  | evalComparisonCounted first links ctx env => exact EvalBody.evalComparisonCounted_mono first links ctx env _ _ h
-  | evalComparisonLinksCounted previousExpr previous holds links ctx env => exact EvalBody.evalComparisonLinksCounted_mono previousExpr previous holds links ctx env _ _ h
-  | evalCounted e ctx env => exact EvalBody.evalCounted_mono e ctx env _ _ h
 /-! ## Fuel laws
 
 `evalFuel n` is `n` iterations of `evalStep` from the everywhere-incomplete answer; `evalStep` is

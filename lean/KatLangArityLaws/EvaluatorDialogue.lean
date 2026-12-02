@@ -1,4 +1,5 @@
-import KatLangArityLaws.EvaluatorCore
+import Lean
+import KatLang
 
 /-!
 # Ordered recursive requests of the fuel evaluator
@@ -13,10 +14,29 @@ in evaluation order. The constructed witness carries the requests as data.
 Consequently both the ordinary interpreter and the breakpoint interpreter can run the same body
 at every fuel. The proof-only history records their calls and states. The executable differential
 continues to use its bounded, one-bit replay.
+
+Interpretation is monotone in the recursive oracle (`Dialogue.run_approx`): over a lower oracle in
+`EvalM.Approx` a dialogue's answer is THE incomplete outcome or exactly its answer over the upper
+oracle. So every sequential computation is monotone, for every pair of oracles
+(`Sequential.monotone`), and `EvaluatorCore.evalStep_monotone` is derived from `evalStep_sequential`
+instead of from a second enumeration of the bodies. This module therefore precedes
+`EvaluatorCore` and imports only the model. It also owns `without_info_trees`, which its
+`dialogue` procedure and the downstream whole-body procedures use.
 -/
 
-open KatLang KatLang.EvaluatorCore
+open KatLang
 namespace KatLang.EvaluatorDialogue
+
+open Lean Elab Tactic in
+/-- Runs a tactic without recording info trees; the proof it builds is unchanged. The command-line
+    driver keeps every command's info tree until the end of the module, and backtracking through
+    `first` keeps the info nodes of the alternatives that failed, each pinning a
+    metavariable-context snapshot. The downstream whole-body procedures (`pres_tac`, `disc_tac`,
+    `link_tac`, `ht_tac`) try dozens of alternatives at every step of a large evaluator body, so
+    recording them made `EvaluatorCacheLaws` alone commit about 13 GB, and the 16 GB CI runner ran
+    out of memory building two such modules at once; unrecorded it stays under 3 GB. Only the
+    editor's goal view inside the procedure is lost. -/
+elab "without_info_trees " tac:tacticSeq : tactic => withEnableInfoTree false (evalTactic tac)
 
 noncomputable section
 
@@ -143,6 +163,59 @@ def seq_dite (p : Prop) [Decidable p] (x : ∀ _ : p, EvalRec → EvalM α) (y :
   by_cases h : p
   · simp only [h, ↓reduceDIte]; exact hx h
   · simp only [h, ↓reduceDIte]; exact hy h
+
+/-! ## Interpretation is monotone in the recursive oracle
+
+Oracles are ordered pointwise by `EvalM.Approx`: at every entry state the lower answer is THE
+incomplete outcome `(.error .fuelExhausted, {})` or equals the upper answer, outcome and final
+state. Every oracle is admitted, including one that returns an incomplete outcome with a retained
+state: `Dialogue.run` passes such an answer on with that exit state. -/
+
+section Monotone
+open Lean.Order
+
+/-- **Interpretation of a dialogue is monotone in its recursive oracle.** Over a lower oracle the
+    run is THE incomplete outcome or exactly the run over the upper oracle, outcome and exit state.
+    At an `ask`, a canonical incomplete lower answer stops the lower run incomplete with the empty
+    state; equal incomplete answers, canonical or not, stop both runs with the same exit state; and
+    equal completed answers continue both runs with the same reply. -/
+theorem Dialogue.run_approx {α : Type} {rec₁ rec₂ : EvalRec} (h : rec₁ ⊑ rec₂) (d : Dialogue α) :
+    d.run rec₁ = (.error .fuelExhausted, {}) ∨ d.run rec₁ = d.run rec₂ := by
+  induction d with
+  | done => exact .inr rfl
+  | ask c s k ih =>
+    simp only [Dialogue.run]
+    rcases h c s with hi | he
+    · -- The lower answer is the canonical incomplete outcome.
+      have hi' : (rec₁ c).runState s = (.error .fuelExhausted, {}) := hi
+      left
+      rw [hi']
+      rfl
+    · -- Equal answers: an incomplete one stops both runs in its own state, and a completed one
+      -- continues both runs with the same reply.
+      rw [he]
+      split
+      · exact .inr rfl
+      · exact ih _
+
+/-- **A sequential computation is monotone in its recursive oracle**, for every pair of oracles:
+    at each entry state it is the run of one dialogue (`Dialogue.run_approx`). -/
+theorem Sequential.monotone {α : Type} {f : EvalRec → EvalM α} (hf : Sequential f) :
+    Lean.Order.monotone f := by
+  intro rec₁ rec₂ h s
+  have hrun := Dialogue.run_approx h (hf s).1
+  rw [(hf s).2 rec₁, (hf s).2 rec₂] at hrun
+  exact hrun
+
+/-- info: 'KatLang.EvaluatorDialogue.Dialogue.run_approx' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms Dialogue.run_approx
+
+/-- info: 'KatLang.EvaluatorDialogue.Sequential.monotone' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms Sequential.monotone
+
+end Monotone
 
 /-! ## Reading the actual bodies as dialogues -/
 
