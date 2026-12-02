@@ -56,9 +56,10 @@ internal sealed record SemanticProfilePair(
 /// twin pins both optimizers off, so there is no "async optimized" profile — its optimizer flag is
 /// not a policy; the engine entry points take no optimizer switch, so they are never reported as
 /// "optimizer disabled"; the async-capable property cache keeps no statistics, so asynchronous
-/// profiles claim no cache evidence; the engine's public error keeps no structured
-/// <c>EvalError</c>, so engine profiles compare outcome, failure stage, value, count, atoms and
-/// rendering, never error kinds.</para>
+/// profiles claim no cache evidence; the engine adapters project no structured error (they drop
+/// the public <c>KatLangError</c>'s <c>Code</c>, <c>IsResourceLimit</c> and <c>Source</c>), so
+/// engine profiles compare outcome, value, count, atoms and rendering, never error kinds, and the
+/// runner checks each engine run's failure stage against the case.</para>
 /// </summary>
 internal static class SemanticProfiles
 {
@@ -119,7 +120,7 @@ internal static class SemanticProfiles
             "sync vs asynchronous twin: equal semantics; no operational claim across strategies here"),
         new(SyncOptimized, EngineRun, MetamorphicSemanticRelation.SameStructuredOutcome,
             MetamorphicOperationalRelation.NotCompared,
-            "evaluator vs public engine: shared facets only (engine keeps no structured error)"),
+            "evaluator vs public engine: shared facets only (the engine adapter keeps no structured error)"),
         new(EngineRun, EngineRunAsync, MetamorphicSemanticRelation.SameStructuredOutcome,
             MetamorphicOperationalRelation.NotCompared,
             "public sync vs public async: shared facets including atoms and rendering"),

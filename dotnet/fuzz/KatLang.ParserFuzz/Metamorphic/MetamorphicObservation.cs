@@ -138,9 +138,9 @@ internal sealed record MetamorphicSemanticObservation(
             StructuralIdentity, ErrorDetail, Value is null);
 
     /// <summary>
-    /// A surface that reports only WHETHER the run failed: the engine's public error type keeps
-    /// a formatted message and a span, not the structured <c>EvalError</c>, so nothing more
-    /// specific than the outcome can honestly be claimed for it.
+    /// An observation of only WHETHER the run failed, used by the engine adapters. They do not
+    /// project the public <c>KatLangError</c>'s <c>Code</c>, <c>IsResourceLimit</c> or
+    /// <c>Source</c>, so the verdict here is a default and claims nothing.
     /// </summary>
     public static MetamorphicSemanticObservation OutcomeOnly(bool failed)
         => new(failed ? "err" : "ok", null, null, null, null, false);
@@ -226,10 +226,12 @@ internal sealed record MetamorphicOperationalObservation(
 
     /// <summary>
     /// Which stage stopped a FAILED engine run (SEM-2B): <see cref="FrontEndFailureStage"/> or
-    /// <see cref="EvaluationFailureStage"/>. Engine surfaces report a parse failure as an ordinary
-    /// outcome and keep no structured error, so this is the only way a valid-source case can tell
-    /// an unexpected front-end rejection from a runtime failure there. <c>null</c> on success and on
-    /// surfaces that consume an already-parsed root.
+    /// <see cref="EvaluationFailureStage"/>, and <c>other:NoProgramOutput</c> for a program without
+    /// output. Engine surfaces report a parse failure as an ordinary outcome and their adapters keep
+    /// no structured error, so this is the only way a valid-source case can tell an unexpected
+    /// front-end rejection from a runtime failure there. <c>null</c> on success, on the engine
+    /// atoms adapter and on surfaces that consume an already-parsed root. The SEM-2B runner checks it against the case;
+    /// <see cref="MetamorphicComparator"/> does not compare it between two observations.
     /// </summary>
     public string? FailureStage { get; init; }
 

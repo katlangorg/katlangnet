@@ -86,9 +86,12 @@ internal sealed record MetamorphicSurfaceDefinition(
 /// <para><b>Adapters never invent a facet.</b> Each surface declares exactly what it can report
 /// (<see cref="MetamorphicSurfaceDefinition.Facets"/>) and a pair is compared on the intersection
 /// of the two declarations, so "these two entry points agree" never quietly means "neither could
-/// tell". <c>Evaluator.Run</c> really does not produce an emitted count, and the engine's public
-/// <c>KatLangError</c> really does keep only a formatted message and a span rather than the
-/// structured <c>EvalError</c>, so those surfaces do not claim the corresponding facets.</para>
+/// tell". <c>Evaluator.Run</c> really does not produce an emitted count, so it does not claim that
+/// facet. Engine Run and exact formatting keep a failure's outcome, stage and rendered text.
+/// The atoms adapter keeps only the outcome of a thrown <c>KatLangException</c>. The public
+/// <c>KatLangError</c> also carries <c>Code</c>, <c>IsResourceLimit</c> and, for an evaluation
+/// failure, <c>Source</c>, but no engine surface projects them or claims the structured-error facet
+/// (dotnet/fuzz/README.md § Seeds, Group C error fields).</para>
 ///
 /// <para><b>Every invocation gets fresh mutable state.</b> A fresh parse, a fresh budget, and a
 /// fresh zero-argument property cache per call. The immutable <see cref="EvaluationLimits"/> and
@@ -499,8 +502,8 @@ internal static class MetamorphicSurfaces
         }
         catch (KatLangException)
         {
-            // The documented failure channel of this surface. It carries formatted diagnostics
-            // rather than structured errors, so nothing beyond the outcome is claimed.
+            // The documented failure channel of this surface. Its errors carry Code,
+            // IsResourceLimit and Source but not the failing stage; the adapter keeps only the outcome.
             atoms = null;
             failed = true;
         }

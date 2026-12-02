@@ -905,9 +905,12 @@ One source through two of eight registered surfaces:
 A pair compares the **intersection** of the facets its adapters project. Each registered pair must
 share at least one facet beyond the outcome. On a failed run, a shared value, emitted count or atom
 projection can be absent on both sides. For some seeds the failed outcome is then the only
-substantive comparison. The public `KatLangError` exposes `Code` and `IsResourceLimit`. The engine
-adapters record the failed outcome and omit the structured-error facet. Only the observed evaluator
-entry point returns a budget, so the pairs in this table skip counter comparisons.
+substantive comparison. The public `KatLangError` exposes `Code`, `IsResourceLimit` and, for an
+evaluation failure, `Source`. Engine Run and the exact-formatter adapter record the failed outcome,
+its stage and the rendered text. The atoms adapter records only the failed outcome. All three omit
+the structured-error facet. The comparator does not compare the stage
+(§ Seeds, Group C error fields). Only the observed evaluator entry point returns a budget, so the
+pairs in this table skip counter comparisons.
 
 **Rendering.** Each observation records which **projection** produced its text, and rendered text must
 be exactly equal wherever the two projections coincide, while the strict length bound is checked on both
@@ -1289,8 +1292,8 @@ replaced (§ Group C — entry-point parity). Five descriptions needed clarifica
 | Payload | Source; left / right surface | Former description | What replay compares |
 |---|---|---|---|
 | `07 00 00 01 01 00 09 02 00` | `top-level-property`; `evaluator-run-counted` / `evaluator-run-counted-with-top-level-property` | top-level property channel through both counted surfaces | the output `1.5` and its emitted count; only the right surface returns the property channel |
-| `07 00 00 01 01 00 0c 05 00` | `resource-failure-collection`; `evaluator-run-counted` / `engine-run` | the collection ceiling stops both surfaces | the failed outcome alone: only the left side returns `CollectionSizeLimitExceeded`, and a failed run has no value or emitted count |
-| `07 00 00 01 01 00 0d 04 00` | `resource-failure-depth`; `evaluator-run-flat` / `engine-run` | depth-limit failure through the flat and engine surfaces | the failed outcome alone: only the left side returns `EvaluationDepthExceeded`, and a failed run has no host atoms |
+| `07 00 00 01 01 00 0c 05 00` | `resource-failure-collection`; `evaluator-run-counted` / `engine-run` | the collection ceiling stops both surfaces | the failed outcome alone. Only the left adapter keeps `CollectionSizeLimitExceeded`, and a failed run has no value or emitted count |
+| `07 00 00 01 01 00 0d 04 00` | `resource-failure-depth`; `evaluator-run-flat` / `engine-run` | depth-limit failure through the flat and engine surfaces | the failed outcome alone. Only the left adapter keeps `EvaluationDepthExceeded`, and a failed run has no host atoms |
 | `07 00 00 01 01 00 0f 06 00` | `parse-failure`; `engine-run` / `engine-exact-formatter` | only the two engine surfaces can observe it | both adapters report a front-end failure and compare the rendered diagnostic. The engine atom adapter can also observe a failed outcome for this source |
 | `07 00 00 01 01 00 00 01 01` | `scalar-success`; `evaluator-run-counted` / `evaluator-run`, right first | plain Run against counted Run, right member observed first | the outcome and the value `3`; the plain `Run` is observed first and has no emitted count |
 
@@ -1300,6 +1303,80 @@ seed in hand-written rows. The same rows record what each side returns and which
 comparator checks between sides. For example, changing a character of the mixed-rows text on
 either side must produce a `RenderedText` mismatch. Swapping `list-success` and `sequence-success`
 made the pin report both affected payloads (`02 05 00` and `03 07 00`). Replay accepted both.
+
+**Group C error fields.** Each failed engine run in the table returns one `KatLangError` carrying
+`Message`, `Span`, `Code`, `IsResourceLimit` and nullable `Source`. The run variant supplies the
+stage. Engine Run and the exact-formatter adapter keep the failed outcome, stage and rendered
+diagnostic, including the message and start position. The formatter itself returns a string.
+Its adapter gets the variant and error list from a second engine call. Neither adapter keeps the
+span as a field. The evaluator returns an `EvalError` with its code and span. Its adapter keeps the
+innermost variant, payload, resource verdict and strict detail. It has no stage field because
+its input has already passed the front end. An unprojected verdict occupies a default `false` slot.
+
+| Payload; pair | Left keeps | Right keeps | Returned but not kept | Compared |
+|---|---|---|---|---|
+| `0c 05 00`; `evaluator-run-counted` / `engine-run` | `CollectionSizeLimitExceeded`, `limit=100000,requested=200000`, verdict `true`, host-only detail | stage `evaluation`, text | both return the same code and span `[1:1, 1:17)`. The engine also returns verdict `true` and the matching `Source` | outcome |
+| `0d 04 00`; `evaluator-run-flat` / `engine-run` | `EvaluationDepthExceeded`, `limit=128`, verdict `true`, host-only detail | stage `evaluation`, text | same fields as the collection failure, with the depth code and span `[2:14, 2:19)` | outcome |
+| `0f 06 00`; `engine-run` / `engine-exact-formatter` | stage `front-end`, text | stage `front-end`, text | both: `Code` `UnsupportedSemicolon`, verdict `false`, span; `Source` is null | outcome, rendered text |
+| `min([])` on pairs `05`, `04`, `06` | evaluator keeps `IllegalInEval`, verdict `false`, category-only detail and no payload. Engine keeps stage `evaluation` and text | stage `evaluation`, text | both public paths expose code `IllegalInEval` and span `[1:1, 1:8)`. The engine returns the contextual `Source` and verdict `false` | outcome on `05` and `04`, also text on `06` |
+| Successes `02 05 00` and `08 06 00` | no error or stage | no error or stage | no error fields on either result | outcome, value and emitted count. Pair `06` also compares atoms and text |
+
+An equal failed outcome therefore hides the resource classification, and equal rendered text hides the
+stage. The collection-limit seed accepts the engine observation of `min([])`, an ordinary
+`IllegalInEval`, in place of its own, and the RunCounted observation of `min([])` against its engine
+side. The depth-limit seed accepts the engine observation of the collection limit or of `min([])`.
+Both accept a front-end stage on the engine side. The malformed-source seed accepts an `evaluation`
+stage on either side, because a `ParseFailure` and an `EvalFailure` that hold the same errors render
+the same text. Between two evaluator adapters (`0a 00 00`), a changed verdict or kind is reported. The
+same changes to the RunCounted side of `min([])` through `counted-vs-engine-run` (`0a 05 00`) are
+accepted. Through the three pairs above, `min([])` is compared on the same fields as the seeds.
+`MetamorphicPhase3FamilyTests.GroupCErrorSeeds_RecordTheErrorFieldsEachEntryPointReturnsAndEachAdapterKeeps`
+records every field of each side for these rows and controls.
+`GroupCErrorSeeds_AnEqualFailedOutcomeOrRenderedTextHidesStageAndResourceDifferences` checks each
+accepted substitution and change. A public `KatLangErrorCode` is not an error kind: `BadArity` and
+`VariadicArityMismatch` share `ArityMismatch`, and some codes (`AstDepthLimitExceeded`,
+`ArityMismatch`, `DuplicateProperty`, …) name both a front-end diagnostic and an evaluation error.
+
+Five proposed checks were tried on the 13 tracked Group C seeds (12 accepted, four failing on
+both sides) and 307 stratified points (295 accepted, 101 failing on both sides). The coverage
+column counts additional checks involving an engine adapter. Two evaluator failures already share
+the structured-error facet and both would get the same derived stage. Test costs for S, S+ and E
+come from experimental harness builds run against 467 fast-tier metamorphic and SEM-2B tests.
+
+| Check | Compares, where both sides project it | Newly compared (seeds; points) | Disagreements | Tests that change |
+|---|---|---|---|---|
+| S | the stage that engine Run and the formatter record | `0f 06 00`; 14 | none | the `0f 06 00` pin row and the substitution test; a stage mismatch kind also needs a broken pair in `MetamorphicPhase4AuditTests.EveryMismatchKind_IsProducedByADeliberatelyBrokenPair` |
+| S+ | S, with `evaluation` recorded for every evaluator failure | the three seeds; 38 | 4 `no-program-output` points: the evaluator reports `MissingOutput`, and engine Run returns `NoProgramOutput`, recorded as stage `other:NoProgramOutput` | four Group C pin rows, both family sweeps (`EntryPointFamily_AgreesOnEverySharedFacet`, `EveryStratifiedParameterPoint_SatisfiesItsDeclaredRelations`), both error-field tests |
+| R | public resource verdict (any returned error has `IsResourceLimit`) | the three seeds (both malformed-source verdicts are `false` by contract); 65 | none | inferred: record a nullable verdict or declare a resource facet, update the three comparison rows and the field and masking tests |
+| K | ordered public codes qualified by stage or inferred origin | the three seeds; 65 | 6 `no-program-output` points | inferred: add the code sequence, extend the pin's one-field mutations and field rows, and reconcile the two family sweeps' no-output cases |
+| E | kind, payload, verdict and strict detail from `KatLangError.Source` | `0c 05 00`, `0d 04 00`; 61 | none | `EverySurface_IsRegisteredWithAnAdapterAndHonestFacets`, `E6_ASurfaceWithoutStructuredErrorsIsNeverCreditedWithAStrictComparison`, three pin rows, both error-field tests, and four SEM-2B tests: the nine `SemanticTestcases` descriptors record each profile's facets and must be re-exported, and `FixedCorpusDigest` re-pinned |
+
+With outcome and text held fixed, changing only a resource verdict on either resource seed was
+detected by R and E. Changing only the engine stage on either of those seeds was detected by S+
+and K (which includes the qualifier). Changing only the stage on the malformed-source pair was
+detected by S, S+ and K. All five preserved the existing rendered-text check. Substituting the
+collection failure for the depth failure kept the resource verdict true. K distinguished the codes
+and E distinguished the variants.
+
+S and S+ can use the existing nullable stage without changing facet declarations. K derives
+`evaluation` from an evaluator failure. On an atoms exception it infers diagnostic origin from
+`Source`, since the exception carries no run variant. The six K differences all have the same
+underlying code, `MissingOutput`. Four compare evaluator and Run, and two compare atoms and Run.
+The Run variant is `NoProgramOutput`. Those two atoms comparisons establish no stage agreement.
+A K rule restricted to recorded stages would cover only the Run/formatter failures in Group C.
+
+E's experimental build added `StructuredError` to Run, RunAsync, atoms and the formatter. The
+extra strict check requires an actual source on both sides. A static facet alone threw on the
+four malformed-source points (pairs `06` and `07`, both orders). A front-end stage guard stopped
+the exceptions, but still compared two default verdicts on the malformed-source seed. Its third
+changed pin row therefore supplies no evidence for E. A projection-aware E credits only the two
+resource rows. Independently comparing the public front-end verdict would require R.
+
+The caller-visible costs depend on the representation. A new declared R or K facet on SEM-2B
+profiles has the same descriptor and digest cost as E. A nullable observation can avoid changing
+the facet strings. A dedicated mismatch kind also needs a broken-pair test. The applicable seed
+descriptions, Group C tables and `SameStructuredOutcome` documentation would follow the rows
+whose comparisons change. The existing seed payloads and their order serve every option.
 
 After the `50c74c1b` insertion, no seed selected `cached-multi-output-property` or `erroring-property`. The two
 Group B additions at the end of the manifest select them again, with the reuse count and order of
@@ -1457,8 +1534,10 @@ shown invalid independently.
   case rejected (and the committed sweep fail), never silently compared.
 * Group C compares the intersection of two surfaces' facets. Where that intersection excludes
   operational counters — every pair but observed-versus-observed — the case makes no operational
-  claim at all. Engine surfaces cannot contribute a structured error kind, because the public
-  `KatLangError` does not carry one.
+  claim at all. The engine adapters contribute no error kind, resource verdict or code, and the
+  comparator does not compare the failure stage, although the public `KatLangError` carries `Code`,
+  `IsResourceLimit` and `Source`. The two resource seeds therefore compare only the failed outcome,
+  and the malformed-source seed the outcome and rendered text (§ Seeds, Group C error fields).
 * Rendered text is compared exactly only where two surfaces render the same **projection**; the
   engine's `ToDisplayString()` and the `exact` formatter always do, while the strict length bound and
   per-surface determinism are claimed for every rendering surface.

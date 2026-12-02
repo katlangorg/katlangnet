@@ -282,8 +282,9 @@ public class MetamorphicPhase3FamilyTests
             // surfaces consume an already-parsed root.
             Assert.Equal(!definition.UsesFrontEndPipeline, definition.RequiresParsableSource);
 
-            // The engine's public error type keeps a message and a span, not the structured
-            // EvalError, so no engine surface may claim the structured-error facet.
+            // The engine adapters drop the public KatLangError's Code, IsResourceLimit and Source,
+            // so no engine surface may claim the structured-error facet. Whether they should project
+            // those fields is an open owner decision (dotnet/fuzz/README.md § Seeds).
             Assert.Equal(
                 !definition.UsesFrontEndPipeline, definition.Facets.HasFlag(MetamorphicFacets.StructuredError));
         }
@@ -1165,6 +1166,316 @@ public class MetamorphicPhase3FamilyTests
         });
         return string.Join(" ", fields);
     }
+
+    /// <summary>The error fields one Group C side returned and kept, as the rows below spell them.</summary>
+    /// <param name="LeftReturned">
+    /// The fields of the left entry point's public result (<c>ReturnedErrorFields</c>), or <c>ok</c>.
+    /// </param>
+    /// <param name="LeftKept">The same fields as the left adapter's observation records them (<c>KeptErrorFields</c>).</param>
+    /// <param name="RightReturned">The right entry point's public result, spelled like <paramref name="LeftReturned"/>.</param>
+    /// <param name="RightKept">The right adapter's observation, spelled like <paramref name="LeftKept"/>.</param>
+    private readonly record struct EntryPointErrorFields(
+        string LeftReturned,
+        string LeftKept,
+        string RightReturned,
+        string RightKept);
+
+    /// <summary>
+    /// Record, from rows written by hand, which error fields each side's public result carries and
+    /// which of them its adapter keeps, for the collection-limit, depth-limit and malformed-source
+    /// seeds and for controls. Every field is spelled with its value or <c>absent</c>. An evaluator
+    /// result has no stage field: a source the front end rejects never reaches those surfaces. The
+    /// engine's <c>KatLangError</c> carries <c>Code</c>, <c>IsResourceLimit</c> and, for an evaluation
+    /// failure, <c>Source</c> (the kind, payload and strict detail below), but the engine adapters keep
+    /// only the stage and the rendered text. No adapter keeps a <c>KatLangErrorCode</c>: the kind is the
+    /// <c>EvalError</c> variant, and a front-end code (<c>UnsupportedSemicolon</c>) has no variant at
+    /// all. The engine returns <c>Message</c> and the adapter retains it in the rendered text.
+    /// The exact formatter returns text. Its adapter takes the run variant and error list from a
+    /// second engine invocation. The controls are <c>min([])</c>, an ordinary
+    /// evaluation error, through the three recorded pairs (payloads that are not in the manifest) and
+    /// through two evaluator adapters (a tracked seed), and two tracked successes.
+    /// <see cref="GroupCErrorSeeds_AnEqualFailedOutcomeOrRenderedTextHidesStageAndResourceDifferences"/>
+    /// shows which changes of these fields the comparator accepts.
+    /// </summary>
+    [Fact]
+    public void GroupCErrorSeeds_RecordTheErrorFieldsEachEntryPointReturnsAndEachAdapterKeeps()
+    {
+        const string Ok = "ok";
+        const string EngineKept =
+            "stage=evaluation code=absent resource-limit=absent kind=absent payload=absent detail=absent span=absent text=structured-display";
+        const string OrdinaryEvaluator =
+            "stage=absent code=IllegalInEval resource-limit=no kind=IllegalInEval payload=absent detail=illegalInEval/CategoryOnly span=[1:1, 1:8)";
+        const string OrdinaryEvaluatorKept =
+            "stage=absent code=absent resource-limit=no kind=IllegalInEval payload=absent detail=illegalInEval/CategoryOnly span=absent text=absent";
+        const string OrdinaryEngine =
+            "stage=evaluation code=IllegalInEval resource-limit=no kind=IllegalInEval payload=absent detail=illegalInEval/CategoryOnly span=[1:1, 1:8)";
+        const string Malformed =
+            "stage=front-end code=UnsupportedSemicolon resource-limit=no kind=absent payload=absent detail=absent span=[1:3, 1:4)";
+        const string MalformedKept =
+            "stage=front-end code=absent resource-limit=absent kind=absent payload=absent detail=absent span=absent text=structured-display";
+
+        (string Payload, EntryPointErrorFields Fields)[] rows =
+        [
+            // resource-failure-collection: evaluator-run-counted / engine-run.
+            ("07 00 00 01 01 00 0c 05 00", new(
+                "stage=absent code=CollectionSizeLimitExceeded resource-limit=yes kind=CollectionSizeLimitExceeded " +
+                "payload=limit=100000,requested=200000 detail=collectionSizeLimitExceeded/HostOnly span=[1:1, 1:17)",
+                "stage=absent code=absent resource-limit=yes kind=CollectionSizeLimitExceeded " +
+                "payload=limit=100000,requested=200000 detail=collectionSizeLimitExceeded/HostOnly span=absent text=absent",
+                "stage=evaluation code=CollectionSizeLimitExceeded resource-limit=yes kind=CollectionSizeLimitExceeded " +
+                "payload=limit=100000,requested=200000 detail=collectionSizeLimitExceeded/HostOnly span=[1:1, 1:17)",
+                EngineKept)),
+            // resource-failure-depth: evaluator-run-flat / engine-run.
+            ("07 00 00 01 01 00 0d 04 00", new(
+                "stage=absent code=EvaluationDepthExceeded resource-limit=yes kind=EvaluationDepthExceeded " +
+                "payload=limit=128 detail=evaluationDepthExceeded/HostOnly span=[2:14, 2:19)",
+                "stage=absent code=absent resource-limit=yes kind=EvaluationDepthExceeded " +
+                "payload=limit=128 detail=evaluationDepthExceeded/HostOnly span=absent text=absent",
+                "stage=evaluation code=EvaluationDepthExceeded resource-limit=yes kind=EvaluationDepthExceeded " +
+                "payload=limit=128 detail=evaluationDepthExceeded/HostOnly span=[2:14, 2:19)",
+                EngineKept)),
+            // parse-failure: engine-run / engine-exact-formatter.
+            ("07 00 00 01 01 00 0f 06 00", new(Malformed, MalformedKept, Malformed, MalformedKept)),
+            // Controls: min([]) through the same three pairs.
+            ("07 00 00 01 01 00 0a 05 00", new(OrdinaryEvaluator, OrdinaryEvaluatorKept, OrdinaryEngine, EngineKept)),
+            ("07 00 00 01 01 00 0a 04 00", new(OrdinaryEvaluator, OrdinaryEvaluatorKept, OrdinaryEngine, EngineKept)),
+            ("07 00 00 01 01 00 0a 06 00", new(OrdinaryEngine, EngineKept, OrdinaryEngine, EngineKept)),
+            // Control: two evaluator adapters, which keep the verdict and the kind on both sides.
+            ("07 00 00 01 01 00 0a 00 00", new(OrdinaryEvaluator, OrdinaryEvaluatorKept, OrdinaryEvaluator, OrdinaryEvaluatorKept)),
+            // Controls: tracked successes through the collection-limit and malformed-source pairs.
+            ("07 00 00 01 01 00 02 05 00", new(Ok, Ok, Ok, Ok)),
+            ("07 00 00 01 01 00 08 06 00", new(Ok, Ok, Ok, Ok)),
+        ];
+
+        var mismatches = new List<string>();
+        foreach (var (payload, expected) in rows)
+        {
+            var execution = ExecutedEntryPoint(payload);
+            var testCase = execution.Case;
+            var actual = new EntryPointErrorFields(
+                ReturnedErrorFields(testCase.LeftProfile, testCase.LeftSource, execution.Left!),
+                KeptErrorFields(execution.Left!),
+                ReturnedErrorFields(testCase.RightProfile, testCase.RightSource, execution.Right!),
+                KeptErrorFields(execution.Right!));
+            if (!actual.Equals(expected))
+                mismatches.Add($"{payload}: recorded {expected}, now {actual}");
+        }
+
+        Assert.True(mismatches.Count == 0, "Group C error fields changed:\n" + string.Join("\n", mismatches));
+    }
+
+    /// <summary>
+    /// An equal failed outcome hides the resource classification and the stage on the two resource
+    /// seeds, and equal rendered text hides the stage on the malformed-source seed. Every case below
+    /// replaces one side by a real observation of a different failure, or changes one field of one
+    /// side, and the comparator still accepts the pair. On <c>0c 05 00</c> and <c>0d 04 00</c> only
+    /// the evaluator side keeps a verdict and kind and only the engine side keeps a stage. On
+    /// <c>0f 06 00</c> both engine adapters keep the stage, but <c>SameStructuredOutcome</c> does not
+    /// compare it, and the text is the same for a <c>ParseFailure</c> and an <c>EvalFailure</c> that
+    /// hold the same errors. The controls show the comparison where both adapters keep the field.
+    /// </summary>
+    [Fact]
+    public void GroupCErrorSeeds_AnEqualFailedOutcomeOrRenderedTextHidesStageAndResourceDifferences()
+    {
+        var collection = ExecutedEntryPoint("07 00 00 01 01 00 0c 05 00");
+        var depth = ExecutedEntryPoint("07 00 00 01 01 00 0d 04 00");
+        var malformed = ExecutedEntryPoint("07 00 00 01 01 00 0f 06 00");
+        // min([]) fails with IllegalInEval, which is not a resource limit, through the same pairs.
+        var ordinaryCounted = ExecutedEntryPoint("07 00 00 01 01 00 0a 05 00");
+        var ordinaryFlat = ExecutedEntryPoint("07 00 00 01 01 00 0a 04 00");
+        static MetamorphicMismatch? Compare(
+            MetamorphicExecution execution, MetamorphicOperationalObservation left, MetamorphicOperationalObservation right)
+            => MetamorphicComparator.Compare(execution.Case, left, right);
+
+        // The collection-limit seed accepts the engine observation of the ordinary failure, and the
+        // RunCounted observation of the ordinary failure ...
+        Assert.Null(Compare(collection, collection.Left!, ordinaryCounted.Right!));
+        Assert.Null(Compare(collection, ordinaryCounted.Left!, collection.Right!));
+        // ... although the public engine errors that the adapter drops differ in code and verdict.
+        var collectionError = Assert.Single(Assert.IsType<RunResult.EvalFailure>(RightEngineRun(collection.Case)).Errors);
+        var ordinaryFailure = Assert.IsType<RunResult.EvalFailure>(RightEngineRun(ordinaryCounted.Case));
+        var ordinaryError = Assert.Single(ordinaryFailure.Errors);
+        Assert.Equal((KatLangErrorCode.CollectionSizeLimitExceeded, true), (collectionError.Code, collectionError.IsResourceLimit));
+        Assert.Equal((KatLangErrorCode.IllegalInEval, false), (ordinaryError.Code, ordinaryError.IsResourceLimit));
+        // Only the engine side keeps a stage, so a front-end stage there is accepted as well.
+        Assert.Null(Compare(collection, collection.Left!,
+            collection.Right! with { FailureStage = MetamorphicOperationalObservation.FrontEndFailureStage }));
+
+        // The depth-limit seed accepts the engine observation of another resource limit, of the
+        // ordinary failure, and a front-end stage.
+        Assert.Null(Compare(depth, depth.Left!, collection.Right!));
+        Assert.Null(Compare(depth, depth.Left!, ordinaryFlat.Right!));
+        Assert.Null(Compare(depth, depth.Left!,
+            depth.Right! with { FailureStage = MetamorphicOperationalObservation.FrontEndFailureStage }));
+
+        // Flip just the verdict on each resource seed, preserving kind, payload, detail and text.
+        // Once both sides project the real EvalError, the same mutation is observable.
+        foreach (var execution in new[] { collection, depth })
+        {
+            var left = execution.Left!;
+            var right = execution.Right!;
+            var changedLeft = left with { Semantic = left.Semantic with { IsResourceLimit = false } };
+            Assert.True(left.Semantic.IsResourceLimit);
+            Assert.Null(Compare(execution, changedLeft, right));
+
+            var failure = Assert.IsType<RunResult.EvalFailure>(RightEngineRun(execution.Case));
+            var source = Assert.Single(failure.Errors).Source;
+            Assert.NotNull(source);
+            var projectedRight = right with
+            {
+                Facets = right.Facets | MetamorphicFacets.StructuredError,
+                Semantic = MetamorphicSemanticObservation.OfError(source),
+            };
+            Assert.Null(Compare(execution, left, projectedRight));
+            Assert.Equal(MetamorphicMismatchKind.ResourceLimitVerdict, Compare(execution, changedLeft, projectedRight)?.Kind);
+        }
+
+        // The malformed-source seed accepts an evaluation stage on either side. Its text is the same
+        // for both failure variants because the rendering reads only the errors.
+        Assert.Null(Compare(malformed,
+            malformed.Left! with { FailureStage = MetamorphicOperationalObservation.EvaluationFailureStage }, malformed.Right!));
+        Assert.Null(Compare(malformed, malformed.Left!,
+            malformed.Right! with { FailureStage = MetamorphicOperationalObservation.EvaluationFailureStage }));
+        var parseFailure = Assert.IsType<RunResult.ParseFailure>(RightEngineRun(malformed.Case));
+        var sameErrors = new RunResult.EvalFailure(ordinaryFailure.Root, parseFailure.Errors)
+        {
+            DisplayOptions = parseFailure.DisplayOptions,
+        };
+        Assert.Equal(malformed.Left!.Projection!.RenderedText, sameErrors.ToDisplayString());
+        Assert.Equal(malformed.Right!.Projection!.RenderedText, OutputFormatters.Exact.Format(sameErrors));
+
+        // Control: two evaluator adapters keep the verdict and the kind, and a change to either is reported ...
+        var bothEvaluator = ExecutedEntryPoint("07 00 00 01 01 00 0a 00 00");
+        var counted = bothEvaluator.Right!;
+        Assert.Equal(MetamorphicMismatchKind.ResourceLimitVerdict, Compare(bothEvaluator, bothEvaluator.Left!,
+            counted with { Semantic = counted.Semantic with { IsResourceLimit = true } })?.Kind);
+        Assert.Equal(MetamorphicMismatchKind.SemanticErrorCategory, Compare(bothEvaluator, bothEvaluator.Left!,
+            counted with { Semantic = counted.Semantic with { ErrorCategory = "CollectionSizeLimitExceeded" } })?.Kind);
+        // ... while the same changes to the evaluator side of an engine pair are accepted.
+        var evaluatorSide = ordinaryCounted.Left!;
+        Assert.Null(Compare(ordinaryCounted,
+            evaluatorSide with { Semantic = evaluatorSide.Semantic with { IsResourceLimit = true } }, ordinaryCounted.Right!));
+        Assert.Null(Compare(ordinaryCounted,
+            evaluatorSide with { Semantic = evaluatorSide.Semantic with { ErrorCategory = "CollectionSizeLimitExceeded" } },
+            ordinaryCounted.Right!));
+
+        // Control: a success has no error field, and its value is compared.
+        var success = ExecutedEntryPoint("07 00 00 01 01 00 02 05 00");
+        var engineSuccess = success.Right!;
+        Assert.Equal(MetamorphicMismatchKind.SemanticStructure, Compare(success, success.Left!, engineSuccess with
+        {
+            Semantic = MetamorphicSemanticObservation.OfValue(new Result.Str("changed"), engineSuccess.Semantic.EmittedCount),
+        })?.Kind);
+    }
+
+    /// <summary>Executes one entry-point payload, which must be accepted.</summary>
+    private static MetamorphicExecution ExecutedEntryPoint(string hex)
+    {
+        Assert.True(MetamorphicSeedFile.TryParseHex(hex, out var payload, out var problem), problem);
+        var testCase = MetamorphicTemplates.Build(MetamorphicDecoder.Decode(payload));
+        Assert.Equal(MetamorphicFamily.EntryPointParity, testCase.Parameters.Family);
+        var execution = MetamorphicExecutor.Execute(testCase);
+        Assert.True(execution is { Accepted: true, Left: not null, Right: not null }, $"{hex}: {execution.RejectionReason}");
+        Assert.Null(MetamorphicComparator.Compare(testCase, execution.Left, execution.Right));
+        return execution;
+    }
+
+    private static RunResult RightEngineRun(MetamorphicCase testCase)
+        => KatLangEngine.Run(testCase.RightSource, MetamorphicExecutor.OptionsFor(testCase.RightProfile));
+
+    /// <summary>
+    /// The error fields of the public result that one side's entry point returns, from the same call
+    /// its adapter makes. The adapter keeps nothing else of that result, so the call is repeated, and
+    /// what the repeat returns is checked against what the adapter recorded.
+    /// </summary>
+    private static string ReturnedErrorFields(
+        MetamorphicExecutionProfile profile, string source, MetamorphicOperationalObservation observation)
+    {
+        if (profile.Surface is MetamorphicSurface.EngineRun or MetamorphicSurface.EngineExactFormatter)
+        {
+            var run = KatLangEngine.Run(source, MetamorphicExecutor.OptionsFor(profile));
+            var text = profile.Surface == MetamorphicSurface.EngineExactFormatter
+                ? OutputFormatters.Exact.Format(run)
+                : run.ToDisplayString();
+            Assert.Equal(text, observation.Projection?.RenderedText);
+            return run switch
+            {
+                RunResult.Success => "ok",
+                RunResult.ParseFailure parse => EngineErrorFields(MetamorphicOperationalObservation.FrontEndFailureStage, parse.Errors, text),
+                RunResult.EvalFailure eval => EngineErrorFields(MetamorphicOperationalObservation.EvaluationFailureStage, eval.Errors, text),
+                RunResult.NoProgramOutput => throw new InvalidOperationException("No Group C error row selects a program without output."),
+            };
+        }
+
+        var block = new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
+        var error = profile.Surface switch
+        {
+            MetamorphicSurface.EvaluatorRunCountedObserved => ErrorOf(
+                Evaluator.RunCountedObserved(block, profile.Limits, profile.EnableOptimizations, new RunScopedZeroArgPropertyResultCache()).Result),
+            MetamorphicSurface.EvaluatorRunCounted => ErrorOf(Evaluator.RunCounted(block, new RunScopedZeroArgPropertyResultCache(), profile.Limits)),
+            MetamorphicSurface.EvaluatorRunFlat => ErrorOf(Evaluator.RunFlat(block, profile.Limits)),
+            _ => throw new InvalidOperationException($"No Group C error row runs {profile.Surface}."),
+        };
+        if (error is null)
+        {
+            Assert.Equal("ok", observation.Semantic.Outcome);
+            return "ok";
+        }
+
+        Assert.Equal(MetamorphicSemanticObservation.OfError(error), observation.Semantic);
+        return SpellErrorFields(
+            stage: null, error.Code.ToString(), error.IsResourceLimit, MetamorphicValue.ErrorCategory(error),
+            MetamorphicValue.ErrorPayload(error), MetamorphicErrorDetail.Observe(error), error.Span);
+    }
+
+    private static EvalError? ErrorOf<T>(EvalResult<T> result) => result.IsError ? result.Error : null;
+
+    private static string EngineErrorFields(string stage, IReadOnlyList<KatLangError> errors, string rendered)
+    {
+        var error = Assert.Single(errors);
+        Assert.NotEmpty(error.Message);
+        Assert.Contains(error.Message, rendered, StringComparison.Ordinal);
+        var source = error.Source;
+        return SpellErrorFields(
+            stage, error.Code.ToString(), error.IsResourceLimit,
+            source is null ? null : MetamorphicValue.ErrorCategory(source),
+            source is null ? null : MetamorphicValue.ErrorPayload(source),
+            source is null ? null : MetamorphicErrorDetail.Observe(source),
+            error.Span);
+    }
+
+    /// <summary>What one adapter's observation keeps of the same fields, plus its rendered projection.</summary>
+    private static string KeptErrorFields(MetamorphicOperationalObservation observation)
+    {
+        var semantic = observation.Semantic;
+        if (semantic.Outcome == "ok")
+        {
+            Assert.Null(observation.FailureStage);
+            Assert.Null(semantic.ErrorCategory);
+            Assert.Null(semantic.ErrorPayload);
+            Assert.Null(semantic.ErrorDetail);
+            Assert.False(semantic.IsResourceLimit);
+            return "ok";
+        }
+
+        // Check the raw slot before spelling it as absent on an adapter without this facet.
+        bool? verdict = null;
+        if (observation.Facets.HasFlag(MetamorphicFacets.StructuredError))
+            verdict = semantic.IsResourceLimit;
+        else
+            Assert.False(semantic.IsResourceLimit);
+        var text = observation.Projection is { RenderedText: not null } projection ? projection.RenderedProjection : "absent";
+        return SpellErrorFields(
+            observation.FailureStage, code: null, verdict, semantic.ErrorCategory, semantic.ErrorPayload, semantic.ErrorDetail, span: null)
+            + " text=" + text;
+    }
+
+    private static string SpellErrorFields(
+        string? stage, string? code, bool? resourceLimit, string? kind, string? payload, MetamorphicErrorDetail? detail, SourceSpan? span)
+        => $"stage={stage ?? "absent"} code={code ?? "absent"} " +
+           $"resource-limit={resourceLimit switch { true => "yes", false => "no", null => "absent" }} " +
+           $"kind={kind ?? "absent"} payload={payload ?? "absent"} detail={detail?.ToString() ?? "absent"} " +
+           $"span={span?.ToString() ?? "absent"}";
 
     // ── Group D: budget laws ─────────────────────────────────────────────────
 
