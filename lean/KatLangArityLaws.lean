@@ -1498,7 +1498,7 @@ sequence value itself (never its members). -/
 theorem select_sequence_element_stays_sequence (xs ys : List Result) :
     Result.select? (Result.sequenceValue (Result.sequenceValue xs :: ys)) 0
       = some (Result.sequenceValue xs) := by
-  simp [Result.select?, Result.projectionItems, Result.toItems]
+  simp [Result.select?, Result.projectionItems]
 
 /-- A `()` element selected by `select?` is the empty sequence value itself, whose
 `Result.valueCount` is ZERO. -/
@@ -1506,7 +1506,7 @@ theorem select_empty_element_recounts_to_zero (ys : List Result) :
     (Result.select? (Result.sequenceValue (Result.sequenceValue [] :: ys)) 0).map
         Result.valueCount
       = some 0 := by
-  simp [Result.select?, Result.projectionItems, Result.toItems, Result.valueCount]
+  simp [Result.select?, Result.projectionItems, Result.valueCount]
 
 /-- A selected `[]` element is ONE exact list value at the value boundary:
 the empty list and the empty sequence value are deliberately distinct. -/
@@ -1514,7 +1514,7 @@ theorem select_empty_list_element_recounts_to_one (ys : List Result) :
     (Result.select? (Result.sequenceValue (Result.listValue [] :: ys)) 0).map
         Result.valueCount
       = some 1 := by
-  simp [Result.select?, Result.projectionItems, Result.toItems, Result.valueCount]
+  simp [Result.select?, Result.projectionItems, Result.valueCount]
 
 /-- The helper `evalFirstCounted` on a non-empty view `x :: xs` yields `(x, valueCount x)`, and
 `select?` at position 0 of that view is `x`: two facts about total helpers sharing `x`. (The
@@ -1526,7 +1526,7 @@ theorem first_is_select_zero (x : Result) (xs : List Result) (s : EvalState) :
     ∧ Result.select? (Result.sequenceValue (x :: xs)) 0 = some x := by
   constructor
   · rfl
-  · simp [Result.select?, Result.projectionItems, Result.toItems]
+  · simp [Result.select?, Result.projectionItems]
 
 /-- The helper `evalLastCounted` on a non-empty view `xs ++ [x]` yields `(x, valueCount x)`, and
 `select?` at the last position of that view is `x` (subsumed by `last_is_select_last_total`; the
@@ -1538,7 +1538,7 @@ theorem last_is_select_last (x : Result) (xs : List Result) (s : EvalState) :
   constructor
   · simp only [evalLastCounted, List.getLast?_concat]
     rfl
-  · simp [Result.select?, Result.projectionItems, Result.toItems]
+  · simp [Result.select?, Result.projectionItems]
 
 /-- `first` and `last` ARE selections (SEQ-04): the helpers' empty arms report the selection's
 own missing position, `badIndex` — the outcome of `()[0]` — never a count of their own (Q-27,
@@ -1568,7 +1568,7 @@ theorem first_is_select_zero_total (items : List Result) (s : EvalState) :
           : Except Error (CountedResult × EvalState)) := by
   cases items with
   | nil => rfl
-  | cons x xs => simp [evalFirstCounted, Result.select?, Result.projectionItems, Result.toItems]; rfl
+  | cons x xs => simp [evalFirstCounted, Result.select?, Result.projectionItems]; rfl
 
 /-- `evalLastCounted` over EVERY collection view, the empty one included: `badIndex` on the empty
 view (where the selection core rejects the index `-1`, `selectPosition_negative_is_badIndex`),
@@ -1584,7 +1584,7 @@ theorem last_is_select_last_total (items : List Result) (s : EvalState) :
   cases items with
   | nil => rfl
   | cons x xs =>
-      simp [evalLastCounted, Result.select?, Result.projectionItems, Result.toItems,
+      simp [evalLastCounted, Result.select?, Result.projectionItems,
         List.getLast?_eq_getElem?]
       rfl
 
@@ -1635,51 +1635,40 @@ theorem spread_of_selected_sequence_opens_one_boundary (xs ys : List Result) :
     (Result.select? (Result.sequenceValue (Result.sequenceValue xs :: ys)) 0).map
         Result.spreadItems
       = some xs := by
-  simp [Result.select?, Result.projectionItems, Result.toItems, Result.spreadItems]
+  simp [Result.select?, Result.projectionItems, Result.spreadItems]
 
 /-- Explicit spread of a selected list element opens exactly ONE boundary. -/
 theorem spread_of_selected_list_opens_one_boundary (xs ys : List Result) :
     (Result.select? (Result.sequenceValue (Result.listValue xs :: ys)) 0).map
         Result.spreadItems
       = some xs := by
-  simp [Result.select?, Result.projectionItems, Result.toItems, Result.spreadItems]
+  simp [Result.select?, Result.projectionItems, Result.spreadItems]
 
 /-!
 ## Variadic postfix selection (October 2026)
 
 `receiver[s1, …, sn]` replaces the retired colon form. PARENTHESES INVOKE A
 COMPUTATION; POSTFIX BRACKETS SELECT FROM A VALUE; selection never changes how its
-receiver obtains that value. The `.index` arm of `evalCounted` demands the receiver
-once, forms the selector supply like a call's (`NeedSupply.addresses evalSupplySpread`), and instantiates
-the TOTAL core below (`selectWith`) with `fun cell => Prod.fst <$> demandNeedRecursive cell`;
-these laws are about that core
-and the ONE positional view it shares with `count`, `first` and `last`. The arm
-itself is a body of the total evaluator core, and that instantiation is a theorem
-(`EvaluatorInstallation.index_arm`: receiver once, the selector supply formed like a call's, the
-selection core over the recursive VALUE demand); CoreTests `VariadicSelection` runs the traces
-(spreads during formation, left-to-right demand, first failure), and the C# twin pins the same
-traces.
+receiver obtains that value. These laws describe `selectWith` over a value in hand and the
+positional view it shares with `count`, `first` and `last`. In production the evaluator forms
+the selector supply like a call's. It uses `selectPositionsWith` to discover and read the named
+positions, or `selectViewWith` for an argument view or a retained collector slice
+(`EvaluatorInstallation.index_arm`). CoreTests `VariadicSelection` and the C# twin exercise
+spreads during formation, left-to-right demand and stopping at the first failure.
 -/
 
 /-! ### One immediate positional view -/
 
-/-- COUNTING AND SELECTION SHARE ONE IMMEDIATE POSITIONAL VIEW: the post-binding
-collection view `count`, `first` and `last` read IS the positional view selection
-reads, for every value. -/
+/-- The post-binding collection view and the positional view of a stored value agree
+by definition on every `Result`, including internal handles. -/
 theorem positional_view_is_shared (v : Result) :
-    builtinCollectionItems v = Result.projectionItems v := by
-  cases v <;> rfl
+    builtinCollectionItems v = Result.projectionItems v := rfl
 
-/-- THE ONE-LEVEL VIEWS ARE ONE FUNCTION (Q-66 "view equality", R8/X-13): the spread view
-`Result.spreadItems` — what an explicit spread and the deconstruction unpacking receiver open —
-IS the positional view, hence (`positional_view_is_shared`) the post-binding collection view, for
-every value. (Which view an evaluator consumer reads is that consumer's body: selection reads the
-positional view through `selectWith` — `EvaluatorInstallation.index_arm` —, the spread the checked
-opening — `spread_installs` —, and a collection builtin the post-binding view through
-`sequence_builtin_binding_installs`; the C# twins agree by inspection and tests.) -/
+/-- The pure spread view shares the same definition (Q-66 "view equality", R8/X-13).
+The evaluator's spread and collection-binding operations are described separately by
+`EvaluatorInstallation.spread_installs` and `EvaluatorInstallation.sequence_builtin_binding_installs`. -/
 theorem spread_view_is_the_positional_view (v : Result) :
-    Result.spreadItems v = Result.projectionItems v := by
-  cases v <;> rfl
+    Result.spreadItems v = Result.projectionItems v := rfl
 
 /-- KatLang's `count` counts values, not their internal components: a string is ONE
 position — the empty string included — and is never decomposed into characters,
@@ -1699,6 +1688,14 @@ theorem empty_collections_have_no_positions :
     Result.projectionItems (.sequenceValue []) = [] ∧ Result.projectionItems (.listValue []) = [] :=
   ⟨rfl, rfl⟩
 
+/-- The pure view returns each internal handle as its sole position, with its payload intact. -/
+theorem internal_forms_are_one_position (a : Nat) (cs : List (Nat × Nat)) :
+    Result.projectionItems (.callRef a) = [.callRef a]
+    ∧ Result.projectionItems (.argView a) = [.argView a]
+    ∧ Result.projectionItems (.deferred a) = [.deferred a]
+    ∧ Result.projectionItems (.pendingList cs) = [.pendingList cs] :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
 /-- Length corollary of `builtinCollectionItems_list` (whose identity proves that a list's
 positions are its IMMEDIATE elements, never their components, never recursively flattened):
 a list counts its elements, a list of strings its strings. -/
@@ -1707,7 +1704,7 @@ theorem a_list_counts_its_immediate_elements (xs : List Result) :
 
 theorem a_list_of_strings_counts_its_strings (xs : List String) :
     (builtinCollectionItems (.listValue (xs.map Result.str))).length = xs.length := by
-  simp [builtinCollectionItems]
+  simp [builtinCollectionItems, Result.projectionItems]
 
 /-! ### One supplied selector (`selectPosition`) -/
 
@@ -2931,37 +2928,37 @@ theorem spreadItems_canonical_of_canonical {v : Result} (h : v.normalize = v) :
   cases v with
   | atom n =>
       intro r hr
-      simp only [Result.spreadItems, Result.toItems, List.mem_singleton] at hr
+      simp only [Result.spreadItems, Result.projectionItems, List.mem_singleton] at hr
       subst hr
       exact h
   | str s =>
       intro r hr
-      simp only [Result.spreadItems, Result.toItems, List.mem_singleton] at hr
+      simp only [Result.spreadItems, Result.projectionItems, List.mem_singleton] at hr
       subst hr
       exact h
   | bool b =>
       intro r hr
-      simp only [Result.spreadItems, Result.toItems, List.mem_singleton] at hr
+      simp only [Result.spreadItems, Result.projectionItems, List.mem_singleton] at hr
       subst hr
       exact h
   | callRef a =>
       intro r hr
-      simp only [Result.spreadItems, Result.toItems, List.mem_singleton] at hr
+      simp only [Result.spreadItems, Result.projectionItems, List.mem_singleton] at hr
       subst hr
       exact h
   | argView a =>
       intro r hr
-      simp only [Result.spreadItems, Result.toItems, List.mem_singleton] at hr
+      simp only [Result.spreadItems, Result.projectionItems, List.mem_singleton] at hr
       subst hr
       exact h
   | deferred a =>
       intro r hr
-      simp only [Result.spreadItems, Result.toItems, List.mem_singleton] at hr
+      simp only [Result.spreadItems, Result.projectionItems, List.mem_singleton] at hr
       subst hr
       exact h
   | pendingList a =>
       intro r hr
-      simp only [Result.spreadItems, Result.toItems, List.mem_singleton] at hr
+      simp only [Result.spreadItems, Result.projectionItems, List.mem_singleton] at hr
       subst hr
       exact h
   | listValue rs =>
@@ -3098,7 +3095,7 @@ theorem reopenSpreadLayers_canonical {xs : List Result} (h : ∀ r ∈ xs, r.nor
 
 /-- `()*` re-captures as `()`, which spreads to nothing. -/
 theorem reopenSpreadItems_nil : reopenSpreadItems [] = [] := by
-  simp [reopenSpreadItems, Result.normalize, Result.spreadItems, Result.toItems]
+  simp [reopenSpreadItems, Result.normalize, Result.spreadItems, Result.projectionItems]
 
 /-- The reopening step on ARBITRARY raw supplies: nothing for no items, the normalized lone item's
 spread view for one, and the element-wise normalized items for two or more (the real-model face of
@@ -3163,16 +3160,7 @@ theorem reopenSpreadLayers_nil : ∀ n : Nat, reopenSpreadLayers n [] = []
 /-- Exactly `()` and `[]` spread to no items. -/
 theorem spreadItems_eq_nil_iff (v : Result) :
     v.spreadItems = [] ↔ v = Result.sequenceValue [] ∨ v = Result.listValue [] := by
-  cases v with
-  | atom n => simp [Result.spreadItems, Result.toItems]
-  | str s => simp [Result.spreadItems, Result.toItems]
-  | bool b => simp [Result.spreadItems, Result.toItems]
-  | callRef a => simp [Result.spreadItems, Result.toItems]
-  | argView a => simp [Result.spreadItems, Result.toItems]
-  | deferred a => simp [Result.spreadItems, Result.toItems]
-  | pendingList a => simp [Result.spreadItems, Result.toItems]
-  | sequenceValue rs => simp [Result.spreadItems, Result.toItems]
-  | listValue rs => simp [Result.spreadItems]
+  cases v <;> simp [Result.spreadItems, Result.projectionItems]
 
 /-- ZERO: a value whose spread supplies no items — `()` or `[]` (`spreadItems_eq_nil_iff`) —
 supplies no items under any number of further layers (`[]**` is zero items: `[]* = []`,
@@ -3237,35 +3225,35 @@ theorem reopen_spread_singleton {v x : Result} (hv : v.normalize = v)
 -- Each supply shape on concrete values (the first spread's supply, then further layers).
 -- `[7]**`: a lone scalar is itself.
 example : reopenSpreadItems (Result.listValue [Result.atom 7]).spreadItems = [Result.atom 7] := by
-  simp [reopenSpreadItems, Result.normalize, Result.spreadItems, Result.toItems]
+  simp [reopenSpreadItems, Result.normalize, Result.spreadItems, Result.projectionItems]
 -- `[(1, 2)]**`: a lone sequence value opens one level.
 example : reopenSpreadItems (Result.listValue [Result.sequenceValue [Result.atom 1, Result.atom 2]]).spreadItems
     = [Result.atom 1, Result.atom 2] := by
-  simp [reopenSpreadItems, Result.normalize, Result.spreadItems, Result.toItems]
+  simp [reopenSpreadItems, Result.normalize, Result.spreadItems, Result.projectionItems]
 -- `[[1, 2]]**`: a lone LIST opens too — capture erases only the singleton sequence grouping and
 -- returns the list `[1, 2]` itself (normalization never removes a list boundary); the next
 -- layer's spread opens that list.
 example : reopenSpreadItems (Result.listValue [Result.listValue [Result.atom 1, Result.atom 2]]).spreadItems
     = [Result.atom 1, Result.atom 2] := by
-  simp [reopenSpreadItems, Result.normalize, Result.spreadItems]
+  simp [reopenSpreadItems, Result.normalize, Result.spreadItems, Result.projectionItems]
 -- `[()]**` and `[[]]**`: a lone visible empty item is one item at `*`, zero items at `**`.
 example : reopenSpreadItems (Result.listValue [Result.sequenceValue []]).spreadItems = [] := by
-  simp [reopenSpreadItems, Result.normalize, Result.spreadItems, Result.toItems]
+  simp [reopenSpreadItems, Result.normalize, Result.spreadItems, Result.projectionItems]
 example : reopenSpreadItems (Result.listValue [Result.listValue []]).spreadItems = [] := by
-  simp [reopenSpreadItems, Result.normalize, Result.spreadItems]
+  simp [reopenSpreadItems, Result.normalize, Result.spreadItems, Result.projectionItems]
 -- `[(), []]**`: two visible empty items are a multi-item supply, kept exactly.
 example : reopenSpreadItems (Result.listValue [Result.sequenceValue [], Result.listValue []]).spreadItems
     = [Result.sequenceValue [], Result.listValue []] := by
-  simp [reopenSpreadItems, Result.normalize, Result.spreadItems, Result.toItems]
+  simp [reopenSpreadItems, Result.normalize, Result.spreadItems, Result.projectionItems]
 -- `[[[7]]]**` supplies `[7]` and `[[[7]]]***` supplies `7`: one boundary per written star.
 example : reopenSpreadLayers 1
     (Result.listValue [Result.listValue [Result.listValue [Result.atom 7]]]).spreadItems
     = [Result.listValue [Result.atom 7]] := by
-  simp [reopenSpreadLayers, reopenSpreadItems, Result.normalize, Result.spreadItems]
+  simp [reopenSpreadLayers, reopenSpreadItems, Result.normalize, Result.spreadItems, Result.projectionItems]
 example : reopenSpreadLayers 2
     (Result.listValue [Result.listValue [Result.listValue [Result.atom 7]]]).spreadItems
     = [Result.atom 7] := by
-  simp [reopenSpreadLayers, reopenSpreadItems, Result.normalize, Result.spreadItems]
+  simp [reopenSpreadLayers, reopenSpreadItems, Result.normalize, Result.spreadItems, Result.projectionItems]
 
 /-! ### The complete fixed-point characterization -/
 
@@ -3273,13 +3261,13 @@ example : reopenSpreadLayers 2
 theorem spreadItems_eq_singleton_self_iff (x : Result) :
     x.spreadItems = [x] ↔ x.structureItems? = none := by
   cases x with
-  | atom n => simp [Result.spreadItems, Result.toItems, Result.structureItems?]
-  | str s => simp [Result.spreadItems, Result.toItems, Result.structureItems?]
-  | bool b => simp [Result.spreadItems, Result.toItems, Result.structureItems?]
-  | callRef a => simp [Result.spreadItems, Result.toItems, Result.structureItems?]
-  | argView a => simp [Result.spreadItems, Result.toItems, Result.structureItems?]
-  | deferred a => simp [Result.spreadItems, Result.toItems, Result.structureItems?]
-  | pendingList a => simp [Result.spreadItems, Result.toItems, Result.structureItems?]
+  | atom n => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
+  | str s => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
+  | bool b => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
+  | callRef a => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
+  | argView a => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
+  | deferred a => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
+  | pendingList a => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
   | sequenceValue rs =>
       simp only [Result.structureItems?, reduceCtorEq, iff_false]
       intro h
@@ -3341,13 +3329,13 @@ private theorem spread_weight (r : Result) :
     (r.spreadItems.map sizeOf).sum ≤ sizeOf r ∧
       ((r.spreadItems.map sizeOf).sum = sizeOf r → r.structureItems? = none) := by
   cases r with
-  | atom n => simp [Result.spreadItems, Result.toItems, Result.structureItems?]
-  | str s => simp [Result.spreadItems, Result.toItems, Result.structureItems?]
-  | bool b => simp [Result.spreadItems, Result.toItems, Result.structureItems?]
-  | callRef a => simp [Result.spreadItems, Result.toItems, Result.structureItems?]
-  | argView a => simp [Result.spreadItems, Result.toItems, Result.structureItems?]
-  | deferred a => simp [Result.spreadItems, Result.toItems, Result.structureItems?]
-  | pendingList a => simp [Result.spreadItems, Result.toItems, Result.structureItems?]
+  | atom n => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
+  | str s => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
+  | bool b => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
+  | callRef a => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
+  | argView a => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
+  | deferred a => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
+  | pendingList a => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
   | sequenceValue rs =>
       have hlt := sum_sizeOf_lt rs
       have hs : sizeOf (Result.sequenceValue rs) = 1 + sizeOf rs := by simp
@@ -3427,7 +3415,7 @@ example : reopenSpreadItems
         Result.listValue [Result.atom 3, Result.atom 4]]).spreadItems
     = [Result.listValue [Result.atom 1, Result.atom 2],
        Result.listValue [Result.atom 3, Result.atom 4]] := by
-  simp [reopenSpreadItems, Result.normalize, Result.spreadItems, Result.toItems]
+  simp [reopenSpreadItems, Result.normalize, Result.spreadItems, Result.projectionItems]
 
 /-! ### The C#-shaped layer loop
 
@@ -5273,15 +5261,15 @@ theorem spreadItems_concrete {v : Result} (h : v.isLazy = false) : ∀ x ∈ v.s
   | sequenceValue xs =>
     intro x hx
     exact anyIsLazy_false (by simpa [Result.isLazy] using h) x
-      (by simpa [Result.spreadItems, Result.toItems] using hx)
+      (by simpa [Result.spreadItems, Result.projectionItems] using hx)
   | listValue xs =>
     intro x hx
-    exact anyIsLazy_false (by simpa [Result.isLazy] using h) x (by simpa [Result.spreadItems] using hx)
+    exact anyIsLazy_false (by simpa [Result.isLazy] using h) x (by simpa [Result.spreadItems, Result.projectionItems] using hx)
   | deferred a => simp [Result.isLazy] at h
   | pendingList cs => simp [Result.isLazy] at h
   | _ =>
     intro x hx
-    simp only [Result.spreadItems, Result.toItems, List.mem_singleton] at hx
+    simp only [Result.spreadItems, Result.projectionItems, List.mem_singleton] at hx
     subst hx; exact h
 
 /-- The elements a list pattern opens from a concrete value are concrete. -/

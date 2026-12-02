@@ -164,12 +164,8 @@ theorem countedSequenceCallbackItem_valid {p : CountedResult} (v : CRV h p) :
 
 theorem buildEmptySequenceValue_valid {d : Nat} : RV h (buildEmptySequenceValue d) := RV.seq RLV.nil
 
-theorem builtinCollectionItems_valid {r : Result} (v : RV h r) : RLV h (builtinCollectionItems r) := by
-  unfold builtinCollectionItems
-  split
-  · exact RV.seq_iff.1 v
-  · exact RV.list_iff.1 v
-  · exact RLV.singleton v
+theorem builtinCollectionItems_valid {r : Result} (v : RV h r) : RLV h (builtinCollectionItems r) :=
+  RV.projectionItems v
 
 theorem RLV.dropLast {xs : List Result} (v : RLV h xs) : RLV h xs.dropLast :=
   v.sub (fun _ m => List.dropLast_subset _ m)

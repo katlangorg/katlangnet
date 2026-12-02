@@ -40,18 +40,8 @@ theorem canon_toItems {r : Result} (h : canon r) : canon r.toItems := by
   | deferred _ => exact canon_singleton h
   | pendingList _ => exact canon_singleton h
 
-theorem canon_spreadItems {r : Result} (h : canon r) : canon r.spreadItems := by
-  cases r with
-  | listValue rs => exact canon_list_items h
-  | sequenceValue rs => exact canon_seq_items h
-  | atom _ => exact canon_singleton h
-  | str _ => exact canon_singleton h
-  | bool _ => exact canon_singleton h
-  | callRef _ => exact canon_singleton h
-  | argView _ => exact canon_singleton h
-  | deferred _ => exact canon_singleton h
-  | pendingList _ => exact canon_singleton h
-
+/-- The one-level view: its one case analysis, which the spread view and the post-binding
+collection view share by definition (`canon_spreadItems`, `canon_builtinCollectionItems`). -/
 theorem canon_projectionItems {r : Result} (h : canon r) : canon r.projectionItems := by
   cases r with
   | listValue rs => exact canon_list_items h
@@ -64,17 +54,10 @@ theorem canon_projectionItems {r : Result} (h : canon r) : canon r.projectionIte
   | deferred _ => exact canon_singleton h
   | pendingList _ => exact canon_singleton h
 
-theorem canon_builtinCollectionItems {r : Result} (h : canon r) : canon (builtinCollectionItems r) := by
-  cases r with
-  | listValue rs => exact canon_list_items h
-  | sequenceValue rs => exact canon_seq_items h
-  | atom _ => exact canon_singleton h
-  | str _ => exact canon_singleton h
-  | bool _ => exact canon_singleton h
-  | callRef _ => exact canon_singleton h
-  | argView _ => exact canon_singleton h
-  | deferred _ => exact canon_singleton h
-  | pendingList _ => exact canon_singleton h
+theorem canon_spreadItems {r : Result} (h : canon r) : canon r.spreadItems := canon_projectionItems h
+
+theorem canon_builtinCollectionItems {r : Result} (h : canon r) : canon (builtinCollectionItems r) :=
+  canon_projectionItems h
 
 /-- **SELECTION CHOOSES A VALUE**: a selected position of a canonical receiver is canonical. -/
 theorem canon_select {r x : Result} {i : Nat} (e : r.select? i = some x) (h : canon r) : canon x :=

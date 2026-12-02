@@ -2220,16 +2220,16 @@ namespace Result
   /-- Top-level items of a MULTI-ITEM counted result: a sequence value's items;
       any other value is itself. This is not an opening operation — call
       binding never uses it (every non-spread argument is ONE item) — it only
-      recovers the rows a multi-output body emitted (`countedTopLevelValues`)
-      and serves as the non-list branch of the one-level views below. The
-      explicit openers are the spread marker (`spreadItems`, which assignment
-      deconstruction's elaboration also uses), the kind-specific structural
-      patterns (`sequencePatternItems?` for `(…)`, `listPatternItems?` for
-      `[…]`), the selection RECEIVER position view (`projectionItems` — the
-      receiver's positions, never the selected element), and the post-binding
-      builtin collection view (`builtinCollectionItems`, applied to the bound
-      `collection` argument). Every opener except the structural patterns opens
-      a sequence and a list alike; a structural pattern opens only its own
+      recovers the rows a multi-output body emitted (`countedTopLevelValues`),
+      and it keeps a list whole, so no one-level view is defined through it.
+      The explicit openers are the ONE one-level view (`projectionItems`, the
+      selection RECEIVER's positions — never the selected element), which the
+      spread marker reads as `spreadItems` (assignment deconstruction's
+      elaboration also uses it) and a collection builtin as
+      `builtinCollectionItems` (applied to the bound `collection` argument),
+      and the kind-specific structural patterns (`sequencePatternItems?` for
+      `(…)`, `listPatternItems?` for `[…]`). The one-level view opens a
+      sequence and a list alike; a structural pattern opens only its own
       kind. -/
   def toItems : Result -> List Result
     | atom n   => [atom n]
@@ -2242,13 +2242,29 @@ namespace Result
     | deferred a => [deferred a]
     | pendingList cs => [pendingList cs]
 
-  /-- Item view used by the spread expression (`expr*`): spread opens exactly ONE
-      structure boundary. Sequence values and exact list values open to their
-      immediate items; atoms and strings supply themselves as one item.
-      C#: `Result.SpreadItems`. -/
-  def spreadItems : Result -> List Result
+  /-- Immediate positions of a stored value. A sequence or exact list exposes
+      its elements as stored, including nested collections and deferred items.
+      An empty collection has no positions. Every other constructor contributes
+      the value itself, including an empty string or an internal handle.
+      Selection (`select?`), spread (`spreadItems`) and post-binding collection
+      inspection (`builtinCollectionItems`) share this pure operation.
+      Evaluator consumers handle pending-list discovery and position demand separately.
+      C#: `Result.ProjectionItems`. -/
+  def projectionItems : Result -> List Result
+    | sequenceValue rs => rs
     | listValue rs => rs
-    | r => r.toItems
+    | r => [r]
+
+  /-- Item view used by the spread expression (`expr*`): spread opens exactly
+      ONE structure boundary, and what it opens are the value's immediate
+      positions, so this IS the one-level view `projectionItems` under the
+      spread marker's name. Sequence values and exact list values open to
+      their immediate items; any other value supplies itself as one item. The
+      spread readers keep their own cases: a value opening refuses an argument
+      view (`openSpreadItems`), and a supply's last star transports one whole
+      (`openSupplySpread`). C#: `Result.SpreadItems`. -/
+  def spreadItems (r : Result) : List Result :=
+    r.projectionItems
 
   /-- The openable-structure view: a sequence value or exact list value opens
       to its immediate items; atoms, strings, and Booleans are not structures.
@@ -2304,21 +2320,6 @@ namespace Result
   def valueCount : Result -> Nat
     | sequenceValue [] => 0
     | _ => 1
-
-  /-- The IMMEDIATE POSITIONAL VIEW of a selection receiver: a sequence value or
-      exact list value offers its immediate elements as positions; every other
-      value follows `toItems` (a number, a Boolean or a string offers ITSELF as
-      the single position — a string, the empty string included, is never
-      decomposed into characters). It is the ONE view `count`, `first`, `last`
-      and postfix selection share (`positional_view_is_shared`: it equals the
-      post-binding collection view `builtinCollectionItems`); an empty list or
-      sequence has no positions. This view decides WHICH positions exist and
-      never opens the selected element, which `select?` returns exactly as
-      stored (a nested list element stays one opaque list, a nested sequence
-      element one sequence value). C#: `Result.ProjectionItems`. -/
-  def projectionItems : Result -> List Result
-    | listValue rs => rs
-    | r => r.toItems
 
   /-- SELECTION IS A VALUE BOUNDARY (September 2026): one supplied selector of
       a postfix selection `receiver[i]` selects one immediate position of the
@@ -5277,21 +5278,19 @@ def sameRepeatedCallableIdentity (left right : Algorithm) : Bool :=
       compatibleActivations left.parent right.parent &&
       compatibleActivations right.parent left.parent
 
-/-- Builtin collection-item view of the bound collection argument: opens
-  exactly one outer sequence or exact-list boundary to its immediate items;
-  any other value supplies itself as one item (a scalar is a one-element
-  collection). Never recursive — nested sequence values and nested list
-  values stay intact as single items.
-  Applied strictly AFTER ordinary fixed parameter binding, to the already
-  bound `collection` parameter only — argument boundaries are never altered
-  before binding. Call parameter binding never uses this view, assignment
+/-- Builtin collection-item view of the bound collection argument: the
+  one-level view `Result.projectionItems`, applied strictly AFTER ordinary fixed
+  parameter binding, to the already bound `collection` parameter only —
+  argument boundaries are never altered before binding. It opens exactly one
+  outer sequence or exact-list boundary to its immediate items; any other value
+  supplies itself as one item (a scalar is a one-element collection). Never
+  recursive — nested sequence values and nested list values stay intact as
+  single items. Call parameter binding never uses this view, assignment
   deconstruction opens its received value through the spread view
-  (`Result.spreadItems`), and a structural pattern opens only its own kind.
-  C#: `BuiltinCollectionItems`. -/
-def builtinCollectionItems : Result -> List Result
-  | .sequenceValue elems => elems
-  | .listValue elems => elems
-  | value => [value]
+  (`Result.spreadItems`, the same one-level view), and a structural pattern
+  opens only its own kind. C#: `BuiltinCollectionItems`. -/
+def builtinCollectionItems (value : Result) : List Result :=
+  value.projectionItems
 
 /-- Compatibility fallback for manually constructed core conditionals.
   Surface clause elaboration should already route eligible single-branch

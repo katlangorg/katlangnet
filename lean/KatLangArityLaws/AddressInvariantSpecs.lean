@@ -564,15 +564,15 @@ theorem RV.toItems {r : Result} (v : RV h r) : RLV h r.toItems := by
   | sequenceValue xs => exact RV.seq_iff.1 v
   | _ => exact RLV.singleton v
 
-theorem RV.spreadItems {r : Result} (v : RV h r) : RLV h r.spreadItems := by
-  cases r with
-  | listValue xs => exact RV.list_iff.1 v
-  | _ => exact RV.toItems v
-
+/-- The one-level view: its one case analysis, which the spread view and the post-binding
+collection view share by definition (`RV.spreadItems`, `builtinCollectionItems_valid`). -/
 theorem RV.projectionItems {r : Result} (v : RV h r) : RLV h r.projectionItems := by
   cases r with
+  | sequenceValue xs => exact RV.seq_iff.1 v
   | listValue xs => exact RV.list_iff.1 v
-  | _ => exact RV.toItems v
+  | _ => exact RLV.singleton v
+
+theorem RV.spreadItems {r : Result} (v : RV h r) : RLV h r.spreadItems := RV.projectionItems v
 
 theorem RV.sequencePatternItems {r : Result} {xs : List Result} (v : RV h r)
     (e : r.sequencePatternItems? = some xs) : RLV h xs := by

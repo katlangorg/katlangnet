@@ -280,7 +280,7 @@ theorem structuralItems_concrete {p : NeedPattern} {value : Result} {items : Lis
   have hsub : items = value.spreadItems := by
     cases p <;> cases value <;>
       simp_all [structuralItems, Result.listPatternItems?, Result.sequencePatternItems?, Result.spreadItems,
-        Result.toItems]
+        Result.projectionItems]
   rw [hsub]
   exact spreadItems_concrete h
 
