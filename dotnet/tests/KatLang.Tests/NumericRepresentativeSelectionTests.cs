@@ -20,12 +20,14 @@ namespace KatLang.Tests;
 /// (<c>distinct</c> the first of each class, <c>contains</c> membership by <c>==</c>, <c>order</c>
 /// stable and representation-preserving, <c>orderDesc</c> its exact reverse under COLL-06's current
 /// rule). Numeric literal patterns match by <c>==</c>, so equal literals are one clause head.
-/// <para>Every observation runs on the six routes (<see cref="SixRouteAgreement"/>) and renders
+/// <para>The route comparisons (<see cref="SixRouteAgreement"/>) render
 /// numbers REPRESENTATION-EXACTLY (<see cref="Exact"/>): the canonical text plus what that text
 /// cannot show — the NaN sign and a positive quantum exponent — so route agreement and every
-/// expectation hold on representation, never merely on <c>==</c>. Decimal128-tier only: Lean's
-/// <c>Int</c> model has one representation per value (FORMAL-04), so the matching canonical cases
-/// are C#-only (<c>repeated-name-keeps-first-equally-rich-representative</c>,
+/// expectation hold on representation, never merely on <c>==</c>. The compositions at the end check
+/// mapped list selection after a fresh call and which representatives survive collection operations
+/// on an identity-mapped list. Decimal128-tier only: Lean's <c>Int</c> model has one representation
+/// per value (FORMAL-04), so the matching
+/// canonical cases are C#-only (<c>repeated-name-keeps-first-equally-rich-representative</c>,
 /// <c>decimal-literal-patterns-match-by-value</c>).</para>
 /// </summary>
 public sealed class NumericRepresentativeSelectionTests
@@ -411,5 +413,130 @@ public sealed class NumericRepresentativeSelectionTests
             Assert.Null(value.AsBool());
             value = Result.SequenceValue.TakeOwnership([value]);
         }
+    }
+
+    // ── Compositions: a cache hit, a list, the identity callback, selection, sorting ──
+
+    /// <summary>
+    /// A cache hit is where numeric equality cannot tell WHICH evaluation a read returns. The first
+    /// read of <c>Price</c> establishes its entry, the explicit <c>Price()</c> evaluates the other,
+    /// <c>==</c>-equal branch afresh and replaces nothing, and every later read — bare, through a list
+    /// position, and through the identity callback and a selection — returns the ESTABLISHED
+    /// representative; the final <c>tick()</c> shows that no read evaluated <c>Price</c> again.
+    /// Checking the shortest path first identifies where the observations diverge. In the last two
+    /// rows even <c>.string</c> reads one text for both branches: only the host value differs.
+    /// </summary>
+    [Theory]
+    [InlineData("1.00", "1.0", "1.00", "1.0", "'1.00'", "'1.0'")]
+    [InlineData("-0.0", "0", "-0.0", "0", "'-0.0'", "'0'")]
+    [InlineData("1e3", "1000", "1000{q=+3}", "1000", "'1000'", "'1000'")]
+    [InlineData("sign(sqrt(-1))", "sqrt(-1)", "NaN(-)", "NaN(+)", "'NaN'", "'NaN'")]
+    public async Task CacheHit_KeepsTheEstablishedRepresentative_ThroughAListTheIdentityCallbackAndSelection(
+        string first, string second, string established, string fresh, string establishedText, string freshText)
+    {
+        var program = $"Id(x) = x\nPrice = if(tick() == 1, {first}, {second})\n";
+
+        // The numeric comparison passes whichever evaluation each read returns.
+        Assert.Equal(
+            "ok S[true, 3]",
+            await AgreedAsync(program + "Price == Price() == [Price].map(Id)[0], tick()"));
+
+        foreach (var path in new[] { "Price", "[Price][0]", "[Price].map(Id)[0]" })
+        {
+            var raw = await AgreedAsync(program + $"Price, Price(), {path}, tick()");
+            Assert.Equal($"{path}: ok S[{established}, {fresh}, {established}, 3]", $"{path}: {raw}");
+
+            var text = await AgreedAsync(program + $"Price.string, Price().string, {path}.string, tick()");
+            Assert.Equal($"{path}.string: ok S[{establishedText}, {freshText}, {establishedText}, 3]", $"{path}.string: {text}");
+        }
+    }
+
+    /// <summary>
+    /// An entry keeps the representative of the evaluation that established it, also when that is an
+    /// explicit <c>Price()</c> finding the entry empty (CACHE-PUB-1) or a read of the source list
+    /// element before <c>map</c> invokes the identity callback.
+    /// </summary>
+    [Fact]
+    public async Task CacheEntry_EstablishedByAnExplicitCallOrAMappedListRead_KeepsItsRepresentative()
+    {
+        const string program = "Id(x) = x\nPrice = if(tick() == 1, 1.00, 1.0)\n";
+        Assert.Equal(
+            "ok S['1.00', '1.00', '1.00', 2]",
+            await AgreedAsync(program + "Price().string, Price.string, [Price].map(Id)[0].string, tick()"));
+        Assert.Equal(
+            "ok S['1.00', '1.00', '1.0', 3]",
+            await AgreedAsync(program + "[Price].map(Id)[0].string, Price.string, Price().string, tick()"));
+    }
+
+    /// <summary>
+    /// The identity callback hands every position's own representative to the operation that consumes
+    /// the mapped list, and each operation keeps the representative its contract names: <c>order</c>
+    /// every input, equal ones in written order; <c>orderDesc</c> the exact reverse, ties included;
+    /// <c>distinct</c> the first of each equality class. List equality would accept a swap of any two
+    /// equal entries, so every leaf is compared exactly. The dense whole-number lists reach
+    /// <c>order</c>'s counting sort and the list with <c>0.5</c> its comparison sort (the selection rule
+    /// <see cref="OrderBucketSortTests"/> pins); in the last four rows only the host value differs.
+    /// </summary>
+    [Theory]
+    [InlineData("[1.00, -0.0, 1, 0, 1.0]", "L[1.00, -0.0, 1, 0, 1.0]", "L[-0.0, 0, 1.00, 1, 1.0]", "L[1.0, 1, 1.00, 0, -0.0]", "L[1.00, -0.0]")]
+    [InlineData("[1.00, 0, 1, -0.0, 1.0]", "L[1.00, 0, 1, -0.0, 1.0]", "L[0, -0.0, 1.00, 1, 1.0]", "L[1.0, 1, 1.00, -0.0, 0]", "L[1.00, 0]")]
+    [InlineData("[1.00, -0.0, 1, 0, 1.0, 0.5]", "L[1.00, -0.0, 1, 0, 1.0, 0.5]", "L[-0.0, 0, 0.5, 1.00, 1, 1.0]", "L[1.0, 1, 1.00, 0.5, 0, -0.0]", "L[1.00, -0.0, 0.5]")]
+    [InlineData("[1e3, 1000]", "L[1000{q=+3}, 1000]", "L[1000{q=+3}, 1000]", "L[1000, 1000{q=+3}]", "L[1000{q=+3}]")]
+    [InlineData("[1000, 1e3]", "L[1000, 1000{q=+3}]", "L[1000, 1000{q=+3}]", "L[1000{q=+3}, 1000]", "L[1000]")]
+    [InlineData("[sqrt(-1), sign(sqrt(-1))]", "L[NaN(+), NaN(-)]", "L[NaN(+), NaN(-)]", "L[NaN(-), NaN(+)]", "L[NaN(+)]")]
+    [InlineData("[sign(sqrt(-1)), sqrt(-1)]", "L[NaN(-), NaN(+)]", "L[NaN(-), NaN(+)]", "L[NaN(+), NaN(-)]", "L[NaN(-)]")]
+    public async Task IdentityMappedList_EachCollectionOperationKeepsItsStatedRepresentative(
+        string list, string mapped, string ascending, string descending, string distinct)
+        => Assert.Equal(
+            $"ok S[{mapped}, {ascending}, {descending}, {distinct}]",
+            await AgreedAsync($"Id(x) = x\nV = {list}.map(Id)\nV, order(V), orderDesc(V), distinct(V)"));
+
+    /// <summary>
+    /// Where even <c>.string</c> reads one text, the identity callback and a selection still carry each
+    /// stored representation: <c>1e3</c> keeps quantum exponent +3 and <c>1000</c> exponent 0 (both read
+    /// <c>'1000'</c>), and the computed NaN keeps its positive sign and <c>sign(NaN)</c> its negative one
+    /// (both read <c>'NaN'</c>). Lean's <c>Int</c> model has no representation to compare, so the
+    /// host-side observer (<see cref="Exact"/>) is the oracle.
+    /// </summary>
+    [Fact]
+    public async Task IdentityCallbackAndSelection_CarryRepresentationsOnlyTheHostValueShows()
+    {
+        Assert.Equal(
+            "ok S[1000{q=+3}, 1000, '1000', '1000', true]",
+            await AgreedAsync("Id(x) = x\nW = [1e3, 1000].map(Id)\nW[0], W[1], W[0].string, W[1].string, W[0] == W[1]"));
+        Assert.Equal(
+            "ok S[NaN(+), NaN(-), 'NaN', 'NaN', true]",
+            await AgreedAsync("Id(x) = x\nW = [sqrt(-1), sign(sqrt(-1))].map(Id)\nW[0], W[1], W[0].string, W[1].string, W[0] == W[1]"));
+    }
+
+    /// <summary>
+    /// Two controls separate a transformation an operation specifies from presentation. <c>range</c>
+    /// canonicalizes its accepted bounds, so <c>-0.0</c> starts canonical integers, which the identity
+    /// callback keeps. A decimal-places setting changes only the displayed text: under
+    /// <c>MaxDecimalPlaces = 4</c>, from the source or the host, the stored <c>2.5000</c> displays as
+    /// <c>2.5</c>, while the value and its <c>.string</c> keep <c>2.5000</c>.
+    /// </summary>
+    [Fact]
+    public async Task Controls_RangeCanonicalizesItsBounds_WhileDecimalPlacesChangeOnlyTheDisplay()
+    {
+        Assert.Equal("ok L[0, 1, 2]", await AgreedAsync("range(-0.0, 2)"));
+        Assert.Equal(
+            "ok S[L[0, 1, 2], '0', '-0.0']",
+            await AgreedAsync("Id(x) = x\nrange(-0.0, 2).map(Id), range(-0.0, 2)[0].string, (-0.0).string"));
+
+        const string body = "2.5000, (2.5000).string";
+        Assert.Equal("ok S[2.5000, '2.5000']", await AgreedAsync("MaxDecimalPlaces = 4\n" + body));
+        foreach (var run in new[]
+        {
+            KatLangEngine.Run("MaxDecimalPlaces = 4\n" + body),
+            KatLangEngine.Run(body, new RunOptions { MaxDecimalPlaces = 4 }),
+        })
+        {
+            var success = Assert.IsType<RunResult.Success>(run);
+            Assert.Equal("S[2.5000, '2.5000']", Exact(success.Value));
+            Assert.Equal("2.5\n2.5000", success.ToDisplayString().ReplaceLineEndings("\n"));
+        }
+
+        Assert.Equal("2.5000\n2.5000", Assert.IsType<RunResult.Success>(KatLangEngine.Run(body)).ToDisplayString().ReplaceLineEndings("\n"));
     }
 }
