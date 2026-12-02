@@ -411,6 +411,75 @@ private def countAlg : Algorithm :=
   (value [dot (.resolve "S") "count"]
     [("S", alg [] [] [] [dot (lst [.num 1]) "filter" (some [block "n" (gt (dot (.resolve "S") "count") (.num 0))])])])
 
+/-! ## Consumers of one pipeline
+
+One `filter` → `map` → `take` instance read by consumers that need different positions. A later consumer
+resumes the scan after the last inspected candidate, maps only the position it reads and reuses every value
+an earlier consumer read; the trailing division is never a candidate any of them needs. A source read and a
+predicate call tick once each, and a mapped value is `100 * tick() + n`: the tick its mapper ran at, then its
+input. `LazyCollectionTests` runs the same programs, and their `trace` twins, on every C# route. -/
+
+/-- `S(k) = 0 * tick() + k`: one tick per source read. -/
+private def readAlg : Algorithm :=
+  alg ["k"] [] [] [.binary .add (.binary .mul (.num 0) tick) (.param "k")]
+/-- `Keep(n) = tick() > 0 and n mod 2 == 0`: one tick per predicate call. -/
+private def keepAlg : Algorithm :=
+  alg ["n"] [] [] [.binary .and (gt tick (.num 0)) (eq (.binary .mod n (.num 2)) (.num 0))]
+/-- `Project(n) = 100 * tick() + n`. -/
+private def projectAlg : Algorithm :=
+  alg ["n"] [] [] [.binary .add (.binary .mul (.num 100) tick) n]
+/-- `[S(1), S(2), S(3), S(4), 1 / 0].filter(Keep)`. -/
+private def keptReads : KatLang.Expr :=
+  dot (lst [call "S" [.num 1], call "S" [.num 2], call "S" [.num 3], call "S" [.num 4], bad]) "filter"
+    (some [.resolve "Keep"])
+private def stepProps : List (String × Algorithm) := [("S", readAlg), ("Keep", keepAlg), ("Project", projectAlg)]
+/-- `F = [S(1), S(2), S(3), S(4), 1 / 0].filter(Keep)`, `M = F.map(Project)` and `P = M.take(1)`. -/
+private def pipelineProps : List (String × Algorithm) :=
+  stepProps ++ [
+    ("F", alg [] [] [] [keptReads]),
+    ("M", alg [] [] [] [dot (.resolve "F") "map" (some [.resolve "Project"])]),
+    ("P", alg [] [] [] [dot (.resolve "M") "take" (some [.num 1])])]
+
+-- P.count, tick(), M[1], tick(), P.first, tick(), M[0], tick(): `P.count` judges inputs 1 and 2 (ticks 1–4)
+-- and maps nothing; `M[1]` resumes with inputs 3 and 4 (6–9) and maps only 4 (tick 10); `P.first` maps 2
+-- (tick 12); `M[0]` reuses that value.
+#guard gives
+  (value [dot (.resolve "P") "count", tick, .index (.resolve "M") [.num 1], tick,
+    dot (.resolve "P") "first", tick, .index (.resolve "M") [.num 0], tick] pipelineProps)
+  (.sequenceValue [.atom 1, .atom 5, .atom 1004, .atom 11, .atom 1202, .atom 13, .atom 1202, .atom 14])
+
+-- `P.first` first: its mapper runs at tick 5, and every input, verdict and mapper still runs once:
+-- P.first, tick(), P.count, tick(), M[1], tick(), M[0], tick().
+#guard gives
+  (value [dot (.resolve "P") "first", tick, dot (.resolve "P") "count", tick,
+    .index (.resolve "M") [.num 1], tick, .index (.resolve "M") [.num 0], tick] pipelineProps)
+  (.sequenceValue [.atom 502, .atom 6, .atom 1, .atom 7, .atom 1204, .atom 13, .atom 502, .atom 14])
+
+/-- One target of `a, b = M.take(2)` as the front end elaborates it: the target's property calls the shared
+    unpacking receiver over the hoisted right-hand side. -/
+private def pairTarget (name : String) : Algorithm :=
+  alg [] [] [] [.call
+    (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] []
+      [.param name]))
+    [.resolve "sharedRhs"]]
+
+-- b, tick(), M[0], tick(), a, tick() after `a, b = M.take(2)`: checking the two-position shape judges all
+-- four inputs (ticks 1–8) and never the division; `b` maps only 4 (tick 9), `M[0]` maps 2 (tick 11) and `a`
+-- reuses that value.
+#guard gives
+  (value [.resolve "b", tick, .index (.resolve "M") [.num 0], tick, .resolve "a", tick]
+    (pipelineProps ++ [
+      ("sharedRhs", alg [] [] [] [dot (.resolve "M") "take" (some [.num 2])]),
+      ("a", pairTarget "a"), ("b", pairTarget "b")]))
+  (.sequenceValue [.atom 904, .atom 10, .atom 1102, .atom 12, .atom 1102, .atom 13])
+
+-- Sharing ends at the instance: `Make() = [S(1), S(2), S(3), S(4), 1 / 0].filter(Keep).map(Project)` with
+-- `Make().first, tick(), Make().first, tick()` judges and maps the first match again for the second call.
+#guard gives
+  (value [dot (call "Make" []) "first", tick, dot (call "Make" []) "first", tick]
+    (stepProps ++ [("Make", alg [] [] [] [dot keptReads "map" (some [.resolve "Project"])])]))
+  (.sequenceValue [.atom 502, .atom 6, .atom 1102, .atom 12])
+
 /-! ## The C#-only boundaries
 
 `SEMANTIC-ALIGNMENT.md` records three C#-only behaviors of lazy collections. Each C# observation is

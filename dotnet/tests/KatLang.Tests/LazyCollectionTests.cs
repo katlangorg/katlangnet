@@ -514,6 +514,111 @@ public sealed class LazyCollectionTests
         Assert.Equal(1, calls);
     }
 
+    [Theory]
+    // The reader holding the gate asks for the first match and the joiner for the second, then the reverse.
+    [InlineData(0, 1)]
+    [InlineData(1, 0)]
+    public async Task OverlappingReadersOfDifferentMatches_JudgeEachCandidateAndMapEachPositionOnce(int held, int joining)
+    {
+        // The first predicate call waits at a gate. While it waits, a second reader asks the same staged list
+        // for another match. It joins the verdict in flight instead of judging that candidate again; after the
+        // gate opens, the scan continues once from there, one verdict at a time, and the trailing division is
+        // never a candidate either reader needs. A run demands its cells from one computing flow at a time (the
+        // NeedCell concurrency contract, which the run budget's counters rely on), so each reader reads its
+        // mapped position only once the scan has stopped, one reader after the other.
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var judged = new List<string>();
+        var mapped = new List<string>();
+        var operations = HostOperations.Create(
+            HostOperation.CreateAsync("gate", async (args, _) =>
+            {
+                bool first;
+                lock (judged)
+                {
+                    judged.Add(SixRouteAgreement.Neutral(args[0]));
+                    first = judged.Count == 1;
+                }
+
+                if (first)
+                {
+                    entered.SetResult();
+                    await release.Task;
+                }
+
+                return args[0];
+            }, "x"),
+            HostOperation.Create("trace", (args, _) =>
+            {
+                lock (mapped) mapped.Add(SixRouteAgreement.Neutral(args[0]));
+                return args[0];
+            }, "x"));
+        var parsed = await SourceProvenance.ParseValidAsync(
+            "[1, 2, 3, 4, 1 / 0].filter{gate(x) mod 2 == 0}.map{trace(200 + x)}", new RunOptions { HostOperations = operations });
+        var budget = EvaluationBudget.Create(null, operations);
+        budget.MarkAsynchronousRun();
+        var ctx = Evaluator.EvalCtx.Empty with
+        {
+            Budget = budget,
+            CallStack = [operations.RuntimePreludeAlgorithm],
+            Services = Evaluator.RunServices.Unconfigured with
+            {
+                EnableLoopOptimization = false,
+                EnableSequencePipelineOptimization = false,
+                ZeroArgPropertyResultCache = new KatLang.Evaluation.Caching.RunScopedAsyncZeroArgPropertyResultCache(),
+            },
+        };
+        var staged = Evaluator.EvalCounted(new Expr.AlgorithmExpr(parsed.Root), ctx, []);
+        Assert.True(staged.IsOk);
+        var positions = Assert.IsAssignableFrom<Evaluator.LazyList>(Assert.IsType<Result.ListValue>(staged.Value.Value).Lazy);
+        Assert.Empty(judged);
+
+        var holding = positions.Discover(held + 1, asynchronous: true).AsTask();
+        Task<EvalError?> joiner;
+        try
+        {
+            // Race the predicate against discovery itself so skipping the predicate fails immediately.
+            Assert.Same(entered.Task, await Task.WhenAny(entered.Task, holding));
+            joiner = positions.Discover(joining + 1, asynchronous: true).AsTask();
+            Assert.False(holding.IsCompleted);
+            Assert.False(joiner.IsCompleted);
+            lock (judged) Assert.Equal(["1"], judged);
+        }
+        finally
+        {
+            release.SetResult();
+        }
+
+        // Both scans end with each inspected candidate judged once, in order, and no mapper run.
+        Assert.Null(await holding);
+        Assert.Null(await joiner);
+        Assert.Equal(["1", "2", "3", "4"], judged);
+        Assert.Empty(mapped);
+
+        // Each reader maps only the position it asked for.
+        async Task<Result> ReadMappedPosition(int index)
+        {
+            var outcome = await Assert.IsType<NeedCell>(positions.Slot(index)).DemandAsync();
+            Assert.True(outcome.IsOk, outcome.IsError ? outcome.Error.ToString() : null);
+            return outcome.Value.Value;
+        }
+
+        Result[] expected = [new Result.Atom(202), new Result.Atom(204)];
+        Assert.Equal(expected[held], await ReadMappedPosition(held));
+        Assert.Equal([SixRouteAgreement.Neutral(expected[held])], mapped);
+        Assert.Equal(expected[joining], await ReadMappedPosition(joining));
+        string[] mappedByReaders = [SixRouteAgreement.Neutral(expected[held]), SixRouteAgreement.Neutral(expected[joining])];
+        Assert.Equal(mappedByReaders, mapped);
+
+        // Reading both positions again reuses their values: no verdict and no mapper runs again.
+        Assert.Equal(expected[0], await ReadMappedPosition(0));
+        Assert.Equal(expected[1], await ReadMappedPosition(1));
+        Assert.Equal(["1", "2", "3", "4"], judged);
+        Assert.Equal(mappedByReaders, mapped);
+        Assert.Equal(2, positions.Discovered);
+        Assert.False(positions.IsExhausted);
+    }
+
     [Fact]
     public async Task ACollectionLimit_IsATerminalRefusal_WhenAScanIsCompleted()
     {
@@ -634,5 +739,132 @@ public sealed class LazyCollectionTests
         var refused = await SixRouteAgreement.OnEveryRouteAsync(source,
             limits: new EvaluationLimits { MaxMaterializedItems = reserved - 1 });
         Assert.Equal("err MaterializationLimitExceeded", Outcome(refused));
+    }
+
+    // ── 14. Consumers of one pipeline that ask for different things ───────────────────────────
+    // One `filter` → `map` → `take` instance read by consumers that need different positions. A later
+    // consumer resumes the scan after the last inspected candidate, maps only the position it reads, and
+    // reuses every value an earlier consumer read; the trailing division is never a candidate anyone
+    // needs. A source read traces its input, a predicate 100 plus it, a mapper 200 plus it, and
+    // `trace(-k)` follows the k-th consumer, so an effect made one consumer early moves across a marker.
+
+    private const string SharedPipeline =
+        "Keep(n) = trace(100 + n) mod 2 == 0\nProject(n) = trace(200 + n)\n"
+        + "F = [trace(1), trace(2), trace(3), trace(4), 1 / 0].filter(Keep)\nM = F.map(Project)\nP = M.take(1)\n";
+
+    // The same pipeline with `tick()` witnesses, as `CoreTests/LazyCollections.lean` § "Consumers of one
+    // pipeline" pins it: a source read and a predicate call tick once each, and a mapped value is
+    // 100 × (its mapper's tick) + its input.
+    private const string TickedPipeline =
+        "S(k) = 0 * tick() + k\nKeep(n) = tick() > 0 and n mod 2 == 0\nProject(n) = 100 * tick() + n\n"
+        + "F = [S(1), S(2), S(3), S(4), 1 / 0].filter(Keep)\nM = F.map(Project)\nP = M.take(1)\n";
+
+    /// <summary>source, expected outcome, expected host-call log.</summary>
+    public static TheoryData<string, string, string> SharedPipelineCases() => new()
+    {
+        // `P.count` finds the first match without mapping it; `M[1]` resumes after input 2 and maps only the
+        // second match; `P.first` maps the first match on demand; `M[0]` reuses it.
+        {
+            SharedPipeline + "P.count, M[1], P.first, M[0]",
+            "ok S[1, 204, 202, 202]",
+            "trace(1),trace(101),trace(2),trace(102),trace(3),trace(103),trace(4),trace(104),trace(204),trace(202)"
+        },
+        {
+            SharedPipeline + "P.count, trace(-1), M[1], trace(-2), P.first, trace(-3), M[0]",
+            "ok S[1, -1, 204, -2, 202, -3, 202]",
+            "trace(1),trace(101),trace(2),trace(102),trace(-1),trace(3),trace(103),trace(4),trace(104),trace(204),"
+                + "trace(-2),trace(202),trace(-3)"
+        },
+        // `P.first` first: its mapper moves to the front, and every input, verdict and mapper still runs once.
+        {
+            SharedPipeline + "P.first, trace(-1), P.count, trace(-2), M[1], trace(-3), M[0]",
+            "ok S[202, -1, 1, -2, 204, -3, 202]",
+            "trace(1),trace(101),trace(2),trace(102),trace(202),trace(-1),trace(-2),trace(3),trace(103),trace(4),"
+                + "trace(104),trace(204),trace(-3)"
+        },
+        // An alias is the same instance: reads through `A` and through `M` share every position.
+        {
+            SharedPipeline + "A = M\nP.count, trace(-1), A[1], trace(-2), P.first, trace(-3), A[0], M[1]",
+            "ok S[1, -1, 204, -2, 202, -3, 202, 204]",
+            "trace(1),trace(101),trace(2),trace(102),trace(-1),trace(3),trace(103),trace(4),trace(104),trace(204),"
+                + "trace(-2),trace(202),trace(-3)"
+        },
+        // Deconstruction finds both matches to check the shape, then `b` maps only the second; `a` reuses
+        // the value `M[0]` read.
+        {
+            SharedPipeline + "a, b = M.take(2)\nb, trace(-1), M[0], trace(-2), a",
+            "ok S[204, -1, 202, -2, 202]",
+            "trace(1),trace(101),trace(2),trace(102),trace(3),trace(103),trace(4),trace(104),trace(204),trace(-1),"
+                + "trace(202),trace(-2)"
+        },
+        // The optimized route fuses `filter`…`count` and reads the shared prefix position by position: it maps
+        // the first match, resumes the scan for the second and stops at the prefix's limit, as the stage that
+        // every other route builds does.
+        {
+            SharedPipeline + "P.count, trace(-1), M.take(2).filter{x > 0}.count, trace(-2), M[0], M[1]",
+            "ok S[1, -1, 2, -2, 202, 204]",
+            "trace(1),trace(101),trace(2),trace(102),trace(-1),trace(202),trace(3),trace(103),trace(4),trace(104),"
+                + "trace(204),trace(-2)"
+        },
+        // A consumer that needs the whole scan reaches the division last, after every earlier consumer's effects.
+        {
+            SharedPipeline + "P.count, trace(-1), M[1], trace(-2), F.count",
+            "err DivisionByZero",
+            "trace(1),trace(101),trace(2),trace(102),trace(-1),trace(3),trace(103),trace(4),trace(104),trace(204),trace(-2)"
+        },
+        // The run result is read after the output is assembled, so the prefix in the output maps last.
+        {
+            SharedPipeline + "P, trace(-1), M[1]",
+            "ok S[L[202], -1, 204]",
+            "trace(-1),trace(1),trace(101),trace(2),trace(102),trace(3),trace(103),trace(4),trace(104),trace(204),trace(202)"
+        },
+        // Sharing ends at the instance: each `Make()` builds its own source and stages, while one property
+        // holding one instance shares it.
+        {
+            "Keep(n) = trace(100 + n) mod 2 == 0\nProject(n) = trace(200 + n)\n"
+                + "Make() = [trace(1), trace(2), trace(3), trace(4), 1 / 0].filter(Keep).map(Project)\n"
+                + "Make().first, trace(-1), Make().first",
+            "ok S[202, -1, 202]",
+            "trace(1),trace(101),trace(2),trace(102),trace(202),trace(-1),trace(1),trace(101),trace(2),trace(102),trace(202)"
+        },
+        {
+            "Keep(n) = trace(100 + n) mod 2 == 0\nProject(n) = trace(200 + n)\n"
+                + "Make() = [trace(1), trace(2), trace(3), trace(4), 1 / 0].filter(Keep).map(Project)\n"
+                + "X = Make()\nX.first, trace(-1), X.first",
+            "ok S[202, -1, 202]",
+            "trace(1),trace(101),trace(2),trace(102),trace(202),trace(-1)"
+        },
+        // An ordinary failure stays at the frontier: a prefix and `first` read the match before it without
+        // reaching it, and only `F[1]` judges the failing candidate.
+        { "F = [1, 0, 2].filter{1 / trace(x) > 0}\nF.take(1).first, F.first", "ok S[1, 1]", "trace(1)" },
+        // The `tick()` witnesses Lean pins: both orders of the four consumers, the deconstruction and the factory.
+        { TickedPipeline + "P.count, tick(), M[1], tick(), P.first, tick(), M[0], tick()", "ok S[1, 5, 1004, 11, 1202, 13, 1202, 14]", "" },
+        { TickedPipeline + "P.first, tick(), P.count, tick(), M[1], tick(), M[0], tick()", "ok S[502, 6, 1, 7, 1204, 13, 502, 14]", "" },
+        { TickedPipeline + "a, b = M.take(2)\nb, tick(), M[0], tick(), a, tick()", "ok S[904, 10, 1102, 12, 1102, 13]", "" },
+        {
+            "S(k) = 0 * tick() + k\nKeep(n) = tick() > 0 and n mod 2 == 0\nProject(n) = 100 * tick() + n\n"
+                + "Make() = [S(1), S(2), S(3), S(4), 1 / 0].filter(Keep).map(Project)\nMake().first, tick(), Make().first, tick()",
+            "ok S[502, 6, 1102, 12]",
+            ""
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(SharedPipelineCases))]
+    public Task ConsumersOfOnePipeline_ShareItsScanAndEachMappedPosition(string source, string expected, string hostCalls)
+        => Expect(source, expected, hostCalls);
+
+    [Fact]
+    public async Task AFailureAtTheFrontier_IsReportedAtThePredicate_OnEveryRoute()
+    {
+        // The run ends at the failing candidate's predicate, on every route with the same code, frames and
+        // span (OnEveryRouteAsync compares them): the division the predicate wrote.
+        const string source = "F = [1, 0, 2].filter{1 / trace(x) > 0}\nF.take(1).first, F.first, F[1]";
+        var observation = await RunAsync(source);
+        Assert.Equal("err DivisionByZero", Outcome(observation));
+        Assert.Equal(["trace(1)", "trace(0)"], observation.HostCalls);
+        var error = Assert.Single(observation.Errors);
+        Assert.Contains("while evaluating filter predicate for item 1", error, StringComparison.Ordinal);
+        Assert.EndsWith(" @ [1:22, 1:34)", error, StringComparison.Ordinal);
     }
 }
