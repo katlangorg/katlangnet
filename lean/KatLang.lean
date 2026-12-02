@@ -2654,16 +2654,17 @@ inductive PlanRoute where
     callee read of a PLANNED `.Algorithm` invocation `t.Algorithm(args)` / `(t.Algorithm)(args)`.
     * `supplied` — every other cell: an ordinary supplied computation.
     * `link` — the plan's canonical callee cell on the `.Algorithm` route, the link `t.Algorithm`
-      (`NeedPlan.calleeCell` marks it): its ONE receiver cell keeps the ordinary INVOCATION receiver
-      evaluator instead of being supplied as a new VALUE expression (`NeedLink.receiverCell`).
-      C#: `LinkSuspension.InvocationReceiver`.
+      (allocated with this role by `NeedPlan.supplyCallee`): its ONE receiver cell keeps the ordinary
+      INVOCATION receiver evaluator instead of being supplied as a new VALUE expression
+      (`NeedLink.receiverCell`). C#: `LinkSuspension.InvocationReceiver`.
     * `receiver` — that retained receiver cell. Its suspension is the link's own written edge
       `t.Algorithm` in the link's caller context, and its VALUE is the ordinary invocation receiver
       read of `t` (`EvalBody.invocationReceiverValue`, exactly what evaluating `t.Algorithm(args)`
       reads): the same failures, missing-output nesting and error context — never the supplied-VALUE
       read of `t`, never an invocation plan of a receiver that is itself a written call.
       C#: `InvocationReceiverSuspension`, read by `EvalInvocationReceiver`.
-    The role is written once, when the cell is established, and never changed. -/
+    A cell is BORN with its role — the allocation writes it (`allocateNeedAs`; `allocateNeed` gives
+    `supplied`) — and nothing writes the role afterwards. -/
 inductive NeedInvocationRole where
   | supplied
   | link
@@ -3007,12 +3008,20 @@ namespace EvalCtx
       needEnv := ctx.needEnv.filter (fun entry => !names.contains entry.fst) }
 end EvalCtx
 
-/-- Allocate a fresh cell; transporting a parameter never calls this function. -/
-def allocateNeed (suspension : NeedSuspension) : EvalM Nat := do
+/-- Append a fresh cell with its invocation role (META-S3-4 D-3). A planned `.Algorithm`
+    invocation allocates its callee link with role `link` (`NeedPlan.supplyCallee`) and its retained
+    receiver cell with role `receiver` (`NeedLink.supplyReceiver`). Ordinary allocation uses
+    `supplied`. Transporting a parameter keeps its existing cell.
+    C#: the cells `Evaluator.CalleeCellOf` and `LinkSuspension.NewReceiver` construct. -/
+def allocateNeedAs (role : NeedInvocationRole) (suspension : NeedSuspension) : EvalM Nat := do
   let state <- get
   let address := state.needs.size
-  set { state with needs := state.needs.push { suspension := suspension } }
+  set { state with needs := state.needs.push { suspension := suspension, invocation := role } }
   pure address
+
+/-- Allocate an ordinary supplied cell. -/
+def allocateNeed (suspension : NeedSuspension) : EvalM Nat :=
+  allocateNeedAs .supplied suspension
 
 def readyNeed (value : CountedResult) : EvalM Nat :=
   allocateNeed (.ready value)
@@ -9674,34 +9683,22 @@ def prepare (spread : NeedSupply.SpreadEval)
 def setCallee (a c : Nat) : EvalM Unit :=
   modify fun s => { s with needs := s.needs.modify a (fun cell => { cell with callee := some c }) }
 
-/-- Records cell `c`'s part in a planned `.Algorithm` invocation's callee read (D-3,
-    `NeedInvocationRole`). Written only on a cell its writer has just allocated. -/
-def setInvocation (c : Nat) (role : NeedInvocationRole) : EvalM Unit :=
-  modify fun s => { s with needs := s.needs.modify c (fun cell => { cell with invocation := role }) }
-
-/-- D-3: marks the callee cell `c` of a plan on the `.Algorithm` route — the link `t.Algorithm`, a
-    cell `supplyCallee` has just allocated — as an invocation link; nothing on any other route or
-    for a callee that is no link edge. -/
-def markCalleeLink (eff : CallShape) (r : PlanRoute) (c : Nat) : EvalM Unit :=
-  if r == .algorithm && (linkEdge? eff.callee).isSome then setInvocation c .link else pure ()
-
-/-- The cell of a plan's effective callee along its route `r` (CR-13): supplied in the captured
-    caller context through the ONE supplier (`supplyNeed`), so a parameter callee is that
-    parameter's existing cell (NEED-01). On the `.Algorithm` route the callee is the link
-    `t.Algorithm` — a dot edge, hence always a FRESH cell — and it is marked
-    `NeedInvocationRole.link` (D-3): its receiver cell keeps the ordinary invocation receiver
-    evaluator (`NeedLink.receiverCell`). No other callee cell is marked, whatever the classifier
-    answers. C#: `Evaluator.CalleeCellOf` (`LinkSuspension { InvocationReceiver = true }`). -/
-def supplyCallee (eff : CallShape) (r : PlanRoute) : EvalM Nat := do
-  let c ← supplyNeed eff.callee eff.caller eff.values
-  markCalleeLink eff r c
-  pure c
+/-- Supply the plan's effective callee in its captured caller context (CR-13). On the `.Algorithm`
+    route a link edge `t.Algorithm` gets a fresh cell with role `NeedInvocationRole.link` (D-3).
+    Its receiver cell keeps the ordinary invocation receiver evaluator (`NeedLink.receiverCell`).
+    Every other callee goes through `supplyNeed`, which transports a bound parameter's existing
+    cell with its original role (NEED-01).
+    C#: `Evaluator.CalleeCellOf` (`LinkSuspension { InvocationReceiver = true }`). -/
+def supplyCallee (eff : CallShape) (r : PlanRoute) : EvalM Nat :=
+  if r == .algorithm && (linkEdge? eff.callee).isSome then
+    allocateNeedAs .link (.expression eff.callee eff.caller eff.values)
+  else supplyNeed eff.callee eff.caller eff.values
 
 /-- THE CANONICAL CALLEE CELL of plan `a` (META-S3-1, CR-13; META-S3-4: the callee of its ROUTE —
     the written callee, the argumentless member path, the link `t.Algorithm`, or an extension's
     fallback): supplied in the plan's captured caller context through the ONE supplier
     (`supplyCallee` over `supplyNeed`) — so a parameter callee is that parameter's existing cell
-    (NEED-01), and the `.Algorithm` route's link is marked as an invocation link (D-3) — and
+    (NEED-01), and the `.Algorithm` route's link is born an invocation link (D-3) — and
     recorded in the plan cell (`NeedCell.callee`); every later observation reads the record. Once
     the route is recorded, establishing it evaluates, prepares and demands nothing; establishing
     the ROUTE may demand a runtime-projection receiver (D-4). An intrinsic route is
@@ -9973,16 +9970,13 @@ def keepsInvocationReceiver (role : NeedInvocationRole) : Expr → Bool
     (receiver `receiver`) in its caller context (D-3). A SUPPLIED link — `X.Algorithm` written as an
     argument — supplies its receiver as an ordinary computation through `supplyNeed`, and so does
     every link for a PARAMETER receiver, which is that parameter's existing cell. The callee link of
-    a planned `.Algorithm` invocation (`keepsInvocationReceiver`) instead allocates ONE cell marked
-    `NeedInvocationRole.receiver` over the edge itself: its VALUE is the ordinary invocation
-    receiver read of `receiver` (`EvalBody.evalSuppliedAt`), not a supplied VALUE of it.
-    C#: `LinkSuspension.NewReceiver`. -/
+    a planned `.Algorithm` invocation (`keepsInvocationReceiver`) instead allocates ONE fresh cell
+    over the edge itself, born `NeedInvocationRole.receiver` (`allocateNeedAs`): its VALUE is the
+    ordinary invocation receiver read of `receiver` (`EvalBody.evalSuppliedAt`), not a supplied
+    VALUE of it. C#: `LinkSuspension.NewReceiver`. -/
 def supplyReceiver (role : NeedInvocationRole) (source receiver : Expr) (caller : EvalCtx)
     (values : ValEnv) : EvalM Nat :=
-  if keepsInvocationReceiver role receiver then do
-    let r ← allocateNeed (.expression source caller values)
-    NeedPlan.setInvocation r .receiver
-    pure r
+  if keepsInvocationReceiver role receiver then allocateNeedAs .receiver (.expression source caller values)
   else supplyNeed receiver caller values
 
 /-- The canonical RECEIVER CELL of link `a`: the link's written receiver supplied in the link's

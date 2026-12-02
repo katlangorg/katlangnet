@@ -782,7 +782,7 @@ same state-free recomputation (`openConsumptionOf?`) serves every site.
 `openInvocationReceiverConsumptions` reads the cells marked `NeedInvocationRole.receiver`
 whose edge's receiver is a call of a written name, in a marked context, whose VALUE
 began. Its checks pin: `NeedLink.supplyReceiver .link` allocates one cell over the
-link's own edge and marks it (`NeedPlan.setInvocation` marks a receiver nowhere else);
+link's own edge, born with that role (`allocateNeedAs`, the only writer of a cell's role);
 both readers of a link's receiver cell — `NeedLink.decodeCallee` and
 `EvalBody.plannedLinkCallable`, the only callers of `receiverCell` — demand it at once;
 an argumentless edge is no plan, so the cell's VALUE is `evalSuppliedAt`, which reads a

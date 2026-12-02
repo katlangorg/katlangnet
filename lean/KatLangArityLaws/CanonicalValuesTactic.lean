@@ -507,14 +507,19 @@ theorem canon_reverse_iff {α : Type} [Canonical α] {xs : List α} : canon xs.r
 theorem CellsC.get {h : Array NeedCell} {a : Nat} {c : NeedCell} (hc : h[a]? = some c) (v : CellsC h) :
     CellC c := v a c hc
 
-theorem CellsC.push {h : Array NeedCell} {susp : NeedSuspension} (v : CellsC h) (hs : SuspC susp) :
-    CellsC (h.push { suspension := susp }) := by
+/-- D-3: a pushed cell BORN with an invocation role (`allocateNeedAs`); the role holds no value. -/
+theorem CellsC.push_as {h : Array NeedCell} {susp : NeedSuspension} {role : NeedInvocationRole}
+    (v : CellsC h) (hs : SuspC susp) : CellsC (h.push { suspension := susp, invocation := role }) := by
   intro a cell hcell
   simp only [Array.getElem?_push] at hcell
   split at hcell
   · cases hcell
     exact ⟨hs, trivial⟩
   · exact v a cell hcell
+
+theorem CellsC.push {h : Array NeedCell} {susp : NeedSuspension} (v : CellsC h) (hs : SuspC susp) :
+    CellsC (h.push { suspension := susp }) :=
+  CellsC.push_as (role := .supplied) v hs
 
 theorem CellsC.modify {h : Array NeedCell} {a : Nat} {f : NeedCell → NeedCell} (v : CellsC h)
     (hf : ∀ c, CellC c → CellC (f c)) : CellsC (h.modify a f) := by
@@ -611,7 +616,7 @@ theorem canon_pair {α β : Type} [Canonical α] [Canonical β] {a : α} {b : β
 attribute [cs_fwd] canon_mem
 attribute [cs_lemmas] canon_pair canon_mem
 attribute [cs_lemmas] canon_trivial SuspC.of_ready SuspC.of_expression SuspC.of_applied SuspC.of_collector
-attribute [cs_lemmas] CellsC.push CellsC.modify ActsC.push ActsC.get? CacheC.insert CacheC.lookup?
+attribute [cs_lemmas] CellsC.push CellsC.push_as CellsC.modify ActsC.push ActsC.get? CacheC.insert CacheC.lookup?
   StateC.of_outcome canon_atom canon_str canon_bool canon_callRef canon_argView canon_deferred
   canon_pendingList canon_normalize canon_list canon_emptySequence canon_nil canon_cons canon_append
   canon_reverse canon_take canon_drop canon_dropLast canon_filter canon_singleton canon_fst canon_snd

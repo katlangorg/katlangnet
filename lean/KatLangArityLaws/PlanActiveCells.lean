@@ -178,8 +178,14 @@ theorem ActDisc.captureMeta (name : Ident) {m : EvalM Nat} (hm : ActDisc m) :
   intro k
   cases r <;> exact k
 
-theorem actDisc_allocate (suspension : NeedSuspension) : ActDisc (allocateNeed suspension) := by
-  intro s; rw [KatLang.NeedControl.Allocation.allocate_run]; exact ActHeapKept.push _ _
+/-- D-3: a cell allocated BORN with its invocation role (`allocateNeedAs`) is one push; the role is
+    no VALUE state. -/
+theorem actDisc_allocateAs (role : NeedInvocationRole) (suspension : NeedSuspension) :
+    ActDisc (allocateNeedAs role suspension) := by
+  intro s; rw [KatLang.NeedControl.Allocation.allocateAs_run]; exact ActHeapKept.push _ _
+
+theorem actDisc_allocate (suspension : NeedSuspension) : ActDisc (allocateNeed suspension) :=
+  actDisc_allocateAs .supplied suspension
 
 theorem actDisc_supply (source : Expr) (caller : EvalCtx) (values : ValEnv) :
     ActDisc (supplyNeed source caller values) := by
@@ -199,33 +205,24 @@ theorem actDisc_mapM {α β : Type} (f : α → EvalM β) (hf : ∀ x, ActDisc (
 theorem act_modify (f : EvalState → EvalState) (h : ∀ s : EvalState, ActHeapKept s.needs (f s).needs) :
     ActDisc (modify f : EvalM Unit) := fun s => h s
 
-/-! ## D-3: the invocation-role writes of a planned `.Algorithm` invocation's callee read
+/-! ## D-3: the cells of a planned `.Algorithm` invocation's callee read
 
-`NeedPlan.setInvocation` writes only the `invocation` field, never the VALUE state, so
-the two suppliers of the E-18 receiver-read correction keep every entry fact. -/
-
-theorem actDisc_setInvocation (c : Nat) (role : NeedInvocationRole) :
-    ActDisc (NeedPlan.setInvocation c role) :=
-  act_modify _ (fun s => ActHeapKept.modify _ c _ (fun _ _ => actKept_of_same _ _ rfl))
-
-theorem actDisc_markCalleeLink (eff : NeedPlan.CallShape) (r : PlanRoute) (c : Nat) :
-    ActDisc (NeedPlan.markCalleeLink eff r c) := by
-  unfold NeedPlan.markCalleeLink
-  split
-  · exact actDisc_setInvocation c .link
-  · exact actDisc_pure _
+The two suppliers of the E-18 receiver-read correction allocate the callee link and its retained
+receiver cell BORN with their invocation role (`allocateNeedAs`): each is the ONE supply or ONE such
+push, never a VALUE-state write, so they keep every entry fact. -/
 
 theorem actDisc_supplyCallee (eff : NeedPlan.CallShape) (r : PlanRoute) :
-    ActDisc (NeedPlan.supplyCallee eff r) :=
-  ActDisc.bind (actDisc_supply _ _ _) (fun c =>
-    ActDisc.bind (actDisc_markCalleeLink eff r c) (fun _ => actDisc_pure _))
+    ActDisc (NeedPlan.supplyCallee eff r) := by
+  unfold NeedPlan.supplyCallee
+  split
+  · exact actDisc_allocateAs _ _
+  · exact actDisc_supply _ _ _
 
 theorem actDisc_supplyReceiver (role : NeedInvocationRole) (source receiver : Expr) (caller : EvalCtx)
     (values : ValEnv) : ActDisc (NeedLink.supplyReceiver role source receiver caller values) := by
   unfold NeedLink.supplyReceiver
   split
-  · exact ActDisc.bind (actDisc_allocate _) (fun r =>
-      ActDisc.bind (actDisc_setInvocation r .receiver) (fun _ => actDisc_pure _))
+  · exact actDisc_allocateAs _ _
   · exact actDisc_supply _ _ _
 
 /-! ## Reads followed by writes (entry-anchored) -/

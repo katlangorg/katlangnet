@@ -1,7 +1,9 @@
 import KatLangArityLaws.EvaluatorCore
+import KatLangArityLaws.NeedControl
 import CoreTests.LazyCollections
 
 open KatLang KatLang.EvaluatorCore
+open KatLang.NeedControl.Allocation (allocate_run)
 
 /-!
 # The whole read of a recursively mapped list never completes (ledger E-24 (vii), November 2026)
@@ -443,7 +445,7 @@ theorem applyMapSequence (L M X : Nat) (ctx : EvalCtx) (s t : EvalState)
     unfold EvalBody.applyBuiltinCountedSequence
     refine Ev.bind (h.ev j) ?_
     apply Ev.of_eq
-    simp [LazyList.mapItems, LazyList.itemCell, LazyList.mappedCell, allocateNeed, pushCell, mappedSusp, List.mapM, List.mapM.loop,
+    simp [LazyList.mapItems, LazyList.itemCell, LazyList.mappedCell, allocate_run, pushCell, mappedSusp, List.mapM, List.mapM.loop,
       EvalM.bind_runState]
 
 theorem applyMap (L M : Nat) (ctx : EvalCtx) (s t : EvalState) (r : CountedResult)
@@ -470,7 +472,7 @@ theorem formMap (spread : NeedSupply.SpreadEval) (ctx : EvalCtx) (s : EvalState)
     (NeedSupply.form spread ctx [] [litX, resolveF]).runState s =
       (.ok [(s.needs.size, some litX), (s.needs.size + 1, some resolveF)],
         pushCell (pushCell s (.expression litX ctx [])) (.expression resolveF ctx [])) := by
-  simp [NeedSupply.form, NeedSupply.slot, supplyNeed, litX, resolveF, allocateNeed, pushCell, EvalM.bind_runState]
+  simp [NeedSupply.form, NeedSupply.slot, supplyNeed, litX, resolveF, allocate_run, pushCell, EvalM.bind_runState]
 
 
 /-- The supply of `map([x], F)` in front of a state. -/
@@ -806,7 +808,7 @@ theorem callbackUser (ctxF : EvalCtx) (s t : EvalState) (r : CountedResult)
       EvalBody.evalUserCallbackCallCounted (evalFuel j) FW [(.atom 1, 1)] ctxF [] := rfl
     rw [e]
     unfold EvalBody.evalUserCallbackCallCounted
-    refine Ev.bind (Ev.of_eq (by simp [List.mapM, List.mapM.loop, readyNeed, allocateNeed, pushCell, EvalM.bind_runState])) (h.ev j)
+    refine Ev.bind (Ev.of_eq (by simp [List.mapM, List.mapM.loop, readyNeed, allocate_run, pushCell, EvalM.bind_runState])) (h.ev j)
 
 theorem callbackResolved (ctxF : EvalCtx) (s t : EvalState) (r : CountedResult)
     (h : EvF (.evalUserCallbackCallCounted FW [(.atom 1, 1)] ctxF []) s (.ok r) t) :
@@ -1017,7 +1019,7 @@ theorem materializeVia_lazy_run (demand : Nat → EvalM CountedResult) (v : Resu
     (materializeVia demand v path).runState t =
       (Prod.fst <$> demand (t.needs.size + 2)).runState (matAlloc t v path) := by
   unfold materializeVia
-  simp [hlazy, readyNeed, allocateNeed, EvalM.bind_runState, matAlloc, pushCell, matSusp, pathValue]
+  simp [hlazy, readyNeed, allocate_run, EvalM.bind_runState, matAlloc, pushCell, matSusp, pathValue]
 
 theorem materializeVia_inc (demand : Nat → EvalM CountedResult) (v : Result) (path : List Nat) (t : EvalState)
     (hlazy : v.isLazy = true) (h : Inc (demand (t.needs.size + 2)) (matAlloc t v path)) :
@@ -1475,7 +1477,7 @@ theorem supplied_root (s t : EvalState) (r : CountedResult)
 theorem formRoot (spread : NeedSupply.SpreadEval) (s : EvalState) :
     (NeedSupply.form spread rootCtx [] [.num 1]).runState s =
       (.ok [(s.needs.size, some (.num 1))], pushCell s (.expression (.num 1) rootCtx [])) := by
-  simp [NeedSupply.form, NeedSupply.slot, supplyNeed, allocateNeed, pushCell, EvalM.bind_runState]
+  simp [NeedSupply.form, NeedSupply.slot, supplyNeed, allocate_run, pushCell, EvalM.bind_runState]
 
 theorem resolved_root (t : EvalState) (r : CountedResult)
     (h : EvF (.evalSuppliedCallCounted (.written (.resolve "F") rootCtx) FW [(0, some (.num 1))] rootCtx [] "F")

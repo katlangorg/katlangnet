@@ -32,8 +32,10 @@ invocation's original argument supply (CR-13..CR-16). The authoritative definiti
   `NeedCell.receiver`;
 * `NeedPlan.supplyCallee` / `NeedLink.supplyReceiver` — the suppliers of those two cells. Since the
   E-18 receiver-read correction (November 11 2026; META-S3-4 D-3) the callee link of a PLANNED
-  `.Algorithm` invocation is marked `NeedInvocationRole.link`, and its receiver cell — for a
-  non-parameter receiver — is ONE cell marked `NeedInvocationRole.receiver` over the link's own edge,
+  `.Algorithm` invocation has role `NeedInvocationRole.link`, and its receiver cell — for a
+  non-parameter receiver — is ONE cell of role `NeedInvocationRole.receiver` over the link's own edge
+  (since December 2 2026 both cells are born with their role, `allocateNeedAs`; the retired
+  allocate-then-mark suppliers are EQUAL to them, `legacySupplyCallee_eq`, `legacySupplyReceiver_eq`),
   whose VALUE is the ordinary invocation receiver read (§ D-3 below; the read itself is
   `PlanRouteBridge.receiver_cell_reads_invocation_receiver`). A supplied link, and every link over a
   parameter receiver, keeps the pre-correction law (`receiverCell_establishes_ordinary`);
@@ -199,73 +201,65 @@ theorem supply_heap_core (source : Expr) (ctx : EvalCtx) (env : ValEnv) (s : Eva
 /-! ## D-3 — the invocation roles of a planned `.Algorithm` invocation's callee read
 
 The two suppliers of the E-18 receiver-read correction (November 11 2026): `NeedPlan.supplyCallee`
-marks the `.Algorithm` route's fresh link cell, `NeedLink.supplyReceiver` gives that link ONE
-receiver cell that keeps the invocation receiver evaluator. Both are the ONE supply plus an
-`invocation`-field write on a cell they have just allocated: they fail only as that supply's
-refusal of an UNAVAILABLE parameter (a parameter callee or receiver whose lexical owner has no
-usable activation), in the state they started from; otherwise they keep the core of every existing
-cell, and leave every existing cell where it is. -/
+gives the `.Algorithm` route's link edge ONE fresh link cell, `NeedLink.supplyReceiver` gives that
+link ONE receiver cell that keeps the invocation receiver evaluator. Since December 2 2026 both cells
+are BORN with their role (`allocateNeedAs`): each supplier is the ONE supply or ONE such allocation,
+and nothing writes a cell's role afterwards. They fail only as that supply's refusal of an
+UNAVAILABLE parameter (a parameter callee or receiver whose lexical owner has no usable activation),
+in the state they started from; otherwise they keep the core of every existing cell, and leave every
+existing cell where it is. The retired forms — the ONE supply, then a role write on the cell it had
+just allocated — are frozen at the end of this section and proved EQUAL to the current suppliers
+(`legacySupplyCallee_eq`, `legacySupplyReceiver_eq`). -/
 
-/-- A cell kept except for its `invocation` field keeps its core. -/
-theorem CoreKept.invocation (c : NeedCell) (role : NeedInvocationRole) :
-    CoreKept c { c with invocation := role } := ⟨rfl, rfl, rfl, rfl⟩
+/-- The callee link cell a planned `.Algorithm` invocation allocates (D-3) for its route's link edge
+    `edge` in the captured context `caller` / `values`: born `NeedInvocationRole.link`, suspended,
+    unprojected and without records. -/
+def invocationLinkCell (edge : Expr) (caller : EvalCtx) (values : ValEnv) : NeedCell :=
+  { suspension := .expression edge caller values, invocation := .link }
 
-/-- The invocation-link mark `supplyCallee` writes (D-3), as a state function: on the `.Algorithm`
-    route, for a callee that is a link edge; the identity otherwise. -/
-def markLink (eff : NeedPlan.CallShape) (r : PlanRoute) (c : Nat) (s : EvalState) : EvalState :=
-  if r == .algorithm && (linkEdge? eff.callee).isSome then withInvocation c .link s else s
+/-- **D-3, the invocation link cell.** On the `.Algorithm` route a callee that is a link edge — a dot
+    edge, never a parameter — is ONE fresh cell at the heap's end: the edge in the captured caller
+    context, born `NeedInvocationRole.link` (`invocationLinkCell`). Nothing is evaluated. -/
+theorem supplyCallee_link (eff : NeedPlan.CallShape) (r : PlanRoute) (s : EvalState)
+    (h : (r == .algorithm && (linkEdge? eff.callee).isSome) = true) :
+    (NeedPlan.supplyCallee eff r).runState s =
+      (.ok s.needs.size,
+        { s with needs := s.needs.push (invocationLinkCell eff.callee eff.caller eff.values) }) := by
+  simp only [NeedPlan.supplyCallee, h, ↓reduceIte]
+  rfl
 
-theorem markLink_core (eff : NeedPlan.CallShape) (r : PlanRoute) (c : Nat) (s : EvalState) :
-    HeapCore s.needs (markLink eff r c s).needs := by
-  unfold markLink
-  split
-  · exact HeapCore.memo _ c _ (fun cell => CoreKept.invocation cell .link)
-  · exact HeapCore.refl _
+/-- Every other callee is the ONE supply: a parameter callee is that parameter's existing cell
+    (NEED-01), any other callee ONE fresh cell of the default role `supplied`. -/
+theorem supplyCallee_ordinary (eff : NeedPlan.CallShape) (r : PlanRoute)
+    (h : (r == .algorithm && (linkEdge? eff.callee).isSome) = false) :
+    NeedPlan.supplyCallee eff r = supplyNeed eff.callee eff.caller eff.values := by
+  simp only [NeedPlan.supplyCallee, h, Bool.false_eq_true, ↓reduceIte]
 
-/-- Off the `.Algorithm` route nothing is marked. -/
-theorem markLink_other (eff : NeedPlan.CallShape) (r : PlanRoute) (c : Nat) (s : EvalState)
-    (hr : r ≠ .algorithm) : markLink eff r c s = s := by
-  unfold markLink
+/-- Off the `.Algorithm` route every callee is the ONE supply. -/
+theorem supplyCallee_other (eff : NeedPlan.CallShape) (r : PlanRoute) (hr : r ≠ .algorithm) :
+    NeedPlan.supplyCallee eff r = supplyNeed eff.callee eff.caller eff.values := by
   have hb : (r == PlanRoute.algorithm) = false := by cases r <;> first | rfl | exact absurd rfl hr
-  simp [hb]
+  exact supplyCallee_ordinary eff r (by simp [hb])
 
 /-- A callee that is no link edge — a name, a parameter, a member path not spelled `Algorithm` —
-    is never marked, whatever the route. -/
-theorem markLink_not_link (eff : NeedPlan.CallShape) (r : PlanRoute) (c : Nat) (s : EvalState)
-    (hl : linkEdge? eff.callee = none) : markLink eff r c s = s := by
-  unfold markLink
-  simp [hl]
-
-/-- The callee supplier is the ONE supply followed by the link mark. -/
-theorem supplyCallee_run (eff : NeedPlan.CallShape) (r : PlanRoute) (s : EvalState) :
-    (NeedPlan.supplyCallee eff r).runState s =
-      (match (supplyNeed eff.callee eff.caller eff.values).runState s with
-       | (.ok c, t) => (.ok c, markLink eff r c t)
-       | (.error e, t) => (.error e, t)) := by
-  simp only [NeedPlan.supplyCallee, bind_run]
-  rcases (supplyNeed eff.callee eff.caller eff.values).runState s with ⟨_ | c, t⟩
-  · rfl
-  · by_cases hb : (r == PlanRoute.algorithm && (linkEdge? eff.callee).isSome) = true
-    · simp only [markLink, NeedPlan.markCalleeLink, hb, ↓reduceIte, setInvocation_run]
-      rfl
-    · simp only [markLink, NeedPlan.markCalleeLink, hb]
-      rfl
+    is the ONE supply, whatever the route. -/
+theorem supplyCallee_not_link (eff : NeedPlan.CallShape) (r : PlanRoute)
+    (hl : linkEdge? eff.callee = none) :
+    NeedPlan.supplyCallee eff r = supplyNeed eff.callee eff.caller eff.values :=
+  supplyCallee_ordinary eff r (by simp [hl])
 
 /-- The callee supplier fails only as the supply's refusal, in the state it started from; a
     successful one keeps the core of every existing cell. -/
 theorem supplyCallee_heap_core (eff : NeedPlan.CallShape) (r : PlanRoute) (s : EvalState) :
     (∃ e, (NeedPlan.supplyCallee eff r).runState s = (.error e, s)) ∨
     ∃ c t, (NeedPlan.supplyCallee eff r).runState s = (.ok c, t) ∧ HeapCore s.needs t.needs := by
-  rw [supplyCallee_run]
-  rcases supply_shape eff.callee eff.caller eff.values s with ⟨e, he⟩ | ⟨c, t, hc, ht⟩
-  · rw [he]
-    exact .inl ⟨e, rfl⟩
-  rw [hc]
-  have hcore : HeapCore s.needs t.needs := by
-    rcases ht with ⟨hn, _⟩ | ⟨hn, _⟩
-    · rw [hn]; exact HeapCore.refl _
-    · rw [hn]; exact HeapCore.push _ _
-  exact .inr ⟨c, markLink eff r c t, rfl, hcore.trans (markLink_core eff r c t)⟩
+  cases hb : (r == .algorithm && (linkEdge? eff.callee).isSome) with
+  | true => exact .inr ⟨_, _, supplyCallee_link eff r s hb, HeapCore.push _ _⟩
+  | false =>
+    rw [supplyCallee_ordinary eff r hb]
+    rcases supply_shape eff.callee eff.caller eff.values s with ⟨e, he⟩ | ⟨c, t, hc, _⟩
+    · exact .inl ⟨e, he⟩
+    · exact .inr ⟨c, t, hc, (supply_heap_core eff.callee eff.caller eff.values s c t hc).1⟩
 
 /-- A SUPPLIED link, and every link over a PARAMETER receiver, supplies its receiver through the
     ONE supplier — exactly the pre-correction law. -/
@@ -282,27 +276,14 @@ theorem keepsInvocationReceiver_param (role : NeedInvocationRole) (name : Ident)
     NeedLink.keepsInvocationReceiver role (.param name) = false := rfl
 
 /-- The retained receiver cell of a planned `.Algorithm` invocation (D-3) as its link — written
-    `source` in the context `caller` / `values` — allocates it: the link's own edge, marked
+    `source` in the context `caller` / `values` — allocates it: the link's own edge, born
     `NeedInvocationRole.receiver`, suspended, unprojected and without records. -/
 def invocationReceiverCell (source : Expr) (caller : EvalCtx) (values : ValEnv) : NeedCell :=
   { suspension := .expression source caller values, invocation := .receiver }
 
-/-- Marking the cell a push has just appended is pushing the marked cell. -/
-theorem push_then_mark (h : Array NeedCell) (source : Expr) (caller : EvalCtx) (values : ValEnv) :
-    (h.push { suspension := .expression source caller values }).modify h.size
-      (fun cell => { cell with invocation := .receiver }) =
-    h.push (invocationReceiverCell source caller values) := by
-  apply Array.ext_getElem?
-  intro i
-  simp only [Array.getElem?_modify, Array.getElem?_push]
-  by_cases hi : i = h.size
-  · subst hi; simp [invocationReceiverCell]
-  · have hi' : ¬ h.size = i := fun e => hi e.symm
-    simp [hi, hi']
-
 /-- **D-3, the retained invocation receiver cell.** The callee link of a planned `.Algorithm`
     invocation allocates exactly ONE cell for a non-parameter receiver: the link's own written edge
-    in its caller context, marked `NeedInvocationRole.receiver`, suspended and unprojected
+    in its caller context, born `NeedInvocationRole.receiver`, suspended and unprojected
     (`invocationReceiverCell`). Nothing is evaluated. -/
 theorem supplyReceiver_invocation (role : NeedInvocationRole) (source receiver : Expr) (caller : EvalCtx)
     (values : ValEnv) (s : EvalState) (h : NeedLink.keepsInvocationReceiver role receiver = true) :
@@ -310,7 +291,6 @@ theorem supplyReceiver_invocation (role : NeedInvocationRole) (source receiver :
       (.ok s.needs.size,
         { s with needs := s.needs.push (invocationReceiverCell source caller values) }) := by
   simp only [NeedLink.supplyReceiver, h, ↓reduceIte]
-  rw [← push_then_mark]
   rfl
 
 /-- The receiver supplier fails only as the supply's refusal, in the state it started from; a
@@ -341,6 +321,179 @@ theorem supplyReceiver_heap_core (role : NeedInvocationRole) (source receiver : 
     rw [Array.getElem?_push]
     simp [Nat.ne_of_lt hlt, hc]
 
+/-! ### A transported parameter is never retagged
+
+A role is written only into the cell its supplier allocates. A PARAMETER callee — on every route,
+the `.Algorithm` route included, since a parameter is no link edge — and a PARAMETER receiver — under
+a link of every role — are the ONE supply: the parameter's EXISTING cell (NEED-01), returned
+unchanged. No cell is allocated or replaced and no role is written; the activation read writes only
+the input records (ledger R-1). -/
+
+/-- The activation read of a parameter writes no heap cell. -/
+theorem activation_read_needs (name : Ident) (ctx : EvalCtx) (s t : EvalState)
+    (activation : Option ParameterActivation)
+    (hc : (capturedParameterActivation? name ctx).runState s = (.ok activation, t)) :
+    t.needs = s.needs := by
+  rcases activation_read name ctx s with h | ⟨activation', t', h', ht⟩
+  · rw [h] at hc; cases hc
+  · rw [h'] at hc
+    cases hc
+    calc t.needs = ({ s with cellInputs := t.cellInputs } : EvalState).needs := congrArg EvalState.needs ht
+      _ = s.needs := rfl
+
+/-- **D-3, a transported parameter callee.** A parameter callee bound to the supplied cell `p` IS
+    `p`, on every route: no cell is allocated, no role written, and the heap is unchanged. -/
+theorem supplyCallee_param_transports (eff : NeedPlan.CallShape) (r : PlanRoute) (name : Ident)
+    (s t : EvalState) (activation : Option ParameterActivation) (p : Nat)
+    (hcallee : eff.callee = .param name)
+    (hc : (capturedParameterActivation? name eff.caller).runState s = (.ok activation, t))
+    (hp : lookupAssoc name (activation.map ParameterActivation.needs |>.getD eff.caller.needEnv) = some p) :
+    (NeedPlan.supplyCallee eff r).runState s = (.ok p, t) ∧ t.needs = s.needs := by
+  refine ⟨?_, activation_read_needs name eff.caller s t activation hc⟩
+  rw [supplyCallee_not_link eff r (by rw [hcallee]; rfl), hcallee]
+  exact KatLang.NeedControl.Allocation.supply_param_transports name eff.caller eff.values s t activation p hc hp
+
+/-- **D-3, a transported parameter receiver.** A parameter receiver bound to the supplied cell `p`
+    IS `p`, under a link of every role: no receiver cell is allocated, no role written, and the
+    heap is unchanged. -/
+theorem supplyReceiver_param_transports (role : NeedInvocationRole) (source : Expr) (name : Ident)
+    (caller : EvalCtx) (values : ValEnv) (s t : EvalState) (activation : Option ParameterActivation)
+    (p : Nat)
+    (hc : (capturedParameterActivation? name caller).runState s = (.ok activation, t))
+    (hp : lookupAssoc name (activation.map ParameterActivation.needs |>.getD caller.needEnv) = some p) :
+    (NeedLink.supplyReceiver role source (.param name) caller values).runState s = (.ok p, t) ∧
+      t.needs = s.needs := by
+  refine ⟨?_, activation_read_needs name caller s t activation hc⟩
+  rw [supplyReceiver_ordinary role source (.param name) caller values
+    (keepsInvocationReceiver_param role name)]
+  exact KatLang.NeedControl.Allocation.supply_param_transports name caller values s t activation p hc hp
+
+/-! ### The retired allocate-then-mark suppliers, and their equality with the born-role ones
+
+Until December 2 2026 each supplier allocated its cell through `allocateNeed` — role `supplied` —
+and then wrote the role into the cell it had just allocated (`NeedPlan.setInvocation`, for the
+callee through `NeedPlan.markCalleeLink`). The four definitions below are those retired
+definitions, FROZEN verbatim but for the `legacy` names and the namespace qualification (the
+precedent of `legacyAlgorithmIdentity`, `HostScopeIdentity.lean`). Each current supplier is EQUAL to
+its retired form as an `EvalM` computation, so for EVERY entry state both have the same outcome —
+the same address, or the same failure — and the same final state, and every caller observes
+exactly what it observed before: the same allocation count and addresses, every other field of the
+cell, the roles. Neither form makes a recursive evaluator request, so between the allocation and the
+role write nothing could observe the cell, and no fuel or request order is involved. A transported
+parameter is never written by either form: a parameter callee or receiver is the ONE supply, which
+returns the parameter's existing cell unchanged (`supplyCallee_param_transports`,
+`supplyReceiver_param_transports`). -/
+
+/-- FROZEN: the retired role write `NeedPlan.setInvocation`. -/
+def legacySetInvocation (c : Nat) (role : NeedInvocationRole) : EvalM Unit :=
+  modify fun s => { s with needs := s.needs.modify c (fun cell => { cell with invocation := role }) }
+
+/-- FROZEN: the retired link mark `NeedPlan.markCalleeLink`. -/
+def legacyMarkCalleeLink (eff : NeedPlan.CallShape) (r : PlanRoute) (c : Nat) : EvalM Unit :=
+  if r == .algorithm && (linkEdge? eff.callee).isSome then legacySetInvocation c .link else pure ()
+
+/-- FROZEN: the retired `NeedPlan.supplyCallee`. -/
+def legacySupplyCallee (eff : NeedPlan.CallShape) (r : PlanRoute) : EvalM Nat := do
+  let c ← supplyNeed eff.callee eff.caller eff.values
+  legacyMarkCalleeLink eff r c
+  pure c
+
+/-- FROZEN: the retired `NeedLink.supplyReceiver`. -/
+def legacySupplyReceiver (role : NeedInvocationRole) (source receiver : Expr) (caller : EvalCtx)
+    (values : ValEnv) : EvalM Nat :=
+  if NeedLink.keepsInvocationReceiver role receiver then do
+    let r ← allocateNeed (.expression source caller values)
+    legacySetInvocation r .receiver
+    pure r
+  else supplyNeed receiver caller values
+
+theorem legacySetInvocation_run (c : Nat) (role : NeedInvocationRole) (s : EvalState) :
+    (legacySetInvocation c role).runState s =
+      (.ok (), { s with needs := s.needs.modify c (fun cell => { cell with invocation := role }) }) := rfl
+
+/-- **Allocating, then writing the role of the cell just allocated, IS allocating that cell born with
+    the role**: the same address, the same final state, from every entry state. -/
+theorem allocate_then_role (role : NeedInvocationRole) (suspension : NeedSuspension) :
+    (do let c ← allocateNeed suspension; legacySetInvocation c role; pure c : EvalM Nat) =
+      allocateNeedAs role suspension := by
+  apply EvalM.ext; intro s
+  rw [bind_run, KatLang.NeedControl.Allocation.allocate_run]
+  dsimp only
+  rw [bind_run, legacySetInvocation_run]
+  dsimp only
+  rw [KatLang.NeedControl.Allocation.push_modify_last]
+  rfl
+
+/-- A link edge is a dot edge, never a parameter, so the ONE supply allocates it fresh. -/
+theorem supply_link_edge (eff : NeedPlan.CallShape) (h : (linkEdge? eff.callee).isSome) :
+    supplyNeed eff.callee eff.caller eff.values =
+      allocateNeed (.expression eff.callee eff.caller eff.values) := by
+  apply EvalM.ext; intro s
+  rw [KatLang.NeedControl.Allocation.supply_nonparameter _ _ _ s
+    (fun n hn => by rw [hn] at h; simp [linkEdge?] at h)]
+  rfl
+
+/-- The retired callee supplier on the `.Algorithm` route over a link edge: the same equation as
+    `supplyCallee_link` — ONE fresh cell, the link born `NeedInvocationRole.link`. -/
+theorem legacySupplyCallee_link (eff : NeedPlan.CallShape) (r : PlanRoute) (s : EvalState)
+    (h : (r == .algorithm && (linkEdge? eff.callee).isSome) = true) :
+    (legacySupplyCallee eff r).runState s =
+      (.ok s.needs.size,
+        { s with needs := s.needs.push (invocationLinkCell eff.callee eff.caller eff.values) }) := by
+  have hl : (linkEdge? eff.callee).isSome := by simp_all
+  have hc : legacySupplyCallee eff r =
+      (do let c ← allocateNeed (.expression eff.callee eff.caller eff.values)
+          legacySetInvocation c .link
+          pure c : EvalM Nat) := by
+    unfold legacySupplyCallee legacyMarkCalleeLink
+    simp only [h, ↓reduceIte, supply_link_edge eff hl]
+  rw [hc, allocate_then_role]
+  rfl
+
+/-- **The callee supplier, old and new** (D-3): equal as computations. On the `.Algorithm` route a
+    link-edge callee is the same fresh link cell in both (`supplyCallee_link`,
+    `legacySupplyCallee_link`); every other callee is the ONE supply in both, and the retired mark
+    wrote nothing for it. -/
+theorem legacySupplyCallee_eq (eff : NeedPlan.CallShape) (r : PlanRoute) :
+    legacySupplyCallee eff r = NeedPlan.supplyCallee eff r := by
+  apply EvalM.ext; intro s
+  cases hb : (r == .algorithm && (linkEdge? eff.callee).isSome) with
+  | true => rw [legacySupplyCallee_link eff r s hb, supplyCallee_link eff r s hb]
+  | false =>
+    rw [supplyCallee_ordinary eff r hb]
+    simp only [legacySupplyCallee, legacyMarkCalleeLink, hb, Bool.false_eq_true, ↓reduceIte, bind_run]
+    rcases (supplyNeed eff.callee eff.caller eff.values).runState s with ⟨_ | c, t⟩ <;> rfl
+
+/-- The retired receiver supplier for a retained receiver cell: the receiver equation
+    `supplyReceiver_invocation` itself — ONE fresh cell, the link's edge born
+    `NeedInvocationRole.receiver`. -/
+theorem legacySupplyReceiver_invocation (role : NeedInvocationRole) (source receiver : Expr)
+    (caller : EvalCtx) (values : ValEnv) (s : EvalState)
+    (h : NeedLink.keepsInvocationReceiver role receiver = true) :
+    (legacySupplyReceiver role source receiver caller values).runState s =
+      (.ok s.needs.size,
+        { s with needs := s.needs.push (invocationReceiverCell source caller values) }) := by
+  simp only [legacySupplyReceiver, h, ↓reduceIte]
+  rw [allocate_then_role]
+  rfl
+
+/-- **The receiver supplier, old and new** (D-3): equal as computations. A retained receiver cell
+    satisfies the one receiver equation in both forms (`supplyReceiver_invocation`,
+    `legacySupplyReceiver_invocation`); every other receiver — a supplied link's, a parameter's —
+    is the ONE supply in both. -/
+theorem legacySupplyReceiver_eq (role : NeedInvocationRole) (source receiver : Expr)
+    (caller : EvalCtx) (values : ValEnv) :
+    legacySupplyReceiver role source receiver caller values =
+      NeedLink.supplyReceiver role source receiver caller values := by
+  apply EvalM.ext; intro s
+  cases hk : NeedLink.keepsInvocationReceiver role receiver with
+  | true =>
+    rw [legacySupplyReceiver_invocation role source receiver caller values s hk,
+      supplyReceiver_invocation role source receiver caller values s hk]
+  | false =>
+    rw [supplyReceiver_ordinary role source receiver caller values hk]
+    simp only [legacySupplyReceiver, hk, Bool.false_eq_true, ↓reduceIte]
+
 /-! ## L3 / CR-13 — the canonical callee cell -/
 
 theorem setCallee_run (a c : Nat) (s : EvalState) :
@@ -358,8 +511,8 @@ theorem calleeCell_recorded (classify : NeedPlan.CallShape → EvalM PlanRoute)
 /-- The first observation of an unrecorded callee (META-S3-4): the plan's route (recorded, or
     classified now — `NeedPlan.routeOf`), then — on a callable route — the route's callee
     (`NeedPlan.effective`) supplied in the captured caller context (`NeedPlan.supplyCallee`: the ONE
-    supply, and on the `.Algorithm` route the link mark of D-3, `supplyCallee_run`) and recorded; an
-    intrinsic route is the refusal. -/
+    supply, or on the `.Algorithm` route the link cell born with its D-3 role, `supplyCallee_link`) and
+    recorded; an intrinsic route is the refusal. -/
 theorem calleeCell_unrecorded (classify : NeedPlan.CallShape → EvalM PlanRoute)
     (a : Nat) (s : EvalState) (cell : NeedCell) (shape : NeedPlan.CallShape)
     (hc : s.needs[a]? = some cell) (h : cell.callee = none)
@@ -529,11 +682,11 @@ theorem calleeCell_parameter_transport (classify : NeedPlan.CallShape → EvalM 
     (hfind : lookupAssoc name (activation.map ParameterActivation.needs |>.getD shape.caller.needEnv) = some p) :
     (NeedPlan.calleeCell classify a).runState s =
       (.ok p, { s with needs := s.needs.modify a (fun cell => { cell with callee := some p }) }) := by
-  rw [calleeCell_establishes classify a s cell shape r hc h hshape hr hi, supplyCallee_run,
+  rw [calleeCell_establishes classify a s cell shape r hc h hshape hr hi,
+    supplyCallee_not_link (NeedPlan.effective shape r) r (by rw [hcallee]; rfl),
     effective_caller, effective_values, hcallee,
     KatLang.NeedControl.Allocation.supply_param_transports name shape.caller shape.values s s activation p hact hfind]
-  dsimp only
-  rw [markLink_not_link _ r p s (by rw [hcallee]; rfl)]
+    <;> rfl
 
 /-! ## CR-15 — the link's canonical receiver cell -/
 
@@ -574,7 +727,7 @@ theorem receiverCell_establishes_ordinary (a : Nat) (s : EvalState) (cell : Need
 
 /-- **D-3, the planned `.Algorithm` invocation's receiver cell.** The first receiver observation
     of an invocation link over a non-parameter receiver allocates ONE cell — the link's own edge,
-    marked `NeedInvocationRole.receiver` — records it, and evaluates nothing. -/
+    born `NeedInvocationRole.receiver` — records it, and evaluates nothing. -/
 theorem receiverCell_establishes_invocation (a : Nat) (s : EvalState) (cell : NeedCell)
     (source receiver fallback : Expr) (caller : EvalCtx) (values : ValEnv)
     (hc : s.needs[a]? = some cell) (h : cell.receiver = none)

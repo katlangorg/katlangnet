@@ -623,9 +623,9 @@ def algorithmReceiverFailureAgrees : Bool :=
 /-- The retained receiver cell of the plan supplied for `src = receiver.Algorithm(args)`
     (`receiverCell_establishes_invocation`, `receiver_cell_reads_invocation_receiver`), at the plan's
     flight:
-    * establishing the plan's callee cell marks the link (`NeedInvocationRole.link`) and establishes
-      NO receiver — the receiver cell is lazy;
-    * the link's first receiver observation allocates ONE cell over the link's own suspension, marked
+    * establishing the plan's callee cell allocates the link born `NeedInvocationRole.link` and
+      establishes NO receiver — the receiver cell is lazy;
+    * the link's first receiver observation allocates ONE cell over the link's own suspension, born
       `NeedInvocationRole.receiver`, suspended and unprojected, and evaluates nothing;
     * that cell's written-expression evaluator IS the production invocation receiver read — outcome
       and final state — which is the identity probe followed by the dot intrinsic's read

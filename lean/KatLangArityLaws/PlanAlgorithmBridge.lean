@@ -571,11 +571,10 @@ theorem planInsertion_site (base plan : Nat) (edge : Expr) (ctx : EvalCtx) (env 
 /-- The heap the plan side builds by establishing its link and receiver cells, as an insertion at
     the heap's end. -/
 theorem plan_heap (h : Array NeedCell) (a : Nat) (ha : a < h.size) (L0 R0 : NeedCell) :
-    ((((h.push L0).modify h.size (fun c => { c with invocation := NeedInvocationRole.link })).modify a
-        (fun c => { c with callee := some h.size })).push R0).modify h.size
+    (((h.push L0).modify a (fun c => { c with callee := some h.size })).push R0).modify h.size
         (fun c => { c with receiver := some (h.size + 1) }) =
       ((h.toList.modify a (fun c => { c with callee := some h.size })) ++
-        [{ L0 with invocation := NeedInvocationRole.link, receiver := some (h.size + 1) }, R0]).toArray := by
+        [{ L0 with receiver := some (h.size + 1) }, R0]).toArray := by
   apply Array.ext_getElem?
   intro i
   simp only [List.getElem?_toArray, List.getElem?_append, List.length_modify, Array.length_toList,
@@ -601,7 +600,7 @@ theorem plan_heap (h : Array NeedCell) (a : Nat) (ha : a < h.size) (L0 R0 : Need
       · have h5 : ¬ a = i := by omega
         have h6 : ¬ h.size = i := fun e => h2 e.symm
         have h7 : h.size ≤ i := by omega
-        have h10 : ([{ L0 with invocation := NeedInvocationRole.link, receiver := some (h.size + 1) }, R0] :
+        have h10 : ([{ L0 with receiver := some (h.size + 1) }, R0] :
             List NeedCell)[i - h.size]? = none := List.getElem?_eq_none (by simp; omega)
         simp [h1, h2, h4, h5, h6, h10]
 
@@ -611,10 +610,10 @@ theorem linkEdge_algorithm (receiver fallback : Expr) :
 
 /-- **The plan side's establishment** (CR-13, D-3). From a valid state where the plan cell `a` holds a
     written `.Algorithm` invocation over a non-parameter receiver, its `.algorithm` route recorded and
-    its callee unrecorded: the canonical callee cell is a FRESH link at the heap's end, marked and
-    recorded in `a`; the link's receiver cell is ONE more fresh cell over the link's own edge, marked
-    and recorded in the link. Nothing is evaluated, and the resulting state is the entry state under
-    the plan's insertion at its heap size. -/
+    its callee unrecorded: the canonical callee cell is a FRESH link at the heap's end, born
+    `NeedInvocationRole.link` and recorded in `a`; the link's receiver cell is ONE more fresh cell over
+    the link's own edge, born `NeedInvocationRole.receiver` and recorded in the link. Nothing is
+    evaluated, and the resulting state is the entry state under the plan's insertion at its heap size. -/
 theorem establish_run (a : Nat) (x : EvalState) (ca : NeedCell) (shape : NeedPlan.CallShape)
     (receiver fallback : Expr) (hinv : Inv x) (ha : x.needs[a]? = some ca) (hnone : ca.callee = none)
     (hshape : NeedPlan.ofSuspension? ca.suspension = some shape) (hroute : ca.route = some .algorithm)
@@ -626,41 +625,30 @@ theorem establish_run (a : Nat) (x : EvalState) (ca : NeedCell) (shape : NeedPla
   have hlt : a < x.needs.size := valid_of_get ha
   have hne : ¬ a = x.needs.size := by omega
   have hlink : linkEdge? shape.callee = some (receiver, fallback) := by rw [hedge]; exact linkEdge_algorithm _ _
-  have hnparam : ∀ name, shape.callee ≠ .param name := by rw [hedge]; intro n h; cases h
   have hcal := calleeCell_establishes productionPlanRoute.classify a x ca shape .algorithm ha hnone hshape hroute
     (by decide)
   have heff : NeedPlan.effective shape .algorithm = shape := rfl
-  rw [heff, supplyCallee_run, KatLang.NeedControl.Allocation.supply_nonparameter shape.callee shape.caller
-    shape.values x hnparam] at hcal
-  have hmark : markLink shape .algorithm x.needs.size
-      { x with needs := x.needs.push { suspension := .expression shape.callee shape.caller shape.values } } =
-      withInvocation x.needs.size .link
-        { x with needs := x.needs.push { suspension := .expression shape.callee shape.caller shape.values } } := by
-    unfold markLink
-    rw [hlink]
-    rfl
+  rw [heff, supplyCallee_link shape .algorithm x (by rw [hlink]; rfl)] at hcal
   dsimp only at hcal
-  rw [hmark] at hcal
   refine ⟨_, hcal, ?_⟩
-  -- the link cell the callee establishment leaves at the heap's end
+  -- the link cell the callee establishment leaves at the heap's end, born `link`
   have hk : NeedLink.keepsInvocationReceiver NeedInvocationRole.link receiver = true := by
     cases receiver <;> first | rfl | exact absurd rfl (hnp _)
-  have hcell : ({ (withInvocation x.needs.size .link
-        { x with needs := x.needs.push { suspension := .expression shape.callee shape.caller shape.values } }) with
-        needs := (withInvocation x.needs.size .link
-          { x with needs := x.needs.push { suspension := .expression shape.callee shape.caller shape.values } }).needs.modify a
-            (fun cell => { cell with callee := some x.needs.size }) } : EvalState).needs[x.needs.size]? =
-      some ({ suspension := .expression shape.callee shape.caller shape.values, invocation := .link } : NeedCell) := by
-    simp only [withInvocation]
-    rw [Array.getElem?_modify, Array.getElem?_modify, Array.getElem?_push]
-    simp only [hne, ite_false, ite_true, Option.map_some]
+  have hcell : ({ x with
+        needs := (x.needs.push (invocationLinkCell shape.callee shape.caller shape.values)).modify a
+          (fun cell => { cell with callee := some x.needs.size }) } : EvalState).needs[x.needs.size]? =
+      some (invocationLinkCell shape.callee shape.caller shape.values) := by
+    show ((x.needs.push (invocationLinkCell shape.callee shape.caller shape.values)).modify a
+      (fun cell => { cell with callee := some x.needs.size }))[x.needs.size]? = _
+    rw [Array.getElem?_modify, Array.getElem?_push]
+    simp only [hne, ite_false, ite_true]
   rw [receiverCell_establishes_invocation x.needs.size _ _ shape.callee receiver fallback shape.caller shape.values
     hcell rfl rfl hlink hk]
   rw [embed_of_valid _ x hinv rfl]
-  simp only [withInvocation, Array.size_modify, Array.size_push]
+  simp only [Array.size_modify, Array.size_push]
   congr 1
   exact congrArg (fun needs => ({ x with needs := needs } : EvalState))
-    (plan_heap x.needs a hlt { suspension := .expression shape.callee shape.caller shape.values }
+    (plan_heap x.needs a hlt (invocationLinkCell shape.callee shape.caller shape.values)
       (invocationReceiverCell shape.callee shape.caller shape.values))
 
 /-! ## The receiver cell's completion shell -/
@@ -1810,10 +1798,10 @@ theorem paramInsertion_site (base plan : Nat) (edge : Expr) (ctx : EvalCtx) (env
     (paramInsertion base plan edge ctx env cell).site = ⟨base, 1⟩ := rfl
 
 theorem plan_heap_param (h : Array NeedCell) (a : Nat) (ha : a < h.size) (L0 : NeedCell) (b : Nat) :
-    (((h.push L0).modify h.size (fun c => { c with invocation := NeedInvocationRole.link })).modify a
-        (fun c => { c with callee := some h.size })).modify h.size (fun c => { c with receiver := some b }) =
+    ((h.push L0).modify a (fun c => { c with callee := some h.size })).modify h.size
+        (fun c => { c with receiver := some b }) =
       ((h.toList.modify a (fun c => { c with callee := some h.size })) ++
-        [{ L0 with invocation := NeedInvocationRole.link, receiver := some b }]).toArray := by
+        [{ L0 with receiver := some b }]).toArray := by
   apply Array.ext_getElem?
   intro i
   simp only [List.getElem?_toArray, List.getElem?_append, List.length_modify, Array.length_toList,
@@ -1832,7 +1820,7 @@ theorem plan_heap_param (h : Array NeedCell) (a : Nat) (ha : a < h.size) (L0 : N
       simp [h3]
     · have h5 : ¬ a = i := by omega
       have h6 : ¬ h.size = i := fun e => h2 e.symm
-      have h10 : ([{ L0 with invocation := NeedInvocationRole.link, receiver := some b }] :
+      have h10 : ([{ L0 with receiver := some b }] :
           List NeedCell)[i - h.size]? = none := List.getElem?_eq_none (by simp; omega)
       simp [h1, h2, h5, h6, h10]
 
@@ -1848,8 +1836,8 @@ theorem receiver_param_at (x₁ : EvalState) (k b : Nat) (link : NeedCell) (edge
   rw [receiverCell_establishes_ordinary k x₁ link edge (.param name) fallback ctx env hc hr hs hl rfl, hsup]
 
 /-- The plan side's establishment over a parameter receiver bound to the cell `b`: the callee link is
-    a fresh cell at the heap's end, marked and recorded in the plan cell, and its receiver cell IS
-    `b` — nothing else is allocated and nothing is evaluated. -/
+    a fresh cell at the heap's end, born `NeedInvocationRole.link` and recorded in the plan cell, and
+    its receiver cell IS `b` — nothing else is allocated and nothing is evaluated. -/
 theorem establish_run_param (a : Nat) (x : EvalState) (ca : NeedCell) (shape : NeedPlan.CallShape)
     (name : Ident) (fallback : Expr) (b : Nat) (hinv : Inv x) (ha : x.needs[a]? = some ca)
     (hnone : ca.callee = none) (hshape : NeedPlan.ofSuspension? ca.suspension = some shape)
@@ -1863,31 +1851,20 @@ theorem establish_run_param (a : Nat) (x : EvalState) (ca : NeedCell) (shape : N
   have hlt : a < x.needs.size := valid_of_get ha
   have hne : ¬ a = x.needs.size := by omega
   have hlink : linkEdge? shape.callee = some (.param name, fallback) := by rw [hedge]; exact linkEdge_algorithm _ _
-  have hnparam : ∀ n, shape.callee ≠ .param n := by rw [hedge]; intro n h; cases h
   have hcal := calleeCell_establishes productionPlanRoute.classify a x ca shape .algorithm ha hnone hshape hroute
     (by decide)
   have heff : NeedPlan.effective shape .algorithm = shape := rfl
-  rw [heff, supplyCallee_run, KatLang.NeedControl.Allocation.supply_nonparameter shape.callee shape.caller
-    shape.values x hnparam] at hcal
-  have hmark : markLink shape .algorithm x.needs.size
-      { x with needs := x.needs.push { suspension := .expression shape.callee shape.caller shape.values } } =
-      withInvocation x.needs.size .link
-        { x with needs := x.needs.push { suspension := .expression shape.callee shape.caller shape.values } } := by
-    unfold markLink
-    rw [hlink]
-    rfl
+  rw [heff, supplyCallee_link shape .algorithm x (by rw [hlink]; rfl)] at hcal
   dsimp only at hcal
-  rw [hmark] at hcal
   refine ⟨_, hcal, ?_⟩
-  have hcell : ({ (withInvocation x.needs.size .link
-        { x with needs := x.needs.push { suspension := .expression shape.callee shape.caller shape.values } }) with
-        needs := (withInvocation x.needs.size .link
-          { x with needs := x.needs.push { suspension := .expression shape.callee shape.caller shape.values } }).needs.modify a
-            (fun cell => { cell with callee := some x.needs.size }) } : EvalState).needs[x.needs.size]? =
-      some ({ suspension := .expression shape.callee shape.caller shape.values, invocation := .link } : NeedCell) := by
-    simp only [withInvocation]
-    rw [Array.getElem?_modify, Array.getElem?_modify, Array.getElem?_push]
-    simp only [hne, ite_false, ite_true, Option.map_some]
+  have hcell : ({ x with
+        needs := (x.needs.push (invocationLinkCell shape.callee shape.caller shape.values)).modify a
+          (fun cell => { cell with callee := some x.needs.size }) } : EvalState).needs[x.needs.size]? =
+      some (invocationLinkCell shape.callee shape.caller shape.values) := by
+    show ((x.needs.push (invocationLinkCell shape.callee shape.caller shape.values)).modify a
+      (fun cell => { cell with callee := some x.needs.size }))[x.needs.size]? = _
+    rw [Array.getElem?_modify, Array.getElem?_push]
+    simp only [hne, ite_false, ite_true]
   -- the parameter's cell is found in the state the callee establishment leaves: only the heap changed
   have hsupply : ∀ s : EvalState, s.lexicalActivations = x.lexicalActivations →
       (supplyNeed (.param name) shape.caller shape.values).runState s = (.ok b, s) := by
@@ -1900,10 +1877,9 @@ theorem establish_run_param (a : Nat) (x : EvalState) (ca : NeedCell) (shape : N
   rw [receiver_param_at _ x.needs.size b _ shape.callee name fallback shape.caller shape.values hcell rfl rfl hlink
     (hsupply _ rfl)]
   rw [embed_of_valid _ x hinv rfl]
-  simp only [withInvocation]
   congr 1
   exact congrArg (fun needs => ({ x with needs := needs } : EvalState))
-    (plan_heap_param x.needs a hlt { suspension := .expression shape.callee shape.caller shape.values } b)
+    (plan_heap_param x.needs a hlt (invocationLinkCell shape.callee shape.caller shape.values) b)
 
 /-- **THE `.Algorithm` BRIDGE over a PARAMETER receiver, at the production core.** As
     `algorithm_core_bridge`, with ONE inserted cell — the link, whose receiver is the parameter's own

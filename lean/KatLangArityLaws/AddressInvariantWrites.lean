@@ -12,14 +12,13 @@ writes is valid in the CURRENT heap (heap growth makes every earlier address val
 
 | write point | lemma |
 | --- | --- |
-| `allocateNeed` (every push, every Ready site) | `inv_push`, `allocate_spec`, `ready_spec` |
+| `allocateNeedAs` (every push, including the ordinary `allocateNeed` and Ready sites) | `inv_push_as`, `allocateAs_spec`, `inv_push`, `allocate_spec`, `ready_spec` |
 | `NeedDemand.step` (`.evaluating`, `.completed`) | `inv_modify`, `demandStep_spec` |
 | `NeedProjection.step` (`callable` only) | `inv_modify`, `projStep_spec` |
 | `NeedPlan.prepare`'s `setSupply` | `inv_modify`, `prepare_spec` |
 | `NeedPlan.routeOf`'s `setRoute` | `inv_modify`, `routeOf_spec` |
 | `NeedPlan.calleeCell`'s `setCallee` | `inv_modify`, `calleeCell_spec` |
 | `NeedLink.receiverCell`'s `setReceiver` | `inv_modify`, `receiverCell_spec` |
-| `NeedPlan.setInvocation` (D-3: `supplyCallee`'s link mark, `supplyReceiver`'s receiver mark; the role holds no address) | `inv_modify`, `calleeCell_spec`, `receiverCell_spec` |
 | `aliasBindingCellRecorded` (`aliasCells`) | `aliasBindingCellRecorded_spec` |
 | `recordParameterActivation` | `inv_activation`, `record_spec` |
 | property-cache publication | `inv_cache_insert`, used by `AddressInvariantBodies` |
@@ -42,27 +41,35 @@ namespace KatLang.AddressInvariant
 theorem push_size (h : Array NeedCell) (c : NeedCell) : h.size ≤ (h.push c).size := by
   simp [Array.size_push]
 
-/-- Pushing a cell whose suspension is valid in the OLD heap. -/
-theorem inv_push {s : EvalState} (vs : Inv s) (susp : NeedSuspension) (hs : SuspV s.needs susp) :
-    Inv { s with needs := s.needs.push { suspension := susp } } := by
-  have g := push_size s.needs { suspension := susp }
+/-- Pushing a cell BORN with invocation role `role` (D-3, `allocateNeedAs`) whose suspension is
+    valid in the OLD heap: the role holds no address. -/
+theorem inv_push_as {s : EvalState} (vs : Inv s) (role : NeedInvocationRole) (susp : NeedSuspension)
+    (hs : SuspV s.needs susp) :
+    Inv { s with needs := s.needs.push { suspension := susp, invocation := role } } := by
+  have g := push_size s.needs { suspension := susp, invocation := role }
   refine ⟨?_, ?_, fun i act e => ActV.mono g (vs.activations i act e),
     fun p m => CRV.mono g (vs.cache p m), fun p m => Nat.lt_of_lt_of_le (vs.aliasCells p m) g⟩
-  · by_cases hc : ∃ slice, susp = .collector slice
-    · obtain ⟨slice, rfl⟩ := hc
-      simpa only [allocate_run] using append_valid_collector s slice vs.collectors hs
-    · intro a cell hcell sub hsub b hb
-      simp only [Array.getElem?_push] at hcell
-      split at hcell
-      · cases hcell
-        exact (hc ⟨sub, hsub⟩).elim
-      · exact vs.collectors a cell hcell sub hsub b hb
+  · intro a cell hcell sub hsub b hb
+    simp only [Array.getElem?_push] at hcell
+    split at hcell
+    · rename_i ha
+      cases hcell
+      simp only at hsub
+      subst hsub
+      rw [ha]
+      exact hs b hb
+    · exact vs.collectors a cell hcell sub hsub b hb
   · intro a cell hcell
     simp only [Array.getElem?_push] at hcell
     split at hcell
     · cases hcell
       exact ⟨SuspV.mono g hs, trivial, trivial, OptAddr.nil, OptAddr.nil⟩
     · exact CellV.mono g (vs.cells a cell hcell)
+
+/-- Pushing a cell whose suspension is valid in the OLD heap (the default role `supplied`). -/
+theorem inv_push {s : EvalState} (vs : Inv s) (susp : NeedSuspension) (hs : SuspV s.needs susp) :
+    Inv { s with needs := s.needs.push { suspension := susp } } :=
+  inv_push_as vs .supplied susp hs
 
 /-- A same-size cell write at `a` keeping the suspension, whose result is valid in the heap. -/
 theorem inv_modify {s : EvalState} (vs : Inv s) (a : Nat) (f : NeedCell → NeedCell)
@@ -218,13 +225,20 @@ theorem GotV.lt {st : EvalState} {h : Array NeedCell} (v : GotV st h) {a : Nat} 
 
 /-! ## The primitive operations -/
 
-theorem allocate_spec {P : Array NeedCell → Prop} {susp : NeedSuspension}
-    (hreq : ∀ h, P h → SuspV h susp) : SoundI P (allocateNeed susp) (fun a h => a < h.size) := by
+/-- D-3: a cell allocated BORN with its invocation role (`allocateNeedAs`) — the role holds no
+    address. -/
+theorem allocateAs_spec {P : Array NeedCell → Prop} {role : NeedInvocationRole} {susp : NeedSuspension}
+    (hreq : ∀ h, P h → SuspV h susp) :
+    SoundI P (allocateNeedAs role susp) (fun a h => a < h.size) := by
   intro _ s vs ps
-  rw [allocate_run]
-  refine ⟨inv_push vs susp (hreq _ ps), push_size _ _, fun a ha => ?_⟩
+  rw [allocateAs_run]
+  refine ⟨inv_push_as vs role susp (hreq _ ps), push_size _ _, fun a ha => ?_⟩
   cases ha
   simp [Array.size_push]
+
+theorem allocate_spec {P : Array NeedCell → Prop} {susp : NeedSuspension}
+    (hreq : ∀ h, P h → SuspV h susp) : SoundI P (allocateNeed susp) (fun a h => a < h.size) :=
+  allocateAs_spec (role := .supplied) hreq
 
 theorem ready_spec {P : Array NeedCell → Prop} {v : CountedResult}
     (hreq : ∀ h, P h → CRV h v) : SoundI P (readyNeed v) (fun a h => a < h.size) :=

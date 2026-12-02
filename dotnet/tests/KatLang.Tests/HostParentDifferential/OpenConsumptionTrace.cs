@@ -360,11 +360,11 @@ public static class OpenConsumptionTrace
 
         /-- Pin the PLANNED `.Algorithm` INVOCATION RECEIVER site used by `openInvocationReceiverConsumptions`, one step of
             the evaluator at a time. (1) A planned invocation's callee link (`NeedInvocationRole.link`) keeps the
-            invocation receiver evaluator for a written receiver that is a call: it allocates ONE cell over its own edge
-            and marks it `NeedInvocationRole.receiver`; `NeedPlan.setInvocation` writes that role nowhere else. -/
+            invocation receiver evaluator for a written receiver that is a call: it allocates ONE cell over its own edge,
+            born `NeedInvocationRole.receiver` (`allocateNeedAs`, the only writer of a cell's role). -/
         example (source : Expr) (callee : Expr) (args : OutputBundle) (caller : EvalCtx) (values : ValEnv) :
             NeedLink.supplyReceiver .link source (.call callee args) caller values =
-              (do let r ← allocateNeed (.expression source caller values); NeedPlan.setInvocation r .receiver; pure r) :=
+              allocateNeedAs .receiver (.expression source caller values) :=
           rfl
 
         /-- (2) Both readers that establish a link's receiver cell demand it at once: the link's own channels

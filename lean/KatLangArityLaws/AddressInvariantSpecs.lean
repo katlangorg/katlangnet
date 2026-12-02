@@ -18,7 +18,7 @@ namespace KatLang.AddressInvariant
 
 /-! ## Registration of the primitive contracts -/
 
-attribute [ht_spec] allocate_spec ready_spec supply_spec captured_spec record_spec bindParameters_spec enterAlgorithmBody_spec enterPropertyOwnerBody_spec needBindingContext_spec parameterContext_spec needActivateBranch_spec identifyRuntimeAlgorithm_spec
+attribute [ht_spec] allocate_spec allocateAs_spec ready_spec supply_spec captured_spec record_spec bindParameters_spec enterAlgorithmBody_spec enterPropertyOwnerBody_spec needBindingContext_spec parameterContext_spec needActivateBranch_spec identifyRuntimeAlgorithm_spec
 
 /-! ## The input records (ledger R-1): written, never address-bearing -/
 

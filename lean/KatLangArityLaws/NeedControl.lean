@@ -34,6 +34,33 @@ theorem allocate_prefix (s : NeedSuspension) (st : EvalState) (a : Nat)
   split
   · omega
   · rfl
+
+/-- META-S3-4 D-3: `allocateNeedAs` is ONE push at the heap's end of a fresh cell BORN with
+    invocation role `role`; nothing else changes. -/
+theorem allocateAs_run (role : NeedInvocationRole) (s : NeedSuspension) (st : EvalState) :
+    (allocateNeedAs role s).runState st =
+      (.ok st.needs.size,
+        { st with needs := st.needs.push { suspension := s, invocation := role } }) := rfl
+
+/-- `allocateNeed` IS `allocateNeedAs` at the default role `supplied`. -/
+theorem allocate_eq_as (s : NeedSuspension) : allocateNeed s = allocateNeedAs .supplied s := rfl
+
+/-- Modifying the element a push has just appended is pushing the modified element. -/
+theorem push_modify_last {α : Type} (xs : Array α) (x : α) (f : α → α) :
+    (xs.push x).modify xs.size f = xs.push (f x) := by
+  apply Array.ext
+  · simp
+  · intro i _ h2
+    rw [Array.getElem_modify]
+    simp only [Array.getElem_push]
+    by_cases hi : i = xs.size
+    · subst hi; simp
+    · have hlt : i < xs.size := by simp at h2; omega
+      simp only [hlt, dite_true]
+      split
+      · omega
+      · rfl
+
 theorem supply_param_transports (name : Ident) (ctx : EvalCtx) (env : ValEnv)
     (st t : EvalState) (activation : Option ParameterActivation) (a : Nat)
     (hc : (capturedParameterActivation? name ctx).runState st = (.ok activation, t))

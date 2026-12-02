@@ -210,8 +210,8 @@ theorem HeapKept.push (h : Array NeedCell) (c : NeedCell) : HeapKept h (h.push c
 /-- A computation is DISCIPLINED when it keeps every existing cell's suspension, completed
     VALUE and prepared plan supply (it may allocate cells, project CALLABLE, begin VALUE of a
     suspended cell, prepare an unprepared plan, and change any non-heap state). By source
-    inspection every production write is one of: `allocateNeed` (push), the CALLABLE memo of
-    `projectNeedCallable`, the plan write of `NeedPlan.prepare` and the state writes of
+    inspection every production write is one of: `allocateNeed` / `allocateNeedAs` (push), the
+    CALLABLE memo of `projectNeedCallable`, the plan write of `NeedPlan.prepare` and the state writes of
     `NeedDemand.step` — the last two are proved disciplined below. -/
 def Disciplined {α : Type} (m : EvalM α) : Prop :=
   ∀ s, HeapKept s.needs (m.runState s).2.needs
@@ -293,10 +293,15 @@ theorem Disciplined.captureMeta (name : Ident) {m : EvalM Nat} (hm : Disciplined
   intro k
   cases r <;> exact k
 
-theorem disciplined_allocate (suspension : NeedSuspension) : Disciplined (allocateNeed suspension) := by
+/-- A cell allocated BORN with its invocation role (D-3) is one push, like any other. -/
+theorem disciplined_allocateAs (role : NeedInvocationRole) (suspension : NeedSuspension) :
+    Disciplined (allocateNeedAs role suspension) := by
   intro s
-  rw [KatLang.NeedControl.Allocation.allocate_run]
+  rw [KatLang.NeedControl.Allocation.allocateAs_run]
   exact HeapKept.push _ _
+
+theorem disciplined_allocate (suspension : NeedSuspension) : Disciplined (allocateNeed suspension) :=
+  disciplined_allocateAs .supplied suspension
 
 theorem disciplined_supply (source : Expr) (caller : EvalCtx) (values : ValEnv) :
     Disciplined (supplyNeed source caller values) := by
@@ -545,23 +550,6 @@ theorem keep_withCallee (s : EvalState) (a c : Nat) :
 theorem disciplined_setCallee (a c : Nat) : Disciplined (NeedPlan.setCallee a c) := by
   intro s; rw [setCallee_run]; exact keep_withCallee s a c
 
-/-- The invocation-role write of `NeedPlan.setInvocation` (D-3), as a state function. -/
-def withInvocation (c : Nat) (role : NeedInvocationRole) (s : EvalState) : EvalState :=
-  { s with needs := s.needs.modify c (fun cell => { cell with invocation := role }) }
-
-theorem setInvocation_run (c : Nat) (role : NeedInvocationRole) (s : EvalState) :
-    (NeedPlan.setInvocation c role).runState s = (.ok (), withInvocation c role s) := rfl
-
-/-- An invocation-role record keeps every cell: it writes neither suspension, VALUE, supply nor
-    route. -/
-theorem keep_withInvocation (s : EvalState) (c : Nat) (role : NeedInvocationRole) :
-    HeapKept s.needs (withInvocation c role s).needs :=
-  HeapKept.modify _ c _ (fun _ _ => ⟨rfl, fun _ h => h, fun _ h => h, fun _ h => h⟩)
-
-theorem disciplined_setInvocation (c : Nat) (role : NeedInvocationRole) :
-    Disciplined (NeedPlan.setInvocation c role) := by
-  intro s; rw [setInvocation_run]; exact keep_withInvocation s c role
-
 /-! ## The plan's ROUTE (META-S3-4): one record, written by the first classification -/
 
 theorem routeOf_invalid (classify : NeedPlan.CallShape → EvalM PlanRoute) (a : Nat)
@@ -631,19 +619,14 @@ theorem disciplined_routeOf (classify : NeedPlan.CallShape → EvalM PlanRoute)
       · exact k
       · exact k.trans (keep_recordRoute a r t)
 
-/-- The callee supplier is disciplined: at most one supplied cell (`supplyNeed`) and, on the
-    `.Algorithm` route, the invocation-link mark of that cell (D-3). -/
-theorem disciplined_markCalleeLink (eff : NeedPlan.CallShape) (r : PlanRoute) (c : Nat) :
-    Disciplined (NeedPlan.markCalleeLink eff r c) := by
-  unfold NeedPlan.markCalleeLink
-  split
-  · exact disciplined_setInvocation c .link
-  · exact disciplined_pure _
-
+/-- The callee supplier is disciplined: at most one supplied cell (`supplyNeed`) or, on the
+    `.Algorithm` route, ONE link cell born with its invocation role (D-3). -/
 theorem disciplined_supplyCallee (eff : NeedPlan.CallShape) (r : PlanRoute) :
-    Disciplined (NeedPlan.supplyCallee eff r) :=
-  Disciplined.bind (disciplined_supply _ _ _) (fun c =>
-    Disciplined.bind (disciplined_markCalleeLink eff r c) (fun _ => disciplined_pure _))
+    Disciplined (NeedPlan.supplyCallee eff r) := by
+  unfold NeedPlan.supplyCallee
+  split
+  · exact disciplined_allocateAs _ _
+  · exact disciplined_supply _ _ _
 
 /-- **The callee cell's establishment is disciplined**: the route (its classifier's discipline), at
     most one supplied cell (`supplyCallee` over `supplyNeed`) and the callee record. -/

@@ -243,8 +243,14 @@ theorem PubDisc.captureMeta (name : Ident) {m : EvalM Nat} (hm : PubDisc m) :
   intro k
   cases r <;> exact k
 
-theorem pubDisc_allocate (suspension : NeedSuspension) : PubDisc (allocateNeed suspension) := by
-  intro s; rw [KatLang.NeedControl.Allocation.allocate_run]; exact PubHeapKept.push _ _ (fun g h => by cases h)
+/-- D-3: a cell allocated BORN with its invocation role (`allocateNeedAs`) is one push; the role is
+    none of the three FG-M1 fields. -/
+theorem pubDisc_allocateAs (role : NeedInvocationRole) (suspension : NeedSuspension) :
+    PubDisc (allocateNeedAs role suspension) := by
+  intro s; rw [KatLang.NeedControl.Allocation.allocateAs_run]; exact PubHeapKept.push _ _ (fun g h => by cases h)
+
+theorem pubDisc_allocate (suspension : NeedSuspension) : PubDisc (allocateNeed suspension) :=
+  pubDisc_allocateAs .supplied suspension
 
 theorem pubDisc_supply (source : Expr) (caller : EvalCtx) (values : ValEnv) :
     PubDisc (supplyNeed source caller values) := by
@@ -264,33 +270,24 @@ theorem pubDisc_mapM {α β : Type} (f : α → EvalM β) (hf : ∀ x, PubDisc (
 theorem pub_modify (f : EvalState → EvalState) (h : ∀ s : EvalState, PubHeapKept s.needs (f s).needs) :
     PubDisc (modify f : EvalM Unit) := fun s => h s
 
-/-! ## D-3: the invocation-role writes of a planned `.Algorithm` invocation's callee read
+/-! ## D-3: the cells of a planned `.Algorithm` invocation's callee read
 
-`NeedPlan.setInvocation` writes only the `invocation` field — none of the three FG-M1 fields — so
-the two suppliers of the E-18 receiver-read correction keep every entry fact. -/
-
-theorem pubDisc_setInvocation (c : Nat) (role : NeedInvocationRole) :
-    PubDisc (NeedPlan.setInvocation c role) :=
-  pub_modify _ (fun s => PubHeapKept.modify _ c _ (fun _ _ => pubKept_of_same _ _ rfl rfl rfl))
-
-theorem pubDisc_markCalleeLink (eff : NeedPlan.CallShape) (r : PlanRoute) (c : Nat) :
-    PubDisc (NeedPlan.markCalleeLink eff r c) := by
-  unfold NeedPlan.markCalleeLink
-  split
-  · exact pubDisc_setInvocation c .link
-  · exact pubDisc_pure _
+The two suppliers of the E-18 receiver-read correction allocate the callee link and its retained
+receiver cell BORN with their invocation role (`allocateNeedAs`): each is the ONE supply or ONE such
+push, so they keep every entry fact. -/
 
 theorem pubDisc_supplyCallee (eff : NeedPlan.CallShape) (r : PlanRoute) :
-    PubDisc (NeedPlan.supplyCallee eff r) :=
-  PubDisc.bind (pubDisc_supply _ _ _) (fun c =>
-    PubDisc.bind (pubDisc_markCalleeLink eff r c) (fun _ => pubDisc_pure _))
+    PubDisc (NeedPlan.supplyCallee eff r) := by
+  unfold NeedPlan.supplyCallee
+  split
+  · exact pubDisc_allocateAs _ _
+  · exact pubDisc_supply _ _ _
 
 theorem pubDisc_supplyReceiver (role : NeedInvocationRole) (source receiver : Expr) (caller : EvalCtx)
     (values : ValEnv) : PubDisc (NeedLink.supplyReceiver role source receiver caller values) := by
   unfold NeedLink.supplyReceiver
   split
-  · exact PubDisc.bind (pubDisc_allocate _) (fun r =>
-      PubDisc.bind (pubDisc_setInvocation r .receiver) (fun _ => pubDisc_pure _))
+  · exact pubDisc_allocateAs _ _
   · exact pubDisc_supply _ _ _
 
 /-! ## Reads followed by writes (entry-anchored) -/

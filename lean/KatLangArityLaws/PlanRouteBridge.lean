@@ -68,7 +68,8 @@ about COMPLETED runs and every theorem carries its route premises explicitly.
     retained cell's or, for a parameter receiver, the invocation receiver read of the written
     parameter (the transported cell keeps the VALUE);
   - `algorithm_callee_is_planned_callee` (an `EvalM` equation) — the callee phase is the canonical
-    cell (`NeedPlan.calleeCell`, which marks the link and records it in the plan cell, CR-13/D-3)
+    cell (`NeedPlan.calleeCell`, which allocates the link born an invocation link and records it in
+    the plan cell, CR-13/D-3)
     followed by `plannedCallee`: the receiver VALUE, then the SAME tail as the direct intrinsic's
     (`decodeCallRef`, the decoded plan's callee cell, the production `capturedCallee`). It replaces
     `algorithm_callee_is_captured_callee`, whose statement (the generic CALLABLE projection of the
@@ -401,8 +402,8 @@ theorem plannedCallee_eq (link : Nat) :
 
 /-- **The `.Algorithm` callee phase IS production.** The plan's callee along the `.Algorithm` route
     is `plannedCallee` of the plan's canonical callee cell — the link `NeedPlan.calleeCell`
-    establishes, marks as an invocation link and RECORDS in the plan cell (CR-13, D-3). An `EvalM`
-    equation: no completion premise. (Before the receiver-read correction this was the generic
+    establishes — allocated born an invocation link — and RECORDS in the plan cell (CR-13, D-3).
+    An `EvalM` equation: no completion premise. (Before the receiver-read correction this was the generic
     CALLABLE projection of the link, `capturedCallee`; it is now the planned callee read, whose
     receiver read is the intrinsic's.) -/
 theorem algorithm_callee_is_planned_callee (a : Nat) (eff : NeedPlan.CallShape) :

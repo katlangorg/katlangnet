@@ -212,10 +212,14 @@ attribute [cs_fwd] canon_select canon_sequencePatternItems canon_listPatternItem
 
 /-! ## 2. The state's write points -/
 
-/-- **THE ALLOCATION WRITE POINT**: a pushed cell's suspension holds canonical values. -/
+/-- At the allocation write point the suspension holds canonical values for every invocation role. -/
+theorem allocateAs_canon {role : NeedInvocationRole} {susp : NeedSuspension} (hs : canon susp) :
+    CSound (allocateNeedAs role susp) (fun a => canon a) := by
+  unfold allocateNeedAs; cs_tac
+
 theorem allocate_canon {susp : NeedSuspension} (hs : canon susp) :
-    CSound (allocateNeed susp) (fun a => canon a) := by
-  unfold allocateNeed; cs_tac
+    CSound (allocateNeed susp) (fun a => canon a) :=
+  allocateAs_canon (role := .supplied) hs
 
 theorem ready_canon {v : CountedResult} (hv : canon v) : CSound (readyNeed v) (fun a => canon a) := by
   unfold readyNeed; cs_tac
@@ -243,7 +247,7 @@ theorem enterAlgorithmBody_canon {a : Algorithm} {ctx : EvalCtx} {env : ValEnv} 
     CSound (enterAlgorithmBody a ctx env) (fun r => canon r) := by
   unfold enterAlgorithmBody; cs_tac
 
-attribute [cs_spec] allocate_canon ready_canon record_canon captured_canon supply_canon
+attribute [cs_spec] allocate_canon allocateAs_canon ready_canon record_canon captured_canon supply_canon
   parameterContext_canon enterAlgorithmBody_canon
 
 /-! ## 2b. Generic loops -/
