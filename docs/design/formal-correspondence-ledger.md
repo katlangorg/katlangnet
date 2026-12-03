@@ -281,8 +281,9 @@ control's 72 guard lines separately.
 From the repository root, `python scripts/recount-front-end-decisions.py lean/CoreTests/FrontEndDecisionCases.lean` prints the
 counts by corpus and Lean function and checks membership against the guarded and skipped ID lists. Promotion combines `promotes`,
 `promotesIn` and `ambiguousAt`. The FD-P1 control's `afterExposureAt` guards are not decisions; the script prints them on a
-line of their own. It skips the clause-grouping comments, which also open with a LanguageSpec id: from `c120aa6e`, which added
-them, until 2026-12-02 they stopped the script. For input-only counts, the corresponding query inside
+line of their own, and on a second line the coverage baseline's two control measures by corpus (below). It skips the
+clause-grouping comments, which also open with a LanguageSpec id: from `c120aa6e`, which added them, until 2026-12-02 they
+stopped the script. For input-only counts, the corresponding query inside
 `FrontEndDecisionLeanArtifactTests` is `FrontEndDecisionCorpus.Programs.GroupBy(p => p.Corpus).ToDictionary(g => g.Key, g => Totals.Of(g))`.
 All 61 fields sum to their whole-corpus totals.
 [Generated partition](../../lean/CoreTests/FrontEndDecisionCases.lean)
@@ -292,13 +293,14 @@ The input checks run with `dotnet test dotnet/tests/KatLang.Tests/KatLang.Tests.
 [Test definitions](../../dotnet/tests/KatLang.Tests/FrontEndDecisionLeanArtifactTests.cs)
 
 **Coverage baseline (2026-12-02).** The coverage ratchet keeps one row per corpus (`CoverageBaseline`): the corpus's program
-count, a fingerprint of its inputs and 25 measures over its guarded programs. `CoverageRatchet_GuardedDecisionsCannotSilentlyShrink`
+count, a fingerprint of its inputs and 27 measures over its guarded programs, two of them the FD-P1 control's (added
+2026-12-03, below). `CoverageRatchet_GuardedDecisionsCannotSilentlyShrink`
 checks the input count (including skipped programs) and each guarded measure against that corpus's row. Until
 2026-12-02 the 25 floors were pooled across corpora. The guarded program and name occurrence floors were 4,024 and 17,778
 against counts of 4,611 and 23,147. Between the ledger's table of 2026-11-21 (`1da02bc0`) and the 2026-12-01 recount the
 tutorial went from 189 fences to 180 and from 184 guarded programs to 174 while the pooled guarded count grew from 4,091 to 4,611.
 `CoverageRatchet_CatchesALossInOneCorpusThatAGainInAnotherHides` shows the difference on the current corpora: nine guarded
-tutorial programs lose their coverage and the same nine count again in the explorer, so all 25 pooled sums stay equal and only
+tutorial programs lose their coverage and the same nine count again in the explorer, so all 27 pooled sums stay equal and only
 the tutorial's row fails. Moving a single skipped fence also fails the tutorial input floor while every guarded measure stays equal.
 
 The fingerprint covers the ordered program ids and sources. It uses the first 16 hex digits of SHA-256 over each UTF-8
@@ -308,8 +310,31 @@ the corpus diff to establish which programs and decisions account for the shortf
 counts in the regenerated artifact with the recount script and record the revision, old and new row, and reason here before
 adopting the observed row printed by the test. Gains pass, and a recount may raise the rows.
 
+**FD-P1 control coverage (2026-12-03).** Each row also counts the FD-P1 control (below): the programs whose block emits a
+control guard beside the detector guard it re-asks, and the pairs whose control answers as at detection. The detector guard
+sits at the same level and name: `promotesIn … == some false` beside `.refusedLocalOnly` or `.resolved`, `== some true`
+beside `.promoted`, `ambiguousAt` beside `.ambiguous`. The two site definitions must select the same path over the
+detected and classified trees respectively, and their printed tree bodies must differ. Each named program contributes
+once to its corpus's controlled program count. Each matching pair contributes its shared ` -- xN` multiplicity (one
+by default) to that program's probe count. The refusals have no floor, because `ExposureSensitivePromotions` pins each
+one with its emitted pair. Before this revision, `Totals` computed the control's programs, probes and refusals and only the
+artifact's pooled partition line showed them. A disposable test at `cdff4c52` (removed again) showed that any of the 12
+controlled programs with no listed probe (2 explorer, 10 LanguageSpec) could lose its control, its detected tree standing
+in for its classified one, with no per-corpus or pooled shortfall. It also showed that an artifact without its 24 answering
+control lines (25 probes) still passed the refusal checks and left every row unchanged. Rerun against the new rows, each of
+the 12 losses fails exactly its own corpus's row on both measures, and the artifact without those lines fails the explorer
+row (controlled programs 2 < 4, answering probes 0 < 7) and the LanguageSpec row (48 < 58, 0 < 18).
+`CoverageRatchet_CatchesAControlLossTheRefusalChecksPass` keeps one such case. `open-local-only-member-is-a-second-provider`
+shares its block with the explorer program `special__openLocalOnlyMemberIsASecondProvider`, which heads it. When the
+LanguageSpec program loses its control, the artifact generated for that variant passes the refusal checks and only the
+LanguageSpec row fails, as an ACCIDENTAL LOSS, on exactly the two control measures (controlled programs 57 < 58, answering
+probes 17 < 18). Removing either guard, routing the control site to the detected tree, or printing the detected tree as the
+classified tree drops both rows by one on both measures. Lean still accepts the ambiguous answer over the detected tree
+alone. `scripts/recount-front-end-decisions.py` prints both measures by corpus.
+
 The rows were counted on 2026-12-02 at `464e8072`, where the decision counts are those of the 2026-12-01 recount (table below),
-and every measure stands at its row. The last column is the pooled sum, with the former pooled floor in parentheses.
+and every measure stands at its row. The two FD-P1 control rows were counted on 2026-12-03 at `cdff4c52`, over the artifact
+unchanged since `e4731b63`. The last column is the pooled sum, with the former pooled floor in parentheses.
 
 | Measure | Explorer | LanguageSpec | SEM-2B | Tutorial | Witnesses | All (former floor) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -328,6 +353,8 @@ and every measure stands at its row. The last column is the pooled sum, with the
 | Promoted names | 199 | 144 | 0 | 69 | 0 | 412 (154) |
 | Names resolved through an open | 15 | 72 | 0 | 2 | 3 | 92 (36) |
 | Ambiguous probes | 3 | 5 | 0 | 1 | 0 | 9 (9) |
+| FD-P1 controlled programs | 4 | 58 | 0 | 0 | 0 | 62 (none) |
+| FD-P1 control probes answering as at detection | 7 | 18 | 0 | 0 | 0 | 25 (none) |
 | Own forwarding sources | 65 | 27 | 0 | 3 | 12 | 107 (45) |
 | Captured forwarding sources | 2 | 20 | 0 | 2 | 0 | 24 (9) |
 | Forwarded forwarding sources | 176 | 80 | 0 | 12 | 21 | 289 (113) |
@@ -514,8 +541,9 @@ that each name two listed programs (`open-local-only-through-reference` with
 `exposure-shape-member-enclosing-open-row-capture-outside`); exactly 48 emitted `.refusedLocalOnly` lines, each paired with a
 `promotesIn … == some false` guard at the same level and name and counted for every program in the block header; and
 no local-only exposure in any encoded tree the probes read. A listed program that leaves its corpus, is renamed or is no longer
-asked there fails that test. The case `open-local-only-member-read-by-inferring-sibling` also checks that the later call can
-read the captured member. The control adds 59 classified trees and 72 guard lines to the module. On 2026-12-02
+asked there fails that test. Since 2026-12-03, each corpus's coverage row also counts the programs the control reads and its
+probes that answer as at detection, from the emitted pairs ("Coverage baseline" above). The case
+`open-local-only-member-read-by-inferring-sibling` also checks that the later call can read the captured member. The control adds 59 classified trees and 72 guard lines to the module. On 2026-12-02
 `lake build CoreTests` built the module in 296 s while building other modules in parallel, a figure not comparable with the
 timings recorded above.
 

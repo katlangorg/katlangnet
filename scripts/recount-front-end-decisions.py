@@ -1,13 +1,44 @@
 """Recount an emitted FrontEndDecisionCases.lean, optionally writing its unshared timing control.
 
 Decision guards are counted by corpus and Lean function, once per program a block names. The FD-P1 control's
-`afterExposureAt` guards are not decisions; they are counted on their own line, by blocks, lines and probes.
+`afterExposureAt` guards are not decisions; they are counted on their own line, by blocks, lines and probes. A second
+line counts, by corpus, the control as the coverage baseline's rows do: the programs whose block emits a control guard
+beside the detector guard it re-asks, and those pairs whose control answers as at detection.
 """
 
 import argparse
 from collections import Counter
 from pathlib import Path
 import re
+
+
+CONTROL_GUARD = re.compile(r'#guard afterExposureAt (p\d+)_c(\d+) ("[^"]+") == \.(\w+)')
+DETECTOR_GUARD = {"refusedLocalOnly": "promotesIn {} == some false", "resolved": "promotesIn {} == some false",
+                  "promoted": "promotesIn {} == some true", "ambiguous": "ambiguousAt {}"}
+
+
+def has_detector_pair(control, multiplicity, lines):
+    """Look up the detector guard and the two emitted sites at the same path over differently printed trees."""
+    match = CONTROL_GUARD.fullmatch(control)
+    if not match or match[4] not in DETECTOR_GUARD:
+        return False
+    block, level, name, answer = match.groups()
+    detector = DETECTOR_GUARD[answer].format(f"{block}_s{level} {name}")
+    if f"#guard {detector}{multiplicity}" not in lines:
+        return False
+
+    def tree_body(suffix):
+        return next((body for definition, body in zip(lines, lines[1:])
+                     if definition == f"def {block}_{suffix} : Expr :="), None)
+
+    detected, classified = tree_body("tree"), tree_body("classified")
+    if detected is None or classified is None or detected == classified:
+        return False
+    site = " : Option (Algorithm × EvalCtx) := treeSite "
+    detector_site = f"def {block}_s{level}{site}{block}_tree "
+    control_site = f"def {block}_c{level}{site}{block}_classified "
+    return any(control_site + line[len(detector_site):] in lines
+               for line in lines if line.startswith(detector_site))
 
 
 def expanded_copy(body, block, member):
@@ -43,6 +74,8 @@ def main():
     control_blocks = control_programs = control_lines = refused_lines = 0
     control_probes = Counter()
     refused_probes = Counter()
+    controlled_programs = Counter()
+    answering_probes = Counter()
     guard_lines = 0
     per_program_lines = 0
     expanded = [source[:headers[0].start()]] if args.expanded else None
@@ -62,7 +95,7 @@ def main():
         decisions = Counter()
         body = []
         block_guards = 0
-        block_control = block_refused = 0
+        block_control = block_refused = block_paired = block_answering = 0
         for line in lines[first:]:
             copies = 1
             if line.startswith("#guard "):
@@ -73,6 +106,9 @@ def main():
                 if line.split()[1] == "afterExposureAt":
                     block_control += copies
                     block_refused += copies * line.endswith("== .refusedLocalOnly")
+                    if has_detector_pair(line, suffix[0] if suffix else "", lines):
+                        block_paired += copies
+                        block_answering += copies * (not line.endswith("== .refusedLocalOnly"))
                 else:
                     decisions[line.split()[1]] += copies
                     block_guards += 1
@@ -89,6 +125,8 @@ def main():
             for member in members:
                 control_probes[member.split("/", 1)[0]] += block_control
                 refused_probes[member.split("/", 1)[0]] += block_refused
+                controlled_programs[member.split("/", 1)[0]] += block_paired > 0
+                answering_probes[member.split("/", 1)[0]] += block_answering
         per_program_lines += block_guards * len(members)
         sizes = Counter(member.split("/", 1)[0] for member in members)
         if len(members) > 1:
@@ -119,6 +157,8 @@ def main():
     print(f"FD-P1 control (afterExposureAt): {control_blocks} blocks naming {control_programs} programs, {control_lines} guard lines "
           f"for {control_probes.total()} probes {dict(control_probes)}; refused as local-only: {refused_lines} lines "
           f"for {refused_probes.total()} probes {dict(refused_probes)}")
+    print(f"FD-P1 control beside its detector guards: {controlled_programs.total()} controlled programs {dict(controlled_programs)}; "
+          f"{answering_probes.total()} probes answering as at detection {dict(answering_probes)}")
     if expanded is not None:
         with args.expanded.open("x", encoding="utf-8", newline="\n") as out:
             out.writelines(expanded)

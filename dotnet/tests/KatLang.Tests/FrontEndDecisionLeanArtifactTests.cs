@@ -419,9 +419,7 @@ public class FrontEndDecisionLeanArtifactTests
                 continue;
 
             var lines = block.Split('\n');
-            var members = lines.Where(static line => line.StartsWith("--   ", StringComparison.Ordinal))
-                .SelectMany(static line => line[5..].Split(", "))
-                .Prepend(lines[0][3..lines[0].IndexOf(':')]).ToArray();
+            var members = BlockMembers(lines);
             foreach (Match match in matches)
             {
                 var name = match.Groups[3].Value;
@@ -443,6 +441,107 @@ public class FrontEndDecisionLeanArtifactTests
             ],
             shared);
     }
+
+    /// <summary>
+    /// The programs an emitted block names, each <c>corpus/id</c>: its header's program, then those of its membership
+    /// comments (the <c>--   </c> lines). The block's guards count once for each of them, in that program's corpus.
+    /// </summary>
+    private static string[] BlockMembers(string[] lines)
+        => lines.Where(static line => line.StartsWith("--   ", StringComparison.Ordinal))
+            .SelectMany(static line => line[5..].Split(", "))
+            .Prepend(lines[0][3..lines[0].IndexOf(':')]).ToArray();
+
+    private static readonly Regex ControlGuard = new(
+        @"^#guard afterExposureAt (?<block>p\d+)_c(?<level>\d+) (?<name>""[^""]+"") == \.(?<answer>\w+)(?<multiplicity> -- x(?<copies>\d+))?$");
+
+    /// <summary>
+    /// The detector guard an FD-P1 control guard re-asks, as the generator emits it: the same level and name over the
+    /// detected tree (site <c>_s</c> for <c>_c</c>), with the detection answer the control's expectation stands for:
+    /// <c>promotesIn … == some false</c> beside a refusal or a resolved name, <c>== some true</c> beside a promoted one,
+    /// <c>ambiguousAt</c> beside an ambiguous one. Both guards represent the same number of occurrences.
+    /// </summary>
+    private static string? DetectorGuard(Match match)
+    {
+        var probe = $"{match.Groups["block"].Value}_s{match.Groups["level"].Value} {match.Groups["name"].Value}";
+        var detector = match.Groups["answer"].Value switch
+        {
+            "refusedLocalOnly" or "resolved" => $"#guard promotesIn {probe} == some false",
+            "promoted" => $"#guard promotesIn {probe} == some true",
+            "ambiguous" => $"#guard ambiguousAt {probe}",
+            _ => null,
+        };
+        return detector is null ? null : detector + match.Groups["multiplicity"].Value;
+    }
+
+    // RenderProgram prints each encoded tree on the line following its definition.
+    private static string? EmittedTreeBody(string[] lines, string name)
+    {
+        var index = Array.IndexOf(lines, $"def {name} : Expr :=");
+        return index >= 0 && index + 1 < lines.Length ? lines[index + 1] : null;
+    }
+
+    // An answering guard can also succeed over the detector's tree.
+    private static bool HasPairedExposureSites(string[] lines, Match match)
+    {
+        var block = match.Groups["block"].Value;
+        var level = match.Groups["level"].Value;
+        if (EmittedTreeBody(lines, $"{block}_tree") is not { } detected
+            || EmittedTreeBody(lines, $"{block}_classified") is not { } classified || detected == classified)
+            return false;
+
+        const string site = " : Option (Algorithm × EvalCtx) := treeSite ";
+        var detectorPrefix = $"def {block}_s{level}{site}{block}_tree ";
+        var detector = Array.Find(lines, line => line.StartsWith(detectorPrefix, StringComparison.Ordinal));
+        return detector is not null && lines.Contains($"def {block}_c{level}{site}{block}_classified {detector[detectorPrefix.Length..]}");
+    }
+
+    /// <summary>
+    /// THE FD-P1 CONTROL AS EMITTED, by program (<c>corpus/id</c>): in each block of <paramref name="artifact"/>, every
+    /// <c>afterExposureAt</c> guard emitted beside the detector guard it re-asks (<see cref="DetectorGuard"/>), with its
+    /// <c> -- xN</c> multiplicity, counted for every program the block names (<see cref="BlockMembers"/>). A control
+    /// guard whose detector guard the block does not emit counts nothing, and a program whose block emits no pair is
+    /// absent. Both sites must read the same path in their respective, differently printed trees. The collector's record
+    /// (<see cref="Totals"/>) would still describe a control the generator stopped emitting.
+    /// </summary>
+    private static Dictionary<string, EmittedControl> EmittedControls(string artifact)
+    {
+        var controls = new Dictionary<string, EmittedControl>(StringComparer.Ordinal);
+        foreach (var block in artifact.Split("\n\n"))
+        {
+            var lines = block.Split('\n');
+            var emitted = default(EmittedControl);
+            foreach (var line in lines.Where(static text => text.StartsWith("#guard afterExposureAt ", StringComparison.Ordinal)))
+            {
+                var match = ControlGuard.Match(line);
+                if (!match.Success || DetectorGuard(match) is not { } detector || !lines.Contains(detector)
+                    || !HasPairedExposureSites(lines, match))
+                    continue;
+
+                var copies = match.Groups["copies"].Success
+                    ? int.Parse(match.Groups["copies"].Value, System.Globalization.CultureInfo.InvariantCulture)
+                    : 1;
+                emitted = match.Groups["answer"].Value == "refusedLocalOnly"
+                    ? emitted with { Refused = emitted.Refused + copies }
+                    : emitted with { Answering = emitted.Answering + copies };
+            }
+
+            if (emitted == default)
+                continue;
+            foreach (var member in BlockMembers(lines))
+            {
+                var known = controls.GetValueOrDefault(member);
+                controls[member] = new(known.Answering + emitted.Answering, known.Refused + emitted.Refused);
+            }
+        }
+
+        return controls;
+    }
+
+    /// <summary>
+    /// The FD-P1 control pairs a program's block emits, by the control's expectation: the answer the probe gave at
+    /// detection, or a local-only refusal (a probe <see cref="ExposureSensitivePromotions"/> lists).
+    /// </summary>
+    private readonly record struct EmittedControl(int Answering, int Refused);
 
     private static FrontEndProgram ListedProgram(string id)
         => FrontEndDecisionCorpus.Programs.Single(program => $"{program.Corpus}/{program.Id}" == id);
@@ -769,9 +868,85 @@ public class FrontEndDecisionLeanArtifactTests
     }
 
     /// <summary>
+    /// FD-P1 CONTROL COVERAGE, corpus by corpus. The reviewed list pins each refusal with its emitted pair
+    /// (<see cref="Promotion_FindsDeclarationsBeforeExposureClassifiesThem"/>), but no check pinned the controls that
+    /// answer as at detection or the programs the control reads: until the rows counted them from the emitted
+    /// detector/control pairs (<see cref="EmittedControls"/>), each loss below passed every check once the artifact was
+    /// regenerated. The program that loses its control holds no listed probe, and its block also names a program of
+    /// another corpus, which keeps its control. The artifact generated for that variant passes the refusal checks, and
+    /// only the row of the corpus whose program lost the control fails, as an ACCIDENTAL LOSS, on exactly the two control
+    /// measures. Removing a guard or making the exhibited pair vacuous affects every member of the shared block.
+    /// </summary>
+    [Fact]
+    public void CoverageRatchet_CatchesAControlLossTheRefusalChecksPass()
+    {
+        const string head = "explorer/special__openLocalOnlyMemberIsASecondProvider";
+        const string member = "spec/open-local-only-member-is-a-second-provider";
+        var programs = FrontEndDecisionCorpus.Programs;
+        var artifact = GenerateArtifact(programs);
+        var current = CoverageByCorpus(programs, artifact);
+        var blockText = artifact.Split("\n\n").Single(static text => text.Contains("\n#guard afterExposureAt ", StringComparison.Ordinal)
+            && BlockMembers(text.Split('\n')).Contains(member));
+        var block = blockText.Split('\n');
+        var members = BlockMembers(block);
+        Assert.Contains(head, members);
+        var control = Assert.Single(block, static line => line.StartsWith("#guard afterExposureAt ", StringComparison.Ordinal));
+        Assert.EndsWith("== .ambiguous", control, StringComparison.Ordinal);
+        Assert.DoesNotContain(ExposureSensitivePromotions, static entry => entry.Program is head or member);
+
+        // The LanguageSpec program's classified tree prints as its detected one, so its block asks no control.
+        var lostControl = programs
+            .Select(static program => $"{program.Corpus}/{program.Id}" == member ? program with { ClassifiedTree = program.Tree } : program)
+            .ToList();
+        var lostArtifact = GenerateArtifact(lostControl);
+        AssertExposureGuards(lostArtifact);
+        var spec = current[FrontEndDecisionCorpus.LanguageSpecCorpus];
+        var loss = Assert.Single(CoverageShortfalls(current, CoverageByCorpus(lostControl, lostArtifact)));
+        Assert.True(IsControlLoss(loss, FrontEndDecisionCorpus.LanguageSpecCorpus, spec), loss);
+
+        var match = ControlGuard.Match(control);
+        Assert.True(match.Success);
+        var prefix = match.Groups["block"].Value;
+        var site = Assert.Single(block, line => line.StartsWith($"def {prefix}_c{match.Groups["level"].Value} ", StringComparison.Ordinal));
+        var detected = EmittedTreeBody(block, $"{prefix}_tree");
+        var classified = EmittedTreeBody(block, $"{prefix}_classified");
+        Assert.NotNull(detected);
+        Assert.NotNull(classified);
+        var affected = members.GroupBy(static id => id[..id.IndexOf('/')]).ToArray();
+        foreach (var (original, replacement) in new (string, string?)[]
+        {
+            (control, null),
+            (DetectorGuard(match)!, null),
+            (control, $"{control} -- x2"),
+            (site, site.Replace($"treeSite {prefix}_classified ", $"treeSite {prefix}_tree ", StringComparison.Ordinal)),
+            (classified, detected),
+        })
+        {
+            Assert.Single(block, line => line == original);
+            var changed = string.Join('\n', block.Select(line => line == original ? replacement : line).OfType<string>());
+            Assert.NotEqual(blockText, changed);
+            var variant = artifact.Replace(blockText, changed, StringComparison.Ordinal);
+            AssertExposureGuards(variant);
+            var losses = CoverageShortfalls(current, CoverageByCorpus(programs, variant));
+            Assert.Equal(affected.Length, losses.Count);
+            foreach (var corpus in affected)
+                Assert.Contains(losses, lost => IsControlLoss(lost, corpus.Key, current[corpus.Key], corpus.Count()));
+        }
+
+        // Exactly the two control measures fall once per affected program.
+        static bool IsControlLoss(string shortfall, string corpus, CoverageRow row, int programsLost = 1)
+            => shortfall.StartsWith($"{corpus}: ACCIDENTAL LOSS", StringComparison.Ordinal)
+               && shortfall.Contains(
+                   $"Below the baseline: FD-P1 controlled programs {row.ControlledPrograms - programsLost} < {row.ControlledPrograms}, " +
+                   $"FD-P1 control probes answering as at detection {row.AnsweringControlProbes - programsLost} < {row.AnsweringControlProbes}. ",
+                   StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// THE COVERAGE BASELINE (ledger FD, "Coverage baseline"): each corpus's row as recounted on 2026-12-02 at
-    /// <c>464e8072</c>, where the decision counts are those of the 2026-12-01 recount at <c>2c8701d2</c>. To update a
-    /// row, rerun <see cref="CoverageRatchet_GuardedDecisionsCannotSilentlyShrink"/>, whose message prints each failing
+    /// <c>464e8072</c>, where the decision counts are those of the 2026-12-01 recount at <c>2c8701d2</c>; the two FD-P1
+    /// control measures were added on 2026-12-03 at <c>cdff4c52</c>, over the artifact unchanged since <c>e4731b63</c>.
+    /// To update a row, rerun <see cref="CoverageRatchet_GuardedDecisionsCannotSilentlyShrink"/>, whose message prints each failing
     /// corpus's observed row, confirm the loss with <c>scripts/recount-front-end-decisions.py</c> on the regenerated
     /// artifact, and record the revision, the old and new rows and the reason in the ledger in the same change.
     /// </summary>
@@ -780,30 +955,35 @@ public class FrontEndDecisionLeanArtifactTests
         [FrontEndDecisionCorpus.ExplorerCorpus] = new(Programs: 2821, Fingerprint: "14ba50b5792e5f5e", Guarded: 2814, NameOccurrences: 8817,
             ParameterVerdicts: 3287, OpenHeads: 42, ParameterOpenHeads: 0, Families: 57, UnnameableFamilies: 5, ForwardedLevels: 70,
             PromotionsOverChain: 4729, PromotionsOverTree: 34, PromotedNames: 199, ResolvedThroughOpen: 15, AmbiguousProbes: 3,
+            ControlledPrograms: 4, AnsweringControlProbes: 7,
             ForwardingOwn: 65, ForwardingCaptured: 2, ForwardingForwarded: 176, ForwardingUnavailable: 2, UnavailableFromBareForwarding: 0,
             CollisionLevels: 121, ConflictingLevels: 0, ValidityChains: 187, ShownValue: 6, ReportedValue: 0, ShownCallable: 251,
             MultiNameRefusals: 0),
         [FrontEndDecisionCorpus.LanguageSpecCorpus] = new(Programs: 888, Fingerprint: "78e804310061e547", Guarded: 835, NameOccurrences: 4239,
             ParameterVerdicts: 1165, OpenHeads: 111, ParameterOpenHeads: 9, Families: 59, UnnameableFamilies: 15, ForwardedLevels: 52,
             PromotionsOverChain: 1847, PromotionsOverTree: 103, PromotedNames: 144, ResolvedThroughOpen: 72, AmbiguousProbes: 5,
+            ControlledPrograms: 58, AnsweringControlProbes: 18,
             ForwardingOwn: 27, ForwardingCaptured: 20, ForwardingForwarded: 80, ForwardingUnavailable: 11, UnavailableFromBareForwarding: 5,
             CollisionLevels: 381, ConflictingLevels: 6, ValidityChains: 352, ShownValue: 7, ReportedValue: 0, ShownCallable: 71,
             MultiNameRefusals: 0),
         [FrontEndDecisionCorpus.SemanticGeneratedCorpus] = new(Programs: 744, Fingerprint: "ed157409851cf14a", Guarded: 740, NameOccurrences: 8917,
             ParameterVerdicts: 3318, OpenHeads: 0, ParameterOpenHeads: 0, Families: 22, UnnameableFamilies: 0, ForwardedLevels: 0,
             PromotionsOverChain: 3400, PromotionsOverTree: 0, PromotedNames: 0, ResolvedThroughOpen: 0, AmbiguousProbes: 0,
+            ControlledPrograms: 0, AnsweringControlProbes: 0,
             ForwardingOwn: 0, ForwardingCaptured: 0, ForwardingForwarded: 0, ForwardingUnavailable: 0, UnavailableFromBareForwarding: 0,
             CollisionLevels: 81, ConflictingLevels: 2, ValidityChains: 81, ShownValue: 0, ReportedValue: 0, ShownCallable: 12,
             MultiNameRefusals: 0),
         [FrontEndDecisionCorpus.TutorialCorpusName] = new(Programs: 180, Fingerprint: "a13ecf339f1c9021", Guarded: 174, NameOccurrences: 835,
             ParameterVerdicts: 286, OpenHeads: 3, ParameterOpenHeads: 0, Families: 16, UnnameableFamilies: 7, ForwardedLevels: 9,
             PromotionsOverChain: 398, PromotionsOverTree: 5, PromotedNames: 69, ResolvedThroughOpen: 2, AmbiguousProbes: 1,
+            ControlledPrograms: 0, AnsweringControlProbes: 0,
             ForwardingOwn: 3, ForwardingCaptured: 2, ForwardingForwarded: 12, ForwardingUnavailable: 0, UnavailableFromBareForwarding: 0,
             CollisionLevels: 12, ConflictingLevels: 0, ValidityChains: 13, ShownValue: 1, ReportedValue: 0, ShownCallable: 20,
             MultiNameRefusals: 0),
         [FrontEndDecisionCorpus.WitnessCorpus] = new(Programs: 48, Fingerprint: "402511bb2da01cd9", Guarded: 48, NameOccurrences: 339,
             ParameterVerdicts: 111, OpenHeads: 0, ParameterOpenHeads: 0, Families: 9, UnnameableFamilies: 3, ForwardedLevels: 21,
             PromotionsOverChain: 150, PromotionsOverTree: 6, PromotedNames: 0, ResolvedThroughOpen: 3, AmbiguousProbes: 0,
+            ControlledPrograms: 0, AnsweringControlProbes: 0,
             ForwardingOwn: 12, ForwardingCaptured: 0, ForwardingForwarded: 21, ForwardingUnavailable: 12, UnavailableFromBareForwarding: 9,
             CollisionLevels: 3, ConflictingLevels: 0, ValidityChains: 3, ShownValue: 24, ReportedValue: 3, ShownCallable: 36,
             MultiNameRefusals: 3),
@@ -811,7 +991,10 @@ public class FrontEndDecisionLeanArtifactTests
 
     /// <summary>
     /// One corpus's row of the coverage baseline: its programs and a fingerprint of their ids and sources (the INPUTS the
-    /// row counted), then the ratchet's measures over its guarded programs (<see cref="CoverageMeasures"/>).
+    /// row counted), then the ratchet's measures over its guarded programs (<see cref="CoverageMeasures"/>). The FD-P1
+    /// control's two measures are read from the emitted artifact (<see cref="EmittedControls"/>): the programs whose
+    /// block asks the control, and its probes that answer as at detection. Its refusals have no floor: the reviewed
+    /// list pins each one with its emitted pair (<see cref="Promotion_FindsDeclarationsBeforeExposureClassifiesThem"/>).
     /// </summary>
     private sealed record CoverageRow(
         int Programs,
@@ -829,6 +1012,8 @@ public class FrontEndDecisionLeanArtifactTests
         int PromotedNames,
         int ResolvedThroughOpen,
         int AmbiguousProbes,
+        int ControlledPrograms,
+        int AnsweringControlProbes,
         int ForwardingOwn,
         int ForwardingCaptured,
         int ForwardingForwarded,
@@ -842,13 +1027,15 @@ public class FrontEndDecisionLeanArtifactTests
         int ShownCallable,
         int MultiNameRefusals)
     {
-        public static CoverageRow Of(IReadOnlyList<FrontEndProgram> programs)
+        public static CoverageRow Of(IReadOnlyList<FrontEndProgram> programs, IReadOnlyDictionary<string, EmittedControl> controls)
         {
             var totals = Totals.Of(programs);
+            var emitted = programs.Select(program => controls.GetValueOrDefault($"{program.Corpus}/{program.Id}")).ToList();
             return new(programs.Count, CorpusFingerprint(programs), totals.Programs, totals.NameOccurrences, totals.ParameterVerdicts,
                 totals.OpenHeads, totals.ParameterOpenHeads, totals.Families, totals.UnnameableFamilies, totals.ForwardedLevels,
                 totals.PromotionsOverChain, totals.PromotionsOverTree, totals.PromotedNames, totals.ResolvedThroughOpen,
-                totals.GuardedAmbiguousOpen, totals.ForwardingOwn, totals.ForwardingCaptured, totals.ForwardingForwarded,
+                totals.GuardedAmbiguousOpen, emitted.Count(static control => control != default), emitted.Sum(static control => control.Answering),
+                totals.ForwardingOwn, totals.ForwardingCaptured, totals.ForwardingForwarded,
                 totals.ForwardingUnavailable, totals.UnavailableFromBareForwarding, totals.CollisionLevels, totals.ConflictingLevels,
                 totals.ValidityChains, totals.ShownValue, totals.ReportedValue, totals.ShownCallable, totals.MultiNameRefusals);
         }
@@ -875,6 +1062,8 @@ public class FrontEndDecisionLeanArtifactTests
         ("promoted names", nameof(CoverageRow.PromotedNames), static row => row.PromotedNames),
         ("names resolved through an open", nameof(CoverageRow.ResolvedThroughOpen), static row => row.ResolvedThroughOpen),
         ("ambiguous probes", nameof(CoverageRow.AmbiguousProbes), static row => row.AmbiguousProbes),
+        ("FD-P1 controlled programs", nameof(CoverageRow.ControlledPrograms), static row => row.ControlledPrograms),
+        ("FD-P1 control probes answering as at detection", nameof(CoverageRow.AnsweringControlProbes), static row => row.AnsweringControlProbes),
         ("own forwarding sources", nameof(CoverageRow.ForwardingOwn), static row => row.ForwardingOwn),
         ("captured forwarding sources", nameof(CoverageRow.ForwardingCaptured), static row => row.ForwardingCaptured),
         ("forwarded forwarding sources", nameof(CoverageRow.ForwardingForwarded), static row => row.ForwardingForwarded),
@@ -889,9 +1078,17 @@ public class FrontEndDecisionLeanArtifactTests
         ("multi-name refusals", nameof(CoverageRow.MultiNameRefusals), static row => row.MultiNameRefusals),
     ];
 
-    private static Dictionary<string, CoverageRow> CoverageByCorpus(IEnumerable<FrontEndProgram> programs)
-        => programs.GroupBy(static program => program.Corpus, StringComparer.Ordinal)
-            .ToDictionary(static corpus => corpus.Key, static corpus => CoverageRow.Of(corpus.ToList()), StringComparer.Ordinal);
+    /// <summary>
+    /// Each corpus's row over <paramref name="programs"/>, with the FD-P1 control read from the artifact the generator
+    /// emits for those programs, or from <paramref name="artifact"/>, a variant of that text a test passes.
+    /// </summary>
+    private static Dictionary<string, CoverageRow> CoverageByCorpus(IEnumerable<FrontEndProgram> programs, string? artifact = null)
+    {
+        var list = programs.ToList();
+        var controls = EmittedControls(artifact ?? GenerateArtifact(list));
+        return list.GroupBy(static program => program.Corpus, StringComparer.Ordinal)
+            .ToDictionary(static corpus => corpus.Key, corpus => CoverageRow.Of(corpus.ToList(), controls), StringComparer.Ordinal);
+    }
 
     /// <summary>
     /// SHA-256 over program ids and sources in corpus order, truncated to 16 hex digits. Normalize CRLF for
@@ -1478,9 +1675,14 @@ public class FrontEndDecisionLeanArtifactTests
         }
     }
 
-    internal static string GenerateArtifact()
+    internal static string GenerateArtifact() => GenerateArtifact(FrontEndDecisionCorpus.Programs);
+
+    /// <summary>
+    /// The artifact over <paramref name="programs"/>: the corpus programs, or a variant of them a test builds to show what
+    /// the generator would emit for it.
+    /// </summary>
+    private static string GenerateArtifact(IReadOnlyList<FrontEndProgram> programs)
     {
-        var programs = FrontEndDecisionCorpus.Programs;
         var totals = Totals.Of(programs);
         var grouping = ClauseGroupingDifferential.Comparisons;
         var corpusGrouping = ClauseGroupingDifferential.Corpus;

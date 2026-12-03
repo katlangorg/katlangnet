@@ -227,7 +227,7 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   correspondence ledger records the scope, counts, what the output cannot show, and the by-shape supply: FD-F1 (the
   language's rule, which `forwardingSource` has no arm for) and FD-F2 (open: an enclosing parameter binds the callee's name).
   `FrontEndDecisionLeanArtifactTests` pins the artifact, partition, each corpus's coverage baseline row (ledger FD, "Coverage
-  baseline"), the by-shape occurrences, each witness's
+  baseline"; its FD-P1 control measures count the emitted detector/control pairs), the by-shape occurrences, each witness's
   reviewed decisions and its member relation, each grouping witness's reviewed groups (`ClauseGrouping_ShowsTheReviewedGroups`),
   and the LanguageSpec groups' exclusions and floors (`ClauseGrouping_CorpusExclusionsAreTheEnumeratedReasons`,
   `ClauseGrouping_CorpusCoverageCannotSilentlyShrink`).
