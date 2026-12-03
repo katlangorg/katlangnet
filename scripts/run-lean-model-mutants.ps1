@@ -4,7 +4,8 @@ param(
     [string[]]$Mutants = @(),
 
     # Catalog groups to run when -Mutants is empty. "hunt-controls" (seven mutants the corpora
-    # already killed during the 2026-11-20 hunt) is left out by default to keep the pilot short.
+    # already killed during the 2026-11-20 hunt) and "parent-lookup" (five mutants of the structural
+    # parent declaration search) are left out by default to keep the default run short.
     [string[]]$Groups = @("hunt-gaps", "extension"),
 
     # The mutant catalog (scripts/lean-model-mutants.psd1).
@@ -13,51 +14,65 @@ param(
     # Parent for a fresh, run-private Lake workspace. Defaults to the system temporary directory.
     [string]$Workspace = "",
 
-    # Take the four corpus modules (and their support module) from this commit instead of the working
-    # tree, against the working tree's model: what an earlier corpus made of a mutant. The catalog's
-    # `Expect` describes the current corpora, so it is not enforced for such a run.
+    # Take the four corpus modules, and the local modules they import, from this commit instead of
+    # the working tree, against the working tree's model: what an earlier corpus made of a mutant.
+    # The catalog's `Expect` describes the current corpora, so it is not enforced for such a run. A
+    # corpus of that commit which the current model cannot run (its imports do not build, it does
+    # not elaborate, or its guards fail on the unmodified model) is reported as Incompatible: that
+    # is neither a baseline failure nor a mutant outcome. It is left out of every mutant, the
+    # mutants are measured over the remaining corpora, and the run ends nonzero naming it.
     [string]$CorpusRevision = "",
 
-    # Additional Lean modules of `#guard`s (each imports KatLang) elaborated against the baseline and
-    # every mutant, and reported apart from the corpora: candidate witnesses for a surviving mutant.
+    # Additional Lean modules of `#guard`s elaborated against the baseline and every mutant, and
+    # reported apart from the corpora: candidate witnesses for a surviving mutant. A control may
+    # import local modules of lean/ besides the model (an existing guard module with its proof
+    # module, for example); they are taken from the working tree and built for each candidate.
     [string[]]$ControlModules = @(),
 
-    # A mutant step (a build or one corpus) is stopped after max(MinimumTimeoutSeconds,
-    # TimeoutFactor x the same step's baseline time in this run). The baseline itself has no
-    # deadline. A wrong decision can make the model loop on a corpus program, so a mutant needs one.
+    # A mutant step (a build, the imports of one corpus, or one corpus) is stopped after
+    # max(MinimumTimeoutSeconds, TimeoutFactor x the same step's baseline time in this run). The
+    # baseline itself has no deadline. A wrong decision can make the model loop on a corpus
+    # program, so a mutant needs one.
     [ValidateRange(2, 100)]
     [int]$TimeoutFactor = 6,
 
     [ValidateRange(30, 86400)]
     [int]$MinimumTimeoutSeconds = 240,
 
-    # Check the catalog's anchors against lean/KatLang.lean and stop: no workspace, no build.
+    # Check the catalog's anchors against lean/KatLang.lean and its `Witnesses` against the cases of
+    # the witness module, and stop: no workspace, no build.
     [switch]$CheckCatalog
 )
 
-# The on-demand Lean-model mutation campaign (docs/design/lean-model-mutation-campaign-2026-11.md).
+# The on-demand Lean-model mutation campaign (docs/design/lean-model-mutation-campaign-2026-12.md:
+# the fixture and the current measurements; lean-model-mutation-campaign-2026-11.md: the pilot).
 # It asks whether the generated Lean/C# differential corpora notice a wrong decision in the Lean
-# model: it copies lean/KatLang.lean and the four corpus modules into a scratch Lake workspace
-# OUTSIDE the tracked tree, checks that the unmodified copy passes every `#guard` (the baseline),
-# and then, ONE MUTANT AT A TIME, rewrites the copy of the model with one catalogued substitution,
-# builds it and elaborates the corpora against it. A mutant is
+# model: it copies lean/KatLang.lean, the four corpus modules and every local module they import,
+# transitively, into a scratch Lake workspace OUTSIDE the tracked tree, checks that the unmodified
+# copy passes every `#guard` (the baseline), and then, ONE MUTANT AT A TIME, rewrites the copy of
+# the model with one catalogued substitution, builds it, builds each corpus's imports against it
+# and elaborates the corpora. A mutant is
 #   Killed        at least one `#guard` of a corpus fails (the failing guards name the cases);
 #   Survived      every corpus elaborates cleanly: no committed guard notices the change;
 #   Invalid       an anchor does not match exactly once, the substitution changes nothing, or the
 #                 mutated model does not build;
 #   TimedOut      a step exceeded its deadline and no guard had failed (never counted as a kill:
 #                 a loop the mutant causes and a slow machine look the same from here);
-#   Inconclusive  no guard failed, and a corpus reported other errors or Lean ended abnormally
+#   Inconclusive  no guard failed, and a corpus reported other errors, Lean ended abnormally
 #                 (a mutant that recurses without bound ends in the interpreter's deep-recursion
-#                 abort, which loses the rest of that module).
+#                 abort, which loses the rest of that module), or a module the corpus imports did
+#                 not build against the mutated model, so its guards never ran.
 # A corpus that was stopped at its deadline or aborted keeps the guard failures it reported before
-# that, so such a mutant is still Killed, with that corpus marked as partial.
+# that, so such a mutant is still Killed, with that corpus marked as partial. A corpus whose imports
+# do not build (ImportsFailed) contributes no guard: a proof module rejecting the mutated model is
+# reported with the module and its first error, and is never counted as a kill.
 # The tracked files are read, never written: the run fingerprints the repository and the copied
 # inputs before and after and fails if either changed. Every log and the results go to a fresh
 # git-ignored artifacts/validation/lean-model-mutants-* directory (a temporary directory if that
 # path is not ignored). It fails when the baseline is not clean, when a mutant is Invalid, TimedOut
-# or Inconclusive, or when a verdict disagrees with the catalog's `Expect`. It is not a validation
-# level, runs no .NET test, and does not change the `validate-all.ps1` phase contract.
+# or Inconclusive, when a verdict disagrees with the catalog's `Expect`, or when a corpus of
+# -CorpusRevision is incompatible with the current model (reported apart from the other two). It is
+# not a validation level, runs no .NET test, and does not change the `validate-all.ps1` phase contract.
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
@@ -73,17 +88,17 @@ else {
     [System.IO.Path]::GetFullPath($Catalog, $callerDirectory)
 }
 
-# The four generated corpora, in report order, and the modules they import besides the model.
+# The four generated corpora, in report order. The local modules each imports besides the model
+# are read from its header when the fixture is built (Add-FixtureImports).
 $corpora = @(
     [pscustomobject]@{ Name = "LanguageSpec"; Path = "LanguageSpecCases.lean" },
     [pscustomobject]@{ Name = "SemanticExplorer"; Path = "SemanticExplorerCases.lean" },
     [pscustomobject]@{ Name = "SEM-2C"; Path = "CoreTests/SemanticGeneratedCases.lean" },
     [pscustomobject]@{ Name = "HostParent"; Path = "CoreTests/HostParentDifferential.lean" }
 )
-$supportModules = @("CoreTests/StructuralIdentity.lean")
 $workspaceConfiguration = @("lakefile.lean", "lake-manifest.json", "lean-toolchain")
 $modelPath = "KatLang.lean"
-$buildTargets = @("KatLang", "CoreTests.StructuralIdentity")
+$modelModule = "KatLang"
 $maximumLogCharacters = 400000
 $maximumErrors = 100000
 
@@ -182,6 +197,176 @@ function Save-CommittedFile {
     }
     finally {
         $process.Dispose()
+    }
+}
+
+# The modules a Lean file imports: the `import` commands of its header, the leading run of commands
+# (`module`, `prelude`, `import`) that ends at the first other command. Comments may stand between them.
+function Get-ImportedModules {
+    param([AllowEmptyString()][Parameter(Mandatory = $true)][string]$Text)
+
+    $modules = [System.Collections.Generic.List[string]]::new()
+    $depth = 0
+    foreach ($line in $Text.Replace("`r`n", "`n").Split("`n")) {
+        # The line without its comments: `/- ... -/` nests and may span lines.
+        $code = [System.Text.StringBuilder]::new()
+        for ($index = 0; $index -lt $line.Length; $index++) {
+            $pair = if ($index + 1 -lt $line.Length) { $line.Substring($index, 2) } else { "" }
+            if ($pair -ceq "/-") { $depth++; $index++ }
+            elseif ($depth -gt 0) { if ($pair -ceq "-/") { $depth--; $index++ } }
+            elseif ($pair -ceq "--") { break }
+            else { [void]$code.Append($line[$index]) }
+        }
+
+        $rest = $code.ToString().Trim()
+        while ($rest.Length -gt 0) {
+            $import = [regex]::Match($rest, '^(?:(?:public|private|meta)\s+)*import\s+(?:all\s+)?(?<module>\S+)\s*')
+            if ($import.Success) {
+                $modules.Add($import.Groups["module"].Value)
+                $rest = $rest.Substring($import.Length)
+                continue
+            }
+
+            $keyword = [regex]::Match($rest, '^(?:module|prelude)(?:\s+|$)')
+            if (-not $keyword.Success) {
+                return @($modules)
+            }
+
+            $rest = $rest.Substring($keyword.Length)
+        }
+    }
+
+    return @($modules)
+}
+
+# The file of a module under lean/, or $null for a name that no plain path spells.
+function ConvertTo-ModulePath {
+    param([Parameter(Mandatory = $true)][string]$Module)
+
+    if ($Module -cnotmatch '^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$') {
+        return $null
+    }
+
+    return $Module.Replace(".", "/") + ".lean"
+}
+
+# Writes lean/<Relative> of a commit, or of the working tree when the commit is empty, to a path.
+function Copy-LeanSource {
+    param(
+        [Parameter(Mandatory = $true)][string]$Relative,
+        [AllowEmptyString()][Parameter(Mandatory = $true)][string]$Commit,
+        [Parameter(Mandatory = $true)][string]$Destination
+    )
+
+    New-Item -ItemType Directory -Force -Path ([System.IO.Path]::GetDirectoryName($Destination)) | Out-Null
+    if ($Commit) {
+        Save-CommittedFile -Commit $Commit -RepositoryPath "lean/$Relative" -Destination $Destination
+    }
+    else {
+        Copy-Item -LiteralPath (Join-Path $repoRoot "lean/$Relative") -Destination $Destination -Force
+    }
+}
+
+# Puts lean/<Relative> into the workspace from a commit, or from the working tree when the commit is
+# empty, and records where it came from. Returns $false when that source has no such file (for an
+# imported name: a toolchain module). One workspace holds one file per module, so a file wanted
+# from both sources (a corpus of -CorpusRevision and a control of the working tree) must be the
+# same bytes in both.
+function Add-FixtureFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$Relative,
+        [AllowEmptyString()][Parameter(Mandatory = $true)][string]$Commit,
+        [Parameter(Mandatory = $true)][string]$WorkspaceDirectory,
+        [Parameter(Mandatory = $true)]$Files
+    )
+
+    if ($Commit) {
+        & git cat-file -e "${Commit}:lean/$Relative" 2>$null
+        if ($LASTEXITCODE -ne 0) { return $false }
+    }
+    elseif (-not (Test-Path -LiteralPath (Join-Path $repoRoot "lean/$Relative") -PathType Leaf)) {
+        return $false
+    }
+
+    $destination = Join-Path $WorkspaceDirectory $Relative
+    if ($Files.Contains($Relative)) {
+        if ($Files[$Relative].Origin -cne $Commit) {
+            $incoming = "$destination.incoming"
+            Copy-LeanSource -Relative $Relative -Commit $Commit -Destination $incoming
+            $same = (Get-FileHash -LiteralPath $incoming -Algorithm SHA256).Hash -ceq $Files[$Relative].Digest
+            Remove-Item -LiteralPath $incoming -Force
+            if (-not $same) {
+                $names = @($Files[$Relative].Origin, $Commit) | ForEach-Object { if ($_) { "commit $_" } else { "the working tree" } }
+                throw "lean/$Relative is imported from $($names[0]) and from $($names[1]), which hold different versions of it; one fixture cannot serve both"
+            }
+        }
+
+        return $true
+    }
+
+    Copy-LeanSource -Relative $Relative -Commit $Commit -Destination $destination
+    $Files[$Relative] = [pscustomobject]@{
+        Origin = $Commit
+        Digest = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash
+    }
+    return $true
+}
+
+# Puts the local modules a Lean file imports into the workspace, transitively, and lists their paths
+# in $Ordered, a module after the modules it imports. The model is never among them: its copy is
+# written per candidate. An imported name the source has no file for is a toolchain module.
+function Add-FixtureImports {
+    param(
+        [Parameter(Mandatory = $true)][string]$File,
+        [AllowEmptyString()][Parameter(Mandatory = $true)][string]$Commit,
+        [Parameter(Mandatory = $true)][string]$WorkspaceDirectory,
+        [Parameter(Mandatory = $true)]$Files,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][System.Collections.Generic.List[string]]$Ordered,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][System.Collections.Generic.HashSet[string]]$Visited
+    )
+
+    foreach ($module in @(Get-ImportedModules -Text ([System.IO.File]::ReadAllText($File)))) {
+        if ($module -ceq $modelModule) {
+            continue
+        }
+
+        $relative = ConvertTo-ModulePath -Module $module
+        if ($null -eq $relative -or -not $Visited.Add($relative)) {
+            continue
+        }
+
+        if (-not (Add-FixtureFile -Relative $relative -Commit $Commit -WorkspaceDirectory $WorkspaceDirectory -Files $Files)) {
+            continue
+        }
+
+        Add-FixtureImports -File (Join-Path $WorkspaceDirectory $relative) -Commit $Commit -WorkspaceDirectory $WorkspaceDirectory `
+            -Files $Files -Ordered $Ordered -Visited $Visited
+        $Ordered.Add($relative)
+    }
+}
+
+# A corpus or control module of the fixture with the imports the workspace builds for it: explicit
+# module targets (`+Module`), so a module named like a library builds that one module only.
+function New-FixtureUnit {
+    param(
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)][string]$LogName,
+        [Parameter(Mandatory = $true)][string]$Path,
+        [AllowEmptyString()][Parameter(Mandatory = $true)][string]$Commit,
+        [Parameter(Mandatory = $true)][string]$WorkspaceDirectory,
+        [Parameter(Mandatory = $true)]$Files
+    )
+
+    $imports = [System.Collections.Generic.List[string]]::new()
+    Add-FixtureImports -File (Join-Path $WorkspaceDirectory $Path) -Commit $Commit -WorkspaceDirectory $WorkspaceDirectory `
+        -Files $Files -Ordered $imports -Visited ([System.Collections.Generic.HashSet[string]]::new())
+    return [pscustomobject]@{
+        Name = $Name
+        LogName = $LogName
+        Path = $Path
+        Imports = @($imports)
+        Targets = @($imports | ForEach-Object { "+" + $_.Substring(0, $_.Length - 5).Replace("/", ".") })
+        Unavailable = ""
     }
 }
 
@@ -450,21 +635,115 @@ function Get-Deadline {
     return [int][Math]::Max($MinimumTimeoutSeconds, [Math]::Ceiling($BaselineSeconds * $TimeoutFactor))
 }
 
-# One mutant (or the baseline, with the unmodified model text) through the build and the modules.
+# Report the failed targets and Lean's first error at its original source location.
+# Lean can locate an error at the doc comment before the declaration that failed.
+function Get-BuildFailure {
+    param([AllowEmptyString()][Parameter(Mandatory = $true)][string]$Output)
+
+    $lines = $Output.Replace("`r`n", "`n").Split("`n")
+    $failed = [System.Collections.Generic.List[string]]::new()
+    $listed = $false
+    foreach ($line in $lines) {
+        if ($line.StartsWith("Some required targets logged failures", [System.StringComparison]::Ordinal)) { $listed = $true; continue }
+        if ($listed) {
+            if ($line.StartsWith("- ", [System.StringComparison]::Ordinal)) { $failed.Add($line.Substring(2).Trim()) } else { $listed = $false }
+        }
+    }
+
+    $detail = ""
+    foreach ($line in $lines) {
+        $match = [regex]::Match($line, '^error: (?<file>.+?\.lean):(?<line>\d+):(?<column>\d+): ?(?<message>.*)$')
+        if (-not $match.Success) { continue }
+        $file = $match.Groups["file"].Value.Replace('\', '/')
+        $detail = "${file}:$($match.Groups['line'].Value):$($match.Groups['column'].Value): $($match.Groups['message'].Value.Trim())"
+        break
+    }
+
+    if (-not $detail) {
+        $first = @($lines | Where-Object { $_.StartsWith("error", [System.StringComparison]::Ordinal) } | Select-Object -First 1)
+        if ($first.Count -eq 0) { $first = @($lines | Where-Object { $_.Trim().Length -gt 0 } | Select-Object -Last 1) }
+        $detail = if ($first.Count -gt 0) { $first[0].Trim() } else { "no output" }
+    }
+
+    if ($detail.Length -gt 300) { $detail = $detail.Substring(0, 300) + "..." }
+    $modules = if ($failed.Count -gt 0) { ($failed -join ", ") + ": " } else { "" }
+    return "$modules$detail"
+}
+
+# One corpus or control module against the model the workspace holds. The local modules it imports
+# depend on the model, so they are built first, for every candidate; then the module is elaborated.
+# When they do not build (ImportsFailed) or pass their deadline, the module is not elaborated and
+# reports no guard.
+function Invoke-Unit {
+    param(
+        [Parameter(Mandatory = $true)]$Unit,
+        [Parameter(Mandatory = $true)][string]$Candidate,
+        [Parameter(Mandatory = $true)][string]$WorkspaceDirectory,
+        [Parameter(Mandatory = $true)][string]$Diagnostics,
+        $BaselineOutcome = $null
+    )
+
+    $importSeconds = 0.0
+    $importLog = ""
+    if (@($Unit.Targets).Count -gt 0) {
+        $importLog = "$Candidate-$($Unit.LogName)-imports.log"
+        $deadline = if ($null -eq $BaselineOutcome) { 0 } else { Get-Deadline -BaselineSeconds $BaselineOutcome.ImportSeconds }
+        $build = Invoke-Lake -Arguments (@("build") + @($Unit.Targets)) -WorkingDirectory $WorkspaceDirectory `
+            -Log (Join-Path $Diagnostics $importLog) -TimeoutSeconds $deadline
+        $importSeconds = $build.Seconds
+        if ($build.TimedOut -or $build.ExitCode -ne 0) {
+            $sourceLines = [System.IO.File]::ReadAllText((Join-Path $WorkspaceDirectory $Unit.Path)).Replace("`r`n", "`n").Split("`n")
+            return [pscustomobject]@{
+                Module = $Unit.Path
+                State = if ($build.TimedOut) { "TimedOut" } else { "ImportsFailed" }
+                TimedOut = $build.TimedOut
+                Aborted = $false
+                AbortMessage = ""
+                ExitCode = $build.ExitCode
+                Seconds = 0.0
+                GuardCommands = @($sourceLines -cmatch '^#guard\s').Count
+                FailingGuards = 0
+                FailingCases = @()
+                Guards = @()
+                OtherErrors = @()
+                Log = ""
+                Corpus = $Unit.Name
+                ImportSeconds = $importSeconds
+                ImportLog = $importLog
+                ImportFailure = if ($build.TimedOut) { "the build of its imports passed its deadline" } else {
+                    Get-BuildFailure -Output $build.Output
+                }
+            }
+        }
+    }
+
+    $deadline = if ($null -eq $BaselineOutcome) { 0 } else { Get-Deadline -BaselineSeconds $BaselineOutcome.Seconds }
+    $outcome = Invoke-Module -RelativePath $Unit.Path -WorkspaceDirectory $WorkspaceDirectory `
+        -Log (Join-Path $Diagnostics "$Candidate-$($Unit.LogName).log") -TimeoutSeconds $deadline
+    $outcome | Add-Member -NotePropertyName Corpus -NotePropertyValue $Unit.Name
+    $outcome | Add-Member -NotePropertyName ImportSeconds -NotePropertyValue $importSeconds
+    $outcome | Add-Member -NotePropertyName ImportLog -NotePropertyValue $importLog
+    $outcome | Add-Member -NotePropertyName ImportFailure -NotePropertyValue ""
+    return $outcome
+}
+
+# One mutant (or the baseline, with the unmodified model text) through the model build and the
+# given corpora and controls.
 function Invoke-Candidate {
     param(
         [Parameter(Mandatory = $true)][string]$Name,
         [Parameter(Mandatory = $true)][string]$ModelText,
         [Parameter(Mandatory = $true)][string]$WorkspaceDirectory,
         [Parameter(Mandatory = $true)][string]$Diagnostics,
-        [Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$ControlPaths,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$CorpusUnits,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$ControlUnits,
         $Baseline = $null
     )
 
     [System.IO.File]::WriteAllText((Join-Path $WorkspaceDirectory $modelPath), $ModelText, [System.Text.UTF8Encoding]::new($false))
     $buildDeadline = if ($null -eq $Baseline) { 0 } else { Get-Deadline -BaselineSeconds $Baseline.Build.Seconds }
     $buildLog = Join-Path $Diagnostics "$Name-build.log"
-    $build = Invoke-Lake -Arguments (@("build") + $buildTargets) -WorkingDirectory $WorkspaceDirectory -Log $buildLog -TimeoutSeconds $buildDeadline
+    $build = Invoke-Lake -Arguments @("build", $modelModule) -WorkingDirectory $WorkspaceDirectory -Log $buildLog -TimeoutSeconds $buildDeadline
     $result = [ordered]@{
         Name = $Name
         Build = [pscustomobject]@{ ExitCode = $build.ExitCode; TimedOut = $build.TimedOut; Seconds = $build.Seconds; Log = [System.IO.Path]::GetFileName($buildLog) }
@@ -476,26 +755,15 @@ function Invoke-Candidate {
     }
 
     $corpusResults = [System.Collections.Generic.List[object]]::new()
-    foreach ($corpus in $corpora) {
-        $deadline = if ($null -eq $Baseline) { 0 } else {
-            Get-Deadline -BaselineSeconds (@($Baseline.Corpora | Where-Object { $_.Module -ceq $corpus.Path })[0].Seconds)
-        }
-        $outcome = Invoke-Module -RelativePath $corpus.Path -WorkspaceDirectory $WorkspaceDirectory `
-            -Log (Join-Path $Diagnostics "$Name-$($corpus.Name).log") -TimeoutSeconds $deadline
-        $outcome | Add-Member -NotePropertyName Corpus -NotePropertyValue $corpus.Name
-        $corpusResults.Add($outcome)
+    foreach ($unit in $CorpusUnits) {
+        $before = if ($null -eq $Baseline) { $null } else { @($Baseline.Corpora | Where-Object { $_.Module -ceq $unit.Path })[0] }
+        $corpusResults.Add((Invoke-Unit -Unit $unit -Candidate $Name -WorkspaceDirectory $WorkspaceDirectory -Diagnostics $Diagnostics -BaselineOutcome $before))
     }
 
     $controlResults = [System.Collections.Generic.List[object]]::new()
-    foreach ($control in $ControlPaths) {
-        $deadline = if ($null -eq $Baseline) { 0 } else {
-            Get-Deadline -BaselineSeconds (@($Baseline.Controls | Where-Object { $_.Module -ceq $control })[0].Seconds)
-        }
-        $label = [System.IO.Path]::GetFileNameWithoutExtension($control)
-        $outcome = Invoke-Module -RelativePath $control -WorkspaceDirectory $WorkspaceDirectory `
-            -Log (Join-Path $Diagnostics "$Name-control-$label.log") -TimeoutSeconds $deadline
-        $outcome | Add-Member -NotePropertyName Corpus -NotePropertyValue "control:$label"
-        $controlResults.Add($outcome)
+    foreach ($unit in $ControlUnits) {
+        $before = if ($null -eq $Baseline) { $null } else { @($Baseline.Controls | Where-Object { $_.Module -ceq $unit.Path })[0] }
+        $controlResults.Add((Invoke-Unit -Unit $unit -Candidate $Name -WorkspaceDirectory $WorkspaceDirectory -Diagnostics $Diagnostics -BaselineOutcome $before))
     }
 
     $result.Corpora = @($corpusResults)
@@ -512,8 +780,29 @@ function Get-Verdict {
     $states = @($Run.Corpora | ForEach-Object { $_.State })
     if ($states -contains "GuardsFailed") { return "Killed" }
     if ($states -contains "TimedOut") { return "TimedOut" }
-    if ($states -contains "OtherErrors" -or $states -contains "Aborted") { return "Inconclusive" }
+    if ($states -contains "OtherErrors" -or $states -contains "Aborted" -or $states -contains "ImportsFailed") { return "Inconclusive" }
     return "Survived"
+}
+
+# Why a module's baseline outcome is not a clean run of at least one guard, or nothing.
+function Get-OutcomeProblems {
+    param([Parameter(Mandatory = $true)]$Outcome)
+
+    $problems = @()
+    if ($Outcome.GuardCommands -eq 0) {
+        $problems += "no guard commands"
+    }
+
+    if ($Outcome.State -ceq "ImportsFailed") {
+        $problems += "its imports do not build ($($Outcome.ImportFailure))"
+    }
+    elseif ($Outcome.State -cne "Clean") {
+        $first = @($Outcome.OtherErrors | Select-Object -First 1)
+        $example = if ($first.Count -gt 0) { "; first at line $($first[0].Line): $($first[0].Message)" } elseif ($Outcome.ImportFailure) { "; $($Outcome.ImportFailure)" } else { "" }
+        $problems += "$($Outcome.State) ($($Outcome.FailingGuards) failing guards, $(@($Outcome.OtherErrors).Count) other errors, exit $($Outcome.ExitCode)$example)"
+    }
+
+    return $problems
 }
 
 Push-Location $repoRoot
@@ -574,6 +863,26 @@ try {
         $prepared[[string]$entry.Name] = Get-MutatedModel -Model $model -Mutant $entry
     }
 
+    # A `Witnesses` id must be a case of the witness module under the label a run gives its guards
+    # (Get-GuardCase): an id that is misspelt, or whose comment line the labelling reads differently,
+    # could never be reported as failing.
+    $witnessSource = Join-Path $PSScriptRoot "LeanMutationWitnesses.lean"
+    $witnessLines = (ConvertTo-Lf -Text ([System.IO.File]::ReadAllText($witnessSource))).Split("`n")
+    $witnessLabels = @(for ($index = 0; $index -lt $witnessLines.Length; $index++) {
+        if ($witnessLines[$index] -cmatch '^#guard\s') {
+            Get-GuardCase -Lines $witnessLines -LineNumber ($index + 1)
+        }
+    })
+    $unknownWitnesses = [ordered]@{}
+    foreach ($entry in $selected) {
+        if ($entry.ContainsKey("Witnesses")) {
+            $unknown = @($entry.Witnesses | Where-Object { $witnessLabels -cnotcontains [string]$_ })
+            if ($unknown.Count -gt 0) {
+                $unknownWitnesses[[string]$entry.Name] = $unknown
+            }
+        }
+    }
+
     if ($CheckCatalog) {
         $stale = 0
         foreach ($entry in $selected) {
@@ -582,19 +891,28 @@ try {
                 $stale++
                 Write-Host ("{0,-34} INVALID  {1}" -f $entry.Name, $mutation.Problem)
             }
+            elseif ($unknownWitnesses.Contains([string]$entry.Name)) {
+                $stale++
+                Write-Host ("{0,-34} INVALID  Witnesses names no case of LeanMutationWitnesses.lean: {1}" -f $entry.Name, ($unknownWitnesses[[string]$entry.Name] -join ", "))
+            }
             else {
                 Write-Host ("{0,-34} ok       {1}  line {2}" -f $entry.Name, $entry.Group, ($mutation.Lines -join ", "))
             }
         }
 
         if ($stale -gt 0) {
-            throw "$stale mutant(s) do not apply to lean/$modelPath"
+            throw "$stale mutant(s) are stale: an anchor does not apply to lean/$modelPath, or a Witnesses id is not a case of LeanMutationWitnesses.lean"
         }
 
         return
     }
 
-    $controlSources = @((Join-Path $PSScriptRoot "LeanMutationWitnesses.lean"))
+    if ($unknownWitnesses.Count -gt 0) {
+        throw "Witnesses that are not cases of LeanMutationWitnesses.lean: " +
+            (@($unknownWitnesses.Keys | ForEach-Object { "$_ ($($unknownWitnesses[$_] -join ', '))" }) -join "; ")
+    }
+
+    $controlSources = @($witnessSource)
     foreach ($control in @($ControlModules | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
         $source = [System.IO.Path]::GetFullPath($control, $callerDirectory)
         if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
@@ -619,7 +937,7 @@ try {
     $workspaceDirectory = Resolve-Workspace
     $diagnostics = Initialize-Diagnostics
     $record = Join-Path $diagnostics "lean-model-mutants.log"
-    $inputPaths = @($modelPath) + @($corpora | ForEach-Object { $_.Path }) + $supportModules + $workspaceConfiguration
+    $inputPaths = @($modelPath) + @($corpora | ForEach-Object { $_.Path }) + $workspaceConfiguration
     $snapshotBefore = Get-RepositorySnapshot
     $digestsBefore = Get-InputDigests -RelativePaths $inputPaths
     "lean-model mutants: head=$($snapshotBefore.Head) corpora=$(if ($corpusCommit) { $corpusCommit } else { 'working tree' }) mutants=$(@($selected | ForEach-Object { $_.Name }) -join ',') workspace=$workspaceDirectory timeout-factor=$TimeoutFactor minimum-timeout=$MinimumTimeoutSeconds" |
@@ -627,54 +945,108 @@ try {
     Write-Host "Lean-model mutant diagnostics: $diagnostics"
     Write-Host "Scratch workspace: $workspaceDirectory"
 
-    # The fixture: copies of the configuration, the corpora and their support module. The model's
-    # copy is written per candidate. Only steps within this run share the fixture's Lake cache.
-    New-Item -ItemType Directory -Force -Path (Join-Path $workspaceDirectory "CoreTests") | Out-Null
-    $fromCommit = if ($corpusCommit) { @($corpora | ForEach-Object { $_.Path }) + $supportModules } else { @() }
-    foreach ($relative in @($inputPaths | Where-Object { $_ -cne $modelPath })) {
-        if ($fromCommit -ccontains $relative) {
-            Save-CommittedFile -Commit $corpusCommit -RepositoryPath "lean/$relative" -Destination (Join-Path $workspaceDirectory $relative)
+    # The fixture: copies of the configuration, of the corpora and of every local module a corpus or
+    # a control imports, transitively. The configuration, the model's own imports and the controls'
+    # imports are the working tree's; the corpora and their imports are the working tree's or the
+    # commit's of -CorpusRevision. The model's copy is written per candidate. Only steps within this
+    # run share the fixture's Lake cache.
+    $fixtureFiles = [ordered]@{}
+    foreach ($relative in $workspaceConfiguration) {
+        Copy-Item -LiteralPath (Join-Path $repoRoot "lean/$relative") -Destination (Join-Path $workspaceDirectory $relative) -Force
+    }
+
+    Add-FixtureImports -File (Join-Path $repoRoot "lean/$modelPath") -Commit "" -WorkspaceDirectory $workspaceDirectory -Files $fixtureFiles `
+        -Ordered ([System.Collections.Generic.List[string]]::new()) -Visited ([System.Collections.Generic.HashSet[string]]::new())
+    $corpusUnits = @(foreach ($corpus in $corpora) {
+        if (Add-FixtureFile -Relative $corpus.Path -Commit $corpusCommit -WorkspaceDirectory $workspaceDirectory -Files $fixtureFiles) {
+            New-FixtureUnit -Name $corpus.Name -LogName $corpus.Name -Path $corpus.Path -Commit $corpusCommit `
+                -WorkspaceDirectory $workspaceDirectory -Files $fixtureFiles
         }
         else {
-            Copy-Item -LiteralPath (Join-Path $repoRoot "lean/$relative") -Destination (Join-Path $workspaceDirectory $relative) -Force
+            # Only a commit can lack a corpus: Get-InputDigests has read all four in the working tree.
+            [pscustomobject]@{
+                Name = $corpus.Name; LogName = $corpus.Name; Path = $corpus.Path; Imports = @(); Targets = @()
+                Unavailable = "lean/$($corpus.Path) does not exist in that commit"
+            }
+        }
+    })
+
+    New-Item -ItemType Directory -Force -Path (Join-Path $workspaceDirectory "Controls") | Out-Null
+    $controlUnits = @(foreach ($source in $controlSources) {
+        $label = [System.IO.Path]::GetFileNameWithoutExtension($source)
+        $relative = "Controls/$label.lean"
+        Copy-Item -LiteralPath $source -Destination (Join-Path $workspaceDirectory $relative) -Force
+        New-FixtureUnit -Name "control:$label" -LogName "control-$label" -Path $relative -Commit "" `
+            -WorkspaceDirectory $workspaceDirectory -Files $fixtureFiles
+    })
+
+    # A fixture file copied from the working tree is an input of the run like the model and the
+    # corpora: its digest at the copy is compared with the checkout's file when the run ends.
+    foreach ($relative in @($fixtureFiles.Keys)) {
+        if (-not $fixtureFiles[$relative].Origin -and -not $digestsBefore.Contains($relative)) {
+            $digestsBefore[$relative] = $fixtureFiles[$relative].Digest
         }
     }
 
-    $controlPaths = @()
-    if ($controlSources.Count -gt 0) {
-        New-Item -ItemType Directory -Force -Path (Join-Path $workspaceDirectory "Controls") | Out-Null
-        foreach ($source in $controlSources) {
-            $relative = "Controls/" + [System.IO.Path]::GetFileName($source)
-            Copy-Item -LiteralPath $source -Destination (Join-Path $workspaceDirectory $relative) -Force
-            $controlPaths += $relative
-        }
-    }
-
-    $fixtureDigests = Get-InputDigests -Directory $workspaceDirectory -RelativePaths (@($inputPaths | Where-Object { $_ -ne $modelPath }) + $controlPaths)
+    $inputPaths = @($digestsBefore.Keys)
+    $fixtureDigests = Get-InputDigests -Directory $workspaceDirectory -RelativePaths (@($workspaceConfiguration) + @($fixtureFiles.Keys) + @($controlUnits | ForEach-Object { $_.Path }))
     $fixtureDigests[$modelPath] = Get-TextDigest -Text $model
+    $fixtureOrigins = [ordered]@{}
+    foreach ($relative in @($fixtureFiles.Keys)) {
+        $fixtureOrigins[$relative] = if ($fixtureFiles[$relative].Origin) { $fixtureFiles[$relative].Origin } else { "working tree" }
+    }
+
+    "fixture: " + ((@($corpusUnits) + @($controlUnits) | ForEach-Object {
+        "$($_.Name)=" + $(if ($_.Unavailable) { "absent" } elseif (@($_.Imports).Count -gt 0) { @($_.Imports) -join "," } else { "(model only)" })
+    }) -join " ") | Add-Content -LiteralPath $record
+
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     $baseline = Invoke-Candidate -Name "baseline" -ModelText $model -WorkspaceDirectory $workspaceDirectory `
-        -Diagnostics $diagnostics -ControlPaths $controlPaths
+        -Diagnostics $diagnostics -CorpusUnits @($corpusUnits | Where-Object { -not $_.Unavailable }) -ControlUnits $controlUnits
     $baselineSeconds = [Math]::Round($clock.Elapsed.TotalSeconds)
+
+    # What stops the run before the first mutant is the candidate's own: the model, the working
+    # tree's corpora and the controls. A corpus of -CorpusRevision that the current model cannot run
+    # is a property of that revision, reported on its own and left out of the mutants' steps.
     $baselineProblems = @()
+    $incompatible = [System.Collections.Generic.List[object]]::new()
     if ($baseline.Build.ExitCode -ne 0) {
         $baselineProblems += "the unmodified model did not build (exit $($baseline.Build.ExitCode))"
     }
 
-    foreach ($outcome in @($baseline.Corpora) + @($baseline.Controls)) {
-        if ($outcome.GuardCommands -eq 0) {
-            $baselineProblems += "$($outcome.Corpus): no guard commands"
-        }
-        if ($outcome.State -cne "Clean") {
-            $baselineProblems += "$($outcome.Corpus): $($outcome.State) ($($outcome.FailingGuards) failing guards, $(@($outcome.OtherErrors).Count) other errors, exit $($outcome.ExitCode))"
+    foreach ($unit in @($corpusUnits | Where-Object { $_.Unavailable })) {
+        $incompatible.Add([pscustomobject]@{ Corpus = $unit.Name; Module = $unit.Path; State = "Absent"; Detail = $unit.Unavailable })
+    }
+
+    foreach ($outcome in @($baseline.Corpora)) {
+        foreach ($problem in @(Get-OutcomeProblems -Outcome $outcome)) {
+            # A crash or interrupted Lean process cannot establish revision incompatibility.
+            if ($corpusCommit -and -not $outcome.Aborted -and -not $outcome.TimedOut) {
+                $incompatible.Add([pscustomobject]@{ Corpus = $outcome.Corpus; Module = $outcome.Module; State = $outcome.State; Detail = $problem })
+            }
+            else {
+                $baselineProblems += "$($outcome.Corpus): $problem"
+            }
         }
     }
 
-    "baseline: build=$($baseline.Build.Seconds)s " + ((@($baseline.Corpora) + @($baseline.Controls) | ForEach-Object { "$($_.Corpus)=$($_.State)/$($_.Seconds)s" }) -join " ") + " total=${baselineSeconds}s" |
-        Add-Content -LiteralPath $record
+    foreach ($outcome in @($baseline.Controls)) {
+        foreach ($problem in @(Get-OutcomeProblems -Outcome $outcome)) {
+            $baselineProblems += "$($outcome.Corpus): $problem"
+        }
+    }
+
+    $incompatibleNames = @($incompatible | ForEach-Object { $_.Corpus } | Select-Object -Unique)
+    $measuredUnits = @($corpusUnits | Where-Object { $incompatibleNames -cnotcontains $_.Name })
+    "baseline: build=$($baseline.Build.Seconds)s " + ((@($baseline.Corpora) + @($baseline.Controls) | ForEach-Object {
+        "$($_.Corpus)=$($_.State)/$($_.Seconds)s" + $(if ($_.ImportLog) { "+imports/$($_.ImportSeconds)s" } else { "" })
+    }) -join " ") + " total=${baselineSeconds}s" | Add-Content -LiteralPath $record
+    foreach ($entry in $incompatible) {
+        "corpus revision ${corpusCommit}: $($entry.Corpus) is incompatible with the current model: $($entry.Detail)" | Add-Content -LiteralPath $record
+    }
 
     $results = [System.Collections.Generic.List[object]]::new()
-    if ($baselineProblems.Count -eq 0) {
+    if ($baselineProblems.Count -eq 0 -and $measuredUnits.Count -gt 0) {
         foreach ($entry in $selected) {
             $name = [string]$entry.Name
             $mutation = $prepared[$name]
@@ -691,7 +1063,7 @@ try {
             }
             else {
                 $run = Invoke-Candidate -Name $name -ModelText $mutation.Text -WorkspaceDirectory $workspaceDirectory `
-                    -Diagnostics $diagnostics -ControlPaths $controlPaths -Baseline $baseline
+                    -Diagnostics $diagnostics -CorpusUnits $measuredUnits -ControlUnits $controlUnits -Baseline $baseline
                 $verdict = Get-Verdict -Run $run
                 $attributed = @($run.Corpora | Where-Object State -ceq "GuardsFailed")
                 $killing = @($attributed | ForEach-Object { $corpus = $_.Corpus; $_.FailingCases | ForEach-Object { "${corpus}: $_" } })
@@ -701,7 +1073,9 @@ try {
                 $aborted = @($run.Corpora | Where-Object { $_.Aborted } | ForEach-Object { $_.Corpus })
                 $partial = @()
                 $otherErrors = @($run.Corpora | Where-Object State -ceq "OtherErrors" | ForEach-Object { $_.Corpus })
+                $unbuilt = @($run.Corpora | Where-Object State -ceq "ImportsFailed" | ForEach-Object { "$($_.Corpus) ($($_.ImportFailure))" })
                 if ($otherErrors.Count -gt 0) { $partial += "other elaboration errors: $($otherErrors -join ', ')" }
+                if ($unbuilt.Count -gt 0) { $partial += "not elaborated, its imports do not build against the mutated model: $($unbuilt -join ', ')" }
                 if ($stopped.Count -gt 0) { $partial += "stopped at its deadline: $($stopped -join ', ')" }
                 if ($aborted.Count -gt 0) { $partial += "Lean aborted: $($aborted -join ', ')" }
                 $reason = switch ($verdict) {
@@ -766,9 +1140,12 @@ try {
         minimumTimeoutSeconds = $MinimumTimeoutSeconds
         inputs = $digestsBefore
         fixtureInputs = $fixtureDigests
+        fixtureOrigins = $fixtureOrigins
         repositoryUnchanged = $repositoryUnchanged
         inputsUnchanged = $inputsUnchanged
         baseline = [ordered]@{ seconds = $baselineSeconds; problems = $baselineProblems; run = $baseline }
+        incompatibleCorpora = @($incompatible)
+        measuredCorpora = @($measuredUnits | ForEach-Object { $_.Name })
         mutants = @($results)
     }
     $document | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $diagnostics "results.json") -Encoding utf8
@@ -793,13 +1170,17 @@ try {
             default { return $outcome.State }
         }
     }
+    $controlCell = {
+        param($Outcomes)
+        if (@($Outcomes).Count -eq 0) { return "-" }
+        return (@($Outcomes | ForEach-Object { if ($_.State -ceq "Clean" -or $_.State -ceq "GuardsFailed") { "$($_.FailingGuards)" } else { $_.State } }) -join ", ")
+    }
     $table += "| (baseline) | - | $(if ($baselineProblems.Count -eq 0) { 'Clean' } else { 'FAILED' }) | - | " +
-        ((@($corpora | ForEach-Object { & $cell $baseline.Corpora $_.Name })) -join " | ") +
-        " | $(@($baseline.Controls | ForEach-Object { "$($_.FailingGuards)" }) -join ', ') | $baselineSeconds |"
+        ((@($corpora | ForEach-Object { if ($incompatibleNames -ccontains $_.Name) { "Incompatible" } else { & $cell $baseline.Corpora $_.Name } })) -join " | ") +
+        " | $(& $controlCell $baseline.Controls) | $baselineSeconds |"
     foreach ($summary in $results) {
-        $controls = if (@($summary.Controls).Count -eq 0) { "-" } else { (@($summary.Controls | ForEach-Object { if ($_.State -ceq "Clean" -or $_.State -ceq "GuardsFailed") { "$($_.FailingGuards)" } else { $_.State } }) -join ", ") }
         $table += "| $($summary.Name) | $($summary.Group) | $($summary.Verdict) | $(if ($summary.Expect) { $summary.Expect } else { '-' }) | " +
-            ((@($corpora | ForEach-Object { & $cell $summary.Corpora $_.Name })) -join " | ") + " | $controls | $($summary.Seconds) |"
+            ((@($corpora | ForEach-Object { & $cell $summary.Corpora $_.Name })) -join " | ") + " | $(& $controlCell $summary.Controls) | $($summary.Seconds) |"
     }
 
     $killers = @()
@@ -808,6 +1189,12 @@ try {
             $shown = @($summary.KillingCases | Select-Object -First 12)
             $more = @($summary.KillingCases).Count - $shown.Count
             $killers += "- ``$($summary.Name)``: " + ($shown -join "; ") + $(if ($more -gt 0) { "; and $more more (results.json)" } else { "" })
+        }
+
+        foreach ($outcome in @($summary.Corpora) + @($summary.Controls)) {
+            if ($outcome.State -ceq "ImportsFailed") {
+                $killers += "- ``$($summary.Name)`` ($($outcome.Corpus)): not elaborated, its imports do not build against the mutated model: $($outcome.ImportFailure)"
+            }
         }
 
         foreach ($control in @($summary.Controls)) {
@@ -821,7 +1208,14 @@ try {
         }
     }
 
-    $summaryText = @("# Lean-model mutants at $($snapshotBefore.Head)$(if ($corpusCommit) { " (corpora of $corpusCommit)" } else { '' })", "") + $table + @("", "Failing cases and survivors:", "") + $killers +
+    $revision = @()
+    if ($incompatible.Count -gt 0) {
+        $revision = @("", "Corpora of $corpusCommit that the current model cannot run (a property of that revision: neither a baseline failure nor a mutant outcome; no mutant was measured against them):", "") +
+            @($incompatible | ForEach-Object { "- $($_.Corpus) (``lean/$($_.Module)``): $($_.Detail)" })
+    }
+
+    $summaryText = @("# Lean-model mutants at $($snapshotBefore.Head)$(if ($corpusCommit) { " (corpora of $corpusCommit)" } else { '' })", "") + $table + $revision +
+        @("", "Failing cases and survivors:", "") + $killers +
         @("", "Repository unchanged: $repositoryUnchanged. Inputs unchanged: $inputsUnchanged.")
     $summaryText | Set-Content -LiteralPath (Join-Path $diagnostics "summary.md") -Encoding utf8
     Get-Content -LiteralPath $record | Out-Host
@@ -829,6 +1223,9 @@ try {
     if (-not $repositoryUnchanged) { $problems += "the run changed the repository" }
     if (-not $inputsUnchanged) { $problems += "the run changed a copied input under lean/" }
     foreach ($problem in $baselineProblems) { $problems += "baseline: $problem" }
+    foreach ($entry in $incompatible) {
+        $problems += "corpus revision ${corpusCommit}: $($entry.Corpus) is incompatible with the current model: $($entry.Detail)"
+    }
     foreach ($summary in $results) {
         if (-not $summary.MeetsExpectation) {
             $detail = if (@($summary.MissingRequiredKillers).Count -gt 0 -and $summary.Verdict -ceq "Killed") {

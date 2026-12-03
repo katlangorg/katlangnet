@@ -1,4 +1,5 @@
-# The mutant catalog of scripts/run-lean-model-mutants.ps1 (docs/design/lean-model-mutation-campaign-2026-11.md).
+# The mutant catalog of scripts/run-lean-model-mutants.ps1 (docs/design/lean-model-mutation-campaign-2026-12.md,
+# the fixture and the current measurements; lean-model-mutation-campaign-2026-11.md, the dated pilot report).
 #
 # Each mutant changes ONE decision of the Lean model. `Edits` are literal text substitutions on
 # lean/KatLang.lean: every `Find` must occur EXACTLY ONCE in the current model (the runner reports any
@@ -10,6 +11,8 @@
 #   Group            hunt-gaps      the three mutants no generated corpus killed during the 2026-11-20 hunt (F02-F04)
 #                    extension      controls for the rules the hunt report named as the next targets
 #                    hunt-controls  the seven other mutants of the hunt, which the corpora already killed then
+#                    parent-lookup  the decisions of the structural parent declaration search (`parentProperty?`
+#                                   and the lookup derived from it); select it with -Groups, it is in no default
 #   Rule             the rule the model implements at the edited site
 #   Change           what the mutant does instead
 #   Note             what to know when reading its result (optional)
@@ -20,7 +23,14 @@
 #   Gap              for a Survives entry: where the missing witness is tracked
 #
 # When the model changes at an edited site, re-derive the anchor from the new text and re-measure the
-# entry; never loosen an anchor so that it matches more than one place.
+# entry; never loosen an anchor so that it matches more than one place. One match shows where the
+# text is, not that a run reaches it: give an entry a witness that fails under it.
+#
+# Write a substitution in a form the modules a corpus imports still build against. The host-parent
+# corpus imports `KatLangArityLaws.BreakpointReplay`, so `EvaluatorDialogue` and `EvaluatorCore` are
+# rebuilt against every mutant, and their proof procedures follow the evaluator bodies: they have no
+# case for `discard` or `mapM` over a recursive demand, for example. A mutant they reject leaves that
+# corpus unmeasured (ImportsFailed in the run), which is not a kill.
 @{
     Mutants = @(
         @{
@@ -28,9 +38,10 @@
             Group = 'hunt-gaps'
             Rule = 'Postfix selection demands and validates each selector left to right; an invalid position ends the selection before a later selector is demanded (call-by-need.md, selective reads; F02).'
             Change = '`selectMany`, the one selection loop of every reader, demands every selector before it validates any position.'
-            Note = 'Re-anchored 2026-12-03 when the three selection loops became one (`selectMany`). The earlier anchor, the loop of `selectWith`, stopped being reached from the `.index` arm with issue #204 (`108268c7`), which selects through `selectPositionsWith` and `selectViewWith`; both are now `selectMany`.'
+            Note = 'Re-anchored 2026-12-03 when the three selection loops became one (`selectMany`). The earlier anchor, the loop of `selectWith`, stopped being reached from the `.index` arm with issue #204 (`108268c7`), which selects through `selectPositionsWith` and `selectViewWith`; both are now `selectMany`. One match of the anchor does not show that the arm runs the loop: the five witnesses do, one whole program per receiver kind of the arm (a list of deferred positions, a pending `filter`, an argument view, a retained collector) and the stop at an invalid position.'
             Expect = 'Killed'
             RequiredKillers = @('hunt-selection-invalid-position-stops-before-later-selector')
+            Witnesses = @('select_list_selectors_in_order', 'select_stops_before_later_selector', 'select_filter_selectors_in_order', 'select_view_selectors_in_order', 'select_collector_selectors_in_order')
             Edits = @(
                 @{
                     Find = @'
@@ -53,30 +64,21 @@
         @{
             Name = 'map-right-to-left'
             Group = 'hunt-gaps'
-            Rule = '`map` invokes its callback on the collection items from left to right (sequences-lists-and-calls.md, collection builtins; F03).'
-            Change = 'Each `mapLoop` step maps the rest of the collection before its own item.'
+            Rule = 'When a run returns a mapped list of known positions, whole-value materialization reads the positions left to right. Callbacks for positions first demanded by that read run in the same order (sequences-lists-and-calls.md, lazy collections and pipelines; F03).'
+            Change = 'The whole-value read of a list reads its positions from the last to the first, so the callbacks of a mapped list run right to left.'
+            Note = 'Re-derived 2026-12-03. Since issue #204 (`108268c7`) `map` builds a list of deferred positions and a position runs its callback when it is read, so the callbacks run in the order of the read: for a run result that is the materialized form (the `materializedBuiltin` step). The earlier anchor, the eager `mapLoop`, still matched once, but a source program reaches that loop with ONE item only (the step of one mapped position), where its order shows nothing: on 2026-12-03 that substitution survived all four corpora. The edit changes every list a run materializes, not only a mapped one; the required killer and the witness are the `map` programs.'
             Expect = 'Killed'
             RequiredKillers = @('hunt-builtin-map-callbacks-run-in-collection-order')
+            Witnesses = @('map_callbacks_in_collection_order')
             Edits = @(
                 @{
                     Find = @'
-      | item :: rest => do
-          let mappedOut <- withCtx
+            | .listValue items => do
+                pure (Result.listValue (<- items.mapM position), 1)
 '@
                     Replace = @'
-      | item :: rest => do
-          let restMapped0 <- mapLoop rest
-          let mappedOut <- withCtx
-'@
-                }
-                @{
-                    Find = @'
-          let restMapped <- mapLoop rest
-          pure (mappedOut.fst :: restMapped)
-'@
-                    Replace = @'
-          let restMapped := restMapped0
-          pure (mappedOut.fst :: restMapped)
+            | .listValue items => do
+                pure (Result.listValue (<- items.reverse.mapM position).reverse, 1)
 '@
                 }
             )
@@ -86,18 +88,20 @@
             Group = 'hunt-gaps'
             Rule = 'A comparison chain evaluates each operand exactly once, in written order (syntax.md, comparison chains; F04).'
             Change = 'Every link also evaluates all later operands before it compares, so later operands run more than once.'
+            Note = 'Re-anchored 2026-12-03. Issue #204 (`108268c7`) put the whole-value read of an `==` / `!=` link between the operand and the comparison, so the two lines of the earlier anchor are no longer adjacent. The substitution is unchanged and still follows the link operand directly.'
             Expect = 'Killed'
             RequiredKillers = @('hunt-comparison-chain-operands-once')
+            Witnesses = @('compare_chain_operands_once')
             Edits = @(
                 @{
                     Find = @'
+    | link :: rest => do
         let next <- rec.eval link.operand ctx env
-        let linkHolds <- applyComparison
 '@
                     Replace = @'
+    | link :: rest => do
         let next <- rec.eval link.operand ctx env
         let _ <- rest.mapM (fun l => rec.eval l.operand ctx env)
-        let linkHolds <- applyComparison
 '@
                 }
             )
@@ -107,8 +111,9 @@
             Group = 'extension'
             Rule = 'NEED-04, group-aware: a callable-bearing occurrence of a repeated name waits as a pending obligation while its group has no value anchor; its VALUE is not demanded (`Same(Bad, Bad)` is 0).'
             Change = 'A callable-bearing occurrence without an anchor demands its own VALUE at once (the former VALUE-first order).'
-            Note = 'Demanding a cyclic reference never ends in the model: the two `reference-cycle-…` specification cases recurse until Lean aborts that module (about three minutes), so the specification corpus reports no guard for this mutant; the kill is the host-parent corpus''s.'
+            Note = 'Demanding a cyclic reference never ends in the model: the two `reference-cycle-…` specification cases recurse until Lean aborts that module (about three minutes), so the specification corpus reports no guard for this mutant; the kill is the host-parent corpus''s. Rewritten 2026-12-03 to demand through `capabilities.whole`, the read repeated-name agreement makes since issue #204: the host-parent corpus imports `KatLangArityLaws.EvaluatorCore`, whose monotonicity proof of the binder has no case for a `capabilities.value` read there (`unsolved goals`), so the earlier substitution left that corpus unmeasured.'
             Expect = 'Killed'
+            Witnesses = @('need04_reference_group_demands_no_value')
             Edits = @(
                 @{
                     Find = @'
@@ -120,7 +125,7 @@
           let agreed <- match group.anchor with
             | some anchor => checkAnchor capabilities name anchor family [address]
             | none => do
-                let _ <- capabilities.value address
+                let _ <- capabilities.whole address
                 pure true
 '@
                 }
@@ -131,18 +136,21 @@
             Group = 'extension'
             Rule = 'NEED-04, the mixed schedule: the first value-only occurrence of a repeated name demands its own VALUE before the earlier pending callable VALUEs, which follow in occurrence order.'
             Change = 'The first value-only occurrence demands the pending callable VALUEs first and its own VALUE after them.'
+            Note = 'Re-anchored 2026-12-03. Since issue #204 (`108268c7`) repeated-name agreement compares WHOLE values: a value-only occurrence and `checkAnchor` read `capabilities.whole` (the VALUE demand, then the value materialized). The substitution demands the pending cells through the same read, so only the order changes.'
             Expect = 'Killed'
+            RequiredKillers = @('hunt-need-repeated-name-value-contribution-anchors')
+            Witnesses = @('need04_anchor_value_before_pending')
             Edits = @(
                 @{
                     Find = @'
     | none => do
-        let own <- capabilities.value address
+        let own <- capabilities.whole address
         match group.anchor with
 '@
                     Replace = @'
     | none => do
-        let _ <- (if group.anchor.isNone then group.pending else []).mapM capabilities.value
-        let own <- capabilities.value address
+        let _ <- (if group.anchor.isNone then group.pending else []).mapM capabilities.whole
+        let own <- capabilities.whole address
         match group.anchor with
 '@
                 }
@@ -176,7 +184,7 @@
             Group = 'extension'
             Rule = '`take` over a retained collector demands and validates its count BEFORE any element (`xs.take(0)` over `F(1 / 0)` is `[]`).'
             Change = '`take` over a retained collector demands the collector''s first element before its count; the kept prefix is otherwise unchanged.'
-            Note = 'Gap G1 until 2026-11-22: the two LanguageSpec cases below closed it. The control witnesses stay required.'
+            Note = 'Gap G1 until 2026-11-22: the two LanguageSpec cases below closed it. The control witnesses stay required. Rewritten 2026-12-03 as a `match` with a plain bind: the host-parent corpus imports `KatLangArityLaws.EvaluatorDialogue`, whose request-order proof has no case for `discard` or `mapM` over a recursive demand (`unsolved goals`), so the earlier substitution left that corpus unmeasured. The demand made is the same: the slice''s first cell, when there is one.'
             Expect = 'Killed'
             RequiredKillers = @('selective-collector-take-zero-demands-no-element', 'selective-collector-take-count-error-precedes-elements')
             Witnesses = @('take_zero_skips_failing_first', 'take_count_ticks_before_first_element', 'take_count_failure_outranks_first_element')
@@ -189,7 +197,11 @@
                     Replace = @'
             if let some slice <- EvalBody.retainedSliceAt? rec address then
               if b == Builtin.takeBuiltin then
-                discard ((slice.take 1).mapM rec.demandNeedRecursive)
+                match slice with
+                | first :: _ => do
+                    let _ <- rec.demandNeedRecursive first
+                    pure ()
+                | [] => pure ()
               let suffixArgs <- prepareControls metadata.suffixArgs controlItems
 '@
                 }
@@ -292,18 +304,18 @@
             Group = 'hunt-controls'
             Rule = 'A comparison chain evaluates every operand, also after a link is false (no short circuit).'
             Change = 'The chain stops at the first false link without evaluating the later operands.'
+            Note = 'Re-anchored 2026-12-03 for the same reason as `compare-preevaluate` (issue #204 separated the two lines after the link head). The substitution is unchanged: the test of `holds` is the first thing a link does.'
             Expect = 'Killed'
+            Witnesses = @('compare_chain_evaluates_past_false_link')
             Edits = @(
                 @{
                     Find = @'
     | link :: rest => do
         let next <- rec.eval link.operand ctx env
-        let linkHolds <- applyComparison
 '@
                     Replace = @'
     | link :: rest => if !holds then pure (Result.bool false, 1) else do
         let next <- rec.eval link.operand ctx env
-        let linkHolds <- applyComparison
 '@
                 }
             )
@@ -433,6 +445,127 @@
 '@
                     Replace = @'
         | _ => EvalBody.evalPropertyDemandCounted rec resolvedAlgorithm ctx env
+'@
+                }
+            )
+        }
+        @{
+            Name = 'parent-lookup-outermost-level'
+            Group = 'parent-lookup'
+            Rule = 'The structural parent declaration search selects the NEAREST level of the chain that declares the name: a nearer declaration shadows every outer one (`parentProperty?`; ownership-and-lookup.md, ownership-first lookup).'
+            Change = 'The walk prefers the OUTERMOST declaring level: a level''s own declaration is used only when no level above it declares the name.'
+            Note = 'Thin margin, measured 2026-12-03: one SemanticExplorer guard (a user `if` shadowing the prelude''s) and three host-parent cases. Every LanguageSpec guard passes under the mutant.'
+            Expect = 'Killed'
+            RequiredKillers = @('special__huntA12Shadow1Sh06UserIfInLoop', 'HP-02b')
+            Witnesses = @('parent_lookup_nearest_level', 'parent_program_nearest_declaration')
+            Edits = @(
+                @{
+                    Find = @'
+  match lookupPropDefAny? (ScopeCtx.props sc) name with
+  | some prop => some (sc, prop)
+  | none =>
+      match sc with
+      | .mk (some sc') _ _ _ _ _ _ _ => parentProperty? sc' name
+      | .mk none _ _ _ _ _ _ _       => none
+'@
+                    Replace = @'
+  let own := (lookupPropDefAny? (ScopeCtx.props sc) name).map fun prop => (sc, prop)
+  match sc with
+  | .mk (some sc') _ _ _ _ _ _ _ => (parentProperty? sc' name) <|> own
+  | .mk none _ _ _ _ _ _ _       => own
+'@
+                }
+            )
+        }
+        @{
+            Name = 'parent-lookup-last-duplicate'
+            Group = 'parent-lookup'
+            Rule = 'Within the declaring level the search selects that level''s FIRST declaration of the name (`parentProperty?` over `lookupPropDefAny?`).'
+            Change = 'The level''s LAST declaration of the name is selected.'
+            Note = 'A body that declares a name twice is refused when it is entered (`ActivatedBody.check`, `duplicateProperty`), and the parser rejects such source (`DuplicateProperty`), so only a level whose body is never entered shows the choice: a host-built tree read through a dot route, the second witness.'
+            Expect = 'Survives'
+            Gap = 'G3 (lean-model-mutation-campaign-2026-12.md, section 5): no corpus program holds two declarations of one name in a level whose body is never entered'
+            Witnesses = @('parent_lookup_first_duplicate', 'parent_program_first_duplicate')
+            Edits = @(
+                @{
+                    Find = @'
+  match lookupPropDefAny? (ScopeCtx.props sc) name with
+  | some prop => some (sc, prop)
+'@
+                    Replace = @'
+  match lookupPropDefAny? (ScopeCtx.props sc).reverse name with
+  | some prop => some (sc, prop)
+'@
+                }
+            )
+        }
+        @{
+            Name = 'parent-lookup-start-level'
+            Group = 'parent-lookup'
+            Rule = 'The search returns the declaring level AS FOUND: the member is wired under the level that declares it and the owner is rebuilt from that level (`parentProperty?`, consumed by `lookupInParentsDirect` and `lookupInParentsStructuralProperty`).'
+            Change = 'A declaration found in an outer level is returned with the level the search STARTED at.'
+            Note = 'The broad control of the group: every read of an ancestor''s declaration from a nested level goes through it (387 failing guards on 2026-12-03).'
+            Expect = 'Killed'
+            RequiredKillers = @('reference-head-resolves-in-its-own-scope', 'sem2b/v2/sys/tick/owners/chain')
+            Witnesses = @('parent_lookup_declaring_level', 'parent_lookup_member_under_declaring_level', 'parent_lookup_owner_is_declaring_level', 'parent_program_member_in_declaring_level')
+            Edits = @(
+                @{
+                    Find = @'
+      | .mk (some sc') _ _ _ _ _ _ _ => parentProperty? sc' name
+      | .mk none _ _ _ _ _ _ _       => none
+
+/-- The nearest level of the chain `sc` whose properties declare `name`, wired under that level:
+'@
+                    Replace = @'
+      | .mk (some sc') _ _ _ _ _ _ _ => (parentProperty? sc' name).map fun (_, prop) => (sc, prop)
+      | .mk none _ _ _ _ _ _ _       => none
+
+/-- The nearest level of the chain `sc` whose properties declare `name`, wired under that level:
+'@
+                }
+            )
+        }
+        @{
+            Name = 'parent-lookup-member-under-start'
+            Group = 'parent-lookup'
+            Rule = 'The ownership-first chain wires the selected member under the level that DECLARES it, so the member''s body resolves names in its own declaring scope (`lookupInParentsStructuralProperty`).'
+            Change = 'The member is wired under the level the search started at; the binding and the rebuilt owner stay the declaring level''s.'
+            Note = 'No LanguageSpec guard fails (2026-12-03): the kills are two SemanticExplorer pairs, the three variants of one SEM-2C case and ten host-parent cases.'
+            Expect = 'Killed'
+            RequiredKillers = @('sem2b/v2/sys/tick/owners/chain', 'HP-06c')
+            Witnesses = @('parent_lookup_member_under_declaring_level', 'parent_program_member_in_declaring_level')
+            Edits = @(
+                @{
+                    Find = @'
+      binding := prop,
+      alg := Algorithm.withParent (some level) prop.alg
+    }
+'@
+                    Replace = @'
+      binding := prop,
+      alg := Algorithm.withParent (some sc) prop.alg
+    }
+'@
+                }
+            )
+        }
+        @{
+            Name = 'parent-lookup-owner-wrapper'
+            Group = 'parent-lookup'
+            Rule = 'The owner of a parent-chain selection is the declaring level itself, rebuilt with its own parameters and parent, so an ancestor read and a direct read of one property share one cache key (`lookupInParentsStructuralProperty`).'
+            Change = 'The owner is the lookup wrapper `Algorithm.forOpens level`, whose PARENT is the declaring level: one scope level too many in the owner identity.'
+            Expect = 'Killed'
+            RequiredKillers = @('hunt-cache-explicit-call-establishes-inner-reads-cached')
+            Witnesses = @('parent_lookup_owner_is_declaring_level')
+            Edits = @(
+                @{
+                    Find = @'
+    let owner := match level with
+      | .mk parent params opens props output _ _ id =>
+          Algorithm.mk parent (Algorithm.normalParameters params) opens props output id
+'@
+                    Replace = @'
+    let owner := Algorithm.forOpens level
 '@
                 }
             )

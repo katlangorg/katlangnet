@@ -1,0 +1,525 @@
+# Lean-model mutation campaign — fixture and catalog repair (2026-12-03)
+
+Tool: `scripts/run-lean-model-mutants.ps1`. Catalog: `scripts/lean-model-mutants.psd1`. Witness
+module: `scripts/LeanMutationWitnesses.lean`.
+Results (gitignored, machine-local): `artifacts/validation/lean-model-mutants-*/`.
+
+The pilot report, `lean-model-mutation-campaign-2026-11.md`, is kept as it was written: what the
+campaign answers, the verdict classes, the measurements of 2026-11-22 and the cadence recommendation
+are there. This note records what had stopped working by `a345bc9a`, how the fixture is built now,
+the catalog sites re-derived against the current evaluator, the new `parent-lookup` group and the
+measurements of 2026-12-03. Where the two disagree about the fixture, a catalog entry, a count or a
+duration, this note is the current one.
+
+## 1. What had stopped working at `a345bc9a`
+
+Four separate things. The first three were found with the committed tool before any edit, the
+fourth by the first complete run of the repaired one:
+
+1. **The fixture did not build.** `lean/CoreTests/HostParentDifferential.lean` imports
+   `KatLangArityLaws.BreakpointReplay` since `f64d8c89` (2026-12-02), which imports
+   `KatLangArityLaws.EvaluatorDialogue` and `KatLangArityLaws.EvaluatorCore`. The runner copied one
+   fixed support module, `CoreTests/StructuralIdentity.lean`, and built `KatLang
+   CoreTests.StructuralIdentity`. In that fixture the unmodified host-parent corpus stops at its
+   first line (`CoreTests/HostParentDifferential.lean:1:0: error: unknown module prefix
+   'KatLangArityLaws'`; the runner's two steps repeated by hand on the files of `a345bc9a`), so the
+   baseline was not clean and no mutant was measured.
+2. **Three anchors matched nothing.** `-CheckCatalog` on the committed catalog reported
+   `compare-preevaluate`, `compare-short-circuit` and `need04-pending-before-anchor` as "matches 0
+   times" and the other fourteen as applying. Issue #204 (`108268c7`, 2026-11-23) rewrote all three
+   sites.
+3. **One anchor matched once, which alone shows nothing about reachability.**
+   `select-demand-all-first` had no witness. Its earlier anchor is the precedent: the loop of
+   `selectWith` matched exactly once from `108268c7` until `c474cfc4` while the `.index` arm no
+   longer ran it (section 4 of the pilot report).
+4. **A second anchor matched once at a decision no source program observes any more.**
+   `map-right-to-left` reordered the eager loop of `EvalBody.evalMapCounted`. With the fixture
+   repaired it applied, built and survived all four corpora (0 / 0 / 0 / 0, run
+   `lean-model-mutants-20261203T141720Z-43180`), where the pilot had it killed by 3 / 0 / 3 / 0.
+   Issue #204 again: `map` now builds a list of deferred positions (section 3).
+
+## 2. The fixture now
+
+**Imports are read, not listed.** For each corpus the runner reads the `import` commands of the
+module's header and copies every imported module that exists under `lean/`, transitively; a name
+with no file there is a toolchain module. The model is never among them: its copy is written per
+candidate. Nothing else is copied, so the fixture holds exactly what the measured modules need:
+
+| Corpus | Module | `#guard` commands | Local modules it imports (dependency order) |
+| --- | --- | --- | --- |
+| LanguageSpec | `lean/LanguageSpecCases.lean` | 825 | none |
+| SemanticExplorer | `lean/SemanticExplorerCases.lean` | 3,229 | none |
+| SEM-2C | `lean/CoreTests/SemanticGeneratedCases.lean` | 910 | none |
+| HostParent | `lean/CoreTests/HostParentDifferential.lean` | 2,196 | `CoreTests/StructuralIdentity.lean`, `KatLangArityLaws/EvaluatorDialogue.lean`, `KatLangArityLaws/EvaluatorCore.lean`, `KatLangArityLaws/BreakpointReplay.lean` |
+
+The run's record states the list it derived (`fixture: ...`), and `results.json` holds every copied
+file's digest and origin (`fixtureInputs`, `fixtureOrigins`).
+
+**Imports are rebuilt for every candidate.** They depend on the model, so each step is: build the
+model (`lake build KatLang`), then per corpus build its imports as explicit module targets (`lake
+build +CoreTests.StructuralIdentity +KatLangArityLaws.EvaluatorDialogue ...`) and elaborate the
+corpus. The import build has its own log (`<candidate>-<corpus>-imports.log`), its own baseline time
+and its own deadline.
+
+**A proof module that rejects a mutant is not a kill.** Three of the host-parent corpus's imports
+are proof modules, and a proof can fail for a mutated model where no program behaves differently, or
+simply because its script follows the text of the definition. When a corpus's imports do not build,
+that corpus is not elaborated and reports no guard (`ImportsFailed`). The summary names the module
+and the first error with its Lean source location. Such a mutant is Killed only if another corpus has a
+failing guard, otherwise Inconclusive, and the run fails. The remedy is to write the substitution
+in a form the imports still build against (section 3, the two rewritten substitutions), not to
+count the rejection.
+
+**Control modules may import local modules.** The witness module and every `-ControlModules` file
+are copied to `Controls/` and get the same treatment: their imports are copied from the working
+tree and built for each candidate. An existing guard module can therefore run as a control beside
+the witnesses. If its proof imports reject the mutant, the control is reported `ImportsFailed`; a
+control never decides a verdict, and that outcome does not fail the run.
+
+**Witness ids are checked before anything is built.** A `Witnesses` id must be the label the run
+gives a guard of the witness module (the `-- <id>:` line above it). `-CheckCatalog` reports an id
+that is no such label as INVALID, and a run stops on it before the baseline. (A comment such as
+`-- id: [a, b] ...` is labelled `id [a, b]`: the labelling keeps a leading bracket as a role, as it
+does for the generated corpora.)
+
+**Current model, historical corpus.** `-CorpusRevision <commit>` still means: the working tree's
+model against the corpora of that commit. The corpora and the modules they import now both come
+from the commit; the configuration, the model and the controls with their imports come from the
+working tree. One workspace holds one file per module, so a module wanted from both sides with
+different contents is refused before the baseline. A corpus of that commit which the current model
+cannot run is a property of the revision, and the run reports it as such:
+
+| What fails on the unmodified model | Without `-CorpusRevision` | With `-CorpusRevision` |
+| --- | --- | --- |
+| the model build, a control, a control's imports | baseline failure, no mutant runs | baseline failure, no mutant runs |
+| Lean aborts while running a corpus | baseline failure, no mutant runs | baseline failure, no mutant runs |
+| a corpus: its imports do not build, it does not elaborate, or a guard fails (for a commit also: it has no such file) | baseline failure, no mutant runs | that corpus is **Incompatible**: listed in its own section of `summary.md` and in `incompatibleCorpora`, left out of every mutant's steps; the mutants are measured over the other corpora (`measuredCorpora`), and the run ends nonzero with "corpus revision <commit>: <corpus> is incompatible with the current model: ..." |
+
+An incompatible corpus is thus never a baseline failure of the candidate and never a mutant
+outcome. `Expect` is not enforced for a historical run, as before. Section 7 has the measured cases.
+
+## 3. The re-derived sites
+
+For each site: the rule (unchanged in the catalog), the decision in the current model, the
+substitution, and the evidence that the substitution lands on a decision a run reaches. Line numbers
+are `lean/KatLang.lean` at `a345bc9a`. A witness is a guard of the witness module that passes on
+the unmodified model and fails under the mutant. The witnesses of this section run whole programs
+through the public run (`runResultM` from `EvalState.empty`) and read the outcome together with the
+`tick()` counter of the exit state.
+
+### Comparison chains: `compare-preevaluate`, `compare-short-circuit`
+
+Rules: a chain evaluates each operand exactly once, in written order, and evaluates every operand
+also after a link is false (`syntax.md`, comparison chains). The decision is the link loop
+`EvalBody.evalComparisonLinksCounted` (line 14336), the only caller of `applyComparison` for a
+chain; `EvalBody.evalComparisonCounted` enters it for every `.comparison` expression. Issue #204
+put the whole-value read of an `==` / `!=` link between the operand's evaluation and the
+comparison, so the two adjacent lines both anchors used no longer exist. The anchor is now the head
+of the link arm with the operand's evaluation (line 14339, one match):
+
+```lean
+    | link :: rest => do
+        let next <- rec.eval link.operand ctx env
+```
+
+Both substitutions are unchanged in substance: `compare-preevaluate` evaluates every later operand
+right after the link's own, `compare-short-circuit` returns `false` before the operand when an
+earlier link did not hold.
+
+| Mutant | Witness | Unmodified model | Under the mutant |
+| --- | --- | --- | --- |
+| `compare-preevaluate` | `compare_chain_operands_once`: `0 < tick() < tick()` | `true`, 2 ticks | fails (the last operand runs twice) |
+| `compare-short-circuit` | `compare_chain_evaluates_past_false_link`: `2 < 1 < tick()` | `false`, 1 tick | fails (the last operand never runs) |
+
+### NEED-04, the mixed schedule: `need04-pending-before-anchor`
+
+Rule: the first value-only occurrence of a repeated name demands its own VALUE before the earlier
+pending callable VALUEs, which follow in occurrence order (`call-by-need.md`, NEED-04). The decision
+is the value-only arm of `NeedBinder.bindName` (line 9419): `own` is read first, and `checkAnchor`
+then reads `group.pending` in order. Since issue #204 repeated-name agreement compares whole values,
+so both reads are `capabilities.whole` (the VALUE demand, then the value materialized) where the
+earlier anchor named `capabilities.value`. The anchor is the same three lines with the current read
+(one match), and the substitution demands the pending cells through that same read before `own`,
+so the order is the only thing it changes.
+
+Witness `need04_anchor_value_before_pending`: `Same(x, x) = x` / `P = tick() * 0 + 5` /
+`Same(P, tick() + 4)`. On the unmodified model the value-only occurrence runs first (`1 + 4`), the
+pending `P` second (`2 * 0 + 5`): 5, 2 ticks. Under the mutant `P` runs first and the value-only
+occurrence is `2 + 4`: the agreement fails.
+
+### Postfix selection: `select-demand-all-first`
+
+Rule: selection demands and validates each selector left to right, and an invalid position ends it
+before a later selector is demanded (`call-by-need.md`, selective reads; Q-81 in
+`sequences-lists-and-calls.md`). `c474cfc4` made `selectMany` (line 5512) the one loop;
+`selectWith`, `selectPositionsWith` and `selectViewWith` instantiate it, and the `.index` arm of
+`evalCounted` runs the last two. The anchor (line 5515) was already re-derived with that change.
+What it lacked was evidence that the arm reaches the loop for each kind of receiver. The witnesses
+are the EFFECTFUL and OUT OF RANGE cases of the existing selector guards,
+`lean/KatLangArityLaws/SelectionLoopGuards.lean`, restated over the model alone, plus the one
+receiver kind that module does not run through a whole program (a retained collector):
+
+| Witness | Program | Unmodified model |
+| --- | --- | --- |
+| `select_list_selectors_in_order` | `[tick(), tick()][tick(), tick() - 3]` | `2, 4`, 4 ticks |
+| `select_stops_before_later_selector` | `[tick(), tick()][5, tick()]` | `badIndex`, 0 ticks |
+| `select_filter_selectors_in_order` | `Big(n) = tick() > 0 and n > 2` / `F = [1, 2, 3, 4].filter(Big)` / `F[tick() - 1, tick() - 4]` | `3, 4`, 6 ticks |
+| `select_view_selectors_in_order` | `Capture(meta op) = op` / `Add(a, b) = a + b` / `R = Capture(Add(tick(), tick()))` / `R.Arguments[tick(), tick() - 2]` | `2, 2`, 3 ticks |
+| `select_collector_selectors_in_order` | `Pick(*xs) = xs[tick(), tick() - 2]` / `Pick(tick(), tick())` | `2, 2`, 3 ticks |
+
+All five fail under the mutant. Four exercise different receiver paths through the production
+`.index` arm. The fifth uses a list again and checks that an invalid position stops the next demand.
+
+The existing module itself was run as a control beside them (run
+`lean-model-mutants-20261203T152214Z-34780`). It passes on the unmodified model and cannot observe
+this mutant: it imports the selection theorems, and the laws file does not build against the
+changed loop. The first diagnostic at `KatLangArityLaws.lean:1791` prints the nonempty list
+`cell :: rest`. It belongs to `selectMany_step`, whose `rfl` also fails at line 1800.
+The control reports `ImportsFailed`. Under the unrelated
+`map-right-to-left` in the same run its twelve imported modules build and all its guards pass, so
+the rejection is specific to the changed step equation on this pair of mutants. Section 6 lists
+the corpus cases that independently observe the resulting behavior.
+
+### `map` callback order: `map-right-to-left`
+
+When a run returns a mapped list of known positions, whole-value materialization reads those
+positions left to right. Callbacks for positions first demanded by that read run in the same order
+(`sequences-lists-and-calls.md`, lazy collections and pipelines; F03). Since issue #204 `map` invokes nothing
+when it is called: `LazyList.mapItems` allocates one deferred position per source position, and a
+position runs its callback when it is read (`mappedBuiltin`). The callbacks therefore run in the
+order of the read, which for a run result is the materialized form: "a list's positions read in
+order" in the `materializedBuiltin` step of `applyBuiltinCounted` (line 13488).
+
+The earlier anchor, the eager `mapLoop` of `EvalBody.evalMapCounted`, still matches once. A source
+program reaches that loop from the step of ONE mapped position, with a one-item collection, where
+"the rest before the item" changes nothing; its other two callers serve a callback that has no cell,
+which the model's own comment calls the hand-built fixture seam. That is why the substitution
+survived every corpus. The entry is re-derived at the read (one match):
+
+```lean
+            | .listValue items => do
+                pure (Result.listValue (<- items.mapM position), 1)
+```
+
+becomes `(<- items.reverse.mapM position).reverse`: the same positions and the same result shape,
+read from the last to the first. It changes every list a run materializes, not only a mapped one,
+so the entry keeps the `map` case as its required killer.
+
+Witness `map_callbacks_in_collection_order`: `F(x) = x * 10 + tick()` / `[1, 2].map(F)` is
+`[11, 22]` with 2 ticks on the unmodified model and fails under the mutant, which reads the second
+position first. No other witness fails under it: the selection witnesses read positions by index,
+not through materialization.
+
+### Two substitutions rewritten so that the host-parent corpus is measured
+
+With the imports in the fixture, two existing mutants built as models but were rejected by a proof
+module the host-parent corpus imports (found by building the import closure against each catalogued
+substitution by hand, before the first run), which would have left that corpus unmeasured for them.
+Both substitutions now build against those imports. The `take` mutation makes the same element
+demand. The repeated-name mutation also materializes the cell's value through `capabilities.whole`,
+so it can force positions of a lazy list. Its scalar witness isolates the premature demand.
+
+| Mutant | Earlier substitution | Rejected by | Now |
+| --- | --- | --- | --- |
+| `need04-reference-value-at-once` | `let _ <- capabilities.value address` | `KatLangArityLaws/EvaluatorCore.lean:602`: the binder's monotonicity proof has no case for a `capabilities.value` read at that point (`unsolved goals`) | `let _ <- capabilities.whole address`, the read repeated-name agreement makes since issue #204 |
+| `take-first-element-before-count` | `discard ((slice.take 1).mapM rec.demandNeedRecursive)` | `KatLangArityLaws/EvaluatorDialogue.lean:447` (`evalStep_sequential`): the request-order proof has no case for `discard` or `mapM` over a recursive demand (`unsolved goals`) | a `match` on the slice with a plain bind of `rec.demandNeedRecursive first` |
+
+`need04-reference-value-at-once` also gained a witness, `need04_reference_group_demands_no_value`
+(`Same(x, x) = 0` / `P = tick()` / `Same(P, P)`: 0, 0 ticks). Until now its only evidence was the
+host-parent corpus, because the specification corpus aborts under it (the pilot report, section 5).
+
+## 4. The `parent-lookup` group
+
+`a21e4336` made `parentProperty?` (line 4208) the one structural parent declaration search:
+`lookupInParentsDirect` and `lookupInParentsStructuralProperty` (line 7918) are derived from it, and
+the ownership-first chain `lookupLexicalPropertyRaw` consumes the latter. Its rule
+(`ownership-and-lookup.md`, ownership-first lookup) has three decisions: the NEAREST declaring
+level, that level's FIRST declaration of the name, and the declaring level returned as found (the
+member wired under it, the owner rebuilt from it).
+
+The existing guards of those decisions are `lean/KatLangArityLaws/ParentPropertyLookupGuards.lean`.
+Run as a control, that module cannot observe a mutant of the walk, because it imports the theorems
+about it: under every substitution in `parentProperty?` or `lookupInParentsStructuralProperty` the
+import `KatLangArityLaws.ParentPropertyLookup` does not build (`parentProperty?_equation`, proved by
+`rfl`, or `lookupInParentsStructuralProperty_eq_some_iff`). The witness module exercises the
+guard module's chain against the model alone (`parent_lookup_*`). The `parent_program_*` witnesses
+exercise the nearest declaration, first duplicate and member wiring through the public run. For
+the rebuilt owner, the independent whole-program evidence comes from the cache cases in section 6.
+
+Seven scratch mutations were measured (run `lean-model-mutants-20261203T130948Z-41540`, a scratch
+catalog, with the existing guard module as a control; baseline clean). Failing guards are
+LanguageSpec / SemanticExplorer / SEM-2C / HostParent:
+
+| Scratch mutation | Decision | Verdict | Failing guards | Promoted |
+| --- | --- | --- | --- | --- |
+| outermost declaring level wins | nearest level | Killed | 0 / 1 / 0 / 6 | `parent-lookup-outermost-level` |
+| a level's last declaration wins | first duplicate | **Survived** | 0 / 0 / 0 / 0 | `parent-lookup-last-duplicate` (gap G3) |
+| an outer hit is returned with the starting level | declaring level | Killed | 27 / 4 / 3 / 353 | `parent-lookup-start-level` |
+| the member is wired under the starting level | declaring level (member) | Killed | 0 / 2 / 3 / 20 | `parent-lookup-member-under-start` |
+| the owner is the wrapper `Algorithm.forOpens level` | declaring level (owner) | Killed | 3 / 3 / 0 / 27 | `parent-lookup-owner-wrapper` |
+| the rebuilt owner drops the level's parameters | declaring level (owner) | **Survived** | 0 / 0 / 0 / 0 | no |
+| `lookupLexicalPropertyRaw` consults opens before the parent chain | (another rule) | Killed | 2 / 2 / 0 / 110 | no |
+
+Five are in the catalog as the opt-in group `parent-lookup` (`-Groups parent-lookup`; no default
+includes it): one per decision, and three for the declaring level because its three consumers fail
+different cases. Measured again from the catalog they give the same counts (section 6). Two are
+not in the catalog:
+
+- **The parameterless owner.** Only the direct guard `parent_lookup_owner_is_declaring_level`
+  tells it apart. Three whole programs written against it gave the same result on the unmodified
+  model and under the mutation, so whether any program can observe the rebuilt owner's parameters
+  is undetermined. An entry that may be equivalent would be a standing "Survives" with no witness
+  to track (follow-up 3).
+- **Opens before parents.** It changes the order of two passes of the lexical chain, a different
+  rule that the hunt's cases already name (`hunt-open-owner-walk-before-opens`,
+  `hunt-open-prelude-before-opens`), and it costs 762 s per run (the host-parent corpus slows to 523
+  s under it). The witness `lexical_program_parent_before_open` stays in the witness module as a
+  control of that order; no catalog entry requires it.
+
+## 5. Gaps: missing differential witnesses
+
+The pilot's G1 and G2 are closed (the pilot report, section 6). One gap is open:
+
+| Gap | Rule | Witness | Unmodified model | Under `parent-lookup-last-duplicate` |
+| --- | --- | --- | --- | --- |
+| G3 | within the declaring level the search selects the level's FIRST declaration of the name | `parent_lookup_first_duplicate`: the chain's `D` is declared twice in one level (identity slots 11, 12) | 11 | fails |
+| G3 | | `parent_program_first_duplicate`: `Mid = { D = 1 / D = 2 / Leaf = D / 0 }` / `Mid.Leaf`, a host-built tree | 1 | fails |
+
+No corpus guard fails under the mutant, so the choice between duplicates is held by the model's
+theorem and guards alone. The reason is structural, not an oversight of one generator: the parser
+rejects a second declaration of a name in one scope (`DuplicateProperty`), and the model refuses a
+body that declares a name twice when the body is entered (`ActivatedBody.check`,
+`duplicateProperty`). The choice is observable only for a level that holds a duplicate and whose
+body is never entered: a tree built by a host and read through a dot route, which is what the second
+witness does. Whether that is a state the language means to give a result at all, rather than
+refuse, is the question behind the gap (follow-up 2). The catalog records the entry as `Survives`
+with both witnesses required, so the run fails if the mutant becomes Killed or a witness stops
+failing.
+
+## 6. Results at `a345bc9a`
+
+Measured 2026-12-03 on Windows 11, 16 logical processors, Lean 4.35.0, one run at a time, with the
+checkout holding only this change (the three files under `scripts/`). Every run reported the
+repository snapshot and the copied inputs unchanged; the model's SHA-256 was
+`C477A175950F094ACF11161FDE8501513463B8E637FA15F8129A369ECF253CA8` before and after each.
+
+**Baseline.** In every run over the working tree's corpora, and in the run over the corpora of
+`7dab236c`, the unmodified model passed every guard of the four corpora and of the controls (eight
+baselines, 293–344 s each).
+
+**The default groups** (`hunt-gaps`, `extension`; run `lean-model-mutants-20261203T155854Z-22628`,
+every `Expect`, required killer and witness met, exit 0, 63 minutes). Failing `#guard` commands per
+corpus; "s" is the mutant's whole step.
+
+| Mutant | Verdict | LanguageSpec | SemanticExplorer | SEM-2C | HostParent | Witnesses that fail | s |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `select-demand-all-first` | Killed | 1 | 0 | 3 | 0 | the five `select_*` | 295 |
+| `map-right-to-left` | Killed | 3 | 0 | 47 | 0 | `map_callbacks_in_collection_order` | 361 |
+| `compare-preevaluate` | Killed | 1 | 0 | 0 | 0 | `compare_chain_operands_once` (and `compare_chain_evaluates_past_false_link`) | 320 |
+| `need04-reference-value-at-once` | Killed | Lean aborted | 0 | 0 | 22 | `need04_reference_group_demands_no_value` (and `need04_anchor_value_before_pending`) | 551 |
+| `need04-pending-before-anchor` | Killed | 1 | 0 | 0 | 0 | `need04_anchor_value_before_pending` | 425 |
+| `take-not-a-retained-reader` | Killed | 3 | 0 | 0 | 0 | (the three `take_*`) | 308 |
+| `take-first-element-before-count` | Killed | 2 | 0 | 0 | 0 | the three `take_*` | 316 |
+| `decon-target-call-reruns-source` | Killed | 1 | 0 | 0 | 0 | `decon_target_call_twice`, `decon_target_call_after_read` | 300 |
+| `cache-key-local-as-exported` | Killed | 0 | 0 | 0 | 4 | none | 296 |
+| `cache-key-exported-as-local` | Killed | 3 | 0 | 3 | 40 | (the two `decon_*`) | 289 |
+
+Witnesses in parentheses fail without being required by the entry. The killing cases of the
+re-derived sites:
+
+- `select-demand-all-first`: `hunt-selection-invalid-position-stops-before-later-selector` and the
+  three variants of `sem2b/v2/sys/tick/select/receiver-first`.
+- `map-right-to-left`: `hunt-builtin-map-callbacks-run-in-collection-order` (required),
+  `hunt-exposure-dependent-property-evaluated-per-call`,
+  `hunt-exposure-self-contained-property-fresh-in-every-call`, and 47 SEM-2C guards, the three
+  variants of `sem2b/v2/sys/tick/callback/map` among them; the others are further cases whose
+  result holds a list with effectful positions (`callback/filter`, `callback/reduce`,
+  `loop/repeat-rows`, `member/carrier` and more).
+- `compare-preevaluate`: `hunt-comparison-chain-operands-once`.
+- `need04-pending-before-anchor`: `hunt-need-repeated-name-value-contribution-anchors`, now a
+  required killer of the entry.
+- `need04-reference-value-at-once`: 22 host-parent guards in 17 cases (HP-08g–j, HP-09d,
+  HP-14g–n, HP-14s, HP-14t, HP-19z, HP-20f), measured now that the substitution builds against the
+  corpus's imports; the specification corpus still aborts under it.
+
+Thin margins, as in the pilot: `compare-preevaluate`, `need04-pending-before-anchor` and
+`decon-target-call-reruns-source` each die to one guard, `select-demand-all-first` to one
+specification guard and one SEM-2C case, `cache-key-local-as-exported` to one host-parent case.
+
+**The opt-in groups** (`hunt-controls`, `parent-lookup`; run
+`lean-model-mutants-20261203T170149Z-27664`, with the existing guard module
+`lean/KatLangArityLaws/ParentPropertyLookupGuards.lean` as a second control; every `Expect`,
+required killer and witness met, exit 0, 78 minutes).
+
+| Mutant | Verdict | LanguageSpec | SemanticExplorer | SEM-2C | HostParent | Witnesses that fail | Existing guard module | s |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `while-left-to-right` | Killed | 7 | 3 | 13 | 0 | none | passes | 379 |
+| `compare-short-circuit` | Killed | 1 | 4 | 0 | 0 | `compare_chain_evaluates_past_false_link` | passes | 374 |
+| `repeat-count-first` | Killed | 2 | 2 | 0 | 0 | none | passes | 372 |
+| `cache-pub-1-off` | Killed | 9 | 2 | 0 | 6 | none | passes | 381 |
+| `view-count-demands` | Killed | 5 | 4 | 0 | 0 | none | passes | 369 |
+| `binary-right-first` | Killed | 9 | 6 | 30 | 27 | none | passes | 364 |
+| `cache-owner-d1-off` | Killed | 5 | 2 | 0 | 0 | none | passes | 311 |
+| `parent-lookup-outermost-level` | Killed | 0 | 1 | 0 | 6 | `parent_lookup_nearest_level`, `parent_program_nearest_declaration` | imports rejected | 351 |
+| `parent-lookup-last-duplicate` | **Survived** (expected, G3) | 0 | 0 | 0 | 0 | `parent_lookup_first_duplicate`, `parent_program_first_duplicate` | imports rejected | 375 |
+| `parent-lookup-start-level` | Killed | 27 | 4 | 3 | 353 | `parent_lookup_declaring_level`, `parent_lookup_member_under_declaring_level`, `parent_lookup_owner_is_declaring_level`, `parent_program_member_in_declaring_level` | imports rejected | 304 |
+| `parent-lookup-member-under-start` | Killed | 0 | 2 | 3 | 20 | `parent_lookup_member_under_declaring_level`, `parent_program_member_in_declaring_level` | imports rejected | 368 |
+| `parent-lookup-owner-wrapper` | Killed | 3 | 3 | 0 | 27 | `parent_lookup_owner_is_declaring_level` | imports rejected | 368 |
+
+"Imports rejected" is the control's `ImportsFailed`: `KatLangArityLaws/ParentPropertyLookup.lean`
+does not build against the mutant, at `parentProperty?_equation` (lines 77 and 80, "Tactic `rfl`
+failed") for the three substitutions in the walk and at
+`lookupInParentsStructuralProperty_eq_some_iff` (line 255, "Application type mismatch") for the two
+in its consumer. Under the seven mutants of other rules the module builds and every guard passes.
+
+The seven `hunt-controls` mutants are killed as in the pilot, three of them by more guards
+(`cache-pub-1-off` 9 / 2 / 0 / 6, `binary-right-first` 9 / 6 / 30 / 27, `cache-owner-d1-off`
+5 / 2 / 0 / 0). The killing cases of the `parent-lookup` group:
+
+- `parent-lookup-outermost-level`: `special__huntA12Shadow1Sh06UserIfInLoop` (a user `if` that
+  shadows the prelude's) and the host-parent cases HP-02b, HP-04a and HP-11c. Every LanguageSpec
+  guard passes under this mutation (follow-up 1).
+- `parent-lookup-start-level`: 387 guards, among them `reference-head-resolves-in-its-own-scope`,
+  the three variants of `sem2b/v2/sys/tick/owners/chain` and 353 host-parent guards. It is the
+  broad control of the group: every read of an ancestor's declaration from a nested level.
+- `parent-lookup-member-under-start`: `special__huntGenExpoAX0003Pair`,
+  `special__huntGenExpoAX0005Pair`, the three variants of `sem2b/v2/sys/tick/owners/chain` and ten
+  host-parent cases (HP-06c, HP-06d, HP-09d, HP-11c, HP-13a, HP-19l, HP-19m, HP-19r–t). No
+  LanguageSpec guard.
+- `parent-lookup-owner-wrapper`: `hunt-cache-carrier-call-fresh-bare-read-target`,
+  `hunt-cache-carrier-own-member-and-forwarded-read`,
+  `hunt-cache-explicit-call-establishes-inner-reads-cached`, three SemanticExplorer cache cases
+  (`special__huntA3Cache1C02CollectingAliasOnce`, `...C03AliasRead`, `...C04AliasCallEstablishes`)
+  and 27 host-parent guards.
+- `parent-lookup-last-duplicate`: no corpus guard (section 5).
+
+Counted over both runs: 22 mutants, 21 killed, 1 survived as recorded, none invalid, timed out or
+inconclusive. Every substitution builds as a model, and every corpus's imports build against every
+mutant, so no corpus went unmeasured except the specification corpus under
+`need04-reference-value-at-once`, which Lean aborts.
+
+**Runs that did not complete as expected**, kept because they are how two of the defects were found:
+
+- `lean-model-mutants-20261203T141720Z-43180`, the default groups before the `map` entry was
+  re-derived: nine entries as above, `map-right-to-left` Survived (0 / 0 / 0 / 0), exit 1.
+- `lean-model-mutants-20261203T140143Z-54596`, stopped by hand after its first mutant: the run
+  reported two `select_*` witnesses as not failing although their guards had failed, because their
+  comment lines began with a bracket after the id and were labelled with it. The comments were
+  reworded and the id check of section 2 added.
+
+## 7. Older corpus revisions
+
+Three runs of `compare-short-circuit` with `-CorpusRevision`, each against the working tree's
+model. They show the three outcomes a revision can have; `Expect` is not enforced in any of them.
+
+| Run | Corpora of | Its host-parent corpus against the current model | Reported as | The mutant | Exit |
+| --- | --- | --- | --- | --- | --- |
+| `...T153814Z-51012` | `f64d8c89~1` (`16ad4b03`) | imports `CoreTests.StructuralIdentity` only and does not elaborate: 753 errors, the first `Unknown identifier NeedPlan.setInvocation` at line 317 (`385856d6` removed that operation) | Incompatible (`OtherErrors`) | Killed, 1 / 4 / 0 over the three other corpora | 1 |
+| `...T154400Z-46152` | `c474cfc4~1` (`d6de3b3d`) | its imports, taken from that commit, do not build: `KatLangArityLaws/EvaluatorDialogue.lean:360:94`, unsolved goals in `Proofs.KatLang.selectPositionsWith` (that commit's proof, written before `selectMany` existed) | Incompatible (`ImportsFailed`) | Killed, 1 / 4 / 0 over the three other corpora | 1 |
+| `...T154853Z-31768` | `7dab236c` | elaborates cleanly with the imports of that commit (neither changed since) | compatible | Killed, 1 / 4 / 0 / 0 | 0 |
+
+In the first two the baseline row of `summary.md` is Clean with `Incompatible` in the host-parent
+column, `baseline.problems` is empty, the corpus stands in the section "Corpora of <commit> that
+the current model cannot run", and the run ends with "corpus revision <commit>: HostParent is
+incompatible with the current model: ...". The mutant's verdict and its killing cases
+(`comparison-chain-is-eager-after-false`, `special__chainInvalidLater`,
+`special__chainErrorAfterFalse`, `special__huntGenFaultsAF0008`) are the same in all three, and its
+witness `compare_chain_evaluates_past_false_link` fails in each.
+
+A fixture that would need one module in two versions is refused before the baseline:
+`-CorpusRevision c474cfc4~1 -ControlModules lean/KatLangArityLaws/SelectionLoopGuards.lean` stops
+with "lean/KatLangArityLaws/EvaluatorCore.lean is imported from commit d6de3b3d... and from the
+working tree, which hold different versions of it; one fixture cannot serve both".
+
+The older statement that a mutant "survived the corpora of" a revision therefore now needs the
+revision to be compatible, or names the corpora it was measured over. The pilot report's historical
+runs (its sections 5 and 6) predate the host-parent import and were all four-corpus runs.
+
+## 8. Runtime
+
+A step is now about five minutes where the pilot measured about two, because the host-parent
+corpus grew from 648 to 2,196 guards and brings three proof modules that are rebuilt per candidate:
+
+| Step | Seconds (the eight baselines of 2026-12-03) |
+| --- | --- |
+| build the model | 26–32 |
+| LanguageSpec | 22–26 |
+| SemanticExplorer | 54–70 |
+| SEM-2C | 26–30 |
+| HostParent: its imports | 28–36 |
+| HostParent | 131–166 |
+| witness module | 2.4–3.2 |
+| whole baseline | 293–344 |
+
+A mutant takes 285–425 s, and `need04-reference-value-at-once` 527–551 s (Lean aborts the
+specification corpus under it, as in the pilot). The default groups took 63 minutes, the opt-in
+groups with a second control 78 minutes: about 2 h 20 min for all 22 entries. `-CheckCatalog` over
+all four groups takes about two seconds.
+
+```powershell
+# Anchors and witness ids of every group (builds nothing)
+pwsh -NoProfile -File ./scripts/run-lean-model-mutants.ps1 -CheckCatalog -Groups hunt-gaps,extension,hunt-controls,parent-lookup
+
+# The default groups: baseline and ten mutants, about an hour
+pwsh -NoProfile -File ./scripts/run-lean-model-mutants.ps1
+
+# The opt-in groups: baseline and twelve mutants, a little over an hour
+pwsh -NoProfile -File ./scripts/run-lean-model-mutants.ps1 -Groups hunt-controls,parent-lookup
+
+# One mutant with an existing guard module as a control beside the witnesses
+pwsh -NoProfile -File ./scripts/run-lean-model-mutants.ps1 -Mutants select-demand-all-first -ControlModules lean/KatLangArityLaws/SelectionLoopGuards.lean
+
+# The corpora of an earlier commit against the current model
+pwsh -NoProfile -File ./scripts/run-lean-model-mutants.ps1 -CorpusRevision 7dab236c -Mutants compare-short-circuit
+```
+
+Each run leaves its scratch workspace (50–95 MB) under the system temporary directory; the record
+names it.
+
+## 9. Limitations
+
+- The limitations of the pilot report (section 8) stand: the catalog is hand-picked (22 mutants
+  now), anchors are literal text, only the generated corpora decide a verdict, and only the Lean
+  model is perturbed.
+- A corpus whose imports reject a mutant is unmeasured for it. The catalog avoids this for every
+  current entry, by measurement; a new substitution has to be tried against the imports, and a
+  decision whose every formulation a proof module rejects cannot be measured on that corpus at all.
+- The proof modules in the fixture are a dependency of the host-parent corpus, not a subject of the
+  campaign. The run does not report which theorems a mutant falsifies, only that an import stopped
+  building and where.
+- The imports are found from the header's `import` commands. A module located any other way (a
+  Lake glob, a generated file) would not be copied, and the corpus would then fail its baseline,
+  which the run reports.
+- A whole-program witness shows that one program reaches the edited decision. The five
+  `select-demand-all-first` witnesses cover four receiver paths and early termination on a list.
+- `-CorpusRevision` reports an incompatible corpus and measures the rest. It does not make an old
+  corpus runnable: a revision whose corpora name an API the model no longer has stays unmeasured.
+
+## 10. Follow-ups
+
+1. **Nearest level, source side.** `parent-lookup-outermost-level` is held by one SemanticExplorer
+   guard and three host-parent cases. A LanguageSpec case in which two user levels declare the name
+   (`P = 1` / `Mid = { P = 2 / Leaf = P / Leaf }` / `Mid`, the program of
+   `parent_program_nearest_declaration`) would state the rule where the specification is.
+2. **G3.** Decide whether a level that declares a name twice and is read without its body being
+   entered is a state the language defines. If it is, a host-parent case pins the first declaration
+   and the entry becomes `Killed`. If such a tree is to be refused, the choice is unobservable by
+   rule and the entry is retired with that reason.
+3. **The rebuilt owner's parameters.** Decide whether any program observes them (section 4). If
+   none can, the fact belongs in a theorem, not in the catalog.
+4. **Lookup order.** The parent chain before the opens pass has no catalog entry. The scratch
+   mutation is killed (2 / 2 / 0 / 110); it would be the first entry of a group about the order of
+   the lexical chain, if one is wanted.
+5. **Case labels.** The labelling takes the nearest `-- ` line above a guard. 154 of the 2,196
+   host-parent guards follow a case header that continues over several comment lines and are
+   labelled by its last line (`C#`, `the`, `R-1`, ...); guards of a module commented with `/- -/`
+   blocks are labelled `(line N)`. Counts and verdicts are unaffected, but the case list of a kill
+   shows those labels and `RequiredKillers` cannot name such a case.
+6. **Cadence** (the pilot report, follow-up 4). `-CheckCatalog` in the Lean validation job would
+   have reported the three unmatched anchors at `108268c7`, and now reports an unknown witness id.
+   It cannot report an anchor that matches at a decision nothing observes (`select-demand-all-first`
+   before `c474cfc4`, `map-right-to-left` until this note) or a fixture that no longer builds; only
+   a run does. Both remain owner decisions.
+7. **Runtime.** The host-parent corpus and its imports are more than half of every step (section
+   8). If the campaign is to run on a schedule, measuring that corpus only for the entries whose
+   decision a host-built scope can reach is the first thing to look at.

@@ -3,6 +3,11 @@
 Tool: `scripts/run-lean-model-mutants.ps1`. Catalog: `scripts/lean-model-mutants.psd1`.
 Results (gitignored, machine-local): `artifacts/validation/lean-model-mutants-*/`.
 
+> Dated report, kept as evidence of the pilot and not updated: its fixture, its catalog table, its
+> counts and its runtimes describe 2026-11-22 (section 4 holds two later amendments). The fixture as
+> it is built now, the sites re-derived since, the `parent-lookup` group and the measurements of
+> 2026-12-03 are in `lean-model-mutation-campaign-2026-12.md`.
+
 ## 1. What it answers
 
 The generated differential corpora compare C# with the Lean model program by program. A decision of

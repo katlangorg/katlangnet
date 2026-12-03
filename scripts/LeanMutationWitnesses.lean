@@ -1,8 +1,16 @@
 import KatLang
 
--- On-demand controls for the mutants of gaps G1 and G2, written while no corpus program killed them.
--- LanguageSpec cases kill both since 2026-11-22; the catalog still requires these guards to fail.
--- The four differential corpora are measured separately.
+-- On-demand controls of the Lean-model mutation campaign (scripts/run-lean-model-mutants.ps1). The
+-- runner elaborates this module against the unmodified model, where every guard must pass, and
+-- against every mutant, and the catalog names the cases that must then fail (`Witnesses`). A case is
+-- the `-- <id>:` comment line above its guard; the text after the colon must not start with `[`,
+-- which the runner reads as part of the case label. The four differential corpora are measured
+-- separately.
+-- This module imports the model alone, so it elaborates against every mutant that builds: a guard
+-- module that imports theorems about the edited definition does not.
+--
+-- The first five guards are the witnesses of gaps G1 and G2, written while no corpus program killed
+-- those mutants (LanguageSpec cases kill both since 2026-11-22).
 namespace LeanMutationWitnesses
 open KatLang
 
@@ -53,5 +61,169 @@ def deconstruction (a b : String) (rhs rows : List Expr) : Expr :=
 -- decon_target_call_after_read: p, q = tick(), tick() / p, p(), q
 #guard gives (deconstruction "p" "q" [tick, tick] [.resolve "p", .call (.resolve "p") [], .resolve "q"])
   (.sequenceValue [.atom 1, .atom 1, .atom 2])
+
+-- ---------------------------------------------------------------------------------------------
+-- Ordered evaluation (added 2026-12-03): comparison chains, `map`, NEED-04 and postfix selection.
+-- Each guard runs a whole program through the public run and reads the outcome TOGETHER WITH the
+-- `tick()` counter of the exit state, also when the run fails, so it pins which demands ran.
+-- ---------------------------------------------------------------------------------------------
+
+def sub (a b : Expr) : Expr := .binary .sub a b
+def chain (first : Expr) (links : List (ComparisonOp × Expr)) : Expr :=
+  .comparison first (links.map fun (op, operand) => { op := op, operand := operand })
+def programOf (props : List PropDef) (rows : List Expr) : Expr := .algorithmExpr (alg [] [] props rows)
+
+def runTicks (program : Expr) : Except Error Result × Nat :=
+  match (runResultM program).runState EvalState.empty with
+  | (outcome, state) => (outcome, state.tickCounter)
+
+def givesTicks (program : Expr) (expected : Result) (ticks : Nat) : Bool :=
+  match runTicks program with
+  | (.ok value, n) => value == expected && n == ticks
+  | (.error _, _) => false
+
+def badIndexFailure : Error → Bool
+  | .withContext _ inner => badIndexFailure inner
+  | .badIndex => true
+  | _ => false
+
+def atoms (xs : List Int) : Result := .sequenceValue (xs.map Result.atom)
+
+-- compare_chain_operands_once: 0 < tick() < tick()
+#guard givesTicks (programOf [] [chain (.num 0) [(.lt, tick), (.lt, tick)]]) (.bool true) 2
+
+-- compare_chain_evaluates_past_false_link: 2 < 1 < tick()
+#guard givesTicks (programOf [] [chain (.num 2) [(.lt, .num 1), (.lt, tick)]]) (.bool false) 1
+
+-- map_callbacks_in_collection_order: F(x) = x * 10 + tick() / [1, 2].map(F)
+#guard givesTicks (programOf
+    [privateProp "F" (alg ["x"] [] [] [.binary .add (.binary .mul (.param "x") (.num 10)) tick])]
+    [.dotCall (.listLiteral [.num 1, .num 2]) "map" (some [.resolve "F"])]) (.listValue [.atom 11, .atom 22]) 2
+
+def same (body : Expr) : PropDef := privateProp "Same" (alg ["x", "x"] [] [] [body])
+
+-- need04_anchor_value_before_pending: Same(x, x) = x / P = tick() * 0 + 5 / Same(P, tick() + 4)
+#guard givesTicks (programOf
+    [privateProp "P" (alg [] [] [] [.binary .add (.binary .mul tick (.num 0)) (.num 5)]), same (.param "x")]
+    [.call (.resolve "Same") [.resolve "P", .binary .add tick (.num 4)]]) (.atom 5) 2
+
+-- need04_reference_group_demands_no_value: Same(x, x) = 0 / P = tick() / Same(P, P)
+#guard givesTicks (programOf [privateProp "P" (alg [] [] [] [tick]), same (.num 0)]
+    [.call (.resolve "Same") [.resolve "P", .resolve "P"]]) (.atom 0) 0
+
+-- The selection cases are the EFFECTFUL and OUT OF RANGE cases of
+-- `lean/KatLangArityLaws/SelectionLoopGuards.lean`, one per receiver kind of the `.index` arm, with
+-- their fixtures restated over the model alone: that module imports the selection theorems, which
+-- do not build against a model whose loop is changed.
+
+-- select_list_selectors_in_order: the list [tick(), tick()] indexed by [tick(), tick() - 3]
+#guard givesTicks (programOf [] [.index (.listLiteral [tick, tick]) [tick, sub tick (.num 3)]]) (atoms [2, 4]) 4
+
+-- select_stops_before_later_selector: the list [tick(), tick()] indexed by [5, tick()]
+#guard match runTicks (programOf [] [.index (.listLiteral [tick, tick]) [.num 5, tick]]) with
+  | (.error err, ticks) => badIndexFailure err && ticks == 0
+  | (.ok _, _) => false
+
+-- select_filter_selectors_in_order: Big(n) = tick() > 0 and n > 2 / F = [1, 2, 3, 4].filter(Big) / F[tick() - 1, tick() - 4]
+#guard givesTicks (programOf
+    [privateProp "Big" (alg ["n"] [] [] [.binary .and (chain tick [(.gt, .num 0)]) (chain (.param "n") [(.gt, .num 2)])]),
+     privateProp "F" (alg [] [] [] [.dotCall (.listLiteral [.num 1, .num 2, .num 3, .num 4]) "filter" (some [.resolve "Big"])])]
+    [.index (.resolve "F") [sub tick (.num 1), sub tick (.num 4)]]) (atoms [3, 4]) 6
+
+-- select_view_selectors_in_order: Capture(meta op) = op / Add(a, b) = a + b / R = Capture(Add(tick(), tick())) / R.Arguments[tick(), tick() - 2]
+#guard givesTicks (programOf
+    [privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]),
+     privateProp "Add" (alg ["a", "b"] [] [] [.binary .add (.param "a") (.param "b")]),
+     privateProp "R" (alg [] [] [] [.call (.resolve "Capture") [.call (.resolve "Add") [tick, tick]]])]
+    [.index (.dotCall (.resolve "R") "Arguments" none) [tick, sub tick (.num 2)]]) (atoms [2, 2]) 3
+
+-- select_collector_selectors_in_order: Pick(*xs) = xs[tick(), tick() - 2] / Pick(tick(), tick())
+#guard givesTicks (programOf
+    [privateProp "Pick" (algWithParameters [{ name := "xs", kind := .collecting }] [] []
+      [.index (.param "xs") [tick, sub tick (.num 2)]])]
+    [.call (.resolve "Pick") [tick, tick]]) (atoms [2, 2]) 3
+
+-- ---------------------------------------------------------------------------------------------
+-- The structural parent declaration search (added 2026-12-03). The chain and the direct guards are
+-- those of `lean/KatLangArityLaws/ParentPropertyLookupGuards.lean`, restated over the model alone:
+-- that module imports the old/new equations, which do not build against a model whose walk is
+-- changed. Identity slots tell the levels and the duplicate declarations apart.
+-- ---------------------------------------------------------------------------------------------
+
+def lvl (props : List PropDef) (parent : Option ScopeCtx := none) (id : Option PropertyIdentity := none)
+    (params : List Ident := []) (act : Option Nat := none) (branches : List CondBranch := []) : ScopeCtx :=
+  .mk parent params [] props [] branches act id
+
+def decl (name : Ident) (n : Nat) (body : Algorithm := alg [] [] [] [.num n]) : PropDef :=
+  { name := name, alg := body, isPublic := false, identity := some (.syntax n) }
+
+def chainRoot : ScopeCtx :=
+  lvl [decl "Q" 1, decl "P" 2] (id := some (.syntax 100))
+
+/-- An activated level with a parameter and a branch: declares `D` twice, shadows `P`, holds a module. -/
+def chainMid : ScopeCtx :=
+  lvl [decl "D" 11, decl "P" 13, decl "D" 12, decl "N" 14 (body := .mk none [] [] [] [.num 0] (some (.module 8)))]
+    (parent := some chainRoot) (id := some (.syntax 200)) (params := ["x"]) (act := some 7)
+    (branches := [{ pattern := .bind "b", body := alg [] [] [] [.num 0] }])
+
+def chainInner : ScopeCtx := lvl [decl "P" 21] (parent := some chainMid) (id := some (.syntax 300))
+
+/-- The selected level's and declaration's identities. -/
+def found? (sc : ScopeCtx) (name : Ident) : Option (Option PropertyIdentity × Option PropertyIdentity) :=
+  (parentProperty? sc name).map fun (level, prop) => (level.declarationId, prop.identity)
+
+-- parent_lookup_nearest_level: the nearest declaring level shadows the outer ones
+#guard found? chainInner "P" == some (some (.syntax 300), some (.syntax 21)) &&
+  found? chainMid "P" == some (some (.syntax 200), some (.syntax 13))
+
+-- parent_lookup_first_duplicate: a level's FIRST declaration of the name
+#guard (parentProperty? chainInner "D").map (fun (_, prop) => prop.identity) == some (some (.syntax 11))
+
+-- parent_lookup_declaring_level: the level is returned as found, one and two levels out
+#guard (parentProperty? chainInner "D").map (fun (level, _) => level.declarationId) == some (some (.syntax 200)) &&
+  found? chainInner "Q" == some (some (.syntax 100), some (.syntax 1))
+
+-- parent_lookup_member_under_declaring_level: wired under the declaring level, activation kept; a module under the chain's root
+#guard ((lookupInParentsDirect chainInner "D").any fun member =>
+    member.parent.bind ScopeCtx.declarationId == some (.syntax 200) && member.parent.any (·.activation == some 7)) &&
+  ((lookupInParentsStructuralProperty chainInner "D").any fun r =>
+    r.alg.parent.bind ScopeCtx.declarationId == some (.syntax 200)) &&
+  ((lookupInParentsDirect chainInner "N").any fun member => member.parent.bind ScopeCtx.declarationId == some (.syntax 100))
+
+-- parent_lookup_owner_is_declaring_level: the owner rebuilt from the declaring level, with its parameter and its own parent
+#guard (lookupInParentsStructuralProperty chainInner "D").any fun r =>
+  r.owner.declarationId == some (.syntax 200) && Algorithm.params r.owner == ["x"] &&
+  r.owner.parent.bind ScopeCtx.declarationId == some (.syntax 100) &&
+  reprStr r.owner.asScopeCtx ==
+    reprStr (ScopeCtx.mk (some chainRoot) ["x"] [] chainMid.props [] [] none (some (.syntax 200)))
+
+-- The same three decisions through the public run: a name read from a nested algorithm.
+def one (n : Int) : Algorithm := alg [] [] [] [.num n]
+def reads (name : Ident) : Algorithm := alg [] [] [] [.resolve name]
+
+-- parent_program_nearest_declaration: P = 1 / Mid = { P = 2 / Leaf = P / Leaf } / Mid
+#guard gives (programOf
+    [privateProp "P" (one 1),
+     privateProp "Mid" (alg [] [] [privateProp "P" (one 2), privateProp "Leaf" (reads "P")] [.resolve "Leaf"])]
+    [.resolve "Mid"]) (.atom 2)
+
+-- A host-built tree: `Mid`'s body is never entered, so no body admission refuses its duplicate.
+-- parent_program_first_duplicate: Mid = { D = 1 / D = 2 / Leaf = D / 0 } / Mid.Leaf
+#guard gives (programOf
+    [privateProp "Mid" (alg [] [] [privateProp "D" (one 1), privateProp "D" (one 2), privateProp "Leaf" (reads "D")]
+      [.num 0])]
+    [.dotCall (.resolve "Mid") "Leaf" none]) (.atom 1)
+
+-- parent_program_member_in_declaring_level: X = 1 / Q = X / Mid = { X = 2 / Leaf = Q / Leaf } / Mid
+#guard gives (programOf
+    [privateProp "X" (one 1), privateProp "Q" (reads "X"),
+     privateProp "Mid" (alg [] [] [privateProp "X" (one 2), privateProp "Leaf" (reads "Q")] [.resolve "Leaf"])]
+    [.resolve "Mid"]) (.atom 1)
+
+-- lexical_program_parent_before_open: P = 1 / Lib = { public P = 9 } / Mid = { open Lib / Leaf = P / Leaf } / Mid
+#guard gives (programOf
+    [privateProp "P" (one 1), privateProp "Lib" (alg [] [] [publicProp "P" (one 9)] []),
+     privateProp "Mid" (alg [] [.resolve "Lib"] [privateProp "Leaf" (reads "P")] [.resolve "Leaf"])]
+    [.resolve "Mid"]) (.atom 1)
 
 end LeanMutationWitnesses
