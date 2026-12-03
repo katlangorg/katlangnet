@@ -11,9 +11,10 @@ open KatLang KatLang.IterationItemsErasure
 
 Whole programs run through the public run composition (`PublicRunBridge.runResultWith`) twice: over the
 CURRENT evaluator core (`evalFuel`) and over the FORMER one (`legacyFuel`: the frozen producer and consumer of
-`IterationItemsErasure.lean` beside the unchanged bodies). The guards compare the printed outcome and
-final state, including cells and their order, and check the production outcome (`runResult`).
-Equality of the fuel evaluators themselves is proved by `legacyFuel_eq`.
+`IterationItemsErasure.lean` beside the unchanged bodies, over the frozen product layer of ledger E-33). The
+guards compare the printed outcome and final state, including cells and their order, and check the production
+outcome (`runResult`). Equality of the fuel evaluators themselves is proved by `legacyFuel_eq` with
+`productFuel_eq` (`legacyFuel_current`).
 The programs cover `reduce` over empty and non-empty collections (its deferred start demanded once, or never
 when the reducer ignores it), `filter` and `map` stages, their empty collections and an arity failure, pending
 lists under `take`, `count` and a second stage, selective and strict reads, a retained collector slice and an
@@ -140,16 +141,16 @@ def viewOf : Expr := KatLang.ArgumentViewGuards.args KatLang.ArgumentViewGuards.
 
 /-! ## The derived view of each alternative's record -/
 
-def ordinaryRecord : BoundSequenceBuiltinArguments :=
+def ordinaryRecord : BoundCollectionAlternatives.ProductBoundSequenceBuiltinArguments :=
   { preparedInput := { items := [.atom 1, .atom 2, .atom 3] }, suffixArgs := [] }
 
 #guard ordinaryRecord.iterationItems == [(.atom 1, 1), (.atom 2, 1), (.atom 3, 1)]
 #guard ({ preparedInput := { items := [] }, suffixArgs := [], view? := some 4 } :
-  BoundSequenceBuiltinArguments).iterationItems.isEmpty
+  BoundCollectionAlternatives.ProductBoundSequenceBuiltinArguments).iterationItems.isEmpty
 #guard ({ preparedInput := { items := [] }, suffixArgs := [], slice? := some [4, 5] } :
-  BoundSequenceBuiltinArguments).iterationItems.isEmpty
+  BoundCollectionAlternatives.ProductBoundSequenceBuiltinArguments).iterationItems.isEmpty
 #guard ({ preparedInput := { items := [] }, suffixArgs := [], pending? := some [(4, 5)] } :
-  BoundSequenceBuiltinArguments).iterationItems.isEmpty
+  BoundCollectionAlternatives.ProductBoundSequenceBuiltinArguments).iterationItems.isEmpty
 -- derivation stores exactly the view, and erasure gives the record back
 #guard (withIteration ordinaryRecord).iterationItems == ordinaryRecord.iterationItems
 #guard reprStr (withIteration ordinaryRecord).erase == reprStr ordinaryRecord
@@ -167,8 +168,9 @@ def syntheticCall : EvalCall := .applyBuiltinCountedSequence .filterBuiltin {} [
 #guard match (((legacyStep (syntheticOracle .badArity)).other syntheticCall : EvalM CountedResult).runState {}).1 with
   | .error err => KatLangTests.innermostIsBadArity err
   | .ok _ => false
--- … while the current consumer over the erased oracle finds no prepared item
-#guard match ((evalStep (syntheticOracle .badArity).erased syntheticCall : EvalM CountedResult).runState {}).1 with
+-- … while the product consumer over the erased oracle finds no prepared item
+#guard match (((BoundCollectionAlternatives.productStep (syntheticOracle .badArity).erased).other syntheticCall :
+    EvalM CountedResult).runState {}).1 with
   | .ok (value, _) => value == .listValue []
   | .error _ => false
 

@@ -385,11 +385,16 @@ instance instCanonicalSuffix : Canonical PreparedSequenceBuiltinSuffixArg := ⟨
 instance instCanonicalPreparedInput : Canonical PreparedSequenceBuiltinInput := ⟨fun p => canon p.items⟩
 instance instCanonicalCollectedInput : Canonical CollectedSequenceBuiltinInput := ⟨fun p => canon p.items⟩
 
-/-- Bound collection-builtin arguments: the collection's items and the prepared controls (the
-    fold's counted view is derived from the items, `canon_iterationItems`). A bound view, slice or
-    pending list names cells only. -/
+/-- Bound collection-builtin arguments, alternative by alternative (ledger E-33): an ordinary
+    binding's items and controls (the fold's counted view is derived from the items,
+    `canon_iterationItems`), and the controls of a retained slice or a pending list. A view's plan, a
+    slice and a pending list's candidates name cells only. -/
 instance instCanonicalBound : Canonical BoundSequenceBuiltinArguments :=
-  ⟨fun b => canon b.preparedInput.items ∧ canon b.suffixArgs⟩
+  ⟨fun
+    | .ordinary input controls => canon input.items ∧ canon controls
+    | .argumentView _ => True
+    | .retainedSlice _ controls => canon controls
+    | .pendingCandidates _ controls => canon controls⟩
 
 /-- An invocation plan's written shape: the value environment it captured. -/
 instance instCanonicalCallShape : Canonical NeedPlan.CallShape := ⟨fun shape => canon shape.values⟩

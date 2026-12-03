@@ -58,18 +58,23 @@ def shiftSuffix (σ : Site) : PreparedSequenceBuiltinSuffixArg → PreparedSeque
   | .deferred item => .deferred (shiftItem σ item)
   | arg => arg
 
-def shiftBound (σ : Site) (b : BoundSequenceBuiltinArguments) : BoundSequenceBuiltinArguments :=
-  { b with
-    preparedInput := { b.preparedInput with items := b.preparedInput.items.map (shiftResult σ) }
-    suffixArgs := b.suffixArgs.map (shiftSuffix σ)
-    view? := b.view?.map σ.addr
-    slice? := b.slice?.map (fun slice => slice.map σ.addr) }
+/-- The shift of a binding, alternative by alternative (ledger E-33). A PENDING LIST's candidates are
+    kept as they are: the former record's update `{ b with … }` named no pending field, and this table
+    keeps that behavior (`BoundCollectionAlternatives.shiftBound_ofProduct`), although `shiftResult`
+    shifts the candidates of a pending-list VALUE. Ledger E-33 records the discrepancy. -/
+def shiftBound (σ : Site) : BoundSequenceBuiltinArguments → BoundSequenceBuiltinArguments
+  | .ordinary input controls =>
+    .ordinary { input with items := input.items.map (shiftResult σ) } (controls.map (shiftSuffix σ))
+  | .argumentView a => .argumentView (σ.addr a)
+  | .retainedSlice slice controls => .retainedSlice (slice.map σ.addr) (controls.map (shiftSuffix σ))
+  | .pendingCandidates candidates controls => .pendingCandidates candidates (controls.map (shiftSuffix σ))
 
-/-- The fold's counted view of a shifted record is the shifted view of the record: the view is
-    derived from the prepared items (ledger E-32), which the shift maps. -/
-theorem shiftBound_iterationItems (σ : Site) (b : BoundSequenceBuiltinArguments) :
-    (shiftBound σ b).iterationItems = b.iterationItems.map (shiftCounted σ) := by
-  simp only [shiftBound, BoundSequenceBuiltinArguments.iterationItems, List.map_map]
+/-- The fold's counted view of a shifted ordinary binding is the shifted view: the view is derived
+    from the prepared items (ledger E-32), which the shift maps. -/
+theorem shiftedInput_iterationItems (σ : Site) (input : PreparedSequenceBuiltinInput) :
+    ({ input with items := input.items.map (shiftResult σ) } : PreparedSequenceBuiltinInput).iterationItems =
+      input.iterationItems.map (shiftCounted σ) := by
+  simp only [PreparedSequenceBuiltinInput.iterationItems, List.map_map]
   rfl
 
 def shiftPrepared (σ : Site) (p : PreparedAlgorithmOutput) : PreparedAlgorithmOutput :=

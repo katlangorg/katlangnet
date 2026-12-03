@@ -483,8 +483,9 @@ theorem sequence_builtin_installs (rec : EvalRec) (b : Builtin) (metadata : Sequ
 /-- Collection binding installs the post-binding one-level value view (`collectionPositions`: a
     builtin that reads positions gets them as stored, a strict builtin reads every position in
     order — issue #204), the pending-list transport of a lazy stage and the argument-view and
-    retained-collector readers. Ordinary VALUE/control slots use the same per-slot demand; callback
-    slots are transported. The cardinality gate precedes every demand. -/
+    retained-collector readers, each returned as its own alternative of the binding (ledger E-33).
+    Ordinary VALUE/control slots use the same per-slot demand; callback slots are transported. The
+    cardinality gate precedes every demand. -/
 theorem sequence_builtin_binding_installs (rec : EvalRec) (b : Builtin)
     (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm)
     (ctx : EvalCtx) (env : ValEnv) :
@@ -501,7 +502,7 @@ theorem sequence_builtin_binding_installs (rec : EvalRec) (b : Builtin)
             if let some address := collectionItem.need? then
               if let some slice <- EvalBody.retainedSliceAt? rec address then
                 let suffixArgs <- prepareControls metadata.suffixArgs controlItems
-                return { preparedInput := { items := [] }, suffixArgs := suffixArgs, slice? := some slice }
+                return .retainedSlice slice suffixArgs
           let collectionItem <- rec.demandSequenceBuiltinCallItemValue collectionItem ctx env
           let collectionValue <- match collectionItem.value? with
             | some value => pure value
@@ -510,20 +511,17 @@ theorem sequence_builtin_binding_installs (rec : EvalRec) (b : Builtin)
               | none => .error Error.badArity
           if let .argView a := collectionValue then
             if b.readsArgumentView then
-              return { preparedInput := { items := [] }, suffixArgs := [], view? := some a }
+              return .argumentView a
             else
               .error (Error.typeMismatch (argumentViewUnsupportedMessage (builtinDisplayName b)))
           if let some candidates := pendingStageCandidates? b collectionValue then
             let suffixArgs <- prepareControls metadata.suffixArgs controlItems
-            return { preparedInput := { items := [] }, suffixArgs := suffixArgs, pending? := some candidates }
+            return .pendingCandidates candidates suffixArgs
           let collectionValues <- collectionPositions rec.demandNeedRecursive b collectionValue
           let collected : CollectedSequenceBuiltinInput := { items := collectionValues }
           let preparedInput <- prepareSequenceBuiltinInput b metadata collected
           let suffixArgs <- prepareControls metadata.suffixArgs controlItems
-          pure {
-            preparedInput := preparedInput
-            suffixArgs := suffixArgs
-          }) :
+          pure (.ordinary preparedInput suffixArgs)) :
         EvalM BoundSequenceBuiltinArguments) := rfl
 
 /-- The installed control-preparation helper transports a callback slot, retains a DEFERRED value
@@ -574,52 +572,51 @@ theorem sequence_builtin_item_demand_installs (rec : EvalRec) (item : CallableCa
       | _, _, _ => pure item) : EvalM CallableCallItem) := rfl
 
 /-- The `first` dispatch: an argument view and a retained collector are read through their own
-    selective readers; every other bound collection is `evalFirstCounted` of its prepared
-    positions, the first one read (`forcePosition`, issue #204). A pending list is never bound
-    pending to it (`pendingStageCandidates?`). -/
+    selective readers; the ordinary alternative is `evalFirstCounted` of its prepared positions, the
+    first one read (`forcePosition`, issue #204). A pending list is never bound pending to it
+    (`pendingStageCandidates?`); the alternative's arm is the arity error. -/
 theorem first_arm (rec : EvalRec) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     EvalBody.applyBuiltinCountedSequence rec .firstBuiltin metadata args ctx env = ((do
       let bound <- rec.bindSequenceBuiltinArguments .firstBuiltin metadata args ctx env
-      if let some a := bound.view? then
-        return <- rec.evalArgumentViewBuiltin .firstBuiltin a
-      if let some slice := bound.slice? then
-        return <- retainedCollectorBuiltin rec.demandNeedRecursive .firstBuiltin metadata bound.suffixArgs slice
-      if let some _ := bound.pending? then
-        .error (builtinArityError .firstBuiltin args.length)
-      match bound.preparedInput.items with
-      | first :: rest => do evalFirstCounted ((<- forcePosition rec.demandNeedRecursive first) :: rest)
-      | [] => evalFirstCounted []) : EvalM CountedResult) := rfl
+      match bound with
+      | .argumentView a => rec.evalArgumentViewBuiltin .firstBuiltin a
+      | .retainedSlice slice controls =>
+          retainedCollectorBuiltin rec.demandNeedRecursive .firstBuiltin metadata controls slice
+      | .pendingCandidates _ _ => .error (builtinArityError .firstBuiltin args.length)
+      | .ordinary input _ =>
+          match input.items with
+          | first :: rest => do evalFirstCounted ((<- forcePosition rec.demandNeedRecursive first) :: rest)
+          | [] => evalFirstCounted []) : EvalM CountedResult) := rfl
 
 /-- The `count` dispatch, likewise: an argument view and a retained collector are counted without a
-    VALUE demand of their cells; every other bound collection is `evalCountCounted` of its prepared
+    VALUE demand of their cells; the ordinary alternative is `evalCountCounted` of its prepared
     items. -/
 theorem count_arm (rec : EvalRec) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     EvalBody.applyBuiltinCountedSequence rec .countBuiltin metadata args ctx env = ((do
       let bound <- rec.bindSequenceBuiltinArguments .countBuiltin metadata args ctx env
-      if let some a := bound.view? then
-        return <- rec.evalArgumentViewBuiltin .countBuiltin a
-      if let some slice := bound.slice? then
-        return <- retainedCollectorBuiltin rec.demandNeedRecursive .countBuiltin metadata bound.suffixArgs slice
-      if let some _ := bound.pending? then
-        .error (builtinArityError .countBuiltin args.length)
-      evalCountCounted bound.preparedInput.items) : EvalM CountedResult) := rfl
+      match bound with
+      | .argumentView a => rec.evalArgumentViewBuiltin .countBuiltin a
+      | .retainedSlice slice controls =>
+          retainedCollectorBuiltin rec.demandNeedRecursive .countBuiltin metadata controls slice
+      | .pendingCandidates _ _ => .error (builtinArityError .countBuiltin args.length)
+      | .ordinary input _ => evalCountCounted input.items) : EvalM CountedResult) := rfl
 
 /-- The `last` twin of `first_arm`. -/
 theorem last_arm (rec : EvalRec) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     EvalBody.applyBuiltinCountedSequence rec .lastBuiltin metadata args ctx env = ((do
       let bound <- rec.bindSequenceBuiltinArguments .lastBuiltin metadata args ctx env
-      if let some a := bound.view? then
-        return <- rec.evalArgumentViewBuiltin .lastBuiltin a
-      if let some slice := bound.slice? then
-        return <- retainedCollectorBuiltin rec.demandNeedRecursive .lastBuiltin metadata bound.suffixArgs slice
-      if let some _ := bound.pending? then
-        .error (builtinArityError .lastBuiltin args.length)
-      match bound.preparedInput.items.getLast? with
-      | some last => do evalLastCounted [<- forcePosition rec.demandNeedRecursive last]
-      | none => evalLastCounted []) : EvalM CountedResult) := rfl
+      match bound with
+      | .argumentView a => rec.evalArgumentViewBuiltin .lastBuiltin a
+      | .retainedSlice slice controls =>
+          retainedCollectorBuiltin rec.demandNeedRecursive .lastBuiltin metadata controls slice
+      | .pendingCandidates _ _ => .error (builtinArityError .lastBuiltin args.length)
+      | .ordinary input _ =>
+          match input.items.getLast? with
+          | some last => do evalLastCounted [<- forcePosition rec.demandNeedRecursive last]
+          | none => evalLastCounted []) : EvalM CountedResult) := rfl
 
 /-- The prepared input of a collection builtin passes its EMPTY POLICY first: an empty collection
     under `requireSelectablePosition` (`first`, `last`) is `badIndex` under the "selects from an

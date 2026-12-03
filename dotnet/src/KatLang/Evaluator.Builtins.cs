@@ -1282,17 +1282,19 @@ public static partial class Evaluator
         return opened.Items;
     }
 
+    // Lean binds exactly one alternative (`BoundSequenceBuiltinArguments`, ledger E-33); this record keeps
+    // the alternatives as optional members, at most one set, read in the order view, slice, positions.
     // `ArgumentView` (CallReference S2): the view bound as the whole collection of count/first/last,
-    // whose cells the builtin reads instead of a collection value (Lean `BoundSequenceBuiltinArguments.view?`).
+    // whose cells the builtin reads instead of a collection value (Lean `argumentView`).
     // `RetainedSlice` (NEED-07): a retained collector bound as the whole collection of count/first/last/take,
-    // whose cells the builtin reads instead of a collection value (Lean `slice?`).
+    // whose cells the builtin reads instead of a collection value (Lean `retainedSlice`).
     // The callback builtins (filter, map, reduce) iterate the prepared input's items through a
     // CollectionIterationItems view made in their own dispatch arms (implementation-only, November 2026:
     // the view was made at binding for every collection builtin, 24 bytes per call that only these read).
     // `Positions` (lazy collections, issue #204): the positional source bound as the whole collection
     // of a builtin that reads positions — `map` / `filter` over any collection, and
-    // `count` / `first` / `last` / `take` over a list evaluated on demand (Lean `pending?` and the
-    // `collectionPositions` view).
+    // `count` / `first` / `last` / `take` over a list evaluated on demand (Lean `pendingCandidates` and the
+    // `collectionPositions` view). Otherwise the call is ordinary (Lean `ordinary`).
     private readonly record struct BoundSequenceBuiltinArguments(
         PreparedSequenceBuiltinInput PreparedInput,
         IReadOnlyList<PreparedSequenceBuiltinSuffixArg> SuffixArgs,

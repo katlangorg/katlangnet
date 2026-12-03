@@ -457,16 +457,21 @@ theorem canon_prepared (p : PreparedAlgorithmOutput) :
     canon p = (canon p.counted ∧ canon p.outputSlots) := rfl
 theorem canon_preparedInput (p : PreparedSequenceBuiltinInput) : canon p = canon p.items := rfl
 theorem canon_collectedInput (p : CollectedSequenceBuiltinInput) : canon p = canon p.items := rfl
-theorem canon_bound (b : BoundSequenceBuiltinArguments) :
-    canon b = (canon b.preparedInput.items ∧ canon b.suffixArgs) := rfl
+theorem canon_bound_ordinary (p : PreparedSequenceBuiltinInput) (sa : List PreparedSequenceBuiltinSuffixArg) :
+    canon (BoundSequenceBuiltinArguments.ordinary p sa) = (canon p.items ∧ canon sa) := rfl
+theorem canon_bound_argumentView (a : Nat) : canon (BoundSequenceBuiltinArguments.argumentView a) = True := rfl
+theorem canon_bound_retainedSlice (slice : List Nat) (sa : List PreparedSequenceBuiltinSuffixArg) :
+    canon (BoundSequenceBuiltinArguments.retainedSlice slice sa) = canon sa := rfl
+theorem canon_bound_pendingCandidates (candidates : List (Nat × Nat)) (sa : List PreparedSequenceBuiltinSuffixArg) :
+    canon (BoundSequenceBuiltinArguments.pendingCandidates candidates sa) = canon sa := rfl
 /-- The fold's counted view is canonical exactly when the prepared items it is derived from are. -/
-theorem canon_iterationItems (b : BoundSequenceBuiltinArguments) :
-    canon b.iterationItems = canon b.preparedInput.items := by
+theorem canon_iterationItems (p : PreparedSequenceBuiltinInput) :
+    canon p.iterationItems = canon p.items := by
   apply propext
   constructor
   · intro h x m
     exact (h (x, 1) (List.mem_map_of_mem m)).1
-  · intro h p m
+  · intro h q m
     obtain ⟨x, mx, rfl⟩ := List.mem_map.mp m
     exact ⟨h x mx, trivial⟩
 theorem canon_callShape (shape : NeedPlan.CallShape) : canon shape = canon shape.values := rfl
@@ -641,7 +646,8 @@ macro_rules
       spreadSupplyC_items, spreadSupplyC_cells, canon_spreadOpening, spreadOpeningC_items,
       spreadOpeningC_view, canon_suffix, suffixC_value, suffixC_deferred, suffixC_algorithm,
       suffixC_needAlgorithm, suffixC_wholeNumber, canon_item, canon_prepared, canon_preparedInput, canon_collectedInput,
-      canon_bound, canon_iterationItems, canon_callShape, canon_activation, CallPreC, CallPostC,
+      canon_bound_ordinary, canon_bound_argumentView, canon_bound_retainedSlice, canon_bound_pendingCandidates,
+      canon_iterationItems, canon_callShape, canon_activation, CallPreC, CallPostC,
       canon_atom_eq, canon_str_eq,
       canon_bool_eq, canon_callRef_eq, canon_argView_eq, canon_deferred_eq, canon_pendingList_eq,
       canon_emptySequence_eq, canon_normalize_eq, canon_list_iff, and_true, true_and, implies_true,

@@ -70,9 +70,10 @@ count is not proved bounded here); `Dot(x) = x.F` (dot member).
   call's result is no bare list position (`count_one_if_value` assumes it of the chosen branch's
   value; `count_one_count_value` needs no such premise). No Lean `Builtin` is excluded from this
   application-relative statement. Additionally `count_application_value` / `count_one_count_value`
-  prove the top-level length formula for ordinary prepared collections (excluding views and
-  retained collectors), and `if_application_value` / `count_one_if_value` prove the chosen-branch
-  formula for both Boolean conditions, without evaluating the other branch. These use
+  prove the top-level length formula for the ordinary alternative of a binding (excluding views,
+  retained collectors and pending lists; ledger E-33), and `if_application_value` /
+  `count_one_if_value` prove the chosen-branch formula for both Boolean conditions, without
+  evaluating the other branch. These use
   argument-operation premises rather than assuming the builtin application's result. Other builtins
   have no closed-form result law here. Math functions and host operations in the C# corpus are
   outside Lean's `Builtin` type.
@@ -989,32 +990,34 @@ theorem resolved_builtin_eq (b : Builtin) (args : List ResolvedArgumentAlgorithm
 
 /-- `count` of a prepared ordinary collection is its top-level length, with no additional work
     after argument binding. Views and retained collectors have separate selective routes, and a
-    pending list is never bound pending to `count` (`pendingStageCandidates?`, issue #204). -/
+    pending list is never bound pending to `count` (`pendingStageCandidates?`, issue #204). The
+    binding premise is the ORDINARY alternative (ledger E-33): exactly the former premise of a
+    record whose `view?`, `slice?` and `pending?` are all `none`. -/
 theorem count_application_value (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
-    (s t : EvalState) (bound : BoundSequenceBuiltinArguments)
+    (s t : EvalState) (input : PreparedSequenceBuiltinInput) (controls : List PreparedSequenceBuiltinSuffixArg)
     (hb : (evalUnbounded (.bindSequenceBuiltinArguments .countBuiltin {} args ctx env)).runState s =
-      (.ok bound, t)) (hv : bound.view? = none) (hs : bound.slice? = none) (hp : bound.pending? = none) :
+      (.ok (.ordinary input controls), t)) :
     (applyBuiltinCountedResolved .countBuiltin args ctx env).runState s =
-      (.ok (.atom (Int.ofNat bound.preparedInput.items.length), 1), t) := by
+      (.ok (.atom (Int.ofNat input.items.length), 1), t) := by
   let B := fun rec : EvalRec => EvalBody.applyBuiltinCountedSequence rec .countBuiltin {} args ctx env
   have hf : Finite B := by
     unfold B EvalBody.applyBuiltinCountedSequence
     refine finite_bind (finite_call _) fun b => ?_
     split
     · exact finite_call _
-    · split
-      · unfold retainedCollectorBuiltin
-        dsimp only
-        unfold argumentViewBuiltin
-        exact finite_bind (finite_const _) (fun _ => finite_const _)
-      · dsimp only
-        split <;> exact finite_const _
+    · unfold retainedCollectorBuiltin
+      dsimp only
+      unfold argumentViewBuiltin
+      exact finite_bind (finite_const _) (fun _ => finite_const _)
+    · dsimp only
+      exact finite_const _
+    · dsimp only
+      exact finite_const _
   have hseq := production_ok_of_body (.applyBuiltinCountedSequence .countBuiltin {} args ctx env) B
-    (fun _ => rfl) hf s t (.atom (Int.ofNat bound.preparedInput.items.length), 1) (by
+    (fun _ => rfl) hf s t (.atom (Int.ofNat input.items.length), 1) (by
       unfold B EvalBody.applyBuiltinCountedSequence
       simp only [EvalRec.bindSequenceBuiltinArguments]
       rw [EvalM.bind_runState, hb]
-      simp only [hv, hs, hp]
       rfl)
   rw [resolved_builtin_eq]
   exact production_ok_of_body (.applyBuiltinCounted .countBuiltin args ctx env)
@@ -1024,17 +1027,18 @@ theorem count_application_value (args : List ResolvedArgumentAlgorithm) (ctx : E
 /-- The count step's specified result: the collection's length, with one completed numeric slot
     appended to the state left by collection argument binding. -/
 theorem count_one_count_value (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
-    (name : String) (cells : List NeedSupply.Sourced) (s s₁ t : EvalState) (bound : BoundSequenceBuiltinArguments)
+    (name : String) (cells : List NeedSupply.Sourced) (s s₁ t : EvalState)
+    (input : PreparedSequenceBuiltinInput) (controls : List PreparedSequenceBuiltinSuffixArg)
     (hi : (invokeNeed step).runState s = (.ok (some (.builtin .countBuiltin)), s₁))
     (hb : (evalUnbounded (.bindSequenceBuiltinArguments .countBuiltin {} (stepArguments cells) ctx env)).runState s₁ =
-      (.ok bound, t)) (hv : bound.view? = none) (hs : bound.slice? = none) (hp : bound.pending? = none) :
+      (.ok (.ordinary input controls), t)) :
     (repeatAfterSetup evalUnbounded step ctx env name 1 cells).runState s =
-      (.ok (.atom (Int.ofNat bound.preparedInput.items.length), 1),
-        pushCompleted t [.atom (Int.ofNat bound.preparedInput.items.length)]) := by
-  have hcall := count_application_value (stepArguments cells) ctx env s₁ t bound hb hv hs hp
+      (.ok (.atom (Int.ofNat input.items.length), 1),
+        pushCompleted t [.atom (Int.ofNat input.items.length)]) := by
+  have hcall := count_application_value (stepArguments cells) ctx env s₁ t input controls hb
   rw [repeat_one_round step ctx env name cells s s₁ _ hi
       (builtin_plainRows .countBuiltin ctx env cells name s₁
-        (.ok (.atom (Int.ofNat bound.preparedInput.items.length), 1)) t nofun hcall
+        (.ok (.atom (Int.ofNat input.items.length), 1)) t nofun hcall
         (fun _ h => by cases h; intro _ hc; cases hc)),
     builtin_step_value .countBuiltin ctx env cells name s₁ (.ok _) t nofun hcall]
   simp [oneRoundOutcome, builtinStepOutcome, loopStepBuiltinRows, Result.normalize,

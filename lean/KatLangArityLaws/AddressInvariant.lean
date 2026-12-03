@@ -119,12 +119,16 @@ def SuffixLV (h : Array NeedCell) (xs : List PreparedSequenceBuiltinSuffixArg) :
     the heap. -/
 def CandV (h : Array NeedCell) (cs : List (Nat × Nat)) : Prop := ∀ c ∈ cs, c.1 < h.size ∧ c.2 < h.size
 
-/-- Bound collection-builtin arguments. The fold's counted view is derived from the prepared items
-    (`BoundSequenceBuiltinArguments.iterationItems`), so it is valid with them (`BoundV.iteration`). -/
-def BoundV (h : Array NeedCell) (b : BoundSequenceBuiltinArguments) : Prop :=
-  RLV h b.preparedInput.items ∧ SuffixLV h b.suffixArgs ∧ OptAddr h b.view? ∧
-    (∀ slice, b.slice? = some slice → ValidAddresses h slice) ∧
-    (∀ candidates, b.pending? = some candidates → CandV h candidates)
+/-- Bound collection-builtin arguments, alternative by alternative (ledger E-33): an ordinary binding's
+    prepared items and controls (the fold's counted view is derived from the items,
+    `PreparedSequenceBuiltinInput.iterationItems`, so it is valid with them: `BoundV.iteration`), an
+    argument view's plan cell, a retained slice's cells and controls, and a pending list's candidate
+    cells and controls. -/
+def BoundV (h : Array NeedCell) : BoundSequenceBuiltinArguments → Prop
+  | .ordinary input controls => RLV h input.items ∧ SuffixLV h controls
+  | .argumentView a => a < h.size
+  | .retainedSlice slice controls => ValidAddresses h slice ∧ SuffixLV h controls
+  | .pendingCandidates candidates controls => CandV h candidates ∧ SuffixLV h controls
 
 /-- A computed spread's supply contribution: Ready items' payloads, transported cells. -/
 def SupplyV (h : Array NeedCell) : SpreadSupply → Prop
@@ -230,9 +234,12 @@ theorem SuffixLV.mono {xs : List PreparedSequenceBuiltinSuffixArg} (v : SuffixLV
   fun x m => SuffixV.mono g (v x m)
 theorem CandV.mono {cs : List (Nat × Nat)} (v : CandV h cs) : CandV h' cs :=
   fun c m => ⟨Nat.lt_of_lt_of_le (v c m).1 g, Nat.lt_of_lt_of_le (v c m).2 g⟩
-theorem BoundV.mono {b : BoundSequenceBuiltinArguments} (v : BoundV h b) : BoundV h' b :=
-  ⟨RLV.mono g v.1, SuffixLV.mono g v.2.1, OptAddr.mono g v.2.2.1,
-    fun s e => ValidAddresses.mono g (v.2.2.2.1 s e), fun c e => CandV.mono g (v.2.2.2.2 c e)⟩
+theorem BoundV.mono {b : BoundSequenceBuiltinArguments} (v : BoundV h b) : BoundV h' b := by
+  cases b with
+  | ordinary _ _ => exact ⟨RLV.mono g v.1, SuffixLV.mono g v.2⟩
+  | argumentView _ => exact Nat.lt_of_lt_of_le v g
+  | retainedSlice _ _ => exact ⟨ValidAddresses.mono g v.1, SuffixLV.mono g v.2⟩
+  | pendingCandidates _ _ => exact ⟨CandV.mono g v.1, SuffixLV.mono g v.2⟩
 theorem SupplyV.mono {x : SpreadSupply} (v : SupplyV h x) : SupplyV h' x := by
   cases x with
   | items _ => exact RLV.mono g v
