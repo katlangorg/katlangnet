@@ -27,22 +27,24 @@
             Name = 'select-demand-all-first'
             Group = 'hunt-gaps'
             Rule = 'Postfix selection demands and validates each selector left to right; an invalid position ends the selection before a later selector is demanded (call-by-need.md, selective reads; F02).'
-            Change = '`selectWith` demands every selector before it validates any position.'
+            Change = '`selectMany`, the one selection loop of every reader, demands every selector before it validates any position.'
+            Note = 'Re-anchored 2026-12-03 when the three selection loops became one (`selectMany`). The earlier anchor, the loop of `selectWith`, stopped being reached from the `.index` arm with issue #204 (`108268c7`), which selects through `selectPositionsWith` and `selectViewWith`; both are now `selectMany`.'
             Expect = 'Killed'
             RequiredKillers = @('hunt-selection-invalid-position-stops-before-later-selector')
             Edits = @(
                 @{
                     Find = @'
-  | cell :: rest => do
-      let selected <- selectPosition receiver (<- demand cell)
-      let tail <- selectWith demand receiver rest
+  | selector :: rest => do
+      let n <- selectorIndex (<- demand selector)
+      let selected <- atIndex n
+      let tail <- selectMany demand atIndex rest
       pure (selected :: tail)
 '@
                     Replace = @'
-  | cell :: rest => do
-      let v <- demand cell
-      let tail <- selectWith demand receiver rest
-      let selected <- selectPosition receiver v
+  | selector :: rest => do
+      let v <- demand selector
+      let tail <- selectMany demand atIndex rest
+      let selected <- atIndex (<- selectorIndex v)
       pure (selected :: tail)
 '@
                 }

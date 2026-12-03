@@ -6,7 +6,7 @@ open KatLang KatLang.EvaluatorCore KatLang.WhileRoundProduction
 # Evaluator installation: the former "source facts" as theorems (November 2026)
 
 The total helpers of `lean/KatLang.lean` (`NeedDemand.step`, `NeedProjection.step`, `NeedSupply.form`,
-`bindNeedPatterns`, `selectWith`, `openSpreadItems`, `reCountValueBoundary`, …) carry the laws of the
+`bindNeedPatterns`, `selectMany`, `openSpreadItems`, `reCountValueBoundary`, …) carry the laws of the
 other modules. That the evaluator CALLS them — "installs" them — used to be a fact of its source: until
 R7 (October 2026) the evaluator operations were `partial` definitions, opaque constants of the kernel,
 so no theorem could mention their bodies and each law recorded the call as a "source fact" pinned by
@@ -116,11 +116,11 @@ theorem dot_arm (rec : EvalRec) (target : Expr) (name : Ident) (fallback : Expr)
 
 /-- VARIADIC POSTFIX SELECTION, installed: the `.index` arm reads a retained collector receiver
     without a VALUE demand, otherwise demands the receiver ONCE; forms the selector supply like a
-    call's (`NeedSupply.addresses` over the evaluator's spread capability); and instantiates the
-    total selection core (`selectPositionsWith` over the receiver's positions — a pending list
-    discovered up to the selected position, only that position read (issue #204) —, or
-    `selectViewWith` for an argument view and a retained slice) with the recursive VALUE demand of a
-    selector cell, returning `selectionResult`. -/
+    call's (`NeedSupply.addresses` over the evaluator's spread capability); and instantiates the ONE
+    ordered selection loop `selectMany` (through `selectPositionsWith` over the receiver's positions —
+    a pending list discovered up to the selected position, only that position read (issue #204) —,
+    or through `selectViewWith` for an argument view and a retained slice; `SelectionLoop.lean`) with
+    the recursive VALUE demand of a selector cell, returning `selectionResult`. -/
 theorem index_arm (rec : EvalRec) (receiver : Expr) (selectors : OutputBundle) (ctx : EvalCtx)
     (env : ValEnv) :
     EvalBody.evalCounted rec (.index receiver selectors) ctx env = withNestedMissingOutput ((do

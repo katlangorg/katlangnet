@@ -353,19 +353,28 @@ def Proofs.KatLang.peelSpreadLayers (force : EvalRec → Result → EvalM Result
     Sequential (fun r => peelSpreadLayers (force r) layers value) := by
   induction layers generalizing value <;> unfold _root_.KatLang.peelSpreadLayers <;> dialogue
 
+/-- Each selector demand and position read contributes its dialogue in the order of the loop. -/
+def Proofs.KatLang.selectMany {α : Type}
+    (demand : EvalRec → α → EvalM Result) (hd : ∀ a, Sequential (fun r => demand r a))
+    (atIndex : EvalRec → Nat → EvalM Result) (ha : ∀ n, Sequential (fun r => atIndex r n)) (selectors : List α) :
+    Sequential (fun r => selectMany (demand r) (atIndex r) selectors) := by
+  induction selectors <;> unfold _root_.KatLang.selectMany <;> dialogue
+
 def Proofs.KatLang.selectPositionsWith {α : Type}
     (demand : EvalRec → α → EvalM Result) (hd : ∀ a, Sequential (fun r => demand r a))
     (positionAt : EvalRec → Nat → EvalM (Option Result)) (hp : ∀ a, Sequential (fun r => positionAt r a))
     (read : EvalRec → Result → EvalM Result) (hr : ∀ v, Sequential (fun r => read r v)) (selectors : List α) :
     Sequential (fun r => selectPositionsWith (demand r) (positionAt r) (read r) selectors) := by
-  induction selectors <;> unfold _root_.KatLang.selectPositionsWith <;> dialogue
+  unfold _root_.KatLang.selectPositionsWith
+  dialogue
 
 def Proofs.KatLang.selectViewWith {α : Type}
     (demand : EvalRec → α → EvalM Result) (hd : ∀ a, Sequential (fun r => demand r a))
     (cellsOf : EvalRec → EvalM (List NeedSupply.Sourced)) (hc : Sequential (fun r => cellsOf r))
     (demandCell : EvalRec → Nat → EvalM Result) (hdc : ∀ a, Sequential (fun r => demandCell r a)) (selectors : List α) :
     Sequential (fun r => selectViewWith (demand r) (cellsOf r) (demandCell r) selectors) := by
-  induction selectors <;> unfold _root_.KatLang.selectViewWith <;> dialogue
+  unfold _root_.KatLang.selectViewWith
+  dialogue
 
 def Proofs.KatLang.EvalBody.evalOutputRowsPreparedCore.collect (rowCtx : EvalCtx) (env : ValEnv)
     (rows : List Expr) (acc : List Result) (emitted : Nat) :

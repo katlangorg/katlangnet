@@ -357,19 +357,24 @@ theorem disc_discover (form : Expr → EvalM (List Result)) (h : ∀ e, Discipli
   | nil => unfold WhileRound.discover; disc_tac_base
   | cons e rest ih => unfold WhileRound.discover; disc_tac_base
 
+/-- The ONE ordered selection loop; the readers `selectWith`, `selectViewWith` and
+    `selectPositionsWith` are its specializations. -/
+theorem disc_selectMany {α : Type} (demand : α → EvalM Result) (hd : ∀ a, Disciplined (demand a))
+    (atIndex : Nat → EvalM Result) (ha : ∀ n, Disciplined (atIndex n)) (selectors : List α) :
+    Disciplined (selectMany demand atIndex selectors) := by
+  induction selectors with
+  | nil => unfold selectMany; disc_tac_base
+  | cons c rest ih => unfold selectMany; disc_tac_base
+
 theorem disc_selectWith {α : Type} (demand : α → EvalM Result) (h : ∀ a, Disciplined (demand a))
-    (receiver : Result) (cells : List α) : Disciplined (selectWith demand receiver cells) := by
-  induction cells with
-  | nil => unfold selectWith; disc_tac_base
-  | cons c rest ih => unfold selectWith; disc_tac_base
+    (receiver : Result) (cells : List α) : Disciplined (selectWith demand receiver cells) :=
+  disc_selectMany demand h (selectAt receiver) (fun _ => by unfold selectAt; disc_tac_base) cells
 
 theorem disc_selectViewWith {α : Type} (demand : α → EvalM Result) (hd : ∀ a, Disciplined (demand a))
     (cellsOf : EvalM (List NeedSupply.Sourced)) (hc : Disciplined cellsOf)
     (demandCell : Nat → EvalM Result) (hdc : ∀ a, Disciplined (demandCell a)) (selectors : List α) :
-    Disciplined (selectViewWith demand cellsOf demandCell selectors) := by
-  induction selectors with
-  | nil => unfold selectViewWith; disc_tac_base
-  | cons c rest ih => unfold selectViewWith; disc_tac_base
+    Disciplined (selectViewWith demand cellsOf demandCell selectors) :=
+  disc_selectMany demand hd _ (fun _ => by disc_tac_base) selectors
 
 /-! ### Lazy collections (issue #204): the recursive positional helpers -/
 
@@ -384,10 +389,8 @@ theorem disc_lazyDiscover (demand : Nat → EvalM CountedResult) (hd : ∀ a, Di
 theorem disc_selectPositionsWith {α : Type} (demand : α → EvalM Result) (hd : ∀ a, Disciplined (demand a))
     (positionAt : Nat → EvalM (Option Result)) (hp : ∀ n, Disciplined (positionAt n))
     (read : Result → EvalM Result) (hr : ∀ item, Disciplined (read item)) (selectors : List α) :
-    Disciplined (selectPositionsWith demand positionAt read selectors) := by
-  induction selectors with
-  | nil => unfold selectPositionsWith; disc_tac_base
-  | cons c rest ih => unfold selectPositionsWith; disc_tac_base
+    Disciplined (selectPositionsWith demand positionAt read selectors) :=
+  disc_selectMany demand hd _ (fun _ => by disc_tac_base) selectors
 
 theorem disc_peelSpreadLayers (force : Result → EvalM Result) (hf : ∀ value, Disciplined (force value))
     (layers : Nat) (value : Result) : Disciplined (peelSpreadLayers force layers value) := by

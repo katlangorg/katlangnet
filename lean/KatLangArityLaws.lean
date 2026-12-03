@@ -1649,12 +1649,17 @@ theorem spread_of_selected_list_opens_one_boundary (xs ys : List Result) :
 
 `receiver[s1, …, sn]` replaces the retired colon form. PARENTHESES INVOKE A
 COMPUTATION; POSTFIX BRACKETS SELECT FROM A VALUE; selection never changes how its
-receiver obtains that value. These laws describe `selectWith` over a value in hand and the
-positional view it shares with `count`, `first` and `last`. In production the evaluator forms
-the selector supply like a call's. It uses `selectPositionsWith` to discover and read the named
-positions, or `selectViewWith` for an argument view or a retained collector slice
-(`EvaluatorInstallation.index_arm`). CoreTests `VariadicSelection` and the C# twin exercise
-spreads during formation, left-to-right demand and stopping at the first failure.
+receiver obtains that value. ONE ordered loop, `selectMany`, demands, validates and reads the
+supplied selectors for every receiver; its laws hold for every selector demand and every
+position read. These laws then describe `selectWith` over a value in hand and the positional
+view it shares with `count`, `first` and `last`. In production the evaluator forms the selector
+supply like a call's. It instantiates the loop through `selectPositionsWith` to discover and read
+the named positions, or through `selectViewWith` for an argument view or a retained collector
+slice (`EvaluatorInstallation.index_arm`); over a concrete value the former IS `selectWith`
+(`LazyCollections.selectPositionsWith_concrete`). `KatLangArityLaws/SelectionLoop.lean` holds the
+readers' discriminating laws and the equations with the three loops this one replaced. CoreTests
+`VariadicSelection` and the C# twin exercise spreads during formation, left-to-right demand and
+stopping at the first failure.
 -/
 
 /-! ### One immediate positional view -/
@@ -1712,21 +1717,21 @@ theorem a_list_of_strings_counts_its_strings (xs : List String) :
 theorem selectPosition_selects_a_named_position (receiver : Result) (i : Int) (v : Result)
     (hi : 0 ≤ i) (h : Result.select? receiver i.toNat = some v) (s : EvalState) :
     (selectPosition receiver (.atom i)).runState s = (.ok v, s) := by
-  simp [selectPosition, expectInt, Result.asInt?, Int.not_lt.mpr hi, h]
+  simp [selectPosition, selectorIndex, selectAt, expectInt, Result.asInt?, Int.not_lt.mpr hi, h]
   rfl
 
 /-- A position past the receiver's positional view is `badIndex`. -/
 theorem selectPosition_past_the_view_is_badIndex (receiver : Result) (i : Int) (hi : 0 ≤ i)
     (h : Result.select? receiver i.toNat = none) (s : EvalState) :
     (selectPosition receiver (.atom i)).runState s = (.error Error.badIndex, s) := by
-  simp [selectPosition, expectInt, Result.asInt?, Int.not_lt.mpr hi, h]
+  simp [selectPosition, selectorIndex, selectAt, expectInt, Result.asInt?, Int.not_lt.mpr hi, h]
   rfl
 
 /-- A negative selector names no position (`badIndex`): there is no from-the-end
 selection. -/
 theorem selectPosition_negative_is_badIndex (receiver : Result) (n : Int) (h : n < 0) (s : EvalState) :
     (selectPosition receiver (.atom n)).runState s = (.error Error.badIndex, s) := by
-  simp [selectPosition, expectInt, Result.asInt?, h]
+  simp [selectPosition, selectorIndex, expectInt, Result.asInt?, h]
   rfl
 
 /-- A selector of the wrong kind is the kind failure `typeMismatch` — never a Boolean
@@ -1772,81 +1777,118 @@ theorem empty_collections_fail_at_zero (s : EvalState) :
   ⟨selectPosition_past_the_view_is_badIndex _ 0 (by decide) rfl s,
    selectPosition_past_the_view_is_badIndex _ 0 (by decide) rfl s⟩
 
-/-! ### The supplied selectors (`selectWith`) -/
+/-! ### The ordered selection loop (`selectMany`)
 
-theorem selectWith_nil {α : Type} (demand : α → EvalM Result) (receiver : Result) :
-    selectWith demand receiver [] = pure [] := rfl
+ONE loop orders every postfix selection: for each supplied selector in turn its demand, its
+validation (`selectorIndex`) and the read of exactly the position it names (`atIndex`), and only then
+the next selector. Every law of this subsection holds for EVERY selector demand and EVERY position
+read, so each reader inherits it: the value in hand (`selectWith`, below), positions read on demand
+(`selectPositionsWith`) and an argument view or a retained collector slice (`selectViewWith`). -/
 
-/-- One step: the FIRST supplied selector is demanded and its position selected, and
-only then do the remaining selectors run. -/
-theorem selectWith_step {α : Type} (demand : α → EvalM Result) (receiver : Result)
+theorem selectMany_nil {α : Type} (demand : α → EvalM Result) (atIndex : Nat → EvalM Result) :
+    selectMany demand atIndex [] = pure [] := rfl
+
+/-- One step: the FIRST supplied selector is demanded, validated and its position read, and only
+then do the remaining selectors run. -/
+theorem selectMany_step {α : Type} (demand : α → EvalM Result) (atIndex : Nat → EvalM Result)
     (cell : α) (rest : List α) :
-    selectWith demand receiver (cell :: rest)
+    selectMany demand atIndex (cell :: rest)
       = (do
-          let selected <- selectPosition receiver (<- demand cell)
-          let tail <- selectWith demand receiver rest
+          let n <- selectorIndex (<- demand cell)
+          let selected <- atIndex n
+          let tail <- selectMany demand atIndex rest
           pure (selected :: tail)) := rfl
 
+/-- **The empty selection reads nothing**, whatever the position read: no callback runs and the
+state is unchanged, so an argument view is not even prepared. -/
+theorem selectMany_empty_reads_nothing {α : Type} (demand : α → EvalM Result)
+    (atIndex : Nat → EvalM Result) (s : EvalState) :
+    (selectMany demand atIndex []).runState s = (.ok [], s) := rfl
+
 /-- A selector whose DEMAND fails ends the selection with that error and state. -/
-theorem selectWith_failing_demand_ends_it {α : Type} (demand : α → EvalM Result) (receiver : Result)
-    (cell : α) (rest : List α) (err : Error) (state state' : EvalState)
+theorem selectMany_failing_demand_ends_it {α : Type} (demand : α → EvalM Result)
+    (atIndex : Nat → EvalM Result) (cell : α) (rest : List α) (err : Error) (state state' : EvalState)
     (h : (demand cell).runState state = (.error err, state')) :
-    (selectWith demand receiver (cell :: rest)).runState state = (.error err, state') := by
-  show ((demand cell).runState >>= fun a => _) state = _
-  simp [bind, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, StateT.bind, h]
-  rfl
+    (selectMany demand atIndex (cell :: rest)).runState state = (.error err, state') := by
+  rw [selectMany_step, EvalM.bind_runState, h]
 
-/-- A selector whose POSITION fails ends the selection with that error and state. -/
-theorem selectWith_failing_position_ends_it {α : Type} (demand : α → EvalM Result) (receiver : Result)
-    (cell : α) (rest : List α) (value : Result) (err : Error) (state state' state'' : EvalState)
-    (hd : (demand cell).runState state = (.ok value, state'))
-    (hp : (selectPosition receiver value).runState state' = (.error err, state'')) :
-    (selectWith demand receiver (cell :: rest)).runState state = (.error err, state'') := by
-  show ((demand cell).runState >>= fun a => _) state = _
-  simp [bind, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, StateT.bind, hd]
-  show ((selectPosition receiver value).runState >>= fun a => _) state' = _
-  simp [bind, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, StateT.bind, hp]
-  rfl
-
-/-- A selector that succeeds hands its selected value and state to the rest of the run. -/
-theorem selectWith_successful_selector_continues {α : Type} (demand : α → EvalM Result)
-    (receiver : Result) (cell : α) (rest : List α) (value selected : Result)
+/-- A selector whose VALIDATION or POSITION READ fails ends the selection with that error and
+state. -/
+theorem selectMany_failing_selection_ends_it {α : Type} (demand : α → EvalM Result)
+    (atIndex : Nat → EvalM Result) (cell : α) (rest : List α) (value : Result) (err : Error)
     (state state' state'' : EvalState)
     (hd : (demand cell).runState state = (.ok value, state'))
-    (hp : (selectPosition receiver value).runState state' = (.ok selected, state'')) :
-    (selectWith demand receiver (cell :: rest)).runState state
-      = (((selectWith demand receiver rest).runState state'').1.map (selected :: ·),
-         ((selectWith demand receiver rest).runState state'').2) := by
-  show ((demand cell).runState >>= fun a => _) state = _
-  simp [bind, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, StateT.bind, hd]
-  show ((selectPosition receiver value).runState >>= fun a => _) state' = _
-  simp [bind, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, StateT.bind, hp]
-  cases h : (selectWith demand receiver rest).runState state'' with
-  | mk result final =>
-      cases result <;> rfl
+    (hp : (selectorIndex value >>= atIndex).runState state' = (.error err, state'')) :
+    (selectMany demand atIndex (cell :: rest)).runState state = (.error err, state'') := by
+  rw [selectMany_step, EvalM.bind_runState, hd]
+  dsimp only
+  rw [← EvalM.bind_assoc, EvalM.bind_runState, hp]
 
-/-- The explicit trace of a selection run in `EvalM`: each supplied selector is
-demanded ONCE, in supplied order, from the state its predecessor left, and its
-position selected at once; the first failure — of a demand or of a position — ends
-the run with that error and state. -/
-def selectionTrace {α : Type} (demand : α → EvalM Result) (receiver : Result) :
+/-- A selector that succeeds hands its selected value and state to the rest of the run. -/
+theorem selectMany_successful_selector_continues {α : Type} (demand : α → EvalM Result)
+    (atIndex : Nat → EvalM Result) (cell : α) (rest : List α) (value selected : Result)
+    (state state' state'' : EvalState)
+    (hd : (demand cell).runState state = (.ok value, state'))
+    (hp : (selectorIndex value >>= atIndex).runState state' = (.ok selected, state'')) :
+    (selectMany demand atIndex (cell :: rest)).runState state
+      = (((selectMany demand atIndex rest).runState state'').1.map (selected :: ·),
+         ((selectMany demand atIndex rest).runState state'').2) := by
+  rw [selectMany_step, EvalM.bind_runState, hd]
+  dsimp only
+  rw [← EvalM.bind_assoc, EvalM.bind_runState, hp]
+  dsimp only
+  rw [EvalM.bind_runState]
+  cases (selectMany demand atIndex rest).runState state'' with
+  | mk result final => cases result <;> rfl
+
+/-- **An invalid selector reads no position**: when a demanded selector's VALUE fails
+`selectorIndex` (a non-number, a negative number), that failure ends the selection, for EVERY
+position read — the read never runs, so an argument view's supply is not prepared and no position
+of a pending list is discovered. -/
+theorem selectMany_invalid_selector_reads_no_position {α : Type} (demand : α → EvalM Result)
+    (atIndex : Nat → EvalM Result) (cell : α) (rest : List α) (value : Result) (err : Error)
+    (state state' state'' : EvalState)
+    (hd : (demand cell).runState state = (.ok value, state'))
+    (hi : (selectorIndex value).runState state' = (.error err, state'')) :
+    (selectMany demand atIndex (cell :: rest)).runState state = (.error err, state'') :=
+  selectMany_failing_selection_ends_it demand atIndex cell rest value err state state' state'' hd
+    (by rw [EvalM.bind_runState, hi])
+
+/-- **Nothing is merged**: a selector supplied twice is demanded, validated and read twice, in
+order. The loop over `[x, x]` is the two single-selector rounds in sequence, for every demand and
+every read, so the second round makes its requests again even where a memoized position answers
+them at once. -/
+theorem selectMany_repeats_requests {α : Type} (demand : α → EvalM Result)
+    (atIndex : Nat → EvalM Result) (x : α) :
+    selectMany demand atIndex [x, x]
+      = (do
+          let first <- atIndex (<- selectorIndex (<- demand x))
+          let second <- atIndex (<- selectorIndex (<- demand x))
+          pure [first, second]) := by
+  simp only [selectMany, EvalM.bind_assoc, EvalM.pure_bind]
+
+/-- The explicit trace of a selection run in `EvalM`: each supplied selector is demanded ONCE, in
+supplied order, from the state its predecessor left, then validated and its position read at
+once; the first failure — of a demand, a validation or a read — ends the run with that error and
+state. -/
+def selectManyTrace {α : Type} (demand : α → EvalM Result) (atIndex : Nat → EvalM Result) :
     List α → EvalState → Except Error (List Result) × EvalState
   | [], state => (.ok [], state)
   | cell :: rest, state =>
       match (demand cell).runState state with
       | (.error err, state') => (.error err, state')
       | (.ok value, state') =>
-          match (selectPosition receiver value).runState state' with
+          match (selectorIndex value >>= atIndex).runState state' with
           | (.error err, state'') => (.error err, state'')
           | (.ok selected, state'') =>
-              ((selectionTrace demand receiver rest state'').1.map (selected :: ·),
-               (selectionTrace demand receiver rest state'').2)
+              let tail := selectManyTrace demand atIndex rest state''
+              (tail.1.map (selected :: ·), tail.2)
 
-/-- LEFT TO RIGHT, EACH SELECTOR ONCE, FIRST FAILURE STOPS: running the selection core
-IS its explicit trace (`selectionTrace`), for every demand channel. -/
-theorem selectWith_runs_as_its_trace {α : Type} (demand : α → EvalM Result) (receiver : Result)
-    (cells : List α) (state : EvalState) :
-    (selectWith demand receiver cells).runState state = selectionTrace demand receiver cells state := by
+/-- LEFT TO RIGHT, EACH SELECTOR ONCE, FIRST FAILURE STOPS: running the loop IS its explicit trace
+(`selectManyTrace`), for every demand and every position read. -/
+theorem selectMany_runs_as_its_trace {α : Type} (demand : α → EvalM Result)
+    (atIndex : Nat → EvalM Result) (cells : List α) (state : EvalState) :
+    (selectMany demand atIndex cells).runState state = selectManyTrace demand atIndex cells state := by
   induction cells generalizing state with
   | nil => rfl
   | cons cell rest ih =>
@@ -1854,42 +1896,42 @@ theorem selectWith_runs_as_its_trace {α : Type} (demand : α → EvalM Result) 
       | mk r state' =>
           cases r with
           | error err =>
-              rw [selectWith_failing_demand_ends_it demand receiver cell rest err state state' hd]
-              simp [selectionTrace, hd]
+              rw [selectMany_failing_demand_ends_it demand atIndex cell rest err state state' hd]
+              simp [selectManyTrace, hd]
           | ok value =>
-              cases hp : (selectPosition receiver value).runState state' with
+              cases hp : (selectorIndex value >>= atIndex).runState state' with
               | mk r' state'' =>
                   cases r' with
                   | error err =>
-                      rw [selectWith_failing_position_ends_it demand receiver cell rest value err
+                      rw [selectMany_failing_selection_ends_it demand atIndex cell rest value err
                         state state' state'' hd hp]
-                      simp [selectionTrace, hd, hp]
+                      simp [selectManyTrace, hd, hp]
                   | ok selected =>
-                      rw [selectWith_successful_selector_continues demand receiver cell rest value
+                      rw [selectMany_successful_selector_continues demand atIndex cell rest value
                         selected state state' state'' hd hp, ih]
-                      simp [selectionTrace, hd, hp]
+                      simp [selectManyTrace, hd, hp]
 
-private theorem selection_trace_stops_at_a_failing_prefix {α : Type} (demand : α → EvalM Result)
-    (receiver : Result) (cells rest : List α) (state : EvalState) (err : Error) (final : EvalState)
-    (hfail : selectionTrace demand receiver cells state = (.error err, final)) :
-    selectionTrace demand receiver (cells ++ rest) state = (.error err, final) := by
+private theorem selectMany_trace_stops_at_a_failing_prefix {α : Type} (demand : α → EvalM Result)
+    (atIndex : Nat → EvalM Result) (cells rest : List α) (state : EvalState) (err : Error)
+    (final : EvalState) (hfail : selectManyTrace demand atIndex cells state = (.error err, final)) :
+    selectManyTrace demand atIndex (cells ++ rest) state = (.error err, final) := by
   induction cells generalizing state with
-  | nil => simp [selectionTrace] at hfail
+  | nil => simp [selectManyTrace] at hfail
   | cons cell more ih =>
-      simp only [List.cons_append, selectionTrace] at hfail ⊢
+      simp only [List.cons_append, selectManyTrace] at hfail ⊢
       cases hd : (demand cell).runState state with
       | mk r state' =>
           cases r with
           | error e => simp only [hd] at hfail ⊢; exact hfail
           | ok value =>
               simp only [hd] at hfail ⊢
-              cases hp : (selectPosition receiver value).runState state' with
+              cases hp : (selectorIndex value >>= atIndex).runState state' with
               | mk r' state'' =>
                   cases r' with
                   | error e => simp only [hp] at hfail ⊢; exact hfail
                   | ok selected =>
                       simp only [hp] at hfail ⊢
-                      cases ht : selectionTrace demand receiver more state'' with
+                      cases ht : selectManyTrace demand atIndex more state'' with
                       | mk tr tf =>
                           rw [ht] at hfail
                           cases tr with
@@ -1902,14 +1944,88 @@ private theorem selection_trace_stops_at_a_failing_prefix {α : Type} (demand : 
 
 /-- LATER SELECTORS ARE NOT DEMANDED AFTER A FAILURE: once a run of supplied selectors fails,
 appending further selectors changes nothing — the run's error AND its final state are exactly
+those of the failing prefix, whatever selectors follow it, so no later demand or read contributes
+an effect. -/
+theorem selectMany_stops_at_first_failure {α : Type} (demand : α → EvalM Result)
+    (atIndex : Nat → EvalM Result) (cells rest : List α) (state : EvalState) (err : Error)
+    (final : EvalState)
+    (hfail : (selectMany demand atIndex cells).runState state = (.error err, final)) :
+    (selectMany demand atIndex (cells ++ rest)).runState state = (.error err, final) := by
+  rw [selectMany_runs_as_its_trace] at hfail ⊢
+  exact selectMany_trace_stops_at_a_failing_prefix demand atIndex cells rest state err final hfail
+
+/-! ### The supplied selectors over a value in hand (`selectWith`)
+
+`selectWith demand receiver` is the loop with the receiver's stored elements as positions
+(`selectAt`); one round of it is `selectPosition` (`selectorIndex`, then `selectAt`). The laws are
+the loop's, specialized. -/
+
+theorem selectWith_nil {α : Type} (demand : α → EvalM Result) (receiver : Result) :
+    selectWith demand receiver [] = pure [] := rfl
+
+/-- One step: the FIRST supplied selector is demanded and its position selected, and
+only then do the remaining selectors run. -/
+theorem selectWith_step {α : Type} (demand : α → EvalM Result) (receiver : Result)
+    (cell : α) (rest : List α) :
+    selectWith demand receiver (cell :: rest)
+      = (do
+          let selected <- selectPosition receiver (<- demand cell)
+          let tail <- selectWith demand receiver rest
+          pure (selected :: tail)) := by
+  simp only [selectWith, selectMany, selectPosition, EvalM.bind_assoc]
+
+/-- A selector whose DEMAND fails ends the selection with that error and state. -/
+theorem selectWith_failing_demand_ends_it {α : Type} (demand : α → EvalM Result) (receiver : Result)
+    (cell : α) (rest : List α) (err : Error) (state state' : EvalState)
+    (h : (demand cell).runState state = (.error err, state')) :
+    (selectWith demand receiver (cell :: rest)).runState state = (.error err, state') :=
+  selectMany_failing_demand_ends_it demand (selectAt receiver) cell rest err state state' h
+
+/-- A selector whose POSITION fails ends the selection with that error and state. -/
+theorem selectWith_failing_position_ends_it {α : Type} (demand : α → EvalM Result) (receiver : Result)
+    (cell : α) (rest : List α) (value : Result) (err : Error) (state state' state'' : EvalState)
+    (hd : (demand cell).runState state = (.ok value, state'))
+    (hp : (selectPosition receiver value).runState state' = (.error err, state'')) :
+    (selectWith demand receiver (cell :: rest)).runState state = (.error err, state'') :=
+  selectMany_failing_selection_ends_it demand (selectAt receiver) cell rest value err state state' state''
+    hd hp
+
+/-- A selector that succeeds hands its selected value and state to the rest of the run. -/
+theorem selectWith_successful_selector_continues {α : Type} (demand : α → EvalM Result)
+    (receiver : Result) (cell : α) (rest : List α) (value selected : Result)
+    (state state' state'' : EvalState)
+    (hd : (demand cell).runState state = (.ok value, state'))
+    (hp : (selectPosition receiver value).runState state' = (.ok selected, state'')) :
+    (selectWith demand receiver (cell :: rest)).runState state
+      = (((selectWith demand receiver rest).runState state'').1.map (selected :: ·),
+         ((selectWith demand receiver rest).runState state'').2) :=
+  selectMany_successful_selector_continues demand (selectAt receiver) cell rest value selected state
+    state' state'' hd hp
+
+/-- The explicit trace of a selection run over a value in hand: the loop's trace
+(`selectManyTrace`) whose rounds are `selectPosition` — each supplied selector demanded ONCE, in
+supplied order, from the state its predecessor left, and its position selected at once; the first
+failure — of a demand or of a position — ends the run with that error and state. -/
+def selectionTrace {α : Type} (demand : α → EvalM Result) (receiver : Result) :
+    List α → EvalState → Except Error (List Result) × EvalState :=
+  selectManyTrace demand (selectAt receiver)
+
+/-- LEFT TO RIGHT, EACH SELECTOR ONCE, FIRST FAILURE STOPS: running the selection core
+IS its explicit trace (`selectionTrace`), for every demand channel. -/
+theorem selectWith_runs_as_its_trace {α : Type} (demand : α → EvalM Result) (receiver : Result)
+    (cells : List α) (state : EvalState) :
+    (selectWith demand receiver cells).runState state = selectionTrace demand receiver cells state :=
+  selectMany_runs_as_its_trace demand (selectAt receiver) cells state
+
+/-- LATER SELECTORS ARE NOT DEMANDED AFTER A FAILURE: once a run of supplied selectors fails,
+appending further selectors changes nothing — the run's error AND its final state are exactly
 those of the failing prefix, whatever selectors follow it, so no later demand contributes an
 effect (generalized from a failing HEAD selector to any failing prefix, R8/X-13). -/
 theorem selectWith_stops_at_first_failure {α : Type} (demand : α → EvalM Result) (receiver : Result)
     (cells rest : List α) (state : EvalState) (err : Error) (final : EvalState)
     (hfail : (selectWith demand receiver cells).runState state = (.error err, final)) :
-    (selectWith demand receiver (cells ++ rest)).runState state = (.error err, final) := by
-  rw [selectWith_runs_as_its_trace] at hfail ⊢
-  exact selection_trace_stops_at_a_failing_prefix demand receiver cells rest state err final hfail
+    (selectWith demand receiver (cells ++ rest)).runState state = (.error err, final) :=
+  selectMany_stops_at_first_failure demand (selectAt receiver) cells rest state err final hfail
 
 /-- With the fixed pure demand that reads each `Nat` as its whole-number selector, the selected
 values are the stored elements at the supplied positions, in SUPPLIED order, repetitions
@@ -2000,19 +2116,16 @@ theorem selectionOf_single (receiver selector : Result) (s : EvalState) :
       = match (selectPosition receiver selector).runState s with
         | (.ok selected, s') => (.ok (selectionResult [selected]), s')
         | (.error e, s') => (.error e, s') := by
+  unfold selectionOf
+  rw [EvalM.bind_runState]
   cases h : (selectPosition receiver selector).runState s with
   | mk r s' =>
       cases r with
       | ok selected =>
-          show ((selectWith _ receiver [selector]).runState >>= fun a => _) s = _
-          show (((pure selector : EvalM Result).runState >>= fun a => _) >>= fun a => _) s = _
-          simp [bind, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, StateT.bind, pure, ExceptT.pure,
-            StateT.pure, h, selectWith]
+          rw [selectWith_successful_selector_continues _ receiver selector [] selector selected s s s' rfl h]
+          rfl
       | error e =>
-          show ((selectWith _ receiver [selector]).runState >>= fun a => _) s = _
-          show (((pure selector : EvalM Result).runState >>= fun a => _) >>= fun a => _) s = _
-          simp [bind, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, StateT.bind, pure, ExceptT.pure,
-            StateT.pure, h]
+          rw [selectWith_failing_position_ends_it _ receiver selector [] selector e s s s' rfl h]
 
 /-- `first(v) ≡ v[0]` for EVERY evaluated receiver value `v` — a scalar, a string
 (`''` included), a sequence, a list, empty or not — at the level of the helpers: the `first`
@@ -5296,6 +5409,25 @@ theorem materializeVia_concrete (demand : Nat → EvalM CountedResult) (value : 
 theorem forcePosition_concrete (demand : Nat → EvalM CountedResult) (value : Result)
     (h : value.isLazy = false) : forcePosition demand value = pure value := by
   cases value <;> first | rfl | simp [Result.isLazy] at h
+
+/-- POSTFIX SELECTION OVER A CONCRETE VALUE IS SELECTION OVER THE VALUE IN HAND: the `.index` arm's
+    read of a position (`discoveredPositions` up to it, then `forcePosition`) is the stored element
+    (`selectAt`), so its loop IS `selectWith`, whose laws are § Variadic postfix selection. -/
+theorem selectPositionsWith_concrete {α : Type} (sel : α → EvalM Result)
+    (demand : Nat → EvalM CountedResult) (value : Result) (h : value.isLazy = false) :
+    selectPositionsWith sel (fun n => do pure (← discoveredPositions demand (some (n + 1)) value)[n]?)
+      (forcePosition demand) = selectWith sel value := by
+  have hd : ∀ n, discoveredPositions demand (some (n + 1)) value = pure value.projectionItems := by
+    intro n; cases value <;> first | rfl | simp [Result.isLazy] at h
+  unfold selectPositionsWith selectWith
+  congr 1
+  funext n
+  simp only [hd, EvalM.pure_bind, selectAt, Result.select?]
+  cases hx : value.projectionItems[n]? with
+  | none => rfl
+  | some item =>
+    have hc : item.isLazy = false := spreadItems_concrete h item (List.mem_of_getElem? hx)
+    exact forcePosition_concrete demand item hc
 
 /-- A READY CELL HOLDING A CONCRETE VALUE completes with it: only a Ready cell holding a deferred
     item is an alias of that item's position. -/

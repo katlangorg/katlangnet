@@ -970,19 +970,24 @@ theorem pub_discover (form : Expr → EvalM (List Result)) (h : ∀ e, PubDisc (
   | nil => unfold WhileRound.discover; pub_tac_base
   | cons e rest ih => unfold WhileRound.discover; pub_tac_base
 
+/-- The ONE ordered selection loop; the readers `selectWith`, `selectViewWith` and
+    `selectPositionsWith` are its specializations. -/
+theorem pub_selectMany {α : Type} (demand : α → EvalM Result) (hd : ∀ a, PubDisc (demand a))
+    (atIndex : Nat → EvalM Result) (ha : ∀ n, PubDisc (atIndex n)) (selectors : List α) :
+    PubDisc (selectMany demand atIndex selectors) := by
+  induction selectors with
+  | nil => unfold selectMany; pub_tac_base
+  | cons c rest ih => unfold selectMany; pub_tac_base
+
 theorem pub_selectWith {α : Type} (demand : α → EvalM Result) (h : ∀ a, PubDisc (demand a))
-    (receiver : Result) (cells : List α) : PubDisc (selectWith demand receiver cells) := by
-  induction cells with
-  | nil => unfold selectWith; pub_tac_base
-  | cons c rest ih => unfold selectWith; pub_tac_base
+    (receiver : Result) (cells : List α) : PubDisc (selectWith demand receiver cells) :=
+  pub_selectMany demand h (selectAt receiver) (fun _ => by unfold selectAt; pub_tac_base) cells
 
 theorem pub_selectViewWith {α : Type} (demand : α → EvalM Result) (hd : ∀ a, PubDisc (demand a))
     (cellsOf : EvalM (List NeedSupply.Sourced)) (hc : PubDisc cellsOf)
     (demandCell : Nat → EvalM Result) (hdc : ∀ a, PubDisc (demandCell a)) (selectors : List α) :
-    PubDisc (selectViewWith demand cellsOf demandCell selectors) := by
-  induction selectors with
-  | nil => unfold selectViewWith; pub_tac_base
-  | cons c rest ih => unfold selectViewWith; pub_tac_base
+    PubDisc (selectViewWith demand cellsOf demandCell selectors) :=
+  pub_selectMany demand hd _ (fun _ => by pub_tac_base) selectors
 
 /-! ### Lazy collections (issue #204): the recursive positional helpers -/
 
@@ -997,10 +1002,8 @@ theorem pub_lazyDiscover (demand : Nat → EvalM CountedResult) (hd : ∀ a, Pub
 theorem pub_selectPositionsWith {α : Type} (demand : α → EvalM Result) (hd : ∀ a, PubDisc (demand a))
     (positionAt : Nat → EvalM (Option Result)) (hp : ∀ n, PubDisc (positionAt n))
     (read : Result → EvalM Result) (hr : ∀ item, PubDisc (read item)) (selectors : List α) :
-    PubDisc (selectPositionsWith demand positionAt read selectors) := by
-  induction selectors with
-  | nil => unfold selectPositionsWith; pub_tac_base
-  | cons c rest ih => unfold selectPositionsWith; pub_tac_base
+    PubDisc (selectPositionsWith demand positionAt read selectors) :=
+  pub_selectMany demand hd _ (fun _ => by pub_tac_base) selectors
 
 theorem pub_peelSpreadLayers (force : Result → EvalM Result) (hf : ∀ value, PubDisc (force value))
     (layers : Nat) (value : Result) : PubDisc (peelSpreadLayers force layers value) := by

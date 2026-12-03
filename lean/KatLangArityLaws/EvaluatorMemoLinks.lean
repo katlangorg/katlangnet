@@ -938,19 +938,24 @@ theorem link_discover (form : Expr → EvalM (List Result)) (h : ∀ e, LinkDisc
   | nil => unfold WhileRound.discover; link_tac_base
   | cons e rest ih => unfold WhileRound.discover; link_tac_base
 
+/-- The ONE ordered selection loop; the readers `selectWith`, `selectViewWith` and
+    `selectPositionsWith` are its specializations. -/
+theorem link_selectMany {α : Type} (demand : α → EvalM Result) (hd : ∀ a, LinkDisc (demand a))
+    (atIndex : Nat → EvalM Result) (ha : ∀ n, LinkDisc (atIndex n)) (selectors : List α) :
+    LinkDisc (selectMany demand atIndex selectors) := by
+  induction selectors with
+  | nil => unfold selectMany; link_tac_base
+  | cons c rest ih => unfold selectMany; link_tac_base
+
 theorem link_selectWith {α : Type} (demand : α → EvalM Result) (h : ∀ a, LinkDisc (demand a))
-    (receiver : Result) (cells : List α) : LinkDisc (selectWith demand receiver cells) := by
-  induction cells with
-  | nil => unfold selectWith; link_tac_base
-  | cons c rest ih => unfold selectWith; link_tac_base
+    (receiver : Result) (cells : List α) : LinkDisc (selectWith demand receiver cells) :=
+  link_selectMany demand h (selectAt receiver) (fun _ => by unfold selectAt; link_tac_base) cells
 
 theorem link_selectViewWith {α : Type} (demand : α → EvalM Result) (hd : ∀ a, LinkDisc (demand a))
     (cellsOf : EvalM (List NeedSupply.Sourced)) (hc : LinkDisc cellsOf)
     (demandCell : Nat → EvalM Result) (hdc : ∀ a, LinkDisc (demandCell a)) (selectors : List α) :
-    LinkDisc (selectViewWith demand cellsOf demandCell selectors) := by
-  induction selectors with
-  | nil => unfold selectViewWith; link_tac_base
-  | cons c rest ih => unfold selectViewWith; link_tac_base
+    LinkDisc (selectViewWith demand cellsOf demandCell selectors) :=
+  link_selectMany demand hd _ (fun _ => by link_tac_base) selectors
 
 /-! ### Lazy collections (issue #204): the recursive positional helpers -/
 
@@ -965,10 +970,8 @@ theorem link_lazyDiscover (demand : Nat → EvalM CountedResult) (hd : ∀ a, Li
 theorem link_selectPositionsWith {α : Type} (demand : α → EvalM Result) (hd : ∀ a, LinkDisc (demand a))
     (positionAt : Nat → EvalM (Option Result)) (hp : ∀ n, LinkDisc (positionAt n))
     (read : Result → EvalM Result) (hr : ∀ item, LinkDisc (read item)) (selectors : List α) :
-    LinkDisc (selectPositionsWith demand positionAt read selectors) := by
-  induction selectors with
-  | nil => unfold selectPositionsWith; link_tac_base
-  | cons c rest ih => unfold selectPositionsWith; link_tac_base
+    LinkDisc (selectPositionsWith demand positionAt read selectors) :=
+  link_selectMany demand hd _ (fun _ => by link_tac_base) selectors
 
 theorem link_peelSpreadLayers (force : Result → EvalM Result) (hf : ∀ value, LinkDisc (force value))
     (layers : Nat) (value : Result) : LinkDisc (peelSpreadLayers force layers value) := by

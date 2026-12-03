@@ -1481,7 +1481,7 @@ mutual
     --   ONCE through its ordinary value path; form the selector supply exactly
     --   like a call's (`formNeedSupply`: explicit spreads run, ordinary selectors
     --   stay suspended cells); demand, validate and select each supplied index
-    --   LEFT TO RIGHT, stopping at the first failure (`selectWith`); capture the
+    --   LEFT TO RIGHT, stopping at the first failure (`selectMany`); capture the
     --   selected values canonically (`combineOutputSlots`: zero → `()`, one →
     --   the value itself, several → one sequence of the values kept whole). The
     --   positional view is the ONE immediate view `count`/`first`/`last` read
@@ -2326,8 +2326,9 @@ namespace Result
       receiver and returns the stored element as ONE value — it never opens
       it. A selected sequence value stays one sequence value, a selected list
       stays one exact list, and the selected value's origin is forgotten: the
-      `.index` arm of `evalCounted` applies this once per supplied selector
-      (`selectPosition`) and captures the selected values canonically
+      ordered selection loop (`selectMany`) reads this view once per supplied
+      selector (`selectAt`; the `.index` arm of `evalCounted` through
+      `discoveredPositions`), and the arm captures the selected values canonically
       (`selectionResult`), so a single selection of `()` emits zero values and
       everything else emits one. Only the spread marker (`spreadItems`) opens a
       selected value. `first`/`last` (`evalFirstCounted`/`evalLastCounted`) and
@@ -5452,10 +5453,11 @@ def combineOutputSlots : List Result -> Result
   | [r] => r
   | rs => Result.sequenceValue rs
 
-/-- The receiver-independent half of `selectPosition` (CallReference S2): the selector VALUE must
-    be a number (`typeMismatch`, `expectInt`) naming a non-negative position (`badIndex`). An
-    argument view's selection runs it BEFORE the view's supply is prepared
-    (`selectViewWith`); `selectPosition_eq_selectorIndex` relates the two. -/
+/-- THE ONE VALIDATION of a selector VALUE, independent of the receiver (CallReference S2): it
+    must be a number (`typeMismatch`, `expectInt`) naming a non-negative position (`badIndex`).
+    The checks are the retired colon form's, unchanged. The ordered selection loop `selectMany`
+    runs it on each demanded selector before requesting its position, so an argument view's
+    supply is prepared only for a valid selector. -/
 def selectorIndex (selector : Result) : EvalM Nat := do
   let n <- expectInt selector
   if n < 0 then
@@ -5463,38 +5465,56 @@ def selectorIndex (selector : Result) : EvalM Nat := do
   else
     pure (Int.toNat n)
 
-/-- VARIADIC POSTFIX SELECTION — ONE supplied selector (October 2026): validate the
-    selector VALUE against the receiver and select that position. The checks are the
-    retired colon form's, unchanged: a selector that is not a number is the kind failure
-    `typeMismatch` (`expectInt`), a negative one names no position, and a position past
-    the receiver's positional view (`Result.select?` over `Result.projectionItems`, the
-    ONE immediate view `count`, `first` and `last` read) is `badIndex`. The stored
-    element is returned whole — never opened. C#: `Evaluator.SelectPosition`. -/
-def selectPosition (receiver : Result) (selector : Result) : EvalM Result := do
-  let n <- expectInt selector
-  if n < 0 then
-    .error Error.badIndex
-  else
-    match Result.select? receiver (Int.toNat n) with
-    | some selected => pure selected
-    | none => .error Error.badIndex
+/-- THE ORDERED SELECTION LOOP of variadic postfix selection (Q-81, October 2026): each
+    supplied selector is DEMANDED (`demand`), its VALUE validated (`selectorIndex`), and EXACTLY
+    the position it names read (`atIndex`) BEFORE the next selector is demanded. The first
+    failure — of a demand, a validation or a read — ends the selection, so no later selector is
+    demanded (`selectMany_stops_at_first_failure`). Nothing is merged: a repeated selector makes
+    its demand and its read again, in order, even where a memoized position answers it at once.
+    TOTAL and parametrized by both callbacks, so its laws are theorems.
 
-/-- VARIADIC POSTFIX SELECTION — the supplied selectors (October 2026). Each supplied
-    selector is DEMANDED, validated and selected LEFT TO RIGHT (`selectPosition`), and
-    the first failure — of a demand or of a position — ends the selection: no later
-    selector is demanded (`selectWith_stops_at_first_failure`). Repeated selectors
-    repeat stored values, never a computation; the receiver is a value already in hand.
-    TOTAL and parametrized by the demand, so its laws are theorems; the `.index` arm of
-    `evalCounted` instantiates it with `fun cell => Prod.fst <$> demandNeedRecursive cell`
-    over the supply formed by `NeedSupply.addresses evalSupplySpread`.
-    C#: the Index case of `Evaluator.EvalExpressionSpineCounted` and its async twin. -/
-def selectWith {α : Type} (demand : α -> EvalM Result) (receiver : Result) :
+    The loop owns only the ORDER. HOW a position is found and read belongs to the receiver, in
+    the `atIndex` its caller passes (a `badIndex` failure when there is no such position): a
+    value in hand selects a stored element (`selectAt`, `selectWith`); a receiver read on demand
+    discovers up to the position and reads only it (`selectPositionsWith`); an argument view or a
+    retained collector slice prepares its supply and demands only the selected original cell
+    (`selectViewWith`). The `.index` arm of `evalCounted` instantiates the last two.
+    C#: `Evaluator.AdvanceSelection`, the one selection step both spine machines run. -/
+def selectMany {α : Type} (demand : α -> EvalM Result) (atIndex : Nat -> EvalM Result) :
     List α -> EvalM (List Result)
   | [] => pure []
-  | cell :: rest => do
-      let selected <- selectPosition receiver (<- demand cell)
-      let tail <- selectWith demand receiver rest
+  | selector :: rest => do
+      let n <- selectorIndex (<- demand selector)
+      let selected <- atIndex n
+      let tail <- selectMany demand atIndex rest
       pure (selected :: tail)
+
+/-- Position `n` of a VALUE IN HAND (October 2026): the stored element at that position of the
+    receiver's positional view (`Result.select?` over `Result.projectionItems`, the ONE immediate
+    view `count`, `first` and `last` read), returned whole — never opened; a position past that
+    view is `badIndex`. Reads no state. -/
+def selectAt (receiver : Result) (n : Nat) : EvalM Result :=
+  match Result.select? receiver n with
+  | some selected => pure selected
+  | none => .error Error.badIndex
+
+/-- VARIADIC POSTFIX SELECTION — ONE supplied selector over a value in hand: the selector VALUE
+    validated (`selectorIndex`: a non-number is `typeMismatch`, a negative number `badIndex`) and
+    the position it names selected (`selectAt`: past the view, `badIndex`).
+    C#: `Evaluator.SelectPosition`. -/
+def selectPosition (receiver : Result) (selector : Result) : EvalM Result := do
+  selectAt receiver (<- selectorIndex selector)
+
+/-- VARIADIC POSTFIX SELECTION over a VALUE IN HAND (October 2026): the ordered loop
+    (`selectMany`) with the receiver's stored elements as its positions (`selectAt`). Repeated
+    selectors repeat stored values, never a computation; the receiver is a value already in hand.
+    The laws of `KatLangArityLaws.lean` § Variadic postfix selection describe it; the `.index`
+    arm of `evalCounted` reads its receiver's positions through `selectPositionsWith`, which
+    agrees with it on a value without deferred items.
+    C#: the Index case of `Evaluator.EvalExpressionSpineCounted` and its async twin. -/
+def selectWith {α : Type} (demand : α -> EvalM Result) (receiver : Result) :
+    List α -> EvalM (List Result) :=
+  selectMany demand (selectAt receiver)
 
 /-- The value of a completed selection: the selected values captured by ordinary
     sequence normalization of the RESULT GROUPING only (`combineOutputSlots`) — zero
@@ -8943,25 +8963,20 @@ def collectionPositions (demand : Nat → EvalM CountedResult) (b : Builtin) (va
     discoveredPositions demand (if b == .firstBuiltin then some 1 else none) value
   else builtinCollectionItems <$> forceLevel demand value
 
-/-- VARIADIC POSTFIX SELECTION over positions (issue #204): `selectWith`'s order with the
-    receiver's positions read on demand. Each supplied selector is demanded and validated
-    (`selectorIndex`); THEN the position it names is found (`positionAt`: a bounds check against
-    a known cardinality, or a pending list's discovery up to that position — `badIndex` when
-    there is none) and ONLY that position's VALUE is read (`read`), before the next selector is
-    demanded. A repeated selector reads the position's completed value again. The first failure
-    ends the selection. C#: `Evaluator.AdvanceSelection`. -/
+/-- VARIADIC POSTFIX SELECTION over positions (issue #204): the ordered loop (`selectMany`) with
+    the receiver's positions read on demand. Once a selector is validated, the position it names
+    is found (`positionAt`: a bounds check against a known cardinality, or a pending list's
+    discovery up to that position — `badIndex` when there is none) and ONLY that position's VALUE
+    is read (`read`). A repeated selector reads the position's completed value again. The `.index`
+    arm of `evalCounted` passes `discoveredPositions` with the limit `n + 1` and `forcePosition`.
+    C#: `Evaluator.AdvanceSelection` with `Evaluator.ReadLazyPosition`. -/
 def selectPositionsWith {α : Type} (demand : α → EvalM Result)
     (positionAt : Nat → EvalM (Option Result)) (read : Result → EvalM Result) :
-    List α → EvalM (List Result)
-  | [] => pure []
-  | selector :: rest => do
-      let n ← selectorIndex (← demand selector)
-      let selected ←
-        match ← positionAt n with
-        | some item => read item
-        | none => .error Error.badIndex
-      let tail ← selectPositionsWith demand positionAt read rest
-      pure (selected :: tail)
+    List α → EvalM (List Result) :=
+  selectMany demand (fun n => do
+    match ← positionAt n with
+    | some item => read item
+    | none => .error Error.badIndex)
 
 /-- The written stars of a spread, opened ONE LEVEL AT A TIME over values made concrete
     (`force`, production `forceLevel`): every star but the last opens the forced value and
@@ -10039,24 +10054,21 @@ cell VALUE demand (production `demandNeedRecursive`), so their demand laws are t
 (`KatLangArityLaws/ArgumentView.lean`). The supply spread, the third operation, is
 `NeedSupply.slot`'s `SpreadSupply.cells` arm. -/
 
-/-- VARIADIC POSTFIX SELECTION over an ARGUMENT VIEW (CallReference S2): `selectWith`'s order with
-    the view's cells as the positions. Each supplied selector is demanded and validated
-    (`selectorIndex`) BEFORE the view's supply is read — `R.Arguments[]` reads nothing and
-    `R.Arguments[true]` fails before any preparation; then the supply decides the position
-    (`badIndex` past its end) and ONLY the selected cell is demanded, its VALUE kept whole.
-    The first failure ends the selection. C#: the view arm of `Evaluator.AdvanceSelection`. -/
+/-- VARIADIC POSTFIX SELECTION over an ARGUMENT VIEW (CallReference S2): the ordered loop
+    (`selectMany`) with the view's cells as the positions. The loop validates each selector
+    (`selectorIndex`) BEFORE this read prepares the view's supply (`cellsOf`) — `R.Arguments[]`
+    reads nothing and `R.Arguments[true]` fails before any preparation; then the supply decides
+    the position (`badIndex` past its end) and ONLY the selected original cell is demanded, its
+    VALUE kept whole. The supply is read for every valid selector (a prepared plan answers from
+    its record). A retained collector slice is read the same way (`retainedSourced`).
+    C#: the view arm of `Evaluator.AdvanceSelection`. -/
 def selectViewWith {α : Type} (demand : α -> EvalM Result) (cellsOf : EvalM (List NeedSupply.Sourced))
-    (demandCell : Nat -> EvalM Result) : List α -> EvalM (List Result)
-  | [] => pure []
-  | selector :: rest => do
-      let n <- selectorIndex (<- demand selector)
-      let cells <- cellsOf
-      let selected <-
-        match cells[n]? with
-        | some (cell, _) => demandCell cell
-        | none => .error Error.badIndex
-      let tail <- selectViewWith demand cellsOf demandCell rest
-      pure (selected :: tail)
+    (demandCell : Nat -> EvalM Result) : List α -> EvalM (List Result) :=
+  selectMany demand (fun n => do
+    let cells <- cellsOf
+    match cells[n]? with
+    | some (cell, _) => demandCell cell
+    | none => .error Error.badIndex)
 
 /-- `first`/`last` over an empty argument view: the ordinary empty-collection selection failure
     (`applySequenceBuiltinEmptyPolicy`'s `requireSelectablePosition`). -/
@@ -14383,7 +14395,9 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
         -- spreads run during formation, ordinary selectors stay suspended cells.
         let cells <- NeedSupply.addresses rec.evalSupplySpread ctx env selectors
         -- (3) Each supplied selector is demanded, validated and selected left to
-        -- right; the first failure ends the selection.
+        -- right; the first failure ends the selection. ONE ordered loop does it
+        -- (`selectMany`, under both instantiations below); each receiver kind keeps
+        -- its own read of the selected position.
         -- An ARGUMENT VIEW receiver (CallReference S2) selects among the plan's ORIGINAL cells,
         -- each selector validated before the view's supply is read and only the selected
         -- cells demanded (`selectViewWith`).

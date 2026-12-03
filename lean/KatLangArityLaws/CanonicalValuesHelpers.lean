@@ -373,22 +373,29 @@ attribute [cs_spec] collectSingleAtomicNumbers_canon minLoop_canon maxLoop_canon
 
 /-! ### Selection -/
 
+/-- The ONE ordered selection loop: canonical selector demands and canonical position reads give
+    canonical selected values. The readers `selectWith`, `selectViewWith` and `selectPositionsWith`
+    are its specializations. -/
+theorem selectMany_canon {α : Type} {demand : α → EvalM Result} {atIndex : Nat → EvalM Result}
+    (hd : ∀ a, CSound (demand a) (fun r => canon r))
+    (ha : ∀ n, CSound (atIndex n) (fun r => canon r)) {selectors : List α} :
+    CSound (selectMany demand atIndex selectors) (fun xs => canon xs) := by
+  induction selectors with
+  | nil => unfold selectMany; cs_tac
+  | cons c rest ih => unfold selectMany selectorIndex; cs_tac
+
 theorem selectWith_canon {α : Type} {demand : α → EvalM Result} {receiver : Result}
     (hd : ∀ a, CSound (demand a) (fun r => canon r)) (hr : canon receiver) {cells : List α} :
-    CSound (selectWith demand receiver cells) (fun xs => canon xs) := by
-  induction cells with
-  | nil => unfold selectWith; cs_tac
-  | cons c rest ih => unfold selectWith selectPosition; cs_tac
+    CSound (selectWith demand receiver cells) (fun xs => canon xs) :=
+  selectMany_canon hd (fun _ => by unfold selectAt; cs_tac)
 
 theorem selectViewWith_canon {α : Type} {demand : α → EvalM Result}
     {cellsOf : EvalM (List NeedSupply.Sourced)} {demandCell : Nat → EvalM Result}
     (hd : ∀ a, CSound (demand a) (fun r => canon r))
     (hc : CSound cellsOf (fun xs => canon xs))
     (hdc : ∀ a, CSound (demandCell a) (fun r => canon r)) {selectors : List α} :
-    CSound (selectViewWith demand cellsOf demandCell selectors) (fun xs => canon xs) := by
-  induction selectors with
-  | nil => unfold selectViewWith; cs_tac
-  | cons c rest ih => unfold selectViewWith selectorIndex; cs_tac
+    CSound (selectViewWith demand cellsOf demandCell selectors) (fun xs => canon xs) :=
+  selectMany_canon hd (fun _ => by cs_tac)
 
 theorem formLeftToRight_canon {form : Expr → EvalM (List Result)}
     (hf : ∀ e, CSound (form e) (fun xs => canon xs)) {rows : List Expr} :
@@ -433,10 +440,8 @@ theorem selectPositionsWith_canon {α : Type} {demand : α → EvalM Result}
     (hd : ∀ a, CSound (demand a) (fun r => canon r))
     (hp : ∀ n, CSound (positionAt n) (fun r => canon r))
     (hr : ∀ item, canon item → CSound (read item) (fun r => canon r)) {cells : List α} :
-    CSound (selectPositionsWith demand positionAt read cells) (fun xs => canon xs) := by
-  induction cells with
-  | nil => unfold selectPositionsWith; cs_tac
-  | cons c rest ih => unfold selectPositionsWith selectorIndex; cs_tac
+    CSound (selectPositionsWith demand positionAt read cells) (fun xs => canon xs) :=
+  selectMany_canon hd (fun _ => by cs_tac)
 
 attribute [cs_spec] selectPositionsWith_canon
 

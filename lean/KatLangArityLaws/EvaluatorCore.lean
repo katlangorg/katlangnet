@@ -280,21 +280,26 @@ variable {γ : Type} [PartialOrder γ]
     monotone (fun x => resolveCalleeAlgWith (project x) (normalize x) (resolve x) f ctx) := by
   unfold resolveCalleeAlgWith; mono_cb_tac
 
+/-- The ONE ordered selection loop; its three readers below are its specializations. -/
+@[partial_fixpoint_monotone] theorem monotone_selectMany {α : Type}
+    (demand : γ → α → EvalM Result) (hd : monotone demand)
+    (atIndex : γ → Nat → EvalM Result) (ha : monotone atIndex) (selectors : List α) :
+    monotone (fun x => selectMany (demand x) (atIndex x) selectors) := by
+  induction selectors with
+  | nil => unfold selectMany; mono_cb_tac
+  | cons c rest ih => unfold selectMany; mono_cb_tac
+
 @[partial_fixpoint_monotone] theorem monotone_selectWith {α : Type}
     (demand : γ → α → EvalM Result) (h : monotone demand) (receiver : Result) (cells : List α) :
-    monotone (fun x => selectWith (demand x) receiver cells) := by
-  induction cells with
-  | nil => unfold selectWith; mono_cb_tac
-  | cons c rest ih => unfold selectWith; mono_cb_tac
+    monotone (fun x => selectWith (demand x) receiver cells) :=
+  monotone_selectMany demand h (fun _ => selectAt receiver) (monotone_const _) cells
 
 @[partial_fixpoint_monotone] theorem monotone_selectViewWith {α : Type}
     (demand : γ → α → EvalM Result) (hd : monotone demand)
     (cellsOf : γ → EvalM (List NeedSupply.Sourced)) (hc : monotone cellsOf)
     (demandCell : γ → Nat → EvalM Result) (hdc : monotone demandCell) (selectors : List α) :
     monotone (fun x => selectViewWith (demand x) (cellsOf x) (demandCell x) selectors) := by
-  induction selectors with
-  | nil => unfold selectViewWith; mono_cb_tac
-  | cons c rest ih => unfold selectViewWith; mono_cb_tac
+  unfold selectViewWith; mono_cb_tac
 
 @[partial_fixpoint_monotone] theorem monotone_expectPreparedSuffixArgAt {α : Type} (b : Builtin)
     (descriptors : List SequenceBuiltinSuffixArgDescriptor) (args : List PreparedSequenceBuiltinSuffixArg)
@@ -470,9 +475,7 @@ theorem monotone_planInvoke (route : γ → NeedPlan.Route) (h : RouteMono route
     (positionAt : γ → Nat → EvalM (Option Result)) (hp : monotone positionAt)
     (read : γ → Result → EvalM Result) (hr : monotone read) (selectors : List α) :
     monotone (fun x => selectPositionsWith (demand x) (positionAt x) (read x) selectors) := by
-  induction selectors with
-  | nil => unfold selectPositionsWith; mono_cb_tac
-  | cons c rest ih => unfold selectPositionsWith; mono_cb_tac
+  unfold selectPositionsWith; mono_cb_tac
 
 @[partial_fixpoint_monotone] theorem monotone_peelSpreadLayers
     (force : γ → Result → EvalM Result) (hf : monotone force) (layers : Nat) (value : Result) :

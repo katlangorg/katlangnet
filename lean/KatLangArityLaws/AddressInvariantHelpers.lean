@@ -412,16 +412,27 @@ attribute [ht_lemmas] RLV.dedup
 
 /-! ## Recursive helpers with callbacks (contracts relative to the caller's precondition) -/
 
+/-- The ONE ordered selection loop: a sound selector demand at each valid supplied cell and a sound
+    position read at every index give valid selected values. The readers `selectWith`,
+    `selectViewWith` and `selectPositionsWith` are its specializations. -/
+theorem selectMany_aux {P : Array NeedCell → Prop} (hP : HMono P) {demand : Nat → EvalM Result}
+    {atIndex : Nat → EvalM Result}
+    (hd : ∀ a, SoundI (fun h => P h ∧ a < h.size) (demand a) (fun r h => RV h r))
+    (ha : ∀ n, SoundI P (atIndex n) (fun r h => RV h r))
+    {cells : List Nat} (hreq : ∀ h, P h → ValidAddresses h cells) :
+    SoundI P (selectMany demand atIndex cells) (fun xs h => RLV h xs) := by
+  induction cells with
+  | nil => unfold selectMany; ht_tac
+  | cons c rest ih =>
+    have ih' := ih (fun h ph b m => hreq h ph b (List.mem_cons_of_mem _ m))
+    clear ih
+    unfold selectMany selectorIndex; ht_tac
+
 theorem selectWith_aux {P : Array NeedCell → Prop} (hP : HMono P) {demand : Nat → EvalM Result}
     {receiver : Result} (hd : ∀ a, SoundI (fun h => P h ∧ a < h.size) (demand a) (fun r h => RV h r))
     {cells : List Nat} (hreq : ∀ h, P h → RV h receiver ∧ ValidAddresses h cells) :
-    SoundI P (selectWith demand receiver cells) (fun xs h => RLV h xs) := by
-  induction cells with
-  | nil => unfold selectWith; ht_tac
-  | cons c rest ih =>
-    have ih' := ih (fun h ph => ⟨(hreq h ph).1, fun b m => (hreq h ph).2 b (List.mem_cons_of_mem _ m)⟩)
-    clear ih
-    unfold selectWith selectPosition; ht_tac
+    SoundI P (selectWith demand receiver cells) (fun xs h => RLV h xs) :=
+  selectMany_aux hP hd (fun _ => by unfold selectAt; ht_tac) (fun h ph => (hreq h ph).2)
 
 theorem selectWith_spec {P : Array NeedCell → Prop} {demand : Nat → EvalM Result} {receiver : Result}
     {cells : List Nat} (hd : ∀ a, SoundI (fun h => P h ∧ a < h.size) (demand a) (fun r h => RV h r))
@@ -435,13 +446,8 @@ theorem selectViewWith_aux {P : Array NeedCell → Prop} (hP : HMono P) {demand 
     (hc : SoundI P cellsOf (fun xs h => ValidSourced h xs))
     (hdc : ∀ a, SoundI (fun h => P h ∧ a < h.size) (demandCell a) (fun r h => RV h r))
     {selectors : List Nat} (hreq : ∀ h, P h → ValidAddresses h selectors) :
-    SoundI P (selectViewWith demand cellsOf demandCell selectors) (fun xs h => RLV h xs) := by
-  induction selectors with
-  | nil => unfold selectViewWith; ht_tac
-  | cons c rest ih =>
-    have ih' := ih (fun h ph b m => hreq h ph b (List.mem_cons_of_mem _ m))
-    clear ih
-    unfold selectViewWith selectorIndex; ht_tac
+    SoundI P (selectViewWith demand cellsOf demandCell selectors) (fun xs h => RLV h xs) :=
+  selectMany_aux hP hd (fun _ => by ht_tac) hreq
 
 theorem selectViewWith_spec {P : Array NeedCell → Prop} {demand : Nat → EvalM Result}
     {cellsOf : EvalM (List NeedSupply.Sourced)} {demandCell : Nat → EvalM Result} {selectors : List Nat}
@@ -512,13 +518,8 @@ theorem selectPositions_aux {P : Array NeedCell → Prop} (hP : HMono P) {demand
     SoundI P
       (selectPositionsWith demand
         (fun n => do pure (<- discoveredPositions need (some (n + 1)) receiver)[n]?)
-        (forcePosition need) cells) (fun xs h => RLV h xs) := by
-  induction cells with
-  | nil => unfold selectPositionsWith; ht_tac
-  | cons c rest ih =>
-    have ih' := ih (fun h ph => ⟨(hreq h ph).1, fun b m => (hreq h ph).2 b (List.mem_cons_of_mem _ m)⟩)
-    clear ih
-    unfold selectPositionsWith selectorIndex; ht_tac
+        (forcePosition need) cells) (fun xs h => RLV h xs) :=
+  selectMany_aux hP hd (fun _ => by ht_tac) (fun h ph => (hreq h ph).2)
 
 theorem selectPositions_spec {P : Array NeedCell → Prop} {demand : Nat → EvalM Result}
     {need : Nat → EvalM CountedResult} {receiver : Result} {cells : List Nat}

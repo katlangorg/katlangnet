@@ -142,6 +142,21 @@ mutant is three substitutions that reorder the arm needing both operands (arithm
 `and`/`or` evaluate their right operand only after the left one. Re-measured against the corpora
 of that change: Killed, with the same 8 / 6 / 27 / 3 failing guards as in section 5.
 
+`select-demand-all-first` was re-anchored on 2026-12-03, when the three selection loops became one
+(`selectMany`). Its earlier anchor, the loop of `selectWith`, had not been reached from the `.index`
+arm since issue #204 (`108268c7`), which selects through `selectPositionsWith` and `selectViewWith`:
+at `1254618d` that substitution survived LanguageSpec, SemanticExplorer and SEM-2C (0 / 0 / 0) and the
+witness module. The new anchor makes `selectMany` demand every selector before it validates any, so
+it changes every reader: Killed, 1 / 0 / 3 failing guards, the required
+`hunt-selection-invalid-position-stops-before-later-selector` and the three variants of
+`sem2b/v2/sys/tick/select/receiver-first`; no witness fails. Neither run is the runner's own: at that
+HEAD its HostParent baseline fails, since `CoreTests/HostParentDifferential.lean` imports
+`KatLangArityLaws.BreakpointReplay` (`f64d8c89`) and the scratch workspace builds only the model and
+`CoreTests.StructuralIdentity` (with `-CorpusRevision f64d8c89~1` the older corpus names
+`NeedPlan.setInvocation`, which `385856d6` removed). Both were the runner's steps repeated by hand on
+its workspace, over the three corpora and the witness module whose baseline it reported clean;
+HostParent was not measured.
+
 Q-38 has no decision of its own in the model. The rule follows from the elaborated projection
 wrapper, which reads the hoisted source `$deconstruct$N` by a property-style read, and from the
 general cache law. At the explicit-invocation arm of `EvalBody.zeroArgPropertyCalculation`, the mutant

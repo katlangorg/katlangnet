@@ -365,7 +365,10 @@ theorem first_empty (cellsOf : EvalM (List NeedSupply.Sourced)) (demand : Nat �
   simp only [argumentViewBuiltin, bind_run, hcells]
   rfl
 
-/-! ## Selection over a view (actual `selectViewWith`) -/
+/-! ## Selection over a view (actual `selectViewWith`)
+
+`selectViewWith` is the ONE ordered selection loop `selectMany` whose per-index read asks the view
+for its cells and demands the selected cell; the laws below unfold that loop. -/
 
 theorem expectInt_readonly (v : Result) (s : EvalState) : ((expectInt v).runState s).2 = s := by
   unfold expectInt
@@ -396,7 +399,7 @@ theorem selectPosition_eq_selectorIndex (receiver selector : Result) (s : EvalSt
         match Result.select? receiver n with
         | some selected => pure selected
         | none => throw Error.badIndex : EvalM Result).runState s := by
-  simp only [selectPosition, selectorIndex, bind_run]
+  simp only [selectPosition, selectorIndex, selectAt, bind_run]
   rcases h : (expectInt selector).runState s with ⟨out, t⟩
   cases out with
   | error e => rfl
@@ -421,7 +424,7 @@ theorem select_invalid_before_supply {α : Type} (demand : α → EvalM Result)
     (hi : ((selectorIndex v).runState t).1 = .error e) :
     (selectViewWith demand cellsOf demandCell (selector :: rest)).runState s = (.error e, t) := by
   have hro := selectorIndex_readonly v t
-  simp only [selectViewWith, bind_run, hd]
+  simp only [selectViewWith, selectMany, bind_run, hd]
   rcases hr : (selectorIndex v).runState t with ⟨out, u⟩
   rw [hr] at hi hro
   simp only at hi hro
@@ -440,7 +443,7 @@ theorem select_demands_only_selected {α : Type} (demand : α → EvalM Result)
     (hagree : ∀ p, cells[n]? = some p → d₁ p.1 = d₂ p.1) :
     (selectViewWith demand cellsOf d₁ [selector]).runState s =
       (selectViewWith demand cellsOf d₂ [selector]).runState s := by
-  simp only [selectViewWith, bind_run, hd, hi, hcells]
+  simp only [selectViewWith, selectMany, bind_run, hd, hi, hcells]
   cases hp : cells[n]? with
   | none => rfl
   | some p =>

@@ -705,19 +705,24 @@ theorem pres_discover (form : Expr → EvalM (List Result)) (h : ∀ e, Preserve
   | nil => unfold WhileRound.discover; pres_tac_mid
   | cons e rest ih => unfold WhileRound.discover; pres_tac_mid
 
+/-- The ONE ordered selection loop; the readers `selectWith`, `selectViewWith` and
+    `selectPositionsWith` are its specializations. -/
+theorem pres_selectMany {α : Type} (demand : α → EvalM Result) (hd : ∀ a, Preserves R (demand a))
+    (atIndex : Nat → EvalM Result) (ha : ∀ n, Preserves R (atIndex n)) (selectors : List α) :
+    Preserves R (selectMany demand atIndex selectors) := by
+  induction selectors with
+  | nil => unfold selectMany; pres_tac_mid
+  | cons c rest ih => unfold selectMany; pres_tac_mid
+
 theorem pres_selectWith {α : Type} (demand : α → EvalM Result) (h : ∀ a, Preserves R (demand a))
-    (receiver : Result) (cells : List α) : Preserves R (selectWith demand receiver cells) := by
-  induction cells with
-  | nil => unfold selectWith; pres_tac_mid
-  | cons c rest ih => unfold selectWith; pres_tac_mid
+    (receiver : Result) (cells : List α) : Preserves R (selectWith demand receiver cells) :=
+  pres_selectMany demand h (selectAt receiver) (fun _ => by unfold selectAt; pres_tac_mid) cells
 
 theorem pres_selectViewWith {α : Type} (demand : α → EvalM Result) (hd : ∀ a, Preserves R (demand a))
     (cellsOf : EvalM (List NeedSupply.Sourced)) (hc : Preserves R cellsOf)
     (demandCell : Nat → EvalM Result) (hdc : ∀ a, Preserves R (demandCell a)) (selectors : List α) :
-    Preserves R (selectViewWith demand cellsOf demandCell selectors) := by
-  induction selectors with
-  | nil => unfold selectViewWith; pres_tac_mid
-  | cons c rest ih => unfold selectViewWith; pres_tac_mid
+    Preserves R (selectViewWith demand cellsOf demandCell selectors) :=
+  pres_selectMany demand hd _ (fun _ => by pres_tac_mid) selectors
 
 /-! ### Lazy collections (issue #204): the recursive positional helpers -/
 
@@ -732,10 +737,8 @@ theorem pres_lazyDiscover (demand : Nat → EvalM CountedResult) (hd : ∀ a, Pr
 theorem pres_selectPositionsWith {α : Type} (demand : α → EvalM Result) (hd : ∀ a, Preserves R (demand a))
     (positionAt : Nat → EvalM (Option Result)) (hp : ∀ n, Preserves R (positionAt n))
     (read : Result → EvalM Result) (hr : ∀ item, Preserves R (read item)) (selectors : List α) :
-    Preserves R (selectPositionsWith demand positionAt read selectors) := by
-  induction selectors with
-  | nil => unfold selectPositionsWith; pres_tac_mid
-  | cons c rest ih => unfold selectPositionsWith; pres_tac_mid
+    Preserves R (selectPositionsWith demand positionAt read selectors) :=
+  pres_selectMany demand hd _ (fun _ => by pres_tac_mid) selectors
 
 theorem pres_peelSpreadLayers (force : Result → EvalM Result) (hf : ∀ value, Preserves R (force value))
     (layers : Nat) (value : Result) : Preserves R (peelSpreadLayers force layers value) := by
