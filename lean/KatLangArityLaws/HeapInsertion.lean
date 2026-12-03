@@ -84,6 +84,11 @@ theorem Site.addr_injective (σ : Site) {i j : Nat} (h : σ.addr i = σ.addr j) 
   unfold Site.addr at h
   split at h <;> split at h <;> omega
 
+/-- Translate the position and verdict addresses of each pending candidate in order.
+    Pending-list values and pending collection bindings share this map. -/
+def shiftCandidates (σ : Site) (candidates : List (Nat × Nat)) : List (Nat × Nat) :=
+  candidates.map (fun c => (σ.addr c.1, σ.addr c.2))
+
 mutual
   /-- A result with every need address it carries shifted. -/
   def shiftResult (σ : Site) : Result → Result
@@ -93,7 +98,7 @@ mutual
     | .listValue rs => .listValue (shiftResults σ rs)
     -- Lazy collections (issue #204): a deferred item's position cell, a candidate's two cells.
     | .deferred a => .deferred (σ.addr a)
-    | .pendingList cs => .pendingList (cs.map (fun c => (σ.addr c.1, σ.addr c.2)))
+    | .pendingList cs => .pendingList (shiftCandidates σ cs)
     | r => r
 
   def shiftResults (σ : Site) : List Result → List Result
@@ -216,7 +221,7 @@ mutual
       rw [shiftResult, shiftResults_fix σ rs (fun x hx a m => h a (.list hx m))]
     | .deferred a, h => by simp [shiftResult, σ.addr_lt (h a (.deferred a))]
     | .pendingList cs, h => by
-      rw [shiftResult]
+      rw [shiftResult, shiftCandidates]
       have hid : cs.map (fun c => (σ.addr c.1, σ.addr c.2)) = cs := by
         conv => rhs; rw [← List.map_id cs]
         refine List.map_congr_left (fun c mc => ?_)

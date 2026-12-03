@@ -15,9 +15,10 @@ is no call: its shift is its twin's, and the shift of a counted result shifts it
 * the address-bearing auxiliary types of the evaluator — a resolved builtin argument's supplied
   cell (`shiftArgument`), a callee origin (`shiftOrigin`: a written callee's caller context, a
   callee cell), a collection-builtin call item (`shiftItem`: its supplied cell and demanded value),
-  a prepared control argument (`shiftSuffix`), bound collection arguments (`shiftBound`), a
-  prepared algorithm output (`shiftPrepared`) and a computed spread's supply (`shiftSupply`) —
-  the same components `AddressInvariant.CallPre` / `CallPost` bound;
+  a prepared control argument (`shiftSuffix`), bound collection arguments (`shiftBound`, using
+  `HeapInsertion.shiftCandidates` for both cells of each pending candidate), a prepared algorithm
+  output (`shiftPrepared`) and a computed spread's supply (`shiftSupply`) — the same components
+  `AddressInvariant.CallPre` / `CallPost` bound;
 * `shiftCall σ c` — the plan-side call of the production-side call `c`: contexts, value
   environments, values, cell addresses and cell lists shifted; expressions, algorithms, names and
   the one non-address number (`expectPreparedSequenceBuiltinAlgorithmSuffixArg`'s index) kept;
@@ -35,8 +36,20 @@ type is the shifted call's (`shiftCall_ret`). On the calls the
 VALUE, because their context and value environment are valid below the insertion
 (`PlanAlgorithmBridge.plan_context_unshifted`, `inserted_receiver_read`, `inserted_tail`).
 
-No per-body obligation is discharged here or anywhere in this task: the tables only make the
-obligation `PlanAlgorithmBridge.BodyInserted` a concrete statement.
+No per-body obligation is discharged here: the tables only make the obligation
+`PlanAlgorithmBridge.BodyInserted` a concrete statement. `HeapInsertionPendingCandidates.lean`
+derives the binder's pending-list exit of that obligation from its recursive answers.
+
+## The historical binding table
+
+Until 2026-12-03 (owner decision of that day) `shiftBound` kept a bound pending list's candidates
+as they were, while `shiftResult` shifted the candidates of the pending-list VALUE the binder read
+them from. That table is kept verbatim as `historicalShiftBound`: the frozen E-32 and E-33 layers
+state their shift equalities over it (`BoundCollectionAlternatives.shiftBound_ofProduct`,
+`BoundCollectionAlternatives.toProduct_shiftBound`, `IterationItemsErasure.legacyShiftBound_current`),
+which would be false of the current table. When a nonempty insertion moves a candidate cell,
+the historical binding keeps its old address
+(`HeapInsertionPendingCandidates.bind_pending_historical_ne` and its witnesses).
 -/
 
 namespace KatLang.HeapInsertion
@@ -58,11 +71,30 @@ def shiftSuffix (σ : Site) : PreparedSequenceBuiltinSuffixArg → PreparedSeque
   | .deferred item => .deferred (shiftItem σ item)
   | arg => arg
 
-/-- The shift of a binding, alternative by alternative (ledger E-33). A PENDING LIST's candidates are
-    kept as they are: the former record's update `{ b with … }` named no pending field, and this table
-    keeps that behavior (`BoundCollectionAlternatives.shiftBound_ofProduct`), although `shiftResult`
-    shifts the candidates of a pending-list VALUE. Ledger E-33 records the discrepancy. -/
+/-- `shiftResult` shifts a pending-list value's candidates by `shiftCandidates`. -/
+theorem shiftResult_pendingList (σ : Site) (candidates : List (Nat × Nat)) :
+    shiftResult σ (.pendingList candidates) = .pendingList (shiftCandidates σ candidates) :=
+  rfl
+
+/-- The shift of a binding, alternative by alternative (ledger E-33): an ordinary binding's prepared
+    items, an argument view's plan cell, a retained slice's cells, a pending list's candidates
+    (`shiftCandidates`, the map `shiftResult` applies to the pending-list value the binder read them
+    from: `HeapInsertionPendingCandidates.bind_pending_shift`) and every alternative's controls. The
+    frozen E-32 and E-33 layers state their shift equalities over `historicalShiftBound`. -/
 def shiftBound (σ : Site) : BoundSequenceBuiltinArguments → BoundSequenceBuiltinArguments
+  | .ordinary input controls =>
+    .ordinary { input with items := input.items.map (shiftResult σ) } (controls.map (shiftSuffix σ))
+  | .argumentView a => .argumentView (σ.addr a)
+  | .retainedSlice slice controls => .retainedSlice (slice.map σ.addr) (controls.map (shiftSuffix σ))
+  | .pendingCandidates candidates controls =>
+    .pendingCandidates (shiftCandidates σ candidates) (controls.map (shiftSuffix σ))
+
+/-- THE HISTORICAL TABLE, frozen verbatim from `shiftBound` as it stood until 2026-12-03 (HEAD
+    `4ce19cec`): a PENDING LIST's candidates are kept as they are, as the former record's update
+    `{ b with … }`, which named no pending field, kept them. The frozen E-32 and E-33 layers state their
+    shift equalities over it. It differs from `shiftBound` exactly on a pending binding with a candidate
+    cell the site moves (`HeapInsertionPendingCandidates.shiftBound_eq_historicalShiftBound_iff`). -/
+def historicalShiftBound (σ : Site) : BoundSequenceBuiltinArguments → BoundSequenceBuiltinArguments
   | .ordinary input controls =>
     .ordinary { input with items := input.items.map (shiftResult σ) } (controls.map (shiftSuffix σ))
   | .argumentView a => .argumentView (σ.addr a)

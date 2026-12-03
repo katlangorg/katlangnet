@@ -55,7 +55,9 @@ the current evaluator.
   `evalStep`, `evalFuel` and `BreakpointReplay.openBreakAt` through the product layer
   (`legacyStep_translate_current`, `legacyFuel_current`, `legacyBreakAt_current`); every request but the binding
   one is answered by `evalFuel` itself (`legacyFuel_other`), and the former contracts on the translation of a
-  current answer are the current ones.
+  current answer are the current ones (the heap shift: the sum type's table as it stood until 2026-12-03,
+  `HeapInsertion.historicalShiftBound`, which keeps a pending list's candidates; the current table also shifts
+  them, `HeapInsertionPendingCandidates.legacyShiftBound_current_candidates`).
 
 The identification of the former step's unchanged bodies with revision `8b08b2ca` is source evidence: the
 change to `KatLang.lean` touches the record, its producer and its consumer only. Concrete runs are in
@@ -876,7 +878,7 @@ theorem legacyCanon_withIteration (b : ProductBoundSequenceBuiltinArguments) :
   rw [BoundCollectionAlternatives.productCanon_iterationItems]
   exact c.1
 
-/-- The former heap shift (`HeapInsertion.shiftBound`). -/
+/-- The former heap shift (`HeapInsertion.shiftBound` at `8b08b2ca`). -/
 def legacyShiftBound (σ : Site) (r : LegacyBoundSequenceBuiltinArguments) : LegacyBoundSequenceBuiltinArguments :=
   { r with
     preparedInput := { r.preparedInput with items := r.preparedInput.items.map (shiftResult σ) }
@@ -933,9 +935,11 @@ theorem legacyCanon_current (x : BoundSequenceBuiltinArguments) :
     LegacyCanon (withIteration (toProduct x)) ↔ canon x := by
   rw [legacyCanon_withIteration, BoundCollectionAlternatives.productCanon_toProduct]
 
-/-- On the former record of a current answer the former shift IS the current one. -/
+/-- On the former record of a current answer the former shift IS the sum type's shift as it stood until 2026-12-03
+    (`HeapInsertion.historicalShiftBound`, frozen verbatim), which keeps a pending list's candidates; for the
+    current table see `HeapInsertionPendingCandidates.legacyShiftBound_current_candidates`. -/
 theorem legacyShiftBound_current (σ : Site) (x : BoundSequenceBuiltinArguments) :
-    legacyShiftBound σ (withIteration (toProduct x)) = withIteration (toProduct (shiftBound σ x)) := by
+    legacyShiftBound σ (withIteration (toProduct x)) = withIteration (toProduct (historicalShiftBound σ x)) := by
   rw [legacyShiftBound_withIteration, BoundCollectionAlternatives.toProduct_shiftBound]
 
 end ContractsCurrent

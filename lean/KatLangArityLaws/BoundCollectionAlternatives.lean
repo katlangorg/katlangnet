@@ -35,10 +35,11 @@ and relates them to the current definitions:
   binding entry in `other` (`translate_erased_iff`). A contradictory binding reply still gives a translated step.
 * § 6 THE FORMER EVALUATOR at every fuel (`productFuel_eq`) and its breakpoint replay for every predicate
   (`productBreakAt_eq`) are the translations of `evalFuel` and `BreakpointReplay.openBreakAt`.
-* § 7 THE CONTRACTS: the former address, canonicality and heap-shift contracts, frozen, are the current ones
-  on the records `toProduct` builds; on EVERY former record the former address and canonicality contracts give
-  the current ones of its `ofProduct`, and the converse holds on the well-formed records and fails on
-  `contradictoryRecord`; the former heap shift commutes with `ofProduct` on EVERY record.
+* § 7 THE CONTRACTS: the former address and canonicality contracts equal the current ones on the records
+  `toProduct` builds. On EVERY former record they imply the current contracts of its `ofProduct`. The converse
+  holds on well-formed records and fails on `contradictoryRecord`. The former heap shift commutes with
+  `ofProduct` on EVERY record using `HeapInsertion.historicalShiftBound`. The current shift also translates
+  pending candidates (`HeapInsertionPendingCandidates.lean`).
   `BoundCollectionAlternativesContracts.lean` checks the former consumer's independent contracts on arbitrary
   former binding answers and transports the whole-step address and canonicality laws to every former oracle.
 
@@ -825,11 +826,12 @@ theorem productBreakAt_eq (stop : EvalCall → EvalState → Bool) (n : Nat) :
 
 /-! ## 7. The contracts
 
-The proof modules stated three contracts over the former record. Frozen as they stood at `b0bf7b1d`, each is
-the current contract on the records `toProduct` builds. On EVERY former record the former address and
-canonicality contracts give the current ones of its precedence; the converse holds on the well-formed records,
-and `contradictoryRecord` refutes it outside them. The former heap shift commutes with the precedence on EVERY
-former record. -/
+The contracts over the former record are frozen at `b0bf7b1d`. On the records `toProduct` builds,
+the former address and canonicality contracts equal the current ones. On EVERY former record they imply
+the current contracts of its precedence. The converse holds on well-formed records and fails on
+`contradictoryRecord`. The former heap shift commutes with the precedence on EVERY former record under
+`HeapInsertion.historicalShiftBound`. The current `HeapInsertion.shiftBound` also shifts a pending list's
+candidates (`HeapInsertionPendingCandidates.lean`). -/
 
 section Contracts
 open KatLang.AddressInvariant KatLang.HeapAddressValidity KatLang.CanonicalValues KatLang.HeapInsertion
@@ -937,7 +939,7 @@ theorem contradictory_canon : canon (ofProduct contradictoryRecord) ∧ ¬ Produ
   refine ⟨trivial, fun c => ?_⟩
   exact canon_seq_length (c.1 _ (List.mem_singleton_self _)) rfl
 
-/-- The former heap shift (`HeapInsertion.shiftBound`). -/
+/-- The former heap shift (`HeapInsertion.shiftBound` at `b0bf7b1d`). -/
 def productShiftBound (σ : Site) (b : ProductBoundSequenceBuiltinArguments) : ProductBoundSequenceBuiltinArguments :=
   { b with
     preparedInput := { b.preparedInput with items := b.preparedInput.items.map (shiftResult σ) }
@@ -951,15 +953,19 @@ theorem productShiftBound_iterationItems (σ : Site) (b : ProductBoundSequenceBu
   simp only [productShiftBound, ProductBoundSequenceBuiltinArguments.iterationItems, List.map_map]
   rfl
 
-/-- The current shift is the former one on EVERY former record, read in the precedence. Like the former update,
-    which named no pending field, it keeps a pending list's candidates. -/
+/-- The sum type's shift as it stood until 2026-12-03 (`HeapInsertion.historicalShiftBound`, frozen
+    verbatim) is the former one on EVERY former record, read in the precedence. Like the former update, which
+    named no pending field, it keeps a pending list's candidates. The current `HeapInsertion.shiftBound` also
+    shifts them: `HeapInsertionPendingCandidates.shiftBound_ofProduct_current`. -/
 theorem shiftBound_ofProduct (σ : Site) (r : ProductBoundSequenceBuiltinArguments) :
-    shiftBound σ (ofProduct r) = ofProduct (productShiftBound σ r) := by
+    historicalShiftBound σ (ofProduct r) = ofProduct (productShiftBound σ r) := by
   rcases r with ⟨p, sa, _ | a, _ | slice, _ | cs⟩ <;> rfl
 
-/-- On the records the former producer builds, the former shift is the current one. -/
+/-- On the records the former producer builds, the former shift is the sum type's shift as it stood until
+    2026-12-03 (`HeapInsertion.historicalShiftBound`); for the current one see
+    `HeapInsertionPendingCandidates.toProduct_shiftBound_current`. -/
 theorem toProduct_shiftBound (σ : Site) (x : BoundSequenceBuiltinArguments) :
-    toProduct (shiftBound σ x) = productShiftBound σ (toProduct x) := by
+    toProduct (historicalShiftBound σ x) = productShiftBound σ (toProduct x) := by
   cases x <;> rfl
 
 end Contracts
