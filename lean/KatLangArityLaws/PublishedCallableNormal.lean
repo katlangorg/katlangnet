@@ -560,11 +560,11 @@ theorem param_head_normal_reached (ctx : EvalCtx) (s : EvalState) (hn : NormalHe
     remaining premises: the receiver path, the probe's navigation run and that it minted nothing,
     production's own dot decision, and that production completes. -/
 theorem member_bridge_of_probe_reached (a : Nat) (target : Expr) (N : Ident) (fallback : Expr) (args : OutputBundle)
-    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (owner : Algorithm) (p : PropDef)
+    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (owner : Algorithm) (p : PropDef) {reads : List Nat}
     (hshape : receiverPath target = true)
     (hnav : NavRuns (.resolveDotReceiver? target ctx) s (.ok (some owner), s'))
     (hmint : s'.nextRuntimeDeclaration = s.nextRuntimeDeclaration)
-    (hsel : selectDotEdge ctx target N (some owner) = .ok (.member owner p))
+    (hsel : selectDotEdge ctx target N (some owner) = .ok (.member owner p reads))
     (hheap : NormalHeap s.needs)
     (hprod : ProductionCompletes (evalCounted (.dotMember target N fallback (some args)) ctx env) s)
     (hq : ctx.inputRecord = none) :

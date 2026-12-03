@@ -103,7 +103,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry := complete_of_B rfacts.2.2
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -145,7 +145,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry := complete_of_B rfacts.2.2
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -187,7 +187,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry := complete_of_B rfacts.2.2
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -229,7 +229,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry := complete_of_B rfacts.2.2
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -271,7 +271,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry := complete_of_B rfacts.2.2
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -313,7 +313,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry := complete_of_B rfacts.2.2
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -355,7 +355,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry := complete_of_B rfacts.2.2
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -397,7 +397,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry := complete_of_B rfacts.2.2
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -439,7 +439,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry := complete_of_B rfacts.2.2
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -481,7 +481,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry := complete_of_B rfacts.2.2
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -523,7 +523,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry := complete_of_B rfacts.2.2
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -565,7 +565,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry := complete_of_B rfacts.2.2
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -607,7 +607,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry := complete_of_B rfacts.2.2
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -649,7 +649,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry := complete_of_B rfacts.2.2
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -697,7 +697,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 
 theorem production_entry : ProductionCompletes (evalCounted src ctxIn envIn) entry := complete_of_B rfacts.2.2.1
 
-theorem select : selectDotEdge ctxIn target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctxIn target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -760,7 +760,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 
 theorem production_entry : ProductionCompletes (evalCounted src ctxIn envIn) entry := complete_of_B rfacts.2.2.1
 
-theorem select : selectDotEdge ctxIn target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctxIn target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -823,7 +823,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 
 theorem production_entry : ProductionCompletes (evalCounted src ctxIn envIn) entry := complete_of_B rfacts.2.2.1
 
-theorem select : selectDotEdge ctxIn target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctxIn target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -886,7 +886,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 
 theorem production_entry : ProductionCompletes (evalCounted src ctxIn envIn) entry := complete_of_B rfacts.2.2.1
 
-theorem select : selectDotEdge ctxIn target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctxIn target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -963,7 +963,7 @@ theorem rfacts :
     (entry.needs[0]? = some entryCell) ∧
     ((resolveDotReceiver? target ctx).runState entry = (.ok alg?, probed)) ∧
     (alg? = some owner) ∧
-    (selectDotEdge ctx target N alg? = .ok (.member owner p)) ∧
+    (selectDotEdge ctx target N alg? = .ok (.member owner p [])) ∧
     ((probed.needs[0]?).bind NeedCell.route = none) ∧
     (((NeedPlan.executeAlong productionPlanRoute 0 shape .call).runState x).1.isIncomplete = false) ∧
     ((navFuel 64 (.resolveDotReceiver? target ctx)).runState entry = (.ok alg?, probed)) ∧
@@ -993,7 +993,7 @@ theorem probe_entry : (resolveDotReceiver? target ctx).runState entry = (.ok alg
 theorem probe_owner : alg? = some owner := rfacts.2.2.2.2.2.1
 
 /-- Production's own dot decision: the DECLARED member `N` of the receiver's structure. -/
-theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p) := rfacts.2.2.2.2.2.2.1
+theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p []) := rfacts.2.2.2.2.2.2.1
 
 theorem route_free : (probed.needs[0]?).bind NeedCell.route = none := rfacts.2.2.2.2.2.2.2.1
 
@@ -1028,7 +1028,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry :=
   complete_of_B rfacts.2.2.2.2.2.2.2.2.2.2.2.1
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -1096,7 +1096,7 @@ theorem rfacts :
     (entry.needs[0]? = some entryCell) ∧
     ((resolveDotReceiver? target ctx).runState entry = (.ok alg?, probed)) ∧
     (alg? = some owner) ∧
-    (selectDotEdge ctx target N alg? = .ok (.member owner p)) ∧
+    (selectDotEdge ctx target N alg? = .ok (.member owner p [])) ∧
     ((probed.needs[0]?).bind NeedCell.route = none) ∧
     (((NeedPlan.executeAlong productionPlanRoute 0 shape .call).runState x).1.isIncomplete = false) ∧
     ((navFuel 64 (.resolveDotReceiver? target ctx)).runState entry = (.ok alg?, probed)) ∧
@@ -1126,7 +1126,7 @@ theorem probe_entry : (resolveDotReceiver? target ctx).runState entry = (.ok alg
 theorem probe_owner : alg? = some owner := rfacts.2.2.2.2.2.1
 
 /-- Production's own dot decision: the DECLARED member `N` of the receiver's structure. -/
-theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p) := rfacts.2.2.2.2.2.2.1
+theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p []) := rfacts.2.2.2.2.2.2.1
 
 theorem route_free : (probed.needs[0]?).bind NeedCell.route = none := rfacts.2.2.2.2.2.2.2.1
 
@@ -1161,7 +1161,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry :=
   complete_of_B rfacts.2.2.2.2.2.2.2.2.2.2.2.1
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -1229,7 +1229,7 @@ theorem rfacts :
     (entry.needs[0]? = some entryCell) ∧
     ((resolveDotReceiver? target ctx).runState entry = (.ok alg?, probed)) ∧
     (alg? = some owner) ∧
-    (selectDotEdge ctx target N alg? = .ok (.member owner p)) ∧
+    (selectDotEdge ctx target N alg? = .ok (.member owner p [])) ∧
     ((probed.needs[0]?).bind NeedCell.route = none) ∧
     (((NeedPlan.executeAlong productionPlanRoute 0 shape .call).runState x).1.isIncomplete = false) ∧
     ((navFuel 64 (.resolveDotReceiver? target ctx)).runState entry = (.ok alg?, probed)) ∧
@@ -1259,7 +1259,7 @@ theorem probe_entry : (resolveDotReceiver? target ctx).runState entry = (.ok alg
 theorem probe_owner : alg? = some owner := rfacts.2.2.2.2.2.1
 
 /-- Production's own dot decision: the DECLARED member `N` of the receiver's structure. -/
-theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p) := rfacts.2.2.2.2.2.2.1
+theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p []) := rfacts.2.2.2.2.2.2.1
 
 theorem route_free : (probed.needs[0]?).bind NeedCell.route = none := rfacts.2.2.2.2.2.2.2.1
 
@@ -1294,7 +1294,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry :=
   complete_of_B rfacts.2.2.2.2.2.2.2.2.2.2.2.1
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -1362,7 +1362,7 @@ theorem rfacts :
     (entry.needs[0]? = some entryCell) ∧
     ((resolveDotReceiver? target ctx).runState entry = (.ok alg?, probed)) ∧
     (alg? = some owner) ∧
-    (selectDotEdge ctx target N alg? = .ok (.member owner p)) ∧
+    (selectDotEdge ctx target N alg? = .ok (.member owner p [])) ∧
     ((probed.needs[0]?).bind NeedCell.route = none) ∧
     (((NeedPlan.executeAlong productionPlanRoute 0 shape .call).runState x).1.isIncomplete = false) ∧
     ((navFuel 64 (.resolveDotReceiver? target ctx)).runState entry = (.ok alg?, probed)) ∧
@@ -1392,7 +1392,7 @@ theorem probe_entry : (resolveDotReceiver? target ctx).runState entry = (.ok alg
 theorem probe_owner : alg? = some owner := rfacts.2.2.2.2.2.1
 
 /-- Production's own dot decision: the DECLARED member `N` of the receiver's structure. -/
-theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p) := rfacts.2.2.2.2.2.2.1
+theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p []) := rfacts.2.2.2.2.2.2.1
 
 theorem route_free : (probed.needs[0]?).bind NeedCell.route = none := rfacts.2.2.2.2.2.2.2.1
 
@@ -1427,7 +1427,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry :=
   complete_of_B rfacts.2.2.2.2.2.2.2.2.2.2.2.1
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -1495,7 +1495,7 @@ theorem rfacts :
     (entry.needs[0]? = some entryCell) ∧
     ((resolveDotReceiver? target ctx).runState entry = (.ok alg?, probed)) ∧
     (alg? = some owner) ∧
-    (selectDotEdge ctx target N alg? = .ok (.member owner p)) ∧
+    (selectDotEdge ctx target N alg? = .ok (.member owner p [])) ∧
     ((probed.needs[0]?).bind NeedCell.route = none) ∧
     (((NeedPlan.executeAlong productionPlanRoute 0 shape .call).runState x).1.isIncomplete = false) ∧
     ((navFuel 64 (.resolveDotReceiver? target ctx)).runState entry = (.ok alg?, probed)) ∧
@@ -1525,7 +1525,7 @@ theorem probe_entry : (resolveDotReceiver? target ctx).runState entry = (.ok alg
 theorem probe_owner : alg? = some owner := rfacts.2.2.2.2.2.1
 
 /-- Production's own dot decision: the DECLARED member `N` of the receiver's structure. -/
-theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p) := rfacts.2.2.2.2.2.2.1
+theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p []) := rfacts.2.2.2.2.2.2.1
 
 theorem route_free : (probed.needs[0]?).bind NeedCell.route = none := rfacts.2.2.2.2.2.2.2.1
 
@@ -1560,7 +1560,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry :=
   complete_of_B rfacts.2.2.2.2.2.2.2.2.2.2.2.1
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -1628,7 +1628,7 @@ theorem rfacts :
     (entry.needs[0]? = some entryCell) ∧
     ((resolveDotReceiver? target ctx).runState entry = (.ok alg?, probed)) ∧
     (alg? = some owner) ∧
-    (selectDotEdge ctx target N alg? = .ok (.member owner p)) ∧
+    (selectDotEdge ctx target N alg? = .ok (.member owner p [])) ∧
     ((probed.needs[0]?).bind NeedCell.route = none) ∧
     (((NeedPlan.executeAlong productionPlanRoute 0 shape .call).runState x).1.isIncomplete = false) ∧
     ((navFuel 64 (.resolveDotReceiver? target ctx)).runState entry = (.ok alg?, probed)) ∧
@@ -1658,7 +1658,7 @@ theorem probe_entry : (resolveDotReceiver? target ctx).runState entry = (.ok alg
 theorem probe_owner : alg? = some owner := rfacts.2.2.2.2.2.1
 
 /-- Production's own dot decision: the DECLARED member `N` of the receiver's structure. -/
-theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p) := rfacts.2.2.2.2.2.2.1
+theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p []) := rfacts.2.2.2.2.2.2.1
 
 theorem route_free : (probed.needs[0]?).bind NeedCell.route = none := rfacts.2.2.2.2.2.2.2.1
 
@@ -1693,7 +1693,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry :=
   complete_of_B rfacts.2.2.2.2.2.2.2.2.2.2.2.1
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -1761,7 +1761,7 @@ theorem rfacts :
     (entry.needs[0]? = some entryCell) ∧
     ((resolveDotReceiver? target ctx).runState entry = (.ok alg?, probed)) ∧
     (alg? = some owner) ∧
-    (selectDotEdge ctx target N alg? = .ok (.member owner p)) ∧
+    (selectDotEdge ctx target N alg? = .ok (.member owner p [])) ∧
     ((probed.needs[0]?).bind NeedCell.route = none) ∧
     (((NeedPlan.executeAlong productionPlanRoute 0 shape .call).runState x).1.isIncomplete = false) ∧
     ((navFuel 64 (.resolveDotReceiver? target ctx)).runState entry = (.ok alg?, probed)) ∧
@@ -1791,7 +1791,7 @@ theorem probe_entry : (resolveDotReceiver? target ctx).runState entry = (.ok alg
 theorem probe_owner : alg? = some owner := rfacts.2.2.2.2.2.1
 
 /-- Production's own dot decision: the DECLARED member `N` of the receiver's structure. -/
-theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p) := rfacts.2.2.2.2.2.2.1
+theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p []) := rfacts.2.2.2.2.2.2.1
 
 theorem route_free : (probed.needs[0]?).bind NeedCell.route = none := rfacts.2.2.2.2.2.2.2.1
 
@@ -1826,7 +1826,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry :=
   complete_of_B rfacts.2.2.2.2.2.2.2.2.2.2.2.1
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h
@@ -1894,7 +1894,7 @@ theorem rfacts :
     (entry.needs[0]? = some entryCell) ∧
     ((resolveDotReceiver? target ctx).runState entry = (.ok alg?, probed)) ∧
     (alg? = some owner) ∧
-    (selectDotEdge ctx target N alg? = .ok (.member owner p)) ∧
+    (selectDotEdge ctx target N alg? = .ok (.member owner p [])) ∧
     ((probed.needs[0]?).bind NeedCell.route = none) ∧
     (((NeedPlan.executeAlong productionPlanRoute 0 shape .call).runState x).1.isIncomplete = false) ∧
     ((navFuel 64 (.resolveDotReceiver? target ctx)).runState entry = (.ok alg?, probed)) ∧
@@ -1924,7 +1924,7 @@ theorem probe_entry : (resolveDotReceiver? target ctx).runState entry = (.ok alg
 theorem probe_owner : alg? = some owner := rfacts.2.2.2.2.2.1
 
 /-- Production's own dot decision: the DECLARED member `N` of the receiver's structure. -/
-theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p) := rfacts.2.2.2.2.2.2.1
+theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p []) := rfacts.2.2.2.2.2.2.1
 
 theorem route_free : (probed.needs[0]?).bind NeedCell.route = none := rfacts.2.2.2.2.2.2.2.1
 
@@ -1959,7 +1959,7 @@ theorem no_mint : probed.nextRuntimeDeclaration = entry.nextRuntimeDeclaration :
 theorem production_entry : ProductionCompletes (evalCounted src ctx []) entry :=
   complete_of_B rfacts.2.2.2.2.2.2.2.2.2.2.2.1
 
-theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p) := by
+theorem select : selectDotEdge ctx target N (some owner) = .ok (.member owner p []) := by
   have h := selected
   rw [probe_owner] at h
   exact h

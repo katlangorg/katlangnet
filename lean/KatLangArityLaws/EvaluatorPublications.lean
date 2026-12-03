@@ -740,8 +740,8 @@ theorem pubDisc_noteCellInput (ctx : EvalCtx) (activation : Nat) (refusal : Erro
   pubDisc_of_needs _ (fun s => by rw [noteCellInput_run]; split <;> simp)
 
 /-- An admitted member access inside a retained cell's computation is a note (ledger R-1). -/
-theorem pubDisc_noteMemberAccess (ctx : EvalCtx) (container : Algorithm) (p : PropDef) (refusal : Error) :
-    PubDisc (noteMemberAccess ctx container p refusal) := by
+theorem pubDisc_noteMemberAccess (ctx : EvalCtx) (reads : List Nat) (refusal : Error) :
+    PubDisc (noteMemberAccess ctx reads refusal) := by
   unfold noteMemberAccess
   split
   · exact pubDisc_pure ()

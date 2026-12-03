@@ -317,12 +317,13 @@ theorem lookup_everywhere (a : Algorithm) (name : Ident) (ctx : EvalCtx) (s s' :
 
 /-- **THE TARGET ADMISSIONS ARE FACTS OF THE LOOKUP** (ledger R-1, the `open`-target rule, November 2026): a
     selection observed once carries the same admitted `open`-target steps (`ResolvedProperty.openAdmissions`)
-    and the same provider admission from every state — the model's form of "a cold and a memoized level
-    supply the same evidence" (C# memoizes them with the level's providers; Lean re-resolves). -/
+    and the same provider admission (`ResolvedProperty.openAccess`, its evidence included) from every
+    state — the model's form of "a cold and a memoized level supply the same evidence" (C# memoizes them
+    with the level's providers; Lean re-resolves). -/
 theorem lookup_admissions_everywhere (a : Algorithm) (name : Ident) (ctx : EvalCtx) (s s' : EvalState)
     (r : ResolvedProperty) (h : (lookupLexicalPropertyRaw a name ctx).runState s = (.ok r, s')) (t : EvalState) :
     ∃ r', (lookupLexicalPropertyRaw a name ctx).runState t = (.ok r', t)
-      ∧ r'.openAdmissions = r.openAdmissions ∧ r'.openRefusal = r.openRefusal :=
+      ∧ r'.openAdmissions = r.openAdmissions ∧ r'.openAccess = r.openAccess :=
   ⟨r, (lookup_everywhere a name ctx s s' _ h).2 t, rfl, rfl⟩
 
 /-! ## Compositional settledness -/
@@ -515,9 +516,9 @@ theorem navSettled_param_of_probe (x : Ident) (ctx : EvalCtx) (s s' : EvalState)
     only navigation premise is the probe itself. -/
 theorem member_bridge_name_of_probe (a : Nat) (n N : Ident) (fallback : Expr) (args : OutputBundle)
     (ctx : EvalCtx) (env : ValEnv) (top : Algorithm) (rest : List Algorithm) (s s' : EvalState)
-    (owner : Algorithm) (p : PropDef) (hcs : ctx.callStack = top :: rest)
+    (owner : Algorithm) (p : PropDef) {reads : List Nat} (hcs : ctx.callStack = top :: rest)
     (hprobe : (resolveDotReceiver? (.resolve n) ctx).runState s = (.ok (some owner), s'))
-    (hsel : selectDotEdge ctx (.resolve n) N (some owner) = .ok (.member owner p))
+    (hsel : selectDotEdge ctx (.resolve n) N (some owner) = .ok (.member owner p reads))
     (hnormal : ∀ r, (lookupLexicalPropertyRaw top n ctx).runState s = (.ok r, s) → structureNormal r.alg = true)
     (hprod : ProductionCompletes (evalCounted (.dotMember (.resolve n) N fallback (some args)) ctx env) s)
     (hq : ctx.inputRecord = none) :
@@ -534,9 +535,9 @@ theorem member_bridge_name_of_probe (a : Nat) (n N : Ident) (fallback : Expr) (a
     selection (a parameter-rooted receiver needs `hnorm`). The settledness is assembled from
     `navSettled_of`, `headSettled_*`, `navSettled_member` and `StructSettled`. -/
 theorem member_bridge_of_settled (a : Nat) (target : Expr) (N : Ident) (fallback : Expr) (args : OutputBundle)
-    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef)
+    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef) {reads : List Nat}
     (hprobe : (resolveDotReceiver? target ctx).runState s = (.ok alg?, s'))
-    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p))
+    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p reads))
     (hnorm : ∀ x o t, headParam? target = some x → (projectParameterCallable x ctx).runState s = (.ok (some o), t) →
       structureNormal o = true)
     (hsettled : NavSettled target ctx owner s')
@@ -684,9 +685,9 @@ theorem navSettled_reference_of_probe (n : Ident) (ctx : EvalCtx) (top : Algorit
     `n.N(args)`, both run from the SAME state, for EVERY bundle. -/
 theorem member_bridge_reference_of_probe (a : Nat) (n N : Ident) (fallback : Expr) (args : OutputBundle)
     (ctx : EvalCtx) (env : ValEnv) (top : Algorithm) (rest : List Algorithm) (s s' : EvalState)
-    (owner : Algorithm) (p : PropDef) (hcs : ctx.callStack = top :: rest)
+    (owner : Algorithm) (p : PropDef) {reads : List Nat} (hcs : ctx.callStack = top :: rest)
     (hprobe : (resolveDotReceiver? (.resolve n) ctx).runState s = (.ok (some owner), s'))
-    (hselect : selectDotEdge ctx (.resolve n) N (some owner) = .ok (.member owner p))
+    (hselect : selectDotEdge ctx (.resolve n) N (some owner) = .ok (.member owner p reads))
     (parent : Option ScopeCtx) (opens : List Expr) (props : List PropDef) (m : Ident) (id : Option PropertyIdentity)
     (hsel : ∀ r, (lookupLexicalPropertyRaw top n ctx).runState s = (.ok r, s) →
       r.alg = .alias parent opens props (.resolve m) id true)

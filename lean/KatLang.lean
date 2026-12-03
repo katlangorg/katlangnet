@@ -4883,11 +4883,17 @@ def spreadCollectorSlice? (operand : Expr) (caller : EvalCtx) : EvalM (Option (L
       return <- collectorSliceAt? address
   pure none
 
-/-- THE member-accessibility law, applied AFTER a member has been selected — by structural
-    dot access (`evalDotCallCounted`, `resolveDotReceiver`), by a dotted `open` path step
-    (`resolveAlgForOpen`), and by an `open`-provided name (`lookupOpenProperties`); direct
-    lexical hits never consult it, because a name found on the site's own chain is by
-    construction inside every owner of what it captures.
+/-- THE MEMBER ADMISSION: the ONE decision of the member-accessibility law, made AFTER a member has
+    been selected. Structural dot access (`selectDotEdge`, `EvalBody.resolveDotReceiver?`,
+    `EvalBody.projectNeedStructuralMember`), a static alias path step (`aliasStepNavigateWith`), a
+    dotted `open` path step (`resolveAlgForOpen`, `openNavigateWith`) and an `open`-provided name
+    (`lookupOpenProperties`) make it. Direct lexical hits never consult it, because a name found on
+    the site's own chain is by construction inside every owner of what it captures. `none` REFUSES
+    the access. `some reads` ADMITS it with its EVIDENCE: the activation serials of the required
+    owners the admission found, one per requirement in requirement order, duplicates kept, and
+    `some []` for an exported member or, from a site with a scope, a local-only one that requires
+    nothing. One owner resolution decides and yields the evidence, so the reads a consumer records
+    are those the admission used.
 
     An exported member is accessible everywhere. Captured requirements retain exact owner
     positions across shadowing; names alone use the legacy nearest-owner host convention.
@@ -4908,98 +4914,111 @@ def spreadCollectorSlice? (operand : Expr) (caller : EvalCtx) : EvalM (Option (L
     level it accepts carries the owner's own activation (`compatibleActivations`), which this test
     has already found usable.
     `.localConditional` is never assigned to a `PropDef`; declared by a host, it is
-    inaccessible. An ADMITTED access of a local-only member used its owners' activations: on the
-    structural routes, and for an `open`-provided name where the selected member is consumed
-    (`noteOpenAccess`), it is an input read of the retained cell whose computation makes it
-    (`noteMemberAccess`, ledger R-1); an `open` target's step is reported by the resolution
+    inaccessible. An ADMITTED access of a local-only member used its owners' activations, the
+    evidence `reads`: on the structural routes, and for an `open`-provided name where the selected
+    member is consumed (`noteOpenAccess`), it is an input read of the retained cell whose computation
+    makes it (`noteMemberAccess`, ledger R-1); an `open` target's step is reported by the resolution
     (`OpenAdmission`) and noted where a selection through its level is consumed (`noteOpenAdmission`).
-    C#: `Evaluator.IsAccessibleFrom`. -/
-def memberAccessible? (ctx : EvalCtx) (container : Algorithm) (p : PropDef) : Bool :=
+    The verdict alone is `memberAccessible?`. Before the two were one decision, the evidence came from a
+    second owner resolution; `KatLangArityLaws/MemberAdmission.lean` proves the verdict and the evidence
+    equal to the former definitions on every input. C#: the owner walk `Evaluator.AccessOwnersUsable`,
+    which judges and collects the serials, under `Evaluator.IsAccessibleFrom`. -/
+def admitMember? (ctx : EvalCtx) (container : Algorithm) (p : PropDef) : Option (List Nat) :=
   match p.exposure with
-  | .exported => true
-  | .localConditional => false
+  | .exported => some []
+  | .localConditional => none
   | .localCapturedAncestorParams required =>
       match siteScope? ctx with
-      | none => false
+      | none => none
       | some _ =>
           let declaringScope := scopeInContext container ctx
           match p.requiredOwnerDepths with
-          | some requirements => requirements.all fun (name, depth) =>
+          | some requirements => requirements.mapM fun (name, depth) =>
               match depth >>= declaringScope.ancestor? with
               | some owner =>
-                  owner.params.contains name && ctx.usableActivation owner.activation && lexicalChainContains ctx owner
-              | none => false
-          | none => required.all fun name =>
+                  if owner.params.contains name && ctx.usableActivation owner.activation && lexicalChainContains ctx owner
+                  then owner.activation else none
+              | none => none
+          | none => required.mapM fun name =>
               match requiredParameterOwner? declaringScope name with
-              | some owner => ctx.usableActivation owner.activation && lexicalChainContains ctx owner
-              | none => false
+              | some owner =>
+                  if ctx.usableActivation owner.activation && lexicalChainContains ctx owner
+                  then owner.activation else none
+              | none => none
 
-/-- Activation serials used by an admitted member access. Different readers can detach different
-    owners, so a retained cell records each required owner. -/
-def memberAccessActivations (ctx : EvalCtx) (container : Algorithm) (p : PropDef) : List Nat :=
-  match p.exposure, siteScope? ctx with
-  | .localCapturedAncestorParams required, some _ =>
-      let scope := scopeInContext container ctx
-      match p.requiredOwnerDepths with
-      | some requirements => requirements.filterMap fun (_, depth) => do
-          let owner ← depth >>= scope.ancestor?
-          owner.activation
-      | none => required.filterMap fun name => do
-          let owner ← requiredParameterOwner? scope name
-          owner.activation
-  | _, _ => []
+/-- THE member-accessibility law as a verdict: whether THE member admission (`admitMember?`) admits the
+    access of member `p` of `container` from the site of `ctx`. The laws and guards state the access law
+    in this form; an evaluator site that records the access uses the admission's evidence instead.
+    C#: `Evaluator.IsAccessibleFrom`. -/
+def memberAccessible? (ctx : EvalCtx) (container : Algorithm) (p : PropDef) : Bool :=
+  (admitMember? ctx container p).isSome
 
-/-- THE MEMBER ACCESS'S INPUT READ (ledger R-1, November 2026): an access of the local-only member `p`
-    of `container` that `memberAccessible?` ADMITTED used the owner activations it requires, so inside
-    a retained cell's computation it records all of them
-    (`memberAccessActivations`), with the refusal `refusal` the site reports where the member is
-    inaccessible (`noteCellInput`): a reader that detaches an owner is refused the cell exactly as
-    its own access would be, whether or not the member's body ever reads the owner's parameter.
-    Outside every retained cell's computation it does nothing (`noteMemberAccess_unmarked`), and
-    so for an exported member. Called after the access law's admissions on the STRUCTURAL routes —
-    a dot access (`EvalBody.evalDotCallCounted`, `EvalBody.resolveDotReceiver?`,
-    `EvalBody.projectNeedStructuralMember`, the plan route's `classifyPlanRouteWith`) and a static
-    alias path step (`aliasStepNavigateWith`) — and, for an `open`-PROVIDED name, where the selected
-    member is consumed (`noteOpenAccess` in `lookupLexicalPropertyNoted`): the lexical lookup that
-    admitted it is a state-free judgment of the model (`KatLangArityLaws/MemberSettled.lean`,
-    `sf_lookupLexicalPropertyRaw`), so it only reports the admission (`ResolvedProperty.openRefusal`).
-    The member steps of an `open` TARGET's path (`openNavigateWith`, `resolveAlgForOpen`) are checked
-    by the same state-free resolution, which reports them as `OpenAdmission`s; their reads are made by
-    the same writer step where a selection through the level is consumed (`noteOpenAdmission`, ledger
-    R-1, the `open`-target rule). C#: `Evaluator.AliasCellInputs.AdmitMemberAccess` in `IsAccessibleFrom`. -/
-def noteMemberAccess (ctx : EvalCtx) (container : Algorithm) (p : PropDef) (refusal : Error) : EvalM Unit :=
+/-- An admitted access is accessible: the verdict of an admission with evidence `reads`. -/
+theorem memberAccessible?_of_admitMember? {ctx : EvalCtx} {container : Algorithm} {p : PropDef}
+    {reads : List Nat} (h : admitMember? ctx container p = some reads) :
+    memberAccessible? ctx container p = true := by
+  simp [memberAccessible?, h]
+
+/-- An accessible access is admitted with some evidence. -/
+theorem admitMember?_of_memberAccessible? {ctx : EvalCtx} {container : Algorithm} {p : PropDef}
+    (h : memberAccessible? ctx container p = true) :
+    ∃ reads, admitMember? ctx container p = some reads :=
+  Option.isSome_iff_exists.mp h
+
+/-- THE MEMBER ACCESS'S INPUT READ (ledger R-1, November 2026): an access of a local-only member that
+    THE member admission ADMITTED (`admitMember?`) used the owner activations of its evidence `reads`,
+    so inside a retained cell's computation it records all of them, with the refusal `refusal` the site
+    reports where the member is inaccessible (`noteCellInput`): a reader that detaches an owner is
+    refused the cell exactly as its own access would be, whether or not the member's body ever reads the
+    owner's parameter. The caller passes the evidence of the admission that dominates it, never a second
+    owner resolution. Outside every retained cell's computation it does nothing
+    (`noteMemberAccess_unmarked`), and an exported member's evidence is empty. Called after the
+    admissions on the STRUCTURAL routes — a dot access (`EvalBody.evalDotCallCounted` and the plan
+    route's `classifyPlanRouteWith`, with the evidence the selection carries, `DotSelection.member`;
+    `EvalBody.resolveDotReceiver?`, `EvalBody.projectNeedStructuralMember`) and a static alias path step
+    (`aliasStepNavigateWith`) — and, for an `open`-PROVIDED name, where the selected member is consumed
+    (`noteOpenAccess` in `lookupLexicalPropertyNoted`): the lexical lookup that admitted it is a
+    state-free judgment of the model (`KatLangArityLaws/MemberSettled.lean`,
+    `sf_lookupLexicalPropertyRaw`), so it only reports the admission with its evidence
+    (`ResolvedProperty.openAccess`). The member steps of an `open` TARGET's path (`openNavigateWith`,
+    `resolveAlgForOpen`) are checked by the same state-free resolution, which reports them as
+    `OpenAdmission`s; their reads are made by the same writer step where a selection through the level
+    is consumed (`noteOpenAdmission`, ledger R-1, the `open`-target rule). C#:
+    `Evaluator.AliasCellInputs.AdmitMemberAccess` in `IsAccessibleFrom`. -/
+def noteMemberAccess (ctx : EvalCtx) (reads : List Nat) (refusal : Error) : EvalM Unit :=
   match ctx.inputRecord with
   | none => pure ()
   | some cell =>
-      cellInputsStep fun inputs => inputs.noteReads cell (memberAccessActivations ctx container p) refusal
+      cellInputsStep fun inputs => inputs.noteReads cell reads refusal
 
-theorem noteMemberAccess_unmarked (ctx : EvalCtx) (container : Algorithm) (p : PropDef) (refusal : Error)
-    (h : ctx.inputRecord = none) : noteMemberAccess ctx container p refusal = pure () := by
+theorem noteMemberAccess_unmarked (ctx : EvalCtx) (reads : List Nat) (refusal : Error)
+    (h : ctx.inputRecord = none) : noteMemberAccess ctx reads refusal = pure () := by
   unfold noteMemberAccess
   rw [h]
 
 /-- ONE ADMITTED OPEN-TARGET STEP (ledger R-1, the `open`-target rule, owner decision November 2026,
     Option C of `docs/design/r1-open-target-owner-decision-brief-2026-11.md`): an access of a member
     step of an `open` TARGET's path — a dotted step (`resolveAlgForOpen`) or a step of a crossed
-    transparent reference's static path (`openNavigateWith`) — that `memberAccessible?` admitted in the
-    consulted level's context while the target was resolved: the owner activations the access used
-    (`reads`, `memberAccessActivations` in that context) and the refusal the step reports where it is
-    inaccessible (`refusal`: `localOnlyProperty` naming the step's receiver as written and the step's
-    member, under the `open`'s frame, `OpenAdmission.underOpen`). An access that used no activation —
-    an exported step — is no admission (`openAdmissionOf`). The resolution only REPORTS its admissions,
-    in resolution order, with its result; the evaluation that CONSUMES a selection made through the
-    level notes them (`noteOpenAdmission`, from `noteOpenAccess`), never the resolution itself.
-    C#: `Evaluator.OpenTargetAdmission`. -/
+    transparent reference's static path (`openNavigateWith`) — that THE member admission
+    (`admitMember?`) admitted in the consulted level's context while the target was resolved: the owner
+    activations the access used (`reads`, that admission's evidence) and the refusal the step reports
+    where it is inaccessible (`refusal`: `localOnlyProperty` naming the step's receiver as written and
+    the step's member, under the `open`'s frame, `OpenAdmission.underOpen`). An access that used no
+    activation — an exported step — is no admission (`openAdmissionOf`). The resolution only REPORTS its
+    admissions, in resolution order, with its result; the evaluation that CONSUMES a selection made
+    through the level notes them (`noteOpenAdmission`, from `noteOpenAccess`), never the resolution
+    itself. The same pair carries the admission of the member an `open` PROVIDES
+    (`ResolvedProperty.openAccess`), whose evidence may be empty. C#: `Evaluator.OpenTargetAdmission`. -/
 structure OpenAdmission where
   reads   : List Nat
   refusal : Error
   deriving Repr
 
-/-- The admission an access of member `p` of `container` that `memberAccessible? ctx container p`
-    admitted reports, with the refusal `refusal`: none when the access used no activation (an
+/-- The admission an access that THE member admission admitted with the evidence `reads`
+    (`admitMember?`) reports, with the refusal `refusal`: none when the access used no activation (an
     exported member, or a local-only one with no requirement), one admission otherwise. -/
-def openAdmissionOf (ctx : EvalCtx) (container : Algorithm) (p : PropDef) (refusal : Error) : List OpenAdmission :=
-  match memberAccessActivations ctx container p with
+def openAdmissionOf (reads : List Nat) (refusal : Error) : List OpenAdmission :=
+  match reads with
   | [] => []
   | reads => [{ reads := reads, refusal := refusal }]
 
@@ -6406,10 +6425,11 @@ structure ResolvedOpen where
 /-- A resolved property-style access with the owner and binding retained for
     zero-argument property cache keys.
 
-    `openRefusal` is THE OPEN ROUTE'S ADMISSION (ledger R-1, November 2026): `some refusal` exactly
-    when an `open` PROVIDED the binding, whose access law (`memberAccessible?`) admitted the selected
-    member at the reading site — `refusal` is what that law reports where the member is inaccessible
-    (`lookupOpenProperties`) — and `none` for a structural selection, which no access law judges.
+    `openAccess` is THE OPEN ROUTE'S ADMISSION (ledger R-1, November 2026): `some access` exactly when
+    an `open` PROVIDED the binding, whose member admission (`admitMember?`) admitted the selected member
+    at the reading site — `access.reads` is that admission's evidence (possibly empty) and
+    `access.refusal` what the law reports where the member is inaccessible (`lookupOpenProperties`) —
+    and `none` for a structural selection, which no access law judges.
     `openAdmissions` are THE TARGET ADMISSIONS the selection depended on (ledger R-1, the `open`-target
     rule, November 2026): every admitted local-only step of every target of every level the lookup
     consulted, from the nearest level through the deciding one, in resolution order
@@ -6420,7 +6440,7 @@ structure ResolvedProperty where
   owner   : Algorithm
   binding : PropDef
   alg     : Algorithm
-  openRefusal : Option Error := none
+  openAccess : Option OpenAdmission := none
   openAdmissions : List OpenAdmission := []
   deriving Repr
 
@@ -7552,11 +7572,12 @@ def openStructureFuel (a : Algorithm) : Nat :=
     link, its own namespace). An inaccessible or branch-only member names the step's RECEIVER as written
     (`receiverName`, the path's head extended by each step), as every navigation does: `open A` with
     `A = G.Sub` reports what `open G.Sub` reports. With the endpoint it returns the walk's ADMISSIONS
-    (ledger R-1, the `open`-target rule): each receiver's own, then the step's (`openAdmissionOf`), then
-    the rest of the path's — the order the walk makes its checks in; a prefix checked before an
-    `.Algorithm` end still counts. C#: the navigation loop of `Evaluator.OpenStructure`. (A block
-    head is spelled by each engine's renderer — `(inline library)` here, `{...}` in C# — at every navigation site;
-    the object description is a rendered description, `docs/design/differential-observations.md`.) -/
+    (ledger R-1, the `open`-target rule): each receiver's own, then the step's (`openAdmissionOf` over
+    the evidence of the step's admission, `admitMember?`), then the rest of the path's — the order the
+    walk makes its checks in; a prefix checked before an `.Algorithm` end still counts. C#: the
+    navigation loop of `Evaluator.OpenStructure`. (A block head is spelled by each engine's renderer —
+    `(inline library)` here, `{...}` in C# — at every navigation site; the object description is a
+    rendered description, `docs/design/differential-observations.md`.) -/
 def openNavigateWith (structureOf : Algorithm → EvalM (Algorithm × List OpenAdmission)) (ctx : EvalCtx)
     (notStatic : Error) : Algorithm → String → List Ident → EvalM (Option Algorithm × List OpenAdmission)
   | value, _, [] => pure (some value, [])
@@ -7564,12 +7585,12 @@ def openNavigateWith (structureOf : Algorithm → EvalM (Algorithm × List OpenA
       let (receiver, walked) <- structureOf value
       match Algorithm.lookupPropDefAny? receiver member with
       | some prop =>
-          if !(memberAccessible? ctx receiver prop) then
-            .error (Error.localOnlyProperty receiverName member prop.exposure)
-          else do
+          match admitMember? ctx receiver prop with
+          | none => .error (Error.localOnlyProperty receiverName member prop.exposure)
+          | some reads => do
             let (endpoint, later) <- openNavigateWith structureOf ctx notStatic (childOfInContext receiver prop.alg ctx)
               (receiverName ++ "." ++ member) rest
-            pure (endpoint, walked ++ openAdmissionOf ctx receiver prop
+            pure (endpoint, walked ++ openAdmissionOf reads
               (Error.localOnlyProperty receiverName member prop.exposure) ++ later)
       | none =>
           -- `X.Algorithm` on a structural miss is the intrinsic: a runtime link.
@@ -7658,7 +7679,8 @@ def openStructure : Nat → EvalCtx → Algorithm → EvalM (Algorithm × List O
 
     With the target it returns the path's ADMISSIONS (ledger R-1, the `open`-target rule): the
     receiver path's, the crossed references' (`openStructure`), then the step's own
-    (`openAdmissionOf`), in traversal order. A head admits nothing. -/
+    (`openAdmissionOf` over the evidence of its admission, `admitMember?`), in traversal order. A head
+    admits nothing. -/
 def resolveAlgForOpen (e : Expr) (ctx : EvalCtx) : EvalM (Algorithm × List OpenAdmission) := do
   -- This match mirrors `Expr.openForm?` case-for-case (algorithmExpr /
   -- resolve / no-arg dotCall / reject-the-rest) but matches the
@@ -7696,13 +7718,13 @@ def resolveAlgForOpen (e : Expr) (ctx : EvalCtx) : EvalM (Algorithm × List Open
         else if !p.isPublic then
           .error (Error.notPublicProperty (openExprName o) n)
         -- Open paths select public members before checking contextual accessibility.
-        else if !(memberAccessible? ctx a p) then
-          .error (Error.localOnlyProperty (openExprName o) n p.exposure)
-        else
+        else match admitMember? ctx a p with
+        | none => .error (Error.localOnlyProperty (openExprName o) n p.exposure)
+        | some reads =>
           -- Property exists; check if it's public
           match Algorithm.lookupPublicProp a n with
           | some publicAlg => pure (childOfInContext a publicAlg ctx,
-              path ++ crossed ++ openAdmissionOf ctx a p (Error.localOnlyProperty (openExprName o) n p.exposure))
+              path ++ crossed ++ openAdmissionOf reads (Error.localOnlyProperty (openExprName o) n p.exposure))
           | none   => .error (Error.notPublicProperty (openExprName o) n)
     | none =>
         if Algorithm.conditionalBranchesDefineProperty a n then
@@ -7827,7 +7849,8 @@ def resolveAllOpens (a : Algorithm) (ctx : EvalCtx) : EvalM (List ResolvedOpen �
                                    lookup consulted without deciding, which a later level's selection
                                    carries (`lookupOpenPropertiesInChain`)
       * ok (some prop, admissions) if exactly one open provides it publicly (alg wired to library parent),
-                                   carrying the refusal of the access it admitted (`ResolvedProperty.openRefusal`)
+                                   carrying the admission of the access (`ResolvedProperty.openAccess`:
+                                   the evidence of `admitMember?` and the refusal it reports otherwise)
       * error ambiguousOpen if multiple opens provide it publicly (no admission: a failed lookup)
     The lookup stays a state-free judgment (`MemberSettled.sf_lookupOpenProperties`): the admitted
     accesses' input reads inside a retained cell's computation (ledger R-1) are made where the selected
@@ -7862,10 +7885,10 @@ def lookupOpenProperties (a : Algorithm) (name : Ident) (ctx : EvalCtx)
   | [] => pure (none, admissions)
   | [h] =>
       let refusal := Error.localOnlyProperty h.provider name h.property.binding.exposure
-      if memberAccessible? ctx h.property.owner h.property.binding then
-        pure (some { h.property with openRefusal := some refusal }, admissions)
-      else
-        .error refusal
+      match admitMember? ctx h.property.owner h.property.binding with
+      | some reads =>
+          pure (some { h.property with openAccess := some { reads := reads, refusal := refusal } }, admissions)
+      | none => .error refusal
   | hs => .error (Error.ambiguousOpen name (hs.map (fun hit => hit.provider)))
 
 --------------------------------------------------------------------------
@@ -7976,14 +7999,15 @@ def lookupLexicalPropertyRaw (a : Algorithm) (name : Ident) (ctx : EvalCtx)
           | none   => .error (Error.unknownName name)
 
 /-- THE OPEN ROUTE'S INPUT READS (ledger R-1, November 2026): a binding the lexical lookup selected
-    through an `open` (`ResolvedProperty.openRefusal`) passed that route's access law at the reading
-    site, so the access used the owner activations the law requires — whether or not the member's
-    body ever reads the owner's parameter — and inside a retained cell's computation it is an input
-    read through each of them (`noteMemberAccess`), with the refusal the open route reports where
-    the member is inaccessible: a reader that detaches the owner is refused the cell exactly as its
-    own use of the name would be. THE TARGET ADMISSIONS COME FIRST (the `open`-target rule, owner
-    decision November 2026, Option C): the selection was possible only because every target of every
-    level the lookup consulted resolved — fail-fast, before any name is selected — so each admitted
+    through an `open` (`ResolvedProperty.openAccess`) passed that route's member admission at the
+    reading site, so the access used the owner activations of the admission's evidence — whether or
+    not the member's body ever reads the owner's parameter — and inside a retained cell's computation
+    it is an input read through each of them (`noteMemberAccess` over that evidence, never a second
+    owner resolution), with the refusal the open route reports where the member is inaccessible: a
+    reader that detaches the owner is refused the cell exactly as its own use of the name would be.
+    THE TARGET ADMISSIONS COME FIRST (the `open`-target rule, owner decision November 2026, Option C):
+    the selection was possible only because every target of every level the lookup consulted
+    resolved — fail-fast, before any name is selected — so each admitted
     local-only step of those targets (`ResolvedProperty.openAdmissions`: levels nearest first, targets in
     resolution order, steps in traversal order) is an input read too, noted in that order
     (`noteOpenAdmission`) before the member: a reader that detaches a step's owner is refused with the
@@ -7994,10 +8018,10 @@ def lookupLexicalPropertyRaw (a : Algorithm) (name : Ident) (ctx : EvalCtx)
     target, an unknown name — notes nothing, and neither does a raw re-read. Outside every retained
     cell's computation it does nothing (`noteOpenAccess_unmarked`). C#: `Evaluator.AdmitOpenAccess`. -/
 def noteOpenAccess (ctx : EvalCtx) (resolved : ResolvedProperty) : EvalM Unit :=
-  match resolved.openRefusal with
-  | some refusal => do
+  match resolved.openAccess with
+  | some access => do
       resolved.openAdmissions.forM (noteOpenAdmission ctx)
-      noteMemberAccess ctx resolved.owner resolved.binding refusal
+      noteMemberAccess ctx access.reads access.refusal
   | none => pure ()
 
 /-- The target admissions' notes outside every retained cell's computation: nothing. -/
@@ -8014,7 +8038,7 @@ theorem noteOpenAccess_unmarked (ctx : EvalCtx) (resolved : ResolvedProperty)
     (h : ctx.inputRecord = none) : noteOpenAccess ctx resolved = pure () := by
   unfold noteOpenAccess
   split
-  · rw [noteOpenAdmissions_unmarked _ _ h, noteMemberAccess_unmarked _ _ _ _ h]
+  · rw [noteOpenAdmissions_unmarked _ _ h, noteMemberAccess_unmarked _ _ _ h]
     rfl
   · rfl
 
@@ -8053,8 +8077,9 @@ theorem lookupLexicalPropertyNoted_unmarked (a : Algorithm) (name : Ident) (ctx 
     rw [bind_pure]
 
 /-- The member steps of a static alias path (`resolveAliasStepWith`): each receiver read through
-    `structureOf`, each declared member wired to it and checked for accessibility, the binding of
-    the last member selected (`last`). C#: the navigation loop of `Evaluator.ResolveAliasStep`. -/
+    `structureOf`, each declared member wired to it and admitted from the site (`admitMember?`), whose
+    evidence the step's input read records (`noteMemberAccess`), the binding of the last member
+    selected (`last`). C#: the navigation loop of `Evaluator.ResolveAliasStep`. -/
 def aliasStepNavigateWith (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm))
     (stepCtx : EvalCtx) (notStatic : Error) :
     Algorithm → Option ResolvedProperty → String → List Ident → EvalM (Option ResolvedProperty)
@@ -8063,10 +8088,10 @@ def aliasStepNavigateWith (structureOf : Algorithm → EvalCtx → EvalM (Option
       let some receiver <- structureOf value stepCtx | .error notStatic
       match Algorithm.lookupPropDefAny? receiver member with
       | some p =>
-          if !(memberAccessible? stepCtx receiver p) then
-            .error (Error.localOnlyProperty receiverName member p.exposure)
-          else do
-            noteMemberAccess stepCtx receiver p (Error.localOnlyProperty receiverName member p.exposure)
+          match admitMember? stepCtx receiver p with
+          | none => .error (Error.localOnlyProperty receiverName member p.exposure)
+          | some reads => do
+            noteMemberAccess stepCtx reads (Error.localOnlyProperty receiverName member p.exposure)
             let wired := childOfInContext receiver p.alg stepCtx
             aliasStepNavigateWith structureOf stepCtx notStatic wired
               (some { owner := receiver, binding := p, alg := wired }) (receiverName ++ "." ++ member) rest
@@ -11021,14 +11046,16 @@ def DotMiss.ofName (name : Ident) : DotMiss :=
 
 /-- META-S3-4: THE dot-edge route decision over the receiver's typed identity (`none` = a value
     receiver): ONE structural lookup, member-first whatever the member's spelling (Q-17 S-C); the
-    member's accessibility from the site is judged after selection; a branch-only member is the
-    local-only error (never a miss); only a structural miss takes the miss route. Pure: it reads
-    the already resolved identity and evaluates nothing. Ordinary dot evaluation
-    (`evalDotCallCounted`), the `.Algorithm` route fact (`algorithmIntrinsicRoute`) and the
-    invocation-plan route (`classifyPlanRouteWith`) all decide through it.
-    C#: `Evaluator.SelectDotEdge`. -/
+    member's accessibility from the site is judged after selection by THE member admission
+    (`admitMember?`), whose evidence a selected member carries (`member targetAlg p reads`) for the
+    consumers that record the access; a branch-only member is the local-only error (never a miss);
+    only a structural miss takes the miss route. Pure: it reads the already resolved identity and
+    evaluates nothing. Ordinary dot evaluation (`evalDotCallCounted`) and the invocation-plan route
+    (`classifyPlanRouteWith`) decide through it and record the admitted access from its evidence; the
+    `.Algorithm` route facts (`algorithmIntrinsicRoute`, `aliasRouteIsIntrinsicWith`) decide through it
+    and record nothing for its selection. C#: `Evaluator.SelectDotEdge`. -/
 inductive DotSelection where
-  | member (targetAlg : Algorithm) (p : PropDef)
+  | member (targetAlg : Algorithm) (p : PropDef) (reads : List Nat)
   | miss (kind : DotMiss)
 
 def selectDotEdge (ctx : EvalCtx) (target : Expr) (name : Ident) : Option Algorithm → Except Error DotSelection
@@ -11036,9 +11063,9 @@ def selectDotEdge (ctx : EvalCtx) (target : Expr) (name : Ident) : Option Algori
   | some targetAlg =>
     match Algorithm.lookupPropDefAny? targetAlg name with
     | some p =>
-      if !(memberAccessible? ctx targetAlg p) then
-        .error (Error.localOnlyProperty (openExprName target) name p.exposure)
-      else .ok (.member targetAlg p)
+      match admitMember? ctx targetAlg p with
+      | none => .error (Error.localOnlyProperty (openExprName target) name p.exposure)
+      | some reads => .ok (.member targetAlg p reads)
     | none =>
       if Algorithm.conditionalBranchesDefineProperty targetAlg name then
         .error (Error.localOnlyProperty (openExprName target) name .localConditional)
@@ -11101,9 +11128,10 @@ def classifyPlanRouteWith (resolveReceiver? : Expr → EvalCtx → EvalM (Option
   | .dot receiver name _ =>
     match selectDotEdge shape.caller receiver name (← resolveReceiver? receiver shape.caller) with
     | .error err => throw err
-    | .ok (.member targetAlg p) => do
-      -- The admitted member access is an input read of a retained cell's computation (ledger R-1).
-      noteMemberAccess shape.caller targetAlg p (Error.localOnlyProperty (openExprName receiver) name p.exposure)
+    | .ok (.member _ p reads) => do
+      -- The admitted member access is an input read of a retained cell's computation (ledger R-1),
+      -- through the activations of the selection's own admission evidence.
+      noteMemberAccess shape.caller reads (Error.localOnlyProperty (openExprName receiver) name p.exposure)
       pure .call
     | .ok (.miss kind) => pure kind.planRoute
 
@@ -11911,10 +11939,11 @@ def EvalBody.projectNeedStructuralMember (rec : EvalRec) (source : Expr) (ctx : 
       let some algorithm <- rec.resolveAliasStructure selected ctx | return none
       match Algorithm.lookupPropDefAny? algorithm name with
       | some property =>
-          if !(memberAccessible? ctx algorithm property) then
-            throw (Error.localOnlyProperty (openExprName receiver) name property.exposure)
-          noteMemberAccess ctx algorithm property (Error.localOnlyProperty (openExprName receiver) name property.exposure)
-          pure (some (childOfInContext algorithm property.alg ctx))
+          match admitMember? ctx algorithm property with
+          | none => throw (Error.localOnlyProperty (openExprName receiver) name property.exposure)
+          | some reads =>
+            noteMemberAccess ctx reads (Error.localOnlyProperty (openExprName receiver) name property.exposure)
+            pure (some (childOfInContext algorithm property.alg ctx))
       | none =>
           if Algorithm.conditionalBranchesDefineProperty algorithm name then
             throw (Error.localOnlyProperty (openExprName receiver) name .localConditional)
@@ -11990,10 +12019,10 @@ def EvalBody.resolveDotReceiver? (rec : EvalRec) (e : Expr) (ctx : EvalCtx) : Ev
         | some a =>
             match Algorithm.lookupPropDefAny? a n with
             | some p =>
-                if !(memberAccessible? ctx a p) then
-                  .error (Error.localOnlyProperty (openExprName o) n p.exposure)
-                else do
-                  noteMemberAccess ctx a p (Error.localOnlyProperty (openExprName o) n p.exposure)
+                match admitMember? ctx a p with
+                | none => .error (Error.localOnlyProperty (openExprName o) n p.exposure)
+                | some reads => do
+                  noteMemberAccess ctx reads (Error.localOnlyProperty (openExprName o) n p.exposure)
                   -- The navigated member is read through its STRUCTURE (M4★): a member that is a
                   -- transparent reference navigates its target, a carrier itself, and a value-only
                   -- runtime reference makes the next edge an ordinary dot result.
@@ -13798,9 +13827,10 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
     -- value receiver declares no member) takes the miss route.
     match selectDotEdge ctx target name targetAlg? with
     | .error err => throw err
-    | .ok (.member targetAlg p) => do
-        -- The admitted member access is an input read of a retained cell's computation (ledger R-1).
-        noteMemberAccess ctx targetAlg p (Error.localOnlyProperty (openExprName target) name p.exposure)
+    | .ok (.member targetAlg p reads) => do
+        -- The admitted member access is an input read of a retained cell's computation (ledger R-1),
+        -- through the activations of the selection's own admission evidence.
+        noteMemberAccess ctx reads (Error.localOnlyProperty (openExprName target) name p.exposure)
         -- A member that is an alias is read through its VALUE terminal and called through its
         -- INVOCATION target (OD-E, M4★; C#: `EvalAliasMemberCounted`): a read uses the TERMINAL
         -- binding's zero-argument entry (or a runtime alias's binding cell), never one of its own; a

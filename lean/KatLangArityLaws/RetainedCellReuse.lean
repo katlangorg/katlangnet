@@ -409,18 +409,18 @@ theorem noteOpenAdmission_unserved (ctx : EvalCtx) (admission : OpenAdmission) (
 
 /-- **THE CONSUMED SELECTION'S NOTES, IN ORDER.** For a binding an `open` provided, the admitted target steps the
     selection depended on — the consulted levels', nearest first, each in resolution order — and then the
-    provided member's own admission. -/
-theorem noteOpenAccess_order (ctx : EvalCtx) (resolved : ResolvedProperty) (refusal : Error)
-    (h : resolved.openRefusal = some refusal) :
+    provided member's own admission, with the evidence its lookup reported (`ResolvedProperty.openAccess`). -/
+theorem noteOpenAccess_order (ctx : EvalCtx) (resolved : ResolvedProperty) (access : OpenAdmission)
+    (h : resolved.openAccess = some access) :
     noteOpenAccess ctx resolved = (do
       resolved.openAdmissions.forM (noteOpenAdmission ctx)
-      noteMemberAccess ctx resolved.owner resolved.binding refusal) := by
+      noteMemberAccess ctx access.reads access.refusal) := by
   unfold noteOpenAccess
   rw [h]
 
 /-- A structural selection notes nothing: no access law judged it, and its lookup consulted no open. -/
 theorem noteOpenAccess_structural (ctx : EvalCtx) (resolved : ResolvedProperty)
-    (h : resolved.openRefusal = none) : noteOpenAccess ctx resolved = pure () := by
+    (h : resolved.openAccess = none) : noteOpenAccess ctx resolved = pure () := by
   unfold noteOpenAccess
   rw [h]
 

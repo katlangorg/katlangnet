@@ -146,7 +146,7 @@ theorem routeOf_deterministic (classify : NeedPlan.CallShape → EvalM PlanRoute
     miss its `DotMiss.planRoute`, a selection failure the route's failure. -/
 def routeOfSelection : Except Error DotSelection → Except Error PlanRoute
   | .error e => .error e
-  | .ok (.member _ _) => .ok .call
+  | .ok (.member _ _ _) => .ok .call
   | .ok (.miss kind) => .ok kind.planRoute
 
 /-- **The dot-form route IS the ordinary selection's image.** Classifying an argument-bearing dot
@@ -162,8 +162,8 @@ theorem classify_dot (resolve : Expr → EvalCtx → EvalM (Option Algorithm))
       (match (resolve r caller).runState s with
        | (.ok target, t) =>
            match selectDotEdge caller r n target with
-           | .ok (.member targetAlg p) =>
-               (noteMemberAccess caller targetAlg p (Error.localOnlyProperty (openExprName r) n p.exposure) >>=
+           | .ok (.member _ p reads) =>
+               (noteMemberAccess caller reads (Error.localOnlyProperty (openExprName r) n p.exposure) >>=
                  fun _ => (pure PlanRoute.call : EvalM PlanRoute)).runState t
            | selection => (routeOfSelection selection, t)
        | (.error e, t) => (.error e, t)) := by
@@ -175,7 +175,7 @@ theorem classify_dot (resolve : Expr → EvalCtx → EvalM (Option Algorithm))
     | error e => rfl
     | ok sel =>
       cases sel with
-      | member targetAlg p => simp only [bind_run]
+      | member targetAlg p reads => simp only [bind_run]
       | miss kind => rfl
 
 /-- Outside every retained cell's computation the member route is the ordinary call, in the state the
@@ -183,14 +183,14 @@ theorem classify_dot (resolve : Expr → EvalCtx → EvalM (Option Algorithm))
 theorem classify_dot_member (resolve : Expr → EvalCtx → EvalM (Option Algorithm))
     (algorithmRoute : Expr → EvalCtx → EvalM Bool) (callee : Expr) (args : OutputBundle)
     (caller : EvalCtx) (values : ValEnv) (r : Expr) (n : Ident) (fb : Expr) (s t : EvalState)
-    (target : Option Algorithm) (targetAlg : Algorithm) (p : PropDef)
+    (target : Option Algorithm) (targetAlg : Algorithm) (p : PropDef) {reads : List Nat}
     (hres : (resolve r caller).runState s = (.ok target, t))
-    (hsel : selectDotEdge caller r n target = .ok (.member targetAlg p))
+    (hsel : selectDotEdge caller r n target = .ok (.member targetAlg p reads))
     (hq : caller.inputRecord = none) :
     (classifyPlanRouteWith resolve algorithmRoute ⟨callee, args, caller, values, .dot r n fb⟩).runState s =
       (.ok .call, t) := by
   rw [classify_dot, hres]
-  simp only [hsel, noteMemberAccess_unmarked _ _ _ _ hq, bind_run]
+  simp only [hsel, noteMemberAccess_unmarked _ _ _ hq, bind_run]
   rfl
 
 
@@ -215,9 +215,9 @@ theorem selection_failure_agrees (rec : EvalRec) (r : Expr) (n : Ident) (fb : Ex
     target over the written arguments. -/
 theorem member_agrees (rec : EvalRec) (r : Expr) (n : Ident) (fb : Expr)
     (args : OutputBundle) (callee : Expr) (ctx : EvalCtx) (env : ValEnv)
-    (s t : EvalState) (target : Option Algorithm) (targetAlg : Algorithm) (p : PropDef)
+    (s t : EvalState) (target : Option Algorithm) (targetAlg : Algorithm) (p : PropDef) {reads : List Nat}
     (hres : (rec.resolveDotReceiver? r ctx).runState s = (.ok target, t))
-    (hsel : selectDotEdge ctx r n target = .ok (.member targetAlg p))
+    (hsel : selectDotEdge ctx r n target = .ok (.member targetAlg p reads))
     (hq : ctx.inputRecord = none) :
     (EvalBody.evalDotCallCounted rec r n fb (some args) ctx env).runState s =
       ((do
@@ -226,7 +226,7 @@ theorem member_agrees (rec : EvalRec) (r : Expr) (n : Ident) (fb : Expr)
     (classifyPlanRouteWith rec.resolveDotReceiver? rec.algorithmIntrinsicRoute
       ⟨callee, args, ctx, env, .dot r n fb⟩).runState s = (.ok .call, t) := by
   refine ⟨?_, ?_⟩
-  · simp only [EvalBody.evalDotCallCounted, bind_run, hres, hsel, noteMemberAccess_unmarked _ _ _ _ hq, pure_run]
+  · simp only [EvalBody.evalDotCallCounted, bind_run, hres, hsel, noteMemberAccess_unmarked _ _ _ hq, pure_run]
   · exact classify_dot_member _ _ callee args ctx env r n fb s t target targetAlg p hres hsel hq
 
 /-- **Agreement on the extension route** (DOT-03): on any other structural miss, ordinary
@@ -259,8 +259,9 @@ theorem algorithm_agrees (rec : EvalRec) (r : Expr) (fb : Expr)
     one named `Algorithm`, `Invoke`, `string` or `Arguments` included — is selected before any
     intrinsic or lexical fallback is considered. -/
 theorem declared_member_wins (ctx : EvalCtx) (r : Expr) (n : Ident) (targetAlg : Algorithm) (p : PropDef)
-    (hp : Algorithm.lookupPropDefAny? targetAlg n = some p) (ha : memberAccessible? ctx targetAlg p = true) :
-    selectDotEdge ctx r n (some targetAlg) = .ok (.member targetAlg p) := by
+    (hp : Algorithm.lookupPropDefAny? targetAlg n = some p) {reads : List Nat}
+    (ha : admitMember? ctx targetAlg p = some reads) :
+    selectDotEdge ctx r n (some targetAlg) = .ok (.member targetAlg p reads) := by
   simp [selectDotEdge, hp, ha]
 
 /-- A branch-only member is the local-only error, never a miss (no lexical fallback). -/

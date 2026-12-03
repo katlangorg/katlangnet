@@ -252,18 +252,17 @@ theorem agree_resolveDotReceiver_member (o : Expr) (n : Ident) (fallback : Expr)
       · exact hmissAgree t hit het
     | some p =>
       dsimp only
-      by_cases hacc : memberAccessible? ctx a p = true
-      · rw [hacc]
-        simp only [noteMemberAccess_unmarked _ _ _ _ hq, EvalM.pure_bind]
-        refine Agree.bind ho (Agree.rec_call hk (hmember a t hit het hpost p hp hacc)) (fun member u _ hiu heu _ => ?_)
+      cases hadm : admitMember? ctx a p with
+      | some reads =>
+        dsimp only
+        simp only [noteMemberAccess_unmarked _ _ _ hq, EvalM.pure_bind]
+        refine Agree.bind ho (Agree.rec_call hk (hmember a t hit het hpost p hp (memberAccessible?_of_admitMember? hadm)))
+          (fun member u _ hiu heu _ => ?_)
         cases member with
         | none => exact hmissAgree u hiu (ho.trans _ _ _ het heu)
         | some found => exact Agree.pure ho _ (fun _ => trivial)
-      · have hfalse : memberAccessible? ctx a p = false := by
-          cases h : memberAccessible? ctx a p with
-          | true => exact absurd h hacc
-          | false => rfl
-        rw [hfalse]
+      | none =>
+        dsimp only
         exact Agree.error ho _
 
 end Bodies

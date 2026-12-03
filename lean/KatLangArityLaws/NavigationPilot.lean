@@ -130,7 +130,7 @@ theorem pilot_resolveDotReceiver (e : Expr) (ctx : EvalCtx) (s : EvalState) (hq 
       (fun _ _ => True) := by
   show Agree K s (EvalBody.resolveDotReceiver? rec e ctx) (EvalBody.resolveDotReceiver? (K.guard rec) e ctx) _
   unfold EvalBody.resolveDotReceiver?
-  simp only [noteMemberAccess_unmarked _ _ _ _ hq, lookupLexicalPropertyNoted_unmarked _ _ _ hq, EvalM.pure_bind]
+  simp only [noteMemberAccess_unmarked _ _ _ hq, lookupLexicalPropertyNoted_unmarked _ _ _ hq, EvalM.pure_bind]
   agree_tac
   all_goals first | assumption | solve_by_elim
 
@@ -146,7 +146,7 @@ theorem pilot_projectNeedStructuralMember (source : Expr) (ctx : EvalCtx) (s : E
   show Agree K s (EvalBody.projectNeedStructuralMember rec source ctx)
     (EvalBody.projectNeedStructuralMember (K.guard rec) source ctx) _
   unfold EvalBody.projectNeedStructuralMember
-  simp only [noteMemberAccess_unmarked _ _ _ _ hq, lookupLexicalPropertyNoted_unmarked _ _ _ hq, EvalM.pure_bind]
+  simp only [noteMemberAccess_unmarked _ _ _ hq, lookupLexicalPropertyNoted_unmarked _ _ _ hq, EvalM.pure_bind]
   agree_tac
   all_goals first | assumption | solve_by_elim
 

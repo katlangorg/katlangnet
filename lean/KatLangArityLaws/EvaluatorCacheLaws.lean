@@ -445,8 +445,8 @@ theorem pres_noteCellInput (ctx : EvalCtx) (activation : Nat) (refusal : Error) 
   · exact pres_pure ()
   · exact pres_cellInputsStep _
 /-- An admitted member access inside a retained cell's computation is a note (ledger R-1). -/
-theorem pres_noteMemberAccess (ctx : EvalCtx) (container : Algorithm) (p : PropDef) (refusal : Error) :
-    Preserves R (noteMemberAccess ctx container p refusal) := by
+theorem pres_noteMemberAccess (ctx : EvalCtx) (reads : List Nat) (refusal : Error) :
+    Preserves R (noteMemberAccess ctx reads refusal) := by
   unfold noteMemberAccess
   split
   · exact pres_pure ()

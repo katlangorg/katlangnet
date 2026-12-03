@@ -686,8 +686,9 @@ public static class OpenConsumptionTrace
 
         /-- One consumed `open` selection: the alias whose retained cell's computation consumed it (the name its reuse
             refusal carries, `aliasReuseRefusal`), the selected member, the providing `open`, the member's exposure and
-            the activations its admission uses (`memberAccessActivations`), and the selection's target admissions in
-            order (`ResolvedProperty.openAdmissions`). -/
+            the activations its admission used (the evidence of `admitMember?` the selection carries,
+            `ResolvedProperty.openAccess`), and the selection's target admissions in order
+            (`ResolvedProperty.openAdmissions`). -/
         structure OpenConsumptionObservation where
           record : String
           name : String
@@ -722,13 +723,13 @@ public static class OpenConsumptionTrace
             Option (Option OpenConsumptionObservation) :=
           match (lookupLexicalPropertyRaw owner name caller).runState state with
           | (.ok resolved, _) =>
-              match resolved.openRefusal with
+              match resolved.openAccess with
               | none => some none
-              | some (.localOnlyProperty provider member exposure) =>
+              | some ⟨reads, .localOnlyProperty provider member exposure⟩ =>
                   if member == name && resolved.openAdmissions.length ≤ 4096 then
                     some (some { record := openRecordName state record, name := member, provider := provider,
                                  exposure := openExposureText exposure,
-                                 reads := memberAccessActivations caller resolved.owner resolved.binding,
+                                 reads := reads,
                                  steps := resolved.openAdmissions.map openStepObservation })
                   else none
               | some _ => none

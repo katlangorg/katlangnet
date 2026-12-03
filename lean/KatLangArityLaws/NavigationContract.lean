@@ -810,12 +810,12 @@ theorem navRuns_of_bodySound (extraPre : EvalCall → EvalState → Prop)
     normal heap; production completes. -/
 theorem member_bridge_of_contract (K : Contract) (hbody : K.BodySound) (hadm : K.Admits)
     (a : Nat) (target : Expr) (N : Ident) (fallback : Expr) (args : OutputBundle)
-    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (owner : Algorithm) (p : PropDef)
+    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (owner : Algorithm) (p : PropDef) {reads : List Nat}
     (hshape : receiverPath target = true)
     (hi : K.inv s) (hp : K.pre (.resolveDotReceiver? target ctx) s)
     (hprobe : (resolveDotReceiver? target ctx).runState s = (.ok (some owner), s'))
     (hmint : s'.nextRuntimeDeclaration = s.nextRuntimeDeclaration)
-    (hsel : selectDotEdge ctx target N (some owner) = .ok (.member owner p))
+    (hsel : selectDotEdge ctx target N (some owner) = .ok (.member owner p reads))
     (hheap : NormalHeap s.needs)
     (hprod : ProductionCompletes (evalCounted (.dotMember target N fallback (some args)) ctx env) s) :
     (ordinaryCall productionPlanRoute a ⟨.dotMember target N fallback none, args, ctx, env, .dot target N fallback⟩

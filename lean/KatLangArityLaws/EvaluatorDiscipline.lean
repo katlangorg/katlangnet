@@ -321,8 +321,8 @@ theorem disciplined_noteCellInput (ctx : EvalCtx) (activation : Nat) (refusal : 
   disciplined_of_needs _ (fun s => by rw [noteCellInput_run]; split <;> simp)
 
 /-- An admitted member access inside a retained cell's computation is a note (ledger R-1). -/
-theorem disciplined_noteMemberAccess (ctx : EvalCtx) (container : Algorithm) (p : PropDef) (refusal : Error) :
-    Disciplined (noteMemberAccess ctx container p refusal) := by
+theorem disciplined_noteMemberAccess (ctx : EvalCtx) (reads : List Nat) (refusal : Error) :
+    Disciplined (noteMemberAccess ctx reads refusal) := by
   unfold noteMemberAccess
   split
   · exact disciplined_pure ()
@@ -1310,7 +1310,7 @@ theorem classify_disciplined (shape : NeedPlan.CallShape) :
         split <;> first
           | exact disciplined_throw _
           | exact disciplined_pure _
-          | exact Disciplined.bind (disciplined_noteMemberAccess _ _ _ _) (fun _ => disciplined_pure _))
+          | exact Disciplined.bind (disciplined_noteMemberAccess _ _ _) (fun _ => disciplined_pure _))
 
 /-- **`ProductionDiscipline` IS A THEOREM (R7).** The named opaque obligation of the M1.5
     invocation-plan laws — that the production callbacks keep every existing cell's suspension,

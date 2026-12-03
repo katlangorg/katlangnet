@@ -314,7 +314,7 @@ theorem memberRun_origin_agrees_at (owner : Algorithm) (p : PropDef) (args : Out
 /-! ## The member bridge over every bundle -/
 
 theorem lookup_of_selection (ctx : EvalCtx) (target : Expr) (N : Ident) (alg? : Option Algorithm)
-    (owner : Algorithm) (p : PropDef) (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p)) :
+    (owner : Algorithm) (p : PropDef) {reads : List Nat} (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p reads)) :
     Algorithm.lookupPropDefAny? owner N = some p := by
   cases alg? with
   | none => simp [selectDotEdge] at hsel
@@ -332,9 +332,9 @@ theorem lookup_of_selection (ctx : EvalCtx) (target : Expr) (N : Ident) (alg? : 
     publication an empty supply makes. No restriction on the bundle. The premise is necessary
     (`MemberStabilityGuards.memberOriginRemintsRuntimeIdentity`). -/
 theorem member_bridge_settled (a : Nat) (target : Expr) (N : Ident) (fallback : Expr) (args : OutputBundle)
-    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef)
+    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef) {reads : List Nat}
     (hprobe : (resolveDotReceiver? target ctx).runState s = (.ok alg?, s'))
-    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p))
+    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p reads))
     (hproj : (projectNeedStructuralMember (.dotMember target N fallback none) ctx).runState s =
       (.ok (some (childOfInContext owner p.alg ctx)), s'))
     (hsettled : ∀ g t cells u,
@@ -379,9 +379,9 @@ theorem settled_of_stable (target : Expr) (ctx : EvalCtx) (owner : Algorithm) (w
     re-counted production dot evaluation, both run from the SAME state `s`. `NavInert` is the
     special case of a navigation that writes nothing (`NavStable.of_inert`). -/
 theorem member_bridge_stable (a : Nat) (target : Expr) (N : Ident) (fallback : Expr) (args : OutputBundle)
-    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef)
+    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef) {reads : List Nat}
     (hprobe : (resolveDotReceiver? target ctx).runState s = (.ok alg?, s'))
-    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p))
+    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p reads))
     (hproj : (projectNeedStructuralMember (.dotMember target N fallback none) ctx).runState s =
       (.ok (some (childOfInContext owner p.alg ctx)), s'))
     (hstable : NavStable target ctx owner s')
@@ -398,9 +398,9 @@ theorem member_bridge_stable (a : Nat) (target : Expr) (N : Ident) (fallback : E
     (`member_projection_of_selection`; a parameter-rooted receiver needs `hnorm`). -/
 theorem member_bridge_stable_of_selection (a : Nat) (target : Expr) (N : Ident) (fallback : Expr)
     (args : OutputBundle) (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm)
-    (owner : Algorithm) (p : PropDef)
+    (owner : Algorithm) (p : PropDef) {reads : List Nat}
     (hprobe : (resolveDotReceiver? target ctx).runState s = (.ok alg?, s'))
-    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p))
+    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p reads))
     (hnorm : ∀ x o t, headParam? target = some x → (projectParameterCallable x ctx).runState s = (.ok (some o), t) →
       structureNormal o = true)
     (hstable : NavStable target ctx owner s')
@@ -826,9 +826,9 @@ theorem probe_param_stable (x : Ident) (ctx : EvalCtx) (s s' : EvalState) (owner
     production dot evaluation, both run from the SAME state `s` — outcome, error context, final
     state and publication. -/
 theorem member_bridge_param_stable (a : Nat) (x : Ident) (N : Ident) (fallback : Expr) (args : OutputBundle)
-    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (owner : Algorithm) (p : PropDef)
+    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (owner : Algorithm) (p : PropDef) {reads : List Nat}
     (hprobe : (resolveDotReceiver? (.param x) ctx).runState s = (.ok (some owner), s'))
-    (hsel : selectDotEdge ctx (.param x) N (some owner) = .ok (.member owner p))
+    (hsel : selectDotEdge ctx (.param x) N (some owner) = .ok (.member owner p reads))
     (hnormal : structureNormal owner = true)
     (hact : ∀ id, capturedId? x ctx = some id → id < s.lexicalActivations.size)
     (hq : ctx.inputRecord = none)
@@ -1061,9 +1061,9 @@ theorem navSettled_form {target : Expr} {ctx : EvalCtx} {owner : Algorithm} {t :
     the later states that keep the recorded alias cells and the runtime-declaration counter — which
     the member's alias resolution and the supply formation do. -/
 theorem member_bridge_navSettled (a : Nat) (target : Expr) (N : Ident) (fallback : Expr) (args : OutputBundle)
-    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef)
+    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef) {reads : List Nat}
     (hprobe : (resolveDotReceiver? target ctx).runState s = (.ok alg?, s'))
-    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p))
+    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p reads))
     (hproj : (projectNeedStructuralMember (.dotMember target N fallback none) ctx).runState s =
       (.ok (some (childOfInContext owner p.alg ctx)), s'))
     (hsettled : NavSettled target ctx owner s')

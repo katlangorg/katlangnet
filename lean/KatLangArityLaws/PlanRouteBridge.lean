@@ -588,7 +588,7 @@ theorem writtenCall_framed (msg : String) (eff : NeedPlan.CallShape) :
 
 /-- The plan route a dot selection gives (`classifyPlanRouteWith`'s dot arm). -/
 def selectionRoute : DotSelection → PlanRoute
-  | .member _ _ => .call
+  | .member _ _ _ => .call
   | .miss kind => kind.planRoute
 
 /-- **The probe IS the plan route's classification of a dot shape.** For an argument-bearing dot
@@ -598,7 +598,7 @@ theorem classify_dot (target : Expr) (F : Ident) (fallback : Expr) (args : Outpu
     (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (sel : DotSelection)
     (hprobe : (resolveDotReceiver? target ctx).runState s = (.ok alg?, s'))
     (hsel : selectDotEdge ctx target F alg? = .ok sel)
-    (hq : ∀ owner p, sel = .member owner p → ctx.inputRecord = none) :
+    (hq : ∀ owner p reads, sel = .member owner p reads → ctx.inputRecord = none) :
     (productionPlanRoute.classify ⟨.dotMember target F fallback none, args, ctx, env, .dot target F fallback⟩).runState s =
       (.ok (selectionRoute sel), s') := by
   unfold productionPlanRoute
@@ -609,9 +609,9 @@ theorem classify_dot (target : Expr) (F : Ident) (fallback : Expr) (args : Outpu
   dsimp only
   rw [hsel]
   cases sel with
-  | member owner p =>
+  | member owner p reads =>
     -- Outside every retained cell's computation the admitted access notes nothing (ledger R-1).
-    simp only [noteMemberAccess_unmarked _ _ _ _ (hq owner p rfl)]
+    simp only [noteMemberAccess_unmarked _ _ _ (hq owner p reads rfl)]
     rfl
   | miss kind => rfl
 
@@ -685,9 +685,9 @@ def memberRun (owner : Algorithm) (p : PropDef) (args : OutputBundle) (ctx : Eva
     `target.N(args)` from `s` is `memberRun` named by the member `N`, with origin `.bound owner p`,
     from `s'`, under `CtxMsg.dotCall target N`. -/
 theorem dot_member_run (target : Expr) (N : Ident) (fallback : Expr) (args : OutputBundle) (ctx : EvalCtx)
-    (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef)
+    (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef) {reads : List Nat}
     (hprobe : (resolveDotReceiver? target ctx).runState s = (.ok alg?, s'))
-    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p))
+    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p reads))
     (hc : ProductionCompletes (evalCounted (.dotMember target N fallback (some args)) ctx env) s)
     (hq : ctx.inputRecord = none) :
     (evalCounted (.dotMember target N fallback (some args)) ctx env).runState s =
@@ -713,7 +713,7 @@ theorem dot_member_run (target : Expr) (N : Ident) (fallback : Expr) (args : Out
   rw [EvalM.bind_runState]
   have hp : (EvalRec.resolveDotReceiver? evalUnbounded target ctx).runState s = (.ok alg?, s') := hprobe
   rw [hp]
-  simp only [hsel, noteMemberAccess_unmarked _ _ _ _ hq]
+  simp only [hsel, noteMemberAccess_unmarked _ _ _ hq]
   rfl
 
 /-- The production callee law of an argumentless member path, as a finite body. -/
@@ -775,10 +775,11 @@ theorem finite_memberProjection (receiver : Expr) (N : Ident) (fallback : Expr) 
     | none => exact KatLang.WhileRoundProduction.finite_const _
     | some algorithm => exact KatLang.WhileRoundProduction.finite_const _
 
-/-- A member selection is a declared, accessible member. -/
+/-- A member selection is a declared member that THE member admission (`admitMember?`) admitted, and
+    it carries that admission's evidence. -/
 theorem select_member (ctx : EvalCtx) (target : Expr) (N : Ident) (owner owner' : Algorithm) (p : PropDef)
-    (hsel : selectDotEdge ctx target N (some owner) = .ok (.member owner' p)) :
-    owner' = owner ∧ Algorithm.lookupPropDefAny? owner N = some p ∧ memberAccessible? ctx owner p = true := by
+    {reads : List Nat} (hsel : selectDotEdge ctx target N (some owner) = .ok (.member owner' p reads)) :
+    owner' = owner ∧ Algorithm.lookupPropDefAny? owner N = some p ∧ admitMember? ctx owner p = some reads := by
   unfold selectDotEdge at hsel
   dsimp only at hsel
   cases hq : Algorithm.lookupPropDefAny? owner N with
@@ -793,16 +794,16 @@ theorem select_member (ctx : EvalCtx) (target : Expr) (N : Ident) (owner owner' 
     · cases hsel
     · rename_i hacc
       cases hsel
-      exact ⟨rfl, rfl, by simpa using hacc⟩
+      exact ⟨rfl, rfl, hacc⟩
 
 /-- **The receiver premise, discharged for a named receiver.** For `n.N` with `n` a name, the
     plan's structural projection of the argumentless path and the production receiver probe make
     the SAME lookup and structure read: when the probe completes at `(.ok (some owner), s')` and
     selects the member `p`, the projection reaches `p`'s member at `s'`. -/
 theorem member_projection_of_probe (n N : Ident) (fallback : Expr) (ctx : EvalCtx) (s s' : EvalState)
-    (owner : Algorithm) (p : PropDef)
+    (owner : Algorithm) (p : PropDef) {reads : List Nat}
     (hprobe : (resolveDotReceiver? (.resolve n) ctx).runState s = (.ok (some owner), s'))
-    (hsel : selectDotEdge ctx (.resolve n) N (some owner) = .ok (.member owner p))
+    (hsel : selectDotEdge ctx (.resolve n) N (some owner) = .ok (.member owner p reads))
     (hq : ctx.inputRecord = none) :
     (projectNeedStructuralMember (.dotMember (.resolve n) N fallback none) ctx).runState s =
       (.ok (some (childOfInContext owner p.alg ctx)), s') := by
@@ -858,7 +859,7 @@ theorem member_projection_of_probe (n N : Ident) (fallback : Expr) (ctx : EvalCt
         rw [hlook]
         dsimp only
         rw [hacc]
-        simp only [noteMemberAccess_unmarked _ _ _ _ hq]
+        simp only [noteMemberAccess_unmarked _ _ _ hq]
         rfl
       have hcb : ProductionCompletes
           (EvalBody.projectNeedStructuralMember evalUnbounded (.dotMember (.resolve n) N fallback none) ctx) s := by
@@ -925,9 +926,9 @@ theorem memberRun_origin_independent (owner : Algorithm) (p : PropDef) (e : Expr
 
 /-- A completed production member dot call has a completed member run after its probe. -/
 theorem memberRun_completes_of_dot (target : Expr) (N : Ident) (fallback : Expr) (args : OutputBundle)
-    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef)
+    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef) {reads : List Nat}
     (hprobe : (resolveDotReceiver? target ctx).runState s = (.ok alg?, s'))
-    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p))
+    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p reads))
     (hprod : ProductionCompletes (evalCounted (.dotMember target N fallback (some args)) ctx env) s)
     (hq : ctx.inputRecord = none) :
     ProductionCompletes (memberRun owner p args ctx env N (.bound owner p)) s' := by
@@ -945,9 +946,9 @@ theorem memberRun_completes_of_dot (target : Expr) (N : Ident) (fallback : Expr)
     `horigin` for a bundle with a plain first slot, `member_bridge_inert` for every bundle over a
     receiver whose navigation is state-inert. -/
 theorem member_bridge_of_origin (a : Nat) (target : Expr) (N : Ident) (fallback : Expr) (args : OutputBundle)
-    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef)
+    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef) {reads : List Nat}
     (hprobe : (resolveDotReceiver? target ctx).runState s = (.ok alg?, s'))
-    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p))
+    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p reads))
     (hproj : (projectNeedStructuralMember (.dotMember target N fallback none) ctx).runState s =
       (.ok (some (childOfInContext owner p.alg ctx)), s'))
     (horigin : (memberRun owner p args ctx env N (.written (.dotMember target N fallback none) ctx)).runState s' =
@@ -974,10 +975,10 @@ theorem member_bridge_of_origin (a : Nat) (target : Expr) (N : Ident) (fallback 
     `noMatchingBranch N` included), error context `CtxMsg.dotCall target N` and final state.
     Completion is assumed of the production dot evaluation only. -/
 theorem member_bridge (a : Nat) (target : Expr) (N : Ident) (fallback : Expr) (e : Expr) (rest : OutputBundle)
-    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef)
+    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef) {reads : List Nat}
     (hsp : ¬ ∃ x, e = .sequenceSpread x)
     (hprobe : (resolveDotReceiver? target ctx).runState s = (.ok alg?, s'))
-    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p))
+    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p reads))
     (hproj : (projectNeedStructuralMember (.dotMember target N fallback none) ctx).runState s =
       (.ok (some (childOfInContext owner p.alg ctx)), s'))
     (hprod : ProductionCompletes (evalCounted (.dotMember target N fallback (some (e :: rest))) ctx env) s)
@@ -993,10 +994,10 @@ theorem member_bridge (a : Nat) (target : Expr) (N : Ident) (fallback : Expr) (e
     `member_projection_of_probe`: only the probe, the member selection and the production
     completion remain. -/
 theorem member_bridge_named (a : Nat) (n N : Ident) (fallback : Expr) (e : Expr) (rest : OutputBundle)
-    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (owner : Algorithm) (p : PropDef)
+    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (owner : Algorithm) (p : PropDef) {reads : List Nat}
     (hsp : ¬ ∃ x, e = .sequenceSpread x)
     (hprobe : (resolveDotReceiver? (.resolve n) ctx).runState s = (.ok (some owner), s'))
-    (hsel : selectDotEdge ctx (.resolve n) N (some owner) = .ok (.member owner p))
+    (hsel : selectDotEdge ctx (.resolve n) N (some owner) = .ok (.member owner p reads))
     (hprod : ProductionCompletes (evalCounted (.dotMember (.resolve n) N fallback (some (e :: rest))) ctx env) s)
     (hq : ctx.inputRecord = none) :
     (ordinaryCall productionPlanRoute a
@@ -1062,6 +1063,7 @@ theorem member_projection_run (target : Expr) (N : Ident) (fallback : Expr) (ctx
     (hq : ctx.inputRecord = none) :
     (projectNeedStructuralMember (.dotMember target N fallback none) ctx).runState s =
       (.ok (some (childOfInContext owner p.alg ctx)), s') := by
+  obtain ⟨reads, hreads⟩ := admitMember?_of_memberAccessible? hacc
   unfold projectedStructure at hstruct
   rw [bind_run] at hstruct
   rcases hh : (projectNeedStructuralMember target ctx).runState s with ⟨o, t⟩
@@ -1088,8 +1090,8 @@ theorem member_projection_run (target : Expr) (N : Ident) (fallback : Expr) (ctx
         dsimp only
         rw [hlook]
         dsimp only
-        rw [hacc]
-        simp only [noteMemberAccess_unmarked _ _ _ _ hq]
+        rw [hreads]
+        simp only [noteMemberAccess_unmarked _ _ _ hq]
         rfl
       have hcb : ProductionCompletes
           (EvalBody.projectNeedStructuralMember evalUnbounded (.dotMember target N fallback none) ctx) s := by
@@ -1302,7 +1304,7 @@ theorem probe_is_projected_structure : ∀ (target : Expr) (ctx : EvalCtx) (s s'
             · cases hprobe'
             · rename_i hacc
               -- Outside every retained cell's computation the admitted access notes nothing (ledger R-1).
-              simp only [noteMemberAccess_unmarked _ _ _ _ hq] at hprobe'
+              simp only [noteMemberAccess_unmarked _ _ _ hq] at hprobe'
               rw [bind_run, pure_run] at hprobe'
               dsimp only at hprobe'
               rw [bind_run] at hprobe'
@@ -1323,7 +1325,7 @@ theorem probe_is_projected_structure : ∀ (target : Expr) (ctx : EvalCtx) (s s'
                   injection h2 with h2
                   injection h2 with h2
                   subst h2 h3
-                  have hacc' : memberAccessible? ctx a q = true := by simpa using hacc
+                  have hacc' : memberAccessible? ctx a q = true := memberAccessible?_of_admitMember? hacc
                   have ih := probe_is_projected_structure o ctx s s1 a n q hpo hl
                     (fun x o' t hx => hnorm x o' t (by simpa [headParam?] using hx)) hq
                   have hstep := member_projection_run o n fb ctx s s1 a q ih hl hacc' hq
@@ -1352,9 +1354,9 @@ theorem probe_is_projected_structure : ∀ (target : Expr) (ctx : EvalCtx) (s s'
     name, an inline block or any member path over them outright, and for a parameter-rooted receiver
     when the head parameter's CALLABLE is structure-normal (`hnorm`; vacuous otherwise). -/
 theorem member_projection_of_selection (target : Expr) (N : Ident) (fallback : Expr) (ctx : EvalCtx)
-    (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef)
+    (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef) {reads : List Nat}
     (hprobe : (resolveDotReceiver? target ctx).runState s = (.ok alg?, s'))
-    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p))
+    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p reads))
     (hnorm : ∀ x o t, headParam? target = some x → (projectParameterCallable x ctx).runState s = (.ok (some o), t) →
       structureNormal o = true)
     (hq : ctx.inputRecord = none) :
@@ -1365,7 +1367,8 @@ theorem member_projection_of_selection (target : Expr) (N : Ident) (fallback : E
   | some owner' =>
     obtain ⟨rfl, hlook, hacc⟩ := select_member ctx target N owner' owner p hsel
     exact member_projection_run target N fallback ctx s s' owner p
-      (probe_is_projected_structure target ctx s s' owner N p hprobe hlook hnorm hq) hlook hacc hq
+      (probe_is_projected_structure target ctx s s' owner N p hprobe hlook hnorm hq) hlook
+      (memberAccessible?_of_admitMember? hacc) hq
 
 /-- A receiver that is not rooted at a parameter has no parameter head. -/
 theorem headParam_none_of_not_paramHeaded : ∀ (target : Expr), target.isParamHeaded = false → headParam? target = none
@@ -1393,11 +1396,11 @@ theorem headParam_none_of_not_paramHeaded : ∀ (target : Expr), target.isParamH
     argumentless member path over them (`Lib.Sub.N(e, …)`) — with a plain first argument: only the
     probe, the member selection and the production completion remain. -/
 theorem member_bridge_static (a : Nat) (target : Expr) (N : Ident) (fallback : Expr) (e : Expr) (rest : OutputBundle)
-    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef)
+    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef) {reads : List Nat}
     (hhead : target.isParamHeaded = false)
     (hsp : ¬ ∃ x, e = .sequenceSpread x)
     (hprobe : (resolveDotReceiver? target ctx).runState s = (.ok alg?, s'))
-    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p))
+    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p reads))
     (hprod : ProductionCompletes (evalCounted (.dotMember target N fallback (some (e :: rest))) ctx env) s)
     (hq : ctx.inputRecord = none) :
     (ordinaryCall productionPlanRoute a ⟨.dotMember target N fallback none, e :: rest, ctx, env, .dot target N fallback⟩
@@ -1412,10 +1415,10 @@ theorem member_bridge_static (a : Nat) (target : Expr) (N : Ident) (fallback : E
     entry state: the probe reads that CALLABLE as the receiver, the plan's projection reads its
     structure once more, and the two coincide exactly then. -/
 theorem member_bridge_param (a : Nat) (target : Expr) (N : Ident) (fallback : Expr) (e : Expr) (rest : OutputBundle)
-    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef)
+    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef) {reads : List Nat}
     (hsp : ¬ ∃ x, e = .sequenceSpread x)
     (hprobe : (resolveDotReceiver? target ctx).runState s = (.ok alg?, s'))
-    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p))
+    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p reads))
     (hnorm : ∀ x o t, headParam? target = some x → (projectParameterCallable x ctx).runState s = (.ok (some o), t) →
       structureNormal o = true)
     (hprod : ProductionCompletes (evalCounted (.dotMember target N fallback (some (e :: rest))) ctx env) s)
@@ -1703,9 +1706,9 @@ theorem written_origin_is_bound (target : Expr) (N : Ident) (fallback : Expr) (c
     re-counted production dot evaluation `target.N(args)`, both run from the SAME state `s` —
     outcome, error context, final state and the CACHE-PUB-1 publication an empty supply makes. -/
 theorem member_bridge_inert (a : Nat) (target : Expr) (N : Ident) (fallback : Expr) (args : OutputBundle)
-    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef)
+    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (alg? : Option Algorithm) (owner : Algorithm) (p : PropDef) {reads : List Nat}
     (hprobe : (resolveDotReceiver? target ctx).runState s = (.ok alg?, s'))
-    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p))
+    (hsel : selectDotEdge ctx target N alg? = .ok (.member owner p reads))
     (hnorm : ∀ x o t, headParam? target = some x → (projectParameterCallable x ctx).runState s = (.ok (some o), t) →
       structureNormal o = true)
     (hnav : NavInert target ctx owner)

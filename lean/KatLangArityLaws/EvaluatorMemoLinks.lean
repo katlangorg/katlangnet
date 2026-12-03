@@ -709,8 +709,8 @@ theorem linkDisc_noteCellInput (ctx : EvalCtx) (activation : Nat) (refusal : Err
   linkDisc_of_needs _ (fun s => by rw [noteCellInput_run]; split <;> simp)
 
 /-- An admitted member access inside a retained cell's computation is a note (ledger R-1). -/
-theorem linkDisc_noteMemberAccess (ctx : EvalCtx) (container : Algorithm) (p : PropDef) (refusal : Error) :
-    LinkDisc (noteMemberAccess ctx container p refusal) := by
+theorem linkDisc_noteMemberAccess (ctx : EvalCtx) (reads : List Nat) (refusal : Error) :
+    LinkDisc (noteMemberAccess ctx reads refusal) := by
   unfold noteMemberAccess
   split
   · exact linkDisc_pure ()
@@ -2025,7 +2025,7 @@ theorem classify_linkDisc (shape : NeedPlan.CallShape) :
         split <;> first
           | exact linkDisc_throw _
           | exact linkDisc_pure _
-          | exact LinkDisc.bind (linkDisc_noteMemberAccess _ _ _ _) (fun _ => linkDisc_pure _))
+          | exact LinkDisc.bind (linkDisc_noteMemberAccess _ _ _) (fun _ => linkDisc_pure _))
 
 /-- The public VALUE demand (whose callbacks are the production operations) keeps the FG-M1 facts. -/
 theorem demandNeed_linkDisc (a : Nat) : LinkDisc (demandNeed a) := by

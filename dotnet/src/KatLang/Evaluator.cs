@@ -96,7 +96,7 @@ public static partial class Evaluator
         bool CrossesCarrier = false)
     {
         /// <summary>
-        /// THE OPEN ROUTE'S ADMISSIONS (ledger R-1, November 2026; Lean <c>ResolvedProperty.openRefusal</c> and
+        /// THE OPEN ROUTE'S ADMISSIONS (ledger R-1, November 2026; Lean <c>ResolvedProperty.openAccess</c> and
         /// <c>ResolvedProperty.openAdmissions</c>): for a binding an <c>open</c> PROVIDED, the display name of that
         /// open, whose access law admitted the selected member at the reading site (<see cref="SelectOpenHit"/>; its
         /// refusal names this provider), with the admitted target steps of every level the lookup consulted (the
@@ -642,14 +642,14 @@ public static partial class Evaluator
     /// — an <c>open</c>-provided name is noted where its selection is consumed (<see cref="AdmitOpenAccess"/>),
     /// and so is an <c>open</c> target's path step, which the resolution reports with the activations it used
     /// (<see cref="AdmitsOpenTargetStep"/>, <see cref="OpenTargetAdmission"/>; ledger R-1, the <c>open</c>-target rule).
-    /// Lean: memberAccessible? (with <c>noteMemberAccess</c> at the noting callers).
+    /// Lean: <c>admitMember?</c> (verdict <c>memberAccessible?</c>; <c>noteMemberAccess</c> of its evidence at the noting callers).
     /// </summary>
     internal static bool IsAccessibleFrom(Property member, Algorithm container, EvalCtx ctx, bool noteAdmission = true)
     {
         if (IsExported(member))
             return true;
 
-        // Record all owners only after every access check succeeds (Lean: memberAccessActivations).
+        // Record all owners only after every access check succeeds (Lean: the evidence of admitMember?).
         var record = noteAdmission ? ctx.InputRecord : null;
         if (!AccessOwnersUsable(member, container, ctx, record is not null, out var used))
             return false;
@@ -658,7 +658,7 @@ public static partial class Evaluator
 
     /// <summary>
     /// <see cref="IsAccessibleFrom"/>'s judgment of an <c>open</c> TARGET's member step (ledger R-1, the
-    /// <c>open</c>-target rule; Lean <c>memberAccessible?</c> with <c>openAdmissionOf</c>): the same law, which
+    /// <c>open</c>-target rule; Lean <c>admitMember?</c> with <c>openAdmissionOf</c>): the same law, which
     /// notes nothing, and for an admitted local-only step the owner activations the access used
     /// (<paramref name="used"/>; null for an access that used none — an exported step). The resolution keeps them
     /// with its result (<see cref="OpenStructureChase.Admit"/>); the evaluation that consumes a selection made
@@ -674,7 +674,7 @@ public static partial class Evaluator
     /// THE OWNER WALK of the member-accessibility law for a non-exported member (<see cref="IsAccessibleFrom"/>):
     /// whether every owner the member's capture requirements name is the same declaration and a usable activation
     /// on the site's lexical chain, and, when <paramref name="collect"/>, the serials of those activations, in
-    /// requirement order (Lean <c>memberAccessActivations</c>; null when none was collected).
+    /// requirement order (the evidence of Lean <c>admitMember?</c>; null when none was collected).
     /// </summary>
     private static bool AccessOwnersUsable(Property member, Algorithm container, EvalCtx ctx, bool collect, out List<long>? used)
     {
@@ -2039,7 +2039,7 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// THE OPEN SELECTION A LEXICAL LOOKUP MADE (ledger R-1; Lean <c>ResolvedProperty.openRefusal</c> with
+    /// THE OPEN SELECTION A LEXICAL LOOKUP MADE (ledger R-1; Lean <c>ResolvedProperty.openAccess</c> with
     /// <c>ResolvedProperty.openAdmissions</c>): the display name of the open that PROVIDED the binding — the
     /// provider the member's own refusal names — and the TARGET ADMISSIONS the selection depended on: those of the
     /// levels the lookup consulted before the deciding one (<see cref="Earlier"/>, nearest first) and the deciding

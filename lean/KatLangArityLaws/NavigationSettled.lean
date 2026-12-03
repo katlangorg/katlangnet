@@ -133,14 +133,16 @@ theorem body_probe_member (rec : EvalRec) (o : Expr) (n : Ident) (fb : Expr) (ct
       | some p =>
         rw [hl] at h
         dsimp only at h
-        cases hacc : memberAccessible? ctx a p with
-        | false =>
-          simp only [hacc, Bool.not_false, ite_true] at h
+        cases hadm : admitMember? ctx a p with
+        | none =>
+          rw [hadm] at h
           cases h
-        | true =>
-          simp only [hacc, Bool.not_true, Bool.false_eq_true, ite_false, bind_run] at h
-          have hnote : (noteMemberAccess ctx a p (Error.localOnlyProperty (openExprName o) n p.exposure)).runState t₁ =
-              (.ok (), t₁) := by rw [noteMemberAccess_unmarked _ _ _ _ hq]; rfl
+        | some reads =>
+          rw [hadm] at h
+          dsimp only at h
+          simp only [bind_run] at h
+          have hnote : (noteMemberAccess ctx reads (Error.localOnlyProperty (openExprName o) n p.exposure)).runState t₁ =
+              (.ok (), t₁) := by rw [noteMemberAccess_unmarked _ _ _ hq]; rfl
           rw [hnote] at h
           dsimp only at h
           rcases hs : (EvalRec.resolveAliasStructure rec (childOfInContext a p.alg ctx) ctx).runState t₁ with ⟨so, t₂⟩
@@ -153,7 +155,7 @@ theorem body_probe_member (rec : EvalRec) (o : Expr) (n : Ident) (fb : Expr) (ct
             | some m =>
               have h' : ((Except.ok (some m) : Except Error (Option Algorithm)), t₂) = (.ok (some member), t) := h
               cases h'
-              exact .inl ⟨a, p, t₁, hp, hl, hacc, hs⟩
+              exact .inl ⟨a, p, t₁, hp, hl, memberAccessible?_of_admitMember? hadm, hs⟩
 
 /-- **`probe_member`: THE MEMBER-PATH PROBE DECOMPOSED (production).** From the path's own
     successful production probe that minted no runtime identity: the receiver's probe (its
@@ -349,11 +351,11 @@ theorem navSettled_of_navRuns : ∀ (target : Expr) (ctx : EvalCtx) (s t : EvalS
     activation premise. `hnorm` concerns a parameter head only. The minting class is outside
     (`hmint`; `MemberStabilityGuards.memberOriginRemintsRuntimeIdentity`). -/
 theorem member_bridge_of_probe (a : Nat) (target : Expr) (N : Ident) (fallback : Expr) (args : OutputBundle)
-    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (owner : Algorithm) (p : PropDef)
+    (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (owner : Algorithm) (p : PropDef) {reads : List Nat}
     (hshape : receiverPath target = true)
     (hnav : NavRuns (.resolveDotReceiver? target ctx) s (.ok (some owner), s'))
     (hmint : s'.nextRuntimeDeclaration = s.nextRuntimeDeclaration)
-    (hsel : selectDotEdge ctx target N (some owner) = .ok (.member owner p))
+    (hsel : selectDotEdge ctx target N (some owner) = .ok (.member owner p reads))
     (hnorm : ∀ x o v, headParam? target = some x → (projectParameterCallable x ctx).runState s = (.ok (some o), v) →
       structureNormal o = true)
     (hprod : ProductionCompletes (evalCounted (.dotMember target N fallback (some args)) ctx env) s)

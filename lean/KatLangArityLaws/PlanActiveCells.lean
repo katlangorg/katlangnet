@@ -680,8 +680,8 @@ theorem actDisc_noteCellInput (ctx : EvalCtx) (activation : Nat) (refusal : Erro
   actDisc_of_needs _ (fun s => by rw [noteCellInput_run]; split <;> simp)
 
 /-- An admitted member access inside a retained cell's computation is a note (ledger R-1). -/
-theorem actDisc_noteMemberAccess (ctx : EvalCtx) (container : Algorithm) (p : PropDef) (refusal : Error) :
-    ActDisc (noteMemberAccess ctx container p refusal) := by
+theorem actDisc_noteMemberAccess (ctx : EvalCtx) (reads : List Nat) (refusal : Error) :
+    ActDisc (noteMemberAccess ctx reads refusal) := by
   unfold noteMemberAccess
   split
   · exact actDisc_pure ()
@@ -1832,7 +1832,7 @@ theorem classify_actDisc (shape : NeedPlan.CallShape) :
         split <;> first
           | exact actDisc_throw _
           | exact actDisc_pure _
-          | exact ActDisc.bind (actDisc_noteMemberAccess _ _ _ _) (fun _ => actDisc_pure _))
+          | exact ActDisc.bind (actDisc_noteMemberAccess _ _ _) (fun _ => actDisc_pure _))
 
 /-- The public VALUE demand keeps every `evaluating` mark (of OTHER cells: its own cell's mark is
     the one it writes, from a `suspended` entry). -/

@@ -156,7 +156,7 @@ def memberIn (c : EvalCtx) (s₀ : EvalState) (target : Expr) (N : Ident) (args 
     match (resolveDotReceiver? target c).runState s with
     | (.ok alg?, s') =>
       match selectDotEdge c target N alg? with
-      | .ok (.member owner p) =>
+      | .ok (.member owner p _) =>
         same ((projectNeedStructuralMember path c).runState s) (.ok (some (childOfInContext owner p.alg c)), s') &&
         same ((productionPlanRoute.classify shape).runState s) (.ok .call, s') &&
         same ((ordinaryCall productionPlanRoute a shape .call).runState s)

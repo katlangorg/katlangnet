@@ -53,9 +53,9 @@ theorem noteLocalOnlyRead_spec {P : Array NeedCell → Prop} {binding : PropDef}
   · exact SoundI.pure () (fun _ _ => trivial)
 
 /-- An admitted member access inside a retained cell's computation is a note (ledger R-1). -/
-theorem noteMemberAccess_spec {P : Array NeedCell → Prop} {ctx : EvalCtx} {container : Algorithm}
-    {p : PropDef} {refusal : Error} :
-    SoundI P (noteMemberAccess ctx container p refusal) (fun _ _ => True) := by
+theorem noteMemberAccess_spec {P : Array NeedCell → Prop} {ctx : EvalCtx} {reads : List Nat}
+    {refusal : Error} :
+    SoundI P (noteMemberAccess ctx reads refusal) (fun _ _ => True) := by
   unfold noteMemberAccess
   split
   · exact SoundI.pure () (fun _ _ => trivial)

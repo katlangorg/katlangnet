@@ -102,7 +102,8 @@ theorem gate_names {ctx : EvalCtx} {container : Algorithm} {p : PropDef} {requir
     {y : Ident} (hy : y ∈ required) (hacc : memberAccessible? ctx container p = true) :
     ∃ owner, requiredParameterOwner? (scopeInContext container ctx) y = some owner ∧
       owner.activation.isSome = true := by
-  unfold memberAccessible? at hacc
+  rw [KatLang.MemberAdmission.memberAccessible?_eq_legacy] at hacc
+  unfold KatLang.MemberAdmission.legacyMemberAccessible? at hacc
   rw [hexp] at hacc
   dsimp only at hacc
   split at hacc
@@ -123,7 +124,8 @@ theorem gate_positions {ctx : EvalCtx} {container : Algorithm} {p : PropDef} {re
     {y : Ident} {k : Nat} (hy : (y, some k) ∈ positions) (hacc : memberAccessible? ctx container p = true) :
     ∃ owner, (scopeInContext container ctx).ancestor? k = some owner ∧ owner.params.contains y = true ∧
       owner.activation.isSome = true := by
-  unfold memberAccessible? at hacc
+  rw [KatLang.MemberAdmission.memberAccessible?_eq_legacy] at hacc
+  unfold KatLang.MemberAdmission.legacyMemberAccessible? at hacc
   rw [hexp] at hacc
   dsimp only at hacc
   split at hacc

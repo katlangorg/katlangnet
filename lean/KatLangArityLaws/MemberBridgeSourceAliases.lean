@@ -70,7 +70,7 @@ theorem facts :
     (entry.needs[0]? = some entryCell) ∧
     ((resolveDotReceiver? target ctx).runState entry = (.ok alg?, probed)) ∧
     (alg? = some owner) ∧
-    (selectDotEdge ctx target N alg? = .ok (.member owner p)) ∧
+    (selectDotEdge ctx target N alg? = .ok (.member owner p [])) ∧
     ((probed.needs[0]?).bind NeedCell.route = none) ∧
     (((NeedPlan.executeAlong productionPlanRoute 0 shape .call).runState x).1.isIncomplete = false) ∧
     ((resolveDotReceiver? target ctx).runState x = (.ok alg?, x)) ∧
@@ -108,7 +108,7 @@ theorem probe_owner : alg? = some owner :=
   facts.2.2.2.2.2.1
 
 /-- Production's own dot decision: the DECLARED member `N` of the receiver's structure. -/
-theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p) :=
+theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p []) :=
   facts.2.2.2.2.2.2.1
 
 theorem route_free : (probed.needs[0]?).bind NeedCell.route = none :=
@@ -232,7 +232,7 @@ theorem facts :
     (entry.needs[0]? = some entryCell) ∧
     ((resolveDotReceiver? target ctx).runState entry = (.ok alg?, probed)) ∧
     (alg? = some owner) ∧
-    (selectDotEdge ctx target N alg? = .ok (.member owner p)) ∧
+    (selectDotEdge ctx target N alg? = .ok (.member owner p [])) ∧
     ((probed.needs[0]?).bind NeedCell.route = none) ∧
     (((NeedPlan.executeAlong productionPlanRoute 0 shape .call).runState x).1.isIncomplete = false) ∧
     ((resolveDotReceiver? target ctx).runState x = (.ok alg?, x)) ∧
@@ -271,7 +271,7 @@ theorem probe_owner : alg? = some owner :=
   facts.2.2.2.2.2.1
 
 /-- Production's own dot decision: the DECLARED member `N` of the receiver's structure. -/
-theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p) :=
+theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p []) :=
   facts.2.2.2.2.2.2.1
 
 theorem route_free : (probed.needs[0]?).bind NeedCell.route = none :=
@@ -399,7 +399,7 @@ theorem facts :
     (entry.needs[0]? = some entryCell) ∧
     ((resolveDotReceiver? target ctx).runState entry = (.ok alg?, probed)) ∧
     (alg? = some owner) ∧
-    (selectDotEdge ctx target N alg? = .ok (.member owner p)) ∧
+    (selectDotEdge ctx target N alg? = .ok (.member owner p [])) ∧
     ((probed.needs[0]?).bind NeedCell.route = none) ∧
     (((NeedPlan.executeAlong productionPlanRoute 0 shape .call).runState x).1.isIncomplete = false) ∧
     ((resolveDotReceiver? target ctx).runState x = (.ok alg?, x)) ∧
@@ -437,7 +437,7 @@ theorem probe_owner : alg? = some owner :=
   facts.2.2.2.2.2.1
 
 /-- Production's own dot decision: the DECLARED member `N` of the receiver's structure. -/
-theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p) :=
+theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p []) :=
   facts.2.2.2.2.2.2.1
 
 theorem route_free : (probed.needs[0]?).bind NeedCell.route = none :=
@@ -559,7 +559,7 @@ theorem facts :
     (entry.needs[0]? = some entryCell) ∧
     ((resolveDotReceiver? target ctx).runState entry = (.ok alg?, probed)) ∧
     (alg? = some owner) ∧
-    (selectDotEdge ctx target N alg? = .ok (.member owner p)) ∧
+    (selectDotEdge ctx target N alg? = .ok (.member owner p [])) ∧
     ((probed.needs[0]?).bind NeedCell.route = none) ∧
     (((NeedPlan.executeAlong productionPlanRoute 0 shape .call).runState x).1.isIncomplete = false) ∧
     ((resolveDotReceiver? target ctx).runState x = (.ok alg?, x)) ∧
@@ -596,7 +596,7 @@ theorem probe_owner : alg? = some owner :=
   facts.2.2.2.2.2.1
 
 /-- Production's own dot decision: the DECLARED member `N` of the receiver's structure. -/
-theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p) :=
+theorem selected : selectDotEdge ctx target N alg? = .ok (.member owner p []) :=
   facts.2.2.2.2.2.2.1
 
 theorem route_free : (probed.needs[0]?).bind NeedCell.route = none :=

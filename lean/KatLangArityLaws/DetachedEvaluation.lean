@@ -1,4 +1,5 @@
 import KatLang
+import KatLangArityLaws.MemberAdmission
 
 open KatLang
 
@@ -621,7 +622,7 @@ theorem captured_read_is_lexical (name : Ident) (ctx : EvalCtx) (env env' : ValE
     exported member has none. -/
 theorem exported_member_accessible (ctx : EvalCtx) (container : Algorithm) (p : PropDef)
     (h : p.exposure = .exported) : memberAccessible? ctx container p = true := by
-  simp only [memberAccessible?, h]
+  simp [memberAccessible?, KatLang.MemberAdmission.admit_exported ctx container p h]
 
 /-- **`detached_access_refused`.** A local-only member one of whose required owners — found by the
     nearest-owner walk on the container's chain in context — has a DETACHED activation is
@@ -635,10 +636,8 @@ theorem detached_access_refused (ctx : EvalCtx) (container : Algorithm) (p : Pro
     (hown : requiredParameterOwner? (scopeInContext container ctx) name = some owner)
     (hid : owner.activation = some id) (hdetached : ctx.isDetached id = true) :
     memberAccessible? ctx container p = false := by
-  simp only [memberAccessible?, hexposure, hsite, hdepths]
-  rw [List.all_eq_false]
-  refine ⟨name, hname, ?_⟩
-  simp [hown, hid, usableActivation_detached ctx id hdetached]
+  simp [memberAccessible?, KatLang.MemberAdmission.admit_unusable_names ctx container p hexposure hsite hdepths hname
+    hown (by rw [hid]; exact usableActivation_detached ctx id hdetached)]
 
 /-- `detached_access_refused` for a member whose requirements carry exact owner depths. -/
 theorem detached_access_refused_at_depth (ctx : EvalCtx) (container : Algorithm) (p : PropDef)
@@ -651,10 +650,8 @@ theorem detached_access_refused_at_depth (ctx : EvalCtx) (container : Algorithm)
     (hown : (depth >>= (scopeInContext container ctx).ancestor?) = some owner)
     (hid : owner.activation = some id) (hdetached : ctx.isDetached id = true) :
     memberAccessible? ctx container p = false := by
-  simp only [memberAccessible?, hexposure, hsite, hdepths]
-  rw [List.all_eq_false]
-  refine ⟨(name, depth), hname, ?_⟩
-  simp [hown, hid, usableActivation_detached ctx id hdetached]
+  simp [memberAccessible?, KatLang.MemberAdmission.admit_unusable_at_depth ctx container p hexposure hsite hdepths hname
+    hown (by rw [hid]; exact usableActivation_detached ctx id hdetached)]
 
 /-- At the default watermark the accessibility law is the one it was: every `usableActivation`
     test is the former `Option.isSome`. -/
@@ -679,7 +676,8 @@ theorem memberAccessible_attached (ctx : EvalCtx) (h : ctx.detachedBefore = 0) (
                    match requiredParameterOwner? declaringScope name with
                    | some owner => owner.activation.isSome && lexicalChainContains ctx owner
                    | none => false) := by
-  simp only [memberAccessible?, usableActivation_attached ctx h]
+  rw [KatLang.MemberAdmission.memberAccessible?_eq_legacy]
+  simp only [KatLang.MemberAdmission.legacyMemberAccessible?, usableActivation_attached ctx h]
   rfl
 
 /-! ## 4. The zero-argument access -/

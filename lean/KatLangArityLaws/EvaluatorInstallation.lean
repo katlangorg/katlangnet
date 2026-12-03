@@ -937,9 +937,9 @@ theorem supply_spread_installs (rec : EvalRec) (e : Expr) (ctx : EvalCtx) (env :
     probe remain explicit arm conditions, as in the intrinsic arms below. -/
 theorem dot_member_read_installs (rec : EvalRec) (target : Expr) (name : Ident) (fallback : Expr)
     (ctx : EvalCtx) (env : ValEnv) (s s' : EvalState) (receiver? : Option Algorithm)
-    (owner : Algorithm) (binding : PropDef)
+    (owner : Algorithm) (binding : PropDef) {reads : List Nat}
     (hprobe : (rec.resolveDotReceiver? target ctx).runState s = (.ok receiver?, s'))
-    (hmember : selectDotEdge ctx target name receiver? = .ok (.member owner binding))
+    (hmember : selectDotEdge ctx target name receiver? = .ok (.member owner binding reads))
     (hq : ctx.inputRecord = none) :
     (EvalBody.evalDotCallCounted rec target name fallback none ctx env).runState s = ((do
       match <- rec.resolveAliasValueTarget (childOfInContext owner binding.alg ctx) ctx with
@@ -968,7 +968,7 @@ theorem dot_member_read_installs (rec : EvalRec) (target : Expr) (name : Ident) 
         EvalM CountedResult).runState s' := by
   unfold EvalBody.evalDotCallCounted
   rw [EvalM.bind_runState, hprobe]
-  simp only [hmember, noteMemberAccess_unmarked _ _ _ _ hq]
+  simp only [hmember, noteMemberAccess_unmarked _ _ _ hq]
   rfl
 
 /-- The dot route's `Invoke` arm over a value receiver: the argument-list route fact, ONE read of

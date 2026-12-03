@@ -308,7 +308,7 @@ public class PublishedCallableInstancesLeanArtifactTests
             (entry.needs[k]? = some entryCell) ∧
             ((resolveDotReceiver? target ctxIn).runState entry = (.ok alg?, probed)) ∧
             (alg? = some owner) ∧
-            (selectDotEdge ctxIn target N alg? = .ok (.member owner p)) ∧
+            (selectDotEdge ctxIn target N alg? = .ok (.member owner p [])) ∧
             ((probed.needs[k]?).bind NeedCell.route = none) ∧
             (((NeedPlan.executeAlong productionPlanRoute k shape .call).runState x).1.isIncomplete = false) ∧
             ((navFuel 64 (.resolveDotReceiver? target ctxIn)).runState entry = (.ok alg?, probed)) ∧
@@ -345,7 +345,7 @@ public class PublishedCallableInstancesLeanArtifactTests
         theorem probe_owner : alg? = some owner := rfacts.2.2.2.2.2.1
 
         /-- Production's own dot decision: the DECLARED member `N` of the receiver's structure. -/
-        theorem selected : selectDotEdge ctxIn target N alg? = .ok (.member owner p) := rfacts.2.2.2.2.2.2.1
+        theorem selected : selectDotEdge ctxIn target N alg? = .ok (.member owner p []) := rfacts.2.2.2.2.2.2.1
 
         theorem route_free : (probed.needs[k]?).bind NeedCell.route = none := rfacts.2.2.2.2.2.2.2.1
 
@@ -380,7 +380,7 @@ public class PublishedCallableInstancesLeanArtifactTests
         theorem production_entry : ProductionCompletes (evalCounted src ctxIn envIn) entry :=
           complete_of_B rfacts.2.2.2.2.2.2.2.2.2.2.2.1
 
-        theorem select : selectDotEdge ctxIn target N (some owner) = .ok (.member owner p) := by
+        theorem select : selectDotEdge ctxIn target N (some owner) = .ok (.member owner p []) := by
           have h := selected
           rw [probe_owner] at h
           exact h

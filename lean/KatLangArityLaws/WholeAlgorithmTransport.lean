@@ -286,8 +286,9 @@ theorem own_member_hit_never_resolves_the_target (rec : EvalRec) (receiver : Exp
     (hq : ctx.inputRecord = none) :
     (EvalBody.projectNeedStructuralMember rec (.dotMember receiver name fb none) ctx).runState s
       = (.ok (some (childOfInContext c prop.alg ctx)), s') := by
-  simp only [EvalBody.projectNeedStructuralMember, EvalM.bind_runState, hrecv, hstruct, hprop, hacc,
-    Bool.not_true, Bool.false_eq_true, ite_false, noteMemberAccess_unmarked _ _ _ _ hq]
+  obtain ⟨reads, hreads⟩ := admitMember?_of_memberAccessible? hacc
+  simp only [EvalBody.projectNeedStructuralMember, EvalM.bind_runState, hrecv, hstruct, hprop, hreads,
+    noteMemberAccess_unmarked _ _ _ hq]
   rfl
 
 /-- **Production: an own-member hit on a navigated carrier.** Where the production projection of
@@ -620,8 +621,9 @@ theorem member_step_selects_the_declaration (structureOf : Algorithm → EvalCtx
     (hq : stepCtx.inputRecord = none) :
     (aliasStepNavigateWith structureOf stepCtx notStatic value last name [member]).runState s =
       (.ok (some { owner := receiver, binding := p, alg := childOfInContext receiver p.alg stepCtx }), s) := by
+  obtain ⟨reads, hreads⟩ := admitMember?_of_memberAccessible? ha
   unfold aliasStepNavigateWith
-  simp only [KatLang.CallPlan.bind_run, hs, hp, ha, noteMemberAccess_unmarked _ _ _ _ hq]
+  simp only [KatLang.CallPlan.bind_run, hs, hp, hreads, noteMemberAccess_unmarked _ _ _ hq]
   rfl
 
 /-- **Exact transport.** A transparent reference's slice reaches the supply as a direct spread's does:

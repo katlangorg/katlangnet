@@ -580,7 +580,7 @@ theorem rron_aliasStepNavigateWith (structureOf : Algorithm → EvalCtx → Eval
   | nil => intro value last receiverName; unfold aliasStepNavigateWith; rr_tac
   | cons member rest ih =>
     intro value last receiverName; unfold aliasStepNavigateWith
-    simp only [noteMemberAccess_unmarked _ _ _ _ hq]
+    simp only [noteMemberAccess_unmarked _ _ _ hq]
     rr_tac
 
 theorem rron_staticPathSelectWith (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm))
@@ -685,13 +685,13 @@ theorem rron_body_resolveAliasStructure (a : Algorithm) (ctx : EvalCtx) :
 theorem rron_body_resolveDotReceiver? (e : Expr) (ctx : EvalCtx) (hq : ctx.inputRecord = none) :
     RRon P (EvalBody.resolveDotReceiver? rec e ctx) := by
   unfold EvalBody.resolveDotReceiver?
-  simp only [noteMemberAccess_unmarked _ _ _ _ hq, lookupLexicalPropertyNoted_unmarked _ _ _ hq]
+  simp only [noteMemberAccess_unmarked _ _ _ hq, lookupLexicalPropertyNoted_unmarked _ _ _ hq]
   rr_nav
 
 theorem rron_body_projectNeedStructuralMember (e : Expr) (ctx : EvalCtx) (hq : ctx.inputRecord = none) :
     RRon P (EvalBody.projectNeedStructuralMember rec e ctx) := by
   unfold EvalBody.projectNeedStructuralMember
-  simp only [noteMemberAccess_unmarked _ _ _ _ hq, lookupLexicalPropertyNoted_unmarked _ _ _ hq]
+  simp only [noteMemberAccess_unmarked _ _ _ hq, lookupLexicalPropertyNoted_unmarked _ _ _ hq]
   rr_nav
 
 theorem rron_body_algorithmIntrinsicRoute (receiver : Expr) (ctx : EvalCtx) :

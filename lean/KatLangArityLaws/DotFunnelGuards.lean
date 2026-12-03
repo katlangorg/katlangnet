@@ -110,7 +110,7 @@ def isExtensionMiss (r : Except Error DotSelection) : Bool :=
   match r with | .ok (.miss .extension) => true | _ => false
 
 def isMember (r : Except Error DotSelection) : Bool :=
-  match r with | .ok (.member _ _) => true | _ => false
+  match r with | .ok (.member _ _ _) => true | _ => false
 
 -- A value receiver (`none`) misses structurally; a user name and `repeat` take the extension route.
 #guard isExtensionMiss (selectDotEdge ctx0 (.num 5) "Inc" none)

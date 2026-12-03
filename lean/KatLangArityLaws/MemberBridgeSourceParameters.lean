@@ -76,7 +76,7 @@ theorem facts :
     ((resolveDotReceiver? target ctxIn).runState entry = (.ok alg?, probed)) ∧
     ((entry.needs[b]?.map fun c => match c.callable with | .unprojected => true | _ => false) = some true ∧ (probed.needs[b]?.map fun c => match c.callable with | .projected (.ok (some _)) => true | _ => false) = some true) ∧
     (alg? = some owner) ∧
-    (selectDotEdge ctxIn target N alg? = .ok (.member owner p)) ∧
+    (selectDotEdge ctxIn target N alg? = .ok (.member owner p [])) ∧
     ((probed.needs[k]?).bind NeedCell.route = none) ∧
     (((NeedPlan.executeAlong productionPlanRoute k shape .call).runState x).1.isIncomplete = false) ∧
     ((resolveDotReceiver? target ctxIn).runState x = (.ok alg?, x)) ∧
@@ -118,7 +118,7 @@ theorem probe_wrote :
 theorem probe_owner : alg? = some owner :=
   facts.2.2.2.2.2.2.1
 
-theorem selected : selectDotEdge ctxIn target N alg? = .ok (.member owner p) :=
+theorem selected : selectDotEdge ctxIn target N alg? = .ok (.member owner p []) :=
   facts.2.2.2.2.2.2.2.1
 
 theorem route_free : (probed.needs[k]?).bind NeedCell.route = none :=
@@ -239,7 +239,7 @@ theorem facts :
     ((resolveDotReceiver? target ctxIn).runState entry = (.ok alg?, probed)) ∧
     ((entry.needs[b]?.map fun c => match c.callable with | .unprojected => true | _ => false) = some true ∧ (probed.needs[b]?.map fun c => match c.callable with | .projected (.ok (some _)) => true | _ => false) = some true) ∧
     (alg? = some owner) ∧
-    (selectDotEdge ctxIn target N alg? = .ok (.member owner p)) ∧
+    (selectDotEdge ctxIn target N alg? = .ok (.member owner p [])) ∧
     ((probed.needs[k]?).bind NeedCell.route = none) ∧
     (((NeedPlan.executeAlong productionPlanRoute k shape .call).runState x).1.isIncomplete = false) ∧
     ((resolveDotReceiver? target ctxIn).runState x = (.ok alg?, x)) ∧
@@ -282,7 +282,7 @@ theorem probe_wrote :
 theorem probe_owner : alg? = some owner :=
   facts.2.2.2.2.2.2.1
 
-theorem selected : selectDotEdge ctxIn target N alg? = .ok (.member owner p) :=
+theorem selected : selectDotEdge ctxIn target N alg? = .ok (.member owner p []) :=
   facts.2.2.2.2.2.2.2.1
 
 theorem route_free : (probed.needs[k]?).bind NeedCell.route = none :=
@@ -408,7 +408,7 @@ theorem facts :
     ((resolveDotReceiver? target ctxIn).runState entry = (.ok alg?, probed)) ∧
     ((entry.needs[b]?.map fun c => match c.callable with | .unprojected => true | _ => false) = some true ∧ (probed.needs[b]?.map fun c => match c.callable with | .projected (.ok (some _)) => true | _ => false) = some true) ∧
     (alg? = some owner) ∧
-    (selectDotEdge ctxIn target N alg? = .ok (.member owner p)) ∧
+    (selectDotEdge ctxIn target N alg? = .ok (.member owner p [])) ∧
     ((probed.needs[k]?).bind NeedCell.route = none) ∧
     (((NeedPlan.executeAlong productionPlanRoute k shape .call).runState x).1.isIncomplete = false) ∧
     ((resolveDotReceiver? target ctxIn).runState x = (.ok alg?, x)) ∧
@@ -450,7 +450,7 @@ theorem probe_wrote :
 theorem probe_owner : alg? = some owner :=
   facts.2.2.2.2.2.2.1
 
-theorem selected : selectDotEdge ctxIn target N alg? = .ok (.member owner p) :=
+theorem selected : selectDotEdge ctxIn target N alg? = .ok (.member owner p []) :=
   facts.2.2.2.2.2.2.2.1
 
 theorem route_free : (probed.needs[k]?).bind NeedCell.route = none :=
@@ -571,7 +571,7 @@ theorem facts :
     ((resolveDotReceiver? target ctxIn).runState entry = (.ok alg?, probed)) ∧
     ((entry.needs[b]?.map fun c => match c.callable with | .unprojected => true | _ => false) = some true ∧ (probed.needs[b]?.map fun c => match c.callable with | .projected (.ok (some _)) => true | _ => false) = some true) ∧
     (alg? = some owner) ∧
-    (selectDotEdge ctxIn target N alg? = .ok (.member owner p)) ∧
+    (selectDotEdge ctxIn target N alg? = .ok (.member owner p [])) ∧
     ((probed.needs[k]?).bind NeedCell.route = none) ∧
     (((NeedPlan.executeAlong productionPlanRoute k shape .call).runState x).1.isIncomplete = false) ∧
     ((resolveDotReceiver? target ctxIn).runState x = (.ok alg?, x)) ∧
@@ -613,7 +613,7 @@ theorem probe_wrote :
 theorem probe_owner : alg? = some owner :=
   facts.2.2.2.2.2.2.1
 
-theorem selected : selectDotEdge ctxIn target N alg? = .ok (.member owner p) :=
+theorem selected : selectDotEdge ctxIn target N alg? = .ok (.member owner p []) :=
   facts.2.2.2.2.2.2.2.1
 
 theorem route_free : (probed.needs[k]?).bind NeedCell.route = none :=

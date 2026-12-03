@@ -104,7 +104,7 @@ def settledIn (c : EvalCtx) (s₀ : EvalState) (target : Expr) (N : Ident) (args
     match (resolveDotReceiver? target c).runState s with
     | (.ok alg?, s') =>
       match selectDotEdge c target N alg? with
-      | .ok (.member owner p) =>
+      | .ok (.member owner p _) =>
         same ((projectedStructure target c).runState s') (.ok (some owner), s') &&
         (match formationAt c s' owner p args with
          | some (some u) => same ((projectedStructure target c).runState u) (.ok (some owner), u)
@@ -123,7 +123,7 @@ def formationFails (target : Expr) (N : Ident) (args : List Expr) : Bool :=
     match (resolveDotReceiver? target ctx).runState s with
     | (.ok alg?, s') =>
       match selectDotEdge ctx target N alg? with
-      | .ok (.member owner p) =>
+      | .ok (.member owner p _) =>
         (match formationAt ctx s' owner p args with
          | some none => true
          | _ => false)
@@ -210,7 +210,7 @@ def paramStableAt (arg : Expr) (N : Ident) (args : List Expr) : Bool :=
        (match (resolveDotReceiver? (.param "b") c).runState s with
         | (.ok (some owner), s') =>
           (match selectDotEdge c (.param "b") N (some owner) with
-           | .ok (.member o _) => reprStr o == reprStr owner
+           | .ok (.member o _ _) => reprStr o == reprStr owner
            | _ => false) &&
           structureNormal owner &&
           (match capturedId? "b" c with
@@ -315,7 +315,7 @@ def memberOriginRemintsRuntimeIdentity (args : List Expr) : Bool :=
     match (resolveDotReceiver? target ctx).runState s with
     | (.ok alg?, s') =>
       match selectDotEdge ctx target "V" alg? with
-      | .ok (.member owner p) =>
+      | .ok (.member owner p _) =>
         let nav := (projectedStructure target ctx).runState s'
         let planned := (ordinaryCall productionPlanRoute a shape .call).runState s
         let produced := (reCountValueBoundary <$> evalCounted src ctx []).runState s
