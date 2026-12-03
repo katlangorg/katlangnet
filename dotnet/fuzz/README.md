@@ -396,6 +396,167 @@ foreach ($arm in 'C', 'P') {
 Replay reports raw totals for each saved corpus. For mutation-only counts, exclude files whose
 SHA-256 matches any seed in that arm. Keep repeated starts separate from the matched means.
 
+**Module clause family.** `Semantic/ModuleClauseFamily.cs` grows the `mc_*` seeds into 25
+deterministic sources. Like the consulted-level re-entry family, it enumerates every path of a
+choice tree (`SemanticGrammar.BuildModuleClause`), so the list and every id are stable. A
+publishing case (`mcf/{lead}/{nest}/{capture}`, 19 cases) takes one of three depth-0 leads:
+`single` (one load-bearing branch), `alternating` (three, the first and third selected and the
+second untaken) or `eager-module` (the root also opens `d.kat`, whose family is listed and
+selected first). The selected body nests nothing (`leaf`), opens `d.kat` (`module`), holds a
+family written in the input (`input`) or continues that chain: `input-module`, `input-input`,
+`input-alternating` (two selected depth-1 bodies) and `input-input-module` (`d.kat`'s family at
+depth 3). Only `single` reaches depth 3. Under `alternating` the module would need a fifth
+selection. Under `eager-module` its region was already listed at depth 0. The deepest written declaration reads no binder (`none`), its own (`own`), or
+every binder and the parameter of a `Host(y)` wrapper (`all`); the capture rotates with lead and
+nesting. A mixed case (`mcf/mixed/{site}/{cause}`, 6 cases) writes one of the six mixed outcomes
+of the table above as a clean program: a sibling depth-0 branch refused by an `http` URL, by a
+module nothing serves or by an undeclared name in its output row, or the nested family's branch
+refused by the same two URLs or by a name its row forwards (`UnforwardableParameter`). Every case
+uses only the modules above. Its outcome (regions, publications by depth and origin, refusals,
+requests, and the evaluation's value or error) is constructed from its factors, not recorded from
+a run.
+
+```powershell
+# list the ids; print one case; write every case as a seed file (identical files are kept, a differing one fails)
+dotnet run --project dotnet/fuzz/KatLang.ParserFuzz -- frontend-clause-source
+dotnet run --no-build --project dotnet/fuzz/KatLang.ParserFuzz -- frontend-clause-source mcf/single/input-input-module/none
+dotnet run --no-build --project dotnet/fuzz/KatLang.ParserFuzz -- frontend-clause-source --write dotnet/fuzz/artifacts/clause-family
+# every case, or the named ones, through the stages and an evaluation, against its constructed outcome
+dotnet run --no-build --project dotnet/fuzz/KatLang.ParserFuzz -- frontend-clause-replay
+# what stages 8 and 9 reach on any file, or each file of a directory, in the same terms (nothing is evaluated)
+dotnet run --no-build --project dotnet/fuzz/KatLang.ParserFuzz -- frontend-clause-observe dotnet/fuzz/artifacts/clause-family
+```
+
+The 19 publishing cases reach 17 publication shapes. Under `eager-module`, `module` and
+`input-module` repeat the shapes of `leaf` and `input`: a module is elaborated once per program,
+so a nested `open` of the `d.kat` the root opened adds no region. Five shapes already occur in the
+tracked seeds: one or two bodies at depth 0, a written family at depth 1, and `d.kat`'s family at
+depth 1 or 2. The other twelve are new. Each row below names the case that replays one; origins
+are the input unless a module is named.
+
+| Published | Case |
+|---|---|
+| depth 0, 1 and 2 | `mcf/single/input-input/own` |
+| depth 0, 1 and 2, then 3 in `d.kat` | `mcf/single/input-input-module/none` |
+| depth 0, then 1 twice | `mcf/single/input-alternating/all` |
+| depth 0 twice, then 1 in `d.kat` | `mcf/alternating/module/all` |
+| depth 0 twice, then 1 | `mcf/alternating/input/none` |
+| depth 0 twice, 1, then 2 in `d.kat` | `mcf/alternating/input-module/own` |
+| depth 0 twice, 1 and 2 | `mcf/alternating/input-input/all` |
+| depth 0 twice, then 1 twice | `mcf/alternating/input-alternating/none` |
+| depth 0 in `d.kat` and in the input | `mcf/eager-module/leaf/all` |
+| depth 0 in `d.kat` and in the input, then 1 | `mcf/eager-module/input/own` |
+| depth 0 in `d.kat` and in the input, 1 and 2 | `mcf/eager-module/input-input/none` |
+| depth 0 in `d.kat` and in the input, then 1 twice | `mcf/eager-module/input-alternating/own` |
+
+`ModuleClauseFamilyTests` pins the ids and the factor coverage. For every case it checks that the
+front end is clean with the modules served, and that the stage report and an independent walk find
+the constructed publications, refusals, requests and deepest captures. It also checks the
+evaluation, the three commands, and that the twelve shapes are absent from the tracked seeds.
+
+**The family against the `mc_*` seeds (measured 2026-12-03).** Twelve 600-second campaigns
+compared P, `FrontendTestcases/` as tracked (103 files, the six `mc_*` seeds included), with G:
+the same files without the `mc_*` seeds, plus the 25 cases written by `frontend-clause-source
+--write` (122 files). All used one instrumented publish of the candidate on `385856d6` and the
+settings above. Engine seeds 7101 to 7105 ran in alternating arm order, and seed 7101 ran once
+more for each arm. Each writable corpus started empty. libFuzzer's length limit stayed at 2,801
+bytes in every run: the largest seed, present in both arms. Before any mutation:
+
+| Initial seeds | Inputs | Kept a load | Made a selection | Published a body (nested) | Published and refused | Publication shapes |
+|---|---:|---:|---:|---:|---:|---:|
+| P | 103 | 20 | 12 | 10 (3) | 0 | 6 |
+| G | 122 | 39 | 31 | 29 (16) | 6 | 18 |
+
+The means below cover the five matched starts. The mutation counts exclude two retained copies of
+a G seed (`cf_public_mismatch` in G-7101, `md_nested` in G-7104).
+
+| | P | G |
+|---|---:|---:|
+| executions (exec/s) | 34,870 (57) | 29,280 (48) |
+| features at initialization / gained after it | 77,040 / 67,984 | 83,912 / 62,852 |
+| retained mutated inputs | 3,753 | 3,521 |
+| ... that kept a load (stage 8) | 1,679 | 2,025 |
+| ... with deferred branches | 925 | 1,641 |
+| ... that made a selection (stage 9) | 21.2 (9 to 28) | 42.0 (33 to 51) |
+| ... that published a body | 6.8 (5 to 8) | 28.4 (19 to 35) |
+| ... with a nested publication | 1.4 | 10.8 |
+| ... with a body published at depth 2 or more | 0.2 | 2.2 |
+| ... that had a selection refused | 17.6 | 35.8 |
+| ... that published one body and refused another | 3.2 (2 to 6) | 22.2 (14 to 28) |
+| branches selected / published / refused | 28.0 / 8.4 / 19.6 | 89.8 / 49.8 / 40.0 |
+
+Over the five matched starts, each retained input counted once by what it reached:
+
+| | P | G |
+|---|---:|---:|
+| inputs with a publication shape no seed publishes | 0 | 0 |
+| inputs repeating a seed's shape without a refusal (shapes) | 18 (5) | 31 (14) |
+| ... a shape only the family's cases publish | 0 | 17 (9) |
+| inputs refused without publishing | 72 | 68 |
+| inputs that published and refused (distinct outcomes) | 16 (6) | 111 (37) |
+| ... outcomes that no seed of either arm reaches (inputs) | 0 | 31 (68) |
+| seed shapes that no mutated input published, including mixed inputs | 1 of 6 | 3 of 18 |
+
+Negative findings: no mutated input of either arm, the repeats included, published a shape that
+no seed publishes, and the published part of every input that also had a refusal was a seed's
+shape too. The G seeds introduce twelve shapes. G's matched mutants repeated nine of them in
+37 inputs (17 without a refusal and 20 mixed). Neither they nor G's repeat published `depth 0,
+then 1 twice`, `depth 0 twice, then 1 in d.kat` or `depth 0 twice, then 1 twice`. P's matched
+mutants missed just `mc_alternating`'s two depth-0 input bodies. Three G matched mutants
+published that shape with a refusal, and one G repeat mutant published it without a refusal.
+G ran 16% fewer executions, with more of its inputs keeping a load, and gained 7.5% fewer
+features after initialization, though it ended 1.2% higher. Recovery trees still held
+98% (P) and 97% (G) of the mutants with deferred branches. P's six mixed outcomes are the six
+that the family writes as seeds, and G's mutants reached all six again.
+
+All 31 additions from G are mixed outcomes. Each refusal keeps its depth, origin and diagnostic
+code together. Five outcomes (5 inputs) refuse two selections. Two of those publish one input
+body at depth 0 and refuse selections at depths 0 and 1. Input `0c63ae3b8ba1` gets
+`LoadFetchFailed` at depth 0 and `InvalidLoadUrl` at depth 1. Input `6e612a47074a` gets those
+codes in reverse order. Of the outcomes with one refusal, six (11 inputs) refuse at depth 2,
+eight (31) publish the eager `d.kat` body and refuse at depth 0 or 1, ten (17) publish several
+input or nested-module bodies and refuse at depth 0 or 1, and two (4) pair a code with a depth
+absent from the seed mixed outcomes (`UnforwardableParameter` at depth 0, `UndeclaredIdentifier`
+at depth 1). The closest seed by byte similarity for each G representative was a family case.
+
+| Published; refused | Input | Run |
+|---|---|---|
+| `d.kat`'s body at depth 0; depth 0, `InvalidLoadUrl` | `mcf/eager-module/module/none`, byte `0xF2` inserted before the third URL's `https` (`39faa0064963`) | G-7104 |
+| depth 0 and 1; depth 2, `InvalidLoadUrl` | `mcf/single/input-input-module/none`, the first `/` of the third URL to `.` (`bed96767df48`) | G-7105 |
+| depth 0 and 1; depth 0 `LoadFetchFailed`, depth 2 `InvalidLoadUrl` | `mcf/alternating/input-input/all`, `"a"` inserted before `.kat` in the first URL and `#` before the `g` of `org` in the fifth (`0074b8c18215`) | G-7103 |
+| depth 0 twice, then 1; depth 1, `InvalidLoadUrl` | `mcf/alternating/input-alternating/none`, the first `/` of the fourth URL to `.` (`3c9ef892d9fe`) | G-7103 |
+| depth 0; depth 0, `UnforwardableParameter` | `mcf/alternating/leaf/own`, `V = A + k` to `V = AA+ k` (`1073010f4ff1`) | G-7102 |
+
+The same-seed repeats of 7101 shared 3.1% (G) and 4.1% (P) of their retained files with the
+first runs (Jaccard). They retained 21 and 4 publishing inputs, against 19 and 6. G's repeat
+reached 7 of the 31 new outcomes again and none outside them. To reconstruct and verify every
+example from the repository root, run the commands below. The [example manifest](manifests/module-clause-mixed.tsv)
+has one representative for each of the 31 G additions and each of P's six mixed outcomes.
+Every row records its run, SHA-256, starting seed, publications, paired refusals, and byte edits
+in descending seed-offset order (`offset:bytes-to-remove:hex-to-insert`). The script prints the
+paths of the reconstructed inputs so any one can be passed to `frontend-clause-observe`.
+
+```powershell
+dotnet build dotnet/fuzz/KatLang.ParserFuzz
+pwsh -NoProfile -File dotnet/fuzz/replay-module-clause-examples.ps1
+```
+
+To rerun a campaign pair, take the recipe
+above, build G's directory in place of C's, and loop over `'P', 'G'`:
+
+```powershell
+$G = New-Item -ItemType Directory -Path "$artifacts\seeds-G-$pair"
+Get-ChildItem -File "$P\*" -Exclude 'mc_*' | Copy-Item -Destination $G.FullName
+dotnet run --project dotnet\fuzz\KatLang.ParserFuzz -- frontend-clause-source --write $G.FullName
+$seedDirs = @{ P = $P; G = $G.FullName }
+```
+
+`frontend-replay` gives each corpus's totals, and `frontend-clause-observe` gives the depth,
+origin and outcome of each selection as it happened. The workloads were matched by engine
+seed, settings and elapsed fuzzing time. The execution counts differed. All campaign measurements
+use the original instrumented publish; the saved bytes allow independent replay after changes
+to the observation code.
+
 ## Prerequisites
 
 * A **stable .NET 11 or later SDK** on Windows to build and publish the `net11.0`

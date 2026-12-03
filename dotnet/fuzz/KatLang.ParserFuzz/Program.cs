@@ -45,6 +45,12 @@ internal static class Program
             Console.Error.WriteLine("usage: frontend-reentry-source [CASE-ID] (omit CASE-ID to list the generated cases)");
             return 2;
         }
+        if (args.Length > 0 && args[0] == "frontend-clause-source")
+            return ModuleClauseFamily.RunSource(args, Console.Out, Console.Error);  // list ids, print one, or write seed files
+        if (args.Length > 0 && args[0] == "frontend-clause-replay")
+            return ModuleClauseFamily.RunReplay(args, Console.Out, Console.Error);  // cases against their constructed outcome
+        if (args.Length > 0 && args[0] == "frontend-clause-observe")
+            return ModuleClauseFamily.RunObserve(args, Console.Out, Console.Error); // what any input file reaches in stages 8 and 9
 
         // Phase-4 evaluator subcommands.
         if (args.Length > 0 && args[0] == "eval-probe-child")

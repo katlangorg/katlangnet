@@ -239,6 +239,25 @@ internal static class SemanticGrammar
             (ConsultedLevelReentryFamily.OutsideReader)reader, outsideRoute);
     }
 
+    /// <summary>
+    /// A complete frontend program of the module clause family (<see cref="ModuleClauseFamily"/>). A publishing case picks
+    /// the depth-0 lead and what the selected body nests; its capture rotates with both. Only the single lead can publish
+    /// at depth 3: alternating exhausts the selection budget, and eager already listed the module. A mixed case picks where
+    /// the refused selection sits and what refuses it.
+    /// </summary>
+    internal static ModuleClauseCase BuildModuleClause(SemanticChooser chooser)
+    {
+        if (chooser.Pick("clause.kind", 2) == 0)
+        {
+            var lead = (ModuleClauseFamily.Lead)chooser.Pick("clause.lead", 3);
+            var nest = (ModuleClauseFamily.Nest)chooser.Pick("clause.nest", lead == ModuleClauseFamily.Lead.Single ? 7 : 6);
+            return ModuleClauseCase.Publishing(lead, nest, (ModuleClauseFamily.Capture)(((int)lead + (int)nest) % 3));
+        }
+
+        var site = (ModuleClauseFamily.RefusalSite)chooser.Pick("clause.refusalSite", 2);
+        return ModuleClauseCase.Mixed(site, (ModuleClauseFamily.RefusalCause)chooser.Pick("clause.refusalCause", 3));
+    }
+
     /// <summary>One family's production. Its decisions form a <c>production</c> span (SEM-2C reduction metadata).</summary>
     internal static SemanticFragment Build(string family, Gen g, bool failing)
     {

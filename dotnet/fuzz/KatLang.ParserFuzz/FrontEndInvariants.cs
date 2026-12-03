@@ -77,7 +77,8 @@ internal static class FrontEndInvariants
 
     /// <summary><see cref="Run(string, ref FrontEndPhase)"/>, with what stages 8 and 9 observed:
     /// <c>null</c> when the source holds no <c>load</c> directive and they had nothing to do.</summary>
-    public static FrontEndResult Run(string source, ref FrontEndPhase phase, out FrontEndModuleReport? modules)
+    public static FrontEndResult Run(string source, ref FrontEndPhase phase, out FrontEndModuleReport? modules,
+        Action<int, DeferredModuleRegion, EvalResult<Algorithm>>? recordSelection = null)
     {
         var lineWidths = SourceSpanValidator.LineWidths(source);
 
@@ -137,7 +138,7 @@ internal static class FrontEndInvariants
         }
 
         // Stages 8 and 9 advance the phase themselves, and only for a source that loads.
-        modules = FrontEndModuleStage.Run(source, frontend, ref phase);
+        modules = FrontEndModuleStage.Run(source, frontend, ref phase, recordSelection);
         return frontend;
     }
 

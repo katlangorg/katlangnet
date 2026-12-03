@@ -49,14 +49,14 @@ public sealed class FrontEndCaptureOwnerDepthInvariantTests
         return new CapturedParameterRequirement(text[..at], int.Parse(text[(at + 1)..], System.Globalization.CultureInfo.InvariantCulture));
     }
 
-    private static string[] Captures(Property property)
+    internal static string[] Captures(Property property)
         => [.. (property.CaptureRequirements ?? []).Select(Census.Requirement)];
 
     /// <summary>
     /// Every capture requirement the trees publish, by a walk that shares nothing with the harness's (<see cref="Walk"/>).
     /// A node reached twice is read once, across all <paramref name="roots"/>.
     /// </summary>
-    private static List<string> PublishedCaptures(params Algorithm[] roots)
+    internal static List<string> PublishedCaptures(params Algorithm[] roots)
     {
         var found = new List<string>();
         foreach (var property in Declarations(roots))
@@ -79,7 +79,7 @@ public sealed class FrontEndCaptureOwnerDepthInvariantTests
     /// placeholder's provisional body is its branch's child; a body a selection published is not a child of anything, and
     /// the walk enters it from its region only when <paramref name="enterPublishedBodies"/> is set.
     /// </summary>
-    private static void Walk(IEnumerable<Algorithm> roots, bool enterPublishedBodies, Action<Property>? declaration, Action<DeferredModuleRegion>? region)
+    internal static void Walk(IEnumerable<Algorithm> roots, bool enterPublishedBodies, Action<Property>? declaration, Action<DeferredModuleRegion>? region)
     {
         var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
         var pending = new Stack<object>(Enumerable.Reverse(roots));
@@ -471,15 +471,15 @@ public sealed class FrontEndCaptureOwnerDepthInvariantTests
     private static string Short(string url)
         => url.StartsWith(FrontEndModules.Prefix, StringComparison.Ordinal) ? url[FrontEndModules.Prefix.Length..] : url;
 
-    private static string FuzzPath(params string[] parts)
+    internal static string FuzzPath(params string[] parts)
         => Path.Combine([RepoRoot.Find(), "dotnet", "fuzz", "KatLang.ParserFuzz", .. parts]);
 
     // UTF-8, as the byte targets decode their input (Program.DecodeSource).
-    private static string SeedText(string directory, string seed)
+    internal static string SeedText(string directory, string seed)
         => System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(FuzzPath(directory, seed)));
 
     /// <summary>The campaign's entry on one source, every stage included, and what stages 8 and 9 observed.</summary>
-    private static FrontEndModuleReport RunStages(string source)
+    internal static FrontEndModuleReport RunStages(string source)
     {
         var phase = FrontEndPhase.RawParse;
         FrontEndInvariants.Run(source, ref phase, out var modules);
@@ -496,7 +496,7 @@ public sealed class FrontEndCaptureOwnerDepthInvariantTests
     /// The deferred regions of a tree and the bodies their selections published, by the independent walk entering every
     /// published body from its region: each region and body once, in that walk's order.
     /// </summary>
-    private static (List<DeferredModuleRegion> Regions, List<Algorithm> Bodies) Deferred(Algorithm root)
+    internal static (List<DeferredModuleRegion> Regions, List<Algorithm> Bodies) Deferred(Algorithm root)
     {
         var regions = new List<DeferredModuleRegion>();
         Walk([root], enterPublishedBodies: true, declaration: null, regions.Add);
@@ -585,7 +585,7 @@ public sealed class FrontEndCaptureOwnerDepthInvariantTests
     /// depth d; origin "input" for a region written in the input, otherwise the module whose text holds it. By the
     /// independent walk, each region once.
     /// </summary>
-    private static List<string> PublishedRegions(Algorithm root)
+    internal static List<string> PublishedRegions(Algorithm root)
     {
         var published = new List<string>();
         var seen = new HashSet<DeferredModuleRegion>(ReferenceEqualityComparer.Instance);

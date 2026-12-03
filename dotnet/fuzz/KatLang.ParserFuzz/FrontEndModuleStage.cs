@@ -142,7 +142,8 @@ internal static class FrontEndModuleStage
     /// <paramref name="withoutModules"/>, advancing <paramref name="phase"/> before each. Returns
     /// <c>null</c>, having done nothing, when that result holds no load directive.
     /// </summary>
-    internal static FrontEndModuleReport? Run(string source, FrontEndResult withoutModules, ref FrontEndPhase phase)
+    internal static FrontEndModuleReport? Run(string source, FrontEndResult withoutModules, ref FrontEndPhase phase,
+        Action<int, DeferredModuleRegion, EvalResult<Algorithm>>? recordSelection = null)
     {
         if (withoutModules.Diagnostics.Count == 0
             || !LoadElaborationGuard.TryFindFirstUnresolvedLoad(withoutModules.ElaboratedRoot, out _))
@@ -161,8 +162,8 @@ internal static class FrontEndModuleStage
 
         // Each walk's regions join the list in walk order, numbered from 0 among the regions it adds.
         var listed = new HashSet<DeferredModuleRegion>(ReferenceEqualityComparer.Instance);
-        var pending = new Queue<(DeferredModuleRegion Region, int Position)>();
-        void Enlist(IReadOnlyList<DeferredModuleRegion> regions, string after)
+        var pending = new Queue<(DeferredModuleRegion Region, int Position, int Depth)>();
+        void Enlist(IReadOnlyList<DeferredModuleRegion> regions, int depth, string after)
         {
             var position = 0;
             foreach (var region in regions)
@@ -170,7 +171,7 @@ internal static class FrontEndModuleStage
                 if (!listed.Add(region))
                     continue;
                 RequireUnselected(region, after);
-                pending.Enqueue((region, position++));
+                pending.Enqueue((region, position++, depth));
             }
         }
 
@@ -178,7 +179,7 @@ internal static class FrontEndModuleStage
         if (provisional.MaterializedBodies != 0)
             throw new FrontEndInvariantException(
                 $"The eager front end published {provisional.MaterializedBodies} deferred branch body(ies) before any selection.");
-        Enlist(provisional.Regions, "the eager front end");
+        Enlist(provisional.Regions, 0, "the eager front end");
         if (downloader.Requests != eagerRequests)
             throw new FrontEndInvariantException("Reading the metadata of the eager tree requested a download.");
 
@@ -197,14 +198,16 @@ internal static class FrontEndModuleStage
             }
 
             selected++;
-            if (Select(region, downloader) is not { } body)
+            var outcome = Select(region, downloader);
+            recordSelection?.Invoke(next.Depth, region, outcome);
+            if (outcome.IsError)
             {
                 refused++;
                 continue;
             }
 
             materialized++;
-            Enlist(FrontEndInvariants.WalkCaptureOwnerDepths(body, "materialized branch body").Regions, "a published body");
+            Enlist(FrontEndInvariants.WalkCaptureOwnerDepths(outcome.Value, "materialized branch body").Regions, next.Depth + 1, "a published body");
         }
 
         foreach (var region in untaken)
@@ -229,10 +232,10 @@ internal static class FrontEndModuleStage
 
     /// <summary>
     /// Selects one branch as an evaluation would: one attempt, and on success a published body that a
-    /// second selection returns again without an attempt or a request. Returns that body, or <c>null</c>
-    /// when the selection was refused and published nothing.
+    /// second selection returns again without an attempt or a request. Retains the first selection's outcome
+    /// so replay can report a refusal without attempting the failed branch again.
     /// </summary>
-    private static Algorithm? Select(DeferredModuleRegion region, FrontEndModuleDownloader downloader)
+    private static EvalResult<Algorithm> Select(DeferredModuleRegion region, FrontEndModuleDownloader downloader)
     {
         var outcome = Complete(region.MaterializeAsync(CancellationToken.None));
         if (region.MaterializationAttempts != 1)
@@ -243,7 +246,7 @@ internal static class FrontEndModuleStage
             if (region.TryGetMaterialized(out _))
                 throw new FrontEndInvariantException(
                     $"A selection refused with {outcome.Error.Code} published a body.");
-            return null;
+            return outcome;
         }
 
         if (!region.TryGetMaterialized(out var body) || !ReferenceEquals(body, outcome.Value))
@@ -256,7 +259,7 @@ internal static class FrontEndModuleStage
             throw new FrontEndInvariantException(
                 $"Selecting a materialized branch again did not return its published body unchanged: attempts={region.MaterializationAttempts}, " +
                 $"requests {requests} -> {downloader.Requests}, {(again.IsError ? "error " + again.Error.Code : ReferenceEquals(again.Value, body) ? "same body" : "another body")}.");
-        return body;
+        return outcome;
     }
 
     private static void RequireUnselected(DeferredModuleRegion region, string after)
