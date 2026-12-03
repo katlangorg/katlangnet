@@ -1,9 +1,11 @@
 import KatLangArityLaws.NavigationContract
-import KatLangArityLaws.TotalLeaves
+import KatLangArityLaws.ParentPropertyLookup
 
 open KatLang KatLang.MemberStability KatLang.NavigationReread KatLang.NavigationAdmission
 open KatLang.NavigationContract
 open KatLang.OwnerContextStability (ActivationPrefix)
+open KatLang.ParentPropertyLookup (parentProperty?_level lookupInParentsDirect_eq_some_iff
+  lookupInParentsStructuralProperty_eq_some_iff)
 
 /-!
 # Where a backed chain comes from: the context wiring of navigation (ledger E-18, step 1, B2 preparation)
@@ -33,7 +35,7 @@ the static fact the three uses that take a parent from the written tree need (be
 | 2. `wireOpenBlockToGlobalScope` on a pre-parented block — its own parent | the written tree: activation-free (§ 1); an unparented block is wired under the stack's root level (`backed_wireOpenBlockToGlobalScope`) |
 | 3. `Algorithm.childOf` — static wiring under an unactivated level | the parent algorithm's own chain (`backed_childOf`) |
 | 4. `Algorithm.withParent` at a module root — the chain's root level | a level of the chain it is given (`Backed.chainRoot`, `backed_withParent`) |
-| 5. `lookupInParentsDirect` / `lookupInParentsStructuralProperty` — the level as found | a level of the chain walked (`backed_lookupInParentsDirect`, `backed_lookupInParentsStructuralProperty`) |
+| 5. `lookupInParentsDirect` / `lookupInParentsStructuralProperty` — the level as found | a level of the chain walked: the one walk `parentProperty?` returns a level of the chain (`Backed.level`), and both lookups wire under it (`backed_lookupInParentsDirect`, `backed_lookupInParentsStructuralProperty`) |
 | 6. `Algorithm.forOpens` — an algorithm over a chain level | that level (`backed_forOpens`) |
 | 7. a builtin argument without a cell — used as given | host-only (the hand-built fixture seam: a source call supplies every argument through a cell); the written chain is activation-free (§ 1) |
 
@@ -204,51 +206,33 @@ theorem backed_wireOpenBlockToGlobalScope {acts : Array ParameterActivation} (ct
     exact backed_childOf g a (hstack g hmem)
   · exact hwritten
 
+/-- **Use 5 (the walk).** The level the one parent declaration search `parentProperty?` returns is a
+    level of the backed chain it walked, so it is backed. -/
+theorem Backed.level {acts : Array ParameterActivation} {sc level : ScopeCtx} {name : Ident} {prop : PropDef}
+    (hb : Backed acts (some sc)) (h : parentProperty? sc name = some (level, prop)) :
+    Backed acts (some level) :=
+  parentProperty?_level (Q := fun x => Backed acts (some x))
+    (fun x p hx hp => by simpa only [hp] using Backed.parent hx) hb h
+
 /-- **Use 5 (direct).** The member `lookupInParentsDirect` finds is wired under the level it was
     found in, a level of the chain walked. -/
 theorem backed_lookupInParentsDirect {acts : Array ParameterActivation} (name : Ident) :
     ∀ {chain : Option ScopeCtx}, Backed acts chain → ∀ sc, chain = some sc →
-      ∀ r, lookupInParentsDirect sc name = some r → Backed acts r.parent
-  | none, _, _, h, _, _ => by cases h
-  | some (.mk parent params opens props output branches activation id), hb, sc, h, r, hr => by
-      cases h
-      rw [KatLang.TotalLeaves.lookupInParentsDirect_equation] at hr
-      split at hr
-      · cases hr
-        exact backed_withParent _ hb
-      · cases hp : parent with
-        | none =>
-          simp only [ScopeCtx.parent, hp] at hr
-          cases hr
-        | some par =>
-          simp only [ScopeCtx.parent, hp] at hr
-          simp only [Backed] at hb
-          exact backed_lookupInParentsDirect name (chain := parent) hb.2 par hp r hr
+      ∀ r, lookupInParentsDirect sc name = some r → Backed acts r.parent := by
+  rintro chain hb sc rfl r hr
+  obtain ⟨level, prop, hfound, rfl⟩ := (lookupInParentsDirect_eq_some_iff sc name r).1 hr
+  exact backed_withParent _ (Backed.level hb hfound)
 
 /-- **Use 5 (structural).** The binding `lookupInParentsStructuralProperty` finds: its algorithm is
     wired under the level found, and the owner rebuilt from that level carries the level's own chain. -/
 theorem backed_lookupInParentsStructuralProperty {acts : Array ParameterActivation} (name : Ident) :
     ∀ {chain : Option ScopeCtx}, Backed acts chain → ∀ sc, chain = some sc →
       ∀ r, lookupInParentsStructuralProperty sc name = some r →
-        Backed acts r.alg.parent ∧ Backed acts r.owner.parent
-  | none, _, _, h, _, _ => by cases h
-  | some (.mk none params opens props output branches activation id), hb, sc, h, r, hr => by
-      cases h
-      unfold lookupInParentsStructuralProperty at hr
-      split at hr
-      · cases hr
-        exact ⟨backed_withParent _ hb, by show Backed acts none; simp only [Backed]⟩
-      · cases hr
-  | some (.mk (some par) params opens props output branches activation id), hb, sc, h, r, hr => by
-      cases h
-      unfold lookupInParentsStructuralProperty at hr
-      split at hr
-      · cases hr
-        refine ⟨backed_withParent _ hb, ?_⟩
-        simp only [Backed] at hb
-        exact hb.2
-      · simp only [Backed] at hb
-        exact backed_lookupInParentsStructuralProperty name (chain := some par) hb.2 par rfl r hr
+        Backed acts r.alg.parent ∧ Backed acts r.owner.parent := by
+  rintro chain hb sc rfl r hr
+  obtain ⟨level, prop, hfound, rfl⟩ := (lookupInParentsStructuralProperty_eq_some_iff sc name r).1 hr
+  have hlevel := Backed.level hb hfound
+  exact ⟨backed_withParent _ hlevel, Backed.parent hlevel⟩
 
 /-! ## An activation-free chain is backed in every state -/
 

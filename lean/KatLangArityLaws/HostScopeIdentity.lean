@@ -1,4 +1,5 @@
 import KatLangArityLaws.RepeatedNameLaws
+import KatLangArityLaws.ParentPropertyLookup
 
 open KatLang KatLang.RepeatedNameLaws
 
@@ -162,8 +163,10 @@ theorem derived_owner_host_identity (parent : Option ScopeCtx) (params : List Id
       ∧ r.owner.asScopeCtx.hostChain = (ScopeCtx.mk parent params opens props output branches act id).hostChain := by
   have hl : lookupInParentsStructuralProperty (.mk parent params opens props output branches act id) name =
       some (ResolvedProperty.mk (Algorithm.mk parent (Algorithm.normalParameters params) opens props output id) p
-        (Algorithm.withParent (some (ScopeCtx.mk parent params opens props output branches act id)) p.alg) none []) := by
-    simp only [lookupInParentsStructuralProperty, ScopeCtx.props, h]
+        (Algorithm.withParent (some (ScopeCtx.mk parent params opens props output branches act id)) p.alg) none []) :=
+    ParentPropertyLookup.lookupInParentsStructuralProperty_of_found
+      (ParentPropertyLookup.parentProperty?_of_declares
+        (sc := .mk parent params opens props output branches act id) h)
   exact ⟨_, hl, rfl, by cases parent <;> rfl⟩
 
 /-! ## Host chains and marks -/

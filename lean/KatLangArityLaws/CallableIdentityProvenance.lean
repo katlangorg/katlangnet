@@ -1,4 +1,5 @@
 import KatLangArityLaws.NestedRepeatedNames
+import KatLangArityLaws.ParentPropertyLookup
 
 open KatLang KatLang.BinderTrace KatLang.RepeatedNameLaws KatLang.NestedRepeatedNames
 open KatLang.CallableIdentityDomain
@@ -618,26 +619,29 @@ theorem follows_wireSelectedBranchBody (T : PresenceTable) (callee body : Algori
     unfold Algorithm.asScopeCtx at h
     cases hp : callee.parent <;> simpa only [hp, ChainFollows] using h
 
-/-- Where a structural parent-chain lookup wires its result: the production definition. -/
+/-- Where a structural parent-chain lookup wires its result: the production definition. The level is
+    the one the walk `parentProperty?` returns, a level of the chain walked. -/
 theorem lookupInParentsStructuralProperty_wired (name : Ident) : ∀ (sc : ScopeCtx) (r : ResolvedProperty),
     lookupInParentsStructuralProperty sc name = some r →
       ∃ level ∈ chainLevels (some sc), r.binding ∈ level.props ∧
-        r.alg = r.binding.alg.withParent (some level)
-  | .mk parent ps op props out branches activation id, r, h => by
-      unfold lookupInParentsStructuralProperty at h
-      cases hl : lookupPropDefAny? props name with
-      | some prop =>
-        simp only [ScopeCtx.props, hl, Option.some.injEq] at h
-        subst h
-        refine ⟨_, by simp [chainLevels], ?_, rfl⟩
-        exact List.mem_of_find?_eq_some hl
-      | none =>
-        simp only [ScopeCtx.props, hl] at h
-        cases parent with
-        | none => simp at h
-        | some p =>
-          obtain ⟨level, m, hb, ha⟩ := lookupInParentsStructuralProperty_wired name p r h
-          exact ⟨level, by simp only [chainLevels]; exact List.mem_cons_of_mem _ m, hb, ha⟩
+        r.alg = r.binding.alg.withParent (some level) := by
+  intro sc r h
+  obtain ⟨level, prop, hfound, rfl⟩ :=
+    (ParentPropertyLookup.lookupInParentsStructuralProperty_eq_some_iff sc name r).1 h
+  have hsub : ∀ y ∈ chainLevels (some level), y ∈ chainLevels (some sc) :=
+    ParentPropertyLookup.parentProperty?_level
+      (Q := fun x => ∀ y ∈ chainLevels (some x), y ∈ chainLevels (some sc))
+      (fun x p hx hp y hy => hx y (by
+        obtain ⟨parent, ps, op, props, out, branches, activation, id⟩ := x
+        simp only [ScopeCtx.parent] at hp
+        subst hp
+        simp only [chainLevels]
+        exact List.mem_cons_of_mem _ hy))
+      (fun _ hy => hy) hfound
+  refine ⟨level, hsub level ?_,
+    List.mem_of_find?_eq_some (ParentPropertyLookup.parentProperty?_declares hfound), rfl⟩
+  obtain ⟨parent, ps, op, props, out, branches, activation, id⟩ := level
+  simp [chainLevels]
 
 /-- `lookupInParentsStructuralProperty`: a found member follows when its declaring level's
     properties are recorded at that level. -/

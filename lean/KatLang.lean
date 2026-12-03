@@ -4194,19 +4194,33 @@ theorem ScopeCtx.sizeOf_lt_of_parent_eq {scope parent : ScopeCtx} (h : scope.par
   have := ScopeCtx.sizeOf_parent_lt scope
   rw [h] at this; simp only [Option.some.sizeOf_spec] at this; omega
 
-/-- The nearest level of the chain `sc` whose properties declare `name`, wired under that level.
-    TOTAL (E-6 Tier 3, November 2026; formerly `partial`): well-founded on the finite parent
-    chain; the former body (`KatLangArityLaws/TotalLeaves`, `lookupInParentsDirect_equation`) is
-    unchanged but for the name `h` of the parent's equation. -/
-def lookupInParentsDirect (sc : ScopeCtx) (name : Ident) : Option Algorithm :=
-  match lookupPropAny (ScopeCtx.props sc) name with
-  | some child => some (Algorithm.withParent (some sc) child)
+/-- THE STRUCTURAL PARENT DECLARATION SEARCH: the nearest level of the chain `sc` — `sc` itself
+    first, then outward through its parents — whose properties declare `name` (any visibility), with
+    the FIRST declaration of that name in that level (`lookupPropDefAny?`), or `none` when no level
+    declares it. The level is returned AS FOUND: the original scope that owns the declaration,
+    never rebuilt, re-wired or wrapped, so each consumer derives its own result from it —
+    `lookupInParentsDirect` wires the member under it, `lookupInParentsStructuralProperty` also
+    rebuilds the declaring owner from it. It is the ONE walk both use. It consults no `open`, no
+    parameter and no alias: the opens pass (`lookupOpenPropertiesInParentChain`), the parameter
+    owner walk (`requiredParameterOwner?`) and the alias chases are separate mechanisms with their
+    own contracts. TOTAL: structural on the finite parent chain. Its specification and the old/new
+    equations of both consumers: `KatLangArityLaws/ParentPropertyLookup`. -/
+def parentProperty? (sc : ScopeCtx) (name : Ident) : Option (ScopeCtx × PropDef) :=
+  match lookupPropDefAny? (ScopeCtx.props sc) name with
+  | some prop => some (sc, prop)
   | none =>
-      match _h : ScopeCtx.parent sc with
-      | some sc' => lookupInParentsDirect sc' name
-      | none     => none
-termination_by sizeOf sc
-decreasing_by exact ScopeCtx.sizeOf_lt_of_parent_eq _h
+      match sc with
+      | .mk (some sc') _ _ _ _ _ _ _ => parentProperty? sc' name
+      | .mk none _ _ _ _ _ _ _       => none
+
+/-- The nearest level of the chain `sc` whose properties declare `name`, wired under that level:
+    the member `parentProperty?` selects, through `Algorithm.withParent` under the level it was
+    found in (so a loaded module is wired under that chain's root level). TOTAL. Its former
+    recursive body (E-6 Tier 3) is an equation (`KatLangArityLaws/TotalLeaves`,
+    `lookupInParentsDirect_equation`), and its former definition equals this one on every input
+    (`KatLangArityLaws/ParentPropertyLookup`). -/
+def lookupInParentsDirect (sc : ScopeCtx) (name : Ident) : Option Algorithm :=
+  (parentProperty? sc name).map fun (level, prop) => Algorithm.withParent (some level) prop.alg
 
 /-- Direct lexical lookup: local + parent chain only (no opens).
     Used to resolve open expressions safely (avoids cycles). Not recursive: formerly marked
@@ -7862,30 +7876,29 @@ def lookupOpenProperties (a : Algorithm) (name : Ident) (ctx : EvalCtx)
     Ownership-first model: structural properties take precedence.
     Example: If parent defines Pi and opens Math also exports Pi,
     the parent's Pi wins. To get Math.Pi, use Math.Pi syntax.
-    This is the ONE structural parent-chain lookup; algorithm-only consumers
-    project `ResolvedProperty.alg`. -/
+    The declaration is the one THE structural parent declaration search selects
+    (`parentProperty?`, shared with `lookupInParentsDirect`); this lookup derives
+    the selected binding, its declaring owner and its member, wired exactly as
+    `lookupInParentsDirect` wires it, from the level that search returns.
+    Algorithm-only consumers project `ResolvedProperty.alg`. Its former recursive
+    definition equals this one on every input (`KatLangArityLaws/ParentPropertyLookup`). -/
 def lookupInParentsStructuralProperty (sc : ScopeCtx) (name : Ident)
     : Option ResolvedProperty :=
-  match lookupPropDefAny? (ScopeCtx.props sc) name with
-  | some prop =>
-      -- The binding belongs to sc itself. `forOpens sc` is a lookup wrapper
-      -- whose PARENT is sc; using it as owner adds a spurious scope level to
-      -- the property key, splitting an ancestor read from a direct read.
-      -- The owner rebuilt from the level carries the level's own parameters, so its
-      -- `asScopeCtx` — the cache key's owner identity — equals the declaring
-      -- algorithm's own.
-      let owner := match sc with
-        | .mk parent params opens props output _ _ id =>
-            Algorithm.mk parent (Algorithm.normalParameters params) opens props output id
-      some {
-        owner := owner,
-        binding := prop,
-        alg := Algorithm.withParent (some sc) prop.alg
-      }
-  | none =>
-      match sc with
-      | .mk (some sc') _ _ _ _ _ _ _ => lookupInParentsStructuralProperty sc' name
-      | .mk none _ _ _ _ _ _ _       => none
+  (parentProperty? sc name).map fun (level, prop) =>
+    -- The binding belongs to `level` itself. `forOpens level` is a lookup wrapper
+    -- whose PARENT is `level`; using it as owner adds a spurious scope level to
+    -- the property key, splitting an ancestor read from a direct read.
+    -- The owner rebuilt from the level carries the level's own parameters, so its
+    -- `asScopeCtx` — the cache key's owner identity — equals the declaring
+    -- algorithm's own.
+    let owner := match level with
+      | .mk parent params opens props output _ _ id =>
+          Algorithm.mk parent (Algorithm.normalParameters params) opens props output id
+    {
+      owner := owner,
+      binding := prop,
+      alg := Algorithm.withParent (some level) prop.alg
+    }
 
 /-- Open-based lookup in parent chain (helper for lookupOpenPropertiesInChain): the first enclosing
     level, from `sc` outward, whose opens provide `name`, with the target ADMISSIONS of every level the

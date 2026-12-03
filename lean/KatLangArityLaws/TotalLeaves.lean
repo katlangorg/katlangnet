@@ -19,7 +19,10 @@ inductives, which were the last KatLang constants kernel-opaque on `runResultM`'
 
 (Two of the definitions this task made total, the interpolation hole test
 `holeMayRenderLeadingBrace` and the printer of `InterpolationLink`, left the model with string
-interpolation: STR-03, November 2026.)
+interpolation: STR-03, November 2026. `lookupInParentsDirect` is no longer recursive itself since
+December 2026: it is derived from the one structural parent declaration search `parentProperty?`,
+whose recursion is structural, and its former body below is an equation of that definition;
+`ParentPropertyLookup.lean` proves it equal to its former definition on every input.)
 
 Names, signatures, bodies and check order are unchanged. Where a total body differs in FORM from
 the former `partial` one — a parent's equation named for the termination proof, an optional child
@@ -35,7 +38,8 @@ namespace KatLang.TotalLeaves
 
 /-! ## 1. The former bodies -/
 
-/-- The former body of `lookupInParentsDirect` (the parent's match unnamed). -/
+/-- The former body of `lookupInParentsDirect` (the parent's match unnamed): one step of the walk
+    `parentProperty?` it is derived from. -/
 theorem lookupInParentsDirect_equation (sc : ScopeCtx) (name : Ident) :
     lookupInParentsDirect sc name = match lookupPropAny (ScopeCtx.props sc) name with
       | some child => some (Algorithm.withParent (some sc) child)
@@ -43,10 +47,12 @@ theorem lookupInParentsDirect_equation (sc : ScopeCtx) (name : Ident) :
           match ScopeCtx.parent sc with
           | some sc' => lookupInParentsDirect sc' name
           | none => none := by
-  rw [lookupInParentsDirect.eq_def]
-  cases lookupPropAny (ScopeCtx.props sc) name with
-  | some child => rfl
-  | none => dsimp only; split <;> simp_all
+  obtain ⟨parent, ps, op, props, out, branches, act, id⟩ := sc
+  unfold lookupInParentsDirect lookupPropAny
+  rw [parentProperty?.eq_def]
+  cases lookupPropDefAny? (ScopeCtx.props (.mk parent ps op props out branches act id)) name with
+  | some prop => rfl
+  | none => cases parent <;> rfl
 
 /-- The former body of `requiredParameterOwner?` (the parent's match unnamed). -/
 theorem requiredParameterOwner?_equation (scope : ScopeCtx) (name : Ident) :
