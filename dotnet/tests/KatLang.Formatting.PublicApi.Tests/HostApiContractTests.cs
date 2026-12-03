@@ -129,6 +129,7 @@ public class HostApiContractTests
     [InlineData(typeof(Result), "SingleAtomicNumber")]
     [InlineData(typeof(Result), "ToItems")]
     [InlineData(typeof(Result), "SpreadItems")]
+    [InlineData(typeof(Result), "ProjectionItems")]
     [InlineData(typeof(Result), "StructureItems")]
     [InlineData(typeof(Result), "Index")]
     [InlineData(typeof(Result), "AsIndex")]

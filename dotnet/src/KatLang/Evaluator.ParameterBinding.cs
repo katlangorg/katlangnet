@@ -602,20 +602,20 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// Builtin collection-item view of the bound collection argument: opens
-    /// exactly one outer sequence or exact-list boundary to its immediate
+    /// Builtin collection-item view of the bound collection argument: the
+    /// one-level view <see cref="Result.ProjectionItems"/>, applied strictly AFTER
+    /// ordinary fixed parameter binding, to the already bound <c>collection</c>
+    /// parameter only — argument boundaries are never altered before binding. It
+    /// opens exactly one outer sequence or exact-list boundary to its immediate
     /// items; any other value supplies itself as one item (a scalar is a
     /// one-element collection). Never recursive — nested sequence values and
-    /// nested list values stay intact as single items.
-    /// Applied strictly AFTER ordinary fixed parameter binding, to the already
-    /// bound <c>collection</c> parameter only — argument boundaries are never
-    /// altered before binding. Shared by generic collection-builtin binding
-    /// and by the sequence-pipeline optimizer's receiver mirror so both open
-    /// collections identically.
+    /// nested list values stay intact as single items. Shared by generic
+    /// collection-builtin binding and by the sequence-pipeline optimizer's
+    /// receiver mirror so both open collections identically.
     /// Lean: <c>builtinCollectionItems</c>.
     /// </summary>
-    private static IReadOnlyList<Result> BuiltinCollectionItems(Result value)
-        => value is Result.ListValue(var listItems) ? listItems : value.ToItems();
+    internal static IReadOnlyList<Result> BuiltinCollectionItems(Result value)
+        => value.ProjectionItems();
 
     /// <summary>
     /// RESOURCE LIMITS ARE TERMINAL FOR THE RUN (Q-02 / PV-06, September 2026): whether a

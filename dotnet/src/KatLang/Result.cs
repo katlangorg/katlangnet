@@ -1323,15 +1323,16 @@ public closed record Result
     /// any other value (a number, Boolean, string, or list) is itself. This is not
     /// an opening operation — call binding never uses it (every non-spread argument
     /// is ONE item) — it only recovers the rows a multi-output body emitted and
-    /// serves as the non-list branch of the one-level views below. The explicit
-    /// openers are the spread marker (<see cref="SpreadItems"/>, which assignment
-    /// deconstruction's unpacking receiver also uses), the kind-specific structural
-    /// patterns (<see cref="SequencePatternItems"/>, <see cref="ListPatternItems"/>),
-    /// the postfix-selection RECEIVER position view (<see cref="ProjectionItems"/> —
-    /// the target's positions, never the selected element), and the builtin
-    /// collection-item view (the bound collection argument after ordinary fixed
-    /// binding); every opener except the structural patterns opens a sequence and a
-    /// list alike, and a structural pattern opens only its own kind.
+    /// serves as the non-list branch of the one-level view below. It keeps a list
+    /// whole, so it is no opener itself. The explicit openers are the ONE one-level
+    /// view (<see cref="ProjectionItems"/>, the postfix-selection RECEIVER's
+    /// positions — never the selected element), which the spread marker reads as
+    /// <see cref="SpreadItems"/> (assignment deconstruction's unpacking receiver
+    /// also uses it) and a collection builtin as the builtin collection-item view
+    /// (the bound collection argument after ordinary fixed binding), and the
+    /// kind-specific structural patterns (<see cref="SequencePatternItems"/>,
+    /// <see cref="ListPatternItems"/>). The one-level view opens a sequence and a
+    /// list alike; a structural pattern opens only its own kind.
     /// Lean: <c>Result.toItems</c>.
     /// </summary>
     internal IReadOnlyList<Result> ToItems()
@@ -1345,13 +1346,33 @@ public closed record Result
     }
 
     /// <summary>
-    /// Item view used by the spread expression (<c>expr*</c>): spread opens
-    /// exactly ONE structure boundary.
-    /// Sequence values and exact list values open to their immediate items;
-    /// numbers, Booleans, and strings supply themselves as one item.
-    /// Lean: <c>Result.spreadItems</c>.
+    /// THE ONE-LEVEL VIEW: the immediate positions of a stored value. A sequence
+    /// value or exact list value offers its immediate elements exactly as stored,
+    /// nested collections included; an empty collection has no positions; every
+    /// other value follows <see cref="ToItems"/> and offers ITSELF as the single
+    /// position — a number, a Boolean, a string (the empty string included) and
+    /// an internal handle (a call reference, an argument view) alike.
+    ///
+    /// <para>This is THE ONE implementation of that decision. Postfix selection
+    /// (<see cref="Index"/>), the spread marker (<see cref="SpreadItems"/>) and
+    /// the post-binding collection view of a collection builtin
+    /// (<c>Evaluator.BuiltinCollectionItems</c>) are its three readers and add no
+    /// rule of their own. As a selection receiver's view it decides WHICH
+    /// positions exist and never opens the selected element, which
+    /// <see cref="Index"/> returns exactly as stored (a nested list stays one
+    /// opaque list, a nested sequence value stays one sequence value).</para>
+    ///
+    /// <para>It copies nothing: a collection answers with its own stored read-only
+    /// view (the object <c>Items</c> returns), and any other value with a fresh
+    /// one-element list. It is pure and reads no position, so a list evaluated on
+    /// demand never reaches it: every consumer reads such a list through its
+    /// position source first, and <see cref="ListValue.Items"/> throws for one
+    /// here as everywhere. Each consumer keeps its own cases around the view:
+    /// when it discovers or demands a position, and how it treats an argument
+    /// view.</para>
+    /// Lean: <c>Result.projectionItems</c>.
     /// </summary>
-    internal IReadOnlyList<Result> SpreadItems()
+    internal IReadOnlyList<Result> ProjectionItems()
     {
         return this switch
         {
@@ -1359,6 +1380,20 @@ public closed record Result
             _ => ToItems(),
         };
     }
+
+    /// <summary>
+    /// Item view used by the spread expression (<c>expr*</c>): spread opens
+    /// exactly ONE structure boundary, and what it opens are the value's immediate
+    /// positions, so this IS the one-level view <see cref="ProjectionItems"/> under
+    /// the spread marker's name.
+    /// Sequence values and exact list values open to their immediate items;
+    /// any other value supplies itself as one item. Spread readers handle an
+    /// argument view before consulting this method. A value spread refuses the
+    /// view. When the last star of a supply spread opens the view, it transports
+    /// the original argument cells in order.
+    /// Lean: <c>Result.spreadItems</c>.
+    /// </summary>
+    internal IReadOnlyList<Result> SpreadItems() => ProjectionItems();
 
     /// <summary>
     /// STRUCTURAL PATTERN DELIMITERS SELECT THE VALUE KIND THEY DESTRUCTURE (September 2026):
@@ -1378,25 +1413,6 @@ public closed record Result
     /// </summary>
     internal IReadOnlyList<Result>? ListPatternItems()
         => this is ListValue(var items) ? items : null;
-
-    /// <summary>
-    /// Selectable-position view of a postfix-selection RECEIVER (<c>A[i]</c>): a sequence
-    /// value or exact list value offers its immediate elements as positions;
-    /// every other value follows <see cref="ToItems"/> (a scalar offers itself
-    /// as the single position). This view decides WHICH positions exist; it
-    /// never opens the selected element, which <see cref="Index"/> returns
-    /// exactly as stored (a nested list stays one opaque list, a nested
-    /// sequence value stays one sequence value).
-    /// Lean: <c>Result.projectionItems</c>.
-    /// </summary>
-    private IReadOnlyList<Result> ProjectionItems()
-    {
-        return this switch
-        {
-            ListValue(var items) => items,
-            _ => ToItems(),
-        };
-    }
 
     /// <summary>
     /// SELECTION IS A VALUE BOUNDARY: postfix selection <c>[i]</c> selects one top-level position
