@@ -400,6 +400,7 @@ foreach ($arm in 'C', 'P') {
 
 Replay reports raw totals for each saved corpus. For mutation-only counts, exclude files whose
 SHA-256 matches any seed in that arm. Keep repeated starts separate from the matched means.
+`frontend-clause-census` (below, Module clause family) does both.
 
 **Module clause family.** `Semantic/ModuleClauseFamily.cs` grows the `mc_*` seeds into 25
 deterministic sources. Like the consulted-level re-entry family, it enumerates every path of a
@@ -515,14 +516,15 @@ features after initialization, though it ended 1.2% higher. Recovery trees still
 that the family writes as seeds, and G's mutants reached all six again.
 
 All 31 additions from G are mixed outcomes. Each refusal keeps its depth, origin and diagnostic
-code together. Five outcomes (5 inputs) refuse two selections. Two of those publish one input
-body at depth 0 and refuse selections at depths 0 and 1. Input `0c63ae3b8ba1` gets
-`LoadFetchFailed` at depth 0 and `InvalidLoadUrl` at depth 1. Input `6e612a47074a` gets those
-codes in reverse order. Of the outcomes with one refusal, six (11 inputs) refuse at depth 2,
-eight (31) publish the eager `d.kat` body and refuse at depth 0 or 1, ten (17) publish several
-input or nested-module bodies and refuse at depth 0 or 1, and two (4) pair a code with a depth
-absent from the seed mixed outcomes (`UnforwardableParameter` at depth 0, `UndeclaredIdentifier`
-at depth 1). The closest seed by byte similarity for each G representative was a family case.
+code together. Five outcomes (5 inputs) refuse two selections. Three of those publish one input
+body at depth 0 and refuse selections at depths 0 and 1. Input `754f82ebc13a` gets
+`InvalidLoadUrl` at both depths. Input `0c63ae3b8ba1` gets `LoadFetchFailed` at depth 0 and
+`InvalidLoadUrl` at depth 1, and input `6e612a47074a` gets those codes in reverse order. Of the
+outcomes with one refusal, six (11 inputs) refuse at depth 2, eight (31) publish the eager
+`d.kat` body and refuse at depth 0 or 1, ten (17) publish several input or nested-module bodies
+and refuse at depth 0 or 1, and two (4) pair a code with a depth absent from the seed mixed
+outcomes (`UnforwardableParameter` at depth 0, `UndeclaredIdentifier` at depth 1). The closest
+seed by byte similarity for each G representative was a family case.
 
 | Published; refused | Input | Run |
 |---|---|---|
@@ -556,11 +558,56 @@ dotnet run --project dotnet\fuzz\KatLang.ParserFuzz -- frontend-clause-source --
 $seedDirs = @{ P = $P; G = $G.FullName }
 ```
 
-`frontend-replay` gives each corpus's totals, and `frontend-clause-observe` gives the depth,
-origin and outcome of each selection as it happened. The workloads were matched by engine
+`frontend-replay` gives each corpus's totals, and `frontend-clause-observe` lists the published
+places and refused selections in sorted order. The workloads were matched by engine
 seed, settings and elapsed fuzzing time. The execution counts differed. All campaign measurements
 use the original instrumented publish; the saved bytes allow independent replay after changes
 to the observation code.
+
+**The census (`frontend-clause-census`).** One command counts this section's tables from saved
+inputs. It applies `frontend-clause-observe`'s observation to each file and evaluates nothing.
+`--seeds NAME=DIR` names a seed set. `--matched NAME=DIR` and `--repeat NAME=DIR` name a corpus
+that a matched start or a separate repeat retained from set NAME, labelled by its directory's
+name. A corpus file with the bytes of a seed of its own set is a seed copy, listed and left out.
+Every other file is a mutation, and one with another set's seed bytes is listed too. Counts are
+file occurrences, and the pooled and outcome counts also give distinct contents (SHA-256), each
+observed once. The means and pools cover the matched starts; repeats are pooled apart. A shape
+keeps the depth, origin and multiplicity of every published body. An outcome adds the refusals,
+each with its depth, origin and code, in selection order. So inputs `0c63ae3b8ba1` and
+`6e612a47074a`, whose two codes are swapped between depths 0 and 1, are two of the 31 additions.
+Keying them by sorted places and sorted codes apart would merge them. `ModuleClauseCensusTests`
+pins a repeated file, a mixed outcome and reversed refusals. From the repository root, with the
+saved directories present:
+
+```powershell
+$a = 'dotnet/fuzz/artifacts'
+$h = 'dotnet/fuzz/KatLang.ParserFuzz'
+$census = @('--seeds', "P=$a/mcf-seeds-P", '--seeds', "G=$a/mcf-seeds-G", '--seeds', "T=$h/Testcases")
+foreach ($arm in 'P', 'G') {
+    foreach ($s in 7101..7105) { $census += '--matched', "$arm=$a/corpus-frontend-mcf-$arm-$s" }
+    $census += '--repeat', "$arm=$a/corpus-frontend-mcf-$arm-7101r"
+}
+dotnet run -c Release --project $h -- frontend-clause-census @census
+```
+
+On 2026-12-03 it read the 44,233 saved files (43,598 distinct contents) without a failure. It
+reproduced every count above that inputs determine: the initial seeds, the per-run counts and
+their means, the outcome table, the shape and repeat findings, the overlaps and the kinds of the
+31 additions. Executions, features and the length limit come from the libFuzzer logs, which it
+does not read. Within each initial seed set and each arm's matched pool, two duplicates account
+for the differences between file and content counts. `cf_one` and `pd_explicit` hold
+the same 12 bytes, so P has 103 seed files and 102 contents, and G has 122 and 121. G-7103 and
+G-7105 retained one identical file, so G's matched starts pooled 17,604 mutation files and
+17,603 contents. Within each matched pool, every input that made a selection has distinct bytes.
+Every mixed mutation in the matched starts and repeats already lists its refusals in sorted
+order. Some inputs that only refused selections reached their diagnostics in a different order.
+
+For a new directory of inputs, name the seed set its campaign started from, or pass the
+directory alone as a seed set:
+
+```powershell
+dotnet run -c Release --project dotnet/fuzz/KatLang.ParserFuzz -- frontend-clause-census --seeds P=dotnet/fuzz/KatLang.ParserFuzz/FrontendTestcases --matched P=path/to/corpus
+```
 
 ## Prerequisites
 

@@ -14,7 +14,8 @@ namespace KatLang.ParserFuzz;
 /// 2026-12-02 campaigns in which a mutated seed published one body and had another selection refused. Every case uses only
 /// the in-memory modules of <see cref="FrontEndModules"/> and is ordinary source text, the frontend target's payload, so it
 /// seeds a campaign as a file (<see cref="RunSource"/>) and replays against its constructed outcome (<see cref="RunReplay"/>).
-/// What a campaign's retained input reaches is printed in the same terms (<see cref="RunObserve"/>).
+/// What a campaign's retained input reaches is printed in the same terms (<see cref="RunObserve"/>) and counted over whole
+/// seed sets and corpora by <see cref="ModuleClauseCensus"/>.
 ///
 /// <para><b>Levels.</b> A family written in the input sits at depth 0 (<c>F</c>, binder <c>k</c>), 1 (<c>G</c>, <c>m</c>)
 /// or 2 (<c>H</c>, <c>p</c>). Each has a literal clause first and its selected load-bearing branch last; that branch opens
@@ -165,26 +166,10 @@ internal static class ModuleClauseFamily
     /// </summary>
     internal static ModuleClauseOutcome? TryObserve(string source, bool evaluate)
     {
-        var published = new List<string>();
-        var refused = new List<string>();
-        void RecordSelection(int depth, DeferredModuleRegion region, EvalResult<Algorithm> outcome)
-        {
-            var place = Place(depth, region.ImportChain.IsEmpty ? "input" : Short(region.ImportChain[^1]));
-            if (outcome.IsError)
-                refused.Add(place + " " + outcome.Error.Code);
-            else
-                published.Add(place);
-        }
-
-        var phase = FrontEndPhase.RawParse;
-        FrontEndInvariants.Run(source, ref phase, out var modules, RecordSelection);
-        if (modules is null)
+        if (TryObserveStages(source) is not { } observed)
             return null;
 
-        var stages = new ModuleClauseOutcome(
-            modules.Selectable, modules.Regions, modules.Untaken, Join(published.Order(StringComparer.Ordinal)),
-            Join(refused.Order(StringComparer.Ordinal)), Join(modules.Requested.Select(Short)), modules.EagerRequests,
-            Evaluation: "", EvaluationRequested: "");
+        var stages = observed.Outcome;
         if (!evaluate)
             return stages;
 
@@ -202,6 +187,33 @@ internal static class ModuleClauseFamily
         };
 
         return stages with { Evaluation = evaluation, EvaluationRequested = Join(downloader.Log.Select(Short)) };
+    }
+
+    /// <summary>
+    /// THE ONE OBSERVATION of stages 8 and 9 behind <see cref="TryObserve"/> and the census (<see cref="ModuleClauseCensus"/>):
+    /// every stage of the frontend target runs on <paramref name="source"/> (an invariant violation escapes), and each
+    /// selection is recorded at its publication depth and origin in the order stage 9 made it. <c>null</c> when the
+    /// no-download front end kept no load directive, so neither stage ran. Nothing is evaluated.
+    /// </summary>
+    internal static ModuleClauseStages? TryObserveStages(string source)
+    {
+        var selections = ImmutableArray.CreateBuilder<ModuleClauseSelection>();
+        void RecordSelection(int depth, DeferredModuleRegion region, EvalResult<Algorithm> outcome)
+            => selections.Add(new ModuleClauseSelection(
+                depth, region.ImportChain.IsEmpty ? "input" : Short(region.ImportChain[^1]),
+                outcome.IsError ? outcome.Error.Code.ToString() : null));
+
+        var phase = FrontEndPhase.RawParse;
+        FrontEndInvariants.Run(source, ref phase, out var modules, RecordSelection);
+        if (modules is null)
+            return null;
+        if (selections.Count != modules.Selected)
+            throw new InvalidOperationException(
+                $"Stage 9 reported {modules.Selected} selection(s) but recorded {selections.Count}.");
+
+        return new ModuleClauseStages(
+            modules.Selectable, modules.Regions, modules.Untaken, selections.ToImmutable(),
+            Join(modules.Requested.Select(Short)), modules.EagerRequests);
     }
 
     internal static string Place(int depth, string origin) => depth.ToString(CultureInfo.InvariantCulture) + " " + origin;
@@ -420,6 +432,59 @@ internal sealed record ModuleClauseOutcome(
             + $"requested [{Requested}], {EagerRequests} eagerly";
 
     public override string ToString() => $"{Stages}; evaluation {Evaluation} requesting [{EvaluationRequested}]";
+}
+
+/// <summary>One selection stage 9 made (<see cref="ModuleClauseFamily.TryObserveStages"/>).</summary>
+/// <param name="Depth">The publication depth: 0 in the eager tree, d + 1 inside a body published at depth d.</param>
+/// <param name="Origin"><c>input</c>, or the module whose text holds the family.</param>
+/// <param name="Refusal">The code that refused the selection; <c>null</c> when it published a body.</param>
+internal readonly record struct ModuleClauseSelection(int Depth, string Origin, string? Refusal)
+{
+    /// <summary><c>depth origin</c>: an entry of <see cref="ModuleClauseOutcome.Published"/>.</summary>
+    public string Place => ModuleClauseFamily.Place(Depth, Origin);
+
+    /// <summary>The place, then a refusal's code: an entry of <see cref="ModuleClauseOutcome.Refused"/>.</summary>
+    public override string ToString() => Refusal is null ? Place : Place + " " + Refusal;
+}
+
+/// <summary>
+/// What stages 8 and 9 reached on one source (<see cref="ModuleClauseFamily.TryObserveStages"/>), each selection in the order
+/// stage 9 made it. <see cref="Outcome"/> states the same observation in <see cref="ModuleClauseOutcome"/>'s sorted terms.
+/// It holds no tree, so a census keeps one per distinct input.
+/// </summary>
+internal sealed class ModuleClauseStages(
+    bool selectable, int regions, int untaken, ImmutableArray<ModuleClauseSelection> selections, string requested, int eagerRequests)
+{
+    /// <summary>The front end with modules reported no error, permitting stage 9 to select any eligible branches.</summary>
+    public bool Selectable { get; } = selectable;
+
+    /// <summary>Every region the selections listed.</summary>
+    public int Regions { get; } = regions;
+
+    /// <summary>The listed regions no selection took.</summary>
+    public int Untaken { get; } = untaken;
+
+    /// <summary>Every selection, published or refused, in the order stage 9 made it.</summary>
+    public ImmutableArray<ModuleClauseSelection> Selections { get; } = selections;
+
+    /// <summary>The modules the stages requested, in request order, joined.</summary>
+    public string Requested { get; } = requested;
+
+    /// <summary>How many of them the eager front end requested.</summary>
+    public int EagerRequests { get; } = eagerRequests;
+
+    /// <summary>The publication shape: the place of every published selection, sorted, so a multiset with its multiplicity.</summary>
+    public IEnumerable<string> Published
+        => Selections.Where(static selection => selection.Refusal is null).Select(static selection => selection.Place).Order(StringComparer.Ordinal);
+
+    /// <summary>Every refused selection as <c>depth origin code</c>, in the order stage 9 selected them.</summary>
+    public IEnumerable<string> Refusals
+        => Selections.Where(static selection => selection.Refusal is not null).Select(static selection => selection.ToString());
+
+    /// <summary>The stages in <see cref="ModuleClauseOutcome"/>'s terms (refusals sorted), without an evaluation.</summary>
+    public ModuleClauseOutcome Outcome
+        => new(Selectable, Regions, Untaken, ModuleClauseFamily.Join(Published), ModuleClauseFamily.Join(Refusals.Order(StringComparer.Ordinal)),
+            Requested, EagerRequests, Evaluation: "", EvaluationRequested: "");
 }
 
 /// <summary>One generated case of <see cref="ModuleClauseFamily"/>.</summary>

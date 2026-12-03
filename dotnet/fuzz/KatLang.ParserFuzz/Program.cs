@@ -51,6 +51,8 @@ internal static class Program
             return ModuleClauseFamily.RunReplay(args, Console.Out, Console.Error);  // cases against their constructed outcome
         if (args.Length > 0 && args[0] == "frontend-clause-observe")
             return ModuleClauseFamily.RunObserve(args, Console.Out, Console.Error); // what any input file reaches in stages 8 and 9
+        if (args.Length > 0 && args[0] == "frontend-clause-census")
+            return ModuleClauseCensus.Run(args, Console.Out, Console.Error);        // seed sets and campaign corpora, counted by what they reach
 
         // Phase-4 evaluator subcommands.
         if (args.Length > 0 && args[0] == "eval-probe-child")
