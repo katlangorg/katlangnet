@@ -205,17 +205,8 @@ theorem DiscAt.bind {α β : Type} {st : EvalState} {m : EvalM α} {f : α → E
 theorem DiscAt.set {st t : EvalState} (h : HeapKept st.needs t.needs) : DiscAt st (set t : EvalM PUnit) := h
 
 theorem HeapKept.set_bang (h : Array NeedCell) (a : Nat) (c c' : NeedCell) (hc : h[a]? = some c)
-    (hk : CellKept c c') : HeapKept h (h.set! a c') := by
-  intro b d hd
-  have ha : a < h.size := by
-    rcases Nat.lt_or_ge a h.size with hl | hl
-    · exact hl
-    · rw [Array.getElem?_eq_none hl] at hc; cases hc
-  by_cases hab : a = b
-  · subst hab
-    rw [hc] at hd; cases hd
-    exact ⟨c', by simp [Array.set!, ha], hk⟩
-  · exact ⟨d, by simp [Array.set!, hab, hd], CellKept.refl d⟩
+    (hk : CellKept c c') : HeapKept h (h.set! a c') :=
+  HeapKeeps.set_bang CellKept.refl h a c c' hc hk
 
 theorem disc_forIn'_loop {α β : Type} (as : List α) (f : (a : α) → a ∈ as → β → EvalM (ForInStep β))
     (hf : ∀ a h b, Disciplined (f a h b)) :

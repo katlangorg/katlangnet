@@ -19,7 +19,8 @@ intervening operation. This module adds the COMPANION relation
   CALLABLE mark (`NeedCell.callable = .projecting`, E-18 step 1), a recorded canonical callee cell
   (`NeedCell.callee = some x`) and a recorded receiver cell (`NeedCell.receiver = some x`) of `c`
   are all still present, unchanged, in `c'`;
-* `LinkHeapKept h h'`: every cell of `h` is still present at its address in `h'`, `LinkKept`;
+* `LinkHeapKept h h'`: every cell of `h` is still present at its address in `h'`, `LinkKept` — the
+  lifting `CallPlan.HeapKeeps LinkKept`, shared with `HeapKept` and `ActiveCells.ActHeapKept`;
 * `LinkDisc m`: `m` relates EVERY entry heap to its exit heap by `LinkHeapKept` (successful and
   ordinary-error runs alike: `EvalM.runState` keeps the state of both),
 
@@ -80,39 +81,27 @@ theorem linkKept_of_same (c c' : NeedCell) (hc : c'.callable = c.callable)
     (he : c'.callee = c.callee) (hr : c'.receiver = c.receiver) : LinkKept c c' :=
   ⟨fun _ h => hc ▸ h, fun h => hc ▸ h, fun _ h => he ▸ h, fun _ h => hr ▸ h⟩
 
-def LinkHeapKept (h h' : Array NeedCell) : Prop :=
-  ∀ (a : Nat) (c : NeedCell), h[a]? = some c → ∃ c', h'[a]? = some c' ∧ LinkKept c c'
+/-- `LinkKept` lifted to the heap by the shared `CallPlan.HeapKeeps`: every cell of `h` is still
+    present at its address in `h'` and keeps its FG-M1 facts. The lemmas below are that lifting's,
+    restated for `LinkKept` alone. -/
+def LinkHeapKept (h h' : Array NeedCell) : Prop := HeapKeeps LinkKept h h'
 
-theorem LinkHeapKept.refl (h : Array NeedCell) : LinkHeapKept h h := fun _ c hc => ⟨c, hc, LinkKept.refl c⟩
+theorem LinkHeapKept.refl (h : Array NeedCell) : LinkHeapKept h h := HeapKeeps.refl LinkKept.refl h
 
 theorem LinkHeapKept.trans {h1 h2 h3 : Array NeedCell} (k1 : LinkHeapKept h1 h2) (k2 : LinkHeapKept h2 h3) :
-    LinkHeapKept h1 h3 := by
-  intro a c hc
-  obtain ⟨d, hd, kd⟩ := k1 a c hc
-  obtain ⟨e, he, ke⟩ := k2 a d hd
-  exact ⟨e, he, kd.trans ke⟩
+    LinkHeapKept h1 h3 := HeapKeeps.trans (R := LinkKept) LinkKept.trans k1 k2
 
-theorem lt_of_get {h : Array NeedCell} {a : Nat} {c : NeedCell} (hc : h[a]? = some c) : a < h.size := by
-  rcases Nat.lt_or_ge a h.size with hl | hl
-  · exact hl
-  · rw [Array.getElem?_eq_none hl] at hc; cases hc
+theorem lt_of_get {h : Array NeedCell} {a : Nat} {c : NeedCell} (hc : h[a]? = some c) : a < h.size :=
+  HeapKeeps.lt_of_get hc
 
 /-- Heap extension by allocation keeps every existing cell exactly. -/
-theorem LinkHeapKept.push (h : Array NeedCell) (c : NeedCell) : LinkHeapKept h (h.push c) := by
-  intro a d hd
-  refine ⟨d, ?_, LinkKept.refl d⟩
-  rw [Array.getElem?_push]
-  simp [Nat.ne_of_lt (lt_of_get hd), hd]
+theorem LinkHeapKept.push (h : Array NeedCell) (c : NeedCell) : LinkHeapKept h (h.push c) :=
+  HeapKeeps.push LinkKept.refl h c
 
 /-- A write at `a` whose result keeps the three fields of the cell it rewrites. -/
 theorem LinkHeapKept.modify (h : Array NeedCell) (a : Nat) (f : NeedCell → NeedCell)
-    (hf : ∀ c, h[a]? = some c → LinkKept c (f c)) : LinkHeapKept h (h.modify a f) := by
-  intro b c hc
-  rw [modify_get]
-  by_cases hab : a = b
-  · subst hab
-    exact ⟨f c, by simp [hc], hf c hc⟩
-  · exact ⟨c, by simp [hab, hc], LinkKept.refl c⟩
+    (hf : ∀ c, h[a]? = some c → LinkKept c (f c)) : LinkHeapKept h (h.modify a f) :=
+  HeapKeeps.modify LinkKept.refl h a f hf
 
 /-- **The entry-anchored write.** After `h0 ↦ h1` (kept), a write `g` at `a` keeps `h0`'s facts when
     it keeps, for the entry cell `c0` of `a`, every fact `c0` had — even if `g` overwrites a fact
@@ -120,25 +109,13 @@ theorem LinkHeapKept.modify (h : Array NeedCell) (a : Nat) (f : NeedCell → Nee
 theorem LinkHeapKept.modify_anchor {h0 h1 : Array NeedCell} (k : LinkHeapKept h0 h1) (a : Nat)
     (g : NeedCell → NeedCell)
     (hg : ∀ c0 c1, h0[a]? = some c0 → LinkKept c0 c1 → LinkKept c0 (g c1)) :
-    LinkHeapKept h0 (h1.modify a g) := by
-  intro b c hc
-  obtain ⟨c1, hc1, k1⟩ := k b c hc
-  rw [modify_get]
-  by_cases hab : a = b
-  · subst hab
-    exact ⟨g c1, by simp [hc1], hg c c1 hc k1⟩
-  · exact ⟨c1, by simp [hab, hc1], k1⟩
+    LinkHeapKept h0 (h1.modify a g) :=
+  HeapKeeps.modify_anchor k a g hg
 
 /-- An off-target or same-field-preserving whole-cell write of the cell CURRENTLY at `a`. -/
 theorem LinkHeapKept.set_bang (h : Array NeedCell) (a : Nat) (c c' : NeedCell) (hc : h[a]? = some c)
-    (hk : LinkKept c c') : LinkHeapKept h (h.set! a c') := by
-  intro b d hd
-  have ha := lt_of_get hc
-  by_cases hab : a = b
-  · subst hab
-    rw [hc] at hd; cases hd
-    exact ⟨c', by simp [Array.set!, ha], hk⟩
-  · exact ⟨d, by simp [Array.set!, hab, hd], LinkKept.refl d⟩
+    (hk : LinkKept c c') : LinkHeapKept h (h.set! a c') :=
+  HeapKeeps.set_bang LinkKept.refl h a c c' hc hk
 
 /-- `m` keeps the three fields of every existing cell, over EVERY entry state, whatever its
     outcome (value or ordinary error; the state of both is `runState`'s). -/

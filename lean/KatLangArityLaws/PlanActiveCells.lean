@@ -15,7 +15,8 @@ EVERY evaluator body, by the FG-M1 procedure of `EvaluatorMemoLinks.lean` (its f
 per-body tactic, adapted to this relation) over the relation
 
 * `ActKept c c'`: if `c` is `evaluating`, so is `c'`;
-* `ActHeapKept h h'`: every cell of `h` is still present at its address in `h'`, `ActKept`;
+* `ActHeapKept h h'`: every cell of `h` is still present at its address in `h'`, `ActKept` — the
+  lifting `CallPlan.HeapKeeps ActKept`, shared with `HeapKept` and `MemoLinks.LinkHeapKept`;
 * `ActDisc m`: `m` relates EVERY entry heap to its exit heap by `ActHeapKept` (successful and
   ordinary-error runs alike: `EvalM.runState` keeps the state of both).
 
@@ -54,64 +55,40 @@ theorem actKept_of_same (c c' : NeedCell) (hs : c'.state = c.state) : ActKept c 
 theorem actKept_of_not_active (c c' : NeedCell) (hs : c.state ≠ .evaluating) : ActKept c c' :=
   ⟨fun h => absurd h hs⟩
 
-def ActHeapKept (h h' : Array NeedCell) : Prop :=
-  ∀ (a : Nat) (c : NeedCell), h[a]? = some c → ∃ c', h'[a]? = some c' ∧ ActKept c c'
+/-- `ActKept` lifted to the heap by the shared `CallPlan.HeapKeeps`: every cell of `h` is still
+    present at its address in `h'` and keeps an `evaluating` mark. The lemmas below are that
+    lifting's, restated for `ActKept` alone. -/
+def ActHeapKept (h h' : Array NeedCell) : Prop := HeapKeeps ActKept h h'
 
-theorem ActHeapKept.refl (h : Array NeedCell) : ActHeapKept h h := fun _ c hc => ⟨c, hc, ActKept.refl c⟩
+theorem ActHeapKept.refl (h : Array NeedCell) : ActHeapKept h h := HeapKeeps.refl ActKept.refl h
 
 theorem ActHeapKept.trans {h1 h2 h3 : Array NeedCell} (k1 : ActHeapKept h1 h2) (k2 : ActHeapKept h2 h3) :
-    ActHeapKept h1 h3 := by
-  intro a c hc
-  obtain ⟨d, hd, kd⟩ := k1 a c hc
-  obtain ⟨e, he, ke⟩ := k2 a d hd
-  exact ⟨e, he, kd.trans ke⟩
+    ActHeapKept h1 h3 := HeapKeeps.trans (R := ActKept) ActKept.trans k1 k2
 
-theorem lt_of_get {h : Array NeedCell} {a : Nat} {c : NeedCell} (hc : h[a]? = some c) : a < h.size := by
-  rcases Nat.lt_or_ge a h.size with hl | hl
-  · exact hl
-  · rw [Array.getElem?_eq_none hl] at hc; cases hc
+theorem lt_of_get {h : Array NeedCell} {a : Nat} {c : NeedCell} (hc : h[a]? = some c) : a < h.size :=
+  HeapKeeps.lt_of_get hc
 
 /-- Heap extension by allocation keeps every existing cell exactly. -/
-theorem ActHeapKept.push (h : Array NeedCell) (c : NeedCell) : ActHeapKept h (h.push c) := by
-  intro a d hd
-  refine ⟨d, ?_, ActKept.refl d⟩
-  rw [Array.getElem?_push]
-  simp [Nat.ne_of_lt (lt_of_get hd), hd]
+theorem ActHeapKept.push (h : Array NeedCell) (c : NeedCell) : ActHeapKept h (h.push c) :=
+  HeapKeeps.push ActKept.refl h c
 
 /-- A write at `a` whose result keeps the VALUE state fact of the cell it rewrites. -/
 theorem ActHeapKept.modify (h : Array NeedCell) (a : Nat) (f : NeedCell → NeedCell)
-    (hf : ∀ c, h[a]? = some c → ActKept c (f c)) : ActHeapKept h (h.modify a f) := by
-  intro b c hc
-  rw [modify_get]
-  by_cases hab : a = b
-  · subst hab
-    exact ⟨f c, by simp [hc], hf c hc⟩
-  · exact ⟨c, by simp [hab, hc], ActKept.refl c⟩
+    (hf : ∀ c, h[a]? = some c → ActKept c (f c)) : ActHeapKept h (h.modify a f) :=
+  HeapKeeps.modify ActKept.refl h a f hf
 
 /-- **The entry-anchored write.** After `h0 ↦ h1` (kept), a write `g` at `a` keeps `h0`'s facts when
     it keeps, for the entry cell `c0` of `a`, the fact `c0` had. -/
 theorem ActHeapKept.modify_anchor {h0 h1 : Array NeedCell} (k : ActHeapKept h0 h1) (a : Nat)
     (g : NeedCell → NeedCell)
     (hg : ∀ c0 c1, h0[a]? = some c0 → ActKept c0 c1 → ActKept c0 (g c1)) :
-    ActHeapKept h0 (h1.modify a g) := by
-  intro b c hc
-  obtain ⟨c1, hc1, k1⟩ := k b c hc
-  rw [modify_get]
-  by_cases hab : a = b
-  · subst hab
-    exact ⟨g c1, by simp [hc1], hg c c1 hc k1⟩
-  · exact ⟨c1, by simp [hab, hc1], k1⟩
+    ActHeapKept h0 (h1.modify a g) :=
+  HeapKeeps.modify_anchor k a g hg
 
 /-- An off-target or same-field-preserving whole-cell write of the cell CURRENTLY at `a`. -/
 theorem ActHeapKept.set_bang (h : Array NeedCell) (a : Nat) (c c' : NeedCell) (hc : h[a]? = some c)
-    (hk : ActKept c c') : ActHeapKept h (h.set! a c') := by
-  intro b d hd
-  have ha := lt_of_get hc
-  by_cases hab : a = b
-  · subst hab
-    rw [hc] at hd; cases hd
-    exact ⟨c', by simp [Array.set!, ha], hk⟩
-  · exact ⟨d, by simp [Array.set!, hab, hd], ActKept.refl d⟩
+    (hk : ActKept c c') : ActHeapKept h (h.set! a c') :=
+  HeapKeeps.set_bang ActKept.refl h a c c' hc hk
 
 /-- `m` keeps every existing `evaluating` mark, over EVERY entry state, whatever its outcome
     (value or ordinary error; the state of both is `runState`'s). -/

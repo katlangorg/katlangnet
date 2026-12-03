@@ -170,7 +170,103 @@ theorem supply_needs_cases (source : Expr) (caller : EvalCtx) (values : ValEnv) 
   · right; rw [h]
 
 
-/-! ## Heap discipline -/
+/-! ## Heap discipline
+
+### A cell relation lifted to a heap
+
+The evaluator laws' relations of what an operation KEEPS of the cells present when it begins are
+one construction over a cell relation `R`: `HeapKeeps R h h'` says that every address present in
+the entry heap `h` is still present in the exit heap `h'`, holding a cell related by `R` to the
+cell `h` held there; cells appended after `h` are unconstrained. Its instances are `HeapKept`
+below (`R = CellKept`, ledger E-2), `AlgorithmProjectionLaws.HeapCore` (`CoreKept`, what
+recording a callee or receiver memo keeps), `MemoLinks.LinkHeapKept` (`LinkKept`, E-3) and
+`ActiveCells.ActHeapKept` (`ActKept`, E-18). Each instance keeps its named lemmas
+(`HeapKept.refl`, `LinkHeapKept.modify_anchor`, …) as restatements for its own relation alone, so
+no statement mentions another instance's relation; a proof may also apply a `HeapKeeps` lemma
+directly at its relation. `Publications.PubHeapKept` is no instance: it constrains the cells of
+the EXIT heap (every identity published there is accounted for in the entry heap).
+
+Each lemma takes exactly the cell-level premise its argument uses: reflexivity of `R` for an
+unchanged heap, appended cells and the untouched addresses of a write; transitivity for
+composition; nothing for the entry-anchored write, which judges the rewritten cell against the
+ENTRY cell. -/
+
+/-- `R` lifted to the pre-existing addresses of a heap: every cell of `h` is still present at its
+    address in `h'`, related by `R` to the cell `h` held there. -/
+def HeapKeeps (R : NeedCell → NeedCell → Prop) (h h' : Array NeedCell) : Prop :=
+  ∀ (a : Nat) (c : NeedCell), h[a]? = some c → ∃ c', h'[a]? = some c' ∧ R c c'
+
+namespace HeapKeeps
+
+variable {R : NeedCell → NeedCell → Prop}
+
+/-- An address that holds a cell is inside the heap. -/
+theorem lt_of_get {h : Array NeedCell} {a : Nat} {c : NeedCell} (hc : h[a]? = some c) :
+    a < h.size := by
+  rcases Nat.lt_or_ge a h.size with hl | hl
+  · exact hl
+  · rw [Array.getElem?_eq_none hl] at hc; cases hc
+
+theorem refl (hR : ∀ c, R c c) (h : Array NeedCell) : HeapKeeps R h h :=
+  fun _ c hc => ⟨c, hc, hR c⟩
+
+theorem trans (hR : ∀ {c d e}, R c d → R d e → R c e) {h1 h2 h3 : Array NeedCell}
+    (k1 : HeapKeeps R h1 h2) (k2 : HeapKeeps R h2 h3) : HeapKeeps R h1 h3 := by
+  intro a c hc
+  obtain ⟨d, hd, kd⟩ := k1 a c hc
+  obtain ⟨e, he, ke⟩ := k2 a d hd
+  exact ⟨e, he, hR kd ke⟩
+
+/-- Heap extension by allocation keeps every existing cell exactly. -/
+theorem push (hR : ∀ c, R c c) (h : Array NeedCell) (c : NeedCell) : HeapKeeps R h (h.push c) := by
+  intro a d hd
+  refine ⟨d, ?_, hR d⟩
+  rw [Array.getElem?_push]
+  simp [Nat.ne_of_lt (lt_of_get hd), hd]
+
+/-- Heap extension by a block of appended cells keeps every existing cell exactly. -/
+theorem append (hR : ∀ c, R c c) (h l : Array NeedCell) : HeapKeeps R h (h ++ l) := by
+  intro a d hd
+  exact ⟨d, by rw [Array.getElem?_append_left (lt_of_get hd), hd], hR d⟩
+
+/-- A write at `a` whose result is related to the cell it rewrites; every other cell is untouched. -/
+theorem modify (hR : ∀ c, R c c) (h : Array NeedCell) (a : Nat) (f : NeedCell → NeedCell)
+    (hf : ∀ c, h[a]? = some c → R c (f c)) : HeapKeeps R h (h.modify a f) := by
+  intro b c hc
+  rw [Array.getElem?_modify]
+  by_cases hab : a = b
+  · subst hab
+    exact ⟨f c, by simp [hc], hf c hc⟩
+  · exact ⟨c, by simp [hab, hc], hR c⟩
+
+/-- **The entry-anchored write.** After `h0 ↦ h1` (kept), a write `g` at `a` keeps `h0`'s facts when
+    it keeps, for the entry cell `c0` of `a`, every fact `c0` had — even if `g` overwrites a fact
+    first established between `h0` and `h1`. Every other address keeps its `h0 ↦ h1` relation. -/
+theorem modify_anchor {h0 h1 : Array NeedCell} (k : HeapKeeps R h0 h1) (a : Nat)
+    (g : NeedCell → NeedCell) (hg : ∀ c0 c1, h0[a]? = some c0 → R c0 c1 → R c0 (g c1)) :
+    HeapKeeps R h0 (h1.modify a g) := by
+  intro b c hc
+  obtain ⟨c1, hc1, k1⟩ := k b c hc
+  rw [Array.getElem?_modify]
+  by_cases hab : a = b
+  · subst hab
+    exact ⟨g c1, by simp [hc1], hg c c1 hc k1⟩
+  · exact ⟨c1, by simp [hab, hc1], k1⟩
+
+/-- A whole-cell write of the cell CURRENTLY at `a` with a related cell. -/
+theorem set_bang (hR : ∀ c, R c c) (h : Array NeedCell) (a : Nat) (c c' : NeedCell)
+    (hc : h[a]? = some c) (hk : R c c') : HeapKeeps R h (h.set! a c') := by
+  intro b d hd
+  have ha := lt_of_get hc
+  by_cases hab : a = b
+  · subst hab
+    rw [hc] at hd; cases hd
+    exact ⟨c', by simp [Array.set!, ha], hk⟩
+  · exact ⟨d, by simp [Array.set!, hab, hd], hR d⟩
+
+end HeapKeeps
+
+/-! ### The established discipline: suspension, completed VALUE, prepared supply, route -/
 
 structure CellKept (c c' : NeedCell) : Prop where
   suspension : c'.suspension = c.suspension
@@ -185,27 +281,17 @@ theorem CellKept.trans {c d e : NeedCell} (h1 : CellKept c d) (h2 : CellKept d e
   ⟨h2.suspension.trans h1.suspension, fun o h => h2.completed o (h1.completed o h),
     fun o h => h2.prepared o (h1.prepared o h), fun r h => h2.routed r (h1.routed r h)⟩
 
-def HeapKept (h h' : Array NeedCell) : Prop :=
-  ∀ (a : Nat) (c : NeedCell), h[a]? = some c → ∃ c', h'[a]? = some c' ∧ CellKept c c'
+/-- Every cell of `h` is still present at its address in `h'`, with its suspension, completed VALUE,
+    prepared supply and recorded route: `CellKept` lifted by `HeapKeeps`. -/
+def HeapKept (h h' : Array NeedCell) : Prop := HeapKeeps CellKept h h'
 
-theorem HeapKept.refl (h : Array NeedCell) : HeapKept h h := fun _ c hc => ⟨c, hc, CellKept.refl c⟩
+theorem HeapKept.refl (h : Array NeedCell) : HeapKept h h := HeapKeeps.refl CellKept.refl h
 
 theorem HeapKept.trans {h1 h2 h3 : Array NeedCell} (k1 : HeapKept h1 h2) (k2 : HeapKept h2 h3) :
-    HeapKept h1 h3 := by
-  intro a c hc
-  obtain ⟨d, hd, kd⟩ := k1 a c hc
-  obtain ⟨e, he, ke⟩ := k2 a d hd
-  exact ⟨e, he, kd.trans ke⟩
+    HeapKept h1 h3 := HeapKeeps.trans (R := CellKept) CellKept.trans k1 k2
 
-theorem HeapKept.push (h : Array NeedCell) (c : NeedCell) : HeapKept h (h.push c) := by
-  intro a d hd
-  refine ⟨d, ?_, CellKept.refl d⟩
-  have hlt : a < h.size := by
-    rcases Nat.lt_or_ge a h.size with hl | hl
-    · exact hl
-    · rw [Array.getElem?_eq_none hl] at hd; cases hd
-  rw [Array.getElem?_push]
-  simp [Nat.ne_of_lt hlt, hd]
+theorem HeapKept.push (h : Array NeedCell) (c : NeedCell) : HeapKept h (h.push c) :=
+  HeapKeeps.push CellKept.refl h c
 
 /-- A computation is DISCIPLINED when it keeps every existing cell's suspension, completed
     VALUE and prepared plan supply (it may allocate cells, project CALLABLE, begin VALUE of a
@@ -428,13 +514,8 @@ theorem modify_get (h : Array NeedCell) (a b : Nat) (f : NeedCell → NeedCell) 
 
 /-- A write at `a` whose result keeps the cell (per `CellKept`) keeps the heap. -/
 theorem HeapKept.modify (h : Array NeedCell) (a : Nat) (f : NeedCell → NeedCell)
-    (hf : ∀ c, h[a]? = some c → CellKept c (f c)) : HeapKept h (h.modify a f) := by
-  intro b c hc
-  rw [modify_get]
-  by_cases hab : a = b
-  · subst hab
-    exact ⟨f c, by simp [hc], hf c hc⟩
-  · exact ⟨c, by simp [hab, hc], CellKept.refl c⟩
+    (hf : ∀ c, h[a]? = some c → CellKept c (f c)) : HeapKept h (h.modify a f) :=
+  HeapKeeps.modify CellKept.refl h a f hf
 
 /-- The one-cell bookkeeping write `modify a g` where `g` keeps the suspension: every other cell
     is untouched, and cell `a` keeps its suspension. -/
@@ -455,15 +536,10 @@ theorem bookkeeping_get (h : Array NeedCell) (a b : Nat) (g : NeedCell → NeedC
 
 theorem keep_withPlan_preparing (s : EvalState) (a : Nat) (cell : NeedCell)
     (h : s.needs[a]? = some cell) (hp : cell.plan = .unprepared) :
-    HeapKept s.needs (withPlan a .preparing s).needs := by
-  intro b c hc
-  by_cases hab : a = b
-  · subst hab
+    HeapKept s.needs (withPlan a .preparing s).needs :=
+  HeapKept.modify s.needs a _ fun c hc => by
     rw [h] at hc; cases hc
-    refine ⟨{ cell with plan := .preparing }, by simp [withPlan, modify_get, h], rfl, fun _ ho => ho, ?_,
-      fun _ ho => ho⟩
-    intro o ho; rw [hp] at ho; cases ho
-  · exact ⟨c, by simp [withPlan, modify_get, hab, hc], CellKept.refl c⟩
+    exact ⟨rfl, fun _ ho => ho, fun o ho => (by rw [hp] at ho; cases ho), fun _ ho => ho⟩
 
 
 /-- **Preparation is disciplined**: it writes only the plan record of its own cell `a`, and
@@ -492,23 +568,12 @@ theorem disciplined_prepare (ev : NeedSupply.SpreadEval)
         (withPlan a .preparing s) = r
       have kf := disciplined_form ev hev shape.caller shape.values shape.args (withPlan a .preparing s)
       rw [hr] at kf
-      intro b c hc
-      by_cases hab : a = b
-      · subst hab
-        rw [h] at hc
-        cases hc
-        -- cell `a`: through the `preparing` mark, the formation and the record.
-        have h1 : (withPlan a .preparing s).needs[a]? = some { cell with plan := .preparing } := by
-          simp [withPlan, modify_get, h]
-        obtain ⟨c1, hc1, k1⟩ := kf a _ h1
-        refine ⟨{ c1 with plan := .prepared r.1 }, by simp [withPlan, modify_get, hc1], ?_⟩
-        refine ⟨k1.suspension, fun o ho => k1.completed o ho, fun o ho => ?_, fun r hr => k1.routed r hr⟩
-        rw [hp] at ho
-        cases ho
-      · have h1 : (withPlan a .preparing s).needs[b]? = some c := by
-          simp [withPlan, modify_get, hab, hc]
-        obtain ⟨c1, hc1, k1⟩ := kf b c h1
-        exact ⟨c1, by simp [withPlan, modify_get, hab, hc1], k1⟩
+      -- The record is entry-anchored: it keeps every fact of the ENTRY cell `a`, whose plan was
+      -- `unprepared`, through the `preparing` mark and the formation.
+      refine HeapKeeps.modify_anchor ((keep_withPlan_preparing s a cell h hp).trans kf) a _ ?_
+      intro c0 c1 h0 k1
+      rw [h] at h0; cases h0
+      exact ⟨k1.suspension, k1.completed, fun o ho => (by rw [hp] at ho; cases ho), k1.routed⟩
 
 /-- A route's effective shape keeps the plan's captured caller context and values (only an
     extension changes the callee and the bundle). -/
@@ -765,6 +830,14 @@ theorem disciplined_suspendedValue (ev : Expr → EvalCtx → ValEnv → EvalM C
 def withState (a : Nat) (st : NeedState) (s : EvalState) : EvalState :=
   { s with needs := s.needs.modify a (fun c => { c with state := st }) }
 
+/-- The `evaluating` mark the VALUE shell writes on a SUSPENDED cell keeps the heap. -/
+theorem keep_withState_evaluating (s : EvalState) (a : Nat) (cell : NeedCell)
+    (h : s.needs[a]? = some cell) (hs : cell.state = .suspended) :
+    HeapKept s.needs (withState a .evaluating s).needs :=
+  HeapKept.modify s.needs a _ fun c hc => by
+    rw [h] at hc; cases hc
+    exact ⟨rfl, fun o ho => (by rw [hs] at ho; cases ho), fun _ ho => ho, fun _ ho => ho⟩
+
 /-- **The VALUE completion shell is disciplined** whenever its callbacks are: it begins and
     completes only a SUSPENDED cell, so no completed VALUE is ever overwritten, and it touches
     no suspension and no prepared plan. -/
@@ -801,33 +874,15 @@ theorem disciplined_step (ev : Expr → EvalCtx → ValEnv → EvalM CountedResu
       cases hinc : outcome.isIncomplete with
       | true =>
         rw [KatLang.NeedControl.Memo.suspended_incomplete ev route demand a s t cell outcome h hs hr hinc]
-        refine HeapKept.trans ?_ kv
-        intro b c hc
-        by_cases hab : a = b
-        · subst hab
-          rw [h] at hc; cases hc
-          refine ⟨{ cell with state := .evaluating }, by simp [withState, modify_get, h], rfl, ?_, fun _ ho => ho,
-            fun _ ho => ho⟩
-          intro o ho; rw [hs] at ho; cases ho
-        · exact ⟨c, by simp [withState, modify_get, hab, hc], CellKept.refl c⟩
+        exact (keep_withState_evaluating s a cell h hs).trans kv
       | false =>
       rw [KatLang.NeedControl.Memo.suspended_retains_state ev route demand a s t cell outcome h hs hr hinc]
-      intro b c hc
-      by_cases hab : a = b
-      · subst hab
-        rw [h] at hc
-        cases hc
-        have h1 : (withState a .evaluating s).needs[a]? = some { cell with state := .evaluating } := by
-          simp [withState, modify_get, h]
-        obtain ⟨c1, hc1, k1⟩ := kv a _ h1
-        refine ⟨{ c1 with state := .completed outcome }, by simp [modify_get, hc1], ?_⟩
-        refine ⟨k1.suspension, fun o ho => ?_, fun o ho => k1.prepared o ho, fun r hr => k1.routed r hr⟩
-        rw [hs] at ho
-        cases ho
-      · have h1 : (withState a .evaluating s).needs[b]? = some c := by
-          simp [withState, modify_get, hab, hc]
-        obtain ⟨c1, hc1, k1⟩ := kv b c h1
-        exact ⟨c1, by simp [modify_get, hab, hc1], k1⟩
+      -- The completion is entry-anchored: the ENTRY cell `a` was `suspended`, so it had no
+      -- completed VALUE to overwrite, through the `evaluating` mark and the evaluation.
+      refine HeapKeeps.modify_anchor ((keep_withState_evaluating s a cell h hs).trans kv) a _ ?_
+      intro c0 c1 h0 k1
+      rw [h] at h0; cases h0
+      exact ⟨k1.suspension, fun o ho => (by rw [hs] at ho; cases ho), k1.prepared, k1.routed⟩
 
 
 /-! ## META: stable, inert reification (actual `NeedPlan.reify`) -/
@@ -1444,10 +1499,8 @@ def ordinaryCall (route : NeedPlan.Route) (a : Nat)
   pure (reCountValueBoundary result)
 
 theorem valid_of_get {h : Array NeedCell} {a : Nat} {c : NeedCell} (hc : h[a]? = some c) :
-    a < h.size := by
-  rcases Nat.lt_or_ge a h.size with hl | hl
-  · exact hl
-  · rw [Array.getElem?_eq_none hl] at hc; cases hc
+    a < h.size :=
+  HeapKeeps.lt_of_get hc
 
 /-- An oblivious step from a state whose record at `a` is `p` ends in a state whose record is `p`. -/
 theorem oblivious_keeps_record {α : Type} {m : EvalM α} {a : Nat} (hm : Oblivious a m)

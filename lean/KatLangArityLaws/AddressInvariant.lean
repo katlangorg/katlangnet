@@ -423,10 +423,8 @@ theorem Inv.toStateValid {s : EvalState} (v : Inv s) : StateValid s := by
   rw [hs] at this
   exact this.1
 
-theorem lt_of_getElem? {h : Array NeedCell} {a : Nat} {c : NeedCell} (hc : h[a]? = some c) : a < h.size := by
-  rcases Nat.lt_or_ge a h.size with hl | hl
-  · exact hl
-  · rw [Array.getElem?_eq_none hl] at hc; cases hc
+theorem lt_of_getElem? {h : Array NeedCell} {a : Nat} {c : NeedCell} (hc : h[a]? = some c) : a < h.size :=
+  KatLang.CallPlan.HeapKeeps.lt_of_get hc
 
 /-! ## The invariant-indexed run contract -/
 

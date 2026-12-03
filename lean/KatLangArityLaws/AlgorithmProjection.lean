@@ -101,39 +101,26 @@ structure CoreKept (c d : NeedCell) : Prop where
 
 theorem CoreKept.refl (c : NeedCell) : CoreKept c c := ⟨rfl, rfl, rfl, rfl⟩
 
-/-- A heap step that keeps the core of every existing cell. -/
-def HeapCore (h h' : Array NeedCell) : Prop :=
-  ∀ (b : Nat) (c : NeedCell), h[b]? = some c → ∃ d, h'[b]? = some d ∧ CoreKept c d
+theorem CoreKept.trans {c d e : NeedCell} (h1 : CoreKept c d) (h2 : CoreKept d e) : CoreKept c e :=
+  ⟨h2.suspension.trans h1.suspension, h2.state.trans h1.state, h2.callable.trans h1.callable,
+    h2.plan.trans h1.plan⟩
 
-theorem HeapCore.refl (h : Array NeedCell) : HeapCore h h :=
-  fun _ c hc => ⟨c, hc, CoreKept.refl c⟩
+/-- A heap step that keeps the core of every existing cell: `CoreKept` lifted by the shared
+    `CallPlan.HeapKeeps`, whose lemmas the ones below restate for `CoreKept` alone. -/
+def HeapCore (h h' : Array NeedCell) : Prop := HeapKeeps CoreKept h h'
+
+theorem HeapCore.refl (h : Array NeedCell) : HeapCore h h := HeapKeeps.refl CoreKept.refl h
 
 theorem HeapCore.trans {h1 h2 h3 : Array NeedCell} (a : HeapCore h1 h2) (b : HeapCore h2 h3) :
-    HeapCore h1 h3 := by
-  intro x c hc
-  obtain ⟨d, hd, k1⟩ := a x c hc
-  obtain ⟨e, he, k2⟩ := b x d hd
-  exact ⟨e, he, ⟨k2.suspension.trans k1.suspension, k2.state.trans k1.state,
-    k2.callable.trans k1.callable, k2.plan.trans k1.plan⟩⟩
+    HeapCore h1 h3 := HeapKeeps.trans (R := CoreKept) CoreKept.trans a b
 
-theorem HeapCore.push (h : Array NeedCell) (n : NeedCell) : HeapCore h (h.push n) := by
-  intro x c hc
-  refine ⟨c, ?_, CoreKept.refl c⟩
-  have hlt : x < h.size := by
-    rcases Nat.lt_or_ge x h.size with hl | hl
-    · exact hl
-    · rw [Array.getElem?_eq_none hl] at hc; cases hc
-  rw [Array.getElem?_push]
-  simp [Nat.ne_of_lt hlt, hc]
+theorem HeapCore.push (h : Array NeedCell) (n : NeedCell) : HeapCore h (h.push n) :=
+  HeapKeeps.push CoreKept.refl h n
 
 /-- Recording a callee or receiver memo keeps every cell's core. -/
 theorem HeapCore.memo (h : Array NeedCell) (a : Nat) (f : NeedCell → NeedCell)
-    (hf : ∀ c, CoreKept c (f c)) : HeapCore h (h.modify a f) := by
-  intro x c hc
-  by_cases hx : a = x
-  · subst hx
-    exact ⟨f c, by simp [Array.getElem?_modify, hc], hf c⟩
-  · exact ⟨c, by simp [Array.getElem?_modify, hx, hc], CoreKept.refl c⟩
+    (hf : ∀ c, CoreKept c (f c)) : HeapCore h (h.modify a f) :=
+  HeapKeeps.modify CoreKept.refl h a f (fun c _ => hf c)
 
 /-! ## Reading a parameter's activation and supplying a cell -/
 

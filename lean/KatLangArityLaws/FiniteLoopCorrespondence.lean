@@ -2651,14 +2651,11 @@ theorem Retained.ofRun (c : EvalCall) {s t : EvalState} {o : Except Error c.Ret}
   rw [h] at hd hl hk
   exact ⟨hd, hl, hk⟩
 
-theorem get_append_of_get {h : Array NeedCell} (l : Array NeedCell) {a : Nat} {c : NeedCell}
-    (hc : h[a]? = some c) : (h ++ l)[a]? = some c := by
-  have hlt := KatLang.MemoLinks.lt_of_get hc
-  rw [Array.getElem?_append_left hlt, hc]
-
+/-- Appending the Ready cells keeps every earlier cell exactly (`CallPlan.HeapKeeps.append`) and
+    touches no published entry. -/
 theorem Retained.pushReady (s : EvalState) (ys : List Result) : Retained s (pushReady s ys) :=
-  ⟨fun _ c hc => ⟨c, get_append_of_get _ hc, KatLang.CallPlan.CellKept.refl c⟩,
-   fun _ c hc => ⟨c, get_append_of_get _ hc, KatLang.MemoLinks.LinkKept.refl c⟩,
+  ⟨KatLang.CallPlan.HeapKeeps.append KatLang.CallPlan.CellKept.refl _ _,
+   KatLang.CallPlan.HeapKeeps.append KatLang.MemoLinks.LinkKept.refl _ _,
    fun _ _ h => h⟩
 
 /-- **NO ROLLBACK (`repeat`).** Whatever a finite run ends in, an ordinary error included, every
