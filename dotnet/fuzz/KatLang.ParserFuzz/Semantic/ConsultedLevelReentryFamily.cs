@@ -22,7 +22,7 @@ namespace KatLang.ParserFuzz;
 /// <c>D</c> through <c>L</c>'s name, the alias declared beside <c>L</c> or <c>M.L.D</c> (<see cref="OutsideRoute"/>).</para>
 ///
 /// <para><b>The binding.</b> In a RE-ENTRY case <c>U</c> reads <c>L</c>'s own parameter <c>z</c>, alone at the
-/// program's root or in an enclosing <c>M(m)</c>, or beside <c>m</c> (<c>z + m</c>). Without the consulted level's
+/// program's root or in an enclosing <c>M(m)</c>, or beside <c>m</c> (<c>z + m</c>). In the base, without the consulted level's
 /// landing the reader inside <c>L</c> settles <c>D</c>'s walk under a key above <c>L</c> that the share keeps for every
 /// site with a matching absence record, and the outside reader, checked from <c>L</c>'s parent, takes it and publishes
 /// <c>z@-1</c>: an owner on no level of its chain. The series' overflowed inside record already restricts reuse to
@@ -48,6 +48,16 @@ namespace KatLang.ParserFuzz;
 /// either reader's chain holds a <c>Qk</c>, so the inside settlement's absence record lists each of them. At
 /// <c>SettlementShare.MaxFootprint</c> owners the record is full, one more makes it unavailable. A RECOVERY TREE: the
 /// sibling-member reader's shape with four front-end diagnostics (<see cref="ConsultedLevelReentryCase.Recovering"/>).</para>
+///
+/// <para><b>The shared-settlement series</b> (2026-12-04) follows the recovery tree: the absence series' program with
+/// <c>MaxFootprint - 1</c>, <c>MaxFootprint</c> and <c>MaxFootprint + 1</c> absent owners and <c>M</c>'s own reader
+/// <c>public Z = M.L.D + m</c> after <c>P</c> (<see cref="ConsultedLevelReentryCase.ReaderInM"/>). <c>M</c>'s level is
+/// settled before <c>L</c>'s and <c>P</c>'s, so <c>Z</c>'s settlement of <c>D</c>'s walk, computed from <c>M</c>, is
+/// the first one the share can keep. The outside reader <c>X</c> asks for the same key from the same site and takes it,
+/// absorbing its absence record into its own. The inside reader meets it from <c>L</c>. In the re-entry case the record
+/// lists <c>L</c>, whose <c>z</c> is on no level of <c>M</c>'s chain. It is complete at <c>MaxFootprint - 1</c> owners and
+/// unavailable from <c>MaxFootprint</c>. The control's record lists the owners alone and is unavailable only at
+/// <c>MaxFootprint + 1</c>.</para>
 /// </summary>
 internal static class ConsultedLevelReentryFamily
 {
@@ -81,7 +91,7 @@ internal static class ConsultedLevelReentryFamily
 
         /// <summary>
         /// <c>N(w) = { public B = M.L.D + w ⏎ w }</c>, with <c>L</c>'s output row <c>N(2)</c>: <c>B</c> in <c>L</c>'s own
-        /// member, one level below <c>L</c> (the absence series only).
+        /// member, one level below <c>L</c> (the absence and shared-settlement series).
         /// </summary>
         Nested,
     }
@@ -130,7 +140,8 @@ internal static class ConsultedLevelReentryFamily
 
     /// <summary>
     /// The base's 27 re-entry cases in (route, inside reader, outside reader) order and their 27 controls, then the
-    /// qualified re-entry cases, the absence series and the recovery tree, each group's re-entry cases before its controls.
+    /// qualified re-entry cases, the absence series, the recovery tree and the shared-settlement series, each group's
+    /// re-entry cases before its controls.
     /// </summary>
     internal static IReadOnlyList<ConsultedLevelReentryCase> Cases { get; } = Build();
 
@@ -153,12 +164,16 @@ internal static class ConsultedLevelReentryFamily
 /// <summary>One generated case of <see cref="ConsultedLevelReentryFamily"/>.</summary>
 /// <param name="AbsentOwners">
 /// How many root-level owners <c>Qk(ak) = { public V = ak ⏎ V }</c> precede the program, with <c>D</c> reading
-/// <c>C + Apply([Q1.V, …])</c>: the absence series' only factor, 0 elsewhere.
+/// <c>C + Apply([Q1.V, …])</c>. Both the absence and shared-settlement series vary this count. Other groups have none.
 /// </param>
 /// <param name="Recovering">
 /// A RECOVERY TREE: <c>L</c> also opens the undeclared <c>Nowhere</c> and the algorithm <c>Apply</c>, which has a
 /// parameter and so is no provider; <c>L</c>'s output row adds the undeclared <c>Missing</c>; and the sibling reader
 /// <c>P(p)</c> has no output. The front end reports each and still publishes the elaborated tree's metadata.
+/// </param>
+/// <param name="ReaderInM">
+/// The shared-settlement series: <c>M</c> also declares its own reader <c>public Z = M.L.D + m</c> after <c>P</c>, whose
+/// settlement of <c>D</c>'s walk from <c>M</c> is computed before either other reader's.
 /// </param>
 internal sealed partial record ConsultedLevelReentryCase(
     ConsultedLevelReentryFamily.Binding Binding,
@@ -167,7 +182,8 @@ internal sealed partial record ConsultedLevelReentryCase(
     ConsultedLevelReentryFamily.OutsideReader Outside,
     ConsultedLevelReentryFamily.OutsideRoute OutsideRoute,
     int AbsentOwners = 0,
-    bool Recovering = false)
+    bool Recovering = false,
+    bool ReaderInM = false)
 {
     /// <summary>Whether this is the control of its shape: the binding is owned at an outer level.</summary>
     public bool IsControl => Binding == ConsultedLevelReentryFamily.Binding.WrappedOuter;
@@ -185,7 +201,10 @@ internal sealed partial record ConsultedLevelReentryCase(
     public bool DeclaresOutsideAlias
         => Route == ConsultedLevelReentryFamily.Route.AliasOutside || OutsideRoute == ConsultedLevelReentryFamily.OutsideRoute.Alias;
 
-    /// <summary>Whether this is a case of the absence series: the hand-written deeper program, grown by absent owners.</summary>
+    /// <summary>
+    /// Whether the case has the absence series' program: the hand-written deeper program, grown by absent owners. The
+    /// shared-settlement series (<see cref="ReaderInM"/>) has it too.
+    /// </summary>
     public bool InAbsenceSeries => Inside == ConsultedLevelReentryFamily.InsideReader.Nested;
 
     /// <summary>
@@ -196,11 +215,13 @@ internal sealed partial record ConsultedLevelReentryCase(
 
     /// <summary>
     /// The stable case id: <c>clr/{binding}/{route}-{inside reader}/{outside reader}-{outside route}</c>, then
-    /// <c>/absent-{n}</c> for absent owners and <c>/recovery</c> for a recovery tree.
+    /// <c>/absent-{n}</c> for absent owners, <c>/recovery</c> for a recovery tree and <c>/reader-in-m</c> for the
+    /// shared-settlement series.
     /// </summary>
     public string Id => $"clr/{Kebab(Binding)}/{Kebab(Route)}-{Kebab(Inside)}/{Kebab(Outside)}-{Kebab(OutsideRoute)}"
         + (AbsentOwners > 0 ? string.Create(CultureInfo.InvariantCulture, $"/absent-{AbsentOwners}") : "")
-        + (Recovering ? "/recovery" : "");
+        + (Recovering ? "/recovery" : "")
+        + (ReaderInM ? "/reader-in-m" : "");
 
     /// <summary>The source program (LF line ends, two-space indentation, a final LF).</summary>
     public string Source
@@ -255,8 +276,12 @@ internal sealed partial record ConsultedLevelReentryCase(
                 ConsultedLevelReentryFamily.OutsideReader.Row => [$"{{ public X = Apply({outside})", "  X }.X"],
                 ConsultedLevelReentryFamily.OutsideReader.Member when Recovering => ["P(p) = {", $"  public X = {outside}", "}", "L(1)"],
                 ConsultedLevelReentryFamily.OutsideReader.Member => ["P(p) = {", $"  public X = {outside}", "  p", "}", "L(1)"],
-                _ => ["P(p) = {", "  R(r) = {", $"    public X = {outside} + r", "    r", "  }", "  R(p)", "}", "L(1) + P(3)"],
+                _ => ["P(p) = {", "  R(r) = {", $"    public X = {outside} + r", "    r", "  }", "  R(p)", "}"],
             });
+            if (ReaderInM)
+                body.Add("public Z = M.L.D + m");
+            if (Outside == ConsultedLevelReentryFamily.OutsideReader.Deeper)
+                body.Add("L(1) + P(3)");
 
             var text = new StringBuilder();
             if (DeclaresApply)

@@ -24,8 +24,8 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 4869
-- guarded: 4706 (773 may capture calls, 3933 cannot)
+- corpus programs: 4875
+- guarded: 4712 (773 may capture calls, 3939 cannot)
 - excluded: 163
   language-spec: 888 programs, 752 guarded (102 may capture calls), 112 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2821 programs, 2808 guarded (131 may capture calls), 13 excluded: the source does not parse (Lean has no surface parser)
@@ -34,7 +34,7 @@ Partition (machine-checked by the `*.length` guards below; nothing is sampled):
   host-parent: 266 programs, 266 guarded (139 may capture calls)
   modules: 15 programs, 12 guarded (0 may capture calls), 3 excluded: C#-only by the corpus's reviewed reason
   planned-loop-temps: 36 programs, 36 guarded (36 may capture calls)
-  consulted-level-reentry: 80 programs, 78 guarded (0 may capture calls), 2 excluded: invalid front-end programs (Lean has no surface front end)
+  consulted-level-reentry: 86 programs, 84 guarded (0 may capture calls), 2 excluded: invalid front-end programs (Lean has no surface front end)
 
 Exclusion rules that currently exclude nothing: a tree the structural preflight refuses (no
 run admits it); a tree that holds a deferred module region (C#'s first clause; Lean has no
@@ -9454,6 +9454,12 @@ def plannedLoopTempPrograms : List Expr := [
 #guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedNestedDeeperQualified == false
 #guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent16 == false
 #guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent17 == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothQualifiedNestedDeeperQualifiedAbsent15ReaderInM == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothQualifiedNestedDeeperQualifiedAbsent16ReaderInM == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothQualifiedNestedDeeperQualifiedAbsent17ReaderInM == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent15ReaderInM == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent16ReaderInM == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent17ReaderInM == false
 
 /-- The guarded programs of this corpus, listed by the loop that emits the guards above; the
     expected totals are computed independently from the corpus partition and from C#'s verdicts. -/
@@ -9535,10 +9541,16 @@ def consultedLevelReentryPrograms : List Expr := [
   ConsultedLevelReentryFamily.clrWrappedBothQualifiedNestedDeeperQualifiedAbsent17,
   ConsultedLevelReentryFamily.clrWrappedOuterQualifiedNestedDeeperQualified,
   ConsultedLevelReentryFamily.clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent16,
-  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent17
+  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent17,
+  ConsultedLevelReentryFamily.clrWrappedBothQualifiedNestedDeeperQualifiedAbsent15ReaderInM,
+  ConsultedLevelReentryFamily.clrWrappedBothQualifiedNestedDeeperQualifiedAbsent16ReaderInM,
+  ConsultedLevelReentryFamily.clrWrappedBothQualifiedNestedDeeperQualifiedAbsent17ReaderInM,
+  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent15ReaderInM,
+  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent16ReaderInM,
+  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent17ReaderInM
 ]
-#guard consultedLevelReentryPrograms.length == 78
+#guard consultedLevelReentryPrograms.length == 84
 #guard (consultedLevelReentryPrograms.filter Expr.mayCaptureCalls).length == 0
 
--- 4706 gate guards over 4869 corpus programs.
+-- 4712 gate guards over 4875 corpus programs.
 end KatLang.MayCaptureCallsCorpus

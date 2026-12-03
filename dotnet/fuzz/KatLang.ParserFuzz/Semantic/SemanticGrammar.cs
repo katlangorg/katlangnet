@@ -224,12 +224,13 @@ internal static class SemanticGrammar
 
     /// <summary>
     /// A complete frontend program of <see cref="ConsultedLevelReentryFamily"/>. The outside reader follows the namespace
-    /// in source order. The first pick is the group: the base, then qualified re-entry, the absence series and the
-    /// recovery tree, so the base's cases keep their order. Within each group the control is picked first.
+    /// in source order. The first pick is the group: the base, then qualified re-entry, the absence series, the
+    /// recovery tree and the shared-settlement series, so every earlier group's cases keep their order. Within each
+    /// group the control is picked first.
     /// </summary>
     internal static ConsultedLevelReentryCase BuildConsultedLevelReentry(SemanticChooser chooser)
     {
-        var group = chooser.Pick("reentry.group", 4);
+        var group = chooser.Pick("reentry.group", 5);
         var outerControl = chooser.Pick("reentry.outerControl", 2) == 1;
         switch (group)
         {
@@ -270,11 +271,25 @@ internal static class SemanticGrammar
                     ConsultedLevelReentryFamily.OutsideReader.Deeper, ConsultedLevelReentryFamily.OutsideRoute.Qualified, absent);
             }
 
-            default:
+            case 3:
                 // A RECOVERY TREE of the sibling-member reader's shape.
                 return new(outerControl ? ConsultedLevelReentryFamily.Binding.WrappedOuter : ConsultedLevelReentryFamily.Binding.RootLevel,
                     ConsultedLevelReentryFamily.Route.Name, ConsultedLevelReentryFamily.InsideReader.Member,
                     ConsultedLevelReentryFamily.OutsideReader.Member, ConsultedLevelReentryFamily.OutsideRoute.Name, Recovering: true);
+
+            default:
+            {
+                // THE SHARED-SETTLEMENT SERIES: the absence series' program with M's own reader Z, at MaxFootprint - 1,
+                // MaxFootprint and MaxFootprint + 1 owners. The re-entry case's record also lists L, so it is full at the
+                // first count and past its limit from the second; the control's is full at the second and past it at the third.
+                int[] absentOwners = [PropertyExposureResolver.SettlementShare.MaxFootprint - 1, PropertyExposureResolver.SettlementShare.MaxFootprint,
+                    PropertyExposureResolver.SettlementShare.MaxFootprint + 1];
+                var absent = absentOwners[chooser.Pick("reentry.absentOwners", absentOwners.Length)];
+                return new(outerControl ? ConsultedLevelReentryFamily.Binding.WrappedOuter : ConsultedLevelReentryFamily.Binding.WrappedBoth,
+                    ConsultedLevelReentryFamily.Route.Qualified, ConsultedLevelReentryFamily.InsideReader.Nested,
+                    ConsultedLevelReentryFamily.OutsideReader.Deeper, ConsultedLevelReentryFamily.OutsideRoute.Qualified, absent,
+                    ReaderInM: true);
+            }
         }
     }
 

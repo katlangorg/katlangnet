@@ -213,9 +213,12 @@ public class MayCaptureCallsLeanArtifactTests
         }
     }
 
-    private const int MinimumGuardedPrograms = 3865;
-    private const int MinimumFiredPrograms = 499;
-    private const int MinimumQuietPrograms = 3366;
+    // The checked baseline of 2026-12-04, recounted from the generated artifact's partition: 4,712 guarded programs,
+    // 773 that may capture calls and 3,939 that cannot. The previous floors (3,865 and 499 from 2026-11-21, 3,366 from
+    // 2026-11-18) trailed the corpus by 841 guarded programs (4,706 on 2026-12-03).
+    private const int MinimumGuardedPrograms = 4712;
+    private const int MinimumFiredPrograms = 773;
+    private const int MinimumQuietPrograms = 3939;
 
     [Fact]
     public async Task OpenTargetRefusalCases_StillRequireCallCapture()

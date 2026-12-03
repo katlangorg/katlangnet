@@ -17,7 +17,8 @@ internal sealed partial record ConsultedLevelReentryCase
     /// <summary>The Lean definition's name.</summary>
     public string LeanName => $"clr{Binding}{Route}{Inside}{Outside}{OutsideRoute}"
         + (AbsentOwners > 0 ? string.Create(CultureInfo.InvariantCulture, $"Absent{AbsentOwners}") : "")
-        + (Recovering ? "Recovery" : "");
+        + (Recovering ? "Recovery" : "")
+        + (ReaderInM ? "ReaderInM" : "");
 
     /// <summary>
     /// THE CONSTRUCTED CLASSIFICATION of every declaration. <c>D</c> reads <c>C</c> through the open of <c>T.U</c>, whose
@@ -28,8 +29,10 @@ internal sealed partial record ConsultedLevelReentryCase
     /// <c>L</c> requires what is bound above it, <c>m</c>, and an alias of <c>L</c> reads <c>L</c>. The outside reader
     /// keeps only requirements reachable from its own check site (owner decision Q1): never <c>L</c>'s <c>z</c>,
     /// <c>m</c> when <c>M</c> binds it, and <c>R</c>'s <c>r</c>. For the same reason <c>D</c> requires no absent owner's
-    /// <c>ak</c>: each <c>Qk.V</c> requires its own <c>ak</c>, and <c>Qk</c> is on no level of <c>D</c>'s chain. Every
-    /// other declaration is exported; a recovery tree's declarations are classified as their clean counterparts'.
+    /// <c>ak</c>: each <c>Qk.V</c> requires its own <c>ak</c>, and <c>Qk</c> is on no level of <c>D</c>'s chain. <c>M</c>'s
+    /// own reader <c>Z</c> is such an outside reader at <c>M</c> itself and also adds <c>m</c>, so it requires <c>m</c> at
+    /// position 0 alone. Every other declaration is exported; a recovery tree's declarations are classified as their
+    /// clean counterparts'.
     /// </summary>
     public IReadOnlyList<ExpectedDeclaration> ExpectedDeclarations
     {
@@ -86,6 +89,9 @@ internal sealed partial record ConsultedLevelReentryCase
                     Add([.. owner, "P", "R", "X"], [.. OuterOnly(2), ("r", 0)]);
                     break;
             }
+
+            if (ReaderInM)
+                Add([.. owner, "Z"], ("m", 0));
 
             return declarations;
 
