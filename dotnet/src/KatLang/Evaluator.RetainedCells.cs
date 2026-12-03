@@ -45,9 +45,10 @@ public static partial class Evaluator
     /// THE INPUT RECORD of one retained runtime-alias binding cell (ledger R-1; Lean <c>CellInputs</c>):
     /// <see cref="Watermark"/> is the run's activation watermark when the cell was established, so an
     /// activation whose serial is below it existed then and a read through a later one is the cell's own
-    /// work — the serials its computation has read an input through (each once) with the LEAST of them, the
-    /// owners detached by readers ADMITTED to reuse the cell, and the records of the cells whose computation
-    /// reused this one (its reads are theirs too, while they are inputs of those cells as well). A reuse is
+    /// work — the serials its computation has read an input through (each once; their least is cached:
+    /// <c>InputDependencies.Least</c>), the owners detached by readers ADMITTED to reuse the cell, and the
+    /// records of the cells whose computation reused this one (its reads are theirs too, while they are
+    /// inputs of those cells as well). A reuse is
     /// refused exactly to a reader that detaches one of the reads (Lean <c>RetainedCellReuse.trace_dependsFor</c>):
     /// a reader detaches only its enclosing calls, so the read of a returned callable's level is shared.
     /// Every operation runs under the run's ONE retained-cell gate
@@ -69,8 +70,8 @@ public static partial class Evaluator
         internal NeedCell? Cell { get; set; }
 
         /// <summary>
-        /// Whether the cell's computation is known to have read an input through an activation that a reader
-        /// under <paramref name="detachedBefore"/> detaches (Lean <c>CellInputs.dependsBelow</c>).
+        /// Whether any recorded activation lies below <paramref name="detachedBefore"/>
+        /// (Lean <c>CellInputs.dependsBelow</c>). Reader admission also checks the detached owners.
         /// </summary>
         internal bool DependsBelow(long detachedBefore) => _inputs.DependsBelow(detachedBefore);
 
@@ -146,11 +147,16 @@ public static partial class Evaluator
             // (membership in Lean `CellInputs.reads`); null while it has read none. Written and read under the gate.
             private HashSet<long>? _reads;
 
+            // The least of the reads (long.MaxValue while there is none), cached so that the watermark observer
+            // answers without the gate and DependsFor exits early. Lean keeps no such field: `CellInputs.dependsBelow`
+            // asks the reads (ledger E-31), and a cached least read answers as the reads do exactly when it is their
+            // least (`CellInputsErasure.dependsBelow_agree_iff_consistent`), which Record maintains.
             internal long Least => Volatile.Read(ref _least);
             internal bool DependsBelow(long detachedBefore) => Least < detachedBefore;
 
             // Lean `CellInputs.dependsFor`: a recorded read below the reader's watermark that is one of its
-            // detached owners (its enclosing calls). No owner, or no read below the watermark: never.
+            // detached owners (its enclosing calls). No owner, or no read below the watermark: never (the judgment
+            // implies the observer, Lean `RetainedCellReuse.dependsFor_dependsBelow`).
             internal bool DependsFor(long detachedBefore, DetachedOwnerSet? owners)
             {
                 if (owners is null || Least >= detachedBefore)

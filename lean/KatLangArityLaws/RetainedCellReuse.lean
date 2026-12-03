@@ -7,9 +7,9 @@ open KatLang
 
 THE RULE. A retained runtime-alias binding cell — the cell of a non-parameter row, established by
 `aliasBindingCellRecorded` — carries an INPUT RECORD (`CellInputs`): the number of lexical activations
-recorded when the cell was established (`watermark`), the LEAST activation below that watermark its
-computation has read an input through (`least`, `CellInputs.note`) with all such reads, each once
-(`reads`), and what a detached reuse reports
+recorded when the cell was established (`watermark`), the activations below that watermark its
+computation has read an input through, each once, in the order first read (`reads`, `CellInputs.note`),
+and what a detached reuse reports
 (`refusal`, the alias's own `localOnlyProperty`). The row's context is MARKED with the cell
 (`EvalCtx.inputRecord`) and every context derived from it inherits the mark, so the three input reads
 that go through an activation — a captured parameter operation (`capturedParameterActivation?`), an
@@ -38,16 +38,19 @@ retained cell's channel) and the read is an input of a cell that admitted a read
 reader counted a lazy list, the list's own row may read every position with its own inputs. Membership in both the served and admitted owner sets decides a deferred read.
 
 What is proved here (all about the production definitions):
-1. THE RECORD IS EXACT FOR WATERMARKS (`trace_dependsBelow`, `trace_refusalFor`): for every reader
-   watermark, the record a trace of notes builds depends below it exactly when some read of the WHOLE
-   trace lies below both the cell's and the reader's watermark. Its watermark and refusal never change
-   (`note_watermark`, `note_refusal`); nothing is detached at the default watermark
-   (`dependsBelow_default`, `refusalFor_default`). THE JUDGMENT (§ 1b, RETURNED CALLABLES ACROSS
-   DETACHED READS, November 2026) asks the reader's ENCLOSING CALLS instead (`CellInputs.dependsFor`
-   over every read, `CellInputs.reads`): it is EXACT — it refuses a reader exactly when the reader
-   detaches an activation some read of the trace went through (`trace_dependsFor`,
-   `trace_dependsFor_false`) — and refuses no reader the watermark's test admits
-   (`trace_dependsFor_dependsBelow`).
+1. THE RECORD IS EXACT (`trace_reads`): the record a trace of notes builds reads exactly the trace's
+   reads below the cell's watermark, so any predicate matches a recorded read exactly when it matches such a trace read
+   (`trace_reads_any`). Its watermark and refusal never change (`note_watermark`, `note_refusal`). THE
+   WATERMARK OBSERVER (`CellInputs.dependsBelow`, asked of the reads, ledger E-31) is therefore exact
+   for watermarks (`trace_dependsBelow`, `trace_refusalFor`): for every reader watermark, the record
+   depends below it exactly when some read of the WHOLE trace lies below both the cell's and the
+   reader's watermark; nothing is detached at the default watermark (`dependsBelow_default`,
+   `refusalFor_default`). THE JUDGMENT (§ 1b, RETURNED CALLABLES ACROSS DETACHED READS, November 2026)
+   asks the reader's ENCLOSING CALLS instead (`CellInputs.dependsFor` over every read): it is EXACT —
+   it refuses a reader exactly when the reader detaches an activation some read of the trace went
+   through (`trace_dependsFor`, `trace_dependsFor_false`) — and, for every record, refuses no reader the
+   watermark observer admits (`dependsFor_dependsBelow`). The former least-read field and its
+   correspondence with this record are `CellInputsErasure.lean`.
 2. OWN WORK IS NO INPUT (`noteCellInputsAt_own`, `lateRefused_own`): a read through an activation the
    cell's own computation recorded — one not below the cell's watermark — changes no record, reaches
    no record the cell forwards to, and is never refused.
@@ -102,97 +105,6 @@ theorem note_forwards (r : CellInputs) (a : Nat) : (r.note a).forwards = r.forwa
   unfold CellInputs.note
   split <;> rfl
 
-/-- Nothing is detached at the default watermark. -/
-theorem dependsBelow_default (r : CellInputs) : r.dependsBelow 0 = false := by
-  unfold CellInputs.dependsBelow
-  split <;> simp
-
-/-- Nothing is refused at the default watermark. -/
-theorem refusalFor_default (r : CellInputs) : r.refusalFor 0 = none := by
-  unfold CellInputs.refusalFor
-  rw [dependsBelow_default]
-  rfl
-
-/-- THE STEP: after one more read the record depends below a reader's watermark exactly when it did,
-    or the new read lies below both the cell's watermark and the reader's. -/
-theorem dependsBelow_note (r : CellInputs) (a w : Nat) :
-    (r.note a).dependsBelow w = (r.dependsBelow w || (decide (a < r.watermark) && decide (a < w))) := by
-  unfold CellInputs.note CellInputs.dependsBelow
-  by_cases ha : a < r.watermark
-  · simp only [ha, ↓reduceIte]
-    cases hl : r.least with
-    | none => simp
-    | some l =>
-      rw [Bool.eq_iff_iff]
-      simp only [decide_eq_true_eq, Bool.or_eq_true, Bool.and_eq_true, true_and]
-      omega
-  · simp [ha]
-
-/-- What a record built from the trace `q` knows: its watermark, and for every reader watermark
-    whether some read of `q` lies below both. -/
-def Answers (wm : Nat) (r : CellInputs) (q : List Nat) : Prop :=
-  r.watermark = wm ∧ ∀ w, r.dependsBelow w = q.any (fun a => decide (a < wm) && decide (a < w))
-
-theorem answers_note (wm : Nat) (r : CellInputs) (q : List Nat) (a : Nat) (h : Answers wm r q) :
-    Answers wm (r.note a) (q ++ [a]) := by
-  obtain ⟨hwm, hans⟩ := h
-  refine ⟨by rw [note_watermark, hwm], fun w => ?_⟩
-  rw [dependsBelow_note, hans w, hwm]
-  simp [List.any_append]
-
-theorem answers_foldl (wm : Nat) (trace : List Nat) :
-    ∀ (r : CellInputs) (q : List Nat), Answers wm r q →
-      Answers wm (trace.foldl (fun r a => r.note a) r) (q ++ trace) := by
-  induction trace with
-  | nil => intro r q h; simpa using h
-  | cons x rest ih =>
-    intro r q h
-    have := ih (r.note x) (q ++ [x]) (answers_note wm r q x h)
-    simpa using this
-
-/-- **THE RECORD IS EXACT.** For every reader watermark `w`, the record a trace of input reads builds
-    depends below `w` exactly when some read of the WHOLE trace lies below both the cell's watermark
-    and `w`: the least activation answers every reader as the full trace would. -/
-theorem trace_dependsBelow (wm : Nat) (refusal : Error) (w : Nat) (trace : List Nat) :
-    (traceRecord wm refusal trace).dependsBelow w =
-      trace.any (fun a => decide (a < wm) && decide (a < w)) := by
-  have h0 : Answers wm { watermark := wm, refusal := refusal } [] := ⟨rfl, fun w => rfl⟩
-  have := (answers_foldl wm trace _ [] h0).2 w
-  rw [List.nil_append] at this
-  exact this
-
-theorem foldl_note_refusal (trace : List Nat) :
-    ∀ r : CellInputs, (trace.foldl (fun r a => r.note a) r).refusal = r.refusal := by
-  induction trace with
-  | nil => intro r; rfl
-  | cons x rest ih => intro r; rw [List.foldl_cons, ih, note_refusal]
-
-/-- A cell's least read answers every watermark: `refusalFor` refuses exactly the readers whose
-    watermark lies above an activation its computation read through, with its own refusal. -/
-theorem trace_refusalFor (wm : Nat) (refusal : Error) (w : Nat) (trace : List Nat) :
-    (traceRecord wm refusal trace).refusalFor w =
-      if trace.any (fun a => decide (a < wm) && decide (a < w)) then some refusal else none := by
-  unfold CellInputs.refusalFor
-  rw [trace_dependsBelow]
-  unfold traceRecord
-  rw [foldl_note_refusal]
-
-/-! ## 1b. The judgment over the reader's enclosing calls (RETURNED CALLABLES ACROSS DETACHED READS)
-
-A reader detaches only its ENCLOSING CALLS below its watermark (`EvalCtx.isDetached`), so the record keeps
-every read below the cell's watermark (`CellInputs.reads`), and the judgment asks whether the reader
-detaches one of them (`CellInputs.dependsFor`) rather than whether its watermark lies above the least one
-(`dependsBelow`). It is EXACT for the trace of notes (`trace_dependsFor`): a reader is refused exactly when it
-detaches an activation some read of the trace went through. It refuses no reader the watermark's test
-admits (`trace_dependsFor_dependsBelow`), and it admits the readers the watermark's test refused only
-because a read went through the level of a callable another computation returned, which encloses none of
-them. -/
-
-/-- Nothing is refused at the default watermark. -/
-theorem dependsFor_default (r : CellInputs) (owners : List Nat) : r.dependsFor 0 owners = false := by
-  unfold CellInputs.dependsFor
-  simp
-
 /-- The reads after one more note: the former ones, and the new read when it is below the watermark. -/
 theorem mem_note_reads (r : CellInputs) (a x : Nat) :
     x ∈ (r.note a).reads ↔ x ∈ r.reads ∨ (x = a ∧ a < r.watermark) := by
@@ -237,12 +149,91 @@ theorem readsOf_foldl (wm : Nat) (trace : List Nat) :
     have := ih (r.note x) (q ++ [x]) (readsOf_note wm r q x h)
     simpa using this
 
-/-- The record of a trace reads exactly the trace's reads below the cell's watermark. -/
+/-- **THE RECORD IS EXACT.** The record of a trace reads exactly the trace's reads below the cell's watermark. -/
 theorem trace_reads (wm : Nat) (refusal : Error) (trace : List Nat) (x : Nat) :
     x ∈ (traceRecord wm refusal trace).reads ↔ x ∈ trace ∧ x < wm := by
   have h0 : ReadsOf wm { watermark := wm, refusal := refusal } [] := ⟨rfl, fun x => by simp⟩
   have := (readsOf_foldl wm trace _ [] h0).2 x
   simpa [traceRecord] using this
+
+/-- A predicate matches a recorded read exactly when it matches a trace read below the cell's watermark. -/
+theorem trace_reads_any (wm : Nat) (refusal : Error) (trace : List Nat) (p : Nat → Bool) :
+    (traceRecord wm refusal trace).reads.any p = trace.any (fun a => decide (a < wm) && p a) := by
+  rw [Bool.eq_iff_iff, List.any_eq_true, List.any_eq_true]
+  constructor
+  · rintro ⟨a, ha, hp⟩
+    obtain ⟨hq, hlt⟩ := (trace_reads wm refusal trace a).mp ha
+    exact ⟨a, hq, by simp [hlt, hp]⟩
+  · rintro ⟨a, hq, h⟩
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+    exact ⟨a, (trace_reads wm refusal trace a).mpr ⟨hq, h.1⟩, h.2⟩
+
+/-! ### The watermark observer, asked of the reads -/
+
+/-- Nothing is detached at the default watermark. -/
+theorem dependsBelow_default (r : CellInputs) : r.dependsBelow 0 = false := by
+  unfold CellInputs.dependsBelow
+  simp
+
+/-- Nothing is refused at the default watermark. -/
+theorem refusalFor_default (r : CellInputs) : r.refusalFor 0 = none := by
+  unfold CellInputs.refusalFor
+  rw [dependsBelow_default]
+  rfl
+
+/-- THE STEP, for every record: after one more read the record depends below a reader's watermark exactly
+    when it did, or the new read lies below both the cell's watermark and the reader's. -/
+theorem dependsBelow_note (r : CellInputs) (a w : Nat) :
+    (r.note a).dependsBelow w = (r.dependsBelow w || (decide (a < r.watermark) && decide (a < w))) := by
+  rw [Bool.eq_iff_iff]
+  simp only [CellInputs.dependsBelow, Bool.or_eq_true, Bool.and_eq_true, List.any_eq_true,
+    decide_eq_true_eq, mem_note_reads]
+  constructor
+  · rintro ⟨x, hx | ⟨hxa, hwm⟩, hlt⟩
+    · exact .inl ⟨x, hx, hlt⟩
+    · exact .inr ⟨hwm, hxa ▸ hlt⟩
+  · rintro (⟨x, hx, hlt⟩ | ⟨hwm, hlt⟩)
+    · exact ⟨x, .inl hx, hlt⟩
+    · exact ⟨a, .inr ⟨rfl, hwm⟩, hlt⟩
+
+/-- **THE RECORD IS EXACT FOR WATERMARKS.** For every reader watermark `w`, the record a trace of input reads
+    builds depends below `w` exactly when some read of the WHOLE trace lies below both the cell's watermark
+    and `w` (`trace_reads_any`). -/
+theorem trace_dependsBelow (wm : Nat) (refusal : Error) (w : Nat) (trace : List Nat) :
+    (traceRecord wm refusal trace).dependsBelow w =
+      trace.any (fun a => decide (a < wm) && decide (a < w)) :=
+  trace_reads_any wm refusal trace (fun a => decide (a < w))
+
+theorem foldl_note_refusal (trace : List Nat) :
+    ∀ r : CellInputs, (trace.foldl (fun r a => r.note a) r).refusal = r.refusal := by
+  induction trace with
+  | nil => intro r; rfl
+  | cons x rest ih => intro r; rw [List.foldl_cons, ih, note_refusal]
+
+/-- A cell's reads answer every watermark: `refusalFor` refuses exactly the readers whose watermark lies
+    above an activation its computation read through, with its own refusal. -/
+theorem trace_refusalFor (wm : Nat) (refusal : Error) (w : Nat) (trace : List Nat) :
+    (traceRecord wm refusal trace).refusalFor w =
+      if trace.any (fun a => decide (a < wm) && decide (a < w)) then some refusal else none := by
+  unfold CellInputs.refusalFor
+  rw [trace_dependsBelow]
+  unfold traceRecord
+  rw [foldl_note_refusal]
+
+/-! ## 1b. The judgment over the reader's enclosing calls (RETURNED CALLABLES ACROSS DETACHED READS)
+
+A reader detaches only its ENCLOSING CALLS below its watermark (`EvalCtx.isDetached`), so the judgment asks
+whether the reader detaches one of the recorded reads (`CellInputs.dependsFor`) rather than whether its
+watermark lies above one of them (`dependsBelow`). It is EXACT for the trace of notes (`trace_dependsFor`): a
+reader is refused exactly when it detaches an activation some read of the trace went through. For every record
+it refuses no reader the watermark's test admits (`dependsFor_dependsBelow`), and it admits the readers the
+watermark's test refused only because a read went through the level of a callable another computation
+returned, which encloses none of them. -/
+
+/-- Nothing is refused at the default watermark. -/
+theorem dependsFor_default (r : CellInputs) (owners : List Nat) : r.dependsFor 0 owners = false := by
+  unfold CellInputs.dependsFor
+  simp
 
 /-- **THE JUDGMENT IS EXACT.** The record a trace of notes builds refuses a reader exactly when the reader
     DETACHES an activation some read of the trace went through below the cell's watermark — an enclosing
@@ -270,18 +261,15 @@ theorem trace_dependsFor_false (wm : Nat) (refusal : Error) (trace : List Nat) (
     rw [this] at h
     cases h
 
-/-- The judgment refuses no reader the watermark's test admits: a refused reader's watermark lies above a
-    read of the trace. -/
-theorem trace_dependsFor_dependsBelow (wm : Nat) (refusal : Error) (trace : List Nat) (ctx : EvalCtx)
-    (h : (traceRecord wm refusal trace).dependsFor ctx.detachedBefore ctx.detachedOwners = true) :
-    (traceRecord wm refusal trace).dependsBelow ctx.detachedBefore = true := by
-  obtain ⟨a, hq, hlt, hd⟩ := (trace_dependsFor wm refusal trace ctx).mp h
-  have hw : a < ctx.detachedBefore := by
-    have := hd
-    simp only [EvalCtx.isDetached, Bool.and_eq_true, decide_eq_true_eq] at this
-    exact this.1
-  rw [trace_dependsBelow, List.any_eq_true]
-  exact ⟨a, hq, by simp [hlt, hw]⟩
+/-- **THE JUDGMENT REFUSES NO READER THE WATERMARK'S TEST ADMITS**, for every record (the trace's in
+    particular): a refused reader's watermark lies above a recorded read. -/
+theorem dependsFor_dependsBelow (r : CellInputs) (w : Nat) (owners : List Nat)
+    (h : r.dependsFor w owners = true) : r.dependsBelow w = true := by
+  unfold CellInputs.dependsFor at h
+  unfold CellInputs.dependsBelow
+  obtain ⟨x, hx, hp⟩ := List.any_eq_true.mp h
+  simp only [Bool.and_eq_true] at hp
+  exact List.any_eq_true.mpr ⟨x, hx, hp.1⟩
 
 /-! ## 2. Own work is no input -/
 

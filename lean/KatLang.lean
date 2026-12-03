@@ -2713,12 +2713,13 @@ structure ParameterActivation where
     of lexical activations recorded when the cell was established: a read through a LATER activation
     is the cell's own work, never an input of a binding that existed before it. `reads` are the
     activations below the watermark that the cell's computation has read an input through so far,
-    each once, in the order they were first read (`CellInputs.note`), and `least` the least of them,
-    none while it has read none. A reader that DETACHES one of the reads is refused the reuse
-    (`CellInputs.dependsFor` over `EvalCtx.isDetached`; RETURNED CALLABLES ACROSS DETACHED READS,
-    November 2026: a reader detaches only its enclosing calls, so the record keeps every read, not only
-    the least — the activation of a returned callable's level that the cell read is shared by every
-    reader it does not enclose). `refusal` is what such a reader's reuse reports — the alias's own
+    each once, in the order they were first read (`CellInputs.note`), empty while it has read none;
+    every question about the record's inputs is asked of them. A reader that DETACHES one of the reads
+    is refused the reuse (`CellInputs.dependsFor` over `EvalCtx.isDetached`; RETURNED CALLABLES ACROSS
+    DETACHED READS, November 2026: a reader detaches only its enclosing calls, so the judgment needs
+    every read — the activation of a returned callable's level that the cell read is shared by every
+    reader it does not enclose); the watermark observer `CellInputs.dependsBelow` asks whether one lies
+    below a watermark. `refusal` is what such a reader's reuse reports — the alias's own
     `localOnlyProperty` (`aliasReuseRefusal`): the cell is a binding of an enclosing call.
     C#: `Evaluator.AliasCellInputs`.
 
@@ -2733,7 +2734,6 @@ structure ParameterActivation where
 structure CellInputs where
   watermark : Nat
   refusal : Error
-  least : Option Nat := none
   readers : List Nat := []
   forwards : List Nat := []
   reads : List Nat := []
@@ -4436,39 +4436,35 @@ def lexicalChainContains (ctx : EvalCtx) (owner : ScopeCtx) : Bool :=
 
 /-- Records one input read on a cell's record (ledger R-1): kept exactly when it went through an
     activation below the record's watermark — an input that existed when the cell was established —
-    among the reads (once) and as the least such activation read so far. -/
+    among the reads, once, after the reads recorded before it. -/
 def CellInputs.note (record : CellInputs) (activation : Nat) : CellInputs :=
   if activation < record.watermark then
     { record with
-      least := some (match record.least with
-        | some least => min least activation
-        | none => activation)
       reads := if record.reads.contains activation then record.reads else record.reads ++ [activation] }
   else record
 
-/-- The watermark bound on the recorded reads (ledger R-1): the least activation it read through lies
-    below that watermark. False at the default watermark (`dependsBelow_default`) and for a cell
-    that has read no input. -/
+/-- THE WATERMARK OBSERVER of the recorded reads (ledger R-1): some activation the cell's computation
+    read an input through lies below `detachedBefore`. Asked of the reads themselves (ledger E-31).
+    False at the default watermark (`RetainedCellReuse.dependsBelow_default`) and for a cell that has
+    read no input; implied by the judgment (`RetainedCellReuse.dependsFor_dependsBelow`). -/
 def CellInputs.dependsBelow (record : CellInputs) (detachedBefore : Nat) : Bool :=
-  match record.least with
-  | some least => decide (least < detachedBefore)
-  | none => false
+  record.reads.any (fun read => decide (read < detachedBefore))
 
 /-- Whether a reader whose watermark is `detachedBefore` and whose detached owners are `owners`
     (`EvalCtx.detachedOwners`) DETACHES an input the cell's computation is known to have read (ledger
     R-1; RETURNED CALLABLES ACROSS DETACHED READS, November 2026): one of the recorded reads lies below
     the reader's watermark and is one of its enclosing calls (`EvalCtx.isDetached`). A read through the
     level of a callable another computation returned detaches no reader it does not enclose, and such
-    a reader is admitted. EXACT for the trace of notes (`RetainedCellReuse.trace_dependsFor`); it
-    implies `dependsBelow` (`dependsFor_dependsBelow`). False at the default watermark and for a cell
-    that has read no input. C#: `Evaluator.AliasCellInputs.Admit`. -/
+    a reader is admitted. EXACT for the trace of notes (`RetainedCellReuse.trace_dependsFor`); for
+    every record it implies `dependsBelow` (`RetainedCellReuse.dependsFor_dependsBelow`). False at the
+    default watermark and for a cell that has read no input. C#: `Evaluator.AliasCellInputs.Admit`. -/
 def CellInputs.dependsFor (record : CellInputs) (detachedBefore : Nat) (owners : List Nat) : Bool :=
   record.reads.any (fun read => decide (read < detachedBefore) && owners.contains read)
 
-/-- The watermark-only comparison used by the trace laws. The production judgment uses `dependsFor`
-    (ledger R-1): the cell's own refusal (`CellInputs.refusal`, the alias's `localOnlyProperty`) when
-    its computation is known to have read an input the reader detaches, or none. None at the default
-    watermark (`refusalFor_default`). -/
+/-- The watermark observer's refusal, used by the trace laws (ledger R-1): the cell's own refusal
+    (`CellInputs.refusal`, the alias's `localOnlyProperty`) when some recorded read lies below
+    `detachedBefore` (`dependsBelow`), or none. The production judgment refuses by `dependsFor`
+    instead. None at the default watermark (`RetainedCellReuse.refusalFor_default`). -/
 def CellInputs.refusalFor (record : CellInputs) (detachedBefore : Nat) : Option Error :=
   if record.dependsBelow detachedBefore then some record.refusal else none
 
@@ -8408,7 +8404,7 @@ def CellRecords.admit (inputs : CellRecords) (cell detachedBefore : Nat) (owners
         match reader with
         | some own =>
             -- Every recorded read becomes the reader's own record's read (each an input there as far as
-            -- it is one): the reader's later readers are judged against all of them, not only the least.
+            -- it is one): the reader's later readers are judged against every one of them.
             do
               let (_, noted) ← inputs.noteReads own record.reads record.refusal
               return ((), { noted with records := admitReaderAt cell (owners.filter (· < detachedBefore)) reader noted.records })
