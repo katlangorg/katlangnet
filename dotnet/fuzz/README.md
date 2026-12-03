@@ -184,11 +184,16 @@ request. Under the check-site rule (2026-11-29) those inputs no longer depend on
 level's landing. The seed `px_consulted_level_reentry` does: a reader inside the consulted level
 re-enters it by name, and a scratch build without the landing publishes `X`'s `z` at depth `-1`
 there, which the invariant fails (`ExposureConsultedLevelLandingTests`, the re-entry shapes).
-The fuzz grammar generates 27 re-entry cases over the inside route (name or transparent alias),
-inside holder and outside reader, each with an outer-binding control. Its first case reproduces
-the tracked seed byte for byte. The family tests run the frontend checks on all 54 sources.
-Wrapper parity and input independence follow their usual sampling. All 54 skip the module stages.
-On the scratch build the capture invariant fails all 27 re-entry cases and passes all 27 controls
+The fuzz grammar generates 40 re-entry cases, each with an outer-binding control. The first 27
+cover the inside route (name or transparent alias), inside holder and outside reader. Nine more
+select through the enclosing namespace's name (`M.L.D`). The absence series is the landing tests'
+hand-written deeper program, then the same program with 16 and 17 owners that neither reader's
+chain holds: the absence record's limit, and one owner past it. One recovery tree carries four
+front-end diagnostics. Its first case reproduces the tracked seed byte for byte. The family tests
+run the frontend checks on all 80 sources. Wrapper parity and input independence follow their usual
+sampling. All 80 skip the module stages. On the scratch build without the landing, the capture
+invariant fails 39 re-entry cases and passes all 40 controls. The 17-owner case passes, because its
+inside settlement's absence record is past the limit and answers only its own site
 (`docs/design/differential-observations.md`, Consulted-level re-entry family).
 
 List the case IDs, then pass an ID to print its ordinary source:

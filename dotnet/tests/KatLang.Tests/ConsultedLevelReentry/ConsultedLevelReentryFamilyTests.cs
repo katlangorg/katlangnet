@@ -6,36 +6,45 @@ using static KatLang.ParserFuzz.ConsultedLevelReentryFamily;
 namespace KatLang.Tests;
 
 using Landing = ExposureConsultedLevelLandingTests;
+using Mode = PropertyExposureResolver.SettlementShareMode;
 
 /// <summary>
 /// The consulted-level re-entry family (<see cref="ConsultedLevelReentryFamily"/>; THE CONSULTED LEVEL IS A LANDING,
-/// <c>docs/design/language-rules/evaluator-and-hosting.md</c>): 27 generated programs in which a reader inside <c>L</c>
-/// selects <c>L</c>'s member <c>D</c> through <c>L</c>'s name or a transparent alias and a later reader selects it from
-/// outside, each with a control whose binding is owned at an outer level. The frontend fuzz seed
-/// <c>px_consulted_level_reentry</c> is one case, verbatim (<see cref="FrontEndCaptureOwnerDepthInvariantTests"/> keeps
-/// the seed file itself).
+/// <c>docs/design/language-rules/evaluator-and-hosting.md</c>): generated programs in which a reader inside <c>L</c>
+/// selects <c>L</c>'s member <c>D</c> through <c>L</c>'s name, a transparent alias or the enclosing <c>M</c>'s name, and a
+/// later reader selects it from outside, each with a control whose binding is owned at an outer level. The base holds
+/// 27 re-entry cases; the extensions add 9 qualified re-entry cases (<c>M.L.D</c>), the absence series (the landing
+/// tests' hand-written deeper program, verbatim, then with <c>SettlementShare.MaxFootprint</c> absent owners and one
+/// more) and one recovery tree. The frontend fuzz seed <c>px_consulted_level_reentry</c> is one case, verbatim
+/// (<see cref="FrontEndCaptureOwnerDepthInvariantTests"/> keeps the seed file itself).
 ///
-/// <para><b>Admission</b> (every case): the frontend fuzz target's applicable checks pass, the program parses
-/// without diagnostics, every settlement share mode publishes the unshared settlement's metadata with no requirement
-/// that no level of its chain can supply (<see cref="ExposureConsultedLevelLandingTests"/>'s harness), and C#'s
-/// classification of every declaration, those written inside expressions included, is the constructed one. Both
-/// engines return the constructed value.</para>
+/// <para><b>Admission</b> (every case): the frontend fuzz target's applicable checks pass, the program reports exactly
+/// its constructed diagnostics (none for a clean case), every settlement share mode publishes the unshared settlement's
+/// diagnostics and metadata with no requirement that no level of its chain can supply
+/// (<see cref="ExposureConsultedLevelLandingTests"/>'s harness), and C#'s classification of every declaration, those
+/// written inside expressions included, is the constructed one. Both engines return the constructed value of a clean
+/// case and refuse the recovery tree with its diagnostics.</para>
 ///
-/// <para><b>Lean.</b> <c>lean/CoreTests/ConsultedLevelReentryFamily.lean</c> holds each case's unmodified front-end tree
-/// and requires Lean's own derivation (<c>derivedExposures</c>, from the tree with its carried metadata erased) to state
-/// the constructed classification of every declaration. <c>MayCaptureCallsLeanArtifactTests</c> lists the same trees, so
-/// the Q-59 comparison with C#'s carried metadata and its three controls run on them in
-/// <c>lean/KatLangArityLaws/ExposureJudgmentCorpus.lean</c>.</para>
+/// <para><b>Lean.</b> <c>lean/CoreTests/ConsultedLevelReentryFamily.lean</c> holds each clean case's unmodified
+/// front-end tree and requires Lean's own derivation (<c>derivedExposures</c>, from the tree with its carried metadata
+/// erased) to state the constructed classification of every declaration. <c>MayCaptureCallsLeanArtifactTests</c> lists
+/// the same trees, so the Q-59 comparison with C#'s carried metadata and its three controls run on them in
+/// <c>lean/KatLangArityLaws/ExposureJudgmentCorpus.lean</c>. The recovery tree is outside that domain: the exposure
+/// judgment concerns elaborated source, and Lean has no surface front end to recover with, so its pins are C#'s alone.</para>
 ///
 /// <para><b>What the suite cannot show</b>: that the landing is what the re-entry cases depend on. That needs a build
 /// without it, which is a scratch experiment (<c>docs/design/differential-observations.md</c>, "Consulted-level
-/// re-entry family", records the receipts): there every re-entry case published <c>z@-1</c> on its outside reader in
-/// production and ExactBoundOwners, and no control changed.</para>
+/// re-entry family", records the receipts): there every re-entry case but the series at one owner past the limit
+/// published <c>z@-1</c> on its outside reader in production and ExactBoundOwners, and no control changed.</para>
 /// </summary>
 public sealed class ConsultedLevelReentryFamilyTests
 {
     private const string ArtifactPath = "lean/CoreTests/ConsultedLevelReentryFamily.lean";
     private const string SeedId = "clr/root-level/name-member/row-name";
+    private const string HandwrittenId = "clr/wrapped-both/qualified-nested/deeper-qualified";
+
+    /// <summary>The cases Lean derives: every case but the recovery tree.</summary>
+    private static readonly IReadOnlyList<ConsultedLevelReentryCase> CleanCases = [.. Cases.Where(static c => !c.Recovering)];
 
     public static TheoryData<string> CaseIds()
     {
@@ -47,58 +56,105 @@ public sealed class ConsultedLevelReentryFamilyTests
 
     private static ConsultedLevelReentryCase CaseById(string id) => Cases.Single(reentryCase => reentryCase.Id == id);
 
+    private static bool InBase(ConsultedLevelReentryCase c) => c.Route != Route.Qualified && !c.Recovering;
+
     // ── The family ──────────────────────────────────────────────────────────
 
     /// <summary>
-    /// The family's shape: every (route, inside reader, outside reader) once among the re-entry cases, each binding and
-    /// the outside alias spread over the levels of every other factor, and one control per re-entry case that differs
-    /// from it in the binding alone.
+    /// The family's shape. The base: every (route, inside reader, outside reader) of its first three routes and inside
+    /// readers once among the re-entry cases, each binding and the outside alias spread over the levels of every other
+    /// factor. Qualified re-entry: every base (inside reader, outside reader) once, always wrapped, each outside route
+    /// once per inside reader and per outside reader. The absence series: the hand-written shape at no absent owner, a
+    /// full absence record and one owner past it. One recovery tree. Every re-entry case has one control that differs
+    /// from it in the binding alone, and the base comes first.
     /// </summary>
     [Fact]
     public void TheFamily_TakesEveryShapeOnce_WithOneOuterBindingControlEach()
     {
-        Assert.Equal(54, Cases.Count);
+        Assert.Equal(80, Cases.Count);
         Assert.Equal(Cases.Count, Cases.Select(static c => c.Id).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(Cases.Count, Cases.Select(static c => c.LeanName).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(Cases.Count, Cases.Select(static c => c.Source).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(54, Cases.TakeWhile(InBase).Count());
+        Assert.Equal(54, Cases.Count(InBase));
 
         var reentry = Cases.Where(static c => !c.IsControl).ToList();
         var controls = Cases.Where(static c => c.IsControl).ToList();
-        Assert.Equal(27, reentry.Count);
-        Assert.Equal(27, reentry.Select(static c => (c.Route, c.Inside, c.Outside)).Distinct().Count());
+        Assert.Equal(40, reentry.Count);
         Assert.All(reentry, static c => Assert.True(c.ReadsLevelBinder));
+        Assert.All(controls, static c => Assert.False(c.ReadsLevelBinder));
+        Assert.Equal(reentry.Select(static c => c with { Binding = Binding.WrappedOuter }), controls);
+
+        // The base.
+        Route[] baseRoutes = [Route.Name, Route.AliasInside, Route.AliasOutside];
+        InsideReader[] baseHolders = [InsideReader.Member, InsideReader.Argument, InsideReader.List];
+        var baseReentry = reentry.Where(InBase).ToList();
+        Assert.Equal(27, baseReentry.Count);
+        Assert.Equal(27, baseReentry.Select(static c => (c.Route, c.Inside, c.Outside)).Distinct().Count());
+        Assert.All(baseReentry, static c => Assert.True(c.AbsentOwners == 0 && c.OutsideRoute != OutsideRoute.Qualified));
         foreach (var binding in new[] { Binding.RootLevel, Binding.WrappedLevel, Binding.WrappedBoth })
         {
-            var ofBinding = reentry.Where(c => c.Binding == binding).ToList();
+            var ofBinding = baseReentry.Where(c => c.Binding == binding).ToList();
             Assert.Equal(9, ofBinding.Count);
-            foreach (var route in Enum.GetValues<Route>())
+            foreach (var route in baseRoutes)
                 Assert.Equal(3, ofBinding.Count(c => c.Route == route));
-            foreach (var inside in Enum.GetValues<InsideReader>())
+            foreach (var inside in baseHolders)
                 Assert.Equal(3, ofBinding.Count(c => c.Inside == inside));
             foreach (var outside in Enum.GetValues<OutsideReader>())
                 Assert.Equal(3, ofBinding.Count(c => c.Outside == outside));
             Assert.Equal(3, ofBinding.Count(static c => c.OutsideRoute == OutsideRoute.Alias));
         }
 
-        foreach (var route in Enum.GetValues<Route>())
-            Assert.Equal(3, reentry.Count(c => c.Route == route && c.OutsideRoute == OutsideRoute.Alias));
-        foreach (var inside in Enum.GetValues<InsideReader>())
-            Assert.Equal(3, reentry.Count(c => c.Inside == inside && c.OutsideRoute == OutsideRoute.Alias));
+        foreach (var route in baseRoutes)
+            Assert.Equal(3, baseReentry.Count(c => c.Route == route && c.OutsideRoute == OutsideRoute.Alias));
+        foreach (var inside in baseHolders)
+            Assert.Equal(3, baseReentry.Count(c => c.Inside == inside && c.OutsideRoute == OutsideRoute.Alias));
         foreach (var outside in Enum.GetValues<OutsideReader>())
-            Assert.Equal(3, reentry.Count(c => c.Outside == outside && c.OutsideRoute == OutsideRoute.Alias));
+            Assert.Equal(3, baseReentry.Count(c => c.Outside == outside && c.OutsideRoute == OutsideRoute.Alias));
 
-        Assert.Equal(27, controls.Count);
-        Assert.All(controls, static c => Assert.False(c.ReadsLevelBinder));
+        // Qualified re-entry: M.L.D needs M, so every binding is wrapped.
+        var qualified = reentry.Where(static c => c.Route == Route.Qualified && !c.InAbsenceSeries).ToList();
+        Assert.Equal(9, qualified.Count);
+        Assert.Equal(9, qualified.Select(static c => (c.Inside, c.Outside)).Distinct().Count());
+        Assert.All(qualified, c => Assert.Contains(c.Inside, baseHolders));
+        Assert.All(qualified, static c => Assert.True(c.AbsentOwners == 0 && !c.Recovering));
+        Assert.Equal(5, qualified.Count(static c => c.Binding == Binding.WrappedLevel));
+        Assert.Equal(4, qualified.Count(static c => c.Binding == Binding.WrappedBoth));
+        foreach (var outsideRoute in Enum.GetValues<OutsideRoute>())
+        {
+            Assert.Equal(3, qualified.Count(c => c.OutsideRoute == outsideRoute));
+            foreach (var inside in baseHolders)
+                Assert.Equal(1, qualified.Count(c => c.OutsideRoute == outsideRoute && c.Inside == inside));
+            foreach (var outside in Enum.GetValues<OutsideReader>())
+                Assert.Equal(1, qualified.Count(c => c.OutsideRoute == outsideRoute && c.Outside == outside));
+        }
+
+        Assert.All(Cases.Where(static c => c.Route == Route.Qualified || c.OutsideRoute == OutsideRoute.Qualified),
+            static c => Assert.True(c.Wrapped, c.Id));
+
+        // The absence series: the hand-written shape, with no absent owner, a full record and one owner past it.
+        var series = reentry.Where(static c => c.InAbsenceSeries).ToList();
         Assert.Equal(
-            reentry.Select(static c => c with { Binding = Binding.WrappedOuter }),
-            controls);
+            [0, PropertyExposureResolver.SettlementShare.MaxFootprint, PropertyExposureResolver.SettlementShare.MaxFootprint + 1],
+            series.Select(static c => c.AbsentOwners));
+        Assert.All(series, static c => Assert.Equal(
+            (Binding.WrappedBoth, Route.Qualified, OutsideReader.Deeper, OutsideRoute.Qualified, false),
+            (c.Binding, c.Route, c.Outside, c.OutsideRoute, c.Recovering)));
+        Assert.All(Cases.Where(static c => c.AbsentOwners > 0), static c => Assert.True(c.InAbsenceSeries, c.Id));
+
+        // The recovery tree.
+        var recovery = Assert.Single(reentry, static c => c.Recovering);
+        Assert.Equal((Binding.RootLevel, Route.Name, InsideReader.Member, OutsideReader.Member, OutsideRoute.Name, 0),
+            (recovery.Binding, recovery.Route, recovery.Inside, recovery.Outside, recovery.OutsideRoute, recovery.AbsentOwners));
+        Assert.Equal(78, CleanCases.Count);
     }
 
     /// <summary>
-    /// The seed is kept and is one case: the tracked frontend seed's text is exactly the re-entry case whose factors
-    /// are all at their first level, which is the landing tests' row-reader shape. Every other case is a different
-    /// program to the front end: no two cases publish the same parse and requirement fingerprints, and the readers the
-    /// landing protects sit at six different positions, reached through three inside routes and three holders.
+    /// The seed and the hand-written program are kept and are cases: the tracked frontend seed's text is exactly the
+    /// re-entry case whose factors are all at their first level, which is the landing tests' row-reader shape, and the
+    /// absence series starts at the landing tests' deeper shape, verbatim. Every other case is a different program to
+    /// the front end: no two cases publish the same parse and requirement fingerprints, and the readers the landing
+    /// protects sit at six different positions.
     /// </summary>
     [Fact]
     public void TheFamily_HoldsTheSeedVerbatim_AndReachesDifferentCases()
@@ -109,8 +165,13 @@ public sealed class ConsultedLevelReentryFamilyTests
         Assert.Equal(Landing.ReentryShape("row reader"), seedCase.Source);
         Assert.Equal((Binding.RootLevel, Route.Name, InsideReader.Member, OutsideReader.Row, OutsideRoute.Name),
             (seedCase.Binding, seedCase.Route, seedCase.Inside, seedCase.Outside, seedCase.OutsideRoute));
+        Assert.Same(Cases[0], seedCase);
 
-        var metadata = Cases.Select(static c => Landing.Parse(c.Source, PropertyExposureResolver.SettlementShareMode.Footprint).Metadata).ToList();
+        var handwritten = CaseById(HandwrittenId);
+        Assert.Equal(Landing.ReentryShape("deeper levels"), handwritten.Source);
+        Assert.Same(Cases.First(static c => c.InAbsenceSeries), handwritten);
+
+        var metadata = Cases.Select(static c => Landing.Parse(c.Source, Mode.Footprint).Metadata).ToList();
         Assert.Equal(Cases.Count, metadata.Distinct(StringComparer.Ordinal).Count());
 
         var protectedReaders = Cases.Where(static c => !c.IsControl)
@@ -121,12 +182,69 @@ public sealed class ConsultedLevelReentryFamilyTests
         Assert.Equal(["#/#/X", "#/M/#/X", "#/M/P/R/X", "#/M/P/X", "#/P/R/X", "#/P/X"], protectedReaders);
     }
 
+    /// <summary>
+    /// THE ABSENCE SERIES CROSSES THE RECORD'S LIMIT (<c>SettlementShare.MaxFootprint</c>; a record one entry past it is
+    /// unavailable, never truncated, and holds from its own site alone), observed through the share's own counter of
+    /// frames whose absence record became unavailable (<see cref="FrontEndTraversalObservations.SettlementAbsenceOverflows"/>)
+    /// in every share mode. Each absent owner <c>Qk</c> is one entry of every record that reads <c>D</c>'s walk. In a
+    /// control those records list the owners alone: none overflows at <c>MaxFootprint</c> owners, and records overflow
+    /// one owner later. In a re-entry case the outside reader's records also list <c>L</c>, whose <c>z</c> is on no level
+    /// of its chain, so they overflow already at <c>MaxFootprint</c>; the settlements whose site <c>L</c>'s chain holds
+    /// list the owners alone, like the control's, and overflow only at <c>MaxFootprint + 1</c>, so more frames overflow
+    /// there. The inside reader's settlement, keyed at <c>M</c> and computed from <c>L</c>, is one of them: an
+    /// instrumented scratch build logged its record full (16 entries, kept) at <c>MaxFootprint</c> and unavailable at
+    /// <c>MaxFootprint + 1</c> (the differential-observations receipts). Removing the outside read isolates the
+    /// inside reader's contribution to the counter. Removing both reads supplies a baseline at the same owner count.
+    /// </summary>
+    [Fact]
+    public void TheAbsenceSeries_CrossesTheRecordLimit_BetweenItsFullAndPastCases()
+    {
+        var series = Cases.Where(static c => c.InAbsenceSeries).ToDictionary(static c => (c.IsControl, c.AbsentOwners));
+        const int full = PropertyExposureResolver.SettlementShare.MaxFootprint;
+        foreach (var mode in new[] { Mode.Footprint, Mode.ExactBoundOwners, Mode.Unshared })
+        {
+            Assert.Equal(0L, Overflows(false, 0));
+            Assert.Equal(0L, Overflows(true, 0));
+            Assert.Equal(0L, Overflows(true, full));
+            Assert.True(Overflows(true, full + 1) > 0, $"{mode}: no record of the control overflows past the limit");
+            var atLimit = Overflows(false, full);
+            Assert.True(atLimit > 0, $"{mode}: no record that lists L as well overflows at the limit");
+            Assert.True(Overflows(false, full + 1) > atLimit, $"{mode}: expected additional overflows past the limit");
+
+            var insideAtLimit = WithoutOutsideRead(full);
+            var insidePastLimit = WithoutOutsideRead(full + 1);
+            Assert.Equal(0L, CountOverflows(insideAtLimit));
+            Assert.True(CountOverflows(insidePastLimit) > 0, $"{mode}: the inside read never overflowed");
+            const string insideRead = "public B = M.L.D + w";
+            Assert.Contains(insideRead, insidePastLimit, StringComparison.Ordinal);
+            Assert.Equal(0L, CountOverflows(insidePastLimit.Replace(insideRead, "public B = w", StringComparison.Ordinal)));
+
+            long Overflows(bool control, int absent)
+                => CountOverflows(series[(control, absent)].Source);
+
+            long CountOverflows(string source)
+            {
+                var published = Landing.Parse(source, mode);
+                Assert.Empty(published.Diagnostics);
+                return published.Observations.SettlementAbsenceOverflows;
+            }
+        }
+
+        string WithoutOutsideRead(int owners)
+        {
+            const string outsideRead = "public X = M.L.D + r";
+            var source = series[(false, owners)].Source;
+            Assert.Contains(outsideRead, source, StringComparison.Ordinal);
+            return source.Replace(outsideRead, "public X = r", StringComparison.Ordinal);
+        }
+    }
+
     // ── Admission ───────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Every case passes the frontend target, parses cleanly, publishes the unshared settlement in every share mode with
-    /// nothing unsupplied, and publishes the constructed classification of every declaration: the outside reader never
-    /// requires <c>L</c>'s <c>z</c>, and keeps <c>m</c> when <c>M</c> binds it.
+    /// Every case passes the frontend target, reports exactly its constructed diagnostics, publishes the unshared
+    /// settlement in every share mode with nothing unsupplied, and publishes the constructed classification of every
+    /// declaration: the outside reader never requires <c>L</c>'s <c>z</c>, and keeps <c>m</c> when <c>M</c> binds it.
     /// </summary>
     [Theory]
     [MemberData(nameof(CaseIds))]
@@ -135,7 +253,7 @@ public sealed class ConsultedLevelReentryFamilyTests
         var reentryCase = CaseById(id);
         FrontEndInvariants.Check(reentryCase.Source);
         var published = Landing.AssertEveryModeIsTheUnsharedSettlement(reentryCase.Source);
-        Assert.Empty(published.Diagnostics);
+        Assert.Equal(reentryCase.ExpectedDiagnostics, published.Diagnostics.Select(static d => $"{d.Code} {d.Span}"));
 
         // Compare in written order. Elaboration can reorder declarations, and two aliases named A can have different owners.
         var expected = reentryCase.ExpectedDeclarations.Select(static d => Describe(d.Name, d.Requirements));
@@ -144,12 +262,26 @@ public sealed class ConsultedLevelReentryFamilyTests
         Assert.Equal(expected, walker.Declarations.Values);
     }
 
-    /// <summary>Both engines and the async twin return the constructed value of every case.</summary>
+    /// <summary>
+    /// Both engines and the async twin return the constructed value of every clean case, and refuse the recovery tree
+    /// before evaluation with its constructed diagnostics.
+    /// </summary>
     [Theory]
     [MemberData(nameof(CaseIds))]
     public async Task EveryCase_RunsToTheConstructedValue_OnBothEngines(string id)
     {
         var reentryCase = CaseById(id);
+        if (reentryCase.Recovering)
+        {
+            foreach (var result in await Landing.EveryEngine(reentryCase.Source))
+            {
+                var failure = Assert.IsType<RunResult.ParseFailure>(result);
+                Assert.Equal(reentryCase.ExpectedDiagnostics, failure.Errors.Select(static e => $"{e.Code} {e.Span}"));
+            }
+
+            return;
+        }
+
         foreach (var result in await Landing.BothEngines(reentryCase.Source))
             Assert.Equal(reentryCase.ExpectedValue, Landing.Outcome(result));
     }
@@ -184,8 +316,8 @@ public sealed class ConsultedLevelReentryFamilyTests
     // ── The Lean module ─────────────────────────────────────────────────────
 
     /// <summary>
-    /// The generated Lean module holds, for every case, the encoding of the SAME elaborated tree C# published, with a
-    /// guard written from the constructed classification — the expectation C# is checked against above, never an
+    /// The generated Lean module holds, for every clean case, the encoding of the SAME elaborated tree C# published, with
+    /// a guard written from the constructed classification — the expectation C# is checked against above, never an
     /// observation.
     /// </summary>
     [Fact]
@@ -203,23 +335,29 @@ public sealed class ConsultedLevelReentryFamilyTests
             afterRegenerating: "build CoreTests and KatLangArityLaws to check the Lean side");
     }
 
-    /// <summary>One derivation guard per case and the count guard; every constructed declaration is in its case's guard.</summary>
+    /// <summary>
+    /// One derivation guard per clean case and the count guard; every constructed declaration is in its case's guard,
+    /// and the recovery tree has none.
+    /// </summary>
     [Fact]
     public void GeneratedLeanModule_GuardsEveryDeclarationOfEveryCase()
     {
         var module = GenerateLeanModule();
-        Assert.Equal(Cases.Count + 1, module.Split('\n').Count(static line => line.StartsWith("#guard ", StringComparison.Ordinal)));
-        Assert.All(Cases, reentryCase =>
+        Assert.Equal(CleanCases.Count + 1, module.Split('\n').Count(static line => line.StartsWith("#guard ", StringComparison.Ordinal)));
+        Assert.All(CleanCases, reentryCase =>
         {
             var guard = Guard(reentryCase);
             Assert.Contains(guard, module, StringComparison.Ordinal);
             Assert.Equal(reentryCase.ExpectedDeclarations.Count, guard.Split('\n').Count(static line => line.StartsWith("    ", StringComparison.Ordinal)));
         });
+        Assert.All(Cases.Where(static c => c.Recovering), reentryCase => Assert.DoesNotContain(reentryCase.LeanName, module, StringComparison.Ordinal));
     }
 
     private static string GenerateLeanModule()
     {
-        var reentry = Cases.Count(static c => !c.IsControl);
+        var reentry = CleanCases.Count(static c => !c.IsControl);
+        var recovery = Cases.Count - CleanCases.Count;
+        const int full = PropertyExposureResolver.SettlementShare.MaxFootprint;
         var builder = new StringBuilder();
         builder.Append(string.Create(CultureInfo.InvariantCulture, $$"""
             import KatLang
@@ -231,19 +369,24 @@ public sealed class ConsultedLevelReentryFamilyTests
             ConsultedLevelReentryFamilyTests.GeneratedLeanModule, then build CoreTests and KatLangArityLaws.
 
             THE CONSULTED-LEVEL RE-ENTRY FAMILY. `L(z)` opens `T.U`, and `U`, declared in `L`'s member `T`, reads a
-            binding by its bare name. A reader inside `L` selects `L`'s member `D` through `L`'s name or a transparent
-            alias `A = L`, written as `B`'s value or in a block held by a call argument or a list item, and a later
-            reader outside `L` selects `D` from an output row's block, a sibling's member or a member one level further
-            down. In the {{reentry}} re-entry cases the binding is `L`'s own `z` (alone or beside an enclosing `m`), and
-            every inside route, inside holder and outside reader occur together once; each has a control in which the
-            binding is owned at an outer level (`m` alone). The frontend fuzz seed `px_consulted_level_reentry` is the
-            case `{{SeedId}}`, verbatim.
+            binding by its bare name. A reader inside `L` selects `L`'s member `D` through `L`'s name, a transparent
+            alias `A = L` or the enclosing `M`'s name (`M.L.D`), written as `B`'s value, in a block held by a call
+            argument or a list item, or in `L`'s own member `N(w)`, and a later reader outside `L` selects `D` from an
+            output row's block, a sibling's member or a member one level further down. In the {{reentry}} re-entry
+            cases the binding is `L`'s own `z` (alone or beside an enclosing `m`): the base takes every inside route,
+            inside holder and outside reader together once, qualified re-entry every holder and outside reader with
+            `M.L.D`, and the absence series is the landing tests' hand-written deeper program, then with `D` also
+            reading {{full}} owners (a full absence record) and {{full + 1}} (one past it) that no reader's chain holds. Each
+            has a control in which the binding is owned at an outer level (`m` alone). The frontend fuzz seed
+            `px_consulted_level_reentry` is the case `{{SeedId}}`, verbatim.
 
-            Generated {{Cases.Count}}, admitted {{Cases.Count}}, checked {{Cases.Count}}. Every case passes the frontend
-            fuzz target, parses without diagnostics, publishes the unshared settlement's metadata in every share mode
-            with no unsupplied requirement, and publishes the constructed classification of every declaration on the
-            C# side. Each tree below is that unmodified front-end tree (LeanAstEncoder), and each guard requires Lean's
-            own derivation (`derivedExposures`, which erases the carried metadata) to state the same constructed
+            Generated {{Cases.Count}}, admitted {{Cases.Count}}, checked {{CleanCases.Count}}. Every case passes the
+            frontend fuzz target, reports exactly its constructed diagnostics, publishes the unshared settlement's
+            metadata in every share mode with no unsupplied requirement, and publishes the constructed classification
+            of every declaration on the C# side. The {{recovery}} recovery cases (four front-end diagnostics each) are
+            not here: the exposure judgment concerns elaborated source, and Lean has no surface front end. Each tree
+            below is an unmodified clean front-end tree (LeanAstEncoder), and each guard requires Lean's own
+            derivation (`derivedExposures`, which erases the carried metadata) to state the same constructed
             classification of every declaration: exported or local-only, the required names and the owner positions.
             MayCaptureCallsCorpus lists the same trees, and KatLangArityLaws/ExposureJudgmentCorpus.lean compares the
             derivation with the carried metadata and runs its three controls on each. See
@@ -265,7 +408,7 @@ public sealed class ConsultedLevelReentryFamilyTests
 
             """).ReplaceLineEndings("\n"));
 
-        foreach (var reentryCase in Cases)
+        foreach (var reentryCase in CleanCases)
         {
             builder.Append(CultureInfo.InvariantCulture, $"-- {reentryCase.Id}\n");
             foreach (var line in reentryCase.Source.TrimEnd('\n').Split('\n'))
@@ -275,8 +418,8 @@ public sealed class ConsultedLevelReentryFamilyTests
             builder.Append(Guard(reentryCase)).Append('\n');
         }
 
-        SemanticExplorerLeanArtifactTests.AppendCountGuard(builder, "familyCaseIds", [.. Cases.Select(static c => c.Id)], 54,
-            "The generated cases: every inside route, inside holder and outside reader of the re-entry cases, then their outer-binding controls.");
+        SemanticExplorerLeanArtifactTests.AppendCountGuard(builder, "familyCaseIds", [.. CleanCases.Select(static c => c.Id)], 78,
+            "The generated clean cases: the base's re-entry cases and their outer-binding controls, then qualified re-entry and the absence series, each re-entry cases first.");
         builder.Append("end ConsultedLevelReentryFamily\n");
         return builder.ToString();
     }

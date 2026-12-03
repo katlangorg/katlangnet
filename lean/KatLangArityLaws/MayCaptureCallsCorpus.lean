@@ -24,9 +24,9 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 4843
-- guarded: 4682 (773 may capture calls, 3909 cannot)
-- excluded: 161
+- corpus programs: 4869
+- guarded: 4706 (773 may capture calls, 3933 cannot)
+- excluded: 163
   language-spec: 888 programs, 752 guarded (102 may capture calls), 112 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2821 programs, 2808 guarded (131 may capture calls), 13 excluded: the source does not parse (Lean has no surface parser)
   explorer-internal: 19 programs, 19 guarded (0 may capture calls)
@@ -34,7 +34,7 @@ Partition (machine-checked by the `*.length` guards below; nothing is sampled):
   host-parent: 266 programs, 266 guarded (139 may capture calls)
   modules: 15 programs, 12 guarded (0 may capture calls), 3 excluded: C#-only by the corpus's reviewed reason
   planned-loop-temps: 36 programs, 36 guarded (36 may capture calls)
-  consulted-level-reentry: 54 programs, 54 guarded (0 may capture calls)
+  consulted-level-reentry: 80 programs, 78 guarded (0 may capture calls), 2 excluded: invalid front-end programs (Lean has no surface front end)
 
 Exclusion rules that currently exclude nothing: a tree the structural preflight refuses (no
 run admits it); a tree that holds a deferred module region (C#'s first clause; Lean has no
@@ -9430,6 +9430,30 @@ def plannedLoopTempPrograms : List Expr := [
 #guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideListRowName == false
 #guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideListMemberAlias == false
 #guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideListDeeperName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedLevelQualifiedMemberRowName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothQualifiedMemberMemberQualified == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedLevelQualifiedMemberDeeperAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothQualifiedArgumentRowAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedLevelQualifiedArgumentMemberName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothQualifiedArgumentDeeperQualified == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedLevelQualifiedListRowQualified == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothQualifiedListMemberAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedLevelQualifiedListDeeperName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedMemberRowName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedMemberMemberQualified == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedMemberDeeperAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedArgumentRowAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedArgumentMemberName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedArgumentDeeperQualified == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedListRowQualified == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedListMemberAlias == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedListDeeperName == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothQualifiedNestedDeeperQualified == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothQualifiedNestedDeeperQualifiedAbsent16 == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothQualifiedNestedDeeperQualifiedAbsent17 == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedNestedDeeperQualified == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent16 == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent17 == false
 
 /-- The guarded programs of this corpus, listed by the loop that emits the guards above; the
     expected totals are computed independently from the corpus partition and from C#'s verdicts. -/
@@ -9487,10 +9511,34 @@ def consultedLevelReentryPrograms : List Expr := [
   ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideArgumentDeeperName,
   ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideListRowName,
   ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideListMemberAlias,
-  ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideListDeeperName
+  ConsultedLevelReentryFamily.clrWrappedOuterAliasOutsideListDeeperName,
+  ConsultedLevelReentryFamily.clrWrappedLevelQualifiedMemberRowName,
+  ConsultedLevelReentryFamily.clrWrappedBothQualifiedMemberMemberQualified,
+  ConsultedLevelReentryFamily.clrWrappedLevelQualifiedMemberDeeperAlias,
+  ConsultedLevelReentryFamily.clrWrappedBothQualifiedArgumentRowAlias,
+  ConsultedLevelReentryFamily.clrWrappedLevelQualifiedArgumentMemberName,
+  ConsultedLevelReentryFamily.clrWrappedBothQualifiedArgumentDeeperQualified,
+  ConsultedLevelReentryFamily.clrWrappedLevelQualifiedListRowQualified,
+  ConsultedLevelReentryFamily.clrWrappedBothQualifiedListMemberAlias,
+  ConsultedLevelReentryFamily.clrWrappedLevelQualifiedListDeeperName,
+  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedMemberRowName,
+  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedMemberMemberQualified,
+  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedMemberDeeperAlias,
+  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedArgumentRowAlias,
+  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedArgumentMemberName,
+  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedArgumentDeeperQualified,
+  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedListRowQualified,
+  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedListMemberAlias,
+  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedListDeeperName,
+  ConsultedLevelReentryFamily.clrWrappedBothQualifiedNestedDeeperQualified,
+  ConsultedLevelReentryFamily.clrWrappedBothQualifiedNestedDeeperQualifiedAbsent16,
+  ConsultedLevelReentryFamily.clrWrappedBothQualifiedNestedDeeperQualifiedAbsent17,
+  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedNestedDeeperQualified,
+  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent16,
+  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedNestedDeeperQualifiedAbsent17
 ]
-#guard consultedLevelReentryPrograms.length == 54
+#guard consultedLevelReentryPrograms.length == 78
 #guard (consultedLevelReentryPrograms.filter Expr.mayCaptureCalls).length == 0
 
--- 4682 gate guards over 4843 corpus programs.
+-- 4706 gate guards over 4869 corpus programs.
 end KatLang.MayCaptureCallsCorpus

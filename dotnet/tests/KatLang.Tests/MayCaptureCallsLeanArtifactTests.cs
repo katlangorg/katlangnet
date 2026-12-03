@@ -161,7 +161,7 @@ public class MayCaptureCallsLeanArtifactTests
         Assert.Equal(hostParent.Count, Guarded(HostParentCorpus));
         Assert.Equal(ModuleDifferentialCorpus.Cases.Count(c => c.Exclusion is null), Guarded(ModuleCorpus));
         Assert.Equal(PlannedLoopTempFamily.Cases.Count, Guarded(LoopTempCorpus));
-        Assert.Equal(ConsultedLevelReentryFamily.Cases.Count, Guarded(ReentryCorpus));
+        Assert.Equal(ConsultedLevelReentryFamily.Cases.Count(static c => !c.Recovering), Guarded(ReentryCorpus));
         Assert.All(Corpora, corpus => Assert.True(Guarded(corpus.Corpus) > 0, corpus.Corpus));
 
         // The three rules below exclude a program that HAS a Lean program. Each is counted in the artifact's
@@ -384,6 +384,13 @@ public class MayCaptureCallsLeanArtifactTests
 
         foreach (var reentryCase in ConsultedLevelReentryFamily.Cases)
         {
+            // A recovery tree has no Lean program: the family's Lean module holds the clean trees alone.
+            if (reentryCase.Recovering)
+            {
+                programs.Add(Excluded(ReentryCorpus, reentryCase.Id, GateExclusion.InvalidFrontEnd));
+                continue;
+            }
+
             var root = ParseRoot(ReentryCorpus, reentryCase.Id, reentryCase.Source);
             programs.Add(Decide(ReentryCorpus, reentryCase.Id,
                 "ConsultedLevelReentryFamily." + reentryCase.LeanName, new Expr.AlgorithmExpr(root)));

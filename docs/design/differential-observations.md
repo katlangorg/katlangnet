@@ -1549,7 +1549,7 @@ tests) runs in about 2 s.
 temps, failing temps or handovers (the F01 table covers them). It also leaves
 out host operations, cancellation and resource limits.
 
-## Consulted-level re-entry family (2026-12-02)
+## Consulted-level re-entry family (2026-12-02; extended 2026-12-03)
 
 The witness family of THE CONSULTED LEVEL IS A LANDING
 (`language-rules/evaluator-and-hosting.md`): a small deterministic generator
@@ -1560,57 +1560,113 @@ flag `KATLANG_REGENERATE_CONSULTED_LEVEL_REENTRY_FAMILY`). It grows the frontend
 fuzz seed `px_consulted_level_reentry` and the four hand-written re-entry shapes
 of `ExposureConsultedLevelLandingTests` into ordinary-source variants. The seed
 file stays in the frontend corpus unchanged, and it is one generated case byte
-for byte (`clr/root-level/name-member/row-name`). The fuzz host's `frontend-reentry-source`
+for byte (`clr/root-level/name-member/row-name`). The landing tests' deeper
+shape is another, also byte for byte (`clr/wrapped-both/qualified-nested/deeper-qualified`).
+The fuzz host's `frontend-reentry-source`
 command lists every ID and emits the source of a selected ID (`dotnet/fuzz/README.md`).
 The family is an exposure
-corpus: its programs join the plan-retention gate differential (E-21) and the
+corpus: its clean programs join the plan-retention gate differential (E-21) and the
 Q-59 corpus comparison, and its module runs no program.
 
 **The family.** Every program declares `L(z)` with `open T.U`. `U`, declared in
-`L`'s own member `T`, reads a binding by its bare name, and `public D = C + 0`
-reads `U`'s `C` through the open. `L`'s output is its inside reader `B`.
+`L`'s own member `T`, reads a binding by its bare name. `D` reads `U`'s `C`
+through the open and adds either `0` or the absence series' call to `Apply`.
+`L`'s output is its inside reader `B`, `N(2)` for the nested holder, or
+`B + Missing` in the recovery tree.
 
 | Factor | Levels |
 | --- | --- |
-| Inside route | `L.D`; `A.D` with `A = L` declared inside `L`; `A.D` with `A = L` declared beside `L` |
-| Inside holder | `public B = …`; a block held by a call argument, `Apply({ public K = … ⏎ K })`; a block held by a list item, `[{ public K = … ⏎ K }][0]` |
+| Inside route | `L.D`; `A.D` with `A = L` declared inside `L`; `A.D` with `A = L` declared beside `L`; `M.L.D`, through the enclosing `M`'s name |
+| Inside holder | `public B = …`; a block held by a call argument, `Apply({ public K = … ⏎ K })`; a block held by a list item, `[{ public K = … ⏎ K }][0]`; `L`'s own member `N(w) = { public B = … + w ⏎ w }` (absence series only) |
 | Outside reader, after `L` | an output row's block, `{ public X = Apply(L.D) ⏎ X }.X`; a sibling's member, `P(p) = { public X = L.D ⏎ p }` with the row `L(1)`; one level further down, in `P`'s `R(r)`, with the row `L(1) + P(3)` |
-| Outside route | `L.D`; `A.D` through the alias beside `L` |
+| Outside route | `L.D`; `A.D` through the alias beside `L`; `M.L.D` |
 | Binding | re-entry: `L`'s own `z` at the root, `z` inside `M(m)`, or `z + m`; control: `m` alone, owned by `M` |
+| Absent owners (absence series only) | none, 16 (`SettlementShare.MaxFootprint`) or 17 root-level owners `Qk(ak) = { public V = ak ⏎ V }`, with `D` reading `C + Apply([Q1.V, …])` |
+| Recovery (one case and its control) | `open T.U, Nowhere, Apply`, the row `B + Missing`, and the sibling `P(p)` without its output row |
 
-The 27 re-entry cases take every (inside route, holder, outside reader) once.
-Their binding is `(r + i + o) mod 3` over the three re-entry levels and their
-outside route is the alias where `(r + 2i + o) mod 3 = 1`, with `r`, `i`, `o` the
-factor positions. So each binding meets each level of every other factor three
-times, and the alias meets each level three times. Each control repeats its
-re-entry case with `m` alone: 54 cases.
+The base's 27 re-entry cases take every (inside route, holder, outside reader)
+of the first three routes and holders once. Their binding is `(r + i + o) mod 3`
+over the three re-entry levels and their outside route is the alias where
+`(r + 2i + o) mod 3 = 1`, with `r`, `i`, `o` the factor positions. So each
+binding meets each level of every other factor three times, and the alias meets
+each level three times. Each control repeats its re-entry case with `m` alone:
+54 cases. The extensions follow, and the base keeps its order, IDs, sources and
+Lean definitions:
+
+| Group | Re-entry cases | Shape |
+| --- | --- | --- |
+| Qualified re-entry | 9 | inside route `M.L.D`, every base (holder, outside reader) once; binding `z` where `i + o` is even, else `z + m`; outside route `(i + 2o) mod 3` over name, alias and `M.L.D` |
+| Absence series | 3 | the landing tests' deeper shape (`z + m`; `M.L.D` read from `N(w)` inside `L` and from `P.R`), then the same with 16 and 17 absent owners |
+| Recovery tree | 1 | the sibling-member reader at the root (`z`, `L.D` both ways) with four front-end diagnostics |
+
+With a control for each re-entry case, the family has 80 cases; 78 are clean.
 
 **Expectations, constructed from the exposure rule.** `D`, `U` and the inside
 readers `B` and `K` require the binding at their own positions: `z` at `L`, `m`
-at `M`. `L` and an alias of it require what is bound above `L`. The outside
-reader keeps only what its own check site reaches (Q1): never `L`'s `z`, `m`
-when `M` binds it, and `R`'s `r`. Every other declaration is exported. The run
-value is constructed as well: `B` is `1`, or `Apply`'s `0` when `K` is a call
-argument; the row reader's row is `0`.
+at `M`. The nested holder's `N` is exported, and its `B`, one level below `L`,
+requires the binding and `N`'s `w`. `L` and an alias of it require what is bound
+above `L`. The outside reader keeps only what its own check site reaches (Q1):
+never `L`'s `z`, `m` when `M` binds it, and `R`'s `r`. For the same reason `D`
+requires no absent owner's `ak`, while each `Qk.V` requires its own. Every other
+declaration is exported, and the recovery tree's declarations are classified
+like their clean counterparts'. In the base and the nine qualified pairs, `B` is
+`1`, or `Apply`'s `0` when `K` is a call argument. The row reader's row is `0`,
+and the series' row `L(1) + P(3)`, which is `N(2) + R(3)`, is `5`. The recovery
+tree's diagnostics and their spans are constructed too, in reporting order:
+`ExplicitParametersRequireOutput` at `P`'s `p`, `UndeclaredIdentifier` at
+`Missing`, `UnresolvedOpenTarget` at `Nowhere` and `IllegalInOpen` at `Apply`,
+which has a parameter and so is no provider. Every engine refuses the recovery
+tree with exactly those diagnostics.
 
-**Generated, admitted and checked.** No rule excludes a case.
+**Generated, admitted and checked.** No rule excludes a case from the C#
+checks. The two recovery trees have no Lean program, because the exposure
+judgment concerns elaborated source and Lean has no surface front end. E-21 and
+the Q-59 corpus walk exclude them as invalid front-end programs.
 
 | Check | Side | Cases |
 | --- | --- | --- |
-| Frontend fuzz target (`FrontEndInvariants.Check`), with wrapper parity and input independence sampled; every source is load-free and skips module stages 8 and 9 | C# | 54 |
-| Clean parse; Footprint and ExactBoundOwners publish the Unshared settlement's diagnostics and metadata; no unsupplied requirement | C# | 54 |
-| Every declaration's classification, names and owner positions against the constructed ones | C# | 54 |
-| Value on both engines and the async twin against the constructed one | C# | 54 |
-| Structural preflight admits the tree; plan-retention gate verdict (none may capture calls) | C#, Lean `MayCaptureCallsCorpus.lean` | 54 |
-| Lean's own derivation (`derivedExposures`, carried metadata erased) states the constructed classification of every declaration (`derivesExactly`) | Lean | 54 |
-| Q-59: the carried metadata is the derived one (`disagreements`), and the missing-capture, spurious-capture and wrong-owner controls hold (`failedControls`) | Lean `ExposureJudgmentCorpus.lean` | 54, all controlled |
+| Frontend fuzz target (`FrontEndInvariants.Check`), with wrapper parity and input independence sampled; every source is load-free and skips module stages 8 and 9 | C# | 80 |
+| Exactly the constructed diagnostics (none, or the recovery tree's four); Footprint and ExactBoundOwners publish the Unshared settlement's diagnostics and metadata; no unsupplied requirement | C# | 80 |
+| Every declaration's classification, names and owner positions against the constructed ones | C# | 80 |
+| Value on both engines and the async twin against the constructed one, or a `ParseFailure` with the constructed diagnostics | C# | 80 |
+| The absence record's limit, through `SettlementAbsenceOverflows` in every share mode (below) | C# | the 6 series cases |
+| Structural preflight admits the tree; plan-retention gate verdict (none may capture calls) | C#, Lean `MayCaptureCallsCorpus.lean` | 78 |
+| Lean's own derivation (`derivedExposures`, carried metadata erased) states the constructed classification of every declaration (`derivesExactly`) | Lean | 78 |
+| Q-59: the carried metadata is the derived one (`disagreements`), and the missing-capture, spurious-capture and wrong-owner controls hold (`failedControls`) | Lean `ExposureJudgmentCorpus.lean` | 78, all controlled |
 
-**Different cases.** The 54 programs publish 54 different parse and requirement
+**Different cases.** The 80 programs publish 80 different parse and requirement
 fingerprints. The protected outside readers sit at six positions: the root's
 row block, `P.X` and `P.R.X`, and the same three inside `M`. Inside readers
-select the same member through three routes from three holders. The four hand-written
-shapes have no alias route, list holder, deeper reader at the root or
-outer-binding control.
+select the same member through four routes from four holders. The four
+hand-written shapes have no alias route, list holder, deeper reader at the
+root, outer-binding control, absent owner or diagnostic.
+
+**The absence record's limit (2026-12-03).** No level of either reader's chain
+holds a `Qk`, so each absent owner is one entry in the absence record of every
+settlement that reads `D`'s walk. The share counts the frames whose record
+became unavailable (`FrontEndTraversalObservations.SettlementAbsenceOverflows`).
+Footprint, ExactBoundOwners and Unshared report the same counts:
+
+| Absent owners | Re-entry case | Control |
+| --- | --- | --- |
+| 0 (the hand-written shape) | 0 | 0 |
+| 16 | 3 | 0 |
+| 17 | 6 | 6 |
+
+In the control the record for `D` lists the absent owners alone. It holds 16 entries.
+In the re-entry case the outside reader's records also list `L`, whose `z` its
+chain lacks, so they overflow already at 16. At 17 the records computed on `L`'s
+chain, which list the owners alone, overflow as well. `ConsultedLevelReentryFamilyTests`
+checks those count relations at the current `MaxFootprint`. It also replaces
+the outside read with `public X = r`. With only the inside read, the counter is
+zero at 16 owners and positive at 17 in every mode. Replacing the inside read
+with `public B = w` as well gives zero at 17. These C# controls keep every
+`Qk.V` in `D`. The frame that crosses the limit was identified on an
+instrumented scratch build (below). The inside settlement is `D`'s seed, keyed
+at `M`'s level, computed from site `L` and landed at `L`. At 16 owners its
+record keeps 16 entries and is not shareable. At 17 the frame logs the 17th entry
+as an overflow and the record is unavailable. In production all six cases
+publish the Unshared metadata.
 
 **Without the landing (scratch, 2026-12-02; not in the suite).** Two exports
 of `e4731b63`: production, whose `PropertyExposureResolver.cs` is byte-identical
@@ -1643,22 +1699,86 @@ call `if (isConsultedLevel) self.NoteSiteLanding(checkedFrom.Depth);` in
   with the C# prelude) reports exactly the 27 re-entry cases, and none of the
   production trees.
 
+**The extension without the landing (scratch, 2026-12-03; not in the suite).**
+Three copies of the working tree over `d6de3b3d`, made without any Git
+operation. The production copy's resolver is `d1eb69bd…`. A second copy
+removes the same call (`c0f0fb55…`). A third is instrumented (`ab0a5b49…`).
+Its three seams are off by default: skip the landing, truncate an absence record
+past its limit instead of making it unavailable, and log every completed keyed
+settlement and every overflow. With the seams off, its probe output equals the
+production copy's on all 80 sources in all three modes (240 blocks of
+diagnostics, declarations, settlement counters, metadata and run values).
+
+- *Exploration before the extension*. 54 qualified variants cover `z` or
+  `z + m`, three holders, three outside readers and three outside routes. All of
+  them gain `z@-1` on the outside reader without the landing; none of their 27
+  `m` variants changes. Absence records grown by 14 to 18 sibling owners, or by
+  a chain of 14 to 18 nested owners, behave alike on the base's member holder
+  with a row or sibling reader. Without the landing the re-entry case changes up
+  to 16 owners and, from 17, only if the record is also truncated. No control
+  changes. Recovery trees of the sibling-member shape with four diagnostics
+  need the landing too.
+- *Probe of the 80 family sources*. The probe ran Footprint, ExactBoundOwners
+  and Unshared with the landing present and removed. It ran truncation alone in
+  Footprint, and truncation with the landing removed in both sharing modes.
+  In production every case publishes the same diagnostics and metadata in
+  all three modes, with nothing unsupplied. Without the landing exactly 39
+  re-entry cases change, in Footprint and ExactBoundOwners only: the 27 base
+  cases, the 9 qualified ones, the series at 0 and 16 owners, and the recovery
+  tree. Of the 12 additional detections in the family, the zero-owner program
+  already had a hand-written landing test. In each case only the outside reader
+  gains `z@-1`, and the runs of the 12 row-reader re-entry cases become
+  `LocalOnlyProperty(X)`. The series
+  at 17 changes only with the landing removed and the record truncated.
+  In Footprint, truncation alone preserves every published classification but
+  reduces the overflow counter to zero in the 16-owner re-entry case and both
+  17-owner cases. Every outer-binding control preserves its classification in
+  every observed variant.
+- *The family's tests on the landing-removed build*: 53 of 165 fail. Admission
+  fails on the same 39 re-entry cases, each at the frontend fuzz invariant (`X`
+  requires `z` at owner depth -1). The run test fails on the 12 row-reader
+  re-entry cases (9 base, 3 qualified), and the Lean-module test fails because
+  the trees differ. The absence-series test fails in Footprint: without the
+  landing the outside reader takes the inside settlement at 16 owners instead of
+  computing its own record, so no frame overflows there. No control fails, and
+  the 17-owner case passes every test.
+- *Lean*: that build's regenerated module differs from this one in exactly 38
+  lines. Each is a clean re-entry tree with `z` added to `X`'s carried
+  requirements, and every derivation guard still holds on them. The Q-59
+  comparison (`exposureAgrees` with the C# prelude) reports exactly those 38
+  cases, and none of the production trees. Per corpus list the Q-59 controls
+  change 161, 66, 44, 0, 36 and 78 programs: 385 in all.
+
+**Which cases distinguish what.**
+
+| Regression | Distinguished by |
+| --- | --- |
+| The landing removed | 39 re-entry cases: admission (the frontend invariant and the metadata comparison), the 12 row readers' runs, Lean Q-59 for the 38 clean ones; and the absence-series test |
+| An absence record past its limit truncated instead of unavailable | the absence-series counter assertions in Footprint distinguish the observed truncation build. The 17-owner re-entry case also changes its published classification when the landing is removed as well |
+| The inside re-entry no longer crosses the limit | the absence-series test compares the inside reader alone at the limit and one past it, then removes that read at the same owner count. The shape test ties the generated owner counts to `MaxFootprint` |
+| Lost landing on the outer-binding controls | all 40 retain their published classification |
+
 The earlier hand-written comparisons stay in
-`artifacts/validation/consulted-level-landing-2026-12-02/` (ignored); these
-inputs, tools, observations, TRX results and Lean outputs are in
-`artifacts/validation/consulted-level-reentry-family-2026-12-02/` (ignored).
+`artifacts/validation/consulted-level-landing-2026-12-02/` (ignored). The
+2026-12-02 inputs, tools, observations, TRX results and Lean outputs are in
+`artifacts/validation/consulted-level-reentry-family-2026-12-02/` (ignored), and
+the extension's are in `artifacts/validation/consulted-level-reentry-extension-2026-12-03/`
+(ignored).
 
-**Cost (2026-12-02).** The module is 132,712 bytes with 55 guards: one
-derivation guard per case and the count guard. `lake build
+**Cost.** On 2026-12-02 the module was 132,712 bytes with 55 guards. `lake build
 CoreTests.ConsultedLevelReentryFamily` took 13 s, and rebuilding
-`MayCaptureCallsCorpus` and `ExposureJudgmentCorpus` with the new list 41 s and
-26 s. The C# class (112 tests) runs in about 2 s.
+`MayCaptureCallsCorpus` and `ExposureJudgmentCorpus` with the new list took 41 s
+and 26 s. On 2026-12-03 it is 216,090 bytes with 79 guards: one derivation guard
+per clean case and the count guard. The same three builds took 11 s, 34 s and
+27 s. The C# class (165 tests) runs in about 3 s.
 
-**Not covered.** A qualified route through an enclosing namespace (`M.L.D`, the
-hand-written deeper shape), an absence record past its limit, a recovery tree
-with diagnostics, a level a module load supplies, and the evaluator's view of a
-host-built tree. Whether a more precise cache rule could replace the landing is
-an owner decision; the family pins today's classification only.
+**Not covered.** A level a module load supplies, and the evaluator's view of a
+host-built tree. The recovery tree is C# only (above). The absence series fills
+records with missing owners only; the family does not separate a record filled
+by absent names, one that absorbed a reused unavailable result, or a footprint
+past its own limit (bound-owner memberships). Whether a more precise cache rule
+could replace the landing is an owner decision; the family pins today's
+classification only.
 
 ## Module programs (MODULE-DIFF-1 pilot)
 

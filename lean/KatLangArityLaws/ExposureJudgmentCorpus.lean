@@ -98,10 +98,11 @@ def controlled (programs : List Expr) : Nat :=
 #guard failedControls plannedLoopTempPrograms == []
 #guard failedControls consultedLevelReentryPrograms == []
 -- They change trees in the corpora that have local-only members. Every consulted-level re-entry
--- program has one: `D` requires the binding `U` reads, so the controls run on all 54.
+-- program has one: `D` requires the binding `U` reads, so the controls run on all 78 (the family's
+-- clean trees; its recovery trees have no Lean program).
 #guard controlled languageSpecPrograms > 0
 #guard controlled explorerPrograms > 0
 #guard controlled generatedPrograms > 0
-#guard controlled consultedLevelReentryPrograms == 54
+#guard controlled consultedLevelReentryPrograms == 78
 
 end KatLang.ExposureJudgmentCorpus

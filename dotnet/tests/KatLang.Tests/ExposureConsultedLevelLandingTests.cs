@@ -111,6 +111,15 @@ public sealed class ExposureConsultedLevelLandingTests
     internal static async Task<RunResult[]> BothEngines(string source)
     {
         SourceProvenance.ParseValid(source);
+        return await EveryEngine(source);
+    }
+
+    /// <summary>
+    /// The sync engine, the async engine with a sync-only configuration and the async twin, without the provenance gate
+    /// of <see cref="BothEngines"/>: for a caller that asserts how a recovery tree is refused.
+    /// </summary>
+    internal static async Task<RunResult[]> EveryEngine(string source)
+    {
         // RunAsync with a sync-only configuration delegates to the sync evaluator; an unused async operation routes the
         // run through the async twin.
         var operations = HostOperations.Create(HostOperation.CreateAsync("UnusedConsultedLevelProbe",
@@ -550,7 +559,9 @@ public sealed class ExposureConsultedLevelLandingTests
     /// settlement charges it nothing of <c>L</c> (Q1). A distinct, reachable owner still counts: the deeper reader keeps
     /// <c>m</c> of <c>M</c>. Without the landing, variants of these shapes still agreed in production where an outside
     /// reader was settled before the inside one, where the bound owners differ, or where the inside settlement's absence
-    /// record was past its limit, which answers its own site alone.
+    /// record was past its limit, which answers its own site alone. The re-entry family's absence series
+    /// (<see cref="ConsultedLevelReentryFamilyTests"/>) starts at the deeper shape, verbatim, and grows its absence record
+    /// to that limit and one entry past it.
     /// </summary>
     [Theory]
     [InlineData("row reader")]

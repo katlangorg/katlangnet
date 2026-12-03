@@ -222,21 +222,60 @@ internal static class SemanticGrammar
 
     // ── Families ────────────────────────────────────────────────────────────
 
-    /// <summary>A complete frontend program. The outside reader follows the namespace in source order.</summary>
+    /// <summary>
+    /// A complete frontend program of <see cref="ConsultedLevelReentryFamily"/>. The outside reader follows the namespace
+    /// in source order. The first pick is the group: the base, then qualified re-entry, the absence series and the
+    /// recovery tree, so the base's cases keep their order. Within each group the control is picked first.
+    /// </summary>
     internal static ConsultedLevelReentryCase BuildConsultedLevelReentry(SemanticChooser chooser)
     {
+        var group = chooser.Pick("reentry.group", 4);
         var outerControl = chooser.Pick("reentry.outerControl", 2) == 1;
-        var route = chooser.Pick("reentry.insideRoute", 3);
-        var holder = chooser.Pick("reentry.insideHolder", 3);
-        var reader = chooser.Pick("reentry.outsideReader", 3);
-        var binding = outerControl
-            ? ConsultedLevelReentryFamily.Binding.WrappedOuter
-            : (ConsultedLevelReentryFamily.Binding)((route + holder + reader) % 3);
-        var outsideRoute = (route + 2 * holder + reader) % 3 == 1
-            ? ConsultedLevelReentryFamily.OutsideRoute.Alias
-            : ConsultedLevelReentryFamily.OutsideRoute.Name;
-        return new(binding, (ConsultedLevelReentryFamily.Route)route, (ConsultedLevelReentryFamily.InsideReader)holder,
-            (ConsultedLevelReentryFamily.OutsideReader)reader, outsideRoute);
+        switch (group)
+        {
+            case 0:
+            {
+                var route = chooser.Pick("reentry.insideRoute", 3);
+                var holder = chooser.Pick("reentry.insideHolder", 3);
+                var reader = chooser.Pick("reentry.outsideReader", 3);
+                var binding = outerControl
+                    ? ConsultedLevelReentryFamily.Binding.WrappedOuter
+                    : (ConsultedLevelReentryFamily.Binding)((route + holder + reader) % 3);
+                var outsideRoute = (route + 2 * holder + reader) % 3 == 1
+                    ? ConsultedLevelReentryFamily.OutsideRoute.Alias
+                    : ConsultedLevelReentryFamily.OutsideRoute.Name;
+                return new(binding, (ConsultedLevelReentryFamily.Route)route, (ConsultedLevelReentryFamily.InsideReader)holder,
+                    (ConsultedLevelReentryFamily.OutsideReader)reader, outsideRoute);
+            }
+
+            case 1:
+            {
+                // QUALIFIED RE-ENTRY: M.L.D needs the enclosing M, so the binding is z alone or z beside m.
+                var holder = chooser.Pick("reentry.insideHolder", 3);
+                var reader = chooser.Pick("reentry.outsideReader", 3);
+                var binding = outerControl ? ConsultedLevelReentryFamily.Binding.WrappedOuter
+                    : (holder + reader) % 2 == 0 ? ConsultedLevelReentryFamily.Binding.WrappedLevel
+                    : ConsultedLevelReentryFamily.Binding.WrappedBoth;
+                return new(binding, ConsultedLevelReentryFamily.Route.Qualified, (ConsultedLevelReentryFamily.InsideReader)holder,
+                    (ConsultedLevelReentryFamily.OutsideReader)reader, (ConsultedLevelReentryFamily.OutsideRoute)((holder + 2 * reader) % 3));
+            }
+
+            case 2:
+            {
+                // THE ABSENCE SERIES: no absent owner, a full absence record, and one owner past its limit.
+                int[] absentOwners = [0, PropertyExposureResolver.SettlementShare.MaxFootprint, PropertyExposureResolver.SettlementShare.MaxFootprint + 1];
+                var absent = absentOwners[chooser.Pick("reentry.absentOwners", absentOwners.Length)];
+                return new(outerControl ? ConsultedLevelReentryFamily.Binding.WrappedOuter : ConsultedLevelReentryFamily.Binding.WrappedBoth,
+                    ConsultedLevelReentryFamily.Route.Qualified, ConsultedLevelReentryFamily.InsideReader.Nested,
+                    ConsultedLevelReentryFamily.OutsideReader.Deeper, ConsultedLevelReentryFamily.OutsideRoute.Qualified, absent);
+            }
+
+            default:
+                // A RECOVERY TREE of the sibling-member reader's shape.
+                return new(outerControl ? ConsultedLevelReentryFamily.Binding.WrappedOuter : ConsultedLevelReentryFamily.Binding.RootLevel,
+                    ConsultedLevelReentryFamily.Route.Name, ConsultedLevelReentryFamily.InsideReader.Member,
+                    ConsultedLevelReentryFamily.OutsideReader.Member, ConsultedLevelReentryFamily.OutsideRoute.Name, Recovering: true);
+        }
     }
 
     /// <summary>

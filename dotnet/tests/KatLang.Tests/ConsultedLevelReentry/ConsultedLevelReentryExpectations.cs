@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace KatLang.ParserFuzz;
 
 internal sealed partial record ConsultedLevelReentryCase
@@ -13,16 +15,21 @@ internal sealed partial record ConsultedLevelReentryCase
     }
 
     /// <summary>The Lean definition's name.</summary>
-    public string LeanName => $"clr{Binding}{Route}{Inside}{Outside}{OutsideRoute}";
+    public string LeanName => $"clr{Binding}{Route}{Inside}{Outside}{OutsideRoute}"
+        + (AbsentOwners > 0 ? string.Create(CultureInfo.InvariantCulture, $"Absent{AbsentOwners}") : "")
+        + (Recovering ? "Recovery" : "");
 
     /// <summary>
     /// THE CONSTRUCTED CLASSIFICATION of every declaration. <c>D</c> reads <c>C</c> through the open of <c>T.U</c>, whose
     /// <c>U</c> reads the binding, so <c>D</c> requires it: <c>z</c> at <c>L</c> (position 0 from <c>D</c>) and <c>m</c>
     /// at <c>M</c> (position 1). <c>U</c> requires the same one level further down, and so do the inside readers
-    /// <c>B</c> (position 0) and <c>K</c>, two levels below <c>L</c> (its block and <c>B</c>). <c>L</c> requires what is
-    /// bound above it, <c>m</c>, and an alias of <c>L</c> reads <c>L</c>. The outside reader keeps only requirements
-    /// reachable from its own check site (owner decision Q1): never <c>L</c>'s <c>z</c>, <c>m</c> when <c>M</c> binds it,
-    /// and <c>R</c>'s <c>r</c>. Every other declaration is exported.
+    /// <c>B</c> (position 0) and <c>K</c>, two levels below <c>L</c> (its block and <c>B</c>). The nested reader's
+    /// <c>N</c> is exported and its <c>B</c>, one level below <c>L</c>, requires the binding and <c>N</c>'s <c>w</c>.
+    /// <c>L</c> requires what is bound above it, <c>m</c>, and an alias of <c>L</c> reads <c>L</c>. The outside reader
+    /// keeps only requirements reachable from its own check site (owner decision Q1): never <c>L</c>'s <c>z</c>,
+    /// <c>m</c> when <c>M</c> binds it, and <c>R</c>'s <c>r</c>. For the same reason <c>D</c> requires no absent owner's
+    /// <c>ak</c>: each <c>Qk.V</c> requires its own <c>ak</c>, and <c>Qk</c> is on no level of <c>D</c>'s chain. Every
+    /// other declaration is exported; a recovery tree's declarations are classified as their clean counterparts'.
     /// </summary>
     public IReadOnlyList<ExpectedDeclaration> ExpectedDeclarations
     {
@@ -32,7 +39,15 @@ internal sealed partial record ConsultedLevelReentryCase
             string[] owner = Wrapped ? ["#", "M"] : ["#"];
             var outer = ReadsOuterBinder;
 
-            Add(["#", "Apply"]);
+            if (DeclaresApply)
+                Add(["#", "Apply"]);
+            for (var k = 1; k <= AbsentOwners; k++)
+            {
+                var name = string.Create(CultureInfo.InvariantCulture, $"Q{k}");
+                Add(["#", name]);
+                Add(["#", name, "V"], (string.Create(CultureInfo.InvariantCulture, $"a{k}"), 0));
+            }
+
             if (Wrapped)
                 Add(["#", "M"]);
             Add([.. owner, "L"], OuterOnly(0));
@@ -42,9 +57,18 @@ internal sealed partial record ConsultedLevelReentryCase
             Add([.. owner, "L", "D"], Binders(0));
             if (Route == ConsultedLevelReentryFamily.Route.AliasInside)
                 Add([.. owner, "L", "A"], OuterOnly(1));
-            Add([.. owner, "L", "B"], Binders(0));
-            if (Inside != ConsultedLevelReentryFamily.InsideReader.Member)
-                Add([.. owner, "L", "B", "#", "K"], Binders(2));
+            if (InAbsenceSeries)
+            {
+                Add([.. owner, "L", "N"]);
+                Add([.. owner, "L", "N", "B"], [.. Binders(1), ("w", 0)]);
+            }
+            else
+            {
+                Add([.. owner, "L", "B"], Binders(0));
+                if (Inside != ConsultedLevelReentryFamily.InsideReader.Member)
+                    Add([.. owner, "L", "B", "#", "K"], Binders(2));
+            }
+
             if (DeclaresOutsideAlias)
                 Add([.. owner, "A"], OuterOnly(0));
             switch (Outside)
@@ -79,20 +103,56 @@ internal sealed partial record ConsultedLevelReentryCase
     /// <summary>
     /// The constructed outcome of a run: <c>B</c> is <c>D</c>'s <c>1</c>, or <c>Apply</c>'s <c>0</c> when <c>K</c> is a call
     /// argument; the row reader passes <c>L.D</c> to <c>Apply</c>, which never demands it, so its row is <c>0</c>; the
-    /// member reader's row is <c>L(1)</c>, which is <c>B</c>; the deeper reader's row adds <c>P(3)</c>, which is
-    /// <c>R(3)</c>, <c>3</c>.
+    /// member reader's row is <c>L(1)</c>, which is <c>B</c>, or <c>N(2)</c>, <c>2</c>, for the nested reader; the deeper
+    /// reader's row adds <c>P(3)</c>, which is <c>R(3)</c>, <c>3</c>. A recovery tree is refused before evaluation with
+    /// <see cref="ExpectedDiagnostics"/> and has no value.
     /// </summary>
     public string ExpectedValue
     {
         get
         {
-            var b = Inside == ConsultedLevelReentryFamily.InsideReader.Argument ? 0 : 1;
+            if (Recovering)
+                throw new InvalidOperationException($"{Id} is a recovery tree: no run evaluates it.");
+            var b = InAbsenceSeries ? 2 : Inside == ConsultedLevelReentryFamily.InsideReader.Argument ? 0 : 1;
             return (Outside switch
             {
                 ConsultedLevelReentryFamily.OutsideReader.Row => 0,
                 ConsultedLevelReentryFamily.OutsideReader.Member => b,
                 _ => b + 3,
-            }).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }).ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
+    /// <summary>
+    /// The constructed diagnostics as <c>{code} {span}</c>, none for a clean case. A recovery tree is reported in this
+    /// order: the parser's report that <c>P</c> declares <c>p</c> but no output, the undeclared <c>Missing</c> in
+    /// <c>L</c>'s output row, then the open targets in written order, decided after signature completion: the
+    /// unresolved <c>Nowhere</c> and <c>Apply</c>, an algorithm with a parameter and so no provider. Each span is the
+    /// name's own, found in the generated source.
+    /// </summary>
+    public IReadOnlyList<string> ExpectedDiagnostics
+    {
+        get
+        {
+            if (!Recovering)
+                return [];
+            var lines = Source.Split('\n');
+            return
+            [
+                At(DiagnosticCode.ExplicitParametersRequireOutput, "P(p) = {", "P(".Length, "p"),
+                At(DiagnosticCode.UndeclaredIdentifier, "B + Missing", "B + ".Length, "Missing"),
+                At(DiagnosticCode.UnresolvedOpenTarget, "open T.U, Nowhere, Apply", "open T.U, ".Length, "Nowhere"),
+                At(DiagnosticCode.IllegalInOpen, "open T.U, Nowhere, Apply", "open T.U, Nowhere, ".Length, "Apply"),
+            ];
+
+            // `name` at `offset` in the one line holding `text`: the 1-based line and the half-open column span.
+            string At(DiagnosticCode code, string text, int offset, string name)
+            {
+                var line = Assert.Single(Enumerable.Range(0, lines.Length), i => lines[i].Contains(text, StringComparison.Ordinal));
+                var column = lines[line].IndexOf(text, StringComparison.Ordinal) + offset + 1;
+                Assert.Equal(name, lines[line].Substring(column - 1, name.Length));
+                return string.Create(CultureInfo.InvariantCulture, $"{code} [{line + 1}:{column}, {line + 1}:{column + name.Length})");
+            }
         }
     }
 }
