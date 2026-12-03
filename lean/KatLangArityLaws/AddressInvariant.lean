@@ -119,9 +119,10 @@ def SuffixLV (h : Array NeedCell) (xs : List PreparedSequenceBuiltinSuffixArg) :
     the heap. -/
 def CandV (h : Array NeedCell) (cs : List (Nat × Nat)) : Prop := ∀ c ∈ cs, c.1 < h.size ∧ c.2 < h.size
 
-/-- Bound collection-builtin arguments. -/
+/-- Bound collection-builtin arguments. The fold's counted view is derived from the prepared items
+    (`BoundSequenceBuiltinArguments.iterationItems`), so it is valid with them (`BoundV.iteration`). -/
 def BoundV (h : Array NeedCell) (b : BoundSequenceBuiltinArguments) : Prop :=
-  RLV h b.preparedInput.items ∧ CRLV h b.iterationItems ∧ SuffixLV h b.suffixArgs ∧ OptAddr h b.view? ∧
+  RLV h b.preparedInput.items ∧ SuffixLV h b.suffixArgs ∧ OptAddr h b.view? ∧
     (∀ slice, b.slice? = some slice → ValidAddresses h slice) ∧
     (∀ candidates, b.pending? = some candidates → CandV h candidates)
 
@@ -230,8 +231,8 @@ theorem SuffixLV.mono {xs : List PreparedSequenceBuiltinSuffixArg} (v : SuffixLV
 theorem CandV.mono {cs : List (Nat × Nat)} (v : CandV h cs) : CandV h' cs :=
   fun c m => ⟨Nat.lt_of_lt_of_le (v c m).1 g, Nat.lt_of_lt_of_le (v c m).2 g⟩
 theorem BoundV.mono {b : BoundSequenceBuiltinArguments} (v : BoundV h b) : BoundV h' b :=
-  ⟨RLV.mono g v.1, CRLV.mono g v.2.1, SuffixLV.mono g v.2.2.1, OptAddr.mono g v.2.2.2.1,
-    fun s e => ValidAddresses.mono g (v.2.2.2.2.1 s e), fun c e => CandV.mono g (v.2.2.2.2.2 c e)⟩
+  ⟨RLV.mono g v.1, SuffixLV.mono g v.2.1, OptAddr.mono g v.2.2.1,
+    fun s e => ValidAddresses.mono g (v.2.2.2.1 s e), fun c e => CandV.mono g (v.2.2.2.2 c e)⟩
 theorem SupplyV.mono {x : SpreadSupply} (v : SupplyV h x) : SupplyV h' x := by
   cases x with
   | items _ => exact RLV.mono g v

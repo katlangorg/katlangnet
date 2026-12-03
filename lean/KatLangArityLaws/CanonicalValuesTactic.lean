@@ -458,7 +458,17 @@ theorem canon_prepared (p : PreparedAlgorithmOutput) :
 theorem canon_preparedInput (p : PreparedSequenceBuiltinInput) : canon p = canon p.items := rfl
 theorem canon_collectedInput (p : CollectedSequenceBuiltinInput) : canon p = canon p.items := rfl
 theorem canon_bound (b : BoundSequenceBuiltinArguments) :
-    canon b = (canon b.preparedInput.items ∧ canon b.iterationItems ∧ canon b.suffixArgs) := rfl
+    canon b = (canon b.preparedInput.items ∧ canon b.suffixArgs) := rfl
+/-- The fold's counted view is canonical exactly when the prepared items it is derived from are. -/
+theorem canon_iterationItems (b : BoundSequenceBuiltinArguments) :
+    canon b.iterationItems = canon b.preparedInput.items := by
+  apply propext
+  constructor
+  · intro h x m
+    exact (h (x, 1) (List.mem_map_of_mem m)).1
+  · intro h p m
+    obtain ⟨x, mx, rfl⟩ := List.mem_map.mp m
+    exact ⟨h x mx, trivial⟩
 theorem canon_callShape (shape : NeedPlan.CallShape) : canon shape = canon shape.values := rfl
 theorem canon_activation (act : ParameterActivation) : canon act = canon act.values := rfl
 
@@ -631,7 +641,8 @@ macro_rules
       spreadSupplyC_items, spreadSupplyC_cells, canon_spreadOpening, spreadOpeningC_items,
       spreadOpeningC_view, canon_suffix, suffixC_value, suffixC_deferred, suffixC_algorithm,
       suffixC_needAlgorithm, suffixC_wholeNumber, canon_item, canon_prepared, canon_preparedInput, canon_collectedInput,
-      canon_bound, canon_callShape, canon_activation, CallPreC, CallPostC, canon_atom_eq, canon_str_eq,
+      canon_bound, canon_iterationItems, canon_callShape, canon_activation, CallPreC, CallPostC,
+      canon_atom_eq, canon_str_eq,
       canon_bool_eq, canon_callRef_eq, canon_argView_eq, canon_deferred_eq, canon_pendingList_eq,
       canon_emptySequence_eq, canon_normalize_eq, canon_list_iff, and_true, true_and, implies_true,
       forall_const] $[$loc]?)

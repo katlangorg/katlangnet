@@ -1,0 +1,900 @@
+import KatLangArityLaws.BreakpointReplay
+import KatLangArityLaws.HeapInsertionCalls
+import KatLangArityLaws.CanonicalValuesTactic
+
+open KatLang
+
+/-!
+# The bound collection without a stored iteration list (ledger E-32)
+
+`BoundSequenceBuiltinArguments` stored, beside the prepared input, the counted list a callback builtin
+iterates (`iterationItems`). Every producer alternative stored exactly the counted view of the prepared
+items: the empty list beside the empty items of an argument view, a retained slice and a pending list, and
+`collectionValues.map (·, 1)` beside the items the preparation keeps (`prepare_items`). The list is now the
+derived accessor `BoundSequenceBuiltinArguments.iterationItems`, and the consumer's emptiness checks read the
+prepared items.
+
+This module keeps the former record, producer and consumer, frozen verbatim from HEAD `8b08b2ca` (§ 1), and
+relates them to the current definitions:
+
+* § 2 ERASURE (`erase`) forgets the stored list; DERIVATION (`withIteration`) restores it as the derived view.
+  A former record is `Consistent` when its list is that view. The consistent records are exactly the derived
+  ones; `syntheticRecord`, a stored item beside no prepared items, is inconsistent and erases to the erasure of
+  a consistent record.
+* § 3 THE PRODUCER (`legacyBind_eq`): for EVERY oracle, the frozen producer is the derivation of the current
+  one, outcome, error and state alike. Every record it completes with is consistent (`legacyBind_consistent`).
+* § 4 THE CONSUMER (`legacyApply_eq`): for EVERY oracle, the frozen consumer, whose binding request is answered
+  with the derived view of the oracle's own answer (`translateBind`), IS the current consumer.
+* § 5 THE FORMER STEP is the frozen producer and consumer beside the unchanged bodies (`evalStep` over the
+  erased oracle). It commutes with translation for every current oracle (`legacyStep_translate`). For an
+  ARBITRARY former oracle it is the translation of the current step over the erased oracle whenever the
+  oracle's binding answers are consistent (`legacyStep_of_consistent`); `syntheticOracle_step` exhibits an
+  inconsistent oracle where it is not.
+* § 6 THE FORMER EVALUATOR at every fuel (`legacyFuel_eq`) and its breakpoint replay for every predicate
+  (`legacyBreakAt_eq`) are the translations of `evalFuel` and `BreakpointReplay.openBreakAt`:
+  the outcomes, errors and states agree, including when a breakpoint stops a run.
+* § 7 THE CONTRACTS: the former address, canonicality and heap-shift contracts are, for EVERY former record,
+  the current ones of the erasure together with the stored list's own conjunct or component, and the current
+  ones on the derived records. `IterationItemsErasureContracts.lean` checks the former consumer's
+  independent contracts and its ordered continuation on arbitrary former binding answers.
+
+The identification of the former step's unchanged bodies with revision `8b08b2ca` is source evidence: the
+change to `KatLang.lean` touches the record, its producer and its consumer only. Concrete runs are in
+`IterationItemsErasureGuards.lean`.
+-/
+
+namespace KatLang.IterationItemsErasure
+
+/-! ## 1. The former representation, frozen verbatim (HEAD `8b08b2ca`)
+
+The record, its producer and its consumer as they stood before the stored list was removed. The copies
+differ from HEAD's text only in their names (a `legacy`/`Legacy` prefix) and in the consumer's binding
+request: the former oracle answered `EvalCall.bindSequenceBuiltinArguments` with the former record, so the
+frozen consumer receives that answer as an explicit argument (`LegacyBindOracle`) and every other recursive
+request, whose result type is unchanged, from the current oracle `rec`. The frozen producer asks no binding
+request, so it runs over the current oracle as it stands. -/
+
+structure LegacyBoundSequenceBuiltinArguments where
+  preparedInput : PreparedSequenceBuiltinInput
+  iterationItems : List CountedResult
+  suffixArgs : List PreparedSequenceBuiltinSuffixArg
+  /-- The plan of an ARGUMENT VIEW bound as the whole collection of `count`, `first` or `last`
+      (CallReference S2): the builtin then reads the view's cells, not a collection value. -/
+  view? : Option Nat := none
+  /-- The RETAINED COLLECTOR slice bound as the whole collection of `count`, `first`, `last` or
+      `take` (selective collector reads, November 2026): the builtin then reads those cells
+      (`retainedCollectorBuiltin`), not a collection value. -/
+  slice? : Option (List Nat) := none
+  /-- The candidates of a PENDING LIST bound as the whole collection of `map`, `filter` or `take`
+      (lazy collections, issue #204): the builtin then returns a lazy stage over those candidates
+      (`LazyList.mapCandidates`, …) and discovers none of them. -/
+  pending? : Option (List (Nat × Nat)) := none
+  deriving Repr
+
+/-- The former oracle's answer to the binding request: the former record. -/
+abbrev LegacyBindOracle :=
+  Builtin → SequenceBuiltinMetadata → List ResolvedArgumentAlgorithm → EvalCtx → ValEnv →
+    EvalM LegacyBoundSequenceBuiltinArguments
+
+    def legacyBindSequenceBuiltinArguments (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM LegacyBoundSequenceBuiltinArguments := do
+    let items := collectSequenceCallableCallItems args
+    -- A collection builtin is an ordinary fixed-arity callable: exactly one
+    -- collection argument followed by its fixed control arguments
+    -- (`count(collection)`, `take(collection, count)`,
+    -- `map(collection, mapper)`). An unspread sequence or list value is ONE
+    -- argument at this call boundary, exactly like at every other call
+    -- boundary; only explicit caller-site spread alters argument boundaries,
+    -- and the spread items obey the same fixed arity
+    -- (`count([1, 2, 3]*)` supplies three arguments and is an arity error).
+    -- Nothing is opened before binding.
+    let expectedArgCount := 1 + metadata.suffixArgs.length
+    if items.length != expectedArgCount then
+      .error (Error.arityMismatch expectedArgCount items.length)
+    match items with
+    | [] => .error (Error.arityMismatch expectedArgCount 0)
+    | collectionItem :: controlItems => do
+        let rec prepareControls :
+            List SequenceBuiltinSuffixArgDescriptor ->
+            List CallableCallItem ->
+            EvalM (List PreparedSequenceBuiltinSuffixArg)
+          | [], [] => pure []
+          | descriptor :: descriptors, item :: rest => do
+              -- A `.value` / `.wholeNumber` control is a VALUE position, so it is
+              -- demanded through the ONE law; an `.algorithm` control is a
+              -- CALLBACK slot and is never demanded. A DEFERRED value control
+              -- (`reduce`'s `initial`) is retained undemanded: the builtin demands
+              -- it through the same law when its execution needs the value.
+              let item <-
+                match descriptor.kind with
+                | .algorithm => pure item
+                | _ => if descriptor.deferred then pure item else rec.demandSequenceBuiltinCallItemValue item ctx env
+              let prepared <- prepareSequenceBuiltinSuffixArgItem b descriptor item
+              let tail <- prepareControls descriptors rest
+              pure (prepared :: tail)
+          | _, _ =>
+              internalSequenceBuiltinSuffixArgMetadataError b "mismatched control arguments"
+        -- A RETAINED COLLECTOR bound as the whole collection of a selective observer (NEED-07): its
+        -- slice is obtained without a VALUE demand, and the controls are demanded and validated
+        -- BEFORE any element (`retainedCollectorBuiltin` then reads the cells).
+        if b.readsRetainedCollector then
+          if let some address := collectionItem.need? then
+            if let some slice <- EvalBody.retainedSliceAt? rec address then
+              let suffixArgs <- prepareControls metadata.suffixArgs controlItems
+              return { preparedInput := { items := [] }, iterationItems := [], suffixArgs := suffixArgs, slice? := some slice }
+        -- The `collection` parameter is a VALUE position, so demand the bound item
+        -- through the ONE zero-argument value-demand law before reading its value.
+        let collectionItem <- rec.demandSequenceBuiltinCallItemValue collectionItem ctx env
+        let collectionValue <-
+          match collectionItem.value? with
+          | some value => pure value
+          | none =>
+              match sequenceBuiltinValueDemandError? collectionItem with
+              | some err => .error err
+              | none => .error Error.badArity
+        -- An ARGUMENT VIEW bound as the whole collection (CallReference S2) is no collection
+        -- value: `count`/`first`/`last` read its cells (`view?`); every other builtin refuses it
+        -- before any control argument is demanded.
+        if let .argView a := collectionValue then
+          if b.readsArgumentView then
+            return { preparedInput := { items := [] }, iterationItems := [], suffixArgs := [], view? := some a }
+          else
+            .error (Error.typeMismatch (argumentViewUnsupportedMessage (builtinDisplayName b)))
+        -- A PENDING LIST bound as the collection of a lazy stage (issue #204) stays pending: the
+        -- controls are demanded and validated, and no candidate is inspected.
+        if let some candidates := pendingStageCandidates? b collectionValue then
+          let suffixArgs <- prepareControls metadata.suffixArgs controlItems
+          return { preparedInput := { items := [] }, iterationItems := [], suffixArgs := suffixArgs, pending? := some candidates }
+        -- The one-level builtin collection view applies AFTER binding, to the
+        -- bound collection value only: a lone sequence or exact list value
+        -- opens to its immediate items, and any other value is a one-element
+        -- collection (`count(7)` is 1). Opening is never recursive — nested
+        -- sequence/list elements stay intact as single items.
+        -- LAZY COLLECTIONS (issue #204): a builtin that reads POSITIONS (`readsPositions`) gets
+        -- the view as stored — a pending list's positions discovered (`first` stops at the
+        -- first one), no element read; a STRICT builtin reads every position, in order, here
+        -- (`collectionPositions`).
+        let collectionValues <- collectionPositions rec.demandNeedRecursive b collectionValue
+        let collected : CollectedSequenceBuiltinInput := { items := collectionValues }
+        let preparedInput <- prepareSequenceBuiltinInput b metadata collected
+        let suffixArgs <- prepareControls metadata.suffixArgs controlItems
+        pure {
+          preparedInput := preparedInput
+          iterationItems := collectionValues.map (fun value => (value, 1))
+          suffixArgs := suffixArgs
+        }
+
+    def legacyApplyBuiltinCountedSequence (rec : EvalRec) (bind : LegacyBindOracle) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult :=
+    do
+      let bound <- bind b metadata args ctx env
+      if let some a := bound.view? then
+        return <- rec.evalArgumentViewBuiltin b a
+      if let some slice := bound.slice? then
+        return <- retainedCollectorBuiltin rec.demandNeedRecursive b metadata bound.suffixArgs slice
+      -- The values of positions an eager step needs, read in order (issue #204).
+      let readPositions (items : List Result) : EvalM (List Result) :=
+        items.mapM (forcePosition rec.demandNeedRecursive)
+      -- A PENDING LIST under a lazy stage (issue #204): `take` keeps a quota of its candidates,
+      -- `map` gives every candidate a mapped position and `filter` a second verdict; no candidate
+      -- is inspected and no callback projected. A callback WITHOUT a cell (the hand-built fixture
+      -- seam) has no computation to defer: the pending list is read and the eager loop runs.
+      if let some candidates := bound.pending? then
+        match b, bound.suffixArgs with
+        | .takeBuiltin, _ => do
+            let count <-
+              expectPreparedSequenceBuiltinWholeNumberSuffixArg b metadata.suffixArgs bound.suffixArgs 0
+            return (<- LazyList.takeCandidates count candidates, 1)
+        | .mapBuiltin, [.needAlgorithm mapper] =>
+            return (<- LazyList.mapCandidates (mapper, none) ctx env candidates, 1)
+        | .filterBuiltin, [.needAlgorithm predicate] =>
+            return (<- LazyList.filterCandidates (predicate, none) ctx env candidates, 1)
+        | .mapBuiltin, _ => do
+            let items <- LazyList.values rec.demandNeedRecursive candidates
+            if items.isEmpty then return makeCollectionListResult []
+            let transformAlg <-
+              rec.expectPreparedSequenceBuiltinAlgorithmSuffixArg b metadata.suffixArgs bound.suffixArgs 0
+            return <- rec.evalMapCounted (items.map (fun item => (item, 1))) transformAlg ctx env
+        | .filterBuiltin, _ => do
+            let items <- LazyList.values rec.demandNeedRecursive candidates
+            if items.isEmpty then return makeCollectionListResult []
+            let predicateAlg <-
+              rec.expectPreparedSequenceBuiltinAlgorithmSuffixArg b metadata.suffixArgs bound.suffixArgs 0
+            return <- rec.evalFilterCounted 0 (items.map (fun item => (item, 1))) predicateAlg ctx env
+        | _, _ => .error (builtinArityError b args.length)
+      let withPreparedItems
+          (k : List Result -> EvalM CountedResult) : EvalM CountedResult :=
+        k bound.preparedInput.items
+      let withPreparedNumericItems
+          (k : List Int -> EvalM CountedResult) : EvalM CountedResult := do
+        k (<- expectPreparedNumericItems b bound.preparedInput)
+      let withPreparedSuffixArgs
+          (k : List PreparedSequenceBuiltinSuffixArg -> EvalM CountedResult) : EvalM CountedResult :=
+        k bound.suffixArgs
+        match b with
+        -- LAZY `filter` / `map` (issue #204): the result is a stage over the collection's
+        -- positions — a pending list of candidates with one deferred verdict each, a list of
+        -- deferred mapped items — and building it reads no element and projects no callback.
+        -- An EMPTY collection is `[]` at once. A callback WITHOUT a cell (the hand-built fixture
+        -- seam) has no computation to defer: its positions are read and the eager loop runs.
+        | .filterBuiltin =>
+            withPreparedSuffixArgs fun preparedSuffixArgs => do
+              if bound.iterationItems.isEmpty then return makeCollectionListResult []
+              match preparedSuffixArgs with
+              | [.needAlgorithm predicate] =>
+                  pure (<- LazyList.filterItems (predicate, none) ctx env bound.preparedInput.items, 1)
+              | _ => do
+                  let predicateAlg <-
+                    rec.expectPreparedSequenceBuiltinAlgorithmSuffixArg b metadata.suffixArgs preparedSuffixArgs 0
+                  let items <- readPositions bound.preparedInput.items
+                  rec.evalFilterCounted 0 (items.map (fun item => (item, 1))) predicateAlg ctx env
+        | .mapBuiltin =>
+            withPreparedSuffixArgs fun preparedSuffixArgs => do
+              if bound.iterationItems.isEmpty then return makeCollectionListResult []
+              match preparedSuffixArgs with
+              | [.needAlgorithm mapper] =>
+                  pure (<- LazyList.mapItems (mapper, none) ctx env bound.preparedInput.items, 1)
+              | _ => do
+                  let transformAlg <-
+                    rec.expectPreparedSequenceBuiltinAlgorithmSuffixArg b metadata.suffixArgs preparedSuffixArgs 0
+                  let items <- readPositions bound.preparedInput.items
+                  rec.evalMapCounted (items.map (fun item => (item, 1))) transformAlg ctx env
+        | .orderBuiltin =>
+            withPreparedNumericItems fun numbers =>
+              evalOrderCounted numbers
+        | .orderDescBuiltin =>
+            withPreparedNumericItems fun numbers =>
+              evalOrderDescCounted numbers
+        | .countBuiltin =>
+            withPreparedItems fun items =>
+              evalCountCounted items
+        | .containsBuiltin =>
+            withPreparedSuffixArgs fun preparedSuffixArgs => do
+              let searched <-
+                expectPreparedSequenceBuiltinValueSuffixArg b metadata.suffixArgs preparedSuffixArgs 0
+              -- EVALUATOR EQUALITY COMPARES WHOLE VALUES (issue #204): the items, then the
+              -- searched value, are materialized before the comparison.
+              withPreparedItems fun items => do
+                let items <- items.mapM (materializeVia rec.demandNeedRecursive)
+                evalContainsCounted items (<- materializeVia rec.demandNeedRecursive searched)
+        | .distinctBuiltin =>
+            withPreparedItems fun items => do
+              evalDistinctCounted (<- items.mapM (materializeVia rec.demandNeedRecursive))
+        -- `first` / `last` read exactly the ONE position they select (issue #204).
+        | .firstBuiltin =>
+            withPreparedItems fun items =>
+              match items with
+              | first :: rest => do evalFirstCounted ((<- forcePosition rec.demandNeedRecursive first) :: rest)
+              | [] => evalFirstCounted []
+        | .lastBuiltin =>
+            withPreparedItems fun items =>
+              match items.getLast? with
+              | some last => do evalLastCounted [<- forcePosition rec.demandNeedRecursive last]
+              | none => evalLastCounted []
+        | .takeBuiltin =>
+            withPreparedSuffixArgs fun preparedSuffixArgs => do
+              let count <-
+                expectPreparedSequenceBuiltinWholeNumberSuffixArg b metadata.suffixArgs preparedSuffixArgs 0
+              withPreparedItems fun items =>
+                evalTakeCounted items count
+        | .skipBuiltin =>
+            withPreparedSuffixArgs fun preparedSuffixArgs => do
+              let count <-
+                expectPreparedSequenceBuiltinWholeNumberSuffixArg b metadata.suffixArgs preparedSuffixArgs 0
+              withPreparedItems fun items =>
+                evalSkipCounted items count
+        | .minBuiltin =>
+            withPreparedNumericItems fun numbers =>
+              evalMinCounted numbers
+        | .maxBuiltin =>
+            withPreparedNumericItems fun numbers =>
+              evalMaxCounted numbers
+        | .sumBuiltin =>
+            withPreparedNumericItems fun numbers =>
+              evalSumCounted numbers
+        | .avgBuiltin =>
+            withPreparedNumericItems fun numbers =>
+              evalAvgCounted numbers
+        | .reduceBuiltin =>
+            withPreparedSuffixArgs fun preparedSuffixArgs => do
+              -- `initial` is a DEFERRED control: binding retained the supplied computation
+              -- undemanded. Its one VALUE demand is the value-slot law's
+              -- (`demandSequenceBuiltinCallItemValue`), reported by `reduce`'s own
+              -- initial-accumulator rule (`demandedSequenceBuiltinValue`), and the value
+              -- occupies ONE accumulator slot at the ordinary value boundary.
+              let initial <-
+                expectPreparedSequenceBuiltinDeferredSuffixArg b metadata.suffixArgs preparedSuffixArgs 1
+              let demandInitial : EvalM CountedResult := do
+                let demanded <- rec.demandSequenceBuiltinCallItemValue initial ctx env
+                let value <- demandedSequenceBuiltinValue b reduceInitialDescriptor demanded
+                pure (value, Result.valueCount value)
+              -- AN EMPTY COLLECTION demands the start once and returns its value; the fold
+              -- finishes without projecting the reducer.
+              if bound.iterationItems.isEmpty then return (<- demandInitial)
+              let stepAlg <-
+                rec.expectPreparedSequenceBuiltinAlgorithmSuffixArg b metadata.suffixArgs preparedSuffixArgs 0
+              -- The fold defers the ORIGINAL supplied cell with its written slot. An argument
+              -- WITHOUT a cell (the hand-built fixture seam) has no computation to retain: it
+              -- is demanded here, once, and its value supplied as produced data.
+              let start : NeedSupply.Sourced <-
+                match initial.need? with
+                | some address => pure (address, initial.source?)
+                | none => do pure ((<- readyNeed (<- demandInitial)), none)
+              rec.evalReduceCounted bound.iterationItems stepAlg start ctx env
+        | _ =>
+            .error (builtinArityError b args.length)
+
+/-! ## 2. Erasure and derivation -/
+
+namespace LegacyBoundSequenceBuiltinArguments
+
+/-- ERASURE forgets the stored list. -/
+def erase (r : LegacyBoundSequenceBuiltinArguments) : BoundSequenceBuiltinArguments :=
+  { preparedInput := r.preparedInput, suffixArgs := r.suffixArgs, view? := r.view?, slice? := r.slice?,
+    pending? := r.pending? }
+
+/-- The former producer's invariant: the stored list IS the counted view of the prepared items. -/
+def Consistent (r : LegacyBoundSequenceBuiltinArguments) : Prop :=
+  r.iterationItems = r.preparedInput.items.map (fun value => (value, 1))
+
+end LegacyBoundSequenceBuiltinArguments
+
+open LegacyBoundSequenceBuiltinArguments
+
+/-- DERIVATION restores the list as the current derived view (`BoundSequenceBuiltinArguments.iterationItems`). -/
+def withIteration (b : BoundSequenceBuiltinArguments) : LegacyBoundSequenceBuiltinArguments :=
+  { preparedInput := b.preparedInput, iterationItems := b.iterationItems, suffixArgs := b.suffixArgs,
+    view? := b.view?, slice? := b.slice?, pending? := b.pending? }
+
+/-- Derivation is a right inverse of erasure. -/
+theorem erase_withIteration (b : BoundSequenceBuiltinArguments) : (withIteration b).erase = b := by
+  cases b; rfl
+
+theorem withIteration_consistent (b : BoundSequenceBuiltinArguments) : (withIteration b).Consistent := rfl
+
+/-- The current accessor of an erased record is the counted view of its prepared items. -/
+theorem erase_iterationItems (r : LegacyBoundSequenceBuiltinArguments) :
+    r.erase.iterationItems = r.preparedInput.items.map (fun value => (value, 1)) := rfl
+
+/-- The consistent former records are exactly the derived ones. -/
+theorem consistent_iff_derived (r : LegacyBoundSequenceBuiltinArguments) :
+    r.Consistent ↔ withIteration r.erase = r := by
+  constructor
+  · intro h
+    cases r with
+    | mk p it sa v sl pe =>
+      simp only [Consistent] at h
+      subst h
+      rfl
+  · intro h
+    rw [← h]
+    exact withIteration_consistent _
+
+/-- The current accessor reads the former field EXACTLY on the consistent domain. -/
+theorem iterationItems_agree_iff_consistent (r : LegacyBoundSequenceBuiltinArguments) :
+    r.erase.iterationItems = r.iterationItems ↔ r.Consistent := ⟨Eq.symm, Eq.symm⟩
+
+/-- Erasure is injective on the consistent records. -/
+theorem erase_injective_on_consistent {r r' : LegacyBoundSequenceBuiltinArguments}
+    (h : r.Consistent) (h' : r'.Consistent) (e : r.erase = r'.erase) : r = r' := by
+  rw [← (consistent_iff_derived r).1 h, ← (consistent_iff_derived r').1 h', e]
+
+/-- A SYNTHETIC former record that no producer alternative builds: a stored list beside no prepared
+    items. -/
+def syntheticRecord : LegacyBoundSequenceBuiltinArguments :=
+  { preparedInput := { items := [] }, iterationItems := [(.atom 1, 1)], suffixArgs := [] }
+
+theorem synthetic_inconsistent : ¬ syntheticRecord.Consistent := by
+  intro h
+  cases h
+
+/-- It erases to the erasure of a consistent record (with an empty list), so erasure forgets the
+    information only an inconsistent record carries. -/
+theorem synthetic_erase :
+    syntheticRecord.erase = (withIteration { preparedInput := { items := [] }, suffixArgs := [] }).erase := rfl
+
+
+/-! ### `EvalM` as a functor
+
+`EvalM` has no global `LawfulMonad` instance; these are the few functor facts the comparison uses. -/
+
+theorem map_bind' {α β γ : Type} (f : β → γ) (x : EvalM α) (k : α → EvalM β) :
+    f <$> (x >>= k) = x >>= fun a => f <$> k a := by
+  show (x >>= k) >>= (fun b => pure (f b)) = _
+  rw [EvalM.bind_assoc]; rfl
+
+theorem map_pure' {α β : Type} (f : α → β) (a : α) : f <$> (pure a : EvalM α) = pure (f a) := rfl
+
+theorem error_bind' {α β : Type} (e : Error) (k : α → EvalM β) : (EvalM.error e >>= k) = EvalM.error e :=
+  EvalM.ext fun s => by rw [EvalM.bind_runState]; rfl
+
+theorem map_error' {α β : Type} (f : α → β) (e : Error) : f <$> (EvalM.error e : EvalM α) = EvalM.error e :=
+  error_bind' e _
+
+theorem map_incomplete {α β : Type} (f : α → β) : f <$> (EvalM.incomplete : EvalM α) = EvalM.incomplete := rfl
+
+theorem map_bind_left {α β γ : Type} (f : α → β) (x : EvalM α) (k : β → EvalM γ) :
+    ((f <$> x) >>= k) = x >>= fun a => k (f a) := by
+  show ((x >>= fun a => pure (f a)) >>= k) = _
+  rw [EvalM.bind_assoc]
+  simp only [EvalM.pure_bind]
+
+theorem map_map' {α β γ : Type} (f : β → γ) (g : α → β) (x : EvalM α) :
+    f <$> (g <$> x) = (fun a => f (g a)) <$> x := by
+  show ((x >>= fun a => pure (g a)) >>= fun b => pure (f b)) = x >>= fun a => pure (f (g a))
+  rw [EvalM.bind_assoc]
+  rfl
+
+theorem id_map' {α : Type} (x : EvalM α) : (fun a => a) <$> x = x :=
+  EvalM.ext fun s => by
+    show (x >>= fun a => pure a).runState s = _
+    rw [EvalM.bind_runState]
+    rcases x.runState s with ⟨a | e, s'⟩ <;> rfl
+
+theorem map_normalizeIncomplete {α β : Type} (f : α → β) (m : EvalM α) :
+    f <$> m.normalizeIncomplete = (f <$> m).normalizeIncomplete :=
+  EvalM.ext fun s => by
+    show (m.normalizeIncomplete >>= fun a => pure (f a)).runState s =
+      (match (m >>= fun a => pure (f a)).runState s with
+       | (.error .fuelExhausted, _) => ((.error .fuelExhausted, {}) : Except Error β × EvalState)
+       | r => r)
+    rw [EvalM.bind_runState, EvalM.bind_runState]
+    show (match (match m.runState s with
+            | (.error .fuelExhausted, _) => ((.error .fuelExhausted, {}) : Except Error α × EvalState)
+            | r => r) with
+          | (.ok a, next) => (pure (f a) : EvalM β).runState next
+          | (.error e, next) => (.error e, next)) = _
+    rcases m.runState s with ⟨e | a, s'⟩
+    · cases e <;> rfl
+    · rfl
+
+/-- A mapped computation completes only with an image. -/
+theorem map_runState_ok {α β : Type} {f : α → β} {x : EvalM α} {s s' : EvalState} {r : β}
+    (h : (f <$> x).runState s = (.ok r, s')) : ∃ a, r = f a := by
+  have e : (f <$> x).runState s = (x >>= fun a => pure (f a)).runState s := rfl
+  rw [e, EvalM.bind_runState] at h
+  rcases hx : x.runState s with ⟨err | a, t⟩
+  · rw [hx] at h; cases h
+  · rw [hx] at h; cases h; exact ⟨a, rfl⟩
+
+/-- Erasure undoes derivation inside a computation. -/
+theorem erase_map_withIteration (x : EvalM BoundSequenceBuiltinArguments) :
+    erase <$> (withIteration <$> x) = x := by
+  rw [map_map']
+  simp only [erase_withIteration]
+  exact id_map' x
+
+/-! ## 3. The producer -/
+
+/-- The frozen control helper IS the current one. -/
+theorem legacy_prepareControls_eq (rec : EvalRec) (b : Builtin) (ctx : EvalCtx) (env : ValEnv) :
+    ∀ (ds : List SequenceBuiltinSuffixArgDescriptor) (xs : List CallableCallItem),
+      legacyBindSequenceBuiltinArguments.prepareControls rec b ctx env ds xs =
+        EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env ds xs
+  | [], [] => by
+    unfold legacyBindSequenceBuiltinArguments.prepareControls EvalBody.bindSequenceBuiltinArguments.prepareControls
+    rfl
+  | [], _ :: _ => by
+    unfold legacyBindSequenceBuiltinArguments.prepareControls EvalBody.bindSequenceBuiltinArguments.prepareControls
+    rfl
+  | _ :: _, [] => by
+    unfold legacyBindSequenceBuiltinArguments.prepareControls EvalBody.bindSequenceBuiltinArguments.prepareControls
+    rfl
+  | d :: ds, x :: xs => by
+    unfold legacyBindSequenceBuiltinArguments.prepareControls EvalBody.bindSequenceBuiltinArguments.prepareControls
+    rw [legacy_prepareControls_eq rec b ctx env ds xs]
+    rfl
+
+/-- The empty policy refuses or passes the collection on unchanged. -/
+theorem emptyPolicy_bind {α : Type} (b : Builtin) (metadata : SequenceBuiltinMetadata)
+    (collected : CollectedSequenceBuiltinInput) (k k' : CollectedSequenceBuiltinInput → EvalM α)
+    (h : k collected = k' collected) :
+    (applySequenceBuiltinEmptyPolicy b metadata collected >>= k) =
+      (applySequenceBuiltinEmptyPolicy b metadata collected >>= k') := by
+  unfold applySequenceBuiltinEmptyPolicy
+  split
+  · exact h
+  · split
+    · rw [error_bind', error_bind']
+    · exact h
+  · split
+    · rw [error_bind', error_bind']
+    · exact h
+
+/-- A continuation reading the prepared items reads the collected ones. -/
+theorem prepare_items_bind {α : Type} (b : Builtin) (metadata : SequenceBuiltinMetadata)
+    (collected : CollectedSequenceBuiltinInput) (k : PreparedSequenceBuiltinInput → List Result → EvalM α) :
+    (prepareSequenceBuiltinInput b metadata collected >>= fun p => k p p.items) =
+      (prepareSequenceBuiltinInput b metadata collected >>= fun p => k p collected.items) := by
+  unfold prepareSequenceBuiltinInput
+  simp only [EvalM.bind_assoc]
+  apply emptyPolicy_bind
+  split <;> simp only [EvalM.bind_assoc, EvalM.pure_bind]
+
+
+
+/-- The ordinary alternative: the stored list is the counted view of the collected positions, which
+    the preparation keeps as its items. -/
+theorem ordinary_eq (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata) (ctx : EvalCtx)
+    (env : ValEnv) (cs : List CallableCallItem) (value : Result) :
+    (do
+      let collectionValues ← collectionPositions rec.demandNeedRecursive b value
+      let preparedInput ← prepareSequenceBuiltinInput b metadata { items := collectionValues }
+      let suffixArgs ← EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env metadata.suffixArgs cs
+      pure ({ preparedInput := preparedInput,
+              iterationItems := List.map (fun value => (value, 1)) collectionValues,
+              suffixArgs := suffixArgs } : LegacyBoundSequenceBuiltinArguments)) =
+      withIteration <$> (do
+        let collectionValues ← collectionPositions rec.demandNeedRecursive b value
+        let preparedInput ← prepareSequenceBuiltinInput b metadata { items := collectionValues }
+        let suffixArgs ← EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env metadata.suffixArgs cs
+        pure ({ preparedInput := preparedInput, suffixArgs := suffixArgs } : BoundSequenceBuiltinArguments)) := by
+  simp only [map_bind', map_pure']
+  congr 1
+  funext collectionValues
+  let k : PreparedSequenceBuiltinInput → List Result → EvalM LegacyBoundSequenceBuiltinArguments :=
+    fun p items =>
+      EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx env metadata.suffixArgs cs >>= fun suffixArgs =>
+        pure { preparedInput := p, iterationItems := items.map (fun value => (value, 1)), suffixArgs := suffixArgs }
+  exact (prepare_items_bind b metadata { items := collectionValues } k).symm
+
+-- The alternatives after the collection demand: a failed demand, an argument view (bound or refused), a
+-- pending list (bound, or read as positions) and the ordinary alternative.
+local macro "rest_tac" b:term : tactic => `(tactic| (
+  rw [map_bind']
+  congr 1
+  funext c
+  cases c.value? with
+  | none =>
+    dsimp only
+    cases sequenceBuiltinValueDemandError? c <;> exact (map_error' _ _).symm
+  | some value =>
+    simp only [EvalM.pure_bind]
+    cases value <;> simp only [pendingStageCandidates?]
+    all_goals first
+      | exact ordinary_eq ..
+      | (rw [apply_ite (withIteration <$> ·)]
+         exact ite_congr rfl (fun _ => rfl) (fun _ => (map_error' _ _).symm))
+      | (by_cases hk : Builtin.keepsPendingList $b = true
+         · simp only [hk, ↓reduceIte]
+           rw [map_bind']
+           rfl
+         · simp only [hk, ↓reduceIte, Bool.false_eq_true]
+           exact ordinary_eq ..)))
+
+/-- THE PRODUCER INVARIANT, for every oracle: the frozen producer is the derivation of the current one.
+    Its four alternatives are matched in turn: an argument view, a retained slice and a pending list store
+    the empty list beside no prepared items, and the ordinary alternative stores the counted view of the
+    collected positions, which the preparation keeps as its items (`prepare_items`). -/
+theorem legacyBind_eq (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
+    legacyBindSequenceBuiltinArguments rec b metadata args ctx env =
+      withIteration <$> EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env := by
+  unfold legacyBindSequenceBuiltinArguments EvalBody.bindSequenceBuiltinArguments
+  simp only [legacy_prepareControls_eq, error_bind']
+  generalize collectSequenceCallableCallItems args = items
+  rw [apply_ite (withIteration <$> ·)]
+  refine ite_congr rfl (fun _ => (map_error' _ _).symm) (fun _ => ?_)
+  cases items with
+  | nil => exact (map_error' _ _).symm
+  | cons ci cs =>
+    dsimp only
+    rw [apply_ite (withIteration <$> ·)]
+    refine ite_congr rfl (fun _ => ?_) (fun _ => ?_)
+    · cases ci.need? with
+      | none => dsimp only; rest_tac b
+      | some address =>
+        dsimp only
+        rw [map_bind']
+        congr 1
+        funext lift
+        cases lift with
+        | none => dsimp only; rest_tac b
+        | some slice => dsimp only; rw [map_bind']; rfl
+    · rest_tac b
+
+/-- The preparation keeps the collected items: the empty policy refuses or passes them on, and the
+    numeric check only adds a numeric view. -/
+theorem prepare_items (b : Builtin) (metadata : SequenceBuiltinMetadata) (collected : CollectedSequenceBuiltinInput)
+    {s s' : EvalState} {p : PreparedSequenceBuiltinInput}
+    (h : (prepareSequenceBuiltinInput b metadata collected).runState s = (.ok p, s')) :
+    p.items = collected.items := by
+  have e := congrArg (fun m : EvalM (List Result) => m.runState s)
+    (prepare_items_bind b metadata collected (fun _ items => (pure items : EvalM (List Result))))
+  simp only [EvalM.bind_runState, h] at e
+  injection e with e
+  injection e
+
+/-- Erasing the frozen producer's answer gives the current producer's answer, for every oracle. -/
+theorem legacyBind_erase (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
+    erase <$> legacyBindSequenceBuiltinArguments rec b metadata args ctx env =
+      EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env := by
+  rw [legacyBind_eq]
+  exact erase_map_withIteration _
+
+/-- Every record the frozen producer completes with, over every oracle and from every state, is consistent. -/
+theorem legacyBind_consistent (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) {s s' : EvalState}
+    {r : LegacyBoundSequenceBuiltinArguments}
+    (h : (legacyBindSequenceBuiltinArguments rec b metadata args ctx env).runState s = (.ok r, s')) :
+    r.Consistent := by
+  rw [legacyBind_eq] at h
+  obtain ⟨a, rfl⟩ := map_runState_ok h
+  exact withIteration_consistent a
+
+/-! ## 4. The consumer -/
+
+/-- THE ORACLE TRANSLATION: a current oracle answers the former binding request with the derived view of its
+    own answer. -/
+def translateBind (rec : EvalRec) : LegacyBindOracle :=
+  fun b metadata args ctx env => withIteration <$> rec.bindSequenceBuiltinArguments b metadata args ctx env
+
+/-- For EVERY oracle, the frozen consumer under the translation IS the current consumer: the same requests in
+    the same order, outcomes, errors and states, for every builtin, every alternative and every empty or
+    non-empty collection. -/
+theorem legacyApply_eq (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
+    legacyApplyBuiltinCountedSequence rec (translateBind rec) b metadata args ctx env =
+      EvalBody.applyBuiltinCountedSequence rec b metadata args ctx env := by
+  unfold legacyApplyBuiltinCountedSequence EvalBody.applyBuiltinCountedSequence translateBind
+  rw [map_bind_left]
+  congr 1
+  funext bound
+  obtain ⟨⟨items, numeric?⟩, suffixArgs, view?, slice?, pending?⟩ := bound
+  cases items <;> rfl
+
+/-! ## 5. The former step
+
+The former oracle answered the binding request with the former record and every other request as now. One
+former step runs the frozen producer and consumer, and every other body as it stands over the oracle whose
+binding answers are erased: no other body asks the binding request (`EvalRec.bindSequenceBuiltinArguments` has
+the consumer as its one caller in `KatLang.lean`). -/
+
+/-- A FORMER ORACLE: the binding request answered with the former record (`bind`), every other request as now
+    (`other`, whose binding entry no former body reads). -/
+structure LegacyOracle where
+  other : EvalRec
+  bind : LegacyBindOracle
+
+/-- The oracle a former oracle presents to an unchanged body: its binding answers erased. -/
+def LegacyOracle.erased (o : LegacyOracle) : EvalRec := fun c =>
+  match c with
+  | .bindSequenceBuiltinArguments b metadata args ctx env => erase <$> o.bind b metadata args ctx env
+  | c => o.other c
+
+/-- ONE FORMER STEP: the frozen producer answers the binding request, the frozen consumer the collection
+    request, and every other body runs as it stands (`evalStep`) over the erased oracle. -/
+def legacyStep (o : LegacyOracle) : LegacyOracle where
+  other := fun c =>
+    match c with
+    | .applyBuiltinCountedSequence b metadata args ctx env =>
+      legacyApplyBuiltinCountedSequence o.erased o.bind b metadata args ctx env
+    | c => evalStep o.erased c
+  bind := fun b metadata args ctx env => legacyBindSequenceBuiltinArguments o.erased b metadata args ctx env
+
+/-- The TRANSLATION of a current oracle. -/
+def translate (rec : EvalRec) : LegacyOracle := ⟨rec, translateBind rec⟩
+
+theorem translate_erased (rec : EvalRec) : (translate rec).erased = rec := by
+  funext c
+  cases c
+  case bindSequenceBuiltinArguments b metadata args ctx env =>
+    exact erase_map_withIteration _
+  all_goals rfl
+
+/-- THE FORMER STEP COMMUTES WITH TRANSLATION, for every current oracle. -/
+theorem legacyStep_translate (rec : EvalRec) : legacyStep (translate rec) = translate (evalStep rec) := by
+  have h := translate_erased rec
+  have other : (legacyStep (translate rec)).other = evalStep rec := by
+    funext c
+    cases c
+    case applyBuiltinCountedSequence b metadata args ctx env =>
+      show legacyApplyBuiltinCountedSequence (translate rec).erased (translate rec).bind b metadata args ctx env = _
+      rw [h]
+      exact legacyApply_eq rec b metadata args ctx env
+    all_goals (simp only [legacyStep, h])
+  have bind : (legacyStep (translate rec)).bind = translateBind (evalStep rec) := by
+    funext b metadata args ctx env
+    show legacyBindSequenceBuiltinArguments (translate rec).erased b metadata args ctx env = _
+    rw [h]
+    exact legacyBind_eq rec b metadata args ctx env
+  show (⟨(legacyStep (translate rec)).other, (legacyStep (translate rec)).bind⟩ : LegacyOracle) = _
+  rw [other, bind]
+  rfl
+
+/-- A former oracle is CONSISTENT when every record it completes a binding request with is consistent. -/
+def LegacyOracle.Consistent (o : LegacyOracle) : Prop :=
+  ∀ b metadata args ctx env s r s', (o.bind b metadata args ctx env).runState s = (.ok r, s') → r.Consistent
+
+/-- The consistent former oracles are exactly those whose binding answers are derived from their erasure. -/
+theorem LegacyOracle.consistent_iff (o : LegacyOracle) : o.Consistent ↔ o.bind = translateBind o.erased := by
+  constructor
+  · intro h
+    funext b metadata args ctx env
+    apply EvalM.ext
+    intro s
+    show _ = (withIteration <$> (erase <$> o.bind b metadata args ctx env)).runState s
+    rw [map_map']
+    show _ = ((o.bind b metadata args ctx env) >>= fun a => pure (withIteration (erase a))).runState s
+    rw [EvalM.bind_runState]
+    rcases hr : (o.bind b metadata args ctx env).runState s with ⟨e | r, s'⟩
+    · rfl
+    · show _ = (Except.ok (withIteration (erase r)), s')
+      rw [(consistent_iff_derived r).1 (h b metadata args ctx env s r s' hr)]
+  · intro h b metadata args ctx env s r s' hr
+    rw [h] at hr
+    obtain ⟨a, rfl⟩ := map_runState_ok hr
+    exact withIteration_consistent a
+
+theorem translate_consistent (rec : EvalRec) : (translate rec).Consistent := by
+  intro b metadata args ctx env s r s' hr
+  obtain ⟨a, rfl⟩ := map_runState_ok hr
+  exact withIteration_consistent a
+
+/-- A former step reads its oracle only through the erased oracle and the binding answers. -/
+theorem legacyStep_congr {o o' : LegacyOracle} (he : o.erased = o'.erased) (hb : o.bind = o'.bind) :
+    legacyStep o = legacyStep o' := by
+  unfold legacyStep
+  rw [he, hb]
+
+/-- THE DOMAIN for an arbitrary former oracle: on a consistent one, the former step is the translation of the
+    current step over the erased oracle, and so is consistent again. -/
+theorem legacyStep_of_consistent (o : LegacyOracle) (h : o.Consistent) :
+    legacyStep o = translate (evalStep o.erased) := by
+  rw [legacyStep_congr (o' := translate o.erased) (translate_erased o.erased).symm ((o.consistent_iff).1 h),
+    legacyStep_translate]
+
+/-- An INCONSISTENT former oracle: the binding request answered with the synthetic record, every other request
+    failing with `e`. -/
+def syntheticOracle (e : Error) : LegacyOracle := ⟨fun _ => EvalM.error e, fun _ _ _ _ _ => pure syntheticRecord⟩
+
+theorem syntheticOracle_inconsistent (e : Error) : ¬ (syntheticOracle e).Consistent := by
+  intro h
+  exact synthetic_inconsistent (h .filterBuiltin {} [] { callStack := [] } [] {} syntheticRecord {} rfl)
+
+/-- At `filter`, the frozen consumer finds the stored item and asks for the predicate, which fails; the current
+    consumer over the erased oracle finds no prepared item and returns `[]`. -/
+theorem syntheticOracle_differs (e : Error) (metadata : SequenceBuiltinMetadata)
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
+    (legacyStep (syntheticOracle e)).other (.applyBuiltinCountedSequence .filterBuiltin metadata args ctx env) ≠
+      evalStep (syntheticOracle e).erased (.applyBuiltinCountedSequence .filterBuiltin metadata args ctx env) := by
+  intro h
+  have h' := congrArg (fun m : EvalM CountedResult => match (m.runState {}).1 with | .ok _ => true | .error _ => false) h
+  exact Bool.false_ne_true h'
+
+/-- Unrestricted step correspondence fails on this inconsistent oracle. -/
+theorem syntheticOracle_step (e : Error) :
+    legacyStep (syntheticOracle e) ≠ translate (evalStep (syntheticOracle e).erased) := by
+  intro h
+  exact syntheticOracle_differs e {} [] { callStack := [] } []
+    (congrArg (fun o : LegacyOracle => o.other (.applyBuiltinCountedSequence .filterBuiltin {} [] { callStack := [] } [])) h)
+
+/-! ## 6. The former evaluator and its breakpoint replay -/
+
+/-- The former fuel evaluator: the former step iterated, every answer normalized as `evalFuel` normalizes it. -/
+def legacyFuel : Nat → LegacyOracle
+  | 0 => ⟨fun _ => EvalM.incomplete, fun _ _ _ _ _ => EvalM.incomplete⟩
+  | Nat.succ n =>
+    ⟨fun c => ((legacyStep (legacyFuel n)).other c).normalizeIncomplete,
+     fun b metadata args ctx env => ((legacyStep (legacyFuel n)).bind b metadata args ctx env).normalizeIncomplete⟩
+
+/-- At EVERY fuel the former evaluator is the translation of the current one. -/
+theorem legacyFuel_eq (n : Nat) : legacyFuel n = translate (evalFuel n) := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    show (⟨fun c => ((legacyStep (legacyFuel n)).other c).normalizeIncomplete,
+       fun b metadata args ctx env => ((legacyStep (legacyFuel n)).bind b metadata args ctx env).normalizeIncomplete⟩
+       : LegacyOracle) = ⟨fun c => (evalStep (evalFuel n) c).normalizeIncomplete, translateBind (evalFuel (n + 1))⟩
+    rw [ih, legacyStep_translate]
+    congr 1
+    funext b metadata args ctx env
+    exact (map_normalizeIncomplete _ _).symm
+
+/-- Every request but the binding one is answered as now; the binding request with the derived view. -/
+theorem legacyFuel_other (n : Nat) : (legacyFuel n).other = evalFuel n := by
+  rw [legacyFuel_eq]; rfl
+
+theorem legacyFuel_bind (n : Nat) : (legacyFuel n).bind = translateBind (evalFuel n) := by
+  rw [legacyFuel_eq]; rfl
+
+/-- The former BREAKPOINT REPLAY (`BreakpointReplay.openBreakAt`): a request `stop` matches on entry is THE
+    incomplete outcome. The state is unchanged by the erasure, so the same predicate applies. -/
+def legacyBreakAt (stop : EvalCall → EvalState → Bool) : Nat → LegacyOracle
+  | 0 => ⟨fun _ => EvalM.incomplete, fun _ _ _ _ _ => EvalM.incomplete⟩
+  | Nat.succ n =>
+    ⟨fun c => (show EvalM c.Ret from do
+        if stop c (← get) then EvalM.incomplete else (legacyStep (legacyBreakAt stop n)).other c).normalizeIncomplete,
+     fun b metadata args ctx env => (show EvalM LegacyBoundSequenceBuiltinArguments from do
+        if stop (.bindSequenceBuiltinArguments b metadata args ctx env) (← get) then EvalM.incomplete
+        else (legacyStep (legacyBreakAt stop n)).bind b metadata args ctx env).normalizeIncomplete⟩
+
+/-- For every predicate and fuel the former breakpoint replay is the translation of the current replay. -/
+theorem legacyBreakAt_eq (stop : EvalCall → EvalState → Bool) (n : Nat) :
+    legacyBreakAt stop n = translate (BreakpointReplay.openBreakAt stop n) := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [legacyBreakAt, ih, legacyStep_translate]
+    unfold translate
+    congr 1
+    funext b metadata args ctx env
+    show _ = withIteration <$> (show EvalM BoundSequenceBuiltinArguments from do
+        if stop (.bindSequenceBuiltinArguments b metadata args ctx env) (← get) then EvalM.incomplete
+        else evalStep (BreakpointReplay.openBreakAt stop n) (.bindSequenceBuiltinArguments b metadata args ctx env)).normalizeIncomplete
+    rw [map_normalizeIncomplete, map_bind']
+    congr 1
+    dsimp only
+    congr 1
+    funext st
+    rw [apply_ite (withIteration <$> ·), map_incomplete]
+    rfl
+
+/-! ## 7. The contracts
+
+The proof modules stated three contracts over the former record, each with a conjunct or a component for the
+stored list. Frozen as they stood at `8b08b2ca`, each is, for EVERY former record, the current contract of the
+erasure together with that conjunct or component, and the current contract itself on the derived records. -/
+
+section Contracts
+open KatLang.AddressInvariant KatLang.HeapAddressValidity KatLang.CanonicalValues KatLang.HeapInsertion
+
+/-- The former address contract (`AddressInvariant.BoundV`). -/
+def LegacyBoundV (h : Array NeedCell) (r : LegacyBoundSequenceBuiltinArguments) : Prop :=
+  RLV h r.preparedInput.items ∧ CRLV h r.iterationItems ∧ SuffixLV h r.suffixArgs ∧ OptAddr h r.view? ∧
+    (∀ slice, r.slice? = some slice → ValidAddresses h slice) ∧
+    (∀ candidates, r.pending? = some candidates → CandV h candidates)
+
+theorem legacyBoundV_iff (h : Array NeedCell) (r : LegacyBoundSequenceBuiltinArguments) :
+    LegacyBoundV h r ↔ BoundV h r.erase ∧ CRLV h r.iterationItems :=
+  ⟨fun v => ⟨⟨v.1, v.2.2.1, v.2.2.2.1, v.2.2.2.2.1, v.2.2.2.2.2⟩, v.2.1⟩,
+   fun ⟨v, it⟩ => ⟨v.1, it, v.2.1, v.2.2.1, v.2.2.2.1, v.2.2.2.2⟩⟩
+
+theorem legacyBoundV_withIteration (h : Array NeedCell) (b : BoundSequenceBuiltinArguments) :
+    LegacyBoundV h (withIteration b) ↔ BoundV h b := by
+  rw [legacyBoundV_iff, erase_withIteration]
+  exact ⟨And.left, fun v => ⟨v, BoundV.iteration v⟩⟩
+
+/-- The former constructor lemma (`BoundV.mk'`), for an ARBITRARY stored list. -/
+theorem legacyBoundV_mk {h : Array NeedCell} {p : PreparedSequenceBuiltinInput} {it : List CountedResult}
+    {sa : List PreparedSequenceBuiltinSuffixArg} {view : Option Nat} {slice? : Option (List Nat)}
+    (v1 : RLV h p.items) (v2 : CRLV h it) (v3 : SuffixLV h sa) (v4 : OptAddr h view) (v5 : OptSliceV h slice?) :
+    LegacyBoundV h { preparedInput := p, iterationItems := it, suffixArgs := sa, view? := view, slice? := slice? } :=
+  (legacyBoundV_iff h _).2 ⟨BoundV.mk' v1 v3 v4 v5, v2⟩
+
+/-- The former canonicality (`CanonicalValues.instCanonicalBound`). -/
+def LegacyCanon (r : LegacyBoundSequenceBuiltinArguments) : Prop :=
+  canon r.preparedInput.items ∧ canon r.iterationItems ∧ canon r.suffixArgs
+
+theorem legacyCanon_iff (r : LegacyBoundSequenceBuiltinArguments) :
+    LegacyCanon r ↔ canon r.erase ∧ canon r.iterationItems :=
+  ⟨fun c => ⟨⟨c.1, c.2.2⟩, c.2.1⟩, fun ⟨c, it⟩ => ⟨c.1, it, c.2⟩⟩
+
+theorem legacyCanon_withIteration (b : BoundSequenceBuiltinArguments) : LegacyCanon (withIteration b) ↔ canon b := by
+  rw [legacyCanon_iff, erase_withIteration]
+  refine ⟨And.left, fun c => ⟨c, ?_⟩⟩
+  show canon b.iterationItems
+  rw [canon_iterationItems]
+  exact c.1
+
+/-- The former heap shift (`HeapInsertion.shiftBound`). -/
+def legacyShiftBound (σ : Site) (r : LegacyBoundSequenceBuiltinArguments) : LegacyBoundSequenceBuiltinArguments :=
+  { r with
+    preparedInput := { r.preparedInput with items := r.preparedInput.items.map (shiftResult σ) }
+    iterationItems := r.iterationItems.map (shiftCounted σ)
+    suffixArgs := r.suffixArgs.map (shiftSuffix σ)
+    view? := r.view?.map σ.addr
+    slice? := r.slice?.map (fun slice => slice.map σ.addr) }
+
+/-- The shift commutes with erasure on EVERY former record. -/
+theorem erase_legacyShiftBound (σ : Site) (r : LegacyBoundSequenceBuiltinArguments) :
+    (legacyShiftBound σ r).erase = shiftBound σ r.erase := rfl
+
+/-- On the derived records the former shift is the derivation of the current one. -/
+theorem legacyShiftBound_withIteration (σ : Site) (b : BoundSequenceBuiltinArguments) :
+    legacyShiftBound σ (withIteration b) = withIteration (shiftBound σ b) := by
+  simp only [legacyShiftBound, withIteration, shiftBound_iterationItems]
+  rfl
+
+end Contracts
+
+end KatLang.IterationItemsErasure

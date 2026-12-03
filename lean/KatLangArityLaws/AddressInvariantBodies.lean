@@ -76,16 +76,16 @@ theorem collectItems_valid {h : Array NeedCell} {args : List ResolvedArgumentAlg
   exact ⟨v x mx, fun _ e => by cases e⟩
 theorem ItemLV.of_eq {h : Array NeedCell} {xs ys : List CallableCallItem} (v : ItemLV h xs) (e : xs = ys) :
     ItemLV h ys := e ▸ v
-theorem BoundV.mk' {h : Array NeedCell} {p : PreparedSequenceBuiltinInput} {it : List CountedResult}
+theorem BoundV.mk' {h : Array NeedCell} {p : PreparedSequenceBuiltinInput}
     {sa : List PreparedSequenceBuiltinSuffixArg} {view : Option Nat} {slice? : Option (List Nat)}
-    (v1 : RLV h p.items) (v2 : CRLV h it) (v3 : SuffixLV h sa) (v4 : OptAddr h view) (v5 : OptSliceV h slice?) :
-    BoundV h { preparedInput := p, iterationItems := it, suffixArgs := sa, view? := view, slice? := slice? } :=
-  ⟨v1, v2, v3, v4, v5, fun _ e => by cases e⟩
+    (v1 : RLV h p.items) (v2 : SuffixLV h sa) (v3 : OptAddr h view) (v4 : OptSliceV h slice?) :
+    BoundV h { preparedInput := p, suffixArgs := sa, view? := view, slice? := slice? } :=
+  ⟨v1, v2, v3, v4, fun _ e => by cases e⟩
 /-- A pending list bound as the collection of a lazy stage (issue #204). -/
 theorem BoundV.pending' {h : Array NeedCell} {sa : List PreparedSequenceBuiltinSuffixArg}
     {candidates : List (Nat × Nat)} (v3 : SuffixLV h sa) (v6 : CandV h candidates) :
-    BoundV h ({ preparedInput := { items := [] }, iterationItems := [], suffixArgs := sa, pending? := some candidates } : BoundSequenceBuiltinArguments) :=
-  ⟨RLV.nil, CRLV.nil, v3,
+    BoundV h ({ preparedInput := { items := [] }, suffixArgs := sa, pending? := some candidates } : BoundSequenceBuiltinArguments) :=
+  ⟨RLV.nil, v3,
     (fun a e => by
       have e' : (none : Option Nat) = some a := e
       cases e'),
@@ -209,14 +209,16 @@ theorem ItemV.value {x : CallableCallItem} {r : Result} (v : ItemV h x) (e : x.v
 theorem ItemV.mk' {x : CallableCallItem} (v1 : OptAddr h x.need?) (v2 : ∀ r, x.value? = some r → RV h r) :
     ItemV h x := ⟨v1, v2⟩
 theorem BoundV.items {b : BoundSequenceBuiltinArguments} (v : BoundV h b) : RLV h b.preparedInput.items := v.1
-theorem BoundV.iteration {b : BoundSequenceBuiltinArguments} (v : BoundV h b) : CRLV h b.iterationItems := v.2.1
-theorem BoundV.suffix {b : BoundSequenceBuiltinArguments} (v : BoundV h b) : SuffixLV h b.suffixArgs := v.2.2.1
+/-- The fold's counted view is valid with the prepared items it is derived from. -/
+theorem BoundV.iteration {b : BoundSequenceBuiltinArguments} (v : BoundV h b) : CRLV h b.iterationItems :=
+  CRLV.ones v.1
+theorem BoundV.suffix {b : BoundSequenceBuiltinArguments} (v : BoundV h b) : SuffixLV h b.suffixArgs := v.2.1
 theorem BoundV.view {b : BoundSequenceBuiltinArguments} {a : Nat} (v : BoundV h b) (e : b.view? = some a) :
-    a < h.size := v.2.2.2.1 a e
+    a < h.size := v.2.2.1 a e
 theorem BoundV.slice {b : BoundSequenceBuiltinArguments} {slice : List Nat} (v : BoundV h b)
-    (e : b.slice? = some slice) : ValidAddresses h slice := v.2.2.2.2.1 slice e
+    (e : b.slice? = some slice) : ValidAddresses h slice := v.2.2.2.1 slice e
 theorem BoundV.pending {b : BoundSequenceBuiltinArguments} {candidates : List (Nat × Nat)} (v : BoundV h b)
-    (e : b.pending? = some candidates) : CandV h candidates := v.2.2.2.2.2 candidates e
+    (e : b.pending? = some candidates) : CandV h candidates := v.2.2.2.2 candidates e
 attribute [ht_lemmas] BoundV.pending
 attribute [ht_fwd] BoundV.pending
 theorem SuffixLV.nil' : SuffixLV h [] := fun _ m => by cases m

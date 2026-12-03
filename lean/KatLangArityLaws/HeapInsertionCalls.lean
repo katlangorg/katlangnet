@@ -61,10 +61,16 @@ def shiftSuffix (σ : Site) : PreparedSequenceBuiltinSuffixArg → PreparedSeque
 def shiftBound (σ : Site) (b : BoundSequenceBuiltinArguments) : BoundSequenceBuiltinArguments :=
   { b with
     preparedInput := { b.preparedInput with items := b.preparedInput.items.map (shiftResult σ) }
-    iterationItems := b.iterationItems.map (shiftCounted σ)
     suffixArgs := b.suffixArgs.map (shiftSuffix σ)
     view? := b.view?.map σ.addr
     slice? := b.slice?.map (fun slice => slice.map σ.addr) }
+
+/-- The fold's counted view of a shifted record is the shifted view of the record: the view is
+    derived from the prepared items (ledger E-32), which the shift maps. -/
+theorem shiftBound_iterationItems (σ : Site) (b : BoundSequenceBuiltinArguments) :
+    (shiftBound σ b).iterationItems = b.iterationItems.map (shiftCounted σ) := by
+  simp only [shiftBound, BoundSequenceBuiltinArguments.iterationItems, List.map_map]
+  rfl
 
 def shiftPrepared (σ : Site) (p : PreparedAlgorithmOutput) : PreparedAlgorithmOutput :=
   { counted := shiftCounted σ p.counted, outputSlots := p.outputSlots.map (shiftResult σ) }

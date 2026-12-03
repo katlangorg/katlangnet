@@ -5850,9 +5850,13 @@ inductive PreparedSequenceBuiltinSuffixArg where
   | deferred (item : CallableCallItem)
   deriving Repr
 
+/-- The arguments `bindSequenceBuiltinArguments` binds for a collection builtin: the prepared input
+    (the bound collection's one-level items), the prepared controls, and at most one of the
+    whole-collection alternatives below, each of which binds no prepared items. The counted items a
+    callback builtin iterates are not stored beside the prepared items: they are their derived view
+    (`BoundSequenceBuiltinArguments.iterationItems`, ledger E-32). -/
 structure BoundSequenceBuiltinArguments where
   preparedInput : PreparedSequenceBuiltinInput
-  iterationItems : List CountedResult
   suffixArgs : List PreparedSequenceBuiltinSuffixArg
   /-- The plan of an ARGUMENT VIEW bound as the whole collection of `count`, `first` or `last`
       (CallReference S2): the builtin then reads the view's cells, not a collection value. -/
@@ -5866,6 +5870,16 @@ structure BoundSequenceBuiltinArguments where
       (`LazyList.mapCandidates`, …) and discovers none of them. -/
   pending? : Option (List (Nat × Nat)) := none
   deriving Repr
+
+/-- THE ITERATION VIEW of a bound collection: the counted items a callback builtin iterates, item
+    `i` being the prepared input's item `i` with emitted count 1, exactly as collected (`reduce`'s
+    fold, `evalReduceCounted`, receives it). DERIVED from the prepared items on demand, never stored
+    beside them (ledger E-32): binding builds no second list, and a builtin that never iterates
+    never makes it. An argument view, a retained slice and a pending list bind no prepared items, so
+    their view is empty. C#: `Evaluator.CollectionIterationItems`, made in the callback arm. -/
+def BoundSequenceBuiltinArguments.iterationItems (bound : BoundSequenceBuiltinArguments) :
+    List CountedResult :=
+  bound.preparedInput.items.map (fun value => (value, 1))
 
 /-- The collection builtins that read their collection's POSITIONS (issue #204): binding hands
     them the positional view as stored — a deferred item unread — and each reads only what its
@@ -13016,7 +13030,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
           if let some address := collectionItem.need? then
             if let some slice <- EvalBody.retainedSliceAt? rec address then
               let suffixArgs <- prepareControls metadata.suffixArgs controlItems
-              return { preparedInput := { items := [] }, iterationItems := [], suffixArgs := suffixArgs, slice? := some slice }
+              return { preparedInput := { items := [] }, suffixArgs := suffixArgs, slice? := some slice }
         -- The `collection` parameter is a VALUE position, so demand the bound item
         -- through the ONE zero-argument value-demand law before reading its value.
         let collectionItem <- rec.demandSequenceBuiltinCallItemValue collectionItem ctx env
@@ -13032,14 +13046,14 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
         -- before any control argument is demanded.
         if let .argView a := collectionValue then
           if b.readsArgumentView then
-            return { preparedInput := { items := [] }, iterationItems := [], suffixArgs := [], view? := some a }
+            return { preparedInput := { items := [] }, suffixArgs := [], view? := some a }
           else
             .error (Error.typeMismatch (argumentViewUnsupportedMessage (builtinDisplayName b)))
         -- A PENDING LIST bound as the collection of a lazy stage (issue #204) stays pending: the
         -- controls are demanded and validated, and no candidate is inspected.
         if let some candidates := pendingStageCandidates? b collectionValue then
           let suffixArgs <- prepareControls metadata.suffixArgs controlItems
-          return { preparedInput := { items := [] }, iterationItems := [], suffixArgs := suffixArgs, pending? := some candidates }
+          return { preparedInput := { items := [] }, suffixArgs := suffixArgs, pending? := some candidates }
         -- The one-level builtin collection view applies AFTER binding, to the
         -- bound collection value only: a lone sequence or exact list value
         -- opens to its immediate items, and any other value is a one-element
@@ -13055,7 +13069,6 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
         let suffixArgs <- prepareControls metadata.suffixArgs controlItems
         pure {
           preparedInput := preparedInput
-          iterationItems := collectionValues.map (fun value => (value, 1))
           suffixArgs := suffixArgs
         }
 
@@ -13224,7 +13237,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
         -- seam) has no computation to defer: its positions are read and the eager loop runs.
         | .filterBuiltin =>
             withPreparedSuffixArgs fun preparedSuffixArgs => do
-              if bound.iterationItems.isEmpty then return makeCollectionListResult []
+              if bound.preparedInput.items.isEmpty then return makeCollectionListResult []
               match preparedSuffixArgs with
               | [.needAlgorithm predicate] =>
                   pure (<- LazyList.filterItems (predicate, none) ctx env bound.preparedInput.items, 1)
@@ -13235,7 +13248,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
                   rec.evalFilterCounted 0 (items.map (fun item => (item, 1))) predicateAlg ctx env
         | .mapBuiltin =>
             withPreparedSuffixArgs fun preparedSuffixArgs => do
-              if bound.iterationItems.isEmpty then return makeCollectionListResult []
+              if bound.preparedInput.items.isEmpty then return makeCollectionListResult []
               match preparedSuffixArgs with
               | [.needAlgorithm mapper] =>
                   pure (<- LazyList.mapItems (mapper, none) ctx env bound.preparedInput.items, 1)
@@ -13315,7 +13328,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
                 pure (value, Result.valueCount value)
               -- AN EMPTY COLLECTION demands the start once and returns its value; the fold
               -- finishes without projecting the reducer.
-              if bound.iterationItems.isEmpty then return (<- demandInitial)
+              if bound.preparedInput.items.isEmpty then return (<- demandInitial)
               let stepAlg <-
                 rec.expectPreparedSequenceBuiltinAlgorithmSuffixArg b metadata.suffixArgs preparedSuffixArgs 0
               -- The fold defers the ORIGINAL supplied cell with its written slot. An argument
@@ -13325,6 +13338,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
                 match initial.need? with
                 | some address => pure (address, initial.source?)
                 | none => do pure ((<- readyNeed (<- demandInitial)), none)
+              -- The fold iterates the prepared items' derived counted view (ledger E-32).
               rec.evalReduceCounted bound.iterationItems stepAlg start ctx env
         | _ =>
             .error (builtinArityError b args.length)

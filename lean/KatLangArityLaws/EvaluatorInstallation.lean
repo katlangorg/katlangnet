@@ -501,7 +501,7 @@ theorem sequence_builtin_binding_installs (rec : EvalRec) (b : Builtin)
             if let some address := collectionItem.need? then
               if let some slice <- EvalBody.retainedSliceAt? rec address then
                 let suffixArgs <- prepareControls metadata.suffixArgs controlItems
-                return { preparedInput := { items := [] }, iterationItems := [], suffixArgs := suffixArgs, slice? := some slice }
+                return { preparedInput := { items := [] }, suffixArgs := suffixArgs, slice? := some slice }
           let collectionItem <- rec.demandSequenceBuiltinCallItemValue collectionItem ctx env
           let collectionValue <- match collectionItem.value? with
             | some value => pure value
@@ -510,19 +510,18 @@ theorem sequence_builtin_binding_installs (rec : EvalRec) (b : Builtin)
               | none => .error Error.badArity
           if let .argView a := collectionValue then
             if b.readsArgumentView then
-              return { preparedInput := { items := [] }, iterationItems := [], suffixArgs := [], view? := some a }
+              return { preparedInput := { items := [] }, suffixArgs := [], view? := some a }
             else
               .error (Error.typeMismatch (argumentViewUnsupportedMessage (builtinDisplayName b)))
           if let some candidates := pendingStageCandidates? b collectionValue then
             let suffixArgs <- prepareControls metadata.suffixArgs controlItems
-            return { preparedInput := { items := [] }, iterationItems := [], suffixArgs := suffixArgs, pending? := some candidates }
+            return { preparedInput := { items := [] }, suffixArgs := suffixArgs, pending? := some candidates }
           let collectionValues <- collectionPositions rec.demandNeedRecursive b collectionValue
           let collected : CollectedSequenceBuiltinInput := { items := collectionValues }
           let preparedInput <- prepareSequenceBuiltinInput b metadata collected
           let suffixArgs <- prepareControls metadata.suffixArgs controlItems
           pure {
             preparedInput := preparedInput
-            iterationItems := collectionValues.map (fun value => (value, 1))
             suffixArgs := suffixArgs
           }) :
         EvalM BoundSequenceBuiltinArguments) := rfl

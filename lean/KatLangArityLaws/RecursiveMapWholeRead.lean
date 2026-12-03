@@ -410,8 +410,7 @@ theorem demandItem (a : Nat) (src : Option Expr) (ctx : EvalCtx) (env : ValEnv) 
 theorem bindMap (L M : Nat) (ctx : EvalCtx) (env : ValEnv) (s t : EvalState) (v : Result)
     (h : EvF (.demandNeedRecursive L) s (.ok (v, 1)) t) (hv : v = .listValue [.deferred X]) :
     EvF (.bindSequenceBuiltinArguments .mapBuiltin mapMetadata [suppliedArg L (some litX), suppliedArg M (some resolveF)] ctx env)
-      s (.ok { preparedInput := { items := [.deferred X] }, iterationItems := [(.deferred X, 1)],
-               suffixArgs := [.needAlgorithm M] }) t :=
+      s (.ok { preparedInput := { items := [.deferred X] }, suffixArgs := [.needAlgorithm M] }) t :=
   EvF.of_body fun j => by
     show Ev (EvalBody.bindSequenceBuiltinArguments (evalFuel j) .mapBuiltin mapMetadata _ ctx env) s _ t
     unfold EvalBody.bindSequenceBuiltinArguments
@@ -436,8 +435,7 @@ def mappedSusp (X M : Nat) (ctx : EvalCtx) : NeedSuspension :=
 
 theorem applyMapSequence (L M X : Nat) (ctx : EvalCtx) (s t : EvalState)
     (h : EvF (.bindSequenceBuiltinArguments .mapBuiltin mapMetadata [suppliedArg L (some litX), suppliedArg M (some resolveF)] ctx [])
-      s (.ok { preparedInput := { items := [.deferred X] }, iterationItems := [(.deferred X, 1)],
-               suffixArgs := [.needAlgorithm M] }) t) :
+      s (.ok { preparedInput := { items := [.deferred X] }, suffixArgs := [.needAlgorithm M] }) t) :
     EvF (.applyBuiltinCountedSequence .mapBuiltin mapMetadata [suppliedArg L (some litX), suppliedArg M (some resolveF)] ctx [])
       s (.ok (.listValue [.deferred t.needs.size], 1)) (pushCell t (mappedSusp X M ctx)) :=
   EvF.of_body fun j => by
