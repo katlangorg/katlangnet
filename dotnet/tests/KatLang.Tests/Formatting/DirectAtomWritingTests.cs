@@ -1,3 +1,4 @@
+using System.Diagnostics.Tracing;
 using System.Globalization;
 using System.Numerics;
 using KatLang.Formatting;
@@ -170,6 +171,7 @@ public class DirectAtomWritingTests
         var sink = new CappedWidthSink();
         sink.Reset(int.MaxValue);
         long lengths = 0;
+        using var calls = new PoolQuietCalls(maxRepeated: Calls);
         for (var warm = 0; warm < 2; warm++)
         {
             ValueTextRenderer.AppendAtom(value, canonical, sink);
@@ -177,30 +179,102 @@ public class DirectAtomWritingTests
             sink.Append(ValueTextRenderer.FormatAtom(value, canonical));
         }
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < Calls; i++)
+        // Formatting these 6,178 characters rents eight buffers from the shared pool on every path, char[64]
+        // through char[8192]. A gen-2 collection under high memory pressure empties the thread's pooled buffers,
+        // and the next call allocates them again: up to 32,832 bytes per collection, less whatever the pool's
+        // shared stacks still supply. Such collections come in bursts when other tests force them, so no allowance
+        // separates the refills from the cost under test: on 2026-12-03 the AtomLength pass read 105,120 bytes more
+        // than the text pass, which four refills reproduce exactly, and four whole refills are 131,328 bytes. Each
+        // pass therefore sums 2,000 calls during which the pool allocated nothing on this thread, and repeats every
+        // other call.
+        long written = 0, measured = 0, viaText = 0;
+        for (var counted = 0; counted < Calls;)
+        {
+            calls.Begin();
             ValueTextRenderer.AppendAtom(value, canonical, sink);
-        var written = GC.GetAllocatedBytesForCurrentThread() - before;
+            if (calls.End(ref written))
+                counted++;
+        }
 
-        before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < Calls; i++)
-            lengths += ValueTextRenderer.AtomLength(value, canonical);
-        var measured = GC.GetAllocatedBytesForCurrentThread() - before;
+        for (var counted = 0; counted < Calls;)
+        {
+            calls.Begin();
+            var length = ValueTextRenderer.AtomLength(value, canonical);
+            if (!calls.End(ref measured))
+                continue;
+            lengths += length;
+            counted++;
+        }
 
-        before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < Calls; i++)
+        for (var counted = 0; counted < Calls;)
+        {
+            calls.Begin();
             sink.Append(ValueTextRenderer.FormatAtom(value, canonical));
-        var viaText = GC.GetAllocatedBytesForCurrentThread() - before;
+            if (calls.End(ref viaText))
+                counted++;
+        }
 
         Assert.Equal((Calls + 2L) * 6_178, lengths);
 
-        // On .NET 11 win-x64, a gen-2 trim under high memory pressure can leave 32,832 bytes
-        // of pooled char buffers to refill. Rebuilding "6176" and "F6176" on fallback costs
-        // 64 bytes per call, or 128,000 bytes here. One refill plus ~8 KiB of GC counter noise
-        // fits on either side because 32,832 + 8,192 < 64,000 < 128,000 - 32,832 - 8,192.
+        // Rebuilding "6176" and "F6176" on fallback costs 64 bytes per call, or 128,000 bytes here, and the
+        // allowance is half of that. It still has to absorb the in-process counter, which can add up to ~8 KiB to
+        // a pass for each background collection that runs during it. Seven fit on either side:
+        // 7 * 8,192 < 64,000 < 128,000 - 7 * 8,192.
         var allowance = Calls * 32L;
-        Assert.True(written <= viaText + allowance, $"AppendAtom allocated {written} bytes; via text {viaText}; allowance {allowance}");
-        Assert.True(measured <= viaText + allowance, $"AtomLength allocated {measured} bytes; via text {viaText}; allowance {allowance}");
+        Assert.True(written <= viaText + allowance, $"AppendAtom allocated {written} bytes; via text {viaText}; allowance {allowance}; calls repeated after a pool allocation: {calls.Repeated}");
+        Assert.True(measured <= viaText + allowance, $"AtomLength allocated {measured} bytes; via text {viaText}; allowance {allowance}; calls repeated after a pool allocation: {calls.Repeated}");
+    }
+
+    /// <summary>
+    /// Sums the bytes the current thread allocates in calls during which no shared <c>ArrayPool</c> allocated a
+    /// buffer on this thread. The pool raises its BufferAllocated event synchronously on the renting thread, so a
+    /// call between <see cref="Begin"/> and <see cref="End"/> that had to replace a pooled buffer is known exactly:
+    /// its bytes are left out and the caller makes it again. A workload that makes the pool allocate on every call
+    /// never completes its count and fails at <paramref name="maxRepeated"/> repeated calls. One instance serves
+    /// one thread.
+    /// </summary>
+    private sealed class PoolQuietCalls(int maxRepeated) : EventListener
+    {
+        [ThreadStatic] private static int t_poolAllocations;
+        private int _poolAllocationsBefore;
+        private long _allocatedBefore;
+
+        /// <summary>The calls left out so far.</summary>
+        internal int Repeated { get; private set; }
+
+        internal void Begin()
+        {
+            _poolAllocationsBefore = t_poolAllocations;
+            _allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        }
+
+        /// <summary>Adds the call's bytes to <paramref name="total"/>, unless the pool allocated during the call.</summary>
+        internal bool End(ref long total)
+        {
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - _allocatedBefore;
+            if (t_poolAllocations == _poolAllocationsBefore)
+            {
+                total += allocated;
+                return true;
+            }
+
+            Repeated++;
+            if (Repeated > maxRepeated)
+                Assert.Fail($"The shared pool allocated a buffer during {Repeated} calls, more than the {maxRepeated} this measurement repeats.");
+            return false;
+        }
+
+        protected override void OnEventSourceCreated(EventSource eventSource)
+        {
+            if (eventSource.Name == "System.Buffers.ArrayPoolEventSource")
+                EnableEvents(eventSource, EventLevel.Informational);
+        }
+
+        protected override void OnEventWritten(EventWrittenEventArgs eventData)
+        {
+            if (eventData.EventName == "BufferAllocated")
+                t_poolAllocations++;
+        }
     }
 
     [Fact]

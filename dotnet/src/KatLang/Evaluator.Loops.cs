@@ -46,11 +46,11 @@ public static partial class Evaluator
     /// one item and <c>(a, b)*</c> two in every step. This is the <c>repeat</c> receiver's
     /// reading; a <c>while</c> round reads the same rows in its own order
     /// (<see cref="EvalWhileVerdictSlots"/>, LOOP-06). Lean: <c>evalAlgOutputSlots</c>.
-    /// <para>A builtin has no written rows, so its value is ONE row (LOOP-03, Q-23) — never a
-    /// re-counted top-level supply, which would read a <c>()</c> result as zero slots. A builtin
-    /// loop step never reaches this arm (<see cref="InvokeLoopStepSupply"/> invokes it over the
-    /// state supply); only a host-built clause body that IS a builtin does, read with nothing
-    /// supplied exactly as the ordinary family call reads it.</para>
+    /// <para>A builtin body has no written rows: it is the bare builtin refusal
+    /// (<see cref="BareBuiltinError"/>), exactly as the ordinary family call reads it with nothing
+    /// supplied — nothing is checked, entered or formed. A builtin loop step never reaches this arm
+    /// (<see cref="InvokeLoopStepSupply"/> invokes it over the state supply); only a host-built
+    /// clause body that IS a builtin does.</para>
     /// </summary>
     private static EvalResult<IReadOnlyList<Result>> EvalAlgOutputSlots(
         Algorithm alg,
@@ -59,12 +59,7 @@ public static partial class Evaluator
         IReadOnlyList<string>? parameterNames = null)
     {
         if (alg is Algorithm.Builtin(var builtin))
-        {
-            var countedR = EvalBuiltinValueCounted(builtin);
-            return countedR.IsError
-                ? countedR.Error
-                : EvalResult<IReadOnlyList<Result>>.Ok([countedR.Value.Value]);
-        }
+            return BareBuiltinError(builtin);
 
         if (OutputRowsAccessError(alg, ctx) is { } accessError)
             return accessError;
@@ -99,7 +94,8 @@ public static partial class Evaluator
     /// formed at most once, in the one activation (<see cref="EnterAlgorithmBody"/>), so the
     /// flag row and the transition rows share parameter cells and local-property caches; a
     /// call or spread inside a row stays one ordinary value (row granularity). No row supplies
-    /// an item: the missing-flag <c>BadArity</c>. Lean: <c>whileVerdictSlots</c>.
+    /// an item: the missing-flag <c>BadArity</c>. A builtin body (a host-built clause body) is the
+    /// bare builtin refusal (<see cref="BareBuiltinError"/>). Lean: <c>whileVerdictSlots</c>.
     /// </summary>
     private static EvalResult<IReadOnlyList<Result>?> EvalWhileVerdictSlots(
         Algorithm alg,
@@ -108,10 +104,7 @@ public static partial class Evaluator
         IReadOnlyList<string>? parameterNames = null)
     {
         if (alg is Algorithm.Builtin(var builtin))
-        {
-            var countedR = EvalBuiltinValueCounted(builtin);
-            return countedR.IsError ? countedR.Error : WhileVerdictOfSupply([countedR.Value.Value]);
-        }
+            return BareBuiltinError(builtin);
 
         if (OutputRowsAccessError(alg, ctx) is { } accessError)
             return accessError;

@@ -500,20 +500,20 @@ public class AbsentSourceLocationTests
     /// <summary>
     /// The complementary half of the rule above: absence is only legitimate when there is
     /// genuinely nothing to point at. A WRITTEN element of a list literal is precisely
-    /// locatable, and a brace-block element used to report its missing output with NO span
-    /// at all — <c>[1, { }, 3]</c> produced "Algorithm has no defined output." with no
-    /// location, while the very same element inside a parenthesized group was located
-    /// exactly at the block.
+    /// locatable, so a brace-block element reports its missing output at the block:
+    /// <c>[1, { }, 3]</c> produces "Algorithm has no defined output." exactly where the very
+    /// same element inside a parenthesized group does.
     ///
-    /// <para>The cause was structural, not list-specific: <c>EvalExplicitSequenceValueExprSlots</c>
-    /// is the written-slot dispatcher, and only its two UNFOLDING arms — a nested capture
-    /// and a zero-argument block — bypass <c>EvalCounted</c>, which positions every arm it
-    /// owns. Every other element kind fell through to <c>EvalCounted</c> and was located, so
-    /// only block-shaped (and capture-wrapped block) elements lost the position. Both arms
-    /// now apply the very span rule <c>EvalCounted</c> applies to the same node
-    /// (<c>WithPreferredSpanOf</c> — the written node, else its first positioned row), and
-    /// <c>AtSpanIfMissing</c> keeps a span the inner failure already carries, so a nested
-    /// slot still reports at its own precise location rather than at the enclosing one.</para>
+    /// <para>A list literal evaluates only a spread or a literal constant while it is built.
+    /// A capture or plain block in a list receives a cell. The ordinary dispatch
+    /// (<c>EvalCounted</c>) evaluates its value when the position is read, here when
+    /// the run's result is materialized. That dispatch positions the node by its own rule
+    /// (the written node, else its first positioned row), and <c>AtSpanIfMissing</c> keeps a
+    /// span the inner failure already carries, so a nested slot reports at its own precise
+    /// location rather than at the enclosing one. These fixtures pin that on-demand route.
+    /// They do not exercise the two unfolding arms of
+    /// <c>EvalExplicitSequenceValueExprSlots</c> (a nested capture, a zero-argument block),
+    /// which apply the same rule and which no list reaches.</para>
     /// </summary>
     public static TheoryData<string, string> LocatableWrittenSlotPrograms => new()
     {
@@ -549,8 +549,8 @@ public class AbsentSourceLocationTests
 
     /// <summary>
     /// The list and the parenthesized group agree exactly — same kind, same span, same
-    /// rendered message. That equality is the defect's negative: they used to differ only
-    /// because the list path skipped positioning.
+    /// rendered message: the list's deferred element and the group's row are positioned by
+    /// the same dispatch.
     /// </summary>
     [Fact]
     public void ListLiteralAndParenthesizedGroup_LocateTheSameElementIdentically()
@@ -565,9 +565,9 @@ public class AbsentSourceLocationTests
     }
 
     /// <summary>
-    /// Element kinds that were ALREADY located stay located and unchanged: only the two
-    /// unfolding arms were unpositioned, so a name, a call, a spread, and ordinary operator
-    /// failures inside a list keep their own spans.
+    /// The other element kinds keep their own spans: a name and an operator failure are
+    /// deferred elements positioned by the same dispatch, and an explicit spread is formed
+    /// while the list is built and positioned at its operand.
     /// </summary>
     [Theory]
     [InlineData("L = {}\n[1, L, 3]", KatLangErrorCode.MissingOutput, 2, 5, 2, 6)]
@@ -602,9 +602,9 @@ public class AbsentSourceLocationTests
         => Assert.Equal(expectedDisplay, Assert.IsType<RunResult.Success>(KatLangEngine.Run(source)).ToDisplayString());
 
     /// <summary>
-    /// The async twin assembles written slots through the mirrored helper, and the
-    /// optimizers delegate these shapes to the generic strategy, so all four executions
-    /// agree on kind, span, and rendered message.
+    /// All four routes agree on the failure's kind, span and rendered message. The list and
+    /// group cases demand the inner block. The two sequence-pattern cases check agreement
+    /// when the pattern refuses a list argument.
     /// </summary>
     [Theory]
     [InlineData("[1, {}, 3]")]

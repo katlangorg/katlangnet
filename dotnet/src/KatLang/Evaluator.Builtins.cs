@@ -314,12 +314,12 @@ public static partial class Evaluator
             ? counted.Error
             : EvalResult<Result>.Ok(counted.Value.Value);
 
-    // No builtin is valid as a bare zero-argument value; every builtin requires
-    // a call. (The empty sequence value is written `()`, not a builtin.) A builtin whose
-    // arity IS zero (`tick`) is refused as an INVOCATION-REQUIRED demand, never with the
-    // misleading "expected 0, received 0" arity report; every other builtin keeps the very
-    // arity error its empty call reports. Lean: `bareBuiltinError`.
-    private static EvalResult<CountedResult> EvalBuiltinValueCounted(BuiltinId builtin)
+    /// <summary>
+    /// The error for a bare builtin body. A zero-arity builtin (<c>tick</c>) requires an
+    /// invocation. Every other builtin reports the arity error of an empty call.
+    /// Lean: <c>bareBuiltinError</c>.
+    /// </summary>
+    private static EvalError BareBuiltinError(BuiltinId builtin)
         => BuiltinRegistry.GetBuiltin(builtin).FixedArity == 0
             ? new EvalError.IllegalInEval(BuiltinInvocationRequiredMessage(builtin))
             : WrongBuiltinArity(builtin, 0);

@@ -212,7 +212,8 @@ public static partial class Evaluator
     /// Evaluate an algorithm's output expressions and count how many top-level
     /// values they emitted at the current algorithm boundary.
     /// A parenthesized sequence-value expression counts as one value, while multiple top-level
-    /// output expressions count separately.
+    /// output expressions count separately. After deferred materialization, a builtin
+    /// body returns <see cref="BareBuiltinError"/> before body admission.
     /// Lean: <c>evalAlgOutputCounted</c>.
     /// </summary>
     private static EvalResult<PreparedAlgorithmOutput> EvalAlgOutputPreparedCore(
@@ -230,14 +231,7 @@ public static partial class Evaluator
         }
 
         if (alg is Algorithm.Builtin(var builtin))
-        {
-            var countedR = EvalBuiltinValueCounted(builtin);
-            return countedR.IsError
-                ? countedR.Error
-                : EvalResult<PreparedAlgorithmOutput>.Ok(new(
-                    countedR.Value,
-                    CountedTopLevelValues(countedR.Value)));
-        }
+            return BareBuiltinError(builtin);
 
         if (FirstDuplicateProperty(alg, ctx.Budget) is { } duplicate)
             return new EvalError.DuplicateProperty(duplicate.Name);

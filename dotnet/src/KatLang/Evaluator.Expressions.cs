@@ -189,11 +189,10 @@ public static partial class Evaluator
     ///   <c>()</c>, one → the value itself, several → one sequence kept whole) and RE-COUNTED as
     ///   one plain value (selection is a value boundary). Lean: the <c>.index</c> arm of
     ///   <c>evalCounted</c> (<c>selectWith</c>, <c>selectionResult</c>).</item>
-    ///   <item><b>ListLiteral</b>: element slots follow the written-parentheses
-    ///   expression-list slot rules (<see cref="EvalExplicitSequenceValueExprSlots"/>);
-    ///   elements are stored EXACTLY (no singleton erasure, no empty-nesting collapse),
-    ///   the collection reservation happens before the persistent list is built, and a
-    ///   list literal always emits one value. Lean: <c>evalListLiteralCounted</c>;
+    ///   <item><b>ListLiteral</b>: <see cref="EvalListLiteral"/> forms spreads and literal
+    ///   constants during construction and supplies one deferred position per other
+    ///   expression. The list reserves its cardinality and emits one value.
+    ///   Lean: <c>evalListLiteralCounted</c>;
     ///   plain <c>Eval</c> is this function's value projection on both sides.</item>
     /// </list>
     /// </summary>
@@ -444,9 +443,8 @@ public static partial class Evaluator
                 }
 
                 // Delegated child: exactly the call the recursive code made — plain
-                // Eval for unary/binary operands and selection receivers/selectors. (List
-                // elements never reach here; non-machine elements go through
-                // EvalExplicitSequenceValueExprSlots above, exactly as before.)
+                // Eval for unary/binary operands and selection receivers/selectors.
+                // EvalListLiteral handles all list positions in the list arm above.
                 var childR = Eval(requestedChild, ctx, valEnv);
                 if (childR.IsError)
                 {
@@ -1053,10 +1051,8 @@ public static partial class Evaluator
         // probe here: the runtime's conservative reserve (its size depends on the
         // runtime and platform and is not a KatLang guarantee) makes a per-node probe
         // reject deep parser-produced programs that complete fine today (measured: a
-        // 288-level bracket nesting). The structural-nesting
-        // backstop lives instead at the two per-nesting-level row-loop funnels
-        // (EvalOutputRowsPreparedCore, EvalExplicitSequenceValueRowSlots and their
-        // async twins), where static nesting multiplied by dynamic recursion
+        // 288-level bracket nesting). EvalOutputRowsPreparedCore and its async twin
+        // probe per row loop, where static nesting multiplied by dynamic recursion
         // would otherwise descend uncharged between two chokepoint probes.
         // Bulk pathological-work bound (see TryChargeExpressionNodeWork).
         if (ctx.Budget.TryChargeExpressionNodeWork() is { } nodeWorkError)

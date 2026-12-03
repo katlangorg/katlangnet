@@ -1378,8 +1378,8 @@ public static partial class Evaluator
     ///   argument list. A flat multi-binder core equivalent always has at least two
     ///   parameters, so it never accepts;</item>
     ///   <item>a BUILTIN never accepts (<c>sum()</c> is an arity error). Its rejection
-    ///   stays owned by <see cref="EvalBuiltinValueCounted"/>, which is the very report
-    ///   <c>sum()</c> produces, so <see cref="ZeroArgumentValueDemandRejection"/>
+    ///   stays owned by the bare builtin refusal <see cref="BareBuiltinError"/>, which is
+    ///   the very report <c>sum()</c> produces, so <see cref="ZeroArgumentValueDemandRejection"/>
     ///   deliberately does not intercept builtins.</item>
     /// </list>
     /// The user-algorithm arm is the shared signature rule
@@ -1505,8 +1505,8 @@ public static partial class Evaluator
         SourceSpan? span,
         Algorithm algorithm)
     {
-        // A builtin is deliberately NOT decided here: its zero-argument rejection is
-        // owned by EvalBuiltinValueCounted (the very error `sum()` reports), and
+        // A builtin is deliberately NOT decided here: its zero-argument rejection is owned
+        // by the bare builtin refusal BareBuiltinError (the very error `sum()` reports), and
         // intercepting it would replace that report with a parameter-list one.
         if (algorithm is Algorithm.Builtin)
             return null;

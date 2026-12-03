@@ -203,20 +203,23 @@ public class NestedMaterializationReservationTests(ITestOutputHelper output)
     [Theory]
     [InlineData("capture")]
     [InlineData("block")]
-    public async Task HostBuiltUnfoldedRefusal_IsPositionedLikeTheOrdinaryRoute(string kind)
+    public async Task HostBuiltListElementRefusal_IsPositionedLikeTheSameElementInAGroup(string kind)
     {
-        // Only the element node is positioned (its rows are not), so a refused reservation
-        // takes its span from the unfolded arm's own rule, which must be the ordinary
-        // dispatch's for the same node: the element's span, in both twins.
+        // Only the element node is positioned (its rows are not). In a list the element is a
+        // deferred cell: the list reserves its one position when it is built, and the ordinary
+        // dispatch evaluates the element when that position is read. Its refused reservation
+        // is therefore positioned as the same node's in a group: at the element's span, in both
+        // twins. No list reaches the unfolding arms of EvalExplicitSequenceValueExprSlots, so
+        // this fixture pins the on-demand route's span and reservation, not those arms.
         var span = new SourceSpan(2, 5, 2, 12);
         Expr Element() => kind == "capture"
             ? new Expr.Capture([new Expr.Num(1), new Expr.Num(2)]) { Span = span }
             : new Expr.AlgorithmExpr(new Algorithm.User(null, [], [], [], [new Expr.Num(1), new Expr.Num(2)])) { Span = span };
         var limits = new EvaluationLimits { MaxCollectionItems = 1 };
-        var ordinary = Evaluator.RunCountedObserved(Root(new Expr.Capture([Element(), new Expr.Num(3)])), limits);
-        var unfolded = Evaluator.RunCountedObserved(Root(new Expr.ListLiteral([Element()])), limits);
-        var twin = await Suspended(Gated(Root(new Expr.ListLiteral([Element()]))), limits);
-        foreach (var (outcome, reserved) in new[] { (ordinary, 0L), (unfolded, 1L), (twin, 1L) })
+        var inGroup = Evaluator.RunCountedObserved(Root(new Expr.Capture([Element(), new Expr.Num(3)])), limits);
+        var inList = Evaluator.RunCountedObserved(Root(new Expr.ListLiteral([Element()])), limits);
+        var inListTwin = await Suspended(Gated(Root(new Expr.ListLiteral([Element()]))), limits);
+        foreach (var (outcome, reserved) in new[] { (inGroup, 0L), (inList, 1L), (inListTwin, 1L) })
         {
             var error = Assert.IsType<EvalError.CollectionSizeLimitExceeded>(outcome.Result.Error);
             Assert.Equal(2, error.Requested);

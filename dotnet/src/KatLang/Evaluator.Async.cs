@@ -1686,14 +1686,7 @@ public static partial class Evaluator
         }
 
         if (alg is Algorithm.Builtin(var builtin))
-        {
-            var countedR = EvalBuiltinValueCounted(builtin);
-            return countedR.IsError
-                ? countedR.Error
-                : EvalResult<PreparedAlgorithmOutput>.Ok(new(
-                    countedR.Value,
-                    CountedTopLevelValues(countedR.Value)));
-        }
+            return BareBuiltinError(builtin);
 
         if (FirstDuplicateProperty(alg, ctx.Budget) is { } duplicate)
             return new EvalError.DuplicateProperty(duplicate.Name);
@@ -1855,12 +1848,7 @@ public static partial class Evaluator
         IReadOnlyList<string>? parameterNames = null)
     {
         if (alg is Algorithm.Builtin(var builtin))
-        {
-            var countedR = EvalBuiltinValueCounted(builtin);
-            return countedR.IsError
-                ? countedR.Error
-                : EvalResult<IReadOnlyList<Result>>.Ok([countedR.Value.Value]);
-        }
+            return BareBuiltinError(builtin);
 
         if (OutputRowsAccessError(alg, ctx) is { } accessError)
             return accessError;
@@ -1889,10 +1877,7 @@ public static partial class Evaluator
         IReadOnlyList<string>? parameterNames = null)
     {
         if (alg is Algorithm.Builtin(var builtin))
-        {
-            var countedR = EvalBuiltinValueCounted(builtin);
-            return countedR.IsError ? countedR.Error : WhileVerdictOfSupply([countedR.Value.Value]);
-        }
+            return BareBuiltinError(builtin);
 
         if (OutputRowsAccessError(alg, ctx) is { } accessError)
             return accessError;
@@ -1952,12 +1937,7 @@ public static partial class Evaluator
         ValEnv valEnv)
     {
         if (alg is Algorithm.Builtin(var builtin))
-        {
-            var countedR = EvalBuiltinValueCounted(builtin);
-            return countedR.IsError
-                ? countedR.Error
-                : EvalResult<IReadOnlyList<Result>>.Ok(CountedTopLevelValues(countedR.Value));
-        }
+            return BareBuiltinError(builtin);
 
         if (FirstDuplicateProperty(alg, ctx.Budget) is { } duplicate)
             return new EvalError.DuplicateProperty(duplicate.Name);

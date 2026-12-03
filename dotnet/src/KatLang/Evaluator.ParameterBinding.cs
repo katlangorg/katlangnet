@@ -276,18 +276,20 @@ public static partial class Evaluator
             NeedParameterPatterns(bindingContract.ParameterPatterns));
     }
 
+    /// <summary>
+    /// The written slots of a plain-output algorithm's rows (the block arm of
+    /// <see cref="EvalExplicitSequenceValueExprSlots"/>). A builtin body is the bare builtin refusal
+    /// (<see cref="BareBuiltinError"/>). An admitted body is entered once and contributes
+    /// each row's explicit written slots in the entered context
+    /// (<see cref="EvalExplicitSequenceValueRowSlots"/>). Lean: <c>evalExplicitSequenceValueItems</c>.
+    /// </summary>
     private static EvalResult<IReadOnlyList<Result>> EvalExplicitSequenceValueItems(
         Algorithm alg,
         EvalCtx ctx,
         ValEnv valEnv)
     {
         if (alg is Algorithm.Builtin(var builtin))
-        {
-            var countedR = EvalBuiltinValueCounted(builtin);
-            return countedR.IsError
-                ? countedR.Error
-                : EvalResult<IReadOnlyList<Result>>.Ok(CountedTopLevelValues(countedR.Value));
-        }
+            return BareBuiltinError(builtin);
 
         if (FirstDuplicateProperty(alg, ctx.Budget) is { } duplicate)
             return new EvalError.DuplicateProperty(duplicate.Name);
@@ -342,26 +344,11 @@ public static partial class Evaluator
         EvalCtx ctx,
         ValEnv valEnv)
     {
-        // A nested capture element (a multi-slot group `((1, 2), 3)`, a lone
-        // spread group `(A*)`, or a host-built single-row capture — the parser
-        // writes `(A)` as `A`) materializes exactly one element, combined with
-        // the same shallow singleton-erasing rule, and reserved by the same owner
-        // (MakeCheckedSequenceCaptureAtRows, through the MakeCheckedUnfoldedSlot
-        // leaf), as ordinary capture evaluation: a lone row IS its already-evaluated
-        // value and an all-spread-empty group is `()` — never a
-        // literal-unwritable orphan such as `(5)`. This is the same value
-        // EvalCounted produces for the node, unfolded one level so nested
-        // groups recurse through this family (see the stack backstop note on
-        // EvalExplicitSequenceValueRowSlots); a zero-parameter scoped block
-        // element unfolds through its algorithm the same way.
-        // Both unfolding arms POSITION their failure at the written slot with the very
-        // rule EvalCounted applies to the same node, because they are the only two arms
-        // that bypass it: every other slot kind falls through to EvalCounted below and is
-        // positioned there. Without this a written block element reported its missing
-        // output with NO span at all (`[1, { }, 3]`), while the same element inside a
-        // parenthesized group — which reaches EvalCounted's own Capture arm — was located
-        // exactly. AtSpanIfMissing keeps a span the inner failure already carries, so a
-        // nested slot still reports at its own precise location.
+        // EvalListLiteral, the only external caller of this group of readers, passes a
+        // spread or a literal constant. Both go through EvalCounted below. A capture or
+        // block list element is deferred and uses ordinary evaluation on demand.
+        // On a direct internal request the next two arms can recursively unfold rows.
+        // Each combines the rows into one slot and preserves the written expression's blame.
         if (expr is Expr.Capture(var captureBody))
         {
             var nestedItemsR = WithPreferredSpanOf(

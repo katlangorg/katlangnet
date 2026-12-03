@@ -5656,7 +5656,7 @@ def builtinInvocationRequiredMessage (b : Builtin) : String :=
     (`ActivatedBody.readRows`, `EvalBody.evalAlgOutputPreparedCore`,
     `EvalBody.evalExplicitSequenceValueItems`; laws `KatLangArityLaws/BodyAdmission.lean`). An actual
     invocation is the builtin dispatch (`EvalBody.applyBuiltinCounted`), never this refusal.
-    C#: `Evaluator.EvalBuiltinValueCounted`. -/
+    C#: `Evaluator.BareBuiltinError`. -/
 def bareBuiltinError (b : Builtin) : Error :=
   if builtinMinimumArity b == 0 then
     Error.illegalInEval (builtinInvocationRequiredMessage b)
@@ -14136,19 +14136,11 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       | .items supplied => pure (.items (countedTopLevelValues (spreadSupplyResult supplied)))
       | .view a => NeedPlan.viewSupply rec.evalSupplySpread rec.planRoute.classify a
 
-  /-- Evaluate a surface list literal `[e1, ..., en]` as exactly ONE exact
-      immutable list value. Element slots reuse the written-parentheses
-      expression-list slot rules (`evalExplicitSequenceValueExprSlots`): an
-      explicit spread slot opens its operand's immediate items into the list
-      being constructed (an empty spread contributes no elements), a non-spread
-      slot is one element even when it evaluates to the empty sequence value
-      `()`, and a nested multi-slot capture or zero-parameter `algorithmExpr` is one element
-      (its own rows combined to one value).
-      Unlike sequence construction the collected elements are stored EXACTLY:
-      no singleton erasure and no empty-nesting collapse, so `[7]`, `[[7]]`,
-      `[]`, and `[()]` are all distinct list values. A list literal always
-      emits one value. C#: `EvalListLiteralCounted`; plain `eval` is this
-      function's value projection on both sides. -/
+  /-- A list literal emits one immutable list. Only a spread or a literal constant
+      goes through `evalExplicitSequenceValueExprSlots`: the spread contributes its
+      operand's immediate items, and the constant contributes one value, including
+      `()`. Each other expression, including a capture or block, supplies one need
+      cell whose value is demanded when its position is read. C#: `EvalListLiteral`. -/
   def EvalBody.evalListLiteralCounted (rec : EvalRec) (elements : List Expr) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult := do
     let rec collect : List Expr -> List Result -> EvalM (List Result)
       | [], acc => pure acc.reverse
