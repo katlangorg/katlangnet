@@ -6902,24 +6902,35 @@ from the state the previous row left. Laws: `KatLangArityLaws/WhileRoundProducti
 
 namespace ActivatedBody
 
-/-- THE BODY ADMISSION: the one implementation of the checks every reader of a non-builtin body
-    makes before entering it — the row readers (`readRows`), the output reader
+/-- THE BODY ADMISSION DECISION: the one implementation of the checks every reader of a
+    non-builtin body makes before entering it — the row readers (`readRows`), the output reader
     (`EvalBody.evalAlgOutputPreparedCore`), the written-slot reader
     (`EvalBody.evalExplicitSequenceValueItems`) and a property-style read
     (`EvalBody.evalPropertyDemandCounted`). In order: a duplicate property name
     (`duplicateProperty`), a clause family read as a value (`conditionalValueAccessError?`), a user
-    body without written output (`missingOutput`). Reads no state and writes none.
-    C#: `Evaluator.OutputRowsAccessError`. -/
-def check (a : Algorithm) : EvalM Unit := do
+    body without written output (`missingOutput`); `none` admits the body. A PURE function of the
+    body: it reads and writes no evaluator state, so its answer never depends on the state in which
+    a reader asks. C#: `Evaluator.OutputRowsAccessError`. -/
+def admissionError? (a : Algorithm) : Option Error :=
   match a.findDuplicatePropName with
-  | some n => .error (Error.duplicateProperty n)
+  | some n => some (Error.duplicateProperty n)
   | none =>
     match conditionalValueAccessError? "conditional" a with
-    | some err => .error err
-    | none => pure ()
-    match a with
-    | .mk _ _ _ _ [] _ => .error (Error.missingOutput .own)
-    | _ => pure ()
+    | some err => some err
+    | none =>
+      match a with
+      | .mk _ _ _ _ [] _ => some (Error.missingOutput .own)
+      | _ => none
+
+/-- THE BODY ADMISSION, the readers' one entry point: the decision `admissionError?` lifted into
+    `EvalM` — a refusal is that error from the entry state, an admitted body `pure ()`, the state
+    untouched either way. Where it is asked is each reader's: inside the reader's own evaluator
+    step, before its body entry, and — for a property read of an owner with parameter patterns —
+    after that read binds the empty supply. Laws: `KatLangArityLaws/BodyAdmissionDecision.lean`. -/
+def check (a : Algorithm) : EvalM Unit :=
+  match admissionError? a with
+  | some err => .error err
+  | none => pure ()
 
 /-- Read a body's rows in ONE activation: a builtin body is the bare builtin refusal
     (`bareBuiltinError`: no check, no entry, no row, no state change); any other body is checked

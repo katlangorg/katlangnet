@@ -290,7 +290,7 @@ private theorem legacy_admission_then {α : Type} (a : Algorithm) (next : EvalM 
         | .mk _ _ _ _ [] _ => .error (Error.missingOutput .own)
         | _ => pure ()
         next) = (ActivatedBody.check a >>= fun _ => next) := by
-  unfold ActivatedBody.check
+  unfold ActivatedBody.check ActivatedBody.admissionError?
   cases a.findDuplicatePropName with
   | some _ => rfl
   | none =>

@@ -91,18 +91,18 @@ def Fails (a : Algorithm) (e : Error) : Prop := ∀ s, (ActivatedBody.check a).r
 
 theorem check_duplicate (a : Algorithm) (n : Ident) (h : a.findDuplicatePropName = some n) :
     Fails a (Error.duplicateProperty n) := by
-  intro s; simp only [ActivatedBody.check, h]; rfl
+  intro s; simp only [ActivatedBody.check, ActivatedBody.admissionError?, h]; rfl
 
 theorem check_conditional (a : Algorithm) (err : Error) (hd : a.findDuplicatePropName = none)
     (hc : conditionalValueAccessError? "conditional" a = some err) : Fails a err := by
-  intro s; simp only [ActivatedBody.check, hd, hc, EvalM.bind_runState]; rfl
+  intro s; simp only [ActivatedBody.check, ActivatedBody.admissionError?, hd, hc]; rfl
 
 theorem check_missing_output (p : Option ScopeCtx) (pp : List ParameterPattern) (o : List Expr)
     (pr : List PropDef) (d : Option PropertyIdentity)
     (hd : (Algorithm.mk p pp o pr [] d).findDuplicatePropName = none)
     (hc : conditionalValueAccessError? "conditional" (Algorithm.mk p pp o pr [] d) = none) :
     Fails (Algorithm.mk p pp o pr [] d) (Error.missingOutput .own) := by
-  intro s; simp only [ActivatedBody.check, hd, hc]; rfl
+  intro s; simp only [ActivatedBody.check, ActivatedBody.admissionError?, hd, hc]; rfl
 
 /-- A user body with written output and no duplicate property passes the checks. -/
 theorem check_user_passes (p : Option ScopeCtx) (pp : List ParameterPattern) (o : List Expr)
@@ -110,7 +110,7 @@ theorem check_user_passes (p : Option ScopeCtx) (pp : List ParameterPattern) (o 
     (hd : (Algorithm.mk p pp o pr (e :: rows) d).findDuplicatePropName = none)
     (hc : conditionalValueAccessError? "conditional" (Algorithm.mk p pp o pr (e :: rows) d) = none) :
     Passes (Algorithm.mk p pp o pr (e :: rows) d) := by
-  intro s; simp only [ActivatedBody.check, hd, hc]; rfl
+  intro s; simp only [ActivatedBody.check, ActivatedBody.admissionError?, hd, hc]; rfl
 
 /-- The checks are state-free: they pass or fail with one error, whatever the state. -/
 theorem check_dichotomy (a : Algorithm) : Passes a ∨ ∃ e, Fails a e := by
@@ -125,7 +125,7 @@ theorem check_dichotomy (a : Algorithm) : Passes a ∨ ∃ e, Fails a e := by
         cases out with
         | nil => exact .inr ⟨_, check_missing_output p pp o pr d hd hc⟩
         | cons e rows => exact .inl (check_user_passes p pp o pr e rows d hd hc)
-      | _ => left; intro s; simp only [ActivatedBody.check, hd, hc]; rfl
+      | _ => left; intro s; simp only [ActivatedBody.check, ActivatedBody.admissionError?, hd, hc]; rfl
 
 /-- Whether a body entry that is NOT a call records a lexical activation (`enterAlgorithmBody`
     without the invocation mark): a body with parameters or a local-only property does; a
