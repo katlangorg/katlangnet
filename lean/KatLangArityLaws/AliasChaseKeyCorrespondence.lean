@@ -12,8 +12,9 @@ component marks of the alias's declaring chain, each written as the unary prefix
 alias without a declaration identity, `#` and its printed shape). Its visited lists, and the two requests
 that carry them (`EvalCall.aliasStepIsRuntime`, `EvalCall.resolveAliasChase`), were lists of texts. The
 chase now records a nominal `AliasChaseKey`. The production builder supplies its ordered mark lists
-and opaque remainder. An unencodable old string has its own raw constructor. Binding cells still use
-the former prefix encoder.
+and opaque remainder. An unencodable old string has its own raw constructor. Binding cells kept the
+former prefix encoder until they became nominal too (`AliasBindingCellKey`, ledger E-36,
+`AliasBindingCellKeyCorrespondence.lean`).
 
 1. Section 1 freezes the two former key builders.
 2. Section 2 proves equality of the old and new builder decisions, including declaration-less aliases.
@@ -68,7 +69,7 @@ def keyText : AliasChaseKey → String
   | .key fields => fields.legacyText
   | .raw text _ => text
 
-/-- Factoring out the mark prefix preserves the encoder used by the frozen key and by binding cells. -/
+/-- Factoring out the mark prefix preserves the encoder of the frozen keys (chase visits and binding cells). -/
 theorem hostKeyPrefix_legacy (c : List (Option Nat)) :
     hostKeyPrefix c = String.ofList (hostMarksKeyChars (hostMarks 0 c)) ++ "@" := rfl
 

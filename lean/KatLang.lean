@@ -2752,6 +2752,56 @@ structure CellRecords where
   serving : List Nat := []
   deriving Repr
 
+/-- A unary numeral, `u…uz`: a prefix code (no numeral is a proper prefix of another) whose
+    injectivity is kernel-checked rather than assumed of a printer. -/
+def unaryKeyChars : Nat -> List Char
+  | 0 => ['z']
+  | n + 1 => 'u' :: unaryKeyChars n
+
+/-- The characters of host marks: `h`, the depth and the token per mark. -/
+def hostMarksKeyChars : List (Nat × Nat) -> List Char
+  | [] => []
+  | (depth, token) :: rest => 'h' :: (unaryKeyChars depth ++ unaryKeyChars token ++ hostMarksKeyChars rest)
+
+/-- The legacy text of one ordered mark list, terminated by `@`. -/
+abbrev hostMarksPrefix (marks : List (Nat × Nat)) : String :=
+  String.ofList (hostMarksKeyChars marks) ++ "@"
+
+/-- The fields of a runtime-target alias's BINDING-CELL key (`aliasBindingCellKey`): the ordered HOST
+    MARKS of the alias's declaring chain (`hostMarks` over `ScopeCtx.hostChainOf`), its ordered owned
+    COMPONENT MARKS (over `ScopeCtx.componentChainOf`), and the rest of the key as OPAQUE printed text
+    (`remainder`): the printed declaration, `@`, the printed declaring owner, `@` and the printed
+    binding-context component. Two keys name one cell exactly when the three fields are equal.
+    C#: `ZeroArgPropertyCacheKey.ForAliasBindingCell`. -/
+structure AliasBindingCellFields where
+  /-- The host marks of the declaring chain, innermost first: C#'s by-reference identity of every
+      ownerless host level on the chain (HOST-LEAN-O6). -/
+  hostMarks : List (Nat × Nat)
+  /-- The owned component marks of the declaring chain, innermost first. -/
+  componentMarks : List (Nat × Nat)
+  /-- The rest of the key, printed by `reprStr` and compared as opaque text. -/
+  remainder : String
+  deriving DecidableEq, Repr
+
+/-- The former text of a structured cell key, using the prefix code of a chase visit
+    (`AliasChaseFields.legacyText`). -/
+def AliasBindingCellFields.legacyText (k : AliasBindingCellFields) : String :=
+  hostMarksPrefix k.hostMarks ++ (hostMarksPrefix k.componentMarks ++ k.remainder)
+
+/-- The key of a binding-cell record (`EvalState.aliasCells`). A production use builds a structured
+    key (`aliasBindingCellKey`). A former table could hold any text. Keeping only unencodable strings
+    in the raw case gives each former row exactly one representation and preserves its text and
+    position (ledger E-36). -/
+inductive AliasBindingCellKey where
+  | key (fields : AliasBindingCellFields)
+  | raw (text : String) (outside : ∀ fields : AliasBindingCellFields, fields.legacyText ≠ text)
+  deriving DecidableEq, Repr
+
+/-- The FIRST record of a binding-cell table under `key`: `lookupAssoc` over typed keys. -/
+def lookupAliasCell (key : AliasBindingCellKey) : List (AliasBindingCellKey × Nat) -> Option Nat
+  | [] => none
+  | (k', address) :: rest => if key = k' then some address else lookupAliasCell key rest
+
 /-- Per-run evaluator state. The zero-parameter property cache is part of the
     Lean semantics because property-style `A` and explicit `A()` now have
     distinct observable call shapes. The state is created fresh for each
@@ -2772,8 +2822,8 @@ structure EvalState where
   /-- META-S3-2: the BINDING CELL of each runtime-target alias under its property-lifetime key
       (`aliasBindingCellKey`: per owning invocation when its own property is exported, per
       declaring binding context when it is local-only), established on first use by `aliasBindingCell` and never
-      changed. -/
-  aliasCells : List (String × Nat) := []
+      changed. Read by `lookupAliasCell`: the first record under a key wins. -/
+  aliasCells : List (AliasBindingCellKey × Nat) := []
   /-- The run's `tick()` counter: the number of `tick` executions so far — zero when the run
       starts, advanced ONLY by `runTick` (one successful execution of the primitive), never reset
       and never rolled back. Genuine language state (it decides `tick()`'s value), not an
@@ -3803,25 +3853,12 @@ def hostMarks (depth : Nat) : List (Option Nat) -> List (Nat × Nat)
   | none :: rest => hostMarks (depth + 1) rest
   | some token :: rest => (depth, token) :: hostMarks (depth + 1) rest
 
-/-- A unary numeral, `u…uz`: a prefix code (no numeral is a proper prefix of another) whose
-    injectivity is kernel-checked rather than assumed of a printer. -/
-def unaryKeyChars : Nat -> List Char
-  | 0 => ['z']
-  | n + 1 => 'u' :: unaryKeyChars n
-
-/-- The characters of host marks: `h`, the depth and the token per mark. -/
-def hostMarksKeyChars : List (Nat × Nat) -> List Char
-  | [] => []
-  | (depth, token) :: rest => 'h' :: (unaryKeyChars depth ++ unaryKeyChars token ++ hostMarksKeyChars rest)
-
-/-- The legacy text of one ordered mark list, terminated by `@`. -/
-abbrev hostMarksPrefix (marks : List (Nat × Nat)) : String :=
-  String.ofList (hostMarksKeyChars marks) ++ "@"
-
-/-- THE TEXTUAL HOST COMPONENT of a string identity key: the host marks of the chain, then `@`.
+/-- THE TEXTUAL HOST COMPONENT of a former string identity key: the host marks of the chain, then `@`.
     Neither `h`, `u` nor `z` is `@`, so the prefix ends at its first `@` and two keys with
     different marks differ whatever follows (`HostScopeIdentity.hostKeyPrefix_append_inj`); a
-    chain with no host level contributes the constant `"@"`. -/
+    chain with no host level contributes the constant `"@"`. Both alias keys now carry the marks as
+    fields (`AliasChaseFields`, `AliasBindingCellFields`); this encoder writes their former text in
+    the correspondence layers (ledger E-35, E-36). -/
 def hostKeyPrefix (chain : List (Option Nat)) : String :=
   hostMarksPrefix (hostMarks 0 chain)
 
@@ -8324,16 +8361,22 @@ def aliasBindingCellScopeOwnerKey (wired : Algorithm) : Option String :=
     if (aliasOwnProperty? wired).isSome then propertyKeyOwner scope else reprStr (cacheScopeShape scope)
 
 /-- The STRUCTURAL part of `aliasBindingCellKey`: the host and component marks of the declaring
-    chain (as in `aliasCellKey`), the alias's declaration and its declaring owner's property key
-    (`cacheScopeShape`, which carries no identity slot and no activation). It reads no activation:
-    `ScopeCtx.hostChain`, `ScopeCtx.componentChain` and `propertyKeyOwner` all ignore them. The owner's
-    declaration remains part of a PROPERTY alias's key even when two owners share their property
-    lists. A property-less literal keeps its existing structural wiring identity. -/
-def aliasBindingCellScopeKey (wired : Algorithm) : String :=
-  hostKeyPrefix (ScopeCtx.hostChainOf wired.parent) ++
-    (hostKeyPrefix (ScopeCtx.componentChainOf wired.parent) ++
-      (reprStr (PropertyIdentity.callableDeclaration wired.declarationId) ++ "@"
-        ++ reprStr (aliasBindingCellScopeOwnerKey wired)))
+    chain (as in `aliasCellKey`), and as its remainder the alias's printed declaration and its declaring
+    owner's printed property key (`cacheScopeShape`, which carries no identity slot and no activation).
+    It reads no activation: `ScopeCtx.hostChain`, `ScopeCtx.componentChain` and `propertyKeyOwner` all
+    ignore them. The owner's declaration remains part of a PROPERTY alias's key even when two owners
+    share their property lists. A property-less literal keeps its existing structural wiring identity. -/
+def aliasBindingCellScopeKey (wired : Algorithm) : AliasBindingCellFields :=
+  { hostMarks := hostMarks 0 (ScopeCtx.hostChainOf wired.parent)
+    componentMarks := hostMarks 0 (ScopeCtx.componentChainOf wired.parent)
+    remainder := reprStr (PropertyIdentity.callableDeclaration wired.declarationId) ++ "@"
+      ++ reprStr (aliasBindingCellScopeOwnerKey wired) }
+
+/-- The cell key of the structural scope `scope` under the binding-context component `context`: the
+    printed component closes the remainder after `@`. -/
+def AliasBindingCellFields.withContext (scope : AliasBindingCellFields) (context : Option Nat) :
+    AliasBindingCellKey :=
+  .key { scope with remainder := scope.remainder ++ "@" ++ reprStr context }
 
 /-- THE KEY OF A RUNTIME-TARGET ALIAS'S BINDING CELL (ALIAS-CELL-LIFETIME, owner decision
     2026-11-15: PROPERTY LIFETIME). The cell lives exactly as long as the zero-argument property
@@ -8352,9 +8395,11 @@ def aliasBindingCellScopeKey (wired : Algorithm) : String :=
     one an unrelated local-only sibling forces can split or merge cells. The structural part is
     `aliasBindingCellScopeKey` (host and component marks included: HOST-ALIAS-R14, HOST-NESTED-1,
     HOST-LEAN-O6); the binding-context part is `aliasCellBindingContext`, the property key's own
-    component. C#: `ZeroArgPropertyCacheKey.ForAliasBindingCell`. -/
-def aliasBindingCellKey (wired : Algorithm) (ctx : EvalCtx) (state : EvalState) : String :=
-  aliasBindingCellScopeKey wired ++ "@" ++ reprStr (aliasCellBindingContext wired ctx state)
+    component, printed into the remainder (`AliasBindingCellFields.withContext`). The key is nominal:
+    its marks are typed fields, and its former text is `AliasBindingCellFields.legacyText` (ledger
+    E-36). C#: `ZeroArgPropertyCacheKey.ForAliasBindingCell`. -/
+def aliasBindingCellKey (wired : Algorithm) (ctx : EvalCtx) (state : EvalState) : AliasBindingCellKey :=
+  (aliasBindingCellScopeKey wired).withContext (aliasCellBindingContext wired ctx state)
 
 /-- THE CONTEXT A BINDING CELL'S ROW IS SUPPLIED IN (EXPORTED-DETACHED, November 2026; ledger R-1).
     For an alias whose own property is `exported` (`aliasCellIsExported`) it is the DETACHED context:
@@ -8408,7 +8453,7 @@ def recordCellInputs (address watermark : Nat) (refusal : Error) : EvalM Unit :=
 def aliasBindingCellRecorded (wired : Algorithm) (target : Expr) (ctx : EvalCtx) : EvalM Nat := do
   let state ← get
   let key := aliasBindingCellKey wired ctx state
-  match lookupAssoc key state.aliasCells with
+  match lookupAliasCell key state.aliasCells with
   | some address => pure address
   | none =>
     let declaringCtx ← enterAlgorithmBody wired (aliasCellContext wired ctx state) []
@@ -8451,7 +8496,7 @@ def valueViewCell? (a : Algorithm) (ctx : EvalCtx) : EvalM (Option Nat) := do
   match a with
   | .mk _ [] _ _ [_] _ =>
       let state ← get
-      pure (lookupAssoc (aliasBindingCellKey a ctx state) state.aliasCells)
+      pure (lookupAliasCell (aliasBindingCellKey a ctx state) state.aliasCells)
   | _ => pure none
 
 /-- The record with `owners` added to the activation serials detached by admitted readers, and — for a reader inside the computation of the retained cell at `reader` — that

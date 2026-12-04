@@ -1,5 +1,6 @@
 import KatLangArityLaws.RetainedCellReuse
 import KatLangArityLaws.AddressInvariantSpecs
+import KatLangArityLaws.AliasBindingCellKeyCorrespondence
 
 open KatLang
 
@@ -60,8 +61,9 @@ constructor and its printed record. The observer now asks the reads
    …, `reuseRetainedCell_keeps`). Every contract of a current computation transfers to the corresponding
    former one through erasure (`Corresponds.contract`, `Corresponds.transfer`). ADDRESS VALIDITY in
    particular (`Corresponds.soundI`, `reuseRetainedCell_soundI`): the address invariant
-   (`AddressInvariant.Inv`) reads the heap, the activations, the cache and the alias cells, which erasure
-   keeps (`erase_needs`, …), and the records keep their cell addresses (`erase_cellAddresses`).
+   (`AddressInvariant.Inv`) reads the heap, the activations, the cache and the addresses of the alias
+   cells, which erasure keeps (`erase_needs`, …, `erase_aliasCells`), and the records keep their cell
+   addresses (`erase_cellAddresses`).
 7. OBSERVATIONS (§ 7): a former state observation — a breakpoint predicate of the replay
    (`BreakpointReplay.openBreakAt`, `EvalCall → EvalState → Bool`) in particular — is translated to the
    current states through derivation (`translateStop`); on consistent former states, which are all the
@@ -857,37 +859,56 @@ structure LegacyEvalState where
   tickCounter : Nat := 0
   cellInputs : LegacyCellRecords := {}
 
-/-- ERASURE of a state: every field kept, the records erased. -/
+/-- ERASURE of a state: every field kept, the records erased. The former alias table is keyed by
+    text; since ledger E-36 the current one is keyed by `AliasBindingCellKey`, so erasure translates it
+    row by row (`AliasBindingCellKeyCorrespondence.cellsOf`: order, duplicates, malformed rows and
+    addresses kept). -/
 def LegacyEvalState.erase (s : LegacyEvalState) : EvalState :=
   { needs := s.needs, zeroArgPropertyCache := s.zeroArgPropertyCache,
     activeZeroArgProperties := s.activeZeroArgProperties, nextBindingContext := s.nextBindingContext,
     lexicalActivations := s.lexicalActivations, nextRuntimeDeclaration := s.nextRuntimeDeclaration,
-    aliasCells := s.aliasCells, tickCounter := s.tickCounter, cellInputs := s.cellInputs.erase }
+    aliasCells := AliasBindingCellKeyCorrespondence.cellsOf s.aliasCells, tickCounter := s.tickCounter,
+    cellInputs := s.cellInputs.erase }
 
-/-- DERIVATION of a state: every field kept, the records derived. -/
+/-- DERIVATION of a state: every field kept, the records derived, the alias table written back as text
+    (`AliasBindingCellKeyCorrespondence.textsOf`, the inverse of `cellsOf`). -/
 def withLeastState (s : EvalState) : LegacyEvalState :=
   { needs := s.needs, zeroArgPropertyCache := s.zeroArgPropertyCache,
     activeZeroArgProperties := s.activeZeroArgProperties, nextBindingContext := s.nextBindingContext,
     lexicalActivations := s.lexicalActivations, nextRuntimeDeclaration := s.nextRuntimeDeclaration,
-    aliasCells := s.aliasCells, tickCounter := s.tickCounter, cellInputs := withLeastInputs s.cellInputs }
+    aliasCells := AliasBindingCellKeyCorrespondence.textsOf s.aliasCells, tickCounter := s.tickCounter,
+    cellInputs := withLeastInputs s.cellInputs }
 
 /-- Every record of the state is consistent. -/
 def LegacyEvalState.Consistent (s : LegacyEvalState) : Prop :=
   s.cellInputs.Consistent
 
-/-! ADDRESS VALIDITY. A former state has the heap, activations, cache and alias cells of its erasure, and its
-records sit at the same cell addresses (`erase_cellAddresses`). -/
+/-! ADDRESS VALIDITY. A former state has the heap, activations and cache of its erasure, the alias cells of its
+erasure row by row at the same addresses (`erase_aliasCells`, `erase_aliasCells_text`), and its records sit at the
+same cell addresses (`erase_cellAddresses`). -/
 
 @[simp] theorem erase_needs (s : LegacyEvalState) : s.erase.needs = s.needs := rfl
 @[simp] theorem erase_lexicalActivations (s : LegacyEvalState) : s.erase.lexicalActivations = s.lexicalActivations := rfl
 @[simp] theorem erase_zeroArgPropertyCache (s : LegacyEvalState) : s.erase.zeroArgPropertyCache = s.zeroArgPropertyCache := rfl
-@[simp] theorem erase_aliasCells (s : LegacyEvalState) : s.erase.aliasCells = s.aliasCells := rfl
+@[simp] theorem erase_aliasCells (s : LegacyEvalState) :
+    s.erase.aliasCells = AliasBindingCellKeyCorrespondence.cellsOf s.aliasCells := rfl
+/-- The former statement of `erase_aliasCells`, read back as text: erasure keeps the alias table. -/
+theorem erase_aliasCells_text (s : LegacyEvalState) :
+    AliasBindingCellKeyCorrespondence.textsOf s.erase.aliasCells = s.aliasCells :=
+  AliasBindingCellKeyCorrespondence.textsOf_cellsOf s.aliasCells
 @[simp] theorem erase_cellInputs (s : LegacyEvalState) : s.erase.cellInputs = s.cellInputs.erase := rfl
 @[simp] theorem erase_serving (s : LegacyEvalState) : s.erase.cellInputs.serving = s.cellInputs.serving := rfl
 
 theorem erase_withLeastState (s : EvalState) : (withLeastState s).erase = s := by
   cases s
-  simp only [withLeastState, LegacyEvalState.erase, erase_withLeastInputs]
+  simp only [withLeastState, LegacyEvalState.erase, erase_withLeastInputs,
+    AliasBindingCellKeyCorrespondence.cellsOf_textsOf]
+
+/-- Derivation after erasure changes the records only: the alias table reads back as its text rows. -/
+theorem withLeastState_erase (s : LegacyEvalState) :
+    withLeastState s.erase = { s with cellInputs := withLeastInputs s.cellInputs.erase } := by
+  cases s
+  simp only [withLeastState, LegacyEvalState.erase, AliasBindingCellKeyCorrespondence.textsOf_cellsOf]
 
 theorem withLeastState_consistent (s : EvalState) : (withLeastState s).Consistent :=
   consistent_withLeastRecords _
@@ -896,6 +917,7 @@ theorem withLeastState_consistent (s : EvalState) : (withLeastState s).Consisten
 theorem consistent_state_iff_derived (s : LegacyEvalState) : s.Consistent ↔ withLeastState s.erase = s := by
   constructor
   · intro h
+    rw [withLeastState_erase]
     obtain ⟨n, z, az, nb, la, nr, ac, tc, ⟨recs, serv⟩⟩ := s
     exact congrArg (fun records => ({
         needs := n, zeroArgPropertyCache := z, activeZeroArgProperties := az, nextBindingContext := nb,
@@ -1508,7 +1530,8 @@ theorem Corresponds.transfer {α : Type} {old : LegacyEvalM α} {new : EvalM α}
     (`AddressInvariant.SoundI`: valid heap, cells, activations, cache entries and alias cells, a growing heap and
     the result contract) holds of every former computation corresponding to it: from a former state whose
     erasure is valid, the former computation ends in a state whose erasure is valid. The invariant reads the
-    heap, the activations, the cache and the alias cells, which erasure keeps (`erase_needs`, …). -/
+    heap, the activations, the cache and the addresses of the alias cells, which erasure keeps
+    (`erase_needs`, …, `erase_aliasCells`). -/
 theorem Corresponds.soundI {α : Type} {old : LegacyEvalM α} {new : EvalM α} (h : Corresponds old new)
     {P : Array NeedCell → Prop} {Q : α → Array NeedCell → Prop} (hs : AddressInvariant.SoundI P new Q)
     (hp : AddressInvariant.HMono P) (s : LegacyEvalState) (vs : AddressInvariant.Inv s.erase) (ps : P s.needs) :

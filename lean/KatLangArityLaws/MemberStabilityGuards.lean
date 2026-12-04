@@ -373,15 +373,15 @@ def aliasRecordProtected : Bool :=
   | (.ok (some _), t) =>
     match t.aliasCells with
     | (key, a) :: _ =>
-      lookupAssoc key t.aliasCells == some a &&
-        lookupAssoc key ({ t with aliasCells := [] } : EvalState).aliasCells == none
+      lookupAliasCell key t.aliasCells == some a &&
+        lookupAliasCell key ({ t with aliasCells := [] } : EvalState).aliasCells == none
     | [] => false
   | _ => false
 
 #guard aliasRecordProtected
 
 /-- The theorem, at every state holding a record: the deletion is not a navigation extension. -/
-example (s : EvalState) (key : String) (a : Nat) (h : lookupAssoc key s.aliasCells = some a) :
+example (s : EvalState) (key : AliasBindingCellKey) (a : Nat) (h : lookupAliasCell key s.aliasCells = some a) :
     ¬ KatLang.MemberStability.NavExt s { s with aliasCells := [] } :=
   KatLang.MemberStability.NavExt.not_withoutAliasCells h
 
@@ -393,7 +393,7 @@ def aliasRecordSurvivesRun : Bool :=
   match (resolveDotReceiver? target ctx).runState EvalState.empty with
   | (.ok (some _), t) =>
     let later := ((evalCounted (dot target "G" (some [spread L])) ctx []).runState t).2
-    t.aliasCells.all (fun p => lookupAssoc p.1 later.aliasCells == some p.2) &&
+    t.aliasCells.all (fun p => lookupAliasCell p.1 later.aliasCells == some p.2) &&
       decide (t.nextRuntimeDeclaration ≤ later.nextRuntimeDeclaration) && !t.aliasCells.isEmpty
   | _ => false
 

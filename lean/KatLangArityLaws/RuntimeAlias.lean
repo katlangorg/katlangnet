@@ -63,8 +63,10 @@ Proved here, over the total definitions:
   owner's unactivated scope), hence one cell (`aliasBindingCell_agree`); an EXPORTED alias's key is
   the structural scope key and the OWNING INVOCATION of its declaring chain, in every access context
   (`aliasBindingCellKey_exported`; the inner-property lifetime rule, November 2026): one key per
-  owning invocation (`aliasBindingCellKey_exported_same_invocation`) and one run-scoped key where no
-  actual call entered the chain (`aliasBindingCellKey_exported_run_scoped`); the scope key reads no
+  owning invocation (`aliasBindingCellKey_exported_same_invocation`), two keys for two owning
+  invocations that print differently (`aliasBindingCellKey_exported_calls_differ`) and one run-scoped
+  key where no actual call entered the chain (`aliasBindingCellKey_exported_run_scoped`); the scope key
+  is typed (`AliasBindingCellFields`: host and component marks, opaque remainder; ledger E-36) and reads no
   activation at any depth (`aliasBindingCellScopeKey_declaration`,
   `aliasBindingCellScopeKey_withActivation`); the key is stable under every activation-prefix
   extension of a valid chain (`aliasBindingCellKey_stable`);
@@ -168,7 +170,7 @@ theorem aliasCellBindingContext_is_the_property_key_component (wired : Algorithm
 theorem aliasBindingCellKey_exported (wired : Algorithm) (ctx : EvalCtx) (s : EvalState)
     (hexp : aliasCellIsExported wired = true) :
     aliasBindingCellKey wired ctx s =
-      aliasBindingCellScopeKey wired ++ "@" ++ reprStr (propertyOwnerInvocation wired.parent s) := by
+      (aliasBindingCellScopeKey wired).withContext (propertyOwnerInvocation wired.parent s) := by
   unfold aliasBindingCellKey aliasCellBindingContext propertyKeyBindingContext
   rw [hexp]
   rfl
@@ -177,7 +179,8 @@ theorem aliasBindingCellKey_exported (wired : Algorithm) (ctx : EvalCtx) (s : Ev
     exported wirings with one structural scope key whose declaring chains have the same owning
     invocation have one cell key in ANY two contexts — a read of the owner, a callback, a helper, an
     open and a structural path inside one call of the owner alike. Two calls of the owner have two
-    owning invocations, hence two keys (`aliasBindingCellKey_exported_calls_differ`). -/
+    owning invocations, and their keys differ wherever the two printed invocations differ
+    (`aliasBindingCellKey_exported_calls_differ`). -/
 theorem aliasBindingCellKey_exported_same_invocation (wired wired' : Algorithm) (ctx ctx' : EvalCtx) (s s' : EvalState)
     (hexp : aliasCellIsExported wired = true) (hexp' : aliasCellIsExported wired' = true)
     (hscope : aliasBindingCellScopeKey wired = aliasBindingCellScopeKey wired')
@@ -195,6 +198,23 @@ theorem aliasBindingCellKey_exported_run_scoped (wired wired' : Algorithm) (ctx 
     (hnone' : propertyOwnerInvocation wired'.parent s' = none) :
     aliasBindingCellKey wired ctx s = aliasBindingCellKey wired' ctx' s' :=
   aliasBindingCellKey_exported_same_invocation wired wired' ctx ctx' s s' hexp hexp' hscope (hnone.trans hnone'.symm)
+
+/-- **(b) Two printed owning invocations, two exported cells.** Two exported wirings with one structural
+    scope key whose owning invocations PRINT differently have two cell keys, in any two contexts and
+    states: the printed invocation closes the remainder, which the other fields cannot absorb. That two
+    distinct invocations print differently is a property of the printer, the boundary of ledger E-18.13;
+    `RuntimeAliasGuards` executes it for two calls of one owner. -/
+theorem aliasBindingCellKey_exported_calls_differ (wired wired' : Algorithm) (ctx ctx' : EvalCtx) (s s' : EvalState)
+    (hexp : aliasCellIsExported wired = true) (hexp' : aliasCellIsExported wired' = true)
+    (hscope : aliasBindingCellScopeKey wired = aliasBindingCellScopeKey wired')
+    (hinv : reprStr (propertyOwnerInvocation wired.parent s) ≠ reprStr (propertyOwnerInvocation wired'.parent s')) :
+    aliasBindingCellKey wired ctx s ≠ aliasBindingCellKey wired' ctx' s' := by
+  rw [aliasBindingCellKey_exported wired ctx s hexp, aliasBindingCellKey_exported wired' ctx' s' hexp', hscope]
+  intro h
+  apply hinv
+  have hl := congrArg String.toList (congrArg AliasBindingCellFields.remainder (AliasBindingCellKey.key.inj h))
+  simp only [String.toList_append, List.append_assoc] at hl
+  exact String.toList_inj.mp (List.append_cancel_left (List.append_cancel_left hl))
 
 /-- The binding-context component of an exported alias's key IS the owning invocation. -/
 theorem aliasCellBindingContext_exported (wired : Algorithm) (ctx : EvalCtx) (s : EvalState)
@@ -338,7 +358,7 @@ theorem aliasBindingCellKey_read_entry (a : Algorithm) (boundCtx ctx : EvalCtx) 
 /-- A recorded binding cell is read: nothing is supplied, allocated, entered or written. -/
 theorem aliasBindingCell_recorded (wired : Algorithm) (target : Expr) (ctx : EvalCtx) (s : EvalState)
     (a : Nat) (hnp : ∀ n, target ≠ .param n)
-    (h : lookupAssoc (aliasBindingCellKey wired ctx s) s.aliasCells = some a) :
+    (h : lookupAliasCell (aliasBindingCellKey wired ctx s) s.aliasCells = some a) :
     (aliasBindingCell wired target ctx).runState s = (.ok a, s) := by
   rw [aliasBindingCell_nonparameter wired target ctx hnp]
   simp only [aliasBindingCellRecorded, bind_run, get_run, h]
@@ -361,7 +381,7 @@ theorem enterAlgorithmBody_keeps_cells (a : Algorithm) (ctx : EvalCtx) (env : Va
     recorded under the alias's key (read in the state the use started from). -/
 theorem aliasBindingCell_establishes (wired : Algorithm) (target : Expr) (ctx : EvalCtx) (s : EvalState)
     (hnp : ∀ n, target ≠ .param n)
-    (hl : lookupAssoc (aliasBindingCellKey wired ctx s) s.aliasCells = none) :
+    (hl : lookupAliasCell (aliasBindingCellKey wired ctx s) s.aliasCells = none) :
     ∃ c u, (enterAlgorithmBody wired (aliasCellContext wired ctx s) []).runState s = (.ok c, u)
       ∧ u.needs = s.needs ∧ u.aliasCells = s.aliasCells
       ∧ KatLang.OwnerContextStability.ActivationPrefix s u
@@ -390,7 +410,7 @@ theorem aliasBindingCell_shared (wired wired' : Algorithm) (target : Expr) (ctx 
     (h : (aliasBindingCell wired target ctx).runState s = (.ok a, t))
     (hkey : aliasBindingCellKey wired' ctx' t = aliasBindingCellKey wired ctx s) :
     (aliasBindingCell wired' target ctx').runState t = (.ok a, t) := by
-  cases hl : lookupAssoc (aliasBindingCellKey wired ctx s) s.aliasCells with
+  cases hl : lookupAliasCell (aliasBindingCellKey wired ctx s) s.aliasCells with
   | some a0 =>
     rw [aliasBindingCell_recorded wired target ctx s a0 hnp hl] at h
     cases h
@@ -401,14 +421,14 @@ theorem aliasBindingCell_shared (wired wired' : Algorithm) (target : Expr) (ctx 
     cases h
     apply aliasBindingCell_recorded wired' target ctx' _ _ hnp
     rw [hkey]
-    simp [lookupAssoc]
+    simp [lookupAliasCell]
 
 /-- A successful use of a binding cell only appends to the activation array. -/
 theorem aliasBindingCell_run_extends (wired : Algorithm) (target : Expr) (ctx : EvalCtx) (s t : EvalState)
     (a : Nat) (hnp : ∀ n, target ≠ .param n)
     (h : (aliasBindingCell wired target ctx).runState s = (.ok a, t)) :
     KatLang.OwnerContextStability.ActivationPrefix s t := by
-  cases hl : lookupAssoc (aliasBindingCellKey wired ctx s) s.aliasCells with
+  cases hl : lookupAliasCell (aliasBindingCellKey wired ctx s) s.aliasCells with
   | some a0 =>
     rw [aliasBindingCell_recorded wired target ctx s a0 hnp hl] at h
     cases h
@@ -486,7 +506,7 @@ theorem aliasBindingCell_inert (wired : Algorithm) (target : Expr) (ctx : EvalCt
       · rw [hr] at hs
         cases hs
   · have hnp : ∀ n, target ≠ .param n := fun n h => hp ⟨n, h⟩
-    cases hl : lookupAssoc (aliasBindingCellKey wired ctx s) s.aliasCells with
+    cases hl : lookupAliasCell (aliasBindingCellKey wired ctx s) s.aliasCells with
     | some a0 =>
       rw [aliasBindingCell_recorded wired target ctx s a0 hnp hl]
       exact HeapCore.refl _
@@ -595,7 +615,7 @@ theorem valueView_reads_the_binding_cell (p : Option ScopeCtx) (op : List Expr) 
 theorem valueViewCell_reads_only (p : Option ScopeCtx) (op : List Expr) (pr : List PropDef)
     (target : Expr) (id : Option PropertyIdentity) (reference : Bool) (ctx : EvalCtx) (s : EvalState) :
     (valueViewCell? (Algorithm.alias p op pr target id reference).aliasPropertyView ctx).runState s
-      = (.ok (lookupAssoc (aliasBindingCellKey (Algorithm.alias p op pr target id reference) ctx s) s.aliasCells), s) := by
+      = (.ok (lookupAliasCell (aliasBindingCellKey (Algorithm.alias p op pr target id reference) ctx s) s.aliasCells), s) := by
   simp only [Algorithm.aliasPropertyView, valueViewCell?, bind_run, get_run]
   rfl
 

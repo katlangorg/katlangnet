@@ -26,9 +26,10 @@ corpus `CoreTests/HostParentDifferential.lean`, not proved here. The identificat
 `CallableIdentityProvenance`) and the partial pre-evaluation consistency check
 (`hostProvenanceViolation?`) are executable (`CoreTests/HostScopeIdentity.lean`); their per-node
 identity decisions are proved below. The chase keys `aliasCellKey` / `aliasChaseKey` carry the host
-and component marks in `AliasChaseFields`, so their separation is a field projection.
-Separation statements for the TEXTUAL binding-cell key rest on the prefix code `hostMarksKeyChars`,
-proved injective here — no property of `reprStr` is assumed.
+and component marks in `AliasChaseFields`, and the binding-cell key `aliasBindingCellKey` carries them
+in `AliasBindingCellFields` (ledger E-36), so their separation is a field projection. The prefix code
+`hostMarksKeyChars` of their former text is proved injective here — no property of `reprStr` is
+assumed.
 
 RESULTS.
 1. Kind disjointness: `hostToken_eq_some_iff`, `host_ne_*`.
@@ -39,8 +40,8 @@ RESULTS.
    `cacheKey_separates_hostMarks`, `cacheKey_separates_ancestor` (a changed host token at ANY depth
    separates); `hostKeyPrefix_append_inj`, `aliasCellKey_separates`, `aliasChaseKey_separates`,
    `aliasCellKey_separates_ancestor`, `aliasCellKey_eq_of_components`; and, for the BINDING CELL's own
-   key since ALIAS-CELL-LIFETIME (November 2026: `aliasBindingCellKey`, which opens with the same host
-   and component prefixes and carries the property-lifetime binding context instead of activations),
+   key since ALIAS-CELL-LIFETIME (November 2026: `aliasBindingCellKey`, which carries the same host
+   and component marks and the property-lifetime binding context instead of activations),
    `aliasBindingCellKey_separates`, `aliasBindingCellKey_separates_ancestor`,
    `aliasBindingCellKey_separates_components`, `aliasBindingCellKey_eq_of_components`.
 5. Owned reconstruction: `hostChain_owned`, `hostChain_withActivation`,
@@ -382,8 +383,8 @@ theorem aliasCellKey_eq_of_components (a b : Algorithm)
 
 /-! ### The binding cell's key (ALIAS-CELL-LIFETIME, November 2026)
 
-`aliasBindingCellKey` opens with the host and component prefixes of the declaring chain: the marks
-`aliasCellKey` carries as fields, written as the prefix code, so HOST-ALIAS-R14 / HOST-NESTED-1 hold of the cells themselves: one host object
+`aliasBindingCellKey` carries the host and component marks of the declaring chain as fields, as
+`aliasCellKey` does, so HOST-ALIAS-R14 / HOST-NESTED-1 hold of the cells themselves: one host object
 keeps one cell, distinct host objects never share one — whatever the access contexts and states the
 two keys are read in. -/
 
@@ -391,11 +392,8 @@ two keys are read in. -/
     different cell keys, in any two contexts and states. -/
 theorem aliasBindingCellKey_separates (a b : Algorithm) (ctx ctx' : EvalCtx) (s s' : EvalState)
     (h : hostMarks 0 (ScopeCtx.hostChainOf a.parent) ≠ hostMarks 0 (ScopeCtx.hostChainOf b.parent)) :
-    aliasBindingCellKey a ctx s ≠ aliasBindingCellKey b ctx' s' := by
-  intro heq
-  unfold aliasBindingCellKey aliasBindingCellScopeKey at heq
-  simp only [String.append_assoc] at heq
-  exact h (hostKeyPrefix_append_inj _ _ _ _ heq).1
+    aliasBindingCellKey a ctx s ≠ aliasBindingCellKey b ctx' s' :=
+  fun heq => h (congrArg AliasBindingCellFields.hostMarks (AliasBindingCellKey.key.inj heq))
 
 /-- A host ancestor at any depth of the declaring chain separates binding cells. -/
 theorem aliasBindingCellKey_separates_ancestor (a b : Algorithm) (ctx ctx' : EvalCtx) (s s' : EvalState)
@@ -417,14 +415,8 @@ theorem aliasBindingCellKey_separates_ancestor (a b : Algorithm) (ctx ctx' : Eva
 /-- Owned component identity of the declaring chain separates binding cells too. -/
 theorem aliasBindingCellKey_separates_components (a b : Algorithm) (ctx ctx' : EvalCtx) (s s' : EvalState)
     (h : hostMarks 0 (ScopeCtx.componentChainOf a.parent) ≠ hostMarks 0 (ScopeCtx.componentChainOf b.parent)) :
-    aliasBindingCellKey a ctx s ≠ aliasBindingCellKey b ctx' s' := by
-  intro eq
-  unfold aliasBindingCellKey aliasBindingCellScopeKey at eq
-  simp only [String.append_assoc] at eq
-  have rest := (hostKeyPrefix_append_inj (ScopeCtx.hostChainOf a.parent) (ScopeCtx.hostChainOf b.parent)
-    _ _ eq).2
-  exact h (hostKeyPrefix_append_inj (ScopeCtx.componentChainOf a.parent) (ScopeCtx.componentChainOf b.parent)
-    _ _ rest).1
+    aliasBindingCellKey a ctx s ≠ aliasBindingCellKey b ctx' s' :=
+  fun eq => h (congrArg AliasBindingCellFields.componentMarks (AliasBindingCellKey.key.inj eq))
 
 /-- SAME-OBJECT REUSE of binding cells: equal host marks, component marks, declaration, scope shape
     and binding-context component are one cell key. -/
@@ -435,7 +427,7 @@ theorem aliasBindingCellKey_eq_of_components (a b : Algorithm) (ctx ctx' : EvalC
     (hs : aliasBindingCellScopeOwnerKey a = aliasBindingCellScopeOwnerKey b)
     (hb : aliasCellBindingContext a ctx s = aliasCellBindingContext b ctx' s') :
     aliasBindingCellKey a ctx s = aliasBindingCellKey b ctx' s' := by
-  unfold aliasBindingCellKey aliasBindingCellScopeKey hostKeyPrefix; rw [hm, hc, hd, hs, hb]
+  unfold aliasBindingCellKey aliasBindingCellScopeKey; rw [hm, hc, hd, hs, hb]
 
 /-! ## 5. Owned reconstruction -/
 

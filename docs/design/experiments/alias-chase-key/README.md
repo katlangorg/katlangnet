@@ -10,7 +10,9 @@ changed. The only commit that touched `KatLang.lean` in that range is about the 
 > Later in December 2026 the chase key became a nominal key (`AliasChaseKey`, ledger E-35) with the same remainder,
 > equal for exactly the same aliases. `ActivationKey.lean` and `instrument.py` rebuild the former textual key, so the
 > kit builds only against a checkout from before that change, such as `5f21ea3a`. That textual key is frozen as
-> `AliasChaseKeyCorrespondence.legacyAliasChaseKey`.
+> `AliasChaseKeyCorrespondence.legacyAliasChaseKey`. The binding-cell key that `CrossExposure.lean` compares became a
+> nominal key the same way (`AliasBindingCellKey`, ledger E-36); its textual form is frozen as
+> `AliasBindingCellKeyCorrespondence.legacyAliasBindingCellKey`, and the two make the same comparisons.
 
 ## Result
 

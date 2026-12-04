@@ -161,7 +161,7 @@ theorem inv_of_fields {s t : EvalState} (vs : Inv s) (hn : t.needs = s.needs)
   · rw [hn, hl]; exact c5
 
 /-- Recording an alias binding cell. -/
-theorem inv_aliasCell {s : EvalState} (vs : Inv s) (key : String) (a : Nat) (ha : a < s.needs.size) :
+theorem inv_aliasCell {s : EvalState} (vs : Inv s) (key : AliasBindingCellKey) (a : Nat) (ha : a < s.needs.size) :
     Inv { s with aliasCells := (key, a) :: s.aliasCells } := by
   refine ⟨vs.collectors, vs.cells, vs.activations, vs.cache, ?_⟩
   intro p m

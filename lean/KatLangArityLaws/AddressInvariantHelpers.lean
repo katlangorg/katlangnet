@@ -550,15 +550,15 @@ attribute [ht_spec] selectPositions_spec peelSpreadLayers_spec
 
 /-! ## The alias write points -/
 
-theorem GotV.aliasCell {st : EvalState} {h : Array NeedCell} (v : GotV st h) {k : String} {a : Nat}
-    (e : lookupAssoc k st.aliasCells = some a) : a < h.size := by
-  obtain ⟨k', m⟩ := lookup_mem k st.aliasCells a e
+theorem GotV.aliasCell {st : EvalState} {h : Array NeedCell} (v : GotV st h) {k : AliasBindingCellKey} {a : Nat}
+    (e : lookupAliasCell k st.aliasCells = some a) : a < h.size := by
+  obtain ⟨k', m⟩ := lookupAliasCell_mem k st.aliasCells a e
   exact Nat.lt_of_lt_of_le (v.1.aliasCells _ m) v.2
 
 attribute [ht_lemmas] GotV.aliasCell
 attribute [ht_fwd] GotV.aliasCell
 
-theorem SoundI.modify_aliasCells {P : Array NeedCell → Prop} {key : String} {a : Nat}
+theorem SoundI.modify_aliasCells {P : Array NeedCell → Prop} {key : AliasBindingCellKey} {a : Nat}
     (hreq : ∀ h, P h → a < h.size) :
     SoundI P (modify fun s => { s with aliasCells := (key, a) :: s.aliasCells } : EvalM Unit)
       (fun _ _ => True) := by
@@ -623,7 +623,7 @@ theorem valueViewCell_spec {P : Array NeedCell → Prop} {a : Algorithm} {ctx : 
   split
   · rw [EvalM.bind_runState, get_run]
     dsimp only
-    cases hl : lookupAssoc (aliasBindingCellKey _ ctx s) s.aliasCells with
+    cases hl : lookupAliasCell (aliasBindingCellKey _ ctx s) s.aliasCells with
     | none => exact ⟨vs, Nat.le_refl _, fun x hx => by cases hx; exact OptAddr.nil⟩
     | some address =>
       have ha : address < s.needs.size := GotV.aliasCell ⟨vs, Nat.le_refl _⟩ hl

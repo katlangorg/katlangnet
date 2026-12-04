@@ -275,7 +275,7 @@ theorem rrat_aliasBindingCell (wired : Algorithm) (target : Expr) (ctx : EvalCtx
     RRat s (aliasBindingCell wired target ctx) := by
   have hvalid := ownerSearchRecorded_spec hs
   have hinvocation := ownerSearchRecorded_invocation hs
-  cases hl : lookupAssoc (aliasBindingCellKey wired ctx s) s.aliasCells with
+  cases hl : lookupAliasCell (aliasBindingCellKey wired ctx s) s.aliasCells with
   | some a0 =>
     exact RRat.of_run (KatLang.RuntimeAliasLaws.aliasBindingCell_recorded wired target ctx s a0 hnp hl)
       (NavExt.refl s)
@@ -296,7 +296,7 @@ theorem rrat_aliasBindingCell (wired : Algorithm) (target : Expr) (ctx : EvalCtx
       rw [hneeds]; exact LinkHeapKept.push _ _
     · exact KatLang.RuntimeAliasLaws.aliasBindingCell_recorded wired target ctx v _ hnp (by
         rw [KatLang.RuntimeAliasLaws.aliasBindingCellKey_stable wired ctx (hact.trans hv.memo.activations) hvalid hinvocation]
-        exact hv.aliasCell (by simp [lookupAssoc]))
+        exact hv.aliasCell (by simp [lookupAliasCell]))
 
 /-! ### The memoized projection -/
 

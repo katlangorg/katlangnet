@@ -145,6 +145,17 @@ theorem lookup_mem {α : Type} (name : Ident) : ∀ (env : Assoc Ident α) (a : 
     · obtain ⟨k', m⟩ := lookup_mem name rest a h
       exact ⟨k', List.mem_cons_of_mem _ m⟩
 
+/-- The binding-cell table's lookup (`lookupAliasCell`) returns the address of one of its rows. -/
+theorem lookupAliasCell_mem (key : AliasBindingCellKey) : ∀ (cells : List (AliasBindingCellKey × Nat)) (a : Nat),
+    lookupAliasCell key cells = some a → ∃ k, (k, a) ∈ cells
+  | [], _, h => by simp [lookupAliasCell] at h
+  | (k, v) :: rest, a, h => by
+    simp only [lookupAliasCell] at h
+    split at h
+    · cases h; exact ⟨k, List.mem_cons_self⟩
+    · obtain ⟨k', m⟩ := lookupAliasCell_mem key rest a h
+      exact ⟨k', List.mem_cons_of_mem _ m⟩
+
 /-- Lookup in a valid environment returns a valid address. -/
 theorem ValidNeedEnv.lookup {h : Array NeedCell} {env : NeedEnv} (v : ValidNeedEnv h env)
     {name : Ident} {a : Nat} (hl : lookupAssoc name env = some a) : a < h.size := by

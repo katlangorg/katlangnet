@@ -153,7 +153,7 @@ def aliasUnder (scope : ScopeCtx) : Algorithm :=
 -- ALIAS-CELL-LIFETIME (November 2026): the binding CELL's own key (`aliasBindingCellKey`: the
 -- property-lifetime binding context in place of the activations) reads the same host chain — one
 -- object one cell, two objects two cells, at the declaring level and as an ancestor.
-def cellKey (scope : ScopeCtx) : String := aliasBindingCellKey (aliasUnder scope) { callStack := [] } {}
+def cellKey (scope : ScopeCtx) : AliasBindingCellKey := aliasBindingCellKey (aliasUnder scope) { callStack := [] } {}
 #guard cellKey (hostAt 1) == cellKey (hostAt 1)
 #guard cellKey (hostAt 1) != cellKey (hostAt 2)
 #guard cellKey (blockLevel (hostAt 1)) != cellKey (blockLevel (hostAt 2))

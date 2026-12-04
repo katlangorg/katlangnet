@@ -864,7 +864,7 @@ open KatLang.EvaluatorCacheLaws (StateRel WriteFrame evalStep_preserves evalAtte
 
 /-- **Recorded alias binding cells survive, and the runtime-declaration counter never goes back.** -/
 def NavKept (s t : EvalState) : Prop :=
-  (∀ (key : String) (a : Nat), lookupAssoc key s.aliasCells = some a → lookupAssoc key t.aliasCells = some a) ∧
+  (∀ (key : AliasBindingCellKey) (a : Nat), lookupAliasCell key s.aliasCells = some a → lookupAliasCell key t.aliasCells = some a) ∧
   s.nextRuntimeDeclaration ≤ t.nextRuntimeDeclaration
 
 theorem NavKept.refl (s : EvalState) : NavKept s s := ⟨fun _ _ h => h, Nat.le_refl _⟩
@@ -884,7 +884,7 @@ instance : WriteFrame NavKept :=
    fun s t key address h hfresh =>
      ⟨fun k a hk => by
         have hne : ¬ k = key := fun e => by rw [e, hfresh] at hk; cases hk
-        show (if k = key then some address else lookupAssoc k t.aliasCells) = some a
+        show (if k = key then some address else lookupAliasCell k t.aliasCells) = some a
         rw [ite_eq_right hne]
         exact h.1 k a hk,
       h.2⟩,
@@ -988,8 +988,8 @@ theorem NavExt.trans {s t u : EvalState} (h₁ : NavExt s t) (h₂ : NavExt t u)
   ⟨h₁.memo.trans h₂.memo, h₁.kept.trans h₂.kept⟩
 
 /-- A recorded alias binding cell is read back from every navigation extension. -/
-theorem NavExt.aliasCell {s t : EvalState} (h : NavExt s t) {key : String} {a : Nat}
-    (hk : lookupAssoc key s.aliasCells = some a) : lookupAssoc key t.aliasCells = some a :=
+theorem NavExt.aliasCell {s t : EvalState} (h : NavExt s t) {key : AliasBindingCellKey} {a : Nat}
+    (hk : lookupAliasCell key s.aliasCells = some a) : lookupAliasCell key t.aliasCells = some a :=
   h.kept.1 key a hk
 
 /-- The runtime-declaration counter of a navigation extension is at least the earlier one: an
@@ -999,8 +999,8 @@ theorem NavExt.runtime_mono {s t : EvalState} (h : NavExt s t) :
 
 /-- **The deletion `MemoExt` allowed is NOT a navigation extension**: a state with a recorded alias
     binding cell is not extended by the state without its alias table. -/
-theorem NavExt.not_withoutAliasCells {s : EvalState} {key : String} {a : Nat}
-    (h : lookupAssoc key s.aliasCells = some a) : ¬ NavExt s { s with aliasCells := [] } := by
+theorem NavExt.not_withoutAliasCells {s : EvalState} {key : AliasBindingCellKey} {a : Nat}
+    (h : lookupAliasCell key s.aliasCells = some a) : ¬ NavExt s { s with aliasCells := [] } := by
   intro e
   have := e.aliasCell h
   cases this

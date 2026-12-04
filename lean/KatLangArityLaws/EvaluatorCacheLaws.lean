@@ -76,7 +76,7 @@ class WriteFrame (R : EvalState → EvalState → Prop) : Prop where
     t.lexicalActivations = s.lexicalActivations →
     t.aliasCells = s.aliasCells → t.nextRuntimeDeclaration = s.nextRuntimeDeclaration → R s t
   push : ∀ s a, R s { s with lexicalActivations := s.lexicalActivations.push a }
-  aliasAfter : ∀ s t (key : String) (address : Nat), R s t → lookupAssoc key s.aliasCells = none →
+  aliasAfter : ∀ s t (key : AliasBindingCellKey) (address : Nat), R s t → lookupAliasCell key s.aliasCells = none →
     R s { t with aliasCells := (key, address) :: t.aliasCells }
   mint : ∀ s, R s { s with nextRuntimeDeclaration := s.nextRuntimeDeclaration + 1 }
 
@@ -541,7 +541,7 @@ theorem pres_aliasBindingCellRecorded (wired : Algorithm) (target : Expr) (ctx :
           pres_bind (pres_recordCellInputs address _ _) (fun _ => pres_pure address))))
   have k := hpre s
   have hget : (get : EvalM EvalState).runState s = (.ok s, s) := rfl
-  cases hl : lookupAssoc (aliasBindingCellKey wired ctx s) s.aliasCells with
+  cases hl : lookupAliasCell (aliasBindingCellKey wired ctx s) s.aliasCells with
   | some address =>
     have hrun : (aliasBindingCellRecorded wired target ctx).runState s = (.ok address, s) := by
       simp only [aliasBindingCellRecorded, EvalM.bind_runState, hget, hl]
