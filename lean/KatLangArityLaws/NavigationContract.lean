@@ -725,7 +725,7 @@ theorem CtxOK.ext {s t : EvalState} (h : ActivationPrefix s t) {ctx : EvalCtx}
 /-- The navigation facts of a chase from a usable algorithm, of a parameter read in a usable context,
     and of a projection of a valid address. -/
 theorem navFacts_chase {s : EvalState} {a : Algorithm} (ha : AlgOK s.lexicalActivations a) (fc pr : Bool)
-    (ctx : EvalCtx) (hu : ParamRowUsable a ctx) (hquiet : chaseQuiet a ctx = true) (vis : List String)
+    (ctx : EvalCtx) (hu : ParamRowUsable a ctx) (hquiet : chaseQuiet a ctx = true) (vis : List AliasChaseKey)
     (last : Option (Algorithm × PropDef)) :
     NavFacts (.resolveAliasChase fc pr a ctx vis last) s := ⟨ha.1, ha.2, hu, hquiet⟩
 

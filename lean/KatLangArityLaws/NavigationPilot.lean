@@ -165,7 +165,7 @@ theorem pilot_lookupLexicalProperty (a : Algorithm) (name : Ident) (ctx : EvalCt
   all_goals first | assumption | solve_by_elim
 
 /-- The static-step structure callback of `resolveAliasChase`, over an answer. -/
-def chaseStructure (r : EvalRec) (fc : Bool) (key : String) (visited : List String) :
+def chaseStructure (r : EvalRec) (fc : Bool) (key : AliasChaseKey) (visited : List AliasChaseKey) :
     Algorithm → EvalCtx → EvalM (Option Algorithm) := fun receiver stepCtx => do
   match <- r.resolveAliasChase false false receiver stepCtx (aliasStructureContext fc key visited) none with
   | .identity found _ => pure (some found)
@@ -178,7 +178,7 @@ set_option maxHeartbeats 2000000 in
     callbacks (`resolveAliasStepWith`, a higher-order helper). -/
 theorem pilot_resolveAliasChase (fc pr : Bool) (parent : Option ScopeCtx) (opens : List Expr)
     (props : List PropDef) (target : Expr) (id : Option PropertyIdentity) (reference : Bool)
-    (ctx : EvalCtx) (visited : List String) (last : Option (Algorithm × PropDef)) (s : EvalState)
+    (ctx : EvalCtx) (visited : List AliasChaseKey) (last : Option (Algorithm × PropDef)) (s : EvalState)
     (vcRuntime : ∀ step vis, K.pre (.aliasStepIsRuntime step target ctx vis) s)
     (vcCell : ∀ (w : Algorithm) t, Agree K t (aliasBindingCell w target ctx) (aliasBindingCell w target ctx)
       (fun _ _ => True))

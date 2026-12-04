@@ -3814,12 +3814,16 @@ def hostMarksKeyChars : List (Nat × Nat) -> List Char
   | [] => []
   | (depth, token) :: rest => 'h' :: (unaryKeyChars depth ++ unaryKeyChars token ++ hostMarksKeyChars rest)
 
+/-- The legacy text of one ordered mark list, terminated by `@`. -/
+abbrev hostMarksPrefix (marks : List (Nat × Nat)) : String :=
+  String.ofList (hostMarksKeyChars marks) ++ "@"
+
 /-- THE TEXTUAL HOST COMPONENT of a string identity key: the host marks of the chain, then `@`.
     Neither `h`, `u` nor `z` is `@`, so the prefix ends at its first `@` and two keys with
     different marks differ whatever follows (`HostScopeIdentity.hostKeyPrefix_append_inj`); a
     chain with no host level contributes the constant `"@"`. -/
 def hostKeyPrefix (chain : List (Option Nat)) : String :=
-  String.ofList (hostMarksKeyChars (hostMarks 0 chain)) ++ "@"
+  hostMarksPrefix (hostMarks 0 chain)
 
 /-- A host-built parent scope chain as the STATIC chain its members are declared in, outermost
     first: each scope a plain algorithm holding its opens and properties. A member of a parent
@@ -8206,13 +8210,41 @@ def ScopeCtx.activationChain : Option ScopeCtx -> List (Option Nat)
   | none => []
   | some (.mk parent _ _ _ _ _ activation _) => activation :: ScopeCtx.activationChain parent
 
-/-- The STRUCTURAL part of `aliasCellKey`: the alias's declaration (independent of its own list view), the shape of its declaring
-    chain (`cacheScopeShape`, which carries no identity slot) and that chain's activations. It keys
-    the CHASE (`aliasChaseKey`); a binding cell is keyed by `aliasBindingCellKey`, which carries no
-    activation. -/
+/-- The STRUCTURAL part of an alias binding's chase identity (`aliasCellKey`): the alias's declaration (independent of its own list view), the shape of its declaring
+    chain (`cacheScopeShape`, which carries no identity slot) and that chain's activations, printed
+    as one OPAQUE text. It keys the CHASE (`aliasChaseKey`); a binding cell is keyed by
+    `aliasBindingCellKey`, which carries no activation. -/
 def aliasCellShapeKey (wired : Algorithm) : String :=
   reprStr (PropertyIdentity.callableDeclaration wired.declarationId) ++ "@" ++ reprStr (wired.parent.map cacheScopeShape)
     ++ "@" ++ reprStr (ScopeCtx.activationChain wired.parent)
+
+/-- The fields produced for each alias in a chase (`resolveAliasChase`): the
+    ordered HOST MARKS of the alias's declaring chain (`hostMarks` over `ScopeCtx.hostChainOf`), its
+    ordered owned COMPONENT MARKS (over `ScopeCtx.componentChainOf`), and the rest of the binding
+    identity as OPAQUE printed text (`remainder`). Two visits are one step exactly when the three
+    fields are equal. C#: `Evaluator.AliasChaseVisit`. -/
+structure AliasChaseFields where
+  /-- The host marks of the declaring chain (`hostMarks 0 (ScopeCtx.hostChainOf …)`), innermost first:
+      C#'s by-reference identity of every ownerless host level on the chain (HOST-LEAN-O6). -/
+  hostMarks : List (Nat × Nat)
+  /-- The owned component marks of the declaring chain (`hostMarks 0 (ScopeCtx.componentChainOf …)`),
+      innermost first. -/
+  componentMarks : List (Nat × Nat)
+  /-- The rest of the binding identity, printed by `reprStr` and compared as opaque text. -/
+  remainder : String
+  deriving DecidableEq, Repr
+
+/-- The former text of a structured visit, using the same prefix code as a binding cell. -/
+def AliasChaseFields.legacyText (k : AliasChaseFields) : String :=
+  hostMarksPrefix k.hostMarks ++ (hostMarksPrefix k.componentMarks ++ k.remainder)
+
+/-- A production chase builds a structured key. A former visited list can also contain arbitrary
+    text. Keeping only unencodable strings in the raw case gives each former entry one representation
+    and preserves its position for recursive oracles (ledger E-35). -/
+inductive AliasChaseKey where
+  | key (fields : AliasChaseFields)
+  | raw (text : String) (outside : ∀ fields : AliasChaseFields, fields.legacyText ≠ text)
+  deriving DecidableEq, Repr
 
 /-- The ACTIVATION-QUALIFIED identity of an alias BINDING: the alias's declaration, resolving scope
     shape and the activations of its declaring scope chain. It is the base of the chase's visited
@@ -8223,28 +8255,33 @@ def aliasCellShapeKey (wired : Algorithm) : String :=
     different namespaces is two bindings even when both scopes are unactivated.
     C#: `Evaluator.AliasChaseVisit` (and `Evaluator.AliasTargetKey` for the static-end memo).
 
-    The key opens with the HOST COMPONENT of the declaring chain (`hostKeyPrefix`, HOST-LEAN-O6): C#
-    keys the declaring level and every host ancestor of that owner identity by object reference
-    (HOST-ALIAS-R14, HOST-NESTED-1), so distinct host objects — however equal their content, at the
-    declaring level or above — never share a resolved target or a chase visit (`aliasChaseKey`
-    extends this key). The rest is the structural part (`aliasCellShapeKey`). A second independently
-    delimited prefix retains owned component marks (`ScopeCtx.componentChainOf`), even in a parent
-    with no binding property. A chain with neither host nor component annotations gains only the
-    constant `"@@"`. -/
-def aliasCellKey (wired : Algorithm) : String :=
-  hostKeyPrefix (ScopeCtx.hostChainOf wired.parent) ++
-    (hostKeyPrefix (ScopeCtx.componentChainOf wired.parent) ++ aliasCellShapeKey wired)
+    Its HOST MARKS are those of the declaring chain (HOST-LEAN-O6): C# keys the declaring level and
+    every host ancestor of that owner identity by object reference (HOST-ALIAS-R14, HOST-NESTED-1),
+    so distinct host objects — however equal their content, at the declaring level or above — never
+    share a resolved target or a chase visit (`aliasChaseKey` extends this key). Its COMPONENT MARKS
+    retain owned component marks (`ScopeCtx.componentChainOf`), even in a parent with no binding
+    property. Its remainder is the structural part (`aliasCellShapeKey`). A chain with neither host
+    nor component annotations has two empty mark lists. -/
+def aliasCellKey (wired : Algorithm) : AliasChaseFields :=
+  { hostMarks := hostMarks 0 (ScopeCtx.hostChainOf wired.parent)
+    componentMarks := hostMarks 0 (ScopeCtx.componentChainOf wired.parent)
+    remainder := aliasCellShapeKey wired }
 
-/-- The VISITED KEY of an alias chase (`resolveAliasChase`, ALIAS-UNIFY-1 review): the alias's BINDING
+/-- The fields of a chase visit (`resolveAliasChase`, ALIAS-UNIFY-1 review): the alias's BINDING
     identity — its declaration, resolving scope shape and the activations of its declaring scope chain
     (`aliasCellKey`) — so two distinct declarations of one shape, and one declaration under two
     activations (a carrier passed from one call into the next), are two steps, never a cycle; an alias
-    without a declaration identity (host-built) is keyed by its shape as well. C#:
-    `Evaluator.AliasChaseVisit`. -/
-def aliasChaseKey (a : Algorithm) : String :=
-  aliasCellKey a ++ (match a.declarationId with
-    | some _ => ""
-    | none => "#" ++ reprStr (cacheAlgorithmShape a))
+    without a declaration identity (host-built) is keyed by its shape as well, appended to the
+    remainder. C#: `Evaluator.AliasChaseVisit`. -/
+def aliasChaseFields (a : Algorithm) : AliasChaseFields :=
+  let base := aliasCellKey a
+  { base with
+    remainder := base.remainder ++ (match a.declarationId with
+      | some _ => ""
+      | none => "#" ++ reprStr (cacheAlgorithmShape a)) }
+
+/-- The nominal key recorded at a chase step. -/
+def aliasChaseKey (a : Algorithm) : AliasChaseKey := .key (aliasChaseFields a)
 
 /-- THE ALIAS'S OWN PROPERTY (ALIAS-CELL-LIFETIME): the property of the alias's declaring scope that
     carries the alias's declaration — the first one in declaration order, compared by declaration
@@ -10547,9 +10584,9 @@ theorem servingDetached_complete {α : Type} (owners : List Nat) (m : EvalM α) 
 
 inductive EvalCall : Type where
   | whileLoop (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (stepName : String) (cells : List NeedSupply.Sourced)
-  | aliasStepIsRuntime (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List String)
+  | aliasStepIsRuntime (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List AliasChaseKey)
   | aliasValue (wired : Algorithm) (ctx : EvalCtx) (env : ValEnv)
-  | resolveAliasChase (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List String) (last : Option (Algorithm × PropDef))
+  | resolveAliasChase (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List AliasChaseKey) (last : Option (Algorithm × PropDef))
   | resolveAliasTarget (a : Algorithm) (ctx : EvalCtx)
   | resolveAliasStructure (a : Algorithm) (ctx : EvalCtx)
   | resolveAliasValueTarget (a : Algorithm) (ctx : EvalCtx)
@@ -10717,11 +10754,11 @@ abbrev EvalRec : Type := (c : EvalCall) → EvalM c.Ret
 
 @[inline] def EvalRec.whileLoop (rec : EvalRec) (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (stepName : String) (cells : List NeedSupply.Sourced) : EvalM (List NeedSupply.Sourced) :=
   rec (.whileLoop step ctx env stepName cells)
-@[inline] def EvalRec.aliasStepIsRuntime (rec : EvalRec) (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List String) : EvalM Bool :=
+@[inline] def EvalRec.aliasStepIsRuntime (rec : EvalRec) (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List AliasChaseKey) : EvalM Bool :=
   rec (.aliasStepIsRuntime step target ctx visited)
 @[inline] def EvalRec.aliasValue (rec : EvalRec) (wired : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult :=
   rec (.aliasValue wired ctx env)
-@[inline] def EvalRec.resolveAliasChase (rec : EvalRec) (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List String) (last : Option (Algorithm × PropDef)) : EvalM AliasChaseEnd :=
+@[inline] def EvalRec.resolveAliasChase (rec : EvalRec) (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List AliasChaseKey) (last : Option (Algorithm × PropDef)) : EvalM AliasChaseEnd :=
   rec (.resolveAliasChase followCarriers projectRuntime a ctx visited last)
 @[inline] def EvalRec.resolveAliasTarget (rec : EvalRec) (a : Algorithm) (ctx : EvalCtx) : EvalM Algorithm :=
   rec (.resolveAliasTarget a ctx)
@@ -11246,7 +11283,7 @@ def EvalRec.bindingChannels (rec : EvalRec) : NeedChannels :=
     Lean.Order.monotone (fun ρ => (recOf ρ).whileLoop step ctx env stepName cells) :=
   fun _ _ h => hrec _ _ h _
 @[partial_fixpoint_monotone] theorem EvalRec.aliasStepIsRuntime_mono {γ : Type} [Lean.Order.PartialOrder γ]
-    (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List String) :
+    (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List AliasChaseKey) :
     Lean.Order.monotone (fun ρ => (recOf ρ).aliasStepIsRuntime step target ctx visited) :=
   fun _ _ h => hrec _ _ h _
 @[partial_fixpoint_monotone] theorem EvalRec.aliasValue_mono {γ : Type} [Lean.Order.PartialOrder γ]
@@ -11254,7 +11291,7 @@ def EvalRec.bindingChannels (rec : EvalRec) : NeedChannels :=
     Lean.Order.monotone (fun ρ => (recOf ρ).aliasValue wired ctx env) :=
   fun _ _ h => hrec _ _ h _
 @[partial_fixpoint_monotone] theorem EvalRec.resolveAliasChase_mono {γ : Type} [Lean.Order.PartialOrder γ]
-    (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List String) (last : Option (Algorithm × PropDef)) :
+    (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List AliasChaseKey) (last : Option (Algorithm × PropDef)) :
     Lean.Order.monotone (fun ρ => (recOf ρ).resolveAliasChase followCarriers projectRuntime a ctx visited last) :=
   fun _ _ h => hrec _ _ h _
 @[partial_fixpoint_monotone] theorem EvalRec.resolveAliasTarget_mono {γ : Type} [Lean.Order.PartialOrder γ]
@@ -11671,7 +11708,7 @@ def EvalRec.bindingChannels (rec : EvalRec) : NeedChannels :=
     declares a member `Algorithm` is an ordinary static step. A route failure is the runtime cell's
     own failure, reported by its projection or VALUE. Identity navigation only.
     C#: `Evaluator.IsRuntimeAliasStep`. -/
-def EvalBody.aliasStepIsRuntime (rec : EvalRec) (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List String) : EvalM Bool := do
+def EvalBody.aliasStepIsRuntime (rec : EvalRec) (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List AliasChaseKey) : EvalM Bool := do
   if !target.isRuntimeAliasRow then return false
   match target with
   | .dotMember receiver _ _ none =>
@@ -11713,7 +11750,7 @@ def EvalBody.aliasValue (rec : EvalRec) (wired : Algorithm) (ctx : EvalCtx) (env
     (ALIAS-UNIFY-1 review): a structure chase's own steps, this one included (`followCarriers = false`);
     none for an invocation or VALUE chase, which is never itself nested in a structure computation. C#:
     the `structureContext` of `Evaluator.ChaseAlias`. -/
-def aliasStructureContext (followCarriers : Bool) (key : String) (visited : List String) : List String :=
+def aliasStructureContext (followCarriers : Bool) (key : AliasChaseKey) (visited : List AliasChaseKey) : List AliasChaseKey :=
   if followCarriers then [] else key :: visited
 
 /-- THE ALIAS CHASE (FWD-02, binding indirection; runtime targets META-S3-2; M4★ whole-algorithm
@@ -11748,7 +11785,7 @@ def aliasStructureContext (followCarriers : Bool) (key : String) (visited : List
     into it is a cycle: `A = A.F`, `A = A.Algorithm`), never an invocation or VALUE chase's, whose steps
     are no structure computation (`A = B` / `B = { public F(x) = x * x ⏎ A.F }`: `A(3)` is `F(3)`).
     C#: `Evaluator.ResolveAliasTarget`. -/
-def EvalBody.resolveAliasChase (rec : EvalRec) (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List String) (last : Option (Algorithm × PropDef)) : EvalM AliasChaseEnd :=
+def EvalBody.resolveAliasChase (rec : EvalRec) (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List AliasChaseKey) (last : Option (Algorithm × PropDef)) : EvalM AliasChaseEnd :=
   match a with
   | .alias _ _ _ target _ reference =>
       if !followCarriers && !reference then pure (.identity a last)
@@ -14661,13 +14698,13 @@ def evalUnbounded (c : EvalCall) : EvalM c.Ret :=
 
 /-! The production operations: each is `evalUnbounded` at its own call. -/
 
-def aliasStepIsRuntime (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List String) : EvalM Bool :=
+def aliasStepIsRuntime (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List AliasChaseKey) : EvalM Bool :=
   evalUnbounded (.aliasStepIsRuntime step target ctx visited)
 
 def aliasValue (wired : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult :=
   evalUnbounded (.aliasValue wired ctx env)
 
-def resolveAliasChase (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List String) (last : Option (Algorithm × PropDef)) : EvalM AliasChaseEnd :=
+def resolveAliasChase (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List AliasChaseKey) (last : Option (Algorithm × PropDef)) : EvalM AliasChaseEnd :=
   evalUnbounded (.resolveAliasChase followCarriers projectRuntime a ctx visited last)
 
 def resolveAliasTarget (a : Algorithm) (ctx : EvalCtx) : EvalM Algorithm :=

@@ -573,11 +573,11 @@ theorem production_of_fuel (n : Nat) (c : EvalCall) (u : EvalState) (r : Except 
 
 /-- The route decision of a row that is a NAME: no runtime step, nothing read. -/
 theorem aliasStepIsRuntime_name (rec : EvalRec) (step : Algorithm) (m : Ident) (ctx : EvalCtx)
-    (visited : List String) (u : EvalState) :
+    (visited : List AliasChaseKey) (u : EvalState) :
     (EvalBody.aliasStepIsRuntime rec step (.resolve m) ctx visited).runState u = (.ok false, u) := rfl
 
 /-- The chase of an algorithm that is no alias ends at once, at itself. -/
-theorem chase_not_alias (rec : EvalRec) (fc pr : Bool) (g : Algorithm) (ctx : EvalCtx) (visited : List String)
+theorem chase_not_alias (rec : EvalRec) (fc pr : Bool) (g : Algorithm) (ctx : EvalCtx) (visited : List AliasChaseKey)
     (last : Option (Algorithm × PropDef)) (u : EvalState) (hg : isAliasAlg g = false) :
     (EvalBody.resolveAliasChase rec fc pr g ctx visited last).runState u = (.ok (.identity g last), u) := by
   cases g with

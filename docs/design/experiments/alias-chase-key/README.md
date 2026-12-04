@@ -7,6 +7,11 @@ Its §7 distinguishes C3 (binding cells across exposures) from C4 (activations i
 The report's research baseline was `0e9571bd`. Between it and `5f21ea3a`, neither key and no activation writer
 changed. The only commit that touched `KatLang.lean` in that range is about the body admission decision.
 
+> Later in December 2026 the chase key became a nominal key (`AliasChaseKey`, ledger E-35) with the same remainder,
+> equal for exactly the same aliases. `ActivationKey.lean` and `instrument.py` rebuild the former textual key, so the
+> kit builds only against a checkout from before that change, such as `5f21ea3a`. That textual key is frozen as
+> `AliasChaseKeyCorrespondence.legacyAliasChaseKey`.
+
 ## Result
 
 - **The two keys.** Lean keys a chase step by the activation of every level of the alias's declaring chain. C# keys

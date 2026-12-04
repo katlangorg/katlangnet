@@ -158,9 +158,13 @@ def cellKey (scope : ScopeCtx) : String := aliasBindingCellKey (aliasUnder scope
 #guard cellKey (hostAt 1) != cellKey (hostAt 2)
 #guard cellKey (blockLevel (hostAt 1)) != cellKey (blockLevel (hostAt 2))
 #guard cellKey (blockLevel (hostAt 1)) == cellKey (blockLevel (hostAt 1))
--- A chain with no host level keeps its structural key behind the constant prefix.
+-- A chain with no host level keeps its structural key beside two empty mark lists.
 #guard aliasCellKey (aliasUnder (blockLevel (.mk none [] [] [] [] [] none none)))
-  == "@@" ++ aliasCellShapeKey (aliasUnder (blockLevel (.mk none [] [] [] [] [] none none)))
+  == { hostMarks := []
+       componentMarks := []
+       remainder := aliasCellShapeKey (aliasUnder (blockLevel (.mk none [] [] [] [] [] none none))) }
+-- The host marks are the key's own field: the ancestor's token at depth 1.
+#guard (aliasChaseFields (aliasUnder (blockLevel (hostAt 1)))).hostMarks == [(1, 1)]
 
 -- End to end: `A = R.Algorithm` declared in two host objects sharing ONE member list (one declaration
 -- each): two binding cells and two R owners; one object reached twice: one of each (C#: HP-12c/HP-12d).

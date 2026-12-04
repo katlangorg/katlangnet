@@ -1277,7 +1277,7 @@ theorem EvalBody.whileLoop_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c
     ActDisc (EvalBody.whileLoop rec step ctx env stepName cells) := by
   unfold EvalBody.whileLoop; act_tac
 
-theorem EvalBody.aliasStepIsRuntime_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List String) :
+theorem EvalBody.aliasStepIsRuntime_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List AliasChaseKey) :
     ActDisc (EvalBody.aliasStepIsRuntime rec step target ctx visited) := by
   unfold EvalBody.aliasStepIsRuntime; act_tac
 
@@ -1285,7 +1285,7 @@ theorem EvalBody.aliasValue_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec 
     ActDisc (EvalBody.aliasValue rec wired ctx env) := by
   unfold EvalBody.aliasValue; act_tac
 
-theorem EvalBody.resolveAliasChase_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List String) (last : Option (Algorithm × PropDef)) :
+theorem EvalBody.resolveAliasChase_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List AliasChaseKey) (last : Option (Algorithm × PropDef)) :
     ActDisc (EvalBody.resolveAliasChase rec followCarriers projectRuntime a ctx visited last) := by
   unfold EvalBody.resolveAliasChase; act_tac
 

@@ -580,7 +580,7 @@ theorem EvalBody.whileLoop_sound (rec : EvalRec) (hrec : RecSound rec) (step : R
     SoundI (CallPre (.whileLoop step ctx env stepName cells)) (EvalBody.whileLoop rec step ctx env stepName cells) (CallPost (.whileLoop step ctx env stepName cells)) := by
   unfold EvalBody.whileLoop; ht_tac
 
-theorem EvalBody.aliasStepIsRuntime_sound (rec : EvalRec) (hrec : RecSound rec) (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List String) :
+theorem EvalBody.aliasStepIsRuntime_sound (rec : EvalRec) (hrec : RecSound rec) (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List AliasChaseKey) :
     SoundI (CallPre (.aliasStepIsRuntime step target ctx visited)) (EvalBody.aliasStepIsRuntime rec step target ctx visited) (CallPost (.aliasStepIsRuntime step target ctx visited)) := by
   unfold EvalBody.aliasStepIsRuntime; ht_tac
 
@@ -588,7 +588,7 @@ theorem EvalBody.aliasValue_sound (rec : EvalRec) (hrec : RecSound rec) (wired :
     SoundI (CallPre (.aliasValue wired ctx env)) (EvalBody.aliasValue rec wired ctx env) (CallPost (.aliasValue wired ctx env)) := by
   unfold EvalBody.aliasValue; ht_tac
 
-theorem EvalBody.resolveAliasChase_sound (rec : EvalRec) (hrec : RecSound rec) (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List String) (last : Option (Algorithm × PropDef)) :
+theorem EvalBody.resolveAliasChase_sound (rec : EvalRec) (hrec : RecSound rec) (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List AliasChaseKey) (last : Option (Algorithm × PropDef)) :
     SoundI (CallPre (.resolveAliasChase followCarriers projectRuntime a ctx visited last)) (EvalBody.resolveAliasChase rec followCarriers projectRuntime a ctx visited last) (CallPost (.resolveAliasChase followCarriers projectRuntime a ctx visited last)) := by
   unfold EvalBody.resolveAliasChase; ht_tac
 

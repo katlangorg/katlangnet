@@ -113,7 +113,7 @@ def ChaseNormal (e : AliasChaseEnd) : Prop := ∀ g l, e = .identity g l → str
     recursive chases do. -/
 theorem body_chase_normal (rec : EvalRec)
     (hrec : ∀ pr a ctx vis last, Post ChaseNormal (rec (.resolveAliasChase false pr a ctx vis last)))
-    (pr : Bool) (a : Algorithm) (ctx : EvalCtx) (vis : List String) (last : Option (Algorithm × PropDef)) :
+    (pr : Bool) (a : Algorithm) (ctx : EvalCtx) (vis : List AliasChaseKey) (last : Option (Algorithm × PropDef)) :
     Post ChaseNormal (EvalBody.resolveAliasChase rec false pr a ctx vis last) := by
   cases a with
   | mk p pp op pr' out id => exact post_pure (fun g l h => by cases h; rfl)
@@ -138,7 +138,7 @@ theorem body_chase_normal (rec : EvalRec)
         · exact post_bind_any (fun next => hrec _ _ _ _ _)
 
 /-- **EVERY IDENTITY A STRUCTURE CHASE RETURNS IS STRUCTURE-NORMAL**, at every fuel. -/
-theorem chase_identity_normal_core (n : Nat) : ∀ (pr : Bool) (a : Algorithm) (ctx : EvalCtx) (vis : List String)
+theorem chase_identity_normal_core (n : Nat) : ∀ (pr : Bool) (a : Algorithm) (ctx : EvalCtx) (vis : List AliasChaseKey)
     (last : Option (Algorithm × PropDef)), Post ChaseNormal (evalFuel n (.resolveAliasChase false pr a ctx vis last)) := by
   induction n with
   | zero => intro pr a ctx vis last s e t h; cases h
@@ -148,7 +148,7 @@ theorem chase_identity_normal_core (n : Nat) : ∀ (pr : Bool) (a : Algorithm) (
     exact body_chase_normal (evalFuel n) ih pr a ctx vis last s e t (normalize_ok h)
 
 /-- Over production. -/
-theorem chase_identity_normal (pr : Bool) (a : Algorithm) (ctx : EvalCtx) (vis : List String)
+theorem chase_identity_normal (pr : Bool) (a : Algorithm) (ctx : EvalCtx) (vis : List AliasChaseKey)
     (last : Option (Algorithm × PropDef)) : Post ChaseNormal (resolveAliasChase false pr a ctx vis last) := by
   intro s e t h
   have h' : (evalUnbounded (.resolveAliasChase false pr a ctx vis last)).runState s = (.ok e, t) := h

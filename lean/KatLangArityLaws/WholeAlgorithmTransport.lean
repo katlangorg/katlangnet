@@ -110,13 +110,13 @@ the chase's end — its own identity, with the binding of the chase's last stati
 target and whatever the recursive answer, and nothing is evaluated: the state is untouched. -/
 theorem chase_stops_at_carrier (rec : EvalRec) (projectRuntime : Bool) (p : Option ScopeCtx)
     (op : List Expr) (pr : List PropDef) (target : Expr) (id : Option PropertyIdentity) (ctx : EvalCtx)
-    (visited : List String) (last : Option (Algorithm × PropDef)) (s : EvalState) :
+    (visited : List AliasChaseKey) (last : Option (Algorithm × PropDef)) (s : EvalState) :
     (EvalBody.resolveAliasChase rec false projectRuntime (.alias p op pr target id false) ctx visited last).runState s
       = (.ok (.identity (.alias p op pr target id false) last), s) := rfl
 
 /-- **A non-alias ends every chase as itself**, with the state untouched. -/
 theorem chase_of_non_alias (rec : EvalRec) (followCarriers projectRuntime : Bool) (a : Algorithm)
-    (h : isAlias a = false) (ctx : EvalCtx) (visited : List String) (last : Option (Algorithm × PropDef))
+    (h : isAlias a = false) (ctx : EvalCtx) (visited : List AliasChaseKey) (last : Option (Algorithm × PropDef))
     (s : EvalState) :
     (EvalBody.resolveAliasChase rec followCarriers projectRuntime a ctx visited last).runState s
       = (.ok (.identity a last), s) := by
@@ -136,7 +136,7 @@ whether or not it projects runtime steps: a reference and a carrier alike are fo
 non-alias, a value-only runtime reference ends as `valueView`, and a non-projecting chase ends AT the
 first runtime alias (`runtime`). -/
 theorem evalFuel_follow_chase_ends :
-    ∀ (n : Nat) (projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List String)
+    ∀ (n : Nat) (projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List AliasChaseKey)
       (last : Option (Algorithm × PropDef)) (s t : EvalState) (r : AliasChaseEnd),
       (evalFuel n (.resolveAliasChase true projectRuntime a ctx visited last)).runState s = (.ok r, t) →
       EndsBeyondAliases r := by
@@ -185,7 +185,7 @@ theorem evalFuel_follow_chase_ends :
 
 /-- **Production: a chase that follows carriers never ends at an alias.** -/
 theorem production_follow_chase_ends (projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx)
-    (visited : List String) (last : Option (Algorithm × PropDef)) (s t : EvalState) (r : AliasChaseEnd)
+    (visited : List AliasChaseKey) (last : Option (Algorithm × PropDef)) (s t : EvalState) (r : AliasChaseEnd)
     (h : (resolveAliasChase true projectRuntime a ctx visited last).runState s = (.ok r, t)) :
     EndsBeyondAliases r := by
   obtain ⟨m, hm⟩ := fuel_of_production (c := .resolveAliasChase true projectRuntime a ctx visited last) h
@@ -194,14 +194,14 @@ theorem production_follow_chase_ends (projectRuntime : Bool) (a : Algorithm) (ct
 /-- The core's STRUCTURE chase of a carrier, at fuel one. -/
 theorem fuel_chase_stops_at_carrier (projectRuntime : Bool) (p : Option ScopeCtx) (op : List Expr)
     (pr : List PropDef) (target : Expr) (id : Option PropertyIdentity) (ctx : EvalCtx)
-    (visited : List String) (last : Option (Algorithm × PropDef)) (s : EvalState) :
+    (visited : List AliasChaseKey) (last : Option (Algorithm × PropDef)) (s : EvalState) :
     (evalFuel 1 (.resolveAliasChase false projectRuntime (.alias p op pr target id false) ctx visited last)).runState s
       = (.ok (.identity (.alias p op pr target id false) last), s) := rfl
 
 /-- **Production: the STRUCTURE chase of a carrier is the carrier**, from every state, untouched. -/
 theorem production_chase_stops_at_carrier (projectRuntime : Bool) (p : Option ScopeCtx) (op : List Expr)
     (pr : List PropDef) (target : Expr) (id : Option PropertyIdentity) (ctx : EvalCtx)
-    (visited : List String) (last : Option (Algorithm × PropDef)) (s : EvalState) :
+    (visited : List AliasChaseKey) (last : Option (Algorithm × PropDef)) (s : EvalState) :
     (resolveAliasChase false projectRuntime (.alias p op pr target id false) ctx visited last).runState s
       = (.ok (.identity (.alias p op pr target id false) last), s) :=
   production_of_fuel 1 (fuel_chase_stops_at_carrier projectRuntime p op pr target id ctx visited last s)
@@ -312,7 +312,7 @@ theorem production_own_member_hit (receiver : Expr) (name : Ident) (fb : Expr) (
 
 /-- **A non-runtime row is classified with nothing evaluated**: a static path is no runtime step. -/
 theorem static_row_is_no_runtime_step (rec : EvalRec) (step : Algorithm) (target : Expr) (ctx : EvalCtx)
-    (visited : List String) (s : EvalState) (h : target.isRuntimeAliasRow = false) :
+    (visited : List AliasChaseKey) (s : EvalState) (h : target.isRuntimeAliasRow = false) :
     (EvalBody.aliasStepIsRuntime rec step target ctx visited).runState s = (.ok false, s) := by
   simp only [EvalBody.aliasStepIsRuntime, h, Bool.not_false, ite_true]
   rfl
@@ -324,7 +324,7 @@ test, before its binding cell is established or projected — so only the projec
 reference's legitimate establishment dependencies. -/
 theorem nonprojecting_chase_stops_at_runtime (rec : EvalRec) (followCarriers : Bool) (p : Option ScopeCtx)
     (op : List Expr) (pr : List PropDef) (target : Expr) (id : Option PropertyIdentity) (reference : Bool)
-    (ctx : EvalCtx) (visited : List String) (last : Option (Algorithm × PropDef)) (s s1 : EvalState)
+    (ctx : EvalCtx) (visited : List AliasChaseKey) (last : Option (Algorithm × PropDef)) (s s1 : EvalState)
     (hfollow : (!followCarriers && !reference) = false)
     (hfresh : visited.contains (aliasChaseKey (.alias p op pr target id reference)) = false)
     (hrt : (rec.aliasStepIsRuntime (.alias p op pr target id reference) target ctx
@@ -381,7 +381,7 @@ theorem loop_step_through_alias_is_the_target_step (rec : EvalRec) {α : Type}
 parameterless one, whose nonempty supply is the binder's cardinality failure) and its own members. -/
 theorem raw_user_is_no_alias (rec : EvalRec) (followCarriers projectRuntime : Bool) (p : Option ScopeCtx)
     (ps : List ParameterPattern) (op : List Expr) (pr : List PropDef) (out : List Expr)
-    (id : Option PropertyIdentity) (ctx : EvalCtx) (visited : List String) (last : Option (Algorithm × PropDef))
+    (id : Option PropertyIdentity) (ctx : EvalCtx) (visited : List AliasChaseKey) (last : Option (Algorithm × PropDef))
     (s : EvalState) :
     (EvalBody.resolveAliasChase rec followCarriers projectRuntime (.mk p ps op pr out id) ctx visited last).runState s
       = (.ok (.identity (.mk p ps op pr out id) last), s)

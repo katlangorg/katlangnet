@@ -113,7 +113,7 @@ def RecRes (rec : EvalRec) : Prop :=
   ∀ (c : EvalCall) (s : EvalState) (x : c.Ret) (t : EvalState), (rec c).runState s = (.ok x, t) → CallRes c x t.needs
 
 theorem RecRes.chase {rec : EvalRec} (h : RecRes rec) (pr : Bool) (a : Algorithm) (ctx : EvalCtx)
-    (vis : List String) (last : Option (Algorithm × PropDef)) :
+    (vis : List AliasChaseKey) (last : Option (Algorithm × PropDef)) :
     Post ChaseNormal (rec (.resolveAliasChase false pr a ctx vis last)) :=
   fun s e t hr => h (.resolveAliasChase false pr a ctx vis last) s e t hr
 

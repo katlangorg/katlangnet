@@ -25,7 +25,7 @@ route fact, a parameter's projection), so it covers what no shape-by-shape unfol
   (`NavExt.aliasCell`) and that cell's completed CALLABLE (`LinkKept.callable`) are all read back;
 * a transparent reference whose row is a MEMBER PATH (`A = Lib.Sub`) and a chain of ANY length
   (`A = B`, `B = C`, …);
-* every alias KEY COMPARISON of the chase (`aliasChaseKey`, built with `reprStr`): the re-run makes
+* every alias KEY COMPARISON of the chase (`aliasChaseKey`, whose remainder is printed with `reprStr`): the re-run makes
   the SAME comparisons on the same keys, so the theorem never has to decide one — the comparison
   the kernel cannot evaluate is not a premise of anything here;
 * FAILURES, which the chase's route decision catches (`EvalBody.aliasStepIsRuntime`): a decision
@@ -649,7 +649,7 @@ variable {P : EvalState → Prop} (hP : ∀ s t, NavExt s t → P s → P t)
 variable (rec : EvalRec) (hrec : ∀ c, RRon P (rec c))
 include hP hrec
 
-theorem rron_body_aliasStepIsRuntime (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List String)
+theorem rron_body_aliasStepIsRuntime (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List AliasChaseKey)
     (hq : ctx.inputRecord = none) :
     RRon P (EvalBody.aliasStepIsRuntime rec step target ctx visited) := by
   -- The route decision navigates in the alias's own scope, the alias pushed: the same record.
@@ -659,7 +659,7 @@ theorem rron_body_aliasStepIsRuntime (step : Algorithm) (target : Expr) (ctx : E
 /-- THE ALIAS CHASE over an alias: its route decision, its runtime step (the binding cell, a
     premise; its projection) or its static step, and the chase of what it selects. -/
 theorem rron_body_chase_alias (fc pr : Bool) (parent : Option ScopeCtx) (opens : List Expr) (props : List PropDef)
-    (target : Expr) (id : Option PropertyIdentity) (reference : Bool) (ctx : EvalCtx) (visited : List String)
+    (target : Expr) (id : Option PropertyIdentity) (reference : Bool) (ctx : EvalCtx) (visited : List AliasChaseKey)
     (last : Option (Algorithm × PropDef))
     (hcell : RRon P (aliasBindingCell (.alias parent opens props target id reference) target ctx))
     (hw : ctx.detachedBefore = 0) (hu : ctx.inputRecord = none) :
@@ -669,7 +669,7 @@ theorem rron_body_chase_alias (fc pr : Bool) (parent : Option ScopeCtx) (opens :
   rr_nav
 
 omit hP hrec in
-theorem rron_body_chase_other (fc pr : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List String)
+theorem rron_body_chase_other (fc pr : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List AliasChaseKey)
     (last : Option (Algorithm × PropDef)) (ha : KatLang.PlanConservativity.isAliasAlg a = false) :
     RRon P (EvalBody.resolveAliasChase rec fc pr a ctx visited last) := by
   cases a with

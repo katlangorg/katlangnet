@@ -25,8 +25,10 @@ corpus `CoreTests/HostParentDifferential.lean`, not proved here. The identificat
 (`identifyPropertyScope` keeps every identity slot verbatim: `identifyPropertyScope_slots`,
 `CallableIdentityProvenance`) and the partial pre-evaluation consistency check
 (`hostProvenanceViolation?`) are executable (`CoreTests/HostScopeIdentity.lean`); their per-node
-identity decisions are proved below. Separation statements for TEXTUAL keys rest on the prefix code
-`hostMarksKeyChars`, proved injective here — no property of `reprStr` is assumed.
+identity decisions are proved below. The chase keys `aliasCellKey` / `aliasChaseKey` carry the host
+and component marks in `AliasChaseFields`, so their separation is a field projection.
+Separation statements for the TEXTUAL binding-cell key rest on the prefix code `hostMarksKeyChars`,
+proved injective here — no property of `reprStr` is assumed.
 
 RESULTS.
 1. Kind disjointness: `hostToken_eq_some_iff`, `host_ne_*`.
@@ -298,7 +300,7 @@ theorem cacheKey_separates_ancestor (k k' : ZeroArgPropertyAccessKind) (o o' : A
       simp only [ha, Option.map_some, Option.some.injEq] at hc
       exact hl' l' ha ((hostToken_eq_some_iff _ t).mp hc)
 
-/-! ## 3/4. The runtime-alias keys: a prefix code, no `reprStr` assumption -/
+/-! ## 3/4. The runtime-alias keys: typed marks and a prefix code, no `reprStr` assumption -/
 
 theorem unaryKeyChars_append_inj : ∀ (a b : Nat) (x y : List Char),
     unaryKeyChars a ++ x = unaryKeyChars b ++ y → a = b ∧ x = y
@@ -339,21 +341,14 @@ theorem hostKeyPrefix_append_inj (c c' : List (Option Nat)) (s s' : String)
     visits). The binding CELL's own key is `aliasBindingCellKey` (`aliasBindingCellKey_separates`). -/
 theorem aliasCellKey_separates (a b : Algorithm)
     (h : hostMarks 0 (ScopeCtx.hostChainOf a.parent) ≠ hostMarks 0 (ScopeCtx.hostChainOf b.parent)) :
-    aliasCellKey a ≠ aliasCellKey b := by
-  intro heq
-  unfold aliasCellKey at heq
-  exact h (hostKeyPrefix_append_inj (ScopeCtx.hostChainOf a.parent) (ScopeCtx.hostChainOf b.parent)
-    (hostKeyPrefix (ScopeCtx.componentChainOf a.parent) ++ aliasCellShapeKey a)
-    (hostKeyPrefix (ScopeCtx.componentChainOf b.parent) ++ aliasCellShapeKey b) heq).1
+    aliasCellKey a ≠ aliasCellKey b :=
+  fun heq => h (congrArg AliasChaseFields.hostMarks heq)
 
 /-- … and different chase-visit keys, so two hosts' aliases are never a false cycle. -/
 theorem aliasChaseKey_separates (a b : Algorithm)
     (h : hostMarks 0 (ScopeCtx.hostChainOf a.parent) ≠ hostMarks 0 (ScopeCtx.hostChainOf b.parent)) :
-    aliasChaseKey a ≠ aliasChaseKey b := by
-  intro heq
-  unfold aliasChaseKey aliasCellKey at heq
-  simp only [String.append_assoc] at heq
-  exact h (hostKeyPrefix_append_inj _ _ _ _ heq).1
+    aliasChaseKey a ≠ aliasChaseKey b :=
+  fun heq => h (congrArg AliasChaseFields.hostMarks (AliasChaseKey.key.inj heq))
 
 theorem hostChainOf_get_ancestor (p : Option ScopeCtx) (i : Nat) :
     (ScopeCtx.hostChainOf p)[i]? =
@@ -383,12 +378,12 @@ theorem aliasCellKey_eq_of_components (a b : Algorithm)
     (hm : hostMarks 0 (ScopeCtx.hostChainOf a.parent) = hostMarks 0 (ScopeCtx.hostChainOf b.parent))
     (hc : hostMarks 0 (ScopeCtx.componentChainOf a.parent) = hostMarks 0 (ScopeCtx.componentChainOf b.parent))
     (hs : aliasCellShapeKey a = aliasCellShapeKey b) : aliasCellKey a = aliasCellKey b := by
-  unfold aliasCellKey hostKeyPrefix; rw [hm, hc, hs]
+  unfold aliasCellKey; rw [hm, hc, hs]
 
 /-! ### The binding cell's key (ALIAS-CELL-LIFETIME, November 2026)
 
-`aliasBindingCellKey` opens with the host and component prefixes of the declaring chain exactly as
-`aliasCellKey` does, so HOST-ALIAS-R14 / HOST-NESTED-1 hold of the cells themselves: one host object
+`aliasBindingCellKey` opens with the host and component prefixes of the declaring chain: the marks
+`aliasCellKey` carries as fields, written as the prefix code, so HOST-ALIAS-R14 / HOST-NESTED-1 hold of the cells themselves: one host object
 keeps one cell, distinct host objects never share one — whatever the access contexts and states the
 two keys are read in. -/
 
@@ -553,13 +548,17 @@ theorem cacheKey_tokenFree (k : ZeroArgPropertyAccessKind) (owner : Algorithm) (
     (zeroArgPropertyCacheKey k owner b ctx env obc).hostOwners = [] :=
   hostMarks_tokenFree 0 _ h
 
-/-- The host prefix is constant on a host-token-free chain; component provenance is independent.
-    With neither annotation, `aliasCellKey_eq_iff_of_tokenFree` gives legacy equality decisions. -/
+/-- The host marks are constant (`[]`) on a host-token-free chain; component provenance is
+    independent. With neither annotation, `aliasCellKey_eq_iff_of_tokenFree` gives legacy equality
+    decisions. (The former textual key's form, the constant prefix `"@"`, is
+    `AliasChaseKeyCorrespondence.legacyAliasCellKey_tokenFree`.) -/
 theorem aliasCellKey_tokenFree (a : Algorithm) (h : ∀ x ∈ ScopeCtx.hostChainOf a.parent, x = none) :
-    aliasCellKey a = "@" ++ hostKeyPrefix (ScopeCtx.componentChainOf a.parent) ++ aliasCellShapeKey a := by
-  unfold aliasCellKey hostKeyPrefix
+    aliasCellKey a =
+      { hostMarks := []
+        componentMarks := hostMarks 0 (ScopeCtx.componentChainOf a.parent)
+        remainder := aliasCellShapeKey a } := by
+  unfold aliasCellKey
   rw [hostMarks_tokenFree 0 _ h]
-  rfl
 
 /-- … so two token-free aliases share a cell exactly when they did before HOST-LEAN-O6. -/
 theorem aliasCellKey_eq_iff_of_tokenFree (a b : Algorithm) (ha : ∀ x ∈ ScopeCtx.hostChainOf a.parent, x = none)
@@ -567,10 +566,10 @@ theorem aliasCellKey_eq_iff_of_tokenFree (a b : Algorithm) (ha : ∀ x ∈ Scope
     (hca : ∀ x ∈ ScopeCtx.componentChainOf a.parent, x = none)
     (hcb : ∀ x ∈ ScopeCtx.componentChainOf b.parent, x = none) :
     aliasCellKey a = aliasCellKey b ↔ aliasCellShapeKey a = aliasCellShapeKey b := by
-  rw [aliasCellKey_tokenFree a ha, aliasCellKey_tokenFree b hb]
-  simp only [hostKeyPrefix, hostMarks_tokenFree 0 _ hca, hostMarks_tokenFree 0 _ hcb]
+  rw [aliasCellKey_tokenFree a ha, aliasCellKey_tokenFree b hb, hostMarks_tokenFree 0 _ hca,
+    hostMarks_tokenFree 0 _ hcb]
   constructor
-  · intro h; exact (String.append_right_inj "@@").mp h
+  · intro h; exact congrArg AliasChaseFields.remainder h
   · intro h; rw [h]
 
 /-- Component marks are a typed field of the actual production cache key, not a printer fact. -/
@@ -589,25 +588,13 @@ theorem cacheKey_separates_components (k : ZeroArgPropertyAccessKind) (a b : Alg
 /-- Alias parent component identity survives even when that parent declares no property. -/
 theorem aliasCellKey_separates_components (a b : Algorithm)
     (h : hostMarks 0 (ScopeCtx.componentChainOf a.parent) ≠ hostMarks 0 (ScopeCtx.componentChainOf b.parent)) :
-    aliasCellKey a ≠ aliasCellKey b := by
-  intro eq
-  unfold aliasCellKey at eq
-  have rest := (hostKeyPrefix_append_inj (ScopeCtx.hostChainOf a.parent) (ScopeCtx.hostChainOf b.parent)
-    (hostKeyPrefix (ScopeCtx.componentChainOf a.parent) ++ aliasCellShapeKey a)
-    (hostKeyPrefix (ScopeCtx.componentChainOf b.parent) ++ aliasCellShapeKey b) eq).2
-  exact h (hostKeyPrefix_append_inj (ScopeCtx.componentChainOf a.parent) (ScopeCtx.componentChainOf b.parent)
-    (aliasCellShapeKey a) (aliasCellShapeKey b) rest).1
+    aliasCellKey a ≠ aliasCellKey b :=
+  fun eq => h (congrArg AliasChaseFields.componentMarks eq)
 
 theorem aliasChaseKey_separates_components (a b : Algorithm)
     (h : hostMarks 0 (ScopeCtx.componentChainOf a.parent) ≠ hostMarks 0 (ScopeCtx.componentChainOf b.parent)) :
-    aliasChaseKey a ≠ aliasChaseKey b := by
-  intro eq
-  unfold aliasChaseKey aliasCellKey at eq
-  simp only [String.append_assoc] at eq
-  have rest := (hostKeyPrefix_append_inj (ScopeCtx.hostChainOf a.parent) (ScopeCtx.hostChainOf b.parent)
-    _ _ eq).2
-  exact h (hostKeyPrefix_append_inj (ScopeCtx.componentChainOf a.parent) (ScopeCtx.componentChainOf b.parent)
-    _ _ rest).1
+    aliasChaseKey a ≠ aliasChaseKey b :=
+  fun eq => h (congrArg AliasChaseFields.componentMarks (AliasChaseKey.key.inj eq))
 
 theorem cacheKey_componentFree (k : ZeroArgPropertyAccessKind) (owner : Algorithm) (b : PropDef)
     (ctx : EvalCtx) (env : ValEnv) (obc : Option Nat)

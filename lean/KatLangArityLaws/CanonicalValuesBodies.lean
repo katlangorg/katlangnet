@@ -268,7 +268,7 @@ theorem whileLoop_canon (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env 
     CSound (EvalBody.whileLoop rec step ctx env stepName cells) (CallPostC (.whileLoop step ctx env stepName cells)) := by
   unfold EvalBody.whileLoop; cs_tac
 
-theorem aliasStepIsRuntime_canon (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List String)
+theorem aliasStepIsRuntime_canon (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List AliasChaseKey)
     (_hpre : CallPreC (.aliasStepIsRuntime step target ctx visited)) :
     CSound (EvalBody.aliasStepIsRuntime rec step target ctx visited) (CallPostC (.aliasStepIsRuntime step target ctx visited)) := by
   unfold EvalBody.aliasStepIsRuntime; cs_tac
@@ -278,7 +278,7 @@ theorem aliasValue_canon (wired : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     CSound (EvalBody.aliasValue rec wired ctx env) (CallPostC (.aliasValue wired ctx env)) := by
   unfold EvalBody.aliasValue; cs_tac
 
-theorem resolveAliasChase_canon (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List String) (last : Option (Algorithm × PropDef))
+theorem resolveAliasChase_canon (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List AliasChaseKey) (last : Option (Algorithm × PropDef))
     (_hpre : CallPreC (.resolveAliasChase followCarriers projectRuntime a ctx visited last)) :
     CSound (EvalBody.resolveAliasChase rec followCarriers projectRuntime a ctx visited last) (CallPostC (.resolveAliasChase followCarriers projectRuntime a ctx visited last)) := by
   unfold EvalBody.resolveAliasChase; cs_tac

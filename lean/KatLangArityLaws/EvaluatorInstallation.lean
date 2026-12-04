@@ -253,7 +253,7 @@ theorem written_projection_dot_arm (rec : EvalRec) (target : Expr) (name : Ident
     is the static `resolveAliasStepWith` over the static-only structure chase. -/
 theorem alias_chase_installs (rec : EvalRec) (followCarriers projectRuntime : Bool)
     (p : Option ScopeCtx) (o : List Expr) (pr : List PropDef) (target : Expr)
-    (d : Option PropertyIdentity) (reference : Bool) (ctx : EvalCtx) (visited : List String)
+    (d : Option PropertyIdentity) (reference : Bool) (ctx : EvalCtx) (visited : List AliasChaseKey)
     (last : Option (Algorithm × PropDef)) :
     EvalBody.resolveAliasChase rec followCarriers projectRuntime (.alias p o pr target d reference) ctx
         visited last =

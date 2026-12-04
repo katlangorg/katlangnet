@@ -768,7 +768,7 @@ theorem EvalBody.whileLoop_disciplined (rec : EvalRec) (hrec : ∀ c, Discipline
     Disciplined (EvalBody.whileLoop rec step ctx env stepName cells) := by
   unfold EvalBody.whileLoop; disc_tac
 
-theorem EvalBody.aliasStepIsRuntime_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List String) :
+theorem EvalBody.aliasStepIsRuntime_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List AliasChaseKey) :
     Disciplined (EvalBody.aliasStepIsRuntime rec step target ctx visited) := by
   unfold EvalBody.aliasStepIsRuntime; disc_tac
 
@@ -776,7 +776,7 @@ theorem EvalBody.aliasValue_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplin
     Disciplined (EvalBody.aliasValue rec wired ctx env) := by
   unfold EvalBody.aliasValue; disc_tac
 
-theorem EvalBody.resolveAliasChase_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List String) (last : Option (Algorithm × PropDef)) :
+theorem EvalBody.resolveAliasChase_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List AliasChaseKey) (last : Option (Algorithm × PropDef)) :
     Disciplined (EvalBody.resolveAliasChase rec followCarriers projectRuntime a ctx visited last) := by
   unfold EvalBody.resolveAliasChase; disc_tac
 

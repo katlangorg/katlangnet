@@ -31,8 +31,9 @@ the projection, IN FLIGHT, navigates `SA` again, whose runtime step re-enters th
 ## 2. `Chain` — `AB2 = AB`, `AB = Box`: a two-step reference chain, by EXECUTION
 
 `navigation_reread` covers a chain of any length with no alias-key premise. Its run facts for a
-concrete chain are not Lean-provable: the chase compares the second step's key with the first's,
-both built with `reprStr`, and `Std.Format.pretty` is an opaque constant of Lean core. Compiled
+concrete chain are not Lean-provable: the chase compares the second step's key with the first's;
+their mark fields are equal, so the comparison falls to their remainders, both printed with
+`reprStr`, and `Std.Format.pretty` is an opaque constant of Lean core. Compiled
 code runs it: the `#guard`s below EXECUTE the navigation core on the chain — it completes, mints
 nothing, and re-running the probe from the exit state, and from that state extended by an
 allocation, gives the same answer and writes nothing. These are executable checks, NOT theorems.
@@ -42,9 +43,10 @@ allocation, gives the same answer and writes nothing. These are executable check
 `keysDiffer` is the proposition a chain instance would need. Its two sides are closed terms; the
 kernel cannot reduce `Std.Format.pretty` (its layout loop `Std.Format.be` is `partial`, hence an
 `opaque` constant), and no proof term can distinguish two applications of an opaque constant: the
-model in which the constant is its `Inhabited` default makes every printed key the empty string,
-so the INEQUALITY is not provable; the EQUALITY is not provable either (compiled code refutes it).
-`keysDiffer_executed` is the executable check.
+model in which printing always returns the empty string gives both named aliases the same
+remainder (`"@@"` from the separators). Their mark lists are equal (executed below), so the INEQUALITY is not provable;
+the EQUALITY is not provable either (compiled code refutes it).
+The guards beside `keysDiffer` execute this comparison.
 -/
 
 open KatLang KatLang.CallPlan KatLang.EvaluatorCore KatLang.PlanRouteBridge KatLang.MemberStability
@@ -262,6 +264,13 @@ def keysDiffer : Prop := aliasChaseKey (selected ctx "AB") ≠ aliasChaseKey (se
 
 -- EXECUTED: compiled code prints the two keys and they differ.
 #guard aliasChaseKey (selected ctx "AB") != aliasChaseKey (selected ctx "AB2")
+-- EXECUTED: they differ in their printed remainders only. Their host and component mark lists are
+-- equal (both empty), so the two mark lists cannot decide `keysDiffer`.
+#guard (aliasChaseFields (selected ctx "AB")).hostMarks == [] &&
+  (aliasChaseFields (selected ctx "AB2")).hostMarks == [] &&
+  (aliasChaseFields (selected ctx "AB")).componentMarks == [] &&
+  (aliasChaseFields (selected ctx "AB2")).componentMarks == [] &&
+  (aliasChaseFields (selected ctx "AB")).remainder != (aliasChaseFields (selected ctx "AB2")).remainder
 
 end Chain
 
