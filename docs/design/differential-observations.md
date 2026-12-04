@@ -1088,6 +1088,25 @@ properties, "Neutrality"). None of these programs is a conformance case. Until
 cannot be reused because its computation read an input of an enclosing call; the code,
 payload and position are unchanged (`RetainedCellReuseMessageTests`).
 
+*An alias with no property of its own (2026-12-04).* The same kind of route reaches the
+refusal of an inline alias block, which carries the placeholders of Lean's
+`aliasReuseRefusal`. With `Cap(meta r) = r`, `Wrap(g) = Cap(g(0))`,
+`F(y) = { P = X.Algorithm(5) ⏎ Sel(k) = if(k == 0, Wrap({ y.M }), if(k == 1, P, 7)) ⏎ Cap(Sel(0)) }`,
+`B = F({ M(k) = k + 1 }).Algorithm`, `X = B(0)` and the rows
+`B(7), X.Algorithm(0), B(1)`, the root row establishes the cell of `{ y.M }`. That cell
+reads `F`'s `y`, and the exported `P` reuses it inside `F`'s call. A scratch replay
+(`artifacts/validation/propertyless-alias/`, not tracked) found `exposureAgrees`. Both
+engines returned the same refusal,
+`localOnlyProperty "an enclosing call" "alias" .localConditional`. With `P` first, both
+refuse its own read of `y` (`unknownName`). This is an agreed refusal, not a divergence.
+Its C# message explained the placeholder exposure by conditional algorithms, although the
+program declares no conditional family. It now says that the binding of an unnamed alias
+cannot be reused because it depends on an input from an enclosing call. The code, payload
+and position are unchanged (`RetainedCellReuseMessageTests`). The fallback records its origin
+for the formatter because a host-built conditional member can carry identical public fields.
+Giving the payload a reason of its own would change the public error contract in both
+engines. That remains an owner decision.
+
 **Normalization.** Each consumption is one text:
 `record|name|provider|exposure@reads|frame:receiver.member[exposure]@reads;…`.
 Each activation appears as its rank among the activations the run's compared

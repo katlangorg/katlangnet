@@ -78,14 +78,20 @@ public static partial class Evaluator
         /// <summary>
         /// WHAT A DETACHED REUSE REPORTS (Lean <c>aliasReuseRefusal</c>): the
         /// <see cref="EvalError.LocalOnlyProperty"/> of the alias's own property, with its stored exposure,
-        /// or, for an alias that is no property of its declaring scope, of the name
-        /// <c>alias</c>. Built when it is reported, from the alias the cell's row was entered under (the head
+        /// or, for an alias that is no property of its declaring scope (an inline alias block), Lean's
+        /// placeholders: the name <see cref="UnnamedAliasName"/> and
+        /// <see cref="PropertyExposure.LocalOnlyConditionalAlgorithm"/>. Mark this fallback for the formatter
+        /// because a host-built conditional member can have the same description and name.
+        /// Built when it is reported, from the alias the cell's row was entered under (the head
         /// of the row's context), so the record keeps no reference of its own to it.
         /// </summary>
         internal EvalError Refusal()
             => Cell?.Suspension?.Caller.Head is Algorithm.Alias alias && AliasOwnProperty(alias, _budget) is { } property
                 ? LocalOnlyPropertyError(DetachedReuseDescription, property)
-                : new EvalError.LocalOnlyProperty(DetachedReuseDescription, "alias", PropertyExposure.LocalOnlyConditionalAlgorithm);
+                : new EvalError.LocalOnlyProperty(DetachedReuseDescription, UnnamedAliasName, PropertyExposure.LocalOnlyConditionalAlgorithm)
+                {
+                    IsUnnamedAliasReuse = true,
+                };
 
         /// <summary>
         /// Records an input read through the activation <paramref name="serial"/>; true when it is REFUSED
@@ -257,7 +263,11 @@ public static partial class Evaluator
     }
 
     // Describes the source of the refused input (Lean `detachedReadDescription`). Even a root alias can record one.
-    private const string DetachedReuseDescription = "an enclosing call";
+    internal const string DetachedReuseDescription = "an enclosing call";
+
+    // The name Lean's `aliasReuseRefusal` reports for an alias with no property of its own. Like that refusal's
+    // conditional exposure it is a placeholder, not the name of a declaration.
+    internal const string UnnamedAliasName = "alias";
 
     /// <summary>
     /// THE INPUT RECORD of the retained binding cell <paramref name="cell"/>, or null for every other cell

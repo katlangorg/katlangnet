@@ -549,7 +549,7 @@ public sealed class KatLangError
             EvalError.UnknownName e => Text($"Unknown name: {e.Name}"),
             EvalError.UnknownProperty e => Text($"Unknown property '{e.PropertyName}' on {e.ObjectDesc}"),
             EvalError.NotPublicProperty e => Text($"Property '{e.PropertyName}' on {e.ObjectDesc} is not public"),
-            EvalError.LocalOnlyProperty e => Text(FormatLocalOnlyProperty(e.ObjectDesc, e.PropertyName, e.Exposure, e.RequiredParameters)),
+            EvalError.LocalOnlyProperty e => Text(FormatLocalOnlyProperty(e)),
             EvalError.NotAnAlgorithm e => Text(FormatNotAnAlgorithm(e.Description)),
             EvalError.IllegalInOpen e => Text($"Illegal in open: {e.Reason}"),
             EvalError.BadOpenForm e => Text($"Bad open form: {e.Reason}"),
@@ -656,13 +656,13 @@ public sealed class KatLangError
 
         if (error is EvalError.LocalOnlyProperty direct)
         {
-            message = FormatLocalOnlyProperty(direct.ObjectDesc, direct.PropertyName, direct.Exposure, direct.RequiredParameters);
+            message = FormatLocalOnlyProperty(direct);
             return true;
         }
 
         if (error is EvalError.WithContext { Inner: EvalError.LocalOnlyProperty contextual })
         {
-            message = FormatLocalOnlyProperty(contextual.ObjectDesc, contextual.PropertyName, contextual.Exposure, contextual.RequiredParameters);
+            message = FormatLocalOnlyProperty(contextual);
             return true;
         }
 
@@ -1210,20 +1210,29 @@ public sealed class KatLangError
     /// A retained alias reuse refusal carries the declaration's own exposure. For an exported alias,
     /// <c>Evaluator.AliasCellInputs.Refusal</c> describes the source of the recorded input as
     /// <c>an enclosing call</c>. The payload does not identify a particular call or parameter.
+    /// An alias with no owning property carries Lean's placeholders. The refusal site identifies its
+    /// origin for rendering. A host-built conditional member can have the same public fields.
     /// </summary>
-    private static string FormatLocalOnlyProperty(string objectDesc, string propertyName, PropertyExposure exposure, IReadOnlyList<string>? requiredParameters)
-        => exposure switch
+    private static string FormatLocalOnlyProperty(EvalError.LocalOnlyProperty error)
+    {
+        var (objectDesc, propertyName, exposure) = error;
+        return exposure switch
         {
-            PropertyExposure.LocalOnlyCapturedAncestorParameters when requiredParameters is { Count: > 0 } =>
+            PropertyExposure.LocalOnlyCapturedAncestorParameters when error.RequiredParameters is { Count: > 0 } requiredParameters =>
                 $"Property '{propertyName}' on `{objectDesc}` is local-only because it depends on {FormatParameterList(requiredParameters)}, and a required owner activation is unavailable in this lexical context.",
             PropertyExposure.LocalOnlyCapturedAncestorParameters =>
                 $"Property '{propertyName}' on `{objectDesc}` is local-only because it depends on parameter(s) owned by the enclosing algorithm.",
+            // A public record copy can change the payload while carrying the original presentation hint.
+            PropertyExposure.LocalOnlyConditionalAlgorithm when error is
+                { IsUnnamedAliasReuse: true, ObjectDesc: Evaluator.DetachedReuseDescription, PropertyName: Evaluator.UnnamedAliasName, RequiredParameters: null } =>
+                $"Cannot reuse the binding of an unnamed alias here because it depends on an input from {objectDesc}.",
             PropertyExposure.LocalOnlyConditionalAlgorithm =>
                 $"Property '{propertyName}' on `{objectDesc}` is local-only because properties defined inside conditional algorithms are not publicly visible.",
             PropertyExposure.Exported =>
                 $"Cannot reuse the binding of exported property '{propertyName}' here because it depends on an input from {objectDesc}.",
             _ => $"Property '{propertyName}' on `{objectDesc}` is local-only.",
         };
+    }
 
     private static string FormatReferenceMissingOutput(string referenceDesc, Func<string, string>? renderFragment)
         => IsSimpleIdentifier(referenceDesc)

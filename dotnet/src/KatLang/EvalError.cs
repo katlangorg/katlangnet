@@ -253,10 +253,25 @@ public closed record EvalError
     /// captures (structural dot access, an <c>open</c> path step, or an <c>open</c>-provided name),
     /// or is declared only inside a conditional family's branches; or a detached reader's reuse of a
     /// retained runtime-alias binding cell is refused, naming the alias with its own exposure, which
-    /// may be <see cref="PropertyExposure.Exported"/>.
+    /// may be <see cref="PropertyExposure.Exported"/>. An alias with no property of its own (an inline
+    /// alias block) is reported with the placeholder name <c>alias</c> and the placeholder exposure
+    /// <see cref="PropertyExposure.LocalOnlyConditionalAlgorithm"/>. In that refusal, the placeholder
+    /// exposure does not identify a conditional declaration.
     /// </summary>
     public sealed record LocalOnlyProperty(string ObjectDesc, string PropertyName, PropertyExposure Exposure) : EvalError
     {
+        private readonly RuntimeStateSlot<bool> _isUnnamedAliasReuse;
+
+        /// <summary>
+        /// The retained cell had no owning property. Its public fields can also describe a conditional
+        /// member in a host-built tree. Only the reuse refusal sets this presentation hint.
+        /// </summary>
+        internal bool IsUnnamedAliasReuse
+        {
+            get => _isUnnamedAliasReuse.Value;
+            init => _isUnnamedAliasReuse = new(value);
+        }
+
         /// <summary>
         /// For <see cref="PropertyExposure.LocalOnlyCapturedAncestorParameters"/>: the required
         /// ancestor-owned parameter names the refused member captures
