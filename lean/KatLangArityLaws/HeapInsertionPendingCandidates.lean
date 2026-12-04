@@ -58,7 +58,8 @@ wrong:
 
 NOT proved here (ledger E-18.11): the other exits of the binder (the retained slice, the argument view,
 the ordinary preparation through `collectionPositions`, the failures), the retained-collector probe
-through a static alias path read (`transparentRetainedCell?`), the consumer
+through a static alias path read (`transparentRetainedCell?`) — `HeapInsertionBinderExits.lean` proves these, with
+completion in both directions, from the states where the probe is fuel-stable — the consumer
 `EvalBody.applyBuiltinCountedSequence` (`HeapInsertionPendingStages.lean` proves the allocation law of
 `HeapInsertion.embed` and the consumer's pending exits except the two eager fallbacks), `BodyKeeps`, and an
 invariant `P` preserved by production runs.
