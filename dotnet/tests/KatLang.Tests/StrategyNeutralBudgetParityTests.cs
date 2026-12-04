@@ -84,12 +84,13 @@ public class StrategyNeutralBudgetParityTests
         string source,
         bool optimize,
         EvaluationLimits? limits = null,
-        long? seed = null)
+        long? seed = null,
+        SequencePipelineDiagnostics? sequenceDiagnostics = null)
     {
         var log = new HostLog();
         var operations = UsesHostOperations(source) ? Operations(log) : null;
         var loops = new LoopOptimizationDiagnostics();
-        var sequences = new SequencePipelineDiagnostics();
+        var sequences = sequenceDiagnostics ?? new SequencePipelineDiagnostics();
         var (result, budget) = Evaluator.RunCountedObserved(
             Program(source, operations),
             limits,
@@ -122,13 +123,17 @@ public class StrategyNeutralBudgetParityTests
     {
         PlannedLoop = 1,
         Fusion = 2,
+
+        /// <summary>Every fused pipeline reads a receiver evaluated on demand, through the lazy-receiver branch.</summary>
+        LazyReceiver = 4,
     }
 
     /// <summary>
     /// The parity corpus: every planned-node kind in every dispatch context (step row, spine
     /// operand, delegated operand, <c>if</c> argument, temp body), partially planned steps,
     /// handover, nested and mixed loops and pipelines, and every fused pipeline form with direct
-    /// range and generic sources. Each source parses cleanly; each value is the generic value.
+    /// range and generic sources, including receivers evaluated on demand. Each source parses
+    /// cleanly; each value is the generic value.
     /// </summary>
     public static readonly IReadOnlyList<(string Id, string Source, Exercises Exercises)> Corpus =
     [
@@ -177,6 +182,15 @@ public class StrategyNeutralBudgetParityTests
         ("fused-all-kept", "range(1, 30).filter({ x > 0 }).count", Exercises.Fusion),
         ("fused-predicate-error", "range(1, 10).filter({ 10 / (x - 4) > 0 }).count", Exercises.Fusion),
         ("fused-recursive", "R(n) = if(n > 0, range(n, n).filter({ R(x - 1) >= 0 }).count, 0)\nR(12)", Exercises.Fusion),
+        // Lazy receivers (issue #204), read position by position by the fused route's lazy branch: the written forms of
+        // LazyReceiverFilterCountFusionTests' receivers; a value that is not callable as the predicate, projected when
+        // the first position exists and never for a receiver with no position; and a receiver whose scan fails while
+        // it finds its first position.
+        .. LazyReceiverFilterCountFusionTests.WrittenLazyForms()
+            .Select(static form => (form.Id, form.Source, Exercises.Fusion | Exercises.LazyReceiver)),
+        ("lazy-uncallable-predicate", "[1 + 0].filter(7).count", Exercises.Fusion | Exercises.LazyReceiver),
+        ("lazy-empty-receiver", "[1, 2].filter({ x > 5 }).filter(7).count", Exercises.Fusion | Exercises.LazyReceiver),
+        ("lazy-failing-discovery", LazyReceiverFilterCountFusionTests.FailingDiscovery, Exercises.Fusion | Exercises.LazyReceiver),
         ("fused-in-loop-row", "Step(s) = s + range(1, 10).filter({ x > 3 }).count\nrepeat(Step(0), 12)", Exercises.PlannedLoop | Exercises.Fusion),
         ("loop-in-predicate", "Step = { y + 1 }\nrange(1, 15).filter({ repeat(Step(0), x) > 5 }).count", Exercises.PlannedLoop | Exercises.Fusion),
         ("host-effects-in-loop", "Step(s) = s + 1\nG(a, b) = a + b\nG(trace(1) + repeat(Step(0), 20), trace(2))", Exercises.PlannedLoop),
@@ -232,7 +246,8 @@ public class StrategyNeutralBudgetParityTests
     {
         var (source, exercises) = CaseOf(caseId);
         var generic = Observe(source, optimize: false, seed: 7);
-        var optimized = Observe(source, optimize: true, seed: 7);
+        var sequences = new SequencePipelineDiagnostics();
+        var optimized = Observe(source, optimize: true, seed: 7, sequenceDiagnostics: sequences);
 
         Assert.Equal(0, generic.LoopHits);
         Assert.Equal(0, generic.FusionHits);
@@ -240,6 +255,11 @@ public class StrategyNeutralBudgetParityTests
             Assert.True(optimized.LoopHits > 0, $"{caseId}: the planned loop strategy was not taken");
         if (exercises.HasFlag(Exercises.Fusion))
             Assert.True(optimized.FusionHits > 0, $"{caseId}: the fused pipeline strategy was not taken");
+        if (exercises.HasFlag(Exercises.LazyReceiver))
+        {
+            var pipeline = Assert.Single(sequences.GetSnapshot().Pipelines, static pipeline => pipeline.Optimized);
+            Assert.Equal(LazyReceiverFilterCountFusionTests.LazySourceExecution, pipeline.SourceExecution);
+        }
 
         Assert.Equal(generic.Accounting, optimized.Accounting);
     }

@@ -1,5 +1,6 @@
 using KatLang.Evaluation.Caching;
 using KatLang.Optimizations.Sequences;
+using static KatLang.Tests.LazyReceiverFilterCountFusionTests;
 
 namespace KatLang.Tests;
 
@@ -91,7 +92,7 @@ public class FilterCountFusionSpanParityTests
     [InlineData("F = range(1, 5).map{10 / (x - 3)}\nF.filter{x > 0}.count", true)]
     public async Task LazyReceiver_FiltersFrameStartsWhenAnExistingPositionIsRead(string source, bool inVerdict)
     {
-        var diagnostic = AssertFusionTransparentFailure(source);
+        var diagnostic = AssertFusionTransparentFailure(source, sourceExecution: LazySourceExecution);
         Assert.Equal(nameof(EvalError.DivByZero), diagnostic.Kind);
         Assert.Equal(inVerdict, diagnostic.Message.Contains("while evaluating dotCall .filter of F:", StringComparison.Ordinal));
         var observation = await SixRouteAgreement.OnEveryRouteAsync(source);
@@ -102,9 +103,10 @@ public class FilterCountFusionSpanParityTests
     /// Runs a failing program with fusion off and on and asserts the complete
     /// observable diagnostic is identical. <paramref name="expectFusion"/> demands the
     /// optimized run actually fused (so the assertion is not vacuous) and that the
-    /// generic run did not.
+    /// generic run did not; <paramref name="sourceExecution"/>, when given, the branch
+    /// the fused pipeline ran.
     /// </summary>
-    private static Diagnostic AssertFusionTransparentFailure(string source, bool expectFusion = true)
+    private static Diagnostic AssertFusionTransparentFailure(string source, bool expectFusion = true, string? sourceExecution = null)
     {
         var (generic, genericStats) = Run(source, enableSequencePipelineOptimization: false);
         Assert.True(generic.IsError, $"Expected generic failure but got: {(generic.IsError ? null : generic.Value)}");
@@ -113,6 +115,8 @@ public class FilterCountFusionSpanParityTests
         var (optimized, optimizedStats) = Run(source, enableSequencePipelineOptimization: true);
         Assert.True(optimized.IsError, $"Expected optimized failure but got: {(optimized.IsError ? null : optimized.Value)}");
         Assert.Equal(expectFusion ? 1 : 0, optimizedStats.FilterCountFusionHits);
+        if (sourceExecution is not null)
+            Assert.Equal(sourceExecution, Assert.Single(optimizedStats.Pipelines, static pipeline => pipeline.Optimized).SourceExecution);
 
         var describedGeneric = Describe(generic.Error);
         var describedOptimized = Describe(optimized.Error);
@@ -166,6 +170,9 @@ public class FilterCountFusionSpanParityTests
         data.Add("plain-count-dot-filter", "comparison source", "F(x) = x, x\ncount((1 < 2).filter(F))");
         data.Add("dot-filter-dot-count", "call on dot result", $"{badPredicate}\nObj = {{ Data = 5 }}\n((Obj.Data)()).filter(F).count");
 
+        // A receiver evaluated on demand: the lazy branch positions the failure at the filter expression itself.
+        data.Add("plain-count-dot-filter", "lazy receiver", $"{badPredicate}\ncount(range(1, 3).map({{ x + 1 }}).filter(F))");
+
         return data;
     }
 
@@ -176,7 +183,8 @@ public class FilterCountFusionSpanParityTests
         Assert.False(string.IsNullOrEmpty(form));
         Assert.False(string.IsNullOrEmpty(sourceKind));
 
-        var diagnostic = AssertFusionTransparentFailure(source);
+        var diagnostic = AssertFusionTransparentFailure(
+            source, sourceExecution: sourceKind == "lazy receiver" ? LazySourceExecution : null);
 
         Assert.Equal(nameof(EvalError.TypeMismatch), diagnostic.Kind);
 
@@ -226,6 +234,7 @@ public class FilterCountFusionSpanParityTests
 
         data.Add("dot-filter-dot-count", "generic source", $"{failingPredicate}\nData = 1, 2, 3\nData.filter(F).count");
         data.Add("plain-count-dot-filter", "generic source", $"{failingPredicate}\nData = 1, 2, 3\ncount(Data.filter(F))");
+        data.Add("dot-filter-dot-count", "lazy receiver", $"{failingPredicate}\nrange(1, 3).map({{ x + 1 }}).filter(F).count");
 
         return data;
     }
@@ -237,16 +246,14 @@ public class FilterCountFusionSpanParityTests
         Assert.False(string.IsNullOrEmpty(form));
         Assert.False(string.IsNullOrEmpty(sourceKind));
 
-        var diagnostic = AssertFusionTransparentFailure(source);
+        var diagnostic = AssertFusionTransparentFailure(
+            source, sourceExecution: sourceKind == "lazy receiver" ? LazySourceExecution : null);
 
         Assert.Equal(nameof(EvalError.DivByZero), diagnostic.Kind);
 
         // The inner `x / 0` operand is on line 1 (`F(x) = x / 0`, columns 8..12), so
         // neither the filter span nor the count span may replace it.
-        var span = Assert.NotNull(diagnostic.Span);
-        Assert.Equal(1, span.Start.Line);
-        Assert.Equal(8, span.Start.Column);
-        Assert.Equal(1, span.End.Line);
+        Assert.Equal(new SourceSpan(1, 8, 1, 13), diagnostic.Span);
     }
 
     // ── A later outer evaluator layer must not re-span the failure ───────────

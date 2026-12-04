@@ -345,6 +345,8 @@ public class Q09IndependentHostileReviewTests
     [InlineData("Fib(a, b) = trace(b), trace(a + b)\nStep(a, b) = { repeat(Fib(a, b), 2)* }\nrepeat(Step(0, 1), 3)")]
     [InlineData("Inner(n) = trace(n + 1), trace(n < 3)\nOuter(p, n) = while(Inner(n)), trace(n + 1)\nrepeat(Outer(0, 0), 3)")]
     [InlineData("Fib(a, b) = trace(b), trace(a + b)\nmap([1, 2], { repeat(Fib(x, 1), 2) })")]
+    // A fused count over a lazy receiver: deferred literal cells, a mapper, an inner scan and the counted predicate.
+    [InlineData("S(k) = trace(k)\n[S(1), S(2), S(3)].map({ trace(x) + 1 }).filter({ trace(x) > 2 }).filter({ trace(x) > 0 }).count")]
     public async Task CancellationAtEveryEffect_KeepsCountersAndEffects_OnThreeRoutes(string body)
     {
         var source = "Probe = 0\nProbe\n" + body;
