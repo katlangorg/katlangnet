@@ -91,8 +91,8 @@ environment; this module does not use it); canonicity of a
 builtin list result beyond the premise; the alias resolution premise (resolution is not shown to
 succeed); `PlainRows` for steps with bare parameter, call, dot-member, capture, name, block,
 selection or spread rows — their values come from cells and callees. Extending the proof to these
-rows in closed runs from `EvalState.empty` requires reasoning about reachable slot values; arbitrary-binder
-`FuelReached` (E-7); C#, which stays finite evidence (E-16).
+rows in closed runs from `EvalState.empty` requires reasoning about reachable slot values; C#, which
+stays finite evidence (E-16).
 -/
 
 namespace KatLang.FiniteLoopSurface

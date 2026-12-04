@@ -18,17 +18,21 @@ This module is row CONTROL only. Its connection to the production evaluator (CF-
 `ActivatedBody.readRows` (one body entry, ONE `form pushedCtx env` closure for every row), the
 production `formOutputRow` as one `evalCounted` plus `OutputRows.items` (an exact equation), the
 finite-use converse that makes the production `whileVerdictSlots` EQUAL its activated-body run
-wherever that completes, and these laws restated about the production operation
+wherever that completes, these laws restated about the production operation
 (`production_cf1_*`, `production_cf2_*`, `production_cf5_*`, …), with the separately stated
-cell- and cache-sharing subclaims.
+cell- and cache-sharing subclaims, and the round's dispatch (`runNeedWhileRound`) in both
+directions: the round is its dispatch wherever either side completes (`runNeedWhileRound_run_iff`),
+and up to the normalization of incompleteness with no premise (`runNeedWhileRound_normalized`),
+over binder and family channels that are themselves finite (`finite_bindNeedPatterns`,
+`finite_selectNeedFamilyBranch`).
 
 What is NOT proved here or there, and stays a source-level, executable or open fact:
 
 * that every ordinary expression evaluation routes its property reads through the production
   property access with stable key inputs (evaluator internals); owner-context stability for a
   fixed LOCAL-only binding across rows is proved in `OwnerContextStability.lean`;
-* the round's dispatch (`runNeedWhileRound`) is proved only for COMPLETED runs
-  (`production_unfolds`); the binder/family channels are not covered by the finite-use converse;
+* termination: the round equations are about one round and bound neither the number of rounds nor
+  the fuel;
 * anything about C# (budgets, cancellation, host effects, random draws, async suspension):
   those are covered by the C# differential tests (`LoopConditionFirstTests`);
 * whole-run heap/cache refinement and the reachable-state / active-cell obligations: still open.

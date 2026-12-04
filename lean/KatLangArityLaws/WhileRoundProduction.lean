@@ -46,12 +46,16 @@ ordinary row formation it passes, and the production operations themselves.
   `production_builtin_body_refused`): the existing row-control theorems composed with the boundary,
   stated about the production `whileVerdictSlots`, with the rows formed by the production
   `formOutputRow` in the ONE entered context.
-* **The round's dispatch** (`runNeedWhileRound_user`, `…_family`, `…_builtin`, `…_alias`): a
-  completed production round is the ONE dispatcher `runNeedStepWith` — binder or family dispatch,
-  then exactly ONE production `whileVerdictSlots` of the bound/selected body (no second dispatch,
-  no second body for the transitions) — or the atomic builtin route, or one alias resolution. These
-  are `production_unfolds` instances and keep its completion premise (the binder's recursive
-  channels are not covered by `FuelReached` here).
+* **The round's dispatch** (`runNeedWhileRound_user`, `…_family`, `…_builtin`, `…_alias`, and
+  `runNeedWhileRound_run_iff`, `…_normalized`): a production round is the ONE dispatcher
+  `runNeedStepWith` — binder or family dispatch, then exactly ONE production `whileVerdictSlots` of
+  the bound/selected body (no second dispatch, no second body for the transitions) — or the atomic
+  builtin route, or one alias resolution. A completed round is its dispatch (`production_unfolds`),
+  a completed dispatch is the round (`runNeedWhileRound_folds` and its four shape forms,
+  `production_folds`), and with no premise the two are equal up to the normalization of
+  incompleteness (`production_fixpoint`). The binder and family channels are finite
+  (`finite_bindNeedPatterns`, `finite_bindUserHead`, `finite_selectNeedFamilyBranch`). Each is an
+  equation about ONE round.
 * **Shared cells** (`needBindingContext_run`, `completed_cell_reused_after`): the entered context's
   parameter cells are the binder's addresses; a cell completed during discovery stays completed
   with the same outcome through every later production run (`ProductionDiscipline`), and its
@@ -72,14 +76,14 @@ that premise is derived from the intervening production operations in
 
 NOT claimed here (open): that every ordinary expression evaluation routes its property reads
 through `evalZeroArgPropertyAccessCounted` with the same key inputs (evaluator internals); key
-injectivity; `FuelReached` for the binder/family channels
-(the round's dispatch equations keep a completion premise); whole-run
+injectivity; the round's raw (unnormalized) equation where neither side completes (an incomplete
+production round keeps its entry state, the dispatch may keep another); whole-run
 heap/cache refinement, reachable-state / active-cell discipline, termination and R7; anything
 about C# (budgets, cancellation, host effects, random draws, async suspension, planning).
 
 The `.whileBuiltin` and `.repeatBuiltin` drivers over these rounds, an atomic production subcall
-each, are `KatLangArityLaws/FiniteLoopCorrespondence.lean` (FG-L1), which also compares a step with
-the ordinary call without `FuelReached` for the binder.
+each, are `KatLangArityLaws/FiniteLoopCorrespondence.lean` (FG-L1), which also states the `repeat`
+round's dispatch in both directions and compares a step with the ordinary call over the fuel chain.
 -/
 
 namespace KatLang.WhileRoundProduction
@@ -691,14 +695,33 @@ theorem production_builtin_body_refused (b : Builtin) (ctx : EvalCtx) (env : Val
 
 /-! ## 5. The round's dispatch: one invocation, then ONE body reader
 
-A completed production `while` round (`runNeedWhileRound`) is the ONE dispatcher `runNeedStepWith`
-over production (`production_unfolds`), with the production `whileVerdictSlots` as the row reader:
-a user step binds through the one binder and reads its body ONCE; a clause family dispatches ONCE
-and reads the ONE selected (already activated) body; a builtin is one atomic row; an alias resolves
-its target once and is that target's round. The family's selection, binder activation
-(`needActivateBranch` / `wireSelectedBranchBody`) and body entry are separate operations: the
-body entry is `readRows`'s, performed once inside that one `whileVerdictSlots` call. These keep
-`production_unfolds`' completion premise — the binder channels are not proved `Finite` here. -/
+A production `while` round (`runNeedWhileRound`) is the ONE dispatcher `runNeedStepWith` over
+production, with the production `whileVerdictSlots` as the row reader: a user step binds through
+the one binder and reads its body ONCE; a clause family dispatches ONCE and reads the ONE selected
+(already activated) body; a builtin is one atomic row; an alias resolves its target once and is
+that target's round. The family's selection, binder activation (`needActivateBranch` /
+`wireSelectedBranchBody`) and body entry are separate operations: the body entry is `readRows`'s,
+performed once inside that one `whileVerdictSlots` call.
+
+The equation holds in both directions. A completed round is its dispatch
+(`runNeedWhileRound_unfolds` and the shape forms `runNeedWhileRound_user`, `…_family`, `…_builtin`,
+`…_alias`: `production_unfolds`). A completed dispatch is the round (`runNeedWhileRound_folds` and
+`…_user_folds`, `…_family_folds`, `…_builtin_folds`, `…_alias_folds`: `production_folds`). So the
+two complete together (`runNeedWhileRound_completes_iff`) and agree on every completed outcome and
+exit state, an ordinary error included (`runNeedWhileRound_run_iff`). With no premise they are
+equal up to the normalization of incompleteness (`runNeedWhileRound_normalized`,
+`…_user_normalized`, `…_family_normalized`: `production_fixpoint`). The raw equation is not
+claimed: an incomplete production round keeps its entry state, while its dispatch may keep another
+(`EvaluatorCore` § Finite use).
+
+The channels the dispatch passes to the binder and the family dispatcher are finite
+(`finite_bindNeedPatterns`, `finite_bindUserHead`, `finite_selectNeedFamilyBranch`): each has an
+ordered dialogue, so it is reached at finite fuel wherever it completes over production. The fold
+equations do not depend on this, since `production_folds` holds for every call.
+
+These are equations about ONE round. They bound neither the number of rounds nor the fuel. The
+drivers' traces (`FiniteLoopCorrespondence.lean`) keep each round as one atomic production subcall
+and still describe completed driver runs only. -/
 
 theorem runNeedWhileRound_unfolds (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced)
     (stepName : String) (s : EvalState)
@@ -765,6 +788,188 @@ theorem runNeedWhileRound_alias (p : Option ScopeCtx) (o : List Expr) (pr : List
         let target ← resolveAliasTarget (.alias p o pr t d) ctx
         runNeedWhileRound target ctx env cells stepName).runState s := by
   rw [runNeedWhileRound_unfolds _ ctx env cells stepName s hc]; rfl
+
+/-- **The round's dispatch, CONVERSE direction.** Wherever the dispatch over production completes,
+    an ordinary error included, the production round completes with exactly its outcome and exit
+    state (`EvaluatorCore.production_folds` at `.runNeedWhileRound`). -/
+theorem runNeedWhileRound_folds (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced)
+    (stepName : String) (s : EvalState)
+    (hc : ProductionCompletes (EvalBody.runNeedStepWith evalUnbounded whileVerdictSlots
+        (fun out => WhileRound.ofSupply (loopStepBuiltinRows out))
+        (fun target => runNeedWhileRound target ctx env cells stepName) step ctx env cells stepName) s) :
+    (runNeedWhileRound step ctx env cells stepName).runState s =
+      (EvalBody.runNeedStepWith evalUnbounded whileVerdictSlots
+        (fun out => WhileRound.ofSupply (loopStepBuiltinRows out))
+        (fun target => runNeedWhileRound target ctx env cells stepName) step ctx env cells stepName).runState s :=
+  production_folds (.runNeedWhileRound step ctx env cells stepName) s hc
+
+/-- A production round and its dispatch over production complete from the same states. -/
+theorem runNeedWhileRound_completes_iff (step : Algorithm) (ctx : EvalCtx) (env : ValEnv)
+    (cells : List NeedSupply.Sourced) (stepName : String) (s : EvalState) :
+    ProductionCompletes (runNeedWhileRound step ctx env cells stepName) s ↔
+      ProductionCompletes (EvalBody.runNeedStepWith evalUnbounded whileVerdictSlots
+        (fun out => WhileRound.ofSupply (loopStepBuiltinRows out))
+        (fun target => runNeedWhileRound target ctx env cells stepName) step ctx env cells stepName) s :=
+  production_completes_iff_step (.runNeedWhileRound step ctx env cells stepName) s
+
+/-- **A round IS its dispatch on every completed outcome**, in both directions: for a completed
+    outcome `r` (a verdict or an ordinary error, with its exit state), the production round returns
+    `r` exactly when its dispatch over production does. A premise of a `while` trace about one round
+    can therefore be read off that round's dispatch, and back. -/
+theorem runNeedWhileRound_run_iff (step : Algorithm) (ctx : EvalCtx) (env : ValEnv)
+    (cells : List NeedSupply.Sourced) (stepName : String) (s : EvalState)
+    (r : Except Error (Option (List Result)) × EvalState) (hr : r.1 ≠ .error .fuelExhausted) :
+    (runNeedWhileRound step ctx env cells stepName).runState s = r ↔
+      (EvalBody.runNeedStepWith evalUnbounded whileVerdictSlots
+        (fun out => WhileRound.ofSupply (loopStepBuiltinRows out))
+        (fun target => runNeedWhileRound target ctx env cells stepName) step ctx env cells stepName).runState s = r := by
+  constructor
+  · intro h
+    rw [← h]
+    exact (runNeedWhileRound_unfolds step ctx env cells stepName s
+      (by unfold ProductionCompletes; rw [h]; exact hr)).symm
+  · intro h
+    rw [← h]
+    exact runNeedWhileRound_folds step ctx env cells stepName s
+      (by unfold ProductionCompletes; rw [h]; exact hr)
+
+/-- **The round's dispatch with no premise**: equal up to the normalization of incompleteness
+    (`EvaluatorCore.production_fixpoint` at `.runNeedWhileRound`). Where neither side completes, the
+    raw exit states may differ. -/
+theorem runNeedWhileRound_normalized (step : Algorithm) (ctx : EvalCtx) (env : ValEnv)
+    (cells : List NeedSupply.Sourced) (stepName : String) :
+    (runNeedWhileRound step ctx env cells stepName).normalizeIncomplete =
+      (EvalBody.runNeedStepWith evalUnbounded whileVerdictSlots
+        (fun out => WhileRound.ofSupply (loopStepBuiltinRows out))
+        (fun target => runNeedWhileRound target ctx env cells stepName) step ctx env cells stepName).normalizeIncomplete :=
+  production_fixpoint (.runNeedWhileRound step ctx env cells stepName)
+
+/-- The user step, CONVERSE direction (`runNeedWhileRound_user`): wherever the one binder, the
+    fresh binding context and the ONE body reading complete over production, the round has exactly
+    their outcome and exit state. -/
+theorem runNeedWhileRound_user_folds (p : Option ScopeCtx) (pp : List ParameterPattern) (o : List Expr)
+    (pr : List PropDef) (out : List Expr) (d : Option PropertyIdentity)
+    (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String) (s : EvalState)
+    (hc : ProductionCompletes (do
+        let some bindings ← bindUserHead
+            ((Algorithm.parameterPatterns (.mk p pp o pr out d)).map NeedPattern.ofParameter) (cells.map Prod.fst)
+          | throw Error.badArity
+        let next ← needBindingContext ctx bindings
+        whileVerdictSlots (.mk p pp o pr out d) { next with enteringInvocation := true }
+          (ValEnv.shadow env (Algorithm.params (.mk p pp o pr out d))) : EvalM _) s) :
+    (runNeedWhileRound (.mk p pp o pr out d) ctx env cells stepName).runState s =
+      (do
+        let some bindings ← bindUserHead
+            ((Algorithm.parameterPatterns (.mk p pp o pr out d)).map NeedPattern.ofParameter) (cells.map Prod.fst)
+          | throw Error.badArity
+        let next ← needBindingContext ctx bindings
+        whileVerdictSlots (.mk p pp o pr out d) { next with enteringInvocation := true }
+          (ValEnv.shadow env (Algorithm.params (.mk p pp o pr out d))) : EvalM _).runState s :=
+  runNeedWhileRound_folds _ ctx env cells stepName s hc
+
+/-- The user step with NO premise, up to the normalization of incompleteness. -/
+theorem runNeedWhileRound_user_normalized (p : Option ScopeCtx) (pp : List ParameterPattern) (o : List Expr)
+    (pr : List PropDef) (out : List Expr) (d : Option PropertyIdentity)
+    (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String) :
+    (runNeedWhileRound (.mk p pp o pr out d) ctx env cells stepName).normalizeIncomplete =
+      (do
+        let some bindings ← bindUserHead
+            ((Algorithm.parameterPatterns (.mk p pp o pr out d)).map NeedPattern.ofParameter) (cells.map Prod.fst)
+          | throw Error.badArity
+        let next ← needBindingContext ctx bindings
+        whileVerdictSlots (.mk p pp o pr out d) { next with enteringInvocation := true }
+          (ValEnv.shadow env (Algorithm.params (.mk p pp o pr out d))) : EvalM _).normalizeIncomplete :=
+  runNeedWhileRound_normalized _ ctx env cells stepName
+
+/-- A clause family, CONVERSE direction (`runNeedWhileRound_family`): wherever the ONE dispatch and
+    the ONE reading of the selected body complete over production, the round has exactly their
+    outcome and exit state. -/
+theorem runNeedWhileRound_family_folds (p : Option ScopeCtx) (o : List Expr) (br : List CondBranch)
+    (d : Option PropertyIdentity) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String)
+    (s : EvalState)
+    (hc : ProductionCompletes (withCtx s!"while evaluating call to {stepName}" do
+        let (body, next, values) ← selectNeedFamilyBranch bindingChannels (.conditional p o br d) (cells.map Prod.fst) ctx env stepName
+        whileVerdictSlots body next values) s) :
+    (runNeedWhileRound (.conditional p o br d) ctx env cells stepName).runState s =
+      (withCtx s!"while evaluating call to {stepName}" do
+        let (body, next, values) ← selectNeedFamilyBranch bindingChannels (.conditional p o br d) (cells.map Prod.fst) ctx env stepName
+        whileVerdictSlots body next values).runState s :=
+  runNeedWhileRound_folds _ ctx env cells stepName s hc
+
+/-- A clause family with NO premise, up to the normalization of incompleteness. -/
+theorem runNeedWhileRound_family_normalized (p : Option ScopeCtx) (o : List Expr) (br : List CondBranch)
+    (d : Option PropertyIdentity) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String) :
+    (runNeedWhileRound (.conditional p o br d) ctx env cells stepName).normalizeIncomplete =
+      (withCtx s!"while evaluating call to {stepName}" do
+        let (body, next, values) ← selectNeedFamilyBranch bindingChannels (.conditional p o br d) (cells.map Prod.fst) ctx env stepName
+        whileVerdictSlots body next values).normalizeIncomplete :=
+  runNeedWhileRound_normalized _ ctx env cells stepName
+
+/-- A builtin step, CONVERSE direction (`runNeedWhileRound_builtin`). -/
+theorem runNeedWhileRound_builtin_folds (b : Builtin) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced)
+    (stepName : String) (s : EvalState)
+    (hc : ProductionCompletes (withCtx s!"while evaluating call to {stepName}" do
+        let out ← applyBuiltinCountedResolved b (cells.map fun (address, source?) =>
+          ({ algorithm := Algorithm.ofExpr (.emptySequence 0), need? := some address, source? := source? } : ResolvedArgumentAlgorithm)) ctx env
+        WhileRound.ofSupply (loopStepBuiltinRows out)) s) :
+    (runNeedWhileRound (.builtin b) ctx env cells stepName).runState s =
+      (withCtx s!"while evaluating call to {stepName}" do
+        let out ← applyBuiltinCountedResolved b (cells.map fun (address, source?) =>
+          ({ algorithm := Algorithm.ofExpr (.emptySequence 0), need? := some address, source? := source? } : ResolvedArgumentAlgorithm)) ctx env
+        WhileRound.ofSupply (loopStepBuiltinRows out)).runState s :=
+  runNeedWhileRound_folds _ ctx env cells stepName s hc
+
+/-- For either alias reference flag, a completed resolution followed by the target's round gives
+    the alias round's outcome and exit state. -/
+theorem runNeedWhileRound_alias_folds (p : Option ScopeCtx) (o : List Expr) (pr : List PropDef) (t : Expr)
+    (d : Option PropertyIdentity) (reference : Bool) (ctx : EvalCtx) (env : ValEnv)
+    (cells : List NeedSupply.Sourced) (stepName : String) (s : EvalState)
+    (hc : ProductionCompletes (do
+        let target ← resolveAliasTarget (.alias p o pr t d reference) ctx
+        runNeedWhileRound target ctx env cells stepName) s) :
+    (runNeedWhileRound (.alias p o pr t d reference) ctx env cells stepName).runState s =
+      (do
+        let target ← resolveAliasTarget (.alias p o pr t d reference) ctx
+        runNeedWhileRound target ctx env cells stepName).runState s :=
+  runNeedWhileRound_folds _ ctx env cells stepName s hc
+
+/-! ### The binder and family channels are finite
+
+The binder `bindNeedPatterns` at the channels `rec.bindingChannels` of the evaluator answer, the
+head binder `EvalBody.bindUserHead` of the user step and of the ordinary user call, and the family
+dispatcher `selectNeedFamilyBranch` each have an ordered dialogue, for every pattern list, cell
+supply, family flag and callee. They are therefore `Finite` (`Sequential.finite`): monotone, and
+wherever such a run completes over production some fuel iterate gives exactly its outcome and exit
+state. -/
+
+theorem finite_bindNeedPatterns (patterns : List NeedPattern) (cells : List Nat) (family : Bool) :
+    Finite (fun rec : EvalRec => bindNeedPatterns rec.bindingChannels patterns cells family) :=
+  (by dialogue : EvaluatorDialogue.Sequential _).finite
+
+theorem finite_bindUserHead (patterns : List NeedPattern) (cells : List Nat) :
+    Finite (fun rec : EvalRec => EvalBody.bindUserHead rec patterns cells) :=
+  (by dialogue : EvaluatorDialogue.Sequential _).finite
+
+theorem finite_selectNeedFamilyBranch (a : Algorithm) (cells : List Nat) (ctx : EvalCtx) (env : ValEnv)
+    (name : String) :
+    Finite (fun rec : EvalRec => selectNeedFamilyBranch rec.bindingChannels a cells ctx env name) :=
+  (by dialogue : EvaluatorDialogue.Sequential _).finite
+
+/-- info: 'KatLang.WhileRoundProduction.runNeedWhileRound_run_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms runNeedWhileRound_run_iff
+
+/-- info: 'KatLang.WhileRoundProduction.runNeedWhileRound_normalized' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms runNeedWhileRound_normalized
+
+/-- info: 'KatLang.WhileRoundProduction.finite_bindNeedPatterns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms finite_bindNeedPatterns
+
+/-- info: 'KatLang.WhileRoundProduction.finite_selectNeedFamilyBranch' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms finite_selectNeedFamilyBranch
 
 /-! ## 6. Shared parameter cells -/
 

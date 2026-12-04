@@ -34,25 +34,32 @@ call boundary. It changes no definition of `KatLang.lean`.
 | `applyBuiltinCounted` (`.repeatBuiltin`, `.whileBuiltin`) | `metaLoopCaptureSourced_run`, `repeat_setup_order` over abstract capabilities | The arm IS the setup at the real channels: `repeat_arm`, `while_arm` (definitional), `repeat_completes_iff`, `while_completes_iff`, `repeat_setup_stages`, `while_setup_stages` | All cell-backed arguments of a captured plan; failures `repeat_capture_failure`, `repeat_count_failure`, `repeat_negative_count` |
 | `repeatLoop` (local to the arm) | none | Equations and composition `repeatDriver_zero/succ/add`; finite derivation `repeat_trace_iff` | Every `n`, every step; each round an atomic production subcall |
 | `EvalBody.whileLoop` | `production_unfolds` only | Finite derivation with both directions `while_trace_iff` | Every completed run; the round an atomic production subcall |
+| One round: `runNeedStepSlots`, `runNeedWhileRound` | `production_unfolds`; `runNeedWhileRound_user` and siblings (completed round) | The round IS its dispatch in both directions: `runNeedStepSlots_run_iff`, `…_folds`, `…_user_folds`, `…_family_folds`; with no premise `runNeedStepSlots_normalized` (and `WhileRoundProduction.runNeedWhileRound_run_iff`, `…_normalized`) | Every round and entry state: exact where either side completes, up to `normalizeIncomplete` otherwise |
 | Final boundary (LOOP-07) | `zero_state_result` | `Finished`, `finish_iff`, `repeat_after_setup_iff`, `while_after_setup_iff`; the read of a state cell: `demand_ready` (plain slot), `demand_ready_alias` (deferred item: the position), `repeat_one_round_materialized` | Every completed run |
 | One step against an ordinary call | none | `reader_agreement`, `user_step_agreement`, `family_step_agreement`, `count_one_user`, `count_one_family`, `repeat_builtin_count_one` | `UserStep` + `UserRowsBounded`, or `FamilyRowsBounded`; final slot readback in the count-one equations also takes `PlainRows` |
 | Whole builtin | none | `repeat_builtin_iff`, `while_builtin_iff` | From a completed `RepeatSetup` / `WhileSetup` |
 | Effects | `evalUnbounded_disciplined`, `evalUnbounded_linkDisc`, `cache_entries_survive` | `repeat_trace_retained`, `while_trace_retained`, `projection_reused` | Every finite run, ordinary errors included |
 
-## Completion transfer without `FuelReached` for the binder
+## Completion transfer through the binder
 
 `production_unfolds` runs one way. Its converse at a step equation is `production_eq_of_step`
 (`EvaluatorCore.production_folds` read through the equation), and it is what the arms and the
 drivers use: their bodies call the step as ONE atomic production subcall. The loop signatures'
 binder uses neither channel (`repeat_binder_channel_free`).
 
-The comparison of a loop step with an ordinary call must see INSIDE both, and `Finite` is not
-proved for an arbitrary binder. It is not needed: `CompletedAt B s r` says `B` reaches `r` over
-some fuel iterate, `completedAt_step` identifies a completed operation with its completed body over
-the fuel chain, and `completedAt_bind_*` decompose and recompose it. The two operations run the
-SAME activation at the SAME fuel, so a completed binder or dispatcher on one side is a
-completed one on the other (`shared_activation_forward`, `shared_activation_backward`); what
-differs is the reader, whose bodies ARE `Finite` (`reader_agreement`).
+The comparison of a loop step with an ordinary call must see INSIDE both. It is stated over the
+fuel chain: `CompletedAt B s r` says `B` reaches `r` over some fuel iterate, `completedAt_step`
+identifies a completed operation with its completed body over the fuel chain, and
+`completedAt_bind_*` decompose and recompose it. The two operations run the SAME activation at the
+SAME fuel, so a completed binder or dispatcher on one side is a completed one on the other
+(`shared_activation_forward`, `shared_activation_backward`); what differs is the reader, whose
+bodies ARE `Finite` (`reader_agreement`). These relational lemmas need only a MONOTONE activation
+and stay stated for every one. The two activations the loop and the ordinary call actually run
+are moreover sequential, hence `Finite` (`finite_userActivation`, `finite_familyActivation`; their
+binder and dispatcher channels are `WhileRoundProduction.finite_bindUserHead`,
+`finite_selectNeedFamilyBranch`), so for them a completed run over the fuel chain IS a completed
+production run (`completedAt_iff_of_sequential`, `completedAt_userActivation_iff`,
+`completedAt_familyActivation_iff`, `user_activation_domain_of_production`).
 
 ## The observation relation, and why the direct equality is narrow
 
@@ -86,8 +93,13 @@ row one cell, though both finish as one value.
 ## What stays open
 
 * A round stays an ATOMIC production subcall in `RepeatTrace` and `WhileTrace`. Its expansion is
-  `runNeedWhileRound_*` (`WhileRoundProduction.lean`), which keeps its completion premise.
-  `FuelReached` for an arbitrary binder is not proved; nothing here needs it.
+  an equation about that ONE round: `runNeedStepSlots_run_iff` here and
+  `WhileRoundProduction.runNeedWhileRound_run_iff` rewrite a completed round to its completed
+  dispatch and back, and `runNeedStepSlots_normalized` / `runNeedWhileRound_normalized` relate
+  them with no premise, up to the normalization of incompleteness. These rewrites apply after
+  `invokeNeed` returns a step algorithm. A projection error or refusal ends the trace before
+  dispatch. The zero-count `repeat` trace has no round. The derivations in `repeat_trace_iff` and
+  `while_trace_iff` characterize completed driver runs.
 * Builtin and alias steps stay on the generic driver. `builtin_step_run` and `alias_step_run` give
   their dispatch; the only ordinary-call facts here are `ordinary_builtin_is_step_application` —
   over the SAME sourced supply, so the written slots a builtin's VALUE-demand report reads are the
@@ -196,6 +208,20 @@ theorem completedAt_step (c : EvalCall) (s : EvalState) (r : Except Error c.Ret 
       change (evalFuel (k + 1) c).runState s = r at hm
       rw [evalFuel_succ] at hm
       exact ⟨hr, k, body_of_normalized _ s r hr hm⟩
+
+/-- **For a sequential computation, completion over the fuel chain IS completion over production**,
+    with the same outcome and state: monotone one way (`CompletedAt.production`), reached at finite
+    fuel the other (`EvaluatorDialogue.Sequential.fuelReached`). The relational lemmas of this
+    module stay stated for every monotone computation; this specializes them where an ordered
+    dialogue is proved. -/
+theorem completedAt_iff_of_sequential {α : Type} {B : EvalRec → EvalM α}
+    (hB : EvaluatorDialogue.Sequential B) (s : EvalState) (r : Except Error α × EvalState) :
+    CompletedAt B s r ↔ ((B evalUnbounded).runState s = r ∧ r.1 ≠ .error .fuelExhausted) := by
+  constructor
+  · intro h; exact ⟨h.production hB.monotone, h.1⟩
+  · rintro ⟨h, hr⟩
+    obtain ⟨m, hm⟩ := hB.fuelReached s (by unfold ProductionCompletes; rw [h]; exact hr)
+    exact ⟨hr, m, hm.trans h⟩
 
 theorem error_ne_fuel {α β : Type} {e : Error} (h : (Except.error e : Except Error α) ≠ .error .fuelExhausted) :
     (Except.error e : Except Error β) ≠ .error .fuelExhausted :=
@@ -825,6 +851,22 @@ theorem monotone_userActivation (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (
   unfold userActivation
   exact (monotone_bind _ _ _ (monotone_head _ _) (monotone_const _))
 
+/-- A user activation is finite: its head binder and binding context have an ordered dialogue
+    (the binder alone is `WhileRoundProduction.finite_bindUserHead`). -/
+theorem finite_userActivation (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List Nat) :
+    Finite (userActivation a ctx env cells) :=
+  EvaluatorDialogue.Sequential.finite (B := fun rec => userActivation a ctx env cells rec)
+    (by unfold userActivation; dialogue)
+
+/-- A user activation completes over the fuel chain exactly where it completes over production,
+    with the same outcome and state. -/
+theorem completedAt_userActivation_iff (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List Nat)
+    (s : EvalState) (r : Except Error Activation × EvalState) :
+    CompletedAt (userActivation a ctx env cells) s r ↔
+      ((userActivation a ctx env cells evalUnbounded).runState s = r ∧ r.1 ≠ .error .fuelExhausted) :=
+  completedAt_iff_of_sequential (B := fun rec => userActivation a ctx env cells rec)
+    (by unfold userActivation; dialogue) s r
+
 /-- A user step with written output, passing the body checks, without a value view. -/
 structure UserStep (a : Algorithm) : Prop where
   user : ∃ p pp o pr e rows d, a = .mk p pp o pr (e :: rows) d
@@ -917,6 +959,14 @@ theorem user_activation_domain (a : Algorithm) (h : UserStep a) (ctx : EvalCtx) 
         exact ⟨hn, h.checks, hrows b t₁ next _ hbp hnb⟩
   · cases he
 
+/-- `user_activation_domain` for an activation completed over production. -/
+theorem user_activation_domain_of_production (a : Algorithm) (h : UserStep a) (ctx : EvalCtx) (env : ValEnv)
+    (cells : List Nat) (s : EvalState) (hrows : UserRowsBounded a ctx env cells s) (p : Activation)
+    (t : EvalState) (hp : (userActivation a ctx env cells evalUnbounded).runState s = (.ok p, t)) :
+    ActivationDomain p t :=
+  user_activation_domain a h ctx env cells s hrows p t
+    ((completedAt_userActivation_iff a ctx env cells s _).2 ⟨hp, nofun⟩)
+
 /-- **THE COUNT-ONE ROUND AGAINST THE ORDINARY CALL (user step).** Over the SAME supplied cells and
     from the SAME state, the loop step `runNeedStepSlots` and the ordinary call `evalNeedUserSupply`
     run the same binder and the same body: they complete together and reach the SAME state; the
@@ -956,6 +1006,23 @@ def familyActivation (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : Lis
 theorem monotone_familyActivation (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List Nat)
     (name : String) : monotone (familyActivation a ctx env cells name) := by
   unfold familyActivation; mono_tac
+
+/-- A family activation is finite: the dispatcher has an ordered dialogue
+    (`WhileRoundProduction.finite_selectNeedFamilyBranch`). -/
+theorem finite_familyActivation (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List Nat)
+    (name : String) : Finite (familyActivation a ctx env cells name) :=
+  EvaluatorDialogue.Sequential.finite (B := fun rec => familyActivation a ctx env cells name rec)
+    (by unfold familyActivation; dialogue)
+
+/-- A family activation completes over the fuel chain exactly where it completes over production,
+    with the same outcome and state. -/
+theorem completedAt_familyActivation_iff (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List Nat)
+    (name : String) (s : EvalState) (r : Except Error Activation × EvalState) :
+    CompletedAt (familyActivation a ctx env cells name) s r ↔
+      ((familyActivation a ctx env cells name evalUnbounded).runState s = r ∧
+        r.1 ≠ .error .fuelExhausted) :=
+  completedAt_iff_of_sequential (B := fun rec => familyActivation a ctx env cells name rec)
+    (by unfold familyActivation; dialogue) s r
 
 /-- Every activation the dispatcher completes with from `s` is in the ordinary-call domain. -/
 def FamilyRowsBounded (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List Nat) (name : String)
@@ -2604,5 +2671,162 @@ theorem loopStepName_run (loopName : String) (step : ResolvedArgumentAlgorithm) 
     obtain ⟨w, hw⟩ := hsrc a
     rw [EvalM.bind_runState, hw]
     exact ⟨_, rfl⟩
+
+/-! ## 11. The `repeat` round's dispatch, both directions
+
+A production `repeat` round (`runNeedStepSlots`) IS the ONE dispatcher `runNeedStepWith` over
+production with the supply reader `evalAlgOutputSlots`, as a `while` round is with
+`whileVerdictSlots` (`WhileRoundProduction` § 5). A completed round is its dispatch
+(`runNeedStepSlots_unfolds`). A completed dispatch is the round (`runNeedStepSlots_folds`, and for
+the user and family shapes `runNeedStepSlots_user_folds`, `runNeedStepSlots_family_folds`;
+`builtin_step_run` and `alias_step_run` above already state the builtin and alias shapes that way).
+The two agree on every completed outcome and exit state (`runNeedStepSlots_run_iff`). With no
+premise they are equal up to the normalization of incompleteness (`runNeedStepSlots_normalized`,
+`runNeedStepSlots_user_normalized`, `runNeedStepSlots_family_normalized`). These are equations
+about ONE round. `RepeatTrace` keeps each round as an atomic production subcall, and
+`repeat_trace_iff` still relates derivations to completed driver runs only. -/
+
+/-- A completed production `repeat` round is its dispatch over production (`production_unfolds`). -/
+theorem runNeedStepSlots_unfolds (step : Algorithm) (ctx : EvalCtx) (env : ValEnv)
+    (cells : List NeedSupply.Sourced) (name : String) (s : EvalState)
+    (hc : ProductionCompletes (runNeedStepSlots step ctx env cells name) s) :
+    (runNeedStepSlots step ctx env cells name).runState s =
+      (EvalBody.runNeedStepWith evalUnbounded evalAlgOutputSlots (fun out => pure (loopStepBuiltinRows out))
+        (fun target => runNeedStepSlots target ctx env cells name) step ctx env cells name).runState s :=
+  (production_unfolds (.runNeedStepSlots step ctx env cells name) s hc).symm
+
+/-- **The `repeat` round's dispatch, CONVERSE direction.** Wherever the dispatch over production
+    completes, an ordinary error included, the production round completes with exactly its outcome
+    and exit state (`EvaluatorCore.production_folds` at `.runNeedStepSlots`). -/
+theorem runNeedStepSlots_folds (step : Algorithm) (ctx : EvalCtx) (env : ValEnv)
+    (cells : List NeedSupply.Sourced) (name : String) (s : EvalState)
+    (hc : ProductionCompletes (EvalBody.runNeedStepWith evalUnbounded evalAlgOutputSlots
+        (fun out => pure (loopStepBuiltinRows out))
+        (fun target => runNeedStepSlots target ctx env cells name) step ctx env cells name) s) :
+    (runNeedStepSlots step ctx env cells name).runState s =
+      (EvalBody.runNeedStepWith evalUnbounded evalAlgOutputSlots (fun out => pure (loopStepBuiltinRows out))
+        (fun target => runNeedStepSlots target ctx env cells name) step ctx env cells name).runState s :=
+  production_folds (.runNeedStepSlots step ctx env cells name) s hc
+
+/-- A production `repeat` round and its dispatch over production complete from the same states. -/
+theorem runNeedStepSlots_completes_iff (step : Algorithm) (ctx : EvalCtx) (env : ValEnv)
+    (cells : List NeedSupply.Sourced) (name : String) (s : EvalState) :
+    ProductionCompletes (runNeedStepSlots step ctx env cells name) s ↔
+      ProductionCompletes (EvalBody.runNeedStepWith evalUnbounded evalAlgOutputSlots
+        (fun out => pure (loopStepBuiltinRows out))
+        (fun target => runNeedStepSlots target ctx env cells name) step ctx env cells name) s :=
+  production_completes_iff_step (.runNeedStepSlots step ctx env cells name) s
+
+/-- **A `repeat` round IS its dispatch on every completed outcome**, in both directions: for a
+    completed outcome `r` (a row supply or an ordinary error, with its exit state), the production
+    round returns `r` exactly when its dispatch over production does. A premise of `RepeatTrace`
+    about one round can therefore be read off that round's dispatch, and back. -/
+theorem runNeedStepSlots_run_iff (step : Algorithm) (ctx : EvalCtx) (env : ValEnv)
+    (cells : List NeedSupply.Sourced) (name : String) (s : EvalState)
+    (r : Except Error (List Result) × EvalState) (hr : r.1 ≠ .error .fuelExhausted) :
+    (runNeedStepSlots step ctx env cells name).runState s = r ↔
+      (EvalBody.runNeedStepWith evalUnbounded evalAlgOutputSlots (fun out => pure (loopStepBuiltinRows out))
+        (fun target => runNeedStepSlots target ctx env cells name) step ctx env cells name).runState s = r := by
+  constructor
+  · intro h
+    rw [← h]
+    exact (runNeedStepSlots_unfolds step ctx env cells name s
+      (by unfold ProductionCompletes; rw [h]; exact hr)).symm
+  · intro h
+    rw [← h]
+    exact runNeedStepSlots_folds step ctx env cells name s
+      (by unfold ProductionCompletes; rw [h]; exact hr)
+
+/-- **The `repeat` round's dispatch with no premise**: equal up to the normalization of
+    incompleteness (`EvaluatorCore.production_fixpoint` at `.runNeedStepSlots`). Where neither side
+    completes, the raw exit states may differ. -/
+theorem runNeedStepSlots_normalized (step : Algorithm) (ctx : EvalCtx) (env : ValEnv)
+    (cells : List NeedSupply.Sourced) (name : String) :
+    (runNeedStepSlots step ctx env cells name).normalizeIncomplete =
+      (EvalBody.runNeedStepWith evalUnbounded evalAlgOutputSlots (fun out => pure (loopStepBuiltinRows out))
+        (fun target => runNeedStepSlots target ctx env cells name) step ctx env cells name).normalizeIncomplete :=
+  production_fixpoint (.runNeedStepSlots step ctx env cells name)
+
+/-- The user step of a `repeat` round, CONVERSE direction: wherever the one binder, the fresh
+    binding context and the ONE supply reading complete over production, the round has exactly
+    their outcome and exit state. -/
+theorem runNeedStepSlots_user_folds (p : Option ScopeCtx) (pp : List ParameterPattern) (o : List Expr)
+    (pr : List PropDef) (out : List Expr) (d : Option PropertyIdentity)
+    (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (name : String) (s : EvalState)
+    (hc : ProductionCompletes (do
+        let some bindings ← bindUserHead
+            ((Algorithm.parameterPatterns (.mk p pp o pr out d)).map NeedPattern.ofParameter) (cells.map Prod.fst)
+          | throw Error.badArity
+        let next ← needBindingContext ctx bindings
+        evalAlgOutputSlots (.mk p pp o pr out d) { next with enteringInvocation := true }
+          (ValEnv.shadow env (Algorithm.params (.mk p pp o pr out d))) : EvalM _) s) :
+    (runNeedStepSlots (.mk p pp o pr out d) ctx env cells name).runState s =
+      (do
+        let some bindings ← bindUserHead
+            ((Algorithm.parameterPatterns (.mk p pp o pr out d)).map NeedPattern.ofParameter) (cells.map Prod.fst)
+          | throw Error.badArity
+        let next ← needBindingContext ctx bindings
+        evalAlgOutputSlots (.mk p pp o pr out d) { next with enteringInvocation := true }
+          (ValEnv.shadow env (Algorithm.params (.mk p pp o pr out d))) : EvalM _).runState s :=
+  runNeedStepSlots_folds _ ctx env cells name s hc
+
+/-- The user step of a `repeat` round with NO premise, up to the normalization of incompleteness. -/
+theorem runNeedStepSlots_user_normalized (p : Option ScopeCtx) (pp : List ParameterPattern) (o : List Expr)
+    (pr : List PropDef) (out : List Expr) (d : Option PropertyIdentity)
+    (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (name : String) :
+    (runNeedStepSlots (.mk p pp o pr out d) ctx env cells name).normalizeIncomplete =
+      (do
+        let some bindings ← bindUserHead
+            ((Algorithm.parameterPatterns (.mk p pp o pr out d)).map NeedPattern.ofParameter) (cells.map Prod.fst)
+          | throw Error.badArity
+        let next ← needBindingContext ctx bindings
+        evalAlgOutputSlots (.mk p pp o pr out d) { next with enteringInvocation := true }
+          (ValEnv.shadow env (Algorithm.params (.mk p pp o pr out d))) : EvalM _).normalizeIncomplete :=
+  runNeedStepSlots_normalized _ ctx env cells name
+
+/-- A clause family in a `repeat` round, CONVERSE direction: wherever the ONE dispatch and the ONE
+    supply reading of the selected body complete over production, the round has exactly their
+    outcome and exit state. -/
+theorem runNeedStepSlots_family_folds (p : Option ScopeCtx) (o : List Expr) (br : List CondBranch)
+    (d : Option PropertyIdentity) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (name : String)
+    (s : EvalState)
+    (hc : ProductionCompletes (withCtx s!"while evaluating call to {name}" do
+        let (body, next, values) ← selectNeedFamilyBranch bindingChannels (.conditional p o br d) (cells.map Prod.fst) ctx env name
+        evalAlgOutputSlots body next values) s) :
+    (runNeedStepSlots (.conditional p o br d) ctx env cells name).runState s =
+      (withCtx s!"while evaluating call to {name}" do
+        let (body, next, values) ← selectNeedFamilyBranch bindingChannels (.conditional p o br d) (cells.map Prod.fst) ctx env name
+        evalAlgOutputSlots body next values).runState s :=
+  runNeedStepSlots_folds _ ctx env cells name s hc
+
+/-- A clause family in a `repeat` round with NO premise, up to the normalization of
+    incompleteness. -/
+theorem runNeedStepSlots_family_normalized (p : Option ScopeCtx) (o : List Expr) (br : List CondBranch)
+    (d : Option PropertyIdentity) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (name : String) :
+    (runNeedStepSlots (.conditional p o br d) ctx env cells name).normalizeIncomplete =
+      (withCtx s!"while evaluating call to {name}" do
+        let (body, next, values) ← selectNeedFamilyBranch bindingChannels (.conditional p o br d) (cells.map Prod.fst) ctx env name
+        evalAlgOutputSlots body next values).normalizeIncomplete :=
+  runNeedStepSlots_normalized _ ctx env cells name
+
+/-- info: 'KatLang.FiniteLoop.runNeedStepSlots_run_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms runNeedStepSlots_run_iff
+
+/-- info: 'KatLang.FiniteLoop.runNeedStepSlots_normalized' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms runNeedStepSlots_normalized
+
+/-- info: 'KatLang.FiniteLoop.completedAt_iff_of_sequential' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms completedAt_iff_of_sequential
+
+/-- info: 'KatLang.FiniteLoop.finite_userActivation' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms finite_userActivation
+
+/-- info: 'KatLang.FiniteLoop.finite_familyActivation' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms finite_familyActivation
 
 end KatLang.FiniteLoop
