@@ -1,10 +1,18 @@
 using System.Diagnostics.Tracing;
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using KatLang.Formatting;
 using KatLang.Rendering;
 
 namespace KatLang.Tests.Formatting;
+
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class ArrayPoolTracingCollection
+{
+    // Verbose pool tracing allocates on every renting thread, including those measuring other tests.
+    public const string Name = "ArrayPool tracing";
+}
 
 /// <summary>
 /// Implementation-only allocation work in the rendering pipeline must not change a single
@@ -17,7 +25,8 @@ namespace KatLang.Tests.Formatting;
 /// through one limit check. Every expectation here is either FormatAtom's own text or written
 /// out by hand, so the tests pin agreement, not a second implementation.
 /// </summary>
-public class DirectAtomWritingTests
+[Collection(ArrayPoolTracingCollection.Name)]
+public class DirectAtomWritingTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static Decimal128 N(string literal) => literal switch
     {
@@ -214,6 +223,8 @@ public class DirectAtomWritingTests
                 counted++;
         }
 
+        output.WriteLine($"{RuntimeInformation.FrameworkDescription}: bytes in {Calls} calls: AppendAtom {written}, AtomLength {measured}, via text {viaText}; calls repeated after a pool allocation: {calls.Repeated}");
+
         Assert.Equal((Calls + 2L) * 6_178, lengths);
 
         // Rebuilding "6176" and "F6176" on fallback costs 64 bytes per call, or 128,000 bytes here, and the
@@ -223,6 +234,40 @@ public class DirectAtomWritingTests
         var allowance = Calls * 32L;
         Assert.True(written <= viaText + allowance, $"AppendAtom allocated {written} bytes; via text {viaText}; allowance {allowance}; calls repeated after a pool allocation: {calls.Repeated}");
         Assert.True(measured <= viaText + allowance, $"AtomLength allocated {measured} bytes; via text {viaText}; allowance {allowance}; calls repeated after a pool allocation: {calls.Repeated}");
+
+        // A failed TryFormat writes the whole number into pooled buffers and can leave the byte totals unchanged.
+        // Count rents after the byte passes. FormatAtom provides the one-format baseline on the same runtime.
+        const int WorkCalls = 100;
+        int writtenRents, measuredRents, viaTextRents;
+        long workLengths = 0;
+        using (calls.CountRents())
+        {
+            // One call of each path warms the rent events before they are counted.
+            ValueTextRenderer.AppendAtom(value, canonical, sink);
+            workLengths += ValueTextRenderer.AtomLength(value, canonical);
+            sink.Append(ValueTextRenderer.FormatAtom(value, canonical));
+
+            var rents = calls.Rents;
+            for (var i = 0; i < WorkCalls; i++)
+                ValueTextRenderer.AppendAtom(value, canonical, sink);
+            writtenRents = calls.Rents - rents;
+
+            rents = calls.Rents;
+            for (var i = 0; i < WorkCalls; i++)
+                workLengths += ValueTextRenderer.AtomLength(value, canonical);
+            measuredRents = calls.Rents - rents;
+
+            rents = calls.Rents;
+            for (var i = 0; i < WorkCalls; i++)
+                sink.Append(ValueTextRenderer.FormatAtom(value, canonical));
+            viaTextRents = calls.Rents - rents;
+        }
+
+        output.WriteLine($"Pool rents in {WorkCalls} calls: AppendAtom {writtenRents}, AtomLength {measuredRents}, via text {viaTextRents}");
+        Assert.Equal((WorkCalls + 1L) * 6_178, workLengths);
+        Assert.True(viaTextRents >= WorkCalls, $"Formatting the text rented {viaTextRents} pooled arrays in {WorkCalls} calls, so rents no longer show the formatting work");
+        Assert.True(writtenRents <= viaTextRents, $"AppendAtom rented {writtenRents} pooled arrays in {WorkCalls} calls; via text {viaTextRents}; bytes in {Calls} calls: {written}, via text {viaText}");
+        Assert.True(measuredRents <= viaTextRents, $"AtomLength rented {measuredRents} pooled arrays in {WorkCalls} calls; via text {viaTextRents}; bytes in {Calls} calls: {measured}, via text {viaText}");
     }
 
     /// <summary>
@@ -230,17 +275,26 @@ public class DirectAtomWritingTests
     /// buffer on this thread. The pool raises its BufferAllocated event synchronously on the renting thread, so a
     /// call between <see cref="Begin"/> and <see cref="End"/> that had to replace a pooled buffer is known exactly:
     /// its bytes are left out and the caller makes it again. A workload that makes the pool allocate on every call
-    /// never completes its count and fails at <paramref name="maxRepeated"/> repeated calls. One instance serves
+    /// never completes its count and fails at <paramref name="maxRepeated"/> repeated calls. Within
+    /// <see cref="CountRents"/> it also counts the rents made on this thread (<see cref="Rents"/>). One instance serves
     /// one thread.
     /// </summary>
     private sealed class PoolQuietCalls(int maxRepeated) : EventListener
     {
         [ThreadStatic] private static int t_poolAllocations;
+        [ThreadStatic] private static int t_poolRents;
+        private EventSource? _poolEvents;
         private int _poolAllocationsBefore;
         private long _allocatedBefore;
 
         /// <summary>The calls left out so far.</summary>
         internal int Repeated { get; private set; }
+
+        /// <summary>The rents this thread has made within <see cref="CountRents"/>.</summary>
+        internal int Rents => t_poolRents;
+
+        private EventSource PoolEvents
+            => _poolEvents ?? throw new InvalidOperationException("The listener never saw the shared pools' event source.");
 
         internal void Begin()
         {
@@ -264,16 +318,45 @@ public class DirectAtomWritingTests
             return false;
         }
 
+        /// <summary>
+        /// Counts this thread's rents until the returned scope ends. The pool raises BufferRented synchronously on the
+        /// renting thread for every rent, but only at the Verbose level, and while any listener asks for that level the
+        /// runtime builds an event for every rent and return on every thread of the process, allocating on that thread
+        /// (on .NET 11.0.0, 464 bytes for a rent and its return). Keep the scope short and out of byte measurements.
+        /// </summary>
+        internal RentCountScope CountRents()
+        {
+            EnableEvents(PoolEvents, EventLevel.Verbose);
+            return new RentCountScope(this);
+        }
+
         protected override void OnEventSourceCreated(EventSource eventSource)
         {
             if (eventSource.Name == "System.Buffers.ArrayPoolEventSource")
+            {
+                _poolEvents = eventSource;
                 EnableEvents(eventSource, EventLevel.Informational);
+            }
         }
 
         protected override void OnEventWritten(EventWrittenEventArgs eventData)
         {
             if (eventData.EventName == "BufferAllocated")
                 t_poolAllocations++;
+            else if (eventData.EventName == "BufferRented")
+                t_poolRents++;
+        }
+
+        /// <summary>Returns the listener from <see cref="CountRents"/> to the allocation events alone.</summary>
+        internal readonly struct RentCountScope(PoolQuietCalls calls) : IDisposable
+        {
+            // Lowering the level with EnableEvents would leave the runtime building the rent events for every thread:
+            // it narrows the events it builds only when a listener disables them.
+            public void Dispose()
+            {
+                calls.DisableEvents(calls.PoolEvents);
+                calls.EnableEvents(calls.PoolEvents, EventLevel.Informational);
+            }
         }
     }
 
