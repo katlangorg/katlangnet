@@ -14,6 +14,9 @@ changed. The only commit that touched `KatLang.lean` in that range is about the 
 > nominal key the same way (`AliasBindingCellKey`, ledger E-36); its textual form is frozen as
 > `AliasBindingCellKeyCorrespondence.legacyAliasBindingCellKey`, and the two make the same comparisons.
 
+> The production proof adapts §4 to the prepared public entry and the evaluator's ordered recursive calls.
+> Its checked domain and remaining per-body obligation are in E-37 of the [formal correspondence ledger](../../formal-correspondence-ledger.md).
+
 ## Result
 
 - **The two keys.** Lean keys a chase step by the activation of every level of the alias's declaring chain. C# keys
@@ -98,7 +101,7 @@ theorems are kernel-checked:
 
 **What is not proved.** That every chain a run builds satisfies `MintedChain`, with one `outer` for the whole run.
 This is a whole-run state invariant, like `ChainRecorded` in `KatLangArityLaws/NavigationAdmission.lean` §2, which
-also has only its writer-level lemma. The census checks the invariant at every visited step.
+also has only its writer-level lemma. The census checks the invariant at every visited step. The production follow-up is recorded in E-37.
 
 ## Evidence
 

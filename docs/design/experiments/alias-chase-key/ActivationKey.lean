@@ -200,7 +200,10 @@ def splitByLeanMergedByNearest : List Algorithm → Bool
 #guard (controlPair .exported).all fun a => (controlPair (.localCapturedAncestorParams ["p"])).all fun b =>
   leanKey a != leanKey b && nearestKey a != nearestKey b
 
-/-! ## 4. The domain argument, kernel-checked -/
+/-! ## 4. The domain argument, kernel-checked
+
+The production proof adapts this argument in `lean/KatLangArityLaws/ActivationChainMinting.lean`.
+Ledger E-37 records the checked domain and the remaining production obligation. -/
 
 /-- Every activated level `k` of the chain sits over the chain `outer k`. Both evaluators mint an
     activation once, over the chain it is entered in, and never re-parent an activated level (README,
