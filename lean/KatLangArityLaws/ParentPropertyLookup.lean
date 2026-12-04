@@ -57,9 +57,9 @@ NOT MERGED, BY DESIGN. The opens pass (`lookupOpenPropertiesInParentChain`,
 (`requiredParameterOwner?`) and the surface owner walk (`selectOwnedDeclaration`) keep their own
 walks and contracts. Nor is the head level of `lookupLexicalPropertyRaw` this walk's first step: there
 the head algorithm ITSELF is the owner and its member is wired in context (`childOfInContext`), which
-this walk never does. Nothing here is about C# (`Evaluator.LookupInParentsDirect` and
-`Evaluator.LookupInParentsDirectBinding` keep their two loops). Executable cases:
-`ParentPropertyLookupGuards.lean`.
+this walk never does. Nothing here is about C#, whose `Evaluator.LookupInParentsDirect` and
+`Evaluator.LookupInParentsDirectBinding` share one walk the same way (`Evaluator.TryFindParentProperty`).
+Executable cases: `ParentPropertyLookupGuards.lean`.
 -/
 
 namespace KatLang.ParentPropertyLookup

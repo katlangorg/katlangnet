@@ -1637,21 +1637,51 @@ public static partial class Evaluator
     // ── Lexical lookup (direct — no opens, used for open resolution) ────────
 
     /// <summary>
-    /// Lean: lookupInParentsDirect (Option). Iterative over the parent chain: scope
-    /// chains grow with structural nesting, and resolving a name from the deepest
-    /// evaluation frame must not add another O(chain) recursive burst on top of the
-    /// already-deep host stack.
+    /// THE STRUCTURAL PARENT DECLARATION SEARCH (Lean <c>parentProperty?</c>, ledger E-29): the nearest
+    /// level of the chain <paramref name="sc"/> — <paramref name="sc"/> itself first, then outward through
+    /// its parents — whose properties declare <paramref name="name"/> (any visibility), with that level's
+    /// FIRST property of the name, read through the run's property index
+    /// (<see cref="PropertyBindingIndexCache.Lookup"/>). The level is handed out AS FOUND: the original
+    /// scope object, never rebuilt, wired or wrapped, so each lookup derives its own result from it —
+    /// <see cref="LookupInParentsDirect"/> the member wired under it, <see cref="LookupInParentsDirectBinding"/>
+    /// also its declaring owner and binding. It consults no <c>open</c>, parameter, exposure or alias,
+    /// evaluates nothing, charges nothing and allocates nothing of its own (the run's index builds a wide
+    /// list's entry once per run). Iterative over the parent chain: scope chains grow with structural
+    /// nesting, and resolving a name from the deepest evaluation frame must not add another O(chain)
+    /// recursive burst on top of the already-deep host stack. The inlining hint lets the JIT keep the
+    /// loop inside each hot caller.
     /// </summary>
-    private static Algorithm? LookupInParentsDirect(ScopeCtx sc, string name, EvaluationBudget budget)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static bool TryFindParentProperty(ScopeCtx sc, string name, EvaluationBudget budget,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ScopeCtx? level,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Property? property)
     {
         for (ScopeCtx? current = sc; current is not null; current = current.Parent)
         {
-            if (budget.PropertyBindings.Lookup(current.Properties, name) is { } prop)
-                return WithParent(prop.Value, current);
+            if (budget.PropertyBindings.Lookup(current.Properties, name) is { } found)
+            {
+                level = current;
+                property = found;
+                return true;
+            }
         }
 
-        return null;
+        level = null;
+        property = null;
+        return false;
     }
+
+    /// <summary>
+    /// Lean: lookupInParentsDirect (Option). The ALGORITHM-only lookup: the member
+    /// <see cref="TryFindParentProperty"/> selects, wired under the level that declares it
+    /// (<see cref="WithParent"/>: a loaded module under that chain's root level). It builds no owner
+    /// or binding metadata: its consumers (<see cref="LookupLexicalDirect"/> and the head of an
+    /// <c>open</c> target, <see cref="ResolveAlgForOpen"/>) read only the algorithm.
+    /// </summary>
+    private static Algorithm? LookupInParentsDirect(ScopeCtx sc, string name, EvaluationBudget budget)
+        => TryFindParentProperty(sc, name, budget, out var level, out var property)
+            ? WithParent(property.Value, level)
+            : null;
 
     /// <summary>
     /// Direct lexical lookup: local properties + parent chain only (no opens).
@@ -2937,25 +2967,21 @@ public static partial class Evaluator
     private static EvalError.LocalOnlyProperty LocalOnlyPropertyError(string objectDesc, Property member)
         => new(objectDesc, member.Name, member.Exposure) { RequiredParameters = member.RequiredAncestorParameters };
 
-    // Iterative over the parent chain for the same reason as LookupInParentsDirect:
-    // no O(chain) recursion on top of the deepest evaluation stack.
+    /// <summary>
+    /// Lean: lookupInParentsStructuralProperty. The BINDING lookup of the parent chain, the half of
+    /// <see cref="LookupLexicalStructural"/> after the head's own level: the declaration
+    /// <see cref="TryFindParentProperty"/> selects, with its declaring owner and its member wired exactly as
+    /// <see cref="LookupInParentsDirect"/> wires it (the same <see cref="WithParent"/> under the same level).
+    /// </summary>
     private static ResolvedLexicalProperty? LookupInParentsDirectBinding(ScopeCtx sc, string name, EvaluationBudget budget)
-    {
-        for (ScopeCtx? current = sc; current is not null; current = current.Parent)
-        {
-            if (budget.PropertyBindings.Lookup(current.Properties, name) is { } prop)
-            {
-                // A host-built level has no evaluator owner: the level object itself is the
-                // declaring owner (CACHE-OWNER-D3), the very object the value is wired under.
-                return new ResolvedLexicalProperty(
-                    PropertyDeclaringOwner.OfLevel(current),
-                    prop,
-                    WithParent(prop.Value, current));
-            }
-        }
-
-        return null;
-    }
+        => TryFindParentProperty(sc, name, budget, out var level, out var property)
+            // An ownerless host level is itself the declaring owner (CACHE-OWNER-D3),
+            // including when WithParent wires a module under the chain root.
+            ? new ResolvedLexicalProperty(
+                PropertyDeclaringOwner.OfLevel(level),
+                property,
+                WithParent(property.Value, level))
+            : null;
 
     // ── Lexical resolution (ownership-first) ────────────────────────────────
 
@@ -2964,7 +2990,7 @@ public static partial class Evaluator
     /// Checks opens at each level of the parent chain as fallback.
     /// Lean: lookupOpensInParentChain → EvalM (Option Algorithm).
     /// <para>Lean's tail recursion over the parent chain is a loop here, for the same reason as
-    /// <see cref="LookupInParentsDirectBinding"/>: no O(chain) recursion on top of the deepest
+    /// <see cref="TryFindParentProperty"/>: no O(chain) recursion on top of the deepest
     /// evaluation stack, so this walk needs no host-stack probe of its own (Q-09a). Each level's
     /// open resolution returns before the next level is consulted, and that resolution probes
     /// per open-target link (<see cref="ResolveOpenPropAccess"/>) and per structure read
