@@ -2,7 +2,7 @@ import KatLangArityLaws.NavigationReread
 
 open KatLang KatLang.CallPlan KatLang.EvaluatorCore KatLang.PlanRouteBridge KatLang.MemberStability
 open KatLang.MemberSettled KatLang.NavigationReread KatLang.EvaluatorCacheLaws
-open KatLang.WhileRoundProduction (production_eq_of_finite finite_call production_of_answer_free)
+open KatLang.WhileRoundProduction (production_eq_of_step production_of_answer_free)
 
 /-!
 # Settled receiver navigation FROM THE PROBE, every receiver class (ledger E-18, step 1, M1)
@@ -313,8 +313,8 @@ theorem navSettled_of_navRuns : ∀ (target : Expr) (ctx : EvalCtx) (s t : EvalS
       unfold ProductionCompletes
       show ((projectParameterCallable x ctx).runState u).1 ≠ _
       rw [hcu]; nofun
-    exact (production_eq_of_finite (.projectNeedStructuralMember (.param x) ctx)
-      (fun rec => rec (.projectParameterCallable x ctx)) (fun _ => rfl) (finite_call _) u hcb).trans hcu
+    exact (production_eq_of_step (.projectNeedStructuralMember (.param x) ctx)
+      (fun rec => rec (.projectParameterCallable x ctx)) (fun _ => rfl) u hcb).trans hcu
   | .dotMember o n fb none, ctx, s, t, owner, hshape, hnav, hmint, hnorm, hq => by
     obtain ⟨a, p, t₁, hp, hl, hacc, hs, hc1, _, e2⟩ := navRuns_probe_member o n fb ctx s t owner hnav hmint
     have ih := navSettled_of_navRuns o ctx s t₁ a hshape hp hc1 (fun x o' v hx => hnorm x o' v hx) hq

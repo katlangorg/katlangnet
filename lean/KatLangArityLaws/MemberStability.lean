@@ -105,8 +105,7 @@ namespace KatLang.MemberStability
 
 open KatLang.PlanRouteBridge
 open KatLang.PlanConservativity (isAliasAlg resolveAliasTarget_not_alias resolved_body_not_alias)
-open KatLang.WhileRoundProduction (Finite finite_const finite_call finite_bind production_eq_of_finite
-  production_of_answer_free)
+open KatLang.WhileRoundProduction (Finite finite_of_step production_eq_of_step production_of_answer_free)
 open KatLang.MemoLinks (LinkHeapKept LinkKept evalUnbounded_linkDisc linkDisc_form)
 open KatLang.OwnerContextStability (ActivationPrefix production_retained Retained)
 
@@ -275,16 +274,13 @@ theorem resolved_origin_agrees_at (o₁ o₂ : CalleeOrigin) (g : Algorithm) (ar
     show EvalBody.evalResolvedCallCounted rec g args ctx env name o₁ = _
     rw [resolved_body_not_alias _ _ _ _ _ _ _ hg]
     rfl
-  have hfin : Finite (fun rec : EvalRec => NeedSupply.form rec.evalSupplySpread ctx env args >>= fun cells =>
-      rec (.evalSuppliedCallCounted o₁ g cells ctx env name)) :=
-    finite_bind (finite_form ctx env args) (fun _ => finite_call _)
   have hc₁ : ProductionCompletes ((fun rec : EvalRec => NeedSupply.form rec.evalSupplySpread ctx env args >>= fun cells =>
       rec (.evalSuppliedCallCounted o₁ g cells ctx env name)) evalUnbounded) t := by
     unfold ProductionCompletes
     show ((NeedSupply.form evalSupplySpread ctx env args >>= fun cells =>
         evalSuppliedCallCounted o₁ g cells ctx env name).runState t).1 ≠ _
     rw [hbody, ← hb₂]; exact hc
-  have h₁ := production_eq_of_finite (.evalResolvedCallCounted g args ctx env name o₁) _ hstep hfin t hc₁
+  have h₁ := production_eq_of_step (.evalResolvedCallCounted g args ctx env name o₁) _ hstep t hc₁
   exact h₁.trans (hbody.trans hb₂.symm)
 
 /-- Two origins whose property bindings read alike at the ONE state where the member run reads its
@@ -712,12 +708,8 @@ theorem parameterAddressIn_stable (x : Ident) (ctx : EvalCtx) (s u : EvalState) 
     rw [capturedRecord_of_id hid, capturedRecord_of_id hid, h.lookup (hact id hid)]
 
 theorem finite_projectParameter (x : Ident) (ctx : EvalCtx) :
-    Finite (fun rec : EvalRec => projectParameterWith rec.projectNeedCallable x ctx) := by
-  unfold projectParameterWith
-  refine finite_bind (finite_const _) (fun activation => ?_)
-  split
-  · exact finite_call _
-  · exact finite_const _
+    Finite (fun rec : EvalRec => projectParameterWith rec.projectNeedCallable x ctx) :=
+  finite_of_step (.projectParameterCallable x ctx) _ (fun _ => rfl)
 
 /-- **A parameter's CALLABLE is stable once projected.** After a production projection of the
     parameter `x` that returns the identity `owner` (the probe of a parameter receiver), from every
@@ -758,9 +750,8 @@ theorem projectParameterCallable_stable (x : Ident) (ctx : EvalCtx) (s s' : Eval
       exact hread
     have hcb : ProductionCompletes ((fun rec : EvalRec => projectParameterWith rec.projectNeedCallable x ctx) evalUnbounded) u := by
       unfold ProductionCompletes; rw [hbody']; nofun
-    exact (production_eq_of_finite (.projectParameterCallable x ctx)
-      (fun rec => projectParameterWith rec.projectNeedCallable x ctx) (fun _ => rfl)
-      (finite_projectParameter x ctx) u hcb).trans hbody'
+    exact (production_eq_of_step (.projectParameterCallable x ctx)
+      (fun rec => projectParameterWith rec.projectNeedCallable x ctx) (fun _ => rfl) u hcb).trans hbody'
 
 /-- **A parameter receiver's navigation is stable after its first projection.** When the production
     projection of the parameter `x` returns the structure-normal identity `owner` at `s'`, the
@@ -779,9 +770,8 @@ theorem navStable_param (x : Ident) (ctx : EvalCtx) (s s' : EvalState) (owner : 
       unfold ProductionCompletes
       show ((projectParameterCallable x ctx).runState u).1 ≠ _
       rw [hcall]; nofun
-    exact (production_eq_of_finite (.projectNeedStructuralMember (.param x) ctx)
-      (fun rec => rec (.projectParameterCallable x ctx)) (fun _ => rfl)
-      (finite_call _) u hcb).trans hcall
+    exact (production_eq_of_step (.projectNeedStructuralMember (.param x) ctx)
+      (fun rec => rec (.projectParameterCallable x ctx)) (fun _ => rfl) u hcb).trans hcall
   unfold projectedStructure
   rw [bind_run, hhead]
   dsimp only
@@ -814,9 +804,8 @@ theorem probe_param_stable (x : Ident) (ctx : EvalCtx) (s s' : EvalState) (owner
     unfold ProductionCompletes
     show ((projectParameterCallable x ctx).runState u).1 ≠ _
     rw [hcall]; nofun
-  exact (production_eq_of_finite (.resolveDotReceiver? (.param x) ctx)
-    (fun rec => rec (.projectParameterCallable x ctx)) (fun _ => rfl)
-    (finite_call _) u hcb).trans hcall
+  exact (production_eq_of_step (.resolveDotReceiver? (.param x) ctx)
+    (fun rec => rec (.projectParameterCallable x ctx)) (fun _ => rfl) u hcb).trans hcall
 
 /-- **THE MEMBER BRIDGE for a parameter receiver `b.N(args)`, EVERY bundle** — `b.N()` and
     `b.N(xs*)` included, with no state-inertness premise. After the probe of the parameter completes

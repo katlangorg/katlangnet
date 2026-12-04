@@ -79,7 +79,7 @@ theorem host_argument (a : Nat) (v : Result) (h : hostState.needs[a]? = some (co
   have hc : ProductionCompletes ((fun rec : EvalRec => rec (.demandNeedRecursive a)) evalUnbounded) hostState := by
     show ((demandNeedRecursive a).runState hostState).1 ≠ _
     rw [host_demand a v h]; nofun
-  rw [production_eq_of_finite _ _ hstep (finite_call _) hostState hc]
+  rw [production_eq_of_step _ _ hstep hostState hc]
   exact host_demand a v h
 
 theorem host_condition :

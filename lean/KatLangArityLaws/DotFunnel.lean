@@ -314,11 +314,13 @@ abbrev writtenRun (F : Ident) (fallback : Expr) (args : OutputBundle) (ctx : Eva
 
 theorem finite_lexicalRun (F : Ident) (target fallback : Expr) (args? : Option OutputBundle) (ctx : EvalCtx)
     (env : ValEnv) : Finite (lexicalRun F target fallback args? ctx env) :=
-  finite_bind (B := fun rec : EvalRec => rec (.resolveAlg fallback ctx)) (finite_call _) (fun _ => finite_call _)
+  EvaluatorDialogue.Sequential.finite (B := fun rec => lexicalRun F target fallback args? ctx env rec)
+    (by unfold lexicalRun; dialogue)
 
 theorem finite_writtenRun (F : Ident) (fallback : Expr) (args : OutputBundle) (ctx : EvalCtx)
     (env : ValEnv) : Finite (writtenRun F fallback args ctx env) :=
-  finite_bind (B := fun rec : EvalRec => rec (.resolveCalleeAlg fallback ctx)) (finite_call _) (fun _ => finite_call _)
+  EvaluatorDialogue.Sequential.finite (B := fun rec => writtenRun F fallback args ctx env rec)
+    (by unfold writtenRun; dialogue)
 
 /-- At production the written call's inner run IS the lexical run: `resolveCalleeAlg` is
     `resolveAlg` for a name, and the origin is not read (non-spread receiver). -/
@@ -532,16 +534,15 @@ theorem resolved_builtin_production (b : Builtin) (slots : OutputBundle) (hp : P
     simp only
     rw [form_plain _ ctx env slots hp]
     rfl
-  have hB : Finite B := finite_bind (finite_const _) (fun _ => finite_call _)
   have hBp : B evalUnbounded = (plainCells ctx env slots >>= fun cells =>
       applyBuiltinCounted b (cells.map sourcedArgument) ctx env) := by
     show (plainCells ctx env slots >>= fun cells => evalSuppliedCallCounted o (.builtin b) cells ctx env name) = _
     congr 1; funext cells; exact supplied_builtin_production o b cells ctx env name
   rw [← hBp]
   by_cases hc : ProductionCompletes (B evalUnbounded) s
-  · exact .inr (production_eq_of_finite (.evalResolvedCallCounted (.builtin b) slots ctx env name o) B hstep hB s hc)
-  · exact .inl ⟨fun h => hc ((production_completes_iff_body
-      (.evalResolvedCallCounted (.builtin b) slots ctx env name o) B hstep hB s).1 h), hc⟩
+  · exact .inr (production_eq_of_step (.evalResolvedCallCounted (.builtin b) slots ctx env name o) B hstep s hc)
+  · exact .inl ⟨fun h => hc ((production_completes_iff_of_step
+      (.evalResolvedCallCounted (.builtin b) slots ctx env name o) B hstep s).1 h), hc⟩
 
 /-- **A dot spelling whose fallback resolves to a builtin** reaches that builtin's
     `applyBuiltinCounted` arm over the ordinary supply cells of `target :: args`, under the dot

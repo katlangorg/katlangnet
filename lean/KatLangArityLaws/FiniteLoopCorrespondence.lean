@@ -41,9 +41,10 @@ call boundary. It changes no definition of `KatLang.lean`.
 
 ## Completion transfer without `FuelReached` for the binder
 
-`production_unfolds` runs one way. `production_eq_of_finite` is its converse for a `Finite` body,
-and it is what the arms and the drivers use: their bodies call the step as ONE atomic production
-subcall. The loop signatures' binder uses neither channel (`repeat_binder_channel_free`).
+`production_unfolds` runs one way. Its converse at a step equation is `production_eq_of_step`
+(`EvaluatorCore.production_folds` read through the equation), and it is what the arms and the
+drivers use: their bodies call the step as ONE atomic production subcall. The loop signatures'
+binder uses neither channel (`repeat_binder_channel_free`).
 
 The comparison of a loop step with an ordinary call must see INSIDE both, and `Finite` is not
 proved for an arbitrary binder. It is not needed: `CompletedAt B s r` says `B` reaches `r` over
@@ -177,7 +178,7 @@ theorem body_of_normalized {α : Type} (m : EvalM α) (s : EvalState) (r : Excep
   · rw [← h, normalize_of_complete _ s hn]
 
 /-- **Completion of one evaluator operation IS completion of its body over the fuel chain**, with
-    the same outcome and state. Unlike `production_eq_of_finite` it needs no `Finite` body. -/
+    the same outcome and state. It is stated over the fuel chain and needs no finite-use fact. -/
 theorem completedAt_step (c : EvalCall) (s : EvalState) (r : Except Error c.Ret × EvalState) :
     CompletedAt (fun rec => evalStep rec c) s r ↔
       ((evalUnbounded c).runState s = r ∧ r.1 ≠ .error .fuelExhausted) := by
@@ -383,20 +384,8 @@ theorem finite_nested {α : Type} {B : EvalRec → EvalM α} (hB : Finite B) :
 
 theorem finite_collect (ctx : EvalCtx) (env : ValEnv) (rows : List Expr) :
     ∀ (acc : List Result) (n : Nat),
-      Finite (fun rec => EvalBody.evalOutputRowsPreparedCore.collect rec ctx env rows acc n) := by
-  induction rows with
-  | nil => intro acc n; exact finite_const _
-  | cons e rest ih =>
-    intro acc n
-    have hrow := finite_nested (finite_call (.evalCounted e ctx env))
-    have : (fun rec => EvalBody.evalOutputRowsPreparedCore.collect rec ctx env (e :: rest) acc n) =
-        fun rec => (withNestedMissingOutput (rec (.evalCounted e ctx env)) >>= fun out =>
-          match e with
-          | .sequenceSpread _ => EvalBody.evalOutputRowsPreparedCore.collect rec ctx env rest ((countedTopLevelValues out).reverse ++ acc) (n + out.snd)
-          | _ => EvalBody.evalOutputRowsPreparedCore.collect rec ctx env rest (out.fst :: acc) (n + if out.snd = 0 then 1 else out.snd)) := rfl
-    rw [this]
-    refine finite_bind hrow (fun out => ?_)
-    cases e <;> exact ih _ _
+      Finite (fun rec => EvalBody.evalOutputRowsPreparedCore.collect rec ctx env rows acc n) :=
+  fun acc n => (EvaluatorDialogue.Proofs.KatLang.EvalBody.evalOutputRowsPreparedCore.collect ctx env rows acc n).finite
 
 /-- The output reader of a non-builtin body IS the ONE body admission, one body entry and the rows
     core over the entered context — by definition (it calls `ActivatedBody.check`). -/
@@ -420,25 +409,20 @@ theorem prepared_entered_run (rec : EvalRec) (a : Algorithm) (ha : NotBuiltin a)
 theorem rowsCore_completes_iff (rows : List Expr) (ctx : EvalCtx) (env : ValEnv) (s : EvalState) :
     ProductionCompletes (evalOutputRowsPreparedCore rows ctx env) s ↔
       ProductionCompletes (rowsCollect ctx env rows [] 0) s :=
-  production_completes_iff_body (.evalOutputRowsPreparedCore rows ctx env)
-    (fun rec => EvalBody.evalOutputRowsPreparedCore.collect rec ctx env rows [] 0) (fun _ => rfl)
-    (finite_collect ctx env rows [] 0) s
+  production_completes_iff_of_step (.evalOutputRowsPreparedCore rows ctx env)
+    (fun rec => EvalBody.evalOutputRowsPreparedCore.collect rec ctx env rows [] 0) (fun _ => rfl) s
 
 theorem rowsCore_eq (rows : List Expr) (ctx : EvalCtx) (env : ValEnv) (s : EvalState)
     (hc : ProductionCompletes (rowsCollect ctx env rows [] 0) s) :
     (evalOutputRowsPreparedCore rows ctx env).runState s = (rowsCollect ctx env rows [] 0).runState s :=
-  production_eq_of_finite (.evalOutputRowsPreparedCore rows ctx env)
-    (fun rec => EvalBody.evalOutputRowsPreparedCore.collect rec ctx env rows [] 0) (fun _ => rfl)
-    (finite_collect ctx env rows [] 0) s hc
+  production_eq_of_step (.evalOutputRowsPreparedCore rows ctx env)
+    (fun rec => EvalBody.evalOutputRowsPreparedCore.collect rec ctx env rows [] 0) (fun _ => rfl) s hc
 
+set_option linter.unusedVariables false in
+/-- The step equation also covers the builtin case. Keep `ha` for callers of the non-builtin law. -/
 theorem finite_prepared (a : Algorithm) (ha : NotBuiltin a) (ctx : EvalCtx) (env : ValEnv) :
-    Finite (fun rec => EvalBody.evalAlgOutputPreparedCore rec a ctx env) := by
-  have : (fun rec => EvalBody.evalAlgOutputPreparedCore rec a ctx env) = fun rec =>
-      (ActivatedBody.check a >>= fun _ => enterAlgorithmBody a ctx env >>= fun pushed =>
-        rec (.evalOutputRowsPreparedCore (Algorithm.output a) pushed env)) := by
-    funext rec; exact prepared_body rec a ha ctx env
-  rw [this]
-  exact finite_bind (finite_const _) (fun _ => finite_bind (finite_const _) (fun _ => finite_call _))
+    Finite (fun rec => EvalBody.evalAlgOutputPreparedCore rec a ctx env) :=
+  finite_of_step (.evalAlgOutputPreparedCore a ctx env) _ (fun _ => rfl)
 
 theorem counted_eq_prepared (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
     evalAlgOutputCounted a ctx env = evalAlgOutputPreparedCore a ctx env >>= fun out => pure out.counted := by
@@ -474,9 +458,8 @@ theorem reader_agreement (a : Algorithm) (ha : NotBuiltin a) (hp : Passes a) (ct
   have hL : ProductionCompletes (evalAlgOutputSlots a ctx env) s ↔
       ProductionCompletes (OutputRows.formLeftToRight (formOutputRow (enteredCtx a ctx s) env) a.output)
         (enteredState a ctx env s) := by
-    refine (production_completes_iff_body (.evalAlgOutputSlots a ctx env)
-      (fun rec => EvalBody.evalAlgOutputSlots rec a ctx env) (fun _ => rfl)
-      (finite_evalAlgOutputSlots a ctx env) s).trans ?_
+    refine (production_completes_iff_of_step (.evalAlgOutputSlots a ctx env)
+      (fun rec => EvalBody.evalAlgOutputSlots rec a ctx env) (fun _ => rfl) s).trans ?_
     unfold ProductionCompletes; rw [hbody]
   have hLeq : ∀ hc : ProductionCompletes (evalAlgOutputSlots a ctx env) s,
       (evalAlgOutputSlots a ctx env).runState s =
@@ -486,9 +469,8 @@ theorem reader_agreement (a : Algorithm) (ha : NotBuiltin a) (hp : Passes a) (ct
     exact evalAlgOutputSlots_entered a ha hp ctx env s (hL.1 hc)
   have hP₁ : ProductionCompletes (evalAlgOutputPreparedCore a ctx env) s ↔
       ProductionCompletes (evalOutputRowsPreparedCore a.output (enteredCtx a ctx s) env) (enteredState a ctx env s) := by
-    refine (production_completes_iff_body (.evalAlgOutputPreparedCore a ctx env)
-      (fun rec => EvalBody.evalAlgOutputPreparedCore rec a ctx env) (fun _ => rfl)
-      (finite_prepared a ha ctx env) s).trans ?_
+    refine (production_completes_iff_of_step (.evalAlgOutputPreparedCore a ctx env)
+      (fun rec => EvalBody.evalAlgOutputPreparedCore rec a ctx env) (fun _ => rfl) s).trans ?_
     unfold ProductionCompletes; rw [prepared_entered_run _ a ha hp]; rfl
   have hPeq : ∀ hc : ProductionCompletes (evalAlgOutputPreparedCore a ctx env) s,
       (evalAlgOutputPreparedCore a ctx env).runState s =
@@ -496,9 +478,8 @@ theorem reader_agreement (a : Algorithm) (ha : NotBuiltin a) (hp : Passes a) (ct
     intro hc
     have hc' : ProductionCompletes (EvalBody.evalAlgOutputPreparedCore evalUnbounded a ctx env) s := by
       unfold ProductionCompletes; rw [prepared_entered_run _ a ha hp]; exact hP₁.1 hc
-    refine (production_eq_of_finite (.evalAlgOutputPreparedCore a ctx env)
-      (fun rec => EvalBody.evalAlgOutputPreparedCore rec a ctx env) (fun _ => rfl)
-      (finite_prepared a ha ctx env) s hc').trans ?_
+    refine (production_eq_of_step (.evalAlgOutputPreparedCore a ctx env)
+      (fun rec => EvalBody.evalAlgOutputPreparedCore rec a ctx env) (fun _ => rfl) s hc').trans ?_
     rw [prepared_entered_run _ a ha hp]; rfl
   have hcounted : (evalAlgOutputCounted a ctx env).runState s =
       (match (evalAlgOutputPreparedCore a ctx env).runState s with
@@ -668,9 +649,7 @@ theorem monotone_read_slots (p : Activation) :
 theorem monotone_read_counted (p : Activation) :
     monotone (fun rec : EvalRec => rec.evalAlgOutputCounted p.1 p.2.1 p.2.2 >>= fun r =>
       pure (reCountValueBoundary r)) :=
-  (finite_bind (B := fun rec => rec (.evalAlgOutputCountedCore p.1 p.2.1 p.2.2))
-    (K := fun _ r => pure (reCountValueBoundary r))
-    (finite_call (.evalAlgOutputCountedCore p.1 p.2.1 p.2.2)) (fun _ => finite_const _)).1
+  (by dialogue : EvaluatorDialogue.Sequential _).monotone
 
 theorem completedAt_slots (p : Activation) (t : EvalState) (r : Except Error (List Result) × EvalState) :
     CompletedAt (fun rec => rec.evalAlgOutputSlots p.1 p.2.1 p.2.2) t r ↔
@@ -1057,10 +1036,6 @@ theorem builtin_step_run (b : Builtin) (ctx : EvalCtx) (env : ValEnv) (cells : L
       (runNeedStepSlots (.builtin b) ctx env cells name).runState s =
         builtinStepOutcome s!"while evaluating call to {name}"
           ((applyBuiltinCountedResolved b (stepArguments cells) ctx env).runState s)) := by
-  have hb : Finite (fun rec : EvalRec => withCtx s!"while evaluating call to {name}"
-      (rec (.applyBuiltinCounted b (stepArguments cells) ctx env) >>= fun out =>
-        pure (loopStepBuiltinRows out))) :=
-    finite_withCtx _ (finite_bind (finite_call _) (fun _ => finite_const _))
   have hstep : ∀ rec, evalStep rec (.runNeedStepSlots (.builtin b) ctx env cells name) =
       withCtx s!"while evaluating call to {name}"
         (rec (.applyBuiltinCounted b (stepArguments cells) ctx env) >>= fun out =>
@@ -1085,8 +1060,8 @@ theorem builtin_step_run (b : Builtin) (ctx : EvalCtx) (env : ValEnv) (cells : L
       ProductionCompletes (applyBuiltinCountedResolved b (stepArguments cells) ctx env) s := by
     unfold ProductionCompletes
     rw [hbody]; exact hfuel _
-  refine ⟨(production_completes_iff_body _ _ hstep hb s).trans hbc, fun hc => ?_⟩
-  exact (production_eq_of_finite (.runNeedStepSlots (.builtin b) ctx env cells name) _ hstep hb s
+  refine ⟨(production_completes_iff_of_step _ _ hstep s).trans hbc, fun hc => ?_⟩
+  exact (production_eq_of_step (.runNeedStepSlots (.builtin b) ctx env cells name) _ hstep s
     (hbc.2 hc)).trans hbody
 
 /-- **THE ORDINARY BUILTIN ARM IS THE STEP APPLICATION.** Over the SAME sourced supply — whatever
@@ -1130,10 +1105,9 @@ theorem alias_step_run (p : Option ScopeCtx) (o : List Expr) (pr : List PropDef)
     (runNeedStepSlots (.alias p o pr t d rf) ctx env cells name).runState s =
       (resolveAliasTarget (.alias p o pr t d rf) ctx >>= fun target =>
         runNeedStepSlots target ctx env cells name).runState s :=
-  production_eq_of_finite (.runNeedStepSlots (.alias p o pr t d rf) ctx env cells name)
+  production_eq_of_step (.runNeedStepSlots (.alias p o pr t d rf) ctx env cells name)
     (fun rec => rec (.resolveAliasTarget (.alias p o pr t d rf) ctx) >>= fun target =>
-      rec (.runNeedStepSlots target ctx env cells name)) (fun _ => rfl)
-    (finite_bind (finite_call _) (fun _ => finite_call _)) s hc
+      rec (.runNeedStepSlots target ctx env cells name)) (fun _ => rfl) s hc
 
 /-! ## 4. The real state cells -/
 
@@ -1533,18 +1507,8 @@ theorem whileBody_run (rec : EvalRec) (cells : List NeedSupply.Sourced) (s : Eva
           rfl
 
 theorem finite_whileLoop (cells : List NeedSupply.Sourced) :
-    Finite (fun rec => EvalBody.whileLoop rec step ctx env name cells) := by
-  unfold EvalBody.whileLoop
-  refine finite_bind (finite_call (.invokeNeed step)) (fun o => ?_)
-  refine finite_bind (finite_const _) (fun alg => ?_)
-  unfold WhileRound.advance
-  refine finite_bind (finite_bind (finite_call _) (fun o' => ?_)) (fun x => ?_)
-  · cases o' with
-    | none => exact finite_const _
-    | some ys => exact finite_bind (finite_const _) (fun _ => finite_const _)
-  · cases x with
-    | inl _ => exact finite_const _
-    | inr next => exact finite_call _
+    Finite (fun rec => EvalBody.whileLoop rec step ctx env name cells) :=
+  finite_of_step (.whileLoop step ctx env name cells) _ (fun _ => rfl)
 
 /-- **THE FINITE `while` DERIVATION**, indexed by its accepted transitions. Every step is the
     production `invokeNeed` and the production condition-first round; `stop` retains the ENTERING
@@ -1576,9 +1540,8 @@ theorem whileProduction_step (cells : List NeedSupply.Sourced) (s : EvalState)
     (hc : ProductionCompletes (EvalBody.whileLoop evalUnbounded step ctx env name cells) s) :
     (whileDriver step ctx env name cells).runState s =
       (EvalBody.whileLoop evalUnbounded step ctx env name cells).runState s :=
-  production_eq_of_finite (.whileLoop step ctx env name cells)
-    (fun rec => EvalBody.whileLoop rec step ctx env name cells) (fun _ => rfl)
-    (finite_whileLoop step ctx env name cells) s hc
+  production_eq_of_step (.whileLoop step ctx env name cells)
+    (fun rec => EvalBody.whileLoop rec step ctx env name cells) (fun _ => rfl) s hc
 
 /-- A derivation is a completed production run. -/
 theorem while_of_trace {n : Nat} {cells : List NeedSupply.Sourced} {s t : EvalState} {r : Except Error (List NeedSupply.Sourced)}
@@ -1706,62 +1669,21 @@ theorem finite_mapM {α β : Type} (f : EvalRec → α → EvalM β) (h : ∀ a,
   exact key xs []
 
 theorem finite_classify (shape : NeedPlan.CallShape) :
-    Finite (fun rec : EvalRec => rec.planRoute.classify shape) := by
-  show Finite (fun rec : EvalRec => classifyPlanRouteWith rec.resolveDotReceiver? rec.algorithmIntrinsicRoute shape)
-  unfold classifyPlanRouteWith
-  cases shape.form with
-  | call =>
-    dsimp only
-    cases linkEdge? shape.callee with
-    | none => exact finite_const _
-    | some p =>
-      dsimp only
-      exact finite_bind (finite_call _) (fun b => by cases b <;> exact finite_const _)
-  | dot receiver name fallback =>
-    dsimp only
-    refine finite_bind (finite_call _) (fun o => ?_)
-    exact finite_const _
+    Finite (fun rec : EvalRec => rec.planRoute.classify shape) :=
+  (by dialogue : EvaluatorDialogue.Sequential _).finite
 
 theorem finite_routeOf (a : Nat) (shape : NeedPlan.CallShape) :
-    Finite (fun rec : EvalRec => NeedPlan.routeOf rec.planRoute.classify a shape) := by
-  unfold NeedPlan.routeOf
-  refine finite_bind (finite_const _) (fun st => ?_)
-  cases st.needs[a]? with
-  | none => exact finite_const _
-  | some cell =>
-    dsimp only
-    cases cell.route with
-    | some r => exact finite_const _
-    | none =>
-      dsimp only
-      exact finite_bind (finite_classify shape) (fun _ => finite_const _)
+    Finite (fun rec : EvalRec => NeedPlan.routeOf rec.planRoute.classify a shape) :=
+  (by dialogue : EvaluatorDialogue.Sequential _).finite
 
 theorem finite_calleeCell (a : Nat) :
-    Finite (fun rec : EvalRec => NeedPlan.calleeCell rec.planRoute.classify a) := by
-  unfold NeedPlan.calleeCell
-  refine finite_bind (finite_const _) (fun st => ?_)
-  cases st.needs[a]? with
-  | none => exact finite_const _
-  | some cell =>
-    dsimp only
-    cases cell.callee with
-    | some c => exact finite_const _
-    | none =>
-      dsimp only
-      cases NeedPlan.ofSuspension? cell.suspension with
-      | none => exact finite_const _
-      | some shape =>
-        dsimp only
-        exact finite_bind (finite_routeOf a shape) (fun _ => finite_const _)
+    Finite (fun rec : EvalRec => NeedPlan.calleeCell rec.planRoute.classify a) :=
+  (by dialogue : EvaluatorDialogue.Sequential _).finite
 
 theorem finite_metaLoopCaptureSourced (adapter : Nat) :
     Finite (fun rec : EvalRec =>
-      metaLoopCaptureSourced rec.planRoute.classify rec.demandNeedRecursive rec.argumentViewCells adapter) := by
-  unfold metaLoopCaptureSourced
-  refine finite_bind (finite_call (.demandNeedRecursive adapter)) (fun _ => ?_)
-  refine finite_bind (finite_const _) (fun plan => ?_)
-  refine finite_bind (finite_call (.argumentViewCells plan)) (fun _ => ?_)
-  exact finite_bind (finite_calleeCell plan) (fun _ => finite_const _)
+      metaLoopCaptureSourced rec.planRoute.classify rec.demandNeedRecursive rec.argumentViewCells adapter) :=
+  (by dialogue : EvaluatorDialogue.Sequential _).finite
 
 /-- The address of a builtin parameter in its binding. -/
 def boundCell (bindings : NeedEnv) (name : Ident) : EvalM Nat :=
@@ -1877,16 +1799,12 @@ theorem while_binder_channel_free (ch ch' : NeedChannels) (cells : List Nat) :
     NeedBinder.bindSources, NeedBinder.bindOne, NeedBinder.bindName, NeedChannels.capabilities,
     List.contains_nil, Bool.false_eq_true, ↓reduceIte]
 
-theorem finite_loopCapture (bindings : NeedEnv) : Finite (fun rec => loopCapture rec bindings) := by
-  unfold loopCapture
-  refine finite_bind (finite_const _) (fun adapter => ?_)
-  exact finite_bind (finite_metaLoopCaptureSourced adapter) (fun _ => finite_const _)
+theorem finite_loopCapture (bindings : NeedEnv) : Finite (fun rec => loopCapture rec bindings) :=
+  (by dialogue : EvaluatorDialogue.Sequential _).finite
 
 theorem finite_countDemand (c : ResolvedArgumentAlgorithm) (bindings : NeedEnv) (ctx : EvalCtx) (env : ValEnv) :
-    Finite (fun rec => countDemand rec c bindings ctx env) := by
-  unfold countDemand
-  refine finite_bind (finite_const _) (fun address => ?_)
-  exact finite_bind (finite_value _ _) (fun _ => finite_const _)
+    Finite (fun rec => countDemand rec c bindings ctx env) :=
+  (by dialogue : EvaluatorDialogue.Sequential _).finite
 
 theorem finite_finishLoop (D : EvalRec → EvalM (List NeedSupply.Sourced)) (hD : Finite D) :
     Finite (fun rec => finishLoop rec (D rec)) := by
@@ -1896,89 +1814,39 @@ theorem finite_finishLoop (D : EvalRec → EvalM (List NeedSupply.Sourced)) (hD 
   exact finite_bind (B := fun rec => rec (.demandNeedRecursive a)) (finite_call _) (fun _ => finite_const _)
 
 theorem finite_repeatDriver (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (name : String) :
-    ∀ (n : Nat) (cells : List NeedSupply.Sourced), Finite (fun rec => repeatDriver step ctx env name rec n cells) := by
-  intro n
-  induction n with
-  | zero => intro cells; exact finite_const _
-  | succ n ih =>
-    intro cells
-    refine finite_bind (B := fun rec => rec (.invokeNeed step)) (finite_call _) (fun o => ?_)
-    refine finite_bind (finite_const _) (fun alg => ?_)
-    refine finite_bind (B := fun rec => rec (.runNeedStepSlots alg ctx env cells name)) (finite_call _) (fun ys => ?_)
-    exact finite_bind (finite_const _) (fun next => ih (retainedSourced next))
+    ∀ (n : Nat) (cells : List NeedSupply.Sourced), Finite (fun rec => repeatDriver step ctx env name rec n cells) :=
+  fun n cells => (EvaluatorDialogue.Proofs.KatLang.EvalBody.applyBuiltinCounted.repeatLoop ctx env step name n cells).finite
 
 theorem finite_repeatTail (c : ResolvedArgumentAlgorithm) (bindings : NeedEnv) (ctx : EvalCtx) (env : ValEnv) :
-    Finite (fun rec => repeatTail rec c bindings ctx env) := by
-  unfold repeatTail
-  refine finite_bind ?_ (fun x => ?_)
-  · unfold metaRepeatSetup
-    exact finite_bind (finite_loopCapture bindings) (fun _ =>
-      finite_bind (finite_countDemand c bindings ctx env) (fun _ => finite_const _))
-  · rcases x with ⟨⟨step, cells'⟩, n⟩
-    dsimp only
-    split
-    · exact finite_const _
-    · refine finite_bind (finite_const _) (fun name => ?_)
-      exact finite_finishLoop _ (finite_repeatDriver step ctx env name _ _)
+    Finite (fun rec => repeatTail rec c bindings ctx env) :=
+  (by dialogue : EvaluatorDialogue.Sequential _).finite
 
 theorem finite_repeatBinding (c : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (o : Option NeedEnv) :
-    Finite (fun rec => repeatBinding rec c ctx env o) := by
-  cases o with
-  | none => exact finite_const _
-  | some bindings => exact finite_repeatTail c bindings ctx env
+    Finite (fun rec => repeatBinding rec c ctx env o) :=
+  (by dialogue : EvaluatorDialogue.Sequential _).finite
 
 theorem finite_repeatBody (a c : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    Finite (fun rec => repeatBody rec a c ctx env) := by
-  unfold repeatBody
-  refine finite_bind (B := fun rec : EvalRec => [a, c].mapM (fun arg => rec.argumentNeed arg ctx env))
-    (finite_mapM (fun (rec : EvalRec) arg => rec.argumentNeed arg ctx env)
-      (fun arg => finite_call (.argumentNeed arg ctx env)) _) (fun cells => ?_)
-  have hbind : (fun rec : EvalRec => bindNeedPatterns rec.bindingChannels
-      ((builtinSignature .repeatBuiltin).map NeedPattern.ofParameter) cells) =
-      fun _ => bindNeedPatterns bindingChannels ((builtinSignature .repeatBuiltin).map NeedPattern.ofParameter) cells :=
-    funext fun rec => repeat_binder_channel_free _ _ cells
-  have hf : Finite (fun rec : EvalRec => bindNeedPatterns rec.bindingChannels
-      ((builtinSignature .repeatBuiltin).map NeedPattern.ofParameter) cells) := by
-    rw [hbind]; exact finite_const _
-  exact finite_bind hf (finite_repeatBinding c ctx env)
+    Finite (fun rec => repeatBody rec a c ctx env) :=
+  (by dialogue : EvaluatorDialogue.Sequential _).finite
 
 theorem finite_whileTail (bindings : NeedEnv) (ctx : EvalCtx) (env : ValEnv) :
-    Finite (fun rec => whileTail rec bindings ctx env) := by
-  unfold whileTail
-  refine finite_bind (finite_loopCapture bindings) (fun x => ?_)
-  rcases x with ⟨step, cells'⟩
-  dsimp only
-  refine finite_bind (finite_const _) (fun name => ?_)
-  exact finite_finishLoop _ (finite_call _)
+    Finite (fun rec => whileTail rec bindings ctx env) :=
+  (by dialogue : EvaluatorDialogue.Sequential _).finite
 
 theorem finite_whileBinding (ctx : EvalCtx) (env : ValEnv) (o : Option NeedEnv) :
-    Finite (fun rec => whileBinding rec ctx env o) := by
-  cases o with
-  | none => exact finite_const _
-  | some bindings => exact finite_whileTail bindings ctx env
+    Finite (fun rec => whileBinding rec ctx env o) :=
+  (by dialogue : EvaluatorDialogue.Sequential _).finite
 
 theorem finite_whileBody (a : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    Finite (fun rec => whileBody rec a ctx env) := by
-  unfold whileBody
-  refine finite_bind (B := fun rec : EvalRec => [a].mapM (fun arg => rec.argumentNeed arg ctx env))
-    (finite_mapM (fun (rec : EvalRec) arg => rec.argumentNeed arg ctx env)
-      (fun arg => finite_call (.argumentNeed arg ctx env)) _) (fun cells => ?_)
-  have hbind : (fun rec : EvalRec => bindNeedPatterns rec.bindingChannels
-      ((builtinSignature .whileBuiltin).map NeedPattern.ofParameter) cells) =
-      fun _ => bindNeedPatterns bindingChannels ((builtinSignature .whileBuiltin).map NeedPattern.ofParameter) cells :=
-    funext fun rec => while_binder_channel_free _ _ cells
-  have hf : Finite (fun rec : EvalRec => bindNeedPatterns rec.bindingChannels
-      ((builtinSignature .whileBuiltin).map NeedPattern.ofParameter) cells) := by
-    rw [hbind]; exact finite_const _
-  exact finite_bind hf (finite_whileBinding ctx env)
+    Finite (fun rec => whileBody rec a ctx env) :=
+  (by dialogue : EvaluatorDialogue.Sequential _).finite
 
 /-- **PRODUCTION BRIDGE of the `repeat` arm**: production completes exactly when its stages do. -/
 theorem repeat_completes_iff (a c : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalState) :
     ProductionCompletes (applyBuiltinCounted .repeatBuiltin [a, c] ctx env) s ↔
       ProductionCompletes (repeatBody evalUnbounded a c ctx env) s := by
-  refine (production_completes_iff_body (.applyBuiltinCounted .repeatBuiltin [a, c] ctx env)
-    (fun rec => withNestedMissingOutput (repeatBody rec a c ctx env)) (fun _ => rfl)
-    (finite_nested (finite_repeatBody a c ctx env)) s).trans ?_
+  refine (production_completes_iff_of_step (.applyBuiltinCounted .repeatBuiltin [a, c] ctx env)
+    (fun rec => withNestedMissingOutput (repeatBody rec a c ctx env)) (fun _ => rfl) s).trans ?_
   unfold ProductionCompletes
   rw [show (withNestedMissingOutput (repeatBody evalUnbounded a c ctx env)).runState s =
     nestOutcome ((repeatBody evalUnbounded a c ctx env).runState s) from by
@@ -1994,17 +1862,15 @@ theorem repeat_arm_production (a c : ResolvedArgumentAlgorithm) (ctx : EvalCtx) 
     rw [nested_run]; rcases (repeatBody evalUnbounded a c ctx env).runState s with ⟨_ | _, _⟩ <;> rfl
   have hc' : ProductionCompletes (withNestedMissingOutput (repeatBody evalUnbounded a c ctx env)) s := by
     unfold ProductionCompletes; rw [hrun]; exact (nestOutcome_fuel _).2 hc
-  exact (production_eq_of_finite (.applyBuiltinCounted .repeatBuiltin [a, c] ctx env)
-    (fun rec => withNestedMissingOutput (repeatBody rec a c ctx env)) (fun _ => rfl)
-    (finite_nested (finite_repeatBody a c ctx env)) s hc').trans hrun
+  exact (production_eq_of_step (.applyBuiltinCounted .repeatBuiltin [a, c] ctx env)
+    (fun rec => withNestedMissingOutput (repeatBody rec a c ctx env)) (fun _ => rfl) s hc').trans hrun
 
 /-- **PRODUCTION BRIDGE of the `while` arm.** -/
 theorem while_completes_iff (a : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalState) :
     ProductionCompletes (applyBuiltinCounted .whileBuiltin [a] ctx env) s ↔
       ProductionCompletes (whileBody evalUnbounded a ctx env) s := by
-  refine (production_completes_iff_body (.applyBuiltinCounted .whileBuiltin [a] ctx env)
-    (fun rec => withNestedMissingOutput (whileBody rec a ctx env)) (fun _ => rfl)
-    (finite_nested (finite_whileBody a ctx env)) s).trans ?_
+  refine (production_completes_iff_of_step (.applyBuiltinCounted .whileBuiltin [a] ctx env)
+    (fun rec => withNestedMissingOutput (whileBody rec a ctx env)) (fun _ => rfl) s).trans ?_
   unfold ProductionCompletes
   rw [show (withNestedMissingOutput (whileBody evalUnbounded a ctx env)).runState s =
     nestOutcome ((whileBody evalUnbounded a ctx env).runState s) from by
@@ -2020,9 +1886,8 @@ theorem while_arm_production (a : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (en
     rw [nested_run]; rcases (whileBody evalUnbounded a ctx env).runState s with ⟨_ | _, _⟩ <;> rfl
   have hc' : ProductionCompletes (withNestedMissingOutput (whileBody evalUnbounded a ctx env)) s := by
     unfold ProductionCompletes; rw [hrun]; exact (nestOutcome_fuel _).2 hc
-  exact (production_eq_of_finite (.applyBuiltinCounted .whileBuiltin [a] ctx env)
-    (fun rec => withNestedMissingOutput (whileBody rec a ctx env)) (fun _ => rfl)
-    (finite_nested (finite_whileBody a ctx env)) s hc').trans hrun
+  exact (production_eq_of_step (.applyBuiltinCounted .whileBuiltin [a] ctx env)
+    (fun rec => withNestedMissingOutput (whileBody rec a ctx env)) (fun _ => rfl) s hc').trans hrun
 
 /-! ## 8. Final materialization and the post-setup theorems -/
 

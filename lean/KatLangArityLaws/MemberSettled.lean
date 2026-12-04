@@ -328,7 +328,7 @@ theorem lookup_admissions_everywhere (a : Algorithm) (name : Ident) (ctx : EvalC
 
 /-! ## Compositional settledness -/
 
-open KatLang.WhileRoundProduction (production_eq_of_finite finite_call)
+open KatLang.WhileRoundProduction (production_eq_of_step)
 
 /-- **A settled receiver HEAD.** From every navigation extension of `t`, the plan's structural
     projection of `target` is `selected`, and reading it changes nothing. -/
@@ -411,8 +411,8 @@ theorem headSettled_param (x : Ident) (ctx : EvalCtx) (s s' : EvalState) (owner 
     unfold ProductionCompletes
     show ((projectParameterCallable x ctx).runState u).1 ≠ _
     rw [hcall]; nofun
-  exact (production_eq_of_finite (.projectNeedStructuralMember (.param x) ctx)
-    (fun rec => rec (.projectParameterCallable x ctx)) (fun _ => rfl) (finite_call _) u hcb).trans hcall
+  exact (production_eq_of_step (.projectNeedStructuralMember (.param x) ctx)
+    (fun rec => rec (.projectParameterCallable x ctx)) (fun _ => rfl) u hcb).trans hcall
 
 /-- **A MEMBER STEP over a settled receiver is a settled head**: nested member paths and
     parameter-rooted paths, one declared, accessible member at a time. -/

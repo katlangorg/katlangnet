@@ -121,9 +121,8 @@ namespace KatLang.PlanAlgorithmBridge
 
 open KatLang.HeapInsertion KatLang.PlanRouteBridge
 open KatLang.PlanConservativity (Keeps BodyKeeps keeps_fuel ObliviousOn withPlan_empty)
-open KatLang.WhileRoundProduction (Finite finite_const finite_call finite_value finite_bind production_eq_of_finite
-  production_completes_iff_body)
-open KatLang.FiniteLoop (finite_evalAttempt finite_nested finite_calleeCell ctxOutcome ctx_run ctxOutcome_fuel)
+open KatLang.WhileRoundProduction (Finite finite_of_step production_eq_of_step production_completes_iff_of_step)
+open KatLang.FiniteLoop (ctxOutcome ctx_run ctxOutcome_fuel)
 
 /-! ## The contract (§ 6.2) -/
 
@@ -367,30 +366,23 @@ def capturedCall (val : Result) (args : OutputBundle) (ctx : EvalCtx) (env : Val
   evalResolvedCallCounted algorithm args ctx env name (.cell callee)
 
 theorem finite_algorithmOfValue (val : Result) (args : OutputBundle) (ctx : EvalCtx) (env : ValEnv) :
-    Finite (fun rec : EvalRec => EvalBody.algorithmOfValue rec val (some args) ctx env) := by
-  unfold EvalBody.algorithmOfValue
-  refine finite_bind (finite_const _) (fun plan => ?_)
-  refine finite_bind (finite_calleeCell plan) (fun callee => ?_)
-  dsimp only
-  refine finite_bind (B := fun rec : EvalRec => rec (.capturedCallee callee)) (finite_call _) (fun algorithm => ?_)
-  exact finite_bind (finite_const _) (fun name => finite_call _)
+    Finite (fun rec : EvalRec => EvalBody.algorithmOfValue rec val (some args) ctx env) :=
+  finite_of_step (.algorithmOfValue val (some args) ctx env) _ (fun _ => rfl)
 
 /-- **`algorithmOfValue` IS the captured call**, wherever either completes (the finite-use
     converse of `algorithm_of_value_run`: no completion premise on the production operation). -/
 theorem algorithmOfValue_eq (val : Result) (args : OutputBundle) (ctx : EvalCtx) (env : ValEnv) (s : EvalState)
     (hc : ProductionCompletes (capturedCall val args ctx env) s) :
     (algorithmOfValue val (some args) ctx env).runState s = (capturedCall val args ctx env).runState s :=
-  production_eq_of_finite (.algorithmOfValue val (some args) ctx env)
-    (fun rec => EvalBody.algorithmOfValue rec val (some args) ctx env) (fun _ => rfl)
-    (finite_algorithmOfValue val args ctx env) s hc
+  production_eq_of_step (.algorithmOfValue val (some args) ctx env)
+    (fun rec => EvalBody.algorithmOfValue rec val (some args) ctx env) (fun _ => rfl) s hc
 
 theorem algorithmOfValue_completes_iff (val : Result) (args : OutputBundle) (ctx : EvalCtx) (env : ValEnv)
     (s : EvalState) :
     ProductionCompletes (algorithmOfValue val (some args) ctx env) s ↔
       ProductionCompletes (capturedCall val args ctx env) s :=
-  production_completes_iff_body (.algorithmOfValue val (some args) ctx env)
-    (fun rec => EvalBody.algorithmOfValue rec val (some args) ctx env) (fun _ => rfl)
-    (finite_algorithmOfValue val args ctx env) s
+  production_completes_iff_of_step (.algorithmOfValue val (some args) ctx env)
+    (fun rec => EvalBody.algorithmOfValue rec val (some args) ctx env) (fun _ => rfl) s
 
 /-- **The production core of an `.Algorithm` invocation**, shared by both written forms: the
     invocation receiver read (the identity probe and the intrinsic's receiver read,
@@ -653,18 +645,16 @@ theorem establish_run (a : Nat) (x : EvalState) (ca : NeedCell) (shape : NeedPla
 
 /-! ## The receiver cell's completion shell -/
 
-/-- The finite-use converse of `production_unfolds` at ONE state: a body that reaches its production
-    outcome at some fuel there has, when that outcome is complete, exactly it as the operation's. -/
+set_option linter.unusedVariables false in
+/-- The finite-use converse of `production_unfolds` at ONE state, in its original statement with a
+    fuel `m` at which the body reaches its production outcome. The fuel witness is no longer needed
+    (`WhileRoundProduction.production_eq_of_step`). -/
 theorem production_eq_of_reached (c : EvalCall) (B : EvalRec → EvalM c.Ret)
     (hstep : ∀ rec, evalStep rec c = B rec) (s : EvalState) (m : Nat)
     (hm : (B (evalFuel m)).runState s = (B evalUnbounded).runState s)
     (hc : ProductionCompletes (B evalUnbounded) s) :
-    (evalUnbounded c).runState s = (B evalUnbounded).runState s := by
-  have hne : ((B (evalFuel m)).runState s).1 ≠ .error .fuelExhausted := by rw [hm]; exact hc
-  have hfuel : (evalFuel (m + 1) c).runState s = (B evalUnbounded).runState s := by
-    rw [evalFuel_succ, hstep, normalize_of_complete _ s hne, hm]
-  exact ((production_completes_iff c s _).2
-    ⟨m + 1, hfuel, (evalFuel_completes_iff (m + 1) c s).2 (by rw [hfuel]; exact hc)⟩).1
+    (evalUnbounded c).runState s = (B evalUnbounded).runState s :=
+  production_eq_of_step c B hstep s hc
 
 /-- What the VALUE completion shell makes of its computation's run: an incomplete outcome
     propagates and completes nothing; a completed outcome — success or ordinary failure — is
@@ -704,21 +694,11 @@ theorem demand_expression_run (a : Nat) (s : EvalState) (cell : NeedCell) (e : E
     (hcomp : ProductionCompletes (evalSuppliedAt a e c v) (withState a .evaluating s)) :
     (demandNeedRecursive a).runState s =
       shellOutcome a ((reCountValueBoundary <$> evalSuppliedAt a e c v).runState (withState a .evaluating s)) := by
-  have hB : ∀ rec : EvalRec,
-      (NeedDemand.step (rec.evalSuppliedAt a) rec.planRoute rec.demandNeedRecursive a).runState s =
-        shellOutcome a ((reCountValueBoundary <$> rec (.evalSuppliedAt a e c v)).runState (withState a .evaluating s)) :=
-    fun rec => step_expression_run _ _ _ a s cell e c v hc hs hsus hplan
-  obtain ⟨m, hr, _⟩ := (production_completes_iff (.evalSuppliedAt a e c v) (withState a .evaluating s) _).1 ⟨rfl, hcomp⟩
-  have hU := hB evalUnbounded
-  have hm : ((fun rec : EvalRec => NeedDemand.step (rec.evalSuppliedAt a) rec.planRoute rec.demandNeedRecursive a)
-      (evalFuel m)).runState s =
-      ((fun rec : EvalRec => NeedDemand.step (rec.evalSuppliedAt a) rec.planRoute rec.demandNeedRecursive a)
-        evalUnbounded).runState s := by
-    show (NeedDemand.step ((evalFuel m).evalSuppliedAt a) (evalFuel m).planRoute (evalFuel m).demandNeedRecursive a).runState s = _
-    rw [hB (evalFuel m)]
-    show _ = (NeedDemand.step (EvalRec.evalSuppliedAt evalUnbounded a) (EvalRec.planRoute evalUnbounded)
-      (EvalRec.demandNeedRecursive evalUnbounded) a).runState s
-    rw [hU, map_run, map_run, hr]
+  have hU : (NeedDemand.step (EvalRec.evalSuppliedAt evalUnbounded a) (EvalRec.planRoute evalUnbounded)
+      (EvalRec.demandNeedRecursive evalUnbounded) a).runState s =
+      shellOutcome a ((reCountValueBoundary <$> evalUnbounded (.evalSuppliedAt a e c v)).runState
+        (withState a .evaluating s)) :=
+    step_expression_run _ _ _ a s cell e c v hc hs hsus hplan
   have hcB : ProductionCompletes ((fun rec : EvalRec =>
       NeedDemand.step (rec.evalSuppliedAt a) rec.planRoute rec.demandNeedRecursive a) evalUnbounded) s := by
     unfold ProductionCompletes
@@ -736,33 +716,17 @@ theorem demand_expression_run (a : Nat) (s : EvalState) (cell : NeedCell) (e : E
     | ok r => unfold shellOutcome; nofun
     | error err =>
       cases err <;> first | exact absurd rfl hcomp | (unfold shellOutcome; nofun)
-  exact (production_eq_of_reached (.demandNeedRecursive a)
+  exact (production_eq_of_step (.demandNeedRecursive a)
     (fun rec => NeedDemand.step (rec.evalSuppliedAt a) rec.planRoute rec.demandNeedRecursive a)
-    (fun _ => rfl) s m hm hcB).trans hU
+    (fun _ => rfl) s hcB).trans hU
 
 theorem finite_invocationReceiverValue (receiver : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    Finite (fun rec : EvalRec => EvalBody.invocationReceiverValue rec receiver ctx env) := by
-  unfold EvalBody.invocationReceiverValue
-  refine finite_bind (B := fun rec : EvalRec => rec (.resolveDotReceiver? receiver ctx)) (finite_call _) (fun alg? => ?_)
-  cases alg? with
-  | none => exact finite_nested (B := fun rec : EvalRec => rec.eval receiver ctx env) (finite_value _ _)
-  | some targetAlg => exact finite_call _
+    Finite (fun rec : EvalRec => EvalBody.invocationReceiverValue rec receiver ctx env) :=
+  (by dialogue : EvaluatorDialogue.Sequential _).finite
 
 theorem finite_evalSuppliedAt (address : Nat) (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    Finite (fun rec : EvalRec => EvalBody.evalSuppliedAt rec address e ctx env) := by
-  unfold EvalBody.evalSuppliedAt
-  cases linkEdge? e with
-  | none => exact finite_call _
-  | some edge =>
-    dsimp only
-    refine finite_bind (finite_const _) (fun isReceiver => ?_)
-    cases isReceiver with
-    | true =>
-      exact finite_bind (finite_invocationReceiverValue edge.1 ctx env) (fun _ => finite_const _)
-    | false =>
-      refine finite_bind (B := fun rec : EvalRec => rec (.algorithmIntrinsicRoute edge.1 ctx)) (finite_call _)
-        (fun intrinsic => ?_)
-      cases intrinsic <;> exact finite_call _
+    Finite (fun rec : EvalRec => EvalBody.evalSuppliedAt rec address e ctx env) :=
+  finite_of_step (.evalSuppliedAt address e ctx env) _ (fun _ => rfl)
 
 /-- **The retained receiver cell's evaluator, with no completion premise on it**: wherever the
     invocation receiver read completes, the written-expression evaluator of a cell marked
@@ -796,9 +760,8 @@ theorem receiver_cell_run (r : Nat) (source receiver fallback : Expr) (ctx : Eva
     cases o with
     | ok value => nofun
     | error err => cases err <;> first | exact absurd rfl hc | nofun
-  exact (production_eq_of_finite (.evalSuppliedAt r source ctx env)
-    (fun rec => EvalBody.evalSuppliedAt rec r source ctx env) (fun _ => rfl)
-    (finite_evalSuppliedAt r source ctx env) s hcb).trans hbody
+  exact (production_eq_of_step (.evalSuppliedAt r source ctx env)
+    (fun rec => EvalBody.evalSuppliedAt rec r source ctx env) (fun _ => rfl) s hcb).trans hbody
 
 /-! ## The plan side: the receiver VALUE -/
 

@@ -977,11 +977,20 @@ only the chosen branch. Their premises are the lower-level argument operations, 
 of the builtin call. Other builtins retain the general application-relative theorem above.
 -/
 
+/-- A call whose body succeeds over production succeeds with the same value and state. -/
+theorem production_ok_of_step (c : EvalCall) (B : EvalRec → EvalM c.Ret)
+    (hstep : ∀ rec, evalStep rec c = B rec) (s t : EvalState) (v : c.Ret)
+    (h : (B evalUnbounded).runState s = (.ok v, t)) :
+    (evalUnbounded c).runState s = (.ok v, t) :=
+  (production_eq_of_step c B hstep s (by unfold ProductionCompletes; rw [h]; nofun)).trans h
+
+set_option linter.unusedVariables false in
+/-- `production_ok_of_step` in its original statement, with a `Finite` body it no longer needs. -/
 theorem production_ok_of_body (c : EvalCall) (B : EvalRec → EvalM c.Ret)
     (hstep : ∀ rec, evalStep rec c = B rec) (hB : Finite B) (s t : EvalState) (v : c.Ret)
     (h : (B evalUnbounded).runState s = (.ok v, t)) :
     (evalUnbounded c).runState s = (.ok v, t) :=
-  (production_eq_of_finite c B hstep hB s (by unfold ProductionCompletes; rw [h]; nofun)).trans h
+  production_ok_of_step c B hstep s t v h
 
 theorem resolved_builtin_eq (b : Builtin) (args : List ResolvedArgumentAlgorithm)
     (ctx : EvalCtx) (env : ValEnv) :
@@ -1000,29 +1009,16 @@ theorem count_application_value (args : List ResolvedArgumentAlgorithm) (ctx : E
     (applyBuiltinCountedResolved .countBuiltin args ctx env).runState s =
       (.ok (.atom (Int.ofNat input.items.length), 1), t) := by
   let B := fun rec : EvalRec => EvalBody.applyBuiltinCountedSequence rec .countBuiltin {} args ctx env
-  have hf : Finite B := by
-    unfold B EvalBody.applyBuiltinCountedSequence
-    refine finite_bind (finite_call _) fun b => ?_
-    split
-    · exact finite_call _
-    · unfold retainedCollectorBuiltin
-      dsimp only
-      unfold argumentViewBuiltin
-      exact finite_bind (finite_const _) (fun _ => finite_const _)
-    · dsimp only
-      exact finite_const _
-    · dsimp only
-      exact finite_const _
-  have hseq := production_ok_of_body (.applyBuiltinCountedSequence .countBuiltin {} args ctx env) B
-    (fun _ => rfl) hf s t (.atom (Int.ofNat input.items.length), 1) (by
+  have hseq := production_ok_of_step (.applyBuiltinCountedSequence .countBuiltin {} args ctx env) B
+    (fun _ => rfl) s t (.atom (Int.ofNat input.items.length), 1) (by
       unfold B EvalBody.applyBuiltinCountedSequence
       simp only [EvalRec.bindSequenceBuiltinArguments]
       rw [EvalM.bind_runState, hb]
       rfl)
   rw [resolved_builtin_eq]
-  exact production_ok_of_body (.applyBuiltinCounted .countBuiltin args ctx env)
+  exact production_ok_of_step (.applyBuiltinCounted .countBuiltin args ctx env)
     (fun rec => withNestedMissingOutput (rec (.applyBuiltinCountedSequence .countBuiltin {} args ctx env)))
-    (fun _ => rfl) (finite_nested (finite_call _)) s t _ (by rw [nested_run, hseq])
+    (fun _ => rfl) s t _ (by rw [nested_run, hseq])
 
 /-- The count step's specified result: the collection's length, with one completed numeric slot
     appended to the state left by collection argument binding. -/
@@ -1057,14 +1053,9 @@ theorem if_application_value (cond yes no : ResolvedArgumentAlgorithm) (ctx : Ev
     | some false => rec (.evalArgumentValueCounted no ctx env) >>= fun out => pure (reCountValueBoundary out)
     | some true => rec (.evalArgumentValueCounted yes ctx env) >>= fun out => pure (reCountValueBoundary out)
     | none => EvalM.error (.typeMismatch (booleanRequiredMessage "if condition" r)))
-  have hf : Finite B := by
-    refine finite_nested (finite_bind (finite_value _ _) fun r => ?_)
-    cases r.asBool? with
-    | none => exact finite_const _
-    | some b => cases b <;> exact finite_bind (finite_call _) (fun _ => finite_const _)
   rw [resolved_builtin_eq]
-  exact production_ok_of_body (.applyBuiltinCounted .ifBuiltin [cond, yes, no] ctx env) B
-    (fun _ => rfl) hf s t _ (by
+  exact production_ok_of_step (.applyBuiltinCounted .ifBuiltin [cond, yes, no] ctx env) B
+    (fun _ => rfl) s t _ (by
       have hc' : (EvalRec.evalArgumentValue evalUnbounded cond ctx env).runState s = (.ok (.bool flag), s₁) := hc
       change (withNestedMissingOutput _).runState s = _
       rw [nested_run, EvalM.bind_runState, hc']
@@ -1148,18 +1139,15 @@ theorem alias_loop_forwards (p : Option ScopeCtx) (o : List Expr) (pr : List Pro
   have hstep : ∀ rec, evalStep rec (.runNeedStepSlots (.alias p o pr tg d rf) ctx env cells name) =
       (fun rec => rec (.resolveAliasTarget (.alias p o pr tg d rf) ctx) >>= fun target =>
         rec (.runNeedStepSlots target ctx env cells name)) rec := fun _ => rfl
-  have hfin : Finite (fun rec => rec (.resolveAliasTarget (.alias p o pr tg d rf) ctx) >>= fun target =>
-      rec (.runNeedStepSlots target ctx env cells name)) :=
-    finite_bind (finite_call _) (fun _ => finite_call _)
   have hbody : (resolveAliasTarget (.alias p o pr tg d rf) ctx >>= fun target =>
       runNeedStepSlots target ctx env cells name).runState s =
       (runNeedStepSlots target ctx env cells name).runState s' := by
     rw [EvalM.bind_runState, hres]
   refine ⟨?_, fun hc => ?_⟩
-  · have := production_completes_iff_body _ _ hstep hfin s
+  · have := production_completes_iff_of_step _ _ hstep s
     unfold ProductionCompletes at this
     exact this.trans (Iff.of_eq (congrArg (fun x => x.1 ≠ _) hbody))
-  · exact (production_eq_of_finite _ _ hstep hfin s
+  · exact (production_eq_of_step _ _ hstep s
       (by unfold ProductionCompletes; exact (congrArg (fun x => x.1 ≠ _) hbody).mpr hc)).trans hbody
 
 /-- **THE ORDINARY CALL FORWARDS AN ALIAS CALLEE TO ITS TARGET** over the same supply. -/
@@ -1172,18 +1160,15 @@ theorem alias_call_forwards (origin : CalleeOrigin) (p : Option ScopeCtx) (o : L
   have hstep : ∀ rec, evalStep rec (.evalSuppliedCallCounted origin (.alias p o pr tg d rf) cells ctx env name) =
       (fun rec => rec (.resolveAliasTarget (.alias p o pr tg d rf) ctx) >>= fun target =>
         rec (.evalSuppliedCallCounted origin target cells ctx env name)) rec := fun _ => rfl
-  have hfin : Finite (fun rec => rec (.resolveAliasTarget (.alias p o pr tg d rf) ctx) >>= fun target =>
-      rec (.evalSuppliedCallCounted origin target cells ctx env name)) :=
-    finite_bind (finite_call _) (fun _ => finite_call _)
   have hbody : (resolveAliasTarget (.alias p o pr tg d rf) ctx >>= fun target =>
       evalSuppliedCallCounted origin target cells ctx env name).runState s =
       (evalSuppliedCallCounted origin target cells ctx env name).runState s' := by
     rw [EvalM.bind_runState, hres]
   refine ⟨?_, fun hc => ?_⟩
-  · have := production_completes_iff_body _ _ hstep hfin s
+  · have := production_completes_iff_of_step _ _ hstep s
     unfold ProductionCompletes at this
     exact this.trans (Iff.of_eq (congrArg (fun x => x.1 ≠ _) hbody))
-  · exact (production_eq_of_finite _ _ hstep hfin s
+  · exact (production_eq_of_step _ _ hstep s
       (by unfold ProductionCompletes; exact (congrArg (fun x => x.1 ≠ _) hbody).mpr hc)).trans hbody
 
 /-- **AN ALIAS STEP AGAINST THE ORDINARY CALL OF THE ALIAS (user target).** Over the same non-empty

@@ -730,12 +730,8 @@ theorem calleeBody_step (target : Expr) (N : Ident) (fallback : Expr) (ctx : Eva
   rfl
 
 theorem finite_calleeBody (f : Expr) (ctx : EvalCtx) :
-    KatLang.WhileRoundProduction.Finite (calleeBody f ctx) := by
-  unfold calleeBody
-  refine KatLang.WhileRoundProduction.finite_bind (KatLang.WhileRoundProduction.finite_call _) (fun o => ?_)
-  cases o with
-  | some algorithm => exact KatLang.WhileRoundProduction.finite_call _
-  | none => exact KatLang.WhileRoundProduction.finite_const _
+    KatLang.WhileRoundProduction.Finite (calleeBody f ctx) :=
+  EvaluatorDialogue.Sequential.finite (B := calleeBody f ctx) (by unfold calleeBody; dialogue)
 
 /-- **The plan's member callee phase.** When the structural projection of the argumentless member
     path reaches the selected member at `s'`, and the alias resolution of that member completes there,
@@ -757,23 +753,14 @@ theorem member_callee_run (target : Expr) (N : Ident) (fallback : Expr) (ctx : E
     rfl
   have hcb : ProductionCompletes (calleeBody (.dotMember target N fallback none) ctx evalUnbounded) s := by
     unfold ProductionCompletes; rw [hrun]; exact hres
-  exact (KatLang.WhileRoundProduction.production_eq_of_finite _ _
-    (calleeBody_step target N fallback ctx) (finite_calleeBody _ ctx) s hcb).trans hrun
+  exact (KatLang.WhileRoundProduction.production_eq_of_step _ _
+    (calleeBody_step target N fallback ctx) s hcb).trans hrun
 
 theorem finite_memberProjection (receiver : Expr) (N : Ident) (fallback : Expr) (ctx : EvalCtx) :
     KatLang.WhileRoundProduction.Finite
-      (fun rec => EvalBody.projectNeedStructuralMember rec (.dotMember receiver N fallback none) ctx) := by
-  unfold EvalBody.projectNeedStructuralMember
-  dsimp only
-  refine KatLang.WhileRoundProduction.finite_bind (KatLang.WhileRoundProduction.finite_call _) (fun container => ?_)
-  cases container with
-  | none => exact KatLang.WhileRoundProduction.finite_const _
-  | some selected =>
-    dsimp only
-    refine KatLang.WhileRoundProduction.finite_bind (KatLang.WhileRoundProduction.finite_call _) (fun alg? => ?_)
-    cases alg? with
-    | none => exact KatLang.WhileRoundProduction.finite_const _
-    | some algorithm => exact KatLang.WhileRoundProduction.finite_const _
+      (fun rec => EvalBody.projectNeedStructuralMember rec (.dotMember receiver N fallback none) ctx) :=
+  KatLang.WhileRoundProduction.finite_of_step (.projectNeedStructuralMember (.dotMember receiver N fallback none) ctx)
+    _ (fun _ => rfl)
 
 /-- A member selection is a declared member that THE member admission (`admitMember?`) admitted, and
     it carries that admission's evidence. -/
@@ -864,11 +851,10 @@ theorem member_projection_of_probe (n N : Ident) (fallback : Expr) (ctx : EvalCt
       have hcb : ProductionCompletes
           (EvalBody.projectNeedStructuralMember evalUnbounded (.dotMember (.resolve n) N fallback none) ctx) s := by
         unfold ProductionCompletes; rw [hbody]; nofun
-      exact (KatLang.WhileRoundProduction.production_eq_of_finite
+      exact (KatLang.WhileRoundProduction.production_eq_of_step
         (.projectNeedStructuralMember (.dotMember (.resolve n) N fallback none) ctx)
         (fun rec => EvalBody.projectNeedStructuralMember rec (.dotMember (.resolve n) N fallback none) ctx)
-        (fun _ => rfl)
-        (finite_memberProjection (.resolve n) N fallback ctx) s hcb).trans hbody
+        (fun _ => rfl) s hcb).trans hbody
 
 /-- **STEP 1, member route (plan side).** When the plan's structural projection of the argumentless
     member path `target.N` reaches the selected member at `s'` and the member run completes there,
@@ -1096,11 +1082,10 @@ theorem member_projection_run (target : Expr) (N : Ident) (fallback : Expr) (ctx
       have hcb : ProductionCompletes
           (EvalBody.projectNeedStructuralMember evalUnbounded (.dotMember target N fallback none) ctx) s := by
         unfold ProductionCompletes; rw [hbody]; nofun
-      exact (KatLang.WhileRoundProduction.production_eq_of_finite
+      exact (KatLang.WhileRoundProduction.production_eq_of_step
         (.projectNeedStructuralMember (.dotMember target N fallback none) ctx)
         (fun rec => EvalBody.projectNeedStructuralMember rec (.dotMember target N fallback none) ctx)
-        (fun _ => rfl)
-        (finite_memberProjection target N fallback ctx) s hcb).trans hbody
+        (fun _ => rfl) s hcb).trans hbody
 
 theorem lookup_of_props_nil (w : Algorithm) (N : Ident) (h : w.props = []) :
     Algorithm.lookupPropDefAny? w N = none := by
@@ -1246,9 +1231,8 @@ theorem probe_is_projected_structure : ∀ (target : Expr) (ctx : EvalCtx) (s s'
           unfold ProductionCompletes
           show ((projectParameterCallable x ctx).runState s).1 ≠ _
           rw [hcall]; nofun
-        exact (KatLang.WhileRoundProduction.production_eq_of_finite (.projectNeedStructuralMember (.param x) ctx)
-          (fun rec => rec (.projectParameterCallable x ctx)) (fun _ => rfl)
-          (KatLang.WhileRoundProduction.finite_call _) s hcb).trans hcall
+        exact (KatLang.WhileRoundProduction.production_eq_of_step (.projectNeedStructuralMember (.param x) ctx)
+          (fun rec => rec (.projectParameterCallable x ctx)) (fun _ => rfl) s hcb).trans hcall
       unfold projectedStructure
       rw [bind_run, hhead]
       dsimp only
@@ -1439,97 +1423,31 @@ cannot form an empty supply before its first plain slot. This section covers the
 `t.N(xs*)` — for a receiver whose navigation is STATE-INERT (`NavInert`): a name bound in an
 enclosing scope to a structure-normal algorithm, an inline block, and member paths over them. -/
 
-open KatLang.WhileRoundProduction (Finite finite_const finite_call finite_bind production_eq_of_finite)
-open KatLang.FiniteLoop (finite_evalAttempt)
+open KatLang.WhileRoundProduction (Finite finite_of_step production_eq_of_step)
 open KatLang.PlanConservativity (isAliasAlg resolveAliasTarget_not_alias resolved_body_not_alias)
 
 theorem finite_publicationBinding (owner : Algorithm) (binding : PropDef) (wired : Algorithm) (ctx : EvalCtx) :
-    Finite (fun rec => EvalBody.publicationBinding? rec owner binding wired ctx) := by
-  unfold EvalBody.publicationBinding?
-  cases wired with
-  | «alias» p op pr t id r => exact finite_call _
-  | mk p pp op pr out id => exact finite_const _
-  | builtin b => exact finite_const _
-  | conditional p op bs id => exact finite_const _
+    Finite (fun rec => EvalBody.publicationBinding? rec owner binding wired ctx) :=
+  (by dialogue : EvaluatorDialogue.Sequential _).finite
 
 theorem finite_writtenCalleeBinding (callee : Expr) (caller : EvalCtx) :
-    Finite (fun rec => EvalBody.writtenCalleeBinding? rec callee caller) := by
-  unfold EvalBody.writtenCalleeBinding?
-  split
-  · split
-    · refine finite_bind (finite_const _) (fun r => ?_)
-      cases r with
-      | ok resolved => exact finite_publicationBinding _ _ _ _
-      | error e => exact finite_const _
-    · exact finite_const _
-  · refine finite_bind (finite_evalAttempt (finite_call _)) (fun r => ?_)
-    split
-    · refine finite_bind (finite_evalAttempt (finite_call _)) (fun r' => ?_)
-      split
-      · split
-        · exact finite_publicationBinding _ _ _ _
-        · exact finite_const _
-      · exact finite_const _
-    · exact finite_const _
-  · exact finite_const _
+    Finite (fun rec => EvalBody.writtenCalleeBinding? rec callee caller) :=
+  (by dialogue : EvaluatorDialogue.Sequential _).finite
 
 theorem finite_cellCalleeBinding (address : Nat) :
-    Finite (fun rec => EvalBody.cellCalleeBinding? rec address) := by
-  unfold EvalBody.cellCalleeBinding?
-  refine finite_bind (finite_const _) (fun st => ?_)
-  dsimp only
-  split
-  · exact finite_writtenCalleeBinding _ _
-  · exact finite_const _
+    Finite (fun rec => EvalBody.cellCalleeBinding? rec address) :=
+  (by dialogue : EvaluatorDialogue.Sequential _).finite
 
 /-- Reading a callee origin's property binding is a finite body of the evaluator answer. -/
 theorem finite_originBinding (o : CalleeOrigin) (ctx : EvalCtx) :
-    Finite (fun rec => EvalBody.originBinding? rec o ctx) := by
-  unfold EvalBody.originBinding?
-  split
-  · exact finite_const _
-  · refine finite_bind (finite_const _) (fun activation => ?_)
-    split
-    · exact finite_cellCalleeBinding _
-    · exact finite_const _
-  · exact finite_writtenCalleeBinding _ _
-  · exact finite_cellCalleeBinding _
-  · exact finite_publicationBinding _ _ _ _
+    Finite (fun rec => EvalBody.originBinding? rec o ctx) :=
+  (by dialogue : EvaluatorDialogue.Sequential _).finite
 
 /-- The dispatch of a supplied call is a finite body of the evaluator answer, whatever its origin. -/
 theorem finite_suppliedBody (o : CalleeOrigin) (g : Algorithm) (cells : List NeedSupply.Sourced) (ctx : EvalCtx)
     (env : ValEnv) (name : String) :
-    Finite (fun rec => EvalBody.evalSuppliedCallCounted rec o g cells ctx env name) := by
-  cases g with
-  | builtin b => exact finite_call _
-  | «alias» p op pr t id r =>
-    exact finite_bind (B := fun rec : EvalRec => rec (.resolveAliasTarget (.alias p op pr t id r) ctx))
-      (finite_call _) (fun _ => finite_call _)
-  | mk p pp op pr out id =>
-    unfold EvalBody.evalSuppliedCallCounted
-    dsimp only
-    split
-    · refine finite_bind (finite_originBinding o ctx) (fun ob => ?_)
-      split
-      · exact finite_bind (B := fun rec : EvalRec => rec (.evalZeroArgPropertyAccessCounted .lexical _ _
-          (.mk p pp op pr out id) ctx env (.invoke name))) (finite_call _) (fun _ => finite_const _)
-      · exact finite_call _
-    · exact finite_call _
-  | conditional p op bs id =>
-    unfold EvalBody.evalSuppliedCallCounted
-    dsimp only
-    have hrest : Finite (fun rec : EvalRec =>
-        match flatBinderUserEquivalent? (.conditional p op bs id) with
-        | some simple => rec.evalNeedUserSupply simple (cells.map Prod.fst) ctx env
-        | none => rec.evalNeedFamilySupply (.conditional p op bs id) (cells.map Prod.fst) ctx env name) := by
-      cases flatBinderUserEquivalent? (.conditional p op bs id) <;> exact finite_call _
-    split
-    · refine finite_bind (finite_originBinding o ctx) (fun ob => ?_)
-      split
-      · exact finite_bind (B := fun rec : EvalRec => rec (.evalZeroArgPropertyAccessCounted .lexical _ _
-          (.conditional p op bs id) ctx env (.invoke name))) (finite_call _) (fun _ => finite_const _)
-      · exact hrest
-    · exact hrest
+    Finite (fun rec => EvalBody.evalSuppliedCallCounted rec o g cells ctx env name) :=
+  finite_of_step (.evalSuppliedCallCounted o g cells ctx env name) _ (fun _ => rfl)
 
 /-- Two origins whose property bindings read alike at `t` dispatch a normalized callee alike from
     `t`: the origin is consulted through `EvalBody.originBinding?` alone. -/
@@ -1566,29 +1484,18 @@ theorem supplied_origin_agrees (o₁ o₂ : CalleeOrigin) (g : Algorithm) (cells
     have : (EvalBody.evalSuppliedCallCounted evalUnbounded o₂ g cells ctx env name).runState t =
         (evalSuppliedCallCounted o₂ g cells ctx env name).runState t := hu₂
     rw [this]; exact hc
-  have h₁ := production_eq_of_finite (.evalSuppliedCallCounted o₁ g cells ctx env name)
-    (fun rec => EvalBody.evalSuppliedCallCounted rec o₁ g cells ctx env name) (fun _ => rfl)
-    (finite_suppliedBody o₁ g cells ctx env name) t hc₁
+  have h₁ := production_eq_of_step (.evalSuppliedCallCounted o₁ g cells ctx env name)
+    (fun rec => EvalBody.evalSuppliedCallCounted rec o₁ g cells ctx env name) (fun _ => rfl) t hc₁
   exact h₁.trans (hbody.trans hu₂)
 
 theorem finite_slot (ctx : EvalCtx) (env : ValEnv) (e : Expr) :
-    Finite (fun rec : EvalRec => NeedSupply.slot rec.evalSupplySpread ctx env e) := by
-  unfold NeedSupply.slot
-  split
-  · refine finite_bind (finite_const _) (fun o => ?_)
-    cases o with
-    | some slice => exact finite_const _
-    | none =>
-      exact finite_bind (B := fun rec : EvalRec => rec (.evalSupplySpread _ ctx env)) (finite_call _)
-        (fun sp => by cases sp <;> exact finite_const _)
-  · exact finite_const _
+    Finite (fun rec : EvalRec => NeedSupply.slot rec.evalSupplySpread ctx env e) :=
+  (by dialogue : EvaluatorDialogue.Sequential _).finite
 
 /-- Supply formation is a finite body of the evaluator answer (only a computed spread re-enters it). -/
 theorem finite_form (ctx : EvalCtx) (env : ValEnv) :
-    ∀ args : OutputBundle, Finite (fun rec : EvalRec => NeedSupply.form rec.evalSupplySpread ctx env args)
-  | [] => finite_const _
-  | e :: rest =>
-    finite_bind (finite_slot ctx env e) (fun _ => finite_bind (finite_form ctx env rest) (fun _ => finite_const _))
+    ∀ args : OutputBundle, Finite (fun rec : EvalRec => NeedSupply.form rec.evalSupplySpread ctx env args) :=
+  fun _ => (by dialogue : EvaluatorDialogue.Sequential _).finite
 
 /-- Two origins whose property bindings read alike at every state make the resolved call of a
     normalized callee alike, over ANY bundle (an empty or spread-first one included). -/
@@ -1629,16 +1536,13 @@ theorem resolved_origin_agrees (o₁ o₂ : CalleeOrigin) (g : Algorithm) (args 
     show EvalBody.evalResolvedCallCounted rec g args ctx env name o₁ = _
     rw [resolved_body_not_alias _ _ _ _ _ _ _ hg]
     rfl
-  have hfin : Finite (fun rec : EvalRec => NeedSupply.form rec.evalSupplySpread ctx env args >>= fun cells =>
-      rec (.evalSuppliedCallCounted o₁ g cells ctx env name)) :=
-    finite_bind (finite_form ctx env args) (fun _ => finite_call _)
   have hc₁ : ProductionCompletes ((fun rec : EvalRec => NeedSupply.form rec.evalSupplySpread ctx env args >>= fun cells =>
       rec (.evalSuppliedCallCounted o₁ g cells ctx env name)) evalUnbounded) t := by
     unfold ProductionCompletes
     show ((NeedSupply.form evalSupplySpread ctx env args >>= fun cells =>
         evalSuppliedCallCounted o₁ g cells ctx env name).runState t).1 ≠ _
     rw [hbody, ← hb₂]; exact hc
-  have h₁ := production_eq_of_finite (.evalResolvedCallCounted g args ctx env name o₁) _ hstep hfin t hc₁
+  have h₁ := production_eq_of_step (.evalResolvedCallCounted g args ctx env name o₁) _ hstep t hc₁
   exact h₁.trans (hbody.trans hb₂.symm)
 
 /-- Two origins whose property bindings read alike at every state make the member run alike, over

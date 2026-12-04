@@ -107,9 +107,8 @@ theorem run_before : (projectParameterCallable "x" dctx).runState before = (.ok 
     simp only [capturedParameter_of_id captured, reduceCtorEq, ↓reduceIte]
   have hc : ProductionCompletes ((fun rec : EvalRec => projectParameterWith rec.projectNeedCallable "x" dctx) evalUnbounded) before := by
     unfold ProductionCompletes; rw [hb]; nofun
-  exact (KatLang.WhileRoundProduction.production_eq_of_finite (.projectParameterCallable "x" dctx)
-    (fun rec => projectParameterWith rec.projectNeedCallable "x" dctx) (fun _ => rfl)
-    (finite_projectParameter "x" dctx) before hc).trans hb
+  exact (KatLang.WhileRoundProduction.production_eq_of_step (.projectParameterCallable "x" dctx)
+    (fun rec => projectParameterWith rec.projectNeedCallable "x" dctx) (fun _ => rfl) before hc).trans hb
 
 /-- Production, at the navigation extension: the record now exists, and the answer CHANGES. -/
 theorem run_after : (projectParameterCallable "x" dctx).runState after = (.ok (some identity), after) := by
@@ -121,9 +120,8 @@ theorem run_after : (projectParameterCallable "x" dctx).runState after = (.ok (s
     exact hmemo
   have hc : ProductionCompletes ((fun rec : EvalRec => projectParameterWith rec.projectNeedCallable "x" dctx) evalUnbounded) after := by
     unfold ProductionCompletes; rw [hb]; nofun
-  exact (KatLang.WhileRoundProduction.production_eq_of_finite (.projectParameterCallable "x" dctx)
-    (fun rec => projectParameterWith rec.projectNeedCallable "x" dctx) (fun _ => rfl)
-    (finite_projectParameter "x" dctx) after hc).trans hb
+  exact (KatLang.WhileRoundProduction.production_eq_of_step (.projectParameterCallable "x" dctx)
+    (fun rec => projectParameterWith rec.projectNeedCallable "x" dctx) (fun _ => rfl) after hc).trans hb
 
 /-- **NEGATIVE CONTROL (i): the ACTIVATION clause is necessary.** A completed production parameter
     projection that minted nothing and wrote nothing is NOT re-read from a navigation extension:
