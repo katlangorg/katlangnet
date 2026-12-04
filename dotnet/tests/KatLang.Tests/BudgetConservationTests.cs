@@ -980,6 +980,330 @@ public class BudgetConservationTests
         }
     }
 
+    // ── E3. Fused filter→count over a receiver evaluated on demand ───────────
+
+    /// <summary>The cumulative counters and the admitted peak of one budget, compared as one value.</summary>
+    private readonly record struct ChargedWork(
+        long Steps,
+        long ExpressionCheckpoints,
+        int PeakDepth,
+        long MaterializedItems,
+        long MaterializedStringChars)
+    {
+        public static ChargedWork Of(EvaluationBudget budget)
+            => new(
+                budget.ConsumedSteps,
+                budget.ConsumedExpressionCheckpoints,
+                budget.PeakDepth,
+                budget.MaterializedItems,
+                budget.MaterializedStringChars);
+    }
+
+    /// <summary>
+    /// Changes no access. For each one it records the depth held and the work charged at the
+    /// moment the cache is consulted: what a fault thrown at that access must leave behind when
+    /// the unwind neither charges nor refunds anything.
+    /// </summary>
+    private sealed class WorkRecordingZeroArgPropertyResultCache(IZeroArgPropertyResultCache inner)
+        : IZeroArgPropertyResultCache
+    {
+        public List<(int Depth, ChargedWork Work)> Accesses { get; } = [];
+
+        public EvalResult<ZeroArgPropertyResult> GetOrEvaluate(
+            ZeroArgPropertyExecution execution,
+            Func<EvalResult<ZeroArgPropertyResult>> evaluate)
+        {
+            var budget = (EvaluationBudget)execution.RunIdentity;
+            Accesses.Add((budget.CurrentDepth, ChargedWork.Of(budget)));
+            return inner.GetOrEvaluate(execution, evaluate);
+        }
+
+        // CACHE-PUB-1: an explicit zero-supply invocation keeps the inner cache's publication law; it is
+        // no read-seam access, so this cache's read bookkeeping is unchanged.
+        public EvalResult<ZeroArgPropertyResult> Invoke(
+            ZeroArgPropertyExecution execution,
+            Func<EvalResult<ZeroArgPropertyResult>> evaluate)
+            => inner.Invoke(execution, evaluate);
+    }
+
+    /// <summary>
+    /// A written <c>R.filter(P).count</c> whose receiver is a list evaluated on demand (lazy
+    /// collections, issue #204), so fusion runs <c>SequencePipelineOptimizer.ExecuteLazyFilterCount</c>:
+    /// each position is discovered, read and judged in turn. Every zero-argument property access of
+    /// the program is the read of <c>K</c>, made by the one step named in the key, so the n-th
+    /// access is inside the n-th such step: the counted predicate judging a position, the mapper
+    /// or the deferred literal cell computing the position's value, or the verdict of the scan
+    /// below discovering it. The range (and a <c>map</c> stage of it) or the literal reserves its
+    /// items before the scan starts; an inner scan reserves its matches when it is asked past its
+    /// last candidate, and the counted filter reserves what it kept after its last verdict.
+    /// </summary>
+    private static readonly Dictionary<string, (string Source, int Count, int Accesses, long ItemsDuringTheScan, long StepsAtCompletion, long ItemsAtCompletion)> LazyBranchSites = new()
+    {
+        ["predicate"] = ("K = 3\nP(x) = x > K\nrange(1, 6).map({ x + 1 }).filter(P).count", 4, 6, 12, 18, 16),
+        ["mapper"] = ("K = 1\nrange(1, 6).map({ x + K }).filter({ x > 3 }).count", 4, 6, 12, 18, 16),
+        ["inner scan"] = ("K = 1\nrange(1, 6).filter({ x > K }).filter({ x mod 2 == 0 }).count", 3, 6, 6, 17, 14),
+        ["deferred cell"] = ("K = 1\nS(k) = k + K\n[S(1), S(2), S(3)].filter({ x > 2 }).count", 2, 3, 3, 9, 5),
+    };
+
+    public static TheoryData<string, int, long, bool> LazyBranchFaults()
+    {
+        // (site, the faulting access, the steps charged when it is consulted). A step is one admitted
+        // invocation: a callback call or a property access.
+        (string Site, int FaultAtAccess, long Steps)[] faults =
+        [
+            // n mapper calls, n predicate calls and n reads of K.
+            ("predicate", 1, 3), ("predicate", 4, 12), ("predicate", 6, 18),
+            // n mapper calls and n reads of K; the predicate has judged the n - 1 earlier positions.
+            ("mapper", 1, 2), ("mapper", 4, 11), ("mapper", 6, 17),
+            // n verdicts of the scan below and n reads of K; that scan rejects only its first candidate,
+            // so the counted predicate has judged none of the candidates at the first access and the
+            // n - 2 earlier matches from the second access on.
+            ("inner scan", 1, 2), ("inner scan", 4, 10), ("inner scan", 6, 16),
+            // n calls of S and n reads of K; the predicate has judged the n - 1 earlier positions.
+            ("deferred cell", 1, 2), ("deferred cell", 2, 5), ("deferred cell", 3, 8),
+        ];
+
+        var data = new TheoryData<string, int, long, bool>();
+        foreach (var (site, faultAtAccess, steps) in faults)
+        {
+            data.Add(site, faultAtAccess, steps, false);
+            data.Add(site, faultAtAccess, steps, true);
+        }
+
+        return data;
+    }
+
+    /// <summary>
+    /// One run that must end by throwing <paramref name="injected"/> itself from its
+    /// <paramref name="faultAtAccess"/>-th property access, with no access after it. Returns the
+    /// run's budget, the optimizer's record of it and the production cache it used.
+    /// </summary>
+    private static (EvaluationBudget Budget, SequencePipelineDiagnosticsSnapshot Route, RunScopedZeroArgPropertyResultCache Cache) RunThrowing(
+        Expr program,
+        int faultAtAccess,
+        FaultSite site,
+        Exception injected,
+        EvaluationLimits limits,
+        bool fusion)
+    {
+        var shared = new RunScopedZeroArgPropertyResultCache();
+        var cache = new FaultingZeroArgPropertyResultCache(shared, faultAtAccess, () => injected, site);
+        var route = new SequencePipelineDiagnostics();
+
+        var thrown = Assert.ThrowsAny<Exception>(() =>
+            Evaluator.RunCountedObserved(program, limits, fusion, cache, sequenceDiagnostics: route, enableLoopOptimization: true));
+
+        // Never translated, wrapped or replaced: a cancellation keeps its token with its identity.
+        Assert.Same(injected, thrown);
+        Assert.Equal(faultAtAccess, cache.Accesses);
+        Assert.Equal(0, shared.ActiveOwnerCount);
+        var budget = Assert.IsType<EvaluationBudget>(cache.ObservedBudget);
+        // A seam fault leaves the run's resource budget available for the full depth-capacity probe.
+        Assert.Null(budget.CheckContinuation());
+        return (budget, route.GetSnapshot(), shared);
+    }
+
+    /// <summary>
+    /// The optimizer's record of a run whose one pipeline fused and read its source as
+    /// <paramref name="sourceExecution"/> says. The branch records its pipeline when it starts and
+    /// its execution when it has finished scanning, so a pipeline built and not executed is a
+    /// branch the run left while it was still scanning.
+    /// </summary>
+    private static void AssertFusedBranch(
+        SequencePipelineDiagnosticsSnapshot route,
+        string sourceExecution,
+        bool completed)
+    {
+        Assert.Equal(1, route.FilterCountFusionHits);
+        Assert.Equal(0, route.FilterCountFusionFallbacks);
+        Assert.Equal(0, route.DirectRangeFusionHits);
+        var pipeline = Assert.Single(route.Pipelines);
+        Assert.True(pipeline.Optimized, pipeline.FallbackReason);
+        Assert.Equal(sourceExecution, pipeline.SourceExecution);
+        Assert.Equal(1, pipeline.BuildCount);
+        Assert.Equal(completed ? 1 : 0, pipeline.ExecutionCount);
+    }
+
+    /// <summary>The optimizer's record of a run with fusion off: the generic composition ran.</summary>
+    private static void AssertGenericComposition(SequencePipelineDiagnosticsSnapshot route)
+    {
+        Assert.Equal(0, route.FilterCountFusionHits);
+        Assert.Equal("sequence pipeline optimization disabled", Assert.Single(route.FallbackReasons).Key);
+        Assert.False(Assert.Single(route.Pipelines).Optimized);
+    }
+
+    private static Exception InjectedFault(bool cancellation, CancellationToken token)
+        => cancellation
+            ? new OperationCanceledException(token)
+            : new InvalidOperationException("fault-injection");
+
+    /// <summary>
+    /// An exception or a cancellation thrown through the cache seam INSIDE the fused branch that
+    /// reads a receiver position by position. The unfaulted fused run is the control: it completes
+    /// that branch, and its cache records the depth held and the work charged at every access. The
+    /// faulted fused run must have entered the same branch and left it unfinished, with the injected
+    /// exception itself, every scoped level released and exactly the work the control had charged at
+    /// that access: nothing refunded, nothing charged by the unwind, and the kept items never
+    /// reserved. The generic composition, faulted at the same access, is the second control: it
+    /// builds the stage instead and leaves the same counters. A later run through the cache the
+    /// faulted run used agrees with the control.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(LazyBranchFaults))]
+    public void FaultInsideTheFusedLazyReceiverBranch_ReleasesEveryScopedLevel_AndKeepsTheWorkChargedSoFar(
+        string site, int faultAtAccess, long stepsAtTheFault, bool cancellation)
+    {
+        var (source, count, accesses, itemsDuringTheScan, stepsAtCompletion, itemsAtCompletion) = LazyBranchSites[site];
+        var program = Ast(source);
+        var limits = new EvaluationLimits { MaxDepth = 12 };
+
+        var recording = new WorkRecordingZeroArgPropertyResultCache(new RunScopedZeroArgPropertyResultCache());
+        var completeRoute = new SequencePipelineDiagnostics();
+        var (complete, completeBudget) = Evaluator.RunCountedObserved(
+            program, limits, zeroArgPropertyResultCache: recording, sequenceDiagnostics: completeRoute);
+        Assert.False(complete.IsError);
+        Assert.Equal(new Result.Atom(count), complete.Value.Value);
+        AssertFusedBranch(completeRoute.GetSnapshot(), LazyReceiverFilterCountFusionTests.LazySourceExecution, completed: true);
+        Assert.Equal(accesses, recording.Accesses.Count);
+        var completeWork = ChargedWork.Of(completeBudget);
+        Assert.Equal(stepsAtCompletion, completeWork.Steps);
+        Assert.Equal(itemsAtCompletion, completeWork.MaterializedItems);
+        AssertConserved(completeBudget, $"{site}: unfaulted fused run");
+
+        // Two scoped levels are live at every access: the callback (or S) and the read of K.
+        var (depthAtTheFault, workAtTheFault) = recording.Accesses[faultAtAccess - 1];
+        Assert.Equal(2, depthAtTheFault);
+
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var injected = InjectedFault(cancellation, cts.Token);
+
+        // The first access evaluates K, so the fault is thrown from inside the cache's own evaluation.
+        // A later access finds K published, where only the seam itself can still fault.
+        var faultSite = faultAtAccess == 1 ? FaultSite.InsideCachedEvaluation : FaultSite.BeforeCacheLookup;
+
+        var fused = RunThrowing(program, faultAtAccess, faultSite, injected, limits, fusion: true);
+        AssertFusedBranch(fused.Route, LazyReceiverFilterCountFusionTests.LazySourceExecution, completed: false);
+        var fusedWork = ChargedWork.Of(fused.Budget);
+        Assert.Equal(workAtTheFault, fusedWork);
+        Assert.Equal(stepsAtTheFault, fusedWork.Steps);
+        Assert.Equal(depthAtTheFault, fusedWork.PeakDepth);
+        Assert.Equal(itemsDuringTheScan, fusedWork.MaterializedItems);
+        Assert.True(fusedWork.MaterializedItems < completeWork.MaterializedItems);
+        AssertConserved(fused.Budget, $"{site}: fault at access {faultAtAccess} inside the fused lazy branch");
+
+        var generic = RunThrowing(program, faultAtAccess, faultSite, injected, limits, fusion: false);
+        AssertGenericComposition(generic.Route);
+        Assert.Equal(fusedWork, ChargedWork.Of(generic.Budget));
+        AssertConserved(generic.Budget, $"{site}: fault at access {faultAtAccess} inside the generic stage");
+
+        var (rerun, rerunBudget) = Evaluator.RunCountedObserved(
+            program, limits, zeroArgPropertyResultCache: fused.Cache);
+        Assert.False(rerun.IsError);
+        Assert.Equal(complete.Value.Value, rerun.Value.Value);
+        Assert.Equal(completeWork, ChargedWork.Of(rerunBudget));
+        AssertConserved(rerunBudget, $"{site}: run reusing the cache of the faulted fused run");
+    }
+
+    /// <summary>
+    /// Control for the route assertion above: the same record tells apart a fault BEFORE the branch.
+    /// Here the receiver is a property holding the lazy list, so the committed pipeline reads it
+    /// through the seam (access 1) before any position is read, and the predicate's first read of
+    /// <c>K</c> is access 2. A fault at access 1 leaves no fused pipeline on record; a fault at
+    /// access 2 leaves the unfinished lazy branch. Both release every level and leave the counters
+    /// the generic composition leaves.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FaultWhileTheLazyReceiverItselfIsRead_PrecedesTheBranch_AndReleasesEveryScopedLevel(bool cancellation)
+    {
+        var program = Ast("K = 3\nP(x) = x > K\nR = range(1, 6).map({ x + 1 })\nR.filter(P).count");
+        var limits = new EvaluationLimits { MaxDepth = 12 };
+
+        var recording = new WorkRecordingZeroArgPropertyResultCache(new RunScopedZeroArgPropertyResultCache());
+        var completeRoute = new SequencePipelineDiagnostics();
+        var (complete, _) = Evaluator.RunCountedObserved(
+            program, limits, zeroArgPropertyResultCache: recording, sequenceDiagnostics: completeRoute);
+        Assert.False(complete.IsError);
+        Assert.Equal(new Result.Atom(4), complete.Value.Value);
+        AssertFusedBranch(completeRoute.GetSnapshot(), LazyReceiverFilterCountFusionTests.LazySourceExecution, completed: true);
+
+        // R once, then K once per position.
+        Assert.Equal(7, recording.Accesses.Count);
+
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var injected = InjectedFault(cancellation, cts.Token);
+
+        foreach (var faultAtAccess in new[] { 1, 2 })
+        {
+            // Each is the first read of its property (R, then K).
+            var fused = RunThrowing(
+                program, faultAtAccess, FaultSite.InsideCachedEvaluation, injected, limits, fusion: true);
+            if (faultAtAccess == 1)
+            {
+                Assert.Equal(0, fused.Route.FilterCountFusionHits);
+                Assert.Equal(0, fused.Route.FilterCountFusionFallbacks);
+                Assert.Empty(fused.Route.Pipelines);
+            }
+            else
+            {
+                AssertFusedBranch(fused.Route, LazyReceiverFilterCountFusionTests.LazySourceExecution, completed: false);
+            }
+
+            var fusedWork = ChargedWork.Of(fused.Budget);
+            Assert.Equal(recording.Accesses[faultAtAccess - 1].Work, fusedWork);
+            AssertConserved(fused.Budget, $"fault at access {faultAtAccess} of a fused pipeline over a named lazy receiver");
+
+            var generic = RunThrowing(
+                program, faultAtAccess, FaultSite.InsideCachedEvaluation, injected, limits, fusion: false);
+            AssertGenericComposition(generic.Route);
+            Assert.Equal(fusedWork, ChargedWork.Of(generic.Budget));
+            AssertConserved(generic.Budget, $"fault at access {faultAtAccess} of the generic stage over a named lazy receiver");
+        }
+    }
+
+    /// <summary>
+    /// Control for the route assertion above: the lazy branch is the receiver's doing, not the
+    /// written form's. The predicate site's program over a concrete list of the same six values
+    /// fuses as well, reads the list as a collection, and a fault at the same access is recorded
+    /// on that branch.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FaultInsideTheFusedBranchOfAConcreteReceiver_IsRecordedOnTheEagerBranch(bool cancellation)
+    {
+        var program = Ast("K = 3\nP(x) = x > K\n[2, 3, 4, 5, 6, 7].filter(P).count");
+        const string EagerSourceExecution = "eager source collection";
+        var limits = new EvaluationLimits { MaxDepth = 12 };
+
+        var recording = new WorkRecordingZeroArgPropertyResultCache(new RunScopedZeroArgPropertyResultCache());
+        var completeRoute = new SequencePipelineDiagnostics();
+        var (complete, _) = Evaluator.RunCountedObserved(
+            program, limits, zeroArgPropertyResultCache: recording, sequenceDiagnostics: completeRoute);
+        Assert.False(complete.IsError);
+        Assert.Equal(new Result.Atom(4), complete.Value.Value);
+        AssertFusedBranch(completeRoute.GetSnapshot(), EagerSourceExecution, completed: true);
+        Assert.Equal(6, recording.Accesses.Count);
+
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var injected = InjectedFault(cancellation, cts.Token);
+
+        var fused = RunThrowing(program, 4, FaultSite.BeforeCacheLookup, injected, limits, fusion: true);
+        AssertFusedBranch(fused.Route, EagerSourceExecution, completed: false);
+        var fusedWork = ChargedWork.Of(fused.Budget);
+        Assert.Equal(recording.Accesses[3].Work, fusedWork);
+        AssertConserved(fused.Budget, "fault inside the fused branch of a concrete receiver");
+
+        var generic = RunThrowing(program, 4, FaultSite.BeforeCacheLookup, injected, limits, fusion: false);
+        AssertGenericComposition(generic.Route);
+        Assert.Equal(fusedWork, ChargedWork.Of(generic.Budget));
+        AssertConserved(generic.Budget, "fault inside the generic stage of a concrete receiver");
+    }
+
     /// <summary>
     /// Cumulative budgets are NOT rolled back by a failure: work performed before the
     /// failure stays charged inside its own run. Only the SCOPED depth protocol unwinds.

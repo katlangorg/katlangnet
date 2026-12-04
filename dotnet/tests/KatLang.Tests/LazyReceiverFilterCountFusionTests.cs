@@ -26,7 +26,10 @@ namespace KatLang.Tests;
 /// below (<see cref="WrittenLazyForms"/>) through its step, item and string budget sweeps, and
 /// <see cref="FilterCountFusionSpanParityTests"/> pins the filter's frame and span on lazy receivers.
 /// <see cref="Q09IndependentHostileReviewTests"/> cancels at every callback of a lazy pipeline on three routes,
-/// comparing the counters at that point. <see cref="FilterCountReceiverEmptyElementParityTests"/> covers empty
+/// comparing the counters at that point. <see cref="BudgetConservationTests"/> throws an exception or a cancellation
+/// through the property cache while the branch judges, reads or discovers a position, and checks the released depth
+/// and the work charged against the unfaulted and the generic run.
+/// <see cref="FilterCountReceiverEmptyElementParityTests"/> covers empty
 /// elements, and <see cref="LazyCollectionTests"/> covers the shared-prefix consumers.</para>
 /// </summary>
 public class LazyReceiverFilterCountFusionTests
