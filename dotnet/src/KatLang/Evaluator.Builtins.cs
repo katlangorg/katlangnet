@@ -1282,27 +1282,150 @@ public static partial class Evaluator
         return opened.Items;
     }
 
-    // Lean binds exactly one alternative (`BoundSequenceBuiltinArguments`, ledger E-33); this record keeps
-    // the alternatives as optional members, at most one set, read in the order view, slice, positions.
-    // `ArgumentView` (CallReference S2): the view bound as the whole collection of count/first/last,
-    // whose cells the builtin reads instead of a collection value (Lean `argumentView`).
-    // `RetainedSlice` (NEED-07): a retained collector bound as the whole collection of count/first/last/take,
-    // whose cells the builtin reads instead of a collection value (Lean `retainedSlice`).
-    // The callback builtins (filter, map, reduce) iterate the prepared input's items through a
-    // CollectionIterationItems view made in their own dispatch arms (implementation-only, November 2026:
-    // the view was made at binding for every collection builtin, 24 bytes per call that only these read).
-    // `Positions` (lazy collections, issue #204): the positional source bound as the whole collection
-    // of a builtin that reads positions — `map` / `filter` over any collection, and
-    // `count` / `first` / `last` / `take` over a list evaluated on demand (Lean `pendingCandidates` and the
-    // `collectionPositions` view). Otherwise the call is ordinary (Lean `ordinary`).
-    private readonly record struct BoundSequenceBuiltinArguments(
-        PreparedSequenceBuiltinInput PreparedInput,
-        IReadOnlyList<PreparedSequenceBuiltinSuffixArg> SuffixArgs,
-        Result.CallReference? ArgumentView = null,
-        IReadOnlyList<NeedCell>? RetainedSlice = null)
+    /// <summary>
+    /// The four binding paths used by both collection builtin consumers. Ledger E-33 relates
+    /// each path to Lean. Zero is reserved so both consumers can reject a default binding.
+    /// </summary>
+    private enum BoundCollectionAlternative : byte
     {
-        public LazyList? Positions { get; init; }
+        /// <summary>
+        /// The prepared input (the bound collection's one-level items) and the prepared controls. Lean
+        /// <c>ordinary</c>. The <c>reduce</c> dispatch arm makes a <see cref="CollectionIterationItems"/>
+        /// view when it needs to iterate the prepared items.
+        /// </summary>
+        Ordinary = 1,
+
+        /// <summary>
+        /// An argument view bound as the whole collection of <c>count</c>, <c>first</c> or <c>last</c>
+        /// (CallReference S2): the builtin reads the view's cells, not a collection value, and binding
+        /// prepares no control for it. Lean <c>argumentView</c>.
+        /// </summary>
+        ArgumentView,
+
+        /// <summary>
+        /// A retained collector's slice bound as the whole collection of <c>count</c>, <c>first</c>,
+        /// <c>last</c> or <c>take</c> (NEED-07), and the prepared controls: the builtin reads those cells
+        /// (<see cref="EvalRetainedCollectorBuiltin"/>), not a collection value. Lean <c>retainedSlice</c>.
+        /// </summary>
+        RetainedSlice,
+
+        /// <summary>
+        /// The positional source bound as the whole collection of a builtin that reads positions (lazy
+        /// collections, issue #204), and the prepared controls: the builtin reads the positions itself
+        /// (<see cref="EvalPositionalBuiltin"/>). Lean <c>pendingCandidates</c> (<c>take</c>, <c>map</c> and
+        /// <c>filter</c> over a pending list) and, beyond it, every other binding <see cref="BindsPositions"/>
+        /// selects: <c>map</c> and <c>filter</c> over any other collection, <c>count</c>, <c>first</c> and
+        /// <c>last</c> over any list evaluated on demand, and <c>take</c> over one of known cardinality. Lean
+        /// binds those as <c>ordinary</c> over <c>collectionPositions</c> and reads them in that
+        /// alternative's position-reading arms.
+        /// </summary>
+        Positions,
     }
+
+    /// <summary>
+    /// What <see cref="BindSequenceBuiltinArguments"/> binds for a collection builtin: exactly ONE of the
+    /// four alternatives of <see cref="BoundCollectionAlternative"/> (Lean <c>BoundSequenceBuiltinArguments</c>,
+    /// ledger E-33). A binding is made only by the factory of its alternative and read only through the
+    /// members that alternative has; a member of another alternative throws. So no binding holds a prepared
+    /// input beside a whole collection, a control beside an argument view, or two whole collections, and
+    /// each consumer twin matches the alternatives in ONE switch.
+    /// <para>Implementation-only (December 2026): the binding was a product of the prepared input, the
+    /// controls and three optional whole collections, at most one set and read in the order view, slice,
+    /// positions, with a default prepared input beside each of them. It is now four words, ONE reference
+    /// holding whichever collection the alternative has, and still no heap object, so binding allocates
+    /// nothing of its own.</para>
+    /// </summary>
+    private readonly struct BoundSequenceBuiltinArguments
+    {
+        // The alternative's collection: the ordinary prepared input's items, the argument view, the retained
+        // slice or the positional source. Each factory stores its own type here, and only its alternative's
+        // member reads it back.
+        private readonly object? collection;
+
+        // The ordinary prepared input's numeric projection; null for a builtin without one and for every
+        // other alternative.
+        private readonly SingleAtomicNumberItems? numericItems;
+
+        // The prepared controls; null for an argument view, which binds none.
+        private readonly IReadOnlyList<PreparedSequenceBuiltinSuffixArg>? controls;
+
+        private BoundSequenceBuiltinArguments(
+            BoundCollectionAlternative alternative,
+            object collection,
+            SingleAtomicNumberItems? numericItems,
+            IReadOnlyList<PreparedSequenceBuiltinSuffixArg>? controls)
+        {
+            Alternative = alternative;
+            this.collection = collection;
+            this.numericItems = numericItems;
+            this.controls = controls;
+        }
+
+        /// <summary>The alternative this binding is; zero, for a <c>default</c> binding, names none.</summary>
+        public BoundCollectionAlternative Alternative { get; }
+
+        /// <summary>Lean <c>ordinary input controls</c>.</summary>
+        public static BoundSequenceBuiltinArguments Ordinary(
+            PreparedSequenceBuiltinInput input,
+            IReadOnlyList<PreparedSequenceBuiltinSuffixArg> controls)
+            => new(BoundCollectionAlternative.Ordinary, input.FlattenedItems, input.NumericItems, controls);
+
+        /// <summary>Lean <c>argumentView plan</c>: the view, and no control.</summary>
+        public static BoundSequenceBuiltinArguments ArgumentView(Result.CallReference view)
+            => new(BoundCollectionAlternative.ArgumentView, view, numericItems: null, controls: null);
+
+        /// <summary>Lean <c>retainedSlice slice controls</c>.</summary>
+        public static BoundSequenceBuiltinArguments RetainedSlice(
+            IReadOnlyList<NeedCell> slice,
+            IReadOnlyList<PreparedSequenceBuiltinSuffixArg> controls)
+            => new(BoundCollectionAlternative.RetainedSlice, slice, numericItems: null, controls);
+
+        /// <summary>The positional source and the controls (<see cref="BoundCollectionAlternative.Positions"/>).</summary>
+        public static BoundSequenceBuiltinArguments Positions(
+            LazyList source,
+            IReadOnlyList<PreparedSequenceBuiltinSuffixArg> controls)
+            => new(BoundCollectionAlternative.Positions, source, numericItems: null, controls);
+
+        /// <summary>The prepared input of the ordinary alternative: its items and numeric projection, as prepared.</summary>
+        public PreparedSequenceBuiltinInput Input
+            => Alternative == BoundCollectionAlternative.Ordinary
+                ? new(new CollectedSequenceBuiltinInput((IReadOnlyList<Result>)collection!), numericItems)
+                : throw NotOfThisAlternative(nameof(Input));
+
+        /// <summary>The prepared controls of the ordinary, retained-slice and positional alternatives.</summary>
+        public IReadOnlyList<PreparedSequenceBuiltinSuffixArg> Controls
+            => Alternative is BoundCollectionAlternative.Ordinary or BoundCollectionAlternative.RetainedSlice or BoundCollectionAlternative.Positions
+                ? controls!
+                : throw NotOfThisAlternative(nameof(Controls));
+
+        /// <summary>The argument view of the argument-view alternative.</summary>
+        public Result.CallReference View
+            => Alternative == BoundCollectionAlternative.ArgumentView
+                ? (Result.CallReference)collection!
+                : throw NotOfThisAlternative(nameof(View));
+
+        /// <summary>The retained collector's slice of the retained-slice alternative.</summary>
+        public IReadOnlyList<NeedCell> Slice
+            => Alternative == BoundCollectionAlternative.RetainedSlice
+                ? (IReadOnlyList<NeedCell>)collection!
+                : throw NotOfThisAlternative(nameof(Slice));
+
+        /// <summary>The positional source of the positional alternative.</summary>
+        public LazyList Source
+            => Alternative == BoundCollectionAlternative.Positions
+                ? (LazyList)collection!
+                : throw NotOfThisAlternative(nameof(Source));
+
+        private InvalidOperationException NotOfThisAlternative(string member)
+            => new($"A collection builtin binding of alternative '{Alternative}' has no {member}.");
+    }
+
+    /// <summary>
+    /// The refusal of a binding that is none of the four alternatives (a <c>default</c>
+    /// <see cref="BoundSequenceBuiltinArguments"/>, never built by the binder): the consumers' runtime guard.
+    /// </summary>
+    private static InvalidOperationException UnboundCollectionAlternative(BoundCollectionAlternative alternative)
+        => new($"A collection builtin binding must be one of its four alternatives, not '{alternative}'.");
 
     /// <summary>
     /// Whether <paramref name="builtin"/> binds <paramref name="collection"/> as POSITIONS
@@ -1836,7 +1959,7 @@ public static partial class Evaluator
             var retainedControls = PrepareSequenceBuiltinControls(builtin, metadata, items, ctx, valEnv);
             return retainedControls.IsError
                 ? retainedControls.Error
-                : EvalResult<BoundSequenceBuiltinArguments>.Ok(new BoundSequenceBuiltinArguments(default!, retainedControls.Value, null, retained));
+                : EvalResult<BoundSequenceBuiltinArguments>.Ok(BoundSequenceBuiltinArguments.RetainedSlice(retained, retainedControls.Value));
         }
 
         var collectionValueR = BindSequenceBuiltinCollectionValue(items[0], ctx, valEnv);
@@ -1845,7 +1968,7 @@ public static partial class Evaluator
         // its cells; every other builtin refuses it before any control argument is demanded.
         if (collectionValueR.Value is Result.CallReference { IsArgumentView: true } view)
             return ReadsArgumentView(builtin)
-                ? EvalResult<BoundSequenceBuiltinArguments>.Ok(new BoundSequenceBuiltinArguments(default!, [], view))
+                ? EvalResult<BoundSequenceBuiltinArguments>.Ok(BoundSequenceBuiltinArguments.ArgumentView(view))
                 : ArgumentViewUnsupported(builtin);
         // LAZY COLLECTIONS (issue #204). A builtin that reads POSITIONS binds them as they are —
         // nothing is found or read here; the controls are demanded and validated first. A STRICT
@@ -1857,7 +1980,7 @@ public static partial class Evaluator
             return positionalControls.IsError
                 ? positionalControls.Error
                 : EvalResult<BoundSequenceBuiltinArguments>.Ok(
-                    new BoundSequenceBuiltinArguments(default!, positionalControls.Value) { Positions = PositionsOf(collectionValue) });
+                    BoundSequenceBuiltinArguments.Positions(PositionsOf(collectionValue), positionalControls.Value));
         }
 
         if (collectionValue is Result.ListValue { Lazy: not null })
@@ -1877,7 +2000,7 @@ public static partial class Evaluator
         if (suffixArgsR.IsError) return suffixArgsR.Error;
 
         return EvalResult<BoundSequenceBuiltinArguments>.Ok(
-            new BoundSequenceBuiltinArguments(preparedInputR.Value, suffixArgsR.Value));
+            BoundSequenceBuiltinArguments.Ordinary(preparedInputR.Value, suffixArgsR.Value));
     }
 
     /// <summary>
@@ -2874,16 +2997,29 @@ public static partial class Evaluator
         var boundR = BindSequenceBuiltinArguments(builtin, metadata, args, ctx, valEnv);
         if (boundR.IsError) return boundR.Error;
 
-        if (boundR.Value.ArgumentView is { } argumentView)
-            return EvalArgumentViewBuiltin(builtin, argumentView, ctx);
-        if (boundR.Value.RetainedSlice is { } retainedSlice)
-            return EvalRetainedCollectorBuiltin(builtin, metadata, boundR.Value.SuffixArgs, retainedSlice, ctx, asynchronous: false).GetAwaiter().GetResult();
-        // POSITIONS READ ON DEMAND (issue #204): `map` and `filter` build their lazy stage, and
-        // `count` / `first` / `last` / `take` read a lazy list's positions.
-        if (boundR.Value.Positions is { } positions)
-            return EvalPositionalBuiltin(builtin, metadata, boundR.Value.SuffixArgs, positions, ctx, valEnv, asynchronous: false).GetAwaiter().GetResult();
-        // An ordinary call: the view, slice and position routes have returned above.
-        var (preparedInput, suffixArgs, _, _) = boundR.Value;
+        // ONE match over the binding's alternative (Lean `applyBuiltinCountedSequence`, ledger E-33): an
+        // argument view and a retained collector are read by their own selective readers, positions by the
+        // positional builtin, and only the ordinary alternative has prepared items.
+        var bound = boundR.Value;
+        switch (bound.Alternative)
+        {
+            case BoundCollectionAlternative.ArgumentView:
+                return EvalArgumentViewBuiltin(builtin, bound.View, ctx);
+            case BoundCollectionAlternative.RetainedSlice:
+                return EvalRetainedCollectorBuiltin(builtin, metadata, bound.Controls, bound.Slice, ctx, asynchronous: false).GetAwaiter().GetResult();
+            // POSITIONS READ ON DEMAND (issue #204): `map` and `filter` build their lazy stage, and
+            // `count` / `first` / `last` / `take` read a lazy list's positions.
+            case BoundCollectionAlternative.Positions:
+                return EvalPositionalBuiltin(builtin, metadata, bound.Controls, bound.Source, ctx, valEnv, asynchronous: false).GetAwaiter().GetResult();
+            case BoundCollectionAlternative.Ordinary:
+                break;
+            default:
+                throw UnboundCollectionAlternative(bound.Alternative);
+        }
+
+        // An ordinary call: its prepared input and controls.
+        var preparedInput = bound.Input;
+        var suffixArgs = bound.Controls;
         // The callback arm iterates these items through a CollectionIterationItems view made in the arm.
         var collectionItems = preparedInput.FlattenedItems;
 

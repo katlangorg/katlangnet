@@ -15,6 +15,10 @@ namespace KatLang.Tests;
 /// their messages and spans, demand order, callback laziness, resource profiles and the agreement of
 /// the three engines are unchanged; the outcomes pinned here are those of the commit before the change.
 /// The strict allocation counts run in the isolated child process; the workload bounds are coarse.
+///
+/// <para>The four C# binding paths share one four-word value type. Ledger E-33 relates the paths
+/// to Lean's <c>BoundSequenceBuiltinArguments</c>. The program rows check demand order and sharing
+/// on all three engines.</para>
 /// </summary>
 public class CollectionBuiltinDispatchTests
 {
@@ -62,6 +66,28 @@ public class CollectionBuiltinDispatchTests
         // An argument view is read by count/first/last and refused by every other collection builtin.
         { "First(meta op) = first(op.Arguments)\nInspect(Add(trace(1), 2)), First(Add(trace(5), 6))", "ok (2, 5)", "5", false },
         { "Total(meta op) = sum(op.Arguments)\nTotal(Add(trace(1), 2))", "err TypeMismatch | while evaluating call to Total: while evaluating call to sum: Type mismatch: To use an argument view with `sum`, unpack its positions into a list first, for example with `*items = R.Arguments`. @[23:18, 23:35)", "", false },
+        // ── One alternative of the binding each (Lean `BoundSequenceBuiltinArguments`, ledger E-33) ──
+        // POSITIONS over a list evaluated on demand (Lean: `ordinary` over `collectionPositions`): `count`
+        // reads no position, `first` / `last` read the one they select, and `take` validates its count first
+        // and shares the positions the result reads later.
+        { "count([trace(1), trace(2)]), first([trace(3), trace(4)]), last([trace(5), trace(6)])", "ok (2, 3, 6)", "3,6", true },
+        { "take([trace(5), trace(6)], trace(1))", "ok [5]", "1,5", true },
+        // Every reader of one list shares its positions: each is read once, whichever read comes first.
+        { "M = [trace(1), trace(2)]\ncount(M), first(M), M", "ok (2, 1, [1, 2])", "1,2", true },
+        // POSITIONS over a pending list (Lean `pendingCandidates`): `take` and `map` keep it pending, so
+        // the result discovers only what it reads (the third candidate of the first row never).
+        { "take(filter([trace(1), trace(2), trace(3)], IsBig), 1), map(filter([trace(4), trace(5)], IsBig), Inc)", "ok ([2], [5, 6])", "1,2,4,5", true },
+        // ORDINARY over a list evaluated on demand: a strict builtin reads every position, in order, before
+        // its control.
+        { "skip([trace(1), trace(2), trace(3)], trace(2)), sum([trace(4), trace(5)])", "ok ([3], 9)", "1,2,3,2,4,5", true },
+        // RETAINED SLICE: the control is demanded and validated before any element, and a later whole value
+        // shares the cells a selective read demanded.
+        { "C(*xs) = take(xs, trace(1))\nC(trace(5), trace(6))", "ok [5]", "1,5", true },
+        { "C(*xs) = take(xs, 1.5)\nC(trace(5))", "err IllegalInEval | while evaluating call to C: while evaluating call to take: Illegal in eval: take count must be exactly one whole-number value, but was 1.5 @[23:10, 23:23)", "", true },
+        { "C(*xs) = (first(xs), xs)\nC(trace(1), trace(2))", "ok (1, [1, 2])", "1,2", true },
+        // ARGUMENT VIEW: `last` demands only the last cell, and a refusal comes before any control is demanded.
+        { "L(meta op) = last(op.Arguments)\nL(Add(trace(1), trace(2)))", "ok 2", "2", false },
+        { "T(meta op) = take(op.Arguments, trace(1))\nT(Add(trace(2), 3))", "err TypeMismatch | while evaluating call to T: while evaluating call to take: Type mismatch: To use an argument view with `take`, unpack its positions into a list first, for example with `*items = R.Arguments`. @[23:14, 23:42)", "", false },
     };
 
     [Theory]
@@ -174,6 +200,99 @@ public class CollectionBuiltinDispatchTests
         Assert.Equal(
             "err internal sequence metadata for map prepared suffix argument 1 (count) did not match metadata kind algorithm: Bad arity",
             ReadControl("ExpectPreparedAlgorithmSuffixArg", BuiltinId.map, [new("count")], whole, 0));
+    }
+
+    // ── Four binding alternatives in four words ─────────────────────────────────────────────────────────
+
+    private static readonly Type BoundType = typeof(Evaluator).GetNestedType("BoundSequenceBuiltinArguments", BindingFlags.NonPublic)!;
+    private static readonly Type AlternativeType = typeof(Evaluator).GetNestedType("BoundCollectionAlternative", BindingFlags.NonPublic)!;
+
+    // Every member that reads one alternative's payload.
+    private static readonly string[] BoundMembers = ["Input", "Controls", "View", "Slice", "Source"];
+
+    [Fact]
+    public void Binding_HasFourAlternatives_InAFourWordValue()
+    {
+        // Lean `BoundSequenceBuiltinArguments` (ledger E-33): `ordinary`, `argumentView`, `retainedSlice` and
+        // `pendingCandidates` (C# positions, which also cover the position-reading arms of Lean's `ordinary`).
+        Assert.Equal(["Ordinary", "ArgumentView", "RetainedSlice", "Positions"], Enum.GetNames(AlternativeType));
+        // Zero names no alternative, so a default binding is none.
+        Assert.DoesNotContain(0, Enum.GetValues(AlternativeType).Cast<object>().Select(Convert.ToInt32));
+
+        // Made only by the factory of its alternative: the one constructor is private.
+        Assert.True(BoundType.IsValueType);
+        Assert.All(BoundType.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic), static ctor => Assert.True(ctor.IsPrivate));
+        Assert.Equal(
+            ["ArgumentView", "Ordinary", "Positions", "RetainedSlice"],
+            BoundType.GetMethods(BindingFlags.Static | BindingFlags.Public).Where(static m => m.ReturnType == BoundType).Select(static m => m.Name).Order());
+
+        // ONE reference for whichever collection the alternative holds, the numeric projection, the controls and
+        // the alternative: the former product of six references is gone, and a value type is no heap object.
+        var size = (int)typeof(System.Runtime.CompilerServices.Unsafe).GetMethod(nameof(System.Runtime.CompilerServices.Unsafe.SizeOf))!
+            .MakeGenericMethod(BoundType).Invoke(null, null)!;
+        Assert.Equal(4 * IntPtr.Size, size);
+    }
+
+    [Fact]
+    public void EachAlternative_ReadsOnlyItsOwnPayload_AndADefaultBindingIsNone()
+    {
+        static object New(string type, params object?[] args)
+            => Activator.CreateInstance(
+                typeof(Evaluator).GetNestedType(type, BindingFlags.NonPublic)!,
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, args, null)!;
+        static object Factory(string alternative, params object[] args)
+            => BoundType.GetMethod(alternative, BindingFlags.Static | BindingFlags.Public)!.Invoke(null, args)!;
+        static object? Read(object bound, string member) => BoundType.GetProperty(member)!.GetValue(bound);
+
+        IReadOnlyList<Result> items = [new Result.Atom(1), new Result.Atom(2)];
+        var numbers = New("SingleAtomicNumberItems", items);
+        var input = New("PreparedSequenceBuiltinInput", New("CollectedSequenceBuiltinInput", items), numbers);
+        var controls = PreparedList(Prepared("WholeNumberArg", (Decimal128)1));
+        var view = new Result.CallReference(new Evaluator.InvocationPlan(Evaluator.EvalCtx.Empty, [])).ArgumentView;
+        IReadOnlyList<NeedCell> slice = [NeedCell.Ready(new(new Result.Atom(3), 1))];
+        var source = New("ConcreteSlots", items);
+
+        var bindings = new (string Alternative, object Bound, Dictionary<string, object> Payload)[]
+        {
+            ("Ordinary", Factory("Ordinary", input, controls), new() { ["Input"] = input, ["Controls"] = controls }),
+            ("ArgumentView", Factory("ArgumentView", view), new() { ["View"] = view }),
+            ("RetainedSlice", Factory("RetainedSlice", slice, controls), new() { ["Slice"] = slice, ["Controls"] = controls }),
+            ("Positions", Factory("Positions", source, controls), new() { ["Source"] = source, ["Controls"] = controls }),
+        };
+
+        foreach (var (alternative, bound, payload) in bindings)
+        {
+            Assert.Equal(alternative, Read(bound, "Alternative")!.ToString());
+            foreach (var member in BoundMembers)
+            {
+                if (payload.TryGetValue(member, out var expected))
+                {
+                    var actual = Read(bound, member)!;
+                    // The prepared input is a value: it reads back as prepared, sharing its items and projection.
+                    if (member == "Input")
+                    {
+                        Assert.Equal(expected, actual);
+                        Assert.Same(items, actual.GetType().GetProperty("FlattenedItems")!.GetValue(actual));
+                        Assert.Same(numbers, actual.GetType().GetProperty("NumericItems")!.GetValue(actual));
+                    }
+                    else
+                    {
+                        Assert.Same(expected, actual);
+                    }
+                }
+                else
+                {
+                    var refused = Assert.Throws<TargetInvocationException>(() => Read(bound, member));
+                    Assert.IsType<InvalidOperationException>(refused.InnerException);
+                }
+            }
+        }
+
+        // A default binding holds no alternative: every payload member refuses it.
+        var unbound = Activator.CreateInstance(BoundType)!;
+        Assert.Equal(0, Convert.ToInt32(Read(unbound, "Alternative")));
+        foreach (var member in BoundMembers)
+            Assert.IsType<InvalidOperationException>(Assert.Throws<TargetInvocationException>(() => Read(unbound, member)).InnerException);
     }
 
     // ── Program-level bounds (coarse, in-process) ───────────────────────────────────────────────────

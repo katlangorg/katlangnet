@@ -2742,7 +2742,7 @@ public static partial class Evaluator
             var retainedControls = await PrepareSequenceBuiltinControlsAsync(builtin, metadata, items, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
             return retainedControls.IsError
                 ? retainedControls.Error
-                : EvalResult<BoundSequenceBuiltinArguments>.Ok(new BoundSequenceBuiltinArguments(default!, retainedControls.Value, null, retained));
+                : EvalResult<BoundSequenceBuiltinArguments>.Ok(BoundSequenceBuiltinArguments.RetainedSlice(retained, retainedControls.Value));
         }
 
         // The `collection` parameter is a VALUE position — see the synchronous twin.
@@ -2753,7 +2753,7 @@ public static partial class Evaluator
         // An argument view bound as the whole collection (CallReference S2) — see the synchronous twin.
         if (collectionItem.Value is Result.CallReference { IsArgumentView: true } view)
             return ReadsArgumentView(builtin)
-                ? EvalResult<BoundSequenceBuiltinArguments>.Ok(new BoundSequenceBuiltinArguments(default!, [], view))
+                ? EvalResult<BoundSequenceBuiltinArguments>.Ok(BoundSequenceBuiltinArguments.ArgumentView(view))
                 : ArgumentViewUnsupported(builtin);
 
         // LAZY COLLECTIONS (issue #204) — see the synchronous twin.
@@ -2764,7 +2764,7 @@ public static partial class Evaluator
             return positionalControls.IsError
                 ? positionalControls.Error
                 : EvalResult<BoundSequenceBuiltinArguments>.Ok(
-                    new BoundSequenceBuiltinArguments(default!, positionalControls.Value) { Positions = PositionsOf(collectionValue) });
+                    BoundSequenceBuiltinArguments.Positions(PositionsOf(collectionValue), positionalControls.Value));
         }
 
         if (collectionValue is Result.ListValue { Lazy: not null })
@@ -2784,7 +2784,7 @@ public static partial class Evaluator
         if (suffixArgsR.IsError) return suffixArgsR.Error;
 
         return EvalResult<BoundSequenceBuiltinArguments>.Ok(
-            new BoundSequenceBuiltinArguments(preparedInputR.Value, suffixArgsR.Value));
+            BoundSequenceBuiltinArguments.Ordinary(preparedInputR.Value, suffixArgsR.Value));
     }
 
     /// <summary>MIRROR OF <see cref="PrepareSequenceBuiltinControls"/> — keep in lock-step.</summary>
@@ -2831,16 +2831,27 @@ public static partial class Evaluator
     {
         var boundR = await BindSequenceBuiltinArgumentsAsync(builtin, metadata, args, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
         if (boundR.IsError) return boundR.Error;
-        if (boundR.Value.ArgumentView is { } argumentView)
-            return await EvalArgumentViewBuiltinAsync(builtin, argumentView, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-        if (boundR.Value.RetainedSlice is { } retainedSlice)
-            return await EvalRetainedCollectorBuiltin(builtin, metadata, boundR.Value.SuffixArgs, retainedSlice, ctx, asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-        // POSITIONS READ ON DEMAND (issue #204) — see the synchronous twin.
-        if (boundR.Value.Positions is { } positions)
-            return await EvalPositionalBuiltin(builtin, metadata, boundR.Value.SuffixArgs, positions, ctx, valEnv, asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
 
-        // An ordinary call: the view, slice and position routes have returned above.
-        var (preparedInput, suffixArgs, _, _) = boundR.Value;
+        // ONE match over the binding's alternative — see the synchronous twin.
+        var bound = boundR.Value;
+        switch (bound.Alternative)
+        {
+            case BoundCollectionAlternative.ArgumentView:
+                return await EvalArgumentViewBuiltinAsync(builtin, bound.View, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            case BoundCollectionAlternative.RetainedSlice:
+                return await EvalRetainedCollectorBuiltin(builtin, metadata, bound.Controls, bound.Slice, ctx, asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            // POSITIONS READ ON DEMAND (issue #204) — see the synchronous twin.
+            case BoundCollectionAlternative.Positions:
+                return await EvalPositionalBuiltin(builtin, metadata, bound.Controls, bound.Source, ctx, valEnv, asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            case BoundCollectionAlternative.Ordinary:
+                break;
+            default:
+                throw UnboundCollectionAlternative(bound.Alternative);
+        }
+
+        // An ordinary call: its prepared input and controls.
+        var preparedInput = bound.Input;
+        var suffixArgs = bound.Controls;
         // The callback arm iterates these items through a CollectionIterationItems view made in the arm.
         var collectionItems = preparedInput.FlattenedItems;
 
