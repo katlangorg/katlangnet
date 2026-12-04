@@ -213,7 +213,9 @@ public static partial class Evaluator
     /// values they emitted at the current algorithm boundary.
     /// A parenthesized sequence-value expression counts as one value, while multiple top-level
     /// output expressions count separately. After deferred materialization, a builtin
-    /// body returns <see cref="BareBuiltinError"/> before body admission.
+    /// body returns <see cref="BareBuiltinError"/> before body admission. Any other body, the
+    /// materialized one included, passes the body admission (<see cref="OutputRowsAccessError"/>)
+    /// before it is entered once.
     /// Lean: <c>evalAlgOutputCounted</c>.
     /// </summary>
     private static EvalResult<PreparedAlgorithmOutput> EvalAlgOutputPreparedCore(
@@ -233,14 +235,8 @@ public static partial class Evaluator
         if (alg is Algorithm.Builtin(var builtin))
             return BareBuiltinError(builtin);
 
-        if (FirstDuplicateProperty(alg, ctx.Budget) is { } duplicate)
-            return new EvalError.DuplicateProperty(duplicate.Name);
-
-        if (ConditionalValueAccessError("conditional", alg) is { } conditionalError)
-            return conditionalError;
-
-        if (alg is Algorithm.User { Output: { Count: 0 } })
-            return new EvalError.MissingOutput();
+        if (OutputRowsAccessError(alg, ctx) is { } accessError)
+            return accessError;
 
         return EvalOutputRowsPrepared(alg.Output, EnterAlgorithmBody(alg, ctx, valEnv, invoked: invoked), ctx, valEnv);
     }

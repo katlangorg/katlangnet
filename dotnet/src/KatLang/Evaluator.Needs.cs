@@ -1748,7 +1748,7 @@ public static partial class Evaluator
     /// projection on every read, so reading it again at body entry cost one more array per call
     /// (2026-11 allocation attribution); nothing is stored, and each call still projects its own.
     /// <para>For a user algorithm without a deferred region the shared core is exactly these steps:
-    /// the access errors (<see cref="OutputRowsAccessError"/>, in the core's order), one entered
+    /// the body admission (<see cref="OutputRowsAccessError"/>, which the core asks too), one entered
     /// context, the rows. <paramref name="names"/> must be the callee's <c>Params</c> read at this
     /// call, which is what the core's own entry reads. A deferred body, which materializes first,
     /// and every other callee keep the shared core. Lean: <c>evalAlgOutputCounted</c>.</para>

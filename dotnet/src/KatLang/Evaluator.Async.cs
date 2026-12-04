@@ -1688,14 +1688,8 @@ public static partial class Evaluator
         if (alg is Algorithm.Builtin(var builtin))
             return BareBuiltinError(builtin);
 
-        if (FirstDuplicateProperty(alg, ctx.Budget) is { } duplicate)
-            return new EvalError.DuplicateProperty(duplicate.Name);
-
-        if (ConditionalValueAccessError("conditional", alg) is { } conditionalError)
-            return conditionalError;
-
-        if (alg is Algorithm.User { Output: { Count: 0 } })
-            return new EvalError.MissingOutput();
+        if (OutputRowsAccessError(alg, ctx) is { } accessError)
+            return accessError;
 
         return await EvalOutputRowsPreparedAsync(alg.Output, EnterAlgorithmBody(alg, ctx, valEnv, invoked: invoked), ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
     }
@@ -1939,14 +1933,8 @@ public static partial class Evaluator
         if (alg is Algorithm.Builtin(var builtin))
             return BareBuiltinError(builtin);
 
-        if (FirstDuplicateProperty(alg, ctx.Budget) is { } duplicate)
-            return new EvalError.DuplicateProperty(duplicate.Name);
-
-        if (ConditionalValueAccessError("conditional", alg) is { } conditionalError)
-            return conditionalError;
-
-        if (alg is Algorithm.User { Output.Count: 0 })
-            return new EvalError.MissingOutput();
+        if (OutputRowsAccessError(alg, ctx) is { } accessError)
+            return accessError;
 
         return await EvalExplicitSequenceValueRowSlotsAsync(alg.Output, EnterAlgorithmBody(alg, ctx, valEnv), valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
     }

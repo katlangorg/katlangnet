@@ -50,13 +50,13 @@ public class BareBuiltinRefusalTests
         ForcedTwin,
     }
 
-    /// <summary>How a host-built program reads a builtin body.</summary>
+    /// <summary>How a host-built program reads an algorithm body.</summary>
     public enum Shape
     {
-        /// <summary>A root row that is a builtin block: the output reader.</summary>
+        /// <summary>A root row containing the body as a block: the output reader.</summary>
         RootRow,
 
-        /// <summary><c>F(1)</c>, the family's clause body a builtin: the output reader.</summary>
+        /// <summary><c>F(1)</c> reads the family's clause body through the output reader.</summary>
         FamilyCall,
 
         /// <summary><c>repeat(F(0), 1)</c>: the step's row reader.</summary>
@@ -66,9 +66,9 @@ public class BareBuiltinRefusalTests
         WhileStep,
     }
 
-    private static readonly HostRoute[] HostRoutes = Enum.GetValues<HostRoute>();
+    internal static readonly HostRoute[] HostRoutes = Enum.GetValues<HostRoute>();
 
-    private sealed record HostOutcome(EvalError? Error, Result? Value, long? TickCount);
+    internal sealed record HostOutcome(EvalError? Error, Result? Value, long? TickCount);
 
     // ── Ordinary source: the output reader on every route ──
 
@@ -164,7 +164,7 @@ public class BareBuiltinRefusalTests
     [MemberData(nameof(HostBuiltCases))]
     public async Task AHostBuiltBuiltinBody_IsTheRefusal_OnEveryRoute(BuiltinId builtin, Shape shape)
     {
-        var program = HostProgram(builtin, shape);
+        var program = HostProgram(new Algorithm.Builtin(builtin), shape);
         string[] frames = shape switch
         {
             Shape.RootRow => [],
@@ -318,14 +318,14 @@ public class BareBuiltinRefusalTests
                 : $"{builtin}: expected ArityMismatch({descriptor.FixedArity}, 0) with the registry signature, got {error}";
     }
 
-    private static EvalError Innermost(EvalError error)
+    internal static EvalError Innermost(EvalError error)
     {
         while (error is EvalError.WithContext context)
             error = context.Inner;
         return error;
     }
 
-    private static string[] Frames(EvalError error)
+    internal static string[] Frames(EvalError error)
     {
         var frames = new List<string>();
         while (error is EvalError.WithContext context)
@@ -347,7 +347,7 @@ public class BareBuiltinRefusalTests
             return new Result.Atom(1);
         }));
 
-    private static async Task<HostOutcome> RunOn(HostRoute route, Expr program)
+    internal static async Task<HostOutcome> RunOn(HostRoute route, Expr program)
     {
         switch (route)
         {
@@ -385,12 +385,12 @@ public class BareBuiltinRefusalTests
         }
     }
 
-    private static Expr HostProgram(BuiltinId builtin, Shape shape)
+    internal static Expr HostProgram(Algorithm body, Shape shape)
     {
         if (shape == Shape.RootRow)
-            return Root(new Expr.AlgorithmExpr(new Algorithm.Builtin(builtin)));
+            return Root(new Expr.AlgorithmExpr(body));
 
-        var family = new Algorithm.Conditional(null, [], [new CondBranch(new Pattern.Bind("x"), new Algorithm.Builtin(builtin))]);
+        var family = new Algorithm.Conditional(null, [], [new CondBranch(new Pattern.Bind("x"), body)]);
         var call = Call("F", new Expr.Num(shape == Shape.FamilyCall ? 1 : 0));
         var row = shape switch
         {
@@ -402,10 +402,10 @@ public class BareBuiltinRefusalTests
         return Root(row, new Property("F", family, false));
     }
 
-    private static Expr Root(Expr row, params Property[] properties)
+    internal static Expr Root(Expr row, params Property[] properties)
         => new Expr.AlgorithmExpr(new Algorithm.User(null, [], [], properties, new OutputBundle([row])));
 
-    private static Expr Call(string callee, params Expr[] arguments)
+    internal static Expr Call(string callee, params Expr[] arguments)
         => new Expr.Call(new Expr.Resolve(callee), new OutputBundle(arguments));
 
     private static Expr List(params Expr[] items) => new Expr.ListLiteral(new OutputBundle(items));

@@ -159,10 +159,25 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// The access failures of an algorithm read as output rows (both row readers and their
-    /// async mirrors): a duplicate property, a conditional read without call arguments, and a
-    /// user algorithm without written output. The context is passed by reference, so the body-entry frames
-    /// that ask (recursion spines) hold no copy of its budget.
+    /// THE BODY ADMISSION: the refusals every reader of a non-builtin body makes before entering it,
+    /// in this order — a duplicate property (<see cref="FirstDuplicateProperty"/>), a clause family
+    /// read as a value without call arguments (<see cref="ConditionalValueAccessError"/>), and a user
+    /// algorithm without written output; <c>null</c> admits the body. A pure decision on the body that
+    /// moves no budget counter (a wide property list's verdict is only memoized per run). Each reader
+    /// asks it before its one body entry: the output reader (<see cref="EvalAlgOutputPreparedCore"/>,
+    /// after deferred materialization), the written-slot reader
+    /// (<see cref="EvalExplicitSequenceValueItems"/>) and both row readers (<see cref="EvalAlgOutputSlots"/>,
+    /// <see cref="EvalWhileVerdictSlots"/>), each after its bare builtin refusal; the bound user-body
+    /// entry (<see cref="EvalBoundUserBodyCounted"/>); and the property-owner reads
+    /// (<see cref="EvalPropertyOwnerBodyCounted"/>, and <see cref="EvalCollectingPropertyOwnerBodyCounted"/>
+    /// after it binds the empty supply). Every async mirror asks it at the same point. An ordinary
+    /// user call adds its own check first: it refuses a callee without written output before the
+    /// bound body's admission (<see cref="EvalNeedUserSupplyCounted"/>, Lean
+    /// <c>evalNeedUserSupplyOutput</c>), so a callee with a duplicate property and no output reports
+    /// the missing output there. Lean:
+    /// <c>ActivatedBody.admissionError?</c>, asked through <c>ActivatedBody.check</c>. The context is
+    /// passed by reference, so the body-entry frames that ask (recursion spines) hold no copy of its
+    /// budget.
     /// </summary>
     private static EvalError? OutputRowsAccessError(Algorithm alg, in EvalCtx ctx)
     {

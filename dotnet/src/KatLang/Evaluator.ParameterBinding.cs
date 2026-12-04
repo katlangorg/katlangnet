@@ -279,9 +279,13 @@ public static partial class Evaluator
     /// <summary>
     /// The written slots of a plain-output algorithm's rows (the block arm of
     /// <see cref="EvalExplicitSequenceValueExprSlots"/>). A builtin body is the bare builtin refusal
-    /// (<see cref="BareBuiltinError"/>). An admitted body is entered once and contributes
+    /// (<see cref="BareBuiltinError"/>). Any other body passes the body admission
+    /// (<see cref="OutputRowsAccessError"/>); an admitted body is entered once and contributes
     /// each row's explicit written slots in the entered context
-    /// (<see cref="EvalExplicitSequenceValueRowSlots"/>). Lean: <c>evalExplicitSequenceValueItems</c>.
+    /// (<see cref="EvalExplicitSequenceValueRowSlots"/>). Unlike the output reader it materializes
+    /// no deferred region: a region belongs to a clause branch body and its views
+    /// (<see cref="Algorithm.DeferredRegion"/>), never to the written block its one caller passes.
+    /// Lean: <c>evalExplicitSequenceValueItems</c>.
     /// </summary>
     private static EvalResult<IReadOnlyList<Result>> EvalExplicitSequenceValueItems(
         Algorithm alg,
@@ -291,14 +295,8 @@ public static partial class Evaluator
         if (alg is Algorithm.Builtin(var builtin))
             return BareBuiltinError(builtin);
 
-        if (FirstDuplicateProperty(alg, ctx.Budget) is { } duplicate)
-            return new EvalError.DuplicateProperty(duplicate.Name);
-
-        if (ConditionalValueAccessError("conditional", alg) is { } conditionalError)
-            return conditionalError;
-
-        if (alg is Algorithm.User { Output.Count: 0 })
-            return new EvalError.MissingOutput();
+        if (OutputRowsAccessError(alg, ctx) is { } accessError)
+            return accessError;
 
         return EvalExplicitSequenceValueRowSlots(alg.Output, EnterAlgorithmBody(alg, ctx, valEnv), valEnv);
     }
