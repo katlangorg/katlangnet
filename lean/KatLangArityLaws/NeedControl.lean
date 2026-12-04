@@ -719,7 +719,9 @@ theorem address_projection_run (args : OutputBundle) (ctx : EvalCtx) (env : ValE
 
 /-- The public demand entry point is total. It is the SHELL of the recursive edge at the production
     operations, not an equation with `demandNeedRecursive`: a completed recursive demand is this
-    shell (`EvaluatorCore.production_demand_unfolds`), the converse is not claimed. Since META-S3-1
+    shell (`EvaluatorCore.production_demand_unfolds`), and a completed shell run is the recursive
+    demand's outcome (`EvaluatorCore.production_folds`); they may differ only where both are
+    incomplete, in the state each keeps. Since META-S3-1
     its expression evaluation is address-indexed (`evalSuppliedAt a`: a supplied `.Algorithm` link
     reads its own receiver cell); every other expression is `evalCounted`
     (`EvaluatorInstallation.supplied_expression_is_evalCounted`). -/

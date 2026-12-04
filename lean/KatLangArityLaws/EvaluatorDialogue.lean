@@ -22,6 +22,14 @@ oracle. So every sequential computation is monotone, for every pair of oracles
 instead of from a second enumeration of the bodies. This module therefore precedes
 `EvaluatorCore` and imports only the model. It also owns `without_info_trees`, which its
 `dialogue` procedure and the downstream whole-body procedures use.
+
+Interpretation also follows an eventually agreeing family of oracles (`Dialogue.run_eventually`):
+if, on every request that `p` completes, `q m` gives exactly `p`'s answer from some index on, then
+every run that completes over `p` is the run over `q m` from some index on, outcome and exit state.
+The induction follows the executed path only, so the index is the largest of finitely many request
+indices. Every sequential computation inherits this (`Sequential.eventually`). `EvaluatorCore`
+instantiates it with the fuel iterates and the production evaluator (finite use,
+`Sequential.fuel_eventually`, and `production_folds`).
 -/
 
 open KatLang
@@ -216,6 +224,66 @@ theorem Sequential.monotone {α : Type} {f : EvalRec → EvalM α} (hf : Sequent
 #print axioms Sequential.monotone
 
 end Monotone
+
+/-! ## Interpretation follows an eventually agreeing family of oracles
+
+A family `q : Nat → EvalRec` EVENTUALLY AGREES with an oracle `p` on a request when, from some index
+on, it gives exactly `p`'s outcome and exit state for it. If it does so on every request that `p`
+completes, every dialogue that completes over `p` gives the same outcome and exit state over
+`q m` for all sufficiently large `m`. The proof uses index zero at a leaf. At an `ask`, it takes
+the maximum of the request's index and the index for the continuation selected by `p`'s answer.
+An ordinary error is a completed answer, and both runs pass it with its
+exit state to the same continuation. A run that stops at an incomplete answer of `p`, canonical or
+not, is outside the premise, as is a terminal incomplete `done`. Nothing is assumed about an order
+on the family or about a bound shared by requests or entry states. -/
+
+/-- **Interpretation follows an eventually agreeing family of oracles.** If `q m` gives exactly
+    `p`'s answer from some index on, for every request `p` completes, then every run that completes
+    over `p` is exactly the run over `q m` from some index on, outcome and exit state. -/
+theorem Dialogue.run_eventually {α : Type} (q : Nat → EvalRec) (p : EvalRec)
+    (hq : ∀ (c : EvalCall) (s : EvalState), ((p c).runState s).1 ≠ .error .fuelExhausted →
+      ∃ n, ∀ m ≥ n, (q m c).runState s = (p c).runState s)
+    (d : Dialogue α) (hc : (d.run p).1 ≠ .error .fuelExhausted) :
+    ∃ n, ∀ m ≥ n, d.run (q m) = d.run p := by
+  induction d with
+  | done => exact ⟨0, fun _ _ => rfl⟩
+  | ask c s k ih =>
+    simp only [Dialogue.run] at hc ⊢
+    by_cases stop : ((p c).runState s).1.isIncomplete = true
+    · -- An incomplete answer of `p` stops the run over `p` incomplete: excluded by `hc`.
+      simp [stop] at hc
+    · -- A completed answer, success or ordinary error: from the request's index on, the run over
+      -- `q m` receives it, exit state included, and continues where the run over `p` does.
+      simp [stop] at hc
+      have complete : ((p c).runState s).1 ≠ .error .fuelExhausted := by
+        intro h
+        apply stop
+        rw [h]
+        rfl
+      obtain ⟨n, hn⟩ := hq c s complete
+      obtain ⟨j, hj⟩ := ih ((p c).runState s) hc
+      refine ⟨max n j, fun m hm => ?_⟩
+      rw [hn m (Nat.le_trans (Nat.le_max_left n j) hm)]
+      simpa [stop] using hj m (Nat.le_trans (Nat.le_max_right n j) hm)
+
+/-- **A sequential computation follows an eventually agreeing family of oracles**: at each entry
+    state it is the run of one dialogue, the same for every oracle (`Dialogue.run_eventually`). -/
+theorem Sequential.eventually {α : Type} {f : EvalRec → EvalM α} (hf : Sequential f)
+    (q : Nat → EvalRec) (p : EvalRec)
+    (hq : ∀ (c : EvalCall) (s : EvalState), ((p c).runState s).1 ≠ .error .fuelExhausted →
+      ∃ n, ∀ m ≥ n, (q m c).runState s = (p c).runState s)
+    (s : EvalState) (hc : ((f p).runState s).1 ≠ .error .fuelExhausted) :
+    ∃ n, ∀ m ≥ n, (f (q m)).runState s = (f p).runState s := by
+  obtain ⟨n, hn⟩ := Dialogue.run_eventually q p hq (hf s).1 (by rw [(hf s).2 p]; exact hc)
+  exact ⟨n, fun m hm => ((hf s).2 (q m)).symm.trans ((hn m hm).trans ((hf s).2 p))⟩
+
+/-- info: 'KatLang.EvaluatorDialogue.Dialogue.run_eventually' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms Dialogue.run_eventually
+
+/-- info: 'KatLang.EvaluatorDialogue.Sequential.eventually' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms Sequential.eventually
 
 /-! ## Reading the actual bodies as dialogues -/
 

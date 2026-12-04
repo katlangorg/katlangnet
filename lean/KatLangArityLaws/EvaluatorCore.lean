@@ -32,7 +32,16 @@ operations forward or project a call's answer without adding a constructor), ite
   `r` exactly when the core completes with `r` at some fuel (through `searchFuel`'s kernel
   fixpoint induction and unfolding equation). Consequences: `evalFuel_approx_production`, and
   `production_unfolds` — a completed production outcome is its body over the production
-  operations (the converse is not claimed: it needs finite use of recursive answers).
+  operations.
+* **Finite use and the converse unfolding** (§ Finite use). Every large enough fuel iterate answers
+  a completed production request exactly (`evalFuel_eventually`). So every sequential computation
+  that completes over production is its run over every large enough fuel iterate
+  (`EvaluatorDialogue.Sequential.fuel_eventually`, an instance of `Dialogue.run_eventually`).
+  `production_folds` is the converse of `production_unfolds`: wherever a body run over production
+  completes, production completes with that outcome and exit state. With it come
+  `production_completes_iff_step`, the equation up to the normalization of incompleteness
+  `production_fixpoint`, and production's exact outcome at its body
+  (`production_eq_step_or_entry`, § Production equations).
 * **Whole-run invariants** `invariant_transfer` / `production_preserves`: a reflexive state
   relation every body preserves (given its recursive answer does) holds for every completed core
   run at every fuel and for every production run. `EvaluatorDiscipline` instantiates it for the heap
@@ -43,8 +52,10 @@ operations forward or project a call's answer without adding a constructor), ite
   since the plain projections are derived answers these thirteen equations are DEFINITIONAL (`rfl`);
   the equation remains the tool for a call whose body delegates and then continues.
 
-Not claimed: anything about C# (concurrency, cancellation, budgets, Decimal128, host effects); the
-converse unfolding of production in general; a kernel proof that a specific program diverges.
+These results concern the Lean evaluator. The finite-use bound depends on the completed run.
+`FiniteUseBoundaries.lean` gives counterexamples to a bound shared by calls or entry states and
+to the raw equation `evalUnbounded c = evalStep evalUnbounded c`. Its incomplete production run
+retains the entry state while the body retains a state with additional allocations.
 -/
 
 namespace KatLang.EvaluatorCore
@@ -1060,9 +1071,8 @@ theorem evalFuel_approx_production (n : Nat) : ∀ c, evalFuel n c ⊑ evalUnbou
     evaluator step over production itself: for every operation, its completed production outcome
     is its body (`EvalBody.*`) run with the production operations as its recursive calls — e.g.
     a completed `demandNeedRecursive a` is `NeedDemand.step (evalSuppliedAt a) productionPlanRoute
-    demandNeedRecursive a` (`production_demand_unfolds`). The converse (a completed body run over
-    production is production's outcome) is NOT claimed: it needs finite use of the recursive
-    answers, which is not proved here. -/
+    demandNeedRecursive a` (`production_demand_unfolds`). The converse, that a completed body run
+    over production is production's outcome, is `production_folds` (§ Finite use). -/
 theorem production_unfolds (c : EvalCall) (s : EvalState)
     (hc : ProductionCompletes (evalUnbounded c) s) :
     (evalStep evalUnbounded c).runState s = (evalUnbounded c).runState s := by
@@ -1095,6 +1105,111 @@ theorem production_demand_unfolds (a : Nat) (s : EvalState)
 
 theorem productionPlanRoute_is_core : productionPlanRoute = EvalRec.planRoute evalUnbounded := rfl
 theorem bindingChannels_is_core : bindingChannels = EvalRec.bindingChannels evalUnbounded := rfl
+
+/-! ## Finite use: production folds through its own bodies
+
+Every large enough fuel iterate answers a completed production request with exactly its outcome
+and exit state (`evalFuel_eventually`, from the production bridge and law 1). Interpretation
+follows an eventually agreeing family of oracles (`EvaluatorDialogue.Dialogue.run_eventually`),
+so every sequential computation that completes over production is exactly its run over every
+large enough fuel iterate (`EvaluatorDialogue.Sequential.fuel_eventually`). The threshold
+depends on the computation and the entry state: it is the largest of the finitely many request
+thresholds on the executed path. Every body is sequential
+(`EvaluatorDialogue.evalStep_sequential`), so production folds through its own bodies
+(`production_folds`): wherever a body run over the production operations completes, production
+completes with exactly that outcome and exit state. An ordinary error is a completed outcome, and
+its exit state is kept.
+
+Incomplete outcomes agree only after normalization (`production_fixpoint`). An incomplete
+production run keeps its ENTRY state (`production_incomplete_state`; the exact equation is
+`production_eq_step_or_entry`), while an incomplete body run over production may keep another
+state. The raw equation `evalUnbounded c = evalStep evalUnbounded c` is therefore not claimed, and
+it is false for some calls (`FiniteUseBoundaries.raw_fixpoint_false`). No termination is claimed:
+each threshold exists only for a run that completes, and no fuel bound is shared by calls or entry
+states (`FiniteUseBoundaries`). -/
+
+/-- Every completed production request is answered with exactly its outcome and exit state by
+    every large enough fuel iterate (the production bridge and law 1). -/
+theorem evalFuel_eventually (c : EvalCall) (s : EvalState)
+    (hc : ProductionCompletes (evalUnbounded c) s) :
+    ∃ n, ∀ m ≥ n, (evalFuel m c).runState s = (evalUnbounded c).runState s := by
+  obtain ⟨n, hn, hnc⟩ := (production_completes_iff c s _).1 ⟨rfl, hc⟩
+  exact ⟨n, fun _ hm => (completed_stable hm c s hnc).trans hn⟩
+
+/-- **Finite use, for every sequential computation.** Wherever a sequential computation over the
+    evaluator answer completes over production, every large enough fuel iterate gives it exactly
+    that outcome and exit state. The threshold depends on the computation and the entry state.
+    Declared beside the production bridge it needs, in the namespace of `Sequential`, so that
+    `hB.fuel_eventually` reads like `hB.monotone`. -/
+theorem _root_.KatLang.EvaluatorDialogue.Sequential.fuel_eventually {α : Type}
+    {B : EvalRec → EvalM α} (hB : EvaluatorDialogue.Sequential B) (s : EvalState)
+    (hc : ProductionCompletes (B evalUnbounded) s) :
+    ∃ n, ∀ m ≥ n, (B (evalFuel m)).runState s = (B evalUnbounded).runState s :=
+  hB.eventually evalFuel evalUnbounded evalFuel_eventually s hc
+
+/-- **Production folds through its own bodies.** This is the converse of `production_unfolds`, for
+    every call and entry state. Wherever a call's body run over the production operations
+    completes, production completes with exactly that outcome and exit state; an ordinary error is
+    a completed outcome. -/
+theorem production_folds (c : EvalCall) (s : EvalState)
+    (hc : ProductionCompletes (evalStep evalUnbounded c) s) :
+    (evalUnbounded c).runState s = (evalStep evalUnbounded c).runState s := by
+  obtain ⟨m, hm⟩ := (EvaluatorDialogue.evalStep_sequential c).fuel_eventually s hc
+  have hm' : (evalStep (evalFuel m) c).runState s = (evalStep evalUnbounded c).runState s :=
+    hm m (Nat.le_refl m)
+  have hne : ((evalStep (evalFuel m) c).runState s).1 ≠ .error .fuelExhausted := by
+    rw [hm']; exact hc
+  have hfuel : (evalFuel (m + 1) c).runState s = (evalStep evalUnbounded c).runState s := by
+    rw [evalFuel_succ, normalize_of_complete _ s hne, hm']
+  exact ((production_completes_iff c s _).2
+    ⟨m + 1, hfuel, (evalFuel_completes_iff (m + 1) c s).2 (by rw [hfuel]; exact hc)⟩).1
+
+/-- Production completes from a state exactly when its body over production does. -/
+theorem production_completes_iff_step (c : EvalCall) (s : EvalState) :
+    ProductionCompletes (evalUnbounded c) s ↔ ProductionCompletes (evalStep evalUnbounded c) s := by
+  constructor
+  · intro hc
+    unfold ProductionCompletes at hc ⊢
+    rw [production_unfolds c s hc]; exact hc
+  · intro hc
+    unfold ProductionCompletes at hc ⊢
+    rw [production_folds c s hc]; exact hc
+
+/-- **Production is a fixed point of the evaluator step up to the normalization of
+    incompleteness**, for every call, with no completion premise. Where either side completes,
+    both give the same outcome and exit state. Elsewhere both are THE incomplete outcome after
+    normalization. The raw equation is not claimed (§ Finite use). -/
+theorem production_fixpoint (c : EvalCall) :
+    (evalUnbounded c).normalizeIncomplete = (evalStep evalUnbounded c).normalizeIncomplete := by
+  apply EvalM.ext; intro s
+  by_cases hc : ProductionCompletes (evalUnbounded c) s
+  · rw [normalize_of_complete _ s hc,
+      normalize_of_complete _ s ((production_completes_iff_step c s).1 hc),
+      production_unfolds c s hc]
+  · have h1 : ((evalUnbounded c).runState s).1 = .error .fuelExhausted := Classical.not_not.mp hc
+    have h2 : ((evalStep evalUnbounded c).runState s).1 = .error .fuelExhausted :=
+      Classical.not_not.mp (fun h => hc ((production_completes_iff_step c s).2 h))
+    rw [normalize_of_incomplete _ s h1, normalize_of_incomplete _ s h2]
+
+/-- info: 'KatLang.EvaluatorCore.evalFuel_eventually' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms evalFuel_eventually
+
+/-- info: 'KatLang.EvaluatorDialogue.Sequential.fuel_eventually' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms EvaluatorDialogue.Sequential.fuel_eventually
+
+/-- info: 'KatLang.EvaluatorCore.production_folds' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms production_folds
+
+/-- info: 'KatLang.EvaluatorCore.production_completes_iff_step' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms production_completes_iff_step
+
+/-- info: 'KatLang.EvaluatorCore.production_fixpoint' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms production_fixpoint
 
 
 /-! ## Whole-run state invariants
@@ -1193,6 +1308,30 @@ theorem production_incomplete_state (c : EvalCall) (s : EvalState)
     apply hc
     simp only [Option.getD_some]
     rw [← hr]; exact (evalFuel_completes_iff m c s).1 hm
+
+/-- **Production's exact outcome, read off its body**, for every call and entry state, with no
+    completion premise. It is the body's outcome and exit state over the production operations
+    where that run completes (`production_folds`). Otherwise it is the incomplete outcome with the
+    entry state (`production_incomplete_state`), which may differ from the body's exit state. -/
+theorem production_eq_step_or_entry (c : EvalCall) (s : EvalState) :
+    (evalUnbounded c).runState s =
+      if ((evalStep evalUnbounded c).runState s).1.isIncomplete then (.error .fuelExhausted, s)
+      else (evalStep evalUnbounded c).runState s := by
+  split
+  · next hi =>
+      apply production_incomplete_state
+      intro hp
+      exact ((production_completes_iff_step c s).1 hp) (Except.isIncomplete_eq_true hi)
+  · next hi =>
+      apply production_folds
+      intro h
+      apply hi
+      rw [h]
+      rfl
+
+/-- info: 'KatLang.EvaluatorCore.production_eq_step_or_entry' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms production_eq_step_or_entry
 
 theorem EvalM.bind_pure' {α : Type} (m : EvalM α) : m >>= (fun x => pure x) = m := by
   apply EvalM.ext; intro s

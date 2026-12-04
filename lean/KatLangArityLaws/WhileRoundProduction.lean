@@ -31,13 +31,14 @@ ordinary row formation it passes, and the production operations themselves.
   one production `evalCounted` followed by the existing row rule `OutputRows.items` — an exact
   equation, no completion premise (the R7 delegation equation). Its outcome/state are those of
   `evalCounted`, errors unchanged (`formOutputRow_run`).
-* **Finite use** (`Finite`, `FuelReached`, `production_eq_of_finite`): the R7 bridge proved only that
-  a completed production outcome is its body over production (`production_unfolds`). For a body
-  built by sequencing finitely many recursive calls — the row readers and the activated-body
-  boundary — the CONVERSE holds too: wherever the body over production completes, production
-  completes with the same outcome AND state. Hence `whileVerdictSlots_production` /
-  `evalAlgOutputSlots_production`: production completes iff its activated-body run over the
-  production row formation does, and then they are EQUAL.
+* **Finite use** (`Finite`, `FuelReached`, `production_eq_of_finite`): every sequential
+  computation over the evaluator answer is finite (`Sequential.fuelReached`, `Sequential.finite`,
+  from its ordered dialogue: `EvaluatorCore` § Finite use), and so is every computation the
+  `finite_*` lemmas below compose. For such a body the CONVERSE of `production_unfolds` holds:
+  wherever the body over production completes, production completes with the same outcome AND
+  state (`production_eq_of_finite`; for a whole evaluator body, `EvaluatorCore.production_folds`).
+  Hence `whileVerdictSlots_production` / `evalAlgOutputSlots_production`: production completes iff
+  its activated-body run over the production row formation does, and then they are EQUAL.
 * **Production CF laws** (`production_cf1_false_skips_earlier_rows`, `…cf2…`, `…cf5…`,
   `production_cf_all_rows_empty_no_flag`, `production_check_failure_reaches_no_row`,
   `production_builtin_body_refused`): the existing row-control theorems composed with the boundary,
@@ -307,12 +308,13 @@ theorem core_formOutputRow_is_production (ctx : EvalCtx) (env : ValEnv) :
 
 /-! ## 3. Finite use: the converse of `production_unfolds` for sequenced bodies
 
-`production_unfolds` (R7) says a COMPLETED production outcome is its body run over production. The
-converse needs that the body uses only finitely many recursive answers. `Finite B` packages the
-two properties a computation over an evaluator answer needs for it: it is monotone in the answer,
+`production_unfolds` (R7) says a COMPLETED production outcome is its body run over production.
+`Finite B` packages two properties sufficient for the converse: `B` is monotone in the answer,
 and wherever it completes over production it has the same outcome and state over some fuel
-iterate. It holds for every recursive call, every answer-independent computation and every bind
-of finite computations — hence for the row readers and the activated-body boundary. -/
+iterate. Every sequential computation has both (`Sequential.finite`, from its ordered dialogue),
+every evaluator body among them (for a whole body the converse is `EvaluatorCore.production_folds`).
+The lemmas below also give it for every recursive call, every answer-independent computation and
+every bind of finite computations — hence for the row readers and the activated-body boundary. -/
 
 /-- `B` is reached at finite fuel wherever it completes over production. -/
 def FuelReached {α : Type} (B : EvalRec → EvalM α) : Prop :=
@@ -321,6 +323,31 @@ def FuelReached {α : Type} (B : EvalRec → EvalM α) : Prop :=
 
 /-- Monotone in the evaluator answer and reached at finite fuel. -/
 def Finite {α : Type} (B : EvalRec → EvalM α) : Prop := monotone B ∧ FuelReached B
+
+/-- **Finite use from the ordered dialogue.** Every sequential computation over the evaluator
+    answer is reached at finite fuel wherever it completes over production, at the threshold of
+    `EvaluatorDialogue.Sequential.fuel_eventually` (`EvaluatorCore` § Finite use). It is declared
+    beside `FuelReached`, in the namespace of `Sequential`, so that it reads `hB.fuelReached`. -/
+theorem _root_.KatLang.EvaluatorDialogue.Sequential.fuelReached {α : Type}
+    {B : EvalRec → EvalM α} (hB : EvaluatorDialogue.Sequential B) : FuelReached B := by
+  intro s hc
+  obtain ⟨n, hn⟩ := hB.fuel_eventually s hc
+  exact ⟨n, hn n (Nat.le_refl n)⟩
+
+/-- Every sequential computation over the evaluator answer is finite: monotone
+    (`EvaluatorDialogue.Sequential.monotone`) and reached at finite fuel
+    (`EvaluatorDialogue.Sequential.fuelReached`). -/
+theorem _root_.KatLang.EvaluatorDialogue.Sequential.finite {α : Type}
+    {B : EvalRec → EvalM α} (hB : EvaluatorDialogue.Sequential B) : Finite B :=
+  ⟨hB.monotone, hB.fuelReached⟩
+
+/-- info: 'KatLang.EvaluatorDialogue.Sequential.fuelReached' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms EvaluatorDialogue.Sequential.fuelReached
+
+/-- info: 'KatLang.EvaluatorDialogue.Sequential.finite' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms EvaluatorDialogue.Sequential.finite
 
 theorem stable_of_mono {α : Type} (B : EvalRec → EvalM α) (hB : monotone B) {m m' : Nat}
     (h : m ≤ m') (s : EvalState) (hne : ((B (evalFuel m)).runState s).1 ≠ .error .fuelExhausted) :
