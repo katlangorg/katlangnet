@@ -19,8 +19,12 @@ open KatLang.RecursiveMapWholeRead (matSusp pathValue)
 The guards compare compiled evaluator runs using printed states, as in `PlanAlgorithmBridgeGuards`.
 The nested receiver uses explicit expected records. `witnessEntries` observes their allocation
 demand and supplied-argument entries. `witnessContracts` checks the receiver read and the tail
-independently. `observedPaths` describes a snapshot for the witness and flat control; snapshot
-recognition supplies no allocation proof. The history-indexed claims are in
+independently. `formLocalized` repeats the receiver-read, tail and final comparisons for each of the
+four existing checks (dot, grouped, and both over a parameter receiver): the same contextual type error
+on both sides, the tail contract, `Frame` at production's final state, and plan cell 10 as the only
+differing cell.
+`observedPaths` describes a snapshot for the witness and flat control; snapshot recognition supplies
+no allocation proof. The history-indexed claims are in
 `HeapInsertionPrivatePaths`. The guards also cover raw host-supplied paths, a source/path alias,
 the helper on `[999]`, and full-state breakpoint replay.
 -/
@@ -381,6 +385,149 @@ def paramBridgePathsAt (arg : Expr) (groupedForm : Bool := false) (S : List Path
 -- Flat control and a nested receiver made of literals.
 #guard dotBridgeAt flatEq [.num 0] && dotBridgePathsAt flatEq [.num 0]
 #guard dotBridgePathsAt (eqE (lst [lst [.num 1]]) (lst [lst [.num 1]])) [.num 0]
+
+/-! ### The four existing checks on the witness, localized -/
+
+/-- One of the four checks on the witness: the insertions of its receiver-read contract (`read`), of its tail contract
+    for a receiver value (`tail`) and of its conclusion (`final`), the expected records, the comparison state `x` with
+    the receiver and the plan cell's call shape, and production's and the plan's runs. -/
+structure FormRun where
+  read : Insertion
+  tail : Result → Insertion
+  final : Insertion
+  records : List PathCell
+  x : EvalState
+  receiver : Expr
+  shape : NeedPlan.CallShape
+  produced : Except Error CountedResult × EvalState
+  planned : Except Error CountedResult × EvalState
+
+/-- The four forms of the existing checks: `R.Algorithm(0)`, `(R.Algorithm)(0)` and both over a parameter `r` bound to
+    the receiver. -/
+inductive Form | dot | grouped | paramDot | paramGrouped
+  deriving BEq, Repr
+
+def formRun : Form → Option FormRun
+  | .dot =>
+    match runsAt nestedEq with
+    | some (a, shape, x, produced, planned) =>
+      some { read := planInsertion x.needs.size a shape.callee shape.caller shape.values .evaluating
+             tail := fun v => planInsertion x.needs.size a shape.callee shape.caller shape.values
+               (.completed (receiverMemo ⟨x.needs.size, 2⟩ (.ok v)))
+             final := finalInsertion x a shape nestedEq, records := nestedRecords 1, x, receiver := nestedEq
+             shape, produced, planned }
+    | none => none
+  | .grouped =>
+    let f : Expr := .dotMember nestedEq "Algorithm" (.resolve "Algorithm") none
+    let src : Expr := .call f [.num 0]
+    match supplied src with
+    | none => none
+    | some (a, s) =>
+      match flight s a with
+      | some (shape, .algorithm, x) =>
+        match (withCtx (CtxMsg.call f) (algorithmIntrinsicRoute nestedEq ctx)).runState x with
+        | (.ok true, x₁) =>
+          some { read := planInsertion x₁.needs.size a shape.callee shape.caller shape.values .evaluating
+                 tail := fun v => planInsertion x₁.needs.size a shape.callee shape.caller shape.values
+                   (.completed (receiverMemo ⟨x₁.needs.size, 2⟩ (.ok v)))
+                 final := finalInsertion x₁ a shape nestedEq, records := nestedRecords 1, x := x₁
+                 receiver := nestedEq, shape
+                 produced := (reCountValueBoundary <$> evalCallCountedExpr f [.num 0] ctx []).runState x
+                 planned := (ordinaryCall productionPlanRoute a shape .algorithm).runState x₁ }
+        | _ => none
+      | _ => none
+  | form =>
+    let groupedForm := form == .paramGrouped
+    match receiverParam nestedEq with
+    | none => none
+    | some (c, s₀) =>
+      let f : Expr := .dotMember (.param "r") "Algorithm" (.resolve "Algorithm") none
+      let src := if groupedForm then Expr.call f [.num 0] else algoCall (.param "r") [.num 0]
+      match (supplyNeed src c []).runState s₀ with
+      | (.ok a, s) =>
+        match flight s a with
+        | some (shape, .algorithm, x) =>
+          let x₁? := if groupedForm then
+              (match (withCtx (CtxMsg.call f) (algorithmIntrinsicRoute (.param "r") c)).runState x with
+               | (.ok true, x₁) => some x₁
+               | _ => none)
+            else some x
+          match x₁? with
+          | none => none
+          | some x₁ =>
+            match parameterAddressIn x₁.lexicalActivations "r" shape.caller with
+            | none => none
+            | some b =>
+              let ι := paramInsertion x₁.needs.size a shape.callee shape.caller shape.values b
+              some { read := ι, tail := fun _ => ι, final := ι, records := nestedRecords 2, x := x₁
+                     receiver := .param "r", shape
+                     produced := if groupedForm then
+                         (reCountValueBoundary <$> evalCallCountedExpr f [.num 0] c []).runState x
+                       else (reCountValueBoundary <$> evalCounted src c []).runState x
+                     planned := (ordinaryCall productionPlanRoute a shape .algorithm).runState x₁ }
+        | _ => none
+      | _ => none
+
+/-- The contextual type error each form reports, on both sides. -/
+def formError (frame : String) : Error :=
+  .withContext frame (.typeMismatch "`Algorithm` requires a call reference, got a Boolean value: true")
+
+-- The public run observes the Boolean receiver and the error on the written witness.
+#guard reprStr (KatLang.PlanRouteBridgeGuards.run [nestedEq]) == reprStr (Except.ok (Result.bool true) : Except Error Result)
+#guard reprStr (KatLang.PlanRouteBridgeGuards.run [algoCall nestedEq [.num 0]]) ==
+  reprStr (Except.error (formError "while evaluating dotCall .Algorithm of (comparison)") : Except Error Result)
+
+/-- The one record whose path names a moved cell, at its plan-side address `cell`, and the comparison of the two heaps
+    there: the plan side holds the translated path in its Ready payload and VALUE memo, `embed` the untranslated one. -/
+def onlyMovedPath (ι : Insertion) (S : List PathCell) (sp so : EvalState) (cell : Nat) (path : List Nat) : Bool :=
+  let σ := ι.site
+  match S.filter (fun r => r.visiting.map σ.addr != r.visiting) with
+  | [r] =>
+    r.visiting == path && σ.addr r.cell == cell &&
+    differing sp (embed ι so) == [cell] &&
+    (match sp.needs[cell]?, (embed ι so).needs[cell]? with
+     | some p, some e =>
+       let holds (q : List Nat) (c : NeedCell) : Bool :=
+         reprStr c.suspension == reprStr (NeedSuspension.ready (pathValue q, 1)) &&
+         reprStr c.state == reprStr (NeedState.completed (.ok (pathValue q, 1)))
+       holds (path.map σ.addr) p && holds path e
+     | _, _ => false)
+  | _ => false
+
+/-- One form localized: the outcomes, the receiver-read comparison, the tail contract, the final comparison. -/
+def formLocalized (form : Form) (frame : String) (cell : Nat) (path : List Nat) : Bool :=
+  match formRun form with
+  | some r =>
+    let σ := r.final.site
+    let read := (invocationReceiverValue r.receiver r.shape.caller r.shape.values).runState r.x
+    let readPlan := (invocationReceiverValue r.receiver r.shape.caller r.shape.values).runState (embed r.read r.x)
+    -- the completed outcomes agree: the same contextual type error on each side
+    reprStr r.produced.1 == reprStr (Except.error (formError frame) : Except Error CountedResult) &&
+    sameOutcome σ r.planned r.produced &&
+    -- the receiver-read contract: the outcome agrees, the state comparison fails at the one moved path cell
+    reprStr readPlan.1 == reprStr (shiftExcept (shiftResult r.read.site) read.1) &&
+    !insertedB r.read readPlan.2 read.2 && onlyMovedPath r.read r.records readPlan.2 read.2 cell path &&
+    -- the tail contract holds under ordinary insertion from its own entry
+    (match read.1 with
+     | .ok v =>
+       let ι := r.tail v
+       let tail := (algorithmOfValue v (some r.shape.args) r.shape.caller r.shape.values).runState read.2
+       same ((algorithmOfValue (shiftResult ι.site v) (some r.shape.args) r.shape.caller r.shape.values).runState
+           (embed ι read.2))
+         (shiftExcept (shiftCounted ι.site) tail.1, embed ι tail.2)
+     | .error _ => false) &&
+    -- the final comparison: `Frame` holds, the equation fails at that cell only, the records restore it
+    frameOk r.final.base r.final.plan r.produced.2 && !insertedB r.final r.planned.2 r.produced.2 &&
+    onlyMovedPath r.final r.records r.planned.2 r.produced.2 cell path &&
+    insertedPathsB r.final r.records r.planned.2 r.produced.2
+  | none => false
+
+-- The completed outcomes agree in every form, and the failed comparisons differ only at plan cell 10: production's path
+-- cell 8 holding `[1]` (two inserted cells), or 9 holding `[2]` for a parameter receiver (one inserted cell).
+#guard formLocalized .dot "while evaluating dotCall .Algorithm of (comparison)" 10 [1]
+#guard formLocalized .grouped "while evaluating call to (comparison).Algorithm" 10 [1]
+#guard formLocalized .paramDot "while evaluating dotCall .Algorithm of r" 10 [2]
+#guard formLocalized .paramGrouped "while evaluating call to r.Algorithm" 10 [2]
 
 /-- `Capture(e)` (the corpus helper). -/
 def cap (e : Expr) : Expr := KatLang.PlanAlgorithmBridgeGuards.capture e
