@@ -13,6 +13,10 @@
 #                    hunt-controls  the seven other mutants of the hunt, which the corpora already killed then
 #                    parent-lookup  the decisions of the structural parent declaration search (`parentProperty?`
 #                                   and the lookup derived from it); select it with -Groups, it is in no default
+#                    lexical-order  the order of the passes of the ownership-first lexical chain
+#                                   (`lookupLexicalPropertyRaw`); opt-in like parent-lookup
+#                    body-admission the order of the refusals of the one body admission
+#                                   (`ActivatedBody.admissionError?`); opt-in like parent-lookup
 #   Rule             the rule the model implements at the edited site
 #   Change           what the mutant does instead
 #   Note             what to know when reading its result (optional)
@@ -456,9 +460,9 @@
             Group = 'parent-lookup'
             Rule = 'The structural parent declaration search selects the NEAREST level of the chain that declares the name: a nearer declaration shadows every outer one (`parentProperty?`; ownership-and-lookup.md, ownership-first lookup).'
             Change = 'The walk prefers the OUTERMOST declaring level: a level''s own declaration is used only when no level above it declares the name.'
-            Note = 'Thin margin, measured 2026-12-03: one SemanticExplorer guard (a user `if` shadowing the prelude''s) and three host-parent cases. Every LanguageSpec guard passes under the mutant.'
+            Note = 'Thin margin, measured 2026-12-03: one SemanticExplorer guard (a user `if` shadowing the prelude''s) and three host-parent cases; no LanguageSpec guard failed then. Since 2026-12-04 the LanguageSpec case `ownership-nearest-property-declaration-wins` (`P = 1` / `Mid = { P = 2 / Leaf = P / Leaf }` / `Mid` is 2) states the rule in the specification and is a required killer: 1 / 1 / 0 / 6.'
             Expect = 'Killed'
-            RequiredKillers = @('special__huntA12Shadow1Sh06UserIfInLoop', 'HP-02b')
+            RequiredKillers = @('special__huntA12Shadow1Sh06UserIfInLoop', 'HP-02b', 'ownership-nearest-property-declaration-wins')
             Witnesses = @('parent_lookup_nearest_level', 'parent_program_nearest_declaration')
             Edits = @(
                 @{
@@ -568,6 +572,75 @@
 '@
                     Replace = @'
     let owner := Algorithm.forOpens level
+'@
+                }
+            )
+        }
+        @{
+            Name = 'lexical-opens-before-parents'
+            Group = 'lexical-order'
+            Rule = 'Ownership-first lookup consults the opens only after the whole owner walk: a name the parent chain declares, the prelude''s included, is selected there, and the opens of the consulted levels are never resolved for it (`lookupLexicalPropertyRaw`; ownership-and-lookup.md, ownership-first lookup).'
+            Change = 'The opens pass (`lookupOpenPropertiesInChain`) runs before the parent chain; a level''s own properties still come first.'
+            Note = 'Measured 2026-12-04 (lean-model-mutation-campaign-2026-12.md, section 12): 2 / 2 / 0 / 110 failing guards in 43 cases, a 585 s step (its host-parent corpus 400 s, against 108 s in the baseline) where the other entries take about 235 s; under it every name the parent chain declares first resolves the opens of the consulted levels. The precedence-only form (an open that provides the name wins, any open failure falls back to the parent''s declaration) was measured too and is not catalogued: its seven killing cases are among these 43, and the fallback it needs is no rule of the language. The second witness tells the two apart.'
+            Expect = 'Killed'
+            RequiredKillers = @('hunt-open-owner-walk-before-opens', 'hunt-open-prelude-before-opens')
+            Witnesses = @('lexical_program_parent_before_open', 'lexical_program_parent_before_ambiguous_opens')
+            Edits = @(
+                @{
+                    Find = @'
+      match Algorithm.parent a with
+      | some sc =>
+          match lookupInParentsStructuralProperty sc name with
+          | some r => pure r
+          | none =>
+              match (<- lookupOpenPropertiesInChain a name ctx) with
+              | some r => pure r
+              | none   => .error (Error.unknownName name)
+'@
+                    Replace = @'
+      match Algorithm.parent a with
+      | some sc =>
+          match (<- lookupOpenPropertiesInChain a name ctx) with
+          | some r => pure r
+          | none =>
+              match lookupInParentsStructuralProperty sc name with
+              | some r => pure r
+              | none   => .error (Error.unknownName name)
+'@
+                }
+            )
+        }
+        @{
+            Name = 'admission-missing-output-first'
+            Group = 'body-admission'
+            Rule = 'The body admission refuses a duplicate property BEFORE a missing output: a body that declares a name twice and has no written output is refused with `duplicateProperty` (`ActivatedBody.admissionError?`, ledger E-27; C#: `Evaluator.OutputRowsAccessError`).'
+            Change = 'A user body without written output is refused with `missingOutput` first; the duplicate and clause-family refusals follow for every other body.'
+            Note = 'Only a host-built body can hold both: the parser rejects a second declaration of a name in one scope (`DuplicateProperty`). An explicit call `Mid()` checks its own written output before the admission (`EvalBody.evalNeedUserSupplyOutput`), so only a read through the admission shows the order. Moving the clause-family refusal first or last is not catalogued: `conditionalFirst_eq` and `conditionalLast_eq` (`KatLangArityLaws/BodyAdmissionDecision.lean`) prove both decide every body as the model does, and both survived all four corpora on 2026-12-04.'
+            Expect = 'Survives'
+            Gap = 'G4 (lean-model-mutation-campaign-2026-12.md, section 12): no guard in the four corpora distinguishes duplicateProperty from missingOutput at body admission'
+            Witnesses = @('admission_read_duplicate_before_missing_output', 'admission_block_row_duplicate_before_missing_output')
+            Edits = @(
+                @{
+                    Find = @'
+def admissionError? (a : Algorithm) : Option Error :=
+  match a.findDuplicatePropName with
+  | some n => some (Error.duplicateProperty n)
+  | none =>
+    match conditionalValueAccessError? "conditional" a with
+    | some err => some err
+    | none =>
+      match a with
+      | .mk _ _ _ _ [] _ => some (Error.missingOutput .own)
+      | _ => none
+'@
+                    Replace = @'
+def admissionError? (a : Algorithm) : Option Error :=
+  match a with
+  | .mk _ _ _ _ [] _ => some (Error.missingOutput .own)
+  | _ =>
+    match a.findDuplicatePropName with
+    | some n => some (Error.duplicateProperty n)
+    | none => conditionalValueAccessError? "conditional" a
 '@
                 }
             )

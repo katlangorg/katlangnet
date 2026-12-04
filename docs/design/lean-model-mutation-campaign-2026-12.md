@@ -8,7 +8,9 @@ The pilot report, `lean-model-mutation-campaign-2026-11.md`, is kept as it was w
 campaign answers, the verdict classes, the measurements of 2026-11-22 and the cadence recommendation
 are there. This note records what had stopped working by `a345bc9a`, how the fixture is built now,
 the catalog sites re-derived against the current evaluator, the new `parent-lookup` group and the
-measurements of 2026-12-03; section 11 adds the case labels of 2026-12-04. Where the two disagree
+measurements of 2026-12-03; section 11 adds the case labels of 2026-12-04, and section 12 the
+nearest-declaration specification case, the lexical order and the body admission order of
+2026-12-04. Where the two disagree
 about the fixture, a catalog entry, a count or a duration, this note is the current one.
 
 ## 1. What had stopped working at `a345bc9a`
@@ -257,28 +259,30 @@ LanguageSpec / SemanticExplorer / SEM-2C / HostParent:
 | an outer hit is returned with the starting level | declaring level | Killed | 27 / 4 / 3 / 353 | `parent-lookup-start-level` |
 | the member is wired under the starting level | declaring level (member) | Killed | 0 / 2 / 3 / 20 | `parent-lookup-member-under-start` |
 | the owner is the wrapper `Algorithm.forOpens level` | declaring level (owner) | Killed | 3 / 3 / 0 / 27 | `parent-lookup-owner-wrapper` |
-| the rebuilt owner drops the level's parameters | declaring level (owner) | **Survived** | 0 / 0 / 0 / 0 | no |
-| `lookupLexicalPropertyRaw` consults opens before the parent chain | (another rule) | Killed | 2 / 2 / 0 / 110 | no |
+| the rebuilt owner drops the level's parameters | declaring level (owner) | **Survived** | 0 / 0 / 0 / 0 | no program witness (section 12) |
+| `lookupLexicalPropertyRaw` consults opens before the parent chain | (another rule) | Killed | 2 / 2 / 0 / 110 | `lexical-opens-before-parents` since 2026-12-04 (section 12) |
 
 Five are in the catalog as the opt-in group `parent-lookup` (`-Groups parent-lookup`; no default
 includes it): one per decision, and three for the declaring level because its three consumers fail
-different cases. Measured again from the catalog they give the same counts (section 6). Two are
-not in the catalog:
+different cases. Measured again from the catalog they give the same counts (section 6). Two were
+not in the catalog on 2026-12-03:
 
 - **The parameterless owner.** Only the direct guard `parent_lookup_owner_is_declaring_level`
   tells it apart. Three whole programs written against it gave the same result on the unmodified
   model and under the mutation, so whether any program can observe the rebuilt owner's parameters
   is undetermined. An entry that may be equivalent would be a standing "Survives" with no witness
-  to track (follow-up 3).
+  to track (follow-up 3). Section 12 gives the 2026-12-04 search bound and the cache-key equality.
 - **Opens before parents.** It changes the order of two passes of the lexical chain, a different
   rule that the hunt's cases already name (`hunt-open-owner-walk-before-opens`,
   `hunt-open-prelude-before-opens`), and it costs 762 s per run (the host-parent corpus slows to 523
   s under it). The witness `lexical_program_parent_before_open` stays in the witness module as a
-  control of that order; no catalog entry requires it.
+  control of that order; no catalog entry requires it. Since 2026-12-04 it is the entry
+  `lexical-opens-before-parents` of the opt-in group `lexical-order` (section 12).
 
 ## 5. Gaps: missing differential witnesses
 
-The pilot's G1 and G2 are closed (the pilot report, section 6). One gap is open:
+The pilot's G1 and G2 are closed (the pilot report, section 6). Two gaps are open, G3 below and G4
+(section 12, the order of the body admission):
 
 | Gap | Rule | Witness | Unmodified model | Under `parent-lookup-last-duplicate` |
 | --- | --- | --- | --- | --- |
@@ -295,6 +299,11 @@ witness does. Whether that is a state the language means to give a result at all
 refuse, is the question behind the gap (follow-up 2). The catalog records the entry as `Survives`
 with both witnesses required, so the run fails if the mutant becomes Killed or a witness stops
 failing.
+
+| Gap | Rule | Witness | Unmodified model | Under `admission-missing-output-first` |
+| --- | --- | --- | --- | --- |
+| G4 | admission reports a duplicate before checking for missing output | `admission_read_duplicate_before_missing_output`: `Mid = { D = 1 / D = 2 }` (host-built, no output) / `Mid` | `duplicateProperty "D"` | `missingOutput` |
+| G4 | same admission order | `admission_block_row_duplicate_before_missing_output`: the same body as the program's anonymous row | `duplicateProperty "D"` | `missingOutput` |
 
 ## 6. Results at `a345bc9a`
 
@@ -378,7 +387,8 @@ The seven `hunt-controls` mutants are killed as in the pilot, three of them by m
 
 - `parent-lookup-outermost-level`: `special__huntA12Shadow1Sh06UserIfInLoop` (a user `if` that
   shadows the prelude's) and the host-parent cases HP-02b, HP-04a and HP-11c. Every LanguageSpec
-  guard passes under this mutation (follow-up 1).
+  guard passes under this mutation (follow-up 1; since 2026-12-04 the specification case
+  `ownership-nearest-property-declaration-wins` fails under it, section 12).
 - `parent-lookup-start-level`: 387 guards, among them `reference-head-resolves-in-its-own-scope`,
   the three variants of `sem2b/v2/sys/tick/owners/chain` and 353 host-parent guards. It is the
   broad control of the group: every read of an ancestor's declaration from a nested level.
@@ -457,14 +467,17 @@ groups with a second control 78 minutes: about 2 h 20 min for all 22 entries. `-
 all four groups takes about two seconds.
 
 ```powershell
-# Anchors and witness ids of every group (builds nothing)
-pwsh -NoProfile -File ./scripts/run-lean-model-mutants.ps1 -CheckCatalog -Groups hunt-gaps,extension,hunt-controls,parent-lookup
+# Anchors, witness ids and required killers of every group (builds nothing)
+pwsh -NoProfile -File ./scripts/run-lean-model-mutants.ps1 -CheckCatalog -Groups hunt-gaps,extension,hunt-controls,parent-lookup,lexical-order,body-admission
 
 # The default groups: baseline and ten mutants, about an hour
 pwsh -NoProfile -File ./scripts/run-lean-model-mutants.ps1
 
 # The opt-in groups: baseline and twelve mutants, a little over an hour
 pwsh -NoProfile -File ./scripts/run-lean-model-mutants.ps1 -Groups hunt-controls,parent-lookup
+
+# The two opt-in groups of 2026-12-04 (section 12): baseline and two mutants, about 18 minutes
+pwsh -NoProfile -File ./scripts/run-lean-model-mutants.ps1 -Groups lexical-order,body-admission
 
 # One mutant with an existing guard module as a control beside the witnesses
 pwsh -NoProfile -File ./scripts/run-lean-model-mutants.ps1 -Mutants select-demand-all-first -ControlModules lean/KatLangArityLaws/SelectionLoopGuards.lean
@@ -478,8 +491,8 @@ names it.
 
 ## 9. Limitations
 
-- The limitations of the pilot report (section 8) stand: the catalog is hand-picked (22 mutants
-  now), anchors are literal text, only the generated corpora decide a verdict, and only the Lean
+- The limitations of the pilot report (section 8) stand: the catalog is hand-picked (24 mutants
+  since 2026-12-04), anchors are literal text, only the generated corpora decide a verdict, and only the Lean
   model is perturbed.
 - A corpus whose imports reject a mutant is unmeasured for it. The catalog avoids this for every
   current entry, by measurement; a new substitution has to be tried against the imports, and a
@@ -501,15 +514,20 @@ names it.
    guard and three host-parent cases. A LanguageSpec case in which two user levels declare the name
    (`P = 1` / `Mid = { P = 2 / Leaf = P / Leaf }` / `Mid`, the program of
    `parent_program_nearest_declaration`) would state the rule where the specification is.
+   Resolved 2026-12-04: `ownership-nearest-property-declaration-wins` (section 12).
 2. **G3.** Decide whether a level that declares a name twice and is read without its body being
    entered is a state the language defines. If it is, a host-parent case pins the first declaration
    and the entry becomes `Killed`. If such a tree is to be refused, the choice is unobservable by
-   rule and the entry is retired with that reason.
+   rule and the entry is retired with that reason. G4 concerns a different observation at body
+   admission. Both witnesses use host-built duplicates. A decision about which host trees belong
+   in the differential corpus remains separate.
 3. **The rebuilt owner's parameters.** Decide whether any program observes them (section 4). If
-   none can, the fact belongs in a theorem, not in the catalog.
+   none can, the fact belongs in a theorem, not in the catalog. Section 12 records the four
+   program probes, the inspection of evaluator consumers and the proof at the cache key.
 4. **Lookup order.** The parent chain before the opens pass has no catalog entry. The scratch
    mutation is killed (2 / 2 / 0 / 110); it would be the first entry of a group about the order of
-   the lexical chain, if one is wanted.
+   the lexical chain, if one is wanted. Resolved 2026-12-04: the opt-in group `lexical-order`
+   (section 12).
 5. **Case labels.** Resolved 2026-12-04. Of 154 flagged HostParent guards, 122 now name their
    program, seven helper or partition guards report their line, and 25 exporter checks already
    named the correct example. Section 11 compares the same mutations under both label rules.
@@ -610,3 +628,133 @@ prose (`-- OUT OF RANGE: ...` in `SelectionLoopGuards.lean`) or `/- -/` blocks
 header-shaped prose can serve as a label. If a hand-written guard refers to multiple labelled
 definitions, the runner picks the most recently defined one. The generated guards each observe
 one program. `Guards` in `results.json` keeps each failing source line.
+
+## 12. The nearest declaration, the lexical order and the body admission order (2026-12-04)
+
+Follow-ups 1, 3 and 4, and the order of the refusals of the one body admission
+(`ActivatedBody.admissionError?`, line 6981, a pure decision since `5f21ea3a`). The measurements are
+from a scratch catalog of seven mutations (run `lean-model-mutants-20261204T213457Z-41696`, at
+`f40754ce` with the working tree's corpora, the new specification case included). It used a scratch
+control module of candidate witnesses beside the witness module. The baseline was clean (232 s);
+the run exited 0 and reported the repository and the copied inputs unchanged. The four corpora
+then held 826 / 3,229 / 910 / 2,271 guards.
+
+**The specification case.** `ownership-nearest-property-declaration-wins`
+(`conformance/features/lexical-ownership.json`) is the program of
+`parent_program_nearest_declaration`: `P = 1` / `Mid = { P = 2 / Leaf = P / Leaf }` / `Mid` gives
+`2`. The two levels are user-written scopes. The surface elaborator represents `Mid` as a
+carrier alias and `Leaf` as a reference alias in the generated case. The hand-built witness uses
+ordinary algorithm bodies at both positions. The surface probes give `1` when `Mid`
+declares no `P`, `3` with a third level declaring `P = 3`, and
+`S[2, 1]` for `Mid.Leaf, P`, a read of the root's `P` beside the nested one. Under
+`parent-lookup-outermost-level` its guard fails, so the mutant is killed 1 / 1 / 0 / 6 (234 s), and
+the LanguageSpec corpus states the rule. The case is now a required killer of the entry beside
+`special__huntA12Shadow1Sh06UserIfInLoop` and HP-02b. Both witnesses still fail. Adding the case
+regenerated `lean/LanguageSpecCases.lean` (889 cases, 753 guarded), the front-end decision corpus
+(1,818 blocks) and the may-capture-calls corpus. The generator prompt and agent card were
+regenerated too ("191 of the 889-case").
+
+**The lexical order.** `lookupLexicalPropertyRaw` (line 8067) consults the opens of the chain only
+after the whole owner walk has failed (`ownership-and-lookup.md`). Two formulations were measured:
+
+| Mutation | Change | Verdict | Failing guards | Cases | Witnesses that fail | s |
+| --- | --- | --- | --- | --- | --- | --- |
+| swap, catalogued as `lexical-opens-before-parents` | the opens pass runs before the parent chain | Killed | 2 / 2 / 0 / 110 | 43 | `lexical_program_parent_before_open`, `lexical_program_parent_before_ambiguous_opens` | 585 |
+| precedence only (scratch) | on a parent hit, try the opens pass with `evalAttempt`; select its provider on success and the parent on a miss or error | Killed | 2 / 2 / 0 / 6 | 7 | `lexical_program_parent_before_open` | 689 |
+
+Both kill `hunt-open-owner-walk-before-opens`, `hunt-open-prelude-before-opens`,
+`special__openAncestorPropertyWins`, `special__openBuiltinNameCollision`, HP-02c, HP-02d and HP-04b.
+The swap also fails 36 further host-parent cases (HP-20h, HP-20i, HP-22b/c/e–h/j/m/n/r/z,
+HP-24c/j/p, HP-25a–f/j/k/m/n, HP-26b/f/i–k, HP-27b–d, HP-28f/g). Their failing guards observe
+the opens pass itself on reads the parent chain answers first: R-1 open-consumption records,
+`localOnlyProperty` and `ambiguousOpen` refusals, cache entries and results. The swap is
+catalogued: it is the exact inversion of the rule's order, its kills include every kill of the
+other form, and it is faster. Its second witness, `P = 1` / `A = { public P = 2 }` /
+`B = { public P = 3 }` / `Mid = { open A, B / Leaf = P / Leaf }` / `Mid` giving `1`, separates
+the two forms. Under the swap the ambiguous opens refuse the read. Under the precedence-only form
+the failure falls back to the parent, so only the first witness fails. The entry requires the two
+specification cases as killers and is the group `lexical-order` (opt-in, like `parent-lookup`). The
+host-parent corpus took 400 s under the swap, against 108 s in the baseline.
+
+**The body admission order.** Duplicate property, then a clause family read as a value, then a user
+body without written output (C#: `Evaluator.OutputRowsAccessError`, the same order). Three
+reorderings were measured:
+
+| Mutation | Verdict | Failing guards | s | Catalog |
+| --- | --- | --- | --- | --- |
+| missing output first | **Survived** | 0 / 0 / 0 / 0 | 235 | `admission-missing-output-first`, `Survives`, gap G4 |
+| clause family first | **Survived** | 0 / 0 / 0 / 0 | 238 | no: equivalent, `conditionalFirst_eq` |
+| clause family last | **Survived** | 0 / 0 / 0 / 0 | 242 | no: equivalent, `conditionalLast_eq` |
+
+The two clause-family placements are the definitions `conditionalFirst` and `conditionalLast` of
+`lean/KatLangArityLaws/BodyAdmissionDecision.lean`. The module proves both equal to the decision on
+every algorithm. The clause-family constructor has no property list and cannot match the user-body
+pattern `.mk _ _ _ _ [] _` for missing output (`conditional_refusal_exclusive`).
+`BodyAdmissionDecisionGuards.lean` checks both reorderings over its fixtures. Its
+`missingOutputFirstDecision` differs on exactly one of them, `dupNoOutput`.
+
+Missing output first is observable only for a body that declares a name twice and has no written
+output. The front end rejects that duplicate (`DuplicateProperty`). No guard of the four corpora
+distinguishes the order on a host-built body. This is gap G4 (section 5). A scratch probe compared the
+readers of `Mid = { D = 1 / D = 2 }` (no output) on the model and on the mutant. The unmodified
+model refuses with `duplicateProperty "D"` for the property read `Mid`, the list item `[Mid]`, the
+program's anonymous row, the spread `Mid*`, `Mid.count` and `Mid + 1`. The mutant reports the
+missing output for each (`spreadMissingOutput` for the spread). The call `Mid()` reports the
+missing output in both models: the user-call driver (`EvalBody.evalNeedUserSupplyOutput`) checks
+the callee's written output before the admission. The call `repeat(Mid, 1)` refuses `Mid` as no
+algorithm in both. The entry's witnesses take two readers, the property read and the anonymous
+row. The read and `[Mid]` were scratch candidates of the run above and failed under the mutant; the
+anonymous row comes from the probe, and the run from the catalog below measures both witnesses.
+The theorem `admissionError?_duplicate` states the order as well. Its module imports the evaluator
+installation and is not part of the fixture, so the run does not measure it. The entry is the
+group `body-admission` (opt-in).
+
+**The rebuilt owner's parameters** (follow-up 3). The scratch mutation that rebuilds the owner in
+`lookupInParentsStructuralProperty` without the level's parameters survived again (0 / 0 / 0 / 0,
+239 s). Only the direct guard `parent_lookup_owner_is_declaring_level`, which compares the owner's
+parameters, fails. Four whole programs under a parameterized level `F(x)` passed on both models:
+two reads sharing one cache entry, an explicit call that establishes the entry, local-only
+captured-parameter declarations and an alias terminal. The search also traced the owner from the
+lookup result to its consumers at `f40754ce`.
+
+1. **Where the owner goes.** The rebuilt owner is read only as `ResolvedProperty.owner`, which
+   the lexical value read (`EvalBody.lookupLexicalValueProperty`) carries into a binding terminal.
+   The static alias chase also carries the last binding to its terminal. A bare read passes the
+   owner through `terminalAccess`. A structural member read through an alias uses
+   `AliasTerminal.ownerOr` in `EvalBody.evalDotCallCounted`. The other paths are the CACHE-PUB-1
+   written callee origin (`EvalBody.writtenCalleeBinding?`) and the string receiver
+   (`EvalBody.evalDotStringReceiverValue`). The owner that `admitMember?` inspects on an open hit
+   comes from the open provider. The traced evaluation paths hand the rebuilt owner to
+   `evalZeroArgPropertyAccessCounted`, whose publication (`EvalBody.zeroArgPropertyPublication`)
+   reads it only to form `zeroArgPropertyCacheKey` (line 7076).
+2. **What the key reads.** The key reads the owner only through `propertyKeyOwner
+   owner.asScopeCtx` (the declaration id and `cacheScopeShape`), `hostChain` and `componentChain`.
+   A scratch Lean lemma proves that each of the three is the same with the parameter list replaced by
+   `[]`, so the production owner and the mutant's give the same key at every level
+   (`mutant_owner_same_key`; axioms `propext` and `Quot.sound`). A control guard in the same file
+   shows that the key does separate two declaration ids.
+
+The direct lookup guard distinguishes the returned owner record. For public program evaluation,
+the four corpora and four probes yielded no distinguishing observation. The lemma covers every
+zero-argument property key formed with the rebuilt owner. Extending that conclusion to all
+executions relies on the source inspection in step 1. This bound leaves the mutation outside the catalog.
+
+**Runtime.** A step took 234–242 s for the five mutations that do not touch the opens pass, against
+285–425 s on 2026-12-03. The fixture did not shrink (the host-parent corpus grew from 2,196 to 2,271
+guards); the difference was not investigated. The swap took 585 s and the precedence-only form
+689 s.
+
+**From the catalog.** Run `lean-model-mutants-20261204T223202Z-28212` measured the three entries
+from the catalog as changed here, with the witness module as the only control. The baseline was
+clean (236 s), the run exited 0, and it reported the repository and the copied inputs unchanged
+(model SHA-256 `4D384EAD39F957305237EBF61079030E398F6F8F6E7B2BBB13E390BFF1684E89`). Every
+`Expect`, required killer and witness was met:
+
+| Entry | Verdict | Failing guards | Witnesses that fail | s |
+| --- | --- | --- | --- | --- |
+| `parent-lookup-outermost-level` | Killed | 1 / 1 / 0 / 6 | `parent_lookup_nearest_level`, `parent_program_nearest_declaration` | 235 |
+| `lexical-opens-before-parents` | Killed | 2 / 2 / 0 / 110 | `lexical_program_parent_before_open`, `lexical_program_parent_before_ambiguous_opens` | 591 |
+| `admission-missing-output-first` | **Survived** (expected, G4) | 0 / 0 / 0 / 0 | `admission_read_duplicate_before_missing_output`, `admission_block_row_duplicate_before_missing_output` | 236 |
+
+The kill lists are those of the scratch run. The catalog now holds 24 entries in six groups;
+`-CheckCatalog` over all six accepts every anchor, witness id and required killer.

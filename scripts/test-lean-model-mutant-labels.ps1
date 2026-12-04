@@ -1,6 +1,6 @@
 # Focused, build-free regression for the mutation runner. Load the production functions through
 # the catalog check, which also verifies the committed RequiredKillers against all four corpora.
-. "$PSScriptRoot/run-lean-model-mutants.ps1" -CheckCatalog -Groups hunt-gaps,extension,hunt-controls,parent-lookup
+. "$PSScriptRoot/run-lean-model-mutants.ps1" -CheckCatalog -Groups hunt-gaps,extension,hunt-controls,parent-lookup,lexical-order,body-admission
 
 # These are the header and guard layouts emitted by the corpus generators. The evidence guard
 # refers back to the first program after a second program has been defined.

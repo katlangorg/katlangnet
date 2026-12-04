@@ -14,16 +14,16 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 888
+- specification surface cases: 889
 - excluded parse-level cases (Lean has no surface parser): 112
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 752
-- probe observations (checked by surface runners): 1855
+- Lean-guarded cases: 753
+- probe observations (checked by surface runners): 1858
 - internal-node cases live in the semantic-explorer corpus, not here: see
   lean/SemanticExplorerCases.lean
 - cache-publication pilot (KL-06): 4 cases guard their published zero-argument cache entries
   (2 with entries, 2 with an empty cache; 2 of them fail);
-  the other 748 programs have no cache observation, which is not an empty cache;
+  the other 749 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -2279,6 +2279,11 @@ def case_ownership_nearest_enclosing_parameter_wins : Expr :=
   .algorithmExpr (alg [] [] [privateProp "v" (alg [] [] [] [.num 99]), privateProp "Outer" (alg ["v"] [] [privateProp "Mid" (alg ["v"] [] [{ (privateLocalProp "Inner" (.localCapturedAncestorParams ["v"]) (alg [] [] [] [(.binary .add (.param "v") (.num 1))])) with requiredOwnerDepths := some [("v", some 0)] }] [.resolve "Inner"])] [(.call (.resolve "Mid") [.num 7])])] [(.call (.resolve "Outer") [.num 20])])
 #guard obs case_ownership_nearest_enclosing_parameter_wins == "ok raw=8 n=1"
 
+-- ownership-nearest-property-declaration-wins [name-resolution]: P = 1 \n Mid = { \n     P = 2 \n     Leaf = P \n     Leaf \n } \n Mid
+def case_ownership_nearest_property_declaration_wins : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [.num 1]), privateProp "Mid" (.alias none [] [privateProp "P" (alg [] [] [] [.num 2]), privateProp "Leaf" (.alias none [] [] (.resolve "P"))] (.resolve "Leaf") none false)] [.resolve "Mid"])
+#guard obs case_ownership_nearest_property_declaration_wins == "ok raw=2 n=1"
+
 -- ownership-parameter-beats-prelude-alias [name-resolution]: Outer(pi) = { \n     Inner = pi + 1 \n     Inner \n } \n Outer(7)
 def case_ownership_parameter_beats_prelude_alias : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["pi"] [] [{ (privateLocalProp "Inner" (.localCapturedAncestorParams ["pi"]) (alg [] [] [] [(.binary .add (.param "pi") (.num 1))])) with requiredOwnerDepths := some [("pi", some 0)] }] [.resolve "Inner"])] [(.call (.resolve "Outer") [.num 7])])
@@ -4055,7 +4060,7 @@ def case_capitalized_load_is_an_ordinary_name : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Load" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "Load") [.num 2])])
 #guard obs case_capitalized_load_is_an_ordinary_name == "ok raw=3 n=1"
 
--- 752 canonical Lean-guarded specification cases.
+-- 753 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4464,6 +4469,7 @@ def specCaseIds : List String := [
   "forwarding-reused-binding-kind-preserves-values",
   "ownership-captured-parameter-beats-outer-property",
   "ownership-nearest-enclosing-parameter-wins",
+  "ownership-nearest-property-declaration-wins",
   "ownership-parameter-beats-prelude-alias",
   "ownership-parameter-beats-opened-name",
   "clause-family-nested-in-branch-body-binds-its-own-binders",
@@ -4816,7 +4822,7 @@ def specCaseIds : List String := [
   "root-input-no-output-row-requires-is-reported-first",
   "capitalized-load-is-an-ordinary-name"
 ]
-#guard specCaseIds.length == 752
+#guard specCaseIds.length == 753
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards

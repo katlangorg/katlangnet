@@ -24,10 +24,10 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 4892
-- guarded: 4729 (778 may capture calls, 3951 cannot)
+- corpus programs: 4893
+- guarded: 4730 (778 may capture calls, 3952 cannot)
 - excluded: 163
-  language-spec: 888 programs, 752 guarded (102 may capture calls), 161 with a local-only member, 112 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
+  language-spec: 889 programs, 753 guarded (102 may capture calls), 161 with a local-only member, 112 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2821 programs, 2808 guarded (131 may capture calls), 66 with a local-only member, 13 excluded: the source does not parse (Lean has no surface parser)
   explorer-internal: 19 programs, 19 guarded (0 may capture calls)
   generated: 744 programs, 735 guarded (365 may capture calls), 44 with a local-only member, 9 excluded: invalid front-end programs (Lean has no surface front end)
@@ -457,6 +457,7 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_forwarding_reused_binding_kind_preserves_values == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_ownership_captured_parameter_beats_outer_property == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_ownership_nearest_enclosing_parameter_wins == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_ownership_nearest_property_declaration_wins == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_ownership_parameter_beats_prelude_alias == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_ownership_parameter_beats_opened_name == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_clause_family_nested_in_branch_body_binds_its_own_binders == false
@@ -1213,6 +1214,7 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_forwarding_reused_binding_kind_preserves_values,
   LanguageSpecCases.case_ownership_captured_parameter_beats_outer_property,
   LanguageSpecCases.case_ownership_nearest_enclosing_parameter_wins,
+  LanguageSpecCases.case_ownership_nearest_property_declaration_wins,
   LanguageSpecCases.case_ownership_parameter_beats_prelude_alias,
   LanguageSpecCases.case_ownership_parameter_beats_opened_name,
   LanguageSpecCases.case_clause_family_nested_in_branch_body_binds_its_own_binders,
@@ -1565,7 +1567,7 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_root_input_no_output_row_requires_is_reported_first,
   LanguageSpecCases.case_capitalized_load_is_an_ordinary_name
 ]
-#guard languageSpecPrograms.length == 752
+#guard languageSpecPrograms.length == 753
 #guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 102
 /-- The programs of this list in which C# published a local-only member (a declaration that requires an
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
@@ -9610,5 +9612,5 @@ def consultedLevelReentryPrograms : List Expr := [
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def consultedLevelReentryProgramsWithLocalOnlyMember : Nat := 92
 
--- 4729 gate guards over 4892 corpus programs.
+-- 4730 gate guards over 4893 corpus programs.
 end KatLang.MayCaptureCallsCorpus

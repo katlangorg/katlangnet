@@ -413,6 +413,34 @@
     "explanation": "With several enclosing parameters of one name the nearest wins, because the outward walk reaches it first: `Mid`'s `v` is `7`, so `Inner` is `8` — never `Outer`'s `20` and never the root's `99`."
   },
   {
+    "id": "ownership-nearest-property-declaration-wins",
+    "category": "name-resolution",
+    "source": "P = 1\nMid = {\n    P = 2\n    Leaf = P\n    Leaf\n}\nMid",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "2"
+      }
+    ],
+    "expectedRaw": "2",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "P = 1\nMid = {\n    Leaf = P\n    Leaf\n}\nMid",
+        "expectedNeutral": "ok raw=1 n=1"
+      },
+      {
+        "source": "P = 1\nOuter = {\n    P = 2\n    Mid = {\n        P = 3\n        Leaf = P\n        Leaf\n    }\n    Mid\n}\nOuter",
+        "expectedNeutral": "ok raw=3 n=1"
+      },
+      {
+        "source": "P = 1\nMid = {\n    P = 2\n    Leaf = P\n    Leaf\n}\nMid.Leaf, P",
+        "expectedNeutral": "ok raw=S[2, 1] n=2"
+      }
+    ],
+    "explanation": "Two user levels declare `P`: the root and `Mid`. `Leaf` declares none, so the read of `P` in its body walks outward and stops at the FIRST level that declares the name, `Mid`, whose `P` is `2`; the root's `P = 1` is never consulted. A nearer property shadows a farther one exactly as a nearer parameter does, the root's `P` stays `1` for a read at the root, and it is selected from `Leaf` only when no level in between declares `P`."
+  },
+  {
     "id": "ownership-parameter-beats-prelude-alias",
     "category": "name-resolution",
     "source": "Outer(pi) = {\n    Inner = pi + 1\n    Inner\n}\nOuter(7)",

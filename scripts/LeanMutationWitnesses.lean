@@ -226,4 +226,37 @@ def reads (name : Ident) : Algorithm := alg [] [] [] [.resolve name]
      privateProp "Mid" (alg [] [.resolve "Lib"] [privateProp "Leaf" (reads "P")] [.resolve "Leaf"])]
     [.resolve "Mid"]) (.atom 1)
 
+-- lexical_program_parent_before_ambiguous_opens: P = 1 / A = { public P = 2 } / B = { public P = 3 } / Mid = { open A, B / Leaf = P / Leaf } / Mid
+#guard gives (programOf
+    [privateProp "P" (one 1), privateProp "A" (alg [] [] [publicProp "P" (one 2)] []),
+     privateProp "B" (alg [] [] [publicProp "P" (one 3)] []),
+     privateProp "Mid" (alg [] [.resolve "A", .resolve "B"] [privateProp "Leaf" (reads "P")] [.resolve "Leaf"])]
+    [.resolve "Mid"]) (.atom 1)
+
+-- ---------------------------------------------------------------------------------------------
+-- Body admission order (added 2026-12-04). The parser refuses a duplicate declaration, so only a
+-- host-built body declares a name twice. When such a body also has no written output, its one
+-- admission (`ActivatedBody.admissionError?`) names the duplicate before the missing output, for
+-- every reader that enters the body through it. A call `Mid()` is no witness: the user-call driver
+-- checks the callee's own output first, in either order.
+-- ---------------------------------------------------------------------------------------------
+
+def failsWith (p : Error → Bool) (program : Expr) : Bool :=
+  match runResult program with
+  | .error err => p err
+  | .ok _ => false
+
+def duplicateFailure (name : Ident) : Error → Bool
+  | .withContext _ inner => duplicateFailure name inner
+  | .duplicateProperty n => n == name
+  | _ => false
+
+def dupNoOutput : Algorithm := alg [] [] [privateProp "D" (one 1), privateProp "D" (one 2)] []
+
+-- admission_read_duplicate_before_missing_output: Mid = { D = 1 / D = 2 } (host-built, no output) / Mid
+#guard failsWith (duplicateFailure "D") (programOf [privateProp "Mid" dupNoOutput] [.resolve "Mid"])
+
+-- admission_block_row_duplicate_before_missing_output: { D = 1 / D = 2 } (host-built, no output) as the program's row
+#guard failsWith (duplicateFailure "D") (programOf [] [.algorithmExpr dupNoOutput])
+
 end LeanMutationWitnesses
