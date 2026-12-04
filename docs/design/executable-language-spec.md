@@ -161,11 +161,17 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   254 cases: 246 comparable (125 with pre-wired parents) and 8 reviewed divergences, HP-25a…h, the receiver head's
   Lean-only repeat (`docs/design/differential-observations.md`), which pin each engine's own observation. The plain
   sites' demand-order witnesses HP-27 then brought it to 258 cases, 250 comparable (125 with pre-wired parents), and the
-  invoke-site witnesses HP-28 (2026-12-02) to 266 cases, 258 comparable (125 with pre-wired parents). The comparable
-  cases have 391 named cache guards, 301 on the 159 successful cases and 90 on the 99 failing cases. Each
+  invoke-site witnesses HP-28 (2026-12-02) to 266 cases, 258 comparable (125 with pre-wired parents). The source
+  witnesses of three alias studies, HP-29…31 (2026-12-04), brought it to 275 cases, 267 comparable (125 with pre-wired
+  parents): the propertyless-alias reuse refusal and its reader-first `unknownName(y)` control (HP-29, an R-1 family),
+  VALUE reads of an `.Algorithm` alias over a dot-result receiver with their inert control (HP-30, Lean 18's SRC_STATE),
+  and the activation experiment's nested activated levels and parked chases (HP-31). Their trees are the front end's
+  own classification, so each also guards `exposureAgrees`, and `!exposureAgrees (eraseExposure …)` when it carries a
+  local-only member. HP-30's `nextRuntimeDeclaration` counters sit under LEAN ONLY comments and are not compared with C#.
+  The comparable cases have 408 named cache guards, 308 on the 163 successful cases and 100 on the 104 failing cases. Each
   successful case also has a structural guard, with two additional negative cross-checks for HP-17a/b.
-  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (258),
-  `MinimumComparableCasesWithPreWiredParents` (125) and `MinimumSuccessCacheGuards` (301).
+  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (267),
+  `MinimumComparableCasesWithPreWiredParents` (125) and `MinimumSuccessCacheGuards` (308).
   Each coverage-drop control subtracts one from its measured metric and requires the reduced corpus to fall
   below the floor. When a metric grows, raise the corresponding floor in the same change.
   A future reviewed model divergence would be excluded from the

@@ -31,6 +31,13 @@ public sealed record HostParentCase(
 
     /// <summary>The expected number of executed ticks when the case also pins effects.</summary>
     public int? ExpectedTickCount { get; init; }
+
+    /// <summary>
+    /// Opts a source witness into the Q-59 <c>exposureAgrees</c> guard. The witness must carry its original
+    /// front-end classification and have no host-wired parent. The corpus-wide <c>ExposureJudgmentCorpus</c> skips
+    /// the host-parent corpus.
+    /// </summary>
+    public bool JudgesExposure { get; init; }
 }
 
 /// <summary>
@@ -60,7 +67,8 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// witnesses HP-22, whose HP-22t…z carry several admissions in a fixed order for the admission-evidence comparison,
 /// and the same evidence at a supplied link receiver's callee, a planned `.Algorithm` invocation's receiver and a supplied
 /// link's dotted receiver's head, HP-24; the early-route witnesses of the receiver head's Lean-only repeat, HP-25, whose
-/// HP-25a…h are the corpus's reviewed divergences; and the further receiver shapes, HP-26)
+/// HP-25a…h are the corpus's reviewed divergences; the further receiver shapes, HP-26; and the source witnesses of three
+/// alias studies, HP-29 to HP-31, whose trees are the front end's own classification)
 /// plus the discovered shapes (record-equal / shared / reused host objects,
 /// parent-replacing wiring routes, alias and family variants). Pure, Lean-representable ASTs only: no host
 /// operations, integer numbers.
@@ -68,6 +76,27 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// </summary>
 public static class HostParentDifferentialCorpus
 {
+    /// <summary>
+    /// HP-29's source (the propertyless-alias refusal's witness S6, December 2026): <c>Wrap</c> returns a call reference
+    /// whose callee is the inline block <c>{ y.M }</c>, an alias with no property of its own, and <c>X.Algorithm</c>
+    /// projects it. <c>RetainedCellReuseMessageTests</c> pins its diagnostic text from this same source.
+    /// </summary>
+    internal const string UnnamedAliasReuse = """
+        Cap(meta r) = r
+        Wrap(g) = Cap(g(0))
+        F(y) = {
+          P = X.Algorithm(5)
+          Sel(k) = if(k == 0, Wrap({ y.M }), if(k == 1, P, 7))
+          Cap(Sel(0))
+        }
+        B = F({ M(k) = k + 1 }).Algorithm
+        X = B(0)
+        B(7), X.Algorithm(0), B(1)
+        """;
+
+    internal static string UnnamedAliasReaderFirst => UnnamedAliasReuse.Replace(
+        "B(7), X.Algorithm(0), B(1)", "B(7), B(1), X.Algorithm(0)", StringComparison.Ordinal);
+
     internal const string EscapedAliasCall = """
         Cap(meta r) = r
         Inc(x) = x + 1
@@ -1312,6 +1341,65 @@ public static class HostParentDifferentialCorpus
                 Classified(InvokePlansWith(Twice, "Twice(R.Algorithm(5))", "A(5), P")), L("P", "R")) { ExpectedTickCount = 0 });
             cases.Add(new("HP-28h", "R-1 invoke callee: the VALUE first (G once, memoized), then one execution reads G afresh (two ticks)",
                 Classified(InvokePlansWith("Mix2(v) = v + Cap(v).Invoke() + v", "Mix2(G(k))", "A(5), P")), L("P")) { ExpectedTickCount = 2 });
+
+            // HP-29 to HP-31: SOURCE WITNESSES OF THREE ALIAS STUDIES, ON MATCHED INPUTS (December 2026). Each program is the
+            // front end's own classification of ordinary source (`JudgesExposure`: the artifact also guards Lean's exposure
+            // judgment on it), and the generated guards compare only what both engines observe: the outcome, the structured
+            // error, the value's identity, the published entries and, for the R-1 family HP-29, the consumed open selections.
+            // Each study's engine-internal evidence is kept apart and labelled with its one engine: Lean's runtime-declaration
+            // counter for HP-30 (HostParentDifferentialTests.RuntimeDeclarationWitnesses, LEAN ONLY guards) and C#'s retried
+            // chase work on retries for HP-31 (HostParentDifferentialTests.ParkedChaseWitnesses_StayBelowFreshChaseWork, C# ONLY).
+            void Judged(string id, string description, string source, params string[] watched)
+                => cases.Add(new(id, description, Classified(source), L(watched)) { JudgesExposure = true });
+
+            // HP-29: R-1, A RETAINED ALIAS WITH NO PROPERTY OF ITS OWN (the propertyless-alias refusal's source witness S6;
+            // RetainedCellReuseMessageTests pins its diagnostic text). The root row's `X.Algorithm(0)` first establishes the
+            // cell of the inline block `{ y.M }`, whose computation reads F's y; `B(1)` then evaluates F's exported P, whose
+            // `X.Algorithm(5)` reuses that cell under F's detached activation and is refused with `aliasReuseRefusal`'s
+            // placeholder payload (`an enclosing call`, `alias`, conditional): the alias has no name, exposure or required
+            // names of its own. The control puts the exported reader first: P's own demand then establishes the cell, and its
+            // read of y is refused where it occurs (unknownName y).
+            Judged("HP-29a", "R-1 S6: the detached reader reuses a retained alias cell with no property of its own and receives the placeholder payload (alias, conditional)",
+                UnnamedAliasReuse, "P", "X");
+            Judged("HP-29b", "R-1 S6 control: the exported reader first establishes the cell itself, and its read of y is refused where it occurs (unknownName y)",
+                UnnamedAliasReaderFirst, "P", "X");
+
+            // HP-30: THE VALUE TERMINAL'S SECOND CHASE OVER A DOT-RESULT RECEIVER (Lean 18's coverage gap SRC_STATE). The bare
+            // VALUE read `A` of the runtime-target alias `A = Box.Mk(5).Algorithm` resolves its terminal by two chases (Lean
+            // `EvalBody.resolveAliasValueTarget`: the VALUE chase, then the reference-only static chase; C#
+            // `ResolveAliasValueTerminal`). Each decides the `.Algorithm` route over the DOT-RESULT receiver `Box.Mk(5)`, and in
+            // Lean that decision identifies a runtime algorithm (`identifyRuntimeAlgorithm`), so the second chase changes the
+            // evaluator state; so does the binding cell's own computation of the link, once. The inert control's CALL receiver
+            // `Cap(Seven())` selects the intrinsic route without minting a runtime declaration. HP-30c reads A twice:
+            // the second read reuses the cell and repeats the terminal's two chases. Both engines read 7 each time.
+            const string DotResultLink = "Cap(meta r) = r\nSeven = 7\nBox = { public Mk(k) = Cap(Seven()) }\nA = RECEIVER.Algorithm\nROWS\n";
+            static string DotResultLinkWith(string receiver, string rows)
+                => DotResultLink.Replace("RECEIVER", receiver, StringComparison.Ordinal).Replace("ROWS", rows, StringComparison.Ordinal);
+            Judged("HP-30a", "SRC_STATE: a VALUE read of an .Algorithm alias over the dot-result receiver Box.Mk(5); both chases decide its route",
+                DotResultLinkWith("Box.Mk(5)", "A"), "A", "Seven");
+            Judged("HP-30b", "SRC_NOSTATE control: the same VALUE read over the call receiver Cap(Seven()), with no runtime declaration minted in Lean",
+                DotResultLinkWith("Cap(Seven())", "A"), "A", "Seven");
+            Judged("HP-30c", "SRC_STATE read twice: the second VALUE read reuses A's binding cell and repeats only the terminal's two chases",
+                DotResultLinkWith("Box.Mk(5)", "A, A"), "A", "Seven");
+
+            // HP-31: ALIAS CHASES UNDER NESTED ACTIVATIONS AND PARKED CHASES (the alias-chase-key activation experiment's
+            // targeted fixtures, `docs/design/experiments/alias-chase-key/AliasChaseKeyCensus.cs`, copied verbatim). Lean keys a
+            // chase visit by the activation of every level of the alias's declaring chain, C# by the nearest one. HP-31a's root
+            // `.Algorithm` link chain and HP-31b/c's chains under two activated levels are where an asynchronous resolution's
+            // retry resumes the chase it parked (C# only); HP-31d chases a static block's alias under three activated levels,
+            // the deepest the experiment met. The keys themselves are compared by that experiment, not here.
+            Judged("HP-31a", "activation experiment link-chain: five root .Algorithm links over Box, whose V(1) supplies a zero-parameter V (arity)",
+                "Box = {\n  public M = Box\n  public V = 7\n  V(1)\n}\nA6 = Box\nA5 = A6.Algorithm\nA4 = A5.Algorithm\nA3 = A4.Algorithm\nA2 = A3.Algorithm\n" +
+                "A1 = A2.Algorithm\nA1", "Box", "V");
+            Judged("HP-31b", "activation experiment nested-route-reuse: reading the .Algorithm link chain under F(10) and W(1) fails with missing output",
+                "Box = {\n  public M = Box\n  public V = 7\n}\nF(x) = {\n  W(k) = {\n    A3 = Box\n    A2 = A3.Algorithm\n    A1 = A2.Algorithm\n    A1.V + k + x\n  }\n" +
+                "  W(1) + W(2)\n}\nF(10) + F(20)", "Box", "V");
+            Judged("HP-31c", "activation experiment nested-link-chain: Box and its .Algorithm link chain declared under two activated levels, F(x) and G(y) (missing output)",
+                "F(x) = {\n  G(y) = {\n    Box = {\n      public M = Box\n      public V = 7\n    }\n    A4 = Box\n    A3 = A4.Algorithm\n    A2 = A3.Algorithm\n" +
+                "    A1 = A2.Algorithm\n    A1.V + x + y\n  }\n  G(1) + G(2)\n}\nF(1) + F(2)", "Box", "V");
+            Judged("HP-31d", "activation experiment three-levels: a static block's alias S.A of H(z) under three activated levels, F(x), G(y) and K(w), called twice in eight activations",
+                "F(x) = {\n  G(y) = {\n    K(w) = {\n      H(z) = z + x + y + w\n      S = {\n        A = H\n      }\n      S.A(1) + S.A(2)\n    }\n    K(1) + K(2)\n  }\n" +
+                "  G(1) + G(2)\n}\nF(10) + F(20)", "S");
         }
 
         return cases.AsReadOnly();
@@ -1320,15 +1408,15 @@ public static class HostParentDifferentialCorpus
     /// <summary>
     /// The R-1 families — retained runtime-alias cells HP-19, their <c>open</c> route HP-20, the escaped projection HP-21,
     /// the open-target rule's witnesses HP-22, the returned callables HP-23, the receivers' evidence HP-24, the early-route
-    /// witnesses HP-25, the further receiver shapes HP-26, the plain sites' demand order HP-27 and the Invoke() executions'
-    /// callees HP-28 — whose cases also compare
+    /// witnesses HP-25, the further receiver shapes HP-26, the plain sites' demand order HP-27, the Invoke() executions'
+    /// callees HP-28 and the retained alias with no property of its own HP-29 — whose cases also compare
     /// the consumed <c>open</c> selections of their retained cells' computations with Lean (<see cref="OpenConsumptionTrace"/>,
     /// the generated <c>openConsumptions</c>, <c>openReceiverConsumptions</c>, <c>openInvocationReceiverConsumptions</c>,
     /// <c>openReceiverHeadConsumptions</c>, <c>openPlainCallConsumptions</c>, <c>openPlainRouteConsumptions</c> and
     /// <c>openInvokeCalleeConsumptions</c> guards),
     /// the cases that consume none included.
     /// </summary>
-    public static IReadOnlyList<string> OpenConsumptionFamilies { get; } = ["HP-19", "HP-20", "HP-21", "HP-22", "HP-23", "HP-24", "HP-25", "HP-26", "HP-27", "HP-28"];
+    public static IReadOnlyList<string> OpenConsumptionFamilies { get; } = ["HP-19", "HP-20", "HP-21", "HP-22", "HP-23", "HP-24", "HP-25", "HP-26", "HP-27", "HP-28", "HP-29"];
 
     /// <summary>Whether <paramref name="hostCase"/> belongs to <see cref="OpenConsumptionFamilies"/>.</summary>
     public static bool ObservesOpenConsumptions(HostParentCase hostCase)

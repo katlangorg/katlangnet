@@ -1100,6 +1100,11 @@ reads `F`'s `y`, and the exported `P` reuses it inside `F`'s call. A scratch rep
 engines returned the same refusal,
 `localOnlyProperty "an enclosing call" "alias" .localConditional`. With `P` first, both
 refuse its own read of `y` (`unknownName`). This is an agreed refusal, not a divergence.
+Since 2026-12-04 the program and its reader-first control are the host-parent cases HP-29a/b
+(`HostParentDifferentialCorpus.UnnamedAliasReuse`, the source `RetainedCellReuseMessageTests` reads). Their generated guards
+compare the outcome and error payload (`["alias", "conditional"]`, and `["y"]` for the control), the cache entries and
+the seven open-consumption sites, which are empty. They also guard `exposureAgrees` and `!exposureAgrees (eraseExposure …)`, the
+judgment the scratch replay checked.
 Its C# message explained the placeholder exposure by conditional algorithms, although the
 program declares no conditional family. It now says that the binding of an unnamed alias
 cannot be reused because it depends on an input from an enclosing call. The code, payload
@@ -1124,8 +1129,8 @@ The selected targets are identified by their provider and member spellings
 in these witnesses. The comparison does not equate arbitrary declarations
 from their display names.
 
-**Coverage.** Every comparable HP-19…HP-28 case is compared at all seven sites: 124
-cases, one guard per site each. The supplied-name site has 30 consumptions and 41
+**Coverage.** Every comparable HP-19…HP-29 case is compared at all seven sites: 126
+cases, one guard per site each (HP-29a/b, from 2026-12-04, consume nothing at any site). The supplied-name site has 30 consumptions and 41
 steps, the link-receiver site 7 consumptions and 6 steps, the planned-invocation
 receiver site 40 consumptions and 50 steps, the dotted-receiver head site 12
 consumptions and 18 steps, the plain-call site 8 consumptions and 8 steps, the plain
@@ -1432,6 +1437,40 @@ other receiver heads, `.string` receivers, alias steps and other route decisions
 programs outside the corpus. It says nothing about whether the notes are ALL the input reads of
 a cell's computation (R-1 completeness stays unproved). Q-59 and the open half of E-22
 are unaffected.
+
+## Alias-study source witnesses (HP-29…31, 2026-12-04)
+
+Three alias studies left scratch replays and targeted fixtures. Their programs are now host-parent cases whose
+trees are the front end's own classification (`HostParentCase.JudgesExposure`). The generated guards compare what
+both engines observe on the same input: the outcome, the structured error, the value's identity, the published
+entries and, for the R-1 family HP-29, the seven open-consumption sites. Because the corpus-wide Q-59 comparison
+skips host-parent trees, each case also guards `exposureAgrees`. A case with a local-only member also guards
+`!exposureAgrees (eraseExposure …)`: HP-29a/b and HP-31b/c/d.
+
+- HP-29a/b: the propertyless-alias refusal and its reader-first control (*An alias with no property of its
+  own* above).
+- HP-30a reads the value of `A = Box.Mk(5).Algorithm` (Lean 18's SRC_STATE). Its two chases each decide the
+  `.Algorithm` route over the dot-result receiver `Box.Mk(5)`. HP-30b uses the call receiver `Cap(Seven())`
+  (SRC_NOSTATE). HP-30c reads `A` twice. Both engines read 7 each time.
+- HP-31a–d: the activation experiment's targeted fixtures (`docs/design/experiments/alias-chase-key/`), copied verbatim.
+  HP-31a is a root `.Algorithm` link chain (`arity`). HP-31b/c are chains under two activated levels
+  (`missingOutput`). HP-31d is a static block's alias under three activated levels (`ok 312`). The chase keys
+  themselves are compared by the experiment, not here.
+
+Each study's engine-internal evidence is identified separately and compares nothing:
+
+- **Lean.** The HP-30a/b/c guards check final `nextRuntimeDeclaration` values of 3, 0 and 5.
+  Running the two production chases alone on HP-30a advances the counter from 0 to 1 to 2.
+  Both chases return a runtime target. On HP-30b they return a runtime target with the counter at 0 throughout.
+  The full value read includes the binding cell's computation of the link.
+- **C#.** An instrumented forced async run of HP-31a/b/c counted 3, 1 and 2 successful resumes, with 5, 3
+  and 4 resolution retries. Making `TryResume` decline every parked chase preserved the errors and retry counts
+  but raised `AliasChaseVisits` from 54/21/32 to 69/22/36. The tracked test checks that retries occur and work
+  stays below those restart totals (`ParkedChaseWitnesses_StayBelowFreshChaseWork`). The generic runs and HP-31d
+  recorded zero resumes.
+
+Neither engine's internal evidence is a correspondence claim. The disputed colliding host trees and the
+error-taxonomy decision for the placeholder payload are outside these witnesses.
 
 ## Planned-loop temp family (F01 follow-up)
 

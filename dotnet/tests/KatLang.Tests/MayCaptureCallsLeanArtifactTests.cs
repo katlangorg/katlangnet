@@ -233,13 +233,14 @@ public class MayCaptureCallsLeanArtifactTests
         }
     }
 
-    // The checked baseline of 2026-12-04, recounted from the generated artifact's partition: 4,720 guarded programs,
-    // 773 that may capture calls and 3,947 that cannot (4,712 and 3,939 before the re-entry family's bound-owner
-    // series, eight programs that cannot). The previous floors (3,865 and 499 from 2026-11-21, 3,366 from
+    // The checked baseline of 2026-12-04, recounted from the generated artifact's partition: 4,729 guarded programs,
+    // 778 that may capture calls and 3,951 that cannot (4,720, 773 and 3,947 before the host-parent alias studies'
+    // source witnesses HP-29 to HP-31, five that may and four that cannot; 4,712 and 3,939 before the re-entry family's
+    // bound-owner series, eight programs that cannot). The previous floors (3,865 and 499 from 2026-11-21, 3,366 from
     // 2026-11-18) trailed the corpus by 841 guarded programs (4,706 on 2026-12-03).
-    private const int MinimumGuardedPrograms = 4720;
-    private const int MinimumFiredPrograms = 773;
-    private const int MinimumQuietPrograms = 3947;
+    private const int MinimumGuardedPrograms = 4729;
+    private const int MinimumFiredPrograms = 778;
+    private const int MinimumQuietPrograms = 3951;
 
     /// <summary>
     /// The exposure controls' ratchet (Q-59). Per list of source programs, the number in which C# published a
@@ -487,8 +488,8 @@ public class MayCaptureCallsLeanArtifactTests
     }
 
     // Whether a tree publishes a local-only member, by the harness's one walk of published requirement metadata: every
-    // declaration, those written inside expressions and clauses included.
-    private sealed class LocalOnlyMemberFinder : PublishedRequirementWalker
+    // declaration, those written inside expressions and clauses included. HostParentDifferentialTests uses it too.
+    internal sealed class LocalOnlyMemberFinder : PublishedRequirementWalker
     {
         public bool Found { get; private set; }
 

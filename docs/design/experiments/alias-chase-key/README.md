@@ -292,6 +292,10 @@ establishes a model-level example and its encoded control. Any language decision
   build. Lean key strings are compared by their 64-bit hash.
 - **Parked chases.** All recorded resume-key comparisons come from three targeted `.Algorithm` sources.
   `link-chain` contributes six, `nested-route-reuse` two and `nested-link-chain` four, across all six routes.
+- **Later corpus cases (2026-12-04).** `link-chain`, `nested-route-reuse`, `nested-link-chain` and `three-levels` are
+  now the host-parent differential cases HP-31a–d (`docs/design/differential-observations.md`, *Alias-study source
+  witnesses*). Their generated guards compare the shared outcome, not the keys. This record's figures, including
+  the 266 host-parent trees, are as measured at `5f21ea3a`.
 - **The structural component.** The chase census holds it fixed within each evaluator. The C3 comparison addresses cell owners only.
 - **Domain citations.** The input-domain section cites the minting and re-anchoring code as read at `5f21ea3a`. A
   new writer of `Activation` or `withActivation` would need the same check.

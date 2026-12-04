@@ -80,19 +80,9 @@ public class RetainedCellReuseMessageTests
 
     // The block `{ y.M }` is an alias with no property of its own. `Wrap` returns a call reference whose callee
     // is that block, and `X.Algorithm` projects it. The root row first establishes the block's cell, which reads
-    // `F`'s `y`. `B(1)` then reads the exported `P` inside `F`'s call, and `P` reuses that cell.
-    private const string UnnamedAliasReuse = """
-        Cap(meta r) = r
-        Wrap(g) = Cap(g(0))
-        F(y) = {
-          P = X.Algorithm(5)
-          Sel(k) = if(k == 0, Wrap({ y.M }), if(k == 1, P, 7))
-          Cap(Sel(0))
-        }
-        B = F({ M(k) = k + 1 }).Algorithm
-        X = B(0)
-        B(7), X.Algorithm(0), B(1)
-        """;
+    // `F`'s `y`. `B(1)` then reads the exported `P` inside `F`'s call, and `P` reuses that cell. The source is the
+    // host-parent differential corpus's HP-29a, whose generated guards compare both engines' outcome on it.
+    private const string UnnamedAliasReuse = HostParentDifferentialCorpus.UnnamedAliasReuse;
 
     [Fact]
     public async Task UnnamedAliasReuse_FromOrdinarySource_StatesWhyTheReuseIsRefused_WithoutAConditionalReason()
@@ -130,7 +120,7 @@ public class RetainedCellReuseMessageTests
     public void UnnamedAliasReuse_WithTheExportedReaderFirst_RefusesItsOwnReadOfY()
     {
         // With `P` first, its own demand establishes the cell, and the read of `y` is refused where it occurs.
-        var source = UnnamedAliasReuse.Replace("B(7), X.Algorithm(0), B(1)", "B(7), B(1), X.Algorithm(0)", StringComparison.Ordinal);
+        var source = HostParentDifferentialCorpus.UnnamedAliasReaderFirst;
         Assert.NotEqual(UnnamedAliasReuse, source);
 
         var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(source)).Errors);

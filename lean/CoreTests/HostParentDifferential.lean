@@ -12,8 +12,11 @@ evaluator ran on every route (plain, counted, generic, optimized, suspending asy
 `#guard` pins the C# neutral observation and the C# published zero-argument cache entries
 (per property name, and in total), on success and on failure alike (KL-06). A successful
 case's `structural` guard also pins the C# `kl-struct-v1` identity of its value against the
-Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). A case of an R-1
-family (HP-19 to HP-28) also guards its `openConsumptions`, `openReceiverConsumptions`,
+Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). A source witness
+whose tree is the front end's own classification (HP-29 to HP-31) also guards Lean's exposure
+judgment on that matched input (`exposureAgrees`, Q-59, with its `eraseExposure` control when
+the tree carries a local-only member). A case of an R-1
+family (HP-19 to HP-29) also guards its `openConsumptions`, `openReceiverConsumptions`,
 `openInvocationReceiverConsumptions`, `openReceiverHeadConsumptions`,
 `openPlainCallConsumptions`, `openPlainRouteConsumptions` and `openInvokeCalleeConsumptions`
 (ledger R-1, the open-target rule's evidence): the open selections its retained cells'
@@ -30,11 +33,12 @@ A missing trace also fails the guard, including a suspended open-provided head w
 A reviewed divergence (the R-1
 head-repeat witnesses HP-25a…h, an owner decision) is excluded from the comparable partition:
 its guards pin Lean's own observation, refusal payload and publications, and that it is not
-C#'s; `openPlanRouteStates` pins each early-route witness's plan state (Lean only).
+C#'s; `openPlanRouteStates` pins each early-route witness's plan state (Lean only). HP-30's
+LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
-- corpus cases: 266
-- comparable cases: 258
+- corpus cases: 275
+- comparable cases: 267
 - known divergences, pinned on both sides and excluded from comparison: 8
 
 Regenerate from the repo root with:
@@ -4446,6 +4450,120 @@ def hp_28h : Expr :=
 #guard openInvokeCalleeConsumptions hp_28h == some ["A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openInvokeTicks hp_28h == some [1]
 
+-- HP-29a: R-1 S6: the detached reader reuses a retained alias cell with no property of its own and receives the placeholder payload (alias, conditional)
+def hp_29a : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [(.algorithmExpr (alg [] [] [privateProp "M" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] []))]) "Algorithm" none))), privateProp "X" (alg [] [] [] [(.call (.resolve "B") [.num 0])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Wrap" (alg ["g"] [] [] [(.call (.resolve "Cap") [(.call (.param "g") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "P" (alg [] [] [] [(.dotCall (.resolve "X") "Algorithm" (some [.num 5]))]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Wrap") [(.algorithmExpr (.alias none [] [] ((.dotCall (.param "y") "M" none)) none false))]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", .num 7])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.dotCall (.resolve "X") "Algorithm" (some [.num 0])), (.call (.resolve "B") [.num 1])]))
+#guard obs hp_29a == "err localOnlyProperty"
+#guard errorObs hp_29a == .matched (some { kind := "localOnlyProperty", names := ["alias", "conditional"], counts := [] })
+#guard exposureAgrees hp_29a
+#guard !exposureAgrees (eraseExposure hp_29a)
+#guard cacheEntries hp_29a "P" == some 0
+#guard cacheEntries hp_29a "X" == some 1
+#guard cacheTotal hp_29a == some 1
+#guard openConsumptions hp_29a == some []
+#guard openReceiverConsumptions hp_29a == some []
+#guard openInvocationReceiverConsumptions hp_29a == some []
+#guard openReceiverHeadConsumptions hp_29a == some []
+#guard openPlainCallConsumptions hp_29a == some []
+#guard openPlainRouteConsumptions hp_29a == some []
+#guard openInvokeCalleeConsumptions hp_29a == some []
+
+-- HP-29b: R-1 S6 control: the exported reader first establishes the cell itself, and its read of y is refused where it occurs (unknownName y)
+def hp_29b : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [(.algorithmExpr (alg [] [] [privateProp "M" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] []))]) "Algorithm" none))), privateProp "X" (alg [] [] [] [(.call (.resolve "B") [.num 0])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Wrap" (alg ["g"] [] [] [(.call (.resolve "Cap") [(.call (.param "g") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "P" (alg [] [] [] [(.dotCall (.resolve "X") "Algorithm" (some [.num 5]))]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Wrap") [(.algorithmExpr (.alias none [] [] ((.dotCall (.param "y") "M" none)) none false))]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", .num 7])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "B") [.num 1]), (.dotCall (.resolve "X") "Algorithm" (some [.num 0]))]))
+#guard obs hp_29b == "err unknownName"
+#guard errorObs hp_29b == .matched (some { kind := "unknownName", names := ["y"], counts := [] })
+#guard exposureAgrees hp_29b
+#guard !exposureAgrees (eraseExposure hp_29b)
+#guard cacheEntries hp_29b "P" == some 0
+#guard cacheEntries hp_29b "X" == some 1
+#guard cacheTotal hp_29b == some 1
+#guard openConsumptions hp_29b == some []
+#guard openReceiverConsumptions hp_29b == some []
+#guard openInvocationReceiverConsumptions hp_29b == some []
+#guard openReceiverHeadConsumptions hp_29b == some []
+#guard openPlainCallConsumptions hp_29b == some []
+#guard openPlainRouteConsumptions hp_29b == some []
+#guard openInvokeCalleeConsumptions hp_29b == some []
+
+-- HP-30a: SRC_STATE: a VALUE read of an .Algorithm alias over the dot-result receiver Box.Mk(5); both chases decide its route
+def hp_30a : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Seven" (alg [] [] [] [.num 7]), privateProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Seven") [])])])] []), privateProp "A" (.alias none [] [] ((.dotCall (.dotCall (.resolve "Box") "Mk" (some [.num 5])) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"])] [.resolve "A"]))
+#guard obs hp_30a == "ok raw=7 n=1"
+#guard structural hp_30a == some "kl-struct-v1:1:n3:7e0"
+#guard exposureAgrees hp_30a
+#guard cacheEntries hp_30a "A" == some 0
+#guard cacheEntries hp_30a "Seven" == some 1
+#guard cacheTotal hp_30a == some 1
+-- Lean 18 SRC_STATE, LEAN ONLY (nextRuntimeDeclaration, not compared with C#): runtime algorithms Lean identified in the run.
+#guard ((runCountedM hp_30a).runState EvalState.empty).2.nextRuntimeDeclaration == 3
+
+-- HP-30b: SRC_NOSTATE control: the same VALUE read over the call receiver Cap(Seven()), with no runtime declaration minted in Lean
+def hp_30b : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Seven" (alg [] [] [] [.num 7]), privateProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Seven") [])])])] []), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "Seven") [])]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"])] [.resolve "A"]))
+#guard obs hp_30b == "ok raw=7 n=1"
+#guard structural hp_30b == some "kl-struct-v1:1:n3:7e0"
+#guard exposureAgrees hp_30b
+#guard cacheEntries hp_30b "A" == some 0
+#guard cacheEntries hp_30b "Seven" == some 1
+#guard cacheTotal hp_30b == some 1
+-- Lean 18 SRC_STATE, LEAN ONLY (nextRuntimeDeclaration, not compared with C#): runtime algorithms Lean identified in the run.
+#guard ((runCountedM hp_30b).runState EvalState.empty).2.nextRuntimeDeclaration == 0
+
+-- HP-30c: SRC_STATE read twice: the second VALUE read reuses A's binding cell and repeats only the terminal's two chases
+def hp_30c : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Seven" (alg [] [] [] [.num 7]), privateProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Seven") [])])])] []), privateProp "A" (.alias none [] [] ((.dotCall (.dotCall (.resolve "Box") "Mk" (some [.num 5])) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"])] [.resolve "A", .resolve "A"]))
+#guard obs hp_30c == "ok raw=S[7, 7] n=2"
+#guard structural hp_30c == some "kl-struct-v1:2:n3:7e0s2:0,0,;"
+#guard exposureAgrees hp_30c
+#guard cacheEntries hp_30c "A" == some 0
+#guard cacheEntries hp_30c "Seven" == some 1
+#guard cacheTotal hp_30c == some 1
+-- Lean 18 SRC_STATE, LEAN ONLY (nextRuntimeDeclaration, not compared with C#): runtime algorithms Lean identified in the run.
+#guard ((runCountedM hp_30c).runState EvalState.empty).2.nextRuntimeDeclaration == 5
+
+-- HP-31a: activation experiment link-chain: five root .Algorithm links over Box, whose V(1) supplies a zero-parameter V (arity)
+def hp_31a : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "M" (.alias none [] [] (.resolve "Box")), publicProp "V" (alg [] [] [] [.num 7])] [(.call (.resolve "V") [.num 1])]), privateProp "A6" (.alias none [] [] (.resolve "Box")), privateProp "A5" (.alias none [] [] ((.dotCall (.resolve "A6") "Algorithm" none))), privateProp "A4" (.alias none [] [] ((.dotCall (.resolve "A5") "Algorithm" none))), privateProp "A3" (.alias none [] [] ((.dotCall (.resolve "A4") "Algorithm" none))), privateProp "A2" (.alias none [] [] ((.dotCall (.resolve "A3") "Algorithm" none))), privateProp "A1" (.alias none [] [] ((.dotCall (.resolve "A2") "Algorithm" none)))] [.resolve "A1"]))
+#guard obs hp_31a == "err arity"
+#guard errorObs hp_31a == .matched (some { kind := "arity", names := [], counts := [0, 1] })
+#guard exposureAgrees hp_31a
+#guard cacheEntries hp_31a "Box" == some 0
+#guard cacheEntries hp_31a "V" == some 0
+#guard cacheTotal hp_31a == some 0
+
+-- HP-31b: activation experiment nested-route-reuse: reading the .Algorithm link chain under F(10) and W(1) fails with missing output
+def hp_31b : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "M" (.alias none [] [] (.resolve "Box")), publicProp "V" (alg [] [] [] [.num 7])] []), privateProp "F" (alg ["x"] [] [{ (privateLocalProp "W" (.localCapturedAncestorParams ["x"]) (alg ["k"] [] [privateProp "A3" (.alias none [] [] (.resolve "Box")), privateProp "A2" (.alias none [] [] ((.dotCall (.resolve "A3") "Algorithm" none))), privateProp "A1" (.alias none [] [] ((.dotCall (.resolve "A2") "Algorithm" none)))] [(.binary .add (.binary .add (.dotCall (.resolve "A1") "V" none) (.param "k")) (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.binary .add (.call (.resolve "W") [.num 1]) (.call (.resolve "W") [.num 2]))])] [(.binary .add (.call (.resolve "F") [.num 10]) (.call (.resolve "F") [.num 20]))]))
+#guard obs hp_31b == "err missingOutput"
+#guard errorObs hp_31b == .matched (some { kind := "missingOutput", names := [], counts := [] })
+#guard exposureAgrees hp_31b
+#guard !exposureAgrees (eraseExposure hp_31b)
+#guard cacheEntries hp_31b "Box" == some 0
+#guard cacheEntries hp_31b "V" == some 0
+#guard cacheTotal hp_31b == some 0
+
+-- HP-31c: activation experiment nested-link-chain: Box and its .Algorithm link chain declared under two activated levels, F(x) and G(y) (missing output)
+def hp_31c : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "F" (alg ["x"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["x"]) (alg ["y"] [] [privateProp "Box" (alg [] [] [publicProp "M" (.alias none [] [] (.resolve "Box")), publicProp "V" (alg [] [] [] [.num 7])] []), privateProp "A4" (.alias none [] [] (.resolve "Box")), privateProp "A3" (.alias none [] [] ((.dotCall (.resolve "A4") "Algorithm" none))), privateProp "A2" (.alias none [] [] ((.dotCall (.resolve "A3") "Algorithm" none))), privateProp "A1" (.alias none [] [] ((.dotCall (.resolve "A2") "Algorithm" none)))] [(.binary .add (.binary .add (.dotCall (.resolve "A1") "V" none) (.param "x")) (.param "y"))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.binary .add (.call (.resolve "G") [.num 1]) (.call (.resolve "G") [.num 2]))])] [(.binary .add (.call (.resolve "F") [.num 1]) (.call (.resolve "F") [.num 2]))]))
+#guard obs hp_31c == "err missingOutput"
+#guard errorObs hp_31c == .matched (some { kind := "missingOutput", names := [], counts := [] })
+#guard exposureAgrees hp_31c
+#guard !exposureAgrees (eraseExposure hp_31c)
+#guard cacheEntries hp_31c "Box" == some 0
+#guard cacheEntries hp_31c "V" == some 0
+#guard cacheTotal hp_31c == some 0
+
+-- HP-31d: activation experiment three-levels: a static block's alias S.A of H(z) under three activated levels, F(x), G(y) and K(w), called twice in eight activations
+def hp_31d : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "F" (alg ["x"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["x"]) (alg ["y"] [] [{ (privateLocalProp "K" (.localCapturedAncestorParams ["x", "y"]) (alg ["w"] [] [privateProp "S" (alg [] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["w", "x", "y"]) (.alias none [] [] (.resolve "H"))) with requiredOwnerDepths := some [("w", some 1), ("x", some 3), ("y", some 2)] }] []), { (privateLocalProp "H" (.localCapturedAncestorParams ["w", "x", "y"]) (alg ["z"] [] [] [(.binary .add (.binary .add (.binary .add (.param "z") (.param "x")) (.param "y")) (.param "w"))])) with requiredOwnerDepths := some [("w", some 0), ("x", some 2), ("y", some 1)] }] [(.binary .add (.dotCall (.resolve "S") "A" (some [.num 1])) (.dotCall (.resolve "S") "A" (some [.num 2])))])) with requiredOwnerDepths := some [("x", some 1), ("y", some 0)] }] [(.binary .add (.call (.resolve "K") [.num 1]) (.call (.resolve "K") [.num 2]))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.binary .add (.call (.resolve "G") [.num 1]) (.call (.resolve "G") [.num 2]))])] [(.binary .add (.call (.resolve "F") [.num 10]) (.call (.resolve "F") [.num 20]))]))
+#guard obs hp_31d == "ok raw=312 n=1"
+#guard structural hp_31d == some "kl-struct-v1:1:n5:312e0"
+#guard exposureAgrees hp_31d
+#guard !exposureAgrees (eraseExposure hp_31d)
+#guard cacheEntries hp_31d "S" == some 0
+#guard cacheTotal hp_31d == some 0
+
 -- KL-07 acceptance (HP-17a / HP-17b): both values have the neutral text ok raw=L['a', 'b'] n=1,
 -- pinned above, but different kl-struct-v1 identities: neither Lean value has the other's.
 #guard structural hp_17a != some "kl-struct-v1:2:t6:a', 'bl1:0,;"
@@ -4911,9 +5029,18 @@ def comparableCaseIds : List String := [
   "HP-28e",
   "HP-28f",
   "HP-28g",
-  "HP-28h"
+  "HP-28h",
+  "HP-29a",
+  "HP-29b",
+  "HP-30a",
+  "HP-30b",
+  "HP-30c",
+  "HP-31a",
+  "HP-31b",
+  "HP-31c",
+  "HP-31d"
 ]
-#guard comparableCaseIds.length == 258
+#guard comparableCaseIds.length == 267
 
 /--
 Machine-checked known-divergence partition count (each reviewed case pinned on both sides).
@@ -4930,5 +5057,5 @@ def divergentCaseIds : List String := [
 ]
 #guard divergentCaseIds.length == 8
 
--- 258 comparable cases, 8 known divergences.
+-- 267 comparable cases, 8 known divergences.
 end HostParentDifferential

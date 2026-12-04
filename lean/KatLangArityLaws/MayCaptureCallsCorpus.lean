@@ -24,14 +24,14 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 4883
-- guarded: 4720 (773 may capture calls, 3947 cannot)
+- corpus programs: 4892
+- guarded: 4729 (778 may capture calls, 3951 cannot)
 - excluded: 163
   language-spec: 888 programs, 752 guarded (102 may capture calls), 161 with a local-only member, 112 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2821 programs, 2808 guarded (131 may capture calls), 66 with a local-only member, 13 excluded: the source does not parse (Lean has no surface parser)
   explorer-internal: 19 programs, 19 guarded (0 may capture calls)
   generated: 744 programs, 735 guarded (365 may capture calls), 44 with a local-only member, 9 excluded: invalid front-end programs (Lean has no surface front end)
-  host-parent: 266 programs, 266 guarded (139 may capture calls)
+  host-parent: 275 programs, 275 guarded (144 may capture calls)
   modules: 15 programs, 12 guarded (0 may capture calls), 0 with a local-only member, 3 excluded: C#-only by the corpus's reviewed reason
   planned-loop-temps: 36 programs, 36 guarded (36 may capture calls), 36 with a local-only member
   consulted-level-reentry: 94 programs, 92 guarded (0 may capture calls), 92 with a local-only member, 2 excluded: invalid front-end programs (Lean has no surface front end)
@@ -8999,6 +8999,15 @@ def generatedProgramsWithLocalOnlyMember : Nat := 44
 #guard Expr.mayCaptureCalls HostParentDifferential.hp_28f == true
 #guard Expr.mayCaptureCalls HostParentDifferential.hp_28g == true
 #guard Expr.mayCaptureCalls HostParentDifferential.hp_28h == true
+#guard Expr.mayCaptureCalls HostParentDifferential.hp_29a == true
+#guard Expr.mayCaptureCalls HostParentDifferential.hp_29b == true
+#guard Expr.mayCaptureCalls HostParentDifferential.hp_30a == true
+#guard Expr.mayCaptureCalls HostParentDifferential.hp_30b == true
+#guard Expr.mayCaptureCalls HostParentDifferential.hp_30c == true
+#guard Expr.mayCaptureCalls HostParentDifferential.hp_31a == false
+#guard Expr.mayCaptureCalls HostParentDifferential.hp_31b == false
+#guard Expr.mayCaptureCalls HostParentDifferential.hp_31c == false
+#guard Expr.mayCaptureCalls HostParentDifferential.hp_31d == false
 
 /-- The guarded programs of this corpus, listed by the loop that emits the guards above; the
     expected totals are computed independently from the corpus partition and from C#'s verdicts. -/
@@ -9268,10 +9277,19 @@ def hostParentPrograms : List Expr := [
   HostParentDifferential.hp_28e,
   HostParentDifferential.hp_28f,
   HostParentDifferential.hp_28g,
-  HostParentDifferential.hp_28h
+  HostParentDifferential.hp_28h,
+  HostParentDifferential.hp_29a,
+  HostParentDifferential.hp_29b,
+  HostParentDifferential.hp_30a,
+  HostParentDifferential.hp_30b,
+  HostParentDifferential.hp_30c,
+  HostParentDifferential.hp_31a,
+  HostParentDifferential.hp_31b,
+  HostParentDifferential.hp_31c,
+  HostParentDifferential.hp_31d
 ]
-#guard hostParentPrograms.length == 266
-#guard (hostParentPrograms.filter Expr.mayCaptureCalls).length == 139
+#guard hostParentPrograms.length == 275
+#guard (hostParentPrograms.filter Expr.mayCaptureCalls).length == 144
 
 /-! ## modules -/
 
@@ -9592,5 +9610,5 @@ def consultedLevelReentryPrograms : List Expr := [
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def consultedLevelReentryProgramsWithLocalOnlyMember : Nat := 92
 
--- 4720 gate guards over 4883 corpus programs.
+-- 4729 gate guards over 4892 corpus programs.
 end KatLang.MayCaptureCallsCorpus

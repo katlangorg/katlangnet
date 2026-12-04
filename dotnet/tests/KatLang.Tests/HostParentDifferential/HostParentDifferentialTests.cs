@@ -15,7 +15,7 @@ namespace KatLang.Tests;
 /// (KL-06), and, on success, the Lean exporter's <c>kl-struct-v1</c> text of the value against the C#
 /// encoder's text of the C# value (KL-07 pilot, <see cref="StructuralIdentityExamples"/>), and, for a case of an R-1
 /// family, the consumed <c>open</c> selections of its retained cells' computations with their ordered target admissions
-/// (<see cref="OpenConsumptionTrace"/>, the six site-specific consumption guards); <c>lake build CoreTests</c>
+/// (<see cref="OpenConsumptionTrace"/>, the seven site-specific consumption guards); <c>lake build CoreTests</c>
 /// compiles it (it is imported by <c>lean/CoreTests.lean</c>). The eight reviewed divergences HP-25a…h
 /// pin each engine's own outcome and publications. HP-14b is comparable since HOST-LEAN-O6.
 ///
@@ -61,7 +61,7 @@ public class HostParentDifferentialTests
         Assert.Contains("\nimport CoreTests.HostParentDifferential\n", root, StringComparison.Ordinal);
     }
 
-    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the receiver head's Lean-only repeat HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27 and the Invoke() executions' callees HP-28.</summary>
+    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the receiver head's Lean-only repeat HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27, the Invoke() executions' callees HP-28, and the source witnesses of three alias studies: the retained alias with no property of its own HP-29 (R-1), the VALUE terminal's second chase over a dot-result receiver HP-30 and the alias chases under nested activations HP-31.</summary>
     [Fact]
     public void CorpusIds_AreStableUnique_AndCoverTheWholeMatrix()
     {
@@ -70,7 +70,7 @@ public class HostParentDifferentialTests
         Assert.Equal(cases.Count, cases.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(cases.Count, cases.Select(c => c.LeanName).Distinct(StringComparer.Ordinal).Count());
         var families = cases.Select(c => c.Id[..5]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(Enumerable.Range(1, 28).Select(n => $"HP-{n:00}"), families);
+        Assert.Equal(Enumerable.Range(1, 31).Select(n => $"HP-{n:00}"), families);
         Assert.All(cases, c => Assert.False(string.IsNullOrWhiteSpace(c.Description), c.Id));
     }
 
@@ -111,13 +111,14 @@ public class HostParentDifferentialTests
     /// admission-evidence witnesses HP-22t…y, ledger R-1, to 258 with the receiver-callee witnesses HP-24a/b/d/e/f, and to 268 with
     /// the planned-invocation receiver and dotted receiver-head witnesses HP-24g/h/i/k/l/m/n/o/q/r, and to 286 with the
     /// early-route controls HP-25i/k/n and the further receiver shapes HP-26a/c/d/e/g/h/i/k, and to 293 with the plain sites'
-    /// order witnesses HP-27a/c/d, and to 301 with the invoke-site witnesses HP-28a/b/c/d/e/g/h. The comparable floor rose from 228
+    /// order witnesses HP-27a/c/d, to 301 with the invoke-site witnesses HP-28a/b/c/d/e/g/h, and to 308 with the alias studies'
+    /// successful source witnesses HP-30a/b/c and HP-31d. The comparable floor rose from 228
     /// to 246 with HP-25i…n and HP-26: the eight early-route witnesses HP-25a…h are reviewed divergences; to 250 with HP-27,
-    /// and to 258 with HP-28.)
+    /// to 258 with HP-28, and to 267 with HP-29 to HP-31.)
     /// </summary>
-    private const int MinimumComparableCases = 258;
+    private const int MinimumComparableCases = 267;
     private const int MinimumComparableCasesWithPreWiredParents = 125;
-    private const int MinimumSuccessCacheGuards = 301;
+    private const int MinimumSuccessCacheGuards = 308;
 
     private const string ComparableMetric = "comparable";
     private const string PreWiredMetric = "pre-wired";
@@ -305,6 +306,10 @@ public class HostParentDifferentialTests
         ("HP-27b", ["P"]),
         // The invoke site's refused witness: the first execution's callee lookup is refused at its step.
         ("HP-28f", ["P"]),
+        // The alias studies' source witnesses: the propertyless-alias refusal S6 and its reader-first control (X published
+        // before the refusal), and the activation experiment's arity and missing-output chains (nothing published).
+        ("HP-29a", ["P", "X"]), ("HP-29b", ["P", "X"]),
+        ("HP-31a", ["Box", "V"]), ("HP-31b", ["Box", "V"]), ("HP-31c", ["Box", "V"]),
     ];
 
     /// <summary>
@@ -386,7 +391,8 @@ public class HostParentDifferentialTests
     [Fact]
     public void FidelityRatchet_EverySuccessfulCaseKeepsItsStructuralGuard()
     {
-        const int MinimumStructuralGuards = 138;
+        // The count after the alias studies' witnesses HP-30a/b/c and HP-31d (December 2026; the floor had trailed at 138).
+        const int MinimumStructuralGuards = 163;
 
         var cases = HostParentDifferentialCorpus.AllCases();
         var lines = GenerateArtifact(cases).Split('\n');
@@ -653,12 +659,14 @@ public class HostParentDifferentialTests
     /// each site, and of the consumptions left at other sites, are pinned exactly: a corpus change that moves them is
     /// reviewed here. Since the plain sites (December 2026) no comparable case leaves a consumption at another site: the
     /// twelve that were (HP-24f's two plain calls and the route heads of HP-25i/j/k/m/n and HP-26i/j/k/l) are compared there.
-    /// The invoke site (December 2026) compares the HP-28 executions' callees, which would otherwise be other sites.
+    /// The invoke site (December 2026) compares the HP-28 executions' callees, which would otherwise be other sites. The R-1
+    /// family HP-29 (December 2026) adds two cases whose retained cells consume no open selection: every count but the
+    /// guarded cases is unchanged.
     /// </summary>
     [Fact]
     public void FidelityRatchet_EveryR1FamilyCaseGuardsItsOpenConsumptions()
     {
-        const int GuardedCases = 124;
+        const int GuardedCases = 126;
         const int ComparedConsumptions = 30;
         const int ComparedSteps = 41;
         const int ComparedReceiverConsumptions = 7;
@@ -1742,6 +1750,101 @@ public class HostParentDifferentialTests
     }
 
     /// <summary>
+    /// THE ALIAS STUDIES' SOURCE WITNESSES HP-29 TO HP-31, C# half: the reviewed C# observation of each, written by hand from
+    /// the source reports (HP-30c and HP-31d by arithmetic), not from a run; the generated guards then require Lean's to be
+    /// the same. HP-29a is the
+    /// propertyless-alias refusal S6 with <c>aliasReuseRefusal</c>'s placeholder payload, and HP-29b its reader-first control,
+    /// <c>UnknownName(y)</c>; HP-30a…c read the <c>.Algorithm</c> alias over a dot-result receiver (and its inert control) by
+    /// VALUE, 7 each time; HP-31a…c fail as the activation experiment recorded (arity; missing output twice) and HP-31d returns
+    /// F(10) + F(20) = 116 + 196 = 312 (each F(x) = 36 + 8x). Every one is comparable and judged by Lean's exposure judgment.
+    /// </summary>
+    [Theory]
+    [InlineData("HP-29a", "err localOnlyProperty", "localOnlyProperty", new[] { "alias", "conditional" }, new int[0])]
+    [InlineData("HP-29b", "err unknownName", "unknownName", new[] { "y" }, new int[0])]
+    [InlineData("HP-30a", "ok raw=7 n=1", null, new string[0], new int[0])]
+    [InlineData("HP-30b", "ok raw=7 n=1", null, new string[0], new int[0])]
+    [InlineData("HP-30c", "ok raw=S[7, 7] n=2", null, new string[0], new int[0])]
+    [InlineData("HP-31a", "err arity", "arity", new string[0], new[] { 0, 1 })]
+    [InlineData("HP-31b", "err missingOutput", "missingOutput", new string[0], new int[0])]
+    [InlineData("HP-31c", "err missingOutput", "missingOutput", new string[0], new int[0])]
+    [InlineData("HP-31d", "ok raw=312 n=1", null, new string[0], new int[0])]
+    public void AliasStudyWitnesses_CSharpObservesTheReviewedOutcome(string id, string neutral, string? kind, string[] names, int[] counts)
+    {
+        var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id);
+        Assert.Null(hostCase.Divergence);
+        Assert.True(hostCase.JudgesExposure, id);
+        var observation = HostParentDifferentialHarness.Observe(hostCase);
+        Assert.Equal(neutral, observation.Neutral);
+        Assert.Equal(kind is null ? null : new SharedErrorPayload(kind, names, counts), observation.ErrorPayload);
+    }
+
+    /// <summary>
+    /// THE EXPOSURE JUDGMENT ON THE MATCHED INPUTS (Q-59). Exactly the source witnesses HP-29 to HP-31 claim
+    /// <see cref="HostParentCase.JudgesExposure"/>, none of them has a host-wired parent, and the artifact guards
+    /// <c>exposureAgrees</c> once for each and for no other case. Each witness whose tree carries a local-only member — the
+    /// reviewed list below — also guards that the tree with every member exported fails the comparison, so the judgment
+    /// is not vacuous on it. The corpus-wide Q-59 comparison skips host-parent trees, so these are the witnesses' only
+    /// exposure checks.
+    /// </summary>
+    [Fact]
+    public void ExposureJudgment_IsGuardedOnExactlyTheSourceWitnesses()
+    {
+        string[] judged = ["HP-29a", "HP-29b", "HP-30a", "HP-30b", "HP-30c", "HP-31a", "HP-31b", "HP-31c", "HP-31d"];
+        string[] withLocalOnlyMembers = ["HP-29a", "HP-29b", "HP-31b", "HP-31c", "HP-31d"];
+        var cases = HostParentDifferentialCorpus.AllCases();
+        Assert.Equal(judged, cases.Where(c => c.JudgesExposure).Select(c => c.Id));
+        Assert.All(cases.Where(c => c.JudgesExposure), c => Assert.False(HasPreWiredParent(c), c.Id));
+        Assert.Equal(withLocalOnlyMembers, cases.Where(c => c.JudgesExposure && CarriesLocalOnlyMember(c.Program)).Select(c => c.Id));
+
+        var lines = GenerateArtifact(cases).Split('\n');
+        Assert.Equal(judged.Select(id => ExposureJudgmentGuard(cases.Single(c => c.Id == id).LeanName)),
+            lines.Where(line => line.StartsWith("#guard exposureAgrees ", StringComparison.Ordinal)));
+        Assert.Equal(withLocalOnlyMembers.Select(id => ExposureJudgmentControlGuard(cases.Single(c => c.Id == id).LeanName)),
+            lines.Where(line => line.StartsWith("#guard !exposureAgrees ", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// C# only. When TryResume declines every parked chase, the forced async twin reaches the same errors with
+    /// the same resolution retry counts. Its alias chase work increases from 54/21/32 to 69/22/36. Use the
+    /// measured fresh-chase work as an exclusive bound so these fixtures detect that regression and allow cheaper runs.
+    /// The counted work includes alias visits, route decisions and successful resumes.
+    /// </summary>
+    [Theory]
+    [InlineData("HP-31a", 69)]
+    [InlineData("HP-31b", 22)]
+    [InlineData("HP-31c", 36)]
+    public async Task ParkedChaseWitnesses_StayBelowFreshChaseWork(string id, long freshChaseWork)
+    {
+        var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id);
+        var (generic, genericBudget) = Evaluator.RunCountedObserved(hostCase.Program, enableOptimizations: false);
+        var (twin, twinBudget) = await Evaluator.RunCountedObservedAsync(hostCase.Program,
+            zeroArgPropertyResultCache: new Evaluation.Caching.RunScopedAsyncZeroArgPropertyResultCache());
+        Assert.False(genericBudget.IsAsynchronousRun);
+        Assert.True(twinBudget.IsAsynchronousRun);
+        Assert.True(generic.IsError && twin.IsError, id);
+        DifferentialErrors.RequireAgreement(id, generic.Error, twin.Error);
+        Assert.Equal(0, genericBudget.ResolutionRetries);
+        Assert.True(twinBudget.ResolutionRetries > 0, id);
+        Assert.InRange(twinBudget.AliasChaseVisits, 1, freshChaseWork - 1);
+    }
+
+    /// <summary>Lean only. Guard the full-run runtime-declaration counts for the three HP-30 programs.</summary>
+    [Fact]
+    public void DotResultValueRead_RuntimeDeclarationCountsAreLeanOnly()
+    {
+        var cases = HostParentDifferentialCorpus.AllCases();
+        var lines = GenerateArtifact(cases).Split('\n');
+        Assert.Equal(RuntimeDeclarationWitnesses.Select(w => RuntimeDeclarationGuard(cases.Single(c => c.Id == w.Id).LeanName, w.RuntimeDeclarations)),
+            lines.Where(line => line.Contains(".nextRuntimeDeclaration", StringComparison.Ordinal)));
+        Assert.All(RuntimeDeclarationWitnesses, w =>
+        {
+            var guard = Array.IndexOf(lines, RuntimeDeclarationGuard(cases.Single(c => c.Id == w.Id).LeanName, w.RuntimeDeclarations));
+            Assert.Contains("LEAN ONLY", lines[guard - 1], StringComparison.Ordinal);
+        });
+        Assert.Equal(["HP-30a", "HP-30b", "HP-30c"], RuntimeDeclarationWitnesses.Select(w => w.Id));
+    }
+
+    /// <summary>
     /// The cache guards a generated artifact emits per Lean case name, read back from its TEXT so the
     /// ratchets pin what was generated. A <c>#guard cache…</c> line of any other shape fails loudly.
     /// </summary>
@@ -1836,8 +1939,11 @@ public class HostParentDifferentialTests
             `#guard` pins the C# neutral observation and the C# published zero-argument cache entries
             (per property name, and in total), on success and on failure alike (KL-06). A successful
             case's `structural` guard also pins the C# `kl-struct-v1` identity of its value against the
-            Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). A case of an R-1
-            family (HP-19 to HP-28) also guards its `openConsumptions`, `openReceiverConsumptions`,
+            Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). A source witness
+            whose tree is the front end's own classification (HP-29 to HP-31) also guards Lean's exposure
+            judgment on that matched input (`exposureAgrees`, Q-59, with its `eraseExposure` control when
+            the tree carries a local-only member). A case of an R-1
+            family (HP-19 to HP-29) also guards its `openConsumptions`, `openReceiverConsumptions`,
             `openInvocationReceiverConsumptions`, `openReceiverHeadConsumptions`,
             `openPlainCallConsumptions`, `openPlainRouteConsumptions` and `openInvokeCalleeConsumptions`
             (ledger R-1, the open-target rule's evidence): the open selections its retained cells'
@@ -1854,7 +1960,8 @@ public class HostParentDifferentialTests
             A reviewed divergence (the R-1
             head-repeat witnesses HP-25a…h, an owner decision) is excluded from the comparable partition:
             its guards pin Lean's own observation, refusal payload and publications, and that it is not
-            C#'s; `openPlanRouteStates` pins each early-route witness's plan state (Lean only).
+            C#'s; `openPlanRouteStates` pins each early-route witness's plan state (Lean only). HP-30's
+            LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
 
             Partition (machine-checked by the `*CaseIds.length` guards below):
             - corpus cases: {cases.Count}
@@ -1946,7 +2053,9 @@ public class HostParentDifferentialTests
                 LeanObsTemplate.AppendErrorGuard(builder, hostCase.LeanName, divergence.LeanErrorPayload);
                 if (divergence.LeanPublications is { } leanPublications)
                     ZeroArgPublicationObserver.AppendCacheGuards(builder, hostCase.LeanName, hostCase.WatchedProperties, leanPublications);
+                AppendExposureJudgmentGuards(builder, hostCase, program);
                 AppendPlanRouteStateGuard(builder, hostCase);
+                AppendRuntimeDeclarationGuard(builder, hostCase);
                 builder.Append('\n');
                 divergentIds.Add(hostCase.Id);
                 continue;
@@ -1966,6 +2075,7 @@ public class HostParentDifferentialTests
             LeanObsTemplate.AppendErrorGuard(builder, hostCase.LeanName, observation.ErrorPayload);
             if (hostCase.ExpectedTickCount is { } ticks)
                 builder.Append($"#guard ((runCountedM {hostCase.LeanName}).runState EvalState.empty).2.tickCounter == {ticks.ToString(CultureInfo.InvariantCulture)}\n");
+            AppendExposureJudgmentGuards(builder, hostCase, program);
             // KL-06: publications are compared on success AND failure; a failed run keeps what its
             // successful owners published, and a watched name with no entry is guarded at zero.
             ZeroArgPublicationObserver.AppendCacheGuards(builder, hostCase.LeanName, hostCase.WatchedProperties, observation.Publications);
@@ -1995,6 +2105,7 @@ public class HostParentDifferentialTests
             }
 
             AppendPlanRouteStateGuard(builder, hostCase);
+            AppendRuntimeDeclarationGuard(builder, hostCase);
 
             builder.Append('\n');
             comparableIds.Add(hostCase.Id);
@@ -2199,6 +2310,67 @@ public class HostParentDifferentialTests
             builder.Append("-- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.\n");
             builder.Append(OpenConsumptionTrace.PlanRouteStateGuard(hostCase.LeanName, states)).Append('\n');
         }
+    }
+
+    /// <summary>
+    /// Final <c>EvalState.nextRuntimeDeclaration</c> in the counted Lean run. The two chases of A alone
+    /// advance the counter from 0 to 1 to 2 on HP-30a. The full value read includes the cell's computation
+    /// and finishes at 3. HP-30c reads A a second time and finishes at 5. On HP-30b the call receiver
+    /// selects the intrinsic route with the counter at 0 throughout.
+    /// </summary>
+    internal static IReadOnlyList<(string Id, int RuntimeDeclarations)> RuntimeDeclarationWitnesses { get; } =
+    [
+        ("HP-30a", 3),
+        ("HP-30b", 0),
+        ("HP-30c", 5),
+    ];
+
+    /// <summary>The Lean-only <c>nextRuntimeDeclaration</c> guard of <paramref name="hostCase"/>, when it is a reviewed witness.</summary>
+    private static void AppendRuntimeDeclarationGuard(StringBuilder builder, HostParentCase hostCase)
+    {
+        foreach (var (id, count) in RuntimeDeclarationWitnesses)
+        {
+            if (id != hostCase.Id)
+                continue;
+            builder.Append("-- Lean 18 SRC_STATE, LEAN ONLY (nextRuntimeDeclaration, not compared with C#): runtime algorithms Lean identified in the run.\n");
+            builder.Append(RuntimeDeclarationGuard(hostCase.LeanName, count)).Append('\n');
+        }
+    }
+
+    /// <summary>The <c>#guard</c> that the counted run of <paramref name="leanName"/> ends with <paramref name="count"/> runtime declarations.</summary>
+    internal static string RuntimeDeclarationGuard(string leanName, int count)
+        => $"#guard ((runCountedM {leanName}).runState EvalState.empty).2.nextRuntimeDeclaration == {count.ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>
+    /// Q-59 on a source witness (<see cref="HostParentCase.JudgesExposure"/>): the classification its tree carries — the one
+    /// the C# front end published — is the one Lean's exposure judgment derives (<c>exposureAgrees</c>), so both engines run
+    /// the input Lean's own judgment produces. When the tree carries a local-only member, the same tree with every member
+    /// exported (<c>eraseExposure</c>) must fail that comparison, so the guard can fail. Generation refuses a host-wired tree,
+    /// which the judgment does not concern.
+    /// </summary>
+    private static void AppendExposureJudgmentGuards(StringBuilder builder, HostParentCase hostCase, string program)
+    {
+        if (!hostCase.JudgesExposure)
+            return;
+        if (program.Contains("Algorithm.withParent (some ", StringComparison.Ordinal))
+            throw new InvalidOperationException($"{hostCase.Id}: a host-wired tree is outside the exposure judgment, which JudgesExposure claims.");
+        builder.Append(ExposureJudgmentGuard(hostCase.LeanName)).Append('\n');
+        if (CarriesLocalOnlyMember(hostCase.Program))
+            builder.Append(ExposureJudgmentControlGuard(hostCase.LeanName)).Append('\n');
+    }
+
+    /// <summary>The <c>#guard</c> that the tree of <paramref name="leanName"/> carries Lean's derived classification.</summary>
+    internal static string ExposureJudgmentGuard(string leanName) => $"#guard exposureAgrees {leanName}";
+
+    /// <summary>The <c>#guard</c> that the tree of <paramref name="leanName"/> with every member exported does not.</summary>
+    internal static string ExposureJudgmentControlGuard(string leanName) => $"#guard !exposureAgrees (eraseExposure {leanName})";
+
+    /// <summary>Whether <paramref name="program"/> publishes a local-only member (the walk of <c>MayCaptureCallsLeanArtifactTests</c>).</summary>
+    internal static bool CarriesLocalOnlyMember(Expr program)
+    {
+        var members = new MayCaptureCallsLeanArtifactTests.LocalOnlyMemberFinder();
+        members.VisitExpr(program);
+        return members.Found;
     }
 
     /// <summary>Whether two publication records publish the same entries for every watched or published name, and in total.</summary>
