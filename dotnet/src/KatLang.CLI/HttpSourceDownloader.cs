@@ -13,8 +13,8 @@ namespace KatLang.CLI;
 /// <param name="IsAllowedAddress">The address rule; production's is <see cref="PublicAddress.IsPublic"/>.</param>
 /// <param name="ResolveAsync">Host name to addresses; production's is the platform resolver.</param>
 /// <remarks>
-/// <see cref="OpenAsync"/> is the fourth substitution point: how the connection to one judged
-/// address is opened. It relaxes no rule — it is called only for an address that passed
+/// <see cref="OpenAsync"/> controls how the connection to one judged address is opened.
+/// It relaxes no rule — it is called only for an address that passed
 /// <see cref="IsAllowedAddress"/> — and production's is a plain TCP socket.
 /// </remarks>
 internal sealed record DownloadSeam(
@@ -44,6 +44,12 @@ internal sealed record DownloadSeam(
     /// address stall or to see which addresses were dialed, in what order.
     /// </summary>
     public Func<IPEndPoint, CancellationToken, ValueTask<Stream>> OpenAsync { get; init; } = OpenSocketAsync;
+
+    /// <summary>
+    /// Lets tests observe the computed fallback delay and shorten the wait for cancellation.
+    /// Production leaves the delay unchanged.
+    /// </summary>
+    public Func<TimeSpan, TimeSpan>? AdjustFallbackDelay { get; init; }
 
     /// <summary>A TCP connection to <paramref name="target"/>, on a socket of its own address family.</summary>
     public static async ValueTask<Stream> OpenSocketAsync(IPEndPoint target, CancellationToken cancellationToken)
@@ -510,7 +516,10 @@ internal sealed class HttpSourceDownloader : IDisposable
 
             using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             if (index < fallbackAttempts)
-                attempt.CancelAfter(ConnectFallbackBudget / fallbackAttempts);
+            {
+                var delay = ConnectFallbackBudget / fallbackAttempts;
+                attempt.CancelAfter(_seam.AdjustFallbackDelay?.Invoke(delay) ?? delay);
+            }
 
             try
             {

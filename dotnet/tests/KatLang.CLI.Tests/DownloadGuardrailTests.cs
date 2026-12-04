@@ -330,6 +330,7 @@ public sealed class DownloadGuardrailTests
         var port = new Uri(server.Url("127.0.0.1")).Port;
         var answer = Enumerable.Range(1, stalled).Select(index => IPAddress.Parse($"203.0.113.{index}")).Append(IPAddress.Loopback).ToArray();
         var dialed = new List<string>();
+        var fallbackDelays = new List<TimeSpan>();
         var deadline = TimeSpan.FromSeconds(12);
         using var transport = new HttpSourceDownloader(
             HttpSourceDownloader.MaxResponseBodyBytes,
@@ -342,6 +343,13 @@ public sealed class DownloadGuardrailTests
                 static address => IPAddress.IsLoopback(address) || address.ToString().StartsWith("203.0.113.", StringComparison.Ordinal),
                 (_, _) => Task.FromResult(answer))
             {
+                AdjustFallbackDelay = delay =>
+                {
+                    lock (fallbackDelays)
+                        fallbackDelays.Add(delay);
+                    // Still use CancelAfter, but do not measure timer or socket scheduling.
+                    return TimeSpan.Zero;
+                },
                 OpenAsync = async (target, cancellationToken) =>
                 {
                     lock (dialed)
@@ -364,7 +372,6 @@ public sealed class DownloadGuardrailTests
                     throw new InvalidOperationException("unreachable");
                 },
             });
-        var clock = System.Diagnostics.Stopwatch.StartNew();
 
         var text = await Guarded(transport.DownloadAsync($"http://many-addresses.example:{port}/module.kat", CancellationToken.None).AsTask());
 
@@ -373,10 +380,8 @@ public sealed class DownloadGuardrailTests
         // One address at a time, in the answer's order, each given up before the next is dialed.
         var expected = answer[..^1].SelectMany(address => new[] { "dial " + address, "gave up " + address }).Append("dial 127.0.0.1");
         Assert.Equal(expected, dialed);
-        // The stalled attempts took their budget, a third of the deadline, and no more than
-        // that by any margin a slow machine could explain.
-        Assert.Equal(deadline / 3, transport.ConnectFallbackBudget);
-        Assert.InRange(clock.Elapsed, transport.ConnectFallbackBudget - TimeSpan.FromSeconds(1), deadline - TimeSpan.FromSeconds(3));
+        // Only the stalled attempts get a fallback timer, each with an equal share.
+        Assert.Equal(Enumerable.Repeat(deadline / 3 / stalled, stalled), fallbackDelays);
     }
 
     [Fact]
