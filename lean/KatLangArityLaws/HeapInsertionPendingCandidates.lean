@@ -59,8 +59,9 @@ wrong:
 NOT proved here (ledger E-18.11): the other exits of the binder (the retained slice, the argument view,
 the ordinary preparation through `collectionPositions`, the failures), the retained-collector probe
 through a static alias path read (`transparentRetainedCell?`), the consumer
-`EvalBody.applyBuiltinCountedSequence` (its lazy stages allocate cells, and no allocation law of
-`HeapInsertion.embed` is proved), `BodyKeeps`, and an invariant `P` preserved by production runs.
+`EvalBody.applyBuiltinCountedSequence` (`HeapInsertionPendingStages.lean` proves the allocation law of
+`HeapInsertion.embed` and the consumer's pending exits except the two eager fallbacks), `BodyKeeps`, and an
+invariant `P` preserved by production runs.
 -/
 
 namespace KatLang.HeapInsertionPendingCandidates
