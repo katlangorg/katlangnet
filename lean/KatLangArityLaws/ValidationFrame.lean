@@ -14,13 +14,22 @@ FG-I1 identification and wiring are total; since this module's task the validati
 `validateAlgorithmTree`/`validateScopeTree`/`validateExprTree` and the HOST-LEAN-O6 scan
 `scanHostProvenance*` are well-founded definitions (formerly `partial`, kernel-opaque).
 
+The validation is PURE: the walk and `validateConditionalBranchArities` return `Except Error Unit`,
+the public admission checks `checkProgramAdmission` / `checkAlgorithmAdmission` add the host
+provenance check, and each `EvalM` entry is ONE explicit lift (`monadLift`) of its check.
+`PureAdmission` proves the lifted walk equal to the former `EvalM` walk for every input.
+
 * **Former bodies** (§ 1): each former `partial` body, verbatim, is an equation of the total
-  definition (`*_equation`). Where the total body differs in form (an `attach`ed `forM`, an
-  explicit `match` on an optional child), the equation is proved, otherwise it is the unfolding.
-* **The validator frame** (§ 2–3): `validate_frame` — the validation leaves the state unchanged and
-  fails only with a `ValidatorError`; `validate_never_incomplete` — it never yields the incomplete
-  outcome (`PublicRunBridge.Incomplete`); `validate_state_independent` — its outcome does not depend
-  on the entry state.
+  definition (`*_equation`); the validation walk's bodies are stated in `Except Error Unit`. Where
+  the total body differs in form (an `attach`ed `forM`, an explicit `match` on an optional child),
+  the equation is proved, otherwise it is the unfolding.
+* **The validator frame** (§ 2–3): the lift returns its entry state and the pure outcome
+  (`lift_runState`, hence `validate_runState`); the pure walk fails only with a `ValidatorError`
+  (`ValidatorRange`, proved by a syntax-directed traversal, `validateAlgorithmTree_range` and its
+  mutual companions). So `validate_frame` — the validation leaves the state unchanged and fails
+  only with a `ValidatorError`; `validate_never_incomplete` — it never yields the incomplete
+  outcome (`PublicRunBridge.Incomplete`); `validate_state_independent` — its outcome does not
+  depend on the entry state.
 * **Identification keeps the root shape** (§ 4): `identify_root_shape`.
 * **The public address invariant** (§ 5, E-5's `runResultM`-level instance): `public_inv` — from
   every `AddressInvariant.Inv` entry state the public run ends in an `Inv` state, and a completed
@@ -30,7 +39,7 @@ What stays parametric: the prefix reaches `reprStr` in `HostProvenanceScan.level
 validation and in `sameDeclaringScope`'s fallback on the root wiring's scope-comparison path. The
 `Repr` printers it calls are total since E-6 Tier 3 (written out, `lean/KatLang.lean` § Total
 `Repr` printers); the core layout `Std.Format.pretty` inside `reprStr` stays kernel-opaque. The
-validator frame proofs never compute it: they read only `hostProvenanceViolation?`'s three outcome
+validator range proofs never compute it: they read only `hostProvenanceViolation?`'s three outcome
 shapes. Which trees the validation accepts is `AdmittedSet` (E-6 Tier 3). Nothing here claims the public run
 never returns the incomplete outcome (Constitution Q-82, open): incomplete runs are related by
 outcome only, through `PublicRunBridge.Incomplete`.
@@ -119,7 +128,8 @@ theorem ScopeCtx.staticChain_equation (s : ScopeCtx) :
   rcases s with ⟨_ | _⟩ <;> rfl
 
 /-- The body of `validateAlgorithmTree`, as written: its `partial` predecessor's, plus the two
-    clause-family collector checks of Q-47 (a direct collector, a repeated collecting name). -/
+    clause-family collector checks of Q-47 (a direct collector, a repeated collecting name), in the
+    pure walk's monad `Except Error Unit`. -/
 theorem validateAlgorithmTree_equation (a : Algorithm) (name : Ident) (chain : List Algorithm)
     (aliases : Nat) :
     validateAlgorithmTree a name chain aliases = (do
@@ -169,10 +179,10 @@ theorem validateAlgorithmTree_equation (a : Algorithm) (name : Ident) (chain : L
             validateAlgorithmTree prop.alg prop.name inner aliases
           validateExprTree target inner aliases
           if let some scope := parent? then
-            validateScopeTree scope aliases : EvalM Unit) := by
-  rw [validateAlgorithmTree.eq_def]; rfl
+            validateScopeTree scope aliases : Except Error Unit) := by
+  rw [validateAlgorithmTree.eq_def] <;> rfl
 
-/-- The former body of `validateScopeTree` (unchanged). -/
+/-- The former body of `validateScopeTree` (unchanged text, in `Except Error Unit`). -/
 theorem validateScopeTree_equation (s : ScopeCtx) (aliases : Nat) :
     validateScopeTree s aliases = (do
       let chain := s.staticChain
@@ -183,8 +193,8 @@ theorem validateScopeTree_equation (s : ScopeCtx) (aliases : Nat) :
           for prop in pr do
             validateAlgorithmTree prop.alg prop.name chain aliases
           if let some outer := parent? then
-            validateScopeTree outer aliases : EvalM Unit) := by
-  rw [validateScopeTree.eq_def]; rfl
+            validateScopeTree outer aliases : Except Error Unit) := by
+  rw [validateScopeTree.eq_def] <;> rfl
 
 /-- Close a former-body goal whose `forM` walked the list itself where the total body walks its
     `attach`ment: through the binds, then `forM_attach_eq`. -/
@@ -193,7 +203,8 @@ macro "attach_equation" : tactic => `(tactic| repeat (first
   | exact forM_attach_eq _ _ _ (fun _ _ => rfl)
   | (congr 1; funext _)))
 
-/-- The former body of `validateExprTree`: its `forM`s walked the lists themselves. -/
+/-- The former body of `validateExprTree`, in `Except Error Unit`: its `forM`s walked the lists
+    themselves. -/
 theorem validateExprTree_equation (e : Expr) (chain : List Algorithm) (aliases : Nat) :
     validateExprTree e chain aliases = (match e with
       | .param _ => pure ()
@@ -232,7 +243,7 @@ theorem validateExprTree_equation (e : Expr) (chain : List Algorithm) (aliases :
           validateExprTree fallback chain aliases
           match args? with
           | some args => args.forM (fun arg => validateExprTree arg chain aliases)
-          | none => pure () : EvalM Unit) := by
+          | none => pure () : Except Error Unit) := by
   rw [validateExprTree.eq_def]
   cases e
   case dotMember t n f args => cases args <;> dsimp only <;> attach_equation
@@ -437,25 +448,93 @@ theorem forM_attach {α : Type} (l : List α) (f : {x // x ∈ l} → EvalM PUni
 
 end Frame
 
-theorem branchArities_frame (name : Ident) (a : Algorithm) :
-    Frame (validateConditionalBranchArities name a) := by
+/-- THE ERROR RANGE of a pure validation step: it fails only with a validator error. -/
+def ValidatorRange {α : Type} (x : Except Error α) : Prop :=
+  ∀ err, x = .error err → ValidatorError err
+
+namespace ValidatorRange
+
+theorem pure' {α : Type} (a : α) : ValidatorRange (pure a : Except Error α) :=
+  fun _ h => by cases h
+
+theorem error' {α : Type} {e : Error} (h : ValidatorError e) : ValidatorRange (Except.error e : Except Error α) :=
+  fun _ he => by cases he; exact h
+
+/-- A check that fails at once ranges over whatever follows it. -/
+theorem error_bind {α β : Type} {e : Error} {k : α → Except Error β} (h : ValidatorError e) :
+    ValidatorRange (Except.error e >>= k) :=
+  fun _ he => by cases he; exact h
+
+theorem bind' {α β : Type} {m : Except Error α} {k : α → Except Error β} (hm : ValidatorRange m)
+    (hk : ∀ a, ValidatorRange (k a)) : ValidatorRange (m >>= k) := by
+  intro err he
+  cases m with
+  | ok a => exact hk a err he
+  | error e => cases he; exact hm _ rfl
+
+theorem ite' {α : Type} {c : Prop} [Decidable c] {m m' : Except Error α} (h : ValidatorRange m)
+    (h' : ValidatorRange m') : ValidatorRange (if c then m else m') := by
+  split <;> assumption
+
+theorem forIn' {α β : Type} (l : List α) (b : β) (f : α → β → Except Error (ForInStep β))
+    (h : ∀ x ∈ l, ∀ b, ValidatorRange (f x b)) : ValidatorRange (forIn l b f) := by
+  induction l generalizing b with
+  | nil => exact pure' b
+  | cons x xs ih =>
+    rw [List.forIn_cons]
+    refine bind' (h x (by simp) b) (fun r => ?_)
+    cases r with
+    | done b => exact pure' b
+    | yield b => exact ih b (fun y hy => h y (by simp [hy]))
+
+theorem forM' {α : Type} (l : List α) (f : α → Except Error PUnit) (h : ∀ x ∈ l, ValidatorRange (f x)) :
+    ValidatorRange (l.forM f) := by
+  induction l with
+  | nil => exact pure' _
+  | cons x xs ih =>
+    rw [List.forM_eq_forM, List.forM_cons]
+    exact bind' (h x (by simp)) (fun _ => by rw [← List.forM_eq_forM]; exact ih (fun y hy => h y (by simp [hy])))
+
+theorem forM_attach {α : Type} (l : List α) (f : {x // x ∈ l} → Except Error PUnit)
+    (h : ∀ x (hx : x ∈ l), ValidatorRange (f ⟨x, hx⟩)) : ValidatorRange (l.attach.forM f) :=
+  forM' _ _ (fun ⟨x, hx⟩ _ => h x hx)
+
+end ValidatorRange
+
+/-- THE LIFT of a pure outcome into `EvalM` (`monadLift`, the model's `MonadLift (Except Error)
+    EvalM` instance): it returns the outcome and its entry state, whatever that state is. -/
+theorem lift_runState {α : Type} (x : Except Error α) (s : EvalState) :
+    (monadLift x : EvalM α).runState s = (x, s) := by
+  cases x <;> rfl
+
+/-- A lifted pure step is a validation step exactly when its errors are validator errors: the
+    state half of `Frame` is the lift's. -/
+theorem frame_lift {α : Type} {x : Except Error α} (h : ValidatorRange x) : Frame (monadLift x : EvalM α) :=
+  ⟨fun s => by rw [lift_runState], fun s s' => by rw [lift_runState, lift_runState],
+   fun s err he => h err (by rw [lift_runState] at he; exact he)⟩
+
+theorem frame_lift_iff {α : Type} (x : Except Error α) : Frame (monadLift x : EvalM α) ↔ ValidatorRange x :=
+  ⟨fun h err he => h.errors EvalState.empty err (by rw [lift_runState]; exact he), frame_lift⟩
+
+theorem branchArities_range (name : Ident) (a : Algorithm) :
+    ValidatorRange (validateConditionalBranchArities name a) := by
   unfold validateConditionalBranchArities
   split
-  · exact Frame.error' (.branchArity _ _ _)
+  · exact ValidatorRange.error' (.branchArity _ _ _)
   · split
-    · exact Frame.error' (.branchOutputArity _ _ _)
-    · exact Frame.pure' _
+    · exact ValidatorRange.error' (.branchOutputArity _ _ _)
+    · exact ValidatorRange.pure' _
 
-/-! ### A syntax-directed frame tactic
+/-! ### A syntax-directed range tactic
 
-The validators' `do` blocks elaborate to binds, `if`s, `for` loops, `attach`ed `forM`s, matches and
-recursive calls. `frame_tac` applies the matching `Frame` lemma by the HEAD of the monadic term (a
-plain `apply` would unify against the well-founded definitions and the message strings), a thrown
+The pure walk's `do` blocks elaborate to binds, `if`s, `for` loops, `attach`ed `forM`s, matches and
+recursive calls. `frame_tac` applies the matching `ValidatorRange` lemma by the HEAD of the term (a
+plain `apply` would unify against the well-founded definitions and the message strings), a returned
 error closes by its message's `ValidatorError` lemma, and a failed check closes its continuation
-(`Frame.error_bind`) without re-proving it. -/
+(`ValidatorRange.error_bind`) without re-proving it. -/
 
 open Lean Elab Tactic Meta in
-/-- The monadic term under `Frame` in the main goal. -/
+/-- The term under `ValidatorRange` in the main goal. -/
 def frameTerm : TacticM Lean.Expr := do
   let tgt ← whnfR (← getMainTarget)
   let some m := tgt.getAppArgs.back? | throwError "frame: no term"
@@ -489,33 +568,34 @@ def frameErrorTac (err : Lean.Expr) : TacticM Unit := do
   evalTactic (← `(tactic| first | exact $l | exact $l _ | exact $l _ _ _))
 
 open Lean Elab Tactic Meta in
-/-- One syntax-directed step of a frame proof, chosen by the head of the monadic term. -/
+/-- One syntax-directed step of a range proof, chosen by the head of the pure term. -/
 def frameStep : TacticM Unit := do
   let m ← frameTerm
   let h := m.getAppFn.constName?.getD .anonymous
-  if h == ``ite then evalTactic (← `(tactic| apply Frame.ite'))
+  if h == ``ite then evalTactic (← `(tactic| apply ValidatorRange.ite'))
   else if h == ``Bind.bind then
     let x := m.getAppArgs[4]!
-    if x.getAppFn.constName? == some ``EvalM.error then
+    if x.getAppFn.constName? == some ``Except.error then
       let some err := x.getAppArgs.back? | throwError "frame: no error"
-      evalTactic (← `(tactic| apply Frame.error_bind))
+      evalTactic (← `(tactic| apply ValidatorRange.error_bind))
       frameErrorTac err
-    else evalTactic (← `(tactic| refine Frame.bind' ?_ (fun _ => ?_)))
-  else if h == ``ForIn.forIn then evalTactic (← `(tactic| (apply Frame.forIn'; intro _ _ _)))
-  else if h == ``List.forM then evalTactic (← `(tactic| (apply Frame.forM_attach; intro _ _; dsimp only)))
-  else if h == ``Pure.pure then evalTactic (← `(tactic| exact Frame.pure' _))
+    else evalTactic (← `(tactic| refine ValidatorRange.bind' ?_ (fun _ => ?_)))
+  else if h == ``ForIn.forIn then evalTactic (← `(tactic| (apply ValidatorRange.forIn'; intro _ _ _)))
+  else if h == ``List.forM then
+    evalTactic (← `(tactic| (apply ValidatorRange.forM_attach; intro _ _; dsimp only)))
+  else if h == ``Pure.pure then evalTactic (← `(tactic| exact ValidatorRange.pure' _))
   else if h == ``validateConditionalBranchArities then
-    evalTactic (← `(tactic| exact branchArities_frame _ _))
-  else if h == ``EvalM.error then
+    evalTactic (← `(tactic| exact branchArities_range _ _))
+  else if h == ``Except.error then
     let some err := m.getAppArgs.back? | throwError "frame: no error"
-    evalTactic (← `(tactic| apply Frame.error'))
+    evalTactic (← `(tactic| apply ValidatorRange.error'))
     frameErrorTac err
   else if h == ``validateExprTree then
-    evalTactic (← `(tactic| exact $(mkIdent `validateExprTree_frame) _ _ _))
+    evalTactic (← `(tactic| exact $(mkIdent `validateExprTree_range) _ _ _))
   else if h == ``validateAlgorithmTree then
-    evalTactic (← `(tactic| exact $(mkIdent `validateAlgorithmTree_frame) _ _ _ _))
+    evalTactic (← `(tactic| exact $(mkIdent `validateAlgorithmTree_range) _ _ _ _))
   else if h == ``validateScopeTree then
-    evalTactic (← `(tactic| exact $(mkIdent `validateScopeTree_frame) _ _))
+    evalTactic (← `(tactic| exact $(mkIdent `validateScopeTree_range) _ _))
   else evalTactic (← `(tactic| split))
 
 open Lean Elab Tactic Meta in
@@ -540,9 +620,10 @@ elab "frame_tac" n:num : tactic => do
 /-! ## 3. The validators are validation steps -/
 
 mutual
-/-- `validateAlgorithmTree` is a validation step, for every tree, label, chain and alias count. -/
-theorem validateAlgorithmTree_frame (a : Algorithm) (name : Ident) (chain : List Algorithm)
-    (aliases : Nat) : Frame (validateAlgorithmTree a name chain aliases) := by
+/-- `validateAlgorithmTree` fails only with a validator error, for every tree, label, chain and
+    alias count. -/
+theorem validateAlgorithmTree_range (a : Algorithm) (name : Ident) (chain : List Algorithm)
+    (aliases : Nat) : ValidatorRange (validateAlgorithmTree a name chain aliases) := by
   rw [validateAlgorithmTree.eq_def]
   cases a
   all_goals (try cases ‹Option ScopeCtx›)
@@ -551,8 +632,8 @@ theorem validateAlgorithmTree_frame (a : Algorithm) (name : Ident) (chain : List
 termination_by sizeOf a
 decreasing_by validation_decreasing
 
-theorem validateScopeTree_frame (s : ScopeCtx) (aliases : Nat) :
-    Frame (validateScopeTree s aliases) := by
+theorem validateScopeTree_range (s : ScopeCtx) (aliases : Nat) :
+    ValidatorRange (validateScopeTree s aliases) := by
   rw [validateScopeTree.eq_def]
   cases s
   all_goals (try cases ‹Option ScopeCtx›)
@@ -561,8 +642,8 @@ theorem validateScopeTree_frame (s : ScopeCtx) (aliases : Nat) :
 termination_by sizeOf s
 decreasing_by validation_decreasing
 
-theorem validateExprTree_frame (e : Expr) (chain : List Algorithm) (aliases : Nat) :
-    Frame (validateExprTree e chain aliases) := by
+theorem validateExprTree_range (e : Expr) (chain : List Algorithm) (aliases : Nat) :
+    ValidatorRange (validateExprTree e chain aliases) := by
   rw [validateExprTree.eq_def]
   cases e
   all_goals (try cases ‹Option (List Expr)›)
@@ -583,27 +664,48 @@ theorem hostProvenanceViolation_error (e : Expr) (m : String) (h : hostProvenanc
   · rcases Option.map_eq_some_iff.1 h with ⟨t, -, rfl⟩
     exact .hostIncoherent t
 
-/-- The whole pre-evaluation validation of a program is a validation step. -/
-theorem validateExpr_isFrame (e : Expr) : Frame (validateExplicitParamOutputInvariantExpr e) := by
-  unfold validateExplicitParamOutputInvariantExpr
+/-- The public admission check of a program fails only with a validator error. -/
+theorem checkProgramAdmission_range (e : Expr) : ValidatorRange (checkProgramAdmission e) := by
+  unfold checkProgramAdmission
   split
-  · next message heq => exact Frame.error_bind (hostProvenanceViolation_error e message heq)
-  · exact Frame.bind' (Frame.pure' _) (fun _ => validateExprTree_frame _ _ _)
+  · next message heq => exact ValidatorRange.error_bind (hostProvenanceViolation_error e message heq)
+  · exact validateExprTree_range _ _ _
+
+/-- The admission check of one algorithm tree fails only with a validator error. -/
+theorem checkAlgorithmAdmission_range (a : Algorithm) (name : Ident) :
+    ValidatorRange (checkAlgorithmAdmission a name) := by
+  unfold checkAlgorithmAdmission
+  split
+  · next message heq => exact ValidatorRange.error_bind (hostProvenanceViolation_error _ message heq)
+  · exact validateAlgorithmTree_range _ _ _ _
+
+/-- **THE VALIDATION IS ITS PURE CHECK.** From every entry state, the pre-evaluation validation of
+    a program returns the outcome of its public admission check and that entry state. -/
+theorem validate_runState (e : Expr) (s : EvalState) :
+    (validateExplicitParamOutputInvariantExpr e).runState s = (checkProgramAdmission e, s) :=
+  lift_runState _ _
+
+/-- The validation of one algorithm tree returns its pure check's outcome and the entry state. -/
+theorem validateAlgorithm_runState (a : Algorithm) (name : Ident) (s : EvalState) :
+    (validateExplicitParamOutputInvariant a name).runState s = (checkAlgorithmAdmission a name, s) :=
+  lift_runState _ _
+
+/-- The whole pre-evaluation validation of a program is a validation step. -/
+theorem validateExpr_isFrame (e : Expr) : Frame (validateExplicitParamOutputInvariantExpr e) :=
+  frame_lift (checkProgramAdmission_range e)
 
 /-- The pre-evaluation validation of one algorithm tree is a validation step. -/
 theorem validateAlgorithm_isFrame (a : Algorithm) (name : Ident) :
-    Frame (validateExplicitParamOutputInvariant a name) := by
-  unfold validateExplicitParamOutputInvariant
-  split
-  · next message heq => exact Frame.error_bind (hostProvenanceViolation_error _ message heq)
-  · exact Frame.bind' (Frame.pure' _) (fun _ => validateAlgorithmTree_frame _ _ _ _)
+    Frame (validateExplicitParamOutputInvariant a name) :=
+  frame_lift (checkAlgorithmAdmission_range a name)
 
 /-- **THE VALIDATOR FRAME.** The validation leaves the state unchanged and fails only with a
     validator error. -/
 theorem validate_frame (e : Expr) (s : EvalState) :
     ((validateExplicitParamOutputInvariantExpr e).runState s).2 = s ∧
-    ∀ err, ((validateExplicitParamOutputInvariantExpr e).runState s).1 = .error err → ValidatorError err :=
-  ⟨(validateExpr_isFrame e).state s, (validateExpr_isFrame e).errors s⟩
+    ∀ err, ((validateExplicitParamOutputInvariantExpr e).runState s).1 = .error err → ValidatorError err := by
+  rw [validate_runState]
+  exact ⟨rfl, checkProgramAdmission_range e⟩
 
 /-- The validation never yields the incomplete outcome. -/
 theorem validate_never_incomplete (e : Expr) (s : EvalState) :
@@ -614,8 +716,8 @@ theorem validate_never_incomplete (e : Expr) (s : EvalState) :
 /-- The validation's outcome does not depend on the entry state. -/
 theorem validate_state_independent (e : Expr) (s s' : EvalState) :
     ((validateExplicitParamOutputInvariantExpr e).runState s).1 =
-      ((validateExplicitParamOutputInvariantExpr e).runState s').1 :=
-  (validateExpr_isFrame e).indep s s'
+      ((validateExplicitParamOutputInvariantExpr e).runState s').1 := by
+  rw [validate_runState, validate_runState]
 
 /-! ## 4. Identification keeps the root shape -/
 

@@ -5,13 +5,14 @@ open KatLang KatLang.ValidationFrame
 /-!
 # E-6 Tier 2 guards: the total validation on host-built trees
 
-Executable evidence for `KatLangArityLaws/ValidationFrame.lean`: the now-total
-`validateExplicitParamOutputInvariantExpr` runs on host-built trees that hit each
-`ValidatorError` constructor, from two different entry states, and each guard checks the exact
-error, that the state is returned unchanged, and that the two outcomes agree. The fixtures are
-those of `CoreTests/ParentScopeValidation.lean`, `CoreTests/HostScopeIdentity.lean` and
-`KatLangArityLaws/CallReferenceGuards.lean`; each is ALSO refused by `runResult` with the same
-innermost error (the validator runs before evaluation), checked in the last section.
+The host-built fixtures cover each `ValidatorError` constructor. The guards exercise the pure
+`checkProgramAdmission`, the `validateExplicitParamOutputInvariantExpr` wrapper from two entry
+states, and `runResult` on selected trees. Wrapper guards also check that each state is returned
+unchanged. The fixtures draw on `CoreTests/ParentScopeValidation.lean`,
+`CoreTests/HostScopeIdentity.lean` and `KatLangArityLaws/CallReferenceGuards.lean`.
+
+The diagnostic-precedence guards check which violation is reported first for competing clause
+arities and host tokens. Literal expectations pin the arity payload and the host-token messages.
 -/
 
 namespace KatLang.ValidationFrameGuards
@@ -174,5 +175,130 @@ def runRefuses (e : Expr) (expected : Error) : Bool :=
 #guard runRefuses noOutput .explicitParamsRequireOutput
 #guard runRefuses unevenHeads (.branchArityMismatch "Bad" 1 2)
 #guard runRefuses unevenOutputs (.branchOutputArityMismatch "Bad" 1 2)
+
+/-! ## The pure check refuses each fixture with the same error -/
+
+/-- The pure public admission check refuses `e` with exactly `expected`. -/
+def checkRefuses (e : Expr) (expected : Error) : Bool :=
+  match checkProgramAdmission e with
+  | .error err => reprStr err == reprStr expected
+  | .ok _ => false
+
+/-- The pure public admission check accepts `e`. -/
+def checkAccepts (e : Expr) : Bool :=
+  match checkProgramAdmission e with
+  | .ok _ => true
+  | .error _ => false
+
+#guard checkRefuses hostOnAlgorithm (.illegalInEval hostIdentityMisplacedMessage)
+#guard checkRefuses hostReused (.illegalInEval (hostProvenanceIncoherentMessage 0))
+#guard checkRefuses singletonPattern (.illegalInEval singletonSequencePatternMessage)
+#guard checkRefuses twoCollectors (.illegalInEval multipleCollectingBindingsPerLevelMessage)
+#guard checkRefuses repeatedCollector (.illegalInEval repeatedNameIncludesCollectingMessage)
+#guard checkRefuses nestedMeta (.illegalInEval invalidMetaParameterMessage)
+#guard checkRefuses aliasLoop (.illegalInEval aliasCycleMessage)
+#guard checkRefuses familyDirectCollector (.illegalInEval familyDirectCollectorMessage)
+#guard checkRefuses familyLoneCollector (.illegalInEval familyDirectCollectorMessage)
+#guard checkRefuses familyTwoNestedCollectors (.illegalInEval multipleCollectingBindingsPerLevelMessage)
+#guard checkRefuses familyRepeatedCollector (.illegalInEval repeatedNameIncludesCollectingMessage)
+#guard checkRefuses familyTwoDirectCollectors (.illegalInEval multipleCollectingBindingsPerLevelMessage)
+#guard checkAccepts familyNestedCollector
+#guard checkRefuses numberAlias (.illegalInEval (aliasTargetNotStaticPathMessage "(num)"))
+#guard checkRefuses noOutput .explicitParamsRequireOutput
+#guard checkRefuses unevenHeads (.branchArityMismatch "Bad" 1 2)
+#guard checkRefuses unevenOutputs (.branchOutputArityMismatch "Bad" 1 2)
+#guard checkAccepts (twoOpened (hostAt 0 [pShared]) (hostAt 0 [pShared]))
+
+/-! ## Diagnostic precedence -/
+
+/-- An ANONYMOUS clause family, a block literal, so its arity diagnostics carry the placeholder
+    label `conditional`. Its second branch differs from the first in OUTPUT count, its third in
+    INPUT count. The input arity is compared over every branch before any output arity, so the
+    third branch's input mismatch is the error, although the second branch comes first. -/
+def competingArities : Expr := .algorithmExpr (.conditional none [] [
+  ⟨ .litInt 0, alg [] [] [] [num 1] ⟩,
+  ⟨ .litInt 1, alg [] [] [] [num 1, num 2] ⟩,
+  ⟨ .sequenceValue [.bind "a", .bind "b"], alg [] [] [] [num 3] ⟩])
+#guard (match checkProgramAdmission competingArities with
+  | .error (.branchArityMismatch "conditional" 1 2) => true
+  | _ => false)
+#guard refuses competingArities (.branchArityMismatch "conditional" 1 2)
+#guard runRefuses competingArities (.branchArityMismatch "conditional" 1 2)
+
+/-- The same family without its third branch: the output mismatch of the second branch is then
+    the error. -/
+def outputOnlyArities : Expr := .algorithmExpr (.conditional none [] [
+  ⟨ .litInt 0, alg [] [] [] [num 1] ⟩,
+  ⟨ .litInt 1, alg [] [] [] [num 1, num 2] ⟩])
+#guard checkRefuses outputOnlyArities (.branchOutputArityMismatch "conditional" 1 2)
+#guard refuses outputOnlyArities (.branchOutputArityMismatch "conditional" 1 2)
+#guard runRefuses outputOnlyArities (.branchOutputArityMismatch "conditional" 1 2)
+
+-- Held as the property `F`, the family's diagnostics carry the property's name; the
+-- algorithm-level check carries the label it is given.
+#guard checkRefuses (holding [privateProp "F" (.conditional none [] [
+    ⟨ .litInt 0, alg [] [] [] [num 1] ⟩,
+    ⟨ .litInt 1, alg [] [] [] [num 1, num 2] ⟩,
+    ⟨ .sequenceValue [.bind "a", .bind "b"], alg [] [] [] [num 3] ⟩])])
+  (.branchArityMismatch "F" 1 2)
+#guard (match checkAlgorithmAdmission (.conditional none [] [
+    ⟨ .litInt 0, alg [] [] [] [num 1] ⟩,
+    ⟨ .litInt 1, alg [] [] [] [num 1, num 2] ⟩,
+    ⟨ .sequenceValue [.bind "a", .bind "b"], alg [] [] [] [num 3] ⟩]) "G" with
+  | .error err => reprStr err == reprStr (Error.branchArityMismatch "G" 1 2)
+  | .ok _ => false)
+
+/-- A host token on a property's identity is misplaced, like one on an algorithm. -/
+def hostOnProperty : Expr := holding [{ privateProp "P" (alg [] [] [] [num 1]) with identity := some (.host 5) }]
+#guard (match checkProgramAdmission hostOnProperty with
+  | .error (.illegalInEval "a host scope identity may only mark an ownerless host-built parent scope level") => true
+  | _ => false)
+#guard refuses hostOnProperty (.illegalInEval hostIdentityMisplacedMessage)
+#guard runRefuses hostOnProperty (.illegalInEval hostIdentityMisplacedMessage)
+
+/-- A host level that carries an activation is misplaced. -/
+def hostWithActivation : Expr :=
+  .algorithmExpr (.mk (some (.mk none [] [] [] [] [] (some 3) (some (.host 4)))) [] [] [] [num 1])
+#guard checkRefuses hostWithActivation (.illegalInEval hostIdentityMisplacedMessage)
+#guard refuses hostWithActivation (.illegalInEval hostIdentityMisplacedMessage)
+
+/-- One token on two different host levels is incoherent, reported with ITS token. -/
+def hostReused17 : Expr := twoOpened (hostAt 17 [pShared]) (hostAt 17)
+#guard checkRefuses hostReused17 (.illegalInEval (hostProvenanceIncoherentMessage 17))
+#guard refuses hostReused17 (.illegalInEval (hostProvenanceIncoherentMessage 17))
+#guard runRefuses hostReused17 (.illegalInEval (hostProvenanceIncoherentMessage 17))
+
+/-- A block opened under the scope `scope`. -/
+def blockUnder (scope : ScopeCtx) : Expr := .algorithmExpr (.mk (some scope) [] [] [] [num 1])
+
+/-- Two incoherent tokens, `first` met first in the scan: each level is met twice, with and
+    without a member. -/
+def twoConflicts (first second : Nat) : Expr := .algorithmExpr (alg []
+  [blockUnder (hostAt first [pShared]), blockUnder (hostAt second [pShared]),
+   blockUnder (hostAt first), blockUnder (hostAt second)] [] [num 7])
+-- The first conflict in scan order is reported, with its own token.
+#guard (match checkProgramAdmission (twoConflicts 17 23) with
+  | .error (.illegalInEval "host scope identity 17 marks two different scope levels") => true
+  | _ => false)
+#guard (match checkProgramAdmission (twoConflicts 23 17) with
+  | .error (.illegalInEval "host scope identity 23 marks two different scope levels") => true
+  | _ => false)
+#guard runRefuses (twoConflicts 23 17) (.illegalInEval (hostProvenanceIncoherentMessage 23))
+-- A misplaced token outranks an incoherent one, wherever each occurs.
+#guard checkRefuses (.listLiteral [hostReused17, hostOnAlgorithm]) (.illegalInEval hostIdentityMisplacedMessage)
+#guard checkRefuses (.listLiteral [hostOnAlgorithm, hostReused17]) (.illegalInEval hostIdentityMisplacedMessage)
+-- The host check runs before the walk: an incoherent token outranks an earlier walk violation.
+#guard checkRefuses (.listLiteral [noOutput, hostReused17]) (.illegalInEval (hostProvenanceIncoherentMessage 17))
+#guard refuses (.listLiteral [noOutput, hostReused17]) (.illegalInEval (hostProvenanceIncoherentMessage 17))
+
+/-- Two copies of one host level whose property carries no shared identity. The raw tree is
+    coherent. The public run checks the IDENTIFIED tree, where identification gives the two
+    copies' properties different identities, so the token becomes incoherent. -/
+def anonymousCopies : Expr :=
+  let p := privateProp "P" (alg [] [] [] [num 1])
+  twoOpened (hostAt 17 [p]) (hostAt 17 [p])
+#guard checkAccepts anonymousCopies
+#guard checkRefuses ((identifyPropertyExpr anonymousCopies).run' 0) (.illegalInEval (hostProvenanceIncoherentMessage 17))
+#guard runRefuses anonymousCopies (.illegalInEval (hostProvenanceIncoherentMessage 17))
 
 end KatLang.ValidationFrameGuards

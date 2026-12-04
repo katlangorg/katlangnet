@@ -3445,9 +3445,12 @@ end Algorithm
 
 /-- Enforce the uniform branch arity invariants of one conditional algorithm:
     all branches must share the same top-level pattern arity and the same
-    top-level output arity. Mirrors the C# parser's clause-elaboration checks;
-    in the Lean model the check runs in the pre-evaluation validation pass. -/
-def validateConditionalBranchArities (name : Ident) (a : Algorithm) : EvalM Unit :=
+    top-level output arity. The pattern arity is compared over EVERY branch
+    first, so a later branch's pattern-arity mismatch is reported before an
+    earlier branch's output-arity mismatch. Mirrors the C# parser's
+    clause-elaboration checks; in the Lean model the check is part of the pure
+    pre-evaluation validation walk (`validateAlgorithmTree`). -/
+def validateConditionalBranchArities (name : Ident) (a : Algorithm) : Except Error Unit :=
   match Algorithm.validateBranchArities a with
   | some (expected, actual) => .error (Error.branchArityMismatch name expected actual)
   | none =>
@@ -3711,7 +3714,9 @@ macro "validation_decreasing" : tactic => `(tactic| (
    `List.map` see their element's membership automatically; a `forM` walks an `attach`ed list
    and an optional child is matched explicitly, so that each child is visibly a subterm.
    Otherwise the bodies are the former ones; `KatLangArityLaws/ValidationFrame` proves each
-   former body as an equation of the total definition. -/
+   former body as an equation of the total definition. The validation walk returns
+   `Except Error Unit`; `KatLangArityLaws/PureAdmission` proves its one lift into `EvalM` equal to
+   the former `EvalM` walk for every input. -/
 mutual
   /-- The number of callable aliases in an algorithm tree — the fuel of the static alias chase
       (`staticAliasCycle`): a chase landing on more aliases than the tree holds has revisited one.
@@ -3866,9 +3871,15 @@ mutual
       property name; anonymous algorithms report the placeholder
       `conditional`. `chain` is the static scope chain around `a` (outermost
       first) and `aliases` the whole tree's alias count, which the alias check
-      reads. C#: `AlgorithmValidation.PreEvaluationValidationWalker`. -/
+      reads. C#: `AlgorithmValidation.PreEvaluationValidationWalker`.
+
+      The walk is PURE: it returns `Except Error Unit`, reads and writes no
+      evaluator state, and its result is the first violation in traversal order,
+      or success. The public admission checks (`checkProgramAdmission`,
+      `checkAlgorithmAdmission`) run it after the host provenance check, and
+      their `EvalM` entries lift it once each. -/
   def validateAlgorithmTree (a : Algorithm) (name : Ident)
-      (chain : List Algorithm) (aliases : Nat) : EvalM Unit := do
+      (chain : List Algorithm) (aliases : Nat) : Except Error Unit := do
     -- A loaded module is rooted at the prelude (Q-31 H-P): the static chain its aliases
     -- resolve in restarts at the module, whatever holds it.
     let chain := if a.isModuleRoot then [] else chain
@@ -3927,7 +3938,7 @@ mutual
       that nothing evaluates, so they are not walked. The members are validated against the
       scope chain (`ScopeCtx.staticChain`), the chain they resolve names in. No front end
       builds such a scope; a host may. C#: `PreEvaluationValidationWalker.VisitParentScopes`. -/
-  def validateScopeTree (s : ScopeCtx) (aliases : Nat) : EvalM Unit := do
+  def validateScopeTree (s : ScopeCtx) (aliases : Nat) : Except Error Unit := do
     let chain := s.staticChain
     match s with
     | .mk parent? _ op pr _ _ _ _ =>
@@ -3942,7 +3953,7 @@ mutual
 
   /-- Traverse expressions so nested block literals and call-argument
       algorithms also satisfy the same pre-evaluation invariants. -/
-  def validateExprTree (e : Expr) (chain : List Algorithm) (aliases : Nat) : EvalM Unit :=
+  def validateExprTree (e : Expr) (chain : List Algorithm) (aliases : Nat) : Except Error Unit :=
     match e with
     | .param _ => pure ()
     | .num _ => pure ()
@@ -4108,19 +4119,34 @@ def hostProvenanceViolation? (e : Expr) : Option String :=
   if scan.misplaced then some hostIdentityMisplacedMessage
   else scan.conflict.map hostProvenanceIncoherentMessage
 
-/-- The pre-evaluation validation of one algorithm tree (`validateAlgorithmTree` over the
-    whole tree, its alias count read once), after the host provenance check. -/
-def validateExplicitParamOutputInvariant (a : Algorithm) (name : Ident := "conditional") : EvalM Unit := do
+/-- The pure admission check of one algorithm tree, labelled `name`: the host provenance check
+    (`hostProvenanceViolation?`), then `validateAlgorithmTree` over the whole tree, its alias count
+    read once. Its result is the first violation in that order, or success. -/
+def checkAlgorithmAdmission (a : Algorithm) (name : Ident := "conditional") : Except Error Unit := do
   if let some message := hostProvenanceViolation? (.algorithmExpr a) then
     .error (Error.illegalInEval message)
   validateAlgorithmTree a name [] a.aliasCount
 
-/-- The pre-evaluation validation of a program expression (`validateExprTree`), after the host
-    provenance check (`hostProvenanceViolation?`). -/
-def validateExplicitParamOutputInvariantExpr (e : Expr) : EvalM Unit := do
+/-- The pre-evaluation validation of one algorithm tree: its pure admission check
+    (`checkAlgorithmAdmission`) under ONE explicit lift into `EvalM`, which reads and writes no
+    evaluator state. -/
+def validateExplicitParamOutputInvariant (a : Algorithm) (name : Ident := "conditional") : EvalM Unit :=
+  monadLift (checkAlgorithmAdmission a name)
+
+/-- THE PUBLIC ADMISSION CHECK of a program expression, pure: the host provenance check
+    (`hostProvenanceViolation?`), then `validateExprTree` over the whole tree, its alias count read
+    once. Its result is the first violation in that order, or success. `runResultM` runs it on the
+    identified program, before evaluation, through `validateExplicitParamOutputInvariantExpr`. -/
+def checkProgramAdmission (e : Expr) : Except Error Unit := do
   if let some message := hostProvenanceViolation? e then
     .error (Error.illegalInEval message)
   validateExprTree e [] e.aliasCount
+
+/-- The pre-evaluation validation of a program expression: its pure public admission check
+    (`checkProgramAdmission`) under ONE explicit lift into `EvalM`, which reads and writes no
+    evaluator state. -/
+def validateExplicitParamOutputInvariantExpr (e : Expr) : EvalM Unit :=
+  monadLift (checkProgramAdmission e)
 
 namespace ScopeCtx
   def parent : ScopeCtx -> Option ScopeCtx
