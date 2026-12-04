@@ -184,21 +184,28 @@ request. Under the check-site rule (2026-11-29) those inputs no longer depend on
 level's landing. The seed `px_consulted_level_reentry` does: a reader inside the consulted level
 re-enters it by name, and a scratch build without the landing publishes `X`'s `z` at depth `-1`
 there, which the invariant fails (`ExposureConsultedLevelLandingTests`, the re-entry shapes).
-The fuzz grammar generates 43 re-entry cases, each with an outer-binding control. The first 27
+The fuzz grammar generates 47 re-entry cases, each with an outer-binding control. The first 27
 cover the inside route (name or transparent alias), inside holder and outside reader. Nine more
 select through the enclosing namespace's name (`M.L.D`). The absence series is the landing tests'
 hand-written deeper program, then the same program with 16 and 17 owners that neither reader's
 chain holds: the absence record's limit, and one owner past it. One recovery tree carries four
 front-end diagnostics. The shared-settlement series (2026-12-04) gives the absence series' program
 `M`'s own reader `Z = M.L.D + m` at 15, 16 and 17 owners. `M`'s level is settled first, so the
-other readers meet `Z`'s settlement in the share. The family's first case reproduces the tracked
-seed byte for byte. The family tests run the frontend checks on all 86 sources. Wrapper parity and
-input independence follow their usual sampling. All 86 skip the module stages. On the 2026-12-03
+other readers meet `Z`'s settlement in the share. The bound-owner series (2026-12-04) sets the
+qualified member reader's program inside 13 to 16 enclosing owners `Wk(vk)`, each one's output its
+call of the next, with `U` also reading every `vk`. The inside reader's reference is then settled
+again above `L` with those owners bound, and from 15 owners (16 in the control) a reused settlement
+is past the bound-owner footprint's limit while every absence record stays complete. The family's
+first case reproduces the tracked seed byte for byte. The family tests run the frontend checks on
+all 94 sources. Wrapper parity and input independence follow their usual sampling. All 94 skip the
+module stages. On the 2026-12-03
 scratch build without the landing, the capture invariant failed 39 of the then 40 re-entry cases
 and passed all 40 controls. The 17-owner case passed, because its inside settlement's absence
 record is past the limit and answers only its own site. On the 2026-12-04 build it failed the same
 39 and passed all 43 controls. The shared-settlement series' re-entry cases at 15 and 16 owners
-publish `z@-1` in ExactBoundOwners only, where the family's mode comparison fails them
+publish `z@-1` in ExactBoundOwners only, where the family's mode comparison fails them. With the
+bound-owner series a later scratch build of that day published `z@-1` in 43 re-entry cases in both
+sharing modes, the series' four among them, and in none of the 47 controls
 (`docs/design/differential-observations.md`, Consulted-level re-entry family).
 
 List the case IDs, then pass an ID to print its ordinary source:

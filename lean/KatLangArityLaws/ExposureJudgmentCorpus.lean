@@ -21,7 +21,12 @@ owner. The latter two prefer bindings or levels in the declaring chain when avai
 must keep the derivation of the original program and fail the comparison.
 
 A failing guard names no program; `disagreements` and `failedControls` give the indices in the list
-(`#eval`). Counts are pinned by the corpus module's own length guards.
+(`#eval`). Counts are pinned by the corpus module's own length guards. The number of programs the
+controls change is pinned per list too: the corpus module states in how many programs of each list
+C# published a local-only member (`…WithLocalOnlyMember`), counted by its generator
+(`MayCaptureCallsLeanArtifactTests`) from the published metadata, and `controlled` must find a
+local-only member in the derived classification of exactly that many. Nothing in this file holds
+such a number, so it moves only when the corpus module is regenerated.
 -/
 
 namespace KatLang.ExposureJudgmentCorpus
@@ -97,12 +102,21 @@ def controlled (programs : List Expr) : Nat :=
 #guard failedControls modulePrograms == []
 #guard failedControls plannedLoopTempPrograms == []
 #guard failedControls consultedLevelReentryPrograms == []
--- They change trees in the corpora that have local-only members. Every consulted-level re-entry
--- program has one: `D` requires the binding `U` reads, so the controls run on all 84 (the family's
--- clean trees; its recovery trees have no Lean program).
-#guard controlled languageSpecPrograms > 0
-#guard controlled explorerPrograms > 0
-#guard controlled generatedPrograms > 0
-#guard controlled consultedLevelReentryPrograms == 84
+-- They change exactly the programs that have a local-only member: per list, as many as C# published
+-- one in (the corpus module's count, from its generator). Whatever a regeneration states, the
+-- corpora that hold such programs keep some; the loaded modules' list need not hold any.
+#guard controlled languageSpecPrograms == languageSpecProgramsWithLocalOnlyMember
+  && languageSpecProgramsWithLocalOnlyMember > 0
+#guard controlled explorerPrograms == explorerProgramsWithLocalOnlyMember
+  && explorerProgramsWithLocalOnlyMember > 0
+#guard controlled generatedPrograms == generatedProgramsWithLocalOnlyMember
+  && generatedProgramsWithLocalOnlyMember > 0
+#guard controlled modulePrograms == moduleProgramsWithLocalOnlyMember
+#guard controlled plannedLoopTempPrograms == plannedLoopTempProgramsWithLocalOnlyMember
+  && plannedLoopTempProgramsWithLocalOnlyMember > 0
+-- Every consulted-level re-entry program has one: `D` requires the binding `U` reads, so the
+-- controls run on all of the family's clean trees (its recovery trees have no Lean program).
+#guard controlled consultedLevelReentryPrograms == consultedLevelReentryProgramsWithLocalOnlyMember
+  && consultedLevelReentryProgramsWithLocalOnlyMember == consultedLevelReentryPrograms.length
 
 end KatLang.ExposureJudgmentCorpus

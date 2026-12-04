@@ -225,12 +225,12 @@ internal static class SemanticGrammar
     /// <summary>
     /// A complete frontend program of <see cref="ConsultedLevelReentryFamily"/>. The outside reader follows the namespace
     /// in source order. The first pick is the group: the base, then qualified re-entry, the absence series, the
-    /// recovery tree and the shared-settlement series, so every earlier group's cases keep their order. Within each
-    /// group the control is picked first.
+    /// recovery tree, the shared-settlement series and the bound-owner series, so every earlier group's cases keep
+    /// their order. Within each group the control is picked first.
     /// </summary>
     internal static ConsultedLevelReentryCase BuildConsultedLevelReentry(SemanticChooser chooser)
     {
-        var group = chooser.Pick("reentry.group", 5);
+        var group = chooser.Pick("reentry.group", 6);
         var outerControl = chooser.Pick("reentry.outerControl", 2) == 1;
         switch (group)
         {
@@ -277,7 +277,7 @@ internal static class SemanticGrammar
                     ConsultedLevelReentryFamily.Route.Name, ConsultedLevelReentryFamily.InsideReader.Member,
                     ConsultedLevelReentryFamily.OutsideReader.Member, ConsultedLevelReentryFamily.OutsideRoute.Name, Recovering: true);
 
-            default:
+            case 4:
             {
                 // THE SHARED-SETTLEMENT SERIES: the absence series' program with M's own reader Z, at MaxFootprint - 1,
                 // MaxFootprint and MaxFootprint + 1 owners. The re-entry case's record also lists L, so it is full at the
@@ -289,6 +289,21 @@ internal static class SemanticGrammar
                     ConsultedLevelReentryFamily.Route.Qualified, ConsultedLevelReentryFamily.InsideReader.Nested,
                     ConsultedLevelReentryFamily.OutsideReader.Deeper, ConsultedLevelReentryFamily.OutsideRoute.Qualified, absent,
                     ReaderInM: true);
+            }
+
+            default:
+            {
+                // THE BOUND-OWNER SERIES: the qualified member reader's program inside MaxFootprint - 3 to MaxFootprint
+                // enclosing owners whose parameters U reads. At the root D's walk reads the bound-owner membership of each
+                // of them, of M and, in the re-entry case, of L: MaxFootprint - 1 to MaxFootprint + 2 memberships there,
+                // and one fewer in the control. No absence record holds more than L.
+                const int full = PropertyExposureResolver.SettlementShare.MaxFootprint;
+                int[] boundOwners = [full - 3, full - 2, full - 1, full];
+                var bound = boundOwners[chooser.Pick("reentry.boundOwners", boundOwners.Length)];
+                return new(outerControl ? ConsultedLevelReentryFamily.Binding.WrappedOuter : ConsultedLevelReentryFamily.Binding.WrappedBoth,
+                    ConsultedLevelReentryFamily.Route.Qualified, ConsultedLevelReentryFamily.InsideReader.Member,
+                    ConsultedLevelReentryFamily.OutsideReader.Deeper, ConsultedLevelReentryFamily.OutsideRoute.Qualified,
+                    BoundOwners: bound);
             }
         }
     }

@@ -26,8 +26,8 @@ namespace KatLang.ParserFuzz;
 /// landing the reader inside <c>L</c> settles <c>D</c>'s walk under a key above <c>L</c> that the share keeps for every
 /// site with a matching absence record, and the outside reader, checked from <c>L</c>'s parent, takes it and publishes
 /// <c>z@-1</c>: an owner on no level of its chain. The series' overflowed inside record already restricts reuse to
-/// its own site. In the CONTROL of each shape the binding is owned at an outer level: <c>U</c> reads only <c>m</c>,
-/// which both readers reach, so nothing depends on the landing.</para>
+/// its own site. In each CONTROL <c>U</c> reads <c>m</c> and omits <c>z</c>. Both sides of the bound-owner pairs
+/// also read every enclosing <c>vk</c>. Both readers reach every binding the control reads.</para>
 ///
 /// <para><b>The base.</b> Its 27 re-entry cases take every (route, inside reader, outside reader) of the first three
 /// routes and inside readers once. Their binding is <c>(r + i + o) mod 3</c> over (<see cref="Binding.RootLevel"/>,
@@ -58,6 +58,17 @@ namespace KatLang.ParserFuzz;
 /// lists <c>L</c>, whose <c>z</c> is on no level of <c>M</c>'s chain. It is complete at <c>MaxFootprint - 1</c> owners and
 /// unavailable from <c>MaxFootprint</c>. The control's record lists the owners alone and is unavailable only at
 /// <c>MaxFootprint + 1</c>.</para>
+///
+/// <para><b>The bound-owner series</b> (2026-12-04, last) separates the bound-owner footprint from the absence record.
+/// It is the qualified member reader's program with the deeper outside reader (<c>public B = M.L.D</c> as <c>L</c>'s
+/// output, <c>P.R.X = M.L.D + r</c>) inside <see cref="ConsultedLevelReentryCase.BoundOwners"/> enclosing owners
+/// <c>Wk(vk)</c>, each of whose output is its call of the next, and <c>U</c> also reads every <c>vk</c>. <c>B</c>'s
+/// reference leaves <c>L</c>, <c>M</c> and every <c>Wk</c> through those outputs, so each level above settles it with
+/// the owners below as its BOUND owners, and <c>D</c>'s walk reads the membership of each one whose parameter
+/// <c>U</c> reads: present, so no entry of an absence record. At the program's root that is every <c>Wk</c>,
+/// <c>M</c> and, in a re-entry case, <c>L</c>. The series takes <c>MaxFootprint - 3</c> to <c>MaxFootprint</c>
+/// enclosing owners, so the re-entry case's footprint passes <c>MaxFootprint</c> from the third count and the
+/// control's at the fourth, while no absence record of either holds more than <c>L</c>.</para>
 /// </summary>
 internal static class ConsultedLevelReentryFamily
 {
@@ -134,14 +145,14 @@ internal static class ConsultedLevelReentryFamily
         /// <summary><c>z + m</c>: <c>L</c>'s <c>z</c> and the enclosing <c>M</c>'s <c>m</c>.</summary>
         WrappedBoth,
 
-        /// <summary>THE CONTROL: <c>m</c> alone, owned at <c>M</c>, a level both readers reach.</summary>
+        /// <summary>The control reads <c>M</c>'s <c>m</c> and omits <c>L</c>'s <c>z</c>.</summary>
         WrappedOuter,
     }
 
     /// <summary>
     /// The base's 27 re-entry cases in (route, inside reader, outside reader) order and their 27 controls, then the
-    /// qualified re-entry cases, the absence series, the recovery tree and the shared-settlement series, each group's
-    /// re-entry cases before its controls.
+    /// qualified re-entry cases, the absence series, the recovery tree, the shared-settlement series and the bound-owner
+    /// series, each group's re-entry cases before its controls.
     /// </summary>
     internal static IReadOnlyList<ConsultedLevelReentryCase> Cases { get; } = Build();
 
@@ -175,6 +186,10 @@ internal static class ConsultedLevelReentryFamily
 /// The shared-settlement series: <c>M</c> also declares its own reader <c>public Z = M.L.D + m</c> after <c>P</c>, whose
 /// settlement of <c>D</c>'s walk from <c>M</c> is computed before either other reader's.
 /// </param>
+/// <param name="BoundOwners">
+/// The bound-owner series: how many owners <c>Wk(vk) = { … ⏎ Wk+1(k + 1) }</c> enclose <c>M</c>, the innermost one's
+/// output being <c>M(1)</c>, with <c>U</c> also reading every <c>vk</c>. Other groups have none.
+/// </param>
 internal sealed partial record ConsultedLevelReentryCase(
     ConsultedLevelReentryFamily.Binding Binding,
     ConsultedLevelReentryFamily.Route Route,
@@ -183,7 +198,8 @@ internal sealed partial record ConsultedLevelReentryCase(
     ConsultedLevelReentryFamily.OutsideRoute OutsideRoute,
     int AbsentOwners = 0,
     bool Recovering = false,
-    bool ReaderInM = false)
+    bool ReaderInM = false,
+    int BoundOwners = 0)
 {
     /// <summary>Whether this is the control of its shape: the binding is owned at an outer level.</summary>
     public bool IsControl => Binding == ConsultedLevelReentryFamily.Binding.WrappedOuter;
@@ -209,19 +225,20 @@ internal sealed partial record ConsultedLevelReentryCase(
 
     /// <summary>
     /// Whether the program declares <c>Apply(f) = 0</c> first: every case but the hand-written program itself (the
-    /// absence series at no absent owner), which reads no <c>Apply</c>.
+    /// absence series at no absent owner) and the bound-owner series, which read no <c>Apply</c>.
     /// </summary>
-    public bool DeclaresApply => !InAbsenceSeries || AbsentOwners > 0;
+    public bool DeclaresApply => (!InAbsenceSeries || AbsentOwners > 0) && BoundOwners == 0;
 
     /// <summary>
     /// The stable case id: <c>clr/{binding}/{route}-{inside reader}/{outside reader}-{outside route}</c>, then
-    /// <c>/absent-{n}</c> for absent owners, <c>/recovery</c> for a recovery tree and <c>/reader-in-m</c> for the
-    /// shared-settlement series.
+    /// <c>/absent-{n}</c> for absent owners, <c>/recovery</c> for a recovery tree, <c>/reader-in-m</c> for the
+    /// shared-settlement series and <c>/bound-{n}</c> for the bound-owner series.
     /// </summary>
     public string Id => $"clr/{Kebab(Binding)}/{Kebab(Route)}-{Kebab(Inside)}/{Kebab(Outside)}-{Kebab(OutsideRoute)}"
         + (AbsentOwners > 0 ? string.Create(CultureInfo.InvariantCulture, $"/absent-{AbsentOwners}") : "")
         + (Recovering ? "/recovery" : "")
-        + (ReaderInM ? "/reader-in-m" : "");
+        + (ReaderInM ? "/reader-in-m" : "")
+        + (BoundOwners > 0 ? string.Create(CultureInfo.InvariantCulture, $"/bound-{BoundOwners}") : "");
 
     /// <summary>The source program (LF line ends, two-space indentation, a final LF).</summary>
     public string Source
@@ -247,6 +264,7 @@ internal sealed partial record ConsultedLevelReentryCase(
                 _ => "z",
             };
             var absentReads = string.Join(", ", Enumerable.Range(1, AbsentOwners).Select(static k => string.Create(CultureInfo.InvariantCulture, $"Q{k}.V")));
+            binder += string.Concat(Enumerable.Range(1, BoundOwners).Select(static k => string.Create(CultureInfo.InvariantCulture, $" + v{k}")));
 
             var level = new List<string>
             {
@@ -288,17 +306,31 @@ internal sealed partial record ConsultedLevelReentryCase(
                 text.Append("Apply(f) = 0\n");
             for (var k = 1; k <= AbsentOwners; k++)
                 text.Append(CultureInfo.InvariantCulture, $"Q{k}(a{k}) = {{ public V = a{k}\n  V }}\n");
+            // The bound-owner series' enclosing owners, outermost first: each one's output is its call of the next.
+            var indent = "";
+            for (var k = 1; k <= BoundOwners; k++)
+            {
+                text.Append(indent).Append(CultureInfo.InvariantCulture, $"W{k}(v{k}) = {{\n");
+                indent += "  ";
+            }
+
             if (Wrapped)
             {
-                text.Append("M(m) = {\n");
+                text.Append(indent).Append("M(m) = {\n");
                 foreach (var line in body)
-                    text.Append("  ").Append(line).Append('\n');
-                text.Append(InAbsenceSeries ? "}\nM(4)\n" : "}\nM(1)\n");
+                    text.Append(indent).Append("  ").Append(line).Append('\n');
+                text.Append(indent).Append("}\n").Append(indent).Append(InAbsenceSeries ? "M(4)\n" : "M(1)\n");
             }
             else
             {
                 foreach (var line in body)
                     text.Append(line).Append('\n');
+            }
+
+            for (var k = BoundOwners; k >= 1; k--)
+            {
+                indent = indent[2..];
+                text.Append(indent).Append("}\n").Append(indent).Append(CultureInfo.InvariantCulture, $"W{k}({k})\n");
             }
 
             return text.ToString();

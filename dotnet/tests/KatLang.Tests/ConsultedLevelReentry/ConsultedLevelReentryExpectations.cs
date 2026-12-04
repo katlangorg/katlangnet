@@ -18,7 +18,8 @@ internal sealed partial record ConsultedLevelReentryCase
     public string LeanName => $"clr{Binding}{Route}{Inside}{Outside}{OutsideRoute}"
         + (AbsentOwners > 0 ? string.Create(CultureInfo.InvariantCulture, $"Absent{AbsentOwners}") : "")
         + (Recovering ? "Recovery" : "")
-        + (ReaderInM ? "ReaderInM" : "");
+        + (ReaderInM ? "ReaderInM" : "")
+        + (BoundOwners > 0 ? string.Create(CultureInfo.InvariantCulture, $"Bound{BoundOwners}") : "");
 
     /// <summary>
     /// THE CONSTRUCTED CLASSIFICATION of every declaration. <c>D</c> reads <c>C</c> through the open of <c>T.U</c>, whose
@@ -33,13 +34,20 @@ internal sealed partial record ConsultedLevelReentryCase
     /// own reader <c>Z</c> is such an outside reader at <c>M</c> itself and also adds <c>m</c>, so it requires <c>m</c> at
     /// position 0 alone. Every other declaration is exported; a recovery tree's declarations are classified as their
     /// clean counterparts'.
+    ///
+    /// <para>The bound-owner series' <c>U</c> also reads the parameter <c>vk</c> of every enclosing owner <c>Wk</c>, so
+    /// every declaration that requires what is bound above <c>L</c> requires each <c>vk</c> too, the innermost owner's
+    /// one level above <c>m</c> and each further one a level higher. <c>M</c>, whose output reads <c>L</c>, requires them
+    /// from position 0, and each <c>Wk</c>, whose output calls the next owner, requires those of the owners around it.
+    /// The outermost owner is exported.</para>
     /// </summary>
     public IReadOnlyList<ExpectedDeclaration> ExpectedDeclarations
     {
         get
         {
             var declarations = new List<ExpectedDeclaration>();
-            string[] owner = Wrapped ? ["#", "M"] : ["#"];
+            string[] enclosing = [.. Enumerable.Range(1, BoundOwners).Select(static k => string.Create(CultureInfo.InvariantCulture, $"W{k}"))];
+            string[] owner = Wrapped ? ["#", .. enclosing, "M"] : ["#"];
             var outer = ReadsOuterBinder;
 
             if (DeclaresApply)
@@ -51,8 +59,10 @@ internal sealed partial record ConsultedLevelReentryCase
                 Add(["#", name, "V"], (string.Create(CultureInfo.InvariantCulture, $"a{k}"), 0));
             }
 
+            for (var k = 1; k <= BoundOwners; k++)
+                Add(["#", .. enclosing[..k]], Enclosing(0, k - 1));
             if (Wrapped)
-                Add(["#", "M"]);
+                Add(owner, Enclosing(0, BoundOwners));
             Add([.. owner, "L"], OuterOnly(0));
             Add([.. owner, "L", "T"]);
             Add([.. owner, "L", "T", "U"], Binders(1));
@@ -95,11 +105,20 @@ internal sealed partial record ConsultedLevelReentryCase
 
             return declarations;
 
-            // The binding at a declaration whose distance to L is `level`: z at L, m one level above it.
+            // The binding at a declaration whose distance to L is `level`: z at L, and what is bound above L from one level
+            // above it.
             (string, int)[] Binders(int level)
-                => [.. outer ? [("m", level + 1)] : Array.Empty<(string, int)>(), .. ReadsLevelBinder ? [("z", level)] : Array.Empty<(string, int)>()];
+                => [.. OuterOnly(level + 1), .. ReadsLevelBinder ? [("z", level)] : Array.Empty<(string, int)>()];
 
-            (string, int)[] OuterOnly(int depth) => outer ? [("m", depth)] : [];
+            // What U reads of the levels above L, at a declaration whose distance to M is `depth`: m, and the parameter of
+            // every owner that encloses M.
+            (string, int)[] OuterOnly(int depth)
+                => [.. outer ? [("m", depth)] : Array.Empty<(string, int)>(), .. Enclosing(depth + 1, BoundOwners)];
+
+            // The parameters of the `count` outermost enclosing owners, at a declaration whose distance to the innermost
+            // of them is `depth`: each further owner is one level higher.
+            (string, int)[] Enclosing(int depth, int count)
+                => [.. Enumerable.Range(1, count).Select(k => (string.Create(CultureInfo.InvariantCulture, $"v{k}"), depth + count - k))];
 
             void Add(string[] path, params (string Name, int Depth)[] requirements)
                 => declarations.Add(new(path, [.. requirements.OrderBy(static r => r.Name, StringComparer.Ordinal).ThenBy(static r => r.Depth)]));

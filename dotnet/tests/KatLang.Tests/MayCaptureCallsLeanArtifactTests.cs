@@ -32,6 +32,13 @@ namespace KatLang.Tests;
 /// <para>If C#'s verdict on a program changes, this test fails (regenerate and review the diff); if Lean's predicate
 /// disagrees with a recorded verdict, <c>lake build KatLangArityLaws</c> fails on that program's guard.</para>
 ///
+/// <para><b>The lists have a second reader.</b> <c>lean/KatLangArityLaws/ExposureJudgmentCorpus.lean</c> (Q-59)
+/// compares THE EXPOSURE JUDGMENT with C#'s published classification on the six lists of source programs
+/// (<see cref="SourceCorpora"/>) and runs its controls on every program with a local-only member. This generator owns
+/// the lists, so it also states, per list, in how many programs C# published such a member
+/// (<see cref="LocalOnlyCountName"/>), counted from the published metadata; that file requires the controls to change
+/// exactly that many. A count moves only in a regenerated diff of the artifact.</para>
+///
 /// Regenerate with:
 ///   $env:KATLANG_REGENERATE_MAY_CAPTURE_CALLS = "1"
 ///   dotnet test ./dotnet/tests/KatLang.Tests/KatLang.Tests.csproj --filter MayCaptureCallsLeanArtifact
@@ -64,6 +71,17 @@ public class MayCaptureCallsLeanArtifactTests
         (ReentryCorpus, "ConsultedLevelReentryFamily", "consultedLevelReentryPrograms"),
     ];
 
+    /// <summary>
+    /// The corpora of SOURCE programs, in emission order: the lists THE EXPOSURE JUDGMENT is compared on (Q-59,
+    /// <c>lean/KatLangArityLaws/ExposureJudgmentCorpus.lean</c>). The other two hold host-built trees, which a host
+    /// annotates and the judgment does not concern.
+    /// </summary>
+    internal static readonly IReadOnlyList<string> SourceCorpora =
+        [SpecCorpus, ExplorerCorpus, GeneratedCorpus, ModuleCorpus, LoopTempCorpus, ReentryCorpus];
+
+    /// <summary>The Lean name of a source list's count of programs with a local-only member.</summary>
+    internal static string LocalOnlyCountName(string listName) => listName + "WithLocalOnlyMember";
+
     /// <summary>Why a corpus program has no guard.</summary>
     internal enum GateExclusion
     {
@@ -91,10 +109,12 @@ public class MayCaptureCallsLeanArtifactTests
 
     /// <summary>
     /// One corpus program: guarded (<see cref="LeanReference"/> and <see cref="MayCaptureCalls"/> set) or excluded
-    /// (<see cref="Exclusion"/> set).
+    /// (<see cref="Exclusion"/> set). <see cref="HasLocalOnlyMember"/>: the guarded tree publishes a declaration that
+    /// requires an enclosing owner's binding, anywhere in it.
     /// </summary>
     internal sealed record GateProgram(
-        string Corpus, string Id, string? LeanReference, bool MayCaptureCalls, bool HasMetaBinder, GateExclusion? Exclusion);
+        string Corpus, string Id, string? LeanReference, bool MayCaptureCalls, bool HasMetaBinder, GateExclusion? Exclusion,
+        bool HasLocalOnlyMember = false);
 
     private static readonly Lazy<Task<IReadOnlyList<GateProgram>>> Programs = new(BuildProgramsAsync);
 
@@ -213,12 +233,55 @@ public class MayCaptureCallsLeanArtifactTests
         }
     }
 
-    // The checked baseline of 2026-12-04, recounted from the generated artifact's partition: 4,712 guarded programs,
-    // 773 that may capture calls and 3,939 that cannot. The previous floors (3,865 and 499 from 2026-11-21, 3,366 from
+    // The checked baseline of 2026-12-04, recounted from the generated artifact's partition: 4,720 guarded programs,
+    // 773 that may capture calls and 3,947 that cannot (4,712 and 3,939 before the re-entry family's bound-owner
+    // series, eight programs that cannot). The previous floors (3,865 and 499 from 2026-11-21, 3,366 from
     // 2026-11-18) trailed the corpus by 841 guarded programs (4,706 on 2026-12-03).
-    private const int MinimumGuardedPrograms = 4712;
+    private const int MinimumGuardedPrograms = 4720;
     private const int MinimumFiredPrograms = 773;
-    private const int MinimumQuietPrograms = 3939;
+    private const int MinimumQuietPrograms = 3947;
+
+    /// <summary>
+    /// The exposure controls' ratchet (Q-59). Per list of source programs, the number in which C# published a
+    /// local-only member, which is the number the artifact states and <c>ExposureJudgmentCorpus.lean</c> requires the
+    /// controls to change. The floors may only be RAISED, or lowered in a reviewed diff that deliberately removes
+    /// corpus cases; the loaded-module list holds none. Every consulted-level re-entry program has one: <c>D</c>
+    /// requires the binding <c>U</c> reads.
+    /// </summary>
+    [Fact]
+    public async Task ControlRatchet_EverySourceListKeepsItsProgramsWithLocalOnlyMembers()
+    {
+        var guarded = (await Programs.Value).Where(static p => p.LeanReference is not null).ToList();
+        Assert.Equal(SourceCorpora, MinimumLocalOnlyPrograms.Select(static floor => floor.Corpus));
+        foreach (var (corpus, floor) in MinimumLocalOnlyPrograms)
+        {
+            var count = guarded.Count(p => p.Corpus == corpus && p.HasLocalOnlyMember);
+            Assert.True(count >= floor, $"{corpus}: {count} programs with a local-only member < {floor}");
+        }
+
+        Assert.All(guarded.Where(static p => p.Corpus == ReentryCorpus), static p => Assert.True(p.HasLocalOnlyMember, p.Id));
+        Assert.All(guarded.Where(static p => !SourceCorpora.Contains(p.Corpus)), static p => Assert.Contains(p.Corpus, new[] { ExplorerInternalCorpus, HostParentCorpus }));
+
+        // The artifact states one count per source list and none for a host-built one.
+        var artifact = GenerateArtifact(await Programs.Value);
+        foreach (var (corpus, _, listName) in Corpora)
+        {
+            var stated = artifact.Split('\n').Count(line => line.StartsWith($"def {LocalOnlyCountName(listName)} : Nat := ", StringComparison.Ordinal));
+            Assert.Equal(SourceCorpora.Contains(corpus) ? 1 : 0, stated);
+        }
+    }
+
+    // The checked baseline of 2026-12-04: 399 of the 4,435 source programs. Lean's own count of the programs its
+    // controls change was 161, 66, 44, 0, 36 and 84 before the bound-owner series (`#eval controlled …`), list by list.
+    private static readonly (string Corpus, int Floor)[] MinimumLocalOnlyPrograms =
+    [
+        (SpecCorpus, 161),
+        (ExplorerCorpus, 66),
+        (GeneratedCorpus, 44),
+        (ModuleCorpus, 0),
+        (LoopTempCorpus, 36),
+        (ReentryCorpus, 92),
+    ];
 
     [Fact]
     public async Task OpenTargetRefusalCases_StillRequireCallCapture()
@@ -417,8 +480,20 @@ public class MayCaptureCallsLeanArtifactTests
                 $"{corpus}:{id}: the Lean corpus has no definition {leanReference}.");
             Assert.True(definition == "  " + encoding,
                 $"{corpus}:{id}: the admitted tree differs from the Lean definition {leanReference}.");
-            return new GateProgram(corpus, id, leanReference, facts.MayCaptureCalls, facts.HasMetaBinder, Exclusion: null);
+            var members = new LocalOnlyMemberFinder();
+            members.VisitExpr(tree);
+            return new GateProgram(corpus, id, leanReference, facts.MayCaptureCalls, facts.HasMetaBinder, Exclusion: null, members.Found);
         }
+    }
+
+    // Whether a tree publishes a local-only member, by the harness's one walk of published requirement metadata: every
+    // declaration, those written inside expressions and clauses included.
+    private sealed class LocalOnlyMemberFinder : PublishedRequirementWalker
+    {
+        public bool Found { get; private set; }
+
+        protected override void VisitRequirements(Property property)
+            => Found |= property.Exposure == PropertyExposure.LocalOnlyCapturedAncestorParameters;
     }
 
     private static Algorithm ParseRoot(string corpus, string id, string source)
@@ -485,6 +560,8 @@ public class MayCaptureCallsLeanArtifactTests
             builder.Append(CultureInfo.InvariantCulture,
                 $"  {corpus}: {Count(ofCorpus.Count)} programs, {Count(guardedOfCorpus.Count)} guarded " +
                 $"({Count(guardedOfCorpus.Count(static p => p.MayCaptureCalls))} may capture calls)");
+            if (SourceCorpora.Contains(corpus))
+                builder.Append(CultureInfo.InvariantCulture, $", {Count(guardedOfCorpus.Count(static p => p.HasLocalOnlyMember))} with a local-only member");
             foreach (var group in ofCorpus.Where(static p => p.Exclusion is not null).GroupBy(static p => p.Exclusion!.Value).OrderBy(static g => g.Key))
                 builder.Append(CultureInfo.InvariantCulture, $", {Count(group.Count())} excluded: {Describe(group.Key)}");
             builder.Append('\n');
@@ -495,6 +572,12 @@ public class MayCaptureCallsLeanArtifactTests
             Exclusion rules that currently exclude nothing: a tree the structural preflight refuses (no
             run admits it); a tree that holds a deferred module region (C#'s first clause; Lean has no
             deferred region); a hand-authored Lean program.
+
+            Each list of SOURCE programs also states in how many of its programs C# published a local-only
+            member (`…WithLocalOnlyMember`, counted here from the published metadata of the same trees).
+            `ExposureJudgmentCorpus.lean` (Q-59) requires the exposure judgment's controls to change exactly
+            that many programs of the list. The host-built lists (explorer-internal, host-parent) are
+            outside that judgment and state no count.
 
             Regenerate from the repo root with:
               $env:KATLANG_REGENERATE_MAY_CAPTURE_CALLS = "1"
@@ -522,7 +605,16 @@ public class MayCaptureCallsLeanArtifactTests
             builder.Append("\n]\n");
             builder.Append(CultureInfo.InvariantCulture, $"#guard {listName}.length == {guardedOfCorpus.Count}\n");
             builder.Append(CultureInfo.InvariantCulture,
-                $"#guard ({listName}.filter Expr.mayCaptureCalls).length == {guardedOfCorpus.Count(static p => p.MayCaptureCalls)}\n\n");
+                $"#guard ({listName}.filter Expr.mayCaptureCalls).length == {guardedOfCorpus.Count(static p => p.MayCaptureCalls)}\n");
+            if (SourceCorpora.Contains(corpus))
+            {
+                builder.Append("/-- The programs of this list in which C# published a local-only member (a declaration that requires an\n");
+                builder.Append("    enclosing owner's binding), counted from the published metadata of the trees listed above. -/\n");
+                builder.Append(CultureInfo.InvariantCulture,
+                    $"def {LocalOnlyCountName(listName)} : Nat := {guardedOfCorpus.Count(static p => p.HasLocalOnlyMember)}\n");
+            }
+
+            builder.Append('\n');
         }
 
         builder.Append(CultureInfo.InvariantCulture, $"-- {guarded.Count} gate guards over {programs.Count} corpus programs.\n");

@@ -248,7 +248,10 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   `Expr.mayCaptureCalls`. The file imports those corpus modules and re-emits no
   program: `MayCaptureCallsLeanArtifactTests` re-encodes each tree and requires it
   to equal the definition the corpus module holds, and every program without a
-  guard is excluded by a counted rule. Regenerate AFTER any of the seven corpus
+  guard is excluded by a counted rule. For each list of source programs it also
+  states in how many programs C# published a local-only member, the number
+  `KatLangArityLaws/ExposureJudgmentCorpus.lean` requires its controls to change
+  (Q-59). Regenerate AFTER any of the seven corpus
   artifacts with
   `$env:KATLANG_REGENERATE_MAY_CAPTURE_CALLS = "1"; dotnet test ./dotnet/tests/KatLang.Tests/KatLang.Tests.csproj --filter MayCaptureCallsLeanArtifact`
 - `lean/CoreTests/ModuleDifferential.lean` (MODULE-DIFF-1, imported by the
@@ -268,14 +271,15 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   `$env:KATLANG_REGENERATE_PLANNED_LOOP_TEMP_FAMILY = "1"; dotnet test ./dotnet/tests/KatLang.Tests/KatLang.Tests.csproj --filter PlannedLoopTempFamilyTests.GeneratedLeanModule`
 - `lean/CoreTests/ConsultedLevelReentryFamily.lean` (imported by the canonical
   `CoreTests` target) is an exposure artifact, not an evaluation artifact: it
-  holds the 84 clean generated programs of `ConsultedLevelReentryFamily`,
+  holds the 92 clean generated programs of `ConsultedLevelReentryFamily`,
   readers that re-enter a consulted level by name, through a transparent alias
-  or through the enclosing namespace's name, each with an outer-binding
+  or through the enclosing namespace's name, the last eight inside 13 to 16
+  enclosing owners, each with an outer-binding
   control, as their unmodified front-end trees, and guards each with Lean's
   own exposure derivation at the classification the generator constructs. The
   family's 2 recovery trees are not in it: the exposure judgment concerns
   elaborated source. It runs no program. `ConsultedLevelReentryFamilyTests`
-  checks the same classification on the C# side for all 86, and
+  checks the same classification on the C# side for all 94, and
   `KatLangArityLaws/ExposureJudgmentCorpus.lean` compares the trees' carried
   metadata with the derivation (Q-59). Regenerate BEFORE
   `MayCaptureCallsCorpus.lean` with
