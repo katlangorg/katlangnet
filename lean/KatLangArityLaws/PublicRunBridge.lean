@@ -5,8 +5,8 @@ open KatLang KatLang.EvaluatorCore
 /-!
 # R7-FU-01: the public-entry bridge for `runResultM`
 
-`runResultM` (`lean/KatLang.lean`) is the public entry: identification, validation, root wiring,
-ONE root production call (`evalProgramOutput` or `eval`), then `exportRunValue`. Its projections
+`runResultM` (`lean/KatLang.lean`) identifies and validates the program before the root step.
+The value path calls `evalRunValue` and passes its result to `exportRunValue`. Its projections
 `runResultWithState`/`runResult`/`runFlat` drop the state on an error, so every state claim here
 is made over `(runResultM e rootRows).runState s`, for EVERY root-row input facts `rootRows`
 (Q-42; a host-built tree passes none).
@@ -41,10 +41,13 @@ since FG-I1, validation (`validateExplicitParamOutputInvariantExpr` → `validat
 were proved PARAMETRIC in all three and stay so: the proofs never unfold them, they case-split on
 whatever outcome and state the validator yields and whatever tree identification yields
 (`runResultWith_oneCall`), and they assume no reachable-state, address or admission premise. What
-validation DOES is `ValidationFrame`: it returns its entry state, fails only with a
-`ValidatorError` and never yields the incomplete outcome (`validate_frame`,
-`validate_never_incomplete`), and its outcome does not depend on the entry state
-(`validate_state_independent`); identification keeps the root constructor (`identify_root_shape`);
+validation DOES is `ValidationFrame`: it is the lift of the pure public admission check
+`checkProgramAdmission`, so it returns that check's outcome and its entry state
+(`validate_runState`), fails only with a `ValidatorError` and never yields the incomplete outcome
+(`validate_frame`, `validate_never_incomplete`), and its outcome does not depend on the entry state
+(`validate_state_independent`); for every evaluator answer the composition is the root step from
+the entry state or the check's error with that state (`runResultWith_split_pure`); identification
+keeps the root constructor (`identify_root_shape`);
 and the public run keeps the address invariant from every `Inv` entry state (`public_inv`,
 `public_inv_from_empty`). What identification and root wiring do to identities is
 `CallableIdentityProvenance` § Entry and preparation.

@@ -202,20 +202,18 @@ theorem missingRootInputs_canon (wired : Algorithm) (rootRows : RootRowInputs) :
 theorem public_canonical (e : Expr) (rootRows : RootRowInputs) :
     CSound (runResultM e rootRows) (fun r => canon r) := by
   intro s hs
-  rw [PublicRunBridge.runResultM_is_production, PublicRunBridge.runResultWith_split, EvalM.bind_runState]
+  rw [PublicRunBridge.runResultM_is_production, ValidationFrame.runResultWith_split_pure]
   generalize (identifyPropertyExpr e).run' 0 = e'
-  have hst := (ValidationFrame.validate_frame e' s).1
-  rcases hv : (validateExplicitParamOutputInvariantExpr e').runState s with ⟨o, t⟩
-  rw [hv] at hst; simp only at hst; subst hst
   have hroot : ∀ e'' : Expr,
       CSound (EvalRec.evalRunValue evalUnbounded e'' { callStack := [preludeAlg] } [] >>= exportRunValue)
         (fun r => canon r) := fun e'' =>
     CSound.bind (production_canonical (.evalRunValue e'' { callStack := [preludeAlg] } []) canon_nil)
       (fun v hv => exportRunValue_canon hv)
-  cases o with
+  cases checkProgramAdmission e' with
   | error err => exact ⟨hs, fun r h => by cases h⟩
   | ok u =>
-    simp only
+    cases u
+    dsimp only
     unfold PublicRunBridge.rootRun
     cases e' with
     | algorithmExpr a =>

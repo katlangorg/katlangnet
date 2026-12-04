@@ -7,8 +7,9 @@ open KatLang KatLang.EvaluatorCore
 /-!
 # E-6 Tier 2: the total pre-evaluation validation and the public-run frame
 
-`runResultM` (`lean/KatLang.lean`) runs identification, then the pre-evaluation validation
-`validateExplicitParamOutputInvariantExpr`, then root wiring and ONE root production call. Since
+`runResultM` (`lean/KatLang.lean`) identifies the program and validates it with
+`validateExplicitParamOutputInvariantExpr`. An admitted program takes the root step from the
+entry state. That step makes at most one production call (`PublicRunBridge.rootRun_shape`). Since
 FG-I1 identification and wiring are total; since this module's task the validation is total too:
 `Algorithm.aliasCount`/`ScopeCtx.parentAliasCount`/`Expr.aliasCount`, `ScopeCtx.staticChain`,
 `validateAlgorithmTree`/`validateScopeTree`/`validateExprTree` and the HOST-LEAN-O6 scan
@@ -29,7 +30,10 @@ provenance check, and each `EvalM` entry is ONE explicit lift (`monadLift`) of i
   mutual companions). So `validate_frame` — the validation leaves the state unchanged and fails
   only with a `ValidatorError`; `validate_never_incomplete` — it never yields the incomplete
   outcome (`PublicRunBridge.Incomplete`); `validate_state_independent` — its outcome does not
-  depend on the entry state.
+  depend on the entry state. For every evaluator answer, the public composition is the root step
+  from the ENTRY state when the pure check admits the identified program, and the check's error
+  with that state when it refuses it (`runResultWith_split_pure`); the public address invariant,
+  the admitted-set run theorems and the canonical-value run read it.
 * **Identification keeps the root shape** (§ 4): `identify_root_shape`.
 * **The public address invariant** (§ 5, E-5's `runResultM`-level instance): `public_inv` — from
   every `AddressInvariant.Inv` entry state the public run ends in an `Inv` state, and a completed
@@ -719,6 +723,19 @@ theorem validate_state_independent (e : Expr) (s s' : EvalState) :
       ((validateExplicitParamOutputInvariantExpr e).runState s').1 := by
   rw [validate_runState, validate_runState]
 
+/-- **THE PUBLIC COMPOSITION OVER THE PURE CHECK, for every evaluator answer.** From every entry
+    state, `runResultWith rec` is the root step over `rec` from that ENTRY state when the public
+    admission check accepts the identified program, and the check's error with the entry state when
+    it refuses it. Production (`PublicRunBridge.runResultM_is_production`), every fuel `evalFuel n`
+    and every other evaluator answer are instances: the check reads no answer and no state. -/
+theorem runResultWith_split_pure (rec : EvalRec) (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
+    (PublicRunBridge.runResultWith rec e rootRows).runState s =
+      match checkProgramAdmission ((identifyPropertyExpr e).run' 0) with
+      | .ok () => (PublicRunBridge.rootRun rec ((identifyPropertyExpr e).run' 0) rootRows).runState s
+      | .error err => (.error err, s) := by
+  rw [PublicRunBridge.runResultWith_split, EvalM.bind_runState, validate_runState]
+  cases checkProgramAdmission ((identifyPropertyExpr e).run' 0) <;> rfl
+
 /-! ## 4. Identification keeps the root shape -/
 
 /-- Whether an expression is a block root. -/
@@ -811,15 +828,13 @@ theorem public_inv (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (hs : A
     AddressInvariant.Inv ((runResultM e rootRows).runState s).2 ∧
     ∀ r, ((runResultM e rootRows).runState s).1 = .ok r →
       AddressInvariant.RV ((runResultM e rootRows).runState s).2.needs r := by
-  rw [PublicRunBridge.runResultM_is_production, PublicRunBridge.runResultWith_split, EvalM.bind_runState]
+  rw [PublicRunBridge.runResultM_is_production, runResultWith_split_pure]
   generalize (identifyPropertyExpr e).run' 0 = e'
-  have hst := (validate_frame e' s).1
-  rcases hv : (validateExplicitParamOutputInvariantExpr e').runState s with ⟨o, t⟩
-  rw [hv] at hst; simp only at hst; subst hst
-  cases o with
+  cases checkProgramAdmission e' with
   | error err => exact ⟨hs, fun r h => by cases h⟩
   | ok u =>
-    simp only
+    cases u
+    dsimp only
     unfold PublicRunBridge.rootRun
     cases e' with
     | algorithmExpr a =>

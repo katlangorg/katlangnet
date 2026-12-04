@@ -14,9 +14,9 @@ not depend on the entry state. This module states WHICH trees it accepts.
   every algorithm node satisfies its node conditions (no singleton sequence pattern, at most one
   collecting capture per level, no repeated name over a collector, no invalid `meta` parameter,
   explicit parameters only with output, no collecting binder directly among a clause family's
-  call arguments (Q-47), uniform clause-family arities, a static-path alias target
-  whose static chase meets no alias twice), with the static chain and alias count the validator
-  uses at that node, and every child the validator visits — opens, properties, output rows,
+  call arguments (Q-47), uniform clause-family arities, an alias target that is either a static
+  path or a runtime alias row, and no static alias cycle), with the static chain and alias count
+  the validator uses at that node, and every child the validator visits — opens, properties, output rows,
   branch bodies, alias targets, host-built parent scopes and their members, every
   subexpression — is admitted in turn. `Admitted e` adds the HOST-LEAN-O6 provenance check.
 * **The characterization** (§ 3): `validate_ok_iff` — the validation of `e` returns `ok` (from
@@ -33,9 +33,11 @@ not depend on the entry state. This module states WHICH trees it accepts.
   validator error and its entry state (`public_refused`); if it is, the public run IS the root
   step (`public_admitted`). Admission says nothing about a missing root input: that is a failure
   of the root step, raised where the rows require it (`missingRootInputsWith`), never a refusal.
-  In pure form (`public_split_pure`): the public run is the root step from the ENTRY state when
-  `checkProgramAdmission` accepts the identified tree, and its error with the entry state when it
-  refuses it. The outcome-form incompletion corollary: the public outcome is
+  In pure form (`public_split_pure`, production's instance of
+  `ValidationFrame.runResultWith_split_pure`): the public run is the root step from the ENTRY state
+  when `checkProgramAdmission` accepts the identified tree, and its error with the entry state when
+  it refuses it; `public_refused` and `public_admitted` read it with the pure characterization and
+  the pure error range. The outcome-form incompletion corollary: the public outcome is
   incomplete exactly when the identified tree is admitted and the root step is incomplete
   (`public_incomplete_iff_root`), from `EvalState.empty` in fuel form
   (`public_incomplete_from_empty`). This relates outcomes only, through
@@ -271,8 +273,8 @@ termination_by sizeOf a
 decreasing_by validation_decreasing
 
 /-- **AN ADMITTED HOST-BUILT PARENT SCOPE**: its opens and property algorithms, in the scope's
-    own static chain (`ScopeCtx.staticChain`), and its own parent. Its `output` and `branches` are
-    identity data the validator does not walk, so they are unconstrained. -/
+    own static chain (`ScopeCtx.staticChain`), and its own parent. This structural predicate skips
+    the scope's `output` and `branches`. The separate host-provenance scan visits both fields. -/
 def AdmittedScope (s : ScopeCtx) (aliases : Nat) : Prop :=
   match s with
   | .mk parent? _ op pr _ _ _ _ =>
@@ -426,18 +428,10 @@ theorem validate_ok_iff (e : Expr) (s : EvalState) :
 theorem validate_error_iff (e : Expr) (s : EvalState) :
     (∃ err, (validateExplicitParamOutputInvariantExpr e).runState s = (.error err, s) ∧ ValidatorError err) ↔
       ¬ Admitted e := by
-  rw [← validate_ok_iff e s]
-  have hst := (validate_frame e s).1
-  constructor
-  · rintro ⟨err, h, -⟩ hok
-    rw [h] at hok; cases hok
-  · intro hno
-    rcases hr : (validateExplicitParamOutputInvariantExpr e).runState s with ⟨o, t⟩
-    have ht : t = s := by have h0 := hst; rw [hr] at h0; exact h0
-    rw [hr] at hno; simp only at hno
-    cases o with
-    | ok u => exact absurd rfl hno
-    | error err => exact ⟨err, by rw [ht], (validate_frame e s).2 err (by rw [hr])⟩
+  rw [validate_runState, ← checkProgramAdmission_ok_iff]
+  cases hc : checkProgramAdmission e with
+  | ok u => cases u; exact ⟨fun ⟨_, he, _⟩ => (nomatch he), fun hno => absurd rfl hno⟩
+  | error err => exact ⟨fun _ hok => (nomatch hok), fun _ => ⟨err, rfl, checkProgramAdmission_range e err hc⟩⟩
 
 /-- The algorithm-level validation (`validateExplicitParamOutputInvariant`) passes exactly on
     `AdmittedRoot`. -/
@@ -473,25 +467,23 @@ theorem public_split_pure (e : Expr) (rootRows : RootRowInputs) (s : EvalState) 
       match checkProgramAdmission (identified e) with
       | .ok () => (rootRun evalUnbounded (identified e) rootRows).runState s
       | .error err => (.error err, s) := by
-  rw [public_split, validate_runState]
-  cases checkProgramAdmission (identified e) <;> rfl
+  rw [runResultM_is_production]
+  exact runResultWith_split_pure evalUnbounded e rootRows s
 
 /-- **A REFUSED PUBLIC RUN.** Outside the admitted set the public run fails with a validator
     error and returns its entry state: nothing is evaluated. -/
 theorem public_refused (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (h : ¬ Admitted (identified e)) :
     ∃ err, (runResultM e rootRows).runState s = (.error err, s) ∧ ValidatorError err := by
-  obtain ⟨err, hv, herr⟩ := (validate_error_iff _ s).2 h
-  exact ⟨err, by rw [public_split, hv], herr⟩
+  rw [public_split_pure]
+  cases hc : checkProgramAdmission (identified e) with
+  | ok u => cases u; exact absurd ((checkProgramAdmission_ok_iff _).1 hc) h
+  | error err => exact ⟨err, rfl, checkProgramAdmission_range _ err hc⟩
 
-/-- **AN ADMITTED PUBLIC RUN** is its root step — wiring, the zero-supply gate and ONE root
-    production call — from the entry state. -/
+/-- **AN ADMITTED PUBLIC RUN** takes the root step from the entry state. The zero-supply gate
+    can report a missing input before any evaluator call (`missingRootInputsWith`). -/
 theorem public_admitted (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (h : Admitted (identified e)) :
     (runResultM e rootRows).runState s = (rootRun evalUnbounded (identified e) rootRows).runState s := by
-  have hok := (validate_ok_iff _ s).2 h
-  have hst := (validate_frame (identified e) s).1
-  rw [public_split]
-  rcases hr : (validateExplicitParamOutputInvariantExpr (identified e)).runState s with ⟨o, t⟩
-  rw [hr] at hok hst; simp only at hok hst; subst hok hst; rfl
+  rw [public_split_pure, (checkProgramAdmission_ok_iff _).2 h]
 
 /-- **PUBLIC INCOMPLETION, OUTCOME FORM.** From any entry state, the public outcome is the
     incomplete one exactly when the identified tree is admitted and the root step's outcome is
@@ -517,21 +509,22 @@ theorem public_incomplete_from_empty (e : Expr) (rootRows : RootRowInputs) :
         ∀ n, Incomplete ((rootRun (evalFuel n) (identified e) rootRows).runState EvalState.empty).1 := by
   rw [public_incomplete_iff]
   by_cases h : Admitted (identified e)
-  · have hok := (validate_ok_iff _ EvalState.empty).2 h
-    have hst := (validate_frame (identified e) EvalState.empty).1
-    have hsplit : ∀ n, (runResultWith (evalFuel n) e rootRows).runState EvalState.empty =
+  · have hsplit : ∀ n, (runResultWith (evalFuel n) e rootRows).runState EvalState.empty =
         (rootRun (evalFuel n) (identified e) rootRows).runState EvalState.empty := fun n => by
-      rw [runResultWith_split, EvalM.bind_runState]
-      rcases hr : (validateExplicitParamOutputInvariantExpr (identified e)).runState EvalState.empty with ⟨o, t⟩
-      rw [hr] at hok hst; simp only at hok hst; subst hok hst; rfl
+      rw [runResultWith_split_pure, (checkProgramAdmission_ok_iff _).2 h]
     simp only [hsplit]
     exact ⟨fun hi => ⟨h, hi⟩, fun hi => hi.2⟩
-  · obtain ⟨err, hv, herr⟩ := (validate_error_iff _ EvalState.empty).2 h
-    have hsplit : ∀ n, (runResultWith (evalFuel n) e rootRows).runState EvalState.empty =
-        (.error err, EvalState.empty) := fun n => by
-      rw [runResultWith_split, EvalM.bind_runState, hv]
-    simp only [hsplit]
-    exact ⟨fun hi => absurd (hi 0) (by unfold Incomplete; intro he; cases he; exact herr.ne_fuelExhausted rfl),
-      fun hi => absurd hi.1 h⟩
+  · cases hc : checkProgramAdmission (identified e) with
+    | ok u => cases u; exact absurd ((checkProgramAdmission_ok_iff _).1 hc) h
+    | error err =>
+      have herr := checkProgramAdmission_range _ err hc
+      have hsplit : ∀ n, (runResultWith (evalFuel n) e rootRows).runState EvalState.empty =
+          (.error err, EvalState.empty) := fun n => by
+        rw [runResultWith_split_pure, hc]
+      simp only [hsplit]
+      exact ⟨fun hi => absurd (hi 0) (by
+          unfold Incomplete; intro he; cases he
+          exact herr.ne_fuelExhausted rfl),
+        fun hi => absurd hi.1 h⟩
 
 end KatLang.AdmittedSet

@@ -889,8 +889,9 @@ incomplete outcome. With no match, the replay returns the ordinary outcome and f
   on fuel. Fuel zero contributes no entry.
 - `BreakpointReplay.openBreakAt_ordered_prefix` identifies both histories with the actual
   fuel-indexed computations. `openRunStops_firstStop` equates the bit the differential reads
-  with existence of a first matching ordinary entry after public-root validation. The root
-  check excludes ordinary fuel exhaustion.
+  with existence of a first matching ordinary entry after public-root admission. Admission is
+  the lifted pure check, so those entries start at the run's entry state. The root check
+  excludes ordinary fuel exhaustion.
 
 The generated artifact imports the proof. The remaining assumptions concern the position of
 each event relative to its lookup.

@@ -19,8 +19,10 @@ handlers, and a stopped child bypasses their continuations. The induction includ
 early returns with no further request.
 
 `openRunStops_firstStop` applies the prefix theorem to the public zero-input root accepted by
-the differential. The approximation and avoiding-derivation lemmas below give the corresponding
-results in the evaluator core's flat order and its relational semantics.
+the differential. The run's admission is the lifted pure check `checkProgramAdmission`, which
+reads no state, so an admitted root's one recursive call is entered from the run's entry state
+(`openNameRun_runState`). The approximation and avoiding-derivation lemmas below give the
+corresponding results in the evaluator core's flat order and its relational semantics.
 
 The connection between a call entry or a state trace and the consuming lookup is site-specific.
 The remaining event-position assumptions are recorded in `docs/design/differential-observations.md`
@@ -223,7 +225,8 @@ abbrev openRunCall (root : Algorithm) : EvalCall :=
   .evalRunValue (.algorithmExpr root) { callStack := [preludeAlg] } []
 
 /-- THE PLAIN PUBLIC RUN of an algorithm root accepting zero inputs over the evaluator answer `rec`: the public entry's
-    validation, its one recursive call and its run boundary (`runResultM_eq_openNameRun`). -/
+    admission (the lifted pure check `checkProgramAdmission`), its one recursive call and its run boundary
+    (`runResultM_eq_openNameRun`). -/
 def openNameRun (rec : EvalRec) (root : Algorithm) : EvalM Result :=
   validateExplicitParamOutputInvariantExpr (.algorithmExpr root) >>= fun _ =>
     ((rec (openRunCall root) : EvalM Result) >>= exportRunValue)
@@ -236,34 +239,43 @@ theorem runResultM_eq_openNameRun (program : Expr) (rows : RootRowInputs) (root 
   simp only [runResultM, identified, ready, ite_true]
   rfl
 
-theorem openNameRun_runState_ok (rec : EvalRec) (root : Algorithm) (s t : EvalState) (u : Unit)
-    (h : (validateExplicitParamOutputInvariantExpr (.algorithmExpr root)).runState s = (.ok u, t)) :
-    (openNameRun rec root).runState s = ((rec (openRunCall root) : EvalM Result) >>= exportRunValue).runState t := by
-  unfold openNameRun
-  rw [EvalM.bind_runState, h]
+/-- The plain run's admission reads no state: from every entry state, an admitted root's one recursive call is entered
+    from that ENTRY state, and a refused root returns the check's error with the entry state, for every evaluator
+    answer. -/
+theorem openNameRun_runState (rec : EvalRec) (root : Algorithm) (s : EvalState) :
+    (openNameRun rec root).runState s =
+      match checkProgramAdmission (.algorithmExpr root) with
+      | .ok () => ((rec (openRunCall root) : EvalM Result) >>= exportRunValue).runState s
+      | .error e => (.error e, s) := by
+  unfold openNameRun validateExplicitParamOutputInvariantExpr
+  cases checkProgramAdmission (.algorithmExpr root) <;> rfl
 
-theorem openNameRun_runState_error (rec : EvalRec) (root : Algorithm) (s t : EvalState) (e : Error)
-    (h : (validateExplicitParamOutputInvariantExpr (.algorithmExpr root)).runState s = (.error e, t)) :
-    (openNameRun rec root).runState s = (.error e, t) := by
-  unfold openNameRun
-  rw [EvalM.bind_runState, h]
+theorem openNameRun_runState_ok (rec : EvalRec) (root : Algorithm) (s : EvalState)
+    (h : checkProgramAdmission (.algorithmExpr root) = .ok ()) :
+    (openNameRun rec root).runState s = ((rec (openRunCall root) : EvalM Result) >>= exportRunValue).runState s := by
+  rw [openNameRun_runState, h]
 
-/-- The replayed public run is the ordinary one at the same fuel, or its one recursive call, entered from the validated
-    state, is THE incomplete outcome, and so is the run. -/
+theorem openNameRun_runState_error (rec : EvalRec) (root : Algorithm) (s : EvalState) (e : Error)
+    (h : checkProgramAdmission (.algorithmExpr root) = .error e) :
+    (openNameRun rec root).runState s = (.error e, s) := by
+  rw [openNameRun_runState, h]
+
+/-- The replayed public run is the ordinary one at the same fuel, or the root is admitted and its one recursive call,
+    entered from the run's entry state, is THE incomplete outcome, and so is the run. -/
 theorem openNameRun_replay (stop : EvalCall → EvalState → Bool) (n : Nat) (root : Algorithm) (s : EvalState) :
     (openNameRun (openBreakAt stop n) root).runState s = (openNameRun (evalFuel n) root).runState s ∨
-      ∃ t, (validateExplicitParamOutputInvariantExpr (.algorithmExpr root)).runState s = (.ok (), t) ∧
-        (openBreakAt stop n (openRunCall root)).IsIncompleteAt t ∧
+      checkProgramAdmission (.algorithmExpr root) = .ok () ∧
+        (openBreakAt stop n (openRunCall root)).IsIncompleteAt s ∧
         (openNameRun (openBreakAt stop n) root).runState s = (.error .fuelExhausted, {}) := by
-  rcases hv : (validateExplicitParamOutputInvariantExpr (.algorithmExpr root)).runState s with ⟨o, t⟩
-  cases o with
+  cases hv : checkProgramAdmission (.algorithmExpr root) with
   | error e =>
     left
-    rw [openNameRun_runState_error _ root s t e hv, openNameRun_runState_error _ root s t e hv]
+    rw [openNameRun_runState_error _ root s e hv, openNameRun_runState_error _ root s e hv]
   | ok u =>
-    rw [openNameRun_runState_ok _ root s t u hv, openNameRun_runState_ok _ root s t u hv]
-    rcases openBreakAt_approx stop n (openRunCall root) t with hi | he
-    · refine .inr ⟨t, rfl, hi, ?_⟩
+    cases u
+    rw [openNameRun_runState_ok _ root s hv, openNameRun_runState_ok _ root s hv]
+    rcases openBreakAt_approx stop n (openRunCall root) s with hi | he
+    · refine .inr ⟨rfl, hi, ?_⟩
       unfold EvalM.IsIncompleteAt at hi
       rw [EvalM.bind_runState, hi]
     · left
@@ -290,26 +302,27 @@ def openRunStops (expr : Expr) (stop : EvalCall → EvalState → Bool) : Option
 theorem openReplayStops_false (stop : EvalCall → EvalState → Bool) (n : Nat) (root : Algorithm) (s : EvalState)
     (h : ((openNameRun (openBreakAt stop n) root).runState s).1.isIncomplete = false) :
     (openNameRun (openBreakAt stop n) root).runState s = (openNameRun (evalFuel n) root).runState s := by
-  rcases openNameRun_replay stop n root s with he | ⟨_, _, _, hrun⟩
+  rcases openNameRun_replay stop n root s with he | ⟨_, _, hrun⟩
   · exact he
   · rw [hrun] at h
     cases h
 
-/-- A replay that stops, of an ordinary run that completes, stopped at the run's one recursive call: entered from the
-    validated state, that call's ordinary answer completes and no ordinary derivation of it avoids the stop points. -/
+/-- A replay that stops, of an ordinary run that completes, stopped at the run's one recursive call: the root is
+    admitted and, entered from the run's entry state, that call's ordinary answer completes and no ordinary derivation of
+    it avoids the stop points. -/
 theorem openReplayStops_true (stop : EvalCall → EvalState → Bool) (n : Nat) (root : Algorithm) (s : EvalState)
     (hord : ((openNameRun (evalFuel n) root).runState s).1.isIncomplete = false)
     (h : ((openNameRun (openBreakAt stop n) root).runState s).1.isIncomplete = true) :
-    ∃ t, (validateExplicitParamOutputInvariantExpr (.algorithmExpr root)).runState s = (.ok (), t) ∧
-      Completes (evalFuel n (openRunCall root)) t ∧
-      ¬ AvoidingDerives stop n (openRunCall root) t ((evalFuel n (openRunCall root)).runState t) := by
-  rcases openNameRun_replay stop n root s with he | ⟨t, hv, hi, _⟩
+    checkProgramAdmission (.algorithmExpr root) = .ok () ∧
+      Completes (evalFuel n (openRunCall root)) s ∧
+      ¬ AvoidingDerives stop n (openRunCall root) s ((evalFuel n (openRunCall root)).runState s) := by
+  rcases openNameRun_replay stop n root s with he | ⟨hv, hi, _⟩
   · rw [he, hord] at h
     cases h
-  · refine ⟨t, hv, ?_, (openBreakAt_stops_iff stop n (openRunCall root) t).1 hi⟩
+  · refine ⟨hv, ?_, (openBreakAt_stops_iff stop n (openRunCall root) s).1 hi⟩
     intro hinc
     have hrun : (openNameRun (evalFuel n) root).runState s = (.error .fuelExhausted, {}) := by
-      rw [openNameRun_runState_ok _ root s t () hv, EvalM.bind_runState]
+      rw [openNameRun_runState_ok _ root s hv, EvalM.bind_runState]
       unfold EvalM.IsIncompleteAt at hinc
       rw [hinc]
     rw [hrun] at hord
@@ -331,18 +344,18 @@ theorem openRunRoot?_completes (expr : Expr) (root : Algorithm) (h : openRunRoot
   · simp [failure] at h
 
 /-- The observation's two answers, for every root it accepts: `false` — the replayed run IS the ordinary run (outcome and
-    final state) — or `true` — it stopped at its one recursive call, which no ordinary derivation avoiding the stop points
-    derives from the validated state. -/
+    final state) — or `true` — the root is admitted and the replay stopped at its one recursive call, which no ordinary
+    derivation avoiding the stop points derives from the run's entry state. -/
 theorem openRunStops_spec (expr : Expr) (stop : EvalCall → EvalState → Bool) (root : Algorithm)
     (hroot : openRunRoot? expr = some root) :
     (openRunStops expr stop = some false ∧
         (openNameRun (openBreakAt stop initialFuel) root).runState EvalState.empty =
           (openNameRun (evalFuel initialFuel) root).runState EvalState.empty) ∨
       (openRunStops expr stop = some true ∧
-        ∃ t, (validateExplicitParamOutputInvariantExpr (.algorithmExpr root)).runState EvalState.empty = (.ok (), t) ∧
-          Completes (evalFuel initialFuel (openRunCall root)) t ∧
-          ¬ AvoidingDerives stop initialFuel (openRunCall root) t
-            ((evalFuel initialFuel (openRunCall root)).runState t)) := by
+        checkProgramAdmission (.algorithmExpr root) = .ok () ∧
+          Completes (evalFuel initialFuel (openRunCall root)) EvalState.empty ∧
+          ¬ AvoidingDerives stop initialFuel (openRunCall root) EvalState.empty
+            ((evalFuel initialFuel (openRunCall root)).runState EvalState.empty)) := by
   have hord := openRunRoot?_completes expr root hroot
   have hrs : openRunStops expr stop = some (openReplayStops root stop) := by
     simp [openRunStops, hroot]
@@ -393,11 +406,12 @@ theorem openBreakAt_ordered_prefix (stop : Stop) (n : Nat) (c : EvalCall) (s : E
   unfold History.truncate
   cases firstStop stop (history (fun _ _ => false) n c s).entries <;> rfl
 
-/-- The ordinary public run validates the root before it can enter the recursive evaluator. -/
+/-- The ordinary public run admits the root before it can enter the recursive evaluator. Admission reads no state, so
+    an admitted root's entries start at the run's entry state. -/
 noncomputable def ordinaryEntries (n : Nat) (root : Algorithm) (s : EvalState) : List Entry :=
-  match (validateExplicitParamOutputInvariantExpr (.algorithmExpr root)).runState s with
-  | (.ok _,t) => (history (fun _ _ => false) n (openRunCall root) t).entries
-  | (.error _,_) => []
+  match checkProgramAdmission (.algorithmExpr root) with
+  | .ok () => (history (fun _ _ => false) n (openRunCall root) s).entries
+  | .error _ => []
 
 /-- The actual observation used by the differential reports a stop exactly when the ordinary
     same-fuel public run entered a matching call. The root check excludes ordinary fuel exhaustion. -/
@@ -410,15 +424,15 @@ theorem openRunStops_firstStop (expr : Expr) (root : Algorithm) (stop : Stop)
   rw [hr]
   change some ((openNameRun (openBreakAt stop initialFuel) root).runState EvalState.empty).1.isIncomplete = _
   unfold ordinaryEntries
-  rcases hv : (validateExplicitParamOutputInvariantExpr (.algorithmExpr root)).runState EvalState.empty with ⟨o,t⟩
-  cases o with
+  cases hv : checkProgramAdmission (.algorithmExpr root) with
   | error e =>
-    rw [openNameRun_runState_error _ _ _ _ _ hv] at hc ⊢
+    rw [openNameRun_runState_error _ _ _ _ hv] at hc ⊢
     simp [hc, firstStop]
   | ok u =>
-    rw [openNameRun_runState_ok _ _ _ _ _ hv, EvalM.bind_runState] at hc ⊢
-    have replay := congrArg Prod.snd (openBreakAt_ordered_prefix stop initialFuel (openRunCall root) t)
-    cases h : firstStop stop (history (fun _ _ => false) initialFuel (openRunCall root) t).entries with
+    cases u
+    rw [openNameRun_runState_ok _ _ _ hv, EvalM.bind_runState] at hc ⊢
+    have replay := congrArg Prod.snd (openBreakAt_ordered_prefix stop initialFuel (openRunCall root) EvalState.empty)
+    cases h : firstStop stop (history (fun _ _ => false) initialFuel (openRunCall root) EvalState.empty).entries with
     | none => simp only [h] at replay; rw [replay]; simp [hc]
     | some pre => simp only [h] at replay; rw [replay]; rfl
 
