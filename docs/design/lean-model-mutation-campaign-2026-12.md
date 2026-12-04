@@ -8,8 +8,8 @@ The pilot report, `lean-model-mutation-campaign-2026-11.md`, is kept as it was w
 campaign answers, the verdict classes, the measurements of 2026-11-22 and the cadence recommendation
 are there. This note records what had stopped working by `a345bc9a`, how the fixture is built now,
 the catalog sites re-derived against the current evaluator, the new `parent-lookup` group and the
-measurements of 2026-12-03. Where the two disagree about the fixture, a catalog entry, a count or a
-duration, this note is the current one.
+measurements of 2026-12-03; section 11 adds the case labels of 2026-12-04. Where the two disagree
+about the fixture, a catalog entry, a count or a duration, this note is the current one.
 
 ## 1. What had stopped working at `a345bc9a`
 
@@ -78,9 +78,9 @@ control never decides a verdict, and that outcome does not fail the run.
 
 **Witness ids are checked before anything is built.** A `Witnesses` id must be the label the run
 gives a guard of the witness module (the `-- <id>:` line above it). `-CheckCatalog` reports an id
-that is no such label as INVALID, and a run stops on it before the baseline. (A comment such as
-`-- id: [a, b] ...` is labelled `id [a, b]`: the labelling keeps a leading bracket as a role, as it
-does for the generated corpora.)
+that is no such label as INVALID, and a run stops on it before the baseline. Since 2026-12-04 a
+`RequiredKillers` id is checked the same way against the corpora, and a bracket that opens the text
+after the colon (`-- id: [a, b] ...`) is no longer read as part of the label (section 11).
 
 **Current model, historical corpus.** `-CorpusRevision <commit>` still means: the working tree's
 model against the corpora of that commit. The corpora and the modules they import now both come
@@ -510,11 +510,9 @@ names it.
 4. **Lookup order.** The parent chain before the opens pass has no catalog entry. The scratch
    mutation is killed (2 / 2 / 0 / 110); it would be the first entry of a group about the order of
    the lexical chain, if one is wanted.
-5. **Case labels.** The labelling takes the nearest `-- ` line above a guard. 154 of the 2,196
-   host-parent guards follow a case header that continues over several comment lines and are
-   labelled by its last line (`C#`, `the`, `R-1`, ...); guards of a module commented with `/- -/`
-   blocks are labelled `(line N)`. Counts and verdicts are unaffected, but the case list of a kill
-   shows those labels and `RequiredKillers` cannot name such a case.
+5. **Case labels.** Resolved 2026-12-04. Of 154 flagged HostParent guards, 122 now name their
+   program, seven helper or partition guards report their line, and 25 exporter checks already
+   named the correct example. Section 11 compares the same mutations under both label rules.
 6. **Cadence** (the pilot report, follow-up 4). `-CheckCatalog` in the Lean validation job would
    have reported the three unmatched anchors at `108268c7`, and now reports an unknown witness id.
    It cannot report an anchor that matches at a decision nothing observes (`select-demand-all-first`
@@ -523,3 +521,92 @@ names it.
 7. **Runtime.** The host-parent corpus and its imports are more than half of every step (section
    8). If the campaign is to run on a schedule, measuring that corpus only for the entries whose
    decision a host-built scope can reach is the first thing to look at.
+
+## 11. Case labels (2026-12-04)
+
+Follow-up 5, rechecked at `e12c01bb`: no commit since `a345bc9a` changes one of the four corpora,
+and the committed labelling reproduces every label recorded by the five final runs of 2026-12-03
+(below). A failing guard was labelled by the nearest `-- ` line above it, reduced to its first
+word. Over the four corpora (7,160 guards) that gave 260 guards a label that is not their case:
+
+| Corpus | Guards | Labelled by a description fragment, now their case | Labelled with source text, now their case | Not a case, now `(line N)` |
+| --- | --- | --- | --- | --- |
+| LanguageSpec | 825 | 0 | 0 | 35 |
+| SemanticExplorer | 3,229 | 0 | 35 (34 cases) | 36 |
+| SEM-2C | 910 | 0 | 17 (10 cases) | 8 |
+| HostParent | 2,196 | 122 | 0 | 7 |
+
+- **HostParent.** The 154 guards of follow-up 5 are the 129 above plus the 25 guards of the
+  exporter cross-check, which are correctly labelled by their example names (`zero`, `long-string`,
+  ...) and keep them. The 122 are the guards of the eight known divergences HP-25a–h (`C#`: the
+  last line of their three-line header), the `openPlanRouteStates` guard after a note in HP-25a–n
+  (`R-1`), and the evidence blocks after the cases (`the`, `Every`, `one`, `pinned`, `Dropping`,
+  ...: `-- R-1 admission evidence (HP-22t): ...`, `-- KL-07 acceptance (HP-17a / HP-17b): ...`), each
+  of which pins one case's program and is now labelled with that case. No guard of HP-25a–h was
+  labelled HP-25a–h before.
+- **A bracket after the colon.** `-- root__l12: [1, 2]` was labelled `root__l12 [1, 2]`: the old
+  pattern read a bracket that opens the source text as a member role (section 6: it is how two
+  `select_*` witnesses went unreported in run `...T140143Z-54596`). 34 SemanticExplorer and 10
+  SEM-2C cases were affected.
+- **Not a case.** The error-constructor goldens (`Independent`), the KL-06 observation-state
+  probes (`a`) and the machine-checked partition counts (`752`, `2808`, the last case's id) are
+  guards of a module's own helpers. They are now `(line N)`.
+
+Before the change, 52 cases of the corpora (8 HostParent, 34 SemanticExplorer, 10 SEM-2C) were the
+label of no guard at all, so no `RequiredKillers` entry could name them, and a kill of one showed
+only fragments. Now every case labels at least one guard: 752, 2,827, 735 (287 cases and 448
+members) and 266, the corpora's own partition counts. The 24 witness labels are unchanged.
+
+**The rule** (the runner's `Get-GuardCases` states it in full). A case header is a comment line
+`-- <id>: ...`, `-- <id> [<category>]: ...`, `-- <id> [<role>]` or `-- <id>` alone. The first
+header in a consecutive block of line comments names the case. Each generated program guard refers
+to its case definition, even in a later evidence block. The runner ignores identifiers inside
+strings and trailing line comments. Standalone witnesses and exporter examples use the header
+above their guard group. An unnamed guard gets `(line N)`.
+
+**Required killers are checked before anything is built.** A `RequiredKillers` id must be the
+label of a guard of one of the working tree's corpora (a `(line N)` label names no case).
+`-CheckCatalog` reports any other id as INVALID, and a run stops on it before the baseline; a
+`-CorpusRevision` run, which does not enforce `Expect`, skips the check. With a scratch catalog,
+`-CheckCatalog` accepted `HP-25a`, `HP-22t`, `HP-17b`, `root__lbt`, `sem2b/v2/sys/select/5`,
+`sem2b/v2/sys/triple/meta+loop+async`, `sem2b/v2/sys/meta/0 [alpha-rename]` and `long-string`, and
+refused `C#`, `the`, `R-1`, `Every`, `root__lbt [true]`, `(line 239)`, `hp-25a`, an unknown id and a
+witness id. The stock `parent-lookup-owner-wrapper` entry now requires `HP-25a` alongside its
+original LanguageSpec killer. Run `pwsh -NoProfile -File ./scripts/test-lean-model-mutant-labels.ps1`
+for the catalog check and focused positive and negative matching checks.
+
+**The same mutations.** Labels do not enter a verdict or a count. Relabelling the failing guards
+recorded by the five final runs of 2026-12-03 (`...T155854Z-22628`, `...T170149Z-27664` and the
+reviewer's `...T182906Z-33656`, `...T184537Z-32612`, `...T194129Z-43308`) against the same corpora:
+the old labelling reproduces every stored label, and under the new one every verdict, every
+per-corpus count and outcome of the then-configured required killers and witnesses is the same.
+Counting each mutant and source line once, 43 guard labels change, all host-parent: 10 under
+`binary-right-first`, 13 under `parent-lookup-owner-wrapper`
+(HP-25a–h among them) and 20 under `parent-lookup-start-level`.
+
+**Live runs at `e12c01bb`** (the model, its proof imports and the scripts have changed since
+`a345bc9a`; the corpora have not). The implementation-stage runs covered the default groups
+(`lean-model-mutants-20261204T163029Z-34080`), `hunt-controls` (`...T175655Z-41016`) and
+`parent-lookup` (`...T184629Z-49488`), the last two with `ParentPropertyLookupGuards.lean` as a
+second control as in section 6. Each baseline is clean, each run exits 0 and reports the repository and
+the copied inputs unchanged. All 22 entries have the verdicts, the per-corpus counts, the failing
+guard lines and shared control outcomes of section 6, and every configured expectation is met.
+The December 3 reviewer also used the optional `SelectionLoopGuards` control for
+`select-demand-all-first` and `map-right-to-left`. Their corpus measurements are comparable
+across both dates. The kill lists differ from
+section 6's only in the labels above: `binary-right-first`
+names 47 cases instead of 49 (its `the` and `Every` guards belong to cases it already kills),
+`parent-lookup-start-level` 127 instead of 124 (HP-25a–f added; `the`, `Every` and `R-1` gone) and
+`parent-lookup-owner-wrapper` 21 instead of 15 (HP-25a–h added; `C#` and `R-1` gone).
+
+A run with a scratch catalog (`...T161103Z-38012`) measured the `parent-lookup-owner-wrapper`
+substitution twice. Required to kill `HP-25a` and `HP-25h`, it meets its expectation; under the old
+labelling those guards were `C#` and `R-1`, and the same entry would have failed. Required to kill
+`HP-01a`, a case it does not kill, the run ends with "killed, but not by HP-01a".
+
+**Limits.** The rule reads the forms the generators write. A hand-written control whose headers are
+prose (`-- OUT OF RANGE: ...` in `SelectionLoopGuards.lean`) or `/- -/` blocks
+(`ParentPropertyLookupGuards.lean`) gets `(line N)` for those guards. For standalone guards,
+header-shaped prose can serve as a label. If a hand-written guard refers to multiple labelled
+definitions, the runner picks the most recently defined one. The generated guards each observe
+one program. `Guards` in `results.json` keeps each failing source line.

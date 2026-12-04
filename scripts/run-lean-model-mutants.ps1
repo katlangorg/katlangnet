@@ -39,8 +39,9 @@ param(
     [ValidateRange(30, 86400)]
     [int]$MinimumTimeoutSeconds = 240,
 
-    # Check the catalog's anchors against lean/KatLang.lean and its `Witnesses` against the cases of
-    # the witness module, and stop: no workspace, no build.
+    # Check the catalog's anchors against lean/KatLang.lean, its `Witnesses` against the cases of the
+    # witness module and its `RequiredKillers` against the cases of the working tree's corpora, and
+    # stop: no workspace, no build.
     [switch]$CheckCatalog
 )
 
@@ -531,25 +532,115 @@ function Invoke-Lake {
     }
 }
 
-# The case a guard line belongs to: the nearest comment line above it (every generated case block
-# starts with `-- <id> ...`), reduced to the id and, for a member of a case, its bracketed role.
-function Get-GuardCase {
-    param([Parameter(Mandatory = $true)][AllowEmptyString()][string[]]$Lines, [Parameter(Mandatory = $true)][int]$LineNumber)
+# Case labels: the case each `#guard` of a module belongs to, as the kill lists, `RequiredKillers` and
+# `Witnesses` name it. A CASE HEADER is a comment line of one of the forms the generators write,
+#   -- <id>: <text>              -- <id> [<category>]: <text>       label <id>
+#   -- <id> [<role>]             (a member of a case)               label <id> [<role>]
+#   -- <id>                      (alone on the line)                label <id>
+# The first header in a comment block supplies its label. Further lines, including a divergence's
+# `-- Reason:`, describe the same case. Generated program guards name their case definition even
+# when they appear under a later evidence note. Standalone witnesses and exporter examples take
+# their header from the comment block above the guard group. Unnamed guards report their line.
+$caseHeaderPatterns = @(
+    [regex]::new('^-- (?<id>[A-Za-z0-9_][A-Za-z0-9_.+/-]*)(?: \[[^\]]+\])?:(?:\s|$)'),
+    [regex]::new('^-- (?<id>[A-Za-z0-9_][A-Za-z0-9_.+/-]*)(?<role> \[[^\]]+\])?\s*$')
+)
+$commentLinePattern = [regex]::new('^--(?:\s|$)')
+$guardLinePattern = [regex]::new('^#guard\s')
+$continuationLinePattern = [regex]::new('^\s+\S')
+$definitionPattern = [regex]::new('^(?:(?:private|protected|noncomputable|partial|unsafe)\s+)*(?:def|abbrev)\s+(?<name>[^\s:(\[{]+)')
+$guardNonCodePattern = [regex]::new('"(?:[^"\\]|\\.)*"|--[^\n]*')
+$identifierPattern = [regex]::new("[A-Za-z_][A-Za-z0-9_'?!]*")
+$caseLabelCache = @{}
 
-    for ($index = $LineNumber - 2; $index -ge 0; $index--) {
-        $line = $Lines[$index]
-        if ($line.StartsWith("-- ", [System.StringComparison]::Ordinal)) {
-            $match = [regex]::Match($line, '^-- (?<id>\S+?)(?::|\s|$)(?:\s*(?<role>\[[^\]]+\]))?')
-            if ($match.Success) {
-                $role = if ($match.Groups["role"].Success -and $line -notmatch '^-- \S+ \[[^\]]+\]:') { " " + $match.Groups["role"].Value } else { "" }
-                return $match.Groups["id"].Value + $role
-            }
+# The label of a case header line, or $null.
+function Get-CaseHeader {
+    param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$Line)
 
-            return $line.Substring(3).Trim()
+    foreach ($pattern in $caseHeaderPatterns) {
+        $match = $pattern.Match($Line)
+        if ($match.Success) {
+            $role = $match.Groups["role"]
+            return $match.Groups["id"].Value + $(if ($role.Success) { $role.Value } else { "" })
         }
     }
 
-    return "(line $LineNumber)"
+    return $null
+}
+
+# Every guard's case label (see above), keyed by the guard's 1-based line number; computed once per
+# module text in a run.
+function Get-GuardCases {
+    param([Parameter(Mandatory = $true)][AllowEmptyString()][string[]]$Lines)
+
+    $key = Get-TextDigest -Text ($Lines -join "`n")
+    if ($caseLabelCache.ContainsKey($key)) {
+        return $caseLabelCache[$key]
+    }
+
+    $labels = @{}
+    # Lean names are case-sensitive; a PowerShell hashtable is not.
+    $definitions = [System.Collections.Generic.Dictionary[string, int]]::new([System.StringComparer]::Ordinal)
+    $definitionCases = @{}
+    $header = $null
+    $previousWasComment = $false
+    for ($index = 0; $index -lt $Lines.Length; $index++) {
+        $line = $Lines[$index]
+        if ($commentLinePattern.IsMatch($line)) {
+            if (-not $previousWasComment) { $header = $null }
+            if ($null -eq $header) { $header = Get-CaseHeader -Line $line }
+            $previousWasComment = $true
+            continue
+        }
+
+        $definition = $definitionPattern.Match($line)
+        if ($definition.Success) {
+            $name = $definition.Groups["name"].Value
+            if ($previousWasComment -and $null -ne $header) {
+                $definitions[$name] = $index
+                $definitionCases[$index] = $header
+            }
+            else {
+                [void]$definitions.Remove($name)
+            }
+        }
+        $previousWasComment = $false
+
+        if (-not $guardLinePattern.IsMatch($line)) {
+            if (-not $continuationLinePattern.IsMatch($line)) { $header = $null }
+            continue
+        }
+
+        $command = [System.Text.StringBuilder]::new($line)
+        for ($next = $index + 1; $next -lt $Lines.Length -and $continuationLinePattern.IsMatch($Lines[$next]); $next++) {
+            [void]$command.Append("`n").Append($Lines[$next])
+        }
+
+        $nearest = -1
+        $position = 0
+        $code = $guardNonCodePattern.Replace($command.ToString(), " ")
+        foreach ($identifier in $identifierPattern.Matches($code)) {
+            if ($definitions.TryGetValue($identifier.Value, [ref]$position) -and $position -gt $nearest) {
+                $nearest = $position
+            }
+        }
+
+        $label = if ($nearest -ge 0) { $definitionCases[$nearest] } else { $header }
+        $labels[$index + 1] = if ($null -ne $label) { $label } else { "(line $($index + 1))" }
+    }
+
+    $caseLabelCache[$key] = $labels
+    return $labels
+}
+
+# Use the same ordinal membership check for catalog admission and measured failures. A fallback
+# line number can locate a guard in the report, but cannot name a case in either catalog field.
+function Get-MissingCaseIds {
+    param([string[]]$Required, [System.Collections.Generic.HashSet[string]]$Observed)
+
+    foreach ($id in $Required) {
+        if ($id -cmatch '^\(line \d+\)$' -or -not $Observed.Contains($id)) { $id }
+    }
 }
 
 # Elaborates one module of the workspace against the built model and reads its errors: an error on a
@@ -569,6 +660,7 @@ function Invoke-Module {
     $outputLines = $run.Output.Replace("`r`n", "`n").Split("`n")
     $guards = [System.Collections.Generic.List[object]]::new()
     $others = [System.Collections.Generic.List[object]]::new()
+    $caseLabels = $null
     for ($index = 0; $index -lt $outputLines.Length; $index++) {
         $match = [regex]::Match($outputLines[$index], '^(?<file>.+?):(?<line>\d+):(?<column>\d+): error(?:\([^)]*\))?: ?(?<message>.*)$')
         if (-not $match.Success) {
@@ -589,9 +681,13 @@ function Invoke-Module {
         $isGuard = $guardDiagnostic -and ($match.Groups["file"].Value.Replace('\', '/') -ceq $RelativePath) -and
             $source -cmatch '^#guard\s'
         if ($isGuard) {
+            if ($null -eq $caseLabels) {
+                $caseLabels = Get-GuardCases -Lines $sourceLines
+            }
+
             $guards.Add([pscustomobject]@{
                 Line = $lineNumber
-                Case = Get-GuardCase -Lines $sourceLines -LineNumber $lineNumber
+                Case = $caseLabels[$lineNumber]
                 Guard = if ($source.Length -gt 240) { $source.Substring(0, 240) + "..." } else { $source }
             })
         }
@@ -864,21 +960,38 @@ try {
     }
 
     # A `Witnesses` id must be a case of the witness module under the label a run gives its guards
-    # (Get-GuardCase): an id that is misspelt, or whose comment line the labelling reads differently,
+    # (Get-GuardCases): an id that is misspelt, or whose comment line the labelling reads differently,
     # could never be reported as failing.
     $witnessSource = Join-Path $PSScriptRoot "LeanMutationWitnesses.lean"
     $witnessLines = (ConvertTo-Lf -Text ([System.IO.File]::ReadAllText($witnessSource))).Split("`n")
-    $witnessLabels = @(for ($index = 0; $index -lt $witnessLines.Length; $index++) {
-        if ($witnessLines[$index] -cmatch '^#guard\s') {
-            Get-GuardCase -Lines $witnessLines -LineNumber ($index + 1)
-        }
-    })
+    $witnessLabels = @((Get-GuardCases -Lines $witnessLines).Values)
     $unknownWitnesses = [ordered]@{}
     foreach ($entry in $selected) {
         if ($entry.ContainsKey("Witnesses")) {
-            $unknown = @($entry.Witnesses | Where-Object { $witnessLabels -cnotcontains [string]$_ })
+            $unknown = @(Get-MissingCaseIds -Required $entry.Witnesses -Observed $witnessLabels)
             if ($unknown.Count -gt 0) {
                 $unknownWitnesses[[string]$entry.Name] = $unknown
+            }
+        }
+    }
+
+    # A `RequiredKillers` id must likewise be a case of a corpus of the working tree, under the same
+    # labelling (a `(line N)` label names no case): otherwise the id could never be among the failing
+    # cases, and only a finished run of the mutant would show it. A -CorpusRevision run does not
+    # enforce `Expect`, so neither these ids, and skips the check; -CheckCatalog always makes it.
+    $unknownKillers = [ordered]@{}
+    $requiring = @($selected | Where-Object { $_.ContainsKey("RequiredKillers") })
+    if ($requiring.Count -gt 0 -and ($CheckCatalog -or [string]::IsNullOrWhiteSpace($CorpusRevision))) {
+        $corpusCases = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+        foreach ($corpus in $corpora) {
+            $corpusLines = (ConvertTo-Lf -Text ([System.IO.File]::ReadAllText((Join-Path $repoRoot "lean/$($corpus.Path)")))).Split("`n")
+            $corpusCases.UnionWith([string[]](Get-GuardCases -Lines $corpusLines).Values)
+        }
+
+        foreach ($entry in $requiring) {
+            $unknown = @(Get-MissingCaseIds -Required $entry.RequiredKillers -Observed $corpusCases)
+            if ($unknown.Count -gt 0) {
+                $unknownKillers[[string]$entry.Name] = $unknown
             }
         }
     }
@@ -895,13 +1008,17 @@ try {
                 $stale++
                 Write-Host ("{0,-34} INVALID  Witnesses names no case of LeanMutationWitnesses.lean: {1}" -f $entry.Name, ($unknownWitnesses[[string]$entry.Name] -join ", "))
             }
+            elseif ($unknownKillers.Contains([string]$entry.Name)) {
+                $stale++
+                Write-Host ("{0,-34} INVALID  RequiredKillers names no case of the corpora: {1}" -f $entry.Name, ($unknownKillers[[string]$entry.Name] -join ", "))
+            }
             else {
                 Write-Host ("{0,-34} ok       {1}  line {2}" -f $entry.Name, $entry.Group, ($mutation.Lines -join ", "))
             }
         }
 
         if ($stale -gt 0) {
-            throw "$stale mutant(s) are stale: an anchor does not apply to lean/$modelPath, or a Witnesses id is not a case of LeanMutationWitnesses.lean"
+            throw "$stale mutant(s) are stale: an anchor does not apply to lean/$modelPath, a Witnesses id is not a case of LeanMutationWitnesses.lean, or a RequiredKillers id is not a case of the corpora"
         }
 
         return
@@ -910,6 +1027,11 @@ try {
     if ($unknownWitnesses.Count -gt 0) {
         throw "Witnesses that are not cases of LeanMutationWitnesses.lean: " +
             (@($unknownWitnesses.Keys | ForEach-Object { "$_ ($($unknownWitnesses[$_] -join ', '))" }) -join "; ")
+    }
+
+    if ($unknownKillers.Count -gt 0) {
+        throw "RequiredKillers that are not cases of the corpora: " +
+            (@($unknownKillers.Keys | ForEach-Object { "$_ ($($unknownKillers[$_] -join ', '))" }) -join "; ")
     }
 
     $controlSources = @($witnessSource)
@@ -1068,7 +1190,7 @@ try {
                 $attributed = @($run.Corpora | Where-Object State -ceq "GuardsFailed")
                 $killing = @($attributed | ForEach-Object { $corpus = $_.Corpus; $_.FailingCases | ForEach-Object { "${corpus}: $_" } })
                 $caseIds = @($attributed | ForEach-Object { $_.FailingCases })
-                $missing = @($required | Where-Object { $caseIds -cnotcontains $_ })
+                $missing = @(Get-MissingCaseIds -Required $required -Observed $caseIds)
                 $stopped = @($run.Corpora | Where-Object { $_.TimedOut } | ForEach-Object { $_.Corpus })
                 $aborted = @($run.Corpora | Where-Object { $_.Aborted } | ForEach-Object { $_.Corpus })
                 $partial = @()
@@ -1093,7 +1215,7 @@ try {
                 }
                 if ($entry.ContainsKey("Witnesses")) {
                     $witnessCases = @($run.Controls | Where-Object Corpus -ceq "control:LeanMutationWitnesses" | ForEach-Object { $_.FailingCases })
-                    $absent = @($entry.Witnesses | Where-Object { $witnessCases -cnotcontains $_ })
+                    $absent = @(Get-MissingCaseIds -Required $entry.Witnesses -Observed $witnessCases)
                     if ($absent.Count -gt 0) {
                         $reason = "$reason missing control failures: $($absent -join ', ')".Trim()
                         $meets = $false

@@ -18,7 +18,9 @@
 #   Note             what to know when reading its result (optional)
 #   Expect           Killed | Survives: the verdict recorded when the entry was last measured; the runner
 #                    fails when a run disagrees, so a lost guard and a closed gap are both noticed
-#   RequiredKillers  case ids that must be among the failing guards of a Killed mutant
+#   RequiredKillers  case ids that must be among the failing guards of a Killed mutant; each must be the
+#                    label of a corpus case, checked before the baseline in a working-tree run and by
+#                    -CheckCatalog
 #   Witnesses        cases in LeanMutationWitnesses that must fail even when every corpus passes
 #   Gap              for a Survives entry: where the missing witness is tracked
 #
@@ -555,7 +557,7 @@
             Rule = 'The owner of a parent-chain selection is the declaring level itself, rebuilt with its own parameters and parent, so an ancestor read and a direct read of one property share one cache key (`lookupInParentsStructuralProperty`).'
             Change = 'The owner is the lookup wrapper `Algorithm.forOpens level`, whose PARENT is the declaring level: one scope level too many in the owner identity.'
             Expect = 'Killed'
-            RequiredKillers = @('hunt-cache-explicit-call-establishes-inner-reads-cached')
+            RequiredKillers = @('hunt-cache-explicit-call-establishes-inner-reads-cached', 'HP-25a')
             Witnesses = @('parent_lookup_owner_is_declaring_level')
             Edits = @(
                 @{

@@ -3,9 +3,9 @@ import KatLang
 -- On-demand controls of the Lean-model mutation campaign (scripts/run-lean-model-mutants.ps1). The
 -- runner elaborates this module against the unmodified model, where every guard must pass, and
 -- against every mutant, and the catalog names the cases that must then fail (`Witnesses`). A case is
--- the `-- <id>:` comment line above its guard; the text after the colon must not start with `[`,
--- which the runner reads as part of the case label. The four differential corpora are measured
--- separately.
+-- named by the `-- <id>: <text>` comment line directly above its guard; a line of prose above that
+-- one must not have the same form (the runner's Get-GuardCases states the rule). The four
+-- differential corpora are measured separately.
 -- This module imports the model alone, so it elaborates against every mutant that builds: a guard
 -- module that imports theorems about the edited definition does not.
 --
