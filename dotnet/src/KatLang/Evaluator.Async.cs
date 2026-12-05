@@ -1922,55 +1922,7 @@ public static partial class Evaluator
         return EvalResult<IReadOnlyList<Result>?>.Ok(WhileNextStateSlots(slots));
     }
 
-    // ── Explicit written-slot twins ─────────────────────────────────────────
-
-    /// <summary>MIRROR OF <see cref="EvalExplicitSequenceValueItems"/> — keep in lock-step.</summary>
-    private static async ValueTask<EvalResult<IReadOnlyList<Result>>> EvalExplicitSequenceValueItemsAsync(
-        Algorithm alg,
-        EvalCtx ctx,
-        ValEnv valEnv)
-    {
-        if (alg is Algorithm.Builtin(var builtin))
-            return BareBuiltinError(builtin);
-
-        if (OutputRowsAccessError(alg, ctx) is { } accessError)
-            return accessError;
-
-        return await EvalExplicitSequenceValueRowSlotsAsync(alg.Output, EnterAlgorithmBody(alg, ctx, valEnv), valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-    }
-
-    /// <summary>
-    /// MIRROR OF <see cref="EvalExplicitSequenceValueRowSlots"/> — keep in lock-step,
-    /// INCLUDING the structural-nesting stack backstop both families carry (see
-    /// <see cref="EvalOutputRowsPreparedCoreAsync"/>): nested written groups recurse
-    /// through this family without touching the ordinary dispatch or any invocation
-    /// chokepoint. TWIN-ONLY difference: the probe is preceded by a <see cref="StackHop"/>.
-    /// </summary>
-    private static async ValueTask<EvalResult<IReadOnlyList<Result>>> EvalExplicitSequenceValueRowSlotsAsync(
-        IReadOnlyList<Expr> rows,
-        EvalCtx rowCtx,
-        ValEnv valEnv)
-    {
-        // TWIN-ONLY (intentional difference from the synchronous mirror): see StackHop.
-        if (StackHop.HostStackIsLow()) await new StackHop();
-        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
-            return new EvalError.EvaluationStackExhausted();
-
-        var slots = new List<Result>();
-        // SEC-01: an overflowed group forms count-only; its owner's reservation refuses the full size.
-        TransientSupply bound = default;
-        foreach (var expr in rows)
-        {
-            var exprSlotsR = await EvalExplicitSequenceValueExprSlotsAsync(expr, rowCtx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-            // A row is a SUBORDINATE computation of the body or capture (Q-36).
-            if (exprSlotsR.IsError) return NestMissingOutput(exprSlotsR.Error);
-            AddSlotsBounded(slots, exprSlotsR.Value, rowCtx.Budget, ref bound, expr is Expr.SequenceSpread);
-        }
-
-        return bound.Overflowed
-            ? RefuseOverflowedCaptureAtRows(rowCtx.Budget, bound, rows)
-            : EvalResult<IReadOnlyList<Result>>.Ok(slots);
-    }
+    // ── List-literal element slot twin ──────────────────────────────────────
 
     /// <summary>MIRROR OF <see cref="EvalExplicitSequenceValueExprSlots"/> — keep in lock-step.</summary>
     private static async ValueTask<EvalResult<IReadOnlyList<Result>>> EvalExplicitSequenceValueExprSlotsAsync(
@@ -1978,38 +1930,9 @@ public static partial class Evaluator
         EvalCtx ctx,
         ValEnv valEnv)
     {
-        // MIRROR: both unfolding arms position their failure at the written slot.
-        if (expr is Expr.Capture(var captureBody))
-        {
-            var nestedItemsR = WithPreferredSpanOf(
-                expr,
-                captureBody,
-                await EvalExplicitSequenceValueRowSlotsAsync(captureBody, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
-            if (nestedItemsR.IsError) return nestedItemsR.Error;
-
-            return MakeCheckedUnfoldedSlot(ctx.Budget, nestedItemsR.Value, expr, captureBody);
-        }
-
-        if (expr is Expr.AlgorithmExpr(var algorithm))
-        {
-            var wired = WireToCaller(ctx, algorithm);
-            // MIRROR: only the plain-output arm may bypass zero-supply binding/dispatch.
-            if (!RequiresZeroArgumentSupplyBinding(wired))
-            {
-                var nestedItemsR = WithPreferredSpanOf(
-                    expr,
-                    wired.Output,
-                    await EvalExplicitSequenceValueItemsAsync(wired, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
-                if (nestedItemsR.IsError) return nestedItemsR.Error;
-
-                return MakeCheckedUnfoldedSlot(ctx.Budget, nestedItemsR.Value, expr, wired.Output);
-            }
-        }
-
         var countedR = await EvalCountedAsync(expr, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
         if (countedR.IsError) return countedR.Error;
 
-        // WRITTEN-SLOT REIFICATION — see the synchronous twin.
         return expr is Expr.SequenceSpread
             ? EvalResult<IReadOnlyList<Result>>.Ok(CountedTopLevelValues(countedR.Value))
             : EvalResult<IReadOnlyList<Result>>.Ok([countedR.Value.Value]);

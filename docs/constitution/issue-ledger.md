@@ -4476,7 +4476,7 @@ Each chain lists the decision steps in order (A proposes → B refines → C reg
 - **Current evidence:**
   - `docs/design/language-rules/syntax.md` § Parentheses group syntax (line 7).
   - C# `Parser.IsRedundantGrouping` (`src/KatLang/Parser.cs:4743`, used at :4855), and `Parser.WithGroupExtent`.
-  - Lean `bindParameterPattern` opens the value via `Result.structureItems?`. `explicitItems?` is absent from `lean/KatLang.lean` and `ExplicitSequenceValueItems` is absent from `src/KatLang` (`grep`; the similarly named `EvalExplicitSequenceValueItems` is the unrelated written-row evaluator).
+  - Lean `bindParameterPattern` opens the value via `Result.structureItems?`. The retired pattern views were named `explicitItems?` in Lean and `ExplicitSequenceValueItems` in C#.
   - Tests: `RedundantParenthesesTransparencyTests` (the `E ≡ (E) ≡ ((E))` observer matrix; its cache rows were updated in ebf623e), `OutputBundleSplitTests`, `GroupedExpressionSpanTests`, CoreTests `CollectingParameters`/`DotCallSemantics`/`OutputBundle`, `SemanticExplorerTests.DerivedLeanPrograms_MirrorParserParenthesisNormalization`.
   - Spec cases: `parentheses-group-syntax`, `redundant-call-parens-canonical`, `list-redundant-parens-canonicalize`, `singleton-paren`, `singleton-paren-deep`.
   - Lean cannot see the parser, so correspondence is through the derived-AST corpora.

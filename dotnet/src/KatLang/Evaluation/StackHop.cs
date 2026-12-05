@@ -12,9 +12,10 @@ namespace KatLang.Evaluation;
 /// <c>if (StackHop.HostStackIsLow()) await new StackHop();</c> immediately before one of the
 /// probes it shares with the synchronous family: before a twin enters
 /// <see cref="EvaluationBudget.TryEnterInvocation"/> or
-/// <see cref="EvaluationBudget.TryEnterArgumentEvaluation"/>, at the head of the two twin
-/// row-loop funnels, before a <see cref="NeedCell"/>'s asynchronous VALUE or runtime
-/// CALLABLE computation, and before a loop that will run a round passes its entry probe
+/// <see cref="EvaluationBudget.TryEnterArgumentEvaluation"/>, at the head of the twin
+/// row-loop funnel (<c>Evaluator.EvalOutputRowsPreparedCoreAsync</c>), before a
+/// <see cref="NeedCell"/>'s asynchronous VALUE or runtime CALLABLE computation, and before a
+/// loop that will run a round passes its entry probe
 /// (<see cref="EvaluationBudget.TryAdmitLoopEntry"/>; that site is ONE body with an
 /// <c>asynchronous</c> flag, <c>Evaluator.EvalNeedLoop</c>, so the hop is guarded by the flag).
 /// Each hop site is marked TWIN-ONLY. Synchronous helpers a twin calls (alias

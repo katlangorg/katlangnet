@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using KatLang.Evaluation;
 using KatLang.Evaluation.Caching;
 using KatLang.Optimizations.Loops;
@@ -10,9 +9,10 @@ namespace KatLang;
 
 /// <summary>
 /// Parameter binding support (the "Bind parameters" section): the resolved-argument and
-/// variadic-item records, loop-step binding preparation, written-slot sequence items, the
-/// structural-pattern and repeated-name binding diagnostics, and the shared deconstruction
-/// projection. Supply formation and the one inspecting binder live in <c>Evaluator.Needs.cs</c>.
+/// variadic-item records, loop-step binding preparation, the written slots of a list literal's
+/// spread and constant elements, the structural-pattern and repeated-name binding diagnostics,
+/// and the shared deconstruction projection. Supply formation and the one inspecting binder live
+/// in <c>Evaluator.Needs.cs</c>.
 /// Part of the <see cref="Evaluator"/> partial class; the central state, lookup and open resolution,
 /// the built-in prelude, and the run entry points remain in <c>Evaluator.cs</c>.
 /// </summary>
@@ -277,111 +277,20 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// The written slots of a plain-output algorithm's rows (the block arm of
-    /// <see cref="EvalExplicitSequenceValueExprSlots"/>). A builtin body is the bare builtin refusal
-    /// (<see cref="BareBuiltinError"/>). Any other body passes the body admission
-    /// (<see cref="OutputRowsAccessError"/>); an admitted body is entered once and contributes
-    /// each row's explicit written slots in the entered context
-    /// (<see cref="EvalExplicitSequenceValueRowSlots"/>). Unlike the output reader it materializes
-    /// no deferred region: a region belongs to a clause branch body and its views
-    /// (<see cref="Algorithm.DeferredRegion"/>), never to the written block its one caller passes.
-    /// Lean: <c>evalExplicitSequenceValueItems</c>.
+    /// <see cref="EvalListLiteral"/> uses this reader for explicit spreads and literal constants
+    /// (<see cref="IsListLiteralConstant"/>). A spread supplies its operand's immediate items and a
+    /// constant supplies one value. For all other elements the literal obtains a cell through
+    /// <see cref="DeferListElement"/>. Lean's corresponding cases are in
+    /// <c>evalExplicitSequenceValueExprSlots</c> (ledger E-27).
     /// </summary>
-    private static EvalResult<IReadOnlyList<Result>> EvalExplicitSequenceValueItems(
-        Algorithm alg,
-        EvalCtx ctx,
-        ValEnv valEnv)
-    {
-        if (alg is Algorithm.Builtin(var builtin))
-            return BareBuiltinError(builtin);
-
-        if (OutputRowsAccessError(alg, ctx) is { } accessError)
-            return accessError;
-
-        return EvalExplicitSequenceValueRowSlots(alg.Output, EnterAlgorithmBody(alg, ctx, valEnv), valEnv);
-    }
-
-    /// <summary>
-    /// The shared written-slot loop over ordered bundle rows: each row
-    /// contributes its explicit written slots. Algorithm-shaped groupings reach
-    /// it after pushing their own scope; a <see cref="Expr.Capture"/> body
-    /// reaches it directly (captures own no scope).
-    ///
-    /// <para>Carries the structural-nesting stack backstop (mirrored verbatim by the
-    /// async twin <see cref="EvalExplicitSequenceValueRowSlotsAsync"/>; rationale on
-    /// <see cref="EvalOutputRowsPreparedCore"/>): nested written groups recurse through
-    /// this family without touching the ordinary dispatch or any invocation
-    /// chokepoint, so the probe fires once per nesting level here too.</para>
-    /// </summary>
-    private static EvalResult<IReadOnlyList<Result>> EvalExplicitSequenceValueRowSlots(
-        IReadOnlyList<Expr> rows,
-        EvalCtx rowCtx,
-        ValEnv valEnv)
-    {
-        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
-            return new EvalError.EvaluationStackExhausted();
-
-        var slots = new List<Result>();
-        // SEC-01: an overflowed group forms count-only; its owner's reservation refuses the full size.
-        TransientSupply bound = default;
-        foreach (var expr in rows)
-        {
-            var exprSlotsR = EvalExplicitSequenceValueExprSlots(expr, rowCtx, valEnv);
-            // A row is a SUBORDINATE computation of the body or capture (Q-36).
-            if (exprSlotsR.IsError) return NestMissingOutput(exprSlotsR.Error);
-            AddSlotsBounded(slots, exprSlotsR.Value, rowCtx.Budget, ref bound, expr is Expr.SequenceSpread);
-        }
-
-        return bound.Overflowed
-            ? RefuseOverflowedCaptureAtRows(rowCtx.Budget, bound, rows)
-            : EvalResult<IReadOnlyList<Result>>.Ok(slots);
-    }
-
     private static EvalResult<IReadOnlyList<Result>> EvalExplicitSequenceValueExprSlots(
         Expr expr,
         EvalCtx ctx,
         ValEnv valEnv)
     {
-        // EvalListLiteral, the only external caller of this group of readers, passes a
-        // spread or a literal constant. Both go through EvalCounted below. A capture or
-        // block list element is deferred and uses ordinary evaluation on demand.
-        // On a direct internal request the next two arms can recursively unfold rows.
-        // Each combines the rows into one slot and preserves the written expression's blame.
-        if (expr is Expr.Capture(var captureBody))
-        {
-            var nestedItemsR = WithPreferredSpanOf(
-                expr, captureBody, EvalExplicitSequenceValueRowSlots(captureBody, ctx, valEnv));
-            if (nestedItemsR.IsError) return nestedItemsR.Error;
-
-            return MakeCheckedUnfoldedSlot(ctx.Budget, nestedItemsR.Value, expr, captureBody);
-        }
-
-        if (expr is Expr.AlgorithmExpr(var algorithm))
-        {
-            var wired = WireToCaller(ctx, algorithm);
-            // Only the plain-output arm may bypass the demand funnel. Zero captures
-            // do not imply zero supplied slots, and a family must dispatch its branch.
-            if (!RequiresZeroArgumentSupplyBinding(wired))
-            {
-                // The block span rule is EvalAlgorithmExprValue's: the written block, else
-                // its first positioned output row.
-                var nestedItemsR = WithPreferredSpanOf(
-                    expr, wired.Output, EvalExplicitSequenceValueItems(wired, ctx, valEnv));
-                if (nestedItemsR.IsError) return nestedItemsR.Error;
-
-                return MakeCheckedUnfoldedSlot(ctx.Budget, nestedItemsR.Value, expr, wired.Output);
-            }
-        }
-
         var countedR = EvalCounted(expr, ctx, valEnv);
         if (countedR.IsError) return countedR.Error;
 
-        // WRITTEN-SLOT REIFICATION: a non-spread expression occupying one
-        // written slot contributes exactly ONE persistent value — the value its
-        // counted supply denotes — regardless of how many items the expression
-        // emitted (zero, one, or many; a counted-multi supply such as a loop
-        // result is already represented by one structural value). Only an
-        // explicit spread supplies the value's items into the surrounding item slots.
         return expr is Expr.SequenceSpread
             ? EvalResult<IReadOnlyList<Result>>.Ok(CountedTopLevelValues(countedR.Value))
             : EvalResult<IReadOnlyList<Result>>.Ok([countedR.Value.Value]);

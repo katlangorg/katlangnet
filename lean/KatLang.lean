@@ -13678,7 +13678,8 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       `evalExplicitSequenceValueExprSlots`). A builtin body is the bare builtin refusal
       (`bareBuiltinError`); any other body passes the ONE body admission (`ActivatedBody.check`), is
       entered once (`enterAlgorithmBody`), and contributes each row's explicit written slots in the
-      entered context (`evalExplicitSequenceValueRowSlots`). C#: `EvalExplicitSequenceValueItems`. -/
+      entered context (`evalExplicitSequenceValueRowSlots`). The C# list evaluator defers a block's
+      value until its position is read (E-27). -/
   def EvalBody.evalExplicitSequenceValueItems (rec : EvalRec) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM (List Result) := do
     match a with
     | .builtin b => .error (bareBuiltinError b)
@@ -13690,8 +13691,8 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
   /-- The shared written-slot loop over ordered bundle rows: each row
       contributes its explicit written slots. Algorithm-shaped groupings reach
       it after pushing their own scope; a `Expr.capture` body reaches it
-      directly (captures own no scope).
-      C#: `EvalExplicitSequenceValueRowSlots`. -/
+      directly (captures own no scope). The C# list evaluator reads deferred captures through
+      ordinary output-row evaluation (E-27). -/
   def EvalBody.evalExplicitSequenceValueRowSlots (rec : EvalRec) (rows : OutputBundle) (rowCtx : EvalCtx) (env : ValEnv) : EvalM (List Result) := do
     let rec collect : List Expr -> List Result -> EvalM (List Result)
       | [], acc => pure acc.reverse

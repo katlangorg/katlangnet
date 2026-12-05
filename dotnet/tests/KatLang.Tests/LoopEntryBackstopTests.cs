@@ -135,7 +135,7 @@ public class LoopEntryBackstopTests
     }
 
     /// <summary>
-    /// Source pin, like <see cref="StructuralNestingStackBackstopTests.AllFourRowLoopFunnels_OpenWithTheStackProbe"/>:
+    /// Source pin, like <see cref="StructuralNestingStackBackstopTests.TheRowLoopFunnelAndItsTwin_OpenWithTheStackProbe"/>:
     /// the loop's setup opens with the twin-only hop and the shared admission, before the step is projected.
     /// Moving either below the projection or the planner, or dropping the hop, changes no ordinary test result
     /// and re-opens the overflow (or the twin's early stack verdict) on that route. The loop-nesting limit's

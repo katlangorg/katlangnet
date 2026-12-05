@@ -165,8 +165,7 @@ public static partial class Evaluator
     /// algorithm without written output; <c>null</c> admits the body. A pure decision on the body that
     /// moves no budget counter (a wide property list's verdict is only memoized per run). Each reader
     /// asks it before its one body entry: the output reader (<see cref="EvalAlgOutputPreparedCore"/>,
-    /// after deferred materialization), the written-slot reader
-    /// (<see cref="EvalExplicitSequenceValueItems"/>) and both row readers (<see cref="EvalAlgOutputSlots"/>,
+    /// after deferred materialization) and both row readers (<see cref="EvalAlgOutputSlots"/>,
     /// <see cref="EvalWhileVerdictSlots"/>), each after its bare builtin refusal; the bound user-body
     /// entry (<see cref="EvalBoundUserBodyCounted"/>); and the property-owner reads
     /// (<see cref="EvalPropertyOwnerBodyCounted"/>, and <see cref="EvalCollectingPropertyOwnerBodyCounted"/>

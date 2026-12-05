@@ -16,9 +16,10 @@ namespace KatLang.Tests;
 /// killed the embedding process with an uncatchable <see cref="StackOverflowException"/>
 /// (exit 127 "Stack overflow." or a SIGSEGV) on the documented minimum 1 MiB thread and on
 /// the shipped CLI's own main thread. The async twins already probed the host stack once per
-/// row loop; the synchronous funnels (<c>EvalOutputRowsPreparedCore</c> for algorithm and
-/// capture bodies, <c>EvalExplicitSequenceValueRowSlots</c> for written groups inside list
-/// literals and patterned arguments) now mirror them.
+/// row loop; the synchronous funnel (<c>EvalOutputRowsPreparedCore</c>, which evaluates
+/// algorithm and capture bodies) now mirrors them. Written groups inside list literals reach
+/// the same funnel: a capture or block list element is a deferred cell, evaluated by the
+/// ordinary dispatch when its position is read.
 ///
 /// <para>An in-process test cannot observe a process death safely, so a child process runs
 /// the shapes on dedicated 1 MiB and 384 KiB threads, asserts structured outcomes, writes a
@@ -48,16 +49,18 @@ public class StructuralNestingStackBackstopProcessTests
         + "F(n) = {{{{{{{{{{{{{{{{{{{{{{{{{{{{{{F(n - 1)}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}\n"
         + "F(9)\n";
 
-    /// <summary>The four surface syntaxes that reach the two row-loop funnels.</summary>
+    /// <summary>The four surface syntaxes that reach the row-loop funnel.</summary>
     internal static readonly string[] Kinds = ["brace", "capture", "list-group", "list-alternation"];
 
     /// <summary>
     /// Widths swept by the child. The parser admits 95 group/block levels and the pre-fix
     /// crash frontier lay between 25 and 90 in every measured configuration; the
     /// alternating shape composes two mechanisms, so the structural preflight admits at most
-    /// 25 alternation pairs (30 is rejected with <c>AstDepthLimitExceeded</c>), and with only
-    /// the algorithm/capture funnel guarded, 25 pairs still killed the process in every
-    /// measured configuration — the explicit-slot funnel's guard is what closes that route.
+    /// 25 alternation pairs (30 is rejected with <c>AstDepthLimitExceeded</c>). When the
+    /// frontier was measured (September 2026), a list literal still formed its written groups
+    /// while it was built, and 25 pairs killed the process in every measured configuration
+    /// unless that formation was probed too; list elements are now deferred cells, so the
+    /// algorithm/capture funnel's probe guards that route as well.
     /// </summary>
     internal static int[] SweepWidths(string kind)
         => kind == "list-alternation"
@@ -88,9 +91,9 @@ public class StructuralNestingStackBackstopProcessTests
                 break;
 
             case "list-group":
-                // A written group as a list-literal element: the element and every
-                // nested group below it recurse through EvalExplicitSequenceValueRowSlots
-                // (the explicit written-slot funnel), never through EvalOutputRowsPreparedCore.
+                // A written group as a list-literal element: the element is a deferred
+                // cell, and reading position 0 evaluates it, and every nested group below
+                // it, through EvalOutputRowsPreparedCore (capture bodies).
                 body.Append('[');
                 AppendGroup(body, width);
                 body.Append("][0]");
@@ -98,9 +101,9 @@ public class StructuralNestingStackBackstopProcessTests
 
             case "list-alternation":
                 // Alternating list literal / written group, `[([(F(n - 1), 1)], 1)]`: every
-                // pair re-enters the iterative expression-spine machine from the explicit
-                // written-slot funnel, the most frames per level any route through that
-                // funnel can accumulate between two chokepoints.
+                // pair alternates a list literal, built in the iterative expression-spine
+                // machine, with a written group that is a deferred element of that list and
+                // is evaluated through EvalOutputRowsPreparedCore when the result reads it.
                 for (var i = 0; i < width; i++)
                     body.Append("[(");
                 body.Append("F(n - 1)");
@@ -349,7 +352,7 @@ public class StructuralNestingStackBackstopProcessTests
 
     /// <summary>
     /// The async twin family STARTED on the same thread (pass-through async cache) and awaited.
-    /// Every structural level passes a twin row-loop funnel, which continues on a fresh
+    /// Every structural level passes the twin row-loop funnel, which continues on a fresh
     /// thread-pool stack where its probe would fire (<see cref="KatLang.Evaluation.StackHop"/>,
     /// 2026-11-14), and every recursion level stays far inside the deterministic depth limit,
     /// so the twin COMPLETES with the program's value even where the synchronous family must

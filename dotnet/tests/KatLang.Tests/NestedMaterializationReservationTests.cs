@@ -209,8 +209,9 @@ public class NestedMaterializationReservationTests(ITestOutputHelper output)
         // deferred cell: the list reserves its one position when it is built, and the ordinary
         // dispatch evaluates the element when that position is read. Its refused reservation
         // is therefore positioned as the same node's in a group: at the element's span, in both
-        // twins. No list reaches the unfolding arms of EvalExplicitSequenceValueExprSlots, so
-        // this fixture pins the on-demand route's span and reservation, not those arms.
+        // twins. A list forms only a spread or a literal constant while it is built, so this
+        // fixture pins the span and reservation of the on-demand route, the only route a
+        // capture or block element takes.
         var span = new SourceSpan(2, 5, 2, 12);
         Expr Element() => kind == "capture"
             ? new Expr.Capture([new Expr.Num(1), new Expr.Num(2)]) { Span = span }

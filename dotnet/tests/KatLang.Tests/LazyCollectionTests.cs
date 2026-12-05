@@ -73,6 +73,8 @@ public sealed class LazyCollectionTests
         // An explicit spread is formed with the list; the ordinary elements around it stay deferred.
         { "[trace(1), (trace(2), trace(3))*, trace(4)].count", "ok 4", "trace(2),trace(3)" },
         { "[trace(1), (trace(2), trace(3))*][0]", "ok 1", "trace(2),trace(3),trace(1)" },
+        { "[trace(1), { trace(2) / 0 }][1]", "err DivisionByZero", "trace(2)" },
+        { "[trace(1), { trace(2) / 0 }*][0]", "err DivisionByZero", "trace(2)" },
         // One list instance shares each position; two evaluations build two instances.
         { "X = [trace(1)]\nX[0], X[0]", "ok S[1, 1]", "trace(1)" },
         { "F = [trace(1)]\nF()[0], F()[0]", "ok S[1, 1]", "trace(1),trace(1)" },

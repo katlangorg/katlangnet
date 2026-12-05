@@ -6,11 +6,11 @@ namespace KatLang.Tests;
 /// <summary>
 /// In-process contracts of the structural-nesting stack backstop (audit finding K2-R1,
 /// September 2026; the process-survival proof on hostile small stacks is
-/// <see cref="StructuralNestingStackBackstopProcessTests"/>): the probe at the two row-loop
-/// funnels changes no completing run, moves no operational counter, keeps the synchronous
+/// <see cref="StructuralNestingStackBackstopProcessTests"/>): the probe at the row-loop
+/// funnel changes no completing run, moves no operational counter, keeps the synchronous
 /// and async twin families in agreement, and when it fires it is the stack-resource verdict —
-/// never the deterministic depth or step verdict. A source-level mirror pin keeps all four
-/// funnel sites (two synchronous, two twins) in lock-step.
+/// never the deterministic depth or step verdict. A source-level mirror pin keeps both
+/// funnel sites (the synchronous funnel and its twin) in lock-step.
 /// </summary>
 public class StructuralNestingStackBackstopTests
 {
@@ -115,23 +115,23 @@ public class StructuralNestingStackBackstopTests
     }
 
     [Fact]
-    public void AllFourRowLoopFunnels_OpenWithTheStackProbe()
+    public void TheRowLoopFunnelAndItsTwin_OpenWithTheStackProbe()
     {
-        // Mirror pin: the backstop is meaningful only while BOTH synchronous funnels and
-        // BOTH async twins carry it before their row loop. Removing it from any one site
-        // re-opens K2-R1 on that family without changing any ordinary test result. The twins
-        // first await the TWIN-ONLY stack hop (StackHop, 2026-11-14), which continues on a fresh
-        // stack where the probe would fire, and then keep the probe for a fresh stack that is
-        // low too; removing the hop would bring back the twin's early stack verdict.
+        // Mirror pin: the backstop is meaningful only while BOTH the synchronous funnel and
+        // its async twin carry it before their row loop. Removing it from either site
+        // re-opens K2-R1 on that family without changing any ordinary test result. The twin
+        // first awaits the TWIN-ONLY stack hop (StackHop, 2026-11-14), which continues on a fresh
+        // stack where the probe would fire, and then keeps the probe for a fresh stack that is
+        // low too; removing the hop would bring back the twin's early stack verdict. Every
+        // nesting shape of StructuralNestingStackBackstopProcessTests reaches this funnel: a
+        // capture or block list element is evaluated on demand by the ordinary dispatch.
         const string probe = "if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())";
         const string hop = "if (StackHop.HostStackIsLow()) await new StackHop();";
         var sourceRoot = Path.Combine(RepoRoot.Find(), "dotnet", "src", "KatLang");
         foreach (var (file, method, opening) in new[]
         {
             ("Evaluator.PatternMatching.cs", "EvalOutputRowsPreparedCore", new[] { probe }),
-            ("Evaluator.ParameterBinding.cs", "EvalExplicitSequenceValueRowSlots", new[] { probe }),
             ("Evaluator.Async.cs", "EvalOutputRowsPreparedCoreAsync", new[] { hop, probe }),
-            ("Evaluator.Async.cs", "EvalExplicitSequenceValueRowSlotsAsync", new[] { hop, probe }),
         })
         {
             var text = File.ReadAllText(Path.Combine(sourceRoot, file));

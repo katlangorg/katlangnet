@@ -166,7 +166,7 @@ public class TwinNormalizationTests(ITestOutputHelper output)
     }
 
     /// <summary>The allowlist size; it may only go DOWN (see the class documentation).</summary>
-    internal const int AllowlistCeiling = 66;
+    internal const int AllowlistCeiling = 65;
 
     /// <summary>The owner-accepted number of entries with a class beyond <see cref="AuditClasses"/>; it may only go DOWN.</summary>
     internal const int AcceptedBeyondAuditCeiling = 32;
@@ -231,7 +231,6 @@ public class TwinNormalizationTests(ITestOutputHelper output)
             "ProjectCountedValue(...) is applied inline to the awaited counted result"),
         new("Evaluator.EvalAlgOutputValueAsync", "Evaluator.EvalAlgOutputCore", "57450608c284d8c9", IH,
             "ProjectCountedValue(EvalAlgOutputCountedCore(...)) is the prepared core's counted value projected inline"),
-        new("Evaluator.EvalExplicitSequenceValueRowSlotsAsync", "Evaluator.EvalExplicitSequenceValueRowSlots", "d4b66d9b465e1b5e", SH, HopReason),
         new("Evaluator.EvalZeroArgumentDemandOutputAsync", "Evaluator.EvalZeroArgumentDemandOutput", "d9dc9a5342124686", IH,
             "ProjectCountedValue(EvalBoundZeroArgumentDemandOutputCounted(...)) is the projecting helper ProjectBoundZeroArgumentDemandValueAsync"),
         new("Evaluator.GetOrEvaluateZeroArgPropertyResultAsync", "Evaluator.GetOrEvaluateZeroArgPropertyResult", "bf2d3c3f7cdf2749", SH, HopReason),
@@ -417,7 +416,6 @@ public class TwinNormalizationTests(ITestOutputHelper output)
         "Evaluator.EvalAlgOutputCountedCoreAsync ~ Evaluator.EvalAlgOutputCountedCore",
         "Evaluator.EvalAlgOutputSlotsAsync ~ Evaluator.EvalAlgOutputSlots",
         "Evaluator.EvalWhileVerdictSlotsAsync ~ Evaluator.EvalWhileVerdictSlots",
-        "Evaluator.EvalExplicitSequenceValueItemsAsync ~ Evaluator.EvalExplicitSequenceValueItems",
         "Evaluator.EvalExplicitSequenceValueExprSlotsAsync ~ Evaluator.EvalExplicitSequenceValueExprSlots",
         "Evaluator.EvalZeroArgumentDemandOutputCountedAsync ~ Evaluator.EvalZeroArgumentDemandOutputCounted",
         "Evaluator.EvalBoundZeroArgumentDemandOutputCountedAsync ~ Evaluator.EvalBoundZeroArgumentDemandOutputCounted",

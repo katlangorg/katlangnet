@@ -510,10 +510,8 @@ public class AbsentSourceLocationTests
     /// the run's result is materialized. That dispatch positions the node by its own rule
     /// (the written node, else its first positioned row), and <c>AtSpanIfMissing</c> keeps a
     /// span the inner failure already carries, so a nested slot reports at its own precise
-    /// location rather than at the enclosing one. These fixtures pin that on-demand route.
-    /// They do not exercise the two unfolding arms of
-    /// <c>EvalExplicitSequenceValueExprSlots</c> (a nested capture, a zero-argument block),
-    /// which apply the same rule and which no list reaches.</para>
+    /// location rather than at the enclosing one. These fixtures pin that on-demand route, the
+    /// only route a capture or block list element takes.</para>
     /// </summary>
     public static TheoryData<string, string> LocatableWrittenSlotPrograms => new()
     {

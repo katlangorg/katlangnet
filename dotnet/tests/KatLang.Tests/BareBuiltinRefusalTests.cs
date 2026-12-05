@@ -20,14 +20,14 @@ namespace KatLang.Tests;
 /// a <c>repeat</c> or <c>while</c> step, reaches them. Source cannot write such a clause body: a
 /// reference to a builtin in a written clause is an expression inside that clause's body.
 /// A builtin used as the step is invoked over the state supply.</item>
-/// <item><b>Explicit written-slot items</b> (<c>EvalExplicitSequenceValueItems</c> and its async twin).
-/// Production cannot reach it. Its only caller is the block arm of
-/// <c>EvalExplicitSequenceValueExprSlots</c>, whose only outside caller is the list-literal entry. That
-/// entry passes only a spread or a literal constant, and neither takes the block arm (or the capture
-/// arm). For each other position the list obtains a supplied cell. A parameter can transfer its
-/// existing cell or be refused during list construction. The controls below exercise captures and
-/// blocks, whose values are evaluated on demand through ordinary expression evaluation.</item>
 /// </list>
+/// <para><b>List elements are no separate reader.</b> While it is built, a list literal forms only an
+/// explicit spread or a literal constant, both through ordinary expression evaluation
+/// (<c>EvalExplicitSequenceValueExprSlots</c> and its async twin). For each other position the list
+/// obtains a supplied cell. A parameter can transfer its existing cell or be refused during list
+/// construction. A capture or block element is evaluated on demand when its position is read, so a
+/// builtin block element is the output reader's refusal then, and a spread of a capture holding one
+/// refuses while the list is built. The controls below pin both.</para>
 /// </summary>
 public class BareBuiltinRefusalTests
 {
@@ -128,8 +128,8 @@ public class BareBuiltinRefusalTests
 
     /// <summary>
     /// The list-literal entry forms only a spread or a literal constant at once, so a capture or
-    /// block element is not formed until it is read. If either reached the explicit written-slot
-    /// arms, the <c>1 / 0</c> would fail the whole list.
+    /// block element is not formed until it is read. If either were formed while the list is
+    /// built, the <c>1 / 0</c> would fail the whole list.
     /// </summary>
     [Theory]
     [InlineData("[10, (1 / 0, 2)][0]", "10")]
@@ -226,9 +226,9 @@ public class BareBuiltinRefusalTests
         }
     }
 
-    // ── Direct internal evidence (no production route) ──
+    // ── Direct internal evidence ──
 
-    /// <summary>The four body readers and their async twins.</summary>
+    /// <summary>The three body readers and their async twins.</summary>
     public static TheoryData<string> Readers() => new()
     {
         "EvalAlgOutputPreparedCore",
@@ -237,16 +237,13 @@ public class BareBuiltinRefusalTests
         "EvalAlgOutputSlotsAsync",
         "EvalWhileVerdictSlots",
         "EvalWhileVerdictSlotsAsync",
-        "EvalExplicitSequenceValueItems",
-        "EvalExplicitSequenceValueItemsAsync",
     };
 
     /// <summary>
     /// DIRECT INTERNAL EVIDENCE, NOT A PRODUCTION ROUTE. Each reader is called directly with a
     /// builtin body, for every builtin. It returns the refusal itself, unframed, and counts no tick.
-    /// An async twin completes synchronously. This is the only evidence for the explicit written-slot
-    /// readers, which production cannot reach (see the class summary). The other readers' production
-    /// routes are pinned above.
+    /// An async twin completes synchronously. Each reader's production route is pinned above; these
+    /// calls isolate the refusal from the frames and spans its callers add.
     /// </summary>
     [Theory]
     [MemberData(nameof(Readers))]

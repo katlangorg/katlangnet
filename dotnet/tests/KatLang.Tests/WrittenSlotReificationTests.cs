@@ -3,18 +3,12 @@ using KatLang.Evaluation.Caching;
 namespace KatLang.Tests;
 
 /// <summary>
-/// Focused coverage for WRITTEN-SLOT REIFICATION
-/// (<c>EvalExplicitSequenceValueExprSlots</c>; Lean
-/// <c>evalExplicitSequenceValueExprSlots</c>): a non-spread expression
-/// occupying one syntactic value slot — a list-literal element, a written
-/// pattern argument item, or the reduce initial accumulator — contributes
-/// exactly ONE persistent value, even when the expression's counted supply
-/// emitted zero or many items (loop results; a selection or a callback parameter
-/// is already one value). Only an explicit spread supplies the value's items into the
-/// surrounding slots. This matches every sibling receiver (capture, call
-/// arguments, root rows beside other rows, deconstruction). Lean twins: the
-/// <c>list-written-slot-reifies-selection</c> and
-/// <c>reduce-empty-initial-is-one-value</c> LanguageSpec cases.
+/// A list keeps each ordinary element as one value. During construction
+/// <c>EvalExplicitSequenceValueExprSlots</c> handles literal constants and explicit spreads.
+/// The remaining elements contribute one position each, evaluated on demand. The pattern and
+/// <c>reduce</c> cases check the same value boundary through their own evaluators.
+/// The shared LanguageSpec cases include <c>list-written-slot-reifies-selection</c> and
+/// <c>reduce-empty-initial-is-one-value</c>.
 /// </summary>
 public class WrittenSlotReificationTests
 {
@@ -81,9 +75,7 @@ public class WrittenSlotReificationTests
     [Fact]
     public void ListLiteral_MultiEmittingProjection_ReifiesAsOneElement()
     {
-        // The audited defect: `S[0]` emits a two-item counted supply, but it
-        // occupies ONE written list slot, so it contributes the pair as one
-        // element — matching capture, call arguments, and deconstruction.
+        // Reading the first deferred position yields the selected pair as one list element.
         AssertEvaluates(PairSource + "[S[0], 5]", List(Seq(Atom(1), Atom(2)), Atom(5)));
         AssertEvaluates(PairSource + "[S[0], S[1]]", List(Seq(Atom(1), Atom(2)), Seq(Atom(3), Atom(4))));
 

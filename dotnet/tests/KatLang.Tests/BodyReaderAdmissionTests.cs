@@ -8,7 +8,7 @@ namespace KatLang.Tests;
 /// THE BODY ADMISSION (<c>Evaluator.OutputRowsAccessError</c>; Lean <c>ActivatedBody.admissionError?</c>, asked through
 /// <c>ActivatedBody.check</c>; ledger E-27 and E-34). Before it enters a non-builtin body or forms one of its rows, every body
 /// reader refuses, in this order, a duplicate property, a clause family read as a value and a user body without written
-/// output. The four body readers and their async twins ask that one helper, so they refuse and admit alike.
+/// output. The three body readers and their async twins ask that one helper, so they refuse and admit alike.
 /// <para>The fixtures tell the order and the arms apart, as <c>lean/KatLangArityLaws/BodyAdmissionGuards.lean</c> does: a body
 /// with BOTH a duplicate property and no output (an admission that checked the missing output first would report it), a
 /// duplicate beside rows that would otherwise succeed and tick, an output-less body, a family read as a value through each arm
@@ -17,9 +17,8 @@ namespace KatLang.Tests;
 /// <para><b>Routes.</b> Host-built trees reach the output reader (<c>EvalAlgOutputPreparedCore</c> and its twin) through a
 /// root block row and through a family call whose clause body is the fixture. Only the call reaches the reader's conditional
 /// arm here: a block read of a family is refused earlier, with the same error, by the zero-argument demand law. A
-/// <c>repeat</c> and a <c>while</c> step over that family reach the loop row readers. The written-slot reader
-/// (<c>EvalExplicitSequenceValueItems</c> and its twin) has no production route (<see cref="BareBuiltinRefusalTests"/>), so the
-/// direct calls at the end, made for all eight readers, are its only evidence. An ordinary user call is not one of these
+/// <c>repeat</c> and a <c>while</c> step over that family reach the loop row readers. The direct calls at the end, made for
+/// all six readers, isolate each reader's admission from the frames its callers add. An ordinary user call is not one of these
 /// readers: it checks its callee's output before the bound body's admission, a different order pinned separately.</para>
 /// </summary>
 public class BodyReaderAdmissionTests
@@ -198,7 +197,7 @@ public class BodyReaderAdmissionTests
         }
     }
 
-    // ── Direct internal evidence: every reader, the written-slot reader's only evidence ──
+    // ── Direct internal evidence: every reader ──
 
     public static TheoryData<string, Fixture> DirectCases()
     {
@@ -213,11 +212,11 @@ public class BodyReaderAdmissionTests
     }
 
     /// <summary>
-    /// DIRECT INTERNAL EVIDENCE. Each of the eight readers is called directly with each fixture. A refused body returns exactly
+    /// DIRECT INTERNAL EVIDENCE. Each of the six readers is called directly with each fixture. A refused body returns exactly
     /// the admission's error, unframed and unpositioned, before any row (no tick), and an async twin completes synchronously. The
     /// admitted body is entered once, and each reader returns its own shape: the output reader the combined value with its
-    /// emitted count and output slots, the supply and written-slot readers the slots, and the <c>while</c> round the stop of its
-    /// <c>false</c> flag, read before any earlier row.
+    /// emitted count and output slots, the supply reader the slots, and the <c>while</c> round the stop of its <c>false</c>
+    /// flag, read before any earlier row.
     /// </summary>
     [Theory]
     [MemberData(nameof(DirectCases))]
@@ -276,7 +275,7 @@ public class BodyReaderAdmissionTests
         var expected = reader.Replace("Async", "", StringComparison.Ordinal) switch
         {
             "EvalAlgOutputPreparedCore" => "value=S[1, false] emitted=2 slots=[1, false] ticks=1",
-            "EvalAlgOutputSlots" or "EvalExplicitSequenceValueItems" => "slots=[1, false] ticks=1",
+            "EvalAlgOutputSlots" => "slots=[1, false] ticks=1",
             "EvalWhileVerdictSlots" => "stop ticks=0",
             _ => throw new ArgumentOutOfRangeException(nameof(reader), reader, null),
         };
