@@ -1,5 +1,8 @@
+using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using KatLang.ParserFuzz;
+using KatLang.TestInfrastructure;
 
 namespace KatLang.Tests;
 
@@ -24,6 +27,9 @@ using Owner = FrontEndCaptureOwnerDepthInvariantTests;
 ///
 /// <para>What the suite cannot show: what a campaign started from the family retains. The matched comparison with the
 /// <c>mc_*</c> seeds is recorded in the README (Module clause family).</para>
+///
+/// <para>The 37 replay examples in <c>dotnet/fuzz/manifests/module-clause-mixed.tsv</c> each published a
+/// body and had a selection refused. Their byte edits, SHA-256 and ordered observations are checked here.</para>
 /// </summary>
 public sealed class ModuleClauseFamilyTests
 {
@@ -326,6 +332,78 @@ public sealed class ModuleClauseFamilyTests
             var expected = CaseById(id).Expected;
             Assert.True(expected.Published == published && expected.Refused == refused, $"{id} (the report's {mutant}): {expected}");
         }
+    }
+
+    private sealed record Example(string Run, string Sha256, string Seed, string Published, string Refused, string Edits);
+
+    private static IReadOnlyList<Example> Examples { get; } = ReadExamples();
+
+    private static List<Example> ReadExamples()
+    {
+        var lines = File.ReadAllLines(Path.Combine(RepoRoot.Find(), "dotnet", "fuzz", "manifests", "module-clause-mixed.tsv"));
+        if (lines[0] != "run\tsha256\tseed\tpublished\trefused\tedits")
+            throw new InvalidDataException($"Unexpected example manifest header: {lines[0]}");
+        return [.. lines.Skip(1).Select(static line => line.Split('\t')).Select(static cells => cells.Length == 6
+            ? new Example(cells[0], cells[1], cells[2], cells[3], cells[4], cells[5])
+            : throw new InvalidDataException($"An example manifest row needs six cells: {string.Join('\t', cells)}"))];
+    }
+
+    public static TheoryData<string> ManifestHashes()
+    {
+        var data = new TheoryData<string>();
+        foreach (var example in Examples)
+            data.Add(example.Sha256);
+        return data;
+    }
+
+    /// <summary>
+    /// The bytes a manifest row rebuilds, as <c>replay-module-clause-examples.ps1</c> rebuilds them: its seed's bytes with
+    /// its edits applied in the listed order. A P row's seed is a tracked frontend seed; a G row's is a case of the family,
+    /// as <c>frontend-clause-source --write</c> writes it.
+    /// </summary>
+    private static byte[] Rebuild(Example example)
+    {
+        var seed = example.Run.StartsWith("P-", StringComparison.Ordinal)
+            ? File.ReadAllBytes(Owner.FuzzPath("FrontendTestcases", example.Seed))
+            : Encoding.UTF8.GetBytes(Family.Cases.Single(clause => Family.FileName(clause.Id) == example.Seed).Source);
+        var bytes = new List<byte>(seed);
+        foreach (var edit in example.Edits.Split(' '))
+        {
+            var parts = edit.Split(':');
+            var offset = int.Parse(parts[0], CultureInfo.InvariantCulture);
+            bytes.RemoveRange(offset, int.Parse(parts[1], CultureInfo.InvariantCulture));
+            bytes.InsertRange(offset, Convert.FromHexString(parts[2]));
+        }
+
+        return [.. bytes];
+    }
+
+    [Theory]
+    [MemberData(nameof(ManifestHashes))]
+    public void TheManifestExamples_RebuildAndReplayInSelectionOrder(string sha256)
+    {
+        var example = Examples.Single(row => row.Sha256 == sha256);
+        var bytes = Rebuild(example);
+        Assert.Equal(sha256, Convert.ToHexStringLower(SHA256.HashData(bytes)));
+
+        var source = Encoding.UTF8.GetString(bytes);
+        var stages = Assert.IsType<ModuleClauseStages>(Family.TryObserveStages(source));
+        Assert.True(stages.Selectable);
+        Assert.NotEmpty(stages.Published);
+        Assert.NotEmpty(stages.Refusals);
+        Assert.Equal(example.Published, Family.Join(stages.Published));
+        Assert.Equal(example.Refused, Family.Join(stages.Refusals));
+        Owner.AssertTheIndependentWalkAgrees(Owner.RunStages(source));
+    }
+
+    [Fact]
+    public void TheManifestKeepsAllThirtySevenDistinctMixedOutcomes()
+    {
+        Assert.Equal(37, Examples.Count);
+        Assert.Equal(31, Examples.Count(static example => example.Run.StartsWith("G-", StringComparison.Ordinal)));
+        Assert.Equal(6, Examples.Count(static example => example.Run.StartsWith("P-", StringComparison.Ordinal)));
+        Assert.Equal(37, Examples.Select(static example => (example.Published, example.Refused)).Distinct().Count());
+        Assert.Equal(37, Examples.Select(static example => example.Sha256).Distinct(StringComparer.Ordinal).Count());
     }
 
     /// <summary>

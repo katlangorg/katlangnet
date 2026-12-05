@@ -621,6 +621,168 @@ directory alone as a seed set:
 dotnet run -c Release --project dotnet/fuzz/KatLang.ParserFuzz -- frontend-clause-census --seeds P=dotnet/fuzz/KatLang.ParserFuzz/FrontendTestcases --matched P=path/to/corpus
 ```
 
+#### Which reconstructed examples belong in the default corpus? (2026-12-05)
+
+**Keep the 136 seeds in `Testcases/` for the default `-Mode frontend` run.** Expanding it by
+seven or by all 37 examples did not meet the repeatability rule below. All 37 examples remain
+available for deterministic replay through the manifest and `replay-module-clause-examples.ps1`.
+The historical deferred-clause campaigns explicitly selected `FrontendTestcases/` (103 files).
+All 37 improved discovery with that starting corpus. The recipe below builds that expansion for
+an opt-in run.
+
+The subset was fixed before either comparison. The December 3 census and MODA archive recorded
+31 G additions and six P outcomes. Adding the 37 known examples to that census made all 31
+additions disappear. To measure future discovery, each comparison started fresh campaigns from
+B (its baseline), S (B plus seven examples) and A (B plus all 37). W denotes the 37 on their own
+and was used only as a census reference.
+
+The subset covers five archived addition kinds, all four refusal codes, refusal depths 0–2,
+publications in `d.kat` at each of those depths, both assignments of the two URL codes to depths
+0 and 1, and all three generating family leads. Seven G examples are necessary to cover these
+20 features, and 52 seven-example sets do. The selection preferred non-URL codes, matched runs
+and smaller edits. Each of the six P examples is one edit from an `mc_*` seed, and their six
+outcomes were already observed among the historical P mutations.
+
+| Subset example (SHA-256 prefix) | Publications | Refusals in selection order |
+|---|---|---|
+| `0c63ae3b8ba1` | 0 input | 0 input `LoadFetchFailed`, 1 input `InvalidLoadUrl` |
+| `6e612a47074a` | 0 input | 0 input `InvalidLoadUrl`, 1 input `LoadFetchFailed` |
+| `aed57336c2a0` | 0 input, 1 input | 2 input `UndeclaredIdentifier` |
+| `46e48c4e0449` | 0 d.kat, 0 input | 1 input `UnforwardableParameter` |
+| `a82c2041aa74` | 0 input, 1 d.kat | 0 input `LoadFetchFailed` |
+| `a839e50588e4` | 0 input, 1 input, 2 d.kat | 0 input `InvalidLoadUrl` |
+| `1073010f4ff1` | 0 input | 0 input `UnforwardableParameter` |
+
+Both comparisons used one instrumented publish of `fe6bf06d`, the pinned libFuzzer driver and
+the tracked dictionary. Each arm ran with a fresh writable corpus, frontend mode, a 600-second
+budget, max length 16,384, timeout 5 seconds and RSS limit 2,048 MiB. The three arms of an engine
+seed ran concurrently. The historical comparison ran one triplet at a time. The launcher-default
+comparison ran four triplets at a time. All 48 runs finished with libFuzzer exit 0 and zero crash
+artifacts. Execution counts are comparable within matched triplets. The different machine loads
+also affect throughput across the two comparisons.
+
+**Starting-seed replay.** Columns give B / S / A. Each of the 37 manifest rows was reconstructed
+and checked against its full SHA-256, published places and ordered refusals.
+
+| Baseline | Seed files | Distinct contents | Kept a load | Made a selection | Published a body | Distinct mixed outcomes |
+|---|---|---|---|---|---|---|
+| Launcher default | 136 / 143 / 173 | 136 / 143 / 173 | 2 / 9 / 39 | 1 / 8 / 38 | 1 / 8 / 38 | 0 / 7 / 37 |
+| Historical | 103 / 110 / 140 | 102 / 109 / 139 | 20 / 27 / 57 | 12 / 19 / 49 | 10 / 17 / 47 | 0 / 7 / 37 |
+
+**Discovery by retained mutations.** The tracked census counted distinct mixed outcomes outside
+the common reference B ∪ W. It excludes retained copies of an arm's own seeds (one in the
+launcher-default comparison and three in the historical comparison). The replayed 37 therefore
+give every arm the same starting point for counting new outcomes. All entries use B / S / A.
+
+| Engine seed | Launcher executions | Launcher mixed inputs | Launcher new outcomes | Historical executions | Historical mixed inputs | Historical new outcomes |
+|---|---|---|---|---|---|---|
+| 7101 | 11,819 / 7,601 / 5,606 | 0 / 8 / 16 | 0 / 1 / 1 | 21,732 / 17,991 / 17,135 | 3 / 13 / 19 | 0 / 0 / 4 |
+| 7102 | 11,067 / 8,801 / 6,478 | 0 / 3 / 15 | 0 / 0 / 0 | 19,472 / 17,338 / 16,367 | 3 / 10 / 13 | 0 / 0 / 3 |
+| 7103 | 11,670 / 9,088 / 6,184 | 0 / 0 / 18 | 0 / 0 / 1 | 21,378 / 18,520 / 17,122 | 3 / 5 / 16 | 0 / 0 / 2 |
+| 7104 | 10,923 / 8,789 / 5,760 | 0 / 4 / 9 | 0 / 0 / 0 | 21,609 / 18,905 / 18,891 | 4 / 6 / 23 | 0 / 0 / 0 |
+| 7105 | 12,426 / 8,111 / 6,056 | 0 / 0 / 13 | 0 / 0 / 0 | 21,247 / 19,807 / 20,151 | 2 / 5 / 27 | 0 / 0 / 2 |
+| 7106 | 11,833 / 7,680 / 6,436 | 0 / 10 / 14 | 0 / 0 / 1 | 23,634 / 24,506 / 17,989 | 1 / 6 / 15 | 0 / 0 / 1 |
+| 7107 | 12,756 / 8,358 / 5,696 | 0 / 3 / 13 | 0 / 0 / 0 | 23,939 / 20,866 / 19,661 | 3 / 4 / 20 | 0 / 0 / 2 |
+| 7108 | 12,555 / 9,559 / 5,288 | 0 / 4 / 24 | 0 / 0 / 2 | 25,394 / 21,626 / 20,174 | 1 / 4 / 24 | 0 / 0 / 5 |
+
+For the **launcher default**, the census observed 33,381 distinct contents in 33,852 file
+occurrences with zero failures. B, S and A produced 0, 1 and 5 pooled additions. All six were
+different, and each appeared in just one run. The two expansions found different outcomes even
+when they tied on count in 7101. Mean executions were 11,881 / 8,498 / 5,938. S cost 28.5%
+of baseline executions and A cost 50.0%. The final mutation length limits were 123 / 481 / 484
+bytes despite the same configured maximum. The longer seeds also changed the lengths the engine
+attempted during the budget.
+
+For the **historical baseline**, the census observed 68,453 distinct contents in 68,796 file
+occurrences with zero failures. B and S added nothing and A found 14 distinct additions in 20
+inputs. Eleven appeared in one start each, one in two starts and two in three starts. The mean
+pairwise Jaccard overlap of A's addition sets was 6.4%. Mean executions were 22,301 / 19,945 /
+18,436. A ran 17.3% fewer executions than B. The mutation length limit stayed at 2,801 in all
+three arms.
+
+**Decision rule.** Count wins on distinct additions within each matched start. Drop ties and
+require a one-sided exact sign test at p ≤ 0.05. Prefer the smaller expansion when it improves on
+B, and adopt A only for a repeatable gain over both B and S. This rule was recorded after the
+first two historical triplets had been examined and before any launcher-default run. In the
+historical comparison A won seven times against each other arm, with one tie (nominal p = 0.0078).
+In the launcher-default comparison S beat B once (p = 0.5), A beat B four times (p = 0.0625),
+and A beat S three times (p = 0.125). All remaining starts tied on the respective comparison.
+These runs leave the gain for the default workload inconclusive. The measurement covers retained
+mixed outcomes at this budget. It does not isolate which of the other 30 examples contributed.
+
+From the repository root, choose the original baseline and reconstruct the 37 examples from the
+manifest. Use a new study directory for each comparison. The following commands assume the two
+baseline directories contain the seed files from `fe6bf06d`.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$a = 'dotnet/fuzz/artifacts/dcs-repeat'
+$harness = 'dotnet/fuzz/KatLang.ParserFuzz'
+$baseline = "$harness/Testcases" # use "$harness/FrontendTestcases" for the historical comparison
+New-Item -ItemType Directory $a | Out-Null
+dotnet build $harness
+if ($LASTEXITCODE) { throw 'Harness build failed' }
+pwsh -NoProfile -File dotnet/fuzz/replay-module-clause-examples.ps1 -OutputDirectory "$a/replay"
+if ($LASTEXITCODE) { throw 'Manifest replay failed' }
+foreach ($arm in 'B', 'S', 'A', 'W') { New-Item -ItemType Directory "$a/dcs-seeds-$arm" | Out-Null }
+foreach ($arm in 'B', 'S', 'A') {
+    Get-ChildItem -File "$baseline/*" | Copy-Item -Destination "$a/dcs-seeds-$arm"
+}
+$subset = '0c63ae3b8ba1', '6e612a47074a', 'aed57336c2a0', '46e48c4e0449', 'a82c2041aa74', 'a839e50588e4', '1073010f4ff1'
+foreach ($file in Get-ChildItem -File "$a/replay/examples") {
+    $id = $file.Name.Substring(0, 12)
+    $arms = @('A', 'W')
+    if ($id -in $subset) { $arms += 'S' }
+    foreach ($arm in $arms) { Copy-Item -LiteralPath $file.FullName -Destination "$a/dcs-seeds-$arm/mx_$id" }
+}
+```
+
+In WSL, use one instrumented publish for every arm. The launcher
+`scripts/fuzz-parser.ps1` writes it to `dotnet/fuzz/artifacts/publish-linux` after instrumentation.
+Run the following from the repository root. The launcher-default comparison ran four matched
+triplets per batch, and the historical comparison ran one.
+
+```bash
+(
+  set -eu
+  a="$PWD/dotnet/fuzz/artifacts/dcs-repeat"
+  batch=4  # set to 1 for the historical comparison
+  arms=(B S A)
+  for seed in {7101..7108}; do
+    for arm in B S A; do
+      for path in "$a/dcs-corpus-$arm-$seed" "$a/dcs-crashes-$arm-$seed" "$a/$arm-$seed.log"; do
+        if [[ -e "$path" ]]; then echo "Archive the previous run at $path" >&2; exit 1; fi
+      done
+    done
+  done
+  for ((first=7101; first<=7108; first+=batch)); do
+    pids=()
+    for ((seed=first; seed<first+batch && seed<=7108; seed++)); do
+      for ((i=0; i<3; i++)); do
+        arm=${arms[$(((seed-7101+i)%3))]}
+        KATLANG_FUZZ_MODE=frontend KATLANG_FUZZ_SEED=$seed bash dotnet/fuzz/run-campaign.sh \
+          "$PWD/dotnet/fuzz/artifacts/publish-linux" "$a/dcs-seeds-$arm" "$a/dcs-corpus-$arm-$seed" \
+          "$a/dcs-crashes-$arm-$seed" "$PWD/dotnet/fuzz/katlang.dict" 600 16384 5 2048 > "$a/$arm-$seed.log" 2>&1 &
+        pids+=("$!")
+      done
+    done
+    failed=0
+    for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+    (( failed == 0 )) || exit 1
+  done
+)
+```
+
+Count the saved inputs with the tracked census. Its additions table lists the runs that reached
+each outcome. The libFuzzer logs give the executions and features.
+
+```powershell
+$a = 'dotnet/fuzz/artifacts/dcs-repeat'
+$census = @('--seeds', "B=$a/dcs-seeds-B", '--seeds', "S=$a/dcs-seeds-S", '--seeds', "A=$a/dcs-seeds-A", '--seeds', "W=$a/dcs-seeds-W")
+foreach ($s in 7101..7108) { foreach ($arm in 'B', 'S', 'A') { $census += '--matched', "$arm=$a/dcs-corpus-$arm-$s" } }
+dotnet run -c Release --project dotnet/fuzz/KatLang.ParserFuzz -- frontend-clause-census @census
+```
+
 ## Prerequisites
 
 * A **stable .NET 11 or later SDK** on Windows to build and publish the `net11.0`

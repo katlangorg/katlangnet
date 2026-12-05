@@ -563,6 +563,17 @@ public sealed class FrontEndCaptureOwnerDepthInvariantTests
     {
         var report = RunStages(SeedText(directory, seed));
         Assert.Equal(expected, Describe(report));
+        AssertTheIndependentWalkAgrees(report);
+    }
+
+    /// <summary>
+    /// The independent walk finds the regions and published bodies the stages counted: every untaken region without an
+    /// attempt, every refused one with one attempt and no body, no consumer still waiting, and every capture of the eager
+    /// tree and the published bodies, none of them negative. Shared with the reconstructed manifest examples
+    /// (<see cref="ModuleClauseFamilyTests.TheManifestExamples_RebuildAndReplayInSelectionOrder"/>).
+    /// </summary>
+    internal static void AssertTheIndependentWalkAgrees(FrontEndModuleReport report)
+    {
         Assert.Equal(report.Regions, report.Selected + report.Untaken);
         Assert.Equal(report.Selected, report.Materialized + report.Refused);
 
