@@ -635,6 +635,15 @@ public class MaintainedDocumentationConsistencyTests
             + @"|\bnever weaken an exposure refusal\s+—\s+fix the classification\b|\ba correctly classified program is unaffected\b",
             "detachment neutral for every correctly classified program, each refusal proving the classification wrong (corrected 2026-12-02: the receiver-head replay's WC1 and WC4 are refused with classifications Lean's exposure judgment derives too)"
         },
+        // PLAN-ROUTE FAILURES ARE NOT RETAINED (owner decision of 2026-12-04, Lean `routeOf_fresh`): only a successful
+        // classification establishes a plan's route; a failure is returned to the operation that classified, with that
+        // attempt's full context, and a later route-dependent operation classifies again. So no current text says that a
+        // route failure is retained, published or the plan's (rather than that operation's) failure, or that C# retains
+        // one. Narrow on purpose: a runtime alias's binding cell still retains its projection failure.
+        {
+            @"\bfirst\s+writer\s+wins;\s+a\s+failure\s+is\s+retained\b|\broute\s+failure\s+is\s+retained\b|\broute\s+failure\s+(?:\([^)]*\)\s+)?is\s+the\s+plan's\s+failure\b|\babsence;\s+C#\s+retains\s+it\b",
+            "a plan's route failure retained as the plan's failure, first writer wins (superseded by the owner decision of 2026-12-04: only a successful classification is published)"
+        },
     };
 
     [Theory]

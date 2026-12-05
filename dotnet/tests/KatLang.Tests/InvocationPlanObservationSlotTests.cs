@@ -8,9 +8,12 @@ namespace KatLang.Tests;
 /// P1 (J7 per-transition allocation): an invocation plan keeps its route, its one reference and its
 /// canonical callee cell in ONE observation slot — the route alone while only executions have read it,
 /// an out-of-line holder once an observation needs the reference or the callee cell. These cases pin
-/// that the representation change is unobservable: every route is retained first-writer-wins across the
-/// slot's move to the holder, the reference and callee cell stay unique, an unobserved plan's VALUE
-/// allocates no holder, and racing route publications and observations agree on one of each.
+/// that the representation change is unobservable: every established route is retained first-writer-wins
+/// across the slot's move to the holder, the reference and callee cell stay unique, an unobserved plan's
+/// VALUE allocates no holder, and racing route publications and observations agree on one of each. Only a
+/// successful classification is ever published (owner decision of 2026-12-04, Lean <c>routeOf_fresh</c>):
+/// the last section pins, with synthetic seam fixtures, that a failed classification leaves the slot as it
+/// was and a later one classifies again.
 /// </summary>
 public partial class InvocationPlanTests
 {
@@ -98,19 +101,21 @@ public partial class InvocationPlanTests
     }
 
     [Fact]
-    public void ObservationSlot_RetainedRouteFailure_SurvivesTheMoveToTheHolder_FirstWriterWins()
+    public void ObservationSlot_EstablishedRoute_SurvivesTheMoveToTheHolder_FirstWriterWins()
     {
-        // A route failure is retained exactly like a route (never absence); the slot's move to the holder
-        // carries it, and a later publication never replaces it.
+        // An established route is never replaced; the slot's move to the holder carries it, and a later
+        // publication — a nested or concurrent classification's success — returns it instead of its own.
         var plan = new Evaluator.InvocationPlan(Evaluator.EvalCtx.Empty, []);
-        EvalError failure = new EvalError.NotAnAlgorithm("route failure");
-        Assert.Same(failure, plan.PublishRouteState(failure));
+        var member = new Evaluator.PlanRoute(Evaluator.PlanRouteKind.Member);
+        Assert.Null(plan.RouteState);
+        Assert.Same(member, plan.PublishRouteState(member));
         Assert.False(plan.HasObservationHolder);
-        Assert.Same(failure, plan.PublishRouteState(Evaluator.PlanRoute.Call));
+        Assert.Same(member, plan.RouteState);
+        Assert.Same(member, plan.PublishRouteState(Evaluator.PlanRoute.Call));
         var reference = plan.Reference;
         Assert.True(plan.HasObservationHolder);
-        Assert.Same(failure, plan.RouteState);
-        Assert.Same(failure, plan.PublishRouteState(Evaluator.PlanRoute.Intrinsic));
+        Assert.Same(member, plan.RouteState);
+        Assert.Same(member, plan.PublishRouteState(Evaluator.PlanRoute.Intrinsic));
         Assert.Same(reference, plan.Reference);
 
         // Holder first, then the route: published into the holder, first writer wins there too.
@@ -118,7 +123,7 @@ public partial class InvocationPlanTests
         var observedReference = observed.Reference;
         Assert.Null(observed.RouteState);
         Assert.Same(Evaluator.PlanRoute.AlgorithmIntrinsic, observed.PublishRouteState(Evaluator.PlanRoute.AlgorithmIntrinsic));
-        Assert.Same(Evaluator.PlanRoute.AlgorithmIntrinsic, observed.PublishRouteState(failure));
+        Assert.Same(Evaluator.PlanRoute.AlgorithmIntrinsic, observed.PublishRouteState(new Evaluator.PlanRoute(Evaluator.PlanRouteKind.Extension)));
         Assert.Same(Evaluator.PlanRoute.AlgorithmIntrinsic, observed.RouteState);
         Assert.Same(observedReference, observed.Reference);
     }
@@ -129,7 +134,7 @@ public partial class InvocationPlanTests
         const int Workers = 4;
         const int Rounds = 2000;
         Evaluator.InvocationPlan? plan = null;
-        var routes = new object[Workers];
+        var routes = new Evaluator.PlanRoute?[Workers];
         var references = new Result.CallReference?[Workers];
         var failures = new List<Exception>();
         using var barrier = new Barrier(Workers + 1);
@@ -141,12 +146,13 @@ public partial class InvocationPlanTests
                 try
                 {
                     var target = plan!;
-                    // Even workers publish a fresh candidate route, odd workers observe first.
+                    // Even workers publish a fresh candidate route, odd workers observe first; every
+                    // candidate is a successful classification (only those are published).
                     if (worker % 2 == 0)
                     {
                         routes[worker] = target.PublishRouteState(worker == 0
                             ? new Evaluator.PlanRoute(Evaluator.PlanRouteKind.Member)
-                            : new EvalError.NotAnAlgorithm("racing route failure"));
+                            : Evaluator.PlanRoute.AlgorithmIntrinsic);
                         references[worker] = target.Reference;
                     }
                     else
@@ -187,6 +193,123 @@ public partial class InvocationPlanTests
         }
         foreach (var thread in threads) Assert.True(thread.Join(WaitLimit));
         Assert.Empty(failures);
+    }
+
+    // ── Only a successful classification is published (owner decision of 2026-12-04) ──────────────────────
+    //
+    // SYNTHETIC fixture. The seam receiver `Meta` classifies a plan while that plan's receiver is still being
+    // projected and then lets evaluation continue past the failed attempt. The ordinary-source cases in
+    // `InvocationRoute/PlanRouteFailureContextTests` observe the failure context of a nested classification.
+
+    /// <summary>Row 1 reads <c>T</c>; projecting <c>T</c>'s link reads <c>N</c>, whose <c>Meta</c> argument is
+    /// the plan <c>T.G(1)</c> — classified there while <c>T</c>'s projection is in flight. Row 2 retries.
+    /// <c>G(t, x)</c> is the extension fallback (an undeclared one would be lifted); the member wins.</summary>
+    private const string TemporarilyFailingReceiver = """
+        G(t, x) = x * 100
+        Box = { public G(x) = x + 1 }
+        Cap(meta op) = op
+        N = if(Meta(T.G(1)) == 0, Cap(Box()), 0)
+        T = N.Algorithm
+        T.G(5), Meta(0)
+        """;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Route_TemporarilyFailingReceiver_IsClassifiedAgainAfterItCompletes(bool optimized)
+    {
+        Evaluator.InvocationPlan? plan = null;
+        Evaluator.PlanRoute? established = null;
+        var calls = 0;
+        var probe = new Probe();
+        probe.OnMeta = cells =>
+        {
+            switch (++calls)
+            {
+                case 1:
+                {
+                    // Inside T's receiver projection: the plan's receiver is in flight, so its classification
+                    // meets the bare cycle (NEED-09) ...
+                    var target = Assert.IsType<Evaluator.InvocationPlan>(cells[0]!.Suspension);
+                    plan = target;
+                    Assert.True(target.NeedsRoute);
+                    var failed = Evaluator.PlanRouteOf(target);
+                    Assert.True(failed.IsError);
+                    Assert.IsType<EvalError.DemandCycle>(failed.Error);
+                    // ... and publishes nothing: no route and no holder.
+                    Assert.Null(target.RouteState);
+                    Assert.False(target.HasObservationHolder);
+                    // A second attempt while the receiver is still in flight classifies afresh and fails alike.
+                    var again = Evaluator.PlanRouteOf(target);
+                    Assert.True(again.IsError);
+                    Assert.IsType<EvalError.DemandCycle>(again.Error);
+                    Assert.Null(target.RouteState);
+                    break;
+                }
+                case 2:
+                {
+                    // After the projection completed, the retry classifies the member route and publishes it
+                    // into the slot itself (the plan was never reified, so there is no holder yet).
+                    var target = plan!;
+                    var retried = Evaluator.PlanRouteOf(target);
+                    Assert.True(retried.IsOk, retried.IsError ? retried.Error.ToString() : "");
+                    established = retried.Value;
+                    Assert.Equal(Evaluator.PlanRouteKind.Member, established.Kind);
+                    Assert.Same(established, target.RouteState);
+                    Assert.False(target.HasObservationHolder);
+                    // The first success is retained: no reclassification, and the holder carries it.
+                    Assert.Same(established, Evaluator.PlanRouteOf(target).Value);
+                    var reference = target.Reference;
+                    Assert.True(target.HasObservationHolder);
+                    Assert.Same(established, target.RouteState);
+                    // The member route (`Box.G(1)`), not the extension fallback `G(T, 1)`.
+                    Assert.Equal("2", Neutral(reference.Invoke().Value.Value));
+                    Assert.Same(established, target.RouteState);
+                    break;
+                }
+                default:
+                    throw new InvalidOperationException("Meta was reached a third time.");
+            }
+            return Zero;
+        };
+
+        Assert.Equal("ok S[6, 0]", probe.Observe(TemporarilyFailingReceiver, experiment: true, optimized));
+        Assert.Equal(2, calls);
+        Assert.Same(established, plan!.RouteState);
+    }
+
+    [Fact]
+    public void Route_FailingAttemptReturnsItsOwnErrorWhenAnotherWriterPublishes()
+    {
+        const string source = """
+            N = Meta(0) + (1 div 0)
+            T = N.Algorithm
+            Meta(T.Algorithm())
+            """;
+        var winner = Evaluator.PlanRoute.AlgorithmIntrinsic;
+        Evaluator.InvocationPlan? inFlight = null;
+        var probe = new Probe();
+        probe.OnMeta = cells =>
+        {
+            if (inFlight is { } plan)
+            {
+                // While the outer classifier resolves T, simulate a successful publisher at its CAS.
+                Assert.Null(plan.RouteState);
+                Assert.Same(winner, plan.PublishRouteState(winner));
+                return Zero;
+            }
+
+            var target = Assert.IsType<Evaluator.InvocationPlan>(cells[0]!.Suspension);
+            inFlight = target;
+            var failed = Evaluator.PlanRouteOf(target);
+            Assert.True(failed.IsError);
+            Assert.IsType<EvalError.DivByZero>(failed.Error.UnwrapContext());
+            Assert.Same(winner, target.RouteState);
+            Assert.Same(winner, Evaluator.PlanRouteOf(target).Value);
+            return Zero;
+        };
+        Assert.Equal("0", probe.Run(source));
+        Assert.NotNull(inFlight);
     }
 
     // ── The P1 workloads keep their values on every engine ──────────────────────────────────────────────

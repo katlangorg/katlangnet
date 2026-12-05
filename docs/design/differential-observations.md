@@ -963,8 +963,9 @@ Lean's `NeedPlan.executeAlong` resolves the member path again in its callee phas
 begins with `lookupLexicalPropertyNoted owner name caller` and whose member step notes
 the member access) on EVERY execution — the plan's VALUE and each `Invoke()`. C#
 executes over the member its route selected (`ComputePlanRoute` keeps it as
-`PlanRoute.Wired`, `DispatchPlannedDotCounted` reuses it). Both engines decide the
-route once, by its first route-dependent operation, and both project the callee cell
+`PlanRoute.Wired`, `DispatchPlannedDotCounted` reuses it). Both engines record the
+route once, at the first route-dependent operation whose classification succeeds, and
+both project the callee cell
 that `.Algorithm` and a loop's step read from the argumentless path (C#
 `CalleeCellOf` → `SupplyCell`), so only the execution's callee phase differs. The
 comparison does not fold the two: `openReceiverHeadRepeats` reconstructs Lean's second
@@ -1471,6 +1472,31 @@ Each study's engine-internal evidence is identified separately and compares noth
 
 Neither engine's internal evidence is a correspondence claim. The disputed colliding host trees and the
 error-taxonomy decision for the placeholder payload are outside these witnesses.
+
+## Plan-route failure contexts (2026-12-05)
+
+A failed plan-route classification records nothing in Lean (`routeOf_fresh`). Until the owner decision of
+2026-12-04 C# published it as the plan's route (first writer wins). The observed ordinary-source difference is in the error frames when a
+classification re-enters its own plan. In these witnesses kind, payload and span agree, and
+the shared payload above omits frames. With `Cap(meta op) = op`, `R = Cap(T.count())`, `N = R.Arguments.count`
+and `T = N.Algorithm`, the row `N` resolves `T`. Projecting `T`'s link reads `N`, which classifies the same plan
+while that projection is in flight. Lean's outer attempt reports its own failure, two
+`.count of R.Arguments` frames over `demandCycle`. C# returned the inner attempt's once-framed error instead.
+C# now publishes only a successful route.
+
+The cross-engine table `InvocationRoute/PlanRouteFailureContextTests` with the hand-maintained
+`lean/CoreTests/PlanRouteFailureContext.lean` (whose text the C# test checks, as for
+`DotStringParameterReceiverFrameTests`) compares a neutral tree that keeps EVERY frame. It covers ten source
+programs: the reviewed witness and its `Invoke()` variant, the research witnesses RF-M0/M2 (an extension
+fallback `G`) and RF-N1/N2 (re-entry through a call and `if`), the controls RF-N3 (a second plan) and RF-N0 (a
+direct call), which always agreed, and the witness's inert (`R.Arguments == R.Arguments`) and successful
+(`T = [1, 2]`) controls. C# runs each on the plain, counted generic, optimized, asynchronous and suspending
+asynchronous routes and pins the complete error tree with every span, plus the public diagnostic on both
+engines. A seam observation (`NestedWitness_EndsWithNoRoute`) shows that the witness's plan ends with no route,
+as in Lean's final heap. The retry itself has no source witness: each failure source was found to reach is
+memoized where it arose. It is shown only with a synthetic seam fixture,
+`InvocationPlanTests.Route_TemporarilyFailingReceiver_IsClassifiedAgainAfterItCompletes`. That fixture is
+engine-internal and compares nothing.
 
 ## Planned-loop temp family (F01 follow-up)
 

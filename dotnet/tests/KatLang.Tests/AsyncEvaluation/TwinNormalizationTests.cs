@@ -276,7 +276,7 @@ public class TwinNormalizationTests(ITestOutputHelper output)
             "the plain Eval of a streamed leaf is the counted twin's .Value"),
         new("Evaluator.EvalSequenceSpreadOperandValueAsync", "Evaluator.EvalSequenceSpreadOperandValue", "942cf72b12a38ad1", CO,
             "the plain Eval of the operand is the counted twin with its value projected"),
-        new("Evaluator.PlanRouteOfAsync", "Evaluator.PlanRouteOf", "e534b937c5a3fcf3", RA | AL,
+        new("Evaluator.PlanRouteOfAsync", "Evaluator.PlanRouteOf", "a262ffa6db7a4ed9", RA | AL,
             "the route is computed and published by the synchronous PlanRouteOf inside ResolveAsync; settled routes return ValueTask.FromResult"),
         new("Evaluator.ProjectPlannedAlgorithmCalleeAsync", "Evaluator.ProjectPlannedAlgorithmCallee", "efd281ab500f81d4", RA,
             "the callee cell's callable is projected through ProjectCellCallableAsync"),

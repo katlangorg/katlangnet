@@ -209,7 +209,8 @@ internal static class LoopDiagnosticParityAssertions
                 or EvalError.MissingOutput
                 or EvalError.SpreadMissingOutput
                 or EvalError.EvaluationStackExhausted
-                or EvalError.AstCycleDetected => "[]",
+                or EvalError.AstCycleDetected
+                or EvalError.DemandCycle => "[]",
             _ => throw new Xunit.Sdk.XunitException(
                 $"DescribeLeafPayload does not handle error kind '{error.GetType().Name}'; extend it so structured comparisons stay faithful."),
         };

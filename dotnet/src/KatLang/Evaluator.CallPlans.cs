@@ -22,8 +22,9 @@ namespace KatLang;
 /// the cell's <see cref="NeedCell.Source"/>). A call-shaped supplied cell (<see cref="IsPlannableCall"/>) IS
 /// its plan, exactly as a Lean need address is: its suspension is an <see cref="InvocationPlan"/>, which adds
 /// ONE supply slot holding the plan's preparation state (Lean <c>NeedCell.plan : NeedPlanSupply</c>) and ONE
-/// observation slot: the route of a written form whose route is not its source alone (META-S3-4,
-/// <see cref="PlanRouteOf"/>; Lean <c>NeedCell.route</c>), moved together with the reference and the
+/// observation slot: the established route of a written form whose route is not its source alone (META-S3-4,
+/// <see cref="PlanRouteOf"/>, which publishes only a successful classification; Lean <c>NeedCell.route</c>),
+/// moved together with the reference and the
 /// canonical callee cell into an out-of-line holder only when an observation (META, <c>Invoke()</c>,
 /// <c>.Algorithm</c>, a loop, an <c>.Algorithm</c>-route execution) needs either. The supply slot
 /// holds the very supply object the dispatch consumes (the formed cell list, or a builtin's argument array),
@@ -100,7 +101,7 @@ public static partial class Evaluator
     internal enum PlanRouteKind : byte { Call, Member, AlgorithmIntrinsic, Extension, Intrinsic }
 
     /// <summary>
-    /// A plan's retained route (<see cref="InvocationPlan.RouteState"/>). The three routes that carry no data
+    /// A plan's established route (<see cref="InvocationPlan.RouteState"/>). The three routes that carry no data
     /// are shared singletons, so a call-form plan and an intrinsic or <c>.Algorithm</c> dot plan allocate no
     /// route object; only a member route (the selected member and its wired algorithm, so executions
     /// never repeat the selection) and an extension route (its receiver-first bundle) allocate one.
@@ -126,26 +127,28 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// The plan's route (Lean: <c>NeedPlan.routeOf</c>), decided ONCE by the first route-dependent operation —
-    /// VALUE, <c>Invoke()</c>, reading the argument supply, <c>.Algorithm</c>, loop setup — and retained
-    /// (compare-and-set: the first publication wins; a route failure is retained as the plan's failure,
-    /// never absence). A name or parameter call — and a call through any argumentless path other than an
-    /// <c>X.Algorithm</c> edge — has the call route by its source: nothing is classified or allocated.
-    /// Classification is identity-only (<see cref="ComputePlanRoute"/>: the ordinary receiver resolution
-    /// and the ONE dot-edge decision <see cref="SelectDotEdge"/>); through a runtime-projection receiver it
-    /// performs that projection's existing single-flight receiver demand (D-4). A computation that ran
-    /// under a non-initiating observation reporting a pending step is never retained.
+    /// The plan's route (Lean: <c>NeedPlan.routeOf</c>), classified by a route-dependent operation —
+    /// VALUE, <c>Invoke()</c>, reading the argument supply, <c>.Algorithm</c>, loop setup — while none is
+    /// established. Only a SUCCESSFUL classification is published (compare-and-set: the first published
+    /// route wins, a nested or concurrent success included, and is never replaced). A classification
+    /// failure publishes nothing: it is returned to this attempt's caller exactly as computed, with the
+    /// context that attempt gained, and a later route-dependent operation classifies again while the route
+    /// is unset (Lean <c>routeOf_fresh</c>). A name or parameter call — and a call through any argumentless
+    /// path other than an <c>X.Algorithm</c> edge — has the call route by its source: nothing is classified
+    /// or allocated. Classification is identity-only (<see cref="ComputePlanRoute"/>: the ordinary receiver
+    /// resolution and the ONE dot-edge decision <see cref="SelectDotEdge"/>); through a runtime-projection
+    /// receiver it performs that projection's existing single-flight receiver demand (D-4), whose completed
+    /// outcome stays memoized in its own cell. A success computed under a non-initiating observation
+    /// reporting a pending step is not published either (the observation replays it).
     /// </summary>
     internal static EvalResult<PlanRoute> PlanRouteOf(InvocationPlan plan)
     {
         if (!plan.NeedsRoute) return EvalResult<PlanRoute>.Ok(PlanRoute.Call);
-        if (plan.RouteState is { } known)
-            return known is PlanRoute route ? EvalResult<PlanRoute>.Ok(route) : (EvalError)known;
+        if (plan.RouteState is { } known) return EvalResult<PlanRoute>.Ok(known);
         var computed = ComputePlanRoute(plan);
-        if (NeedCell.CurrentObservation?.Pending is not null || (computed.IsError && NeedCell.IsObservationPending(computed.Error)))
+        if (computed.IsError || NeedCell.CurrentObservation?.Pending is not null)
             return computed;
-        var final = plan.PublishRouteState(computed.IsOk ? computed.Value : computed.Error);
-        return final is PlanRoute retained ? EvalResult<PlanRoute>.Ok(retained) : (EvalError)final;
+        return EvalResult<PlanRoute>.Ok(plan.PublishRouteState(computed.Value));
     }
 
     /// <summary>MIRROR OF <see cref="PlanRouteOf"/>: the route through the async resolution adapter (S3-0b),
@@ -153,8 +156,7 @@ public static partial class Evaluator
     internal static ValueTask<EvalResult<PlanRoute>> PlanRouteOfAsync(InvocationPlan plan)
     {
         if (!plan.NeedsRoute) return ValueTask.FromResult(EvalResult<PlanRoute>.Ok(PlanRoute.Call));
-        if (plan.RouteState is { } known)
-            return ValueTask.FromResult(known is PlanRoute route ? EvalResult<PlanRoute>.Ok(route) : (EvalError)known);
+        if (plan.RouteState is { } known) return ValueTask.FromResult(EvalResult<PlanRoute>.Ok(known));
         return ResolveAsync(plan.Caller, plan, static p => PlanRouteOf(p));
     }
 
@@ -326,52 +328,52 @@ public static partial class Evaluator
         /// The plan's OBSERVATION slot (P1, implementation-only): the state no ordinary VALUE of a call-form
         /// plan reads, kept out of line so a plan that is never observed carries one slot for it instead of
         /// three. <c>null</c> until needed; then either the plan's established route alone — a
-        /// <see cref="PlanRoute"/> or the route's <see cref="EvalError"/>, so the VALUE of a route-bearing
-        /// plan allocates nothing more — or a <see cref="PlanObservation"/> holding the route (if any), the
-        /// one reference and the canonical callee cell. A route never changes once written, and the slot only
-        /// moves from <c>null</c> to a route, from <c>null</c> to a holder, or from a route to a holder that
-        /// carries it, so every reader sees the same route.
+        /// <see cref="PlanRoute"/>, so the VALUE of a route-bearing plan allocates nothing more — or a
+        /// <see cref="PlanObservation"/> holding the route (if any), the one reference and the canonical callee
+        /// cell. A route never changes once written, and the slot only moves from <c>null</c> to a route, from
+        /// <c>null</c> to a holder, or from a route to a holder that carries it, so every reader sees the same
+        /// route. A classification failure is never written here (<see cref="PlanRouteOf"/>).
         /// </summary>
         private object? _observation;
 
         /// <summary>The out-of-line observation state (<see cref="_observation"/>); each field is written once.</summary>
-        private sealed class PlanObservation(object? routeState)
+        private sealed class PlanObservation(PlanRoute? routeState)
         {
-            internal object? RouteState = routeState;
+            internal PlanRoute? RouteState = routeState;
             internal Result.CallReference? Reference;
             internal NeedCell? CalleeCell;
         }
 
         /// <summary>
-        /// META-S3-4: the retained route of a plan that <see cref="NeedsRoute"/> — <c>null</c> until
-        /// established, then a <see cref="PlanRoute"/> or the route's <see cref="EvalError"/>, never changed
-        /// again (Lean <c>NeedCell.route</c>). Written only by <see cref="PlanRouteOf"/>, through
-        /// <see cref="PublishRouteState"/>.
+        /// META-S3-4: the established route of a plan that <see cref="NeedsRoute"/> — <c>null</c> until a
+        /// classification succeeds, then that <see cref="PlanRoute"/>, never changed again (Lean
+        /// <c>NeedCell.route</c>). Written only by <see cref="PlanRouteOf"/>, through
+        /// <see cref="PublishRouteState"/>. A failed attempt leaves the slot untouched, including a route
+        /// established by another writer during classification.
         /// </summary>
-        internal object? RouteState
+        internal PlanRoute? RouteState
         {
             get
             {
                 var state = Volatile.Read(ref _observation);
-                return state is PlanObservation holder ? Volatile.Read(ref holder.RouteState) : state;
+                return state is PlanObservation holder ? Volatile.Read(ref holder.RouteState) : (PlanRoute?)state;
             }
         }
 
         /// <summary>
-        /// Publishes a computed route (first writer wins) and returns the retained one: <paramref name="computed"/>
-        /// or the route another party published first. The run's host-termination marker is never a route
-        /// failure — a host exception or cancellation carried by value publishes nothing, as a thrown one
-        /// publishes nothing — so it is returned to the caller unpublished.
+        /// Publishes a successfully classified route (first writer wins) and returns the established one:
+        /// <paramref name="computed"/>, or the route another party — a nested or concurrent classification of the
+        /// same plan — published first (Lean <c>recordRoute</c>). Only a route is ever published: a classification
+        /// failure, host termination included, stays with the attempt that computed it.
         /// </summary>
-        internal object PublishRouteState(object computed)
+        internal PlanRoute PublishRouteState(PlanRoute computed)
         {
-            if (computed is EvalError { IsHostTermination: true }) return computed;
             while (true)
             {
                 var state = Volatile.Read(ref _observation);
                 if (state is PlanObservation holder)
                     return Interlocked.CompareExchange(ref holder.RouteState, computed, null) ?? computed;
-                if (state is not null) return state;
+                if (state is not null) return (PlanRoute)state;
                 if (Interlocked.CompareExchange(ref _observation, computed, null) is null) return computed;
             }
         }
@@ -385,7 +387,7 @@ public static partial class Evaluator
                 {
                     var state = Volatile.Read(ref _observation);
                     if (state is PlanObservation holder) return holder;
-                    var created = new PlanObservation(state);
+                    var created = new PlanObservation((PlanRoute?)state);
                     if (ReferenceEquals(Interlocked.CompareExchange(ref _observation, created, state), state)) return created;
                 }
             }
@@ -407,7 +409,7 @@ public static partial class Evaluator
         /// <summary>The established route (only read after a route-establishing operation succeeded).</summary>
         internal PlanRoute Route
             => !NeedsRoute ? PlanRoute.Call
-                : RouteState as PlanRoute ?? EstablishedRoute(this);
+                : RouteState ?? EstablishedRoute(this);
 
         /// <summary>The bundle the plan's ONE supply forms (route known): an extension's is receiver-first.</summary>
         internal OutputBundle Args => Source switch

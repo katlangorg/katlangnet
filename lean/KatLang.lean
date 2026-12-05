@@ -2636,7 +2636,8 @@ inductive NeedCallableState where
   deriving Repr
 
 /-- META-S3-4 (CR-2/CR-13): which invocation a plan's written form performs, decided ONCE by the
-    first route-dependent operation (`NeedPlan.routeOf`) through identity resolution only
+    first route-dependent operation whose classification succeeds (`NeedPlan.routeOf`; a failed
+    classification records nothing) through identity resolution only
     (`classifyPlanRouteWith`, the ordinary dot decision `selectDotEdge`): an ordinary call
     (`f(args)`, or `t.N(args)` selecting a declared member — callee the argumentless path, DOT-09),
     the `.Algorithm` intrinsic (`t.Algorithm(args)` / `(t.Algorithm)(args)` on a structural miss —
@@ -9833,12 +9834,13 @@ def setSupply (a : Nat) (supply : NeedPlanSupply) : EvalM Unit :=
 def setRoute (a : Nat) (r : PlanRoute) : EvalM Unit :=
   modify fun s => { s with needs := s.needs.modify a (fun cell => { cell with route := some r }) }
 
-/-- META-S3-4: plan `a`'s route, classified once by the first route-dependent operation and
-    recorded in the plan cell (`NeedCell.route`); every later operation reads the record, and the
-    record is never rewritten: a classification that finds the route recorded meanwhile (a nested
-    observation of the same plan) returns that record — the first writer wins, as C#'s CAS does. A
-    classification failure records nothing and propagates (it is the plan's failure, never
-    absence; C# retains it). -/
+/-- META-S3-4: plan `a`'s route, classified by a route-dependent operation while none is recorded
+    and, on success, recorded in the plan cell (`NeedCell.route`); every later operation reads the
+    record, and the record is never rewritten: a successful classification that finds the route recorded
+    meanwhile (a nested observation of the same plan) returns that record — the first writer wins,
+    as C#'s CAS does. A classification failure records nothing and propagates with the context its
+    own attempt gained (it is that operation's failure, never absence), so a later route-dependent
+    operation classifies again while the route is unset. C# follows the same rule (`PlanRouteOf`). -/
 def routeOf (classify : CallShape → EvalM PlanRoute) (a : Nat) (shape : CallShape) : EvalM PlanRoute := do
   let some cell := (← get).needs[a]? | throw (Error.illegalInEval "invalid need address")
   match cell.route with

@@ -2164,3 +2164,14 @@ Over `main` @ `a6172158`. No owner decision was made, no law title, marker or re
 5. **Records.** `decision-lineages.md` § R-1 (the `open`-target rule) item 11; `evaluator-and-hosting.md` § Detached evaluation of exported properties (the reuse refusal's description); `docs/design/differential-observations.md`; the XML documentation of `EvalError.LocalOnlyProperty` and `PropertyExposure.LocalOnlyConditionalAlgorithm`.
 
 Evidence: `artifacts/validation/propertyless-alias/`.
+
+## Plan-route failures are not retained — 2026-12-05 (owner decision of 2026-12-04; C# aligned with Lean)
+
+Over `main` @ `54ef04af`. One owner decision is recorded; no law title, marker or registry status changed, and Lean's semantics did not change.
+
+1. **The decision.** In `PlanRouteOf` and `PlanRouteOfAsync`, a classification failure is returned to the operation that classified with that attempt's full context, only a successful route is published, and a later route-dependent operation classifies again while the route is unset. Lean's `NeedPlan.routeOf` already behaved so (`routeOf_fresh`).
+2. **Ordinary-source witnesses.** The observed change was in the error frames. A classification that re-enters its own plan now reports its own failure, not the inner attempt's: the reviewed witness `Cap(meta op) = op` / `R = Cap(T.count())` / `N = R.Arguments.count` / `T = N.Algorithm` / `N` is `DemandCycle` under two `.count of R.Arguments` frames, as in Lean. The research witnesses RF-M0/M2 and RF-N1/N2 gain Lean's frames too. The witnesses and controls keep their values or error kinds, payloads and spans.
+3. **Preserved.** First-success publication (compare-and-set, nested and concurrent successes included, the move to the observation holder); pending-observation replay; terminality, which the run's budget keeps; callable identity; and the VALUE and supply outcomes, each memoized in its own slot.
+4. **Records.** `constitution.md` CR-2 (the two route bullets) and a top note; `constitution-summary.md` top note; `decision-lineages.md` § META-S3-4 plan-route failures; `call-by-need.md` § Generalized capture (Summary entry and "The route."); the formal correspondence ledger's "Capture routes" note; `docs/design/differential-observations.md`; the C# XML documentation of the route slot and the Lean docstrings of `PlanRoute` and `NeedPlan.routeOf`; a stale shape in `MaintainedDocumentationConsistencyTests`.
+
+Evidence: [PlanRouteFailureContextTests](../../dotnet/tests/KatLang.Tests/InvocationRoute/PlanRouteFailureContextTests.cs), [PlanRouteFailureContext.lean](../../lean/CoreTests/PlanRouteFailureContext.lean), `artifacts/validation/route-failure-alignment/`.

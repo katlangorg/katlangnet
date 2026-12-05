@@ -75,6 +75,7 @@ public class LeanCoreTestsCompositionTests
         "SemanticGeneratedCases",
         "FrontEndDecisionCases",
         "ConsultedLevelReentryFamily",
+        "PlanRouteFailureContext",
     ];
 
     [Fact]

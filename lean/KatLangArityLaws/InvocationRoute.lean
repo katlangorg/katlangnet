@@ -14,8 +14,8 @@ reached. The authoritative definitions are in `lean/KatLang.lean`:
 * `selectDotEdge` — THE dot-edge route decision over the receiver's typed identity, used by
   ordinary dot evaluation (`evalDotCallCounted`), the `.Algorithm` route fact
   (`algorithmIntrinsicRoute`) and the plan route (`classifyPlanRouteWith`) alike;
-* `NeedPlan.routeOf` — the plan's ONE route, classified by the first route-dependent operation and
-  recorded in `NeedCell.route` (first writer wins);
+* `NeedPlan.routeOf` — the first successful publication establishes the plan's route in `NeedCell.route`.
+  On failure `routeOf_fresh` returns the classifier's error and resulting state directly;
 * `NeedPlan.effective` — the shape a route invokes (an extension is `F(t, args)`, D-5);
 * `NeedPlan.calleeCell` / `viewCells` / `execute` / `executeAlong` / `NeedDemand.suspendedValue` —
   the route-aware callee cell (CR-13), argument view (CR-9, D-4), invocation and original VALUE
