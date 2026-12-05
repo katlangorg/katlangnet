@@ -721,7 +721,9 @@ equations do not depend on this, since `production_folds` holds for every call.
 
 These are equations about ONE round. They bound neither the number of rounds nor the fuel. The
 drivers' traces (`FiniteLoopCorrespondence.lean`) keep each round as one atomic production subcall
-and still describe completed driver runs only. -/
+and still describe completed driver runs only. There a completed dispatch supplies a trace's round
+premise (`WhileTrace.stop_of_dispatch`, `…next_of_dispatch`, `…roundError_of_dispatch`, § 12); the
+projection and the dispatch's completion stay hypotheses. -/
 
 theorem runNeedWhileRound_unfolds (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced)
     (stepName : String) (s : EvalState)

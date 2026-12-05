@@ -34,7 +34,7 @@ call boundary. It changes no definition of `KatLang.lean`.
 | `applyBuiltinCounted` (`.repeatBuiltin`, `.whileBuiltin`) | `metaLoopCaptureSourced_run`, `repeat_setup_order` over abstract capabilities | The arm IS the setup at the real channels: `repeat_arm`, `while_arm` (definitional), `repeat_completes_iff`, `while_completes_iff`, `repeat_setup_stages`, `while_setup_stages` | All cell-backed arguments of a captured plan; failures `repeat_capture_failure`, `repeat_count_failure`, `repeat_negative_count` |
 | `repeatLoop` (local to the arm) | none | Equations and composition `repeatDriver_zero/succ/add`; finite derivation `repeat_trace_iff` | Every `n`, every step; each round an atomic production subcall |
 | `EvalBody.whileLoop` | `production_unfolds` only | Finite derivation with both directions `while_trace_iff` | Every completed run; the round an atomic production subcall |
-| One round: `runNeedStepSlots`, `runNeedWhileRound` | `production_unfolds`; `runNeedWhileRound_user` and siblings (completed round) | The round IS its dispatch in both directions: `runNeedStepSlots_run_iff`, `…_folds`, `…_user_folds`, `…_family_folds`; with no premise `runNeedStepSlots_normalized` (and `WhileRoundProduction.runNeedWhileRound_run_iff`, `…_normalized`) | Every round and entry state: exact where either side completes, up to `normalizeIncomplete` otherwise |
+| One round: `runNeedStepSlots`, `runNeedWhileRound` | `production_unfolds`; `runNeedWhileRound_user` and siblings (completed round) | The round IS its dispatch in both directions: `runNeedStepSlots_run_iff`, `…_folds`, `…_user_folds`, `…_family_folds`; with no premise `runNeedStepSlots_normalized` (and `WhileRoundProduction.runNeedWhileRound_run_iff`, `…_normalized`). A completed dispatch supplies a derivation's round premise: `RepeatTrace.next_of_dispatch`, `RepeatTrace.stepError_of_dispatch`, `WhileTrace.stop_of_dispatch`, `WhileTrace.next_of_dispatch`, `WhileTrace.roundError_of_dispatch` | Every round and entry state: exact where either side completes, up to `normalizeIncomplete` otherwise |
 | Final boundary (LOOP-07) | `zero_state_result` | `Finished`, `finish_iff`, `repeat_after_setup_iff`, `while_after_setup_iff`; the read of a state cell: `demand_ready` (plain slot), `demand_ready_alias` (deferred item: the position), `repeat_one_round_materialized` | Every completed run |
 | One step against an ordinary call | none | `reader_agreement`, `user_step_agreement`, `family_step_agreement`, `count_one_user`, `count_one_family`, `repeat_builtin_count_one` | `UserStep` + `UserRowsBounded`, or `FamilyRowsBounded`; final slot readback in the count-one equations also takes `PlainRows` |
 | Whole builtin | none | `repeat_builtin_iff`, `while_builtin_iff` | From a completed `RepeatSetup` / `WhileSetup` |
@@ -54,12 +54,17 @@ identifies a completed operation with its completed body over the fuel chain, an
 SAME fuel, so a completed binder or dispatcher on one side is a completed one on the other
 (`shared_activation_forward`, `shared_activation_backward`); what differs is the reader, whose
 bodies ARE `Finite` (`reader_agreement`). These relational lemmas need only a MONOTONE activation
-and stay stated for every one. The two activations the loop and the ordinary call actually run
-are moreover sequential, hence `Finite` (`finite_userActivation`, `finite_familyActivation`; their
+and stay stated for every one. For a finite computation a completed run over the fuel chain IS a
+completed production run, by ONE argument (`completedAt_iff_of_finite`; its forms are
+`completedAt_iff_of_sequential`, `completedAt_call`, `completedAt_step` and
+`DotFunnel.completedAt_finite_iff`). The two activations the loop and the ordinary call actually
+run are sequential, hence `Finite` (`finite_userActivation`, `finite_familyActivation`; their
 binder and dispatcher channels are `WhileRoundProduction.finite_bindUserHead`,
-`finite_selectNeedFamilyBranch`), so for them a completed run over the fuel chain IS a completed
-production run (`completedAt_iff_of_sequential`, `completedAt_userActivation_iff`,
-`completedAt_familyActivation_iff`, `user_activation_domain_of_production`).
+`finite_selectNeedFamilyBranch`). For them the bridge applies (`completedAt_userActivation_iff`,
+`completedAt_familyActivation_iff`): the shared-activation statements hold over production
+(`shared_activation_forward_of_sequential`, `shared_activation_backward_of_sequential`), and the
+user activation's domain is proved over production (`user_activation_domain_of_production`) and
+read over the fuel chain from it (`user_activation_domain`).
 
 ## The observation relation, and why the direct equality is narrow
 
@@ -99,7 +104,10 @@ row one cell, though both finish as one value.
   them with no premise, up to the normalization of incompleteness. These rewrites apply after
   `invokeNeed` returns a step algorithm. A projection error or refusal ends the trace before
   dispatch. The zero-count `repeat` trace has no round. The derivations in `repeat_trace_iff` and
-  `while_trace_iff` characterize completed driver runs.
+  `while_trace_iff` characterize completed driver runs. § 12's constructors take a completed
+  dispatch in place of a round premise and DERIVE only that premise; the projection result, the
+  completed dispatch run and the remaining derivation stay hypotheses, and no theorem here proves
+  that a dispatch completes.
 * Builtin and alias steps stay on the generic driver. `builtin_step_run` and `alias_step_run` give
   their dispatch; the only ordinary-call facts here are `ordinary_builtin_is_step_application` —
   over the SAME sourced supply, so the written slots a builtin's VALUE-demand report reads are the
@@ -138,7 +146,12 @@ namespace KatLang.FiniteLoop
 /-! ## 1. Completed runs over the fuel chain
 
 The relational form of a completed run: compositional in both directions for monotone
-computations, and needing no finite-use proof of the prefix it passes through. -/
+computations, and needing no finite-use proof of the prefix it passes through. For a FINITE
+computation the relational form IS the production run, by ONE argument
+(`completedAt_iff_of_finite`). Its `Sequential` form (`completedAt_iff_of_sequential`), its
+instances at one evaluator call (`completedAt_call`) and at one body (`completedAt_step`), and
+`DotFunnel.completedAt_finite_iff` are derived from it. A computation known only to be monotone
+has no such bridge, so the relational lemmas stay stated for every monotone one. -/
 
 /-- `B` completes from `s` with `r` over some fuel iterate. -/
 def CompletedAt {α : Type} (B : EvalRec → EvalM α) (s : EvalState)
@@ -160,17 +173,36 @@ theorem CompletedAt.eventually {α : Type} {B : EvalRec → EvalM α} {s : EvalS
   refine ⟨k, fun K hK => ?_⟩
   rw [stable_of_mono B hB hK s (by rw [hk]; exact hr), hk]
 
+/-- **For a finite computation, completion over the fuel chain IS completion over production**,
+    with the same outcome and state: monotone one way (`CompletedAt.production`), reached at finite
+    fuel the other (`FuelReached`). The sequential, evaluator call and evaluator body lemmas below
+    share this proof with `DotFunnel.completedAt_finite_iff`. -/
+theorem completedAt_iff_of_finite {α : Type} {B : EvalRec → EvalM α} (hB : Finite B) (s : EvalState)
+    (r : Except Error α × EvalState) :
+    CompletedAt B s r ↔ ((B evalUnbounded).runState s = r ∧ r.1 ≠ .error .fuelExhausted) := by
+  constructor
+  · intro h; exact ⟨h.production hB.1, h.1⟩
+  · rintro ⟨h, hr⟩
+    obtain ⟨m, hm⟩ := hB.2 s (by unfold ProductionCompletes; rw [h]; exact hr)
+    exact ⟨hr, m, hm.trans h⟩
+
+/-- **For a sequential computation, completion over the fuel chain IS completion over production**,
+    with the same outcome and state: a sequential computation is finite
+    (`EvaluatorDialogue.Sequential.finite`: monotone, and reached at finite fuel by
+    `EvaluatorDialogue.Sequential.fuelReached`), so this is `completedAt_iff_of_finite`. The
+    relational lemmas of this module stay stated for every monotone computation; this specializes
+    them where an ordered dialogue is proved. -/
+theorem completedAt_iff_of_sequential {α : Type} {B : EvalRec → EvalM α}
+    (hB : EvaluatorDialogue.Sequential B) (s : EvalState) (r : Except Error α × EvalState) :
+    CompletedAt B s r ↔ ((B evalUnbounded).runState s = r ∧ r.1 ≠ .error .fuelExhausted) :=
+  completedAt_iff_of_finite hB.finite s r
+
+/-- One evaluator call completes over the fuel chain exactly where it completes over production:
+    the call is sequential (`EvaluatorDialogue.seq_ask`). -/
 theorem completedAt_call (c : EvalCall) (s : EvalState) (r : Except Error c.Ret × EvalState) :
     CompletedAt (fun rec => rec c) s r ↔
-      ((evalUnbounded c).runState s = r ∧ r.1 ≠ .error .fuelExhausted) := by
-  constructor
-  · rintro ⟨hr, k, hk⟩
-    exact ⟨((production_completes_iff c s r).2
-      ⟨k, hk, (evalFuel_completes_iff k c s).2 (by rw [hk]; exact hr)⟩).1, hr⟩
-  · rintro ⟨h, hr⟩
-    obtain ⟨m, hm, _⟩ := (production_completes_iff c s r).1
-      ⟨h, by unfold ProductionCompletes; rw [h]; exact hr⟩
-    exact ⟨hr, m, hm⟩
+      ((evalUnbounded c).runState s = r ∧ r.1 ≠ .error .fuelExhausted) :=
+  completedAt_iff_of_sequential (EvaluatorDialogue.seq_ask c) s r
 
 theorem completedAt_const {α : Type} (m : EvalM α) (s : EvalState) (r : Except Error α × EvalState) :
     CompletedAt (fun _ => m) s r ↔ (m.runState s = r ∧ r.1 ≠ .error .fuelExhausted) :=
@@ -190,38 +222,17 @@ theorem body_of_normalized {α : Type} (m : EvalM α) (s : EvalState) (r : Excep
   · rw [← h, normalize_of_complete _ s hn]
 
 /-- **Completion of one evaluator operation IS completion of its body over the fuel chain**, with
-    the same outcome and state. It is stated over the fuel chain and needs no finite-use fact. -/
+    the same outcome and state. The body is sequential (`EvaluatorDialogue.evalStep_sequential`),
+    and production folds and unfolds through it (`production_folds`, `production_unfolds`). -/
 theorem completedAt_step (c : EvalCall) (s : EvalState) (r : Except Error c.Ret × EvalState) :
     CompletedAt (fun rec => evalStep rec c) s r ↔
       ((evalUnbounded c).runState s = r ∧ r.1 ≠ .error .fuelExhausted) := by
-  rw [← completedAt_call]
+  rw [completedAt_iff_of_sequential (EvaluatorDialogue.evalStep_sequential c)]
   constructor
-  · rintro ⟨hr, k, hk⟩
-    refine ⟨hr, k + 1, ?_⟩
-    show (evalFuel (k + 1) c).runState s = r
-    rw [evalFuel_succ, normalize_of_complete _ s (by rw [show _ = r from hk]; exact hr)]
-    exact hk
-  · rintro ⟨hr, m, hm⟩
-    cases m with
-    | zero => subst hm; exact absurd rfl hr
-    | succ k =>
-      change (evalFuel (k + 1) c).runState s = r at hm
-      rw [evalFuel_succ] at hm
-      exact ⟨hr, k, body_of_normalized _ s r hr hm⟩
-
-/-- **For a sequential computation, completion over the fuel chain IS completion over production**,
-    with the same outcome and state: monotone one way (`CompletedAt.production`), reached at finite
-    fuel the other (`EvaluatorDialogue.Sequential.fuelReached`). The relational lemmas of this
-    module stay stated for every monotone computation; this specializes them where an ordered
-    dialogue is proved. -/
-theorem completedAt_iff_of_sequential {α : Type} {B : EvalRec → EvalM α}
-    (hB : EvaluatorDialogue.Sequential B) (s : EvalState) (r : Except Error α × EvalState) :
-    CompletedAt B s r ↔ ((B evalUnbounded).runState s = r ∧ r.1 ≠ .error .fuelExhausted) := by
-  constructor
-  · intro h; exact ⟨h.production hB.monotone, h.1⟩
   · rintro ⟨h, hr⟩
-    obtain ⟨m, hm⟩ := hB.fuelReached s (by unfold ProductionCompletes; rw [h]; exact hr)
-    exact ⟨hr, m, hm.trans h⟩
+    exact ⟨(production_folds c s (by unfold ProductionCompletes; rw [h]; exact hr)).trans h, hr⟩
+  · rintro ⟨h, hr⟩
+    exact ⟨(production_unfolds c s (by unfold ProductionCompletes; rw [h]; exact hr)).trans h, hr⟩
 
 theorem error_ne_fuel {α β : Type} {e : Error} (h : (Except.error e : Except Error α) ≠ .error .fuelExhausted) :
     (Except.error e : Except Error β) ≠ .error .fuelExhausted :=
@@ -760,6 +771,45 @@ theorem shared_activation_backward (A : EvalRec → EvalM Activation) (hA : mono
       exact ⟨_, completedAt_bind_error hx⟩
     · cases hxe
 
+/-- **A shared SEQUENTIAL activation, over production.** For a sequential activation — the two the
+    loop step and the ordinary call run are (`userActivation`, `familyActivation`) — the fuel-chain
+    statement `shared_activation_forward` is a production statement: with the ordinary-call domain
+    at every production completion of the activation, a completed production loop reading
+    determines the production ordinary reading. It is `shared_activation_forward` read through
+    `completedAt_iff_of_sequential` at the activation and at both readings. -/
+theorem shared_activation_forward_of_sequential (A : EvalRec → EvalM Activation)
+    (hA : EvaluatorDialogue.Sequential A) (s : EvalState)
+    (hdom : ∀ p t, (A evalUnbounded).runState s = (.ok p, t) → ActivationDomain p t)
+    (r : Except Error (List Result) × EvalState) (hr : r.1 ≠ .error .fuelExhausted)
+    (h : (loopRead A evalUnbounded).runState s = r) :
+    (ordinaryRead A evalUnbounded).runState s = ordinaryOutcome r := by
+  have hL : EvaluatorDialogue.Sequential (fun rec => loopRead A rec) := by unfold loopRead; dialogue
+  have hO : EvaluatorDialogue.Sequential (fun rec => ordinaryRead A rec) := by
+    unfold ordinaryRead; dialogue
+  exact ((completedAt_iff_of_sequential hO s _).1
+    (shared_activation_forward A hA.monotone s
+      (fun p t hp => hdom p t ((completedAt_iff_of_sequential hA s _).1 hp).1) r
+      ((completedAt_iff_of_sequential hL s r).2 ⟨h, hr⟩))).1
+
+/-- The converse over production, for a sequential activation: a completed production ordinary
+    reading has a completed production loop reading (`shared_activation_backward` read through
+    `completedAt_iff_of_sequential`). -/
+theorem shared_activation_backward_of_sequential (A : EvalRec → EvalM Activation)
+    (hA : EvaluatorDialogue.Sequential A) (s : EvalState)
+    (hdom : ∀ p t, (A evalUnbounded).runState s = (.ok p, t) → ActivationDomain p t)
+    (hc : ProductionCompletes (ordinaryRead A evalUnbounded) s) :
+    ProductionCompletes (loopRead A evalUnbounded) s := by
+  have hL : EvaluatorDialogue.Sequential (fun rec => loopRead A rec) := by unfold loopRead; dialogue
+  have hO : EvaluatorDialogue.Sequential (fun rec => ordinaryRead A rec) := by
+    unfold ordinaryRead; dialogue
+  obtain ⟨rL, hrL⟩ := shared_activation_backward A hA.monotone s
+    (fun p t hp => hdom p t ((completedAt_iff_of_sequential hA s _).1 hp).1) _
+    ((completedAt_iff_of_sequential hO s _).2 ⟨rfl, hc⟩)
+  have hL' := (completedAt_iff_of_sequential hL s rL).1 hrL
+  unfold ProductionCompletes
+  rw [hL'.1]
+  exact hL'.2
+
 
 /-- What the two receivers observe of one step over one supply. `wrap` is the loop receiver's own
     error frame (`id` for a user step, the step's call frame for a family). -/
@@ -929,43 +979,40 @@ def UserRowsBounded (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List
       (ValEnv.shadow env (Algorithm.params a)) a.output
       (enteredState a { next with enteringInvocation := true } (ValEnv.shadow env (Algorithm.params a)) u)
 
-theorem user_activation_domain (a : Algorithm) (h : UserStep a) (ctx : EvalCtx) (env : ValEnv)
+/-- Every activation a user step completes with over production from `s` is in the ordinary-call
+    domain: the run is the one binder, one binding context, and the activation itself. -/
+theorem user_activation_domain_of_production (a : Algorithm) (h : UserStep a) (ctx : EvalCtx) (env : ValEnv)
     (cells : List Nat) (s : EvalState) (hrows : UserRowsBounded a ctx env cells s) (p : Activation)
-    (t : EvalState) (hp : CompletedAt (userActivation a ctx env cells) s (.ok p, t)) :
+    (t : EvalState) (hp : (userActivation a ctx env cells evalUnbounded).runState s = (.ok p, t)) :
     ActivationDomain p t := by
   have hn : NotBuiltin a := by
     obtain ⟨_, _, _, _, _, _, _, rfl⟩ := h.user
     intro b hb; cases hb
-  rcases completedAt_bind_inv (B := fun rec => EvalBody.bindUserHead rec (calleePatterns a) cells)
-    (K := fun _ o => match o with
-      | some bindings => needBindingContext ctx bindings >>= fun next =>
-          pure (a, { next with enteringInvocation := true }, ValEnv.shadow env (Algorithm.params a))
-      | none => throw Error.badArity) hp with ⟨o, t₁, hb, hrest⟩ | ⟨_, _, he, _⟩
-  · have hbp := hb.production (monotone_head _ _)
-    cases o with
-    | none =>
-      obtain ⟨hr, k, hk⟩ := hrest
-      have : ((Except.error Error.badArity : Except Error Activation), t₁) = (.ok p, t) := hk
-      cases this
-    | some b =>
-      obtain ⟨_, k, hk⟩ := hrest
-      change (needBindingContext ctx b >>= fun next =>
-        (pure (a, { next with enteringInvocation := true }, ValEnv.shadow env (Algorithm.params a)) : EvalM Activation)).runState t₁ = _ at hk
-      rw [EvalM.bind_runState] at hk
-      rcases hnb : (needBindingContext ctx b).runState t₁ with ⟨_ | next, u⟩
-      · rw [hnb] at hk; cases hk
-      · rw [hnb] at hk
-        cases hk
-        exact ⟨hn, h.checks, hrows b t₁ next _ hbp hnb⟩
-  · cases he
+  unfold userActivation at hp
+  rw [EvalM.bind_runState] at hp
+  rcases hb : (EvalBody.bindUserHead evalUnbounded (calleePatterns a) cells).runState s with
+    ⟨_ | (_ | b), t₁⟩
+  · rw [hb] at hp; cases hp
+  · rw [hb] at hp; cases hp
+  · rw [hb] at hp
+    change (needBindingContext ctx b >>= fun next =>
+      (pure (a, { next with enteringInvocation := true }, ValEnv.shadow env (Algorithm.params a)) : EvalM Activation)).runState t₁ = _ at hp
+    rw [EvalM.bind_runState] at hp
+    rcases hnb : (needBindingContext ctx b).runState t₁ with ⟨_ | next, u⟩
+    · rw [hnb] at hp; cases hp
+    · rw [hnb] at hp
+      cases hp
+      exact ⟨hn, h.checks, hrows b t₁ next _ hb hnb⟩
 
-/-- `user_activation_domain` for an activation completed over production. -/
-theorem user_activation_domain_of_production (a : Algorithm) (h : UserStep a) (ctx : EvalCtx) (env : ValEnv)
+/-- `user_activation_domain_of_production` over the fuel chain: the activation is sequential, so
+    a completion over some fuel iterate is its completion over production
+    (`completedAt_userActivation_iff`). -/
+theorem user_activation_domain (a : Algorithm) (h : UserStep a) (ctx : EvalCtx) (env : ValEnv)
     (cells : List Nat) (s : EvalState) (hrows : UserRowsBounded a ctx env cells s) (p : Activation)
-    (t : EvalState) (hp : (userActivation a ctx env cells evalUnbounded).runState s = (.ok p, t)) :
+    (t : EvalState) (hp : CompletedAt (userActivation a ctx env cells) s (.ok p, t)) :
     ActivationDomain p t :=
-  user_activation_domain a h ctx env cells s hrows p t
-    ((completedAt_userActivation_iff a ctx env cells s _).2 ⟨hp, nofun⟩)
+  user_activation_domain_of_production a h ctx env cells s hrows p t
+    ((completedAt_userActivation_iff a ctx env cells s _).1 hp).1
 
 /-- **THE COUNT-ONE ROUND AGAINST THE ORDINARY CALL (user step).** Over the SAME supplied cells and
     from the SAME state, the loop step `runNeedStepSlots` and the ordinary call `evalNeedUserSupply`
@@ -2684,7 +2731,8 @@ The two agree on every completed outcome and exit state (`runNeedStepSlots_run_i
 premise they are equal up to the normalization of incompleteness (`runNeedStepSlots_normalized`,
 `runNeedStepSlots_user_normalized`, `runNeedStepSlots_family_normalized`). These are equations
 about ONE round. `RepeatTrace` keeps each round as an atomic production subcall, and
-`repeat_trace_iff` still relates derivations to completed driver runs only. -/
+`repeat_trace_iff` still relates derivations to completed driver runs only; § 12 supplies a
+derivation's round premise from a completed dispatch. -/
 
 /-- A completed production `repeat` round is its dispatch over production (`production_unfolds`). -/
 theorem runNeedStepSlots_unfolds (step : Algorithm) (ctx : EvalCtx) (env : ValEnv)
@@ -2720,7 +2768,8 @@ theorem runNeedStepSlots_completes_iff (step : Algorithm) (ctx : EvalCtx) (env :
 /-- **A `repeat` round IS its dispatch on every completed outcome**, in both directions: for a
     completed outcome `r` (a row supply or an ordinary error, with its exit state), the production
     round returns `r` exactly when its dispatch over production does. A premise of `RepeatTrace`
-    about one round can therefore be read off that round's dispatch, and back. -/
+    about one round can therefore be read off that round's dispatch, and back
+    (`RepeatTrace.next_of_dispatch`, `RepeatTrace.stepError_of_dispatch`). -/
 theorem runNeedStepSlots_run_iff (step : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (cells : List NeedSupply.Sourced) (name : String) (s : EvalState)
     (r : Except Error (List Result) × EvalState) (hr : r.1 ≠ .error .fuelExhausted) :
@@ -2809,6 +2858,96 @@ theorem runNeedStepSlots_family_normalized (p : Option ScopeCtx) (o : List Expr)
         evalAlgOutputSlots body next values).normalizeIncomplete :=
   runNeedStepSlots_normalized _ ctx env cells name
 
+/-! ## 12. Trace rounds supplied by their dispatch
+
+`RepeatTrace` and `WhileTrace` take each round as an atomic production subcall: a constructor
+premise `(runNeedStepSlots alg ctx env cells name).runState s₁ = …` or
+`(runNeedWhileRound alg ctx env cells name).runState s₁ = …`. That premise holds exactly when the
+round's DISPATCH over production completes with the same outcome and exit state
+(`runNeedStepSlots_run_iff`, `WhileRoundProduction.runNeedWhileRound_run_iff`). So a completed
+dispatch supplies it, and conversely the round premise of any derivation is a completed dispatch
+run. Each constructor below takes the completed dispatch run in place of the round premise, and
+DERIVES only that premise. Its other premises stay free assumptions of the derivation, as in the
+constructor it calls:
+
+* the projection `(invokeNeed step).runState s = (.ok (some alg), s₁)`;
+* the completed dispatch run itself, with its outcome and exit state, and for an error that the
+  error is not `fuelExhausted`. Nothing here proves that a dispatch completes. E-7's shape
+  equations state the dispatch of each step shape (`runNeedStepSlots_user_folds`,
+  `runNeedStepSlots_family_folds`, `builtin_step_run`, `alias_step_run`; for `while`,
+  `WhileRoundProduction.runNeedWhileRound_user_folds` and its siblings);
+* for `next`, the derivation of the remaining rounds.
+
+The projection error and refusal constructors have no round premise. A derivation still describes
+a completed driver run (`repeat_trace_iff`, `while_trace_iff`), and nothing here bounds the rounds
+or the fuel. -/
+
+section DispatchTraces
+variable {step : ResolvedArgumentAlgorithm} {ctx : EvalCtx} {env : ValEnv} {name : String}
+
+/-- `RepeatTrace.next` with its round premise supplied by a completed dispatch: the dispatch's row
+    supply and exit state are the round's (`runNeedStepSlots_run_iff`). -/
+theorem RepeatTrace.next_of_dispatch {n : Nat} {cells : List NeedSupply.Sourced} {s s₁ s₂ t : EvalState}
+    {alg : Algorithm} {slots : List Result} {r : Except Error (List NeedSupply.Sourced)}
+    (hi : (invokeNeed step).runState s = (.ok (some alg), s₁))
+    (hd : (EvalBody.runNeedStepWith evalUnbounded evalAlgOutputSlots (fun out => pure (loopStepBuiltinRows out))
+        (fun target => runNeedStepSlots target ctx env cells name) alg ctx env cells name).runState s₁ =
+      (.ok slots, s₂))
+    (ht : RepeatTrace step ctx env name n (readyState s₂.needs.size slots) (pushReady s₂ slots) r t) :
+    RepeatTrace step ctx env name (n + 1) cells s r t :=
+  .next hi ((runNeedStepSlots_run_iff alg ctx env cells name s₁ (.ok slots, s₂) nofun).2 hd) ht
+
+/-- `RepeatTrace.stepError` with its round premise supplied by a dispatch completing with an
+    ordinary error, in the state that dispatch left. -/
+theorem RepeatTrace.stepError_of_dispatch {n : Nat} {cells : List NeedSupply.Sourced} {s s₁ t : EvalState}
+    {alg : Algorithm} {e : Error} (he : e ≠ .fuelExhausted)
+    (hi : (invokeNeed step).runState s = (.ok (some alg), s₁))
+    (hd : (EvalBody.runNeedStepWith evalUnbounded evalAlgOutputSlots (fun out => pure (loopStepBuiltinRows out))
+        (fun target => runNeedStepSlots target ctx env cells name) alg ctx env cells name).runState s₁ =
+      (.error e, t)) :
+    RepeatTrace step ctx env name (n + 1) cells s (.error e) t :=
+  .stepError he hi
+    ((runNeedStepSlots_run_iff alg ctx env cells name s₁ (.error e, t) (fun h => he (by injection h))).2 hd)
+
+/-- `WhileTrace.stop` with its round premise supplied by a dispatch completing with the false
+    verdict (`WhileRoundProduction.runNeedWhileRound_run_iff`). -/
+theorem WhileTrace.stop_of_dispatch {cells : List NeedSupply.Sourced} {s s₁ t : EvalState} {alg : Algorithm}
+    (hi : (invokeNeed step).runState s = (.ok (some alg), s₁))
+    (hd : (EvalBody.runNeedStepWith evalUnbounded whileVerdictSlots
+        (fun out => WhileRound.ofSupply (loopStepBuiltinRows out))
+        (fun target => runNeedWhileRound target ctx env cells name) alg ctx env cells name).runState s₁ =
+      (.ok none, t)) :
+    WhileTrace step ctx env name 0 cells s (.ok cells) t :=
+  .stop hi ((runNeedWhileRound_run_iff alg ctx env cells name s₁ (.ok none, t) nofun).2 hd)
+
+/-- `WhileTrace.next` with its round premise supplied by a dispatch completing with an accepted
+    transition: the dispatch's row supply and exit state are the round's. -/
+theorem WhileTrace.next_of_dispatch {n : Nat} {cells : List NeedSupply.Sourced} {s s₁ s₂ t : EvalState}
+    {alg : Algorithm} {slots : List Result} {r : Except Error (List NeedSupply.Sourced)}
+    (hi : (invokeNeed step).runState s = (.ok (some alg), s₁))
+    (hd : (EvalBody.runNeedStepWith evalUnbounded whileVerdictSlots
+        (fun out => WhileRound.ofSupply (loopStepBuiltinRows out))
+        (fun target => runNeedWhileRound target ctx env cells name) alg ctx env cells name).runState s₁ =
+      (.ok (some slots), s₂))
+    (ht : WhileTrace step ctx env name n (readyState s₂.needs.size slots) (pushReady s₂ slots) r t) :
+    WhileTrace step ctx env name (n + 1) cells s r t :=
+  .next hi ((runNeedWhileRound_run_iff alg ctx env cells name s₁ (.ok (some slots), s₂) nofun).2 hd) ht
+
+/-- `WhileTrace.roundError` with its round premise supplied by a dispatch completing with an
+    ordinary error, in the state that dispatch left. -/
+theorem WhileTrace.roundError_of_dispatch {cells : List NeedSupply.Sourced} {s s₁ t : EvalState}
+    {alg : Algorithm} {e : Error} (he : e ≠ .fuelExhausted)
+    (hi : (invokeNeed step).runState s = (.ok (some alg), s₁))
+    (hd : (EvalBody.runNeedStepWith evalUnbounded whileVerdictSlots
+        (fun out => WhileRound.ofSupply (loopStepBuiltinRows out))
+        (fun target => runNeedWhileRound target ctx env cells name) alg ctx env cells name).runState s₁ =
+      (.error e, t)) :
+    WhileTrace step ctx env name 0 cells s (.error e) t :=
+  .roundError he hi
+    ((runNeedWhileRound_run_iff alg ctx env cells name s₁ (.error e, t) (fun h => he (by injection h))).2 hd)
+
+end DispatchTraces
+
 /-- info: 'KatLang.FiniteLoop.runNeedStepSlots_run_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms runNeedStepSlots_run_iff
@@ -2817,9 +2956,25 @@ theorem runNeedStepSlots_family_normalized (p : Option ScopeCtx) (o : List Expr)
 #guard_msgs (whitespace := lax) in
 #print axioms runNeedStepSlots_normalized
 
+/-- info: 'KatLang.FiniteLoop.completedAt_iff_of_finite' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms completedAt_iff_of_finite
+
 /-- info: 'KatLang.FiniteLoop.completedAt_iff_of_sequential' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms completedAt_iff_of_sequential
+
+/-- info: 'KatLang.FiniteLoop.shared_activation_forward_of_sequential' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms shared_activation_forward_of_sequential
+
+/-- info: 'KatLang.FiniteLoop.RepeatTrace.next_of_dispatch' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms RepeatTrace.next_of_dispatch
+
+/-- info: 'KatLang.FiniteLoop.WhileTrace.next_of_dispatch' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms WhileTrace.next_of_dispatch
 
 /-- info: 'KatLang.FiniteLoop.finite_userActivation' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in

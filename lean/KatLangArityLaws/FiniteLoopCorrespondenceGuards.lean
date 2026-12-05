@@ -7,7 +7,8 @@ open KatLang KatLang.EvaluatorCore KatLang.WhileRoundProduction KatLang.FiniteLo
 
 The first half instantiates the kernel theorems of `FiniteLoopCorrespondence.lean`: a concrete step
 that is really in the `count_one_user` domain (so that domain is not vacuous), several rounds
-over a state whose slot structure matters, and finite `while` traces. The second half
+over a state whose slot structure matters, finite `while` traces, and derivations whose round
+premises are supplied by completed dispatch runs (§ 12 there). The second half
 executes the production operations on the distinctions those theorems state. Observations
 keep full raw structure, the emitted count and the whole final state (`reprStr`); nothing is
 compared through atom flattening. Lean only: C# is compared at the neutral observation of
@@ -120,6 +121,62 @@ theorem while_error_after_prefix (e : Error) (he : e ≠ .fuelExhausted)
     (h₂ : (runNeedWhileRound alg₀ ctx env [(s₂.needs.size, none)] name).runState s₃ = (.error e, s₄)) :
     (whileDriver step ctx env name cells).runState s = (.error e, s₄) :=
   (while_of_trace step ctx env name (.next hi₀ h₁ (.roundError he hi₁ h₂))).1
+
+/-- The rounds of `two_rows_then_one`, each supplied by its DISPATCH over production
+    (`RepeatTrace.next_of_dispatch`): the derived round premises compose exactly as the round
+    premises did. The projections and the completed dispatch runs remain hypotheses. -/
+theorem two_rows_then_one_of_dispatch
+    (hi₀ : (invokeNeed step).runState s = (.ok (some alg₀), s₁))
+    (h₁ : (EvalBody.runNeedStepWith evalUnbounded evalAlgOutputSlots (fun out => pure (loopStepBuiltinRows out))
+      (fun target => runNeedStepSlots target ctx env cells name) alg₀ ctx env cells name).runState s₁ =
+        (.ok [x, y], s₂))
+    (hi₁ : (invokeNeed step).runState (pushReady s₂ [x, y]) = (.ok (some alg₀), s₃))
+    (h₂ : (EvalBody.runNeedStepWith evalUnbounded evalAlgOutputSlots (fun out => pure (loopStepBuiltinRows out))
+      (fun target => runNeedStepSlots target ctx env [(s₂.needs.size, none), (s₂.needs.size + 1, none)] name)
+        alg₀ ctx env [(s₂.needs.size, none), (s₂.needs.size + 1, none)] name).runState s₃ = (.ok [z], s₄))
+    (hz : PlainSlot z) :
+    (repeatAfterSetup evalUnbounded step ctx env name 2 cells).runState s =
+      (.ok (loopResultCounted [z]), pushCompleted s₄ [z]) := by
+  have ht : RepeatTrace step ctx env name 2 cells s (.ok (readyState s₄.needs.size [z])) (pushReady s₄ [z]) :=
+    .next_of_dispatch hi₀ h₁ (.next_of_dispatch hi₁ h₂ (.done _ _))
+  have hm : (materialize (readyAddrs s₄.needs.size [z])).runState (pushReady s₄ [z]) =
+      (.ok [z], pushCompleted s₄ [z]) := materialize_ready [z] s₄.needs (pushReady s₄ [z]) rfl
+        (fun w hw => by rw [List.mem_singleton.mp hw]; exact hz)
+  exact ((repeat_after_setup_iff step ctx env name 2 cells s _ _).2 ⟨_, _, ht, .materialized hm⟩).1
+
+/-- A user step's dispatch is its one binder, its fresh binding context and ONE supply reading
+    (the do-block of `runNeedStepSlots_user_folds`), so a completed run of that do-block supplies
+    the round premise as it is. -/
+theorem user_round_of_dispatch (p : Option ScopeCtx) (pp : List ParameterPattern) (o : List Expr)
+    (pr : List PropDef) (out : List Expr) (d : Option PropertyIdentity) (n : Nat) (slots : List Result)
+    (t : EvalState) (r : Except Error (List NeedSupply.Sourced))
+    (hi : (invokeNeed step).runState s = (.ok (some (.mk p pp o pr out d)), s₁))
+    (hd : (do
+        let some bindings ← bindUserHead
+            ((Algorithm.parameterPatterns (.mk p pp o pr out d)).map NeedPattern.ofParameter) (cells.map Prod.fst)
+          | throw Error.badArity
+        let next ← needBindingContext ctx bindings
+        evalAlgOutputSlots (.mk p pp o pr out d) { next with enteringInvocation := true }
+          (ValEnv.shadow env (Algorithm.params (.mk p pp o pr out d))) : EvalM _).runState s₁ = (.ok slots, s₂))
+    (ht : RepeatTrace step ctx env name n (readyState s₂.needs.size slots) (pushReady s₂ slots) r t) :
+    RepeatTrace step ctx env name (n + 1) cells s r t :=
+  .next_of_dispatch hi hd ht
+
+/-- `one_transition_then_false` with both rounds supplied by their dispatch
+    (`WhileTrace.next_of_dispatch`, `WhileTrace.stop_of_dispatch`). -/
+theorem one_transition_then_false_of_dispatch
+    (hi₀ : (invokeNeed step).runState s = (.ok (some alg₀), s₁))
+    (h₁ : (EvalBody.runNeedStepWith evalUnbounded whileVerdictSlots
+      (fun out => WhileRound.ofSupply (loopStepBuiltinRows out))
+      (fun target => runNeedWhileRound target ctx env cells name) alg₀ ctx env cells name).runState s₁ =
+        (.ok (some [x]), s₂))
+    (hi₁ : (invokeNeed step).runState (pushReady s₂ [x]) = (.ok (some alg₀), s₃))
+    (h₂ : (EvalBody.runNeedStepWith evalUnbounded whileVerdictSlots
+      (fun out => WhileRound.ofSupply (loopStepBuiltinRows out))
+      (fun target => runNeedWhileRound target ctx env [(s₂.needs.size, none)] name) alg₀ ctx env
+        [(s₂.needs.size, none)] name).runState s₃ = (.ok none, s₄)) :
+    (whileDriver step ctx env name cells).runState s = (.ok [(s₂.needs.size, none)], s₄) :=
+  (while_of_trace step ctx env name (.next_of_dispatch hi₀ h₁ (.stop_of_dispatch hi₁ h₂))).1
 
 /-- Count zero does not depend on the step at all. -/
 theorem zero_rounds_ignore_the_step (other : ResolvedArgumentAlgorithm) :

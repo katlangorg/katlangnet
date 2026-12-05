@@ -36,7 +36,10 @@ production Lean, in its QUALIFIED form.
    incomplete, or both complete with the same final state and the same value, or the errors
    `withContext (CtxMsg.dotCall target F) e` and `withContext (CtxMsg.call fallback) e` for one
    inner `e`. `dot_run` / `written_run` state each side against their ONE shared inner run
-   (`lexicalRun`).
+   (`lexicalRun`), both by `production_of_inner_run`: when a call's completed body runs are
+   those of a finite inner run under a frame (an outcome map that neither creates nor hides
+   incompleteness), the call at production is that frame of the inner run's production outcome
+   (through `completedAt_finite_iff`, which is `FiniteLoop.completedAt_iff_of_finite`).
 5. **Loops** (`dot_builtin_funnel`, `dot_repeat_funnel`, `dot_while_funnel`): when the fallback
    resolves to a builtin and every supplied slot is non-spread (`Plain`, including `repeat`'s count),
    the dot spelling reaches that builtin's `applyBuiltinCounted` arm over
@@ -255,14 +258,13 @@ theorem call_step_iff {c : EvalCall} {B : EvalRec → EvalM c.Ret} (hstep : ∀ 
   rw [← hB]
   exact (completedAt_call c s r).trans (completedAt_step c s r).symm
 
+/-- A finite computation completes over the fuel chain exactly where it completes over production:
+    `FiniteLoop.completedAt_iff_of_finite`, the one proof it shares with
+    `FiniteLoop.completedAt_iff_of_sequential`. -/
 theorem completedAt_finite_iff {α : Type} {B : EvalRec → EvalM α} (hB : Finite B) (s : EvalState)
     (r : Except Error α × EvalState) :
-    CompletedAt B s r ↔ ((B evalUnbounded).runState s = r ∧ r.1 ≠ .error .fuelExhausted) := by
-  constructor
-  · intro h; exact ⟨h.production hB.1, h.1⟩
-  · rintro ⟨h, hr⟩
-    obtain ⟨m, hm⟩ := hB.2 s (by unfold ProductionCompletes; rw [h]; exact hr)
-    exact ⟨hr, m, hm.trans h⟩
+    CompletedAt B s r ↔ ((B evalUnbounded).runState s = r ∧ r.1 ≠ .error .fuelExhausted) :=
+  completedAt_iff_of_finite hB s r
 
 /-- From a characterization of a call's completed body runs to its production run. -/
 theorem production_of_characterization (c : EvalCall) (s : EvalState) (Y : Except Error c.Ret × EvalState)
@@ -272,6 +274,30 @@ theorem production_of_characterization (c : EvalCall) (s : EvalState) (Y : Excep
   refine ⟨fun hne => ((completedAt_step c s Y).1 ((hY Y).2 ⟨rfl, hne⟩)).1, fun hfe hc => ?_⟩
   obtain ⟨_, hne⟩ := (hY _).1 ((completedAt_step c s _).2 ⟨rfl, hc⟩)
   exact hne hfe
+
+/-- **A call around ONE finite inner run** (the shared argument of `dot_run` and `written_run`).
+    Suppose the completed body runs of `c` from `s` over the fuel chain are exactly `φ` of the
+    completed runs of a finite computation `B` from `s'`, for an outcome map `φ` that neither
+    creates nor hides incompleteness. Then production of `c` from `s` is `φ` of `B`'s production
+    run from `s'` where that run completes, and does not complete where it does not. -/
+theorem production_of_inner_run (c : EvalCall) (s s' : EvalState) {B : EvalRec → EvalM c.Ret}
+    (hB : Finite B) (φ : Except Error c.Ret × EvalState → Except Error c.Ret × EvalState)
+    (hφ : ∀ x, (φ x).1 ≠ .error .fuelExhausted ↔ x.1 ≠ .error .fuelExhausted)
+    (hc : ∀ r, CompletedAt (fun rec => evalStep rec c) s r ↔ ∃ y, CompletedAt B s' y ∧ φ y = r) :
+    (((B evalUnbounded).runState s').1 ≠ .error .fuelExhausted →
+      (evalUnbounded c).runState s = φ ((B evalUnbounded).runState s')) ∧
+    (((B evalUnbounded).runState s').1 = .error .fuelExhausted →
+      ¬ ProductionCompletes (evalUnbounded c) s) := by
+  have hD := production_of_characterization c s (φ ((B evalUnbounded).runState s')) (fun r => by
+    rw [hc r]
+    constructor
+    · rintro ⟨y, hy, rfl⟩
+      obtain ⟨rfl, hne⟩ := (completedAt_finite_iff hB s' y).1 hy
+      exact ⟨rfl, (hφ _).2 hne⟩
+    · rintro ⟨rfl, hne⟩
+      exact ⟨_, (completedAt_finite_iff hB s' _).2 ⟨rfl, (hφ _).1 hne⟩, rfl⟩)
+  exact ⟨fun hx => hD.1 ((hφ _).2 hx),
+    fun hx => hD.2 (Classical.not_not.mp fun hne => (hφ _).1 hne hx)⟩
 
 /-- The completed runs of the dot-call body from `s` are those of the lexical call from `s'`. -/
 theorem dot_inner_iff (target : Expr) (F : Ident) (fallback : Expr) (args? : Option OutputBundle)
@@ -382,32 +408,10 @@ theorem dot_run (target : Expr) (F : Ident) (fallback : Expr) (args? : Option Ou
       (evalCounted (.dotMember target F fallback args?) ctx env).runState s =
         ctxOutcome (CtxMsg.dotCall target F) ((lexicalRun F target fallback args? ctx env evalUnbounded).runState s')) ∧
     (((lexicalRun F target fallback args? ctx env evalUnbounded).runState s').1 = .error .fuelExhausted →
-      ¬ ProductionCompletes (evalCounted (.dotMember target F fallback args?) ctx env) s) := by
-  let x := (lexicalRun F target fallback args? ctx env evalUnbounded).runState s'
-  have hX : ∀ y, CompletedAt (lexicalRun F target fallback args? ctx env) s' y ↔
-      (x = y ∧ x.1 ≠ .error .fuelExhausted) := by
-    intro y
-    rw [completedAt_finite_iff (finite_lexicalRun F target fallback args? ctx env)]
-    constructor
-    · rintro ⟨h, hne⟩; subst h; exact ⟨rfl, hne⟩
-    · rintro ⟨h, hne⟩; subst h; exact ⟨rfl, hne⟩
-  have hD := production_of_characterization (.evalCounted (.dotMember target F fallback args?) ctx env) s
-    (ctxOutcome (CtxMsg.dotCall target F) x) (fun r => by
-      rw [dot_completed_iff target F fallback args? ctx env s s' alg? hfb hprobe hmiss r]
-      constructor
-      · rintro ⟨y, hy, rfl⟩
-        obtain ⟨rfl, hne⟩ := (hX y).1 hy
-        exact ⟨rfl, (ctxOutcome_fuel _ _).2 hne⟩
-      · rintro ⟨rfl, hne⟩
-        exact ⟨x, (hX x).2 ⟨rfl, (ctxOutcome_fuel _ _).1 hne⟩, rfl⟩)
-  refine ⟨fun hx => hD.1 ((ctxOutcome_fuel _ _).2 hx), fun hx => hD.2 ?_⟩
-  have hx' : x.1 = .error .fuelExhausted := hx
-  show (ctxOutcome _ x).1 = _
-  clear_value x
-  rcases x with ⟨o, t⟩
-  simp only at hx'
-  subst hx'
-  rfl
+      ¬ ProductionCompletes (evalCounted (.dotMember target F fallback args?) ctx env) s) :=
+  production_of_inner_run (.evalCounted (.dotMember target F fallback args?) ctx env) s s'
+    (finite_lexicalRun F target fallback args? ctx env) (ctxOutcome (CtxMsg.dotCall target F))
+    (ctxOutcome_fuel _) (dot_completed_iff target F fallback args? ctx env s s' alg? hfb hprobe hmiss)
 
 /-- **The written side against the same inner run** (non-spread receiver, name callee): complete
     exactly when the lexical run from `s'` is, and then its outcome under the `CtxMsg.call` frame. -/
@@ -419,32 +423,11 @@ theorem written_run (target : Expr) (F : Ident) (fallback : Expr) (args? : Optio
         ctxOutcome (CtxMsg.call fallback) ((lexicalRun F target fallback args? ctx env evalUnbounded).runState s')) ∧
     (((lexicalRun F target fallback args? ctx env evalUnbounded).runState s').1 = .error .fuelExhausted →
       ¬ ProductionCompletes (evalCounted (.call fallback (target :: args?.getD [])) ctx env) s') := by
-  let x := (lexicalRun F target fallback args? ctx env evalUnbounded).runState s'
-  have hX : ∀ y, CompletedAt (writtenRun F fallback (target :: args?.getD []) ctx env) s' y ↔
-      (x = y ∧ x.1 ≠ .error .fuelExhausted) := by
-    intro y
-    rw [completedAt_finite_iff (finite_writtenRun F fallback _ ctx env),
-      written_eq_lexical_production F target fallback hfb hsp args? ctx env]
-    constructor
-    · rintro ⟨h, hne⟩; subst h; exact ⟨rfl, hne⟩
-    · rintro ⟨h, hne⟩; subst h; exact ⟨rfl, hne⟩
-  have hC := production_of_characterization (.evalCounted (.call fallback (target :: args?.getD [])) ctx env) s'
-    (ctxOutcome (CtxMsg.call fallback) x) (fun r => by
-      rw [written_completed_iff F fallback _ ctx env s' hfb r]
-      constructor
-      · rintro ⟨y, hy, rfl⟩
-        obtain ⟨rfl, hne⟩ := (hX y).1 hy
-        exact ⟨rfl, (ctxOutcome_fuel _ _).2 hne⟩
-      · rintro ⟨rfl, hne⟩
-        exact ⟨x, (hX x).2 ⟨rfl, (ctxOutcome_fuel _ _).1 hne⟩, rfl⟩)
-  refine ⟨fun hx => hC.1 ((ctxOutcome_fuel _ _).2 hx), fun hx => hC.2 ?_⟩
-  have hx' : x.1 = .error .fuelExhausted := hx
-  show (ctxOutcome _ x).1 = _
-  clear_value x
-  rcases x with ⟨o, t⟩
-  simp only at hx'
-  subst hx'
-  rfl
+  have h := production_of_inner_run (.evalCounted (.call fallback (target :: args?.getD [])) ctx env) s' s'
+    (finite_writtenRun F fallback (target :: args?.getD []) ctx env) (ctxOutcome (CtxMsg.call fallback))
+    (ctxOutcome_fuel _) (written_completed_iff F fallback _ ctx env s' hfb)
+  rw [written_eq_lexical_production F target fallback hfb hsp args? ctx env] at h
+  exact h
 
 /-- **THE DOT FUNNEL (Q-66).** After a receiver probe completing at `(.ok alg?, s')` with an
     extension miss, for a non-spread receiver and a name fallback, the dot call `target.F(args)`
