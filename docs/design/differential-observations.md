@@ -2270,6 +2270,51 @@ production and landing-removed probes with their event logs summarized, the
 host-built probe, the seven mutant runs and the validation logs) in
 `artifacts/validation/consulted-level-bound-owners-2026-12-04/` (ignored).
 
+**The owner decisions of 2026-12-05.** The owner approved keeping both
+policies this family exercises. The two decisions are recorded separately, each
+beside the rule it concerns, and they describe current behavior: no program,
+classification, test or Lean artifact changed.
+
+- *Recovery coverage* (`language-rules/ownership-and-lookup.md`, MALFORMED
+  SOURCE STAYS OUTSIDE THE JUDGMENT). C# checks malformed-source recovery
+  trees, their diagnostics and their refusal at source evaluation: here the two
+  recovery cases, whose classification the family also pins in C#. Lean's Q-59
+  judgment independently derives the exposure classification of valid
+  elaborated programs: here the 92 clean cases. A future extension to recovery
+  trees should identify the specific editor or diagnostic behavior that needs
+  an independent check.
+- *Cache reuse* (`language-rules/evaluator-and-hosting.md`, THE LANDING IS
+  KEPT). C# retains THE CONSULTED LEVEL IS A LANDING: a lookup that relies on
+  the reader's chain reaching a scope records that scope, so a cached answer
+  from inside it cannot give an outside reader a capture with no reachable
+  owner. The decision is reopened if a concrete input demonstrates a useful
+  reuse opportunity for a narrower rule and comparisons against unshared
+  resolution establish equivalent classifications on the existing domains. Any
+  implementation or research proposal for such a rule stays separate.
+
+Both decisions cite the maintained family (`ConsultedLevelReentryFamily`, built
+by `SemanticGrammar.BuildConsultedLevelReentry`, checked by
+`ConsultedLevelReentryFamilyTests` and the generated
+`lean/CoreTests/ConsultedLevelReentryFamily.lean`), the source report of the
+mechanisms round ("Test namespace re-entry with missing names, reused absence
+records and bound-owner overflow": shared Agents task
+`434faa511e8e4a6d8b2dbf958fb10c49`, execution
+`9f1efa67d8d44e15b4d1db3338588744`, committed as `0fe40fa0`) and the dated
+comparisons above. Each count keeps the date, domain and provenance it was
+recorded with:
+
+| Recorded | Domain | Without the landing | Provenance |
+| --- | --- | --- | --- |
+| 2026-12-02 | the 54-case family, exports of `e4731b63` | 27 re-entry cases change, no control; Lean's Q-59 comparison reports the same 27 | scratch builds, not in the suite (Without the landing) |
+| 2026-12-03 | the 80-case family, copies over `d6de3b3d` | 39 re-entry cases change, no control; the Q-59 comparison reports the 38 clean ones | scratch builds, not in the suite (The extension without the landing) |
+| 2026-12-04 | the 86-case family, copies over `45d8e5ac`: 258 (case, mode) records | 41 cases change (39 in Footprint, 41 in ExactBoundOwners), every one a re-entry case | the source report: the implementer's scratch mutant runs, and its reviewer's independent comparison of all 258 archived records, not a rerun of the mutant (The mechanisms without their rules) |
+| later on 2026-12-04 | the 94-case family, copies over `6b494372`: 282 blocks per build | 45 re-entry cases change, in 88 (case, sharing mode) blocks; all 47 outer-binding controls keep their classification | the bound-owner round (shared task `f37ad4c0fb3d4281812010f5812e86b3`, execution `2f99de173f3a4dbeae3cd1d32790c03d`, committed as `e12c01bb`): the implementer's instrumented probes, both traces parsed again by its reviewer (The bound-owner series without the landing) |
+
+At that point C# checked all 94 cases, and Lean independently checked the 92
+valid elaborated programs among them (Generated, admitted and checked). The
+family's generator, tests and Lean module are unchanged from `e12c01bb` to
+`2f4ec505`, the `main` these decisions were recorded over.
+
 **Cost.** On 2026-12-02 the module was 132,712 bytes with 55 guards. `lake build
 CoreTests.ConsultedLevelReentryFamily` took 13 s, and rebuilding
 `MayCaptureCallsCorpus` and `ExposureJudgmentCorpus` with the new list took 41 s
@@ -2298,10 +2343,11 @@ bound owners and refused stays with the footprint tests above. The series
 reads present memberships only; a reused settlement whose footprint mixes
 present and missing owners past the limit is in neither series. The
 landing-removed trees of the bound-owner series were not regenerated in Lean:
-the Q-59 comparison last saw a landing-removed module on 2026-12-03. Whether a
-more precise cache rule could replace the landing, whether ExactBoundOwners
-should keep more than one settlement per key, and whether the recovery domain
-should grow, are owner decisions. The family pins today's classification only.
+the Q-59 comparison last saw a landing-removed module on 2026-12-03. The
+recovery domain and the landing are kept by the owner decisions of 2026-12-05
+(above), each with the condition for revisiting it. Whether ExactBoundOwners
+should keep more than one settlement per key is still an owner question. The
+family pins today's classification only.
 
 ## Module programs (MODULE-DIFF-1 pilot)
 
