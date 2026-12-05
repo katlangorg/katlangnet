@@ -5,7 +5,8 @@ open KatLang KatLang.EvaluatorCore
 /-!
 # R7-FU-01: the public-entry bridge for `runResultM`
 
-`runResultM` (`lean/KatLang.lean`) identifies and validates the program before the root step.
+`runResultM` (`lean/KatLang.lean`) identifies and validates the program before the root step,
+through `withAdmittedProgram`, the prefix it shares with the corpus definitions of `runCountedM`.
 The value path calls `evalRunValue` and passes its result to `exportRunValue`. Its projections
 `runResultWithState`/`runResult`/`runFlat` drop the state on an error, so every state claim here
 is made over `(runResultM e rootRows).runState s`, for EVERY root-row input facts `rootRows`
@@ -76,9 +77,9 @@ def Incomplete {α : Type} (o : Except Error α) : Prop := o = .error .fuelExhau
 theorem incomplete_iff {α : Type} (o : Except Error α) : Incomplete o ↔ o = .error .fuelExhausted :=
   Iff.rfl
 
-/-- `runResultM`'s body with the evaluator answer `rec` at its root call: the run-value call
-    `evalRunValue`, written in both value branches, or the earlier rows of a root with a missing
-    input (`missingRootInputsWith`, Q-42). -/
+/-- `runResultM`'s body, its admission prefix `withAdmittedProgram` unfolded, with the evaluator
+    answer `rec` at its root call: the run-value call `evalRunValue`, written in both value
+    branches, or the earlier rows of a root with a missing input (`missingRootInputsWith`, Q-42). -/
 def runResultWith (rec : EvalRec) (e : Expr) (rootRows : RootRowInputs := []) : EvalM Result := do
   let e := (identifyPropertyExpr e).run' 0
   validateExplicitParamOutputInvariantExpr e
@@ -220,8 +221,8 @@ theorem rootRowGate?_no_facts (wired : Algorithm) : rootRowGate? wired [] = none
   unfold rootRowGate?
   dsimp only
   by_cases h : (([] : RootRowInputs).length != (Algorithm.output wired).length) = true
-  · rw [if_pos h]
-  · rw [if_neg h]; rfl
+  · rw [ite_eq_left h]
+  · rw [ite_eq_right h]; rfl
 
 /-- **The host-built contract is the former one (Q-42).** With no facts, a root that still
     requires a supplied argument is reported whole — every parameter, by no evaluator call at

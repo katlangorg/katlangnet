@@ -17,7 +17,10 @@ diagnostic-precedence guards check which violation is reported first for competi
 host tokens and alias declaration conflicts (FWD-03). Literal expectations pin the arity payload,
 the host-token messages and the alias declaration message. The differential guards compare the
 translated check with the former `Except Error Unit` check (`TypedAdmission`) on every fixture, raw
-and identified, and the two wrappers from two entry states.
+and identified, and the two wrappers from two entry states. The prefix guards pass every fixture
+to `withAdmittedProgram` with a run that marks its entry state. A refused fixture yields the
+public run's error with or without root-row facts. An admitted fixture starts the run on the
+identified program from the entry state.
 -/
 
 namespace KatLang.ValidationFrameGuards
@@ -422,5 +425,73 @@ def fixtures : List Expr :=
 open KatLang.TypedAdmission in
 #guard reprStr (untypedCheckAlgorithmAdmission competingFamily "G") ==
   reprStr ((checkAlgorithmAdmission competingFamily "G").mapError AdmissionViolation.toError)
+
+/-! ## Admission in `runResultM` and the corpus `runCountedM` definitions
+
+`runResultM` and the counted runners of the test corpora admit their program through ONE prefix
+(`withAdmittedProgram_runState`). Its run here, `probeRun`, marks the state it starts in, so a guard
+sees whether the prefix started it and from which state. -/
+
+/-- A run that adds 100 to the tick counter of the state it starts in and returns 42. -/
+def probeRun (_ : Expr) : EvalM Nat := do
+  modify fun s => { s with tickCounter := s.tickCounter + 100 }
+  pure 42
+
+/-- Root-row facts that describe no root of the fixtures: more rows than any of them writes, and a
+    requiring input at each. -/
+def strayRows : RootRowInputs := [["x"], ["y"], ["z"]]
+
+/-- The prefix refuses `e` from both entry states with exactly the error of the public run, with or
+    without root-row facts, returns each entry state unchanged and never starts its run. -/
+def prefixRefuses (e : Expr) : Bool :=
+  let p := withAdmittedProgram e probeRun
+  match p.runState EvalState.empty, p.runState busy, runResult e, runResult e strayRows with
+  | (.error a, t₀), (.error b, t₁), .error expected, .error withFacts =>
+      reprStr a == reprStr expected && reprStr b == reprStr expected &&
+        reprStr withFacts == reprStr expected &&
+        reprStr t₀ == reprStr EvalState.empty && reprStr t₁ == reprStr busy
+  | _, _, _, _ => false
+
+/-- The prefix admits `e` from both entry states and starts its run from each ENTRY state. -/
+def prefixAdmits (e : Expr) : Bool :=
+  let p := withAdmittedProgram e probeRun
+  match p.runState EvalState.empty, p.runState busy with
+  | (.ok 42, t₀), (.ok 42, t₁) => t₀.tickCounter == 100 && t₁.tickCounter == 105
+  | _, _ => false
+
+/-- The run the prefix starts receives the IDENTIFIED program. -/
+def prefixRunsIdentified (e : Expr) : Bool :=
+  match (withAdmittedProgram e fun program => pure (reprStr program)).run EvalState.empty with
+  | .ok (text, _) => text == reprStr ((identifyPropertyExpr e).run' 0)
+  | .error _ => false
+
+/-- Whether the public admission check accepts the identified `e`. -/
+def admitsIdentified (e : Expr) : Bool := checkAccepts ((identifyPropertyExpr e).run' 0)
+
+-- Every fixture, malformed host-built trees included: the prefix decides it as the pure check
+-- decides the IDENTIFIED tree, refusing with the public run's error before its run starts.
+#guard fixtures.all fun e => if admitsIdentified e then prefixAdmits e && prefixRunsIdentified e else prefixRefuses e
+-- Both outcomes occur: three fixtures are admitted once identified.
+#guard (fixtures.filter admitsIdentified).length == 3
+#guard prefixAdmits familyNestedCollector && prefixRunsIdentified familyNestedCollector
+-- Identification changes the tree, so the run is seen to receive the identified one.
+#guard reprStr ((identifyPropertyExpr familyNestedCollector).run' 0) != reprStr familyNestedCollector
+-- Coherent as written, incoherent once identified: the prefix refuses it with its token.
+#guard checkAccepts anonymousCopies && prefixRefuses anonymousCopies
+-- Misplaced as written, admitted once identified: identification gives every scope level no
+-- activation (`identifyPropertyScope`), so the prefix starts its run on the identified tree.
+#guard checkRefuses hostWithActivation .hostMisplaced && prefixAdmits hostWithActivation
+  && prefixRunsIdentified hostWithActivation
+#guard prefixRefuses hostOnAlgorithm && prefixRefuses aliasCopied && prefixRefuses competingArities
+
+/-! ## Axioms of the pure-run theorems -/
+
+/-- info: 'KatLang.ValidationFrame.runResultWith_split_pure' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms runResultWith_split_pure
+
+/-- info: 'KatLang.ValidationFrame.withAdmittedProgram_runState' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms withAdmittedProgram_runState
 
 end KatLang.ValidationFrameGuards

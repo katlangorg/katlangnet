@@ -8,8 +8,9 @@ open KatLang KatLang.EvaluatorCore
 # E-6 Tier 2: the total pre-evaluation validation and the public-run frame
 
 `runResultM` (`lean/KatLang.lean`) identifies the program and validates it with
-`validateExplicitParamOutputInvariantExpr`. An admitted program takes the root step from the
-entry state. That step makes at most one production call (`PublicRunBridge.rootRun_shape`). Since
+`validateExplicitParamOutputInvariantExpr` through `withAdmittedProgram`, the prefix it shares
+with the corpus definitions of `runCountedM`. An admitted program takes the root step from the entry state.
+That step makes at most one production call (`PublicRunBridge.rootRun_shape`). Since
 FG-I1 identification and wiring are total; since this module's task the validation is total too:
 `Algorithm.aliasCount`/`ScopeCtx.parentAliasCount`/`Expr.aliasCount`, `ScopeCtx.staticChain`,
 `validateAlgorithmTree`/`validateScopeTree`/`validateExprTree` and the HOST-LEAN-O6 scan
@@ -41,7 +42,9 @@ walk, for every input.
   the entry state. For every evaluator answer, the public composition is the root step from the
   ENTRY state when the pure check admits the identified program, and the error of its violation
   with that state when it refuses it (`runResultWith_split_pure`); the public address invariant,
-  the admitted-set run theorems and the canonical-value run read it.
+  the admitted-set run theorems and the canonical-value run read it. The admission prefix that
+  `runResultM` shares with the counted runners of the test corpora splits the same way for EVERY
+  run it starts (`withAdmittedProgram_runState`): a refused program never starts its run.
 * **Identification keeps the root shape** (§ 4): `identify_root_shape`.
 * **The public address invariant** (§ 5, E-5's `runResultM`-level instance): `public_inv` — from
   every `AddressInvariant.Inv` entry state the public run ends in an `Inv` state, and a completed
@@ -517,6 +520,27 @@ theorem runResultWith_split_pure (rec : EvalRec) (e : Expr) (rootRows : RootRowI
       | .ok () => (PublicRunBridge.rootRun rec ((identifyPropertyExpr e).run' 0) rootRows).runState s
       | .error v => (.error v.toError, s) := by
   rw [PublicRunBridge.runResultWith_split, EvalM.bind_runState, validate_runState]
+  cases checkProgramAdmission ((identifyPropertyExpr e).run' 0) <;> rfl
+
+/-- The shared prefix applies the public admission entry to the identified program, then
+    passes that program to the runner. -/
+theorem withAdmittedProgram_split {α : Type} (e : Expr) (run : Expr → EvalM α) :
+    withAdmittedProgram e run =
+      validateExplicitParamOutputInvariantExpr ((identifyPropertyExpr e).run' 0) >>= fun _ =>
+        run ((identifyPropertyExpr e).run' 0) := rfl
+
+/-- **THE SHARED ADMISSION PREFIX OVER THE PURE CHECK, for every run it starts.** From every entry
+    state, `withAdmittedProgram e run` — the prefix of `runResultM` and of the counted runners of
+    the test corpora — is `run` on the identified program from that ENTRY state when the public
+    admission check accepts it, and the error of its violation (`AdmissionViolation.toError`) with
+    the entry state when it refuses it, malformed host-built trees included: `run` never starts on
+    a refused program, so nothing it holds — a runner's root-row facts included — is read there. -/
+theorem withAdmittedProgram_runState {α : Type} (e : Expr) (run : Expr → EvalM α) (s : EvalState) :
+    (withAdmittedProgram e run).runState s =
+      match checkProgramAdmission ((identifyPropertyExpr e).run' 0) with
+      | .ok () => (run ((identifyPropertyExpr e).run' 0)).runState s
+      | .error v => (.error v.toError, s) := by
+  rw [withAdmittedProgram_split, EvalM.bind_runState, validate_runState]
   cases checkProgramAdmission ((identifyPropertyExpr e).run' 0) <;> rfl
 
 /-! ## 4. Identification keeps the root shape -/

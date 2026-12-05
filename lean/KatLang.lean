@@ -16539,8 +16539,9 @@ def validateExplicitParamOutputInvariant (a : Algorithm) (name : Ident := "condi
 
 /-- THE PUBLIC ADMISSION CHECK of a program expression, pure: the host provenance check
     (`hostProvenanceViolation?`), then `validateExprTree` over the whole tree, its alias count read
-    once. Its result is the first violation in that order, or success. `runResultM` runs it on the
-    identified program, before evaluation, through `validateExplicitParamOutputInvariantExpr`. -/
+    once. Its result is the first violation in that order, or success. `withAdmittedProgram` applies
+    it to the identified program through `validateExplicitParamOutputInvariantExpr` before the
+    public and corpus runners take their root step. -/
 def checkProgramAdmission (e : Expr) : Except AdmissionViolation Unit := do
   if let some violation := hostProvenanceViolation? e then
     .error violation
@@ -16734,26 +16735,36 @@ def missingRootInputsWith {α : Type} (evalRows : Algorithm → EvalM CountedRes
 def missingRootInputs {α : Type} (wired : Algorithm) (rootRows : RootRowInputs) (ctx : EvalCtx) : EvalM α :=
   missingRootInputsWith (fun root => evalAlgOutputCountedCore root ctx []) wired rootRows
 
-/-- THE PUBLIC RUN. `rootRows` are the root-row input facts of an elaborated program
-    (`RootRowInputs`, Q-42); a host-built tree passes none. -/
-def runResultM (e : Expr) (rootRows : RootRowInputs := []) : EvalM Result := do
+/-- THE ADMISSION PREFIX of a program run: declaration identification (`identifyPropertyExpr`), then
+    the public admission entry (`validateExplicitParamOutputInvariantExpr`) on the identified
+    program, and only then `run` over the identified program. A refused program ends the run with
+    its check's translated violation before `run` starts, and admission reads and writes no
+    evaluator state (`KatLangArityLaws/ValidationFrame`: `withAdmittedProgram_runState`).
+    `runResultM` and the corpus definitions of `runCountedM` share this prefix. -/
+def withAdmittedProgram {α : Type} (e : Expr) (run : Expr → EvalM α) : EvalM α := do
   let e := (identifyPropertyExpr e).run' 0
   validateExplicitParamOutputInvariantExpr e
-  let ctx := { callStack := [preludeAlg] }
-  match e with
-  | .algorithmExpr a =>
-      let wired := wireToCaller ctx a
-      -- The program root is demanded for its value with nothing supplied, so the
-      -- ONE zero-supply rule decides: a root that accepts an empty supply (no
-      -- parameter, or a collecting-only host-built root) binds it through the
-      -- shared demand funnel (`evalProgramOutput`), while a root whose parameter
-      -- list still REQUIRES a supplied argument has unresolved implicit parameters,
-      -- reported where its rows require them (`missingRootInputs`, Q-42).
-      if Algorithm.acceptsZeroSuppliedArguments wired then
-        exportRunValue (<- evalRunValue e ctx [])
-      else
-        missingRootInputs wired rootRows ctx
-  | _ => exportRunValue (<- evalRunValue e ctx [])
+  run e
+
+/-- THE PUBLIC RUN. `rootRows` are the root-row input facts of an elaborated program
+    (`RootRowInputs`, Q-42); a host-built tree passes none. -/
+def runResultM (e : Expr) (rootRows : RootRowInputs := []) : EvalM Result :=
+  withAdmittedProgram e fun e => do
+    let ctx := { callStack := [preludeAlg] }
+    match e with
+    | .algorithmExpr a =>
+        let wired := wireToCaller ctx a
+        -- The program root is demanded for its value with nothing supplied, so the
+        -- ONE zero-supply rule decides: a root that accepts an empty supply (no
+        -- parameter, or a collecting-only host-built root) binds it through the
+        -- shared demand funnel (`evalProgramOutput`), while a root whose parameter
+        -- list still REQUIRES a supplied argument has unresolved implicit parameters,
+        -- reported where its rows require them (`missingRootInputs`, Q-42).
+        if Algorithm.acceptsZeroSuppliedArguments wired then
+          exportRunValue (<- evalRunValue e ctx [])
+        else
+          missingRootInputs wired rootRows ctx
+    | _ => exportRunValue (<- evalRunValue e ctx [])
 
 def runResultWithState (e : Expr) (rootRows : RootRowInputs := []) : Except Error (Result × EvalState) :=
   runResultM e rootRows |>.run EvalState.empty

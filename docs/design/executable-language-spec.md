@@ -308,8 +308,12 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
 The six evaluation artifacts above embed the same observation machinery (`neutral`,
 `errCategory`, `runCountedM`, `obs`, and Q-67's `sharedError`/`errorObs`),
 emitted from the single C# constant `LeanObsTemplate.SharedDefinitions`. The
-helpers observe a `ProgramCase`: a program with the root-row input facts its
-elaborated root carries (Q-42, Lean `RootRowInputs`). A case definition stays a plain
+counted runner `runCountedM` admits its program through the model's admission
+prefix `withAdmittedProgram` (declaration identification, then the public
+admission entry), the ONE definition `runResultM` uses too, so a change to that
+prefix needs no regeneration; only its root step, which keeps the emitted count,
+is its own. The helpers observe a `ProgramCase`: a program with the root-row
+input facts its elaborated root carries (Q-42, Lean `RootRowInputs`). A case definition stays a plain
 `Expr`, which coerces to a case with no facts; a guard that runs a program whose
 root carries facts names them inline, `(withRootRows case_x [[], ["x"]])`, as
 `LeanAstEncoder.RunReference` prints it from `LeanAstEncoder.EncodeRootRowInputs`

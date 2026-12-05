@@ -238,7 +238,7 @@ theorem runResultM_eq_openNameRun (program : Expr) (rows : RootRowInputs) (root 
     (identified : (identifyPropertyExpr program).run' 0 = .algorithmExpr root)
     (ready : Algorithm.acceptsZeroSuppliedArguments (wireToCaller { callStack := [preludeAlg] } root) = true) :
     runResultM program rows = openNameRun evalUnbounded root := by
-  simp only [runResultM, identified, ready, ite_true]
+  simp only [runResultM, withAdmittedProgram, identified, ready, ite_true]
   rfl
 
 /-- The plain run's admission reads no state: from every entry state, an admitted root's one recursive call is entered
@@ -450,5 +450,15 @@ theorem openRunStops_firstStop (expr : Expr) (root : Algorithm) (stop : Stop)
 /-- info: 'KatLang.BreakpointReplay.openRunStops_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms openRunStops_spec
+
+-- The plain public run over the pure admission check, and `runResultM` as that run (through its
+-- admission prefix `withAdmittedProgram`).
+/-- info: 'KatLang.BreakpointReplay.openNameRun_runState' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms openNameRun_runState
+
+/-- info: 'KatLang.BreakpointReplay.runResultM_eq_openNameRun' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms runResultM_eq_openNameRun
 
 end KatLang.BreakpointReplay

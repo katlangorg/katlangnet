@@ -45,26 +45,25 @@ partial def fine : Error -> String
   | .noMatchingBranch _ => "noMatchingBranch"
   | _ => "other"
 
-/-- The derived-corpus runner (as in the generated `LanguageSpecCases`/`SemanticExplorerCases`
-    headers): declaration identification, the explicit-parameter output invariant, root wiring. -/
-def runCountedM (e : Expr) : EvalM CountedResult := do
-  let e := (identifyPropertyExpr e).run' 0
-  validateExplicitParamOutputInvariantExpr e
-  let ctx := { callStack := [preludeAlg] }
-  let counted <- match e with
-    | .algorithmExpr a =>
-        let wired := wireToCaller ctx a
-        if Algorithm.acceptsZeroSuppliedArguments wired then
-          evalZeroArgumentDemandOutputCounted wired ctx []
-        else
-          -- The ONE failing root step of `runResultM` (Q-42); these hand-built trees state no row facts.
-          missingRootInputs wired [] ctx
-    | _ => evalCounted e ctx []
-  -- A run value is materialized before it leaves the run (lazy collections, issue #204), exactly
-  -- as `runResultM` materializes it: a `map` / `filter` stage reads its callback only when a
-  -- position is read, so a slot without CALLABLE capability is `notAnAlgorithm` here.
-  let value <- materializeVia demandNeedRecursive counted.fst
-  pure (value, counted.snd)
+/-- Like the generated corpus runners, this runner uses `withAdmittedProgram` for declaration
+    identification and public admission before wiring the root. -/
+def runCountedM (e : Expr) : EvalM CountedResult :=
+  withAdmittedProgram e fun e => do
+    let ctx := { callStack := [preludeAlg] }
+    let counted <- match e with
+      | .algorithmExpr a =>
+          let wired := wireToCaller ctx a
+          if Algorithm.acceptsZeroSuppliedArguments wired then
+            evalZeroArgumentDemandOutputCounted wired ctx []
+          else
+            -- The ONE failing root step of `runResultM` (Q-42); these hand-built trees state no row facts.
+            missingRootInputs wired [] ctx
+      | _ => evalCounted e ctx []
+    -- A run value is materialized before it leaves the run (lazy collections, issue #204), exactly
+    -- as `runResultM` materializes it: a `map` / `filter` stage reads its callback only when a
+    -- position is read, so a slot without CALLABLE capability is `notAnAlgorithm` here.
+    let value <- materializeVia demandNeedRecursive counted.fst
+    pure (value, counted.snd)
 
 def obsFine (e : Expr) : String :=
   match runCountedM e |>.run EvalState.empty with

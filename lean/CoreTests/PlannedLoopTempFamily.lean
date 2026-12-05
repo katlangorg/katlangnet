@@ -128,29 +128,29 @@ instance : Coe Expr ProgramCase := ⟨fun e => { expr := e }⟩
 def withRootRows (program : Expr) (rootRows : RootRowInputs) : ProgramCase :=
   { expr := program, rootRows := rootRows }
 
-/-- Counted variant of `runResultM`: the same declaration identification and root wiring, but keeping the
+/-- Counted variant of `runResultM`: the same admission prefix (`withAdmittedProgram`: declaration
+    identification, then the public admission entry) and root wiring, but keeping the
     root emitted count (`evalAlgOutputCounted` / `evalCounted`), matching the
     C# `Evaluator.RunCounted` observation. A root that still requires a supplied argument fails
     through the ONE definition `runResultM` uses (`missingRootInputs`, Q-42). -/
-def runCountedM (e : Expr) (rootRows : RootRowInputs := []) : EvalM CountedResult := do
-  let e := (identifyPropertyExpr e).run' 0
-  validateExplicitParamOutputInvariantExpr e
-  let ctx := { callStack := [preludeAlg] }
-  -- The run result boundary of `runResultM` (CallReference S1): a counted run result
-  -- that contains a call reference is refused exactly as the plain one is.
-  let counted <- match e with
-    | .algorithmExpr a =>
-        let wired := wireToCaller ctx a
-        if Algorithm.acceptsZeroSuppliedArguments wired then
-          evalZeroArgumentDemandOutputCounted wired ctx []
-        else
-          missingRootInputs wired rootRows ctx
-    | _ => evalCounted e ctx []
-  -- A run value is materialized before it leaves the run (lazy collections, issue #204),
-  -- exactly as `runResultM` materializes it; the root emitted count is kept.
-  let value <- materializeVia demandNeedRecursive counted.fst
-  let _ <- exportRunValue value
-  pure (value, counted.snd)
+def runCountedM (e : Expr) (rootRows : RootRowInputs := []) : EvalM CountedResult :=
+  withAdmittedProgram e fun e => do
+    let ctx := { callStack := [preludeAlg] }
+    -- The run result boundary of `runResultM` (CallReference S1): a counted run result
+    -- that contains a call reference is refused exactly as the plain one is.
+    let counted <- match e with
+      | .algorithmExpr a =>
+          let wired := wireToCaller ctx a
+          if Algorithm.acceptsZeroSuppliedArguments wired then
+            evalZeroArgumentDemandOutputCounted wired ctx []
+          else
+            missingRootInputs wired rootRows ctx
+      | _ => evalCounted e ctx []
+    -- A run value is materialized before it leaves the run (lazy collections, issue #204),
+    -- exactly as `runResultM` materializes it; the root emitted count is kept.
+    let value <- materializeVia demandNeedRecursive counted.fst
+    let _ <- exportRunValue value
+    pure (value, counted.snd)
 
 /-- Neutral observation string shared verbatim with the C# harness.
     Also cross-checks Lean's plain (`runResult`) and counted evaluators on
