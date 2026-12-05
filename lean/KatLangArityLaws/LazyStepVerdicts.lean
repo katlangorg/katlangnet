@@ -29,12 +29,13 @@ of two forms, and the step tells them apart by the marker's VALUE:
   step reads the marker as a verdict: a rejected candidate reads neither item nor predicate, and an admitted
   one's index is the number of earlier accepted source candidates.
 
-On the four public runs in `LazyStepVerdictsGuards`, numeric markers occur only over known positions.
-Extending this observation to all source runs requires a heap invariant linking each pending verdict
-address to the step that allocated it and each successful VALUE demand to that step's result.
-On the guarded host-built pending list, discovery refuses the number in its verdict cell. A filter
-over that same list reads the number as an index and runs its predicate. C# uses typed stage objects
-(`Evaluator.LazyLists.cs`).
+On the four public runs in `LazyStepVerdictsGuards`, numeric markers occur only over known positions. For EVERY
+state reachable from `EvalState.empty`, `LazyVerdictReachable` proves the heap statement: every verdict address a
+pending list names is a well-formed verdict cell in one of the census forms (`VerdictProvenance.WFVerdict`), and
+every successful VALUE demand of a verdict cell returns its producing step's Boolean at count one
+(`LazyVerdictReachable.demand_verdict`, `demand_suspended_step`). On the guarded host-built pending list, which no
+reachable state holds, discovery refuses the number in its verdict cell. A filter over that same list reads the
+number as an index and runs its predicate. C# uses typed stage objects (`Evaluator.LazyLists.cs`).
 -/
 
 namespace KatLang.LazyStepVerdicts

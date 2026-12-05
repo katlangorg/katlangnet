@@ -19,7 +19,8 @@ every recursive answer. These guards run the compiled evaluator:
 * AN ARBITRARY RECURSIVE ANSWER. Production except that every `evalFilterCounted` answers `(42, 1)`: the verdict is
   still a Boolean at count one, and its content differs from production's.
 
-The census observes the heap-level statement the theorems leave open on these runs only.
+The census observes these four runs; `LazyVerdictReachable` proves the heap-level statement for every reachable
+state, and `LazyVerdictReachableGuards` runs its executable form on more programs.
 -/
 
 namespace KatLang.LazyStepVerdictsGuards
