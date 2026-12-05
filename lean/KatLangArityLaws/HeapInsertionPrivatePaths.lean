@@ -34,7 +34,10 @@ whole body (its source and position reads, list traversal, pending discovery and
 allocations) for uniform recursive answers. `HeapInsertionPrivatePathsAt.materialized_production_at`
 requires the replies reached from one recorded path. `HeapInsertionPrivatePathsBridge` composes the
 `.Algorithm` receiver and tail over `embedPaths` and preserves an explicitly supplied history prefix
-with `tail_extends_history`. Deriving that history through the rest of production is open. The historical
+with `tail_extends_history`. Deriving that history through the rest of production is open.
+`HeapInsertionPrivatePathsRun` follows a born path through its uses along production (`production_born_run`,
+`private_at_uses`) and discharges the materializer's own recursion to every finite depth
+(`materializeVia_production_at`); the foreign replies of a whole run stay premises. The historical
 conditional bridges conclude ordinary `Inserted` under their original contracts.
 E-18.11 records the outstanding production contracts, the forged host-path counterexample,
 and the additional predicate agreement required for transferring a full-state E-26 observation.
