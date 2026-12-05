@@ -61,8 +61,8 @@ the ordinary preparation through `collectionPositions`, the failures), the retai
 through a static alias path read (`transparentRetainedCell?`) — `HeapInsertionBinderExits.lean` proves these, with
 completion in both directions, from the states where the probe is fuel-stable — the consumer
 `EvalBody.applyBuiltinCountedSequence` (`HeapInsertionPendingStages.lean` proves the allocation law of
-`HeapInsertion.embed` and the consumer's pending exits except the two eager fallbacks), `BodyKeeps`, and an
-invariant `P` preserved by production runs.
+`HeapInsertion.embed` and every pending exit of the consumer), `BodyKeeps`, and an invariant `P` preserved by
+production runs.
 -/
 
 namespace KatLang.HeapInsertionPendingCandidates

@@ -11,10 +11,12 @@ open KatLang KatLang.IterationItemsErasure
 
 Whole programs run through the public run composition (`PublicRunBridge.runResultWith`) twice: over the
 CURRENT evaluator core (`evalFuel`) and over the FORMER one (`legacyFuel`: the frozen producer and consumer of
-`IterationItemsErasure.lean` beside the unchanged bodies, over the frozen product layer of ledger E-33). The
+`IterationItemsErasure.lean` beside the shared bodies, over the frozen product layer of ledger E-33). The
 guards compare the printed outcome and final state, including cells and their order, and check the production
-outcome (`runResult`). Equality of the fuel evaluators themselves is proved by `legacyFuel_eq` with
-`productFuel_eq` (`legacyFuel_current`).
+outcome (`runResult`). `legacyFuel_eq` with `productFuel_eq` (`legacyFuel_current`) proves the former evaluator
+equal to the translation of the sum type's evaluator as it stood until 2026-12-05
+(`HandBuiltCallbackStages.historicalEvalFuel`). The current one differs from that evaluator only where a `map` or
+`filter` binding takes no supplied callback cell, which no whole program produces.
 The programs cover `reduce` over empty and non-empty collections (its deferred start demanded once, or never
 when the reducer ignores it), `filter` and `map` stages, their empty collections and an arity failure, pending
 lists under `take`, `count` and a second stage, selective and strict reads, a retained collector slice and an

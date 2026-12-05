@@ -2670,9 +2670,9 @@ inductive PlanRoute where
   | intrinsic
   deriving Repr, BEq, DecidableEq
 
-/-- META-S3-4, D-3 (E-18 receiver-read correction, November 11 2026): the part a cell plays in the
-    callee read of a PLANNED `.Algorithm` invocation `t.Algorithm(args)` / `(t.Algorithm)(args)`.
-    * `supplied` — every other cell: an ordinary supplied computation.
+/-- A cell's allocation role. The link and receiver roles model the callee read of a planned
+    `t.Algorithm(args)` / `(t.Algorithm)(args)` invocation (META-S3-4, D-3).
+    * `supplied` — an ordinary supplied computation.
     * `link` — the plan's canonical callee cell on the `.Algorithm` route, the link `t.Algorithm`
       (allocated with this role by `NeedPlan.supplyCallee`): its ONE receiver cell keeps the ordinary
       INVOCATION receiver evaluator instead of being supplied as a new VALUE expression
@@ -2683,12 +2683,14 @@ inductive PlanRoute where
       reads): the same failures, missing-output nesting and error context — never the supplied-VALUE
       read of `t`, never an invocation plan of a receiver that is itself a written call.
       C#: `InvocationReceiverSuspension`, read by `EvalInvocationReceiver`.
-    A cell is BORN with its role — the allocation writes it (`allocateNeedAs`; `allocateNeed` gives
-    `supplied`) — and nothing writes the role afterwards. -/
+    * `stageCallback` — a lazy pipeline's private control holding the resolved algorithm it invokes.
+    Allocation fixes the role of the cell (`allocateNeedAs`). Ordinary allocation uses `supplied`. -/
 inductive NeedInvocationRole where
   | supplied
   | link
   | receiver
+  /-- A private pipeline control holding an already resolved callback for invocation. -/
+  | stageCallback
   deriving Repr, BEq, DecidableEq
 
 structure NeedCell where
@@ -2705,8 +2707,7 @@ structure NeedCell where
       lazily by the first channel that needs it (`NeedLink.receiverCell`) and shared by the
       link's VALUE and CALLABLE. -/
   receiver : Option Nat := none
-  /-- META-S3-4, D-3: the cell's part in a planned `.Algorithm` invocation's callee read
-      (`NeedInvocationRole`); `supplied` for every other cell. -/
+  /-- Allocation role for ordinary cells, planned invocation links and receivers, and resolved pipeline callbacks. -/
   invocation : NeedInvocationRole := .supplied
   deriving Repr
 
@@ -3080,7 +3081,8 @@ end EvalCtx
 
 /-- Append a fresh cell with its invocation role (META-S3-4 D-3). A planned `.Algorithm`
     invocation allocates its callee link with role `link` (`NeedPlan.supplyCallee`) and its retained
-    receiver cell with role `receiver` (`NeedLink.supplyReceiver`). Ordinary allocation uses
+    receiver cell with role `receiver` (`NeedLink.supplyReceiver`). A direct pipeline callback is
+    allocated with role `stageCallback`. Ordinary allocation uses
     `supplied`. Transporting a parameter keeps its existing cell.
     C#: the cells `Evaluator.CalleeCellOf` and `LinkSuspension.NewReceiver` construct. -/
 def allocateNeedAs (role : NeedInvocationRole) (suspension : NeedSuspension) : EvalM Nat := do
@@ -5964,7 +5966,8 @@ structure PreparedSequenceBuiltinInput where
     no value — it was never value-evaluated — only its callable: a supplied cell's
     address (`.needAlgorithm`, projected when the builtin invokes it), or, for an
     argument without a cell (the hand-built fixture seam), the algorithm it invokes
-    (`.algorithm`). A VALUE control carries the value its one demand established. A
+    (`.algorithm`; a lazy `map` or `filter` stage gives it a cell, `LazyList.callbackCell`,
+    and `reduce` invokes it as it is). A VALUE control carries the value its one demand established. A
     DEFERRED control (`SequenceBuiltinSuffixArgDescriptor.deferred`) carries its
     undemanded call item, which the builtin demands itself when it needs the value. -/
 inductive PreparedSequenceBuiltinSuffixArg where
@@ -9184,12 +9187,55 @@ def takeCandidates (count : Int) (candidates : List (Nat × Nat)) : EvalM Result
     pure (entry.fst.fst, verdictCell))
   pure (.pendingList taken)
 
-/-- The callback control a pipeline step invokes: the stage's ORIGINAL callback cell, which the
-    step projects on first use, or — for an argument without a cell — its algorithm. -/
+/-- The callback control a pipeline step invokes: the stage's callback cell (`callbackCell`), which
+    the step reads on use, or — for a step called directly with an argument without a cell
+    (no stage allocates such a step) — its algorithm. -/
 def callbackSlot (slot : ResolvedArgumentAlgorithm) : PreparedSequenceBuiltinSuffixArg :=
   match slot.need? with
   | some address => .needAlgorithm address
   | none => .algorithm slot.algorithm
+
+/-- THE CALLBACK CELL a `map` or `filter` stage hands its steps, read from the stage's callback
+    control through the metadata-checked accessor (`expectPreparedSequenceBuiltinSuffixArgAt`): a
+    supplied callback's ORIGINAL cell, or — for a callback WITHOUT a cell (the hand-built fixture
+    seam, `PreparedSequenceBuiltinSuffixArg.algorithm`) — ONE fresh cell holding its algorithm as a
+    block tagged with the private stageCallback role. On demand the step takes the original
+    algorithm from this control and invokes it in its own context. This also preserves a transparent
+    alias until callback invocation. Ordinary supplied cells keep their normal CALLABLE projection. A
+    control that is no callback is the accessor's internal metadata error, before anything is
+    allocated; binding never prepares one for a builtin's own metadata. C#: the stage keeps the
+    control (`MappedList`, `FilteredList`), and each step reads it (`ExpectPreparedAlgorithmSuffixArg`). -/
+def callbackCell (b : Builtin) (descriptors : List SequenceBuiltinSuffixArgDescriptor)
+    (controls : List PreparedSequenceBuiltinSuffixArg) (index : Nat) : EvalM Nat :=
+  expectPreparedSequenceBuiltinSuffixArgAt b descriptors controls index .algorithm fun descriptor control =>
+    match control with
+    | .needAlgorithm address => pure address
+    | .algorithm algorithm => allocateNeedAs .stageCallback (.expression (.algorithmExpr algorithm) EvalCtx.empty [])
+    | _ =>
+        internalSequenceBuiltinSuffixArgMetadataError b
+          s!"prepared suffix argument {index + 1} ({descriptor.name}) did not match metadata kind {sequenceBuiltinSuffixArgKindDesc .algorithm}"
+
+/-- All four stage constructors use this adapter. A supplied cell transfers directly, including
+    for an abstract binder answer with arbitrary metadata. Other controls use the metadata check. -/
+def stageCallback (b : Builtin) (metadata : SequenceBuiltinMetadata) :
+    List PreparedSequenceBuiltinSuffixArg → EvalM Nat
+  | [.needAlgorithm address] => pure address
+  | controls => callbackCell b metadata.suffixArgs controls 0
+
+/-- Recover the direct callback stored by the stage adapter. Reading the control leaves the heap
+    untouched. Only an ordinary supplied callback needs CALLABLE projection. -/
+def directCallback? (cell : NeedCell) : Option Algorithm :=
+  match cell.suspension with
+  | .expression (.algorithmExpr algorithm) _ _ =>
+      if cell.invocation = .stageCallback then some algorithm else none
+  | _ => none
+
+/-- At step time only ordinary supplied cells need a CALLABLE projection. A resolved callback
+    stays intact for the invocation's own alias chase. -/
+def callbackIdentity (project : Nat → EvalM (Option Algorithm)) (address : Nat) : EvalM (Option Algorithm) := do
+  match (← get).needs[address]?.bind directCallback? with
+  | some algorithm => pure (some algorithm)
+  | none => project address
 
 end LazyList
 
@@ -12192,7 +12238,7 @@ def EvalBody.expectPreparedSequenceBuiltinAlgorithmSuffixArg (rec : EvalRec) (b 
   expectPreparedSequenceBuiltinSuffixArgAt b descriptors args index .algorithm fun descriptor arg =>
     match arg with
     | .needAlgorithm address => do
-        projectInvokingSlot (invokingSlotRole b) (<- rec.projectNeedCallable address)
+        projectInvokingSlot (invokingSlotRole b) (← LazyList.callbackIdentity rec.projectNeedCallable address)
     | .algorithm algorithm =>
         projectInvokingSlot (invokingSlotRole b) (some algorithm)
     | _ =>
@@ -13344,7 +13390,8 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       collected; nested sequence values and nested
       list values stay intact. The kept items remain the original collection
       items and are materialized as one list value, so keeping
-      exactly `(1, 2)` yields `[(1, 2)]`. -/
+      exactly `(1, 2)` yields `[(1, 2)]`. Its one caller is the `filter` step
+      (`keptBuiltin`), with ONE candidate: every `filter` builds a lazy stage. -/
   def EvalBody.evalFilterCounted (rec : EvalRec) (start : Nat) (items : List CountedResult) (predicateAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult := do
     let rec filterLoop : Nat -> List CountedResult -> EvalM (List Result)
       | _, [] => pure []
@@ -13378,7 +13425,9 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       arrive as one sequence value, `()` and `[]` are ordinary values — and
       becomes ONE element of the list result, never flattened into it, so
       `map(L, F)` is `[F(L[0]), …, F(L[n - 1])]`. Empty collections yield `[]`, and
-      the output preserves the original element order and element count. -/
+      the output preserves the original element order and element count. Its one
+      caller is the `map` step (`mappedBuiltin`), with ONE item: every `map` builds a
+      lazy stage. -/
   def EvalBody.evalMapCounted (rec : EvalRec) (collection : List CountedResult) (transformAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult := do
     let rec mapLoop : List CountedResult -> EvalM (List Result)
       | [] => pure []
@@ -13403,34 +13452,21 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       -- A PENDING LIST under a lazy stage (issue #204): `take` keeps a quota of its candidates,
       -- `map` gives every candidate a mapped position and `filter` a second verdict; no candidate
       -- is inspected and no callback projected. A callback WITHOUT a cell (the hand-built fixture
-      -- seam) has no computation to defer: the pending list is read and the eager loop runs.
+      -- seam) is given one (`LazyList.callbackCell`), and the same stage is built over it.
       | .pendingCandidates candidates controls =>
-        match b, controls with
-        | .takeBuiltin, _ => do
+        match b with
+        | .takeBuiltin => do
             let count <-
               expectPreparedSequenceBuiltinWholeNumberSuffixArg b metadata.suffixArgs controls 0
             return (<- LazyList.takeCandidates count candidates, 1)
-        | .mapBuiltin, [.needAlgorithm mapper] =>
+        | .mapBuiltin => do
+            let mapper <- LazyList.stageCallback b metadata controls
             return (<- LazyList.mapCandidates (mapper, none) ctx env candidates, 1)
-        | .filterBuiltin, [.needAlgorithm predicate] =>
+        | .filterBuiltin => do
+            let predicate <- LazyList.stageCallback b metadata controls
             return (<- LazyList.filterCandidates (predicate, none) ctx env candidates, 1)
-        | .mapBuiltin, _ => do
-            let items <- LazyList.values rec.demandNeedRecursive candidates
-            if items.isEmpty then return makeCollectionListResult []
-            let transformAlg <-
-              rec.expectPreparedSequenceBuiltinAlgorithmSuffixArg b metadata.suffixArgs controls 0
-            return <- rec.evalMapCounted (items.map (fun item => (item, 1))) transformAlg ctx env
-        | .filterBuiltin, _ => do
-            let items <- LazyList.values rec.demandNeedRecursive candidates
-            if items.isEmpty then return makeCollectionListResult []
-            let predicateAlg <-
-              rec.expectPreparedSequenceBuiltinAlgorithmSuffixArg b metadata.suffixArgs controls 0
-            return <- rec.evalFilterCounted 0 (items.map (fun item => (item, 1))) predicateAlg ctx env
-        | _, _ => .error (builtinArityError b args.length)
+        | _ => .error (builtinArityError b args.length)
       | .ordinary input controls => do
-        -- The values of positions an eager step needs, read in order (issue #204).
-        let readPositions (items : List Result) : EvalM (List Result) :=
-          items.mapM (forcePosition rec.demandNeedRecursive)
         let withPreparedItems
             (k : List Result -> EvalM CountedResult) : EvalM CountedResult :=
           k input.items
@@ -13444,30 +13480,19 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
         -- LAZY `filter` / `map` (issue #204): the result is a stage over the collection's
         -- positions — a pending list of candidates with one deferred verdict each, a list of
         -- deferred mapped items — and building it reads no element and projects no callback.
-        -- An EMPTY collection is `[]` at once. A callback WITHOUT a cell (the hand-built fixture
-        -- seam) has no computation to defer: its positions are read and the eager loop runs.
+        -- An EMPTY collection is `[]` at once, allocating nothing. A callback WITHOUT a cell (the
+        -- hand-built fixture seam) is given one (`LazyList.callbackCell`), and the same stage is
+        -- built over it.
         | .filterBuiltin =>
             withPreparedSuffixArgs fun preparedSuffixArgs => do
               if input.items.isEmpty then return makeCollectionListResult []
-              match preparedSuffixArgs with
-              | [.needAlgorithm predicate] =>
-                  pure (<- LazyList.filterItems (predicate, none) ctx env input.items, 1)
-              | _ => do
-                  let predicateAlg <-
-                    rec.expectPreparedSequenceBuiltinAlgorithmSuffixArg b metadata.suffixArgs preparedSuffixArgs 0
-                  let items <- readPositions input.items
-                  rec.evalFilterCounted 0 (items.map (fun item => (item, 1))) predicateAlg ctx env
+              let predicate <- LazyList.stageCallback b metadata preparedSuffixArgs
+              pure (<- LazyList.filterItems (predicate, none) ctx env input.items, 1)
         | .mapBuiltin =>
             withPreparedSuffixArgs fun preparedSuffixArgs => do
               if input.items.isEmpty then return makeCollectionListResult []
-              match preparedSuffixArgs with
-              | [.needAlgorithm mapper] =>
-                  pure (<- LazyList.mapItems (mapper, none) ctx env input.items, 1)
-              | _ => do
-                  let transformAlg <-
-                    rec.expectPreparedSequenceBuiltinAlgorithmSuffixArg b metadata.suffixArgs preparedSuffixArgs 0
-                  let items <- readPositions input.items
-                  rec.evalMapCounted (items.map (fun item => (item, 1))) transformAlg ctx env
+              let mapper <- LazyList.stageCallback b metadata preparedSuffixArgs
+              pure (<- LazyList.mapItems (mapper, none) ctx env input.items, 1)
         | .orderBuiltin =>
             withPreparedNumericItems fun numbers =>
               evalOrderCounted numbers

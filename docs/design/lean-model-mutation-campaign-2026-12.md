@@ -197,7 +197,8 @@ The earlier anchor, the eager `mapLoop` of `EvalBody.evalMapCounted`, still matc
 program reaches that loop from the step of ONE mapped position, with a one-item collection, where
 "the rest before the item" changes nothing; its other two callers serve a callback that has no cell,
 which the model's own comment calls the hand-built fixture seam. That is why the substitution
-survived every corpus. The entry is re-derived at the read (one match):
+survived every corpus. (Since the owner decision of 2026-12-05 such a callback builds the lazy stage
+too, and the step is the loop's only caller.) The entry is re-derived at the read (one match):
 
 ```lean
             | .listValue items => do

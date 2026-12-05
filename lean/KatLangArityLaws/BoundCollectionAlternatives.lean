@@ -1,6 +1,7 @@
 import KatLangArityLaws.BreakpointReplay
 import KatLangArityLaws.HeapInsertionCalls
 import KatLangArityLaws.CanonicalValuesTactic
+import KatLangArityLaws.HandBuiltCallbackStages
 
 open KatLang
 
@@ -25,16 +26,17 @@ and relates them to the current definitions:
 * § 3 THE PRODUCER (`productBind_eq`): for EVERY oracle, the frozen producer is `toProduct` of the current one,
   outcome, error and state alike. Every record it completes with is well-formed (`productBind_wellFormed`).
 * § 4 THE CONSUMER (`productApply_eq`): for EVERY oracle and EVERY former binding answer, contradictory
-  records included, the frozen consumer IS the current consumer over the answer's `ofProduct`: the same
+  records included, the frozen consumer IS the sum type's consumer over the answer's `ofProduct`: the same
   requests in the same order, the same outcomes, errors and states.
-* § 5 THE FORMER STEP is the frozen producer and consumer beside the unchanged bodies (`evalStep` over the
+* § 5 THE FORMER STEP is the frozen producer and consumer beside the shared bodies (`evalStep` over the
   oracle that answers the binding request with `ofProduct`). For EVERY former oracle it is the translation of
-  the current step (`productStep_eq`): no domain condition, since the former consumer read no more of a record
-  than its alternative. A former oracle recovers its binding replies from their translations exactly when
-  they are well-formed (`ProductOracle.wellFormed_iff`). Equality of the whole oracle also checks its unused
-  binding entry in `other` (`translate_erased_iff`). A contradictory binding reply still gives a translated step.
+  the sum type's step (`productStep_eq`): no domain condition, since the former consumer read no more of a
+  record than its alternative. A former oracle recovers its binding replies from their translations exactly
+  when they are well-formed (`ProductOracle.wellFormed_iff`). Equality of the whole oracle also checks its
+  unused binding entry in `other` (`translate_erased_iff`). A contradictory binding reply still gives a
+  translated step.
 * § 6 THE FORMER EVALUATOR at every fuel (`productFuel_eq`) and its breakpoint replay for every predicate
-  (`productBreakAt_eq`) are the translations of `evalFuel` and `BreakpointReplay.openBreakAt`.
+  (`productBreakAt_eq`) are the translations of the sum type's fuel evaluator and breakpoint replay.
 * § 7 THE CONTRACTS: the former address and canonicality contracts equal the current ones on the records
   `toProduct` builds. On EVERY former record they imply the current contracts of its `ofProduct`. The converse
   holds on well-formed records and fails on `contradictoryRecord`. The former heap shift commutes with
@@ -43,7 +45,18 @@ and relates them to the current definitions:
   `BoundCollectionAlternativesContracts.lean` checks the former consumer's independent contracts on arbitrary
   former binding answers and transports the whole-step address and canonicality laws to every former oracle.
 
-The identification of the former step's unchanged bodies with revision `b0bf7b1d` is source evidence: the
+THE SUM TYPE'S CONSUMER, STEP, FUEL EVALUATOR AND REPLAY in §§ 4–6 are the ones this layer proved: the consumer
+as it stood until 2026-12-05, frozen verbatim from HEAD `ba7a8ffd` in `HandBuiltCallbackStages.lean`
+(`historicalApplyBuiltinCountedSequence`, and over it `historicalEvalStep`, `historicalEvalFuel` and
+`historicalOpenBreakAt`). The owner decision of 2026-12-05 (option 2) builds the lazy stage for a `map` or
+`filter` callback without a cell, where that consumer took an eager fallback. The statements keep their names and
+meaning (ledger § Retaining frozen proof layers). Over the CURRENT evaluator, the consumer and the step equal the
+frozen ones on every binding answer that takes no eager fallback (`HandBuiltCallbackStages.CellCallback`;
+`productApply_translate_current`, `productStep_eq_current`, `contradictoryOracle_step`), and a hand-built `map`
+separates the steps (`productStep_translate_differs`).
+
+The shared suffix accessor agrees with the former one on every heap using the original cell roles
+(`HandBuiltCallbackStages.historicalAccessor_on_original_heap`). Identification of the other shared bodies with revision `b0bf7b1d` is source evidence: the
 change to `KatLang.lean` touches the type, its producer and its consumer only. Concrete runs are in
 `BoundCollectionAlternativesGuards.lean`.
 -/
@@ -616,17 +629,18 @@ def translateBind (rec : EvalRec) : ProductBindOracle :=
   fun b metadata args ctx env => toProduct <$> rec.bindSequenceBuiltinArguments b metadata args ctx env
 
 /-- THE CONSUMER, for EVERY oracle and EVERY former binding answer: when the oracle answers the binding request
-    with the precedence of the former answers (`h`), the frozen consumer over those answers IS the current
-    consumer. Contradictory records included: the former consumer read an argument view, a retained slice and a
-    pending list before anything else, and the precedence keeps exactly what it read. -/
+    with the precedence of the former answers (`h`), the frozen consumer over those answers IS the sum type's
+    consumer as it stood until 2026-12-05 (`HandBuiltCallbackStages.historicalApplyBuiltinCountedSequence`).
+    Contradictory records included: the former consumer read an argument view, a retained slice and a pending
+    list before anything else, and the precedence keeps exactly what it read. -/
 theorem productApply_eq (rec : EvalRec) (bind : ProductBindOracle)
     (h : ∀ b metadata args ctx env,
       rec.bindSequenceBuiltinArguments b metadata args ctx env = ofProduct <$> bind b metadata args ctx env)
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     (env : ValEnv) :
     productApplyBuiltinCountedSequence rec bind b metadata args ctx env =
-      EvalBody.applyBuiltinCountedSequence rec b metadata args ctx env := by
-  unfold productApplyBuiltinCountedSequence EvalBody.applyBuiltinCountedSequence
+      HandBuiltCallbackStages.historicalApplyBuiltinCountedSequence rec b metadata args ctx env := by
+  unfold productApplyBuiltinCountedSequence HandBuiltCallbackStages.historicalApplyBuiltinCountedSequence
   rw [h, map_bind_left]
   congr 1
   funext r
@@ -638,8 +652,19 @@ theorem productApply_eq (rec : EvalRec) (bind : ProductBindOracle)
 theorem productApply_translate (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     productApplyBuiltinCountedSequence rec (translateBind rec) b metadata args ctx env =
-      EvalBody.applyBuiltinCountedSequence rec b metadata args ctx env :=
+      HandBuiltCallbackStages.historicalApplyBuiltinCountedSequence rec b metadata args ctx env :=
   productApply_eq rec (translateBind rec) (fun _ _ _ _ _ => (ofProduct_map_toProduct _).symm) b metadata args ctx env
+
+/-- The CURRENT consumer, on a translated binding answer, wherever the oracle's binding answers at this call take
+    no eager fallback of the frozen consumer (`HandBuiltCallbackStages.CellCallback`). -/
+theorem productApply_translate_current (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
+    (h : ∀ s bound s', (rec.bindSequenceBuiltinArguments b metadata args ctx env).runState s = (.ok bound, s') →
+      HandBuiltCallbackStages.CellCallback b bound) :
+    productApplyBuiltinCountedSequence rec (translateBind rec) b metadata args ctx env =
+      EvalBody.applyBuiltinCountedSequence rec b metadata args ctx env :=
+  (productApply_translate rec b metadata args ctx env).trans
+    (HandBuiltCallbackStages.historicalApply_eq_current rec b metadata args ctx env h)
 
 /-! ## 5. The former step
 
@@ -680,17 +705,18 @@ theorem translate_erased (rec : EvalRec) : (translate rec).erased = rec := by
     exact ofProduct_map_toProduct _
   all_goals rfl
 
-/-- THE FORMER STEP IS THE TRANSLATION OF THE CURRENT STEP, for EVERY former oracle, with no domain condition:
-    the frozen consumer over any former answers is the current consumer over their precedence
-    (`productApply_eq`), and the frozen producer is `toProduct` of the current one (`productBind_eq`). -/
-theorem productStep_eq (o : ProductOracle) : productStep o = translate (evalStep o.erased) := by
-  have other : (productStep o).other = evalStep o.erased := by
+/-- THE FORMER STEP IS THE TRANSLATION OF THE SUM TYPE'S STEP, for EVERY former oracle, with no domain
+    condition: the frozen consumer over any former answers is the sum type's consumer over their precedence
+    (`productApply_eq`), and the frozen producer is `toProduct` of the current one (`productBind_eq`). The sum
+    type's step is the one this layer proved (`HandBuiltCallbackStages.historicalEvalStep`). -/
+theorem productStep_eq (o : ProductOracle) : productStep o = translate (HandBuiltCallbackStages.historicalEvalStep o.erased) := by
+  have other : (productStep o).other = HandBuiltCallbackStages.historicalEvalStep o.erased := by
     funext c
     cases c
     case applyBuiltinCountedSequence b metadata args ctx env =>
       exact productApply_eq o.erased o.bind (fun _ _ _ _ _ => rfl) b metadata args ctx env
     all_goals rfl
-  have bind : (productStep o).bind = translateBind (evalStep o.erased) := by
+  have bind : (productStep o).bind = translateBind (HandBuiltCallbackStages.historicalEvalStep o.erased) := by
     funext b metadata args ctx env
     exact productBind_eq o.erased b metadata args ctx env
   show (⟨(productStep o).other, (productStep o).bind⟩ : ProductOracle) = _
@@ -698,8 +724,24 @@ theorem productStep_eq (o : ProductOracle) : productStep o = translate (evalStep
   rfl
 
 /-- THE FORMER STEP COMMUTES WITH TRANSLATION, for every current oracle. -/
-theorem productStep_translate (rec : EvalRec) : productStep (translate rec) = translate (evalStep rec) := by
+theorem productStep_translate (rec : EvalRec) :
+    productStep (translate rec) = translate (HandBuiltCallbackStages.historicalEvalStep rec) := by
   rw [productStep_eq, translate_erased]
+
+/-- THE CURRENT STEP, over every former oracle whose binding answers take no eager fallback of the frozen consumer
+    (`HandBuiltCallbackStages.CellCallbacks`). -/
+theorem productStep_eq_current (o : ProductOracle) (h : HandBuiltCallbackStages.CellCallbacks o.erased) :
+    productStep o = translate (evalStep o.erased) := by
+  rw [productStep_eq, HandBuiltCallbackStages.historicalEvalStep_eq_current _ h]
+
+/-- Without that domain the current step is not the former one: a `map` callback without a cell
+    (`HandBuiltCallbackStages.Witness`) separates them. -/
+theorem productStep_translate_differs (e : Error) :
+    productStep (translate (HandBuiltCallbackStages.Witness.oracle e)) ≠
+      translate (evalStep (HandBuiltCallbackStages.Witness.oracle e)) := by
+  rw [productStep_translate]
+  intro h
+  exact HandBuiltCallbackStages.Witness.steps_differ e (congrArg ProductOracle.other h)
 
 /-- A former oracle is WELL-FORMED when every record it completes a binding request with is well-formed. -/
 def ProductOracle.WellFormed (o : ProductOracle) : Prop :=
@@ -758,10 +800,21 @@ theorem contradictoryOracle_bind (e : Error) :
   intro h
   exact contradictoryOracle_not_wellFormed e (((contradictoryOracle e).wellFormed_iff).2 h)
 
+/-- Its precedence answers every binding request with an argument view, which takes no eager fallback … -/
+theorem contradictoryOracle_cellCallbacks (e : Error) :
+    HandBuiltCallbackStages.CellCallbacks (contradictoryOracle e).erased := by
+  intro b metadata args ctx env s bound s' h
+  have h' : ((Except.ok (BoundSequenceBuiltinArguments.argumentView 0), s) :
+      Except Error BoundSequenceBuiltinArguments × EvalState) = (.ok bound, s') := h
+  injection h' with h1 _
+  injection h1 with h1
+  subst h1
+  trivial
+
 /-- … and still its former step is the translation of the current step over its precedence. -/
 theorem contradictoryOracle_step (e : Error) :
     productStep (contradictoryOracle e) = translate (evalStep (contradictoryOracle e).erased) :=
-  productStep_eq _
+  productStep_eq_current _ (contradictoryOracle_cellCallbacks e)
 
 /-! ## 6. The former evaluator and its breakpoint replay -/
 
@@ -772,24 +825,29 @@ def productFuel : Nat → ProductOracle
     ⟨fun c => ((productStep (productFuel n)).other c).normalizeIncomplete,
      fun b metadata args ctx env => ((productStep (productFuel n)).bind b metadata args ctx env).normalizeIncomplete⟩
 
-/-- At EVERY fuel the former evaluator is the translation of the current one. -/
-theorem productFuel_eq (n : Nat) : productFuel n = translate (evalFuel n) := by
+/-- At EVERY fuel the former evaluator is the translation of the sum type's
+    (`HandBuiltCallbackStages.historicalEvalFuel`). -/
+theorem productFuel_eq (n : Nat) : productFuel n = translate (HandBuiltCallbackStages.historicalEvalFuel n) := by
   induction n with
   | zero => rfl
   | succ n ih =>
     show (⟨fun c => ((productStep (productFuel n)).other c).normalizeIncomplete,
        fun b metadata args ctx env => ((productStep (productFuel n)).bind b metadata args ctx env).normalizeIncomplete⟩
-       : ProductOracle) = ⟨fun c => (evalStep (evalFuel n) c).normalizeIncomplete, translateBind (evalFuel (n + 1))⟩
+       : ProductOracle) = ⟨fun c => (HandBuiltCallbackStages.historicalEvalStep
+          (HandBuiltCallbackStages.historicalEvalFuel n) c).normalizeIncomplete,
+        translateBind (HandBuiltCallbackStages.historicalEvalFuel (n + 1))⟩
     rw [ih, productStep_translate]
     congr 1
     funext b metadata args ctx env
     exact (map_normalizeIncomplete _ _).symm
 
-/-- Every request but the binding one is answered as now; the binding request with the former record. -/
-theorem productFuel_other (n : Nat) : (productFuel n).other = evalFuel n := by
+/-- Every request but the binding one is answered as by the sum type's evaluator; the binding request with the
+    former record. -/
+theorem productFuel_other (n : Nat) : (productFuel n).other = HandBuiltCallbackStages.historicalEvalFuel n := by
   rw [productFuel_eq]; rfl
 
-theorem productFuel_bind (n : Nat) : (productFuel n).bind = translateBind (evalFuel n) := by
+theorem productFuel_bind (n : Nat) :
+    (productFuel n).bind = translateBind (HandBuiltCallbackStages.historicalEvalFuel n) := by
   rw [productFuel_eq]; rfl
 
 /-- The former BREAKPOINT REPLAY (`BreakpointReplay.openBreakAt`): a request `stop` matches on entry is THE
@@ -803,9 +861,10 @@ def productBreakAt (stop : EvalCall → EvalState → Bool) : Nat → ProductOra
         if stop (.bindSequenceBuiltinArguments b metadata args ctx env) (← get) then EvalM.incomplete
         else (productStep (productBreakAt stop n)).bind b metadata args ctx env).normalizeIncomplete⟩
 
-/-- For every predicate and fuel the former breakpoint replay is the translation of the current replay. -/
+/-- For every predicate and fuel the former breakpoint replay is the translation of the sum type's replay
+    (`HandBuiltCallbackStages.historicalOpenBreakAt`). -/
 theorem productBreakAt_eq (stop : EvalCall → EvalState → Bool) (n : Nat) :
-    productBreakAt stop n = translate (BreakpointReplay.openBreakAt stop n) := by
+    productBreakAt stop n = translate (HandBuiltCallbackStages.historicalOpenBreakAt stop n) := by
   induction n with
   | zero => rfl
   | succ n ih =>
@@ -815,7 +874,8 @@ theorem productBreakAt_eq (stop : EvalCall → EvalState → Bool) (n : Nat) :
     funext b metadata args ctx env
     show _ = toProduct <$> (show EvalM BoundSequenceBuiltinArguments from do
         if stop (.bindSequenceBuiltinArguments b metadata args ctx env) (← get) then EvalM.incomplete
-        else evalStep (BreakpointReplay.openBreakAt stop n) (.bindSequenceBuiltinArguments b metadata args ctx env)).normalizeIncomplete
+        else (HandBuiltCallbackStages.historicalEvalStep (HandBuiltCallbackStages.historicalOpenBreakAt stop n)
+          (.bindSequenceBuiltinArguments b metadata args ctx env))).normalizeIncomplete
     rw [map_normalizeIncomplete, map_bind']
     congr 1
     dsimp only

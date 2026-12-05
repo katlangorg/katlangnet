@@ -38,7 +38,7 @@ the current evaluator.
 * § 4 THE CONSUMER (`legacyApply_eq`): for EVERY oracle and EVERY product binding answer, the frozen consumer,
   whose binding request is answered with the derived view of that answer (`translateBind`), IS the product
   consumer.
-* § 5 THE FORMER STEP is the frozen producer and consumer beside the unchanged bodies (the product step over the
+* § 5 THE FORMER STEP is the frozen producer and consumer beside the shared bodies (the product step over the
   erased oracle). It commutes with translation for every product oracle (`legacyStep_translate`). For an
   ARBITRARY former oracle it is the translation of the product step over the erased oracle whenever the
   oracle's binding answers are consistent (`legacyStep_of_consistent`); `syntheticOracle_step` exhibits an
@@ -50,14 +50,19 @@ the current evaluator.
   the product ones of the erasure together with the stored list's own conjunct or component, and the product
   ones on the derived records. `IterationItemsErasureContracts.lean` checks the former consumer's
   independent contracts and its ordered continuation on arbitrary former binding answers.
-* § 8 THE CURRENT EVALUATOR (ledger E-33): with `productStep_translate`, `productFuel_eq` and
-  `productBreakAt_eq`, the former step, fuel evaluator and breakpoint replay are the translations of
-  `evalStep`, `evalFuel` and `BreakpointReplay.openBreakAt` through the product layer
-  (`legacyStep_translate_current`, `legacyFuel_current`, `legacyBreakAt_current`); every request but the binding
-  one is answered by `evalFuel` itself (`legacyFuel_other`), and the former contracts on the translation of a
-  current answer are the current ones (the heap shift: the sum type's table as it stood until 2026-12-03,
+* § 8 THE SUM TYPE'S EVALUATOR (ledger E-33): with `productStep_translate`, `productFuel_eq` and
+  `productBreakAt_eq`, the former step, fuel evaluator and breakpoint replay are the translations, through the
+  product layer, of the sum type's step, fuel evaluator and breakpoint replay as they stood until 2026-12-05
+  (`HandBuiltCallbackStages.historicalEvalStep`, `historicalEvalFuel`, `historicalOpenBreakAt`:
+  `legacyStep_translate_current`, `legacyFuel_current`, `legacyBreakAt_current`); every request but the binding
+  one is answered by that fuel evaluator itself (`legacyFuel_other`), and the former contracts on the translation
+  of a current answer are the current ones (the heap shift: the sum type's table as it stood until 2026-12-03,
   `HeapInsertion.historicalShiftBound`, which keeps a pending list's candidates; the current table also shifts
-  them, `HeapInsertionPendingCandidates.legacyShiftBound_current_candidates`).
+  them, `HeapInsertionPendingCandidates.legacyShiftBound_current_candidates`). The current evaluator builds the
+  lazy stage for a `map` or `filter` callback without a cell, where that evaluator took an eager fallback (owner
+  decision of 2026-12-05); it has the same step over every oracle whose binding answers take no such fallback
+  (`BoundCollectionAlternatives.productStep_eq_current`). The statements keep their names and meaning (ledger
+  § Retaining frozen proof layers).
 
 The identification of the former step's unchanged bodies with revision `8b08b2ca` is source evidence: the
 change to `KatLang.lean` touches the record, its producer and its consumer only. Concrete runs are in
@@ -785,14 +790,16 @@ theorem legacyFuel_eq (n : Nat) : legacyFuel n = translate (productFuel n) := by
     funext b metadata args ctx env
     exact (map_normalizeIncomplete _ _).symm
 
-/-- Every request but the binding one is answered as now (through the product layer, `productFuel_other`); the
-    binding request with the derived view of the current answer's product record. -/
-theorem legacyFuel_other (n : Nat) : (legacyFuel n).other = evalFuel n := by
+/-- Every request but the binding one is answered as by the sum type's evaluator as it stood until 2026-12-05
+    (through the product layer, `productFuel_other`); the binding request with the derived view of its answer's
+    product record. -/
+theorem legacyFuel_other (n : Nat) : (legacyFuel n).other = HandBuiltCallbackStages.historicalEvalFuel n := by
   rw [legacyFuel_eq]
   exact BoundCollectionAlternatives.productFuel_other n
 
 theorem legacyFuel_bind (n : Nat) :
-    (legacyFuel n).bind = translateBind (BoundCollectionAlternatives.translateBind (evalFuel n)) := by
+    (legacyFuel n).bind =
+      translateBind (BoundCollectionAlternatives.translateBind (HandBuiltCallbackStages.historicalEvalFuel n)) := by
   rw [legacyFuel_eq]
   show translateBind (productFuel n).bind = _
   rw [BoundCollectionAlternatives.productFuel_bind]
@@ -899,26 +906,30 @@ theorem legacyShiftBound_withIteration (σ : Site) (b : ProductBoundSequenceBuil
 
 end Contracts
 
-/-! ## 8. The current evaluator (ledger E-33)
+/-! ## 8. The sum type's evaluator (ledger E-33)
 
 Composed with the product layer's correspondence, the statements above relate the former representation to the
-current evaluator: a current binding answer reaches the former consumer as the derived view of its product
-record (`withIteration ∘ toProduct`). -/
+sum type's evaluator as it stood until 2026-12-05 (`HandBuiltCallbackStages.lean`): a binding answer reaches the
+former consumer as the derived view of its product record (`withIteration ∘ toProduct`). The current evaluator
+has the same step over every oracle whose binding answers take no eager fallback
+(`BoundCollectionAlternatives.productStep_eq_current`). -/
 
-/-- The former step over the translation of a current oracle is the translation of the current step. -/
+/-- The former step over the translation of a current oracle is the translation of the sum type's step. -/
 theorem legacyStep_translate_current (rec : EvalRec) :
     legacyStep (translate (BoundCollectionAlternatives.translate rec)) =
-      translate (BoundCollectionAlternatives.translate (evalStep rec)) := by
+      translate (BoundCollectionAlternatives.translate (HandBuiltCallbackStages.historicalEvalStep rec)) := by
   rw [legacyStep_translate, BoundCollectionAlternatives.productStep_translate]
 
-/-- At EVERY fuel the former evaluator is the translation of `evalFuel` through the product layer. -/
+/-- At EVERY fuel the former evaluator is the translation of the sum type's fuel evaluator through the product
+    layer. -/
 theorem legacyFuel_current (n : Nat) :
-    legacyFuel n = translate (BoundCollectionAlternatives.translate (evalFuel n)) := by
+    legacyFuel n = translate (BoundCollectionAlternatives.translate (HandBuiltCallbackStages.historicalEvalFuel n)) := by
   rw [legacyFuel_eq, BoundCollectionAlternatives.productFuel_eq]
 
-/-- For every predicate and fuel the former breakpoint replay is the translation of the current replay. -/
+/-- For every predicate and fuel the former breakpoint replay is the translation of the sum type's replay. -/
 theorem legacyBreakAt_current (stop : EvalCall → EvalState → Bool) (n : Nat) :
-    legacyBreakAt stop n = translate (BoundCollectionAlternatives.translate (BreakpointReplay.openBreakAt stop n)) := by
+    legacyBreakAt stop n =
+      translate (BoundCollectionAlternatives.translate (HandBuiltCallbackStages.historicalOpenBreakAt stop n)) := by
   rw [legacyBreakAt_eq, BoundCollectionAlternatives.productBreakAt_eq]
 
 section ContractsCurrent

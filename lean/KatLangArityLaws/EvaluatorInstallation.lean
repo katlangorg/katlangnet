@@ -711,8 +711,8 @@ theorem while_round_installs (rec : EvalRec) (step : ResolvedArgumentAlgorithm) 
       | .inr next => rec.whileLoop step ctx env stepName (retainedSourced next)) :
         EvalM (List NeedSupply.Sourced)) := rfl
 
-/-- A callback slot's supplied cell is read through its CALLABLE projection and the same
-    invoking-slot rule; nothing is demanded for its VALUE. -/
+/-- A step reads its callback through `callbackIdentity`. Ordinary cells project their CALLABLE
+    and private controls deliver their resolved algorithm to the same invoking-slot rule. -/
 theorem callback_slot_installs (rec : EvalRec) (b : Builtin)
     (descriptors : List SequenceBuiltinSuffixArgDescriptor) (args : List PreparedSequenceBuiltinSuffixArg)
     (index : Nat) :
@@ -720,7 +720,7 @@ theorem callback_slot_installs (rec : EvalRec) (b : Builtin)
       expectPreparedSequenceBuiltinSuffixArgAt b descriptors args index .algorithm fun descriptor arg =>
         match arg with
         | .needAlgorithm address => do
-            projectInvokingSlot (invokingSlotRole b) (<- rec.projectNeedCallable address)
+            projectInvokingSlot (invokingSlotRole b) (← LazyList.callbackIdentity rec.projectNeedCallable address)
         | .algorithm algorithm =>
             projectInvokingSlot (invokingSlotRole b) (some algorithm)
         | _ =>

@@ -25,8 +25,10 @@ one inserted cell at bases 1, 2 and 3, plan cell 0.
 * THE HISTORICAL TABLE. When the plan side's binder request answers `historicalShiftBound`'s binding, the consumer's
   step equation fails for all three stages at bases 1 and 2, where a candidate cell is at or above the base, and holds
   at base 3.
-* THE EAGER FALLBACK (a callback without a cell) satisfies the same comparison on this witness: finite evidence only;
-  no theorem covers it.
+* A CALLBACK WITHOUT A CELL (`handBuiltArgs`): `map` and `filter` give it ONE fresh cell and build the same stage over
+  it, reading neither the pending list nor the callback. The equation and the relation hold at every base, as
+  `pendingStep_inserted` proves for every control list. Until 2026-12-05 this call took an eager fallback that no
+  theorem covered.
 
 The states are compared by their printed form, as in `HeapInsertion.insertedB`.
 -/
@@ -168,31 +170,42 @@ def stageBinding : Builtin → BoundSequenceBuiltinArguments
 #guard lazyStages.all fun b => [1, 2].all fun base => !historicalAgrees (insertionAt base) b (stageBinding b)
 #guard lazyStages.all fun b => historicalAgrees (insertionAt 3) b (stageBinding b)
 
-/-! ## The eager fallback: finite evidence only -/
+/-! ## A callback without a cell: the same stage over its own cell -/
 
-/-- A Boolean predicate for the eager `filter`. -/
+/-- A Boolean predicate for `filter`. -/
 def keepAll : Algorithm := alg ["x"] [] [] [.boolLiteral true]
 
-/-- The control without a cell: the binder binds its algorithm, and the consumer reads the pending list eagerly. -/
-def eagerArgs (callback : Algorithm) : List ResolvedArgumentAlgorithm :=
+/-- The control without a cell: the binder binds its algorithm, and the consumer gives it one fresh cell. -/
+def handBuiltArgs (callback : Algorithm) : List ResolvedArgumentAlgorithm :=
   [{ need? := some 3, algorithm := anyAlg }, { need? := none, algorithm := callback }]
 
--- The binder binds the algorithm control (an `EagerFallback`), and the eager runs complete.
-#guard match (bindSequenceBuiltinArguments .mapBuiltin (metadataOf .mapBuiltin) (eagerArgs anyAlg) EvalCtx.empty []).runState runState |>.1 with
+-- The binder binds the algorithm control.
+#guard match (bindSequenceBuiltinArguments .mapBuiltin (metadataOf .mapBuiltin) (handBuiltArgs anyAlg) EvalCtx.empty []).runState runState |>.1 with
   | .ok (.pendingCandidates [(1, 2)] [.algorithm _]) => true
   | _ => false
-#guard reprStr (producedStep .mapBuiltin runState (eagerArgs anyAlg)).1 ==
-  reprStr (Except.ok (Result.listValue [.atom 1], 1) : Except Error CountedResult)
-#guard !isError (producedStep .filterBuiltin runState (eagerArgs keepAll)).1
 
--- On this witness the eager fallbacks satisfy the same comparison; `EagerFallback` keeps them out of the theorems.
+-- `map` allocates the callback's cell 5 and the position 6 and returns `(6, 2)`; `filter` allocates the callback's cell
+-- 5, its source 6, offset 7 and verdict 8 and returns `(1, 8)`. Neither reads a candidate or the callback.
+#guard reprStr (producedStep .mapBuiltin runState (handBuiltArgs anyAlg)).1 ==
+  reprStr (Except.ok (Result.pendingList [(6, 2)], 1) : Except Error CountedResult)
+#guard (producedStep .mapBuiltin runState (handBuiltArgs anyAlg)).2.needs.size == 7
+#guard reprStr (producedStep .filterBuiltin runState (handBuiltArgs keepAll)).1 ==
+  reprStr (Except.ok (Result.pendingList [(1, 8)], 1) : Except Error CountedResult)
+#guard (producedStep .filterBuiltin runState (handBuiltArgs keepAll)).2.needs.size == 9
+
+-- The callback's cell holds the callback as a written block in the empty context, unprojected.
+#guard reprStr (producedStep .mapBuiltin runState (handBuiltArgs anyAlg)).2.needs[5]? ==
+  reprStr (some ({ suspension := .expression (.algorithmExpr anyAlg) EvalCtx.empty [], invocation := .stageCallback } : NeedCell))
+
+-- The equation and the relation hold at every base.
 #guard bases.all fun base =>
-  insertedStep (insertionAt base) .mapBuiltin runState (eagerArgs anyAlg) &&
-    insertedStep (insertionAt base) .filterBuiltin runState (eagerArgs keepAll)
+  insertedStep (insertionAt base) .mapBuiltin runState (handBuiltArgs anyAlg) &&
+    insertedStep (insertionAt base) .filterBuiltin runState (handBuiltArgs keepAll)
 
 example : PendingExit .takeBuiltin [] := .take _
-example : PendingExit .mapBuiltin [.needAlgorithm 4] := .map 4
-example : EagerFallback .mapBuiltin [.algorithm anyAlg] := .map _ fun _ h => nomatch h
+example : PendingExit .mapBuiltin [.needAlgorithm 4] := .map _
+example : PendingExit .mapBuiltin [.algorithm anyAlg] := .map _
+example : PendingExit .filterBuiltin [] := pendingExit_total _ _
 
 /-! ## Axiom footprints -/
 
@@ -208,8 +221,11 @@ example : EagerFallback .mapBuiltin [.algorithm anyAlg] := .map _ fun _ h => nom
 /-- info: 'KatLang.HeapInsertionPendingStages.consumer_pending_bodyInsertedAt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionPendingStages.consumer_pending_bodyInsertedAt
 
-/-- info: 'KatLang.HeapInsertionPendingStages.pendingExit_or_eagerFallback' does not depend on any axioms -/
-#guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionPendingStages.pendingExit_or_eagerFallback
+/-- info: 'KatLang.HeapInsertionPendingStages.pendingExit_total' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionPendingStages.pendingExit_total
+
+/-- info: 'KatLang.HeapInsertionPendingStages.stageCallback_inserted' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionPendingStages.stageCallback_inserted
 
 /-- info: 'KatLang.HeapInsertionPendingStages.takeCandidates_appends' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionPendingStages.takeCandidates_appends

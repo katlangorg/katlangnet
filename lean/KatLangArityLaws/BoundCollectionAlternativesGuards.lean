@@ -11,9 +11,12 @@ open KatLang KatLang.BoundCollectionAlternatives
 
 Whole programs run through the public run composition (`PublicRunBridge.runResultWith`) twice: over the
 CURRENT evaluator core (`evalFuel`) and over the FORMER one (`productFuel`: the frozen product producer and
-consumer of `BoundCollectionAlternatives.lean` beside the unchanged bodies). The guards compare the printed
+consumer of `BoundCollectionAlternatives.lean` beside the shared bodies). The guards compare the printed
 outcome and final state, including cells and their order, and check the production outcome (`runResult`).
-Equality of the fuel evaluators themselves is proved by `productFuel_eq`.
+`productFuel_eq` proves the former evaluator equal to the translation of the sum type's evaluator as it stood
+until 2026-12-05 (`HandBuiltCallbackStages.historicalEvalFuel`). The current one differs from that evaluator only
+where a `map` or `filter` binding takes no supplied callback cell, which no whole program produces: every argument
+the evaluator builds is a supplied cell (`HandBuiltCallbackStages.historicalEvalStep_eq_current`).
 
 The programs cover every alternative of a binding and its failures:
 * ORDINARY: `count`; `reduce` over an empty collection (its deferred start demanded once, its failure the

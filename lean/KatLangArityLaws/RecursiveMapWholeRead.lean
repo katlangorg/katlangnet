@@ -443,7 +443,7 @@ theorem applyMapSequence (L M X : Nat) (ctx : EvalCtx) (s t : EvalState)
     unfold EvalBody.applyBuiltinCountedSequence
     refine Ev.bind (h.ev j) ?_
     apply Ev.of_eq
-    simp [LazyList.mapItems, LazyList.itemCell, LazyList.mappedCell, allocate_run, pushCell, mappedSusp, List.mapM, List.mapM.loop,
+    simp [LazyList.stageCallback, LazyList.mapItems, LazyList.itemCell, LazyList.mappedCell, allocate_run, pushCell, mappedSusp, List.mapM, List.mapM.loop,
       EvalM.bind_runState]
 
 theorem applyMap (L M : Nat) (ctx : EvalCtx) (s t : EvalState) (r : CountedResult)
@@ -769,7 +769,8 @@ theorem projectMapper (a : Nat) (stk : List Algorithm) (X B A : Nat) (s : EvalSt
     exact project_expression _ a s _ cell resolveF (fCtx stk X B A) [] (some FW) hcell hc hs rfl
       ((projectWrittenAt_F a stk X B A _).ev j)
 
-theorem mapperSlot (a : Nat) (s t : EvalState) (h : EvF (.projectNeedCallable a) s (.ok (some FW)) t) :
+theorem mapperSlot (a : Nat) (s t : EvalState) (ordinary : s.needs[a]?.bind LazyList.directCallback? = none)
+    (h : EvF (.projectNeedCallable a) s (.ok (some FW)) t) :
     EvF (.expectPreparedSequenceBuiltinAlgorithmSuffixArg .mapBuiltin [{ name := "mapper" }]
       [.needAlgorithm a] 0) s (.ok FW) t :=
   EvF.of_body fun j => by
@@ -779,8 +780,12 @@ theorem mapperSlot (a : Nat) (s t : EvalState) (h : EvF (.projectNeedCallable a)
     rw [e]
     unfold EvalBody.expectPreparedSequenceBuiltinAlgorithmSuffixArg expectPreparedSequenceBuiltinSuffixArgAt
     simp only [List.length_cons, List.length_nil, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, List.drop_zero]
-    refine Ev.bind (h.ev j) ?_
-    exact Ev.pure _ _
+    have lookup : Ev (LazyList.callbackIdentity (evalFuel j).projectNeedCallable a) s (.ok (some FW)) t := by
+      unfold LazyList.callbackIdentity
+      refine Ev.bind (Ev.of_eq rfl : Ev (get : EvalM EvalState) s (.ok s) s) ?_
+      rw [ordinary]
+      exact h.ev j
+    exact Ev.bind lookup (Ev.pure _ _)
 
 
 /-! ## 12. One `map` position `F(x)`: the deferred step -/
@@ -921,7 +926,7 @@ theorem demandPosition (c X Mp : Nat) (stk : List Algorithm) (B A : Nat) (s : Ev
   have := demandRec_applied c s _ cellC (.builtin .mappedBuiltin) [(X, none), (Mp, none)] (fCtx stk X B A) []
     "map transform" _ hc hcS hcSusp
     (suppliedMapped X Mp _ _ _ _ (applyMapped X Mp _ _ _ _ _ _ (argValue X none _ _ _ _ _ hdX)
-      (mapperSlot Mp _ _ hpMp)
+      (mapperSlot Mp _ _ (by simp [hMp1, LazyList.directCallback?, hMpSusp, resolveF]) hpMp)
       (mapCounted _ _ _ _ (callbackResolved _ _ _ _ (callbackUser _ _ _ _ hcall)))))
   exact this
 

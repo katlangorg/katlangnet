@@ -12,7 +12,8 @@ The binding answer may contain any stored iteration list. Each theorem assumes t
 contract for this recursive request as for the other requests in the corresponding body law.
 The address and canonicality contracts cover the prepared items and the stored list independently.
 Since ledger E-33 the consumer the former one is compared with is the frozen PRODUCT consumer
-(`BoundCollectionAlternatives.lean`), which is the current consumer over the precedence of its answers.
+(`BoundCollectionAlternatives.lean`), which is the sum type's consumer as it stood until 2026-12-05
+(`HandBuiltCallbackStages.historicalApplyBuiltinCountedSequence`) over the precedence of its answers.
 -/
 
 namespace KatLang.IterationItemsErasure
@@ -39,9 +40,10 @@ theorem apply_bind_then_resume (pbind : BoundCollectionAlternatives.ProductBindO
         legacyApplyBuiltinCountedSequence rec (fun _ _ _ _ _ => pure (withIteration r)) b metadata args ctx env) := by
   rw [← legacyApply_eq, legacyApply_bind_then_resume, translateBind, map_bind_left]
 
-/-- The current consumer uses the same continuation on the derived view of its reply's product record. -/
+/-- The sum type's consumer as it stood until 2026-12-05 uses the same continuation on the derived view of its
+    reply's product record. -/
 theorem apply_bind_then_resume_current :
-    EvalBody.applyBuiltinCountedSequence rec b metadata args ctx env =
+    HandBuiltCallbackStages.historicalApplyBuiltinCountedSequence rec b metadata args ctx env =
       (rec.bindSequenceBuiltinArguments b metadata args ctx env >>= fun r =>
         legacyApplyBuiltinCountedSequence rec
           (fun _ _ _ _ _ => pure (withIteration (BoundCollectionAlternatives.toProduct r))) b metadata args ctx env) := by

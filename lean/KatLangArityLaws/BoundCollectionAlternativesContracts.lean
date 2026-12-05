@@ -13,10 +13,13 @@ The former binding answer may be any former record, a contradictory one included
 same contract for this recursive request as for the other requests in the corresponding body law, the former
 address contract (`ProductBoundV`) and canonicality (`ProductCanon`) included, and runs the same procedure over
 the frozen consumer as the body law runs over the current one. § 2 transports the whole-step address and
-canonicality laws (`evalStep_sound`, `evalStep_canon`) to EVERY former oracle that keeps the former contracts,
-through the unrestricted step correspondence (`productStep_eq`). § 3 states the finite-loop `count` laws in their
-former form, over a former record with three `none` fields, and derives them from the current ones, whose
-premise is the ordinary alternative.
+canonicality laws to EVERY former oracle that keeps the former contracts, through the unrestricted step
+correspondence (`productStep_eq`) with the sum type's step as it stood until 2026-12-05
+(`HandBuiltCallbackStages.historicalEvalStep`). That step keeps both laws (`historicalStep_sound`,
+`historicalStep_canon`): its frozen consumer, which is the product consumer over the oracle's own binding answers
+(`productApply_eq`), by `productApply_sound` and `productApply_canon`, every other body by `evalStep_sound` and
+`evalStep_canon`. § 3 states the finite-loop `count` laws in their former form, over a former record with three
+`none` fields, and derives them from the current ones, whose premise is the ordinary alternative.
 -/
 
 namespace KatLang.BoundCollectionAlternatives
@@ -38,9 +41,11 @@ theorem productApply_bind_then_resume :
         productApplyBuiltinCountedSequence rec (fun _ _ _ _ _ => pure r) b metadata args ctx env) := by
   simp only [productApplyBuiltinCountedSequence, EvalM.pure_bind]
 
-/-- The current consumer resumes the same continuation with the former record of its binding reply. -/
+/-- The sum type's consumer (as it stood until 2026-12-05,
+    `HandBuiltCallbackStages.historicalApplyBuiltinCountedSequence`) resumes the same continuation with the former
+    record of its binding reply. -/
 theorem apply_bind_then_resume :
-    EvalBody.applyBuiltinCountedSequence rec b metadata args ctx env =
+    HandBuiltCallbackStages.historicalApplyBuiltinCountedSequence rec b metadata args ctx env =
       (rec.bindSequenceBuiltinArguments b metadata args ctx env >>= fun r =>
         productApplyBuiltinCountedSequence rec (fun _ _ _ _ _ => pure (toProduct r)) b metadata args ctx env) := by
   rw [← productApply_translate, productApply_bind_then_resume, translateBind, map_bind_left]
@@ -194,10 +199,26 @@ theorem productRecSound_translate (rec : EvalRec) : ProductRecSound (translate r
     exact SoundI.map toProduct (h (.bindSequenceBuiltinArguments b metadata args ctx env))
       (fun x hh v => (productBoundV_toProduct hh x).2 v)
 
+/-- The sum type's step as it stood until 2026-12-05 keeps the address contract over the erased oracle of every
+    former oracle that keeps the former contracts: its frozen consumer is the product consumer over the oracle's
+    own binding answers (`productApply_eq`, `productApply_sound`), and every other body is the current one
+    (`HandBuiltCallbackStages.historicalEvalStep_other`, `evalStep_sound`). -/
+theorem historicalStep_sound (o : ProductOracle) (h : ProductRecSound o) :
+    RecSound (HandBuiltCallbackStages.historicalEvalStep o.erased) := by
+  intro c
+  by_cases hc : ∃ b metadata args ctx env, c = .applyBuiltinCountedSequence b metadata args ctx env
+  · obtain ⟨b, metadata, args, ctx, env, rfl⟩ := hc
+    show SoundI _ (HandBuiltCallbackStages.historicalApplyBuiltinCountedSequence o.erased b metadata args ctx env) _
+    rw [← productApply_eq o.erased o.bind (fun _ _ _ _ _ => rfl)]
+    exact productApply_sound o.erased o.bind b metadata args ctx env h.1 (h.2 b metadata args ctx env)
+  · rw [HandBuiltCallbackStages.historicalEvalStep_other o.erased c
+      (fun b metadata args ctx env he => hc ⟨b, metadata, args, ctx, env, he⟩)]
+    exact evalStep_sound _ h.1 c
+
 /-- THE WHOLE-STEP ADDRESS LAW OVER EVERY FORMER ORACLE: the former step keeps the former contract. -/
 theorem productStep_sound (o : ProductOracle) (h : ProductRecSound o) : ProductRecSound (productStep o) := by
   rw [productStep_eq]
-  exact (productRecSound_translate _).2 (evalStep_sound _ h.1)
+  exact (productRecSound_translate _).2 (historicalStep_sound o h)
 
 end
 
@@ -221,10 +242,25 @@ theorem productRecCanon_translate (rec : EvalRec) : ProductRecCanon (translate r
     exact CSound.map toProduct (h (.bindSequenceBuiltinArguments b metadata args ctx env) hpre)
       (fun x c => (productCanon_toProduct x).2 c)
 
+/-- The sum type's step as it stood until 2026-12-05 keeps call canonicality over the erased oracle of every
+    former oracle that keeps the former canonicality (`productApply_canon` for its frozen consumer,
+    `evalStep_canon` for every other body). -/
+theorem historicalStep_canon (o : ProductOracle) (h : ProductRecCanon o) :
+    RecCanon (HandBuiltCallbackStages.historicalEvalStep o.erased) := by
+  intro c hpre
+  by_cases hc : ∃ b metadata args ctx env, c = .applyBuiltinCountedSequence b metadata args ctx env
+  · obtain ⟨b, metadata, args, ctx, env, rfl⟩ := hc
+    show CSound (HandBuiltCallbackStages.historicalApplyBuiltinCountedSequence o.erased b metadata args ctx env) _
+    rw [← productApply_eq o.erased o.bind (fun _ _ _ _ _ => rfl)]
+    exact productApply_canon o.erased o.bind b metadata args ctx env h.1 hpre (h.2 b metadata args ctx env hpre)
+  · rw [HandBuiltCallbackStages.historicalEvalStep_other o.erased c
+      (fun b metadata args ctx env he => hc ⟨b, metadata, args, ctx, env, he⟩)]
+    exact evalStep_canon _ h.1 c hpre
+
 /-- THE WHOLE-STEP CANONICALITY LAW OVER EVERY FORMER ORACLE. -/
 theorem productStep_canon (o : ProductOracle) (h : ProductRecCanon o) : ProductRecCanon (productStep o) := by
   rw [productStep_eq]
-  exact (productRecCanon_translate _).2 (evalStep_canon _ h.1)
+  exact (productRecCanon_translate _).2 (historicalStep_canon o h)
 
 end
 

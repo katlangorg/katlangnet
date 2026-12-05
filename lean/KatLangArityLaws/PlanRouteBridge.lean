@@ -323,6 +323,7 @@ theorem link_cell_keeps_its_evaluator (r : Nat) (source receiver fallback : Expr
       | receiver => exact absurd h hrole
       | supplied => rfl
       | link => rfl
+      | stageCallback => rfl
   dsimp only
   rw [EvalM.bind_runState, isInvocationReceiver_run, hb]
   rfl

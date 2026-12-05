@@ -77,8 +77,8 @@ $claims = @(
         'legacyFuel_eq', 'legacyBreakAt_eq', 'LegacyOracle.consistent_iff', 'legacyStep_of_consistent'
         'legacyStep_congr', 'syntheticOracle_step', 'legacyBoundV_iff', 'legacyCanon_iff'
         'erase_legacyShiftBound', 'legacyStep_translate_current', 'legacyFuel_current'
-        'legacyBreakAt_current', 'legacyFuel_other', 'legacyBoundV_current', 'legacyCanon_current'
-        'legacyShiftBound_current'
+        'legacyBreakAt_current', 'legacyFuel_other', 'legacyFuel_bind', 'legacyBoundV_current'
+        'legacyCanon_current', 'legacyShiftBound_current'
     )
     New-FrozenClaim 'E-32' 'IterationItemsErasureContracts' 'KatLang.IterationItemsErasure' @(
         'legacyApply_bind_then_resume', 'legacyApply_resume_sequential', 'apply_bind_then_resume'
@@ -90,6 +90,12 @@ $claims = @(
     New-FrozenClaim 'E-32' 'HeapInsertionPendingCandidates' 'KatLang' @(
         'HeapInsertionPendingCandidates.legacyShiftBound_current_candidates'
     ) -QualifiedCitationOnly
+    New-FrozenClaim 'E-32' 'HandBuiltCallbackStages' 'KatLang' @(
+        'HandBuiltCallbackStages.historicalApplyBuiltinCountedSequence'
+    ) -QualifiedCitationOnly
+    New-FrozenClaim 'E-32' 'HandBuiltCallbackStages' 'KatLang.HandBuiltCallbackStages' @(
+        'historicalEvalStep', 'historicalEvalFuel', 'historicalOpenBreakAt'
+    ) -QualifiedCitationOnly
     New-FrozenClaim 'E-33' 'BoundCollectionAlternatives' 'KatLang.BoundCollectionAlternatives' @(
         'toProduct', 'ofProduct', 'ofProduct_toProduct', 'wellFormed_iff', 'WellFormed', 'productBind_eq'
         'productBind_ofProduct', 'productBind_wellFormed', 'productApply_eq', 'productApply_translate'
@@ -98,14 +104,24 @@ $claims = @(
         'contradictoryOracle_bind', 'contradictoryOracle_step', 'productBoundV_toProduct'
         'productCanon_toProduct', 'productBoundV_ofProduct', 'productCanon_ofProduct'
         'productBoundV_iff_of_wellFormed', 'productCanon_iff_of_wellFormed', 'contradictory_boundV'
-        'contradictory_canon', 'toProduct_shiftBound', 'shiftBound_ofProduct'
+        'contradictory_canon', 'toProduct_shiftBound', 'shiftBound_ofProduct', 'productApply_translate_current'
+        'productStep_eq_current', 'contradictoryOracle_cellCallbacks', 'productStep_translate_differs'
     )
     New-FrozenClaim 'E-33' 'BoundCollectionAlternativesContracts' 'KatLang.BoundCollectionAlternatives' @(
         'productApply_sound', 'productApply_canon', 'productApply_pres', 'productApply_disciplined'
         'productApply_linkDisc', 'productApply_actDisc', 'productApply_pubDisc'
         'productApply_bind_then_resume', 'productApply_resume_sequential', 'apply_bind_then_resume'
-        'productStep_sound', 'productStep_canon', 'count_application_value_former'
-        'count_one_count_value_former'
+        'productStep_sound', 'productStep_canon', 'historicalStep_sound', 'historicalStep_canon'
+        'count_application_value_former', 'count_one_count_value_former'
+    )
+    New-FrozenClaim 'E-33' 'HandBuiltCallbackStages' 'KatLang' @(
+        'HandBuiltCallbackStages.historicalApplyBuiltinCountedSequence'
+    )
+    New-FrozenClaim 'E-33' 'HandBuiltCallbackStages' 'KatLang.HandBuiltCallbackStages' @(
+        'historicalEvalStep', 'historicalEvalFuel', 'historicalOpenBreakAt', 'CellCallback'
+        'historicalApply_eq_current', 'historicalEvalStep_eq_current', 'historicalEvalStep_other'
+        'Witness.consumers_differ', 'Witness.steps_differ', 'callbackCell_needAlgorithm'
+        'callbackCell_algorithm', 'directCallback_read', 'historicalAccessor_on_original_heap'
     )
     New-FrozenClaim 'E-33' 'HeapInsertionCalls' 'KatLang' @(
         'HeapInsertion.historicalShiftBound'
