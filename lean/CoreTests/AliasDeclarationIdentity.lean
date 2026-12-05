@@ -97,9 +97,13 @@ def fails (e : Expr) (check : Error → Bool) : Bool :=
 #guard refusedWith (inF copiedR (resolve "P")) synMessage
 #guard returns (inF freshR (resolve "A")) (.atom 5)
 #guard returns (inF freshR (resolve "P")) (.atom 5)
--- The refusal is the pure check's, before evaluation.
+-- The refusal is the pure check's, before evaluation: the violation with both target names, which
+-- the admission boundary translates to the message.
 #guard (match checkProgramAdmission ((identifyPropertyExpr (prog copiedR holder [resolve "A"])).run' 0) with
-  | .error (.illegalInEval m) => m == synMessage
+  | .error v => v == .aliasDeclarationConflict "R.m" "C" &&
+      (match v.toError with
+       | .illegalInEval m => m == synMessage
+       | _ => false)
   | _ => false)
 #guard (match (runResultM (prog copiedR tickHolder [.call (resolve "A") []])).runState EvalState.empty with
   | (.error (.illegalInEval m), s) => m == synMessage && reprStr s == reprStr EvalState.empty

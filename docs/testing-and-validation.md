@@ -79,7 +79,7 @@ Pop-Location
 
 Lean CoreTests use `#guard` for semantic assertions, so a failing assertion fails `lake build CoreTests`. Remaining `#eval` lines are demo/inspection output only.
 
-The Lean phase also checks the historical names cited in E-27 through E-33 and the `legacyCheck` family in E-34.
+The Lean phase also checks the historical names cited in E-6, E-27 through E-33, and the `legacyCheck` family in E-34.
 For a focused run, invoke `pwsh -NoProfile -File ./scripts/check-frozen-layer-citations.ps1` from the repository root.
 It builds the required imports and checks each group of names with only its supported module imported.
 

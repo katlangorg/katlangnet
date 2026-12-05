@@ -1601,7 +1601,7 @@ theorem public_entry_minted (e : Expr) (rows : RootRowInputs) (w : MintWorld) :
   have hid := identified_minted w e 0
   generalize (identifyPropertyExpr e).run' 0 = prepared at hid ⊢
   cases checkProgramAdmission prepared with
-  | error err => exact .inl ⟨err, fun _ _ => rfl⟩
+  | error v => exact .inl ⟨v.toError, fun _ _ => rfl⟩
   | ok admitted =>
     cases admitted
     have hrun (x : Expr) (hx : MExpr w x) : MintedEntry w (fun rec =>

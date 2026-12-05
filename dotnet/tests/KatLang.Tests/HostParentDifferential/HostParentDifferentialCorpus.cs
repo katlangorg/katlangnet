@@ -44,21 +44,10 @@ public sealed record HostParentCase(
 /// A reviewed, machine-checked model divergence: the exact C# neutral observation, the exact Lean
 /// neutral observation of the encoded program, and the named reason (an owner-level decision, not
 /// an encoder gap). Both observations are hand-reviewed constants, never regenerated from a run.
-/// A divergence may also pin each engine's OWN refusal payload and published entries, independently:
-/// <see cref="LeanErrorPayload"/> and <see cref="LeanPublications"/> become Lean guards, <see cref="CSharpPublications"/> is
-/// required of every C# route (the R-1 head-repeat witnesses HP-25, whose two engines publish differently).
+/// None is pinned today: the R-1 head-repeat witnesses HP-25a…h were divergent from December 2026 until
+/// the owner decision of 2026-12-05, which made both engines select a held member again at every execution.
 /// </summary>
-public sealed record HostParentDivergence(string Reason, string CSharpNeutral, string LeanNeutral)
-{
-    /// <summary>Lean's reviewed structured error payload, guarded by <c>errorObs</c>; null when Lean succeeds or it is not pinned.</summary>
-    public SharedErrorPayload? LeanErrorPayload { get; init; }
-
-    /// <summary>Lean's reviewed published entries (the watched names and the total), guarded like a comparable case's; null when not pinned.</summary>
-    public CachePublications? LeanPublications { get; init; }
-
-    /// <summary>C#'s reviewed published entries, required of the C# observation; null when not pinned.</summary>
-    public CachePublications? CSharpPublications { get; init; }
-}
+public sealed record HostParentDivergence(string Reason, string CSharpNeutral, string LeanNeutral);
 
 /// <summary>
 /// The host-parent differential corpus: the HP-01..HP-14 matrix of HOST-DIFF-1 (and DECON-CACHE-2's HP-15,
@@ -66,8 +55,8 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// and R-1's retained runtime-alias cells HP-19, with their open route HP-20 and the open-target rule's
 /// witnesses HP-22, whose HP-22t…z carry several admissions in a fixed order for the admission-evidence comparison,
 /// and the same evidence at a supplied link receiver's callee, a planned `.Algorithm` invocation's receiver and a supplied
-/// link's dotted receiver's head, HP-24; the early-route witnesses of the receiver head's Lean-only repeat, HP-25, whose
-/// HP-25a…h are the corpus's reviewed divergences; the further receiver shapes, HP-26; the source witnesses of three
+/// link's dotted receiver's head, HP-24; the early-route witnesses of the held member call, HP-25, whose HP-25a…h were
+/// the corpus's reviewed divergences until the owner decision of 2026-12-05; the further receiver shapes, HP-26; the source witnesses of three
 /// alias studies, HP-29 to HP-31, and of the `.Algorithm` route classification, HP-32, whose trees are the front end's
 /// own classification, the duplicate-name refusal through unentered parent scopes, HP-33, and the alias declaration rule's
 /// SYN witnesses and controls, HP-34)
@@ -94,6 +83,33 @@ public static class HostParentDifferentialCorpus
         B = F({ M(k) = k + 1 }).Algorithm
         X = B(0)
         B(7), X.Algorithm(0), B(1)
+        """;
+
+    /// <summary>
+    /// HP-25o's source: the held member call's witness W, verbatim the tracked
+    /// <c>docs/design/experiments/receiver-head/witness.kat</c> (<c>HostParentDifferentialTests</c> pins the two equal).
+    /// <c>Hold(v)</c> holds the dotted call <c>Box.Mk(5)</c> supplied in the root alias <c>A</c>'s computation; <c>A(1)</c>
+    /// inspects its argument count while <c>F(1)</c> is attached, and <c>B(2)</c>'s exported <c>Q</c> executes it while serving
+    /// the detached <c>F(1)</c>. Ledger R-1: every execution of a held member call selects its member again, so that execution
+    /// is refused at <c>Mk</c> (owner decision 2026-12-05).
+    /// </summary>
+    internal const string HeldMemberCallWitness = """
+        Cap(meta r) = r
+        Hold(v) = {
+          G(x) = if(x == 0, [v], Cap(v).Arguments.count)
+          Cap(G(0))
+        }
+        F(y) = {
+          Box = { public Mk(k) = if(true, k + 1, y + 0) }
+          P = A(0)
+          Q = P[0]
+          Sel(k) = if(k == 0, Hold(Box.Mk(5)), if(k == 1, P, if(k == 2, Q, 7)))
+          Cap(Sel(0))
+        }
+        B = F(1).Algorithm
+        A = B(0).Algorithm
+        B(7), A(0), B(1), A(1), B(2)
+
         """;
 
     internal static string UnnamedAliasReaderFirst => UnnamedAliasReuse.Replace(
@@ -306,7 +322,7 @@ public static class HostParentDifferentialCorpus
     private static ReadOnlyCollection<HostParentCase> Build()
     {
         var cases = new List<HostParentCase>();
-        // Case adds to the comparable partition. HeadRepeatWitness supplies the two reviewed outcomes for HP-25a…h.
+        // Case adds to the comparable partition.
         void Case(string id, string description, Expr program, params string[] watched)
             => cases.Add(new(id, description, program, L(watched)));
 
@@ -1220,8 +1236,8 @@ public static class HostParentDifferentialCorpus
             // openReceiverHeadConsumptions guards). `A = Box.Mk(0).Algorithm` supplies the dotted receiver `Box.Mk(0)`, a plan
             // whose VALUE first classifies its route, which resolves the head Box through open Lib.Sub: cold, refused at the
             // target's step when the falsely exported sibling establishes the cell, two receivers started in the reverse of
-            // their written order, and two receivers with the same evidence. Lean's member route resolves the head again in
-            // its callee phase (openReceiverHeadRepeats, Lean only); C# reuses the member its route selected.
+            // their written order, and two receivers with the same evidence. Each member route resolves the head again when it
+            // executes, in both engines (openReceiverHeadRepeats; ledger R-1, the held member call).
             const string Dotted = "Cap(meta r) = r\nF(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public Box = { public Mk(k) = Cap(Inc(k)) }\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  A = Box.Mk(0).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
             Case("HP-24o", "R-1 receiver head: the receiver Box.Mk(0)'s route resolves Box through open Lib.Sub, cold, with the step Sub",
                 Classified(With(Dotted, "A(5), P")), "P");
@@ -1233,17 +1249,19 @@ public static class HostParentDifferentialCorpus
             Case("HP-24r", "R-1 receiver heads: two links over Box.Mk(k), each with its own receiver plan; two head lookups with equal evidence",
                 Classified(DottedReceivers.Replace("RECEIVERS", "Box.Mk(k).Algorithm, Box.Mk(k).Algorithm", StringComparison.Ordinal)), "P");
 
-            // HP-25: AN EARLY ROUTE AND A LATE SERVED EXECUTION — THE RECEIVER HEAD'S LEAN-ONLY REPEAT CHANGES AN OUTCOME
-            // (ledger R-1; owner decision, December 2026). `Hold(v)` holds the dotted plan `Box.Mk(0)` supplied in A's row (an
+            // HP-25: AN EARLY ROUTE AND A LATE SERVED EXECUTION — THE HELD MEMBER CALL IS CHECKED AGAIN WHEN IT EXECUTES (ledger
+            // R-1; owner decision 2026-12-05, Option A). `Hold(v)` holds the dotted plan `Box.Mk(0)` supplied in A's row (an
             // ordinary parameter transports the original plan cell). The falsely exported P reuses A's cell first and takes a
             // lazy position whose VALUE executes the plan; the attached row's A(1) then decides the plan's ROUTE early
             // (`.Arguments`, `.Algorithm` or a loop's setup), consuming Box's selection through open Lib.Sub (step Sub, captured
             // y) while nothing detached is served; the falsely exported Q finally demands the position, executing the plan (its
-            // VALUE, or `Invoke()`) while it serves y's activation. C# executes the member route over the member its route
-            // selected (`PlanRoute.Wired`) and returns the value; Lean's callee phase (`NeedPlan.executeAlong`) consumes the head
-            // again and is refused at the step — the late refusal of a reader P admitted before the route was decided. HP-25g/h
-            // show the same through a local-only MEMBER access (Mk, captured y) instead of an open step. The controls keep one
-            // outcome in both engines: the program correctly classified (HP-25i), no early route — the classification itself is
+            // VALUE, or `Invoke()`) while it serves y's activation. The execution's callee phase selects the member path again
+            // (C# `Evaluator.ResolvePlannedMember`, Lean `NeedPlan.executeAlong`) and is refused at the step in both engines — the
+            // late refusal of a reader P admitted before the route was decided — so both publish P and not Q. Until the owner
+            // decision these eight were the corpus's reviewed divergences: C# executed over the member its route had selected and
+            // returned a value. Their exposure stays FORCED (only P and Q exported), unlike the ordinary-source witness W of
+            // `docs/design/experiments/receiver-head/`. HP-25g/h show the same through a local-only MEMBER access (Mk, captured y)
+            // instead of an open step. The controls keep one outcome in both engines: the program correctly classified (HP-25i), no early route — the classification itself is
             // late and refused in both (HP-25j, HP-25l), the late execution attached (HP-25k), and a planned `.Algorithm`
             // invocation over a NAME receiver, whose receiver both engines read at execution (HP-25m refused in both, HP-25n).
             const string EarlyOpen = "Cap(meta r) = r\nF(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public Box = { public Mk(k) = k + 1 }\n      y\n    }\n    0\n  }\n  Hold(v) = {\n    G(x) = if(x == 0, [1].map{ n + LATE }, if(x == 1, EARLY, 7))\n    Cap(G(0))\n  }\n  A = Hold(Box.Mk(0)).Algorithm\n  P = A(0)\n  Q = P[0] + 0\n  ROWS\n}\nF(1)\n";
@@ -1257,51 +1275,70 @@ public static class HostParentDifferentialCorpus
             const string LoopEarly = "repeat(v, 2)";
             const string ValueLate = "v";
             const string InvokeLate = "Cap(v).Invoke()";
-            static HostParentDivergence HeadRepeat(string cSharp, string refusedMember) => new(
-                "R-1 HEAD-REPEAT (owner decision): Lean's member route consumes the receiver head's selection again in its execution's " +
-                "callee phase (NeedPlan.executeAlong), and a later served detached evaluation refuses that consumption; C# executes " +
-                "over the member its route selected (Evaluator.PlanRoute.Wired) and consumes nothing there",
-                cSharp, "err localOnlyProperty")
-            {
-                LeanErrorPayload = new("localOnlyProperty", [refusedMember, "captured"], []),
-                LeanPublications = new(new Dictionary<string, int>(StringComparer.Ordinal) { ["P"] = 1 }, 1),
-                CSharpPublications = new(new Dictionary<string, int>(StringComparer.Ordinal) { ["P"] = 1, ["Q"] = 1 }, 2),
-            };
-            void HeadRepeatWitness(string id, string description, string source, string cSharp, string refusedMember)
-                => cases.Add(new(id, description, MisExposedSource(source, "F.P", "F.Q"), L("P", "Q"), HeadRepeat(cSharp, refusedMember)));
-            HeadRepeatWitness("HP-25a", "R-1 head repeat: A(1) reads the held plan's .Arguments early (route decided, Box consumed); Q's demand of P's position runs the plan's VALUE",
-                Early(EarlyOpen, ArgumentsEarly, ValueLate), "ok raw=S[L[2], 1, 2] n=1", "Sub");
-            HeadRepeatWitness("HP-25b", "R-1 head repeat: the same early .Arguments; Q's demand runs Invoke() of the held plan",
-                Early(EarlyOpen, ArgumentsEarly, InvokeLate), "ok raw=S[L[2], 1, 2] n=1", "Sub");
-            HeadRepeatWitness("HP-25c", "R-1 head repeat: A(1) invokes the held plan's .Algorithm early (route, then its callee cell's projection); Q runs the plan's VALUE",
-                Early(EarlyOpen, AlgorithmEarly, ValueLate), "ok raw=S[L[2], 6, 2] n=1", "Sub");
-            HeadRepeatWitness("HP-25d", "R-1 head repeat: the same early .Algorithm; Q runs Invoke()",
-                Early(EarlyOpen, AlgorithmEarly, InvokeLate), "ok raw=S[L[2], 6, 2] n=1", "Sub");
-            HeadRepeatWitness("HP-25e", "R-1 head repeat: A(1) runs repeat(v, 2), whose setup decides the route early (its rounds project the callee); Q runs the plan's VALUE",
-                Early(EarlyOpen, LoopEarly, ValueLate), "ok raw=S[L[2], 2, 2] n=1", "Sub");
-            HeadRepeatWitness("HP-25f", "R-1 head repeat: the same early loop setup; Q runs Invoke()",
-                Early(EarlyOpen, LoopEarly, InvokeLate), "ok raw=S[L[2], 2, 2] n=1", "Sub");
-            HeadRepeatWitness("HP-25g", "R-1 head repeat through a local-only MEMBER access (Box.Mk, Mk captured y; no open): early .Arguments, the plan's VALUE late",
-                Early(EarlyMember, ArgumentsEarly, ValueLate), "ok raw=S[L[2], 1, 2] n=1", "Mk");
-            HeadRepeatWitness("HP-25h", "R-1 head repeat through the local-only member access: early .Arguments, Invoke() late",
-                Early(EarlyMember, ArgumentsEarly, InvokeLate), "ok raw=S[L[2], 1, 2] n=1", "Mk");
-            Case("HP-25i", "R-1 head repeat control: HP-25a correctly classified keeps S[L[2], 1, 2] in both engines",
+            // Each witness is an ordinary comparable case; its reviewed outcome (Lean's refusal at the execution's step, P published
+            // once, Q never) is required of C# by HostParentDifferentialTests.HeldMemberCallWitnesses.
+            Case("HP-25a", "R-1 held member call: A(1) reads the held plan's .Arguments early (route decided, Box consumed); Q's demand of P's position runs the plan's VALUE, which selects Box again and is refused at Sub",
+                MisExposedSource(Early(EarlyOpen, ArgumentsEarly, ValueLate), "F.P", "F.Q"), "P", "Q");
+            Case("HP-25b", "R-1 held member call: the same early .Arguments; Q's demand runs Invoke() of the held plan, refused at Sub",
+                MisExposedSource(Early(EarlyOpen, ArgumentsEarly, InvokeLate), "F.P", "F.Q"), "P", "Q");
+            Case("HP-25c", "R-1 held member call: A(1) invokes the held plan's .Algorithm early (route, then its callee cell's projection); Q runs the plan's VALUE, refused at Sub",
+                MisExposedSource(Early(EarlyOpen, AlgorithmEarly, ValueLate), "F.P", "F.Q"), "P", "Q");
+            Case("HP-25d", "R-1 held member call: the same early .Algorithm; Q runs Invoke(), refused at Sub",
+                MisExposedSource(Early(EarlyOpen, AlgorithmEarly, InvokeLate), "F.P", "F.Q"), "P", "Q");
+            Case("HP-25e", "R-1 held member call: A(1) runs repeat(v, 2), whose setup decides the route early (its rounds project the callee); Q runs the plan's VALUE, refused at Sub",
+                MisExposedSource(Early(EarlyOpen, LoopEarly, ValueLate), "F.P", "F.Q"), "P", "Q");
+            Case("HP-25f", "R-1 held member call: the same early loop setup; Q runs Invoke(), refused at Sub",
+                MisExposedSource(Early(EarlyOpen, LoopEarly, InvokeLate), "F.P", "F.Q"), "P", "Q");
+            Case("HP-25g", "R-1 held member call through a local-only MEMBER access (Box.Mk, Mk captured y; no open): early .Arguments, the plan's VALUE late, refused at Mk",
+                MisExposedSource(Early(EarlyMember, ArgumentsEarly, ValueLate), "F.P", "F.Q"), "P", "Q");
+            Case("HP-25h", "R-1 held member call through the local-only member access: early .Arguments, Invoke() late, refused at Mk",
+                MisExposedSource(Early(EarlyMember, ArgumentsEarly, InvokeLate), "F.P", "F.Q"), "P", "Q");
+            Case("HP-25i", "R-1 held member call control: HP-25a correctly classified keeps S[L[2], 1, 2] in both engines",
                 Classified(Early(EarlyOpen, ArgumentsEarly, ValueLate)), "P", "Q");
-            Case("HP-25j", "R-1 head repeat control: no early route; Q's demand classifies the route itself, and both engines refuse that first consumption at Sub",
+            Case("HP-25j", "R-1 held member call control: no early route; Q's demand classifies the route itself, and both engines refuse that first consumption at Sub",
                 MisExposedSource(Early(EarlyOpen, "7", ValueLate), "F.P", "F.Q"), "P", "Q");
-            Case("HP-25k", "R-1 head repeat control: the early route, then the ROW demands P's position attached; nothing detached is served and both engines return S[L[2], 1, 2]",
+            Case("HP-25k", "R-1 held member call control: the early route, then the ROW demands P's position attached; nothing detached is served and both engines return S[L[2], 1, 2]",
                 MisExposedSource(Early(EarlyOpen, ArgumentsEarly, ValueLate, "P, A(1), P[0]"), "F.P", "F.Q"), "P", "Q");
-            Case("HP-25l", "R-1 head repeat control: no early route through the member access; both engines refuse the classification at Mk",
+            Case("HP-25l", "R-1 held member call control: no early route through the member access; both engines refuse the classification at Mk",
                 MisExposedSource(Early(EarlyMember, "7", ValueLate), "F.P", "F.Q"), "P", "Q");
             Case("HP-25m", "R-1 early route over a NAME receiver (R.Algorithm(5)): both engines read the receiver R at the late execution, and both refuse it at Sub",
                 MisExposedSource(Early(EarlyName, ArgumentsEarly, ValueLate), "F.P", "F.Q"), "P", "Q");
             Case("HP-25n", "R-1 early route over a NAME receiver, correctly classified: S[L[7], 1, 7] in both engines",
                 Classified(Early(EarlyName, ArgumentsEarly, ValueLate)), "P", "Q", "R");
 
+            // HP-25o…t: THE HELD MEMBER CALL FROM ORDINARY SOURCE (owner decision 2026-12-05, Option A). The witness W of the
+            // tracked replay docs/design/experiments/receiver-head/ (HeldMemberCallWitness, verbatim) under the front end's own
+            // classification (`Judged`: Lean's exposure judgment agrees with it), unlike HP-25a…h, whose exposure is forced.
+            // `A(1)` inspects the held `Box.Mk(5)`'s argument count while F(1) is attached, which selects `Mk` and records the
+            // read; `B(2)`'s exported Q then executes the held call while serving the detached F(1), and that execution's own
+            // selection of `Mk` is refused (HP-25o). Without the early inspection the first selection, under Q, is refused
+            // (HP-25p, WC1); a final attached read executes it (HP-25q, WC2). The repeated invocation runs the SAME held call
+            // twice by `Invoke()`: attached at A(1), then under Q, where the second execution is refused although the first was
+            // admitted — one access check per execution, not per plan (HP-25r); both attached succeed (HP-25s); through the
+            // opened path the two executions' head reads are observable, admitted and then refused (HP-25t).
+            const string RepeatedInvocation = "[Cap(v).Invoke()]";
+            static string Repeated(string witness) => witness.Replace("[v]", RepeatedInvocation, StringComparison.Ordinal)
+                .Replace("Cap(v).Arguments.count", "Cap(v).Invoke()", StringComparison.Ordinal);
+            static string AttachedLast(string witness) => witness.Replace(", B(2)\n", ", B(1)[0]\n", StringComparison.Ordinal);
+            Judged("HP-25o", "R-1 held member call W (ordinary source): A(1) selects Box.Mk attached; B(2)'s Q executes the held call and its own selection of Mk is refused",
+                HeldMemberCallWitness, "P", "Q");
+            Judged("HP-25p", "R-1 held member call WC1: without the early inspection (A(0) for A(1)) the first selection of Mk, under Q, is refused",
+                HeldMemberCallWitness.Replace("B(1), A(1)", "B(1), A(0)", StringComparison.Ordinal), "P", "Q");
+            Judged("HP-25q", "R-1 held member call WC2: the final read B(1)[0] executes the held call attached and returns the value",
+                AttachedLast(HeldMemberCallWitness), "P", "Q");
+            Judged("HP-25r", "R-1 held member call, repeated invocation: Invoke() runs the held call attached at A(1), then again under Q, refused at Mk",
+                Repeated(HeldMemberCallWitness), "P", "Q");
+            Judged("HP-25s", "R-1 held member call, repeated invocation control: both invocations attached return the value",
+                AttachedLast(Repeated(HeldMemberCallWitness)), "P", "Q");
+            Judged("HP-25t", "R-1 held member call, repeated invocation through open Lib.Sub: each execution reads Box again, admitted at A(1), refused at Sub under Q",
+                Repeated(HeldMemberCallWitness).Replace("  Box = { public Mk(k) = if(true, k + 1, y + 0) }\n",
+                    "  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public Box = { public Mk(k) = k + 1 }\n      y\n    }\n    0\n  }\n",
+                    StringComparison.Ordinal), "P", "Q");
+
             // HP-26: THE ADMISSION EVIDENCE AT THREE FURTHER RECEIVER SHAPES (ledger R-1; the openReceiverHeadConsumptions and
             // openInvocationReceiverConsumptions guards, December 2026). A supplied link's dotted receiver whose head is reached
             // through ARGUMENTLESS edges first (`Lib.Box.Mk(0)`: the route resolves the path from its head Lib through open
-            // Pkg.Sub, and Lean's member route consumes Lib again — openReceiverHeadRepeats); a planned invocation whose receiver
+            // Pkg.Sub, and the member route's execution consumes Lib again — openReceiverHeadRepeats); a planned invocation whose receiver
             // is a DOTTED CALL (`Box.Mk(k).Algorithm(5)`: its identity is its carrier, so the receiver evaluates the call inside
             // its memberless dot carrier, whose head lookup consumes Box once; `Lib.Box.Mk(k)` through its prefix); and one
             // whose receiver is a NAME (`R.Algorithm(5)`: the receiver read consumes R twice in both engines — its identity,

@@ -19,10 +19,11 @@ handlers, and a stopped child bypasses their continuations. The induction includ
 early returns with no further request.
 
 `openRunStops_firstStop` applies the prefix theorem to the public zero-input root accepted by
-the differential. The run's admission is the lifted pure check `checkProgramAdmission`, which
-reads no state, so an admitted root's one recursive call is entered from the run's entry state
-(`openNameRun_runState`). The approximation and avoiding-derivation lemmas below give the
-corresponding results in the evaluator core's flat order and its relational semantics.
+the differential. The run's admission is the lifted pure check `checkProgramAdmission`, translated
+by `AdmissionViolation.toError`, which reads no state, so an admitted root's one recursive call is
+entered from the run's entry state (`openNameRun_runState`). The approximation and
+avoiding-derivation lemmas below give the corresponding results in the evaluator core's flat order
+and its relational semantics.
 
 The connection between a call entry or a state trace and the consuming lookup is site-specific.
 The remaining event-position assumptions are recorded in `docs/design/differential-observations.md`
@@ -225,7 +226,8 @@ abbrev openRunCall (root : Algorithm) : EvalCall :=
   .evalRunValue (.algorithmExpr root) { callStack := [preludeAlg] } []
 
 /-- THE PLAIN PUBLIC RUN of an algorithm root accepting zero inputs over the evaluator answer `rec`: the public entry's
-    admission (the lifted pure check `checkProgramAdmission`), its one recursive call and its run boundary
+    admission (the lifted pure check `checkProgramAdmission`, translated by `AdmissionViolation.toError`), its one
+    recursive call and its run boundary
     (`runResultM_eq_openNameRun`). -/
 def openNameRun (rec : EvalRec) (root : Algorithm) : EvalM Result :=
   validateExplicitParamOutputInvariantExpr (.algorithmExpr root) >>= fun _ =>
@@ -240,13 +242,13 @@ theorem runResultM_eq_openNameRun (program : Expr) (rows : RootRowInputs) (root 
   rfl
 
 /-- The plain run's admission reads no state: from every entry state, an admitted root's one recursive call is entered
-    from that ENTRY state, and a refused root returns the check's error with the entry state, for every evaluator
-    answer. -/
+    from that ENTRY state, and a refused root returns the error of the check's violation with the entry state, for
+    every evaluator answer. -/
 theorem openNameRun_runState (rec : EvalRec) (root : Algorithm) (s : EvalState) :
     (openNameRun rec root).runState s =
       match checkProgramAdmission (.algorithmExpr root) with
       | .ok () => ((rec (openRunCall root) : EvalM Result) >>= exportRunValue).runState s
-      | .error e => (.error e, s) := by
+      | .error v => (.error v.toError, s) := by
   unfold openNameRun validateExplicitParamOutputInvariantExpr
   cases checkProgramAdmission (.algorithmExpr root) <;> rfl
 
@@ -255,9 +257,9 @@ theorem openNameRun_runState_ok (rec : EvalRec) (root : Algorithm) (s : EvalStat
     (openNameRun rec root).runState s = ((rec (openRunCall root) : EvalM Result) >>= exportRunValue).runState s := by
   rw [openNameRun_runState, h]
 
-theorem openNameRun_runState_error (rec : EvalRec) (root : Algorithm) (s : EvalState) (e : Error)
-    (h : checkProgramAdmission (.algorithmExpr root) = .error e) :
-    (openNameRun rec root).runState s = (.error e, s) := by
+theorem openNameRun_runState_error (rec : EvalRec) (root : Algorithm) (s : EvalState) (v : AdmissionViolation)
+    (h : checkProgramAdmission (.algorithmExpr root) = .error v) :
+    (openNameRun rec root).runState s = (.error v.toError, s) := by
   rw [openNameRun_runState, h]
 
 /-- The replayed public run is the ordinary one at the same fuel, or the root is admitted and its one recursive call,

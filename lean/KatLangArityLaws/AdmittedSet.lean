@@ -23,11 +23,12 @@ not depend on the entry state. This module states WHICH trees it accepts.
 * **The characterization** (§ 3): `validate_ok_iff` — the validation of `e` returns `ok` (from
   ANY entry state) exactly when `Admitted e`; `validate_error_iff` — it fails, with a validator
   error and the state unchanged, exactly when `¬ Admitted e`. The validation is the lift of the
-  pure public admission check (`ValidationFrame.validate_runState`), so both read the pure
-  characterization `checkProgramAdmission_ok_iff`. The tree-level forms are the pure walk's
-  `validateAlgorithmTree_passes`, `validateScopeTree_passes`, `validateExprTree_passes` (success
-  of the `Except Error Unit` walk); the algorithm-level entry `validateAlgorithm_ok_iff`, over
-  `checkAlgorithmAdmission_ok_iff`.
+  pure public admission check, translated by `AdmissionViolation.toError`
+  (`ValidationFrame.validate_runState`), and the translation keeps success (`ok_mapError`), so both
+  read the pure characterization `checkProgramAdmission_ok_iff`. The tree-level forms are the pure
+  walk's `validateAlgorithmTree_passes`, `validateScopeTree_passes`, `validateExprTree_passes`
+  (success of the `Except AdmissionViolation Unit` walk); the algorithm-level entry
+  `validateAlgorithm_ok_iff`, over `checkAlgorithmAdmission_ok_iff`.
 * **The public run** (§ 4): `runResultM e rootRows` validates the IDENTIFIED tree
   `(identifyPropertyExpr e).run' 0`, whatever root-row input facts it is given (Q-42: the facts
   take no part in admission). If it is not admitted the public run refuses at once with a
@@ -36,9 +37,10 @@ not depend on the entry state. This module states WHICH trees it accepts.
   of the root step, raised where the rows require it (`missingRootInputsWith`), never a refusal.
   In pure form (`public_split_pure`, production's instance of
   `ValidationFrame.runResultWith_split_pure`): the public run is the root step from the ENTRY state
-  when `checkProgramAdmission` accepts the identified tree, and its error with the entry state when
-  it refuses it; `public_refused` and `public_admitted` read it with the pure characterization and
-  the pure error range. The outcome-form incompletion corollary: the public outcome is
+  when `checkProgramAdmission` accepts the identified tree, and the error of its violation with the
+  entry state when it refuses it; `public_refused` and `public_admitted` read it with the pure
+  characterization and the translation's error set (`AdmissionViolation.validatorError`). The
+  outcome-form incompletion corollary: the public outcome is
   incomplete exactly when the identified tree is admitted and the root step is incomplete
   (`public_incomplete_iff_root`), from `EvalState.empty` in fuel form
   (`public_incomplete_from_empty`). This relates outcomes only, through
@@ -58,141 +60,35 @@ how identification moves a source tree into or out of it is not characterized he
 
 namespace KatLang.AdmittedSet
 
-/-! ## 1. Passing validation steps -/
+/-! ## 1. Pure success
 
-/-- A validation step PASSES: it returns `ok` from every entry state. For a `Frame` it is the same
-    as returning `ok` from one state (`passes_iff_at`). -/
-def Passes (m : EvalM PUnit) : Prop := ∀ s, (m.runState s).1 = .ok ()
+The validation walk is pure (`Except AdmissionViolation Unit`), so the admitted-set proofs below
+read success of pure steps: a step followed by a continuation succeeds exactly when both do, with
+no state to thread. The lemmas hold for every error type. -/
 
-theorem passes_iff_at {m : EvalM PUnit} (hm : Frame m) (s : EvalState) :
-    Passes m ↔ (m.runState s).1 = .ok () :=
-  ⟨fun h => h s, fun h s' => by rw [hm.indep s' s]; exact h⟩
+theorem ok_pure {ε : Type} : ((pure () : Except ε PUnit) = .ok ()) ↔ True := ⟨fun _ => trivial, fun _ => rfl⟩
 
-theorem passes_pure : Passes (pure PUnit.unit) ↔ True := ⟨fun _ => trivial, fun _ _ => rfl⟩
-
-theorem passes_error {e : Error} : Passes (EvalM.error e : EvalM PUnit) ↔ False :=
-  ⟨fun h => (by have := h EvalState.empty; cases this), False.elim⟩
-
-/-- A failed check fails its whole continuation, unvisited (used top-down, `↓`). -/
-theorem passes_error_bind {α : Type} {e : Error} {k : α → EvalM PUnit} :
-    Passes (EvalM.error e >>= k) ↔ False :=
-  ⟨fun h => (by have := h EvalState.empty; cases this), False.elim⟩
-
-theorem passes_ite {c : Prop} [Decidable c] {m m' : EvalM PUnit} :
-    Passes (if c then m else m') ↔ (c → Passes m) ∧ (¬ c → Passes m') := by
-  by_cases hc : c <;> simp [hc]
-
-/-- A frame followed by a continuation passes exactly when both pass. -/
-theorem passes_bind {m : EvalM PUnit} {k : PUnit → EvalM PUnit} (hm : Frame m) :
-    Passes (m >>= k) ↔ Passes m ∧ Passes (k ()) := by
-  constructor
-  · intro h
-    have hm' : Passes m := by
-      intro s
-      have hs := h s
-      rw [EvalM.bind_runState] at hs
-      rcases hr : m.runState s with ⟨o, t⟩
-      rw [hr] at hs
-      cases o with
-      | ok u => rfl
-      | error e => cases hs
-    refine ⟨hm', fun s => ?_⟩
-    have hs := h s
-    rw [EvalM.bind_runState] at hs
-    have h1 := hm' s
-    have h2 := hm.state s
-    rcases hr : m.runState s with ⟨o, t⟩
-    rw [hr] at hs h1 h2
-    simp only at h1 h2; subst h1 h2
-    exact hs
-  · rintro ⟨h1, h2⟩ s
-    rw [EvalM.bind_runState]
-    have h3 := h1 s
-    have h4 := hm.state s
-    rcases hr : m.runState s with ⟨o, t⟩
-    rw [hr] at h3 h4
-    simp only at h3 h4; subst h3 h4
-    exact h2 _
-
-/-- A `for` loop over frames passes exactly when every iteration passes. -/
-theorem passes_forIn {α : Type} (l : List α) (g : α → EvalM PUnit) (hg : ∀ x ∈ l, Frame (g x)) :
-    Passes (forIn l PUnit.unit fun x (_ : PUnit) => do g x; pure (ForInStep.yield PUnit.unit)) ↔
-      ∀ x ∈ l, Passes (g x) := by
-  induction l with
-  | nil => simp only [List.forIn_nil, List.not_mem_nil, false_implies, implies_true, iff_true]; exact fun _ => rfl
-  | cons x xs ih =>
-    have hx := hg x (by simp)
-    have ihx := ih (fun y hy => hg y (by simp [hy]))
-    simp only [List.forIn_cons, List.mem_cons, forall_eq_or_imp]
-    rw [← ihx]
-    constructor
-    · intro h
-      have hgx : Passes (g x) := by
-        intro s; have hs := h s
-        rw [EvalM.bind_runState, EvalM.bind_runState] at hs
-        rcases hr : (g x).runState s with ⟨o, t⟩
-        rw [hr] at hs; cases o with | ok u => rfl | error e => cases hs
-      refine ⟨hgx, fun s => ?_⟩
-      have hs := h s
-      rw [EvalM.bind_runState, EvalM.bind_runState] at hs
-      have h1 := hgx s; have h2 := hx.state s
-      rcases hr : (g x).runState s with ⟨o, t⟩
-      rw [hr] at hs h1 h2; simp only at h1 h2; subst h1 h2
-      exact hs
-    · rintro ⟨h1, h2⟩ s
-      rw [EvalM.bind_runState, EvalM.bind_runState]
-      have h3 := h1 s; have h4 := hx.state s
-      rcases hr : (g x).runState s with ⟨o, t⟩
-      rw [hr] at h3 h4; simp only at h3 h4; subst h3 h4
-      exact h2 _
-
-/-- An `attach`ed `forM` over frames passes exactly when every element passes. -/
-theorem passes_forM_attach {α : Type} (l : List α) (f : {x // x ∈ l} → EvalM PUnit)
-    (hf : ∀ x (hx : x ∈ l), Frame (f ⟨x, hx⟩)) :
-    Passes (l.attach.forM f) ↔ ∀ x (hx : x ∈ l), Passes (f ⟨x, hx⟩) := by
-  suffices h : ∀ (l' : List {x // x ∈ l}), (Passes (l'.forM f) ↔ ∀ y ∈ l', Passes (f y)) by
-    rw [h]; exact ⟨fun h x hx => h ⟨x, hx⟩ (List.mem_attach _ _), fun h y _ => h y.1 y.2⟩
-  intro l'
-  induction l' with
-  | nil => exact ⟨fun _ _ h => (by cases h), fun _ _ => rfl⟩
-  | cons y ys ih =>
-    rw [List.forM_eq_forM, List.forM_cons, passes_bind (hf y.1 y.2), ← List.forM_eq_forM, ih]
-    simp only [List.mem_cons, forall_eq_or_imp]
-
-/-- A lifted pure step passes exactly when the pure step succeeds. -/
-theorem passes_lift (x : Except Error PUnit) : Passes (monadLift x : EvalM PUnit) ↔ x = .ok () :=
-  ⟨fun h => by have := h EvalState.empty; rw [lift_runState] at this; exact this,
-   fun h s => by rw [lift_runState]; exact h⟩
-
-/-! ### Pure success
-
-The validation walk is pure (`Except Error Unit`), so the admitted-set proofs below read success
-of pure steps: a step followed by a continuation succeeds exactly when both do, with no state to
-thread and no frame side condition. -/
-
-theorem ok_pure : ((pure () : Except Error PUnit) = .ok ()) ↔ True := ⟨fun _ => trivial, fun _ => rfl⟩
-
-theorem ok_error {e : Error} : ((Except.error e : Except Error PUnit) = .ok ()) ↔ False :=
+theorem ok_error {ε : Type} {e : ε} : ((Except.error e : Except ε PUnit) = .ok ()) ↔ False :=
   ⟨fun h => (nomatch h), False.elim⟩
 
 /-- A failed check fails its whole continuation, unvisited (used top-down, `↓`). -/
-theorem ok_error_bind {α : Type} {e : Error} {k : α → Except Error PUnit} :
+theorem ok_error_bind {ε α : Type} {e : ε} {k : α → Except ε PUnit} :
     ((Except.error e >>= k) = .ok ()) ↔ False :=
   ⟨fun h => (nomatch h), False.elim⟩
 
-theorem ok_ite {c : Prop} [Decidable c] {m m' : Except Error PUnit} :
+theorem ok_ite {ε : Type} {c : Prop} [Decidable c] {m m' : Except ε PUnit} :
     ((if c then m else m') = .ok ()) ↔ (c → m = .ok ()) ∧ (¬ c → m' = .ok ()) := by
   by_cases hc : c <;> simp [hc]
 
 /-- A step followed by a continuation succeeds exactly when both succeed. -/
-theorem ok_bind {m : Except Error PUnit} {k : PUnit → Except Error PUnit} :
+theorem ok_bind {ε : Type} {m : Except ε PUnit} {k : PUnit → Except ε PUnit} :
     ((m >>= k) = .ok ()) ↔ m = .ok () ∧ k () = .ok () := by
   cases m with
   | ok u => exact ⟨fun h => ⟨rfl, h⟩, fun h => h.2⟩
   | error e => exact ⟨fun h => (nomatch h), fun h => (nomatch h.1)⟩
 
 /-- A `for` loop succeeds exactly when every iteration succeeds. -/
-theorem ok_forIn {α : Type} (l : List α) (g : α → Except Error PUnit) :
+theorem ok_forIn {ε α : Type} (l : List α) (g : α → Except ε PUnit) :
     ((forIn l PUnit.unit fun x (_ : PUnit) => do g x; pure (ForInStep.yield PUnit.unit)) = .ok ()) ↔
       ∀ x ∈ l, g x = .ok () := by
   induction l with
@@ -219,7 +115,7 @@ theorem ok_forIn {α : Type} (l : List α) (g : α → Except Error PUnit) :
         rw [hx] at hgx; cases hgx
 
 /-- An `attach`ed `forM` succeeds exactly when every element succeeds. -/
-theorem ok_forM_attach {α : Type} (l : List α) (f : {x // x ∈ l} → Except Error PUnit) :
+theorem ok_forM_attach {ε α : Type} (l : List α) (f : {x // x ∈ l} → Except ε PUnit) :
     (l.attach.forM f = .ok ()) ↔ ∀ x (hx : x ∈ l), f ⟨x, hx⟩ = .ok () := by
   suffices h : ∀ (l' : List {x // x ∈ l}), (l'.forM f = .ok () ↔ ∀ y ∈ l', f y = .ok ()) by
     rw [h]; exact ⟨fun h x hx => h ⟨x, hx⟩ (List.mem_attach _ _), fun h y _ => h y.1 y.2⟩
@@ -229,6 +125,13 @@ theorem ok_forM_attach {α : Type} (l : List α) (f : {x // x ∈ l} → Except 
   | cons y ys ih =>
     rw [List.forM_eq_forM, List.forM_cons, ok_bind, ← List.forM_eq_forM, ih]
     simp only [List.mem_cons, forall_eq_or_imp]
+
+/-- A translated outcome succeeds exactly when the outcome does: the translation of the admission
+    boundary (`AdmissionViolation.toError`) neither admits nor refuses anything. -/
+theorem ok_mapError {ε ε' : Type} (f : ε → ε') (x : Except ε PUnit) : (x.mapError f = .ok ()) ↔ x = .ok () := by
+  cases x with
+  | ok u => exact ⟨fun _ => rfl, fun _ => rfl⟩
+  | error e => exact ⟨fun h => (nomatch h), fun h => (nomatch h)⟩
 
 /-- The clause-family arity check succeeds exactly when both arity scans find no mismatch. -/
 theorem ok_branchArities (name : Ident) (a : Algorithm) :
@@ -416,18 +319,12 @@ theorem checkAlgorithmAdmission_ok_iff (a : Algorithm) (name : Ident) :
     exact ⟨fun h => ⟨by cases h' : hostProvenanceViolation? (.algorithmExpr a) <;> simp_all, h⟩,
       fun h => h.2⟩
 
-/-- The program-level validation passes exactly on the admitted set. -/
-theorem validate_passes (e : Expr) :
-    Passes (validateExplicitParamOutputInvariantExpr e) ↔ Admitted e := by
-  unfold validateExplicitParamOutputInvariantExpr
-  rw [passes_lift, checkProgramAdmission_ok_iff]
-
 /-- **THE ADMITTED-SET THEOREM.** From any entry state, the pre-evaluation validation of `e`
     returns `ok` exactly when `e` is in the admitted set. -/
 theorem validate_ok_iff (e : Expr) (s : EvalState) :
     ((validateExplicitParamOutputInvariantExpr e).runState s).1 = .ok () ↔ Admitted e := by
   rw [validate_runState]
-  exact checkProgramAdmission_ok_iff e
+  exact (ok_mapError _ _).trans (checkProgramAdmission_ok_iff e)
 
 /-- Its complement: the validation fails — with a validator error, leaving the state unchanged —
     exactly outside the admitted set. -/
@@ -437,14 +334,14 @@ theorem validate_error_iff (e : Expr) (s : EvalState) :
   rw [validate_runState, ← checkProgramAdmission_ok_iff]
   cases hc : checkProgramAdmission e with
   | ok u => cases u; exact ⟨fun ⟨_, he, _⟩ => (nomatch he), fun hno => absurd rfl hno⟩
-  | error err => exact ⟨fun _ hok => (nomatch hok), fun _ => ⟨err, rfl, checkProgramAdmission_range e err hc⟩⟩
+  | error v => exact ⟨fun _ hok => (nomatch hok), fun _ => ⟨v.toError, rfl, v.validatorError⟩⟩
 
 /-- The algorithm-level validation (`validateExplicitParamOutputInvariant`) passes exactly on
     `AdmittedRoot`. -/
 theorem validateAlgorithm_ok_iff (a : Algorithm) (name : Ident) (s : EvalState) :
     ((validateExplicitParamOutputInvariant a name).runState s).1 = .ok () ↔ AdmittedRoot a name := by
   rw [validateAlgorithm_runState]
-  exact checkAlgorithmAdmission_ok_iff a name
+  exact (ok_mapError _ _).trans (checkAlgorithmAdmission_ok_iff a name)
 
 /-! ## 4. The public run over the admitted set -/
 
@@ -467,12 +364,13 @@ theorem public_split (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
 
 /-- **THE PUBLIC RUN OVER THE PURE CHECK.** The public admission check decides the identified tree
     without reading the state: if it accepts, the public run is the root step from the ENTRY state;
-    if it refuses, the public run returns its error and the entry state. For every root-row input. -/
+    if it refuses, the public run returns the error of its violation (`AdmissionViolation.toError`)
+    and the entry state. For every root-row input. -/
 theorem public_split_pure (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
     (runResultM e rootRows).runState s =
       match checkProgramAdmission (identified e) with
       | .ok () => (rootRun evalUnbounded (identified e) rootRows).runState s
-      | .error err => (.error err, s) := by
+      | .error v => (.error v.toError, s) := by
   rw [runResultM_is_production]
   exact runResultWith_split_pure evalUnbounded e rootRows s
 
@@ -483,7 +381,7 @@ theorem public_refused (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (h 
   rw [public_split_pure]
   cases hc : checkProgramAdmission (identified e) with
   | ok u => cases u; exact absurd ((checkProgramAdmission_ok_iff _).1 hc) h
-  | error err => exact ⟨err, rfl, checkProgramAdmission_range _ err hc⟩
+  | error v => exact ⟨v.toError, rfl, v.validatorError⟩
 
 /-- **AN ADMITTED PUBLIC RUN** takes the root step from the entry state. The zero-supply gate
     can report a missing input before any evaluator call (`missingRootInputsWith`). -/
@@ -522,15 +420,14 @@ theorem public_incomplete_from_empty (e : Expr) (rootRows : RootRowInputs) :
     exact ⟨fun hi => ⟨h, hi⟩, fun hi => hi.2⟩
   · cases hc : checkProgramAdmission (identified e) with
     | ok u => cases u; exact absurd ((checkProgramAdmission_ok_iff _).1 hc) h
-    | error err =>
-      have herr := checkProgramAdmission_range _ err hc
+    | error v =>
       have hsplit : ∀ n, (runResultWith (evalFuel n) e rootRows).runState EvalState.empty =
-          (.error err, EvalState.empty) := fun n => by
+          (.error v.toError, EvalState.empty) := fun n => by
         rw [runResultWith_split_pure, hc]
       simp only [hsplit]
       exact ⟨fun hi => absurd (hi 0) (by
-          unfold Incomplete; intro he; cases he
-          exact herr.ne_fuelExhausted rfl),
+          unfold Incomplete; intro he
+          exact v.toError_ne_fuelExhausted (Except.error.inj he)),
         fun hi => absurd hi.1 h⟩
 
 /-! ## 5. The alias declaration rule (FWD-03, owner decision of 2026-12-04)
@@ -627,7 +524,7 @@ theorem public_refused_aliasDeclaration_exact (e : Expr) (rootRows : RootRowInpu
       (.error (.illegalInEval (aliasDeclarationConflictMessage (aliasDeclarationTargetName first) (aliasDeclarationTargetName second))), s) := by
   rw [public_split_pure]
   have hv : hostProvenanceViolation? (identified e) =
-      some (aliasDeclarationConflictMessage (aliasDeclarationTargetName first) (aliasDeclarationTargetName second)) := by
+      some (.aliasDeclarationConflict (aliasDeclarationTargetName first) (aliasDeclarationTargetName second)) := by
     rw [hostProvenanceViolation_tokens_clean _ hm hc]
     unfold aliasDeclarationViolation?
     rw [h]; rfl

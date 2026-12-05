@@ -101,26 +101,22 @@ public static partial class Evaluator
     internal enum PlanRouteKind : byte { Call, Member, AlgorithmIntrinsic, Extension, Intrinsic }
 
     /// <summary>
-    /// A plan's established route (<see cref="InvocationPlan.RouteState"/>). The three routes that carry no data
-    /// are shared singletons, so a call-form plan and an intrinsic or <c>.Algorithm</c> dot plan allocate no
-    /// route object; only a member route (the selected member and its wired algorithm, so executions
-    /// never repeat the selection) and an extension route (its receiver-first bundle) allocate one.
+    /// A plan's established route (<see cref="InvocationPlan.RouteState"/>). The four routes that carry no data
+    /// are shared singletons, so a call-form plan, a member route and an intrinsic or <c>.Algorithm</c> dot plan
+    /// allocate no route object; only an extension route (its receiver-first bundle) allocates one. A member route
+    /// keeps no member: every execution selects it again under the access state of that execution
+    /// (<see cref="ResolvePlannedMember"/>; ledger R-1, the held member call).
     /// </summary>
     internal sealed class PlanRoute
     {
         internal static readonly PlanRoute Call = new(PlanRouteKind.Call);
+        internal static readonly PlanRoute Member = new(PlanRouteKind.Member);
         internal static readonly PlanRoute AlgorithmIntrinsic = new(PlanRouteKind.AlgorithmIntrinsic);
         internal static readonly PlanRoute Intrinsic = new(PlanRouteKind.Intrinsic);
 
         internal PlanRoute(PlanRouteKind kind) => Kind = kind;
 
         internal PlanRouteKind Kind { get; }
-
-        /// <summary>Member route: the selected member (it keys an alias member's binding).</summary>
-        internal Property? Member { get; init; }
-
-        /// <summary>Member route: the member wired to its receiver (an alias is chased per execution).</summary>
-        internal Algorithm? Wired { get; init; }
 
         /// <summary>Extension route: the effective bundle <c>t, args</c> (<see cref="BuildLexicalReceiverCallArgs"/>).</summary>
         internal OutputBundle? ExtensionArgs { get; init; }
@@ -180,22 +176,11 @@ public static partial class Evaluator
         }
 
         var dot = (Expr.DotCall)plan.Source;
-        // One resolution either way: an observed run only chooses whether it is attributed.
-        var target = ctx.Observations?.OpenSelections is null
-            ? ResolveDotReceiver(dot.Target, ctx, out _)
-            : ResolvePlanReceiverObserved(plan, dot.Target);
-        if (target.IsError && !IsAbsentIdentity(target.Error))
-            return target.Error;
-        var receiver = target.IsError ? null : target.Value;
-        if (SelectDotEdge(dot, receiver, ctx, out var route, out var member) is { } selectionError)
+        if (SelectPlanDotEdge(plan, dot, execution: false, out _, out var route, out _) is { } selectionError)
             return selectionError;
         return EvalResult<PlanRoute>.Ok(route switch
         {
-            DotEdgeRoute.Member => new PlanRoute(PlanRouteKind.Member)
-            {
-                Member = member,
-                Wired = ChildOfInContext(receiver!, member!.Value, ctx),
-            },
+            DotEdgeRoute.Member => PlanRoute.Member,
             DotEdgeRoute.AlgorithmIntrinsic => PlanRoute.AlgorithmIntrinsic,
             DotEdgeRoute.Extension => new PlanRoute(PlanRouteKind.Extension)
             {
@@ -206,8 +191,74 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// The receiver resolution of a dotted plan's route (<see cref="ComputePlanRoute"/>) in a run that observes its
-    /// consumed <c>open</c> selections (<see cref="OpenSelectionObservations"/>): THE ONE receiver resolution
+    /// THE DOT-EDGE SELECTION OF A DOTTED PLAN in its captured caller context, shared by the classification of its route
+    /// (<see cref="ComputePlanRoute"/>) and by every execution of its member route (<see cref="ResolvePlannedMember"/>): THE
+    /// ONE receiver resolution (<see cref="ResolveDotReceiver"/>; an absent identity is a value receiver) and THE ONE
+    /// dot-edge decision (<see cref="SelectDotEdge"/>), exactly as <see cref="EvalDotCallCounted"/> decides. Each access the
+    /// two admit — the head's lookup with the target steps of an <c>open</c> that provides it, an argumentless edge's
+    /// member, the selected member — is noted as an input read of the retained cell whose computation makes it, and is
+    /// refused there while a detached evaluation being served detaches its owner (ledger R-1). Lean: <c>selectDotEdge</c>
+    /// over <c>resolveDotReceiver?</c> in <c>classifyPlanRouteWith</c>. In a run that observes its consumed <c>open</c>
+    /// selections, the head's lookup is attributed to the classification's site, or with <paramref name="execution"/> to
+    /// the execution's (<see cref="ResolvePlanReceiverObserved"/>).
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static EvalError? SelectPlanDotEdge(
+        InvocationPlan plan, Expr.DotCall dot, bool execution, out Algorithm? receiver, out DotEdgeRoute route, out Property? member)
+    {
+        var ctx = plan.Caller;
+        // One resolution either way: an observed run only chooses whether it is attributed.
+        var target = ctx.Observations?.OpenSelections is null
+            ? ResolveDotReceiver(dot.Target, ctx, out _)
+            : ResolvePlanReceiverObserved(plan, dot.Target, execution);
+        receiver = target.IsOk ? target.Value : null;
+        if (target.IsError && !IsAbsentIdentity(target.Error))
+        {
+            route = default;
+            member = null;
+            return target.Error;
+        }
+
+        var error = SelectDotEdge(dot, receiver, ctx, out route, out member);
+        if (route == DotEdgeRoute.Member)
+            ctx.Observations?.PlannedMemberSelected?.Invoke(plan, execution, error);
+        return error;
+    }
+
+    /// <summary>
+    /// THE CALLEE PHASE OF A MEMBER ROUTE (ledger R-1, the held member call; owner decision 2026-12-05; Lean
+    /// <c>NeedPlan.calleeAlong</c>, whose member route runs the ordinary callee law <c>resolveCalleeAlg</c> over the
+    /// argumentless path <c>t.N</c>): EVERY execution of a plan on the member route — its VALUE and each <c>Invoke()</c> —
+    /// resolves the member path again in the plan's captured caller context, under the access state in effect at that
+    /// execution: the enclosing activations and the detached evaluations the run is serving now. It is the selection the
+    /// route's classification made (<see cref="SelectPlanDotEdge"/>), with every access it admits noted again, so a read the
+    /// cell's record now refuses — an owner a reader admitted since detaches, while that reader's evaluation is served — ends
+    /// the execution here, before the plan's supply is prepared or the member dispatched. A classification made earlier
+    /// (<c>.Arguments</c>, <c>.Algorithm</c>, a loop's setup) grants no lasting right to run: the route stays recorded
+    /// (<see cref="PlanRouteOf"/>), and only its member is selected again. Identity resolution is otherwise state-free, so
+    /// the selection repeats the route's member; a path that selected none would carry no callable identity, the computed
+    /// dot result Lean's callee law reports. Returns the member and the member wired to its receiver.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static EvalResult<(Property Member, Algorithm Wired)> ResolvePlannedMember(InvocationPlan plan, Expr.DotCall dot)
+    {
+        if (SelectPlanDotEdge(plan, dot, execution: true, out var receiver, out var route, out var member) is { } refusal)
+            return refusal;
+        if (route != DotEdgeRoute.Member || receiver is null || member is null)
+            return new EvalError.NotAnAlgorithm(ComputedDotCalleeDescription) { Span = dot.Span };
+        return EvalResult<(Property, Algorithm)>.Ok((member, ChildOfInContext(receiver, member.Value, plan.Caller)));
+    }
+
+    /// <summary>
+    /// Adapts the shared <see cref="ResolvePlannedMember"/> to the asynchronous resolver with
+    /// <see cref="ResolveAsync{TState,T}"/>, as the route itself is classified (<see cref="PlanRouteOfAsync"/>).
+    /// </summary>
+    private static ValueTask<EvalResult<(Property Member, Algorithm Wired)>> ResolvePlannedMemberAsync(InvocationPlan plan, Expr.DotCall dot)
+        => ResolveAsync(plan.Caller, (plan, dot), static state => ResolvePlannedMember(state.plan, state.dot));
+
+    /// <summary>
+    /// The receiver resolution of a dotted plan (<see cref="SelectPlanDotEdge"/>) in a run that observes its consumed
+    /// <c>open</c> selections (<see cref="OpenSelectionObservations"/>): THE ONE receiver resolution
     /// (<see cref="ResolveDotReceiver"/>), unchanged. For a supplied link's dotted receiver whose receiver path starts from a
     /// written name (<see cref="OpenSelectionObservations.NoteLinkReceiver"/>: <c>Box</c> in <c>A = Box.Mk(0).Algorithm</c>,
     /// <c>Lib</c> in <c>A = Lib.Box.Mk(0).Algorithm</c>, whose argumentless edges resolve their receivers first) the
@@ -216,22 +267,25 @@ public static partial class Evaluator
     /// in this very context, so that consumption is attributed to the receiver (<see cref="OpenSelectionSite.ReceiverHead"/>,
     /// ledger R-1; the site the host-parent differential compares with the Lean receiver cell's route classification,
     /// <c>classifyPlanRouteWith</c>). A route is computed inside one synchronous attempt (the asynchronous engine runs
-    /// <see cref="PlanRouteOf"/> through <see cref="ResolveAsync{TState,T}"/>), so the thread scope holds. The member
-    /// route then reuses the selected member (<see cref="PlanRoute.Wired"/>), where Lean's callee phase resolves the head
-    /// once more. Since December 2026 the same scope attributes a PLAIN supplied dotted plan's head — no supplied link's
-    /// receiver, in a retained cell's computation (<c>R</c> in <c>Use(R.Algorithm(5))</c>, <c>Box</c> in
-    /// <c>Hold(Box.Mk(0))</c>) — to <see cref="OpenSelectionSite.PlainRouteHead"/>, whichever route-dependent operation
-    /// classifies the route first (<see cref="PlanLookupSite"/>). Observation only, and never inlined.
+    /// <see cref="PlanRouteOf"/> through <see cref="ResolveAsync{TState,T}"/>), so the thread scope holds. Since December 2026
+    /// the same scope attributes a PLAIN supplied dotted plan's head — no supplied link's receiver, in a retained cell's
+    /// computation (<c>R</c> in <c>Use(R.Algorithm(5))</c>, <c>Box</c> in <c>Hold(Box.Mk(0))</c>) — to
+    /// <see cref="OpenSelectionSite.PlainRouteHead"/>, whichever route-dependent operation classifies the route first
+    /// (<see cref="PlanLookupSite"/>). With <paramref name="execution"/> the lookup is a member route's callee phase
+    /// (<see cref="ResolvePlannedMember"/>, inside one synchronous attempt too), which consumes the head once more at every
+    /// execution, as Lean's does: a supplied link's receiver at <see cref="OpenSelectionSite.ReceiverHeadRepeat"/>, a plain
+    /// plan at <see cref="OpenSelectionSite.PlainRouteRepeat"/>. Observation only, and never inlined.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static EvalResult<Algorithm> ResolvePlanReceiverObserved(InvocationPlan plan, Expr target)
+    private static EvalResult<Algorithm> ResolvePlanReceiverObserved(InvocationPlan plan, Expr target, bool execution)
     {
         var ctx = plan.Caller;
         var observations = ctx.Observations!;
         var observer = observations.OpenSelections!;
         if (OpenSelectionObservations.HeadNameOf(target) is not { } name
             || PlanLookupSite(observer, plan, ctx.InputRecord is not null, observer.ReceiverHeadOrdinal(plan),
-                OpenSelectionSite.ReceiverHead, OpenSelectionSite.PlainRouteHead) is not { } attributed)
+                execution ? OpenSelectionSite.ReceiverHeadRepeat : OpenSelectionSite.ReceiverHead,
+                execution ? OpenSelectionSite.PlainRouteRepeat : OpenSelectionSite.PlainRouteHead) is not { } attributed)
             return ResolveDotReceiver(target, ctx, out _);
         using var attribution = observer.Attribute(new OpenSelectionObservations.AttributedLookup(
             attributed.Site, observations.OpenProviderLevelCount, observations.OpenLevelReuseCount, attributed.Receiver),
@@ -1083,7 +1137,9 @@ public static partial class Evaluator
     /// ordinary dot evaluation's charges, contexts and spans (the caller attaches the dot-call context and
     /// span as <see cref="EvalCounted"/> does). Each callable route ends in the shared final dispatcher
     /// <see cref="DispatchPlannedCounted"/>; a non-callable intrinsic route is the ordinary dot evaluation
-    /// as VALUE and the D-1A refusal as an invocation.
+    /// as VALUE and the D-1A refusal as an invocation. The member route selects its member again at every
+    /// execution (<see cref="ResolvePlannedMember"/>; ledger R-1, the held member call), and a refusal there
+    /// is the execution's failure, under the same context and span as a refused classification.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static EvalResult<CountedResult> DispatchPlannedDotCounted(InvocationPlan plan, Expr.DotCall dot, bool byInvocation)
@@ -1097,10 +1153,13 @@ public static partial class Evaluator
             {
                 // MIRROR OF the member arm of EvalDotCallCounted: an alias member is called as its
                 // target through its own binding (EvalAliasMemberCounted, the CALLABLE chase).
-                var wired = route.Value.Wired!;
+                // Each execution selects the member again under its own access state (ledger R-1).
+                var selected = ResolvePlannedMember(plan, dot);
+                if (selected.IsError) return selected.Error;
+                var wired = selected.Value.Wired;
                 if (wired is Algorithm.Alias alias)
                 {
-                    var target = ResolveAliasTarget(alias, ctx, route.Value.Member!);
+                    var target = ResolveAliasTarget(alias, ctx, selected.Value.Member);
                     if (target.IsError) return MarkNestedMemberInvocationOutput(target.Error);
                     wired = target.Value;
                 }
@@ -1336,10 +1395,12 @@ public static partial class Evaluator
         {
             case PlanRouteKind.Member:
             {
-                var wired = route.Value.Wired!;
+                var selected = await ResolvePlannedMemberAsync(plan, dot).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                if (selected.IsError) return selected.Error;
+                var wired = selected.Value.Wired;
                 if (wired is Algorithm.Alias alias)
                 {
-                    var target = await ResolveAliasTargetAsync(alias, ctx, route.Value.Member!).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                    var target = await ResolveAliasTargetAsync(alias, ctx, selected.Value.Member).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
                     if (target.IsError) return MarkNestedMemberInvocationOutput(target.Error);
                     wired = target.Value;
                 }

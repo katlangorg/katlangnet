@@ -5083,9 +5083,13 @@ internal sealed record ExplicitParameterOutputViolation(SourceSpan? Span);
 
 /// <summary>
 /// One violation found by the shared pre-evaluation validation walk over a
-/// preconstructed AST. Lean: the error cases of
-/// <c>validateExplicitParamOutputInvariant</c> / <c>validateConditionalBranchArities</c>
-/// in <c>lean/KatLang.lean</c>, which <c>runResultM</c> raises before any evaluation.
+/// preconstructed AST. Lean: <c>AdmissionViolation</c> in <c>lean/KatLang.lean</c>, the
+/// closed violation type of the public admission check (<c>checkProgramAdmission</c>), which
+/// <c>runResultM</c> runs before any evaluation. The evaluator's translation to
+/// <see cref="EvalError"/> (<c>Evaluator.PreEvaluationValidationError</c>) is Lean's
+/// <c>AdmissionViolation.toError</c>. Lean's two host-token cases have no kind here (a C# host
+/// scope is an object, and the Lean encoder gives it its token by reference), and
+/// <see cref="PreEvaluationAstViolation.MetaClauseBinder"/> has no Lean case.
 /// A C# <c>closed</c> record: its sealed nested records are its only kinds, so the
 /// evaluator's translation to <see cref="EvalError"/> names each one with no catch-all arm.
 /// </summary>
@@ -5157,7 +5161,10 @@ internal closed record PreEvaluationAstViolation
     /// <summary>
     /// A clause-family branch head holding a META binder (CallReference S1). The parser reports
     /// <see cref="DiagnosticCode.InvalidMetaParameter"/> for a written family. C#-only: Lean's
-    /// clause binder has no META kind.
+    /// clause binder has no META kind, so Lean's <c>AdmissionViolation</c> has no case for it. The
+    /// evaluator translates it like <see cref="InvalidMetaParameter"/>, to the existing invalid-meta
+    /// diagnostic (<c>IllegalInEval</c> with <c>Parser.InvalidMetaParameterDiagnostic</c>), the
+    /// error Lean's <c>invalidMetaParameter</c> translates to.
     /// </summary>
     internal sealed record MetaClauseBinder() : PreEvaluationAstViolation;
 

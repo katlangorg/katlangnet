@@ -5,7 +5,7 @@ namespace KatLang.Tests;
 /// <summary>
 /// The C# half of the R-1 OPEN-TARGET EVIDENCE comparison (ledger R-1, the <c>open</c>-target rule): the consumed
 /// <c>open</c> selections of one run inside retained runtime-alias cells' computations
-/// (<see cref="OpenSelectionObservations"/>), read at SEVEN compared sites, each normalized to the text a generated Lean
+/// (<see cref="OpenSelectionObservations"/>), read at EIGHT compared sites, each normalized to the text a generated Lean
 /// guard (<see cref="LeanDefinitions"/>) computes from the Lean model's own run:
 /// <list type="bullet">
 /// <item>the SUPPLIED-NAME PROJECTION (<c>openConsumptions</c>): a supplied written name's CALLABLE projection, in
@@ -23,9 +23,11 @@ namespace KatLang.Tests;
 /// <item>the DOTTED RECEIVER'S HEAD (<c>openReceiverHeadConsumptions</c>): the head lookup of a supplied link's dotted
 /// receiver (<c>A = Box.Mk(0).Algorithm</c>: <c>Box</c>; since December 2026 also through argumentless edges,
 /// <c>Lib.Box.Mk(0)</c>: <c>Lib</c>), made by the receiver plan's route classification, the first
-/// step of the receiver cell's VALUE, in consumption order, again the receivers' allocation order. Lean's member route
-/// resolves the head a second time in its execution's callee phase, which C# does not; that Lean-only repeat is pinned
-/// separately (<c>openReceiverHeadRepeats</c>) and is an owner decision, never folded into the comparison;</item>
+/// step of the receiver cell's VALUE, in consumption order, again the receivers' allocation order;</item>
+/// <item>since the owner decision of 2026-12-05 (ledger R-1, the held member call), the SAME HEAD AGAIN at a member
+/// route's execution (<c>openReceiverHeadRepeats</c>): the receiver cell's VALUE executes its member route right after
+/// classifying it, and that execution's callee phase selects the member path again, in both engines, at the same receiver
+/// ordinal, so in the receivers' allocation order;</item>
 /// <item>since December 2026, a PLAIN SUPPLIED CALL'S CALLEE (<c>openPlainCallConsumptions</c>): the callee lookup of a
 /// supplied call's plan that is no supplied link's receiver (<c>G</c> in <c>Pick(G(k), H(k))</c>), made by the plan's VALUE
 /// execution, in consumption order — the DEMAND order, which such a cell does not share with its allocation order;</item>
@@ -66,25 +68,30 @@ namespace KatLang.Tests;
 /// occurrences with the same evidence stay two entries. The supplied-name multi-lookup witness projects its compared
 /// cells in allocation order, the order Lean can recover from the final heap; every receiver cell of the three receiver
 /// sites is allocated by the channel that demands it, so the receivers' allocation order IS the order their selections
-/// were consumed; the two plain sites are compared in the demand order, and the invoke site in the execution order, that
-/// Lean's breakpoint replays observe. Every other consuming site — a list element's call, an alias step — is counted
-/// (<see cref="Observation.OtherNames"/>) and not compared.</para>
+/// were consumed, and so the order of their member routes' executions; the two plain sites are compared in the demand order,
+/// and the invoke site in the execution order, that Lean's breakpoint replays observe. A plain plan's member route consumes
+/// its head again at each execution (<see cref="Observation.PlainRouteRepeatNames"/>): recorded in execution order, counted
+/// and not compared, since Lean's trace keeps no order of those executions. Every other consuming site — a list element's
+/// call, an alias step — is counted (<see cref="Observation.OtherNames"/>) and not compared.</para>
 /// <para><b>Independent checks.</b> Every observed consumption's production replay notes a prefix of its evidence, the
 /// whole of it on a run that succeeded, each receiver consumes in allocation order (a name may consume twice), each
-/// plain plan consumes once, each <c>Invoke()</c> execution consumes once, and no link receiver ran outside an invocation
-/// plan, where its lookup could not be
-/// attributed (<see cref="Normalize"/>); the three observed routes agree. The values, payloads and publication guards of
+/// member route's execution consumes its head again only after its route consumed it, each plain plan's route and VALUE
+/// consume once, each <c>Invoke()</c> execution consumes once, and no link receiver ran outside an invocation plan, where
+/// its lookup could not be attributed (<see cref="Normalize"/>); the three observed routes agree. The values, payloads and publication guards of
 /// the case stay what they are: this comparison adds to them.</para>
 /// </summary>
 public static class OpenConsumptionTrace
 {
     /// <summary>
-    /// The compared entries of the seven sites, each list in consumption order — the supplied names' projections
+    /// The compared entries of the eight sites, each list in consumption order — the supplied names' projections
     /// (<see cref="Entries"/>), the link receivers' callees (<see cref="ReceiverEntries"/>), the planned invocations'
     /// receivers (<see cref="InvocationReceiverEntries"/>), the dotted link receivers' heads
-    /// (<see cref="ReceiverHeadEntries"/>), the plain supplied calls' callees (<see cref="PlainCallEntries"/>) and the plain
-    /// supplied dotted plans' route heads (<see cref="PlainRouteEntries"/>), the <c>Invoke()</c> executions' callees
-    /// (<see cref="InvokeCalleeEntries"/>) — and the selected names of the consumptions at every other site, in consumption order.
+    /// (<see cref="ReceiverHeadEntries"/>) and the same heads again at their member routes' executions
+    /// (<see cref="ReceiverHeadRepeatEntries"/>), the plain supplied calls' callees (<see cref="PlainCallEntries"/>) and the
+    /// plain supplied dotted plans' route heads (<see cref="PlainRouteEntries"/>), the <c>Invoke()</c> executions' callees
+    /// (<see cref="InvokeCalleeEntries"/>) — and, uncompared, the selected names of the consumptions at every other site
+    /// (<see cref="OtherNames"/>) and of the plain plans' member-route executions (<see cref="PlainRouteRepeatNames"/>), in
+    /// consumption order.
     /// </summary>
     public sealed record Observation(
         IReadOnlyList<string> Entries,
@@ -95,10 +102,15 @@ public static class OpenConsumptionTrace
         IReadOnlyList<string> PlainCallEntries,
         IReadOnlyList<string> PlainRouteEntries,
         IReadOnlyList<string> InvokeCalleeEntries,
-        IReadOnlyList<long> InvokeTicks)
+        IReadOnlyList<long> InvokeTicks,
+        IReadOnlyList<string> ReceiverHeadRepeatEntries,
+        IReadOnlyList<string> PlainRouteRepeatNames)
     {
-        /// <summary>The number of consumptions at sites the comparison leaves out.</summary>
+        /// <summary>The number of consumptions at other sites, which the comparison leaves out.</summary>
         public int OtherSites => OtherNames.Count;
+
+        /// <summary>The number of plain plans' member-route executions, which the comparison leaves out too.</summary>
+        public int PlainRouteRepeats => PlainRouteRepeatNames.Count;
     }
 
     /// <summary>
@@ -107,8 +119,10 @@ public static class OpenConsumptionTrace
     /// <paramref name="succeeded"/>), no supplied link's compared receiver ran outside an invocation plan, and at each
     /// receiver site the recorded ordinals increase, with one repeat allowed for a name's VALUE read; at the two plain plan
     /// sites the ordinals increase too, so no plain plan consumed twice, and at the invoke site, so no <c>Invoke()</c>
-    /// execution consumed twice. Structural lookups can leave gaps. A violation
-    /// throws, naming the case.
+    /// execution consumed twice. Structural lookups can leave gaps. A member route's execution consumes its head again
+    /// only after its own route consumed it (the same ordinal, earlier, at the route's site) and with the same evidence:
+    /// a supplied link's receiver once, right after its route, so the repeats' ordinals increase too; a plain plan once per
+    /// execution. A violation throws, naming the case.
     /// </summary>
     internal static Observation Normalize(string caseId, OpenSelectionObservations observer, bool succeeded)
     {
@@ -126,6 +140,8 @@ public static class OpenConsumptionTrace
                 $"a successful run's replay of {consumption.Name} noted {consumption.Noted.Count} of its {consumption.Steps.Count} steps");
         }
 
+        RequireRepeatsFollowTheirRoutes(caseId, consumptions, OpenSelectionSite.ReceiverHead, OpenSelectionSite.ReceiverHeadRepeat);
+        RequireRepeatsFollowTheirRoutes(caseId, consumptions, OpenSelectionSite.PlainRouteHead, OpenSelectionSite.PlainRouteRepeat);
         var attributed = consumptions.Where(c => c.Site == OpenSelectionSite.SuppliedName).ToList();
         var ranks = Ranks(attributed);
         return new(attributed.Select(c => Render(c, ranks)).ToList(),
@@ -137,7 +153,30 @@ public static class OpenConsumptionTrace
             ReceiverSite(caseId, consumptions, OpenSelectionSite.PlainRouteHead),
             ReceiverSite(caseId, consumptions, OpenSelectionSite.InvokeCallee),
             consumptions.Where(c => c.Site == OpenSelectionSite.InvokeCallee)
-                .Select(c => c.InvokeTick ?? throw new InvalidOperationException($"{caseId}: missing invoke tick")).ToList());
+                .Select(c => c.InvokeTick ?? throw new InvalidOperationException($"{caseId}: missing invoke tick")).ToList(),
+            ReceiverSite(caseId, consumptions, OpenSelectionSite.ReceiverHeadRepeat),
+            consumptions.Where(c => c.Site == OpenSelectionSite.PlainRouteRepeat).Select(c => c.Name).ToList());
+    }
+
+    /// <summary>
+    /// Every consumption at the member-route execution site <paramref name="repeat"/> repeats one its route made earlier at
+    /// <paramref name="route"/> — the same plan's ordinal, name and evidence (ledger R-1: an execution selects the route's
+    /// member path again, in the plan's own context).
+    /// </summary>
+    private static void RequireRepeatsFollowTheirRoutes(
+        string caseId, IReadOnlyList<ObservedOpenSelection> consumptions, OpenSelectionSite route, OpenSelectionSite repeat)
+    {
+        for (var index = 0; index < consumptions.Count; index++)
+        {
+            var again = consumptions[index];
+            if (again.Site != repeat)
+                continue;
+            var earlier = consumptions.Take(index).LastOrDefault(c => c.Site == route && c.Receiver == again.Receiver);
+            Require(caseId, earlier is not null && again.Receiver is not null && earlier.Name == again.Name
+                    && earlier.Provider == again.Provider && earlier.Steps.SequenceEqual(again.Steps)
+                    && earlier.MemberSerials.SequenceEqual(again.MemberSerials),
+                $"the {repeat} consumption of {again.Name}#{again.Receiver} repeats no earlier {route} consumption of the same plan");
+        }
     }
 
     /// <summary>
@@ -230,8 +269,9 @@ public static class OpenConsumptionTrace
         => GuardOf("openReceiverHeadConsumptions", leanName, entries, equal);
 
     /// <summary>
-    /// The <c>#guard</c> pinning Lean's LEAN-ONLY repeat of the dotted receivers' head lookups in <paramref name="leanName"/>
-    /// (<c>openReceiverHeadRepeats</c>: the member route's callee phase, which C# does not run) as <paramref name="entries"/>.
+    /// The <c>#guard</c> comparing Lean's second head lookups of the dotted receivers in <paramref name="leanName"/>
+    /// (<c>openReceiverHeadRepeats</c>: their member routes' executions, whose callee phase selects the member path again;
+    /// <see cref="OpenSelectionSite.ReceiverHeadRepeat"/>) with <paramref name="entries"/>.
     /// </summary>
     internal static string ReceiverHeadRepeatGuard(string leanName, IReadOnlyList<string> entries, bool equal = true)
         => GuardOf("openReceiverHeadRepeats", leanName, entries, equal);
@@ -485,10 +525,10 @@ public static class OpenConsumptionTrace
           simp only [EvalBody.resolveDotReceiver?, h]
           exact ⟨_, rfl⟩
 
-        /-- (3) NOT IN C#: on the member route the execution's callee phase (`NeedPlan.executeAlong`, pinned above)
-            resolves the member path again, so it consumes the head's selection a second time, in the same context; C#'s
-            member route reuses the member its route selected (`Evaluator.PlanRoute.Wired`). `openReceiverHeadRepeats`
-            reads these occurrences; they are pinned, never compared with C#. -/
+        /-- (3) On the member route the execution's callee phase (`NeedPlan.executeAlong`, pinned above) resolves the member
+            path again, so it consumes the head's selection a second time, in the same context. C# does the same since the
+            owner decision of 2026-12-05 (ledger R-1, the held member call; `Evaluator.ResolvePlannedMember`).
+            `openReceiverHeadRepeats` reads these occurrences and is compared with C#. -/
         example (rec : EvalRec) (name member : Ident) (fallback : Expr) (caller : EvalCtx) :
             ∃ k : Option Algorithm → EvalM Algorithm,
               EvalBody.resolveCalleeAlg rec (.dotMember (.resolve name) member fallback none) caller =
@@ -511,7 +551,7 @@ public static class OpenConsumptionTrace
         /-- (4) A HEAD REACHED THROUGH ARGUMENTLESS EDGES (`Lib.Box.Mk(0)`, December 2026): a dot form's classification
             resolves its WHOLE receiver path first, whatever its shape, and an argumentless edge resolves its own receiver
             first, so the path's first consuming step is its head's noted lookup (the `.resolve` pin above) in the cell's
-            own context. The member route's callee phase projects the same path from its head again (NOT IN C#). -/
+            own context. The member route's callee phase projects the same path from its head again, in both engines. -/
         example (rec : EvalRec) (receiver : Expr) (member : Ident) (fallback : Expr) (args : OutputBundle) (caller : EvalCtx)
             (values : ValEnv) :
             ∃ k : Option Algorithm → EvalM PlanRoute,
@@ -910,8 +950,7 @@ public static class OpenConsumptionTrace
             the cell's own context (the pins above, (4) for a path) — with the selection that lookup consumed
             (`openConsumptionOf?`) when an `open` provided it, in allocation order (the order the receivers' computations
             began). With `repeats`, only the cells whose recorded route is the member route `.call`: their execution's
-            callee phase consumed the same selection AGAIN (pins (3) and (4) of the head site), a Lean-only occurrence C#
-            does not have. -/
+            callee phase consumed the same selection AGAIN (pins (3) and (4) of the head site), right after the route. -/
         def openReceiverHeadConsumptionObservations (c : ProgramCase) (repeats : Bool) :
             Option (List OpenConsumptionObservation) := do
           let (_, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
@@ -974,8 +1013,7 @@ public static class OpenConsumptionTrace
         def openReceiverHeadConsumptions (c : ProgramCase) : Option (List String) := do
           return openTrace (← openReceiverHeadConsumptionObservations c false)
 
-        /-- LEAN ONLY, NOT COMPARED: the member routes' second head lookups (their callee phases), in receiver allocation
-            order. C# reuses the member its route selected and consumes nothing there. -/
+        /-- The member routes' second head lookups (their executions' callee phases), in receiver allocation order. -/
         def openReceiverHeadRepeats (c : ProgramCase) : Option (List String) := do
           return openTrace (← openReceiverHeadConsumptionObservations c true)
 
@@ -992,13 +1030,13 @@ public static class OpenConsumptionTrace
           | .completed (.ok _) => "ok"
           | .completed (.error err) => "err " ++ errCategory err
 
-        /-- LEAN ONLY, NOT COMPARED — THE EARLY ROUTE'S EVIDENCE (HP-25, December 2026): every plan of an argument-bearing
-            dot form over a written head path supplied in a context a retained cell marked, in allocation order, with the
-            route its first route-dependent operation recorded (`NeedCell.route`; written once, and only by a classification
-            that was admitted) and its VALUE state. A recorded member route `call` beside a VALUE refused at the head's step
-            is the trace of the Lean-only repeat: the classification consumed the head and was admitted, and the execution's
-            callee phase (pin (3)) consumed it again and was refused. C# executes over the member its route selected
-            (`Evaluator.PlanRoute.Wired`) and consumes nothing there. -/
+        /-- LEAN ONLY — THE EARLY ROUTE'S EVIDENCE (HP-25, December 2026): every plan of an argument-bearing dot form over a
+            written head path supplied in a context a retained cell marked, in allocation order, with the route its first
+            route-dependent operation recorded (`NeedCell.route`; written once, and only by a classification that was
+            admitted) and its VALUE state. A recorded member route `call` beside a VALUE refused at the head's step is the
+            trace of the held member call's rule (ledger R-1, owner decision 2026-12-05): the classification consumed the head
+            and was admitted, and the execution's callee phase (pin (3)) consumed it again and was refused. C# keeps no such
+            heap; its own record of those consumptions is `OpenSelectionSite.PlainRouteRepeat`. -/
         def openPlanRouteStates (c : ProgramCase) : Option (List String) := do
           let (_, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
           guard (state.needs.size ≤ 1024)
@@ -1150,8 +1188,8 @@ public static class OpenConsumptionTrace
             the receiver site). Nothing else an execution reads is fresh: the route is classified once and recorded
             (`NeedPlan.routeOf`, pins below), the VALUE is memoized in the cell (`NeedDemand.step`) and never written by an
             invocation, and the callee cell is recorded once (`NeedPlan.calleeCell`) with its CALLABLE memoized. A member route's
-            callee phase reads the receiver's HEAD again (the Lean-only repeat of HP-25, never compared) and the `.Algorithm`
-            route reads its callee cell, so neither plan is a candidate. C#: `OpenSelectionSite.InvokeCallee`. -/
+            callee phase reads the receiver's HEAD again (in both engines, ledger R-1; not compared for a plain plan) and the
+            `.Algorithm` route reads its callee cell, so neither plan is a candidate. C#: `OpenSelectionSite.InvokeCallee`. -/
         example (rec : EvalRec) (a : Nat) :
             EvalBody.invokeCallReferenceValue rec (.callRef a) = NeedPlan.invoke rec.planRoute ⟨a⟩ :=
           rfl

@@ -42,14 +42,14 @@ were proved PARAMETRIC in all three and stay so: the proofs never unfold them, t
 whatever outcome and state the validator yields and whatever tree identification yields
 (`runResultWith_oneCall`), and they assume no reachable-state, address or admission premise. What
 validation DOES is `ValidationFrame`: it is the lift of the pure public admission check
-`checkProgramAdmission`, so it returns that check's outcome and its entry state
-(`validate_runState`), fails only with a `ValidatorError` and never yields the incomplete outcome
-(`validate_frame`, `validate_never_incomplete`), and its outcome does not depend on the entry state
-(`validate_state_independent`); for every evaluator answer the composition is the root step from
-the entry state or the check's error with that state (`runResultWith_split_pure`); identification
-keeps the root constructor (`identify_root_shape`);
-and the public run keeps the address invariant from every `Inv` entry state (`public_inv`,
-`public_inv_from_empty`). What identification and root wiring do to identities is
+`checkProgramAdmission`, translated by `AdmissionViolation.toError`, so it returns that check's
+translated outcome and its entry state (`validate_runState`), fails only with a `ValidatorError`
+and never yields the incomplete outcome (`validate_frame`, `validate_never_incomplete`), and its
+outcome does not depend on the entry state (`validate_state_independent`); for every evaluator
+answer the composition is the root step from the entry state or the error of the check's
+violation with that state (`runResultWith_split_pure`); identification keeps the root constructor
+(`identify_root_shape`); and the public run keeps the address invariant from every `Inv` entry
+state (`public_inv`, `public_inv_from_empty`). What identification and root wiring do to identities is
 `CallableIdentityProvenance` § Entry and preparation.
 
 NOT claimed here: the admitted set (which trees validation accepts — `AdmittedSet`, E-6 Tier 3,

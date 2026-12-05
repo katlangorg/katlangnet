@@ -4437,9 +4437,11 @@ public static partial class Evaluator
     /// <summary>
     /// Shared pre-evaluation validation gate for every prebuilt-AST entry point.
     /// Lean: the validation pass <c>runResultM</c> runs before any evaluation
-    /// (<c>validateExplicitParamOutputInvariantExpr</c>). Representable violations map
-    /// onto Lean's validation errors; C# also rejects collecting clause binders,
-    /// whose kind Lean's clause AST cannot express. A malformed hand-built tree — for
+    /// (<c>validateExplicitParamOutputInvariantExpr</c>), whose check returns an
+    /// <c>AdmissionViolation</c>; this switch is its translation, <c>AdmissionViolation.toError</c>.
+    /// Every violation but one maps onto a Lean case. C# also rejects a <c>meta</c> clause binder
+    /// (<see cref="PreEvaluationAstViolation.MetaClauseBinder"/>), whose kind Lean's clause AST cannot
+    /// express, with the invalid-meta diagnostic. A malformed hand-built tree — for
     /// example a conditional with mismatched branch arities — is rejected here,
     /// before branch matching, optimizer planning, or any evaluation, exactly
     /// where Lean rejects it. Runs after <see cref="StructuralPreflight"/> because

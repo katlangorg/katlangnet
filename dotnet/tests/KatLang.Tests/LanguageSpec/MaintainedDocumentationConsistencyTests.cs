@@ -653,6 +653,14 @@ public class MaintainedDocumentationConsistencyTests
             @"\.Algorithm`?\s+route\s+(?:fact|check|decision|classification|test)\s+(?:itself\s+)?(?:records|notes)\s+(?:the\s+)?(?:selected\s+|admitted\s+|declared\s+)?member\b",
             "the `.Algorithm` route check recording the selected member on a retained cell (superseded by the owner decision of 2026-12-04: the member is recorded where it is consumed)"
         },
+        // THE HELD MEMBER CALL (owner decision of 2026-12-05, ledger R-1 Option A; Lean `NeedPlan.calleeAlong`): every actual
+        // execution of a held member call selects its member path again under the access state of that execution, in both
+        // engines. So no current text says that the member route executes over (or reuses) the member its route selected,
+        // names the removed `PlanRoute.Wired`, or calls the member route's second head read a Lean-only repeat.
+        {
+            @"\b(?:reuses|executes\s+over)\s+the\s+(?:selected\s+)?member\s+(?:its|the)\s+route\s+selected\b|\bPlanRoute\.Wired\b|\bLean-only\s+(?:head\s+)?repeat\b",
+            "a held member call executing over the member its route selected, its second head read Lean-only (superseded by the owner decision of 2026-12-05: every execution selects the member again)"
+        },
     };
 
     [Theory]

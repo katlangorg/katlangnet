@@ -20,6 +20,18 @@ function New-FrozenClaim($Row, $Module, $Namespace, [string[]]$Names, [switch]$Q
 # The names here are the spellings used in the ledger. A supported import can re-export
 # a declaration from another module, so exercise each import in a separate Lean consumer.
 $claims = @(
+    New-FrozenClaim 'E-6' 'PureAdmission' 'KatLang.PureAdmission' @(
+        'legacyBranchArities_eq', 'legacyAlgorithmTree_eq', 'legacyScopeTree_eq', 'legacyExprTree_eq'
+        'legacyValidate_eq', 'legacyValidateAlgorithm_eq', 'legacyValidate_runState'
+        'legacyValidateAlgorithm_runState', 'legacyRunResultM_eq'
+    )
+    New-FrozenClaim 'E-6' 'TypedAdmission' 'KatLang.TypedAdmission' @(
+        'untypedBranchArities_eq', 'untypedAlgorithmTree_eq', 'untypedScopeTree_eq', 'untypedExprTree_eq'
+        'untypedAliasDeclarationViolation_eq', 'untypedHostProvenanceViolation_eq'
+        'untypedCheckProgramAdmission_eq', 'untypedCheckAlgorithmAdmission_eq', 'untypedValidate_eq'
+        'untypedValidateAlgorithm_eq', 'untypedValidate_runState', 'untypedValidateAlgorithm_runState'
+        'untypedRunResultM_eq'
+    )
     New-FrozenClaim 'E-27' 'BodyAdmission' 'KatLang.BodyAdmission' @(
         'legacyReadRows_eq', 'legacyPreparedCore_eq', 'legacyExplicitItems_eq', 'step_eq_legacy'
         'fuel_eq_legacy'

@@ -206,6 +206,9 @@ internal sealed class EvaluationObservations
     /// </summary>
     public OpenSelectionObservations? OpenSelections { get; init; }
 
+    /// <summary>A held plan's structural member selection, at classification or execution, with its access verdict.</summary>
+    internal Action<Evaluator.InvocationPlan, bool, EvalError?>? PlannedMemberSelected { get; init; }
+
     internal void RecordOpenTargetAdmissions(int entries)
         => OpenTargetAdmissionEntryCount = checked(OpenTargetAdmissionEntryCount + entries);
 

@@ -1,5 +1,12 @@
 # A held member call can distinguish Lean and C# in ordinary source
 
+> **Status (2026-12-05).** The owner chose Option A: every execution of a held
+> member call resolves its member path again under the access state of that
+> execution, as Lean already did. C# now refuses W too, and all 29 source
+> variants and both calibrations agree (see
+> [After the owner decision](#after-the-owner-decision-2026-12-05) below). The
+> sections before it record the divergence as it was measured.
+
 On `8ee0a3cefd0454fe9fa5b315284766e2cc19f4c1`, C# returns
 `S[7, L[6], L[6], 1, 6]` (five emitted values) for [witness.kat](witness.kat).
 Lean refuses the second read of `Box.Mk` with
@@ -15,7 +22,7 @@ the existing HP-25 controls. The additional Lean module provides the C# prelude
 for the exposure judgment.
 
 ```powershell
-dotnet test ./dotnet/tests/KatLang.Tests/KatLang.Tests.csproj --filter "FullyQualifiedName~EarlyRoute_CSharpConsumesTheHeadOnlyBeforeTheExecution"
+dotnet test ./dotnet/tests/KatLang.Tests/KatLang.Tests.csproj --filter "FullyQualifiedName~EarlyRoute_EachExecutionSelectsTheHeldMemberAgain"
 cd lean
 lake build CoreTests.HostParentDifferential
 lake build CoreTests.ExposureJudgment
@@ -134,10 +141,42 @@ alias.
 The current records are row R-1 of the
 [formal correspondence ledger](../../formal-correspondence-ledger.md), "From
 ordinary source" in the R-1 section of
-[differential-observations.md](../../differential-observations.md), item 10 of
+[differential-observations.md](../../differential-observations.md), items 10 and 12 of
 R-1 in [decision-lineages.md](../../../constitution/decision-lineages.md) and
 "Neutrality" in
-[evaluator-and-hosting.md](../../language-rules/evaluator-and-hosting.md). Two
-owner decisions stay open: which of W's two outcomes is right, and whether the
-static exposure judgment should account for what a returned callable leads an
-exported evaluation back to.
+[evaluator-and-hosting.md](../../language-rules/evaluator-and-hosting.md). The
+owner settled W's execution rule on 2026-12-05. Whether static exposure should
+account for what a returned callable leads an exported evaluation back to stays open.
+
+## After the owner decision, 2026-12-05
+
+Option A of the decision brief: selecting a dotted member while its enclosing
+call is attached records the selection, and every actual execution of the held
+member call resolves its argumentless member path again in the plan's captured
+context, under the access state in effect at that execution. C# implements it
+in `Evaluator.ResolvePlannedMember` (`dotnet/src/KatLang/Evaluator.CallPlans.cs`),
+which repeats the route's own selection at each execution; the route itself stays
+recorded. The commands above were re-run over `main` @ `06bc4999` with the
+change. The generated `Replay.lean` and Lean's output are byte-identical to the
+run before the change; the C# results now equal Lean's for all 29 source
+variants and both calibrations (before the change 17 source variants and the
+forced calibration differed).
+
+| Input | C# before | C# after and Lean | Published by C# after / Lean |
+|---|---|---|---|
+| W | `S[7, L[6], L[6], 1, 6]`, P,Q published | `localOnlyProperty [Mk, captured]` at `Box.Mk(5)` (10:28) | P / P |
+| WC1: `A(1)` → `A(0)` | `localOnlyProperty [Mk, captured]` | Same, at the first selection | P / P |
+| WC2: final `B(2)` → `B(1)[0]` | `S[7, L[6], L[6], 1, 6]`, P published | Same | P / P |
+
+Lean's diagnostic for W is `localOnlyProperty "Box" "Mk"
+(localCapturedAncestorParams ["y"])` under the frames `call to B`, three `call
+to if` and `dotCall .Mk of Box`. C# reports the same payload and frames and
+locates the call at 10:28–10:37. `HeldMemberCallExecutionTests` checks that span
+and the order and outcome of the direct `Mk` reads for W, WC1 and WC2. A repeated invocation of
+one held call (`[v]` → `[Cap(v).Invoke()]`, `Cap(v).Arguments.count` →
+`Cap(v).Invoke()`) is admitted at its attached execution in `A(1)` and refused
+at its second execution under `Q`; before the change C# returned
+`S[7, L[6], L[6], 6, 6]`, which both engines still return when both executions
+are attached. W, WC1, WC2 and the repeated invocation with its controls are
+host-parent corpus cases HP-25o…t, compared with Lean on every run of the
+differential, so this replay is no longer their only check.

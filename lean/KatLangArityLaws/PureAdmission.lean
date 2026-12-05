@@ -1,16 +1,16 @@
-import KatLangArityLaws.ValidationFrame
+import KatLangArityLaws.TypedAdmission
 
-open KatLang KatLang.ValidationFrame
+open KatLang KatLang.ValidationFrame KatLang.TypedAdmission
 
 /-!
 # E-6: the pure public admission check is the former validation
 
 The pre-evaluation validation walk of `lean/KatLang.lean` — `validateConditionalBranchArities` and
-the mutual `validateAlgorithmTree` / `validateScopeTree` / `validateExprTree` — returns
-`Except Error Unit`. The public admission checks `checkProgramAdmission` and
-`checkAlgorithmAdmission` add the host provenance check, and each public `EvalM` entry is ONE
-explicit lift of its check: `validateExplicitParamOutputInvariantExpr e` is
-`monadLift (checkProgramAdmission e)` and `validateExplicitParamOutputInvariant a name` is
+the mutual `validateAlgorithmTree` / `validateScopeTree` / `validateExprTree` — became pure at
+this change: it returned `Except Error Unit`. The public admission checks `checkProgramAdmission`
+and `checkAlgorithmAdmission` added the host provenance check, and each public `EvalM` entry became
+ONE explicit lift of its check: `validateExplicitParamOutputInvariantExpr e` was
+`monadLift (checkProgramAdmission e)` and `validateExplicitParamOutputInvariant a name` was
 `monadLift (checkAlgorithmAdmission a name)`. `runResultM` still runs the program entry on the
 identified program, before root wiring and evaluation. Through commit `412b3f43` the walk itself was
 an `EvalM Unit` computation.
@@ -19,18 +19,25 @@ This module is the FROZEN LAYER of that change:
 
 * **The former definitions** (§ 1): the six validation definitions and `runResultM` as they stood
   at `412b3f43`, verbatim except for the `legacy` names of the definitions and of the calls between
-  them.
+  them, and for the host provenance check they call: `TypedAdmission.untypedHostProvenanceViolation?`,
+  that check frozen as it stood at `06bc4999`, before it became typed.
 * **The lift** (§ 2): `monadLift` from `Except Error` into `EvalM` commutes with everything the
   walk is written with — `pure`, binds, an early error, `if`, `for` loops and `attach`ed `forM`s
   (`lift_pure`, `lift_bind`, `lift_error_bind`, `lift_ite`, `lift_forIn`, `lift_forM`).
 * **The equivalence** (§ 3), for EVERY input, including any host-built tree, malformed or not:
-  the former walk is the lift of the current walk (`legacyBranchArities_eq`,
+  the former walk is the lift of the pure walk (`legacyBranchArities_eq`,
   `legacyAlgorithmTree_eq`, `legacyScopeTree_eq`, `legacyExprTree_eq`). The former public entries
   ARE the current ones as `EvalM` computations (`legacyValidate_eq`, `legacyValidateAlgorithm_eq`).
   So from every entry state they give the same success or failure, the same first error with its
   payload, and the same returned state, namely the entry state (`legacyValidate_runState`,
   `legacyValidateAlgorithm_runState`). The former public run IS `runResultM` for every program,
   every root-row input and every entry state (`legacyRunResultM_eq`).
+
+The pure walk and checks these statements name are the `Except Error Unit` definitions of this
+change. Since the admission check became typed (`AdmissionViolation`), they are frozen in
+`TypedAdmission` (`untyped*`), which proves each of them the translation of its typed successor
+(`AdmissionViolation.toError`) for every input; the statements over the public entries and the run
+name the current definitions unchanged.
 
 The kernel checks the equalities; that the frozen copies are the former source text is a source
 comparison.
@@ -168,13 +175,13 @@ end
 
 /-- The former `validateExplicitParamOutputInvariant`. -/
 def legacyValidateExplicitParamOutputInvariant (a : Algorithm) (name : Ident := "conditional") : EvalM Unit := do
-  if let some message := hostProvenanceViolation? (.algorithmExpr a) then
+  if let some message := untypedHostProvenanceViolation? (.algorithmExpr a) then
     .error (Error.illegalInEval message)
   legacyValidateAlgorithmTree a name [] a.aliasCount
 
 /-- The former `validateExplicitParamOutputInvariantExpr`. -/
 def legacyValidateExplicitParamOutputInvariantExpr (e : Expr) : EvalM Unit := do
-  if let some message := hostProvenanceViolation? e then
+  if let some message := untypedHostProvenanceViolation? e then
     .error (Error.illegalInEval message)
   legacyValidateExprTree e [] e.aliasCount
 
@@ -275,8 +282,8 @@ attribute [local congr] forIn_congr_mem forM_congr_mem
 /-! ## 3. The equivalence, for every input -/
 
 theorem legacyBranchArities_eq (name : Ident) (a : Algorithm) :
-    legacyValidateConditionalBranchArities name a = monadLift (validateConditionalBranchArities name a) := by
-  unfold legacyValidateConditionalBranchArities validateConditionalBranchArities
+    legacyValidateConditionalBranchArities name a = monadLift (untypedValidateConditionalBranchArities name a) := by
+  unfold legacyValidateConditionalBranchArities untypedValidateConditionalBranchArities
   cases h1 : a.validateBranchArities with
   | some p => obtain ⟨e, c⟩ := p; rfl
   | none =>
@@ -301,11 +308,11 @@ mutual
 /-- **THE FORMER WALK IS THE LIFTED WALK** over an algorithm tree, for every tree, label, chain and
     alias count. -/
 theorem legacyAlgorithmTree_eq (a : Algorithm) (name : Ident) (chain : List Algorithm) (aliases : Nat) :
-    legacyValidateAlgorithmTree a name chain aliases = monadLift (validateAlgorithmTree a name chain aliases) := by
+    legacyValidateAlgorithmTree a name chain aliases = monadLift (untypedValidateAlgorithmTree a name chain aliases) := by
   have ihE := fun (x : Expr) (_ : sizeOf x < sizeOf a) c k => legacyExprTree_eq x c k
   have ihA := fun (x : Algorithm) (_ : sizeOf x < sizeOf a) n c k => legacyAlgorithmTree_eq x n c k
   have ihS := fun (x : ScopeCtx) (_ : sizeOf x < sizeOf a) k => legacyScopeTree_eq x k
-  rw [legacyValidateAlgorithmTree.eq_def, validateAlgorithmTree.eq_def]
+  rw [legacyValidateAlgorithmTree.eq_def, untypedValidateAlgorithmTree.eq_def]
   dsimp only
   generalize (if a.isModuleRoot = true then ([] : List Algorithm) else chain) = ch
   cases a with
@@ -330,11 +337,11 @@ decreasing_by all_goals (simp_wf; assumption)
 
 /-- The former walk is the lifted walk over a host-built parent scope. -/
 theorem legacyScopeTree_eq (s : ScopeCtx) (aliases : Nat) :
-    legacyValidateScopeTree s aliases = monadLift (validateScopeTree s aliases) := by
+    legacyValidateScopeTree s aliases = monadLift (untypedValidateScopeTree s aliases) := by
   have ihE := fun (x : Expr) (_ : sizeOf x < sizeOf s) c k => legacyExprTree_eq x c k
   have ihA := fun (x : Algorithm) (_ : sizeOf x < sizeOf s) n c k => legacyAlgorithmTree_eq x n c k
   have ihS := fun (x : ScopeCtx) (_ : sizeOf x < sizeOf s) k => legacyScopeTree_eq x k
-  rw [legacyValidateScopeTree.eq_def, validateScopeTree.eq_def]
+  rw [legacyValidateScopeTree.eq_def, untypedValidateScopeTree.eq_def]
   cases s with
   | mk parent? ps op pr out bs act id =>
   cases parent? <;> dsimp only <;>
@@ -345,10 +352,10 @@ decreasing_by all_goals (simp_wf; assumption)
 
 /-- The former walk is the lifted walk over an expression. -/
 theorem legacyExprTree_eq (e : Expr) (chain : List Algorithm) (aliases : Nat) :
-    legacyValidateExprTree e chain aliases = monadLift (validateExprTree e chain aliases) := by
+    legacyValidateExprTree e chain aliases = monadLift (untypedValidateExprTree e chain aliases) := by
   have ihE := fun (x : Expr) (_ : sizeOf x < sizeOf e) c k => legacyExprTree_eq x c k
   have ihA := fun (x : Algorithm) (_ : sizeOf x < sizeOf e) n c k => legacyAlgorithmTree_eq x n c k
-  rw [legacyValidateExprTree.eq_def, validateExprTree.eq_def]
+  rw [legacyValidateExprTree.eq_def, untypedValidateExprTree.eq_def]
   cases e
   all_goals (try cases ‹Option (List Expr)›)
   all_goals dsimp only
@@ -362,18 +369,20 @@ end
     computations. -/
 theorem legacyValidate_eq (e : Expr) :
     legacyValidateExplicitParamOutputInvariantExpr e = validateExplicitParamOutputInvariantExpr e := by
-  unfold legacyValidateExplicitParamOutputInvariantExpr validateExplicitParamOutputInvariantExpr
-    checkProgramAdmission
-  cases hostProvenanceViolation? e with
+  rw [← untypedValidate_eq]
+  unfold legacyValidateExplicitParamOutputInvariantExpr untypedValidateExplicitParamOutputInvariantExpr
+    untypedCheckProgramAdmission
+  cases untypedHostProvenanceViolation? e with
   | none => simp only [legacyExprTree_eq]
   | some m => simp only [↓error_bind, ↓lift_error_bind]
 
 /-- The former validation of one algorithm tree is the current one, for every tree and label. -/
 theorem legacyValidateAlgorithm_eq (a : Algorithm) (name : Ident) :
     legacyValidateExplicitParamOutputInvariant a name = validateExplicitParamOutputInvariant a name := by
-  unfold legacyValidateExplicitParamOutputInvariant validateExplicitParamOutputInvariant
-    checkAlgorithmAdmission
-  cases hostProvenanceViolation? (.algorithmExpr a) with
+  rw [← untypedValidateAlgorithm_eq]
+  unfold legacyValidateExplicitParamOutputInvariant untypedValidateExplicitParamOutputInvariant
+    untypedCheckAlgorithmAdmission
+  cases untypedHostProvenanceViolation? (.algorithmExpr a) with
   | none => simp only [legacyAlgorithmTree_eq]
   | some m => simp only [↓error_bind, ↓lift_error_bind]
 
@@ -381,13 +390,15 @@ theorem legacyValidateAlgorithm_eq (a : Algorithm) (name : Ident) :
     public admission check — success, or its first error with that error's payload — and the entry
     state itself. -/
 theorem legacyValidate_runState (e : Expr) (s : EvalState) :
-    (legacyValidateExplicitParamOutputInvariantExpr e).runState s = (checkProgramAdmission e, s) := by
-  rw [legacyValidate_eq, validate_runState]
+    (legacyValidateExplicitParamOutputInvariantExpr e).runState s = (untypedCheckProgramAdmission e, s) := by
+  rw [legacyValidate_eq, ← untypedValidate_eq]
+  exact lift_runState _ _
 
 /-- The same for the former validation of one algorithm tree. -/
 theorem legacyValidateAlgorithm_runState (a : Algorithm) (name : Ident) (s : EvalState) :
-    (legacyValidateExplicitParamOutputInvariant a name).runState s = (checkAlgorithmAdmission a name, s) := by
-  rw [legacyValidateAlgorithm_eq, validateAlgorithm_runState]
+    (legacyValidateExplicitParamOutputInvariant a name).runState s = (untypedCheckAlgorithmAdmission a name, s) := by
+  rw [legacyValidateAlgorithm_eq, ← untypedValidateAlgorithm_eq]
+  exact lift_runState _ _
 
 /-- **THE FORMER PUBLIC RUN IS THE CURRENT ONE**, for every program and every root-row input:
     equal `EvalM` computations, so from every entry state the same outcome and the same final state. -/

@@ -39,10 +39,19 @@ internal enum OpenSelectionSite : byte
     /// <see cref="OpenSelectionObservations.NoteLinkReceiver"/> registered; Lean <c>classifyPlanRouteWith</c>'s receiver
     /// resolution, the first step of the VALUE of the receiver cell <c>NeedLink.receiverCell</c> allocates and demands at
     /// once). Since December 2026 also a head reached through argumentless edges (<c>Lib.Box.Mk(0)</c>: <c>Lib</c>,
-    /// <see cref="OpenSelectionObservations.HeadNameOf"/>). Lean's member route resolves the head once more in its callee
-    /// phase; C# reuses the route's member.
+    /// <see cref="OpenSelectionObservations.HeadNameOf"/>). A member route resolves the head once more when it executes
+    /// (<see cref="ReceiverHeadRepeat"/>).
     /// </summary>
     ReceiverHead,
+
+    /// <summary>
+    /// The HEAD NAME of a supplied link's dotted receiver that its MEMBER ROUTE's execution resolves AGAIN (ledger R-1, the
+    /// held member call; owner decision 2026-12-05): right after the route's classification
+    /// (<see cref="ReceiverHead"/>), the receiver cell's VALUE execution selects the member path again in its callee phase
+    /// (<c>Evaluator.ResolvePlannedMember</c>; Lean <c>NeedPlan.executeAlong</c> → <c>NeedPlan.calleeAlong</c> →
+    /// <c>resolveCalleeAlg</c>), at the same receiver ordinal. Compared with Lean's <c>openReceiverHeadRepeats</c>.
+    /// </summary>
+    ReceiverHeadRepeat,
 
     /// <summary>
     /// The CALLEE NAME of a PLAIN supplied call's plan — an <c>Evaluator.InvocationPlan</c> over a call of a written name that
@@ -61,9 +70,20 @@ internal enum OpenSelectionSite : byte
     /// classification (<c>Evaluator.ComputePlanRoute</c>; Lean <c>classifyPlanRouteWith</c>), which the plan's first
     /// route-dependent operation runs: its VALUE, <c>.Arguments</c>, <c>.Algorithm</c>, a loop's setup or an <c>Invoke()</c>.
     /// Ordered as the classifications ran (December 2026, <c>openPlainRouteConsumptions</c>). A planned invocation's name
-    /// receiver is consumed here by the route and at <see cref="InvocationReceiver"/> by its later receiver read.
+    /// receiver is consumed here by the route and at <see cref="InvocationReceiver"/> by its later receiver read; a member
+    /// route's head is consumed again by each execution (<see cref="PlainRouteRepeat"/>).
     /// </summary>
     PlainRouteHead,
+
+    /// <summary>
+    /// The HEAD NAME of a PLAIN supplied dotted plan on the MEMBER ROUTE that EACH EXECUTION resolves again (ledger R-1, the
+    /// held member call; owner decision 2026-12-05): its VALUE and every <c>Invoke()</c> select the member path anew in the
+    /// plan's own context, under the access state of that execution (<c>Evaluator.ResolvePlannedMember</c>; Lean
+    /// <c>NeedPlan.executeAlong</c> → <c>NeedPlan.calleeAlong</c> → <c>resolveCalleeAlg</c>), at the plan's plain ordinal
+    /// (<see cref="OpenSelectionObservations.PlainPlanOrdinal"/>), once per execution. Recorded and counted, NOT compared: Lean's
+    /// trace keeps no order of these executions (its <c>openPlanRouteStates</c> pins each plan's recorded route and VALUE state).
+    /// </summary>
+    PlainRouteRepeat,
 
     /// <summary>
     /// The CALLEE NAME that ONE <c>Invoke()</c> EXECUTION of a plan reads afresh (December 2026): the written callee of a call
@@ -73,9 +93,9 @@ internal enum OpenSelectionSite : byte
     /// <c>NeedPlan.executeAlong</c>'s callee phase). Every execution consumes it once, in execution order (each receives the
     /// next ordinal, <see cref="OpenSelectionObservations.InvokeExecutionOrdinal"/>), unlike the plan's route classification
     /// (<see cref="PlainRouteHead"/>, once), its memoized VALUE (<see cref="PlainCallCallee"/>, once) and its callee cell's
-    /// memoized projection (<see cref="SuppliedName"/>, once). A member route consumes nothing here (C# reuses the member its
-    /// route selected; Lean's re-read of the head is the HP-25 divergence) and the <c>.Algorithm</c> route reads its callee
-    /// cell.
+    /// memoized projection (<see cref="SuppliedName"/>, once). A member route's execution reads its receiver's HEAD again
+    /// instead (<see cref="PlainRouteRepeat"/>, <see cref="ReceiverHeadRepeat"/>) and the <c>.Algorithm</c> route reads its
+    /// callee cell.
     /// </summary>
     InvokeCallee,
 
@@ -119,12 +139,14 @@ internal sealed record ObservedOpenTargetStep(
 /// <see cref="OpenSelectionSite.Other"/>). <paramref name="Complete"/> is false when the observation's bound cut the
 /// steps short. <paramref name="Receiver"/> is, at a receiver site, the ordinal of the consuming receiver among the
 /// run's receivers of that site in allocation order — the supplied links' written-name call receivers
-/// (<see cref="OpenSelectionSite.LinkReceiverCallee"/>) and dotted receivers (<see cref="OpenSelectionSite.ReceiverHead"/>,
-/// <see cref="OpenSelectionObservations.NoteLinkReceiver"/>), the planned invocations' receivers
-/// (<see cref="OpenSelectionSite.InvocationReceiver"/>, <see cref="OpenSelectionObservations.NoteInvocationReceiver"/>) —
-/// at a plain plan's site the ordinal of the consuming plan among the plain plans in the order their attributed lookups
-/// began (<see cref="OpenSelectionSite.PlainCallCallee"/>, <see cref="OpenSelectionSite.PlainRouteHead"/>,
-/// <see cref="OpenSelectionObservations.PlainPlanOrdinal"/>), at the invoke site the ordinal of the consuming <c>Invoke()</c>
+/// (<see cref="OpenSelectionSite.LinkReceiverCallee"/>) and dotted receivers (<see cref="OpenSelectionSite.ReceiverHead"/>
+/// and <see cref="OpenSelectionSite.ReceiverHeadRepeat"/>, <see cref="OpenSelectionObservations.NoteLinkReceiver"/>), the
+/// planned invocations' receivers (<see cref="OpenSelectionSite.InvocationReceiver"/>,
+/// <see cref="OpenSelectionObservations.NoteInvocationReceiver"/>) — at a plain plan's site the ordinal of the consuming
+/// plan among the plain plans in the order their attributed lookups began (<see cref="OpenSelectionSite.PlainCallCallee"/>,
+/// <see cref="OpenSelectionSite.PlainRouteHead"/>, and each execution of a member route at
+/// <see cref="OpenSelectionSite.PlainRouteRepeat"/>; <see cref="OpenSelectionObservations.PlainPlanOrdinal"/>), at the invoke
+/// site the ordinal of the consuming <c>Invoke()</c>
 /// execution among the run's attributed executions (<see cref="OpenSelectionSite.InvokeCallee"/>,
 /// <see cref="OpenSelectionObservations.InvokeExecutionOrdinal"/>), and null elsewhere. <c>InvokeTick</c> records the
 /// language tick counter immediately before this execution's named lookup.
@@ -152,11 +174,13 @@ internal sealed record ObservedOpenSelection(
 /// ordered target evidence each consumption carries — replayed from the level states' memoized admissions, their
 /// remembered ranges expanded — and the steps the production replay noted from it. The host-parent differential
 /// compares the evidence of every consumption at a supplied name's projection, at a supplied link receiver's callee, at
-/// a planned <c>.Algorithm</c> invocation's receiver, at a supplied link's dotted receiver's head, at a plain supplied
-/// call's callee, at a plain supplied dotted plan's route head and at each <c>Invoke()</c> execution's callee with the Lean
-/// model's at the same occurrence (<c>HostParentDifferentialTests</c>; <c>openConsumptions</c>, <c>openReceiverConsumptions</c>,
-/// <c>openInvocationReceiverConsumptions</c>, <c>openReceiverHeadConsumptions</c>, <c>openPlainCallConsumptions</c>,
-/// <c>openPlainRouteConsumptions</c>, <c>openInvokeCalleeConsumptions</c>).
+/// a planned <c>.Algorithm</c> invocation's receiver, at a supplied link's dotted receiver's head and again at its member
+/// route's execution, at a plain supplied call's callee, at a plain supplied dotted plan's route head and at each
+/// <c>Invoke()</c> execution's callee with the Lean model's at the same occurrence (<c>HostParentDifferentialTests</c>;
+/// <c>openConsumptions</c>, <c>openReceiverConsumptions</c>, <c>openInvocationReceiverConsumptions</c>,
+/// <c>openReceiverHeadConsumptions</c>, <c>openReceiverHeadRepeats</c>, <c>openPlainCallConsumptions</c>,
+/// <c>openPlainRouteConsumptions</c>, <c>openInvokeCalleeConsumptions</c>). A plain plan's member-route executions are
+/// recorded (<see cref="OpenSelectionSite.PlainRouteRepeat"/>) and not compared.
 /// <para>Internal, test-only C# instrumentation, never language semantics. Created only by a test that asks for it:
 /// an ordinary run, or an observed run without it, records nothing and allocates nothing. Recording never influences
 /// evaluation — no demand, note, checkpoint or effect is added — and one instance belongs to one run; it is
@@ -213,10 +237,11 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
             [.. step.Member.RequiredAncestorParameters], [.. step.Serials]);
 
     /// <summary>
-    /// A consuming lookup attributed to a compared site (<see cref="OpenSelectionSite.SuppliedName"/>,
+    /// A consuming lookup attributed to an observed site (<see cref="OpenSelectionSite.SuppliedName"/>,
     /// <see cref="OpenSelectionSite.LinkReceiverCallee"/>, <see cref="OpenSelectionSite.InvocationReceiver"/>,
-    /// <see cref="OpenSelectionSite.ReceiverHead"/>, <see cref="OpenSelectionSite.PlainCallCallee"/>,
-    /// <see cref="OpenSelectionSite.PlainRouteHead"/> or <see cref="OpenSelectionSite.InvokeCallee"/>): the run's open-level
+    /// <see cref="OpenSelectionSite.ReceiverHead"/>, <see cref="OpenSelectionSite.ReceiverHeadRepeat"/>,
+    /// <see cref="OpenSelectionSite.PlainCallCallee"/>, <see cref="OpenSelectionSite.PlainRouteHead"/>,
+    /// <see cref="OpenSelectionSite.PlainRouteRepeat"/> or <see cref="OpenSelectionSite.InvokeCallee"/>): the run's open-level
     /// counts at its entry and, at a receiver, plain plan or invoke site, the receiver's ordinal among that site's registered
     /// receivers (<see cref="PlainPlanOrdinal"/> for a plain plan, <see cref="InvokeExecutionOrdinal"/> for an execution).
     /// </summary>
@@ -322,10 +347,11 @@ internal sealed class OpenSelectionObservations(int maxConsumptions = 1024, int 
 
     /// <summary>
     /// The ordinal of a PLAIN supplied plan — one no supplied link's receiver registry holds — whose consuming lookup is
-    /// about to be attributed (<see cref="OpenSelectionSite.PlainCallCallee"/>, <see cref="OpenSelectionSite.PlainRouteHead"/>):
-    /// registered by its first attribution, so ordinals follow the order those lookups began — the DEMAND order, which a
-    /// plain supplied cell does not share with its allocation order. A plan attributed a second time keeps its ordinal,
-    /// and the comparison's normalization refuses that repeat. Null, with <see cref="Overflowed"/> set, once the bound is
+    /// about to be attributed (<see cref="OpenSelectionSite.PlainCallCallee"/>, <see cref="OpenSelectionSite.PlainRouteHead"/>,
+    /// <see cref="OpenSelectionSite.PlainRouteRepeat"/>): registered by its first attribution, so ordinals follow the order those
+    /// lookups began — the DEMAND order, which a plain supplied cell does not share with its allocation order. A plan
+    /// attributed a second time keeps its ordinal: the comparison's normalization refuses that repeat at the two compared
+    /// plain sites, and a member route's executions repeat it by design. Null, with <see cref="Overflowed"/> set, once the bound is
     /// reached.
     /// </summary>
     internal int? PlainPlanOrdinal(Evaluator.InvocationPlan plan)

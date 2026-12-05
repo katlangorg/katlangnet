@@ -2262,11 +2262,13 @@ public class DetachedExportedEvaluationTests
     /// (HP-24i), two invocations of one plan (HP-24m) — from a cold level, and from a memoized one (HP-24n). HP-24k's
     /// receivers consume in the order their reads began, <c>Mk2</c>'s first; HP-24l's four receivers keep their four
     /// lookups, two per activation. A dotted receiver's route resolves its head <c>Box</c> through <c>open Lib.Sub</c>
-    /// once per receiver (HP-24o), and HP-24q's heads consume in their receivers' order, <c>Kit</c>'s first. Since December
+    /// once per receiver, and its member route's execution resolves it again at once (HP-24o; ledger R-1, the held member
+    /// call), and HP-24q's heads consume in their receivers' order, <c>Kit</c>'s first. Since December
     /// 2026 the further shapes (HP-26) on every route too: a head reached through argumentless edges (<c>Lib.Box.Mk(0)</c>,
     /// HP-26a/c), a dotted-call receiver looked up once inside its dot carrier (HP-26e/g), a name receiver looked up twice
     /// under one ordinal after its route's own lookup at the plain route-head site (HP-26i/k), and an early route whose late
-    /// execution consumes nothing in C# (HP-25a: one lookup, the route's, whole). Since the plain sites (December 2026) also
+    /// execution selects the held member again and is refused at its step (HP-25a: the route's lookup, then the
+    /// execution's). Since the plain sites (December 2026) also
     /// plain supplied calls in their DEMAND order (HP-24f, HP-27a: H before G; the second G, H, the first G) and three name
     /// receivers' routes interleaved with their receivers' reads, R2 first (HP-27c). Since the invoke site (December 2026) also
     /// each <c>Invoke()</c> execution's callee, one lookup per execution under its own ordinal, whichever thread the execution
@@ -2302,31 +2304,40 @@ public class DetachedExportedEvaluationTests
         Assert.Equal(four[2].Steps, four[3].Steps);
         Assert.True(four[0].Steps[0].Serials.Single() < four[2].Steps[0].Serials.Single());
 
-        var head = Assert.Single(await ObserveConsumedSelections(Program("HP-24o"), route));
+        // The route's lookup resolves the open level; the member route's execution then selects Box again, reusing it.
+        var headAndRepeat = await ObserveConsumedSelections(Program("HP-24o"), route);
+        Assert.Equal(2, headAndRepeat.Count);
+        var head = headAndRepeat[0];
         Assert.Equal((OpenSelectionSite.ReceiverHead, "A", "Box", "Lib.Sub", (long?)1, (long?)0, "Lib.Sub:Lib.Sub"),
             (head.Site, head.Record, head.Name, head.Provider, head.LevelsResolved, head.LevelsReused, Steps(head)));
-        Assert.Equal(head.Steps, head.Noted);
+        var again = headAndRepeat[1];
+        Assert.Equal((OpenSelectionSite.ReceiverHeadRepeat, "A", "Box", "Lib.Sub", head.Receiver, "Lib.Sub:Lib.Sub"),
+            (again.Site, again.Record, again.Name, again.Provider, again.Receiver, Steps(again)));
+        Assert.All(headAndRepeat, c => Assert.Equal(c.Steps, c.Noted));
 
         var heads = await ObserveConsumedSelections(Program("HP-24q"), route);
-        Assert.Equal([("Kit", "Pkg.Inner", "Pkg.Inner:Pkg.Inner"), ("Box", "Lib.Sub", "Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub")],
+        Assert.Equal([("Kit", "Pkg.Inner", "Pkg.Inner:Pkg.Inner"), ("Kit", "Pkg.Inner", "Pkg.Inner:Pkg.Inner"),
+                ("Box", "Lib.Sub", "Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub"), ("Box", "Lib.Sub", "Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub")],
             heads.Select(c => (c.Name, c.Provider, Steps(c))));
-        Assert.All(heads, c => Assert.Equal(OpenSelectionSite.ReceiverHead, c.Site));
-        Assert.True(heads[0].Receiver < heads[1].Receiver);
+        Assert.Equal([OpenSelectionSite.ReceiverHead, OpenSelectionSite.ReceiverHeadRepeat, OpenSelectionSite.ReceiverHead, OpenSelectionSite.ReceiverHeadRepeat],
+            heads.Select(c => c.Site));
+        Assert.True(heads[0].Receiver == heads[1].Receiver && heads[1].Receiver < heads[2].Receiver && heads[2].Receiver == heads[3].Receiver);
 
         // HP-26: a prefixed head, dotted-call receivers through their carriers, name receivers (two lookups under one ordinal).
         static string Shape(IReadOnlyList<ObservedOpenSelection> raw)
             => string.Join(" ", raw.Select(c => $"{c.Site}:{c.Name}#{c.Receiver?.ToString(CultureInfo.InvariantCulture) ?? "-"}:{Steps(c)}"));
         foreach (var (id, expected) in new[]
         {
-            ("HP-26a", "ReceiverHead:Lib#0:Pkg.Sub:Pkg.Sub"),
-            ("HP-26c", "ReceiverHead:Kit#0:Lib2.Inner:Lib2.Inner ReceiverHead:Lib#1:Lib2.Inner:Lib2.Inner;Pkg.Sub:Pkg.Sub"),
+            ("HP-26a", "ReceiverHead:Lib#0:Pkg.Sub:Pkg.Sub ReceiverHeadRepeat:Lib#0:Pkg.Sub:Pkg.Sub"),
+            ("HP-26c", "ReceiverHead:Kit#0:Lib2.Inner:Lib2.Inner ReceiverHeadRepeat:Kit#0:Lib2.Inner:Lib2.Inner " +
+                "ReceiverHead:Lib#1:Lib2.Inner:Lib2.Inner;Pkg.Sub:Pkg.Sub ReceiverHeadRepeat:Lib#1:Lib2.Inner:Lib2.Inner;Pkg.Sub:Pkg.Sub"),
             ("HP-26e", "InvocationReceiver:Box#0:Lib.Sub:Lib.Sub"),
             ("HP-26g", "InvocationReceiver:Kit#0:Pkg.Inner:Pkg.Inner InvocationReceiver:Box#1:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub"),
             ("HP-26i", "PlainRouteHead:R#0:Lib.Sub:Lib.Sub InvocationReceiver:R#0:Lib.Sub:Lib.Sub InvocationReceiver:R#0:Lib.Sub:Lib.Sub"),
             ("HP-26k", "PlainRouteHead:R2#0:Pkg.Inner:Pkg.Inner InvocationReceiver:R2#0:Pkg.Inner:Pkg.Inner InvocationReceiver:R2#0:Pkg.Inner:Pkg.Inner " +
                 "PlainRouteHead:R#1:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub InvocationReceiver:R#1:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub " +
                 "InvocationReceiver:R#1:Pkg.Inner:Pkg.Inner;Lib.Sub:Lib.Sub"),
-            ("HP-25a", "PlainRouteHead:Box#0:Lib.Sub:Lib.Sub"),
+            ("HP-25a", "PlainRouteHead:Box#0:Lib.Sub:Lib.Sub PlainRouteRepeat:Box#0:Lib.Sub:Lib.Sub"),
             // The plain sites (December 2026): plain calls and name receivers' routes in the order they were demanded.
             ("HP-24f", "PlainCallCallee:H#0:Box.Sub:Box.Sub PlainCallCallee:G#1:Box.Sub:Box.Sub"),
             ("HP-27a", "PlainCallCallee:G#0:Box.Sub:Box.Sub PlainCallCallee:H#1:Box.Sub:Box.Sub PlainCallCallee:G#2:Box.Sub:Box.Sub"),

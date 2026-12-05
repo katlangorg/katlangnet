@@ -1,19 +1,23 @@
-import KatLangArityLaws.ValidationFrame
+import KatLangArityLaws.TypedAdmission
 
 open KatLang KatLang.ValidationFrame
 
 /-!
 # E-6 Tier 2 guards: the total validation on host-built trees
 
-The host-built fixtures cover each `ValidatorError` constructor. The guards exercise the pure
-`checkProgramAdmission`, the `validateExplicitParamOutputInvariantExpr` wrapper from two entry
-states, and `runResult` on selected trees. Wrapper guards also check that each state is returned
-unchanged. The fixtures draw on `CoreTests/ParentScopeValidation.lean`,
+The host-built fixtures cover each `AdmissionViolation` case and so each `ValidatorError`
+constructor. The guards exercise the typed pure check `checkProgramAdmission` (its violation), the
+`validateExplicitParamOutputInvariantExpr` wrapper from two entry states (the translated error,
+`AdmissionViolation.toError`), and `runResult` on selected trees. Wrapper guards also check that each
+state is returned unchanged. The fixtures draw on `CoreTests/ParentScopeValidation.lean`,
 `CoreTests/HostScopeIdentity.lean` and `KatLangArityLaws/CallReferenceGuards.lean`.
 
-The diagnostic-precedence guards check which violation is reported first for competing clause
-arities, host tokens and alias declaration conflicts (FWD-03). Literal expectations pin the arity
-payload, the host-token messages and the alias declaration message.
+The translation guards pin each violation's error, literal messages included. The
+diagnostic-precedence guards check which violation is reported first for competing clause arities,
+host tokens and alias declaration conflicts (FWD-03). Literal expectations pin the arity payload,
+the host-token messages and the alias declaration message. The differential guards compare the
+translated check with the former `Except Error Unit` check (`TypedAdmission`) on every fixture, raw
+and identified, and the two wrappers from two entry states.
 -/
 
 namespace KatLang.ValidationFrameGuards
@@ -64,7 +68,46 @@ def accepts (e : Expr) : Bool :=
    | _, _ => false) &&
   reprStr r₀.2 == reprStr EvalState.empty && reprStr r₁.2 == reprStr busy
 
-/-! ## One fixture per `ValidatorError` constructor -/
+/-- The translation of `v` is exactly `expected`. -/
+def translates (v : AdmissionViolation) (expected : Error) : Bool :=
+  reprStr v.toError == reprStr expected
+
+/-! ## The translation, one violation at a time -/
+
+#guard translates .hostMisplaced
+  (.illegalInEval "a host scope identity may only mark an ownerless host-built parent scope level")
+#guard translates (.hostIncoherent 23) (.illegalInEval "host scope identity 23 marks two different scope levels")
+#guard translates (.aliasDeclarationConflict "R.m" "C") (.illegalInEval
+  ("callable aliases with targets R.m and C share one declaration identity in one declaring scope; " ++
+   "give the changed copy a fresh declaration identity (construct a new alias instead of copying one and changing its target)"))
+#guard translates .singletonSequencePattern (.illegalInEval
+  ("A sequence pattern with exactly one non-collecting item is invalid: KatLang has no one-item sequence value. " ++
+   "Bind the whole value with a plain name, or use the list pattern `[x]` for a one-element list."))
+#guard translates .multipleCollectingCaptures (.illegalInEval "Only one collecting binding is allowed per pattern level.")
+#guard translates .repeatedNameIncludesCollecting (.illegalInEval "Repeated parameter names cannot include collecting bindings.")
+#guard translates .invalidMetaParameter (.illegalInEval
+  "`meta` may modify only a plain, fixed parameter name written once at the top level of an ordinary parameter list.")
+#guard translates .explicitParamsRequireOutput .explicitParamsRequireOutput
+#guard translates .familyDirectCollector (.illegalInEval
+  ("A clause family has one fixed call arity, so a collecting binding cannot stand directly among its call arguments. " ++
+   "Collect inside a list pattern `[head, *rest]` or a sequence pattern `(head, *rest)`, " ++
+   "or gather the arguments in an ordinary single-clause definition."))
+#guard translates (.branchArity "conditional" 1 2) (.branchArityMismatch "conditional" 1 2)
+#guard translates (.branchOutputArity "Bad" 1 2) (.branchOutputArityMismatch "Bad" 1 2)
+#guard translates (.aliasTargetNotStaticPath "(num)")
+  (.illegalInEval "callable alias target (num) is not a name or a declared member path")
+#guard translates .aliasCycle (.illegalInEval "callable alias cycle: an alias target leads back to an alias already on its chain")
+-- The translation adds no context, and none is the incomplete outcome.
+#guard [AdmissionViolation.hostMisplaced, .hostIncoherent 0, .aliasDeclarationConflict "F" "G",
+    .singletonSequencePattern, .multipleCollectingCaptures, .repeatedNameIncludesCollecting,
+    .invalidMetaParameter, .explicitParamsRequireOutput, .familyDirectCollector, .branchArity "F" 1 2,
+    .branchOutputArity "F" 1 2, .aliasTargetNotStaticPath "(num)", .aliasCycle].all fun v =>
+  match v.toError with
+  | .withContext _ _ => false
+  | .fuelExhausted => false
+  | _ => true
+
+/-! ## One fixture per violation -/
 
 -- hostMisplaced
 def hostOnAlgorithm : Expr := .algorithmExpr ((alg [] [] [] [.num 1]).withDeclarationId (some (.host 0)))
@@ -72,13 +115,13 @@ def hostOnAlgorithm : Expr := .algorithmExpr ((alg [] [] [] [.num 1]).withDeclar
 -- hostIncoherent
 def hostReused : Expr := twoOpened (hostAt 0 [pShared]) (hostAt 0)
 #guard refuses hostReused (.illegalInEval (hostProvenanceIncoherentMessage 0))
--- aliasDeclaration (FWD-03): one declaration with two written targets in one declaring level
+-- aliasDeclarationConflict (FWD-03): one declaration with two written targets in one declaring level
 def aliasCopied : Expr :=
   holding [privateProp "F" (alg [] [] [] [num 1]), privateProp "G" (alg [] [] [] [num 2]),
     privateProp "A" (.alias none [] [] (resolve "F") (some (.shared 900))),
     privateProp "B" (.alias none [] [] (resolve "G") (some (.shared 900)))]
 #guard refuses aliasCopied (.illegalInEval (aliasDeclarationConflictMessage "F" "G"))
--- illegal: the six fixed messages
+-- the six fixed messages
 def singletonPattern : Expr :=
   holding [privateProp "Bad" (algWithParameterPatterns [.sequenceValue [cap "x"]] [] [] [param "x"])]
 #guard refuses singletonPattern (.illegalInEval singletonSequencePatternMessage)
@@ -120,10 +163,10 @@ def familyNestedCollector : Expr := holding [privateProp "Tail" (.conditional no
   ⟨ .sequenceValue [.listValue []], alg [] [] [] [.listLiteral []] ⟩,
   ⟨ .sequenceValue [.listValue [.bind "head", .bind "rest" true]], alg [] [] [] [param "rest"] ⟩])]
 #guard accepts familyNestedCollector
--- aliasTarget
+-- aliasTargetNotStaticPath
 def numberAlias : Expr := holding [privateProp "Bad" (.alias none [] [] (num 1))]
 #guard refuses numberAlias (.illegalInEval (aliasTargetNotStaticPathMessage "(num)"))
--- explicitParams
+-- explicitParamsRequireOutput
 def noOutput : Expr := holding [privateProp "Bad" (alg ["x"] [] [] [])]
 #guard refuses noOutput .explicitParamsRequireOutput
 -- branchArity
@@ -160,15 +203,11 @@ def unevenOutputs : Expr := holding [privateProp "Bad" (.conditional none [] [
   privateProp "A" (.alias none [] [] (resolve "F"))])
 #guard accepts (twoOpened (hostAt 0 [pShared]) (hostAt 0 [pShared]))
 
-/-! ## The run refuses each fixture with the same innermost error -/
-
-def innermost : Error → Error
-  | .withContext _ inner => innermost inner
-  | err => err
+/-! ## The public run returns the exact admission error for each fixture -/
 
 def runRefuses (e : Expr) (expected : Error) : Bool :=
   match runResult e with
-  | .error err => reprStr (innermost err) == reprStr expected
+  | .error err => reprStr err == reprStr expected
   | .ok _ => false
 
 #guard runRefuses hostOnAlgorithm (.illegalInEval hostIdentityMisplacedMessage)
@@ -179,43 +218,44 @@ def runRefuses (e : Expr) (expected : Error) : Bool :=
 #guard runRefuses repeatedCollector (.illegalInEval repeatedNameIncludesCollectingMessage)
 #guard runRefuses nestedMeta (.illegalInEval invalidMetaParameterMessage)
 #guard runRefuses aliasLoop (.illegalInEval aliasCycleMessage)
+#guard runRefuses familyDirectCollector (.illegalInEval familyDirectCollectorMessage)
 #guard runRefuses numberAlias (.illegalInEval (aliasTargetNotStaticPathMessage "(num)"))
 #guard runRefuses noOutput .explicitParamsRequireOutput
 #guard runRefuses unevenHeads (.branchArityMismatch "Bad" 1 2)
 #guard runRefuses unevenOutputs (.branchOutputArityMismatch "Bad" 1 2)
 
-/-! ## The pure check refuses each fixture with the same error -/
+/-! ## The pure check refuses each fixture with its violation -/
 
-/-- The pure public admission check refuses `e` with exactly `expected`. -/
-def checkRefuses (e : Expr) (expected : Error) : Bool :=
+/-- The typed public admission check refuses `e` with exactly the violation `expected`. -/
+def checkRefuses (e : Expr) (expected : AdmissionViolation) : Bool :=
   match checkProgramAdmission e with
-  | .error err => reprStr err == reprStr expected
+  | .error v => v == expected
   | .ok _ => false
 
-/-- The pure public admission check accepts `e`. -/
+/-- The typed public admission check accepts `e`. -/
 def checkAccepts (e : Expr) : Bool :=
   match checkProgramAdmission e with
   | .ok _ => true
   | .error _ => false
 
-#guard checkRefuses hostOnAlgorithm (.illegalInEval hostIdentityMisplacedMessage)
-#guard checkRefuses hostReused (.illegalInEval (hostProvenanceIncoherentMessage 0))
-#guard checkRefuses aliasCopied (.illegalInEval (aliasDeclarationConflictMessage "F" "G"))
-#guard checkRefuses singletonPattern (.illegalInEval singletonSequencePatternMessage)
-#guard checkRefuses twoCollectors (.illegalInEval multipleCollectingBindingsPerLevelMessage)
-#guard checkRefuses repeatedCollector (.illegalInEval repeatedNameIncludesCollectingMessage)
-#guard checkRefuses nestedMeta (.illegalInEval invalidMetaParameterMessage)
-#guard checkRefuses aliasLoop (.illegalInEval aliasCycleMessage)
-#guard checkRefuses familyDirectCollector (.illegalInEval familyDirectCollectorMessage)
-#guard checkRefuses familyLoneCollector (.illegalInEval familyDirectCollectorMessage)
-#guard checkRefuses familyTwoNestedCollectors (.illegalInEval multipleCollectingBindingsPerLevelMessage)
-#guard checkRefuses familyRepeatedCollector (.illegalInEval repeatedNameIncludesCollectingMessage)
-#guard checkRefuses familyTwoDirectCollectors (.illegalInEval multipleCollectingBindingsPerLevelMessage)
+#guard checkRefuses hostOnAlgorithm .hostMisplaced
+#guard checkRefuses hostReused (.hostIncoherent 0)
+#guard checkRefuses aliasCopied (.aliasDeclarationConflict "F" "G")
+#guard checkRefuses singletonPattern .singletonSequencePattern
+#guard checkRefuses twoCollectors .multipleCollectingCaptures
+#guard checkRefuses repeatedCollector .repeatedNameIncludesCollecting
+#guard checkRefuses nestedMeta .invalidMetaParameter
+#guard checkRefuses aliasLoop .aliasCycle
+#guard checkRefuses familyDirectCollector .familyDirectCollector
+#guard checkRefuses familyLoneCollector .familyDirectCollector
+#guard checkRefuses familyTwoNestedCollectors .multipleCollectingCaptures
+#guard checkRefuses familyRepeatedCollector .repeatedNameIncludesCollecting
+#guard checkRefuses familyTwoDirectCollectors .multipleCollectingCaptures
 #guard checkAccepts familyNestedCollector
-#guard checkRefuses numberAlias (.illegalInEval (aliasTargetNotStaticPathMessage "(num)"))
+#guard checkRefuses numberAlias (.aliasTargetNotStaticPath "(num)")
 #guard checkRefuses noOutput .explicitParamsRequireOutput
-#guard checkRefuses unevenHeads (.branchArityMismatch "Bad" 1 2)
-#guard checkRefuses unevenOutputs (.branchOutputArityMismatch "Bad" 1 2)
+#guard checkRefuses unevenHeads (.branchArity "Bad" 1 2)
+#guard checkRefuses unevenOutputs (.branchOutputArity "Bad" 1 2)
 #guard checkAccepts (twoOpened (hostAt 0 [pShared]) (hostAt 0 [pShared]))
 
 /-! ## Diagnostic precedence -/
@@ -229,7 +269,7 @@ def competingArities : Expr := .algorithmExpr (.conditional none [] [
   ⟨ .litInt 1, alg [] [] [] [num 1, num 2] ⟩,
   ⟨ .sequenceValue [.bind "a", .bind "b"], alg [] [] [] [num 3] ⟩])
 #guard (match checkProgramAdmission competingArities with
-  | .error (.branchArityMismatch "conditional" 1 2) => true
+  | .error (.branchArity "conditional" 1 2) => true
   | _ => false)
 #guard refuses competingArities (.branchArityMismatch "conditional" 1 2)
 #guard runRefuses competingArities (.branchArityMismatch "conditional" 1 2)
@@ -239,41 +279,49 @@ def competingArities : Expr := .algorithmExpr (.conditional none [] [
 def outputOnlyArities : Expr := .algorithmExpr (.conditional none [] [
   ⟨ .litInt 0, alg [] [] [] [num 1] ⟩,
   ⟨ .litInt 1, alg [] [] [] [num 1, num 2] ⟩])
-#guard checkRefuses outputOnlyArities (.branchOutputArityMismatch "conditional" 1 2)
+#guard checkRefuses outputOnlyArities (.branchOutputArity "conditional" 1 2)
 #guard refuses outputOnlyArities (.branchOutputArityMismatch "conditional" 1 2)
 #guard runRefuses outputOnlyArities (.branchOutputArityMismatch "conditional" 1 2)
 
 -- Held as the property `F`, the family's diagnostics carry the property's name; the
--- algorithm-level check carries the label it is given.
+-- algorithm-level check carries the label it is given, and so does its `EvalM` entry, from both
+-- entry states, each returned unchanged.
 #guard checkRefuses (holding [privateProp "F" (.conditional none [] [
     ⟨ .litInt 0, alg [] [] [] [num 1] ⟩,
     ⟨ .litInt 1, alg [] [] [] [num 1, num 2] ⟩,
     ⟨ .sequenceValue [.bind "a", .bind "b"], alg [] [] [] [num 3] ⟩])])
-  (.branchArityMismatch "F" 1 2)
-#guard (match checkAlgorithmAdmission (.conditional none [] [
-    ⟨ .litInt 0, alg [] [] [] [num 1] ⟩,
-    ⟨ .litInt 1, alg [] [] [] [num 1, num 2] ⟩,
-    ⟨ .sequenceValue [.bind "a", .bind "b"], alg [] [] [] [num 3] ⟩]) "G" with
-  | .error err => reprStr err == reprStr (Error.branchArityMismatch "G" 1 2)
+  (.branchArity "F" 1 2)
+def competingFamily : Algorithm := .conditional none [] [
+  ⟨ .litInt 0, alg [] [] [] [num 1] ⟩,
+  ⟨ .litInt 1, alg [] [] [] [num 1, num 2] ⟩,
+  ⟨ .sequenceValue [.bind "a", .bind "b"], alg [] [] [] [num 3] ⟩]
+#guard (match checkAlgorithmAdmission competingFamily "G" with
+  | .error v => v == .branchArity "G" 1 2
   | .ok _ => false)
+#guard (let v := validateExplicitParamOutputInvariant competingFamily "G"
+  let expected := reprStr (Error.branchArityMismatch "G" 1 2)
+  match v.runState EvalState.empty, v.runState busy with
+  | (.error a, t₀), (.error b, t₁) =>
+      reprStr a == expected && reprStr b == expected &&
+        reprStr t₀ == reprStr EvalState.empty && reprStr t₁ == reprStr busy
+  | _, _ => false)
 
 /-- A host token on a property's identity is misplaced, like one on an algorithm. -/
 def hostOnProperty : Expr := holding [{ privateProp "P" (alg [] [] [] [num 1]) with identity := some (.host 5) }]
-#guard (match checkProgramAdmission hostOnProperty with
-  | .error (.illegalInEval "a host scope identity may only mark an ownerless host-built parent scope level") => true
-  | _ => false)
-#guard refuses hostOnProperty (.illegalInEval hostIdentityMisplacedMessage)
+#guard checkRefuses hostOnProperty .hostMisplaced
+#guard refuses hostOnProperty
+  (.illegalInEval "a host scope identity may only mark an ownerless host-built parent scope level")
 #guard runRefuses hostOnProperty (.illegalInEval hostIdentityMisplacedMessage)
 
 /-- A host level that carries an activation is misplaced. -/
 def hostWithActivation : Expr :=
   .algorithmExpr (.mk (some (.mk none [] [] [] [] [] (some 3) (some (.host 4)))) [] [] [] [num 1])
-#guard checkRefuses hostWithActivation (.illegalInEval hostIdentityMisplacedMessage)
+#guard checkRefuses hostWithActivation .hostMisplaced
 #guard refuses hostWithActivation (.illegalInEval hostIdentityMisplacedMessage)
 
 /-- One token on two different host levels is incoherent, reported with ITS token. -/
 def hostReused17 : Expr := twoOpened (hostAt 17 [pShared]) (hostAt 17)
-#guard checkRefuses hostReused17 (.illegalInEval (hostProvenanceIncoherentMessage 17))
+#guard checkRefuses hostReused17 (.hostIncoherent 17)
 #guard refuses hostReused17 (.illegalInEval (hostProvenanceIncoherentMessage 17))
 #guard runRefuses hostReused17 (.illegalInEval (hostProvenanceIncoherentMessage 17))
 
@@ -286,18 +334,15 @@ def twoConflicts (first second : Nat) : Expr := .algorithmExpr (alg []
   [blockUnder (hostAt first [pShared]), blockUnder (hostAt second [pShared]),
    blockUnder (hostAt first), blockUnder (hostAt second)] [] [num 7])
 -- The first conflict in scan order is reported, with its own token.
-#guard (match checkProgramAdmission (twoConflicts 17 23) with
-  | .error (.illegalInEval "host scope identity 17 marks two different scope levels") => true
-  | _ => false)
-#guard (match checkProgramAdmission (twoConflicts 23 17) with
-  | .error (.illegalInEval "host scope identity 23 marks two different scope levels") => true
-  | _ => false)
+#guard checkRefuses (twoConflicts 17 23) (.hostIncoherent 17)
+#guard checkRefuses (twoConflicts 23 17) (.hostIncoherent 23)
+#guard refuses (twoConflicts 17 23) (.illegalInEval "host scope identity 17 marks two different scope levels")
 #guard runRefuses (twoConflicts 23 17) (.illegalInEval (hostProvenanceIncoherentMessage 23))
 -- A misplaced token outranks an incoherent one, wherever each occurs.
-#guard checkRefuses (.listLiteral [hostReused17, hostOnAlgorithm]) (.illegalInEval hostIdentityMisplacedMessage)
-#guard checkRefuses (.listLiteral [hostOnAlgorithm, hostReused17]) (.illegalInEval hostIdentityMisplacedMessage)
+#guard checkRefuses (.listLiteral [hostReused17, hostOnAlgorithm]) .hostMisplaced
+#guard checkRefuses (.listLiteral [hostOnAlgorithm, hostReused17]) .hostMisplaced
 -- The host check runs before the walk: an incoherent token outranks an earlier walk violation.
-#guard checkRefuses (.listLiteral [noOutput, hostReused17]) (.illegalInEval (hostProvenanceIncoherentMessage 17))
+#guard checkRefuses (.listLiteral [noOutput, hostReused17]) (.hostIncoherent 17)
 #guard refuses (.listLiteral [noOutput, hostReused17]) (.illegalInEval (hostProvenanceIncoherentMessage 17))
 
 /-- Two copies of one host level whose property carries no shared identity. The raw tree is
@@ -307,20 +352,16 @@ def anonymousCopies : Expr :=
   let p := privateProp "P" (alg [] [] [] [num 1])
   twoOpened (hostAt 17 [p]) (hostAt 17 [p])
 #guard checkAccepts anonymousCopies
-#guard checkRefuses ((identifyPropertyExpr anonymousCopies).run' 0) (.illegalInEval (hostProvenanceIncoherentMessage 17))
+#guard checkRefuses ((identifyPropertyExpr anonymousCopies).run' 0) (.hostIncoherent 17)
 #guard runRefuses anonymousCopies (.illegalInEval (hostProvenanceIncoherentMessage 17))
 
 /-! ## The alias declaration rule (FWD-03) -/
 
--- The message names both targets and tells the host author the correction.
-#guard aliasDeclarationConflictMessage "R.m" "C" ==
-  "callable aliases with targets R.m and C share one declaration identity in one declaring scope; " ++
-    "give the changed copy a fresh declaration identity (construct a new alias instead of copying one and changing its target)"
 -- A host-token violation outranks an alias declaration conflict, in either order.
-#guard checkRefuses (.listLiteral [aliasCopied, hostReused17]) (.illegalInEval (hostProvenanceIncoherentMessage 17))
-#guard checkRefuses (.listLiteral [aliasCopied, hostOnAlgorithm]) (.illegalInEval hostIdentityMisplacedMessage)
+#guard checkRefuses (.listLiteral [aliasCopied, hostReused17]) (.hostIncoherent 17)
+#guard checkRefuses (.listLiteral [aliasCopied, hostOnAlgorithm]) .hostMisplaced
 -- An alias declaration conflict outranks every walk violation, even an earlier one.
-#guard checkRefuses (.listLiteral [noOutput, aliasCopied]) (.illegalInEval (aliasDeclarationConflictMessage "F" "G"))
+#guard checkRefuses (.listLiteral [noOutput, aliasCopied]) (.aliasDeclarationConflict "F" "G")
 #guard refuses (.listLiteral [aliasLoop, aliasCopied]) (.illegalInEval (aliasDeclarationConflictMessage "F" "G"))
 #guard runRefuses (.listLiteral [numberAlias, aliasCopied]) (.illegalInEval (aliasDeclarationConflictMessage "F" "G"))
 
@@ -331,14 +372,14 @@ def aliasCopiedTo (first second : Ident) : Expr :=
 -- The first conflicting occurrence in traversal order is reported, with the first target recorded
 -- for the declaration and the first one that disagrees with it.
 #guard checkRefuses (.listLiteral [aliasCopiedTo "F" "G", aliasCopiedTo "H" "K"])
-  (.illegalInEval (aliasDeclarationConflictMessage "F" "G"))
+  (.aliasDeclarationConflict "F" "G")
 #guard checkRefuses (.listLiteral [aliasCopiedTo "H" "K", aliasCopiedTo "F" "G"])
-  (.illegalInEval (aliasDeclarationConflictMessage "H" "K"))
+  (.aliasDeclarationConflict "H" "K")
 #guard checkRefuses (holding [privateProp "A" (.alias none [] [] (resolve "F") (some (.shared 900))),
     privateProp "B" (.alias none [] [] (resolve "F") (some (.shared 900))),
     privateProp "C" (.alias none [] [] (resolve "G") (some (.shared 900))),
     privateProp "D" (.alias none [] [] (resolve "H") (some (.shared 900)))])
-  (.illegalInEval (aliasDeclarationConflictMessage "F" "G"))
+  (.aliasDeclarationConflict "F" "G")
 -- One target per declaration in each level: two levels with one declaration and different targets,
 -- one target repeated in one level, and two declarations with one spelling are admitted.
 #guard checkAccepts (.listLiteral [aliasCopiedTo "F" "F", holding [privateProp "F" (alg [] [] [] [num 1]),
@@ -349,5 +390,37 @@ def aliasCopiedTo (first second : Ident) : Expr :=
 #guard checkAccepts (holding [privateProp "F" (alg [] [] [] [num 1]), privateProp "G" (alg [] [] [] [num 2]),
   privateProp "A" (.alias none [] [] (resolve "F") (some (.shared 901))),
   privateProp "B" (.alias none [] [] (resolve "G") (some (.shared 902)))])
+
+/-! ## The translated check is the former check (`TypedAdmission`) -/
+
+open KatLang.TypedAdmission in
+/-- On `e`, the former `Except Error Unit` check and the typed check translated by
+    `AdmissionViolation.toError` give the same outcome, and so do the former and the current
+    `EvalM` entries from two entry states, each returning its entry state. -/
+def agreesWithFormer (e : Expr) : Bool :=
+  let old := untypedValidateExplicitParamOutputInvariantExpr e
+  let new := validateExplicitParamOutputInvariantExpr e
+  reprStr (untypedCheckProgramAdmission e) == reprStr ((checkProgramAdmission e).mapError AdmissionViolation.toError) &&
+    reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
+    reprStr (old.runState busy) == reprStr (new.runState busy)
+
+/-- Every fixture above, refused or admitted. -/
+def fixtures : List Expr :=
+  [hostOnAlgorithm, hostReused, aliasCopied, singletonPattern, twoCollectors, repeatedCollector, nestedMeta,
+   aliasLoop, familyDirectCollector, familyLoneCollector, familyTwoNestedCollectors, familyRepeatedCollector,
+   familyTwoDirectCollectors, familyNestedCollector, numberAlias, noOutput, unevenHeads, unevenOutputs,
+   competingArities, outputOnlyArities, .algorithmExpr competingFamily, hostOnProperty, hostWithActivation,
+   hostReused17, twoConflicts 17 23, twoConflicts 23 17, anonymousCopies,
+   twoOpened (hostAt 0 [pShared]) (hostAt 0 [pShared]),
+   .listLiteral [noOutput, hostReused17], .listLiteral [aliasLoop, aliasCopied],
+   .listLiteral [aliasCopiedTo "H" "K", aliasCopiedTo "F" "G"]]
+
+-- Raw and identified, every fixture: the same success or the same first error and payload.
+#guard fixtures.all agreesWithFormer
+#guard fixtures.all fun e => agreesWithFormer ((identifyPropertyExpr e).run' 0)
+-- The algorithm-level checks agree too, under the fixture family's own label.
+open KatLang.TypedAdmission in
+#guard reprStr (untypedCheckAlgorithmAdmission competingFamily "G") ==
+  reprStr ((checkAlgorithmAdmission competingFamily "G").mapError AdmissionViolation.toError)
 
 end KatLang.ValidationFrameGuards

@@ -3416,8 +3416,9 @@ namespace Algorithm
 
       Enforced in two places: front-ends report it during clause elaboration,
       and the core pre-evaluation validation pass (`runResultM` via
-      `validateConditionalBranchArities`) rejects violating ASTs with
-      `Error.branchArityMismatch` before any evaluation. -/
+      `validateConditionalBranchArities`) refuses violating ASTs before any
+      evaluation, with the violation `branchArity`, reported as
+      `Error.branchArityMismatch`. -/
   def validateBranchArities : Algorithm -> Option (Nat × Nat)
     | .conditional _ _ bs _ =>
         match bs with
@@ -3447,8 +3448,9 @@ namespace Algorithm
 
       Enforced in two places: front-ends report it during clause elaboration,
       and the core pre-evaluation validation pass (`runResultM` via
-      `validateConditionalBranchArities`) rejects violating ASTs with
-      `Error.branchOutputArityMismatch` before any evaluation. -/
+      `validateConditionalBranchArities`) refuses violating ASTs before any
+      evaluation, with the violation `branchOutputArity`, reported as
+      `Error.branchOutputArityMismatch`. -/
   def validateBranchOutputArities : Algorithm -> Option (Nat × Nat)
     | .conditional _ _ bs _ =>
         match bs with
@@ -3494,6 +3496,56 @@ namespace Algorithm
     | _ => false
 end Algorithm
 
+/-- THE ADMISSION VIOLATIONS: one constructor per refusal of the public admission check
+    (`checkProgramAdmission`, `checkAlgorithmAdmission`), the closed set its result ranges over
+    (`Except AdmissionViolation Unit`). The check decides; the admission boundary, the two `EvalM`
+    entries `validateExplicitParamOutputInvariantExpr` and `validateExplicitParamOutputInvariant`,
+    translates its first violation to the evaluator's error through ONE function,
+    `AdmissionViolation.toError`. A payload is what that error reports: a host token, the two target
+    names of an alias declaration conflict (`aliasDeclarationTargetName`), the label and the two
+    counts of a clause-family arity mismatch, and the written name of an alias target
+    (`openExprName`).
+
+    The two host-token cases, `hostMisplaced` and `hostIncoherent`, are Lean-only. They check the
+    input contract of host scope tokens (`PropertyIdentity.host`), which the C# encoder supplies by
+    object reference (`LeanAstEncoder`); a C# host scope is an object, so C# has no such check. The
+    other cases mirror C#'s `PreEvaluationAstViolation` (`Ast.cs`), translated by
+    `Evaluator.PreEvaluationValidationError`: `explicitParamsRequireOutput` is
+    `ExplicitParametersWithoutOutput`, `branchArity` and `branchOutputArity` are
+    `ConditionalBranchArityMismatch` and `ConditionalBranchOutputArityMismatch`,
+    `familyDirectCollector` is `CollectingClauseBinder`, and the rest keep their names. C#'s
+    `MetaClauseBinder`, a `meta` binder in a clause-family head, has no case here: Lean's clause
+    binder has no META kind, so no Lean tree holds one. C# reports it with the invalid-meta
+    diagnostic, the error `invalidMetaParameter` translates to. -/
+inductive AdmissionViolation where
+  /-- A host scope token outside an ownerless host level's identity slot. -/
+  | hostMisplaced
+  /-- One host scope token on two different levels, or under two different ancestries. -/
+  | hostIncoherent (token : Nat)
+  /-- Two aliases of one declaration with different written targets in one declaring level (FWD-03). -/
+  | aliasDeclarationConflict (first second : String)
+  /-- A sequence pattern with exactly one non-collecting item (the singleton rule). -/
+  | singletonSequencePattern
+  /-- More than one collecting capture at one pattern level (X-02). -/
+  | multipleCollectingCaptures
+  /-- A repeated name that includes a collecting binding (X-02). -/
+  | repeatedNameIncludesCollecting
+  /-- A misplaced `meta` parameter (CallReference S1). -/
+  | invalidMetaParameter
+  /-- Explicit parameters without output (X-07). -/
+  | explicitParamsRequireOutput
+  /-- A collecting binder directly among a clause family's call arguments (Q-47). -/
+  | familyDirectCollector
+  /-- Clause-family branches with different top-level pattern arities. -/
+  | branchArity (name : Ident) (expected actual : Nat)
+  /-- Clause-family branches with different top-level output arities. -/
+  | branchOutputArity (name : Ident) (expected actual : Nat)
+  /-- A callable alias whose target is neither a static path nor a runtime alias row. -/
+  | aliasTargetNotStaticPath (target : String)
+  /-- A static alias chase that leads back to an alias already on its chain. -/
+  | aliasCycle
+  deriving Repr, BEq, DecidableEq
+
 /-- Enforce the uniform branch arity invariants of one conditional algorithm:
     all branches must share the same top-level pattern arity and the same
     top-level output arity. The pattern arity is compared over EVERY branch
@@ -3501,12 +3553,12 @@ end Algorithm
     earlier branch's output-arity mismatch. Mirrors the C# parser's
     clause-elaboration checks; in the Lean model the check is part of the pure
     pre-evaluation validation walk (`validateAlgorithmTree`). -/
-def validateConditionalBranchArities (name : Ident) (a : Algorithm) : Except Error Unit :=
+def validateConditionalBranchArities (name : Ident) (a : Algorithm) : Except AdmissionViolation Unit :=
   match Algorithm.validateBranchArities a with
-  | some (expected, actual) => .error (Error.branchArityMismatch name expected actual)
+  | some (expected, actual) => .error (.branchArity name expected actual)
   | none =>
       match Algorithm.validateBranchOutputArities a with
-      | some (expected, actual) => .error (Error.branchOutputArityMismatch name expected actual)
+      | some (expected, actual) => .error (.branchOutputArity name expected actual)
       | none => pure ()
 
 /-- The one message of an invalid singleton sequence pattern (the singleton rule,
@@ -3766,8 +3818,10 @@ macro "validation_decreasing" : tactic => `(tactic| (
    and an optional child is matched explicitly, so that each child is visibly a subterm.
    Otherwise the bodies are the former ones; `KatLangArityLaws/ValidationFrame` proves each
    former body as an equation of the total definition. The validation walk returns
-   `Except Error Unit`; `KatLangArityLaws/PureAdmission` proves its one lift into `EvalM` equal to
-   the former `EvalM` walk for every input. -/
+   `Except AdmissionViolation Unit`. `KatLangArityLaws/TypedAdmission` proves it, translated by
+   `AdmissionViolation.toError`, equal to the former `Except Error Unit` walk for every input, and
+   `KatLangArityLaws/PureAdmission` proves that walk's one lift into `EvalM` equal to the former
+   `EvalM` walk. -/
 mutual
   /-- The number of callable aliases in an algorithm tree — the fuel of the static alias chase
       (`staticAliasCycle`): a chase landing on more aliases than the tree holds has revisited one.
@@ -3875,32 +3929,31 @@ def ScopeCtx.staticChain : ScopeCtx -> List Algorithm
         | some parent => parent.staticChain) ++ [Algorithm.mk none [] op pr [] none]
 
 mutual
-  /-- Pre-evaluation structural validation over a whole algorithm tree:
+  /-- Pre-evaluation structural validation over a whole algorithm tree, each refusal an
+      `AdmissionViolation`:
       - explicit algorithm parameters only appear on algorithms that define
         output (`explicitParamsRequireOutput`)
       - no parameter pattern or branch pattern contains a one-item sequence
-        pattern (the singleton rule; `illegalInEval`
-        `singletonSequencePatternMessage`) — a host-built tree cannot give such
-        a pattern a meaning the surface language refuses it
+        pattern (the singleton rule; `singletonSequencePattern`) — a host-built
+        tree cannot give such a pattern a meaning the surface language refuses it
       - no parameter-pattern level and no level of a clause-family head holds
-        more than one collecting capture (X-02; `illegalInEval`
-        `multipleCollectingBindingsPerLevelMessage`): the binders allocate a
-        level around ONE movable collector, so a host-built tree cannot reach
-        them with a second one
+        more than one collecting capture (X-02; `multipleCollectingCaptures`):
+        the binders allocate a level around ONE movable collector, so a
+        host-built tree cannot reach them with a second one
       - no clause-family head holds a collecting binder directly among its call
-        arguments (Q-47; `illegalInEval` `familyDirectCollectorMessage`): a
-        family has one fixed call arity, and a collecting binder is valid only
-        inside a sequence or list pattern of one argument
+        arguments (Q-47; `familyDirectCollector`): a family has one fixed call
+        arity, and a collecting binder is valid only inside a sequence or list
+        pattern of one argument
       - no clause-family head repeats a name that includes a collecting binder
-        (X-02; `illegalInEval` `repeatedNameIncludesCollectingMessage`)
+        (X-02; `repeatedNameIncludesCollecting`)
       - conditional algorithms have uniform top-level branch pattern arity and
-        uniform top-level branch output arity (`branchArityMismatch`,
-        `branchOutputArityMismatch`)
+        uniform top-level branch output arity (`branchArity`,
+        `branchOutputArity`)
       - every callable alias has a STATIC-PATH target (`Expr.isStaticAliasPath`;
-        `illegalInEval` `aliasTargetNotStaticPathMessage`), and the static chase of
-        its target never leads back to an alias already on its chain
-        (`staticAliasCycle`; `illegalInEval` `aliasCycleMessage`) — only a host-built
-        tree can violate either, the surface pass never forms one
+        `aliasTargetNotStaticPath`), and the static chase of its target never
+        leads back to an alias already on its chain (`staticAliasCycle`;
+        `aliasCycle`) — only a host-built tree can violate either, the surface
+        pass never forms one
 
       The walk covers the WHOLE tree, including every host-built parent scope an
       algorithm carries (`validateScopeTree`, after the algorithm's own content). The
@@ -3915,29 +3968,30 @@ mutual
       first) and `aliases` the whole tree's alias count, which the alias check
       reads. C#: `AlgorithmValidation.PreEvaluationValidationWalker`.
 
-      The walk is PURE: it returns `Except Error Unit`, reads and writes no
-      evaluator state, and its result is the first violation in traversal order,
-      or success. The public admission checks (`checkProgramAdmission`,
-      `checkAlgorithmAdmission`) run it after the host provenance check, and
-      their `EvalM` entries lift it once each. -/
+      The walk is PURE: it returns `Except AdmissionViolation Unit`, reads and
+      writes no evaluator state, and its result is the first violation in
+      traversal order, or success. The public admission checks
+      (`checkProgramAdmission`, `checkAlgorithmAdmission`) run it after the host
+      provenance check, and their `EvalM` entries lift it once each, translated by
+      `AdmissionViolation.toError`. -/
   def validateAlgorithmTree (a : Algorithm) (name : Ident)
-      (chain : List Algorithm) (aliases : Nat) : Except Error Unit := do
+      (chain : List Algorithm) (aliases : Nat) : Except AdmissionViolation Unit := do
     -- A loaded module is rooted at the prelude (Q-31 H-P): the static chain its aliases
     -- resolve in restarts at the module, whatever holds it.
     let chain := if a.isModuleRoot then [] else chain
     if a.hasSingletonSequencePattern then
-      .error (Error.illegalInEval singletonSequencePatternMessage)
+      .error .singletonSequencePattern
     if a.hasMultipleCollectingCaptures then
-      .error (Error.illegalInEval multipleCollectingBindingsPerLevelMessage)
+      .error .multipleCollectingCaptures
     let inner := chain ++ [a]
     match a with
     | .mk parent? parameters op pr out _ =>
         if let some .repeatedNameIncludesCollecting := ParameterPattern.signatureViolation? parameters then
-          .error (Error.illegalInEval repeatedNameIncludesCollectingMessage)
+          .error .repeatedNameIncludesCollecting
         if (ParameterPattern.metaViolation? parameters).isSome then
-          .error (Error.illegalInEval invalidMetaParameterMessage)
+          .error .invalidMetaParameter
         if !parameters.isEmpty && out.isEmpty then
-          .error Error.explicitParamsRequireOutput
+          .error .explicitParamsRequireOutput
         for openExpr in op do
           validateExprTree openExpr inner aliases
         for prop in pr do
@@ -3949,9 +4003,9 @@ mutual
     | .builtin _ => pure ()
     | .conditional parent? op branches _ =>
         if a.hasFamilyDirectCollector then
-          .error (Error.illegalInEval familyDirectCollectorMessage)
+          .error .familyDirectCollector
         if a.hasFamilyRepeatedNameIncludingCollecting then
-          .error (Error.illegalInEval repeatedNameIncludesCollectingMessage)
+          .error .repeatedNameIncludesCollecting
         validateConditionalBranchArities name a
         for openExpr in op do
           validateExprTree openExpr inner aliases
@@ -3961,9 +4015,9 @@ mutual
           validateScopeTree scope aliases
     | .alias parent? op pr target _ _ =>
         if !(target.isStaticAliasPath || target.isRuntimeAliasRow) then
-          .error (Error.illegalInEval (aliasTargetNotStaticPathMessage (openExprName target)))
+          .error (.aliasTargetNotStaticPath (openExprName target))
         if staticAliasCycle aliases chain a then
-          .error (Error.illegalInEval aliasCycleMessage)
+          .error .aliasCycle
         for openExpr in op do
           validateExprTree openExpr inner aliases
         for prop in pr do
@@ -3980,7 +4034,7 @@ mutual
       that nothing evaluates, so they are not walked. The members are validated against the
       scope chain (`ScopeCtx.staticChain`), the chain they resolve names in. No front end
       builds such a scope; a host may. C#: `PreEvaluationValidationWalker.VisitParentScopes`. -/
-  def validateScopeTree (s : ScopeCtx) (aliases : Nat) : Except Error Unit := do
+  def validateScopeTree (s : ScopeCtx) (aliases : Nat) : Except AdmissionViolation Unit := do
     let chain := s.staticChain
     match s with
     | .mk parent? _ op pr _ _ _ _ =>
@@ -3995,7 +4049,7 @@ mutual
 
   /-- Traverse expressions so nested block literals and call-argument
       algorithms also satisfy the same pre-evaluation invariants. -/
-  def validateExprTree (e : Expr) (chain : List Algorithm) (aliases : Nat) : Except Error Unit :=
+  def validateExprTree (e : Expr) (chain : List Algorithm) (aliases : Nat) : Except AdmissionViolation Unit :=
     match e with
     | .param _ => pure ()
     | .num _ => pure ()
@@ -16399,11 +16453,12 @@ def aliasDeclarationTargetName (e : Expr) : String :=
       if label.utf8ByteSize ≤ 256 then label else s!"({e.kind})"
   | _ => s!"({e.kind})"
 
-/-- Report the first target that disagrees with an earlier occurrence of the same binding.
+/-- Report the first target that disagrees with an earlier occurrence of the same binding: the
+    violation `aliasDeclarationConflict` with the two targets' names (`aliasDeclarationTargetName`).
     C#: `AliasDeclarationTargets.FindFirstConflict`, before the validation walk. -/
-def aliasDeclarationViolation? (e : Expr) : Option String :=
+def aliasDeclarationViolation? (e : Expr) : Option AdmissionViolation :=
   (aliasDeclarationConflictExpr? e).map fun (first, second) =>
-    aliasDeclarationConflictMessage (aliasDeclarationTargetName first) (aliasDeclarationTargetName second)
+    .aliasDeclarationConflict (aliasDeclarationTargetName first) (aliasDeclarationTargetName second)
 
 /-- THE HOST PROVENANCE CHECK (HOST-LEAN-O6) of a prepared program: the enforceable part of the
     host input contract on identities. First the host-token contract (`PropertyIdentity.host`): a
@@ -16415,42 +16470,67 @@ def aliasDeclarationViolation? (e : Expr) : Option String :=
     contract: that one token was given to exactly one original host object (two equal C# objects
     with one token are indistinguishable here); the C# encoder's reference map owns it
     (`LeanAstEncoder`). Then the alias declaration rule (`aliasDeclarationViolation?`, FWD-03): one
-    declaration identity in one declaring scope names one written alias target. -/
-def hostProvenanceViolation? (e : Expr) : Option String :=
+    declaration identity in one declaring scope names one written alias target. A misplaced token
+    is `hostMisplaced` and an incoherent one `hostIncoherent` with that token. -/
+def hostProvenanceViolation? (e : Expr) : Option AdmissionViolation :=
   let scan := ((scanHostProvenanceExpr e).run {}).2
-  if scan.misplaced then some hostIdentityMisplacedMessage
+  if scan.misplaced then some .hostMisplaced
   else match scan.conflict with
-    | some token => some (hostProvenanceIncoherentMessage token)
+    | some token => some (.hostIncoherent token)
     | none => aliasDeclarationViolation? e
+
+/-- THE TRANSLATION of an admission violation to the evaluator's error, the ONE place a violation
+    becomes an `Error` (its kind, payload and message). The admission boundary applies it to the
+    first violation of its check (`validateExplicitParamOutputInvariant`,
+    `validateExplicitParamOutputInvariantExpr`). Every violation is `illegalInEval` with its fixed
+    message, except the structured `explicitParamsRequireOutput`, `branchArityMismatch` and
+    `branchOutputArityMismatch`. No translation adds context, and none is the incomplete outcome
+    (`KatLangArityLaws/ValidationFrame`: `AdmissionViolation.validatorError`).
+    C#: `Evaluator.PreEvaluationValidationError`. -/
+def AdmissionViolation.toError : AdmissionViolation → Error
+  | .hostMisplaced => .illegalInEval hostIdentityMisplacedMessage
+  | .hostIncoherent token => .illegalInEval (hostProvenanceIncoherentMessage token)
+  | .aliasDeclarationConflict first second => .illegalInEval (aliasDeclarationConflictMessage first second)
+  | .singletonSequencePattern => .illegalInEval singletonSequencePatternMessage
+  | .multipleCollectingCaptures => .illegalInEval multipleCollectingBindingsPerLevelMessage
+  | .repeatedNameIncludesCollecting => .illegalInEval repeatedNameIncludesCollectingMessage
+  | .invalidMetaParameter => .illegalInEval invalidMetaParameterMessage
+  | .explicitParamsRequireOutput => .explicitParamsRequireOutput
+  | .familyDirectCollector => .illegalInEval familyDirectCollectorMessage
+  | .branchArity name expected actual => .branchArityMismatch name expected actual
+  | .branchOutputArity name expected actual => .branchOutputArityMismatch name expected actual
+  | .aliasTargetNotStaticPath target => .illegalInEval (aliasTargetNotStaticPathMessage target)
+  | .aliasCycle => .illegalInEval aliasCycleMessage
 
 /-- The pure admission check of one algorithm tree, labelled `name`: the host provenance check
     (`hostProvenanceViolation?`), then `validateAlgorithmTree` over the whole tree, its alias count
     read once. Its result is the first violation in that order, or success. -/
-def checkAlgorithmAdmission (a : Algorithm) (name : Ident := "conditional") : Except Error Unit := do
-  if let some message := hostProvenanceViolation? (.algorithmExpr a) then
-    .error (Error.illegalInEval message)
+def checkAlgorithmAdmission (a : Algorithm) (name : Ident := "conditional") : Except AdmissionViolation Unit := do
+  if let some violation := hostProvenanceViolation? (.algorithmExpr a) then
+    .error violation
   validateAlgorithmTree a name [] a.aliasCount
 
 /-- The pre-evaluation validation of one algorithm tree: its pure admission check
-    (`checkAlgorithmAdmission`) under ONE explicit lift into `EvalM`, which reads and writes no
-    evaluator state. -/
+    (`checkAlgorithmAdmission`), translated by `AdmissionViolation.toError`, under ONE explicit lift
+    into `EvalM`, which reads and writes no evaluator state. -/
 def validateExplicitParamOutputInvariant (a : Algorithm) (name : Ident := "conditional") : EvalM Unit :=
-  monadLift (checkAlgorithmAdmission a name)
+  monadLift ((checkAlgorithmAdmission a name).mapError AdmissionViolation.toError)
 
 /-- THE PUBLIC ADMISSION CHECK of a program expression, pure: the host provenance check
     (`hostProvenanceViolation?`), then `validateExprTree` over the whole tree, its alias count read
     once. Its result is the first violation in that order, or success. `runResultM` runs it on the
     identified program, before evaluation, through `validateExplicitParamOutputInvariantExpr`. -/
-def checkProgramAdmission (e : Expr) : Except Error Unit := do
-  if let some message := hostProvenanceViolation? e then
-    .error (Error.illegalInEval message)
+def checkProgramAdmission (e : Expr) : Except AdmissionViolation Unit := do
+  if let some violation := hostProvenanceViolation? e then
+    .error violation
   validateExprTree e [] e.aliasCount
 
-/-- The pre-evaluation validation of a program expression: its pure public admission check
-    (`checkProgramAdmission`) under ONE explicit lift into `EvalM`, which reads and writes no
+/-- The pre-evaluation validation of a program expression, THE ADMISSION BOUNDARY of the public
+    run: its pure public admission check (`checkProgramAdmission`), translated by
+    `AdmissionViolation.toError`, under ONE explicit lift into `EvalM`, which reads and writes no
     evaluator state. -/
 def validateExplicitParamOutputInvariantExpr (e : Expr) : EvalM Unit :=
-  monadLift (checkProgramAdmission e)
+  monadLift ((checkProgramAdmission e).mapError AdmissionViolation.toError)
 
 /- Allocate declaration identities once, before execution. Lean ASTs are
     immutable values: two different declarations can have identical bodies,
