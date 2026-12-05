@@ -29,9 +29,13 @@ assumes related position and nested application demands and records the extended
 All these helpers admit arbitrary visiting lists.
 
 The finite witness in `HeapInsertionPrivatePathsGuards` checks the receiver-read and final heap
-comparisons using specified addresses. Deriving a history through the intervening source and
-position reads, list traversal, pending discovery and the rest of production is open. The
-existing conditional bridges conclude ordinary `Inserted` under their original contract.
+comparisons using specified addresses. `HeapInsertionPrivatePathsBody` relates the materializer's
+whole body (its source and position reads, list traversal, pending discovery and nested
+allocations) for uniform recursive answers. `HeapInsertionPrivatePathsAt.materialized_production_at`
+requires the replies reached from one recorded path. `HeapInsertionPrivatePathsBridge` composes the
+`.Algorithm` receiver and tail over `embedPaths` and preserves an explicitly supplied history prefix
+with `tail_extends_history`. Deriving that history through the rest of production is open. The historical
+conditional bridges conclude ordinary `Inserted` under their original contracts.
 E-18.11 records the outstanding production contracts, the forged host-path counterexample,
 and the additional predicate agreement required for transferring a full-state E-26 observation.
 -/

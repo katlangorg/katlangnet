@@ -593,4 +593,54 @@ public class AlgorithmRouteDiagnosticNameTests
             Assert.Equal(1, suspensions);
         }
     }
+
+    // ── E-18.11: a receiver read whole through a NESTED lazy list (Lean's private materialization paths) ──
+
+    private const string NestedReceiverLibrary = """
+        PD(r) = r.Algorithm(0)
+        PG(r) = (r.Algorithm)(0)
+        QD(r) = Id(r.Algorithm(0))
+        QG(r) = Id((r.Algorithm)(0))
+
+        """;
+
+    /// <summary>
+    /// The nested lazy-list comparison evaluates to true. All four spellings of the intrinsic must
+    /// report the Boolean receiver error pinned by Lean's HeapInsertionPrivatePathsGuards.formLocalized.
+    /// C# renders the compound receiver as source in its frame. Lean calls it <c>(comparison)</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("([[tick()]] == [[1]]).Algorithm(0)", "Id(([[tick()]] == [[1]]).Algorithm(0))",
+        "while evaluating dotCall .Algorithm of ([[tick(...)]] == [[1]])",
+        "while evaluating call to Id > while evaluating dotCall .Algorithm of ([[tick(...)]] == [[1]])")]
+    [InlineData("(([[tick()]] == [[1]]).Algorithm)(0)", "Id((([[tick()]] == [[1]]).Algorithm)(0))",
+        "while evaluating call to ([[tick(...)]] == [[1]]).Algorithm",
+        "while evaluating call to Id > while evaluating call to ([[tick(...)]] == [[1]]).Algorithm")]
+    [InlineData("PD([[tick()]] == [[1]])", "QD([[tick()]] == [[1]])",
+        "while evaluating call to PD > while evaluating dotCall .Algorithm of r",
+        "while evaluating call to QD > while evaluating call to Id > while evaluating dotCall .Algorithm of r")]
+    [InlineData("PG([[tick()]] == [[1]])", "QG([[tick()]] == [[1]])",
+        "while evaluating call to PG > while evaluating call to r.Algorithm",
+        "while evaluating call to QG > while evaluating call to Id > while evaluating call to r.Algorithm")]
+    public async Task ANestedLazyReceiver_IsTheIntrinsicsTypeMismatch_AsTheOrdinaryIntrinsicAndAsAPlan(
+        string ordinary, string planned, string ordinaryFrames, string plannedFrames)
+    {
+        foreach (var mode in new[] { 0, 1, 2 })
+        {
+            var (plain, plainPlans) = await RunOn(NestedReceiverLibrary + ordinary, mode);
+            var (plan, plannedPlans) = await RunOn(NestedReceiverLibrary + planned, mode);
+            Assert.True(plain.IsError && plan.IsError, $"{ordinary} mode {mode}: expected failures");
+            Assert.Equal(plainPlans + 1, plannedPlans);
+            AssertMismatch(plain.Error, ordinaryFrames);
+            AssertMismatch(plan.Error, plannedFrames);
+        }
+
+        static void AssertMismatch(EvalError error, string frames)
+        {
+            Assert.Equal(KatLangErrorCode.TypeMismatch, error.Code);
+            var mismatch = Assert.IsType<EvalError.TypeMismatch>(error.UnwrapContext());
+            Assert.Equal("`Algorithm` requires a call reference, got a Boolean value: true", mismatch.Message);
+            Assert.Equal($"{frames} > TypeMismatch", Shape(error));
+        }
+    }
 }
