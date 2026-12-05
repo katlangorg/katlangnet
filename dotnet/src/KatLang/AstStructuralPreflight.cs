@@ -189,7 +189,8 @@ internal static class AstStructuralPreflight
     /// booleans, so the validation walk can reuse the storage of the structural preflight's height table
     /// (<see cref="PreEvaluationTables"/>), which hands it over CLEARED: no height survives as an answer.
     /// </summary>
-    internal static bool ReachesAlias(object root, Dictionary<object, int> memo, ValidationWork? work = null)
+    internal static bool ReachesAlias(object root, Dictionary<object, int> memo, ValidationWork? work = null,
+        HashSet<DeclarationIdentity>? declarations = null)
     {
         if (memo.TryGetValue(root, out var known))
             return known == AliasReached;
@@ -201,7 +202,8 @@ internal static class AstStructuralPreflight
             work?.Step();
             if (memo.ContainsKey(frame.Node))
                 continue;
-            if (IsValidationAlias(frame.Node))
+            if (IsValidationAlias(frame.Node) && (declarations is null ||
+                frame.Node is Algorithm.Alias { Declaration: { } id } && declarations.Contains(id)))
             {
                 memo[frame.Node] = AliasReached;
                 continue;
@@ -238,7 +240,7 @@ internal static class AstStructuralPreflight
     // Alias metadata follows the validation walk: a deferred body's provisional content is opaque,
     // but its host parent is complete and validated now. The structural-safety walk below still
     // enumerates every child through TryGetChild, including provisional content.
-    private static bool TryGetAliasValidationChild(object node, int index, out object child)
+    internal static bool TryGetAliasValidationChild(object node, int index, out object child)
     {
         if (node is Algorithm { DeferredRegion: not null } deferred)
         {
@@ -448,10 +450,14 @@ internal static class AstStructuralPreflight
     /// validation walk, whose nodes all belong to the same graph, can skip building its alias-reach table
     /// with no change to any visit, check or verdict. <c>false</c> (also the <c>default</c>) is the
     /// conservative answer: the table is built and walked as before.</para>
+    /// <para><see cref="AliasDeclarationsAgree"/> is <c>true</c> only when this complete walk proved that every two
+    /// aliases of one declaration in the graph have one written target (<see cref="AliasDeclarationGate"/>): the
+    /// alias declaration rule (FWD-03, <see cref="AliasDeclarationTargets"/>) can then refuse nothing, so the
+    /// validation skips its scan. <c>false</c> (also the <c>default</c>) is the conservative answer: the scan runs.</para>
     /// </summary>
     internal readonly record struct AdmittedProgramFacts(
         bool MayCaptureCalls, bool MayReachRuntimeAlias, bool HasDeferredModuleRegion, bool HasMetaBinder = false,
-        int TreeNodeCount = 0, int NodeCount = 0, bool IsAliasFree = false)
+        int TreeNodeCount = 0, int NodeCount = 0, bool IsAliasFree = false, bool AliasDeclarationsAgree = false)
     {
         /// <summary>The J7 gate fired only through the builtin loops: no user META binder, no deferred region.</summary>
         internal bool IsLoopOnly => MayCaptureCalls && !HasMetaBinder && !HasDeferredModuleRegion;
@@ -532,6 +538,8 @@ internal static class AstStructuralPreflight
         var hasDeferredRegion = false;
         var hasMetaBinder = false;
         var hasValidationAlias = false;
+        // FWD-03: whether two aliases of one declaration with different written targets exist (AliasDeclarationsAgree).
+        var aliasDeclarations = default(AliasDeclarationGate);
         // Whether some node was reached through a second edge (shared, or a cycle): the graph is no tree.
         var reachedTwice = false;
         facts = default;
@@ -594,6 +602,7 @@ internal static class AstStructuralPreflight
             hasDeferredRegion = root is Algorithm { DeferredRegion: not null };
             hasMetaBinder = IsMetaBinder(root);
             hasValidationAlias = IsValidationAlias(root);
+            aliasDeclarations.Note(root);
         }
 
         while (frameCount > 0)
@@ -704,6 +713,7 @@ internal static class AstStructuralPreflight
                     hasMetaBinder = IsMetaBinder(child);
                 if (!hasValidationAlias)
                     hasValidationAlias = IsValidationAlias(child);
+                aliasDeclarations.Note(child);
             }
             if (frameCount == frames.Length)
             {
@@ -721,7 +731,8 @@ internal static class AstStructuralPreflight
         facts = new AdmittedProgramFacts(mayCaptureCalls, mayReachRuntimeAlias, hasDeferredRegion, hasMetaBinder,
             TreeNodeCount: reachedTwice ? 0 : heights.Count, NodeCount: heights.Count,
             // Only the admission walk tests the predicate, and only a memo-free walk visits every node.
-            IsAliasFree: detectCallCapture && deferredMemo is null && !hasValidationAlias);
+            IsAliasFree: detectCallCapture && deferredMemo is null && !hasValidationAlias,
+            AliasDeclarationsAgree: detectCallCapture && deferredMemo is null && moduleViews is null && !aliasDeclarations.MayConflict);
         // The table's last use: its storage moves on to the run's validation walk, which clears it.
         tables?.HandOver(heights);
         return null;
@@ -1301,7 +1312,7 @@ internal static class AstStructuralPreflight
     /// closed <see cref="Expr"/> hierarchy, so a new variant cannot be accepted by the
     /// preflight until its children are enumerated here.
     /// </summary>
-    private static bool TryGetExprChild(Expr node, int index, out object child)
+    internal static bool TryGetExprChild(Expr node, int index, out object child)
         => node switch
         {
             Expr.Unary unary => PickOne(index, unary.Operand, out child),

@@ -509,7 +509,7 @@ public static partial class Evaluator
     /// so its names never see the load site's and every reach is the ONE declaration in the ONE
     /// declaring scope (Q-32 I-U: one member binding per module declaration).</para>
     /// </summary>
-    private static Algorithm WithParent(Algorithm alg, ScopeCtx? parent) => alg switch
+    internal static Algorithm WithParent(Algorithm alg, ScopeCtx? parent) => alg switch
     {
         Algorithm.Builtin => alg,
         Algorithm.User { IsModuleElaborated: true } module => module with { Parent = ChainRoot(parent) },
@@ -530,7 +530,7 @@ public static partial class Evaluator
     /// The root level of a scope chain — the prelude level every evaluation chain is rooted at
     /// (Lean <c>ScopeCtx.chainRoot</c>). A loaded module is wired there (see <see cref="WithParent"/>).
     /// </summary>
-    private static ScopeCtx? ChainRoot(ScopeCtx? scope)
+    internal static ScopeCtx? ChainRoot(ScopeCtx? scope)
     {
         if (scope is null)
             return null;
@@ -543,7 +543,7 @@ public static partial class Evaluator
     /// The plain (non-activated) declaring scope of an algorithm, owned by it.
     /// Lean: <c>Algorithm.asScopeCtx</c>.
     /// </summary>
-    private static ScopeCtx AsScopeCtx(Algorithm alg)
+    internal static ScopeCtx AsScopeCtx(Algorithm alg)
         => new(alg.Parent, alg.Opens, alg.Properties,
             ParameterPattern.CaptureNamesSkippingBarrenNodes(alg.ParameterPatterns)) { Owner = alg };
 
@@ -3434,15 +3434,10 @@ public static partial class Evaluator
 
     /// <summary>Lean: wireOpenBlockToGlobalScope.</summary>
     private static Algorithm WireOpenBlockToGlobalScope(Algorithm alg, EvalCtx ctx)
-    {
-        if (alg.Parent is not null || ctx.CallStack.Count == 0)
-            return alg;
+        => ctx.CallStack.Count == 0 ? alg : WireOpenBlockToGlobalScope(alg, ctx.CallStack[^1]);
 
-        var globalScope = ctx.CallStack[^1];
-        return ReferenceEquals(globalScope, alg)
-            ? alg
-            : ChildOf(globalScope, alg);
-    }
+    internal static Algorithm WireOpenBlockToGlobalScope(Algorithm alg, Algorithm globalScope)
+        => alg.Parent is not null || ReferenceEquals(globalScope, alg) ? alg : ChildOf(globalScope, alg);
 
     /// <summary>
     /// Coerce a Result to a number. Every present value that is not a number — a string, a
@@ -3771,7 +3766,7 @@ public static partial class Evaluator
     /// (`pi`, `sin`, ... — synthetic properties sharing the canonical member
     /// algorithm instances) are public for use in opened contexts.
     /// </summary>
-    private static readonly Algorithm.User PreludeAlg = BuiltinRegistry.CreateRuntimePreludeAlgorithm(MathAlgorithm);
+    internal static readonly Algorithm.User PreludeAlg = BuiltinRegistry.CreateRuntimePreludeAlgorithm(MathAlgorithm);
 
     private static SequenceBuiltinMetadata? GetSequenceBuiltinMetadata(BuiltinId builtin)
         => BuiltinRegistry.TryGetSequenceMetadata(builtin, out var metadata) ? metadata : null;
@@ -4463,11 +4458,16 @@ public static partial class Evaluator
     /// passes handed over (<paramref name="tables"/>, cleared), and builds no alias-reach table when the
     /// preflight proved the graph alias-free (<see cref="AstStructuralPreflight.AdmittedProgramFacts.IsAliasFree"/>):
     /// none of it changes a visit, a check, their order or a verdict.</para>
+    /// <para>Before the walk, the alias declaration rule (FWD-03; Lean: the end of <c>hostProvenanceViolation?</c>)
+    /// refuses a level holding two aliases of one declaration with different written targets. It is skipped when the
+    /// preflight proved every two aliases of one declaration agree
+    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.AliasDeclarationsAgree"/>), where it could find nothing.</para>
     /// </summary>
     private static EvalError? PreEvaluationValidationError(
         Expr expr,
         int nodeCountHint,
         bool graphIsAliasFree,
+        bool aliasDeclarationsAgree,
         PreEvaluationTables tables,
         FrontEndTraversalObservations? observations,
         CancellationToken cancellationToken)
@@ -4476,7 +4476,7 @@ public static partial class Evaluator
         try
         {
             violation = AlgorithmValidation.FindFirstPreEvaluationViolation(
-                expr, observations, nodeCountHint, tables, graphIsAliasFree, cancellationToken);
+                expr, observations, nodeCountHint, tables, graphIsAliasFree, aliasDeclarationsAgree, cancellationToken);
         }
         catch (FrontEndStackExhaustedException)
         {
@@ -4506,6 +4506,11 @@ public static partial class Evaluator
                 new EvalError.IllegalInEval(AliasTargetNotStaticPathMessage(v.Target)) { Span = v.Target.Span },
             PreEvaluationAstViolation.AliasCycle v =>
                 new EvalError.IllegalInEval(AliasCycleMessage) { Span = v.Target.Span },
+            PreEvaluationAstViolation.AliasDeclarationConflict v =>
+                new EvalError.IllegalInEval(AliasDeclarationConflictMessage(v.FirstTarget, v.ConflictingTarget))
+                {
+                    Span = v.ConflictingTarget.Span,
+                },
         };
     }
 
@@ -4658,8 +4663,8 @@ public static partial class Evaluator
             return PreparedRun.Rejected(structuralError, budget);
         }
 
-        if (PreEvaluationValidationError(expr, programFacts.NodeCount, programFacts.IsAliasFree, tables, admissionObservations,
-                cancellationToken)
+        if (PreEvaluationValidationError(expr, programFacts.NodeCount, programFacts.IsAliasFree,
+                programFacts.AliasDeclarationsAgree, tables, admissionObservations, cancellationToken)
             is { } validationError)
         {
             budget.ObserveCancellation();

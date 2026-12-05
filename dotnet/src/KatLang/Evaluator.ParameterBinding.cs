@@ -488,7 +488,7 @@ public static partial class Evaluator
     /// same declaring scope with compatible captured activations. Comparing identities evaluates
     /// neither algorithm and consults no value cache. Lean: <c>sameRepeatedCallableIdentity</c>.
     /// </summary>
-    private static bool SameRepeatedCallableIdentity(Algorithm left, Algorithm right)
+    internal static bool SameRepeatedCallableIdentity(Algorithm left, Algorithm right)
     {
         if (ReferenceEquals(left, right))
             return true;

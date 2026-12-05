@@ -344,7 +344,7 @@ internal static class RecordGraphEquality
     }
 
     // Reference identity of both members: a record's own equality is the question being answered.
-    private readonly struct ReferencePair(object left, object right) : IEquatable<ReferencePair>
+    internal readonly struct ReferencePair(object left, object right) : IEquatable<ReferencePair>
     {
         private readonly object _left = left;
         private readonly object _right = right;

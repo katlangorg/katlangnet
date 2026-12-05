@@ -37,8 +37,8 @@ C#'s; `openPlanRouteStates` pins each early-route witness's plan state (Lean onl
 LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
-- corpus cases: 295
-- comparable cases: 287
+- corpus cases: 321
+- comparable cases: 313
 - known divergences, pinned on both sides and excluded from comparison: 8
 
 Regenerate from the repo root with:
@@ -4759,6 +4759,260 @@ def hp_33k : Expr :=
 #guard cacheEntries hp_33k "Leaf" == some 1
 #guard cacheTotal hp_33k == some 2
 
+-- HP-34a: SYN_W: R copied from A with a changed target; the bare read A
+def hp_34a : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.resolve "R") "m" none)))), privateProp "R" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "C"))), privateProp "C" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0])] [.resolve "A"]))
+#guard obs hp_34a == "err illegalInEval"
+#guard cacheEntries hp_34a "A" == some 0
+#guard cacheEntries hp_34a "C" == some 0
+#guard cacheEntries hp_34a "R" == some 0
+#guard cacheTotal hp_34a == some 0
+
+-- HP-34c: SYN_W: R copied from A with a changed target; the invocation A()
+def hp_34c : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.resolve "R") "m" none)))), privateProp "R" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "C"))), privateProp "C" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0])] [(.call (.resolve "A") [])]))
+#guard obs hp_34c == "err illegalInEval"
+#guard cacheEntries hp_34c "A" == some 0
+#guard cacheEntries hp_34c "C" == some 0
+#guard cacheEntries hp_34c "R" == some 0
+#guard cacheTotal hp_34c == some 0
+
+-- HP-34e: SYN_W: R copied from A with a changed target; the member read A.q
+def hp_34e : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.resolve "R") "m" none)))), privateProp "R" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "C"))), privateProp "C" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0])] [(.dotCall (.resolve "A") "q" none)]))
+#guard obs hp_34e == "err illegalInEval"
+#guard cacheEntries hp_34e "A" == some 0
+#guard cacheEntries hp_34e "C" == some 0
+#guard cacheEntries hp_34e "R" == some 0
+#guard cacheTotal hp_34e == some 0
+
+-- HP-34g: SYN_W: R copied from A with a changed target; the arithmetic A + 1
+def hp_34g : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.resolve "R") "m" none)))), privateProp "R" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "C"))), privateProp "C" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0])] [(.binary .add (.resolve "A") (.num 1))]))
+#guard obs hp_34g == "err illegalInEval"
+#guard cacheEntries hp_34g "A" == some 0
+#guard cacheEntries hp_34g "C" == some 0
+#guard cacheEntries hp_34g "R" == some 0
+#guard cacheTotal hp_34g == some 0
+
+-- HP-34i: SYN_W: R copied from A with a changed target; a structural carrier at the chase's end, read bare
+def hp_34i : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.resolve "R") "m" none)))), privateProp "R" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "C"))), privateProp "C" (alg [] [] [publicProp "m" (.alias none [] [] (.resolve "G") none false), publicProp "G" (alg [] [] [privateProp "X" (alg [] [] [] [.num 1])] [])] [.num 0])] [.resolve "A"]))
+#guard obs hp_34i == "err illegalInEval"
+#guard cacheEntries hp_34i "A" == some 0
+#guard cacheEntries hp_34i "C" == some 0
+#guard cacheEntries hp_34i "R" == some 0
+#guard cacheTotal hp_34i == some 0
+
+-- HP-34k: SYN_W: R copied from A with a changed target; a structural carrier at the chase's end, spread [A*]
+def hp_34k : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.resolve "R") "m" none)))), privateProp "R" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "C"))), privateProp "C" (alg [] [] [publicProp "m" (.alias none [] [] (.resolve "G") none false), publicProp "G" (alg [] [] [privateProp "X" (alg [] [] [] [.num 1])] [])] [.num 0])] [(.listLiteral [(.sequenceSpread (.resolve "A"))])]))
+#guard obs hp_34k == "err illegalInEval"
+#guard cacheEntries hp_34k "A" == some 0
+#guard cacheEntries hp_34k "C" == some 0
+#guard cacheEntries hp_34k "R" == some 0
+#guard cacheTotal hp_34k == some 0
+
+-- HP-34m: SYN_W: R copied from A with a changed target; publication-sensitive rows A(), C.m over a ticking member
+def hp_34m : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.resolve "R") "m" none)))), privateProp "R" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "C"))), privateProp "C" (alg [] [] [publicProp "m" (alg [] [] [] [(.call (.resolve "tick") [])])] [.num 0])] [(.call (.resolve "A") []), (.dotCall (.resolve "C") "m" none)]))
+#guard obs hp_34m == "err illegalInEval"
+#guard ((runCountedM hp_34m).runState EvalState.empty).2.tickCounter == 0
+#guard cacheEntries hp_34m "A" == some 0
+#guard cacheEntries hp_34m "C" == some 0
+#guard cacheEntries hp_34m "R" == some 0
+#guard cacheEntries hp_34m "m" == some 0
+#guard cacheTotal hp_34m == some 0
+
+-- HP-34o: SYN_W: R copied from A with a changed target; inside the activation F(1), attached: a row reads A
+def hp_34o : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.resolve "R") "m" none)))), privateProp "R" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "C"))), privateProp "C" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "P" (alg [] [] [] [.resolve "A"])] [.resolve "A"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_34o == "err illegalInEval"
+#guard cacheEntries hp_34o "A" == some 0
+#guard cacheEntries hp_34o "P" == some 0
+#guard cacheTotal hp_34o == some 0
+
+-- HP-34q: SYN_W: R copied from A with a changed target; inside the activation F(1), detached: the property P = A
+def hp_34q : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.resolve "R") "m" none)))), privateProp "R" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "C"))), privateProp "C" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "P" (alg [] [] [] [.resolve "A"])] [.resolve "P"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_34q == "err illegalInEval"
+#guard cacheEntries hp_34q "A" == some 0
+#guard cacheEntries hp_34q "P" == some 0
+#guard cacheTotal hp_34q == some 0
+
+-- HP-34b: SYN_C1: a fresh R; the bare read A
+def hp_34b : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] ((.dotCall (.resolve "R") "m" none))), privateProp "R" (.alias none [] [] (.resolve "C")), privateProp "C" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0])] [.resolve "A"]))
+#guard obs hp_34b == "ok raw=5 n=1"
+#guard structural hp_34b == some "kl-struct-v1:1:n3:5e0"
+#guard cacheEntries hp_34b "A" == some 0
+#guard cacheEntries hp_34b "C" == some 0
+#guard cacheEntries hp_34b "R" == some 0
+#guard cacheEntries hp_34b "m" == some 1
+#guard cacheTotal hp_34b == some 1
+
+-- HP-34d: SYN_C1: a fresh R; the invocation A()
+def hp_34d : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] ((.dotCall (.resolve "R") "m" none))), privateProp "R" (.alias none [] [] (.resolve "C")), privateProp "C" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0])] [(.call (.resolve "A") [])]))
+#guard obs hp_34d == "ok raw=5 n=1"
+#guard structural hp_34d == some "kl-struct-v1:1:n3:5e0"
+#guard cacheEntries hp_34d "A" == some 0
+#guard cacheEntries hp_34d "C" == some 0
+#guard cacheEntries hp_34d "R" == some 0
+#guard cacheEntries hp_34d "m" == some 1
+#guard cacheTotal hp_34d == some 1
+
+-- HP-34f: SYN_C1: a fresh R; the member read A.q
+def hp_34f : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] ((.dotCall (.resolve "R") "m" none))), privateProp "R" (.alias none [] [] (.resolve "C")), privateProp "C" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0])] [(.dotCall (.resolve "A") "q" none)]))
+#guard obs hp_34f == "ok raw=7 n=1"
+#guard structural hp_34f == some "kl-struct-v1:1:n3:7e0"
+#guard cacheEntries hp_34f "A" == some 0
+#guard cacheEntries hp_34f "C" == some 0
+#guard cacheEntries hp_34f "R" == some 0
+#guard cacheEntries hp_34f "q" == some 1
+#guard cacheTotal hp_34f == some 1
+
+-- HP-34h: SYN_C1: a fresh R; the arithmetic A + 1
+def hp_34h : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] ((.dotCall (.resolve "R") "m" none))), privateProp "R" (.alias none [] [] (.resolve "C")), privateProp "C" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0])] [(.binary .add (.resolve "A") (.num 1))]))
+#guard obs hp_34h == "ok raw=6 n=1"
+#guard structural hp_34h == some "kl-struct-v1:1:n3:6e0"
+#guard cacheEntries hp_34h "A" == some 0
+#guard cacheEntries hp_34h "C" == some 0
+#guard cacheEntries hp_34h "R" == some 0
+#guard cacheEntries hp_34h "m" == some 1
+#guard cacheTotal hp_34h == some 1
+
+-- HP-34j: SYN_C1: a fresh R; a structural carrier at the chase's end, read bare
+def hp_34j : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] ((.dotCall (.resolve "R") "m" none))), privateProp "R" (.alias none [] [] (.resolve "C")), privateProp "C" (alg [] [] [publicProp "m" (.alias none [] [] (.resolve "G") none false), publicProp "G" (alg [] [] [privateProp "X" (alg [] [] [] [.num 1])] [])] [.num 0])] [.resolve "A"]))
+#guard obs hp_34j == "err missingOutput"
+#guard errorObs hp_34j == .matched (some { kind := "missingOutput", names := [], counts := [] })
+#guard cacheEntries hp_34j "A" == some 0
+#guard cacheEntries hp_34j "C" == some 0
+#guard cacheEntries hp_34j "R" == some 0
+#guard cacheTotal hp_34j == some 0
+
+-- HP-34l: SYN_C1: a fresh R; a structural carrier at the chase's end, spread [A*]
+def hp_34l : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] ((.dotCall (.resolve "R") "m" none))), privateProp "R" (.alias none [] [] (.resolve "C")), privateProp "C" (alg [] [] [publicProp "m" (.alias none [] [] (.resolve "G") none false), publicProp "G" (alg [] [] [privateProp "X" (alg [] [] [] [.num 1])] [])] [.num 0])] [(.listLiteral [(.sequenceSpread (.resolve "A"))])]))
+#guard obs hp_34l == "err missingOutput"
+#guard errorObs hp_34l == .matched (some { kind := "missingOutput", names := [], counts := [] })
+#guard cacheEntries hp_34l "A" == some 0
+#guard cacheEntries hp_34l "C" == some 0
+#guard cacheEntries hp_34l "R" == some 0
+#guard cacheTotal hp_34l == some 0
+
+-- HP-34n: SYN_C1: a fresh R; publication-sensitive rows A(), C.m over a ticking member
+def hp_34n : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] ((.dotCall (.resolve "R") "m" none))), privateProp "R" (.alias none [] [] (.resolve "C")), privateProp "C" (alg [] [] [publicProp "m" (alg [] [] [] [(.call (.resolve "tick") [])])] [.num 0])] [(.call (.resolve "A") []), (.dotCall (.resolve "C") "m" none)]))
+#guard obs hp_34n == "ok raw=S[1, 1] n=2"
+#guard structural hp_34n == some "kl-struct-v1:2:n3:1e0s2:0,0,;"
+#guard ((runCountedM hp_34n).runState EvalState.empty).2.tickCounter == 1
+#guard cacheEntries hp_34n "A" == some 0
+#guard cacheEntries hp_34n "C" == some 0
+#guard cacheEntries hp_34n "R" == some 0
+#guard cacheEntries hp_34n "m" == some 1
+#guard cacheTotal hp_34n == some 1
+
+-- HP-34p: SYN_C1: a fresh R; inside the activation F(1), attached: a row reads A
+def hp_34p : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "A" (.alias none [] [] ((.dotCall (.resolve "R") "m" none))), privateProp "R" (.alias none [] [] (.resolve "C")), privateProp "C" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "P" (alg [] [] [] [.resolve "A"])] [.resolve "A"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_34p == "ok raw=5 n=1"
+#guard structural hp_34p == some "kl-struct-v1:1:n3:5e0"
+#guard cacheEntries hp_34p "A" == some 0
+#guard cacheEntries hp_34p "P" == some 0
+#guard cacheEntries hp_34p "m" == some 1
+#guard cacheTotal hp_34p == some 1
+
+-- HP-34r: SYN_C1: a fresh R; inside the activation F(1), detached: the property P = A
+def hp_34r : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "A" (.alias none [] [] ((.dotCall (.resolve "R") "m" none))), privateProp "R" (.alias none [] [] (.resolve "C")), privateProp "C" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "P" (alg [] [] [] [.resolve "A"])] [.resolve "P"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_34r == "ok raw=5 n=1"
+#guard structural hp_34r == some "kl-struct-v1:1:n3:5e0"
+#guard cacheEntries hp_34r "A" == some 0
+#guard cacheEntries hp_34r "P" == some 1
+#guard cacheEntries hp_34r "m" == some 1
+#guard cacheTotal hp_34r == some 2
+
+-- HP-34s: control: one alias object held twice in one level is consistent reuse
+def hp_34s : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "C"))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "C"))), privateProp "C" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [(.binary .add (.resolve "A") (.resolve "B"))]))
+#guard obs hp_34s == "ok raw=10 n=1"
+#guard structural hp_34s == some "kl-struct-v1:1:n3:1e1"
+#guard cacheEntries hp_34s "A" == some 0
+#guard cacheEntries hp_34s "B" == some 0
+#guard cacheEntries hp_34s "C" == some 1
+#guard cacheTotal hp_34s == some 1
+
+-- HP-34t: control: a copy whose new target is written alike is consistent reuse
+def hp_34t : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "C"))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "C"))), privateProp "C" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [(.binary .add (.resolve "A") (.resolve "B"))]))
+#guard obs hp_34t == "ok raw=10 n=1"
+#guard structural hp_34t == some "kl-struct-v1:1:n3:1e1"
+#guard cacheEntries hp_34t "A" == some 0
+#guard cacheEntries hp_34t "B" == some 0
+#guard cacheEntries hp_34t "C" == some 1
+#guard cacheTotal hp_34t == some 1
+
+-- HP-34u: control: one declaration with a different target in a nested level
+def hp_34u : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "C"))), privateProp "C" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5]), privateProp "D" (alg [] [] [] [.num 9]), privateProp "L" (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "D")))] [.resolve "A"])] [(.binary .add (.resolve "A") (.resolve "L"))]))
+#guard obs hp_34u == "ok raw=14 n=1"
+#guard structural hp_34u == some "kl-struct-v1:1:n4:14e0"
+#guard cacheEntries hp_34u "A" == some 0
+#guard cacheEntries hp_34u "C" == some 1
+#guard cacheEntries hp_34u "D" == some 1
+#guard cacheEntries hp_34u "L" == some 1
+#guard cacheTotal hp_34u == some 3
+
+-- HP-34v: control: one level in two activations, each its own binding (1 + 1, then 2 + 2)
+def hp_34v : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "A" (.alias none [] [] (.resolve "C")), privateProp "C" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.binary .add (.resolve "A") (.resolve "A"))])] [(.binary .add (.call (.resolve "F") [.num 1]) (.call (.resolve "F") [.num 2]))]))
+#guard obs hp_34v == "ok raw=6 n=1"
+#guard structural hp_34v == some "kl-struct-v1:1:n3:6e0"
+#guard ((runCountedM hp_34v).runState EvalState.empty).2.tickCounter == 2
+#guard cacheEntries hp_34v "A" == some 0
+#guard cacheEntries hp_34v "C" == some 2
+#guard cacheTotal hp_34v == some 2
+
+-- HP-34w: control: two declarations with one target position, and a copy whose target moved only in position
+def hp_34w : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "C"))), privateProp "B" (.alias none [] [] (.resolve "D")), privateProp "E" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "C"))), privateProp "C" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5]), privateProp "D" (alg [] [] [] [.num 9])] [(.binary .add (.binary .add (.resolve "A") (.resolve "B")) (.resolve "E"))]))
+#guard obs hp_34w == "ok raw=19 n=1"
+#guard structural hp_34w == some "kl-struct-v1:1:n4:19e0"
+#guard cacheEntries hp_34w "A" == some 0
+#guard cacheEntries hp_34w "B" == some 0
+#guard cacheEntries hp_34w "C" == some 1
+#guard cacheEntries hp_34w "D" == some 1
+#guard cacheEntries hp_34w "E" == some 0
+#guard cacheTotal hp_34w == some 2
+
+-- HP-34x: inline alias blocks of one level's rows: one declaration, targets C and D, is refused
+def hp_34x : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 4 2)) (alg [] [] [privateProp "C" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "q" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 7]))] [.num 5])), privateProp "D" (Algorithm.withDeclarationId (some (.sharedView 2 0)) (alg [] [] [] [.num 9]))] [(.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 3 0)) (.alias none [] [] (.resolve "C")))), (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 3 0)) (.alias none [] [] (.resolve "D"))))])))
+#guard obs hp_34x == "err illegalInEval"
+#guard cacheEntries hp_34x "C" == some 0
+#guard cacheEntries hp_34x "D" == some 0
+#guard cacheTotal hp_34x == some 0
+
+-- HP-34y: a clause family's branch bodies: one declaration, targets C and D, is refused
+def hp_34y : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "C" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5]), privateProp "D" (alg [] [] [] [.num 9]), privateProp "K" (.conditional none [] [⟨.litInt 0, (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "C")))⟩, ⟨.litInt 1, (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "D")))⟩])] [(.call (.resolve "K") [.num 0])]))
+#guard obs hp_34y == "err illegalInEval"
+#guard cacheEntries hp_34y "C" == some 0
+#guard cacheEntries hp_34y "D" == some 0
+#guard cacheTotal hp_34y == some 0
+
+-- HP-34z: a host-built parent scope's members: one declaration, targets C and D, is refused
+def hp_34z : Expr :=
+  (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "C"))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "D"))), privateProp "C" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5]), privateProp "D" (alg [] [] [] [.num 9])] [] [] none (some (.host 0)))) (alg [] [] [publicProp "Run" (alg [] [] [] [.resolve "A"])] [])))] [] [.resolve "Run"]))
+#guard obs hp_34z == "err illegalInEval"
+#guard cacheEntries hp_34z "A" == some 0
+#guard cacheEntries hp_34z "B" == some 0
+#guard cacheTotal hp_34z == some 0
+
 -- KL-07 acceptance (HP-17a / HP-17b): both values have the neutral text ok raw=L['a', 'b'] n=1,
 -- pinned above, but different kl-struct-v1 identities: neither Lean value has the other's.
 #guard structural hp_17a != some "kl-struct-v1:2:t6:a', 'bl1:0,;"
@@ -5253,9 +5507,35 @@ def comparableCaseIds : List String := [
   "HP-33h",
   "HP-33i",
   "HP-33j",
-  "HP-33k"
+  "HP-33k",
+  "HP-34a",
+  "HP-34c",
+  "HP-34e",
+  "HP-34g",
+  "HP-34i",
+  "HP-34k",
+  "HP-34m",
+  "HP-34o",
+  "HP-34q",
+  "HP-34b",
+  "HP-34d",
+  "HP-34f",
+  "HP-34h",
+  "HP-34j",
+  "HP-34l",
+  "HP-34n",
+  "HP-34p",
+  "HP-34r",
+  "HP-34s",
+  "HP-34t",
+  "HP-34u",
+  "HP-34v",
+  "HP-34w",
+  "HP-34x",
+  "HP-34y",
+  "HP-34z"
 ]
-#guard comparableCaseIds.length == 287
+#guard comparableCaseIds.length == 313
 
 /--
 Machine-checked known-divergence partition count (each reviewed case pinned on both sides).
@@ -5272,5 +5552,5 @@ def divergentCaseIds : List String := [
 ]
 #guard divergentCaseIds.length == 8
 
--- 287 comparable cases, 8 known divergences.
+-- 313 comparable cases, 8 known divergences.
 end HostParentDifferential

@@ -68,6 +68,7 @@ public class LeanCoreTestsCompositionTests
         "RepeatedSpread",
         "HostScopePropertyCache",
         "HostScopeIdentity",
+        "AliasDeclarationIdentity",
         "StructuralIdentity",
         "HostParentDifferential",
         "ModuleDifferential",

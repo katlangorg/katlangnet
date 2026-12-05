@@ -61,7 +61,7 @@ public class HostParentDifferentialTests
         Assert.Contains("\nimport CoreTests.HostParentDifferential\n", root, StringComparison.Ordinal);
     }
 
-    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the receiver head's Lean-only repeat HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27, the Invoke() executions' callees HP-28, and the source witnesses of three alias studies: the retained alias with no property of its own HP-29 (R-1), the VALUE terminal's second chase over a dot-result receiver HP-30 and the alias chases under nested activations HP-31, the source witnesses of the `.Algorithm` route classification HP-32, and the duplicate refusal of the structural parent search HP-33.</summary>
+    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the receiver head's Lean-only repeat HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27, the Invoke() executions' callees HP-28, and the source witnesses of three alias studies: the retained alias with no property of its own HP-29 (R-1), the VALUE terminal's second chase over a dot-result receiver HP-30 and the alias chases under nested activations HP-31, the source witnesses of the `.Algorithm` route classification HP-32, the duplicate refusal of the structural parent search HP-33, and the alias declaration rule HP-34.</summary>
     [Fact]
     public void CorpusIds_AreStableUnique_AndCoverTheWholeMatrix()
     {
@@ -70,7 +70,7 @@ public class HostParentDifferentialTests
         Assert.Equal(cases.Count, cases.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(cases.Count, cases.Select(c => c.LeanName).Distinct(StringComparer.Ordinal).Count());
         var families = cases.Select(c => c.Id[..5]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(Enumerable.Range(1, 33).Select(n => $"HP-{n:00}"), families);
+        Assert.Equal(Enumerable.Range(1, 34).Select(n => $"HP-{n:00}"), families);
         Assert.All(cases, c => Assert.False(string.IsNullOrWhiteSpace(c.Description), c.Id));
     }
 
@@ -113,15 +113,15 @@ public class HostParentDifferentialTests
     /// early-route controls HP-25i/k/n and the further receiver shapes HP-26a/c/d/e/g/h/i/k, and to 293 with the plain sites'
     /// order witnesses HP-27a/c/d, to 301 with the invoke-site witnesses HP-28a/b/c/d/e/g/h, and to 308 with the alias studies'
     /// successful source witnesses HP-30a/b/c and HP-31d, and to 318 with the `.Algorithm` route classification's successful
-    /// witnesses HP-32a/c/d/e/h. The comparable floor rose from 228
+    /// witnesses HP-32a/c/d/e/h. HP-33g…k raised it to 329 and the alias declaration controls
+    /// HP-34b/d/f/h/n/p/r/s/t/u/v/w raised it to 372. The comparable floor rose from 228
     /// to 246 with HP-25i…n and HP-26: the eight early-route witnesses HP-25a…h are reviewed divergences; to 250 with HP-27,
-    /// to 258 with HP-28, to 267 with HP-29 to HP-31, and to 276 with HP-32. The duplicate refusal's family HP-33 raised
-    /// the comparable floor to 287, the pre-wired floor from 125 to 131 (HP-33d…i), and the success-cache-guard floor to 329
-    /// with its five controls HP-33g…k.)
+    /// to 258 with HP-28, to 267 with HP-29 to HP-31, and to 276 with HP-32. HP-33 and HP-34 raised the comparable
+    /// floor to 313. The pre-wired floor rose from 125 to 132 with HP-33d…i and HP-34z.)
     /// </summary>
-    private const int MinimumComparableCases = 287;
-    private const int MinimumComparableCasesWithPreWiredParents = 131;
-    private const int MinimumSuccessCacheGuards = 329;
+    private const int MinimumComparableCases = 313;
+    private const int MinimumComparableCasesWithPreWiredParents = 132;
+    private const int MinimumSuccessCacheGuards = 372;
 
     private const string ComparableMetric = "comparable";
     private const string PreWiredMetric = "pre-wired";
@@ -321,6 +321,12 @@ public class HostParentDifferentialTests
         // and a static reference's head in an open target's structure, each refused before anything is published.
         ("HP-33a", ["D", "Leaf"]), ("HP-33b", ["Lib", "P"]), ("HP-33c", ["Lib", "P"]), ("HP-33d", ["V"]), ("HP-33e", ["A"]),
         ("HP-33f", ["K"]),
+        // The alias declaration rule (FWD-03): every SYN_W variant and the level-kind witnesses are refused at admission
+        // (nothing published); with a fresh R the carrier variants fail with the carrier's missing output.
+        ("HP-34a", ["A", "R", "C"]), ("HP-34c", ["A", "R", "C"]), ("HP-34e", ["A", "R", "C"]), ("HP-34g", ["A", "R", "C"]),
+        ("HP-34i", ["A", "R", "C"]), ("HP-34j", ["A", "R", "C"]), ("HP-34k", ["A", "R", "C"]), ("HP-34l", ["A", "R", "C"]),
+        ("HP-34m", ["A", "R", "C", "m"]), ("HP-34o", ["A", "P"]), ("HP-34q", ["A", "P"]),
+        ("HP-34x", ["C", "D"]), ("HP-34y", ["C", "D"]), ("HP-34z", ["A", "B"]),
     ];
 
     /// <summary>
@@ -403,8 +409,9 @@ public class HostParentDifferentialTests
     public void FidelityRatchet_EverySuccessfulCaseKeepsItsStructuralGuard()
     {
         // The count after the alias studies' witnesses HP-30a/b/c and HP-31d (December 2026; the floor had trailed at 138),
-        // the `.Algorithm` route classification's successful witnesses HP-32a/c/d/e/h, and the duplicate refusal's controls HP-33g…k.
-        const int MinimumStructuralGuards = 173;
+        // the `.Algorithm` route classification's successful witnesses HP-32a/c/d/e/h, the duplicate refusal's controls HP-33g…k,
+        // and the twelve successful alias declaration controls in HP-34.
+        const int MinimumStructuralGuards = 185;
 
         var cases = HostParentDifferentialCorpus.AllCases();
         var lines = GenerateArtifact(cases).Split('\n');

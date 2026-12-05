@@ -1579,16 +1579,19 @@ private def writtenCarrier : Expr :=
 #guard rootSelection writtenCarrier == .member ["#open0", "X"] [["#open0", "X"]] [none]
 #guard (match runResult writtenCarrier with | .ok (.atom 5) => true | _ => false)
 
-/-- Chasing one view through a second occurrence of the same module token terminates at `Second.T`.
-    Using the provider key as the cycle key would stop at `Second` and lose the member. -/
-private def viewWalk : Expr :=
-  let second := referenceModule (.moduleView 5 2)
+/-- The navigation model follows both views to `Second.T`. When the two module roots share a
+    declaration, admission sees their different targets at the prelude. -/
+private def viewWalk (secondToken : Nat) : Expr :=
+  let second := referenceModule (.moduleView secondToken 2)
   let first := Algorithm.alias none [] [privateProp "Second" second] (.resolve "Second") (some (.moduleView 5 1)) true
   .algorithmExpr (alg [] [.resolve "First"] [privateProp "First" first] [.resolve "X"])
 
-#guard (match rootSelection viewWalk with
+#guard (match rootSelection (viewWalk 5) with
   | .member key _ _ => key == ["First", "Second", "T", "X"] | _ => false)
-#guard (match runResult viewWalk with | .ok (.atom 5) => true | _ => false)
+#guard (match runResult (viewWalk 5) with
+  | .error (.illegalInEval reason) => reason == aliasDeclarationConflictMessage "Second" "T"
+  | _ => false)
+#guard (match runResult (viewWalk 6) with | .ok (.atom 5) => true | _ => false)
 
 /-- Host-built module whose open list reaches `F.Sub` directly and through `L`. Neither target
     needs an input. The selected `Sub.X` requires `F`'s `y`, which is available at the reader

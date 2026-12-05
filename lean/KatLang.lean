@@ -4147,49 +4147,6 @@ mutual
   decreasing_by validation_decreasing
 end
 
-/-- THE HOST PROVENANCE CHECK (HOST-LEAN-O6) of a prepared program: the enforceable part of the
-    host-token input contract (`PropertyIdentity.host`). A host token may mark only an ownerless
-    host level's identity slot (no activation, owner body or branches), never an algorithm or a
-    property; and one token must denote ONE level description and ancestry wherever it occurs
-    after identification — so a reused host level whose declarations do not carry their shared
-    identities, which identification would split per occurrence, is refused rather than evaluated
-    as two owners. What Lean cannot check is the external half of the contract: that one token was
-    given to exactly one original host object (two equal C# objects with one token are
-    indistinguishable here); the C# encoder's reference map owns it (`LeanAstEncoder`). -/
-def hostProvenanceViolation? (e : Expr) : Option String :=
-  let scan := ((scanHostProvenanceExpr e).run {}).2
-  if scan.misplaced then some hostIdentityMisplacedMessage
-  else scan.conflict.map hostProvenanceIncoherentMessage
-
-/-- The pure admission check of one algorithm tree, labelled `name`: the host provenance check
-    (`hostProvenanceViolation?`), then `validateAlgorithmTree` over the whole tree, its alias count
-    read once. Its result is the first violation in that order, or success. -/
-def checkAlgorithmAdmission (a : Algorithm) (name : Ident := "conditional") : Except Error Unit := do
-  if let some message := hostProvenanceViolation? (.algorithmExpr a) then
-    .error (Error.illegalInEval message)
-  validateAlgorithmTree a name [] a.aliasCount
-
-/-- The pre-evaluation validation of one algorithm tree: its pure admission check
-    (`checkAlgorithmAdmission`) under ONE explicit lift into `EvalM`, which reads and writes no
-    evaluator state. -/
-def validateExplicitParamOutputInvariant (a : Algorithm) (name : Ident := "conditional") : EvalM Unit :=
-  monadLift (checkAlgorithmAdmission a name)
-
-/-- THE PUBLIC ADMISSION CHECK of a program expression, pure: the host provenance check
-    (`hostProvenanceViolation?`), then `validateExprTree` over the whole tree, its alias count read
-    once. Its result is the first violation in that order, or success. `runResultM` runs it on the
-    identified program, before evaluation, through `validateExplicitParamOutputInvariantExpr`. -/
-def checkProgramAdmission (e : Expr) : Except Error Unit := do
-  if let some message := hostProvenanceViolation? e then
-    .error (Error.illegalInEval message)
-  validateExprTree e [] e.aliasCount
-
-/-- The pre-evaluation validation of a program expression: its pure public admission check
-    (`checkProgramAdmission`) under ONE explicit lift into `EvalM`, which reads and writes no
-    evaluator state. -/
-def validateExplicitParamOutputInvariantExpr (e : Expr) : EvalM Unit :=
-  monadLift (checkProgramAdmission e)
-
 namespace ScopeCtx
   def parent : ScopeCtx -> Option ScopeCtx
     | .mk p _ _ _ _ _ _ _ => p
@@ -16286,6 +16243,213 @@ def preludeAlg : Algorithm :=
     , publicProp "tick" (Algorithm.builtin .tickBuiltin)
     ]
     []
+
+/-! ### Alias declaration identities (FWD-03; owner decision of 2026-12-04)
+
+A host may reuse one alias DECLARATION at several sites: one object reached twice, or a record copy
+(C# `with`), which keeps its declaration identity (the encoder's `shared` identity). Every identity
+the evaluator builds for an alias binding reads that declaration together with the declaring scope
+the alias is wired under — its chase visit (`aliasChaseKey`), its binding cell
+(`aliasBindingCellKey`) and its own property (`aliasOwnProperty?`) — so within one declaring scope
+one declaration identity must denote ONE written target. A declaring level that holds two aliases of
+one declaration with different written targets is refused before evaluation
+(`aliasDeclarationViolation?`, part of the host provenance check): evaluation would take one binding
+for the other, so a chase that reaches the second would read it as a revisit of the first.
+Consistent reuse (the same written target), one declaration under two declaring levels, and distinct
+declarations that share a spelling, a target or a source position are all admitted. Elaboration
+gives every written declaration one identity and one target, so no source program is refused. -/
+
+/-- The WRITTEN TARGET VIEW of an alias target, which `aliasTargetsAgree` compares: the target with
+    every algorithm written in it (a block head, a block in a `.Algorithm` link's receiver) replaced
+    by its declaration identity alone (`PropertyIdentity.callableDeclaration`). A block is the same
+    block exactly when it is the same declaration, whatever its body, and a Lean expression carries
+    no source position. C#: `AliasDeclarationTargets.SameWrittenTarget`. -/
+def Expr.writtenTargetView : Expr → Expr
+  | .algorithmExpr a => .algorithmExpr (match a with
+      | .builtin b => .builtin b
+      | other => .mk none [] [] [] [] (PropertyIdentity.callableDeclaration other.declarationId))
+  | .unary op operand => .unary op operand.writtenTargetView
+  | .binary op left right => .binary op left.writtenTargetView right.writtenTargetView
+  | .comparison first links =>
+      .comparison first.writtenTargetView
+        (links.map (fun link => { link with operand := link.operand.writtenTargetView }))
+  | .index target selectors => .index target.writtenTargetView (selectors.map Expr.writtenTargetView)
+  | .sequenceConstruct left right => .sequenceConstruct left.writtenTargetView right.writtenTargetView
+  | .sequenceSpread operand => .sequenceSpread operand.writtenTargetView
+  | .listLiteral items => .listLiteral (items.map Expr.writtenTargetView)
+  | .capture rows => .capture (rows.map Expr.writtenTargetView)
+  | .call fn args => .call fn.writtenTargetView (args.map Expr.writtenTargetView)
+  | .dotMember target name fallback args? =>
+      .dotMember target.writtenTargetView name fallback.writtenTargetView (match args? with
+        | none => none
+        | some args => some (args.map Expr.writtenTargetView))
+  | other => other
+termination_by e => sizeOf e
+decreasing_by validation_decreasing
+
+/-- Whether two alias targets are ONE WRITTEN TARGET: their written target views
+    (`Expr.writtenTargetView`) print alike. C#: `AliasDeclarationTargets.SameWrittenTarget`. -/
+def aliasTargetsAgree (left right : Expr) : Bool :=
+  reprStr left.writtenTargetView == reprStr right.writtenTargetView
+
+/-- An identified alias at the scope where this occurrence binds. Its own component view
+    is erased by callable identity. The declaring chain retains its views and activations. -/
+structure AliasDeclarationOccurrence where
+  declaration : PropertyIdentity
+  parent : Option ScopeCtx
+  target : Expr
+
+def AliasDeclarationOccurrence.binding (a : AliasDeclarationOccurrence) : Algorithm :=
+  .alias a.parent [] [] a.target (some a.declaration)
+
+def AliasDeclarationOccurrence.sameBinding (a b : AliasDeclarationOccurrence) : Bool :=
+  sameRepeatedCallableIdentity a.binding b.binding
+
+/- All alias occurrences in declaration order. Visit written input children only. A scope
+    constructed for a child supplies its identity and is never traversed as fresh input. -/
+mutual
+  def aliasOccurrencesExpr (e : Expr) (parent : ScopeCtx) (openHead : Bool) : List AliasDeclarationOccurrence :=
+    match e with
+    | .algorithmExpr a => aliasOccurrencesAlgorithm a parent openHead
+    | .unary _ operand | .sequenceSpread operand => aliasOccurrencesExpr operand parent false
+    | .binary _ left right | .sequenceConstruct left right =>
+        aliasOccurrencesExpr left parent false ++ aliasOccurrencesExpr right parent false
+    | .comparison first links => aliasOccurrencesExpr first parent false ++
+        links.attach.flatMap (fun ⟨link, _⟩ => aliasOccurrencesExpr link.operand parent false)
+    | .index target selectors => aliasOccurrencesExpr target parent false ++
+        selectors.attach.flatMap (fun ⟨selector, _⟩ => aliasOccurrencesExpr selector parent false)
+    | .listLiteral rows | .capture rows =>
+        rows.attach.flatMap (fun ⟨row, _⟩ => aliasOccurrencesExpr row parent false)
+    | .call fn args => aliasOccurrencesExpr fn parent false ++
+        args.attach.flatMap (fun ⟨arg, _⟩ => aliasOccurrencesExpr arg parent false)
+    | .dotMember target _ fallback args? =>
+        aliasOccurrencesExpr target parent (openHead && args?.isNone) ++
+        aliasOccurrencesExpr fallback parent false ++ (match args? with
+          | none => []
+          | some args => args.attach.flatMap (fun ⟨arg, _⟩ => aliasOccurrencesExpr arg parent false))
+    | _ => []
+  termination_by sizeOf e
+  decreasing_by validation_decreasing
+
+  def aliasOccurrencesAlgorithm (a : Algorithm) (parent : ScopeCtx) (openHead : Bool) :
+      List AliasDeclarationOccurrence :=
+    let wired := if openHead then wireOpenBlockToGlobalScope { callStack := [preludeAlg] } a
+                 else a.withParent (some parent)
+    let scope := wired.asScopeCtx
+    match a with
+    | .builtin _ => []
+    | .mk host _ opens props output _ =>
+        opens.attach.flatMap (fun ⟨e, _⟩ => aliasOccurrencesExpr e scope true) ++
+        props.attach.flatMap (fun ⟨p, _⟩ => aliasOccurrencesAlgorithm p.alg scope false) ++
+        output.attach.flatMap (fun ⟨e, _⟩ => aliasOccurrencesExpr e scope false) ++
+        (match host with | none => [] | some s => aliasOccurrencesScope s)
+    | .alias host opens props target id _ =>
+        (id.map (fun d => AliasDeclarationOccurrence.mk d wired.parent target)).toList ++
+        opens.attach.flatMap (fun ⟨e, _⟩ => aliasOccurrencesExpr e scope true) ++
+        props.attach.flatMap (fun ⟨p, _⟩ => aliasOccurrencesAlgorithm p.alg scope false) ++
+        aliasOccurrencesExpr target scope false ++
+        (match host with | none => [] | some s => aliasOccurrencesScope s)
+    | .conditional host opens branches _ =>
+        opens.attach.flatMap (fun ⟨e, _⟩ => aliasOccurrencesExpr e scope true) ++
+        branches.attach.flatMap (fun ⟨b, _⟩ =>
+          let binders := ScopeCtx.mk wired.parent b.pattern.boundNames.eraseDups wired.opens wired.props
+            wired.output wired.branches none wired.declarationId
+          aliasOccurrencesAlgorithm b.body binders false) ++
+        (match host with | none => [] | some s => aliasOccurrencesScope s)
+  termination_by sizeOf a
+  decreasing_by validation_decreasing
+
+  def aliasOccurrencesScope (s : ScopeCtx) : List AliasDeclarationOccurrence :=
+    match s with
+    | .mk parent _ opens props _ _ _ _ =>
+        opens.attach.flatMap (fun ⟨e, _⟩ => aliasOccurrencesExpr e s true) ++
+        props.attach.flatMap (fun ⟨p, _⟩ => aliasOccurrencesAlgorithm p.alg s false) ++
+        (match parent with | none => [] | some outer => aliasOccurrencesScope outer)
+  termination_by sizeOf s
+  decreasing_by validation_decreasing
+end
+
+/-- Remember the first target of each declaration in its declaring context for this input. -/
+def aliasDeclarationConflictIn? (occurrences : List AliasDeclarationOccurrence) : Option (Expr × Expr) :=
+  go [] occurrences
+where
+  go (seen : List AliasDeclarationOccurrence) : List AliasDeclarationOccurrence → Option (Expr × Expr)
+    | [] => none
+    | b :: rest =>
+        match seen.find? (fun a => a.sameBinding b) with
+        | some a => if aliasTargetsAgree a.target b.target then go seen rest else some (a.target, b.target)
+        | none => go (b :: seen) rest
+
+def aliasDeclarationConflictExpr? (e : Expr) : Option (Expr × Expr) :=
+  aliasDeclarationConflictIn? (aliasOccurrencesExpr e preludeAlg.asScopeCtx false)
+
+/-- The message of an alias declaration conflict (`aliasDeclarationViolation?`), naming the earlier
+    target and the conflicting one. C#: `Evaluator.AliasDeclarationConflictMessage`. -/
+def aliasDeclarationConflictMessage (first second : String) : String :=
+  s!"callable aliases with targets {first} and {second} share one declaration identity in one declaring scope; " ++
+    "give the changed copy a fresh declaration identity (construct a new alias instead of copying one and changing its target)"
+
+/-- Both engines display short name paths literally and other targets by their core kind.
+    Target agreement always compares the complete written expressions. -/
+def aliasDeclarationTargetName (e : Expr) : String :=
+  match e.openTargetHead with
+  | .resolve _ | .param _ =>
+      let label := openExprName e
+      if label.utf8ByteSize ≤ 256 then label else s!"({e.kind})"
+  | _ => s!"({e.kind})"
+
+/-- Report the first target that disagrees with an earlier occurrence of the same binding.
+    C#: `AliasDeclarationTargets.FindFirstConflict`, before the validation walk. -/
+def aliasDeclarationViolation? (e : Expr) : Option String :=
+  (aliasDeclarationConflictExpr? e).map fun (first, second) =>
+    aliasDeclarationConflictMessage (aliasDeclarationTargetName first) (aliasDeclarationTargetName second)
+
+/-- THE HOST PROVENANCE CHECK (HOST-LEAN-O6) of a prepared program: the enforceable part of the
+    host input contract on identities. First the host-token contract (`PropertyIdentity.host`): a
+    host token may mark only an ownerless host level's identity slot (no activation, owner body or
+    branches), never an algorithm or a property; and one token must denote ONE level description and
+    ancestry wherever it occurs after identification — so a reused host level whose declarations do
+    not carry their shared identities, which identification would split per occurrence, is refused
+    rather than evaluated as two owners. What Lean cannot check is the external half of that
+    contract: that one token was given to exactly one original host object (two equal C# objects
+    with one token are indistinguishable here); the C# encoder's reference map owns it
+    (`LeanAstEncoder`). Then the alias declaration rule (`aliasDeclarationViolation?`, FWD-03): one
+    declaration identity in one declaring scope names one written alias target. -/
+def hostProvenanceViolation? (e : Expr) : Option String :=
+  let scan := ((scanHostProvenanceExpr e).run {}).2
+  if scan.misplaced then some hostIdentityMisplacedMessage
+  else match scan.conflict with
+    | some token => some (hostProvenanceIncoherentMessage token)
+    | none => aliasDeclarationViolation? e
+
+/-- The pure admission check of one algorithm tree, labelled `name`: the host provenance check
+    (`hostProvenanceViolation?`), then `validateAlgorithmTree` over the whole tree, its alias count
+    read once. Its result is the first violation in that order, or success. -/
+def checkAlgorithmAdmission (a : Algorithm) (name : Ident := "conditional") : Except Error Unit := do
+  if let some message := hostProvenanceViolation? (.algorithmExpr a) then
+    .error (Error.illegalInEval message)
+  validateAlgorithmTree a name [] a.aliasCount
+
+/-- The pre-evaluation validation of one algorithm tree: its pure admission check
+    (`checkAlgorithmAdmission`) under ONE explicit lift into `EvalM`, which reads and writes no
+    evaluator state. -/
+def validateExplicitParamOutputInvariant (a : Algorithm) (name : Ident := "conditional") : EvalM Unit :=
+  monadLift (checkAlgorithmAdmission a name)
+
+/-- THE PUBLIC ADMISSION CHECK of a program expression, pure: the host provenance check
+    (`hostProvenanceViolation?`), then `validateExprTree` over the whole tree, its alias count read
+    once. Its result is the first violation in that order, or success. `runResultM` runs it on the
+    identified program, before evaluation, through `validateExplicitParamOutputInvariantExpr`. -/
+def checkProgramAdmission (e : Expr) : Except Error Unit := do
+  if let some message := hostProvenanceViolation? e then
+    .error (Error.illegalInEval message)
+  validateExprTree e [] e.aliasCount
+
+/-- The pre-evaluation validation of a program expression: its pure public admission check
+    (`checkProgramAdmission`) under ONE explicit lift into `EvalM`, which reads and writes no
+    evaluator state. -/
+def validateExplicitParamOutputInvariantExpr (e : Expr) : EvalM Unit :=
+  monadLift (checkProgramAdmission e)
 
 /- Allocate declaration identities once, before execution. Lean ASTs are
     immutable values: two different declarations can have identical bodies,

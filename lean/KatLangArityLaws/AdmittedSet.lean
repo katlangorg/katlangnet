@@ -18,7 +18,8 @@ not depend on the entry state. This module states WHICH trees it accepts.
   path or a runtime alias row, and no static alias cycle), with the static chain and alias count
   the validator uses at that node, and every child the validator visits — opens, properties, output rows,
   branch bodies, alias targets, host-built parent scopes and their members, every
-  subexpression — is admitted in turn. `Admitted e` adds the HOST-LEAN-O6 provenance check.
+  subexpression — is admitted in turn. `Admitted e` adds the HOST-LEAN-O6 provenance check,
+  which ends with the FWD-03 alias declaration rule (§ 5).
 * **The characterization** (§ 3): `validate_ok_iff` — the validation of `e` returns `ok` (from
   ANY entry state) exactly when `Admitted e`; `validate_error_iff` — it fails, with a validator
   error and the state unchanged, exactly when `¬ Admitted e`. The validation is the lift of the
@@ -43,6 +44,11 @@ not depend on the entry state. This module states WHICH trees it accepts.
   (`public_incomplete_from_empty`). This relates outcomes only, through
   `PublicRunBridge.Incomplete`; it does not say whether a public incomplete outcome may or should
   occur (Constitution Q-82, open).
+* **The alias declaration rule** (§ 5, FWD-03): the host-provenance check splits into the
+  host-token scan and the alias declaration rule (`hostProvenanceViolation_none_iff`); a reported
+  conflict is never spurious (`aliasDeclarationConflictIn_sound`); a conflicting identified tree is
+  refused at admission with the entry state (`public_refused_aliasDeclaration`, exact form
+  `public_refused_aliasDeclaration_exact`).
 
 What is NOT re-expressed: the node conditions are the validator's own total executable checks
 (`Algorithm.hasSingletonSequencePattern`, `staticAliasCycle`, `hostProvenanceViolation?`, …), named
@@ -526,5 +532,107 @@ theorem public_incomplete_from_empty (e : Expr) (rootRows : RootRowInputs) :
           unfold Incomplete; intro he; cases he
           exact herr.ne_fuelExhausted rfl),
         fun hi => absurd hi.1 h⟩
+
+/-! ## 5. The alias declaration rule (FWD-03, owner decision of 2026-12-04)
+
+The host-provenance check ends with the alias declaration rule (`aliasDeclarationViolation?`):
+a declaring level holding two aliases of one declaration identity whose written targets disagree
+is refused. `hostProvenanceViolation_none_iff` splits the clean check into the host-token scan and
+the rule; `hostProvenanceViolation_tokens_clean` — with a clean token scan, the check IS the rule.
+`aliasDeclarationConflictIn_sound` — a refusal is never spurious: the two reported targets disagree
+and belong to two aliases of the level that carry one declaration identity (no spelling, source
+position or target alone makes a conflict). `public_refused_aliasDeclaration` and its exact form —
+a conflicting identified tree is refused at admission with the entry state, before evaluation or
+publication. Not proved: the converse of soundness (every disagreeing pair of a level is found),
+which the guards of `ValidationFrameGuards` and `CoreTests/AliasDeclarationIdentity` exercise. -/
+
+/-- A reported pair comes from one binding in the scanned occurrences. The first occurrence
+    can already be in the prefix the scan remembered. -/
+theorem aliasDeclarationConflictGo_sound {seen l : List AliasDeclarationOccurrence}
+    {f t : Expr} (h : aliasDeclarationConflictIn?.go seen l = some (f, t)) :
+    aliasTargetsAgree f t = false ∧ ∃ a ∈ seen ++ l, ∃ b ∈ l,
+      a.sameBinding b = true ∧ a.target = f ∧ b.target = t := by
+  induction l generalizing seen with
+  | nil => simp [aliasDeclarationConflictIn?.go] at h
+  | cons b rest ih =>
+    cases hf : seen.find? (fun a => a.sameBinding b) with
+    | none =>
+      simp only [aliasDeclarationConflictIn?.go, hf] at h
+      obtain ⟨hne, x, hx, y, hy, heq⟩ := ih h
+      refine ⟨hne, x, ?_, y, List.mem_cons_of_mem _ hy, heq⟩
+      simp only [List.mem_append, List.mem_cons] at hx ⊢
+      rcases hx with (he | hseen) | hrest
+      · exact Or.inr (Or.inl he)
+      · exact Or.inl hseen
+      · exact Or.inr (Or.inr hrest)
+    | some a =>
+      simp only [aliasDeclarationConflictIn?.go, hf] at h
+      split at h
+      · obtain ⟨hne, x, hx, y, hy, heq⟩ := ih h
+        refine ⟨hne, x, ?_, y, List.mem_cons_of_mem _ hy, heq⟩
+        simp only [List.mem_append, List.mem_cons] at hx ⊢
+        exact hx.elim Or.inl (fun hrest => Or.inr (Or.inr hrest))
+      · next hne =>
+        cases h
+        have agreed := List.find?_some hf
+        exact ⟨by simpa using hne, a, List.mem_append_left _ (List.mem_of_find?_eq_some hf),
+          b, List.mem_cons_self .., agreed, rfl, rfl⟩
+
+/-- Both targets belong to input occurrences of one declaration in the same declaring context,
+    as judged by the evaluator's callable identity relation. -/
+theorem aliasDeclarationConflictIn_sound {l : List AliasDeclarationOccurrence} {f t : Expr}
+    (h : aliasDeclarationConflictIn? l = some (f, t)) :
+    aliasTargetsAgree f t = false ∧ ∃ a ∈ l, ∃ b ∈ l,
+      a.sameBinding b = true ∧ a.target = f ∧ b.target = t := by
+  simpa using aliasDeclarationConflictGo_sound h
+
+/-- The host-provenance check passes exactly when the host-token scan is clean and no declaring
+    level holds an alias declaration conflict. -/
+theorem hostProvenanceViolation_none_iff (e : Expr) :
+    hostProvenanceViolation? e = none ↔
+      ((scanHostProvenanceExpr e).run {}).2.misplaced = false ∧
+      ((scanHostProvenanceExpr e).run {}).2.conflict = none ∧
+      aliasDeclarationConflictExpr? e = none := by
+  unfold hostProvenanceViolation? aliasDeclarationViolation?
+  generalize ((scanHostProvenanceExpr e).run {}).2 = scan
+  obtain ⟨levels, misplaced, conflict⟩ := scan
+  cases misplaced <;> cases conflict <;> simp
+
+/-- With a clean host-token scan, the host-provenance check is the alias declaration rule: a host
+    token violation outranks an alias declaration conflict. -/
+theorem hostProvenanceViolation_tokens_clean (e : Expr)
+    (hm : ((scanHostProvenanceExpr e).run {}).2.misplaced = false)
+    (hc : ((scanHostProvenanceExpr e).run {}).2.conflict = none) :
+    hostProvenanceViolation? e = aliasDeclarationViolation? e := by
+  unfold hostProvenanceViolation?
+  simp only [hm, hc]
+  rfl
+
+/-- **A CONFLICTING ALIAS DECLARATION IS REFUSED AT ADMISSION.** If a declaring level of the
+    identified tree holds an alias declaration conflict, the public run fails with a validator error
+    and returns its entry state: nothing is evaluated or published. -/
+theorem public_refused_aliasDeclaration (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
+    (h : aliasDeclarationConflictExpr? (identified e) ≠ none) :
+    ∃ err, (runResultM e rootRows).runState s = (.error err, s) ∧ ValidatorError err :=
+  public_refused e rootRows s fun ⟨hv, _⟩ => h ((hostProvenanceViolation_none_iff _).1 hv).2.2
+
+/-- The refusal's exact error: with a clean host-token scan, the alias declaration conflict found
+    first, reported with its earlier and its conflicting target, before any walk violation. -/
+theorem public_refused_aliasDeclaration_exact (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
+    (first second : Expr)
+    (hm : ((scanHostProvenanceExpr (identified e)).run {}).2.misplaced = false)
+    (hc : ((scanHostProvenanceExpr (identified e)).run {}).2.conflict = none)
+    (h : aliasDeclarationConflictExpr? (identified e) = some (first, second)) :
+    (runResultM e rootRows).runState s =
+      (.error (.illegalInEval (aliasDeclarationConflictMessage (aliasDeclarationTargetName first) (aliasDeclarationTargetName second))), s) := by
+  rw [public_split_pure]
+  have hv : hostProvenanceViolation? (identified e) =
+      some (aliasDeclarationConflictMessage (aliasDeclarationTargetName first) (aliasDeclarationTargetName second)) := by
+    rw [hostProvenanceViolation_tokens_clean _ hm hc]
+    unfold aliasDeclarationViolation?
+    rw [h]; rfl
+  unfold checkProgramAdmission
+  rw [hv]
+  rfl
 
 end KatLang.AdmittedSet

@@ -337,12 +337,15 @@ theorem scanHostProvenanceProperty_equation (p : PropDef) :
 /-! ## 2. The error set and the frame of one validation step -/
 
 /-- THE VALIDATOR'S ERROR SET: every error the pre-evaluation validation can raise — the
-    host-provenance check's two messages (HOST-LEAN-O6), the six fixed pattern/alias messages
-    (a clause family's direct collector among them, Q-47), a non-static alias target, explicit
-    parameters without output, and the two conditional arity mismatches. -/
+    host-provenance check's three messages (HOST-LEAN-O6 and the alias declaration rule of FWD-03),
+    the six fixed pattern/alias messages (a clause family's direct collector among them, Q-47), a
+    non-static alias target, explicit parameters without output, and the two conditional arity
+    mismatches. -/
 inductive ValidatorError : Error → Prop
   | hostMisplaced : ValidatorError (.illegalInEval hostIdentityMisplacedMessage)
   | hostIncoherent (t : Nat) : ValidatorError (.illegalInEval (hostProvenanceIncoherentMessage t))
+  | aliasDeclaration (first second : String) :
+      ValidatorError (.illegalInEval (aliasDeclarationConflictMessage first second))
   | illegal (m : String) : m ∈ [singletonSequencePatternMessage, multipleCollectingBindingsPerLevelMessage,
       repeatedNameIncludesCollectingMessage, invalidMetaParameterMessage, aliasCycleMessage,
       familyDirectCollectorMessage] →
@@ -657,7 +660,7 @@ termination_by sizeOf e
 decreasing_by validation_decreasing
 end
 
-/-- The host-provenance check refuses only with its two messages. -/
+/-- The host-provenance check refuses only with its three messages. -/
 theorem hostProvenanceViolation_error (e : Expr) (m : String) (h : hostProvenanceViolation? e = some m) :
     ValidatorError (.illegalInEval m) := by
   unfold hostProvenanceViolation? at h
@@ -665,8 +668,11 @@ theorem hostProvenanceViolation_error (e : Expr) (m : String) (h : hostProvenanc
   dsimp only at h
   split at h
   · cases h; exact .hostMisplaced
-  · rcases Option.map_eq_some_iff.1 h with ⟨t, -, rfl⟩
-    exact .hostIncoherent t
+  · split at h
+    · cases h; exact .hostIncoherent _
+    · unfold aliasDeclarationViolation? at h
+      rcases Option.map_eq_some_iff.1 h with ⟨⟨first, second⟩, -, rfl⟩
+      exact .aliasDeclaration _ _
 
 /-- The public admission check of a program fails only with a validator error. -/
 theorem checkProgramAdmission_range (e : Expr) : ValidatorRange (checkProgramAdmission e) := by

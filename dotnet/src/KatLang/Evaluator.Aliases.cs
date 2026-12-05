@@ -1334,6 +1334,27 @@ public static partial class Evaluator
         => $"callable alias target {ExprNameRenderer.Render(target, ExprNameMode.Open)} is not a name or a declared member path";
 
     /// <summary>
+    /// Lean: <c>aliasDeclarationConflictMessage</c> over <c>aliasDeclarationTargetName</c> of both targets — the refusal of a
+    /// declaring level holding two aliases of one declaration with different written targets (FWD-03), telling
+    /// the host author the correction.
+    /// </summary>
+    internal static string AliasDeclarationConflictMessage(Expr firstTarget, Expr conflictingTarget)
+        => $"callable aliases with targets {AliasDeclarationTargetName(firstTarget)} and "
+            + $"{AliasDeclarationTargetName(conflictingTarget)} share one declaration identity in one declaring scope; "
+            + "give the changed copy a fresh declaration identity (construct a new alias instead of copying one and changing its target)";
+
+    private static string AliasDeclarationTargetName(Expr target)
+    {
+        if (target.OpenTargetHead() is Expr.Resolve or Expr.Param)
+        {
+            var label = OpenExprName(target);
+            if (System.Text.Encoding.UTF8.GetByteCount(label) <= 256)
+                return label;
+        }
+        return $"({ExprKind(target)})";
+    }
+
+    /// <summary>
     /// A lexical lookup that selected an alias binding, made CALLABLE (Lean <c>lookupLexicalProperty</c>):
     /// the BINDING stays the alias's own property (its exposure, accessibility and publication identity,
     /// which <see cref="PublicationBinding"/> resolves to the target's), the resolved algorithm becomes the

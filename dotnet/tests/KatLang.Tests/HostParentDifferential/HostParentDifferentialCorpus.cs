@@ -69,7 +69,8 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// link's dotted receiver's head, HP-24; the early-route witnesses of the receiver head's Lean-only repeat, HP-25, whose
 /// HP-25a…h are the corpus's reviewed divergences; the further receiver shapes, HP-26; the source witnesses of three
 /// alias studies, HP-29 to HP-31, and of the `.Algorithm` route classification, HP-32, whose trees are the front end's
-/// own classification, and duplicate-name refusal through unentered parent scopes, HP-33)
+/// own classification, the duplicate-name refusal through unentered parent scopes, HP-33, and the alias declaration rule's
+/// SYN witnesses and controls, HP-34)
 /// plus the discovered shapes (record-equal / shared / reused host objects,
 /// parent-replacing wiring routes, alias and family variants). Pure, Lean-representable ASTs only: no host
 /// operations, integer numbers.
@@ -1529,6 +1530,89 @@ public static class HostParentDifferentialCorpus
                     Dot(Dot(R("Mid"), "Inner"), "Leaf")), "D", "Leaf");
             Case("HP-33k", "duplicate refusal control: Mid = { E = 1 / E = 2 / D = 5 / Leaf = D / 0 } / Mid.Leaf reads the unique D (5); Mid's body is never entered",
                 MidLeaf(Prop("E", Body(N(1))), Prop("E", Body(N(2))), Prop("D", Body(N(5))), Prop("Leaf", Body(R("D")))), "D", "Leaf");
+        }
+
+        // HP-34: ONE ALIAS DECLARATION, ONE WRITTEN TARGET PER DECLARING LEVEL (FWD-03; owner decision 2026-12-04, option B).
+        // The source report's SYN witnesses: A = R.m, and the host builds R by copying A (`with`, which keeps A's declaration,
+        // so the encoder gives both one `shared` identity) and changing its target to C. Before the rule a bare read returned 5
+        // in C# and an alias cycle in Lean; both now refuse every variant at admission, before evaluation or publication. With
+        // a FRESH R (a newly constructed alias) both admit it. The controls reuse one declaration consistently, place it under
+        // two levels or two activations, share spellings and source positions, and judge inline aliases, branch bodies and
+        // host-built parent scopes as their levels' aliases.
+        {
+            static Algorithm.User Five() => BodyWith([Public("q", Body(N(7)))], N(5));
+            static Algorithm.User Holder(Algorithm member, params Property[] more) => BodyWith([Public("m", member), .. more], N(0));
+            static Algorithm.User CarrierHolder() => Holder(new Algorithm.Alias(null, L<Expr>(), L<Property>(), R("G")) { IsReference = false },
+                Public("G", Namespace(Prop("X", Body(N(1))))));
+            static (Algorithm.Alias A, Algorithm.Alias R) Witness(bool fresh)
+            {
+                var a = new Algorithm.Alias(null, L<Expr>(), L<Property>(), Dot(R("R"), "m"));
+                return (a, fresh ? new Algorithm.Alias(null, L<Expr>(), L<Property>(), R("C")) : a with { Target = R("C") });
+            }
+
+            static Expr Syn(bool fresh, Algorithm c, params Expr[] rows)
+            {
+                var (a, r) = Witness(fresh);
+                return Program([], [Prop("A", a), Prop("R", r), Prop("C", c)], rows);
+            }
+
+            static Expr InF(bool fresh, Expr row)
+            {
+                var (a, r) = Witness(fresh);
+                var body = FnWith(["y"], [Prop("A", a), Prop("R", r), Prop("C", Holder(Five())), Prop("P", Body(R("A")))], row);
+                return Program([], [Prop("F", body)], Call("F", N(1)));
+            }
+
+            foreach (var (fresh, suffix) in new[] { (false, 0), (true, 1) })
+            {
+                var kind = fresh ? "SYN_C1: a fresh R" : "SYN_W: R copied from A with a changed target";
+                string Id(char letter) => $"HP-34{(char)(letter + suffix)}";
+                Case(Id('a'), $"{kind}; the bare read A", Syn(fresh, Holder(Five()), R("A")), "A", "R", "C");
+                Case(Id('c'), $"{kind}; the invocation A()", Syn(fresh, Holder(Five()), Call("A")), "A", "R", "C");
+                Case(Id('e'), $"{kind}; the member read A.q", Syn(fresh, Holder(Five()), Dot(R("A"), "q")), "A", "R", "C");
+                Case(Id('g'), $"{kind}; the arithmetic A + 1", Syn(fresh, Holder(Five()), Add(R("A"), N(1))), "A", "R", "C");
+                Case(Id('i'), $"{kind}; a structural carrier at the chase's end, read bare", Syn(fresh, CarrierHolder(), R("A")), "A", "R", "C");
+                Case(Id('k'), $"{kind}; a structural carrier at the chase's end, spread [A*]",
+                    Syn(fresh, CarrierHolder(), ListOf(new Expr.SequenceSpread(R("A")))), "A", "R", "C");
+                cases.Add(new HostParentCase(Id('m'), $"{kind}; publication-sensitive rows A(), C.m over a ticking member",
+                    Syn(fresh, Holder(Body(Call("tick"))), Call("A"), Dot(R("C"), "m")), L("A", "R", "C", "m"))
+                    { ExpectedTickCount = fresh ? 1 : 0 });
+                Case(Id('o'), $"{kind}; inside the activation F(1), attached: a row reads A", InF(fresh, R("A")), "A", "P");
+                Case(Id('q'), $"{kind}; inside the activation F(1), detached: the property P = A", InF(fresh, R("P")), "A", "P");
+            }
+
+            var reused = new Algorithm.Alias(null, L<Expr>(), L<Property>(), R("C"));
+            Case("HP-34s", "control: one alias object held twice in one level is consistent reuse",
+                Program([], [Prop("A", reused), Prop("B", reused), Prop("C", Five())], Add(R("A"), R("B"))), "A", "B", "C");
+            var copied = new Algorithm.Alias(null, L<Expr>(), L<Property>(), R("C"));
+            Case("HP-34t", "control: a copy whose new target is written alike is consistent reuse",
+                Program([], [Prop("A", copied), Prop("B", copied with { Target = R("C") }), Prop("C", Five())], Add(R("A"), R("B"))), "A", "B", "C");
+            var twoLevels = new Algorithm.Alias(null, L<Expr>(), L<Property>(), R("C"));
+            Case("HP-34u", "control: one declaration with a different target in a nested level",
+                Program([], [Prop("A", twoLevels), Prop("C", Five()), Prop("D", Body(N(9))),
+                    Prop("L", BodyWith([Prop("A", twoLevels with { Target = R("D") })], R("A")))], Add(R("A"), R("L"))), "A", "C", "D", "L");
+            var activations = new Algorithm.Alias(null, L<Expr>(), L<Property>(), R("C"));
+            cases.Add(new HostParentCase("HP-34v", "control: one level in two activations, each its own binding (1 + 1, then 2 + 2)",
+                Program([], [Prop("F", FnWith(["y"], [Prop("A", activations), Prop("C", Body(Call("tick")))], Add(R("A"), R("A"))))],
+                    Add(Call("F", N(1)), Call("F", N(2)))), L("A", "C")) { ExpectedTickCount = 2 });
+            var span = new SourceSpan(new SourcePosition(1, 5), new SourcePosition(1, 6));
+            var spanned = new Algorithm.Alias(null, L<Expr>(), L<Property>(), new Expr.Resolve("C") { Span = span });
+            Case("HP-34w", "control: two declarations with one target position, and a copy whose target moved only in position",
+                Program([], [Prop("A", spanned), Prop("B", new Algorithm.Alias(null, L<Expr>(), L<Property>(), new Expr.Resolve("D") { Span = span })),
+                    Prop("E", spanned with { Target = new Expr.Resolve("C") { Span = new SourceSpan(new SourcePosition(7, 1), new SourcePosition(7, 2)) } }),
+                    Prop("C", Five()), Prop("D", Body(N(9)))], Add(Add(R("A"), R("B")), R("E"))), "A", "B", "E");
+            var inline = new Algorithm.Alias(null, L<Expr>(), L<Property>(), R("C"));
+            Case("HP-34x", "inline alias blocks of one level's rows: one declaration, targets C and D, is refused",
+                Program([], [Prop("C", Five()), Prop("D", Body(N(9)))], Block(inline), Block(inline with { Target = R("D") })), "C", "D");
+            var branch = new Algorithm.Alias(null, L<Expr>(), L<Property>(), R("C"));
+            Case("HP-34y", "a clause family's branch bodies: one declaration, targets C and D, is refused",
+                Program([], [Prop("C", Five()), Prop("D", Body(N(9))), Prop("K", new Algorithm.Conditional(null, L<Expr>(),
+                    L(new CondBranch(new Pattern.LitInt(0), branch), new CondBranch(new Pattern.LitInt(1), branch with { Target = R("D") }))))],
+                    Call("K", N(0))), "C", "D");
+            var member = new Algorithm.Alias(null, L<Expr>(), L<Property>(), R("C"));
+            Case("HP-34z", "a host-built parent scope's members: one declaration, targets C and D, is refused",
+                OpenedThrough(Scope(null, Prop("A", member), Prop("B", member with { Target = R("D") }), Prop("C", Five()), Prop("D", Body(N(9)))),
+                    [R("A")]), "A", "B");
         }
 
         return cases.AsReadOnly();

@@ -12,7 +12,8 @@ unchanged. The fixtures draw on `CoreTests/ParentScopeValidation.lean`,
 `CoreTests/HostScopeIdentity.lean` and `KatLangArityLaws/CallReferenceGuards.lean`.
 
 The diagnostic-precedence guards check which violation is reported first for competing clause
-arities and host tokens. Literal expectations pin the arity payload and the host-token messages.
+arities, host tokens and alias declaration conflicts (FWD-03). Literal expectations pin the arity
+payload, the host-token messages and the alias declaration message.
 -/
 
 namespace KatLang.ValidationFrameGuards
@@ -71,6 +72,12 @@ def hostOnAlgorithm : Expr := .algorithmExpr ((alg [] [] [] [.num 1]).withDeclar
 -- hostIncoherent
 def hostReused : Expr := twoOpened (hostAt 0 [pShared]) (hostAt 0)
 #guard refuses hostReused (.illegalInEval (hostProvenanceIncoherentMessage 0))
+-- aliasDeclaration (FWD-03): one declaration with two written targets in one declaring level
+def aliasCopied : Expr :=
+  holding [privateProp "F" (alg [] [] [] [num 1]), privateProp "G" (alg [] [] [] [num 2]),
+    privateProp "A" (.alias none [] [] (resolve "F") (some (.shared 900))),
+    privateProp "B" (.alias none [] [] (resolve "G") (some (.shared 900)))]
+#guard refuses aliasCopied (.illegalInEval (aliasDeclarationConflictMessage "F" "G"))
 -- illegal: the six fixed messages
 def singletonPattern : Expr :=
   holding [privateProp "Bad" (algWithParameterPatterns [.sequenceValue [cap "x"]] [] [] [param "x"])]
@@ -166,6 +173,7 @@ def runRefuses (e : Expr) (expected : Error) : Bool :=
 
 #guard runRefuses hostOnAlgorithm (.illegalInEval hostIdentityMisplacedMessage)
 #guard runRefuses hostReused (.illegalInEval (hostProvenanceIncoherentMessage 0))
+#guard runRefuses aliasCopied (.illegalInEval (aliasDeclarationConflictMessage "F" "G"))
 #guard runRefuses singletonPattern (.illegalInEval singletonSequencePatternMessage)
 #guard runRefuses twoCollectors (.illegalInEval multipleCollectingBindingsPerLevelMessage)
 #guard runRefuses repeatedCollector (.illegalInEval repeatedNameIncludesCollectingMessage)
@@ -192,6 +200,7 @@ def checkAccepts (e : Expr) : Bool :=
 
 #guard checkRefuses hostOnAlgorithm (.illegalInEval hostIdentityMisplacedMessage)
 #guard checkRefuses hostReused (.illegalInEval (hostProvenanceIncoherentMessage 0))
+#guard checkRefuses aliasCopied (.illegalInEval (aliasDeclarationConflictMessage "F" "G"))
 #guard checkRefuses singletonPattern (.illegalInEval singletonSequencePatternMessage)
 #guard checkRefuses twoCollectors (.illegalInEval multipleCollectingBindingsPerLevelMessage)
 #guard checkRefuses repeatedCollector (.illegalInEval repeatedNameIncludesCollectingMessage)
@@ -300,5 +309,45 @@ def anonymousCopies : Expr :=
 #guard checkAccepts anonymousCopies
 #guard checkRefuses ((identifyPropertyExpr anonymousCopies).run' 0) (.illegalInEval (hostProvenanceIncoherentMessage 17))
 #guard runRefuses anonymousCopies (.illegalInEval (hostProvenanceIncoherentMessage 17))
+
+/-! ## The alias declaration rule (FWD-03) -/
+
+-- The message names both targets and tells the host author the correction.
+#guard aliasDeclarationConflictMessage "R.m" "C" ==
+  "callable aliases with targets R.m and C share one declaration identity in one declaring scope; " ++
+    "give the changed copy a fresh declaration identity (construct a new alias instead of copying one and changing its target)"
+-- A host-token violation outranks an alias declaration conflict, in either order.
+#guard checkRefuses (.listLiteral [aliasCopied, hostReused17]) (.illegalInEval (hostProvenanceIncoherentMessage 17))
+#guard checkRefuses (.listLiteral [aliasCopied, hostOnAlgorithm]) (.illegalInEval hostIdentityMisplacedMessage)
+-- An alias declaration conflict outranks every walk violation, even an earlier one.
+#guard checkRefuses (.listLiteral [noOutput, aliasCopied]) (.illegalInEval (aliasDeclarationConflictMessage "F" "G"))
+#guard refuses (.listLiteral [aliasLoop, aliasCopied]) (.illegalInEval (aliasDeclarationConflictMessage "F" "G"))
+#guard runRefuses (.listLiteral [numberAlias, aliasCopied]) (.illegalInEval (aliasDeclarationConflictMessage "F" "G"))
+
+/-- `aliasCopied` with the targets `first` and `second`. -/
+def aliasCopiedTo (first second : Ident) : Expr :=
+  holding [privateProp "A" (.alias none [] [] (resolve first) (some (.shared 900))),
+    privateProp "B" (.alias none [] [] (resolve second) (some (.shared 900)))]
+-- The first conflicting occurrence in traversal order is reported, with the first target recorded
+-- for the declaration and the first one that disagrees with it.
+#guard checkRefuses (.listLiteral [aliasCopiedTo "F" "G", aliasCopiedTo "H" "K"])
+  (.illegalInEval (aliasDeclarationConflictMessage "F" "G"))
+#guard checkRefuses (.listLiteral [aliasCopiedTo "H" "K", aliasCopiedTo "F" "G"])
+  (.illegalInEval (aliasDeclarationConflictMessage "H" "K"))
+#guard checkRefuses (holding [privateProp "A" (.alias none [] [] (resolve "F") (some (.shared 900))),
+    privateProp "B" (.alias none [] [] (resolve "F") (some (.shared 900))),
+    privateProp "C" (.alias none [] [] (resolve "G") (some (.shared 900))),
+    privateProp "D" (.alias none [] [] (resolve "H") (some (.shared 900)))])
+  (.illegalInEval (aliasDeclarationConflictMessage "F" "G"))
+-- One target per declaration in each level: two levels with one declaration and different targets,
+-- one target repeated in one level, and two declarations with one spelling are admitted.
+#guard checkAccepts (.listLiteral [aliasCopiedTo "F" "F", holding [privateProp "F" (alg [] [] [] [num 1]),
+  privateProp "A" (.alias none [] [] (resolve "F") (some (.shared 900)))]])
+#guard checkAccepts (holding [privateProp "F" (alg [] [] [] [num 1]), privateProp "G" (alg [] [] [] [num 2]),
+  privateProp "A" (.alias none [] [] (resolve "F") (some (.shared 900))),
+  privateProp "L" (alg [] [] [privateProp "A" (.alias none [] [] (resolve "G") (some (.shared 900)))] [resolve "A"])])
+#guard checkAccepts (holding [privateProp "F" (alg [] [] [] [num 1]), privateProp "G" (alg [] [] [] [num 2]),
+  privateProp "A" (.alias none [] [] (resolve "F") (some (.shared 901))),
+  privateProp "B" (.alias none [] [] (resolve "G") (some (.shared 902)))])
 
 end KatLang.ValidationFrameGuards

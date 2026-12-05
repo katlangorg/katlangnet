@@ -5176,6 +5176,17 @@ internal closed record PreEvaluationAstViolation
     /// <c>Error.illegalInEval (aliasCycleMessage …)</c>.
     /// </summary>
     internal sealed record AliasCycle(Expr Target) : PreEvaluationAstViolation;
+
+    /// <summary>
+    /// A declaring level holding two callable aliases of ONE declaration identity whose written targets
+    /// differ (FWD-03, owner decision of 2026-12-04): typically a record copy of an alias whose target
+    /// was changed, placed beside the original. <see cref="FirstTarget"/> is the first target the level
+    /// records for the declaration, <see cref="ConflictingTarget"/> the first one that disagrees with it
+    /// (<see cref="AliasDeclarationTargets"/>). Only a host-built tree reaches this: elaboration gives
+    /// every written declaration one identity and one target. Found before the validation walk. Lean:
+    /// <c>Error.illegalInEval (aliasDeclarationConflictMessage …)</c>.
+    /// </summary>
+    internal sealed record AliasDeclarationConflict(Expr FirstTarget, Expr ConflictingTarget) : PreEvaluationAstViolation;
 }
 
 /// <summary>
@@ -5521,7 +5532,9 @@ internal static class AlgorithmValidation
     /// <summary>
     /// The pre-evaluation validation walk shared by every prebuilt-AST evaluator
     /// entry point. Mirrors the pass Lean's <c>runResultM</c> runs before evaluation
-    /// (<c>validateExplicitParamOutputInvariantExpr</c>): one depth-first walk in
+    /// (<c>validateExplicitParamOutputInvariantExpr</c>): first the alias declaration rule
+    /// (FWD-03, <see cref="AliasDeclarationTargets.FindFirstConflict"/>; Lean: the end of
+    /// <c>hostProvenanceViolation?</c>), then one depth-first walk in
     /// Lean's traversal order that checks, at each node and in Lean's precedence,
     /// the explicit-parameters-require-output invariant and the uniform conditional
     /// branch input/output arity invariants. The walk covers the whole tree, every
@@ -5543,6 +5556,10 @@ internal static class AlgorithmValidation
     /// that no node of this graph is an alias (<see cref="AstStructuralPreflight.AdmittedProgramFacts.IsAliasFree"/>):
     /// every alias reach would answer <c>false</c>, so the walk builds no alias-reach table and asks none.
     /// Pass <c>true</c> only with that proof for the same graph; <c>false</c> is always safe.
+    /// <paramref name="aliasDeclarationsAgree"/> is the run's admission proof that every two aliases of one
+    /// declaration in this graph have one written target (<see cref="AstStructuralPreflight.AdmittedProgramFacts.AliasDeclarationsAgree"/>):
+    /// the alias declaration scan could then find nothing, so it is skipped. <c>false</c> is always safe: the
+    /// scan runs, before the walk.
     /// <paramref name="cancellationToken"/> is the evaluator run's token, observed at every algorithm the walk
     /// expands (<see cref="FrontEndCancellationCheckpoint.WalkerAlgorithm"/>) and once per
     /// <see cref="AstStructuralPreflight.CancellationCheckpointEdges"/> units of work below them
@@ -5552,11 +5569,17 @@ internal static class AlgorithmValidation
     /// </summary>
     internal static PreEvaluationAstViolation? FindFirstPreEvaluationViolation(
         Expr expr, FrontEndTraversalObservations? observations, int nodeCountHint = 0,
-        PreEvaluationTables? tables = null, bool graphIsAliasFree = false, CancellationToken cancellationToken = default)
+        PreEvaluationTables? tables = null, bool graphIsAliasFree = false, bool aliasDeclarationsAgree = false,
+        CancellationToken cancellationToken = default)
     {
+        var work = cancellationToken.CanBeCanceled ? new ValidationWork(observations, cancellationToken) : null;
+        // An alias-free graph holds no two aliases either.
+        if (!aliasDeclarationsAgree && !graphIsAliasFree
+            && AliasDeclarationTargets.FindFirstConflict(expr, work, nodeCountHint) is { } aliasDeclarationConflict)
+            return aliasDeclarationConflict;
+
         var walker = new PreEvaluationValidationWalker(
-            stopAfterFirst: true, checkConditionalBranchArities: true, nodeCountHint, tables, graphIsAliasFree, observations,
-            cancellationToken.CanBeCanceled ? new ValidationWork(observations, cancellationToken) : null)
+            stopAfterFirst: true, checkConditionalBranchArities: true, nodeCountHint, tables, graphIsAliasFree, observations, work)
         {
             TraversalObservations = observations,
             // The base walker also observes it on algorithm expansion (WalkerAlgorithm).

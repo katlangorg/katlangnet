@@ -129,18 +129,46 @@ public class OpenStructureChainTests
         }
     }
 
+    /// <summary>
+    /// Two host views of ONE alias declaration with different targets (a record copy, <c>with</c>) in one acyclic
+    /// chain: <c>First = Inner.Second</c> declared by the root and its copy <c>Second = Lib</c> declared by the
+    /// member <c>Inner</c>. They sit in two declaring levels, so the FWD-03 alias declaration rule admits them, and
+    /// the walk follows each view under its own declaring context to <c>Lib</c>. In ONE declaring level the pair
+    /// <c>First = Second</c> / <c>Second = Lib</c> is refused before evaluation (owner decision of 2026-12-04,
+    /// option B; <c>AliasDeclarationConflictAdmissionTests</c>), and the host author's correction, the changed copy
+    /// constructed as a new alias, opens the chain.
+    /// </summary>
     [Fact]
     public async Task HostAliasViewsWithDifferentTargetsCanOccurInOneAcyclicChain()
     {
+        var member = MemberRef("Inner", "Second");
+        var memberCopy = member with { Target = new Expr.Resolve("Lib") };
+        var inner = new Algorithm.User(null, [], [],
+            [new Property("Second", memberCopy, IsPublic: true), new Property("Lib", Lib())], [new Expr.Num(0)]);
+        var twoLevels = HostRoot("First", [new("First", member), new("Inner", inner)], new Expr.Resolve("X"));
+
         var first = Ref("Second");
         var second = first with { Target = new Expr.Resolve("Lib") };
-        var program = HostRoot("First", [new("First", first), new("Second", second), new("Lib", Lib())], new Expr.Resolve("X"));
-
-        var (sync, twin) = await BothRoutes(program);
-        foreach (var result in new[] { sync, twin })
+        var corrected = HostRoot("First",
+            [new("First", first), new("Second", Ref("Lib")), new("Lib", Lib())], new Expr.Resolve("X"));
+        foreach (var program in new[] { twoLevels, corrected })
         {
-            Assert.False(result.IsError, result.IsError ? result.Error.ToString() : null);
-            Assert.Equal(new Result.Atom(7), result.Value);
+            var (sync, twin) = await BothRoutes(program);
+            foreach (var result in new[] { sync, twin })
+            {
+                Assert.False(result.IsError, result.IsError ? result.Error.ToString() : null);
+                Assert.Equal(new Result.Atom(7), result.Value);
+            }
+        }
+
+        var oneLevel = HostRoot("First", [new("First", first), new("Second", second), new("Lib", Lib())], new Expr.Resolve("X"));
+        var (syncRefused, twinRefused) = await BothRoutes(oneLevel);
+        foreach (var result in new[] { syncRefused, twinRefused })
+        {
+            Assert.True(result.IsError, result.IsError ? null : result.Value.ToString());
+            Assert.Equal(
+                Evaluator.AliasDeclarationConflictMessage(first.Target, second.Target),
+                Assert.IsType<EvalError.IllegalInEval>(Innermost(result.Error)).Reason);
         }
     }
 
