@@ -34,7 +34,8 @@ exporter). On supported failures, `errorObs` runs the plain and counted Lean
 evaluators again. Each `structural` guard on a host-parent success runs the plain
 evaluator once. The first four artifacts also emit the KL-06 cache observation
 (`CacheObservationDefinitions`): the host-parent artifact guards it on every
-case, the other three on a four-case pilot each (§ Cache publications). The
+case, the other three on a pilot each: four cases, one per class, and in the
+language specification one reviewed addition (§ Cache publications). The
 hand-maintained `lean/CoreTests/PlannedLoopPublications.lean` embeds the same
 definitions for the F01 loop cases (`PlannedLoopPublicationTests` checks its text).
 A sixth generated artifact, `lean/CoreTests/PlannedLoopTempFamily.lean`
@@ -428,6 +429,19 @@ follows each corpus's own oracle:
 covers the four classes, that no other program of an artifact has a cache
 guard, and that the C# observer rejects a wrong expectation.
 
+**A reviewed addition (2026-12-05).** The language-specification pilot also
+guards `algorithm-route-argument-count-permits-binding-reuse`: `P=1 Q=0`, a
+second success with entries. It is the program of the host-parent witness
+HP-32a (§ `.Algorithm` route classification witnesses), promoted to portable
+conformance with a hand-written expectation. `CachePublicationPilotTests`
+admits it by id and class as that corpus's one additional case
+(`Pilot.AdditionalCases`): the four-class check of every pilot and the exact
+coverage checks of the other two corpora are unchanged, and any further case
+with a cache expectation fails there until it is reviewed the same way. Unlike
+the original pilots, this case was added to the corpus, so the spec-derived
+artifacts (`FrontEndDecisionCases.lean`, `MayCaptureCallsCorpus.lean`) were
+regenerated with it.
+
 **Census (2026-11-20, scratch run, not part of the suite).** Every
 Lean-comparable program of the three corpora was observed on the C# routes and by
 a scratch Lean file importing the built corpus modules.
@@ -487,8 +501,9 @@ unmutated copy elaborated with no failing guard. The cells count failing
 - An observer with no observation on failure fails both failure state guards and
   every cache guard of a failing case (host-parent: 31 totals and 8 named).
 
-C# side: `PilotCase_CacheObserverRejectsWrongReviewedExpectations` gives each of
-the 12 pilot cases a wrong reviewed expectation — an entry under a name the run
+C# side: `PilotCase_CacheObserverRejectsWrongReviewedExpectations` gives each
+pilot case (12 on 2026-11-20, 13 with the addition above) a wrong reviewed
+expectation — an entry under a name the run
 never published, one entry too many, an empty cache for a run that published
 (with and without the watched names) — and another neutral observation. For
 every nonempty pilot it also moves a publication to another name while keeping
@@ -1549,6 +1564,14 @@ expected values and shared error payloads on five C# routes, named publications 
 exactly HP-32a…e and the controls pass. Regenerating the artifact changed no earlier case's guard. The renamed W
 program (dot form in W's row order) still differs as W does: that is the receiver-path question of
 *Open-target admission evidence* above, not this rule.
+
+**Portable case (2026-12-05).** HP-32a's program is also the canonical conformance case
+`algorithm-route-argument-count-permits-binding-reuse` (`conformance/features/call-reference-demand.json`, category
+`access-boundaries`), with its expectations hand-written in the fixture: `S[7, L[6], 1, L[6]]`, 4 emitted items, `P`
+published once and `Q` never. An independent runner needs only the manifest and the fixture JSON.
+`LanguageSpecRunnerTests` requires the same result and named publications of C#, and the generated
+`lean/LanguageSpecCases.lean` guards require them of Lean (§ Cache publications). HP-32a stays as the host-parent
+cross-check; HP-32b…i remain host-parent cases only.
 
 ## Duplicate refusal of the structural parent search (HP-33, 2026-12-05)
 

@@ -12,7 +12,10 @@ namespace KatLang.Tests;
 /// cases (<c>lean/CoreTests/SemanticGeneratedCases.lean</c>). Each pilot has four existing cases,
 /// one per class (<see cref="CachePilotCase.Classes"/>): a success with entries, a success with an
 /// empty cache, a failure after a publication and the pre-publication control. The existing
-/// neutral, payload and count guards of the three artifacts are unchanged.
+/// neutral, payload and count guards of the three artifacts are unchanged. A corpus may also guard
+/// reviewed ADDITIONAL cases, each admitted here by id with its class
+/// (<see cref="Pilot.AdditionalCases"/>): the language specification has one, the AR-R1 witness
+/// HP-32a promoted to portable conformance (2026-12-05), a second success with entries.
 ///
 /// <para>Three publication states are kept apart everywhere (<see cref="CachePublicationState"/>):
 /// NO observation (no guard; Lean <c>none</c>), a completed run with an EMPTY cache (<c>some 0</c>)
@@ -29,8 +32,9 @@ public class CachePublicationPilotTests
     /// <summary>
     /// One corpus's pilot as the tests see it: the pilot cases, the generator, the ids of the BASE
     /// programs the artifact guards (computed here from the corpus, not read from the generator), the
-    /// number of further guarded programs that are transformation members, and each pilot case's
-    /// elaborated root with the Lean names of its transformation members.
+    /// number of further guarded programs that are transformation members, each pilot case's
+    /// elaborated root with the Lean names of its transformation members, and the reviewed cases the
+    /// corpus guards BEYOND its four-class pilot, by id with their class (empty for most corpora).
     /// </summary>
     private sealed record Pilot(
         IReadOnlyList<CachePilotCase> Cases,
@@ -38,7 +42,8 @@ public class CachePublicationPilotTests
         IReadOnlyList<string> BaseProgramIds,
         int MemberPrograms,
         Func<string, (Algorithm Root, IReadOnlyList<string> MemberLeanNames)> Program,
-        string CorpusLabel);
+        string CorpusLabel,
+        IReadOnlyList<(string CaseId, string Class)> AdditionalCases);
 
     private static Pilot Of(string corpus) => corpus switch
     {
@@ -49,14 +54,17 @@ public class CachePublicationPilotTests
              .. SemanticExplorerCorpus.InternalNodeCases().Select(c => $"internal__{c.Id}")],
             0,
             id => (SourceProvenance.ParseValid(SemanticExplorerCorpus.AllCases().Single(c => c.Id == id).Source).Root, []),
-            "Semantic-explorer differential"),
+            "Semantic-explorer differential",
+            []),
         Spec => new(
             LanguageSpecArtifactsTests.CachePilotCases(),
             LanguageSpecArtifactsTests.GenerateArtifact,
             LanguageSpecCorpus.AllCases().Where(c => c.IsLeanRepresentable).Select(c => c.Id).ToList(),
             0,
             id => (SourceProvenance.ParseValid(LanguageSpecCorpus.AllCases().Single(c => c.Id == id).Source).Root, []),
-            "Language-spec"),
+            "Language-spec",
+            // The AR-R1 witness HP-32a promoted to portable conformance (2026-12-05): P reuses A and is published once.
+            [("algorithm-route-argument-count-permits-binding-reuse", CachePilotCase.SuccessWithEntries)]),
         Generated => new(
             SemanticGeneratedLeanArtifactTests.CachePilotCases(),
             SemanticGeneratedLeanArtifactTests.GenerateArtifact,
@@ -68,7 +76,8 @@ public class CachePublicationPilotTests
                 return (SemanticGeneratedLeanArtifactTests.ObserveMember(semanticCase, SemanticGeneratedLeanArtifactTests.BuildMember(semanticCase)).Root,
                     semanticCase.Members.Skip(1).Select(m => SemanticGeneratedLeanArtifactTests.MemberLeanName(id, m.Role)).ToList());
             },
-            "SEM-2C differential"),
+            "SEM-2C differential",
+            []),
         _ => throw new ArgumentOutOfRangeException(nameof(corpus), corpus, "Unknown pilot corpus."),
     };
 
@@ -117,6 +126,9 @@ public class CachePublicationPilotTests
         "#guard cacheEntries case_index_out_of_range \"x\" == some 1|#guard cacheTotal case_index_out_of_range == some 1")]
     [InlineData(Spec, "if-spread-builds-values-before-branch-selection", CachePilotCase.FailureBeforePublication, "err div0",
         "#guard cacheEntries case_if_spread_builds_values_before_branch_selection \"Risky\" == some 0|#guard cacheTotal case_if_spread_builds_values_before_branch_selection == some 0")]
+    // ... and its reviewed additional case, the AR-R1 witness HP-32a (P published once, the unread Q watched at zero).
+    [InlineData(Spec, "algorithm-route-argument-count-permits-binding-reuse", CachePilotCase.SuccessWithEntries, "ok raw=S[7, L[6], 1, L[6]] n=4",
+        "#guard cacheEntries case_algorithm_route_argument_count_permits_binding_reuse \"P\" == some 1|#guard cacheEntries case_algorithm_route_argument_count_permits_binding_reuse \"Q\" == some 0|#guard cacheTotal case_algorithm_route_argument_count_permits_binding_reuse == some 1")]
     // SEM-2C generated cases (identity-prelude base members; the alpha-rename member guards the total).
     [InlineData(Generated, "sem2b/v2/sys/cache/0", CachePilotCase.SuccessWithEntries, "ok raw=S[L[1, 1], 997] n=2",
         "#guard cacheEntries case_sem2b_2Fv2_2Fsys_2Fcache_2F0 \"v1\" == some 1|#guard cacheTotal case_sem2b_2Fv2_2Fsys_2Fcache_2F0 == some 1|#guard cacheTotal case_sem2b_2Fv2_2Fsys_2Fcache_2F0_alpha == some 1")]
@@ -144,7 +156,8 @@ public class CachePublicationPilotTests
     }
 
     /// <summary>
-    /// Each pilot covers the four classes once, and its artifact observes the cache of NO other
+    /// Each pilot covers the four classes once, beside exactly its corpus's reviewed additional cases
+    /// (each present once, with its reviewed class), and its artifact observes the cache of NO other
     /// program: every cache guard names a pilot definition (or a pilot case's transformation
     /// member), the pilot's count guard is present, and the partition comment states the three
     /// publication states over the artifact's programs.
@@ -156,7 +169,10 @@ public class CachePublicationPilotTests
     public void Pilot_CoversTheFourClasses_AndNoOtherProgramHasACacheObservation(string corpus)
     {
         var pilot = Of(corpus);
-        Assert.Equal(CachePilotCase.Classes.Order(StringComparer.Ordinal), pilot.Cases.Select(c => c.Class).Order(StringComparer.Ordinal));
+        var additional = pilot.AdditionalCases.ToDictionary(c => c.CaseId, c => c.Class, StringComparer.Ordinal);
+        Assert.Equal(CachePilotCase.Classes.Order(StringComparer.Ordinal),
+            pilot.Cases.Where(c => !additional.ContainsKey(c.CaseId)).Select(c => c.Class).Order(StringComparer.Ordinal));
+        Assert.All(additional, entry => Assert.Equal(entry.Value, Assert.Single(pilot.Cases, c => c.CaseId == entry.Key).Class));
         Assert.Equal(pilot.Cases.Count, pilot.Cases.Select(c => c.CaseId).Distinct(StringComparer.Ordinal).Count());
 
         var allowed = pilot.Cases
@@ -177,8 +193,11 @@ public class CachePublicationPilotTests
         var states = pilot.BaseProgramIds
             .Select(id => CachePublicationExpectation.StateOf(expectations.GetValueOrDefault(id)))
             .GroupBy(state => state).ToDictionary(g => g.Key, g => g.Count());
-        Assert.Equal(2, states[CachePublicationState.CompletedNonEmpty]);
-        Assert.Equal(2, states[CachePublicationState.CompletedEmpty]);
+        // Two of each completed state from the four classes, and each additional case's state from its class.
+        static bool HasEntries(string pilotClass)
+            => pilotClass is CachePilotCase.SuccessWithEntries or CachePilotCase.FailureAfterPublication;
+        Assert.Equal(2 + additional.Values.Count(HasEntries), states[CachePublicationState.CompletedNonEmpty]);
+        Assert.Equal(2 + additional.Values.Count(pilotClass => !HasEntries(pilotClass)), states[CachePublicationState.CompletedEmpty]);
         Assert.Equal(pilot.BaseProgramIds.Count - pilot.Cases.Count, states[CachePublicationState.NotObserved]);
         Assert.True(states[CachePublicationState.NotObserved] > 0);
 

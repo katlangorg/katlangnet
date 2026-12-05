@@ -148,5 +148,19 @@
     "expectedRaw": "S[201, 403]",
     "expectedEmittedCount": 2,
     "explanation": "`R.Algorithm(tick())` calls the captured callee with exactly the new argument; the plan's own supply is untouched until `R.Invoke()`."
+  },
+  {
+    "id": "algorithm-route-argument-count-permits-binding-reuse",
+    "category": "access-boundaries",
+    "source": "Cap(meta r) = r\nHold(v) = {\n  G(x) = if(x == 0, [v], Cap(v).Arguments.count)\n  Cap(G(0))\n}\nF(y) = {\n  Box = { public Algorithm(k) = if(true, k + 1, y + 0) }\n  P = A(0)\n  Q = P[0]\n  Sel(k) = if(k == 0, Hold((Box.Algorithm)(5)), if(k == 1, P, if(k == 2, Q, 7)))\n  Cap(Sel(0))\n}\nB = F(1).Algorithm\nA = B(0).Algorithm\nB(7), A(0), A(1), B(1)",
+    "outcome": "Evaluates",
+    "expectedRaw": "S[7, L[6], 1, L[6]]",
+    "expectedEmittedCount": 4,
+    "expectedCachePublications": {
+      "P": 1,
+      "Q": 0
+    },
+    "explanation": "Counting the arguments of `(Box.Algorithm)(5)` identifies the declared member. The evaluator records the dependency only when it consumes that member, so the exported `P` can reuse `A` and publish once.",
+    "notes": "Host-parent witness HP-32a (AR-R1). HP-32f consumes the member earlier with `v + 0`. HP-32g uses the dot form `Box.Algorithm(5)`."
   }
 ]

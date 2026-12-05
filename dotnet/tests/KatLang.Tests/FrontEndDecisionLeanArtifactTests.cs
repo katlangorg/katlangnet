@@ -680,8 +680,9 @@ public class FrontEndDecisionLeanArtifactTests
                 .Select(static exclusion => (exclusion.Program, exclusion.Group, exclusion.Reason)));
     }
 
-    // The call-reference and META-capture cases of the LanguageSpec corpus (`Capture(meta call)` and the like).
-    private const int ExpectedCorpusMetaBinderGroups = 51;
+    // The call-reference and META-capture cases of the LanguageSpec corpus (`Capture(meta call)` and the like); 52 since
+    // `algorithm-route-argument-count-permits-binding-reuse` (2026-12-05) added its `Cap(meta r)`.
+    private const int ExpectedCorpusMetaBinderGroups = 52;
 
     /// <summary>
     /// Coverage ratchet of the LanguageSpec groups: the counts may only be raised (or lowered in a reviewed diff that

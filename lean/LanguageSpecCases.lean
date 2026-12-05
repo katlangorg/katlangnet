@@ -14,15 +14,15 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 889
+- specification surface cases: 890
 - excluded parse-level cases (Lean has no surface parser): 112
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 753
+- Lean-guarded cases: 754
 - probe observations (checked by surface runners): 1858
 - internal-node cases live in the semantic-explorer corpus, not here: see
   lean/SemanticExplorerCases.lean
-- cache-publication pilot (KL-06): 4 cases guard their published zero-argument cache entries
-  (2 with entries, 2 with an empty cache; 2 of them fail);
+- cache-publication pilot (KL-06): 5 cases guard their published zero-argument cache entries
+  (3 with entries, 2 with an empty cache; 2 of them fail);
   the other 749 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
@@ -3520,6 +3520,14 @@ def case_hunt_meta_algorithm_call_takes_fresh_supply : Expr :=
   .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "F") [(.call (.resolve "tick") [])])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["x"] [] [] [(.binary .add (.param "x") (.binary .mul (.call (.resolve "tick") []) (.num 100)))])] [(.dotCall (.resolve "R") "Algorithm" (some [(.call (.resolve "tick") [])])), (.dotCall (.resolve "R") "Invoke" (some []))])
 #guard obs case_hunt_meta_algorithm_call_takes_fresh_supply == "ok raw=S[201, 403] n=2"
 
+-- algorithm-route-argument-count-permits-binding-reuse [access-boundaries]: Cap(meta r) = r \n Hold(v) = { \n   G(x) = if(x == 0, [v], Cap(v).Arguments.count) \n   Cap(G(0)) \n } \n F(y) = { \n   Box = { public Algorithm(k) = if(true, k + 1, y + 0) } \n   P = A(0) \n   Q = P[0] \n   Sel(k) = if(k == 0, Hold((Box.Algorithm)(5)), if(k == 1, P, if(k == 2, Q, 7))) \n   Cap(Sel(0)) \n } \n B = F(1).Algorithm \n A = B(0).Algorithm \n B(7), A(0), A(1), B(1)
+def case_algorithm_route_argument_count_permits_binding_reuse : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "B") [.num 0]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.param "v"]), (.dotCall (.dotCall (.call (.resolve "Cap") [.param "v"]) "Arguments" none) "count" none)])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.call (.dotCall (.resolve "Box") "Algorithm" none) [.num 5])]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "A") [.num 0]), (.call (.resolve "A") [.num 1]), (.call (.resolve "B") [.num 1])])
+#guard obs case_algorithm_route_argument_count_permits_binding_reuse == "ok raw=S[7, L[6], 1, L[6]] n=4"
+
+#guard cacheEntries case_algorithm_route_argument_count_permits_binding_reuse "P" == some 1
+#guard cacheEntries case_algorithm_route_argument_count_permits_binding_reuse "Q" == some 0
+#guard cacheTotal case_algorithm_route_argument_count_permits_binding_reuse == some 1
 -- hunt-lifting-cycle-settles-as-one-signature [name-resolution]: C = B + z \n A = { \n   H = B + 0 \n   x + 1 \n } \n B = y + A \n C(1, 2, 3)
 def case_hunt_lifting_cycle_settles_as_one_signature : Expr :=
   .algorithmExpr (alg [] [] [privateProp "C" (alg ["z", "y", "x"] [] [] [(.binary .add (.call (.resolve "B") [.param "y", .param "x"]) (.param "z"))]), privateProp "A" (alg ["x"] [] [{ (privateLocalProp "H" (.localCapturedAncestorParams ["x"]) (alg ["y"] [] [] [(.binary .add (.call (.resolve "B") [.param "y", .param "x"]) (.num 0))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.binary .add (.param "x") (.num 1))]), privateProp "B" (alg ["y", "x"] [] [] [(.binary .add (.param "y") (.call (.resolve "A") [.param "x"]))])] [(.call (.resolve "C") [.num 1, .num 2, .num 3])])
@@ -4060,7 +4068,7 @@ def case_capitalized_load_is_an_ordinary_name : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Load" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "Load") [.num 2])])
 #guard obs case_capitalized_load_is_an_ordinary_name == "ok raw=3 n=1"
 
--- 753 canonical Lean-guarded specification cases.
+-- 754 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4716,6 +4724,7 @@ def specCaseIds : List String := [
   "hunt-meta-arguments-count-inside-own-argument",
   "hunt-meta-invoke-body-fresh-arguments-sticky",
   "hunt-meta-algorithm-call-takes-fresh-supply",
+  "algorithm-route-argument-count-permits-binding-reuse",
   "hunt-lifting-cycle-settles-as-one-signature",
   "hunt-lifting-cycle-declaration-order-unobservable",
   "hunt-lifting-mutual-recursion-settles",
@@ -4822,7 +4831,7 @@ def specCaseIds : List String := [
   "root-input-no-output-row-requires-is-reported-first",
   "capitalized-load-is-an-ordinary-name"
 ]
-#guard specCaseIds.length == 753
+#guard specCaseIds.length == 754
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards
@@ -4833,8 +4842,9 @@ def cachePilotCaseIds : List String := [
   "property-value-boundary",
   "expanded-map-calls-may-skip-indexed-arguments",
   "index-out-of-range",
-  "if-spread-builds-values-before-branch-selection"
+  "if-spread-builds-values-before-branch-selection",
+  "algorithm-route-argument-count-permits-binding-reuse"
 ]
-#guard cachePilotCaseIds.length == 4
+#guard cachePilotCaseIds.length == 5
 
 end LanguageSpecCases
