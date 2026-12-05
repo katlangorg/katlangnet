@@ -233,14 +233,16 @@ public class MayCaptureCallsLeanArtifactTests
         }
     }
 
-    // The checked baseline of 2026-12-04, recounted from the generated artifact's partition: 4,729 guarded programs,
-    // 778 that may capture calls and 3,951 that cannot (4,720, 773 and 3,947 before the host-parent alias studies'
+    // The checked baseline of 2026-12-05, recounted from the generated artifact's partition: 4,739 guarded programs,
+    // 787 that may capture calls and 3,952 that cannot (4,730, 778 and 3,952 before the `.Algorithm` route
+    // classification's source witnesses HP-32, nine that may capture calls; the floors of 2026-12-04 were 4,729, 778
+    // and 3,951, one quiet program below that corpus). Earlier: 4,729, 778 and 3,951 (4,720, 773 and 3,947 before the host-parent alias studies'
     // source witnesses HP-29 to HP-31, five that may and four that cannot; 4,712 and 3,939 before the re-entry family's
     // bound-owner series, eight programs that cannot). The previous floors (3,865 and 499 from 2026-11-21, 3,366 from
     // 2026-11-18) trailed the corpus by 841 guarded programs (4,706 on 2026-12-03).
-    private const int MinimumGuardedPrograms = 4729;
-    private const int MinimumFiredPrograms = 778;
-    private const int MinimumQuietPrograms = 3951;
+    private const int MinimumGuardedPrograms = 4739;
+    private const int MinimumFiredPrograms = 787;
+    private const int MinimumQuietPrograms = 3952;
 
     /// <summary>
     /// The exposure controls' ratchet (Q-59). Per list of source programs, the number in which C# published a

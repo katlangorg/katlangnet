@@ -1498,6 +1498,34 @@ memoized where it arose. It is shown only with a synthetic seam fixture,
 `InvocationPlanTests.Route_TemporarilyFailingReceiver_IsClassifiedAgainAfterItCompletes`. That fixture is
 engine-internal and compares nothing.
 
+## `.Algorithm` route classification witnesses (HP-32, 2026-12-05)
+
+Deciding whether an argumentless `.Algorithm` edge denotes a declared member or the intrinsic records nothing on
+a retained cell in Lean (`algorithmIntrinsicRoute`, `aliasRouteIsIntrinsicWith` drop `DotSelection.member`'s
+evidence). Until the owner decision of 2026-12-04 C# recorded the selected member there (`IsAlgorithmIntrinsicEdge`
+through `SelectDotEdge`'s default noting). The difference was observable from ordinary source when a held call form
+`(Box.Algorithm)(5)` over a local-only member was only classified inside the retained cell of an exported root
+alias before an exported reader reused that cell: C# refused the reuse (`[A, exported]`, nothing published) and
+Lean returned a value and published `P` (the witness AR-R1 and its comparison,
+[algorithm-route-admission.md](experiments/algorithm-route-admission.md)). C# now classifies without recording, and
+the member is recorded where evaluation consumes it.
+
+The host-parent cases HP-32a…i hold the distinguishing programs and their controls as the front end classifies them
+(`JudgesExposure`; each carries a local-only member, so each also guards `!exposureAgrees (eraseExposure …)`):
+HP-32a (AR-R1, the argument count: `7, [6], 1, [6]`, `P` once), HP-32b (AR-R2, `B(2)` appended: the later
+consumption under `Q` is `localOnlyProperty [Algorithm, captured]` with `P` published), HP-32c (the argument index),
+HP-32d (the zero-round loop setup `repeat(v, 0)`), HP-32e (a second exported reader `P2` after the W order: `P` and
+`P2` published), the controls HP-32f (`v + 0` consumes the member first) and HP-32g (the direct dot form
+`Box.Algorithm(5)`, whose member route records the access when it is classified in both engines), both
+`[A, exported]` with nothing published, and the owner brief's `Example(y)` with no retained cell, HP-32h/i (an
+argument count of 1, then the division by zero, unchanged by the decision). The generated guards compare the
+outcome, the structured payload, the value's identity and the published entries on success and failure;
+`HostParentDifferentialTests.AlgorithmRouteClassificationWitnesses_CSharpObservesLeansOutcome` pins Lean's
+expected values and shared error payloads on five C# routes, named publications on the generic and optimized routes, and the total on async. With the evaluator from `3cf3b30d`, that test fails
+exactly HP-32a…e and the controls pass. Regenerating the artifact changed no earlier case's guard. The renamed W
+program (dot form in W's row order) still differs as W does: that is the receiver-path question of
+*Open-target admission evidence* above, not this rule.
+
 ## Planned-loop temp family (F01 follow-up)
 
 The follow-up of § 7 of the 2026-11-20 C#/Lean differential bug hunt, on the

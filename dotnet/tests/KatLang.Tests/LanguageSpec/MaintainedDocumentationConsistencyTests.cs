@@ -644,6 +644,14 @@ public class MaintainedDocumentationConsistencyTests
             @"\bfirst\s+writer\s+wins;\s+a\s+failure\s+is\s+retained\b|\broute\s+failure\s+is\s+retained\b|\broute\s+failure\s+(?:\([^)]*\)\s+)?is\s+the\s+plan's\s+failure\b|\babsence;\s+C#\s+retains\s+it\b",
             "a plan's route failure retained as the plan's failure, first writer wins (superseded by the owner decision of 2026-12-04: only a successful classification is published)"
         },
+        // THE `.Algorithm` ROUTE CHECK RECORDS NOTHING (owner decision of 2026-12-04, ledger R-1; Lean
+        // `algorithmIntrinsicRoute`): deciding whether an argumentless `.Algorithm` edge denotes a declared member or the
+        // intrinsic records nothing on a retained cell; the member is recorded where it is consumed. So no current text
+        // says that this route check (fact, decision, classification) records or notes the selected member.
+        {
+            @"\.Algorithm`?\s+route\s+(?:fact|check|decision|classification|test)\s+(?:itself\s+)?(?:records|notes)\s+(?:the\s+)?(?:selected\s+|admitted\s+|declared\s+)?member\b",
+            "the `.Algorithm` route check recording the selected member on a retained cell (superseded by the owner decision of 2026-12-04: the member is recorded where it is consumed)"
+        },
     };
 
     [Theory]

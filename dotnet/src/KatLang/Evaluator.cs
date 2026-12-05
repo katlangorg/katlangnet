@@ -638,7 +638,9 @@ public static partial class Evaluator
     /// (<see cref="CompatibleActivations"/>), which this test has already found usable.
     /// Direct lexical hits already select on that chain. An admitted access is noted as an input read
     /// of the retained cell whose computation makes it (<see cref="AliasCellInputs.AdmitMemberAccess"/>) unless
-    /// <paramref name="noteAdmission"/> is false: the <c>open</c> route's state-free judgments pass false
+    /// <paramref name="noteAdmission"/> is false: the <c>.Algorithm</c> route fact's classification passes false
+    /// (<see cref="IsAlgorithmIntrinsicEdge"/>: the member branch it chooses is noted where it is consumed), and
+    /// the <c>open</c> route's state-free judgments pass false
     /// — an <c>open</c>-provided name is noted where its selection is consumed (<see cref="AdmitOpenAccess"/>),
     /// and so is an <c>open</c> target's path step, which the resolution reports with the activations it used
     /// (<see cref="AdmitsOpenTargetStep"/>, <see cref="OpenTargetAdmission"/>; ledger R-1, the <c>open</c>-target rule).

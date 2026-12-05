@@ -61,7 +61,7 @@ public class HostParentDifferentialTests
         Assert.Contains("\nimport CoreTests.HostParentDifferential\n", root, StringComparison.Ordinal);
     }
 
-    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the receiver head's Lean-only repeat HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27, the Invoke() executions' callees HP-28, and the source witnesses of three alias studies: the retained alias with no property of its own HP-29 (R-1), the VALUE terminal's second chase over a dot-result receiver HP-30 and the alias chases under nested activations HP-31.</summary>
+    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the receiver head's Lean-only repeat HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27, the Invoke() executions' callees HP-28, and the source witnesses of three alias studies: the retained alias with no property of its own HP-29 (R-1), the VALUE terminal's second chase over a dot-result receiver HP-30 and the alias chases under nested activations HP-31, and the source witnesses of the `.Algorithm` route classification HP-32.</summary>
     [Fact]
     public void CorpusIds_AreStableUnique_AndCoverTheWholeMatrix()
     {
@@ -70,7 +70,7 @@ public class HostParentDifferentialTests
         Assert.Equal(cases.Count, cases.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(cases.Count, cases.Select(c => c.LeanName).Distinct(StringComparer.Ordinal).Count());
         var families = cases.Select(c => c.Id[..5]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(Enumerable.Range(1, 31).Select(n => $"HP-{n:00}"), families);
+        Assert.Equal(Enumerable.Range(1, 32).Select(n => $"HP-{n:00}"), families);
         Assert.All(cases, c => Assert.False(string.IsNullOrWhiteSpace(c.Description), c.Id));
     }
 
@@ -112,13 +112,14 @@ public class HostParentDifferentialTests
     /// the planned-invocation receiver and dotted receiver-head witnesses HP-24g/h/i/k/l/m/n/o/q/r, and to 286 with the
     /// early-route controls HP-25i/k/n and the further receiver shapes HP-26a/c/d/e/g/h/i/k, and to 293 with the plain sites'
     /// order witnesses HP-27a/c/d, to 301 with the invoke-site witnesses HP-28a/b/c/d/e/g/h, and to 308 with the alias studies'
-    /// successful source witnesses HP-30a/b/c and HP-31d. The comparable floor rose from 228
+    /// successful source witnesses HP-30a/b/c and HP-31d, and to 318 with the `.Algorithm` route classification's successful
+    /// witnesses HP-32a/c/d/e/h. The comparable floor rose from 228
     /// to 246 with HP-25i…n and HP-26: the eight early-route witnesses HP-25a…h are reviewed divergences; to 250 with HP-27,
-    /// to 258 with HP-28, and to 267 with HP-29 to HP-31.)
+    /// to 258 with HP-28, to 267 with HP-29 to HP-31, and to 276 with HP-32.)
     /// </summary>
-    private const int MinimumComparableCases = 267;
+    private const int MinimumComparableCases = 276;
     private const int MinimumComparableCasesWithPreWiredParents = 125;
-    private const int MinimumSuccessCacheGuards = 308;
+    private const int MinimumSuccessCacheGuards = 318;
 
     private const string ComparableMetric = "comparable";
     private const string PreWiredMetric = "pre-wired";
@@ -310,6 +311,10 @@ public class HostParentDifferentialTests
         // before the refusal), and the activation experiment's arity and missing-output chains (nothing published).
         ("HP-29a", ["P", "X"]), ("HP-29b", ["P", "X"]),
         ("HP-31a", ["Box", "V"]), ("HP-31b", ["Box", "V"]), ("HP-31c", ["Box", "V"]),
+        // The `.Algorithm` route classification's source witnesses: the later consumption under Q refused after P was
+        // published (HP-32b), the two controls that record the access before the judgment (nothing published), and the
+        // Example(y) control's division by zero after Held was published.
+        ("HP-32b", ["P", "Q"]), ("HP-32f", ["P", "Q"]), ("HP-32g", ["P", "Q"]), ("HP-32i", ["Held"]),
     ];
 
     /// <summary>
@@ -391,8 +396,9 @@ public class HostParentDifferentialTests
     [Fact]
     public void FidelityRatchet_EverySuccessfulCaseKeepsItsStructuralGuard()
     {
-        // The count after the alias studies' witnesses HP-30a/b/c and HP-31d (December 2026; the floor had trailed at 138).
-        const int MinimumStructuralGuards = 163;
+        // The count after the alias studies' witnesses HP-30a/b/c and HP-31d (December 2026; the floor had trailed at 138),
+        // and the `.Algorithm` route classification's successful witnesses HP-32a/c/d/e/h.
+        const int MinimumStructuralGuards = 168;
 
         var cases = HostParentDifferentialCorpus.AllCases();
         var lines = GenerateArtifact(cases).Split('\n');
@@ -1779,7 +1785,45 @@ public class HostParentDifferentialTests
     }
 
     /// <summary>
-    /// THE EXPOSURE JUDGMENT ON THE MATCHED INPUTS (Q-59). Exactly the source witnesses HP-29 to HP-31 claim
+    /// THE `.Algorithm` ROUTE CLASSIFICATION'S SOURCE WITNESSES HP-32, C# half (ledger R-1; owner decision 2026-12-04): the
+    /// observation Lean reports for each, written by hand from the Lean runs of the comparison
+    /// (<c>docs/design/experiments/algorithm-route-admission.md</c>). Until that
+    /// decision C# recorded the selected member while the route was only classified, so HP-32a/c/d refused A's reuse with
+    /// <c>[A, exported]</c> and published nothing, HP-32b did the same at <c>B(1)</c>, and HP-32e refused it at <c>B(3)</c>
+    /// with P alone published. The controls HP-32f/g (the access recorded before the judgment) and HP-32h/i (no retained
+    /// cell) observe the same before and after. The harness compares values and shared error payloads across the five
+    /// C# routes, named publications on the generic and optimized routes, and the total on the suspending async route.
+    /// The generated guards check the corresponding Lean observations.
+    /// </summary>
+    [Theory]
+    [InlineData("HP-32a", "ok raw=S[7, L[6], 1, L[6]] n=4", null, new string[0], "P=1 Q=0", 1)]
+    [InlineData("HP-32b", "err localOnlyProperty", "localOnlyProperty", new[] { "Algorithm", "captured" }, "P=1 Q=0", 1)]
+    [InlineData("HP-32c", "ok raw=S[7, L[6], 5, L[6]] n=4", null, new string[0], "P=1 Q=0", 1)]
+    [InlineData("HP-32d", "ok raw=S[7, L[6], 5, L[6]] n=4", null, new string[0], "P=1 Q=0", 1)]
+    [InlineData("HP-32e", "ok raw=S[7, L[6], L[6], 1, L[6]] n=5", null, new string[0], "P=1 Q=0 P2=1", 2)]
+    [InlineData("HP-32f", "err localOnlyProperty", "localOnlyProperty", new[] { "A", "exported" }, "P=0 Q=0", 0)]
+    [InlineData("HP-32g", "err localOnlyProperty", "localOnlyProperty", new[] { "A", "exported" }, "P=0 Q=0", 0)]
+    [InlineData("HP-32h", "ok raw=1 n=1", null, new string[0], "Held=1", 1)]
+    [InlineData("HP-32i", "err div0", "div0", new string[0], "Held=1", 1)]
+    public void AlgorithmRouteClassificationWitnesses_CSharpObservesLeansOutcome(
+        string id, string neutral, string? kind, string[] names, string publications, int total)
+    {
+        var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id);
+        Assert.Null(hostCase.Divergence);
+        Assert.True(hostCase.JudgesExposure, id);
+        var observation = HostParentDifferentialHarness.Observe(hostCase);
+        Assert.Equal(neutral, observation.Neutral);
+        Assert.Equal(kind is null ? null : new SharedErrorPayload(kind, names, []), observation.ErrorPayload);
+        foreach (var entry in publications.Split(' '))
+        {
+            var pair = entry.Split('=');
+            Assert.Equal(int.Parse(pair[1], CultureInfo.InvariantCulture), observation.Published(pair[0]));
+        }
+        Assert.Equal(total, observation.PublishedTotal);
+    }
+
+    /// <summary>
+    /// THE EXPOSURE JUDGMENT ON THE MATCHED INPUTS (Q-59). Exactly the source witnesses HP-29 to HP-32 claim
     /// <see cref="HostParentCase.JudgesExposure"/>, none of them has a host-wired parent, and the artifact guards
     /// <c>exposureAgrees</c> once for each and for no other case. Each witness whose tree carries a local-only member — the
     /// reviewed list below — also guards that the tree with every member exported fails the comparison, so the judgment
@@ -1789,8 +1833,9 @@ public class HostParentDifferentialTests
     [Fact]
     public void ExposureJudgment_IsGuardedOnExactlyTheSourceWitnesses()
     {
-        string[] judged = ["HP-29a", "HP-29b", "HP-30a", "HP-30b", "HP-30c", "HP-31a", "HP-31b", "HP-31c", "HP-31d"];
-        string[] withLocalOnlyMembers = ["HP-29a", "HP-29b", "HP-31b", "HP-31c", "HP-31d"];
+        string[] algorithmRoute = ["HP-32a", "HP-32b", "HP-32c", "HP-32d", "HP-32e", "HP-32f", "HP-32g", "HP-32h", "HP-32i"];
+        string[] judged = ["HP-29a", "HP-29b", "HP-30a", "HP-30b", "HP-30c", "HP-31a", "HP-31b", "HP-31c", "HP-31d", .. algorithmRoute];
+        string[] withLocalOnlyMembers = ["HP-29a", "HP-29b", "HP-31b", "HP-31c", "HP-31d", .. algorithmRoute];
         var cases = HostParentDifferentialCorpus.AllCases();
         Assert.Equal(judged, cases.Where(c => c.JudgesExposure).Select(c => c.Id));
         Assert.All(cases.Where(c => c.JudgesExposure), c => Assert.False(HasPreWiredParent(c), c.Id));
@@ -1940,7 +1985,7 @@ public class HostParentDifferentialTests
             (per property name, and in total), on success and on failure alike (KL-06). A successful
             case's `structural` guard also pins the C# `kl-struct-v1` identity of its value against the
             Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). A source witness
-            whose tree is the front end's own classification (HP-29 to HP-31) also guards Lean's exposure
+            whose tree is the front end's own classification (HP-29 to HP-32) also guards Lean's exposure
             judgment on that matched input (`exposureAgrees`, Q-59, with its `eraseExposure` control when
             the tree carries a local-only member). A case of an R-1
             family (HP-19 to HP-29) also guards its `openConsumptions`, `openReceiverConsumptions`,

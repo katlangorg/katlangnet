@@ -13,7 +13,7 @@ evaluator ran on every route (plain, counted, generic, optimized, suspending asy
 (per property name, and in total), on success and on failure alike (KL-06). A successful
 case's `structural` guard also pins the C# `kl-struct-v1` identity of its value against the
 Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). A source witness
-whose tree is the front end's own classification (HP-29 to HP-31) also guards Lean's exposure
+whose tree is the front end's own classification (HP-29 to HP-32) also guards Lean's exposure
 judgment on that matched input (`exposureAgrees`, Q-59, with its `eraseExposure` control when
 the tree carries a local-only member). A case of an R-1
 family (HP-19 to HP-29) also guards its `openConsumptions`, `openReceiverConsumptions`,
@@ -37,8 +37,8 @@ C#'s; `openPlanRouteStates` pins each early-route witness's plan state (Lean onl
 LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
-- corpus cases: 275
-- comparable cases: 267
+- corpus cases: 284
+- comparable cases: 276
 - known divergences, pinned on both sides and excluded from comparison: 8
 
 Regenerate from the repo root with:
@@ -4564,6 +4564,104 @@ def hp_31d : Expr :=
 #guard cacheEntries hp_31d "S" == some 0
 #guard cacheTotal hp_31d == some 0
 
+-- HP-32a: AR-R1: the argument count only classifies the held (Box.Algorithm)(5), so the exported P reuses A and is published once
+def hp_32a : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "B") [.num 0]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.param "v"]), (.dotCall (.dotCall (.call (.resolve "Cap") [.param "v"]) "Arguments" none) "count" none)])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.call (.dotCall (.resolve "Box") "Algorithm" none) [.num 5])]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "A") [.num 0]), (.call (.resolve "A") [.num 1]), (.call (.resolve "B") [.num 1])]))
+#guard obs hp_32a == "ok raw=S[7, L[6], 1, L[6]] n=4"
+#guard structural hp_32a == some "kl-struct-v1:5:n3:7e0n3:6e0l1:1,;n3:1e0s4:0,2,3,2,;"
+#guard exposureAgrees hp_32a
+#guard !exposureAgrees (eraseExposure hp_32a)
+#guard cacheEntries hp_32a "P" == some 1
+#guard cacheEntries hp_32a "Q" == some 0
+#guard cacheTotal hp_32a == some 1
+
+-- HP-32b: AR-R2: B(2) then consumes the captured Algorithm member under Q, refused at Box.Algorithm after P was published
+def hp_32b : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "B") [.num 0]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.param "v"]), (.dotCall (.dotCall (.call (.resolve "Cap") [.param "v"]) "Arguments" none) "count" none)])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.call (.dotCall (.resolve "Box") "Algorithm" none) [.num 5])]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "A") [.num 0]), (.call (.resolve "A") [.num 1]), (.call (.resolve "B") [.num 1]), (.call (.resolve "B") [.num 2])]))
+#guard obs hp_32b == "err localOnlyProperty"
+#guard errorObs hp_32b == .matched (some { kind := "localOnlyProperty", names := ["Algorithm", "captured"], counts := [] })
+#guard exposureAgrees hp_32b
+#guard !exposureAgrees (eraseExposure hp_32b)
+#guard cacheEntries hp_32b "P" == some 1
+#guard cacheEntries hp_32b "Q" == some 0
+#guard cacheTotal hp_32b == some 1
+
+-- HP-32c: AR-R5: the argument index reads the argument, not the member, so P reuses A and is published once
+def hp_32c : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "B") [.num 0]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.param "v"]), (.index (.dotCall (.call (.resolve "Cap") [.param "v"]) "Arguments" none) [.num 0])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.call (.dotCall (.resolve "Box") "Algorithm" none) [.num 5])]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "A") [.num 0]), (.call (.resolve "A") [.num 1]), (.call (.resolve "B") [.num 1])]))
+#guard obs hp_32c == "ok raw=S[7, L[6], 5, L[6]] n=4"
+#guard structural hp_32c == some "kl-struct-v1:5:n3:7e0n3:6e0l1:1,;n3:5e0s4:0,2,3,2,;"
+#guard exposureAgrees hp_32c
+#guard !exposureAgrees (eraseExposure hp_32c)
+#guard cacheEntries hp_32c "P" == some 1
+#guard cacheEntries hp_32c "Q" == some 0
+#guard cacheTotal hp_32c == some 1
+
+-- HP-32d: AR-R7: the loop setup of repeat(v, 0) classifies the step's route and runs no round, so P reuses A
+def hp_32d : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "B") [.num 0]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.param "v"]), (.call (.resolve "repeat") [.param "v", .num 0])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.call (.dotCall (.resolve "Box") "Algorithm" none) [.num 5])]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "A") [.num 0]), (.call (.resolve "A") [.num 1]), (.call (.resolve "B") [.num 1])]))
+#guard obs hp_32d == "ok raw=S[7, L[6], 5, L[6]] n=4"
+#guard structural hp_32d == some "kl-struct-v1:5:n3:7e0n3:6e0l1:1,;n3:5e0s4:0,2,3,2,;"
+#guard exposureAgrees hp_32d
+#guard !exposureAgrees (eraseExposure hp_32d)
+#guard cacheEntries hp_32d "P" == some 1
+#guard cacheEntries hp_32d "Q" == some 0
+#guard cacheTotal hp_32d == some 1
+
+-- HP-32e: AR-R6: in the W order the second exported reader P2 = A(0) reuses A after the classification (P and P2 published)
+def hp_32e : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "B") [.num 0]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.param "v"]), (.dotCall (.dotCall (.call (.resolve "Cap") [.param "v"]) "Arguments" none) "count" none)])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), privateProp "P2" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.call (.dotCall (.resolve "Box") "Algorithm" none) [.num 5])]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 3) }]), .resolve "P2", .num 7])])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "A") [.num 0]), (.call (.resolve "B") [.num 1]), (.call (.resolve "A") [.num 1]), (.call (.resolve "B") [.num 3])]))
+#guard obs hp_32e == "ok raw=S[7, L[6], L[6], 1, L[6]] n=5"
+#guard structural hp_32e == some "kl-struct-v1:5:n3:7e0n3:6e0l1:1,;n3:1e0s5:0,2,2,3,2,;"
+#guard exposureAgrees hp_32e
+#guard !exposureAgrees (eraseExposure hp_32e)
+#guard cacheEntries hp_32e "P" == some 1
+#guard cacheEntries hp_32e "P2" == some 1
+#guard cacheEntries hp_32e "Q" == some 0
+#guard cacheTotal hp_32e == some 2
+
+-- HP-32f: AR-C1 control: the VALUE v + 0 consumes the member before the judgment, so A's reuse is refused and nothing is published
+def hp_32f : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "B") [.num 0]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.param "v"]), (.binary .add (.param "v") (.num 0))])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.call (.dotCall (.resolve "Box") "Algorithm" none) [.num 5])]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "A") [.num 0]), (.call (.resolve "A") [.num 1]), (.call (.resolve "B") [.num 1])]))
+#guard obs hp_32f == "err localOnlyProperty"
+#guard errorObs hp_32f == .matched (some { kind := "localOnlyProperty", names := ["A", "exported"], counts := [] })
+#guard exposureAgrees hp_32f
+#guard !exposureAgrees (eraseExposure hp_32f)
+#guard cacheEntries hp_32f "P" == some 0
+#guard cacheEntries hp_32f "Q" == some 0
+#guard cacheTotal hp_32f == some 0
+
+-- HP-32g: AR-D1 control: the direct dot form Box.Algorithm(5) records the member with its member route, so A's reuse is refused
+def hp_32g : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "B") [.num 0]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.param "v"]), (.dotCall (.dotCall (.call (.resolve "Cap") [.param "v"]) "Arguments" none) "count" none)])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Algorithm" (some [.num 5]))]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "A") [.num 0]), (.call (.resolve "A") [.num 1]), (.call (.resolve "B") [.num 1])]))
+#guard obs hp_32g == "err localOnlyProperty"
+#guard errorObs hp_32g == .matched (some { kind := "localOnlyProperty", names := ["A", "exported"], counts := [] })
+#guard exposureAgrees hp_32g
+#guard !exposureAgrees (eraseExposure hp_32g)
+#guard cacheEntries hp_32g "P" == some 0
+#guard cacheEntries hp_32g "Q" == some 0
+#guard cacheTotal hp_32g == some 0
+
+-- HP-32h: Example(y) control: the held (Box.Algorithm)(5) over k / y has one argument at Example(0)
+def hp_32h : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Example" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.binary .div (.param "k") (.param "y"))])) with requiredOwnerDepths := some [("y", some 1)] }] []), { (privateLocalProp "Held" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.resolve "Cap") [(.call (.dotCall (.resolve "Box") "Algorithm" none) [.num 5])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.dotCall (.dotCall (.resolve "Held") "Arguments" none) "count" none)])] [(.call (.resolve "Example") [.num 0])]))
+#guard obs hp_32h == "ok raw=1 n=1"
+#guard structural hp_32h == some "kl-struct-v1:1:n3:1e0"
+#guard exposureAgrees hp_32h
+#guard !exposureAgrees (eraseExposure hp_32h)
+#guard cacheEntries hp_32h "Held" == some 1
+#guard cacheTotal hp_32h == some 1
+
+-- HP-32i: Example(y) control: after the argument count, Held.Invoke() at Example(0) is the division by zero
+def hp_32i : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Example" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.binary .div (.param "k") (.param "y"))])) with requiredOwnerDepths := some [("y", some 1)] }] []), { (privateLocalProp "Held" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.resolve "Cap") [(.call (.dotCall (.resolve "Box") "Algorithm" none) [.num 5])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.dotCall (.dotCall (.resolve "Held") "Arguments" none) "count" none), (.dotCall (.resolve "Held") "Invoke" (some []))])] [(.call (.resolve "Example") [.num 0])]))
+#guard obs hp_32i == "err div0"
+#guard errorObs hp_32i == .matched (some { kind := "div0", names := [], counts := [] })
+#guard exposureAgrees hp_32i
+#guard !exposureAgrees (eraseExposure hp_32i)
+#guard cacheEntries hp_32i "Held" == some 1
+#guard cacheTotal hp_32i == some 1
+
 -- KL-07 acceptance (HP-17a / HP-17b): both values have the neutral text ok raw=L['a', 'b'] n=1,
 -- pinned above, but different kl-struct-v1 identities: neither Lean value has the other's.
 #guard structural hp_17a != some "kl-struct-v1:2:t6:a', 'bl1:0,;"
@@ -5038,9 +5136,18 @@ def comparableCaseIds : List String := [
   "HP-31a",
   "HP-31b",
   "HP-31c",
-  "HP-31d"
+  "HP-31d",
+  "HP-32a",
+  "HP-32b",
+  "HP-32c",
+  "HP-32d",
+  "HP-32e",
+  "HP-32f",
+  "HP-32g",
+  "HP-32h",
+  "HP-32i"
 ]
-#guard comparableCaseIds.length == 267
+#guard comparableCaseIds.length == 276
 
 /--
 Machine-checked known-divergence partition count (each reviewed case pinned on both sides).
@@ -5057,5 +5164,5 @@ def divergentCaseIds : List String := [
 ]
 #guard divergentCaseIds.length == 8
 
--- 267 comparable cases, 8 known divergences.
+-- 276 comparable cases, 8 known divergences.
 end HostParentDifferential

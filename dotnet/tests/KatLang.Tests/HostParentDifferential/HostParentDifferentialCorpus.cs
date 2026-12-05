@@ -67,8 +67,9 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// witnesses HP-22, whose HP-22t…z carry several admissions in a fixed order for the admission-evidence comparison,
 /// and the same evidence at a supplied link receiver's callee, a planned `.Algorithm` invocation's receiver and a supplied
 /// link's dotted receiver's head, HP-24; the early-route witnesses of the receiver head's Lean-only repeat, HP-25, whose
-/// HP-25a…h are the corpus's reviewed divergences; the further receiver shapes, HP-26; and the source witnesses of three
-/// alias studies, HP-29 to HP-31, whose trees are the front end's own classification)
+/// HP-25a…h are the corpus's reviewed divergences; the further receiver shapes, HP-26; the source witnesses of three
+/// alias studies, HP-29 to HP-31, and of the `.Algorithm` route classification, HP-32, whose trees are the front end's
+/// own classification)
 /// plus the discovered shapes (record-equal / shared / reused host objects,
 /// parent-replacing wiring routes, alias and family variants). Pure, Lean-representable ASTs only: no host
 /// operations, integer numbers.
@@ -96,6 +97,55 @@ public static class HostParentDifferentialCorpus
 
     internal static string UnnamedAliasReaderFirst => UnnamedAliasReuse.Replace(
         "B(7), X.Algorithm(0), B(1)", "B(7), B(1), X.Algorithm(0)", StringComparison.Ordinal);
+
+    /// <summary>
+    /// HP-32's source, the `.Algorithm` route classification witness AR-R1 (owner decision 2026-12-04;
+    /// <c>docs/design/experiments/algorithm-route-admission.md</c>): <c>Hold(v)</c> keeps the captured CALL FORM
+    /// <c>(Box.Algorithm)(5)</c>, whose receiver declares the local-only member <c>Algorithm</c> (it reads <c>F</c>'s
+    /// <c>y</c>), inside the retained cell of the exported root alias <c>A</c>. The row <c>A(1)</c> asks
+    /// <c>Cap(v).Arguments.count</c>, which only CLASSIFIES the plan's route — the member, not the intrinsic — without
+    /// consuming the member; the exported reader <c>P = A(0)</c> under <c>B(1)</c> then reuses <c>A</c>'s cell while
+    /// detaching <c>F(1)</c>'s activation. <c>ARGS</c> is the route-dependent operation, <c>CALLEE</c> the held
+    /// invocation and <c>ROWS</c> the root rows.
+    /// </summary>
+    internal const string AlgorithmRouteClassification = """
+        Cap(meta r) = r
+        Hold(v) = {
+          G(x) = if(x == 0, [v], ARGS)
+          Cap(G(0))
+        }
+        F(y) = {
+          Box = { public Algorithm(k) = if(true, k + 1, y + 0) }
+          P = A(0)
+          Q = P[0]
+          Sel(k) = if(k == 0, Hold(CALLEE), if(k == 1, P, if(k == 2, Q, 7)))
+          Cap(Sel(0))
+        }
+        B = F(1).Algorithm
+        A = B(0).Algorithm
+        ROWS
+        """;
+
+    /// <summary>The AR-R1 witness itself: <see cref="AlgorithmRouteClassification"/> with the argument count, the call form and rows <c>B(7), A(0), A(1), B(1)</c>.</summary>
+    internal static string AlgorithmRouteWitness(
+        string args = "Cap(v).Arguments.count", string callee = "(Box.Algorithm)(5)", string rows = "B(7), A(0), A(1), B(1)")
+        => AlgorithmRouteClassification.Replace("ARGS", args, StringComparison.Ordinal)
+            .Replace("CALLEE", callee, StringComparison.Ordinal).Replace("ROWS", rows, StringComparison.Ordinal);
+
+    /// <summary>
+    /// HP-32's control with no retained cell (the owner brief's <c>Example(y)</c>): the captured call form
+    /// <c>(Box.Algorithm)(5)</c> over a local-only member that divides by <c>y</c>. Its argument count is 1 and its
+    /// invocation is the division by zero, whatever the route classification records.
+    /// </summary>
+    internal const string AlgorithmRouteExample = """
+        Cap(meta r) = r
+        Example(y) = {
+          Box = { public Algorithm(k) = k / y }
+          Held = Cap((Box.Algorithm)(5))
+          ROWS
+        }
+        Example(0)
+        """;
 
     internal const string EscapedAliasCall = """
         Cap(meta r) = r
@@ -1400,6 +1450,38 @@ public static class HostParentDifferentialCorpus
             Judged("HP-31d", "activation experiment three-levels: a static block's alias S.A of H(z) under three activated levels, F(x), G(y) and K(w), called twice in eight activations",
                 "F(x) = {\n  G(y) = {\n    K(w) = {\n      H(z) = z + x + y + w\n      S = {\n        A = H\n      }\n      S.A(1) + S.A(2)\n    }\n    K(1) + K(2)\n  }\n" +
                 "  G(1) + G(2)\n}\nF(10) + F(20)", "S");
+
+            // HP-32: THE `.Algorithm` ROUTE CLASSIFICATION RECORDS NOTHING (ledger R-1; owner decision 2026-12-04, the
+            // witness AR-R1 of docs/design/experiments/algorithm-route-admission.md). Deciding whether the argumentless edge
+            // of the held call form `(Box.Algorithm)(5)` denotes the declared member or the intrinsic performs the ordinary
+            // lookup, access check and route selection, and leaves A's retained cell's recorded reads unchanged; the access
+            // is recorded where the member is consumed. The exported reader reuses A and publishes P in HP-32a. In
+            // HP-32b, Q's later detached evaluation is refused at `Box.Algorithm` after P was published. The argument
+            // index (HP-32c), zero-round loop setup (HP-32d) and second exported reader (HP-32e) all permit reuse.
+            // The VALUE `v + 0` consumes the member in HP-32f. The direct dot form `Box.Algorithm(5)` records it with
+            // its member route in HP-32g (Lean `classifyPlanRouteWith`'s `.dot` arm). Both refuse reuse and publish
+            // nothing. HP-32h/i check the argument count and division by zero in Example(y).
+            Judged("HP-32a", "AR-R1: the argument count only classifies the held (Box.Algorithm)(5), so the exported P reuses A and is published once",
+                AlgorithmRouteWitness(), "P", "Q");
+            Judged("HP-32b", "AR-R2: B(2) then consumes the captured Algorithm member under Q, refused at Box.Algorithm after P was published",
+                AlgorithmRouteWitness(rows: "B(7), A(0), A(1), B(1), B(2)"), "P", "Q");
+            Judged("HP-32c", "AR-R5: the argument index reads the argument, not the member, so P reuses A and is published once",
+                AlgorithmRouteWitness(args: "Cap(v).Arguments[0]"), "P", "Q");
+            Judged("HP-32d", "AR-R7: the loop setup of repeat(v, 0) classifies the step's route and runs no round, so P reuses A",
+                AlgorithmRouteWitness(args: "repeat(v, 0)"), "P", "Q");
+            Judged("HP-32e", "AR-R6: in the W order the second exported reader P2 = A(0) reuses A after the classification (P and P2 published)",
+                AlgorithmRouteWitness(rows: "B(7), A(0), B(1), A(1), B(3)")
+                    .Replace("  Q = P[0]\n", "  Q = P[0]\n  P2 = A(0)\n", StringComparison.Ordinal)
+                    .Replace("if(k == 2, Q, 7)))", "if(k == 2, Q, if(k == 3, P2, 7))))", StringComparison.Ordinal),
+                "P", "Q", "P2");
+            Judged("HP-32f", "AR-C1 control: the VALUE v + 0 consumes the member before the judgment, so A's reuse is refused and nothing is published",
+                AlgorithmRouteWitness(args: "v + 0"), "P", "Q");
+            Judged("HP-32g", "AR-D1 control: the direct dot form Box.Algorithm(5) records the member with its member route, so A's reuse is refused",
+                AlgorithmRouteWitness(callee: "Box.Algorithm(5)"), "P", "Q");
+            Judged("HP-32h", "Example(y) control: the held (Box.Algorithm)(5) over k / y has one argument at Example(0)",
+                AlgorithmRouteExample.Replace("ROWS", "Held.Arguments.count", StringComparison.Ordinal), "Held");
+            Judged("HP-32i", "Example(y) control: after the argument count, Held.Invoke() at Example(0) is the division by zero",
+                AlgorithmRouteExample.Replace("ROWS", "Held.Arguments.count, Held.Invoke()", StringComparison.Ordinal), "Held");
         }
 
         return cases.AsReadOnly();

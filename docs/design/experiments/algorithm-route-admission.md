@@ -1,5 +1,16 @@
 # A successful route lookup changes whether an exported reader can reuse a binding
 
+> **Decided and aligned.** The owner decided on 2026-12-04 that Lean's behavior is the rule: deciding whether an
+> argumentless `.Algorithm` edge names a declared member or the intrinsic performs the existing lookup, access
+> check and route selection and records nothing; the member is recorded where evaluation consumes it. C# was
+> aligned on 2026-12-05 over `main` @ `3cf3b30d` (`IsAlgorithmIntrinsicEdge` asks `SelectDotEdge` with
+> `noteAdmission: false`). R1 and R2 below, the argument index, the zero-round loop setup and the second exported
+> reader are now the host-parent cases HP-32a…e, with the controls C1, D1 and the brief's `Example(y)` as HP-32f…i;
+> both engines observe the Lean column of the table below for each
+> ([`evaluator-and-hosting.md` § Detached evaluation of exported properties](../language-rules/evaluator-and-hosting.md#detached-evaluation-of-exported-properties),
+> [differential observations](../differential-observations.md#algorithm-route-classification-witnesses-hp-32-2026-12-05)).
+> The rest of this note records the comparison as it stood before the decision; W keeps its separate difference.
+
 On `6986e64e450f0fe75accdf4549adad9ddfb9411e`, inspecting the arguments of a held
 `(Box.Algorithm)(5)` makes C# refuse a later read of `A`. Lean returns four values and
 publishes `P`. Both engines select the declared member and retain the ordinary call route.

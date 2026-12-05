@@ -244,9 +244,14 @@ public static partial class Evaluator
 
     // The ONE dot-edge decision (META-S3-4) of an edge spelled `Algorithm` over its navigated receiver (null
     // = a value receiver): the intrinsic exactly on its miss; a declared member, an inaccessible member or a
-    // branch-only member is the ordinary callee, whose own route reports it.
+    // branch-only member is the ordinary callee, whose own route reports it. A CLASSIFICATION, not a
+    // consumption (ledger R-1, owner decision 2026-12-04): the same lookup, access check and route selection
+    // decide, and an admitted member is NOT recorded on the retained cell whose computation asks — the
+    // ordinary route that consumes it records the access (`ResolveDotReceiver`, the alias chase's static
+    // step). Lean: `algorithmIntrinsicRoute` / `aliasRouteIsIntrinsicWith` drop `selectDotEdge`'s evidence.
     private static bool IsAlgorithmIntrinsicEdge(Expr.DotCall edge, Algorithm? receiver, EvalCtx ctx)
-        => SelectDotEdge(edge, receiver, ctx, out var route, out _) is null && route == DotEdgeRoute.AlgorithmIntrinsic;
+        => SelectDotEdge(edge, receiver, ctx, out var route, out _, noteAdmission: false) is null
+            && route == DotEdgeRoute.AlgorithmIntrinsic;
 
     // A bare VALUE read of the callee cell, after which the run's continuation is observed again (a cell
     // demand never absorbs a terminal run, as for an argument-view selection).

@@ -168,10 +168,15 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   and the activation experiment's nested activated levels and parked chases (HP-31). Their trees are the front end's
   own classification, so each also guards `exposureAgrees`, and `!exposureAgrees (eraseExposure …)` when it carries a
   local-only member. HP-30's `nextRuntimeDeclaration` counters sit under LEAN ONLY comments and are not compared with C#.
-  The comparable cases have 408 named cache guards, 308 on the 163 successful cases and 100 on the 104 failing cases. Each
+  The `.Algorithm` route classification's source witnesses HP-32 (2026-12-05; ledger R-1, owner decision of 2026-12-04)
+  brought it to 284 cases, 276 comparable (125 with pre-wired parents): a held `(Box.Algorithm)(5)` whose route is only
+  classified before an exported reader reuses the retained cell (the argument count, the argument index, the zero-round
+  loop setup, a later consumption under `Q`, a second exported reader) and the controls `v + 0`, the direct dot form and
+  the owner brief's `Example(y)`, each also judged by `exposureAgrees`.
+  The comparable cases have 425 named cache guards, 318 on the 168 successful cases and 107 on the 108 failing cases. Each
   successful case also has a structural guard, with two additional negative cross-checks for HP-17a/b.
-  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (267),
-  `MinimumComparableCasesWithPreWiredParents` (125) and `MinimumSuccessCacheGuards` (308).
+  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (276),
+  `MinimumComparableCasesWithPreWiredParents` (125) and `MinimumSuccessCacheGuards` (318).
   Each coverage-drop control subtracts one from its measured metric and requires the reduced corpus to fall
   below the floor. When a metric grows, raise the corresponding floor in the same change.
   A future reviewed model divergence would be excluded from the

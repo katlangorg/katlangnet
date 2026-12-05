@@ -528,11 +528,17 @@ public static partial class Evaluator
     /// spelling. It evaluates nothing and allocates nothing on a successful selection. Ordinary dot
     /// evaluation (<see cref="EvalDotCallCounted"/> and its async twin), the <c>.Algorithm</c> route fact
     /// (<see cref="IsAlgorithmIntrinsicRoute"/>) and an invocation plan's route (<see cref="ComputePlanRoute"/>)
-    /// all decide through it; returns the selection failure, or <c>null</c>.
+    /// all decide through it; returns the selection failure, or <c>null</c>. A selection that is CONSUMED
+    /// records its admitted local-only member as an input read of the retained cell whose computation makes
+    /// it (<see cref="IsAccessibleFrom"/>, ledger R-1); the <c>.Algorithm</c> route fact only CLASSIFIES — it
+    /// passes <paramref name="noteAdmission"/> <c>false</c>, so the same lookup and access check decide the
+    /// route and nothing is recorded, and the member branch it chooses records the access where the member is
+    /// consumed (Lean: <c>selectDotEdge</c> is pure; the route facts drop <c>DotSelection.member</c>'s evidence).
     /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static EvalError? SelectDotEdge(
-        Expr.DotCall dotCall, Algorithm? receiver, EvalCtx ctx, out DotEdgeRoute route, out Property? member)
+        Expr.DotCall dotCall, Algorithm? receiver, EvalCtx ctx, out DotEdgeRoute route, out Property? member,
+        bool noteAdmission = true)
     {
         member = null;
         if (receiver is not null)
@@ -543,7 +549,7 @@ public static partial class Evaluator
                 route = DotEdgeRoute.Member;
                 // Selection is by declaration (structural access ignores `public`); the member's
                 // accessibility from THIS site is decided afterwards.
-                if (!IsAccessibleFrom(prop, receiver, ctx))
+                if (!IsAccessibleFrom(prop, receiver, ctx, noteAdmission))
                     return LocalOnlyPropertyError(OpenExprName(dotCall.Target), prop);
                 member = prop;
                 return null;
