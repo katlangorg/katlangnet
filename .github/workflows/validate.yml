@@ -66,6 +66,15 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File ./scripts/validate-all.ps1 -Phase Lean
 
+      # The Lean-model mutation catalog, every group (scripts/lean-model-mutants.psd1): each anchor
+      # must still match lean/KatLang.lean exactly once, and each Witnesses and RequiredKillers id must
+      # still be a case. A stale site or reference fails the job. Nothing is built and no mutant runs;
+      # the campaign itself runs weekly (lean-mutation-weekly.yml). Runs after a failed Lean phase too.
+      - name: Check the Lean mutation catalog
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: pwsh -NoProfile -File ./scripts/run-lean-model-mutants.ps1 -CheckCatalog -Groups hunt-gaps,extension,hunt-controls,parent-lookup,lexical-order,body-admission
+
       - name: Upload Lean validation diagnostics
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

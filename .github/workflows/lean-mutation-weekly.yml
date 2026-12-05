@@ -1,0 +1,107 @@
+name: lean mutation weekly
+
+# The Lean-model mutation campaign (scripts/run-lean-model-mutants.ps1 over the catalog
+# scripts/lean-model-mutants.psd1; docs/design/lean-model-mutation-campaign-2026-12.md § 14).
+# Owner decision of 2026-12-05 (option 3): validate.yml checks the catalog on every pull request and
+# push (-CheckCatalog: anchors, witness ids and required killers, nothing built), and this workflow
+# runs the campaign itself on main once a week and on manual dispatch, never on pull requests or
+# pushes. A scheduled run measures every mutant of every catalog group in ONE run of the runner, with
+# the repository-pinned Lean toolchain. A baseline that is not clean, or a verdict that misses the
+# catalog's Expect, RequiredKillers or Witnesses, fails the job; the runner's summary is the job
+# summary, and the diagnostics are uploaded. A dispatch runs one group or named mutants instead.
+# Budget (owner decision): one runner and a 240-minute job. On MODA (Windows 11, 16 logical
+# processors) the 22 entries of 2026-12-03 took about 2 h 20 min in two runs, and the 25 entries of
+# the six groups of 2026-12-05 are estimated at 2 h 30 min to 2 h 40 min in one run. The campaign
+# step allows 230 minutes. Setup and the diagnostics upload share the remaining job time.
+on:
+  schedule:
+    - cron: "37 3 * * 0"
+  workflow_dispatch:
+    inputs:
+      group:
+        description: Catalog group to run (all = every group). Leave it at all when naming mutants.
+        required: false
+        type: choice
+        default: all
+        options:
+          - all
+          - hunt-gaps
+          - extension
+          - hunt-controls
+          - parent-lookup
+          - lexical-order
+          - body-admission
+      mutants:
+        description: Catalog mutant names to run instead of a group, comma-separated (empty = by group).
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  mutation-campaign:
+    name: Lean mutation campaign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install repository-pinned Lean toolchain
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p artifacts/validation
+          bash scripts/install-lean-toolchain.sh 2>&1 | tee artifacts/validation/lean-toolchain-install.log
+
+      # A scheduled run, and a dispatch that keeps group "all" and names no mutant, runs every catalog
+      # group; a dispatch runs one group or the named mutants, never both. The inputs reach the script
+      # through the environment only. The runner checks the names against the catalog.
+      - name: Run the Lean mutation campaign
+        timeout-minutes: 230
+        shell: pwsh
+        env:
+          CAMPAIGN_GROUP: ${{ inputs.group }}
+          CAMPAIGN_MUTANTS: ${{ inputs.mutants }}
+        run: |
+          $everyGroup = 'hunt-gaps,extension,hunt-controls,parent-lookup,lexical-order,body-admission'
+          $group = "$env:CAMPAIGN_GROUP".Trim()
+          $mutants = @("$env:CAMPAIGN_MUTANTS" -split ',' | ForEach-Object { $_.Trim() }) -join ','
+          if ($mutants) {
+              if ($group -and $group -cne 'all') {
+                  throw "Select a group or name mutants, not both (group '$group', mutants '$mutants')."
+              }
+              if ($mutants -cnotmatch '^[a-z0-9][a-z0-9-]*(?:,[a-z0-9][a-z0-9-]*)*$') {
+                  throw "Mutant names are lower-case letters, digits and hyphens, separated by commas: '$mutants'."
+              }
+              $selection = @('-Mutants', $mutants)
+          }
+          elseif ($group -and $group -cne 'all') {
+              $selection = @('-Groups', $group)
+          }
+          else {
+              $selection = @('-Groups', $everyGroup)
+          }
+          Write-Host "Lean mutation campaign selection: $($selection -join ' ')"
+          pwsh -NoProfile -File ./scripts/run-lean-model-mutants.ps1 @selection
+
+      # After a failed, timed-out or cancelled campaign: the run record, every candidate's build,
+      # import and corpus logs, results.json and summary.md when the run got that far, and the
+      # toolchain log. A hard job timeout can interrupt the upload itself.
+      - name: Upload Lean mutation diagnostics
+        if: ${{ failure() || cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lean-mutation-diagnostics
+          path: artifacts/validation/
+          if-no-files-found: warn
+          retention-days: 30

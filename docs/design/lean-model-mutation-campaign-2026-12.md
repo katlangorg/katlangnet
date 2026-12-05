@@ -8,9 +8,10 @@ The pilot report, `lean-model-mutation-campaign-2026-11.md`, is kept as it was w
 campaign answers, the verdict classes, the measurements of 2026-11-22 and the cadence recommendation
 are there. This note records what had stopped working by `a345bc9a`, how the fixture is built now,
 the catalog sites re-derived against the current evaluator, the new `parent-lookup` group and the
-measurements of 2026-12-03; section 11 adds the case labels of 2026-12-04, and section 12 the
+measurements of 2026-12-03; section 11 adds the case labels of 2026-12-04, section 12 the
 nearest-declaration specification case, the lexical order and the body admission order of
-2026-12-04. Where the two disagree
+2026-12-04, section 13 the duplicate refusal of 2026-12-05, and section 14 the cadence decided on
+2026-12-05: the catalog check in CI and the weekly campaign. Where the two disagree
 about the fixture, a catalog entry, a count or a duration, this note is the current one.
 
 ## 1. What had stopped working at `a345bc9a`
@@ -535,7 +536,8 @@ names it.
    have reported the three unmatched anchors at `108268c7`, and now reports an unknown witness id.
    It cannot report an anchor that matches at a decision nothing observes (`select-demand-all-first`
    before `c474cfc4`, `map-right-to-left` until this note) or a fixture that no longer builds; only
-   a run does. Both remain owner decisions.
+   a run does. On 2026-12-05 the owner approved option 3, the check of every group on every pull
+   request and push to `main` and a weekly run of the whole campaign (section 14).
 7. **Runtime.** The host-parent corpus and its imports are more than half of every step (section
    8). If the campaign is to run on a schedule, measuring that corpus only for the entries whose
    decision a host-built scope can reach is the first thing to look at.
@@ -848,3 +850,97 @@ checks the two distinct values produced when only the first or only the last dec
 
 The catalog now holds 25 entries in six groups; `-CheckCatalog` over all six accepts every anchor, witness id
 and required killer.
+
+## 14. Cadence: the catalog check in CI and the weekly campaign (2026-12-05)
+
+**The decision.** Follow-up 6 left the two forms of standing automation of the pilot report (its section 7)
+to the owner. On 2026-12-05 the owner approved option 3: `-CheckCatalog` for every catalog group in the Lean
+job of `.github/workflows/validate.yml`, on every pull request and every push to `main`; a separate weekly run
+of the whole campaign on `main`; manual dispatch for targeted runs. The budget of the weekly run is one runner
+and a four-hour job timeout. The campaign itself stays off the pull-request and push path.
+
+**Every group.** The decision named "all four current groups", the groups of section 6. Since 2026-12-04 the
+catalog has six: section 12 added `lexical-order` and `body-admission`, one entry each. The check covers every
+group and the weekly run is the whole campaign, so both name all six (25 entries); leaving the two out of the
+weekly run would save about a quarter of an hour on MODA. `ContinuousIntegrationPolicyTests` reads the groups
+from the catalog and fails when the check's list, the weekly run's list or the dispatch choices name another
+set, so a new group reaches both workflows in the change that adds it.
+
+| Where | When | What runs | Fails the job |
+| --- | --- | --- | --- |
+| `validate.yml`, job `Lean validation`, step `Check the Lean mutation catalog` | every pull request and push to `main`, after the Lean phase, also when that phase failed (`if: ${{ !cancelled() }}`) | `-CheckCatalog` over the six groups: anchors, `Witnesses` and `RequiredKillers`; nothing is built (about 2 s) | an anchor that does not match exactly once, a substitution that changes nothing, a `Witnesses` or `RequiredKillers` id that is not a case |
+| `.github/workflows/lean-mutation-weekly.yml`, job `Lean mutation campaign` | Sundays at 03:37 UTC on `main`, and manual dispatch | one run of the runner over every group, with the toolchain of `lean/lean-toolchain` installed by `scripts/install-lean-toolchain.sh`; a dispatch selects one group or named mutants | a baseline that is not clean; an Invalid, TimedOut or Inconclusive mutant; a verdict that misses `Expect`, `RequiredKillers` or `Witnesses` |
+
+The dispatch has two inputs: `group`, a choice of `all` and the six groups (default `all`), and `mutants`,
+catalog names separated by commas (default empty). Named mutants run alone, and naming mutants beside a group
+other than `all` is refused. The step checks the form of the names (lower-case letters, digits and hyphens;
+spaces around a comma are dropped), and the runner checks them against the catalog. The inputs reach the
+step's script only through its environment.
+
+**Failure reporting.** The runner now ends `summary.md` with "Completed as expected." or with "Did not complete
+as expected:" and one line per problem, and in a GitHub Actions job it appends the same text to the job summary
+(`GITHUB_STEP_SUMMARY`). The run's page therefore names a failed baseline or the mutant and its verdict. The
+step fails with the runner's exit code. After a failure, a timeout or a cancellation the upload step keeps
+`artifacts/validation/` for 30 days: the run record, every candidate's build, import and corpus logs,
+`results.json` and `summary.md` when the run got that far, and the toolchain log. The campaign step stops at
+230 minutes, which leaves ten of the job's 240 for the checkout, the toolchain and the upload. A run stopped
+there has no `results.json` or `summary.md`; its record holds one line per finished mutant.
+
+**The budget.** Section 6 measured the 22 entries of 2026-12-03 in two runs of 63 and 78 minutes, about
+2 h 20 min. One run of all 25 entries has one baseline fewer (about five minutes) and three more entries: the
+second duplicate entry of section 13 (about five minutes), `lexical-opens-before-parents` (591–734 s) and
+`admission-missing-output-first` (236 s). That is about 2 h 40 min at the speed of 2026-12-03, or about 29
+baseline steps (`need04-reference-value-at-once` counts about 1.7 steps, the lexical swap about 2.4). The steps
+of 2026-12-04 and 2026-12-05 were partly shorter (229–313 s). MODA is shared with other work, which all these
+times include.
+
+No campaign has run on a GitHub-hosted runner yet. The nearest hosted evidence is the Lean validation job of
+`validate.yml`. In six runs on `main` on 2026-12-05 UTC (run ids 47454954474, 47463034223,
+47469493722, 47476983188, 47495819540 and 47500440676 on `ubuntu-24.04` with Lean 4.35.0) its build
+took 20–22 s for `KatLang`, 32–36 s for the host-parent corpus's four imports, 30–36 s for the SEM-2C corpus,
+122–139 s for the host-parent corpus, 32–40 s for the specification corpus and 101–124 s for the explorer
+corpus. That is 337–397 s for the modules of one campaign step, against 232–344 s for a baseline step on MODA.
+If a step takes as long on the hosted runner, 29 steps take 2 h 45 min to 3 h 15 min, inside the 230 minutes
+with about 35 to 65 minutes to spare. The hosted build compiled modules in parallel. The campaign measures
+the corpora in sequence. Its actual hosted duration and the time available for uploading logs after a
+timeout still need a campaign run on GitHub.
+The remedies are follow-up 7 (the host-parent corpus only for the entries whose decision a host-built scope can
+reach) and, as an owner decision, the groups split over alternate weeks.
+
+**Verified on 2026-12-05**, at `9a54a742` with this change in the working tree:
+
+- The check command of `validate.yml`, run as written: exit 0, all 25 entries `ok`, 1.8 s on Windows and
+  2.9 s on Linux with identical output. With a scratch catalog it exits 1 and names the entry: a changed anchor
+  line ("the anchor of edit 1 matches 0 times"), a misspelt `Witnesses` id and a misspelt `RequiredKillers` id,
+  the other 24 entries `ok` each time. `scripts/test-lean-model-mutant-labels.ps1` passes.
+- The selection script of the weekly workflow, taken from the YAML and wrapped the way GitHub's `pwsh` shell
+  wraps a step, with a stub runner that hands the selection to the real runner's `-CheckCatalog`: no inputs
+  (a scheduled run) and `group: all` select all 25 entries; `parent-lookup` 6, `lexical-order` 1; one name, two
+  names (also with a space after the comma) and a space-padded name 1, 2 and 1 entries; a blank `mutants` with
+  `hunt-gaps` 3; a group together with a mutant, an upper-case name, a name starting with a hyphen and an empty
+  list element are refused by the step, an unknown name by the runner, each with exit 1.
+- The five workflows parse as YAML, and actionlint 1.7.12 reports nothing for the weekly workflow and
+  `validate.yml` (its one finding, a runner label of `release.yml`, is the same at `9a54a742`).
+- `ContinuousIntegrationPolicyTests` 88/88, `MaintainedDocumentationConsistencyTests` 158/158 and
+  `SlowTierInventoryTests` 6/6. Run from a copy of the test output against scratch copies of the files, the new
+  policy tests fail for each of 15 deliberate breakages: a group missing from the check, the weekly run or the
+  dispatch choices, a new catalog group, the check without `!cancelled()` or turned into a campaign, a
+  pull-request trigger, a daily schedule, a 300-minute job, a matrix, an upload only on success, a 5-minute
+  upload reserve, an input interpolated into the script, `-CorpusRevision`, and a runner that no longer writes
+  the job summary.
+- The runner had only run on Windows. On Linux (Ubuntu 24.04 under WSL on MODA, 16 processors, the Lean 4.35.0
+  asset the install script resolves, PowerShell 7.6.10 as on the hosted runner), in a clone holding this change:
+  the weekly workflow's step with `mutants: select-demand-all-first` ran the baseline (316 s: model 36 s,
+  specification 19 s, explorer 55 s, SEM-2C 25 s, host-parent imports 32 s and corpus 147 s, witnesses 1 s) and
+  the mutant (304 s): Killed 1 / 0 / 3 / 0 with its required killer and its five witnesses, the counts and cases
+  of section 6; exit 0, the job summary equal to `summary.md` and ending "Completed as expected.", repository and
+  inputs unchanged. The same mutant with `Expect` set to `Survives` in a scratch catalog: exit 1, and the job
+  summary ends "Did not complete as expected:" with "select-demand-all-first: Killed, expected Survives". A
+  control module whose one guard fails on the unmodified model: exit 1, the baseline row `FAILED`, no mutant
+  run, and the job summary ends with "baseline: control:FailingBaselineControl: GuardsFailed (1 failing guards,
+  0 other errors, exit 1)". The three Linux baselines took 316, 306 and 290 s.
+
+**Not observed.** No run of either workflow change on GitHub: the change is pushed after this note. The
+scheduled trigger, the dispatch form, the hosted duration of the campaign, the behaviour of the step timeout and
+the upload after it are therefore unobserved; the step timeout and the upload condition follow GitHub's
+documented behaviour.

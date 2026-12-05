@@ -17,6 +17,11 @@
 #                                   (`lookupLexicalPropertyRaw`); opt-in like parent-lookup
 #                    body-admission the order of the refusals of the one body admission
 #                                   (`ActivatedBody.admissionError?`); opt-in like parent-lookup
+#                    "Opt-in" concerns the runner's default only. CI names every group: the Lean job of
+#                    .github/workflows/validate.yml runs -CheckCatalog over all of them, and
+#                    .github/workflows/lean-mutation-weekly.yml runs all of them weekly and offers each
+#                    for dispatch. A new group is added to both, which ContinuousIntegrationPolicyTests
+#                    checks.
 #   Rule             the rule the model implements at the edited site
 #   Change           what the mutant does instead
 #   Note             what to know when reading its result (optional)

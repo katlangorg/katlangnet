@@ -146,7 +146,7 @@ Never reintroduce:
 
 ## CI and releases
 
-- `.github/workflows/validate.yml` runs both validation phases (the .NET one at the fast tier) on every pull request and push to `main`, plus the Release-configuration stack suites (`scripts/validate-stack-suites.ps1`) and the standalone tool build (`scripts/build-standalone-tools.ps1`). The slow tier runs nightly (`slow-tier-nightly.yml`), and so do the semantic sweeps (`semantic-nightly.yml`).
+- `.github/workflows/validate.yml` runs both validation phases (the .NET one at the fast tier) on every pull request and push to `main`, plus the Release-configuration stack suites (`scripts/validate-stack-suites.ps1`) and the standalone tool build (`scripts/build-standalone-tools.ps1`); its Lean job also checks every group of the Lean-model mutation catalog (`scripts/run-lean-model-mutants.ps1 -CheckCatalog`). The slow tier runs nightly (`slow-tier-nightly.yml`), and so do the semantic sweeps (`semantic-nightly.yml`); the mutation campaign itself runs weekly (`lean-mutation-weekly.yml`).
 - `release.yml` is manual-only, dispatched from `main` with the version already in `KatLangVersion.props`, and validates the exact commit with the full tier. Only its final publication job creates the new version tag and release; workflow code never passes an MSBuild version override, moves or overwrites an existing tag, or replaces an existing release.
 - Only the final publication job has `contents: write`; there are no user-managed secrets; external actions are pinned to commit SHAs; every .NET job installs its SDK through `.github/actions/setup-baseline-dotnet`.
 - Details: [`docs/ci-and-releases.md`](docs/ci-and-releases.md); `ContinuousIntegrationPolicyTests` pins the workflows.

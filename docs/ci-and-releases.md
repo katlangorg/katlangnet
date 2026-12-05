@@ -11,6 +11,14 @@ How the GitHub workflows validate and release the repository, and the rules for 
   such event regardless of which files changed — the .NET + Lean backstop
   behind the risk-based local levels ([testing-and-validation.md](testing-and-validation.md) § Validation), its .NET phase at the
   fast tier (`-Tier Fast`, § Test tiers there) — and local execution is opt-in as described in `AGENTS.md` § Validation.
+- The `Lean validation` job also checks the Lean-model mutation catalog after
+  the Lean phase, also when that phase failed:
+  `scripts/run-lean-model-mutants.ps1 -CheckCatalog` over every catalog group.
+  An anchor that no longer matches `lean/KatLang.lean` exactly once, or a
+  `Witnesses` or `RequiredKillers` id that is not a case, fails the job. The
+  check builds nothing and takes seconds; no mutant runs on a pull request or a
+  push (the weekly campaign below). `ContinuousIntegrationPolicyTests` requires
+  this step and the weekly workflow to name exactly the catalog's groups.
 - `.github/workflows/slow-tier-nightly.yml` (job `slow-tier`, 60 minutes) runs
   the slow tier (`validate-all.ps1 -Phase DotNet -Tier Slow`) on `main` every
   night and on manual dispatch, never on pull requests or pushes, and uploads
@@ -75,6 +83,24 @@ How the GitHub workflows validate and release the repository, and the rules for 
   runs separately from the validation levels and the build-only standalone-tool
   job. `ContinuousIntegrationPolicyTests` covers its workflow policies
   (dotnet/fuzz/README.md § Nightly sweeps).
+- `.github/workflows/lean-mutation-weekly.yml` (job `mutation-campaign`, 240
+  minutes) runs the Lean-model mutation campaign (owner decision of
+  2026-12-05; [the campaign report](design/lean-model-mutation-campaign-2026-12.md)
+  § 14) on `main` every Sunday at 03:37 UTC. A manual dispatch runs on the
+  selected ref. It installs the repository-pinned Lean toolchain as
+  the Lean validation job does and runs `scripts/run-lean-model-mutants.ps1`
+  once: a scheduled run, and a dispatch that keeps the group `all` and names no
+  mutant, measures every mutant of every catalog group; a dispatch may instead
+  select one group or name mutants (comma-separated), not both. The runner's
+  baseline and verdict checks decide the result: a baseline that is not clean,
+  or a verdict that misses the catalog's `Expect`, `RequiredKillers` or
+  `Witnesses`, fails the job, and the runner's summary, which ends with those
+  problems, becomes the job summary. After a failure, a timeout or a
+  cancellation the upload step attempts to preserve `artifacts/validation/`
+  (the run record, every candidate's logs, and `results.json` and `summary.md`
+  when the run got that far) for 30 days. The budget is one runner and a
+  240-minute job. The campaign step allows 230 minutes, leaving setup and the
+  upload to share the remaining time. The report's § 14 has the timing evidence.
 - `.github/workflows/release.yml` is manual-only. Dispatch it from `main` with
   the version already present in `KatLangVersion.props`. A push, merge, or tag
   never publishes a release automatically.

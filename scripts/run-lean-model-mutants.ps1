@@ -7,7 +7,7 @@ param(
     # already killed during the 2026-11-20 hunt), "parent-lookup" (six mutants of the structural
     # parent declaration search), "lexical-order" (the order of the lexical chain's passes) and
     # "body-admission" (the order of the body admission's refusals) are left out by default to keep
-    # the default run short.
+    # the default run short; the weekly workflow names every group.
     [string[]]$Groups = @("hunt-gaps", "extension"),
 
     # The mutant catalog (scripts/lean-model-mutants.psd1).
@@ -47,8 +47,13 @@ param(
     [switch]$CheckCatalog
 )
 
-# The on-demand Lean-model mutation campaign (docs/design/lean-model-mutation-campaign-2026-12.md:
-# the fixture and the current measurements; lean-model-mutation-campaign-2026-11.md: the pilot).
+# The Lean-model mutation campaign (docs/design/lean-model-mutation-campaign-2026-12.md:
+# the fixture, the current measurements and the cadence; lean-model-mutation-campaign-2026-11.md:
+# the pilot). It runs on demand, and in CI: the Lean job of .github/workflows/validate.yml runs
+# -CheckCatalog over every group on every pull request and push, and
+# .github/workflows/lean-mutation-weekly.yml runs every group on main once a week (one group or
+# named mutants on dispatch); ContinuousIntegrationPolicyTests requires both to name exactly the
+# catalog's groups.
 # It asks whether the generated Lean/C# differential corpora notice a wrong decision in the Lean
 # model: it copies lean/KatLang.lean, the four corpus modules and every local module they import,
 # transitively, into a scratch Lake workspace OUTSIDE the tracked tree, checks that the unmodified
@@ -74,7 +79,8 @@ param(
 # git-ignored artifacts/validation/lean-model-mutants-* directory (a temporary directory if that
 # path is not ignored). It fails when the baseline is not clean, when a mutant is Invalid, TimedOut
 # or Inconclusive, when a verdict disagrees with the catalog's `Expect`, or when a corpus of
-# -CorpusRevision is incompatible with the current model (reported apart from the other two). It is
+# -CorpusRevision is incompatible with the current model (reported apart from the other two); the
+# summary (summary.md, and the job summary in a GitHub Actions job) ends with those problems. It is
 # not a validation level, runs no .NET test, and does not change the `validate-all.ps1` phase contract.
 
 $ErrorActionPreference = "Stop"
@@ -1338,11 +1344,6 @@ try {
             @($incompatible | ForEach-Object { "- $($_.Corpus) (``lean/$($_.Module)``): $($_.Detail)" })
     }
 
-    $summaryText = @("# Lean-model mutants at $($snapshotBefore.Head)$(if ($corpusCommit) { " (corpora of $corpusCommit)" } else { '' })", "") + $table + $revision +
-        @("", "Failing cases and survivors:", "") + $killers +
-        @("", "Repository unchanged: $repositoryUnchanged. Inputs unchanged: $inputsUnchanged.")
-    $summaryText | Set-Content -LiteralPath (Join-Path $diagnostics "summary.md") -Encoding utf8
-    Get-Content -LiteralPath $record | Out-Host
     $problems = @()
     if (-not $repositoryUnchanged) { $problems += "the run changed the repository" }
     if (-not $inputsUnchanged) { $problems += "the run changed a copied input under lean/" }
@@ -1361,6 +1362,23 @@ try {
         }
     }
 
+    # The summary ends with what fails the run, so summary.md and the job summary of a workflow run
+    # (lean-mutation-weekly.yml) name a failed baseline or an unexpected verdict without the console.
+    $conclusion = if ($problems.Count -gt 0) {
+        @("", "Did not complete as expected:", "") + @($problems | ForEach-Object { "- $_" })
+    }
+    else {
+        @("", "Completed as expected.")
+    }
+    $summaryText = @("# Lean-model mutants at $($snapshotBefore.Head)$(if ($corpusCommit) { " (corpora of $corpusCommit)" } else { '' })", "") + $table + $revision +
+        @("", "Failing cases and survivors:", "") + $killers +
+        @("", "Repository unchanged: $repositoryUnchanged. Inputs unchanged: $inputsUnchanged.") + $conclusion
+    $summaryText | Set-Content -LiteralPath (Join-Path $diagnostics "summary.md") -Encoding utf8
+    if ($env:GITHUB_STEP_SUMMARY) {
+        $summaryText | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8
+    }
+
+    Get-Content -LiteralPath $record | Out-Host
     if ($problems.Count -gt 0) {
         throw "the Lean-model mutant campaign did not complete as expected: $($problems -join '; ') (diagnostics: $diagnostics)"
     }

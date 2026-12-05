@@ -19,6 +19,7 @@ public class ContinuousIntegrationPolicyTests
     private const string ReleasePath = ".github/workflows/release.yml";
     private const string SemanticNightlyPath = ".github/workflows/semantic-nightly.yml";
     private const string SlowTierNightlyPath = ".github/workflows/slow-tier-nightly.yml";
+    private const string LeanMutationWeeklyPath = ".github/workflows/lean-mutation-weekly.yml";
     private const string SemanticSweepScriptPath = "scripts/run-semantic-sweeps.ps1";
     private const string DotNetSetupPath = ".github/actions/setup-baseline-dotnet";
     private const string LeanInstallPath = "scripts/install-lean-toolchain.sh";
@@ -55,6 +56,7 @@ public class ContinuousIntegrationPolicyTests
         Assert.True(File.Exists(Absolute(ValidatePath)), $"Missing {ValidatePath}.");
         Assert.True(File.Exists(Absolute(ReleasePath)), $"Missing {ReleasePath}.");
         Assert.True(File.Exists(Absolute(SlowTierNightlyPath)), $"Missing {SlowTierNightlyPath}.");
+        Assert.True(File.Exists(Absolute(LeanMutationWeeklyPath)), $"Missing {LeanMutationWeeklyPath}.");
     }
 
     [Fact]
@@ -103,6 +105,8 @@ public class ContinuousIntegrationPolicyTests
     [InlineData(ReleasePath, "dotnet-validation", 150)]
     [InlineData(ValidatePath, "lean-validation", 60)]
     [InlineData(ReleasePath, "lean-validation", 60)]
+    // The approved budget of the weekly Lean-model mutation campaign (owner decision of 2026-12-05).
+    [InlineData(LeanMutationWeeklyPath, LeanMutationJob, 240)]
     public void ValidationJobs_UseTheAgreedCiTimeouts(string workflow, string job, int minutes)
     {
         var section = JobSection(Text(workflow), job);
@@ -1035,6 +1039,212 @@ public class ContinuousIntegrationPolicyTests
             $"The job allows {allowance} s. The measured baseline, a full {perRecipe}-s recipe budget and reporting reserve require {needed} s.");
     }
 
+    // ── The Lean-model mutation campaign (owner decision of 2026-12-05, option 3) ──
+    // Every pull request and push checks the catalog (validate.yml, Lean job); the campaign itself runs
+    // weekly on main and on manual dispatch (lean-mutation-weekly.yml), on one runner within 240 minutes
+    // (docs/design/lean-model-mutation-campaign-2026-12.md § 14).
+
+    private const string LeanMutationJob = "mutation-campaign";
+    private const string LeanMutationRunnerPath = "scripts/run-lean-model-mutants.ps1";
+    private const string LeanMutationCatalogPath = "scripts/lean-model-mutants.psd1";
+    private const string LeanMutationRunnerInvocation = "pwsh -NoProfile -File ./scripts/run-lean-model-mutants.ps1";
+
+    /// <summary>
+    /// The Lean job checks every catalog group after the Lean phase, also when that phase failed, and
+    /// before its diagnostics upload. A stale anchor or an unknown Witnesses or RequiredKillers id makes
+    /// the runner exit nonzero, which fails the job.
+    /// </summary>
+    [Fact]
+    public void ValidateWorkflow_ChecksEveryLeanMutationCatalogGroup_AfterTheLeanPhase()
+    {
+        var job = JobSection(Text(ValidatePath), "lean-validation");
+        var phase = job.IndexOf("validate-all.ps1 -Phase Lean", StringComparison.Ordinal);
+        var check = job.IndexOf($"run: {LeanMutationRunnerInvocation} -CheckCatalog -Groups ", StringComparison.Ordinal);
+        var upload = job.IndexOf("name: lean-validation-diagnostics", StringComparison.Ordinal);
+        Assert.True(phase > 0 && check > phase && upload > check,
+            "the Lean job must check the mutation catalog after the Lean phase and before its diagnostics upload");
+        var step = job[job.LastIndexOf("- name:", check, StringComparison.Ordinal)..check];
+        Assert.Contains("- name: Check the Lean mutation catalog\n", step, StringComparison.Ordinal);
+        Assert.Contains("if: ${{ !cancelled() }}", step, StringComparison.Ordinal);
+        Assert.Single(LeanMutationRunnerLines(job));
+        Assert.Equal(LeanMutationCatalogGroups(), GroupList(job, @"-CheckCatalog -Groups (?<groups>[^\s]+)\n"));
+    }
+
+    /// <summary>
+    /// Only the weekly workflow runs mutants: every other workflow invokes the runner, if at all, with
+    /// -CheckCatalog, which builds nothing.
+    /// </summary>
+    [Fact]
+    public void LeanMutationCampaign_RunsOnlyInTheWeeklyWorkflow()
+    {
+        foreach (var workflow in new[] { ValidatePath, ReleasePath, SemanticNightlyPath, SlowTierNightlyPath })
+        {
+            foreach (var line in LeanMutationRunnerLines(Text(workflow)))
+                Assert.Contains(" -CheckCatalog", line, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain("-CheckCatalog", Assert.Single(LeanMutationRunnerLines(Text(LeanMutationWeeklyPath))), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// One weekly schedule and manual dispatch, never a pull request or a push; read-only; one job on
+    /// one GitHub-hosted runner, no matrix, the approved 240-minute timeout, and one run at a time.
+    /// </summary>
+    [Fact]
+    public void LeanMutationWeekly_IsScheduledWeeklyOrDispatched_OnOneRunnerWithinTheApprovedBudget()
+    {
+        var source = Text(LeanMutationWeeklyPath);
+        var on = Regex.Match(source,
+            @"(?m)^on:\n  schedule:\n    - cron: ""(?<minute>[0-9]{1,2}) (?<hour>[0-9]{1,2}) \* \* (?<weekday>[0-6])""\n  workflow_dispatch:\n    inputs:\n");
+        Assert.True(on.Success, "the campaign must run on one weekly schedule and on manual dispatch with inputs");
+        Assert.InRange(int.Parse(on.Groups["minute"].Value, CultureInfo.InvariantCulture), 0, 59);
+        Assert.InRange(int.Parse(on.Groups["hour"].Value, CultureInfo.InvariantCulture), 0, 23);
+        Assert.Single(Regex.Matches(source, @"(?m)^\s+- cron:").Cast<Match>());
+        var triggers = Regex.Match(source, @"(?ms)^on:\n(?<body>.*?)(?=^[^#\s]|\z)").Groups["body"].Value;
+        Assert.Equal(["schedule", "workflow_dispatch"], Regex.Matches(triggers, @"(?m)^  ([\w-]+):")
+            .Select(match => match.Groups[1].Value).ToArray());
+        Assert.Matches(@"(?m)^permissions:\n  contents: read$", source);
+        Assert.DoesNotContain("contents: write", source, StringComparison.Ordinal);
+        Assert.Contains("concurrency:\n  group: ${{ github.workflow }}\n  cancel-in-progress: false\n", source, StringComparison.Ordinal);
+
+        var jobs = Regex.Match(source, @"(?ms)^jobs:\n(?<body>.*?)(?=^[^#\s]|\z)").Groups["body"].Value;
+        var onlyJob = Assert.Single(Regex.Matches(jobs, @"(?m)^  ([\w-]+):").Cast<Match>());
+        Assert.Equal(LeanMutationJob, onlyJob.Groups[1].Value);
+        var job = JobSection(source, LeanMutationJob);
+        Assert.Matches(@"(?m)^    name: Lean mutation campaign$", job);
+        Assert.Matches(@"(?m)^    runs-on: ubuntu-24\.04$", job);
+        Assert.DoesNotContain("self-hosted", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("strategy:", job, StringComparison.Ordinal);
+        Assert.Matches(@"(?m)^    timeout-minutes: 240$", job);
+    }
+
+    /// <summary>
+    /// The job installs the repository-pinned toolchain the way the Lean validation job does, then runs
+    /// the runner once, with its baseline and verdict checks: no catalog check alone, no historical
+    /// corpus (which drops `Expect`) and no other catalog. A full run names every catalog group.
+    /// </summary>
+    [Fact]
+    public void LeanMutationWeekly_RunsEveryCatalogGroup_WithThePinnedToolchainAndTheRunnersChecks()
+    {
+        var job = JobSection(Text(LeanMutationWeeklyPath), LeanMutationJob);
+        var checkout = job.IndexOf("uses: actions/checkout@", StringComparison.Ordinal);
+        var installStep = job.IndexOf("- name: Install repository-pinned Lean toolchain", StringComparison.Ordinal);
+        var install = job.IndexOf($"bash {LeanInstallPath}", StringComparison.Ordinal);
+        var campaign = job.IndexOf($"{LeanMutationRunnerInvocation} @selection\n", StringComparison.Ordinal);
+        Assert.True(checkout >= 0 && installStep > checkout && install > installStep && campaign > install,
+            "expected checkout, the pinned toolchain install and the campaign in order");
+        Assert.Contains("\n        env:\n          GH_TOKEN: ${{ github.token }}\n", job[installStep..install], StringComparison.Ordinal);
+        Assert.Single(LeanMutationRunnerLines(job));
+
+        Assert.Equal(LeanMutationCatalogGroups(), GroupList(job, @"\$everyGroup = '(?<groups>[^']+)'"));
+        Assert.DoesNotContain("-CheckCatalog", job, StringComparison.Ordinal);
+        Assert.DoesNotContain("-CorpusRevision", job, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"-Catalog\b", job);
+    }
+
+    /// <summary>
+    /// A dispatch selects one catalog group or named mutants, never both; a scheduled run, which has no
+    /// inputs, and a dispatch that keeps group "all" and names no mutant run every group. The inputs
+    /// reach the script through the step's environment, never through an expression inside it.
+    /// </summary>
+    [Fact]
+    public void LeanMutationWeekly_DispatchSelectsOneGroupOrNamedMutants_ThroughTheEnvironment()
+    {
+        var source = Text(LeanMutationWeeklyPath);
+        var group = Regex.Match(source, @"(?ms)^      group:\n.*?(?=^      [a-z]|^\S)");
+        Assert.True(group.Success, "the dispatch must offer a group input");
+        Assert.Matches(@"(?m)^        type: choice$", group.Value);
+        Assert.Matches(@"(?m)^        default: all$", group.Value);
+        var options = Regex.Matches(group.Value, @"(?m)^          - (?<option>\S+)$").Select(match => match.Groups["option"].Value).ToArray();
+        Assert.Equal("all", options.FirstOrDefault());
+        Assert.Equal(options.Length, options.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(LeanMutationCatalogGroups(), options.Skip(1).Order(StringComparer.Ordinal).ToArray());
+
+        var mutants = Regex.Match(source, @"(?ms)^      mutants:\n.*?(?=^      [a-z]|^\S)");
+        Assert.True(mutants.Success, "the dispatch must offer a mutants input");
+        Assert.Matches(@"(?m)^        type: string$", mutants.Value);
+        Assert.Matches(@"(?m)^        default: """"$", mutants.Value);
+
+        Assert.Equal(2, Regex.Matches(source, @"\$\{\{\s*(?:github\.event\.)?inputs\.").Count);
+        var job = JobSection(source, LeanMutationJob);
+        Assert.Contains("          CAMPAIGN_GROUP: ${{ inputs.group }}\n", job, StringComparison.Ordinal);
+        Assert.Contains("          CAMPAIGN_MUTANTS: ${{ inputs.mutants }}\n", job, StringComparison.Ordinal);
+
+        var both = job.IndexOf("throw \"Select a group or name mutants, not both", StringComparison.Ordinal);
+        var names = job.IndexOf("if ($mutants -cnotmatch '^[a-z0-9][a-z0-9-]*(?:,[a-z0-9][a-z0-9-]*)*$') {", StringComparison.Ordinal);
+        var byName = job.IndexOf("$selection = @('-Mutants', $mutants)", StringComparison.Ordinal);
+        var byGroup = job.IndexOf("$selection = @('-Groups', $group)", StringComparison.Ordinal);
+        var every = job.IndexOf("$selection = @('-Groups', $everyGroup)", StringComparison.Ordinal);
+        Assert.True(both > 0 && names > both && byName > names && byGroup > byName && every > byGroup,
+            "named mutants are checked and run alone, then a chosen group, and otherwise every group");
+    }
+
+    /// <summary>
+    /// A failed baseline or an unexpected verdict fails the runner, whose summary (also the job summary)
+    /// ends with the problems; after a failure, a timeout or a cancellation the job uploads the
+    /// diagnostics directory, and the campaign step stops early enough for that upload to fit the job.
+    /// </summary>
+    [Fact]
+    public void LeanMutationWeekly_FailsVisibly_AndUploadsTheAvailableDiagnostics()
+    {
+        var job = JobSection(Text(LeanMutationWeeklyPath), LeanMutationJob);
+        var campaign = job.IndexOf("- name: Run the Lean mutation campaign\n", StringComparison.Ordinal);
+        var upload = job.IndexOf("name: lean-mutation-diagnostics", StringComparison.Ordinal);
+        Assert.True(campaign > 0 && upload > campaign, "the diagnostics upload must follow the campaign step");
+        // The Actions pwsh shell propagates the final native command's exit code.
+        Assert.Matches(@"(?m)^          " + Regex.Escape(LeanMutationRunnerInvocation) + @" @selection\n(?:[ \t]*\n)*(?= {0,8}\S|\z)", job);
+        var step = job[job.LastIndexOf("- name:", upload, StringComparison.Ordinal)..upload];
+        Assert.Contains("if: ${{ failure() || cancelled() }}", step, StringComparison.Ordinal);
+        Assert.Contains("uses: actions/upload-artifact@", step, StringComparison.Ordinal);
+        Assert.Matches(@"(?m)^          path: artifacts/validation/$", job);
+
+        var stepTimeout = Regex.Match(job[campaign..upload], @"(?m)^        timeout-minutes: (?<minutes>[0-9]+)$");
+        var jobTimeout = Regex.Match(job, @"(?m)^    timeout-minutes: (?<minutes>[0-9]+)$");
+        Assert.True(stepTimeout.Success && jobTimeout.Success, "the job and the campaign step must declare their timeouts");
+        var reserve = int.Parse(jobTimeout.Groups["minutes"].Value, CultureInfo.InvariantCulture)
+            - int.Parse(stepTimeout.Groups["minutes"].Value, CultureInfo.InvariantCulture);
+        Assert.True(reserve >= 10, $"the campaign step leaves {reserve} minutes of the job for setup and the upload; at least 10 are needed");
+
+        var runner = Text(LeanMutationRunnerPath);
+        Assert.Contains("$relative = \"artifacts/validation/$name\"", runner, StringComparison.Ordinal);
+        Assert.Contains("\"lean-model-mutants-{0:yyyyMMddTHHmmssZ}-{1}\"", runner, StringComparison.Ordinal);
+        var baseline = runner.IndexOf("foreach ($problem in $baselineProblems) { $problems += \"baseline: $problem\" }", StringComparison.Ordinal);
+        var verdict = runner.IndexOf("if (-not $summary.MeetsExpectation) {", StringComparison.Ordinal);
+        var listed = runner.IndexOf("@(\"\", \"Did not complete as expected:\", \"\") + @($problems | ForEach-Object { \"- $_\" })", StringComparison.Ordinal);
+        var jobSummary = runner.IndexOf("$summaryText | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8", StringComparison.Ordinal);
+        var failure = runner.IndexOf("throw \"the Lean-model mutant campaign did not complete as expected:", StringComparison.Ordinal);
+        Assert.True(baseline > 0 && verdict > baseline && listed > verdict && jobSummary > listed && failure > jobSummary,
+            "the runner must collect a failed baseline and every unexpected verdict, list them in its summary and the job summary, then fail");
+    }
+
+    // The groups of the mutation catalog, sorted.
+    private static string[] LeanMutationCatalogGroups()
+    {
+        var groups = Regex.Matches(Text(LeanMutationCatalogPath), @"(?m)^\s+Group\s*=\s*['""](?<group>[^'""]+)['""]\s*$")
+            .Select(match => match.Groups["group"].Value)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        Assert.True(groups.Length > 0, $"{LeanMutationCatalogPath} declares no group");
+        return groups;
+    }
+
+    // The lines of a workflow that invoke the mutation runner: every line naming it but a comment.
+    private static string[] LeanMutationRunnerLines(string source)
+        => Regex.Matches(source, @"(?m)^(?![ \t]*#)[^\n]*" + Regex.Escape(LeanMutationRunnerPath) + "[^\n]*")
+            .Select(match => match.Value)
+            .ToArray();
+
+    // A comma-separated group list of a workflow, sorted; each group named once.
+    private static string[] GroupList(string source, string pattern)
+    {
+        var match = Regex.Match(source, pattern);
+        Assert.True(match.Success, $"no group list matches {pattern}");
+        var groups = match.Groups["groups"].Value.Split(',');
+        Assert.Equal(groups.Length, groups.Distinct(StringComparer.Ordinal).Count());
+        return groups.Order(StringComparer.Ordinal).ToArray();
+    }
+
     // ── The test tiers (owner decisions 6 and 7, 2026-11-20) ─────────────────
 
     private const string SlowTierJob = "slow-tier";
@@ -1208,7 +1418,8 @@ public class ContinuousIntegrationPolicyTests
 
     /// <summary>Every workflow: the shared policies (pins, secrets, checkouts, caches, canonical commands) cover each.</summary>
     private static string WorkflowText()
-        => Text(ValidatePath) + "\n" + Text(ReleasePath) + "\n" + Text(SemanticNightlyPath) + "\n" + Text(SlowTierNightlyPath);
+        => Text(ValidatePath) + "\n" + Text(ReleasePath) + "\n" + Text(SemanticNightlyPath) + "\n" + Text(SlowTierNightlyPath)
+            + "\n" + Text(LeanMutationWeeklyPath);
 
     private static string WorkflowAndLocalActionText()
         => string.Join("\n", LocalActionPaths.Select(path => Text($"{path}/action.yml")).Prepend(WorkflowText()));
