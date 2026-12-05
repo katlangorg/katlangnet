@@ -663,6 +663,8 @@ try {
                     Write-Section "Lean $target"
                     Invoke-Native -FilePath "lake" -Arguments @("build", $target)
                 }
+                Write-Section "Frozen-layer ledger citations"
+                & "$PSScriptRoot/check-frozen-layer-citations.ps1"
             }
             finally {
                 Pop-Location

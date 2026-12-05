@@ -687,3 +687,9 @@ also changes for `inserted_production`, `inserted_receiver_read`, `inserted_tail
 and `algorithm_bridge_grouped_of_bodies`. Each still takes that premise as an assumption.
 The pending-value equation of `shiftResult` is definitionally equal to its previous form. Proof scripts
 that need its explicit `List.map` can unfold `shiftCandidates`, as in `shiftResult_fix`.
+
+The [frozen-layer citation check](../../scripts/check-frozen-layer-citations.ps1) lists the historical declarations
+cited in E-27 through E-33 and the `legacyCheck` family in E-34. For each entry it checks the spelling in the row
+and asks Lean to resolve the qualified name after importing the supported module. A compatibility module can
+therefore re-export the declaration from its new home. When a row gains a historical claim, add its citation
+and import to the list. Review any change to a theorem's statement under the retention rule above.
