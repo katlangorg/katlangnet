@@ -19,6 +19,10 @@ internal static class DifferentialErrorContracts
         new(new EvalError.LocalOnlyProperty("object", "x", PropertyExposure.Exported), "(.localOnlyProperty \"object\" \"x\" .exported)", ErrorComparison.Partial, new("localOnlyProperty", ["x", "exported"], [])),
         new(new EvalError.LocalOnlyProperty("object", "x", PropertyExposure.LocalOnlyConditionalAlgorithm), "(.localOnlyProperty \"object\" \"x\" .localConditional)", ErrorComparison.Partial, new("localOnlyProperty", ["x", "conditional"], [])),
         new(new EvalError.LocalOnlyProperty("object", "x", PropertyExposure.LocalOnlyCapturedAncestorParameters) { RequiredParameters = ["a"] }, "(.localOnlyProperty \"object\" \"x\" (.localCapturedAncestorParams [\"a\"]))", ErrorComparison.Partial, new("localOnlyProperty", ["x", "captured"], [])),
+        // R-1's refusal of an alias with no property of its own and a conditional member with the same fields:
+        // only the reason tells them apart, and the default reason adds no name.
+        new(new EvalError.LocalOnlyProperty("an enclosing call", "alias", PropertyExposure.LocalOnlyConditionalAlgorithm) { Reason = LocalOnlyPropertyReason.UnnamedAliasReuse }, "(.localOnlyProperty \"an enclosing call\" \"alias\" .localConditional .unnamedAliasReuse)", ErrorComparison.Partial, new("localOnlyProperty", ["alias", "conditional", "unnamedAliasReuse"], [])),
+        new(new EvalError.LocalOnlyProperty("an enclosing call", "alias", PropertyExposure.LocalOnlyConditionalAlgorithm), "(.localOnlyProperty \"an enclosing call\" \"alias\" .localConditional .exposure)", ErrorComparison.Partial, new("localOnlyProperty", ["alias", "conditional"], [])),
         new(new EvalError.AmbiguousOpen("x", ["M", "N"]), "(.ambiguousOpen \"x\" [\"M\", \"N\"])", ErrorComparison.Partial, new("ambiguousOpen", ["x"], [])),
         new(new EvalError.DuplicateProperty("x"), "(.duplicateProperty \"x\")", ErrorComparison.Comparable, new("duplicateProperty", ["x"], [])),
         new(new EvalError.UnresolvedImplicitParams(["z", "a"]), "(.unresolvedImplicitParams [\"z\", \"a\"])", ErrorComparison.Comparable, new("unresolvedImplicitParams", ["z", "a"], [])),

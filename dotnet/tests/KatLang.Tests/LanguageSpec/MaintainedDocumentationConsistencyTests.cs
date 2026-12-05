@@ -661,6 +661,14 @@ public class MaintainedDocumentationConsistencyTests
             @"\b(?:reuses|executes\s+over)\s+the\s+(?:selected\s+)?member\s+(?:its|the)\s+route\s+selected\b|\bPlanRoute\.Wired\b|\bLean-only\s+(?:head\s+)?repeat\b",
             "a held member call executing over the member its route selected, its second head read Lean-only (superseded by the owner decision of 2026-12-05: every execution selects the member again)"
         },
+        // THE UNNAMED ALIAS'S REUSE REASON (owner decision of 2026-12-04, ledger R-1; Lean `LocalOnlyReason`): the refused
+        // reuse of an alias with no property of its own carries the public reason `UnnamedAliasReuse`, which only the
+        // refusal site sets. So no current text names the removed internal hint `IsUnnamedAliasReuse`, says that C# marks
+        // that fallback at the refusal site for rendering, or leaves a structured reason of its own to the owner.
+        {
+            @"\bIsUnnamedAliasReuse\b|\bmarks\s+the\s+fallback\s+at\s+the\s+refusal\s+site\s+for\s+rendering\b|\bstructured\s+reason\s+of\s+its\s+own\s+would\s+change\b",
+            "the unnamed alias's reuse refusal told apart by an internal presentation hint, a structured reason left to the owner (superseded by the owner decision of 2026-12-04: a public reason, set at the refusal)"
+        },
     };
 
     [Theory]

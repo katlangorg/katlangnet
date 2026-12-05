@@ -652,11 +652,29 @@ inductive MissingOutputOrigin where
   | nested
   deriving Repr, DecidableEq
 
+/-- WHY a `localOnlyProperty` refusal refuses where its exposure does not say (owner decision of
+    2026-12-04; C# `LocalOnlyPropertyReason`, the public `EvalError.LocalOnlyProperty.Reason`).
+    `exposure`, the DEFAULT: the refusal's exposure (with its required names) states the reason.
+    Every refusal but the one below has it, and so has a refusal written with the three earlier
+    fields alone: nothing assigns the other reason from a refusal's names or exposure.
+    `unnamedAliasReuse`: a detached reader's reuse of the retained binding cell of an alias with
+    no property of its own (an inline alias block) is refused because the cell read an input of an
+    enclosing call (ledger R-1; `aliasReuseRefusal`). Its name `alias` and its `.localConditional`
+    exposure are placeholders, not facts about a declaration. -/
+inductive LocalOnlyReason where
+  | exposure
+  | unnamedAliasReuse
+  deriving Repr, DecidableEq
+
 inductive Error where
   | unknownName      : Ident -> Error
   | unknownProperty  : String -> Ident -> Error        -- object desc, property name
   | notPublicProperty : String -> Ident -> Error       -- object desc, property name (exists but private)
-  | localOnlyProperty : String -> Ident -> PropExposure -> Error  -- object desc, property name, reason
+  /-- Object desc, property name, exposure and the refusal's `LocalOnlyReason`. The reason
+      defaults to `.exposure`, so a refusal written with three arguments has that reason. In a
+      PATTERN Lean fills an omitted defaulted argument with its default, so a three-argument
+      pattern matches the `.exposure` reason only: a pattern names the reason or writes `..`. -/
+  | localOnlyProperty : String -> Ident -> PropExposure -> (reason : LocalOnlyReason := .exposure) -> Error
   | notAnAlgorithm   : String -> Error          -- an invoking position received no callable identity (Q-06)
   | illegalInOpen    : String -> Error                -- semantic restriction (e.g., builtin not allowed)
   | badOpenForm      : String -> Error                -- syntactic form not allowed in open
@@ -8497,11 +8515,14 @@ def aliasCellContext (wired : Algorithm) (ctx : EvalCtx) (state : EvalState) : E
 /-- WHAT A DETACHED REUSE OF THE ALIAS'S BINDING CELL REPORTS (ledger R-1, `CellInputs.refusal`): the
     alias's own name and exposure in `localOnlyProperty`. The description refers to the enclosing
     input on which reuse depends. A root alias can record such an input too. An alias with no
-    property of its own uses the name `alias` and the `.localConditional` exposure. -/
+    property of its own has no name or exposure to report: it uses the placeholders `alias` and
+    `.localConditional`, and the refusal's own reason `.unnamedAliasReuse` (owner decision of
+    2026-12-04), which a refusal of a conditional family's member named `alias` does not have.
+    C#: `Evaluator.AliasCellInputs.Refusal`. -/
 def aliasReuseRefusal (wired : Algorithm) : Error :=
   match aliasOwnProperty? wired with
   | some property => Error.localOnlyProperty detachedReadDescription property.name property.exposure
-  | none => Error.localOnlyProperty detachedReadDescription "alias" .localConditional
+  | none => Error.localOnlyProperty detachedReadDescription "alias" .localConditional .unnamedAliasReuse
 
 /-- Opens the INPUT RECORD of the retained binding cell at `address` (ledger R-1): no read yet, under
     the watermark `watermark` — the activations recorded when the cell was established — and with the

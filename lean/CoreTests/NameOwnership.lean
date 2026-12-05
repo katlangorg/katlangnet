@@ -318,7 +318,7 @@ def innermostIsAmbiguousOpen (name : String) : Error -> Bool
     guard below where the renderer's output is unambiguous. -/
 def innermostRefusesCapturedMember (name : String) (required : List String) : Error -> Bool
   | .withContext _ inner => innermostRefusesCapturedMember name required inner
-  | .localOnlyProperty _ actualName exposure =>
+  | .localOnlyProperty _ actualName exposure _ =>
       actualName = name && exposure = PropExposure.localCapturedAncestorParams required
   | _ => false
 

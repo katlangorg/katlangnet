@@ -1210,22 +1210,23 @@ public sealed class KatLangError
     /// A retained alias reuse refusal carries the declaration's own exposure. For an exported alias,
     /// <c>Evaluator.AliasCellInputs.Refusal</c> describes the source of the recorded input as
     /// <c>an enclosing call</c>. The payload does not identify a particular call or parameter.
-    /// An alias with no owning property carries Lean's placeholders. The refusal site identifies its
-    /// origin for rendering. A host-built conditional member can have the same public fields.
+    /// The refusal of an alias with no owning property has the reason
+    /// <see cref="LocalOnlyPropertyReason.UnnamedAliasReuse"/>, and its name and exposure are placeholders,
+    /// so its explanation renders only the description. The reason alone selects that explanation: the
+    /// same names and exposure without it (a host-built conditional member, or an error built from those
+    /// fields alone) keep the explanation of their exposure.
     /// </summary>
     private static string FormatLocalOnlyProperty(EvalError.LocalOnlyProperty error)
     {
         var (objectDesc, propertyName, exposure) = error;
+        if (error.Reason == LocalOnlyPropertyReason.UnnamedAliasReuse)
+            return $"Cannot reuse the binding of an unnamed alias here because it depends on an input from {objectDesc}.";
         return exposure switch
         {
             PropertyExposure.LocalOnlyCapturedAncestorParameters when error.RequiredParameters is { Count: > 0 } requiredParameters =>
                 $"Property '{propertyName}' on `{objectDesc}` is local-only because it depends on {FormatParameterList(requiredParameters)}, and a required owner activation is unavailable in this lexical context.",
             PropertyExposure.LocalOnlyCapturedAncestorParameters =>
                 $"Property '{propertyName}' on `{objectDesc}` is local-only because it depends on parameter(s) owned by the enclosing algorithm.",
-            // A public record copy can change the payload while carrying the original presentation hint.
-            PropertyExposure.LocalOnlyConditionalAlgorithm when error is
-                { IsUnnamedAliasReuse: true, ObjectDesc: Evaluator.DetachedReuseDescription, PropertyName: Evaluator.UnnamedAliasName, RequiredParameters: null } =>
-                $"Cannot reuse the binding of an unnamed alias here because it depends on an input from {objectDesc}.",
             PropertyExposure.LocalOnlyConditionalAlgorithm =>
                 $"Property '{propertyName}' on `{objectDesc}` is local-only because properties defined inside conditional algorithms are not publicly visible.",
             PropertyExposure.Exported =>

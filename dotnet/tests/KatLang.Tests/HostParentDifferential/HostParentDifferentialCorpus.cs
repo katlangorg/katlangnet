@@ -58,7 +58,7 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// link's dotted receiver's head, HP-24; the early-route witnesses of the held member call, HP-25, whose HP-25a…h were
 /// the corpus's reviewed divergences until the owner decision of 2026-12-05; the further receiver shapes, HP-26; the source witnesses of three
 /// alias studies, HP-29 to HP-31, and of the `.Algorithm` route classification, HP-32, whose trees are the front end's
-/// own classification, the duplicate-name refusal through unentered parent scopes, HP-33, and the alias declaration rule's
+/// own classification (except HP-29c, the host-built collision control of the unnamed alias's reuse reason), the duplicate-name refusal through unentered parent scopes, HP-33, and the alias declaration rule's
 /// SYN witnesses and controls, HP-34)
 /// plus the discovered shapes (record-equal / shared / reused host objects,
 /// parent-replacing wiring routes, alias and family variants). Pure, Lean-representable ASTs only: no host
@@ -114,6 +114,20 @@ public static class HostParentDifferentialCorpus
 
     internal static string UnnamedAliasReaderFirst => UnnamedAliasReuse.Replace(
         "B(7), X.Algorithm(0), B(1)", "B(7), B(1), X.Algorithm(0)", StringComparison.Ordinal);
+
+    /// <summary>
+    /// HP-29c's host-built tree, the S6 refusal's collision control: a conditional family named <c>an enclosing call</c>
+    /// whose one branch declares <c>alias</c>, read as <c>an enclosing call.alias</c>. Reading a member declared only in
+    /// branches is refused with the description, name and conditional exposure that HP-29a's placeholders also have, and
+    /// with no required names; only the reason differs (<see cref="LocalOnlyPropertyReason.Exposure"/> here,
+    /// <see cref="LocalOnlyPropertyReason.UnnamedAliasReuse"/> there; owner decision of 2026-12-04).
+    /// <c>RetainedCellReuseMessageTests</c> pins its message and payload from this same tree.
+    /// </summary>
+    internal static Expr ConditionalMemberWithTheUnnamedAliasFields()
+        => Program([],
+            [Prop("an enclosing call", new Algorithm.Conditional(null, L<Expr>(),
+                L(new CondBranch(new Pattern.Bind("x"), BodyWith([Prop("alias", Body(N(1)))], N(0))))))],
+            Dot(R("an enclosing call"), "alias"));
 
     /// <summary>
     /// HP-32's source, the `.Algorithm` route classification witness AR-R1 (owner decision 2026-12-04;
@@ -1430,9 +1444,9 @@ public static class HostParentDifferentialCorpus
             cases.Add(new("HP-28h", "R-1 invoke callee: the VALUE first (G once, memoized), then one execution reads G afresh (two ticks)",
                 Classified(InvokePlansWith("Mix2(v) = v + Cap(v).Invoke() + v", "Mix2(G(k))", "A(5), P")), L("P")) { ExpectedTickCount = 2 });
 
-            // HP-29 to HP-31: SOURCE WITNESSES OF THREE ALIAS STUDIES, ON MATCHED INPUTS (December 2026). Each program is the
-            // front end's own classification of ordinary source (`JudgesExposure`: the artifact also guards Lean's exposure
-            // judgment on it), and the generated guards compare only what both engines observe: the outcome, the structured
+            // HP-29 to HP-31: SOURCE WITNESSES OF THREE ALIAS STUDIES, ON MATCHED INPUTS (December 2026). Each program but the
+            // host-built HP-29c (below) is the front end's own classification of ordinary source (`JudgesExposure`: the artifact
+            // also guards Lean's exposure judgment on it), and the generated guards compare only what both engines observe: the outcome, the structured
             // error, the value's identity, the published entries and, for the R-1 family HP-29, the consumed open selections.
             // Each study's engine-internal evidence is kept apart and labelled with its one engine: Lean's runtime-declaration
             // counter for HP-30 (HostParentDifferentialTests.RuntimeDeclarationWitnesses, LEAN ONLY guards) and C#'s retried
@@ -1445,12 +1459,16 @@ public static class HostParentDifferentialCorpus
             // cell of the inline block `{ y.M }`, whose computation reads F's y; `B(1)` then evaluates F's exported P, whose
             // `X.Algorithm(5)` reuses that cell under F's detached activation and is refused with `aliasReuseRefusal`'s
             // placeholder payload (`an enclosing call`, `alias`, conditional): the alias has no name, exposure or required
-            // names of its own. The control puts the exported reader first: P's own demand then establishes the cell, and its
-            // read of y is refused where it occurs (unknownName y).
-            Judged("HP-29a", "R-1 S6: the detached reader reuses a retained alias cell with no property of its own and receives the placeholder payload (alias, conditional)",
+            // names of its own, and the refusal has its own reason, `unnamedAliasReuse` (owner decision of 2026-12-04). The
+            // control puts the exported reader first: P's own demand then establishes the cell, and its read of y is refused
+            // where it occurs (unknownName y). HP-29c is host-built: a conditional member whose refusal has HP-29a's
+            // description, name and exposure, and the exposure reason, which adds no name to the shared payload.
+            Judged("HP-29a", "R-1 S6: the detached reader reuses a retained alias cell with no property of its own and receives the placeholder payload (alias, conditional) with the reason unnamedAliasReuse",
                 UnnamedAliasReuse, "P", "X");
             Judged("HP-29b", "R-1 S6 control: the exported reader first establishes the cell itself, and its read of y is refused where it occurs (unknownName y)",
                 UnnamedAliasReaderFirst, "P", "X");
+            cases.Add(new("HP-29c", "R-1 S6 collision control: a host-built conditional family named `an enclosing call` declares `alias` in its branch; reading it is refused with S6's description, name and exposure and the exposure reason (alias, conditional)",
+                ConditionalMemberWithTheUnnamedAliasFields(), L<string>()));
 
             // HP-30: THE VALUE TERMINAL'S SECOND CHASE OVER A DOT-RESULT RECEIVER (Lean 18's coverage gap SRC_STATE). The bare
             // VALUE read `A` of the runtime-target alias `A = Box.Mk(5).Algorithm` resolves its terminal by two chases (Lean

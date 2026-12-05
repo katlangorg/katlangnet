@@ -112,9 +112,10 @@ public class HostParentDifferentialTests
     /// HP-27, to 258 with HP-28, to 267 with HP-29 to HP-31, and to 276 with HP-32. HP-33 and HP-34 raised the comparable
     /// floor to 313, and the owner decision of 2026-12-05 to 327: HP-25a…h, refused in both engines, are comparable failures,
     /// and the held member call's source witnesses HP-25o…t joined them (their two successes HP-25q/s raised the success-guard
-    /// floor to 376). The pre-wired floor rose from 125 to 132 with HP-33d…i and HP-34z.)
+    /// floor to 376). The S6 refusal's collision control HP-29c (owner decision of 2026-12-04 on the refusal's reason) raised
+    /// the comparable floor to 328. The pre-wired floor rose from 125 to 132 with HP-33d…i and HP-34z.)
     /// </summary>
-    private const int MinimumComparableCases = 327;
+    private const int MinimumComparableCases = 328;
     private const int MinimumComparableCasesWithPreWiredParents = 132;
     private const int MinimumSuccessCacheGuards = 376;
 
@@ -315,6 +316,8 @@ public class HostParentDifferentialTests
         // The alias studies' source witnesses: the propertyless-alias refusal S6 and its reader-first control (X published
         // before the refusal), and the activation experiment's arity and missing-output chains (nothing published).
         ("HP-29a", ["P", "X"]), ("HP-29b", ["P", "X"]),
+        // The S6 refusal's host-built collision control: the conditional member's refusal, before anything is published.
+        ("HP-29c", []),
         ("HP-31a", ["Box", "V"]), ("HP-31b", ["Box", "V"]), ("HP-31c", ["Box", "V"]),
         // The `.Algorithm` route classification's source witnesses: the later consumption under Q refused after P was
         // published (HP-32b), the two controls that record the access before the judgment (nothing published), and the
@@ -695,7 +698,7 @@ public class HostParentDifferentialTests
     [Fact]
     public void FidelityRatchet_EveryR1FamilyCaseGuardsItsOpenConsumptions()
     {
-        const int GuardedCases = 140;
+        const int GuardedCases = 141;
         const int ComparedConsumptions = 30;
         const int ComparedSteps = 41;
         const int ComparedReceiverConsumptions = 7;
@@ -1906,13 +1909,15 @@ public class HostParentDifferentialTests
     /// THE ALIAS STUDIES' SOURCE WITNESSES HP-29 TO HP-31, C# half: the reviewed C# observation of each, written by hand from
     /// the source reports (HP-30c and HP-31d by arithmetic), not from a run; the generated guards then require Lean's to be
     /// the same. HP-29a is the
-    /// propertyless-alias refusal S6 with <c>aliasReuseRefusal</c>'s placeholder payload, and HP-29b its reader-first control,
+    /// propertyless-alias refusal S6 with <c>aliasReuseRefusal</c>'s placeholder payload and its reason
+    /// <c>unnamedAliasReuse</c> (owner decision of 2026-12-04), and HP-29b its reader-first control,
     /// <c>UnknownName(y)</c>; HP-30a…c read the <c>.Algorithm</c> alias over a dot-result receiver (and its inert control) by
     /// VALUE, 7 each time; HP-31a…c fail as the activation experiment recorded (arity; missing output twice) and HP-31d returns
     /// F(10) + F(20) = 116 + 196 = 312 (each F(x) = 36 + 8x). Every one is comparable and judged by Lean's exposure judgment.
+    /// HP-29c, host-built and so not judged, is pinned by <see cref="UnnamedAliasCollisionControl_CSharpObservesTheExposureReason"/>.
     /// </summary>
     [Theory]
-    [InlineData("HP-29a", "err localOnlyProperty", "localOnlyProperty", new[] { "alias", "conditional" }, new int[0])]
+    [InlineData("HP-29a", "err localOnlyProperty", "localOnlyProperty", new[] { "alias", "conditional", "unnamedAliasReuse" }, new int[0])]
     [InlineData("HP-29b", "err unknownName", "unknownName", new[] { "y" }, new int[0])]
     [InlineData("HP-30a", "ok raw=7 n=1", null, new string[0], new int[0])]
     [InlineData("HP-30b", "ok raw=7 n=1", null, new string[0], new int[0])]
@@ -1929,6 +1934,23 @@ public class HostParentDifferentialTests
         var observation = HostParentDifferentialHarness.Observe(hostCase);
         Assert.Equal(neutral, observation.Neutral);
         Assert.Equal(kind is null ? null : new SharedErrorPayload(kind, names, counts), observation.ErrorPayload);
+    }
+
+    /// <summary>
+    /// THE S6 REFUSAL'S COLLISION CONTROL HP-29c, C# half, written by hand: a host-built conditional family's member whose
+    /// refusal has the description, name and exposure of HP-29a's placeholders and the exposure reason, so its shared
+    /// payload has no reason name, where HP-29a's ends with <c>unnamedAliasReuse</c>. The generated guards require Lean's
+    /// evaluator to observe the same on the same tree.
+    /// </summary>
+    [Fact]
+    public void UnnamedAliasCollisionControl_CSharpObservesTheExposureReason()
+    {
+        var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == "HP-29c");
+        Assert.Null(hostCase.Divergence);
+        Assert.False(hostCase.JudgesExposure);
+        var observation = HostParentDifferentialHarness.Observe(hostCase);
+        Assert.Equal("err localOnlyProperty", observation.Neutral);
+        Assert.Equal(new SharedErrorPayload("localOnlyProperty", ["alias", "conditional"], []), observation.ErrorPayload);
     }
 
     /// <summary>

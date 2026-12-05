@@ -39,8 +39,8 @@ HP-25a…h were divergent until the owner decision of 2026-12-05 and are compara
 LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
-- corpus cases: 327
-- comparable cases: 327
+- corpus cases: 328
+- comparable cases: 328
 - known divergences, pinned on both sides and excluded from comparison: 0
 
 Regenerate from the repo root with:
@@ -90,7 +90,7 @@ partial def errCategory : Error -> String
   | .noMatchingBranch _ => "branch"
   | .unknownProperty _ _ => "unknownProperty"
   | .notPublicProperty _ _ => "notPublicProperty"
-  | .localOnlyProperty _ _ _ => "localOnlyProperty"
+  | .localOnlyProperty _ _ _ _ => "localOnlyProperty"
   | .notAnAlgorithm _ => "notAnAlgorithm"
   | .illegalInOpen _ => "illegalInOpen"
   | .badOpenForm _ => "badOpenForm"
@@ -121,6 +121,12 @@ def exposureKind : PropExposure -> String
   | .localCapturedAncestorParams _ => "captured"
   | .localConditional => "conditional"
 
+/-- A local-only refusal's reason beside its exposure: nothing for the default `.exposure`
+    (C#: `MetamorphicErrorDetail`, `LocalOnlyPropertyReason`). -/
+def reasonNames : LocalOnlyReason -> List String
+  | .exposure => []
+  | .unnamedAliasReuse => ["unnamedAliasReuse"]
+
 partial def sharedError : Error -> Option SharedErrorPayload
   | .withContext _ inner => sharedError inner
   | .arityMismatch expected actual => some { kind := "arity", counts := [expected, actual] }
@@ -130,7 +136,8 @@ partial def sharedError : Error -> Option SharedErrorPayload
   | .unknownName name => some { kind := "unknownName", names := [name] }
   | .unknownProperty _ name => some { kind := "unknownProperty", names := [name] }
   | .notPublicProperty _ name => some { kind := "notPublicProperty", names := [name] }
-  | .localOnlyProperty _ name exposure => some { kind := "localOnlyProperty", names := [name, exposureKind exposure] }
+  | .localOnlyProperty _ name exposure reason =>
+      some { kind := "localOnlyProperty", names := [name, exposureKind exposure] ++ reasonNames reason }
   | .ambiguousOpen name _ => some { kind := "ambiguousOpen", names := [name] }
   | .duplicateProperty name => some { kind := "duplicateProperty", names := [name] }
   | .unresolvedImplicitParams names => some { kind := "unresolvedImplicitParams", names := names }
@@ -660,7 +667,7 @@ structure OpenConsumptionObservation where
 
 def openStepObservation (admission : OpenAdmission) : OpenStepObservation :=
   match admission.refusal with
-  | .withContext msg (.localOnlyProperty receiver member exposure) =>
+  | .withContext msg (.localOnlyProperty receiver member exposure .exposure) =>
       { frame := openFrameOf msg, receiver := receiver, member := member,
         exposure := openExposureText exposure, reads := admission.reads }
   -- No resolution reports another shape (`openAdmissionOf` under `OpenAdmission.underOpen`); no C# step is
@@ -671,7 +678,7 @@ def openRecordName (state : EvalState) (address : Nat) : String :=
   match cellInputsAt? address state.cellInputs.records with
   | some record =>
       match record.refusal with
-      | .localOnlyProperty _ name _ => name
+      | .localOnlyProperty _ name _ _ => name
       | _ => "?"
   | none => "?"
 
@@ -686,7 +693,7 @@ def openConsumptionOf? (state : EvalState) (record : Nat) (owner : Algorithm) (n
   | (.ok resolved, _) =>
       match resolved.openAccess with
       | none => some none
-      | some ⟨reads, .localOnlyProperty provider member exposure⟩ =>
+      | some ⟨reads, .localOnlyProperty provider member exposure .exposure⟩ =>
           if member == name && resolved.openAdmissions.length ≤ 4096 then
             some (some { record := openRecordName state record, name := member, provider := provider,
                          exposure := openExposureText exposure,
@@ -4753,11 +4760,11 @@ def hp_28h : Expr :=
 #guard openInvokeCalleeConsumptions hp_28h == some ["A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openInvokeTicks hp_28h == some [1]
 
--- HP-29a: R-1 S6: the detached reader reuses a retained alias cell with no property of its own and receives the placeholder payload (alias, conditional)
+-- HP-29a: R-1 S6: the detached reader reuses a retained alias cell with no property of its own and receives the placeholder payload (alias, conditional) with the reason unnamedAliasReuse
 def hp_29a : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [(.algorithmExpr (alg [] [] [privateProp "M" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] []))]) "Algorithm" none))), privateProp "X" (alg [] [] [] [(.call (.resolve "B") [.num 0])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Wrap" (alg ["g"] [] [] [(.call (.resolve "Cap") [(.call (.param "g") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "P" (alg [] [] [] [(.dotCall (.resolve "X") "Algorithm" (some [.num 5]))]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Wrap") [(.algorithmExpr (.alias none [] [] ((.dotCall (.param "y") "M" none)) none false))]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", .num 7])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.dotCall (.resolve "X") "Algorithm" (some [.num 0])), (.call (.resolve "B") [.num 1])]))
 #guard obs hp_29a == "err localOnlyProperty"
-#guard errorObs hp_29a == .matched (some { kind := "localOnlyProperty", names := ["alias", "conditional"], counts := [] })
+#guard errorObs hp_29a == .matched (some { kind := "localOnlyProperty", names := ["alias", "conditional", "unnamedAliasReuse"], counts := [] })
 #guard exposureAgrees hp_29a
 #guard !exposureAgrees (eraseExposure hp_29a)
 #guard cacheEntries hp_29a "P" == some 0
@@ -4790,6 +4797,21 @@ def hp_29b : Expr :=
 #guard openPlainCallConsumptions hp_29b == some []
 #guard openPlainRouteConsumptions hp_29b == some []
 #guard openInvokeCalleeConsumptions hp_29b == some []
+
+-- HP-29c: R-1 S6 collision control: a host-built conditional family named `an enclosing call` declares `alias` in its branch; reading it is refused with S6's description, name and exposure and the exposure reason (alias, conditional)
+def hp_29c : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "an enclosing call" (.conditional none [] [⟨.bind "x", (alg [] [] [privateProp "alias" (alg [] [] [] [.num 1])] [.num 0])⟩])] [(.dotCall (.resolve "an enclosing call") "alias" none)]))
+#guard obs hp_29c == "err localOnlyProperty"
+#guard errorObs hp_29c == .matched (some { kind := "localOnlyProperty", names := ["alias", "conditional"], counts := [] })
+#guard cacheTotal hp_29c == some 0
+#guard openConsumptions hp_29c == some []
+#guard openReceiverConsumptions hp_29c == some []
+#guard openInvocationReceiverConsumptions hp_29c == some []
+#guard openReceiverHeadConsumptions hp_29c == some []
+#guard openReceiverHeadRepeats hp_29c == some []
+#guard openPlainCallConsumptions hp_29c == some []
+#guard openPlainRouteConsumptions hp_29c == some []
+#guard openInvokeCalleeConsumptions hp_29c == some []
 
 -- HP-30a: SRC_STATE: a VALUE read of an .Algorithm alias over the dot-result receiver Box.Mk(5); both chases decide its route
 def hp_30a : Expr :=
@@ -5790,6 +5812,7 @@ def comparableCaseIds : List String := [
   "HP-28h",
   "HP-29a",
   "HP-29b",
+  "HP-29c",
   "HP-30a",
   "HP-30b",
   "HP-30c",
@@ -5844,7 +5867,7 @@ def comparableCaseIds : List String := [
   "HP-34y",
   "HP-34z"
 ]
-#guard comparableCaseIds.length == 327
+#guard comparableCaseIds.length == 328
 
 /--
 Machine-checked known-divergence partition count (each reviewed case pinned on both sides).
@@ -5854,5 +5877,5 @@ def divergentCaseIds : List String := [
 ]
 #guard divergentCaseIds.length == 0
 
--- 327 comparable cases, 0 known divergences.
+-- 328 comparable cases, 0 known divergences.
 end HostParentDifferential

@@ -3582,7 +3582,9 @@ public enum PropertyExposure
     /// (Lean: <c>conditionalBranchesDefineProperty</c>). Inside the branch, its declarations
     /// classify exactly like declarations in any other body. It is also the placeholder exposure
     /// for a refused reuse of an alias with no property of its own
-    /// (<see cref="EvalError.LocalOnlyProperty"/> named <c>alias</c>). That refusal concerns the cell's recorded input.
+    /// (<see cref="EvalError.LocalOnlyProperty"/> named <c>alias</c>). That refusal concerns the cell's
+    /// recorded input, and its <see cref="EvalError.LocalOnlyProperty.Reason"/> is
+    /// <see cref="LocalOnlyPropertyReason.UnnamedAliasReuse"/>.
     /// </summary>
     LocalOnlyConditionalAlgorithm,
 }

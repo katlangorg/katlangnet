@@ -25,7 +25,7 @@ public class DifferentialObservationTests
     {
         // Independent inventory, including C#-only host variants. Adding a new variant requires review.
         var contracts = DifferentialErrorContracts.All;
-        Assert.Equal(28, contracts.Count);
+        Assert.Equal(30, contracts.Count);
         var hostNames = new[] { "EvaluationDepthExceeded", "EvaluationLoopNestingExceeded", "EvaluationStepLimitExceeded", "EvaluationStackExhausted",
             "CollectionSizeLimitExceeded", "MaterializationLimitExceeded", "StringSizeLimitExceeded", "StringMaterializationLimitExceeded",
             "DisplayLengthLimitExceeded", "AstDepthLimitExceeded", "AstCycleDetected", "ModuleRegionMaterializationFailed" };

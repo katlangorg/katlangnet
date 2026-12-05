@@ -103,10 +103,11 @@ def innermostIsNotPublicProperty (owner : String) (name : String) : Error -> Boo
   | .notPublicProperty actualOwner actualName => actualOwner = owner && actualName = name
   | _ => false
 
+/-- A refusal with these fields whose exposure states the reason (`LocalOnlyReason.exposure`). -/
 def innermostIsLocalOnlyProperty (owner : String) (name : String) (exposure : PropExposure) : Error -> Bool
   | .withContext _ inner => innermostIsLocalOnlyProperty owner name exposure inner
-  | .localOnlyProperty actualOwner actualName actualExposure =>
-      actualOwner = owner && actualName = name && actualExposure = exposure
+  | .localOnlyProperty actualOwner actualName actualExposure reason =>
+      actualOwner = owner && actualName = name && actualExposure = exposure && reason = .exposure
   | _ => false
 
 def innermostIsIllegalInOpen (msg : String) : Error -> Bool

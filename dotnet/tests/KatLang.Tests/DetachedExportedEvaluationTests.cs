@@ -2839,9 +2839,9 @@ public class DetachedExportedEvaluationTests
     /// the judgment refuses exactly the readers that detach that activation — not an attached reader, not a
     /// reader whose watermark lies below the activation, and not a reader above it whose declaring chain
     /// does not hold it (a binding that reached the cell through a callable another computation returned:
-    /// RETURNED CALLABLES ACROSS DETACHED READS). The refusal carries Lean's placeholders. Its message
-    /// claims neither a property name nor a conditional declaration. Ordinary source reaches the same
-    /// refusal (<c>RetainedCellReuseMessageTests</c>).
+    /// RETURNED CALLABLES ACROSS DETACHED READS). The refusal carries Lean's placeholders and its own reason,
+    /// <see cref="LocalOnlyPropertyReason.UnnamedAliasReuse"/>. Its message claims neither a property name nor
+    /// a conditional declaration. Ordinary source reaches the same refusal (<c>RetainedCellReuseMessageTests</c>).
     /// </summary>
     [Fact]
     public void R1_APropertylessAliasCell_IsJudgedLikeAnyRetainedCell()
@@ -2860,7 +2860,13 @@ public class DetachedExportedEvaluationTests
         var refusal = Evaluator.RetainedCellAdmission(cell, ctx.Detach(ctx.Budget.ActivationWatermark, level));
         var localOnly = Assert.IsType<EvalError.LocalOnlyProperty>(Assert.IsAssignableFrom<EvalError>(refusal).UnwrapContext());
         // Lean's placeholders (`aliasReuseRefusal`): no property, so no name, exposure or required names to report.
-        Assert.Equal(new EvalError.LocalOnlyProperty("an enclosing call", "alias", PropertyExposure.LocalOnlyConditionalAlgorithm), localOnly);
+        // The reason, set at the refusal, says so.
+        Assert.Equal(
+            new EvalError.LocalOnlyProperty("an enclosing call", "alias", PropertyExposure.LocalOnlyConditionalAlgorithm)
+            {
+                Reason = LocalOnlyPropertyReason.UnnamedAliasReuse,
+            },
+            localOnly);
         Assert.Null(localOnly.RequiredParameters);
         Assert.Equal(
             "Cannot reuse the binding of an unnamed alias here because it depends on an input from an enclosing call.",

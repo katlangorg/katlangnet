@@ -57,7 +57,7 @@ internal static class CensusLean
           | .noMatchingBranch _ => "branch"
           | .unknownProperty _ _ => "unknownProperty"
           | .notPublicProperty _ _ => "notPublicProperty"
-          | .localOnlyProperty _ _ _ => "localOnlyProperty"
+          | .localOnlyProperty _ _ _ _ => "localOnlyProperty"
           | .notAnAlgorithm _ => "notAnAlgorithm"
           | .illegalInOpen _ => "illegalInOpen"
           | .badOpenForm _ => "badOpenForm"
@@ -71,7 +71,7 @@ internal static class CensusLean
 
         partial def errSubject : Error -> String
           | .withContext _ inner => errSubject inner
-          | .localOnlyProperty _ name _ => ":" ++ name
+          | .localOnlyProperty _ name _ _ => ":" ++ name
           | .unknownName name => ":" ++ name
           | .unknownProperty _ name => ":" ++ name
           | _ => ""

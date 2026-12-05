@@ -34,7 +34,7 @@ public class RequiredAncestorPublicContractTests
             ImmutableList.Create("A", "a10", "a2"), ImmutableSortedSet.Create(StringComparer.Ordinal, "A", "a10", "a2")];
         var error = new EvalError.LocalOnlyProperty("O", "P", PropertyExposure.LocalOnlyCapturedAncestorParameters)
             { RequiredParameters = lists[0] };
-        const string expected = "LocalOnlyProperty { Span = , IsResourceLimit = False, Code = LocalOnlyProperty, ObjectDesc = O, PropertyName = P, Exposure = LocalOnlyCapturedAncestorParameters, RequiredParameters = [A, a10, a2] }";
+        const string expected = "LocalOnlyProperty { Span = , IsResourceLimit = False, Code = LocalOnlyProperty, ObjectDesc = O, PropertyName = P, Exposure = LocalOnlyCapturedAncestorParameters, RequiredParameters = [A, a10, a2], Reason = Exposure }";
         foreach (var list in lists)
         {
             var copy = error with { RequiredParameters = list };
@@ -46,6 +46,7 @@ public class RequiredAncestorPublicContractTests
         Assert.False(error == (error with { RequiredParameters = null }));
         Assert.False(error == (error with { PropertyName = "Q" }));
         Assert.Contains("RequiredParameters = []", (error with { RequiredParameters = Array.Empty<string>() }).ToString());
-        Assert.Contains("RequiredParameters =  }", (error with { RequiredParameters = null }).ToString());
+        Assert.False(error == (error with { Reason = LocalOnlyPropertyReason.UnnamedAliasReuse }));
+        Assert.Contains("RequiredParameters = , Reason = Exposure }", (error with { RequiredParameters = null }).ToString());
     }
 }

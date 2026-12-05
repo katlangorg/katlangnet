@@ -843,6 +843,7 @@ public sealed record KatLang.EvalError.LocalOnlyProperty : KatLang.EvalError, Sy
   property public KatLang.PropertyExposure Exposure { get; init; }
   property public string ObjectDesc { get; init; }
   property public string PropertyName { get; init; }
+  property public KatLang.LocalOnlyPropertyReason Reason { get; init; }
   property public System.Collections.Generic.IReadOnlyList<string>? RequiredParameters { get; init; }
   method   public virtual KatLang.EvalError.LocalOnlyProperty <Clone>$()
   method   public void Deconstruct(out string ObjectDesc, out string PropertyName, out KatLang.PropertyExposure Exposure)
@@ -1663,6 +1664,10 @@ public sealed record KatLang.ListValueParameterPattern : KatLang.ParameterPatter
   method   public override string ToString()
   operator public static bool op_Equality(KatLang.ListValueParameterPattern? left, KatLang.ListValueParameterPattern? right)
   operator public static bool op_Inequality(KatLang.ListValueParameterPattern? left, KatLang.ListValueParameterPattern? right)
+
+public enum KatLang.LocalOnlyPropertyReason : int
+  Exposure = 0
+  UnnamedAliasReuse = 1
 
 public sealed record KatLang.LoopStateBindingContext : KatLang.ErrorContext, System.IEquatable<KatLang.LoopStateBindingContext>
   ctor     public LoopStateBindingContext(string LoopName, System.Collections.Generic.IReadOnlyList<string> StepParameterNames, int ActualStateValueCount)

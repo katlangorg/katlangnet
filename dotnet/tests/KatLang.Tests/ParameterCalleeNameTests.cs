@@ -219,7 +219,7 @@ public class ParameterCalleeNameTests
             EvalError.ArityMismatch arity => $"arityMismatch {arity.Expected} {arity.Actual}",
             EvalError.NotAnAlgorithm notAnAlgorithm => $"notAnAlgorithm {notAnAlgorithm.Description}",
             EvalError.LocalOnlyProperty localOnly =>
-                $"localOnlyProperty {localOnly.ObjectDesc} {localOnly.PropertyName} {NeutralExposure(localOnly)}",
+                $"localOnlyProperty {localOnly.ObjectDesc} {localOnly.PropertyName} {NeutralExposure(localOnly)}{NeutralReason(localOnly)}",
             EvalError.BadOpenForm badOpenForm => $"badOpenForm {badOpenForm.Reason}",
             EvalError.IllegalInEval illegal => $"illegalInEval {illegal.Reason}",
             EvalError.UnknownName unknown => $"unknownName {unknown.Name}",
@@ -235,5 +235,13 @@ public class ParameterCalleeNameTests
         PropertyExposure.LocalOnlyCapturedAncestorParameters =>
             $"captured [{string.Join(", ", localOnly.RequiredParameters ?? [])}]",
         var other => $"other {other}",
+    };
+
+    /// <summary>A local-only refusal's reason, as the neutral tree spells it: nothing for the default (Lean: <c>pcnReason</c>).</summary>
+    private static string NeutralReason(EvalError.LocalOnlyProperty localOnly) => localOnly.Reason switch
+    {
+        LocalOnlyPropertyReason.Exposure => "",
+        LocalOnlyPropertyReason.UnnamedAliasReuse => " unnamedAliasReuse",
+        var other => $" other {other}",
     };
 }

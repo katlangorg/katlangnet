@@ -11,7 +11,7 @@ namespace KatLang;
 ///   | unknownName      : Ident → Error
 ///   | unknownProperty  : String → Ident → Error
 ///   | notPublicProperty : String → Ident → Error
-///   | localOnlyProperty : String → Ident → PropExposure → Error
+///   | localOnlyProperty : String → Ident → PropExposure → (reason : LocalOnlyReason := .exposure) → Error
 ///   | notAnAlgorithm   : String → Error
 ///   | illegalInOpen     : String → Error
 ///   | badOpenForm       : String → Error
@@ -254,23 +254,22 @@ public closed record EvalError
     /// or is declared only inside a conditional family's branches; or a detached reader's reuse of a
     /// retained runtime-alias binding cell is refused, naming the alias with its own exposure, which
     /// may be <see cref="PropertyExposure.Exported"/>. An alias with no property of its own (an inline
-    /// alias block) is reported with the placeholder name <c>alias</c> and the placeholder exposure
-    /// <see cref="PropertyExposure.LocalOnlyConditionalAlgorithm"/>. In that refusal, the placeholder
-    /// exposure does not identify a conditional declaration.
+    /// alias block) has no name or exposure to report: its refusal has the
+    /// <see cref="Reason"/> <see cref="LocalOnlyPropertyReason.UnnamedAliasReuse"/> and the placeholder
+    /// name <c>alias</c> and exposure <see cref="PropertyExposure.LocalOnlyConditionalAlgorithm"/>, which
+    /// identify no declaration. Lean: <c>localOnlyProperty</c> with its <c>LocalOnlyReason</c>.
     /// </summary>
     public sealed record LocalOnlyProperty(string ObjectDesc, string PropertyName, PropertyExposure Exposure) : EvalError
     {
-        private readonly RuntimeStateSlot<bool> _isUnnamedAliasReuse;
-
         /// <summary>
-        /// The retained cell had no owning property. Its public fields can also describe a conditional
-        /// member in a host-built tree. Only the reuse refusal sets this presentation hint.
+        /// Why the refusal was made where <see cref="Exposure"/> does not say (Lean <c>LocalOnlyReason</c>):
+        /// <see cref="LocalOnlyPropertyReason.UnnamedAliasReuse"/> only for the reuse refusal of an alias
+        /// with no property of its own, set where the evaluator refuses that reuse. An error constructed
+        /// from the other fields alone has <see cref="LocalOnlyPropertyReason.Exposure"/>, whatever its
+        /// names and exposure. Part of the error's equality, so a copy keeps it and a reconstruction
+        /// sets it.
         /// </summary>
-        internal bool IsUnnamedAliasReuse
-        {
-            get => _isUnnamedAliasReuse.Value;
-            init => _isUnnamedAliasReuse = new(value);
-        }
+        public LocalOnlyPropertyReason Reason { get; init; }
 
         /// <summary>
         /// For <see cref="PropertyExposure.LocalOnlyCapturedAncestorParameters"/>: the required
@@ -282,7 +281,7 @@ public closed record EvalError
 
         /// <summary>Formats required names by content, independently of their collection representation.</summary>
         public override string ToString()
-            => $"LocalOnlyProperty {{ Span = {Span}, IsResourceLimit = {IsResourceLimit}, Code = {Code}, ObjectDesc = {ObjectDesc}, PropertyName = {PropertyName}, Exposure = {Exposure}, RequiredParameters = {(RequiredParameters is null ? "" : "[" + ExprNameRenderer.BoundedJoin(RequiredParameters, ", ") + "]")} }}";
+            => $"LocalOnlyProperty {{ Span = {Span}, IsResourceLimit = {IsResourceLimit}, Code = {Code}, ObjectDesc = {ObjectDesc}, PropertyName = {PropertyName}, Exposure = {Exposure}, RequiredParameters = {(RequiredParameters is null ? "" : "[" + ExprNameRenderer.BoundedJoin(RequiredParameters, ", ") + "]")}, Reason = {Reason} }}";
 
         public bool Equals(LocalOnlyProperty? other)
             => other is not null
@@ -291,6 +290,7 @@ public closed record EvalError
                 && ObjectDesc == other.ObjectDesc
                 && PropertyName == other.PropertyName
                 && Exposure == other.Exposure
+                && Reason == other.Reason
                 && (RequiredParameters is null
                     ? other.RequiredParameters is null
                     : other.RequiredParameters is not null
@@ -302,6 +302,7 @@ public closed record EvalError
                 ObjectDesc,
                 PropertyName,
                 Exposure,
+                Reason,
                 RequiredParameters is null ? 0 : RequiredParameters.Count);
     }
 
@@ -887,4 +888,30 @@ public closed record EvalError
             return true;
         }
     }
+}
+
+/// <summary>
+/// Why an <see cref="EvalError.LocalOnlyProperty"/> refusal was made where its
+/// <see cref="EvalError.LocalOnlyProperty.Exposure"/> does not say (Lean <c>LocalOnlyReason</c>; owner
+/// decision of 2026-12-04). The error code stays <see cref="KatLangErrorCode.LocalOnlyProperty"/> for
+/// every reason, so a host that classifies by code alone handles each the same way.
+/// </summary>
+public enum LocalOnlyPropertyReason
+{
+    /// <summary>
+    /// The refusal's exposure, with its required parameter names, states the reason. Every refusal
+    /// has it except the one below, and so does an error constructed without a reason: nothing
+    /// assigns another reason from an error's names, exposure or message.
+    /// </summary>
+    Exposure = 0,
+
+    /// <summary>
+    /// A detached reader may not reuse the retained binding of an alias that has no property of its
+    /// own (an inline alias block), because the binding depends on an input from an enclosing call
+    /// (ledger R-1). Such an alias has no name or exposure to report, so the refusal carries the
+    /// placeholder name <c>alias</c> and exposure <see cref="PropertyExposure.LocalOnlyConditionalAlgorithm"/>,
+    /// which identify no declaration. A conditional family's member can have the same fields; its
+    /// refusal has the <see cref="Exposure"/> reason.
+    /// </summary>
+    UnnamedAliasReuse = 1,
 }

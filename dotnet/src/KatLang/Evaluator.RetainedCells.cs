@@ -80,8 +80,10 @@ public static partial class Evaluator
         /// <see cref="EvalError.LocalOnlyProperty"/> of the alias's own property, with its stored exposure,
         /// or, for an alias that is no property of its declaring scope (an inline alias block), Lean's
         /// placeholders: the name <see cref="UnnamedAliasName"/> and
-        /// <see cref="PropertyExposure.LocalOnlyConditionalAlgorithm"/>. Mark this fallback for the formatter
-        /// because a host-built conditional member can have the same description and name.
+        /// <see cref="PropertyExposure.LocalOnlyConditionalAlgorithm"/>, with the refusal's own reason
+        /// <see cref="LocalOnlyPropertyReason.UnnamedAliasReuse"/> (owner decision of 2026-12-04). The
+        /// reason is set here and nowhere else: a host-built conditional member can have the same
+        /// description and name, and its refusal keeps <see cref="LocalOnlyPropertyReason.Exposure"/>.
         /// Built when it is reported, from the alias the cell's row was entered under (the head
         /// of the row's context), so the record keeps no reference of its own to it.
         /// </summary>
@@ -90,7 +92,7 @@ public static partial class Evaluator
                 ? LocalOnlyPropertyError(DetachedReuseDescription, property)
                 : new EvalError.LocalOnlyProperty(DetachedReuseDescription, UnnamedAliasName, PropertyExposure.LocalOnlyConditionalAlgorithm)
                 {
-                    IsUnnamedAliasReuse = true,
+                    Reason = LocalOnlyPropertyReason.UnnamedAliasReuse,
                 };
 
         /// <summary>

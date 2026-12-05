@@ -739,7 +739,7 @@ public static class OpenConsumptionTrace
 
         def openStepObservation (admission : OpenAdmission) : OpenStepObservation :=
           match admission.refusal with
-          | .withContext msg (.localOnlyProperty receiver member exposure) =>
+          | .withContext msg (.localOnlyProperty receiver member exposure .exposure) =>
               { frame := openFrameOf msg, receiver := receiver, member := member,
                 exposure := openExposureText exposure, reads := admission.reads }
           -- No resolution reports another shape (`openAdmissionOf` under `OpenAdmission.underOpen`); no C# step is
@@ -750,7 +750,7 @@ public static class OpenConsumptionTrace
           match cellInputsAt? address state.cellInputs.records with
           | some record =>
               match record.refusal with
-              | .localOnlyProperty _ name _ => name
+              | .localOnlyProperty _ name _ _ => name
               | _ => "?"
           | none => "?"
 
@@ -765,7 +765,7 @@ public static class OpenConsumptionTrace
           | (.ok resolved, _) =>
               match resolved.openAccess with
               | none => some none
-              | some ⟨reads, .localOnlyProperty provider member exposure⟩ =>
+              | some ⟨reads, .localOnlyProperty provider member exposure .exposure⟩ =>
                   if member == name && resolved.openAdmissions.length ≤ 4096 then
                     some (some { record := openRecordName state record, name := member, provider := provider,
                                  exposure := openExposureText exposure,

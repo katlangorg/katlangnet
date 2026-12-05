@@ -632,7 +632,7 @@ def rootRead : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "p" (alg [] [] [{ (privateLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 1)] }] [.num 1])] [.param "y"])] [(.dotCall (.dotCall (.resolve "F") "p" none) "Q" none)])
 
 #guard (match runResult rootRead with
-  | .error e => (match innermost e with | .localOnlyProperty _ "Q" _ => true | _ => false)
+  | .error e => (match innermost e with | .localOnlyProperty _ "Q" _ _ => true | _ => false)
   | .ok _ => false)
 
 /-! ## Selection gaps of the former candidate domain (independent review, 2026-11-13), closed
@@ -1226,7 +1226,7 @@ def consultedOutside : Expr :=
 theorem consultedOutside_sourceDomain : SourceDomain consultedOutside := ⟨by cbv, by cbv⟩
 
 #guard (match runResult consultedOutside with
-  | .error e => (match innermost e with | .localOnlyProperty _ "Sub" _ => true | _ => false)
+  | .error e => (match innermost e with | .localOnlyProperty _ "Sub" _ _ => true | _ => false)
   | .ok _ => false)
 
 /-- `LeanAstEncoder`'s encoding of the front end's tree of `F(y) = { A = y + 1 ⏎ A }`, `Box = { public R = if(false, F.A, 0) }` / `Box.R`:
@@ -1349,7 +1349,7 @@ def ambiguousX (program : Expr) : Bool :=
     the open walk that looks `X` up checks `Lib.Sub`, which needs that call's `y`. -/
 def refusesSub (program : Expr) : Bool :=
   match runResult program with
-  | .error e => (match innermost e with | .localOnlyProperty "Lib" "Sub" _ => true | _ => false)
+  | .error e => (match innermost e with | .localOnlyProperty "Lib" "Sub" _ _ => true | _ => false)
   | .ok _ => false
 
 /-- `LeanAstEncoder`'s encoding of the front end's tree of `open A, B` / `A = load('x.kat')` /
@@ -1665,7 +1665,7 @@ theorem captureTwoModules_hostBuilt_sourceDomain : SourceDomain captureTwoModule
 
 -- Outside the call the source tree refuses `R` itself …
 #guard (match runResult captureWitnessEscaped with
-  | .error e => (match innermost e with | .localOnlyProperty _ "R" _ => true | _ => false)
+  | .error e => (match innermost e with | .localOnlyProperty _ "R" _ _ => true | _ => false)
   | .ok _ => false)
 
 -- … while the copy without the requirement is refused INSIDE the call: production now refuses what
@@ -1718,7 +1718,7 @@ theorem selfNested_twoModules_sourceDomain : SourceDomain (selfNested 1 false ne
 
 #guard (match runResult (selfNested 0 true nestedCall) with | .ok (.atom 5) => true | _ => false)
 #guard (match runResult (selfNested 0 true nestedCallThenRead) with
-  | .error e => (match innermost e with | .localOnlyProperty _ "R" _ => true | _ => false)
+  | .error e => (match innermost e with | .localOnlyProperty _ "R" _ _ => true | _ => false)
   | .ok _ => false)
 -- The copy without the requirement is refused inside the call (formerly `(5, 5)`), and so is the
 -- admitted two-provider control (formerly `ambiguousOpen X`): `refusesSub`.
@@ -2270,7 +2270,7 @@ theorem capture_twoDeclarations_sourceDomain :
 
 #guard answers 5 (capture one one true call)
 #guard (match runResult (capture one one true callThenRead) with
-  | .error e => (match innermost e with | .localOnlyProperty _ "R" _ => true | _ => false)
+  | .error e => (match innermost e with | .localOnlyProperty _ "R" _ _ => true | _ => false)
   | .ok _ => false)
 -- The copy without the requirement is refused inside the call (formerly `(5, 5)`), and so is the
 -- admitted two-declaration control (formerly `ambiguousOpen X`): `refusesSub`.

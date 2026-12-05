@@ -71,6 +71,11 @@ What is proved here (all about the production definitions):
    the channel does not run, so no effect of the cell is executed (`reuseRetainedCell_refused`).
    SHARING: every other reader is admitted — the input records alone change — and the channel runs
    served from there (`reuseRetainedCell_admitted`).
+6. THE REFUSAL'S REASON (owner decision of 2026-12-04): an alias with no property of its own is
+   refused with the placeholders and the reason `.unnamedAliasReuse` (`aliasReuseRefusal_unnamed`), an
+   alias with a property of its own with that property's name and exposure and the default reason
+   (`aliasReuseRefusal_named`), and a refusal written with its three earlier fields has the default
+   reason (`localOnlyProperty_default_reason`).
 
 What is NOT proved: that the notes a run makes are ALL the input reads of a cell's computation in the
 sense of an independent trace semantics (there is none to compare with — the guards and the C# tests
@@ -552,5 +557,30 @@ theorem judge_outcome (cell : Nat) (ctx : EvalCtx) (s : EvalState) :
       (fun inputs => inputs.admit cell ctx.detachedBefore ctx.detachedOwners ctx.inputRecord) s with ⟨e, he⟩ | ⟨_, inputs, hi⟩
   · exact .inl ⟨e, he⟩
   · exact .inr ⟨inputs, hi⟩
+
+/-! ## 6. The refusal's reason (owner decision of 2026-12-04) -/
+
+/-- A refusal written with its three earlier fields has the default reason `.exposure`: no refusal
+    receives `.unnamedAliasReuse` from its names or its exposure. -/
+theorem localOnlyProperty_default_reason (desc : String) (name : Ident) (exposure : PropExposure) :
+    Error.localOnlyProperty desc name exposure = Error.localOnlyProperty desc name exposure .exposure := rfl
+
+/-- The reuse refusal of an alias with no property of its own: the placeholders `alias` and
+    `.localConditional`, and the reason `.unnamedAliasReuse`, which no other refusal site gives
+    (C# `Evaluator.AliasCellInputs.Refusal`). -/
+theorem aliasReuseRefusal_unnamed (wired : Algorithm) (h : aliasOwnProperty? wired = none) :
+    aliasReuseRefusal wired =
+      Error.localOnlyProperty detachedReadDescription "alias" .localConditional .unnamedAliasReuse := by
+  unfold aliasReuseRefusal
+  rw [h]
+
+/-- The reuse refusal of an alias with a property of its own: that property's name and exposure,
+    with the default reason. -/
+theorem aliasReuseRefusal_named (wired : Algorithm) (property : PropDef)
+    (h : aliasOwnProperty? wired = some property) :
+    aliasReuseRefusal wired =
+      Error.localOnlyProperty detachedReadDescription property.name property.exposure .exposure := by
+  unfold aliasReuseRefusal
+  rw [h]
 
 end KatLang.RetainedCellReuse

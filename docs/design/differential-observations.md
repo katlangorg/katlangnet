@@ -97,7 +97,7 @@ counted arity, branch input arity and branch output arity stay distinct.
 | unknownName | UnknownName | unknownName | Comparable: name | None |
 | unknownProperty | UnknownProperty | unknownProperty | Partial: property name | Rendered object description |
 | notPublicProperty | NotPublicProperty | notPublicProperty | Partial: property name | Rendered object description |
-| localOnlyProperty | LocalOnlyProperty | localOnlyProperty | Partial: property name, exposure kind | Object description; Lean embeds required names in exposure, C# has optional diagnostic RequiredParameters; no new ordering/availability contract imposed |
+| localOnlyProperty | LocalOnlyProperty | localOnlyProperty | Partial. The names list holds the property name and exposure kind, followed by `unnamedAliasReuse` for that reason. | Object description and required parameter names. Lean embeds the names in the exposure and C# exposes them through the optional `RequiredParameters`. |
 | ambiguousOpen | AmbiguousOpen | ambiguousOpen | Partial: name | Rendered provider descriptions |
 | duplicateProperty | DuplicateProperty | duplicateProperty | Comparable: name | None |
 | unresolvedImplicitParams | UnresolvedImplicitParams | unresolvedImplicitParams | Comparable: ordered parameter names | Implicit diagnostic provenance |
@@ -1135,16 +1135,22 @@ engines returned the same refusal,
 refuse its own read of `y` (`unknownName`). This is an agreed refusal, not a divergence.
 Since 2026-12-04 the program and its reader-first control are the host-parent cases HP-29a/b
 (`HostParentDifferentialCorpus.UnnamedAliasReuse`, the source `RetainedCellReuseMessageTests` reads). Their generated guards
-compare the outcome and error payload (`["alias", "conditional"]`, and `["y"]` for the control), the cache entries and
-the seven open-consumption sites, which are empty. They also guard `exposureAgrees` and `!exposureAgrees (eraseExposure …)`, the
-judgment the scratch replay checked.
+compare the outcome and error payload (`["alias", "conditional", "unnamedAliasReuse"]`, and `["y"]` for the control), the
+cache entries and all eight open-consumption sites, which are empty. They also guard `exposureAgrees` and
+`!exposureAgrees (eraseExposure …)`, the judgment the scratch replay checked.
 Its C# message explained the placeholder exposure by conditional algorithms, although the
-program declares no conditional family. It now says that the binding of an unnamed alias
-cannot be reused because it depends on an input from an enclosing call. The code, payload
-and position are unchanged (`RetainedCellReuseMessageTests`). The fallback records its origin
-for the formatter because a host-built conditional member can carry identical public fields.
-Giving the payload a reason of its own would change the public error contract in both
-engines. That remains an owner decision.
+program declares no conditional family. Since 2026-12-04 it says that the binding of an unnamed
+alias cannot be reused because it depends on an input from an enclosing call. A host-built
+conditional member can carry the same description, name and exposure, so by the owner's
+decision of 2026-12-04 the refusal has a reason of its own in both engines: Lean
+`LocalOnlyReason.unnamedAliasReuse`, C# `LocalOnlyPropertyReason.UnnamedAliasReuse`, set by
+`aliasReuseRefusal` and `Evaluator.AliasCellInputs.Refusal` and by nothing else. Every other
+refusal has the default reason, which adds no name to the shared payload. The code, the
+earlier fields, the message and the position are unchanged. The host-built collision control HP-29c
+(`HostParentDifferentialCorpus.ConditionalMemberWithTheUnnamedAliasFields`) is a conditional
+family named `an enclosing call` whose branch declares `alias`; both engines refuse reading
+it with `["alias", "conditional"]` and the default reason (`RetainedCellReuseMessageTests`,
+`LocalOnlyReasonPublicContractTests`).
 
 **Normalization.** Each consumption is one text:
 `record|name|provider|exposure@reads|frame:receiver.member[exposure]@reads;…`.
@@ -1162,8 +1168,8 @@ The selected targets are identified by their provider and member spellings
 in these witnesses. The comparison does not equate arbitrary declarations
 from their display names.
 
-**Coverage.** Every comparable HP-19…HP-29 case is compared at all eight sites: 140
-cases, one guard per site each (HP-29a/b, from 2026-12-04, consume nothing at any site). The supplied-name site has 30 consumptions and 41
+**Coverage.** Every comparable HP-19…HP-29 case is compared at all eight sites: 141
+cases, one guard per site each (HP-29a/b, from 2026-12-04, and HP-29c consume nothing at any site). The supplied-name site has 30 consumptions and 41
 steps, the link-receiver site 7 consumptions and 6 steps, the planned-invocation
 receiver site 40 consumptions and 50 steps, the dotted-receiver head site 12
 consumptions and 18 steps and its member routes' repeats 10 consumptions and 16 steps,
@@ -1483,12 +1489,12 @@ are unaffected.
 Three alias studies left scratch replays and targeted fixtures. Their programs are now host-parent cases whose
 trees are the front end's own classification (`HostParentCase.JudgesExposure`). The generated guards compare what
 both engines observe on the same input: the outcome, the structured error, the value's identity, the published
-entries and, for the R-1 family HP-29, the seven open-consumption sites. Because the corpus-wide Q-59 comparison
-skips host-parent trees, each case also guards `exposureAgrees`. A case with a local-only member also guards
+entries and, for the R-1 family HP-29, all eight open-consumption sites. Because the corpus-wide Q-59 comparison
+skips host-parent trees, each source case also guards `exposureAgrees`. A source case with a local-only member also guards
 `!exposureAgrees (eraseExposure …)`: HP-29a/b and HP-31b/c/d.
 
 - HP-29a/b: the propertyless-alias refusal and its reader-first control (*An alias with no property of its
-  own* above).
+  own* above). HP-29c, host-built and not judged, is the refusal's collision control.
 - HP-30a reads the value of `A = Box.Mk(5).Algorithm` (Lean 18's SRC_STATE). Its two chases each decide the
   `.Algorithm` route over the dot-result receiver `Box.Mk(5)`. HP-30b uses the call receiver `Cap(Seven())`
   (SRC_NOSTATE). HP-30c reads `A` twice. Both engines read 7 each time.
@@ -1509,8 +1515,8 @@ Each study's engine-internal evidence is identified separately and compares noth
   stays below those restart totals (`ParkedChaseWitnesses_StayBelowFreshChaseWork`). The generic runs and HP-31d
   recorded zero resumes.
 
-Neither engine's internal evidence is a correspondence claim. The disputed colliding host trees and the
-error-taxonomy decision for the placeholder payload are outside these witnesses.
+The internal counters describe each engine separately. The disputed colliding host trees from the alias
+studies remain outside these witnesses. HP-29a and HP-29c compare the public refusal reason on matched trees.
 
 ## Plan-route failure contexts (2026-12-05)
 

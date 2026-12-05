@@ -134,7 +134,7 @@ internal static class LeanObsTemplate
           | .noMatchingBranch _ => "branch"
           | .unknownProperty _ _ => "unknownProperty"
           | .notPublicProperty _ _ => "notPublicProperty"
-          | .localOnlyProperty _ _ _ => "localOnlyProperty"
+          | .localOnlyProperty _ _ _ _ => "localOnlyProperty"
           | .notAnAlgorithm _ => "notAnAlgorithm"
           | .illegalInOpen _ => "illegalInOpen"
           | .badOpenForm _ => "badOpenForm"
@@ -165,6 +165,12 @@ internal static class LeanObsTemplate
           | .localCapturedAncestorParams _ => "captured"
           | .localConditional => "conditional"
 
+        /-- A local-only refusal's reason beside its exposure: nothing for the default `.exposure`
+            (C#: `MetamorphicErrorDetail`, `LocalOnlyPropertyReason`). -/
+        def reasonNames : LocalOnlyReason -> List String
+          | .exposure => []
+          | .unnamedAliasReuse => ["unnamedAliasReuse"]
+
         partial def sharedError : Error -> Option SharedErrorPayload
           | .withContext _ inner => sharedError inner
           | .arityMismatch expected actual => some { kind := "arity", counts := [expected, actual] }
@@ -174,7 +180,8 @@ internal static class LeanObsTemplate
           | .unknownName name => some { kind := "unknownName", names := [name] }
           | .unknownProperty _ name => some { kind := "unknownProperty", names := [name] }
           | .notPublicProperty _ name => some { kind := "notPublicProperty", names := [name] }
-          | .localOnlyProperty _ name exposure => some { kind := "localOnlyProperty", names := [name, exposureKind exposure] }
+          | .localOnlyProperty _ name exposure reason =>
+              some { kind := "localOnlyProperty", names := [name, exposureKind exposure] ++ reasonNames reason }
           | .ambiguousOpen name _ => some { kind := "ambiguousOpen", names := [name] }
           | .duplicateProperty name => some { kind := "duplicateProperty", names := [name] }
           | .unresolvedImplicitParams names => some { kind := "unresolvedImplicitParams", names := names }

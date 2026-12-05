@@ -62,7 +62,7 @@ partial def errCategory : Error -> String
   | .noMatchingBranch _ => "branch"
   | .unknownProperty _ _ => "unknownProperty"
   | .notPublicProperty _ _ => "notPublicProperty"
-  | .localOnlyProperty _ _ _ => "localOnlyProperty"
+  | .localOnlyProperty _ _ _ _ => "localOnlyProperty"
   | .notAnAlgorithm _ => "notAnAlgorithm"
   | .illegalInOpen _ => "illegalInOpen"
   | .badOpenForm _ => "badOpenForm"
@@ -93,6 +93,12 @@ def exposureKind : PropExposure -> String
   | .localCapturedAncestorParams _ => "captured"
   | .localConditional => "conditional"
 
+/-- A local-only refusal's reason beside its exposure: nothing for the default `.exposure`
+    (C#: `MetamorphicErrorDetail`, `LocalOnlyPropertyReason`). -/
+def reasonNames : LocalOnlyReason -> List String
+  | .exposure => []
+  | .unnamedAliasReuse => ["unnamedAliasReuse"]
+
 partial def sharedError : Error -> Option SharedErrorPayload
   | .withContext _ inner => sharedError inner
   | .arityMismatch expected actual => some { kind := "arity", counts := [expected, actual] }
@@ -102,7 +108,8 @@ partial def sharedError : Error -> Option SharedErrorPayload
   | .unknownName name => some { kind := "unknownName", names := [name] }
   | .unknownProperty _ name => some { kind := "unknownProperty", names := [name] }
   | .notPublicProperty _ name => some { kind := "notPublicProperty", names := [name] }
-  | .localOnlyProperty _ name exposure => some { kind := "localOnlyProperty", names := [name, exposureKind exposure] }
+  | .localOnlyProperty _ name exposure reason =>
+      some { kind := "localOnlyProperty", names := [name, exposureKind exposure] ++ reasonNames reason }
   | .ambiguousOpen name _ => some { kind := "ambiguousOpen", names := [name] }
   | .duplicateProperty name => some { kind := "duplicateProperty", names := [name] }
   | .unresolvedImplicitParams names => some { kind := "unresolvedImplicitParams", names := names }
@@ -192,6 +199,8 @@ def errorObs (c : ProgramCase) : SharedErrorObservation :=
 #guard sharedError (.localOnlyProperty "object" "x" .exported) == (some { kind := "localOnlyProperty", names := ["x", "exported"], counts := [] })
 #guard sharedError (.localOnlyProperty "object" "x" .localConditional) == (some { kind := "localOnlyProperty", names := ["x", "conditional"], counts := [] })
 #guard sharedError (.localOnlyProperty "object" "x" (.localCapturedAncestorParams ["a"])) == (some { kind := "localOnlyProperty", names := ["x", "captured"], counts := [] })
+#guard sharedError (.localOnlyProperty "an enclosing call" "alias" .localConditional .unnamedAliasReuse) == (some { kind := "localOnlyProperty", names := ["alias", "conditional", "unnamedAliasReuse"], counts := [] })
+#guard sharedError (.localOnlyProperty "an enclosing call" "alias" .localConditional .exposure) == (some { kind := "localOnlyProperty", names := ["alias", "conditional"], counts := [] })
 #guard sharedError (.ambiguousOpen "x" ["M", "N"]) == (some { kind := "ambiguousOpen", names := ["x"], counts := [] })
 #guard sharedError (.duplicateProperty "x") == (some { kind := "duplicateProperty", names := ["x"], counts := [] })
 #guard sharedError (.unresolvedImplicitParams ["z", "a"]) == (some { kind := "unresolvedImplicitParams", names := ["z", "a"], counts := [] })
