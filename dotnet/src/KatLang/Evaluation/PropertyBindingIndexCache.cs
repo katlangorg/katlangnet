@@ -13,8 +13,11 @@ internal sealed class PropertyBindingIndexCache
 
     // Key the actual list, not an algorithm's record equality or declaration token:
     // wired views share their list, while a with-copy can replace it independently.
-    // Name -> the FIRST property of that name, per list, and apart the list's first nameless property.
-    private Dictionary<IReadOnlyList<Property>, (Dictionary<string, Property> Named, Property? Unnamed)>? _indexes;
+    // Name -> the FIRST property of that name, per list, and apart the list's first nameless property; beside
+    // them the names the list declares more than once (null while every name is unique, as in every list a
+    // front end builds) and whether it holds a second nameless property (LookupNotingRepeat).
+    private Dictionary<IReadOnlyList<Property>, (Dictionary<string, Property> Named, Property? Unnamed,
+        HashSet<string>? Repeated, bool UnnamedRepeated)>? _indexes;
 
     /// <summary>
     /// The first property of <paramref name="properties"/>, of any visibility, named <paramref name="name"/>, or
@@ -41,23 +44,91 @@ internal sealed class PropertyBindingIndexCache
             return null;
         }
 
+        var index = NameIndex(properties, transportWork);
+        return name is null ? index.Unnamed : index.Named.GetValueOrDefault(name);
+    }
+
+    /// <summary>
+    /// <see cref="Lookup"/> with the duplicate verdict of the structural parent search
+    /// (<c>Evaluator.TryFindParentProperty</c>; Lean <c>declaresMoreThanOnce</c> of the declaring level):
+    /// the first property of <paramref name="properties"/> named <paramref name="name"/>, or null, and in
+    /// <paramref name="repeated"/> whether the list declares that name MORE THAN ONCE. A scanned list is read on
+    /// past its first match to its end, so a hit costs a whole scan of a list below
+    /// <see cref="MinimumIndexedPropertyCount"/>; an indexed list answers from the names its one index build found
+    /// repeated (a null name like any other, as in <see cref="Lookup"/>). The selection is exactly
+    /// <see cref="Lookup"/>'s, so <paramref name="repeated"/> only ever adds a refusal to a hit.
+    /// </summary>
+    internal Property? LookupNotingRepeat(IReadOnlyList<Property> properties, string name, out bool repeated)
+    {
+        var count = properties.Count;
+        if (count < MinimumIndexedPropertyCount)
+        {
+            // Indexed, not `foreach`: no boxed enumerator per lookup (PERF-ORD-1).
+            for (var i = 0; i < count; i++)
+            {
+                var property = properties[i];
+                if (property.Name != name)
+                    continue;
+                repeated = false;
+                for (var later = i + 1; later < count; later++)
+                {
+                    if (properties[later].Name == name)
+                    {
+                        repeated = true;
+                        break;
+                    }
+                }
+                return property;
+            }
+            repeated = false;
+            return null;
+        }
+
+        var index = NameIndex(properties, transportWork: null);
+        if (name is null)
+        {
+            repeated = index.UnnamedRepeated;
+            return index.Unnamed;
+        }
+
+        if (index.Named.TryGetValue(name, out var found))
+        {
+            repeated = index.Repeated?.Contains(name) == true;
+            return found;
+        }
+
+        repeated = false;
+        return null;
+    }
+
+    // The name index of a wide list, built on the list's first indexed read of the run.
+    private (Dictionary<string, Property> Named, Property? Unnamed, HashSet<string>? Repeated, bool UnnamedRepeated) NameIndex(
+        IReadOnlyList<Property> properties, Evaluator.TransportAnalysisWork? transportWork)
+    {
         _indexes ??= new(ReferenceEqualityComparer.Instance);
         if (!_indexes.TryGetValue(properties, out var index))
         {
-            index = (new(properties.Count, StringComparer.Ordinal), null);
+            index = (new(properties.Count, StringComparer.Ordinal), null, null, false);
             foreach (var property in properties)
             {
                 transportWork?.Step();
                 // Host-built lists can contain a null name. The ordered scan compares it like any other name.
                 if (property.Name is null)
-                    index.Unnamed ??= property;
-                else
-                    index.Named.TryAdd(property.Name, property);
+                {
+                    if (index.Unnamed is null)
+                        index.Unnamed = property;
+                    else
+                        index.UnnamedRepeated = true;
+                }
+                else if (!index.Named.TryAdd(property.Name, property))
+                {
+                    (index.Repeated ??= new(StringComparer.Ordinal)).Add(property.Name);
+                }
             }
             _indexes.Add(properties, index);
         }
 
-        return name is null ? index.Unnamed : index.Named.GetValueOrDefault(name);
+        return index;
     }
 
     /// <summary>

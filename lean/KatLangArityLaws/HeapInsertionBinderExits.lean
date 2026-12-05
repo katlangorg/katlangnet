@@ -428,9 +428,14 @@ private theorem resolveAlgForOpen_shift (σ : Site) (ctx : EvalCtx) (e : Expr) :
     simp only [resolveAlgForOpen, ih, openStructure_shift, admitMember?_shift, childOfInContext_shift]
   | _ => unfold resolveAlgForOpen <;> (first | rfl | simp_all)
 
+/-- The head's duplicate refusal reads the call stack and the head's scope in context, never the need
+    environment the shift rewrites. -/
+private theorem openTargetHeadDuplicate?_shift (σ : Site) (ctx : EvalCtx) (e : Expr) :
+    openTargetHeadDuplicate? e (shiftCtx σ ctx) = openTargetHeadDuplicate? e ctx := rfl
+
 private theorem resolveOpen_shift (σ : Site) (ctx : EvalCtx) (e : Expr) :
     resolveOpen e (shiftCtx σ ctx) = resolveOpen e ctx := by
-  simp only [resolveOpen, resolveAlgForOpen_shift, openStructure_shift]
+  simp only [resolveOpen, openTargetHeadDuplicate?_shift, resolveAlgForOpen_shift, openStructure_shift]
 
 private theorem resolveAllOpens_shift (σ : Site) (ctx : EvalCtx) (a : Algorithm) :
     resolveAllOpens a (shiftCtx σ ctx) = resolveAllOpens a ctx := by

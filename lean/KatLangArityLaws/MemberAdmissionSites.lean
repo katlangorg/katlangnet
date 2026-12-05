@@ -525,7 +525,16 @@ theorem lookupLexicalPropertyRaw_evidence (a : Algorithm) (name : Ident) (ctx : 
     | some sc =>
       dsimp only
       cases hs : lookupInParentsStructuralProperty sc name with
-      | some r => exact post_pure (openEvidence_of_none (lookupInParentsStructuralProperty_openAccess hs))
+      | some r =>
+        try dsimp only
+        -- A refused duplicate selects nothing; an admitted parent-chain hit carries no `open` admission.
+        cases hd : parentPropertyDuplicate? sc name with
+        | some refusal =>
+          intro s r' t hr
+          cases hr
+        | none =>
+          try dsimp only
+          exact post_pure (openEvidence_of_none (lookupInParentsStructuralProperty_openAccess hs))
       | none => exact hchain
 
 /-- The former consumer of a selection (HEAD `a21e4336`), verbatim but for the frozen recording step:

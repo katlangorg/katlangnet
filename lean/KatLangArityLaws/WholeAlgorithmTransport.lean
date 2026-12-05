@@ -522,13 +522,26 @@ theorem written_carrier_projects_the_carrier (rec : EvalRec) (n : Ident) (caller
 /-- **Static open is stratified** (OD-C): a transparent reference whose target is a static NAME opens
 what DIRECT lookup finds in its own declarations and declaring chain — `lookupLexicalDirect`, never an
 open — read through the same stratified structure, with that structure's admissions and none of its own
-(a direct lookup checks no access; ledger R-1, the `open`-target rule). -/
+(a direct lookup checks no access; ledger R-1, the `open`-target rule), when the level declaring the
+name declares it once (`hd`; owner decision 2026-12-05). -/
 theorem open_structure_reads_direct_lookup (fuel : Nat) (ctx : EvalCtx) (p : Option ScopeCtx) (op : List Expr)
     (pr : List PropDef) (n : Ident) (id : Option PropertyIdentity) (found : Algorithm)
-    (h : lookupLexicalDirect (.alias p op pr (.resolve n) id true) n = some found) :
+    (h : lookupLexicalDirect (.alias p op pr (.resolve n) id true) n = some found)
+    (hd : parentPropertyDuplicate? (Algorithm.alias p op pr (.resolve n) id true).asScopeCtx n = none) :
     openStructure (fuel + 1) ctx (.alias p op pr (.resolve n) id true) = openStructure fuel ctx found := by
-  simp only [openStructure, Expr.staticAliasPath?, h, EvalM.pure_bind, openNavigateWith, List.nil_append]
+  simp only [openStructure, Expr.staticAliasPath?, h, hd, EvalM.pure_bind, openNavigateWith, List.nil_append]
   exact EvalM.bind_pure' _
+
+/-- …and a static name whose declaring level declares it twice is refused with `duplicateProperty`
+(`parentPropertyDuplicate?`, owner decision 2026-12-05), whichever declaration direct lookup selects. -/
+theorem open_structure_refuses_duplicate_head (fuel : Nat) (ctx : EvalCtx) (p : Option ScopeCtx)
+    (op : List Expr) (pr : List PropDef) (n : Ident) (id : Option PropertyIdentity) (found : Algorithm)
+    (refusal : Error) (s : EvalState)
+    (h : lookupLexicalDirect (.alias p op pr (.resolve n) id true) n = some found)
+    (hd : parentPropertyDuplicate? (Algorithm.alias p op pr (.resolve n) id true).asScopeCtx n = some refusal) :
+    (openStructure (fuel + 1) ctx (.alias p op pr (.resolve n) id true)).runState s = (.error refusal, s) := by
+  simp only [openStructure, Expr.staticAliasPath?, h, hd, EvalM.bind_runState]
+  rfl
 
 /-- …and a static name that direct lookup does not find is unresolved — an open never resolves an
 open target's reference head. -/

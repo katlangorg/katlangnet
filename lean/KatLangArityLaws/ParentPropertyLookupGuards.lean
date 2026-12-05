@@ -12,7 +12,9 @@ compiled definitions on hand-built chains and check concrete results: the one wa
 chain `lookupLexicalPropertyRaw` that consumes the structural lookup. The cases cover duplicate,
 shadowed and absent names, private declarations, module boundaries, host parent levels, an activated
 level with parameters and a branch, unusual chains, the current head's own level and the independent
-opens pass. Identity slots distinguish the duplicate declarations and shadowed levels.
+opens pass. Identity slots distinguish the duplicate declarations and shadowed levels. The walk still
+selects a level's first declaration of a duplicated name; its consumers refuse that selection
+(`parentPropertyDuplicate?`, owner decision 2026-12-05), which the duplicate refusal section checks.
 -/
 
 namespace KatLang.ParentPropertyLookupGuards
@@ -149,9 +151,13 @@ def raw (name : Ident) : Except Error ResolvedProperty :=
       r.binding.identity == some (.syntax 71) && r.alg.parent.any (·.activation == some 5)
   | .error _ => false
 /- A parent-chain hit IS the structural lookup's result. -/
-#guard match raw "D" with
-  | .ok r => reprStr (some r) == reprStr (lookupInParentsStructuralProperty inner "D")
+#guard match raw "Q" with
+  | .ok r => reprStr (some r) == reprStr (lookupInParentsStructuralProperty inner "Q")
   | .error _ => false
+/- A parent-chain hit whose declaring level declares the name twice is refused, the opens unconsulted. -/
+#guard match raw "D" with
+  | .error (.duplicateProperty "D") => true
+  | _ => false
 /- The opens pass runs only after the whole structural walk misses: `O` comes from the head's open. -/
 #guard match raw "O" with
   | .ok r => r.binding.identity == some (.syntax 72) && r.openAccess.isSome &&
@@ -169,5 +175,35 @@ def raw (name : Ident) : Except Error ResolvedProperty :=
 
 #guard ["L", "D", "N", "P", "Z"].all fun name =>
   reprStr (lookupLexicalDirect head name) == reprStr (lookupInParentsDirect head.asScopeCtx name)
+
+/-! ## The duplicate refusal (`parentPropertyDuplicate?`, owner decision 2026-12-05)
+
+The refusal is local to the requested name and the NEAREST declaring level: `mid` declares `D` twice,
+so every chain whose walk reaches `mid` for `D` refuses it; `inner`'s unique `P` shadows `mid`'s, and
+`mid`'s duplicate of `D` refuses neither `mid`'s `P` nor `root`'s `Q`. -/
+
+/-- The refusal names `name`. (`Error` has no `BEq`.) -/
+def refuses (name : Ident) : Option Error → Bool
+  | some (.duplicateProperty n) => n == name
+  | _ => false
+
+#guard refuses "D" (parentPropertyDuplicate? inner "D")
+#guard refuses "D" (parentPropertyDuplicate? mid "D")
+#guard [(inner, "P"), (mid, "P"), (inner, "Q"), (inner, "N"), (inner, "Z"), (hostLeaf, "H"), (deep, "Far"),
+  (twin, "T"), (opening, "O")].all fun (sc, name) => (parentPropertyDuplicate? sc name).isNone
+/- A nearer unique declaration shadows a farther duplicate. -/
+def shadowsDuplicate : ScopeCtx := lvl [decl "D" 81] (parent := some mid) (id := some (.syntax 800))
+#guard (parentPropertyDuplicate? shadowsDuplicate "D").isNone &&
+  found? shadowsDuplicate "D" == some (some (.syntax 800), some (.syntax 81))
+/- The refused selection is still the walk's: the declaring level and its FIRST declaration. -/
+#guard found? inner "D" == some (some (.syntax 200), some (.syntax 11))
+/- `declaresMoreThanOnce` counts the name over the whole level, any visibility, and nothing else. -/
+#guard declaresMoreThanOnce mid.props "D" && !declaresMoreThanOnce mid.props "P" &&
+  !declaresMoreThanOnce mid.props "Z" && declaresMoreThanOnce [decl "A" 1, decl "B" 2, decl "A" 3 (isPublic := true)] "A"
+/- An `open` target's head and a static reference's head refuse a duplicated name the same way. -/
+#guard refuses "D" (openTargetHeadDuplicate? (.resolve "D") (EvalCtx.empty.push head))
+#guard refuses "D" (openTargetHeadDuplicate? (.dotMember (.resolve "D") "X" (.resolve "X") none) (EvalCtx.empty.push head))
+#guard (openTargetHeadDuplicate? (.resolve "P") (EvalCtx.empty.push head)).isNone
+#guard (openTargetHeadDuplicate? (.resolve "D") EvalCtx.empty).isNone
 
 end KatLang.ParentPropertyLookupGuards

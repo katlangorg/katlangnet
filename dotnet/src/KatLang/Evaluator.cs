@@ -609,10 +609,6 @@ public static partial class Evaluator
             Parent: sc, ParameterPatterns: [], Opens: sc.Opens,
             Properties: [], Output: []);
 
-    /// <summary>Lean: Algorithm.lookupProp (any visibility).</summary>
-    private static Algorithm? LookupProp(Algorithm alg, string name, EvaluationBudget budget)
-        => LookupPropBinding(alg, name, budget)?.Value;
-
     private static Property? LookupPropBinding(Algorithm alg, string name, EvaluationBudget budget)
         => budget.PropertyBindings.Lookup(alg.Properties, name);
 
@@ -1643,12 +1639,19 @@ public static partial class Evaluator
     /// level of the chain <paramref name="sc"/> — <paramref name="sc"/> itself first, then outward through
     /// its parents — whose properties declare <paramref name="name"/> (any visibility), with that level's
     /// FIRST property of the name, read through the run's property index
-    /// (<see cref="PropertyBindingIndexCache.Lookup"/>). The level is handed out AS FOUND: the original
-    /// scope object, never rebuilt, wired or wrapped, so each lookup derives its own result from it —
+    /// (<see cref="PropertyBindingIndexCache.LookupNotingRepeat"/>). The level is handed out AS FOUND: the
+    /// original scope object, never rebuilt, wired or wrapped, so each lookup derives its own result from it —
     /// <see cref="LookupInParentsDirect"/> the member wired under it, <see cref="LookupInParentsDirectBinding"/>
-    /// also its declaring owner and binding. It consults no <c>open</c>, parameter, exposure or alias,
-    /// evaluates nothing, charges nothing and allocates nothing of its own (the run's index builds a wide
-    /// list's entry once per run). Iterative over the parent chain: scope chains grow with structural
+    /// also its declaring owner and binding. <paramref name="duplicated"/> is the search's DUPLICATE REFUSAL
+    /// (Lean <c>parentPropertyDuplicate?</c>; owner decision 2026-12-05, option 2 of the mutation campaign's
+    /// gap G3): true exactly when the declaring level declares the name more than once — a level whose body is
+    /// never entered, so neither the parser nor the body admission refused it, as in a host-built tree. Every
+    /// consumer then reports <see cref="EvalError.DuplicateProperty"/> for the name instead of the selection,
+    /// which stays the level's first declaration, unchanged. The verdict is local to the name and the declaring
+    /// level: a unique declaration in a nearer level shadows every farther one, duplicates included, and the
+    /// level's duplicate of another name changes nothing. It consults no <c>open</c>, parameter, exposure or
+    /// alias, evaluates nothing, charges nothing and allocates nothing of its own (the run's index builds a
+    /// wide list's entry once per run). Iterative over the parent chain: scope chains grow with structural
     /// nesting, and resolving a name from the deepest evaluation frame must not add another O(chain)
     /// recursive burst on top of the already-deep host stack. The inlining hint lets the JIT keep the
     /// loop inside each hot caller.
@@ -1656,11 +1659,12 @@ public static partial class Evaluator
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static bool TryFindParentProperty(ScopeCtx sc, string name, EvaluationBudget budget,
         [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ScopeCtx? level,
-        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Property? property)
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Property? property,
+        out bool duplicated)
     {
         for (ScopeCtx? current = sc; current is not null; current = current.Parent)
         {
-            if (budget.PropertyBindings.Lookup(current.Properties, name) is { } found)
+            if (budget.PropertyBindings.LookupNotingRepeat(current.Properties, name, out duplicated) is { } found)
             {
                 level = current;
                 property = found;
@@ -1670,32 +1674,39 @@ public static partial class Evaluator
 
         level = null;
         property = null;
+        duplicated = false;
         return false;
     }
 
     /// <summary>
     /// Lean: lookupInParentsDirect (Option). The ALGORITHM-only lookup: the member
     /// <see cref="TryFindParentProperty"/> selects, wired under the level that declares it
-    /// (<see cref="WithParent"/>: a loaded module under that chain's root level). It builds no owner
+    /// (<see cref="WithParent"/>: a loaded module under that chain's root level), with the search's duplicate
+    /// refusal in <paramref name="duplicated"/>, which its consumer reports. It builds no owner
     /// or binding metadata: its consumers (<see cref="LookupLexicalDirect"/> and the head of an
     /// <c>open</c> target, <see cref="ResolveAlgForOpen"/>) read only the algorithm.
     /// </summary>
-    private static Algorithm? LookupInParentsDirect(ScopeCtx sc, string name, EvaluationBudget budget)
-        => TryFindParentProperty(sc, name, budget, out var level, out var property)
+    private static Algorithm? LookupInParentsDirect(ScopeCtx sc, string name, EvaluationBudget budget, out bool duplicated)
+        => TryFindParentProperty(sc, name, budget, out var level, out var property, out duplicated)
             ? WithParent(property.Value, level)
             : null;
 
     /// <summary>
     /// Direct lexical lookup: local properties + parent chain only (no opens).
-    /// Lean: lookupLexicalDirect (Option).
+    /// Lean: lookupLexicalDirect (Option), which is the structural parent search started at the algorithm's own
+    /// level (<c>lookupLexicalDirect_eq_walk</c>); <paramref name="duplicated"/> is that search's duplicate
+    /// refusal (Lean <c>parentPropertyDuplicate? a.asScopeCtx</c>, asked by <c>openStructure</c>), so the
+    /// algorithm's own level is judged like every parent level.
     /// </summary>
-    private static Algorithm? LookupLexicalDirect(Algorithm alg, string name, EvaluationBudget budget)
+    private static Algorithm? LookupLexicalDirect(Algorithm alg, string name, EvaluationBudget budget, out bool duplicated)
     {
-        var local = LookupProp(alg, name, budget);
+        var local = budget.PropertyBindings.LookupNotingRepeat(alg.Properties, name, out duplicated);
         if (local is not null)
-            return ChildOf(alg, local);
+            return ChildOf(alg, local.Value);
 
-        return alg.Parent is { } sc ? LookupInParentsDirect(sc, name, budget) : null;
+        if (alg.Parent is { } sc)
+            return LookupInParentsDirect(sc, name, budget, out duplicated);
+        return null;
     }
 
     // ── Open resolution ─────────────────────────────────────────────────────
@@ -1800,8 +1811,12 @@ public static partial class Evaluator
                 switch (head)
                 {
                     case Expr.Resolve(var name):
-                        if (LookupLexicalDirect(reference, name, ctx.Budget) is not { } found)
+                        if (LookupLexicalDirect(reference, name, ctx.Budget, out var duplicated) is not { } found)
                             return new EvalError.UnknownName(name) { Span = head.Span };
+                        // The nearest declaring level declares the name twice (Lean `openStructure`'s
+                        // `parentPropertyDuplicate?`): neither declaration is selected.
+                        if (duplicated)
+                            return new EvalError.DuplicateProperty(name) { Span = head.Span };
                         value = found;
                         break;
                     case Expr.AlgorithmExpr(var block):
@@ -1908,8 +1923,11 @@ public static partial class Evaluator
             if (!(chase ??= new OpenStructureChase()).Visit(reference))
                 return new EvalError.IllegalInEval(AliasCycleMessage);
             ctx.Observations?.RecordOpenStructureStep();
-            if (LookupLexicalDirect(reference, name, ctx.Budget) is not { } found)
+            if (LookupLexicalDirect(reference, name, ctx.Budget, out var duplicated) is not { } found)
                 return new EvalError.UnknownName(name) { Span = reference.Target.Span };
+            // A run that meets a duplicated name is refused like any failed run, and remembers nothing.
+            if (duplicated)
+                return new EvalError.DuplicateProperty(name) { Span = reference.Target.Span };
             current = found;
         }
 
@@ -2973,10 +2991,12 @@ public static partial class Evaluator
     /// Lean: lookupInParentsStructuralProperty. The BINDING lookup of the parent chain, the half of
     /// <see cref="LookupLexicalStructural"/> after the head's own level: the declaration
     /// <see cref="TryFindParentProperty"/> selects, with its declaring owner and its member wired exactly as
-    /// <see cref="LookupInParentsDirect"/> wires it (the same <see cref="WithParent"/> under the same level).
+    /// <see cref="LookupInParentsDirect"/> wires it (the same <see cref="WithParent"/> under the same level), and
+    /// the search's duplicate refusal in <paramref name="duplicated"/>, which its consumer reports.
     /// </summary>
-    private static ResolvedLexicalProperty? LookupInParentsDirectBinding(ScopeCtx sc, string name, EvaluationBudget budget)
-        => TryFindParentProperty(sc, name, budget, out var level, out var property)
+    private static ResolvedLexicalProperty? LookupInParentsDirectBinding(ScopeCtx sc, string name, EvaluationBudget budget,
+        out bool duplicated)
+        => TryFindParentProperty(sc, name, budget, out var level, out var property, out duplicated)
             // An ownerless host level is itself the declaring owner (CACHE-OWNER-D3),
             // including when WithParent wires a module under the chain root.
             ? new ResolvedLexicalProperty(
@@ -3361,9 +3381,13 @@ public static partial class Evaluator
     private static EvalResult<ResolvedLexicalProperty> LookupLexicalRaw(
         Algorithm alg, string name, EvalCtx ctx)
     {
-        // 1.-2. The structural owner walk (local properties, then the parent chain).
-        if (LookupLexicalStructural(alg, name, ctx) is { } structural)
-            return EvalResult<ResolvedLexicalProperty>.Ok(structural);
+        // 1.-2. The structural owner walk (local properties, then the parent chain). A parent-chain selection
+        // whose declaring level declares the name twice is refused before any open is consulted (Lean
+        // `lookupLexicalPropertyRaw`'s `parentPropertyDuplicate?`).
+        if (LookupLexicalStructural(alg, name, ctx, out var duplicated) is { } structural)
+            return duplicated
+                ? new EvalError.DuplicateProperty(name)
+                : EvalResult<ResolvedLexicalProperty>.Ok(structural);
 
         // 3. Opens fallback across the entire chain (public only)
         var opensResult = LookupOpensInChain(alg, name, ctx);
@@ -3378,16 +3402,24 @@ public static partial class Evaluator
     /// The STRUCTURAL half of <see cref="LookupLexicalRaw"/>, before any open is consulted:
     /// 1. local properties (owned by this algorithm — any visibility), then 2. the parent chain's
     /// structural properties (owned by ancestors — any visibility). <c>null</c> when neither declares
-    /// the name, i.e. when only the opens fallback could select it. Evaluates nothing and charges
+    /// the name, i.e. when only the opens fallback could select it. <paramref name="duplicated"/> is the
+    /// parent chain's duplicate refusal (<see cref="TryFindParentProperty"/>): the selection is then the
+    /// declaring level's first declaration, which no consumer may use. Evaluates nothing and charges
     /// nothing.
     /// </summary>
-    private static ResolvedLexicalProperty? LookupLexicalStructural(Algorithm alg, string name, EvalCtx ctx)
+    private static ResolvedLexicalProperty? LookupLexicalStructural(Algorithm alg, string name, EvalCtx ctx, out bool duplicated)
     {
         var local = LookupPropBinding(alg, name, ctx.Budget);
         if (local is not null)
+        {
+            duplicated = false;
             return new ResolvedLexicalProperty(alg, local, ChildOfInContext(alg, local.Value, ctx));
+        }
 
-        return alg.Parent is { } sc ? LookupInParentsDirectBinding(sc, name, ctx.Budget) : null;
+        if (alg.Parent is { } sc)
+            return LookupInParentsDirectBinding(sc, name, ctx.Budget, out duplicated);
+        duplicated = false;
+        return null;
     }
 
     // ── Wire parent ─────────────────────────────────────────────────────────
@@ -3844,9 +3876,14 @@ public static partial class Evaluator
                     // `.resolve` arm, `lookupInParentsDirect (scopeInContext a ctx) n`).
                     if (ctx.Head is { } head)
                     {
-                        var found = LookupInParentsDirect(ScopeInContext(head, ctx), name, ctx.Budget);
+                        var found = LookupInParentsDirect(ScopeInContext(head, ctx), name, ctx.Budget, out var duplicated);
                         if (found is not null)
                         {
+                            // The nearest declaring level declares the head twice: neither declaration is opened
+                            // (Lean `openTargetHeadDuplicate?`, which `resolveOpen` asks before the path because the
+                            // head is the path's first step; the same refusal, before anything else is resolved).
+                            if (duplicated)
+                                return new EvalError.DuplicateProperty(name) { Span = expr.Span };
                             if (found is Algorithm.Builtin)
                                 return new EvalError.IllegalInOpen($"builtin '{name}'") { Span = expr.Span };
                             return EvalResult<Algorithm>.Ok(found);

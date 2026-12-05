@@ -4411,6 +4411,7 @@ A property is a named algorithm that its owning algorithm declares: an immutable
 **Qualifications**
 - Duplicate branch patterns inside one clause family are a separate error, `DuplicateBranchPattern` (PAT-02). A repeated name inside one parameter pattern is not a duplicate declaration (NEED-04, PAT-09).
 - The C# front end rejects every source duplicate statically, including duplicates in algorithms that are never evaluated. Lean reports `duplicateProperty` only when it evaluates the output of the algorithm concerned, and the C# evaluator repeats that check at runtime for host-built ASTs.
+- A host-built level whose body is never entered can still hold a duplicate, and a child can look a name up through it. When the nearest level declaring the requested name declares it more than once, both evaluators refuse that lookup with `duplicateProperty` for the name, on a value read and on an `open` target's head alike, instead of selecting either declaration (owner decision 2026-12-05; Lean `parentPropertyDuplicate?`, C# `Evaluator.TryFindParentProperty`). A nearer unique declaration still shadows it, and a duplicate of another name refuses nothing.
 
 ```katlang
 Rate = 5

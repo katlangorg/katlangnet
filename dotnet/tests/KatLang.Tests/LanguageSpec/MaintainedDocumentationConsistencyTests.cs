@@ -56,6 +56,7 @@ public class MaintainedDocumentationConsistencyTests
     /// </summary>
     public static TheoryData<string, string> StaleShapes() => new()
     {
+        { @"\bhost-built\s+duplicates\s+select\s+the\s+(?:first|last)\s+declaration\b", "selecting a repeated parent name during a host-built lookup (G3)" },
         // SPLICE CHARGING (owner decision of 2026-11-30, option C′; C#-only host resource policy): a cache-hit splice
         // charges the source of the cached view's distinct resolved closure, each canonical URL once. So no current text
         // says that a splice charges the module's elaborated weight, everything its own loads charged, or its full

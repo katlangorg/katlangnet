@@ -44,6 +44,71 @@ public class PropertyBindingIndexTests
             Assert.Same(Linear(properties, name), lookup.Lookup(properties, name));
     }
 
+    /// <summary>
+    /// The structural parent search's lookup (<see cref="PropertyBindingIndexCache.LookupNotingRepeat"/>, owner decision
+    /// 2026-12-05): exactly <see cref="PropertyBindingIndexCache.Lookup"/>'s selection, and a repeat verdict that is the
+    /// ordered count of the name over the whole list, below the threshold (the scan reads past its first match) and from
+    /// it on (the index records the repeated names, a nameless pair included), for hits, misses and the null query.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(31)]
+    [InlineData(32)]
+    [InlineData(33)]
+    [InlineData(128)]
+    public void RepeatVerdict_IsTheOrderedCount_AndTheSelectionIsLookups(int width)
+    {
+        var random = new Random(4211 + width);
+        string?[] names = ["A", "a", "", "B", "count", null, "Once"];
+        var properties = Enumerable.Range(0, width).Select(i => Constant(
+            i == width / 2 ? "Once" : names[random.Next(names.Length - 1)]!, i, i % 2 == 0)).ToList();
+        if (width > 3)
+        {
+            // A nameless member, once or twice, and a name only at the very end of the list.
+            properties[1] = Constant(null!, 900);
+            if (width > 10)
+                properties[width - 2] = Constant(null!, 901);
+            properties[width - 1] = Constant("Last", 902);
+        }
+
+        var lookup = new PropertyBindingIndexCache();
+        foreach (var name in names.Append("Last").Append("missing").Concat(names.Reverse()))
+        {
+            var expectedRepeat = properties.Count(property => property.Name == name) > 1;
+            var selected = lookup.LookupNotingRepeat(properties, name!, out var repeated);
+            Assert.Same(Linear(properties, name!), selected);
+            Assert.Same(lookup.Lookup(properties, name!), selected);
+            Assert.Equal(selected is not null && expectedRepeat, repeated);
+        }
+    }
+
+    [Fact]
+    public void RepeatVerdict_OfAScannedList_ReadsPastTheFirstMatch_AndAnIndexedListOnce()
+    {
+        // Below the threshold a hit is followed by a scan to the end; a miss reads every member once, as Lookup's does.
+        var narrow = new ObservedProperties([Constant("X", 1), Constant("Y", 2), Constant("Z", 3), Constant("Y", 4)]);
+        var lookup = new PropertyBindingIndexCache();
+        Assert.Same(narrow.Items[0], lookup.LookupNotingRepeat(narrow, "X", out var xRepeated));
+        Assert.False(xRepeated);
+        Assert.Equal(4, narrow.Reads);
+        Assert.Same(narrow.Items[1], lookup.LookupNotingRepeat(narrow, "Y", out var yRepeated));
+        Assert.True(yRepeated);
+        Assert.Equal(4 + 4, narrow.Reads);
+
+        // From the threshold on, the one index build answers every later query, Lookup's included.
+        var wide = new ObservedProperties([.. Enumerable.Range(0, 40).Select(i => Constant(i is 7 or 30 ? "W" : $"P{i}", i))]);
+        Assert.Same(wide.Items[7], lookup.LookupNotingRepeat(wide, "W", out var wRepeated));
+        Assert.True(wRepeated);
+        Assert.Equal(40, wide.Reads);
+        Assert.Same(wide.Items[3], lookup.LookupNotingRepeat(wide, "P3", out var pRepeated));
+        Assert.False(pRepeated);
+        Assert.Same(wide.Items[7], lookup.Lookup(wide, "W"));
+        Assert.Null(lookup.LookupNotingRepeat(wide, "missing", out var missingRepeated));
+        Assert.False(missingRepeated);
+        Assert.Equal(40, wide.Reads);
+    }
+
     [Fact]
     public void LargeList_IsReadOnce_ForHitsAndMissesAcrossWiredViews()
     {

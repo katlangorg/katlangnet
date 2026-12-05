@@ -237,7 +237,9 @@ host-parent corpus, because the specification corpus aborts under it (the pilot 
 the ownership-first chain `lookupLexicalPropertyRaw` consumes the latter. Its rule
 (`ownership-and-lookup.md`, ownership-first lookup) has three decisions: the NEAREST declaring
 level, that level's FIRST declaration of the name, and the declaring level returned as found (the
-member wired under it, the owner rebuilt from it).
+member wired under it, the owner rebuilt from it). Since 2026-12-05 every consumer of the walk refuses
+a selection whose declaring level declares the name twice (`parentPropertyDuplicate?`, section 13), so
+the second decision is no longer observable through a program.
 
 The existing guards of those decisions are `lean/KatLangArityLaws/ParentPropertyLookupGuards.lean`.
 Run as a control, that module cannot observe a mutant of the walk, because it imports the theorems
@@ -255,16 +257,17 @@ LanguageSpec / SemanticExplorer / SEM-2C / HostParent:
 | Scratch mutation | Decision | Verdict | Failing guards | Promoted |
 | --- | --- | --- | --- | --- |
 | outermost declaring level wins | nearest level | Killed | 0 / 1 / 0 / 6 | `parent-lookup-outermost-level` |
-| a level's last declaration wins | first duplicate | **Survived** | 0 / 0 / 0 / 0 | `parent-lookup-last-duplicate` (gap G3) |
+| a level's last declaration wins | first duplicate | **Survived** | 0 / 0 / 0 / 0 | `parent-lookup-last-duplicate` (gap G3; retired 2026-12-05, section 13) |
 | an outer hit is returned with the starting level | declaring level | Killed | 27 / 4 / 3 / 353 | `parent-lookup-start-level` |
 | the member is wired under the starting level | declaring level (member) | Killed | 0 / 2 / 3 / 20 | `parent-lookup-member-under-start` |
 | the owner is the wrapper `Algorithm.forOpens level` | declaring level (owner) | Killed | 3 / 3 / 0 / 27 | `parent-lookup-owner-wrapper` |
 | the rebuilt owner drops the level's parameters | declaring level (owner) | **Survived** | 0 / 0 / 0 / 0 | no program witness (section 12) |
 | `lookupLexicalPropertyRaw` consults opens before the parent chain | (another rule) | Killed | 2 / 2 / 0 / 110 | `lexical-opens-before-parents` since 2026-12-04 (section 12) |
 
-Five are in the catalog as the opt-in group `parent-lookup` (`-Groups parent-lookup`; no default
+Five were in the catalog as the opt-in group `parent-lookup` (`-Groups parent-lookup`; no default
 includes it): one per decision, and three for the declaring level because its three consumers fail
-different cases. Measured again from the catalog they give the same counts (section 6). Two were
+different cases. Since 2026-12-05 the group holds six: the duplicate entry is replaced by two that drop
+the refusal (section 13). Measured again from the catalog they give the same counts (section 6). Two were
 not in the catalog on 2026-12-03:
 
 - **The parameterless owner.** Only the direct guard `parent_lookup_owner_is_declaring_level`
@@ -281,24 +284,20 @@ not in the catalog on 2026-12-03:
 
 ## 5. Gaps: missing differential witnesses
 
-The pilot's G1 and G2 are closed (the pilot report, section 6). Two gaps are open, G3 below and G4
-(section 12, the order of the body admission):
+The pilot's G1 and G2 are closed (the pilot report, section 6). G3 below is closed by the owner
+decision of 2026-12-05 (section 13); G4 (section 12, the order of the body admission) is open:
 
-| Gap | Rule | Witness | Unmodified model | Under `parent-lookup-last-duplicate` |
+| Gap | Rule before the decision | Original witness | Model on 2026-12-03 | Under `parent-lookup-last-duplicate` |
 | --- | --- | --- | --- | --- |
 | G3 | within the declaring level the search selects the level's FIRST declaration of the name | `parent_lookup_first_duplicate`: the chain's `D` is declared twice in one level (identity slots 11, 12) | 11 | fails |
 | G3 | | `parent_program_first_duplicate`: `Mid = { D = 1 / D = 2 / Leaf = D / 0 }` / `Mid.Leaf`, a host-built tree | 1 | fails |
 
-No corpus guard fails under the mutant, so the choice between duplicates is held by the model's
-theorem and guards alone. The reason is structural, not an oversight of one generator: the parser
-rejects a second declaration of a name in one scope (`DuplicateProperty`), and the model refuses a
-body that declares a name twice when the body is entered (`ActivatedBody.check`,
-`duplicateProperty`). The choice is observable only for a level that holds a duplicate and whose
-body is never entered: a tree built by a host and read through a dot route, which is what the second
-witness does. Whether that is a state the language means to give a result at all, rather than
-refuse, is the question behind the gap (follow-up 2). The catalog records the entry as `Survives`
-with both witnesses required, so the run fails if the mutant becomes Killed or a witness stops
-failing.
+On 2026-12-03 the mutant survived every corpus guard. The two standalone witnesses detected it.
+The parser rejects a repeated property name and body entry reports `duplicateProperty`, so the
+program witness used a host-built parent whose body the lookup never entered. On 2026-12-05 the
+owner chose refusal for that lookup. The program witness now requires `duplicateProperty "D"`
+(`parent_program_duplicate_refused`). Section 13 records the retirement of the original mutant
+and the measurements for its two replacements.
 
 | Gap | Rule | Witness | Unmodified model | Under `admission-missing-output-first` |
 | --- | --- | --- | --- | --- |
@@ -492,7 +491,7 @@ names it.
 ## 9. Limitations
 
 - The limitations of the pilot report (section 8) stand: the catalog is hand-picked (24 mutants
-  since 2026-12-04), anchors are literal text, only the generated corpora decide a verdict, and only the Lean
+  since 2026-12-04, 25 since 2026-12-05), anchors are literal text, only the generated corpora decide a verdict, and only the Lean
   model is perturbed.
 - A corpus whose imports reject a mutant is unmeasured for it. The catalog avoids this for every
   current entry, by measurement; a new substitution has to be tried against the imports, and a
@@ -520,7 +519,8 @@ names it.
    and the entry becomes `Killed`. If such a tree is to be refused, the choice is unobservable by
    rule and the entry is retired with that reason. G4 concerns a different observation at body
    admission. Both witnesses use host-built duplicates. A decision about which host trees belong
-   in the differential corpus remains separate.
+   in the differential corpus remains separate. Resolved 2026-12-05: the owner chose refusal
+   (option 2); section 13.
 3. **The rebuilt owner's parameters.** Decide whether any program observes them (section 4). If
    none can, the fact belongs in a theorem, not in the catalog. Section 12 records the four
    program probes, the inspection of evaluator consumers and the proof at the cache key.
@@ -758,3 +758,93 @@ clean (236 s), the run exited 0, and it reported the repository and the copied i
 
 The kill lists are those of the scratch run. The catalog now holds 24 entries in six groups;
 `-CheckCatalog` over all six accepts every anchor, witness id and required killer.
+
+## 13. The duplicate refusal: gap G3 closed (2026-12-05)
+
+**The decision.** Follow-up 2 asked whether a level that declares a name twice, read without its body
+being entered, is a state the language defines. The owner chose option 2 on 2026-12-05: refuse it. When
+the NEAREST level declaring the requested name declares it more than once, a child's lookup through that
+level reports `duplicateProperty` for the name instead of selecting either declaration, since selecting one
+would make the other unreachable on that route. The judgment is local to the requested name and that level:
+a unique declaration in a nearer level still shadows every farther one, duplicates included, and a duplicate
+of another name in the declaring level refuses nothing. The parser's `DuplicateProperty` and the body
+admission (`ActivatedBody.check`) are unchanged, and so is the declaring level of a successful lookup.
+
+**The model.** The decision is `parentPropertyDuplicate?` (`declaresMoreThanOnce` over the level
+`parentProperty?` returns). Three consumers of the walk ask it: the value read (`lookupLexicalPropertyRaw`,
+after a parent-chain hit and before any open), an `open` target's head (`openTargetHeadDuplicate?`, asked by
+`resolveOpen` before the path) and a static reference's head in an open target's structure (`openStructure`).
+The head check sits in `resolveOpen` because `resolveAlgForOpen` is the subject of the frozen E-30 theorem
+`resolveAlgForOpen_eq_legacy`. The head is the first step `resolveAlgForOpen` takes (`Expr.openTargetHead`
+follows exactly its argumentless member steps), so the refusal is the one a check in its `.resolve` arm would
+report, before anything else is resolved. `parentProperty?`, both lookups derived from it and every E-29
+theorem are unchanged. Three theorems gained a premise that the refusal does not apply
+(`resolveOpen_opens_the_target_structure`, `open_structure_reads_direct_lookup`, `lookup_parent_inert`), and
+`open_structure_refuses_duplicate_head` states the refusal. The C# twin is the `duplicated` verdict of
+`Evaluator.TryFindParentProperty` (`PropertyBindingIndexCache.LookupNotingRepeat`), reported by
+`LookupLexicalRaw`, by the name arm of `ResolveAlgForOpen` and by `OpenStructure` and its name runs.
+
+**Witnesses and corpus.** The witness module's program witness `parent_program_first_duplicate` (which pinned
+1) is now `parent_program_duplicate_refused` (`Mid = { D = 1 / D = 2 / Leaf = D / 0 }` / `Mid.Leaf` refuses
+`D`). Beside it are `parent_lookup_duplicate_refused` (the decision on the guard chain),
+`parent_program_open_head_duplicate_refused` and `parent_program_reference_head_duplicate_refused` (`Lib`
+declared twice under `Mid`, opened directly and through `A = Lib`), and two controls,
+`parent_program_unique_nearer_shadows_duplicate` (3) and `parent_program_unrelated_duplicate_selects` (5).
+`parent_lookup_first_duplicate` stays: it guards the walk's own selection, which E-29 still states. The
+host-parent family HP-33 carries the same refusals and controls into the differential corpus (HP-33a–f
+refused, HP-33g–k succeed; the pre-integration run logs below use HP-32 for this family; `differential-observations.md`).
+
+**The retired entry.** Run `lean-model-mutants-20261205T033059Z-33180` measured the substitution of
+`parent-lookup-last-duplicate` (the level's last declaration selected) against the model with the refusal,
+from a scratch catalog, with the existing guard module as a second control. Baseline clean (303 s); the run
+exited 0 and reported the repository and the copied inputs unchanged.
+
+| Scratch mutation | Verdict | Failing guards | Witnesses that fail | Existing guard module | s |
+| --- | --- | --- | --- | --- | --- |
+| last declaration selected, refusal kept | **Survived** | 0 / 0 / 0 / 0 | `parent_lookup_first_duplicate` | imports rejected | 297 |
+
+Every consumer refuses a duplicated name before using the selection, so no program observes which
+declaration the walk picks. Only the direct guard of the walk does, and the E-29 theorems, which no longer
+build under it (`ParentPropertyLookup.lean`, line 77). The entry is retired. Its place in the group is taken
+by two entries that drop the refusal, each `Killed` with the required killers HP-33a, HP-33b and HP-33c:
+`parent-lookup-duplicate-selects-first` (the behaviour before the decision) and
+`parent-lookup-duplicate-selects-last` (the retired substitution without the refusal).
+
+**From the catalog.** Run `lean-model-mutants-20261205T024405Z-55072` measured the groups `parent-lookup` and
+`lexical-order` with the witness module and the existing guard module as controls. The baseline was clean
+(304 s), the run exited 0 and reported the repository and the copied inputs unchanged (model SHA-256
+`4397A75244D3D40325987BDED5F69695F089A57E3E5C8AC10F418F83815DCBA3`). Every `Expect`, required killer and witness
+was met. Failing guards are LanguageSpec / SemanticExplorer / SEM-2C / HostParent:
+
+| Entry | Verdict | Failing guards | Witnesses that fail | Existing guard module | s |
+| --- | --- | --- | --- | --- | --- |
+| `parent-lookup-outermost-level` | Killed | 1 / 1 / 0 / 21 | `parent_lookup_nearest_level`, `parent_program_nearest_declaration`, `parent_program_unique_nearer_shadows_duplicate` | imports rejected | 299 |
+| `parent-lookup-duplicate-selects-first` | Killed | 0 / 0 / 0 / 25 | `parent_lookup_duplicate_refused` and the three `parent_program_*_refused` | 5 guards fail | 303 |
+| `parent-lookup-duplicate-selects-last` | Killed | 0 / 0 / 0 / 25 | `parent_lookup_first_duplicate`, `parent_lookup_duplicate_refused` and the three `parent_program_*_refused` | imports rejected | 307 |
+| `parent-lookup-start-level` | Killed | 27 / 4 / 3 / 383 | the four of section 6, `parent_lookup_duplicate_refused`, `parent_program_open_head_duplicate_refused`, `parent_program_reference_head_duplicate_refused` | imports rejected | 229 |
+| `parent-lookup-member-under-start` | Killed | 0 / 2 / 3 / 30 | the two of section 6 | imports rejected | 298 |
+| `parent-lookup-owner-wrapper` | Killed | 3 / 3 / 0 / 31 | `parent_lookup_owner_is_declaring_level` | imports rejected | 313 |
+| `lexical-opens-before-parents` | Killed | 2 / 2 / 0 / 110 | the two of section 12 | 1 guard fails (`raw "P"`) | 734 |
+
+- The two new entries are killed by the six refused cases HP-33a–f and by no other corpus guard: only a
+  host-built level that is never entered holds a duplicate. Under `selects-first` the guard module builds
+  and its refusal guards fail (the value read of `D`, the decision on two chains, the open target's head
+  plain and dotted); under `selects-last` its imports are rejected, as under the retired entry.
+- `parent-lookup-outermost-level` also fails the controls HP-33g, HP-33i and HP-33j, in which a nearer unique
+  declaration shadows a duplicate: the outermost-first walk selects the duplicate and refuses it.
+- The other counts differ from section 6 because the host-parent corpus has grown since 2026-12-03.
+
+**C#.** Two temporary edits of `TryFindParentProperty` reproduced silent selection. One cleared the
+duplicate flag and kept the first declaration. The other cleared the flag and returned the last
+declaration. Each failed 25 of the original 91 checks across `StructuralParentLookupTests`, the HP-33
+observation theory and the generated artifact check.
+
+The review repeated both edits with a separate test for each execution route. The synchronous route
+uses `Evaluator.Run`. The async route supplies a `RunScopedAsyncZeroArgPropertyResultCache` to select
+the async twin. Each mutant failed all 16 refusal tests, eight on each route, and passed all 12
+shadowing and unrelated-name controls. The refusal cases include `Mid.Leaf`, plain and dotted open
+heads, and a transparent reference whose target is the dotted path `Lib.Sub`. Each refusal case also
+checks the two distinct values produced when only the first or only the last declaration is present.
+
+The catalog now holds 25 entries in six groups; `-CheckCatalog` over all six accepts every anchor, witness id
+and required killer.

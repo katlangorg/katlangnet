@@ -710,6 +710,8 @@ theorem lookupRaw_F (ctx : EvalCtx) :
   rw [show Algorithm.lookupPropDefAny? FW "F" = none from rfl, show Algorithm.parent FW = some progScope from rfl]
   dsimp only
   rw [lookupStructural_F]
+  -- The program's level declares `F` once, so the parent hit is not refused (`parentPropertyDuplicate?`).
+  rfl
 
 theorem projectWritten_F (stk : List Algorithm) (X B A : Nat) (s : EvalState) :
     EvF (.projectNeedWritten resolveF (fCtx stk X B A)) s (.ok (some FW)) s :=

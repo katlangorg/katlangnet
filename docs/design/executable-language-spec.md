@@ -173,10 +173,11 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   classified before an exported reader reuses the retained cell (the argument count, the argument index, the zero-round
   loop setup, a later consumption under `Q`, a second exported reader) and the controls `v + 0`, the direct dot form and
   the owner brief's `Example(y)`, each also judged by `exposureAgrees`.
-  The comparable cases have 425 named cache guards, 318 on the 168 successful cases and 107 on the 108 failing cases. Each
+  The eleven host-built duplicate-name cases HP-33 brought the total to 295 cases, 287 comparable (131 with pre-wired parents).
+  The comparable cases have 445 named cache guards, 329 on the 173 successful cases and 116 on the 114 failing cases. Each
   successful case also has a structural guard, with two additional negative cross-checks for HP-17a/b.
-  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (276),
-  `MinimumComparableCasesWithPreWiredParents` (125) and `MinimumSuccessCacheGuards` (318).
+  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (287),
+  `MinimumComparableCasesWithPreWiredParents` (131) and `MinimumSuccessCacheGuards` (329).
   Each coverage-drop control subtracts one from its measured metric and requires the reduced corpus to fall
   below the floor. When a metric grows, raise the corresponding floor in the same change.
   A future reviewed model divergence would be excluded from the

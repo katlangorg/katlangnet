@@ -37,8 +37,8 @@ C#'s; `openPlanRouteStates` pins each early-route witness's plan state (Lean onl
 LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
-- corpus cases: 284
-- comparable cases: 276
+- corpus cases: 295
+- comparable cases: 287
 - known divergences, pinned on both sides and excluded from comparison: 8
 
 Regenerate from the repo root with:
@@ -4662,6 +4662,103 @@ def hp_32i : Expr :=
 #guard cacheEntries hp_32i "Held" == some 1
 #guard cacheTotal hp_32i == some 1
 
+-- HP-33a: duplicate refusal, VALUE read: Mid = { D = 1 / D = 2 / Leaf = D / 0 } / Mid.Leaf refuses D (a first selection 1, a last 2)
+def hp_33a : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2]), privateProp "Leaf" (alg [] [] [] [.resolve "D"])] [.num 0])] [(.dotCall (.resolve "Mid") "Leaf" none)]))
+#guard obs hp_33a == "err duplicateProperty"
+#guard errorObs hp_33a == .matched (some { kind := "duplicateProperty", names := ["D"], counts := [] })
+#guard cacheEntries hp_33a "D" == some 0
+#guard cacheEntries hp_33a "Leaf" == some 0
+#guard cacheTotal hp_33a == some 0
+
+-- HP-33b: duplicate refusal, open target head: Mid = { Lib = { public P = 1 } / Lib = { public P = 2 } / Leaf = { open Lib / P } / 0 } / Mid.Leaf refuses Lib
+def hp_33b : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] []), privateProp "Lib" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] []), privateProp "Leaf" (alg [] [.resolve "Lib"] [] [.resolve "P"])] [.num 0])] [(.dotCall (.resolve "Mid") "Leaf" none)]))
+#guard obs hp_33b == "err duplicateProperty"
+#guard errorObs hp_33b == .matched (some { kind := "duplicateProperty", names := ["Lib"], counts := [] })
+#guard cacheEntries hp_33b "Lib" == some 0
+#guard cacheEntries hp_33b "P" == some 0
+#guard cacheTotal hp_33b == some 0
+
+-- HP-33c: duplicate refusal, a static reference's head in an open target's structure: Mid = { Lib / Lib / A = Lib / Leaf = { open A / P } / 0 } / Mid.Leaf refuses Lib
+def hp_33c : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] []), privateProp "Lib" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] []), privateProp "A" (.alias none [] [] (.resolve "Lib")), privateProp "Leaf" (alg [] [.resolve "A"] [] [.resolve "P"])] [.num 0])] [(.dotCall (.resolve "Mid") "Leaf" none)]))
+#guard obs hp_33c == "err duplicateProperty"
+#guard errorObs hp_33c == .matched (some { kind := "duplicateProperty", names := ["Lib"], counts := [] })
+#guard cacheEntries hp_33c "Lib" == some 0
+#guard cacheEntries hp_33c "P" == some 0
+#guard cacheTotal hp_33c == some 0
+
+-- HP-33d: duplicate refusal, VALUE read through a pre-wired host level declaring V twice
+def hp_33d : Expr :=
+  (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "V" (alg [] [] [] [.num 1]), privateProp "V" (alg [] [] [] [.num 2])] [] [] none (some (.host 0)))) (alg [] [] [publicProp "Run" (alg [] [] [] [.resolve "V"])] [])))] [] [.resolve "Run"]))
+#guard obs hp_33d == "err duplicateProperty"
+#guard errorObs hp_33d == .matched (some { kind := "duplicateProperty", names := ["V"], counts := [] })
+#guard cacheEntries hp_33d "V" == some 0
+#guard cacheTotal hp_33d == some 0
+
+-- HP-33e: duplicate refusal, open target head M declared twice in a pre-wired host level
+def hp_33e : Expr :=
+  (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 1])] []), privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 2])] [])] [] [] none (some (.host 0)))) (alg [] [.resolve "M"] [publicProp "Run" (alg [] [] [] [.resolve "A"])] [])))] [] [.resolve "Run"]))
+#guard obs hp_33e == "err duplicateProperty"
+#guard errorObs hp_33e == .matched (some { kind := "duplicateProperty", names := ["M"], counts := [] })
+#guard cacheEntries hp_33e "A" == some 0
+#guard cacheTotal hp_33e == some 0
+
+-- HP-33f: duplicate refusal, the head M of the dotted open target M.N declared twice in a pre-wired host level
+def hp_33f : Expr :=
+  (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "M" (alg [] [] [publicProp "N" (alg [] [] [publicProp "K" (alg [] [] [] [.num 4])] [])] []), privateProp "M" (alg [] [] [publicProp "N" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] [])] [])] [] [] none (some (.host 0)))) (alg [] [(.dotCall (.resolve "M") "N" none)] [publicProp "Run" (alg [] [] [] [.resolve "K"])] [])))] [] [.resolve "Run"]))
+#guard obs hp_33f == "err duplicateProperty"
+#guard errorObs hp_33f == .matched (some { kind := "duplicateProperty", names := ["M"], counts := [] })
+#guard cacheEntries hp_33f "K" == some 0
+#guard cacheTotal hp_33f == some 0
+
+-- HP-33g: duplicate refusal control: a nearer unique V shadows the farther level's duplicate V (3)
+def hp_33g : Expr :=
+  (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk (some (ScopeCtx.mk none [] [] [privateProp "V" (alg [] [] [] [.num 1]), privateProp "V" (alg [] [] [] [.num 2])] [] [] none (some (.host 0)))) [] [] [privateProp "V" (alg [] [] [] [.num 3])] [] [] none (some (.host 1)))) (alg [] [] [publicProp "Run" (alg [] [] [] [.resolve "V"])] [])))] [] [.resolve "Run"]))
+#guard obs hp_33g == "ok raw=3 n=1"
+#guard structural hp_33g == some "kl-struct-v1:1:n3:3e0"
+#guard cacheEntries hp_33g "Run" == some 1
+#guard cacheEntries hp_33g "V" == some 1
+#guard cacheTotal hp_33g == some 2
+
+-- HP-33h: duplicate refusal control: the declaring level's duplicate W refuses nothing for its unique V (5)
+def hp_33h : Expr :=
+  (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "W" (alg [] [] [] [.num 1]), privateProp "V" (alg [] [] [] [.num 5]), privateProp "W" (alg [] [] [] [.num 2])] [] [] none (some (.host 0)))) (alg [] [] [publicProp "Run" (alg [] [] [] [.resolve "V"])] [])))] [] [.resolve "Run"]))
+#guard obs hp_33h == "ok raw=5 n=1"
+#guard structural hp_33h == some "kl-struct-v1:1:n3:5e0"
+#guard cacheEntries hp_33h "Run" == some 1
+#guard cacheEntries hp_33h "V" == some 1
+#guard cacheEntries hp_33h "W" == some 0
+#guard cacheTotal hp_33h == some 2
+
+-- HP-33i: duplicate refusal control: an open target head M declared once in a nearer level shadows the farther duplicate M (3)
+def hp_33i : Expr :=
+  (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk (some (ScopeCtx.mk none [] [] [privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 1])] []), privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 2])] [])] [] [] none (some (.host 0)))) [] [] [privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 3])] [])] [] [] none (some (.host 1)))) (alg [] [.resolve "M"] [publicProp "Run" (alg [] [] [] [.resolve "A"])] [])))] [] [.resolve "Run"]))
+#guard obs hp_33i == "ok raw=3 n=1"
+#guard structural hp_33i == some "kl-struct-v1:1:n3:3e0"
+#guard cacheEntries hp_33i "A" == some 1
+#guard cacheEntries hp_33i "Run" == some 1
+#guard cacheTotal hp_33i == some 2
+
+-- HP-33j: duplicate refusal control: Mid = { D = 1 / D = 2 / Inner = { D = 3 / Leaf = D / 0 } / 0 } / Mid.Inner.Leaf reads the nearer unique D (3)
+def hp_33j : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2]), privateProp "Inner" (alg [] [] [privateProp "D" (alg [] [] [] [.num 3]), privateProp "Leaf" (alg [] [] [] [.resolve "D"])] [.num 0])] [.num 0])] [(.dotCall (.dotCall (.resolve "Mid") "Inner" none) "Leaf" none)]))
+#guard obs hp_33j == "ok raw=3 n=1"
+#guard structural hp_33j == some "kl-struct-v1:1:n3:3e0"
+#guard cacheEntries hp_33j "D" == some 1
+#guard cacheEntries hp_33j "Leaf" == some 1
+#guard cacheTotal hp_33j == some 2
+
+-- HP-33k: duplicate refusal control: Mid = { E = 1 / E = 2 / D = 5 / Leaf = D / 0 } / Mid.Leaf reads the unique D (5); Mid's body is never entered
+def hp_33k : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "E" (alg [] [] [] [.num 1]), privateProp "E" (alg [] [] [] [.num 2]), privateProp "D" (alg [] [] [] [.num 5]), privateProp "Leaf" (alg [] [] [] [.resolve "D"])] [.num 0])] [(.dotCall (.resolve "Mid") "Leaf" none)]))
+#guard obs hp_33k == "ok raw=5 n=1"
+#guard structural hp_33k == some "kl-struct-v1:1:n3:5e0"
+#guard cacheEntries hp_33k "D" == some 1
+#guard cacheEntries hp_33k "Leaf" == some 1
+#guard cacheTotal hp_33k == some 2
+
 -- KL-07 acceptance (HP-17a / HP-17b): both values have the neutral text ok raw=L['a', 'b'] n=1,
 -- pinned above, but different kl-struct-v1 identities: neither Lean value has the other's.
 #guard structural hp_17a != some "kl-struct-v1:2:t6:a', 'bl1:0,;"
@@ -5145,9 +5242,20 @@ def comparableCaseIds : List String := [
   "HP-32f",
   "HP-32g",
   "HP-32h",
-  "HP-32i"
+  "HP-32i",
+  "HP-33a",
+  "HP-33b",
+  "HP-33c",
+  "HP-33d",
+  "HP-33e",
+  "HP-33f",
+  "HP-33g",
+  "HP-33h",
+  "HP-33i",
+  "HP-33j",
+  "HP-33k"
 ]
-#guard comparableCaseIds.length == 276
+#guard comparableCaseIds.length == 287
 
 /--
 Machine-checked known-divergence partition count (each reviewed case pinned on both sides).
@@ -5164,5 +5272,5 @@ def divergentCaseIds : List String := [
 ]
 #guard divergentCaseIds.length == 8
 
--- 276 comparable cases, 8 known divergences.
+-- 287 comparable cases, 8 known divergences.
 end HostParentDifferential

@@ -1265,13 +1265,17 @@ never an open), and applies the provider rule to THAT structure — so `open A` 
 `Lib`'s own provider, and `open A, Lib` is one provider. (The resolution `resolveAlgForOpen` is a
 plain total definition; this theorem is its composition with the provider rule.) The target's
 ADMISSIONS (ledger R-1, the `open`-target rule) are its path's, then those of the reference paths its
-structure crosses, in that order. -/
+structure crosses, in that order. A target whose name head's nearest declaring level declares that
+name twice is refused before its path (`openTargetHeadDuplicate?`, owner decision 2026-12-05), so the
+composition assumes no such refusal (`hd`). -/
 theorem resolveOpen_opens_the_target_structure (e : Expr) (ctx : EvalCtx) (a provider : Algorithm)
     (path crossed : List OpenAdmission) (state state' state'' : EvalState)
+    (hd : openTargetHeadDuplicate? e ctx = none)
     (h : (resolveAlgForOpen e ctx).runState state = (.ok (a, path), state'))
     (hs : (openStructure (openStructureFuel a) ctx a).runState state' = (.ok (provider, crossed), state''))
     (hb : provider.isBuiltin = false) (hr : provider.requiresArguments = false) :
     (resolveOpen e ctx).runState state = (.ok (provider, path ++ crossed), state'') := by
+  rw [resolveOpen, hd]
   show ((resolveAlgForOpen e ctx).runState >>= fun a => _) state = _
   simp only [bind, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, StateT.bind]
   rw [h]

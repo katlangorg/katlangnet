@@ -1526,6 +1526,28 @@ exactly HP-32a…e and the controls pass. Regenerating the artifact changed no e
 program (dot form in W's row order) still differs as W does: that is the receiver-path question of
 *Open-target admission evidence* above, not this rule.
 
+## Duplicate refusal of the structural parent search (HP-33, 2026-12-05)
+
+The owner decision of 2026-12-05 (option 2 of the Lean mutation campaign's gap G3) refuses a lookup whose nearest
+declaring level declares the requested name more than once: Lean `parentPropertyDuplicate?`, C#
+`Evaluator.TryFindParentProperty`'s `duplicated` verdict. Only a level whose body is never entered can hold such a
+duplicate, so every case is host-built. Both engines report `duplicateProperty` with the requested name as the
+structured payload, and publish nothing.
+
+- HP-33a reads `Mid = { D = 1 / D = 2 / Leaf = D / 0 }` / `Mid.Leaf` (the mutation witnesses' program): the value
+  read refuses `D`. A silent first selection would give 1, a last one 2.
+- HP-33b and HP-33c refuse `Lib` at an `open` target's head and at a static reference's head (`A = Lib`) in an open
+  target's structure, under the same never-entered `Mid`.
+- HP-33d–f refuse `V`, `M` and the dotted target `M.N`'s head `M` declared twice in a pre-wired host level.
+- The controls succeed: a nearer unique declaration shadows a farther duplicate (HP-33g, HP-33i, HP-33j, each 3),
+  and a duplicate of another name in the declaring level refuses nothing (HP-33h, HP-33k, each 5). HP-33k also
+  shows that `Mid`'s body is never entered: its admission would refuse the duplicate `E`.
+
+`HostParentDifferentialTests.DuplicateRefusalWitnesses_CSharpObservesTheReviewedOutcome` pins the C# observation
+of each by hand. Under the catalog's `parent-lookup-duplicate-selects-first` and
+`parent-lookup-duplicate-selects-last`, which drop the refusal, the refused cases fail
+(`docs/design/lean-model-mutation-campaign-2026-12.md`, section 13).
+
 ## Planned-loop temp family (F01 follow-up)
 
 The follow-up of § 7 of the 2026-11-20 C#/Lean differential bug hunt, on the

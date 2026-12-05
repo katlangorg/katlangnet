@@ -1681,10 +1681,12 @@ theorem lookup_local_inert (top : Algorithm) (n : Ident) (ctx : EvalCtx) (prop :
   rw [h]
   rfl
 
-/-- A name an ENCLOSING scope declares is looked up without reading or changing the state. -/
+/-- A name an ENCLOSING scope declares once is looked up without reading or changing the state (a
+    declaring level that declares it twice refuses it, `parentPropertyDuplicate?`). -/
 theorem lookup_parent_inert (top : Algorithm) (n : Ident) (ctx : EvalCtx) (sc : ScopeCtx) (r : ResolvedProperty)
     (h : Algorithm.lookupPropDefAny? top n = none) (hp : Algorithm.parent top = some sc)
-    (hr : lookupInParentsStructuralProperty sc n = some r) (t : EvalState) :
+    (hr : lookupInParentsStructuralProperty sc n = some r) (hd : parentPropertyDuplicate? sc n = none)
+    (t : EvalState) :
     (lookupLexicalPropertyRaw top n ctx).runState t = (.ok r, t) := by
   unfold lookupLexicalPropertyRaw
   rw [h]
@@ -1692,6 +1694,8 @@ theorem lookup_parent_inert (top : Algorithm) (n : Ident) (ctx : EvalCtx) (sc : 
   rw [hp]
   dsimp only
   rw [hr]
+  dsimp only
+  rw [hd]
   rfl
 
 /-- One declared, accessible, structure-normal member step keeps the navigation inert. -/

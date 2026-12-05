@@ -176,8 +176,18 @@ def found? (sc : ScopeCtx) (name : Ident) : Option (Option PropertyIdentity × O
 #guard found? chainInner "P" == some (some (.syntax 300), some (.syntax 21)) &&
   found? chainMid "P" == some (some (.syntax 200), some (.syntax 13))
 
--- parent_lookup_first_duplicate: a level's FIRST declaration of the name
+-- parent_lookup_first_duplicate: the walk's selection in a level that declares the name twice is its FIRST declaration
 #guard (parentProperty? chainInner "D").map (fun (_, prop) => prop.identity) == some (some (.syntax 11))
+
+/-- The refusal names `name`. (`Error` has no `BEq`.) -/
+def refuses (name : Ident) : Option Error → Bool
+  | some (.duplicateProperty n) => n == name
+  | _ => false
+
+-- parent_lookup_duplicate_refused: every consumer refuses that selection; a nearer unique declaration and another name are not refused
+#guard refuses "D" (parentPropertyDuplicate? chainInner "D") && refuses "D" (parentPropertyDuplicate? chainMid "D") &&
+  (parentPropertyDuplicate? chainInner "P").isNone && (parentPropertyDuplicate? chainMid "P").isNone &&
+  (parentPropertyDuplicate? chainInner "Q").isNone
 
 -- parent_lookup_declaring_level: the level is returned as found, one and two levels out
 #guard (parentProperty? chainInner "D").map (fun (level, _) => level.declarationId) == some (some (.syntax 200)) &&
@@ -197,9 +207,19 @@ def found? (sc : ScopeCtx) (name : Ident) : Option (Option PropertyIdentity × O
   reprStr r.owner.asScopeCtx ==
     reprStr (ScopeCtx.mk (some chainRoot) ["x"] [] chainMid.props [] [] none (some (.syntax 200)))
 
--- The same three decisions through the public run: a name read from a nested algorithm.
+-- The same decisions through the public run: a name read from a nested algorithm.
 def one (n : Int) : Algorithm := alg [] [] [] [.num n]
 def reads (name : Ident) : Algorithm := alg [] [] [] [.resolve name]
+
+def failsWith (p : Error → Bool) (program : Expr) : Bool :=
+  match runResult program with
+  | .error err => p err
+  | .ok _ => false
+
+def duplicateFailure (name : Ident) : Error → Bool
+  | .withContext _ inner => duplicateFailure name inner
+  | .duplicateProperty n => n == name
+  | _ => false
 
 -- parent_program_nearest_declaration: P = 1 / Mid = { P = 2 / Leaf = P / Leaf } / Mid
 #guard gives (programOf
@@ -207,12 +227,42 @@ def reads (name : Ident) : Algorithm := alg [] [] [] [.resolve name]
      privateProp "Mid" (alg [] [] [privateProp "P" (one 2), privateProp "Leaf" (reads "P")] [.resolve "Leaf"])]
     [.resolve "Mid"]) (.atom 2)
 
--- A host-built tree: `Mid`'s body is never entered, so no body admission refuses its duplicate.
--- parent_program_first_duplicate: Mid = { D = 1 / D = 2 / Leaf = D / 0 } / Mid.Leaf
-#guard gives (programOf
+-- Host-built trees: `Mid`'s body is never entered (the dot route reads it through its structure), so no
+-- body admission refuses its duplicate; the structural parent search does (`parentPropertyDuplicate?`,
+-- owner decision 2026-12-05). A silent FIRST selection gives 1, a silent LAST one 2.
+-- parent_program_duplicate_refused: Mid = { D = 1 / D = 2 / Leaf = D / 0 } / Mid.Leaf
+#guard failsWith (duplicateFailure "D") (programOf
     [privateProp "Mid" (alg [] [] [privateProp "D" (one 1), privateProp "D" (one 2), privateProp "Leaf" (reads "D")]
       [.num 0])]
-    [.dotCall (.resolve "Mid") "Leaf" none]) (.atom 1)
+    [.dotCall (.resolve "Mid") "Leaf" none])
+
+def libOf (n : Int) : Algorithm := alg [] [] [publicProp "P" (one n)] []
+def opensReading (target : Expr) (name : Ident) : Algorithm := alg [] [target] [] [.resolve name]
+
+-- parent_program_open_head_duplicate_refused: Mid = { Lib = { public P = 1 } / Lib = { public P = 2 } / Leaf = { open Lib / P } / 0 } / Mid.Leaf
+#guard failsWith (duplicateFailure "Lib") (programOf
+    [privateProp "Mid" (alg [] [] [privateProp "Lib" (libOf 1), privateProp "Lib" (libOf 2),
+      privateProp "Leaf" (opensReading (.resolve "Lib") "P")] [.num 0])]
+    [.dotCall (.resolve "Mid") "Leaf" none])
+
+-- parent_program_reference_head_duplicate_refused: Mid = { Lib = { public P = 1 } / Lib = { public P = 2 } / A = Lib / Leaf = { open A / P } / 0 } / Mid.Leaf
+#guard failsWith (duplicateFailure "Lib") (programOf
+    [privateProp "Mid" (alg [] [] [privateProp "Lib" (libOf 1), privateProp "Lib" (libOf 2),
+      privateProp "A" (.alias none [] [] (.resolve "Lib") none true),
+      privateProp "Leaf" (opensReading (.resolve "A") "P")] [.num 0])]
+    [.dotCall (.resolve "Mid") "Leaf" none])
+
+-- parent_program_unique_nearer_shadows_duplicate: Mid = { D = 1 / D = 2 / Inner = { D = 3 / Leaf = D / 0 } / 0 } / Mid.Inner.Leaf
+#guard gives (programOf
+    [privateProp "Mid" (alg [] [] [privateProp "D" (one 1), privateProp "D" (one 2),
+      privateProp "Inner" (alg [] [] [privateProp "D" (one 3), privateProp "Leaf" (reads "D")] [.num 0])] [.num 0])]
+    [.dotCall (.dotCall (.resolve "Mid") "Inner" none) "Leaf" none]) (.atom 3)
+
+-- parent_program_unrelated_duplicate_selects: Mid = { E = 1 / E = 2 / D = 5 / Leaf = D / 0 } / Mid.Leaf
+#guard gives (programOf
+    [privateProp "Mid" (alg [] [] [privateProp "E" (one 1), privateProp "E" (one 2), privateProp "D" (one 5),
+      privateProp "Leaf" (reads "D")] [.num 0])]
+    [.dotCall (.resolve "Mid") "Leaf" none]) (.atom 5)
 
 -- parent_program_member_in_declaring_level: X = 1 / Q = X / Mid = { X = 2 / Leaf = Q / Leaf } / Mid
 #guard gives (programOf
@@ -240,16 +290,6 @@ def reads (name : Ident) : Algorithm := alg [] [] [] [.resolve name]
 -- every reader that enters the body through it. A call `Mid()` is no witness: the user-call driver
 -- checks the callee's own output first, in either order.
 -- ---------------------------------------------------------------------------------------------
-
-def failsWith (p : Error → Bool) (program : Expr) : Bool :=
-  match runResult program with
-  | .error err => p err
-  | .ok _ => false
-
-def duplicateFailure (name : Ident) : Error → Bool
-  | .withContext _ inner => duplicateFailure name inner
-  | .duplicateProperty n => n == name
-  | _ => false
 
 def dupNoOutput : Algorithm := alg [] [] [privateProp "D" (one 1), privateProp "D" (one 2)] []
 

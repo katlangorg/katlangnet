@@ -69,7 +69,7 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// link's dotted receiver's head, HP-24; the early-route witnesses of the receiver head's Lean-only repeat, HP-25, whose
 /// HP-25a…h are the corpus's reviewed divergences; the further receiver shapes, HP-26; the source witnesses of three
 /// alias studies, HP-29 to HP-31, and of the `.Algorithm` route classification, HP-32, whose trees are the front end's
-/// own classification)
+/// own classification, and duplicate-name refusal through unentered parent scopes, HP-33)
 /// plus the discovered shapes (record-equal / shared / reused host objects,
 /// parent-replacing wiring routes, alias and family variants). Pure, Lean-representable ASTs only: no host
 /// operations, integer numbers.
@@ -1482,6 +1482,53 @@ public static class HostParentDifferentialCorpus
                 AlgorithmRouteExample.Replace("ROWS", "Held.Arguments.count", StringComparison.Ordinal), "Held");
             Judged("HP-32i", "Example(y) control: after the argument count, Held.Invoke() at Example(0) is the division by zero",
                 AlgorithmRouteExample.Replace("ROWS", "Held.Arguments.count, Held.Invoke()", StringComparison.Ordinal), "Held");
+        }
+
+        // HP-33: THE DUPLICATE REFUSAL OF THE STRUCTURAL PARENT SEARCH (owner decision 2026-12-05, option 2 of the Lean
+        // mutation campaign's gap G3; Lean `parentPropertyDuplicate?`, C# `Evaluator.TryFindParentProperty`). The parser
+        // refuses a second declaration of a name in one scope and the body admission refuses an entered body that holds
+        // one, but a child can look a name up through a level whose body is never entered: `Mid`, read through the dot
+        // route `Mid.Leaf`, or a pre-wired host level. When the NEAREST level declaring the requested name declares it
+        // twice, the lookup is refused with `duplicateProperty` for that name on every consumer of the walk: a VALUE read
+        // (HP-33a, HP-33d), an `open` target's head (HP-33b, HP-33e, the dotted HP-33f) and a static reference's head in an
+        // open target's structure (HP-33c). A first selection and a last one would each give a value, so the refusal is
+        // told apart from both. The controls select: a nearer unique declaration shadows a farther duplicate (HP-33g,
+        // HP-33i, HP-33j), and a duplicate of another name refuses nothing (HP-33h, HP-33k — which also shows `Mid`'s body
+        // is never entered, since its admission would refuse the duplicate `E`).
+        {
+            static Algorithm.User LibOf(int value) => Namespace(Public("P", Body(N(value))));
+            static Algorithm.User OpensReading(Expr target, string name)
+                => new(null, L<ParameterPattern>(), L(target), L<Property>(), new OutputBundle([R(name)]));
+            static Algorithm.Alias ReferenceTo(string target) => new(null, L<Expr>(), L<Property>(), R(target));
+            static Expr MidLeaf(params Property[] members) => Program([], [Prop("Mid", BodyWith(members, N(0)))], Dot(R("Mid"), "Leaf"));
+            static Property Ns(string name, string member, int value) => Prop(name, Namespace(Public(member, Body(N(value)))));
+            static Property NsPath(int value) => Prop("M", Namespace(Public("N", Namespace(Public("K", Body(N(value)))))));
+
+            Case("HP-33a", "duplicate refusal, VALUE read: Mid = { D = 1 / D = 2 / Leaf = D / 0 } / Mid.Leaf refuses D (a first selection 1, a last 2)",
+                MidLeaf(Prop("D", Body(N(1))), Prop("D", Body(N(2))), Prop("Leaf", Body(R("D")))), "D", "Leaf");
+            Case("HP-33b", "duplicate refusal, open target head: Mid = { Lib = { public P = 1 } / Lib = { public P = 2 } / Leaf = { open Lib / P } / 0 } / Mid.Leaf refuses Lib",
+                MidLeaf(Prop("Lib", LibOf(1)), Prop("Lib", LibOf(2)), Prop("Leaf", OpensReading(R("Lib"), "P"))), "Lib", "P");
+            Case("HP-33c", "duplicate refusal, a static reference's head in an open target's structure: Mid = { Lib / Lib / A = Lib / Leaf = { open A / P } / 0 } / Mid.Leaf refuses Lib",
+                MidLeaf(Prop("Lib", LibOf(1)), Prop("Lib", LibOf(2)), Prop("A", ReferenceTo("Lib")), Prop("Leaf", OpensReading(R("A"), "P"))), "Lib", "P");
+            Case("HP-33d", "duplicate refusal, VALUE read through a pre-wired host level declaring V twice",
+                OpenedThrough(Scope(null, Prop("V", Body(N(1))), Prop("V", Body(N(2)))), [R("V")]), "V");
+            Case("HP-33e", "duplicate refusal, open target head M declared twice in a pre-wired host level",
+                Program([OpenBlock(Scope(null, Ns("M", "A", 1), Ns("M", "A", 2)), [R("M")], Public("Run", Body(R("A"))))], [], R("Run")), "A");
+            Case("HP-33f", "duplicate refusal, the head M of the dotted open target M.N declared twice in a pre-wired host level",
+                Program([OpenBlock(Scope(null, NsPath(4), NsPath(5)), [Dot(R("M"), "N")], Public("Run", Body(R("K"))))], [], R("Run")), "K");
+            Case("HP-33g", "duplicate refusal control: a nearer unique V shadows the farther level's duplicate V (3)",
+                OpenedThrough(Scope(Scope(null, Prop("V", Body(N(1))), Prop("V", Body(N(2)))), Prop("V", Body(N(3)))), [R("V")]), "V");
+            Case("HP-33h", "duplicate refusal control: the declaring level's duplicate W refuses nothing for its unique V (5)",
+                OpenedThrough(Scope(null, Prop("W", Body(N(1))), Prop("V", Body(N(5))), Prop("W", Body(N(2)))), [R("V")]), "V", "W");
+            Case("HP-33i", "duplicate refusal control: an open target head M declared once in a nearer level shadows the farther duplicate M (3)",
+                Program([OpenBlock(Scope(Scope(null, Ns("M", "A", 1), Ns("M", "A", 2)), Ns("M", "A", 3)), [R("M")], Public("Run", Body(R("A"))))],
+                    [], R("Run")), "A");
+            Case("HP-33j", "duplicate refusal control: Mid = { D = 1 / D = 2 / Inner = { D = 3 / Leaf = D / 0 } / 0 } / Mid.Inner.Leaf reads the nearer unique D (3)",
+                Program([], [Prop("Mid", BodyWith([Prop("D", Body(N(1))), Prop("D", Body(N(2))),
+                    Prop("Inner", BodyWith([Prop("D", Body(N(3))), Prop("Leaf", Body(R("D")))], N(0)))], N(0)))],
+                    Dot(Dot(R("Mid"), "Inner"), "Leaf")), "D", "Leaf");
+            Case("HP-33k", "duplicate refusal control: Mid = { E = 1 / E = 2 / D = 5 / Leaf = D / 0 } / Mid.Leaf reads the unique D (5); Mid's body is never entered",
+                MidLeaf(Prop("E", Body(N(1))), Prop("E", Body(N(2))), Prop("D", Body(N(5))), Prop("Leaf", Body(R("D")))), "D", "Leaf");
         }
 
         return cases.AsReadOnly();

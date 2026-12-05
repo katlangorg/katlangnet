@@ -61,7 +61,7 @@ public class HostParentDifferentialTests
         Assert.Contains("\nimport CoreTests.HostParentDifferential\n", root, StringComparison.Ordinal);
     }
 
-    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the receiver head's Lean-only repeat HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27, the Invoke() executions' callees HP-28, and the source witnesses of three alias studies: the retained alias with no property of its own HP-29 (R-1), the VALUE terminal's second chase over a dot-result receiver HP-30 and the alias chases under nested activations HP-31, and the source witnesses of the `.Algorithm` route classification HP-32.</summary>
+    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the receiver head's Lean-only repeat HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27, the Invoke() executions' callees HP-28, and the source witnesses of three alias studies: the retained alias with no property of its own HP-29 (R-1), the VALUE terminal's second chase over a dot-result receiver HP-30 and the alias chases under nested activations HP-31, the source witnesses of the `.Algorithm` route classification HP-32, and the duplicate refusal of the structural parent search HP-33.</summary>
     [Fact]
     public void CorpusIds_AreStableUnique_AndCoverTheWholeMatrix()
     {
@@ -70,7 +70,7 @@ public class HostParentDifferentialTests
         Assert.Equal(cases.Count, cases.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(cases.Count, cases.Select(c => c.LeanName).Distinct(StringComparer.Ordinal).Count());
         var families = cases.Select(c => c.Id[..5]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(Enumerable.Range(1, 32).Select(n => $"HP-{n:00}"), families);
+        Assert.Equal(Enumerable.Range(1, 33).Select(n => $"HP-{n:00}"), families);
         Assert.All(cases, c => Assert.False(string.IsNullOrWhiteSpace(c.Description), c.Id));
     }
 
@@ -115,11 +115,13 @@ public class HostParentDifferentialTests
     /// successful source witnesses HP-30a/b/c and HP-31d, and to 318 with the `.Algorithm` route classification's successful
     /// witnesses HP-32a/c/d/e/h. The comparable floor rose from 228
     /// to 246 with HP-25i…n and HP-26: the eight early-route witnesses HP-25a…h are reviewed divergences; to 250 with HP-27,
-    /// to 258 with HP-28, to 267 with HP-29 to HP-31, and to 276 with HP-32.)
+    /// to 258 with HP-28, to 267 with HP-29 to HP-31, and to 276 with HP-32. The duplicate refusal's family HP-33 raised
+    /// the comparable floor to 287, the pre-wired floor from 125 to 131 (HP-33d…i), and the success-cache-guard floor to 329
+    /// with its five controls HP-33g…k.)
     /// </summary>
-    private const int MinimumComparableCases = 276;
-    private const int MinimumComparableCasesWithPreWiredParents = 125;
-    private const int MinimumSuccessCacheGuards = 318;
+    private const int MinimumComparableCases = 287;
+    private const int MinimumComparableCasesWithPreWiredParents = 131;
+    private const int MinimumSuccessCacheGuards = 329;
 
     private const string ComparableMetric = "comparable";
     private const string PreWiredMetric = "pre-wired";
@@ -315,6 +317,10 @@ public class HostParentDifferentialTests
         // published (HP-32b), the two controls that record the access before the judgment (nothing published), and the
         // Example(y) control's division by zero after Held was published.
         ("HP-32b", ["P", "Q"]), ("HP-32f", ["P", "Q"]), ("HP-32g", ["P", "Q"]), ("HP-32i", ["Held"]),
+        // The duplicate refusal of the structural parent search: the value read, the open target's head (plain and dotted)
+        // and a static reference's head in an open target's structure, each refused before anything is published.
+        ("HP-33a", ["D", "Leaf"]), ("HP-33b", ["Lib", "P"]), ("HP-33c", ["Lib", "P"]), ("HP-33d", ["V"]), ("HP-33e", ["A"]),
+        ("HP-33f", ["K"]),
     ];
 
     /// <summary>
@@ -397,8 +403,8 @@ public class HostParentDifferentialTests
     public void FidelityRatchet_EverySuccessfulCaseKeepsItsStructuralGuard()
     {
         // The count after the alias studies' witnesses HP-30a/b/c and HP-31d (December 2026; the floor had trailed at 138),
-        // and the `.Algorithm` route classification's successful witnesses HP-32a/c/d/e/h.
-        const int MinimumStructuralGuards = 168;
+        // the `.Algorithm` route classification's successful witnesses HP-32a/c/d/e/h, and the duplicate refusal's controls HP-33g…k.
+        const int MinimumStructuralGuards = 173;
 
         var cases = HostParentDifferentialCorpus.AllCases();
         var lines = GenerateArtifact(cases).Split('\n');
@@ -1820,6 +1826,39 @@ public class HostParentDifferentialTests
             Assert.Equal(int.Parse(pair[1], CultureInfo.InvariantCulture), observation.Published(pair[0]));
         }
         Assert.Equal(total, observation.PublishedTotal);
+    }
+
+    /// <summary>
+    /// THE DUPLICATE REFUSAL OF THE STRUCTURAL PARENT SEARCH HP-33, C# half (owner decision 2026-12-05, option 2 of the Lean
+    /// mutation campaign's gap G3): the reviewed C# observation of each, written by hand, not from a run; the generated guards
+    /// then require Lean's to be the same. The refused cases name the requested name on each consumer of the walk — the value
+    /// read (HP-33a, HP-33d), an <c>open</c> target's head (HP-33b, HP-33e, and HP-33f's dotted <c>M.N</c>) and a static
+    /// reference's head in an open target's structure (HP-33c) — where a silent first or last selection would give a value
+    /// (HP-33a: 1 or 2). The controls read the nearer unique declaration (HP-33g, HP-33i, HP-33j: 3) and a unique name beside a
+    /// duplicate of another (HP-33h, HP-33k: 5). Every case is comparable; none judges exposure.
+    /// </summary>
+    [Theory]
+    [InlineData("HP-33a", "err duplicateProperty", "D")]
+    [InlineData("HP-33b", "err duplicateProperty", "Lib")]
+    [InlineData("HP-33c", "err duplicateProperty", "Lib")]
+    [InlineData("HP-33d", "err duplicateProperty", "V")]
+    [InlineData("HP-33e", "err duplicateProperty", "M")]
+    [InlineData("HP-33f", "err duplicateProperty", "M")]
+    [InlineData("HP-33g", "ok raw=3 n=1", null)]
+    [InlineData("HP-33h", "ok raw=5 n=1", null)]
+    [InlineData("HP-33i", "ok raw=3 n=1", null)]
+    [InlineData("HP-33j", "ok raw=3 n=1", null)]
+    [InlineData("HP-33k", "ok raw=5 n=1", null)]
+    public void DuplicateRefusalWitnesses_CSharpObservesTheReviewedOutcome(string id, string neutral, string? duplicate)
+    {
+        var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id);
+        Assert.Null(hostCase.Divergence);
+        Assert.False(hostCase.JudgesExposure, id);
+        var observation = HostParentDifferentialHarness.Observe(hostCase);
+        Assert.Equal(neutral, observation.Neutral);
+        Assert.Equal(duplicate is null ? null : new SharedErrorPayload("duplicateProperty", [duplicate], []), observation.ErrorPayload);
+        if (duplicate is not null)
+            Assert.Equal(0, observation.PublishedTotal);
     }
 
     /// <summary>

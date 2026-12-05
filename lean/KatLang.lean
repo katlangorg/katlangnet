@@ -4301,6 +4301,34 @@ def lookupLexicalDirect (a : Algorithm) (name : Ident) : Option Algorithm :=
     | some sc => lookupInParentsDirect sc name
     | none    => none
 
+/-- Whether the property list `ps` declares `k` MORE THAN ONCE (any visibility). -/
+def declaresMoreThanOnce (ps : List PropDef) (k : Ident) : Bool :=
+  match ps.filter (fun p => p.name == k) with
+  | _ :: _ :: _ => true
+  | _ => false
+
+/-- THE DUPLICATE REFUSAL OF THE STRUCTURAL PARENT SEARCH (owner decision 2026-12-05, option 2 of
+    the mutation campaign's gap G3). The parser refuses a second declaration of a name in one scope
+    (`DuplicateProperty`) and the body admission refuses a body that declares a name twice when the
+    body is entered (`ActivatedBody.admissionError?`), but a child can look a name up through a level
+    whose body is never entered: a host-built tree read through a route that does not enter it. When
+    the NEAREST level of the chain `sc` that declares `name` (`parentProperty?`) declares it more than
+    once, a lookup that consumes the walk's selection reports `duplicateProperty name` instead of
+    selecting either declaration, since selecting one would make the other unreachable on that route.
+    The judgment is local to the requested name and that level: a unique declaration in a nearer level
+    still shadows every farther one, duplicates included, and a duplicate of another name in the
+    declaring level refuses nothing. The walk, its selection and the level it returns for a
+    successful lookup are unchanged. A pure decision that evaluates nothing. Asked by the value read's
+    parent half (`lookupLexicalPropertyRaw`), by an `open` target's head (`openTargetHeadDuplicate?`,
+    in `resolveOpen`) and by a static reference's head in an open target's structure
+    (`openStructure`). C#: the `duplicated` verdict of `Evaluator.TryFindParentProperty`. -/
+def parentPropertyDuplicate? (sc : ScopeCtx) (name : Ident) : Option Error :=
+  match parentProperty? sc name with
+  | some (level, _) =>
+      if declaresMoreThanOnce (ScopeCtx.props level) name then some (Error.duplicateProperty name)
+      else none
+  | none => none
+
 --------------------------------------------------------------------------------
 -- Member accessibility (the local-only law)
 --------------------------------------------------------------------------------
@@ -7699,8 +7727,10 @@ def openNavigateWith (structureOf : Algorithm → EvalM (Algorithm × List OpenA
     parameter row, a parameter-rooted path, an `.Algorithm` link on the intrinsic route: its own,
     empty, namespace, so nothing is opened dynamically. Every non-alias is itself. With the structure it
     returns the ADMISSIONS of the reference paths it crossed (ledger R-1, the `open`-target rule;
-    `openNavigateWith`), in traversal order; a direct lookup and a non-alias admit nothing.
-    C#: `Evaluator.OpenStructure`. -/
+    `openNavigateWith`), in traversal order; a direct lookup and a non-alias admit nothing. A name head
+    whose nearest declaring level declares it more than once is refused with `duplicateProperty`
+    (`parentPropertyDuplicate?` over the walk `lookupLexicalDirect` is, from the reference's own level:
+    `lookupLexicalDirect_eq_walk`). C#: `Evaluator.OpenStructure`. -/
 def openStructure : Nat → EvalCtx → Algorithm → EvalM (Algorithm × List OpenAdmission)
   | 0, _, a =>
       match a with
@@ -7716,7 +7746,10 @@ def openStructure : Nat → EvalCtx → Algorithm → EvalM (Algorithm × List O
               let start <- match head with
                 | .resolve name =>
                     match lookupLexicalDirect a name with
-                    | some found => pure found
+                    | some found =>
+                        match parentPropertyDuplicate? a.asScopeCtx name with
+                        | some refusal => .error refusal
+                        | none => pure found
                     | none => .error (Error.unknownName name)
                 | .algorithmExpr block => pure (childOfInContext a block ctx)
                 | _ => .error notStatic
@@ -7842,13 +7875,38 @@ def openTargetRequiresArgumentsMessage (target : String) : Algorithm -> String
       s!"'{target}' cannot be opened because open providers must have an empty effective " ++
         s!"parameter list{found}."
 
+/-- The head of an argumentless open path. An argument-bearing edge stops the walk,
+    just as it stops open resolution. C#: `AstHelpers.OpenTargetHead`. -/
+def Expr.openTargetHead : Expr → Expr
+  | .dotMember receiver _ _ none => receiver.openTargetHead
+  | e => e
+
+/-- THE DUPLICATE REFUSAL AT AN `open` TARGET'S HEAD (owner decision 2026-12-05): a name head
+    resolves through the structural parent search from the current head's scope in context, as
+    `resolveAlgForOpen`'s `.resolve` arm resolves it (`lookupInParentsDirect (scopeInContext a ctx) n`),
+    and when the nearest declaring level declares that name more than once the target is refused
+    with `duplicateProperty` (`parentPropertyDuplicate?`). `resolveOpen` asks it before the path: the
+    head is the first step `resolveAlgForOpen` takes, through argumentless member steps only
+    (`Expr.openTargetHead`), so the refusal is the one that step would report, before anything else is
+    resolved. It is asked here because `resolveAlgForOpen` is the frozen E-30 layer's subject
+    (`resolveAlgForOpen_eq_legacy`). C#: the `.Resolve` arm of `Evaluator.ResolveAlgForOpen`. -/
+def openTargetHeadDuplicate? (e : Expr) (ctx : EvalCtx) : Option Error :=
+  match e.openTargetHead, ctx.callStack with
+  | .resolve n, a :: _ => parentPropertyDuplicate? (scopeInContext a ctx) n
+  | _, _ => none
+
 /-- Apply MOD-04 to the final provider. An ordinary algorithm must have zero input patterns
     because opening creates no activation to bind them. A parameterized intermediate can
     still supply an accessible member by identity: `open Lib.Sub` with `Lib(p)` can open
     a self-contained `Sub`. With the provider it returns the target's ADMISSIONS (ledger R-1, the
     `open`-target rule): its path's (`resolveAlgForOpen`), then those of the reference paths its
-    structure crosses (`openStructure`); a refused target reports none. C#: `Evaluator.ResolveOpen`. -/
-def resolveOpen (e : Expr) (ctx : EvalCtx) : EvalM (Algorithm × List OpenAdmission) := do
+    structure crosses (`openStructure`); a refused target reports none. A name head whose nearest
+    declaring level declares it twice is refused first (`openTargetHeadDuplicate?`).
+    C#: `Evaluator.ResolveOpen`. -/
+def resolveOpen (e : Expr) (ctx : EvalCtx) : EvalM (Algorithm × List OpenAdmission) :=
+  match openTargetHeadDuplicate? e ctx with
+  | some refusal => .error refusal
+  | none => do
   -- OD-C (M4★): a transparent reference opens its TARGET's namespace, under the target's own
   -- provider identity (so `open A, Lib` with `A = Lib` is ONE provider).
   let (target, path) <- resolveAlgForOpen e ctx
@@ -7859,12 +7917,6 @@ def resolveOpen (e : Expr) (ctx : EvalCtx) : EvalM (Algorithm × List OpenAdmiss
     .error (Error.illegalInOpen (openTargetRequiresArgumentsMessage (openExprName e) provider))
   else
     pure (provider, path ++ crossed)
-
-/-- The head of an argumentless open path. An argument-bearing edge stops the walk,
-    just as it stops open resolution. C#: `AstHelpers.OpenTargetHead`. -/
-def Expr.openTargetHead : Expr → Expr
-  | .dotMember receiver _ _ none => receiver.openTargetHead
-  | e => e
 
 /-- An admission the target of the `open` written `key` reports (ledger R-1, the `open`-target rule):
     its refusal under that `open`'s frame — the refusal the reader's own resolution of the target
@@ -8064,6 +8116,8 @@ def lookupOpenPropertiesInChain (a : Algorithm) (name : Ident)
     the input reads of the accesses an `open` admitted — the consulted levels' target
     admissions (`ResolvedProperty.openAdmissions`) and the provided member's (ledger R-1);
     this lookup itself reads and writes no state (`MemberSettled.sf_lookupLexicalPropertyRaw`).
+    A parent-chain selection whose declaring level declares the name more than once is refused
+    with `duplicateProperty` (`parentPropertyDuplicate?`), before any open is consulted.
     C#: `Evaluator.LookupLexicalRaw`. -/
 def lookupLexicalPropertyRaw (a : Algorithm) (name : Ident) (ctx : EvalCtx)
     : EvalM ResolvedProperty := do
@@ -8078,7 +8132,10 @@ def lookupLexicalPropertyRaw (a : Algorithm) (name : Ident) (ctx : EvalCtx)
       match Algorithm.parent a with
       | some sc =>
           match lookupInParentsStructuralProperty sc name with
-          | some r => pure r
+          | some r =>
+              match parentPropertyDuplicate? sc name with
+              | some refusal => .error refusal
+              | none => pure r
           | none =>
               match (<- lookupOpenPropertiesInChain a name ctx) with
               | some r => pure r

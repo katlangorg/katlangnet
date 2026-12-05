@@ -4,7 +4,7 @@ param(
     [string[]]$Mutants = @(),
 
     # Catalog groups to run when -Mutants is empty. "hunt-controls" (seven mutants the corpora
-    # already killed during the 2026-11-20 hunt), "parent-lookup" (five mutants of the structural
+    # already killed during the 2026-11-20 hunt), "parent-lookup" (six mutants of the structural
     # parent declaration search), "lexical-order" (the order of the lexical chain's passes) and
     # "body-admission" (the order of the body admission's refusals) are left out by default to keep
     # the default run short.

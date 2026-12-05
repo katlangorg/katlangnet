@@ -484,14 +484,36 @@
             )
         }
         @{
-            Name = 'parent-lookup-last-duplicate'
+            Name = 'parent-lookup-duplicate-selects-first'
             Group = 'parent-lookup'
-            Rule = 'Within the declaring level the search selects that level''s FIRST declaration of the name (`parentProperty?` over `lookupPropDefAny?`).'
-            Change = 'The level''s LAST declaration of the name is selected.'
-            Note = 'A body that declares a name twice is refused when it is entered (`ActivatedBody.check`, `duplicateProperty`), and the parser rejects such source (`DuplicateProperty`), so only a level whose body is never entered shows the choice: a host-built tree read through a dot route, the second witness.'
-            Expect = 'Survives'
-            Gap = 'G3 (lean-model-mutation-campaign-2026-12.md, section 5): no corpus program holds two declarations of one name in a level whose body is never entered'
-            Witnesses = @('parent_lookup_first_duplicate', 'parent_program_first_duplicate')
+            Rule = 'When the nearest declaring level declares the requested name more than once, every consumer of the structural parent search refuses the lookup with `duplicateProperty` for that name instead of selecting either declaration: the value read (`lookupLexicalPropertyRaw`), an `open` target''s head (`openTargetHeadDuplicate?` in `resolveOpen`) and a static reference''s head in an open target''s structure (`openStructure`), through `parentPropertyDuplicate?` (owner decision 2026-12-05, option 2 of gap G3).'
+            Change = 'The refusal is dropped: the declaring level''s FIRST declaration is selected silently, the behaviour before the decision.'
+            Note = 'Replaces `parent-lookup-last-duplicate` (Survives, gap G3), retired 2026-12-05: under the refusal a level that declares the name twice selects nothing, so which declaration the walk would pick is observable only by the direct guard `parent_lookup_first_duplicate` and the theorems of `ParentPropertyLookup.lean` (lean-model-mutation-campaign-2026-12.md, section 13). Only a level whose body is never entered holds such a duplicate: the parser rejects the source (`DuplicateProperty`) and the body admission refuses an entered body (`ActivatedBody.check`). The host-parent family HP-33 builds such levels.'
+            Expect = 'Killed'
+            RequiredKillers = @('HP-33a', 'HP-33b', 'HP-33c')
+            Witnesses = @('parent_lookup_duplicate_refused', 'parent_program_duplicate_refused', 'parent_program_open_head_duplicate_refused', 'parent_program_reference_head_duplicate_refused')
+            Edits = @(
+                @{
+                    Find = @'
+      if declaresMoreThanOnce (ScopeCtx.props level) name then some (Error.duplicateProperty name)
+      else none
+'@
+                    Replace = @'
+      if declaresMoreThanOnce (ScopeCtx.props level) name && false then some (Error.duplicateProperty name)
+      else none
+'@
+                }
+            )
+        }
+        @{
+            Name = 'parent-lookup-duplicate-selects-last'
+            Group = 'parent-lookup'
+            Rule = 'When the nearest declaring level declares the requested name more than once, every consumer of the structural parent search refuses the lookup with `duplicateProperty` for that name instead of selecting either declaration: the value read (`lookupLexicalPropertyRaw`), an `open` target''s head (`openTargetHeadDuplicate?` in `resolveOpen`) and a static reference''s head in an open target''s structure (`openStructure`), through `parentPropertyDuplicate?` (owner decision 2026-12-05, option 2 of gap G3).'
+            Change = 'The refusal is dropped and the walk selects the declaring level''s LAST declaration of the name: the retired `parent-lookup-last-duplicate` without the refusal that now hides its choice.'
+            Note = 'With the refusal in place, reversing the level''s declarations alone changes no program''s outcome (section 13), so this entry drops the refusal too; the direct guard `parent_lookup_first_duplicate` is its one witness that `parent-lookup-duplicate-selects-first` does not share.'
+            Expect = 'Killed'
+            RequiredKillers = @('HP-33a', 'HP-33b', 'HP-33c')
+            Witnesses = @('parent_lookup_first_duplicate', 'parent_lookup_duplicate_refused', 'parent_program_duplicate_refused', 'parent_program_open_head_duplicate_refused', 'parent_program_reference_head_duplicate_refused')
             Edits = @(
                 @{
                     Find = @'
@@ -501,6 +523,16 @@
                     Replace = @'
   match lookupPropDefAny? (ScopeCtx.props sc).reverse name with
   | some prop => some (sc, prop)
+'@
+                }
+                @{
+                    Find = @'
+      if declaresMoreThanOnce (ScopeCtx.props level) name then some (Error.duplicateProperty name)
+      else none
+'@
+                    Replace = @'
+      if declaresMoreThanOnce (ScopeCtx.props level) name && false then some (Error.duplicateProperty name)
+      else none
 '@
                 }
             )
@@ -591,7 +623,10 @@
       match Algorithm.parent a with
       | some sc =>
           match lookupInParentsStructuralProperty sc name with
-          | some r => pure r
+          | some r =>
+              match parentPropertyDuplicate? sc name with
+              | some refusal => .error refusal
+              | none => pure r
           | none =>
               match (<- lookupOpenPropertiesInChain a name ctx) with
               | some r => pure r
@@ -604,7 +639,10 @@
           | some r => pure r
           | none =>
               match lookupInParentsStructuralProperty sc name with
-              | some r => pure r
+              | some r =>
+                  match parentPropertyDuplicate? sc name with
+                  | some refusal => .error refusal
+                  | none => pure r
               | none   => .error (Error.unknownName name)
 '@
                 }
