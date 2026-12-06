@@ -350,18 +350,6 @@ open KatLang.PublicRunBridge
 /-- The tree the public run validates and evaluates. -/
 abbrev identified (e : Expr) : Expr := (identifyPropertyExpr e).run' 0
 
-/-- The public run OVER the validation: an admitted identified tree runs the root step from the
-    entry state; any other one is refused at once. -/
-theorem public_split (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
-    (runResultM e rootRows).runState s =
-      match (validateExplicitParamOutputInvariantExpr (identified e)).runState s with
-      | (.ok _, t) => (rootRun evalUnbounded (identified e) rootRows).runState t
-      | (.error err, t) => (.error err, t) := by
-  unfold identified
-  rw [runResultM_is_production, runResultWith_split, EvalM.bind_runState]
-  rcases (validateExplicitParamOutputInvariantExpr ((identifyPropertyExpr e).run' 0)).runState s with ⟨o, t⟩
-  cases o <;> rfl
-
 /-- **THE PUBLIC RUN OVER THE PURE CHECK.** The public admission check decides the identified tree
     without reading the state: if it accepts, the public run is the root step from the ENTRY state;
     if it refuses, the public run returns the error of its violation (`AdmissionViolation.toError`)
@@ -531,5 +519,106 @@ theorem public_refused_aliasDeclaration_exact (e : Expr) (rootRows : RootRowInpu
   unfold checkProgramAdmission
   rw [hv]
   rfl
+
+/-! ## 6. Success of arbitrary EvalM steps -/
+
+/-- A validation step PASSES: it returns `ok` from every entry state. For a `Frame` it is the same
+    as returning `ok` from one state (`passes_iff_at`). -/
+def Passes (m : EvalM PUnit) : Prop := ∀ s, (m.runState s).1 = .ok ()
+
+theorem passes_iff_at {m : EvalM PUnit} (hm : Frame m) (s : EvalState) :
+    Passes m ↔ (m.runState s).1 = .ok () :=
+  ⟨fun h => h s, fun h s' => by rw [hm.indep s' s]; exact h⟩
+
+theorem passes_pure : Passes (pure PUnit.unit) ↔ True := ⟨fun _ => trivial, fun _ _ => rfl⟩
+
+theorem passes_error {e : Error} : Passes (EvalM.error e : EvalM PUnit) ↔ False :=
+  ⟨fun h => (by have := h EvalState.empty; cases this), False.elim⟩
+
+/-- A failed check fails its whole continuation, unvisited. -/
+theorem passes_error_bind {α : Type} {e : Error} {k : α → EvalM PUnit} :
+    Passes (EvalM.error e >>= k) ↔ False :=
+  ⟨fun h => (by have := h EvalState.empty; cases this), False.elim⟩
+
+theorem passes_ite {c : Prop} [Decidable c] {m m' : EvalM PUnit} :
+    Passes (if c then m else m') ↔ (c → Passes m) ∧ (¬ c → Passes m') := by
+  by_cases hc : c <;> simp [hc]
+
+/-- A frame followed by a continuation passes exactly when both pass. -/
+theorem passes_bind {m : EvalM PUnit} {k : PUnit → EvalM PUnit} (hm : Frame m) :
+    Passes (m >>= k) ↔ Passes m ∧ Passes (k ()) := by
+  constructor
+  · intro h
+    have hm' : Passes m := by
+      intro s
+      have hs := h s
+      rw [EvalM.bind_runState] at hs
+      rcases hr : m.runState s with ⟨o, t⟩
+      rw [hr] at hs
+      cases o with
+      | ok u => rfl
+      | error e => cases hs
+    refine ⟨hm', fun s => ?_⟩
+    have hs := h s
+    rw [EvalM.bind_runState] at hs
+    have h1 := hm' s
+    have h2 := hm.state s
+    rcases hr : m.runState s with ⟨o, t⟩
+    rw [hr] at hs h1 h2
+    simp only at h1 h2; subst h1 h2
+    exact hs
+  · rintro ⟨h1, h2⟩ s
+    rw [EvalM.bind_runState]
+    have h3 := h1 s
+    have h4 := hm.state s
+    rcases hr : m.runState s with ⟨o, t⟩
+    rw [hr] at h3 h4
+    simp only at h3 h4; subst h3 h4
+    exact h2 _
+
+/-- A `for` loop over frames passes exactly when every iteration passes. -/
+theorem passes_forIn {α : Type} (l : List α) (g : α → EvalM PUnit) (hg : ∀ x ∈ l, Frame (g x)) :
+    Passes (forIn l PUnit.unit fun x (_ : PUnit) => do g x; pure (ForInStep.yield PUnit.unit)) ↔
+      ∀ x ∈ l, Passes (g x) := by
+  induction l with
+  | nil => simp only [List.forIn_nil, List.not_mem_nil, false_implies, implies_true, iff_true]; exact fun _ => rfl
+  | cons x xs ih =>
+    have hx := hg x (by simp)
+    have ihx := ih (fun y hy => hg y (by simp [hy]))
+    simp only [List.forIn_cons, List.mem_cons, forall_eq_or_imp]
+    rw [← ihx]
+    constructor
+    · intro h
+      have hgx : Passes (g x) := by
+        intro s; have hs := h s
+        rw [EvalM.bind_runState, EvalM.bind_runState] at hs
+        rcases hr : (g x).runState s with ⟨o, t⟩
+        rw [hr] at hs; cases o with | ok u => rfl | error e => cases hs
+      refine ⟨hgx, fun s => ?_⟩
+      have hs := h s
+      rw [EvalM.bind_runState, EvalM.bind_runState] at hs
+      have h1 := hgx s; have h2 := hx.state s
+      rcases hr : (g x).runState s with ⟨o, t⟩
+      rw [hr] at hs h1 h2; simp only at h1 h2; subst h1 h2
+      exact hs
+    · rintro ⟨h1, h2⟩ s
+      rw [EvalM.bind_runState, EvalM.bind_runState]
+      have h3 := h1 s; have h4 := hx.state s
+      rcases hr : (g x).runState s with ⟨o, t⟩
+      rw [hr] at h3 h4; simp only at h3 h4; subst h3 h4
+      exact h2 _
+
+/-- An `attach`ed `forM` over frames passes exactly when every element passes. -/
+theorem passes_forM_attach {α : Type} (l : List α) (f : {x // x ∈ l} → EvalM PUnit)
+    (hf : ∀ x (hx : x ∈ l), Frame (f ⟨x, hx⟩)) :
+    Passes (l.attach.forM f) ↔ ∀ x (hx : x ∈ l), Passes (f ⟨x, hx⟩) := by
+  suffices h : ∀ (l' : List {x // x ∈ l}), (Passes (l'.forM f) ↔ ∀ y ∈ l', Passes (f y)) by
+    rw [h]; exact ⟨fun h x hx => h ⟨x, hx⟩ (List.mem_attach _ _), fun h y _ => h y.1 y.2⟩
+  intro l'
+  induction l' with
+  | nil => exact ⟨fun _ _ h => (by cases h), fun _ _ => rfl⟩
+  | cons y ys ih =>
+    rw [List.forM_eq_forM, List.forM_cons, passes_bind (hf y.1 y.2), ← List.forM_eq_forM, ih]
+    simp only [List.mem_cons, forall_eq_or_imp]
 
 end KatLang.AdmittedSet

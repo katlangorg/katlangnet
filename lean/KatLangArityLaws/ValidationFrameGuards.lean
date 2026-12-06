@@ -1,4 +1,5 @@
 import KatLangArityLaws.TypedAdmission
+import KatLangArityLaws.AdmittedSet
 
 open KatLang KatLang.ValidationFrame
 
@@ -493,5 +494,48 @@ def admitsIdentified (e : Expr) : Bool := checkAccepts ((identifyPropertyExpr e)
 /-- info: 'KatLang.ValidationFrame.withAdmittedProgram_runState' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms withAdmittedProgram_runState
+
+/-! ## Recovering the former public admission statements -/
+
+open KatLang.AdmittedSet KatLang.EvaluatorCore KatLang.PublicRunBridge
+
+example (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
+    (runResultM e rootRows).runState s =
+      match (validateExplicitParamOutputInvariantExpr (identified e)).runState s with
+      | (.ok _, t) => (rootRun evalUnbounded (identified e) rootRows).runState t
+      | (.error err, t) => (.error err, t) := by
+  rw [public_split_pure, validate_runState]
+  cases checkProgramAdmission (identified e) <;> rfl
+
+example (e : Expr) : Frame (validateExplicitParamOutputInvariantExpr e) :=
+  ⟨fun s => (validate_frame e s).1, validate_state_independent e, fun s => (validate_frame e s).2⟩
+
+example (a : Algorithm) (name : Ident) : Frame (validateExplicitParamOutputInvariant a name) :=
+  ⟨fun s => by rw [validateAlgorithm_runState],
+   fun s s' => by rw [validateAlgorithm_runState, validateAlgorithm_runState],
+   fun s err he => checkAlgorithmAdmission_range a name err (by rw [validateAlgorithm_runState] at he; exact he)⟩
+
+example (e : Expr) : Passes (validateExplicitParamOutputInvariantExpr e) ↔ Admitted e :=
+  ⟨fun h => (validate_ok_iff e EvalState.empty).1 (h _), fun h s => (validate_ok_iff e s).2 h⟩
+
+-- Admitted tested for the absence of the former host-provenance message before Stage 2.
+example (e : Expr) :
+    (TypedAdmission.untypedHostProvenanceViolation? e = none ∧ AdmittedExpr e [] e.aliasCount) ↔ Admitted e := by
+  unfold Admitted
+  have h := TypedAdmission.untypedHostProvenanceViolation_eq e
+  cases h₁ : TypedAdmission.untypedHostProvenanceViolation? e <;>
+    cases h₂ : hostProvenanceViolation? e <;> simp_all
+
+private theorem frameOfRange {α : Type} {x : Except Error α} (h : ValidatorRange x) :
+    Frame (monadLift x : EvalM α) :=
+  ⟨fun s => by rw [lift_runState], fun s s' => by rw [lift_runState, lift_runState],
+   fun s err he => h err (by rw [lift_runState] at he; exact he)⟩
+
+example {α : Type} (x : Except Error α) : Frame (monadLift x : EvalM α) ↔ ValidatorRange x :=
+  ⟨fun h err he => h.errors EvalState.empty err (by rw [lift_runState]; exact he), frameOfRange⟩
+
+example (x : Except Error PUnit) : Passes (monadLift x : EvalM PUnit) ↔ x = .ok () :=
+  ⟨fun h => by have := h EvalState.empty; rw [lift_runState] at this; exact this,
+   fun h s => by rw [lift_runState]; exact h⟩
 
 end KatLang.ValidationFrameGuards

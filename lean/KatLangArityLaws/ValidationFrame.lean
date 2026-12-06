@@ -659,4 +659,85 @@ theorem public_inv_from_empty (e : Expr) (rootRows : RootRowInputs) :
       AddressInvariant.RV ((runResultM e rootRows).runState EvalState.empty).2.needs r :=
   public_inv e rootRows EvalState.empty empty_inv
 
+/-! ## 6. Frames of arbitrary EvalM computations -/
+
+/-- A VALIDATION STEP: it never changes the state, its outcome does not depend on the state, and it
+    fails only with a validator error. -/
+structure Frame {α : Type} (m : EvalM α) : Prop where
+  state : ∀ s, (m.runState s).2 = s
+  indep : ∀ s s', (m.runState s).1 = (m.runState s').1
+  errors : ∀ s err, (m.runState s).1 = .error err → ValidatorError err
+
+namespace Frame
+
+theorem pure' {α : Type} (a : α) : Frame (pure a : EvalM α) :=
+  ⟨fun _ => rfl, fun _ _ => rfl, fun _ _ h => by cases h⟩
+
+theorem error' {α : Type} {e : Error} (h : ValidatorError e) : Frame (EvalM.error e : EvalM α) :=
+  ⟨fun _ => rfl, fun _ _ => rfl, fun _ _ he => by cases he; exact h⟩
+
+/-- A step that fails at once frames whatever follows it. -/
+theorem error_bind {α β : Type} {e : Error} {k : α → EvalM β} (h : ValidatorError e) :
+    Frame (EvalM.error e >>= k) :=
+  ⟨fun _ => rfl, fun _ _ => rfl, fun _ _ he => by cases he; exact h⟩
+
+theorem bind' {α β : Type} {m : EvalM α} {k : α → EvalM β} (hm : Frame m) (hk : ∀ a, Frame (k a)) :
+    Frame (m >>= k) := by
+  refine ⟨fun s => ?_, fun s s' => ?_, fun s err he => ?_⟩
+  · rw [EvalM.bind_runState]
+    have h2 := hm.state s
+    rcases hr : m.runState s with ⟨o, t⟩
+    rw [hr] at h2; subst h2
+    cases o with
+    | ok a => exact (hk a).state _
+    | error e => rfl
+  · rw [EvalM.bind_runState, EvalM.bind_runState]
+    have h1 := hm.indep s s'
+    have h2 := hm.state s
+    have h3 := hm.state s'
+    rcases hr : m.runState s with ⟨o, t⟩
+    rcases hr' : m.runState s' with ⟨o', t'⟩
+    rw [hr, hr'] at h1; rw [hr] at h2; rw [hr'] at h3
+    simp only at h1 h2 h3; subst h1 h2 h3
+    cases o with
+    | ok a => exact (hk a).indep _ _
+    | error e => rfl
+  · rw [EvalM.bind_runState] at he
+    rcases hr : m.runState s with ⟨o, t⟩
+    rw [hr] at he
+    cases o with
+    | ok a => exact (hk a).errors _ _ he
+    | error e =>
+      have hee : e = err := by simpa using he
+      subst hee; exact hm.errors s e (by rw [hr])
+
+theorem ite' {α : Type} {c : Prop} [Decidable c] {m m' : EvalM α} (h : Frame m) (h' : Frame m') :
+    Frame (if c then m else m') := by
+  by_cases hc : c <;> simp [hc, h, h']
+
+theorem forIn' {α β : Type} (l : List α) (b : β) (f : α → β → EvalM (ForInStep β))
+    (h : ∀ x ∈ l, ∀ b, Frame (f x b)) : Frame (forIn l b f) := by
+  induction l generalizing b with
+  | nil => exact pure' b
+  | cons x xs ih =>
+    rw [List.forIn_cons]
+    refine bind' (h x (by simp) b) (fun r => ?_)
+    cases r with
+    | done b => exact pure' b
+    | yield b => exact ih b (fun y hy => h y (by simp [hy]))
+
+theorem forM' {α : Type} (l : List α) (f : α → EvalM PUnit) (h : ∀ x ∈ l, Frame (f x)) :
+    Frame (l.forM f) := by
+  induction l with
+  | nil => exact pure' _
+  | cons x xs ih =>
+    rw [List.forM_eq_forM, List.forM_cons]
+    exact bind' (h x (by simp)) (fun _ => by rw [← List.forM_eq_forM]; exact ih (fun y hy => h y (by simp [hy])))
+
+theorem forM_attach {α : Type} (l : List α) (f : {x // x ∈ l} → EvalM PUnit)
+    (h : ∀ x (hx : x ∈ l), Frame (f ⟨x, hx⟩)) : Frame (l.attach.forM f) :=
+  forM' _ _ (fun ⟨x, hx⟩ _ => h x hx)
+
+end Frame
+
 end KatLang.ValidationFrame
