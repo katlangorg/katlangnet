@@ -107,8 +107,6 @@ private def decideCovered (c : EvalCall) : Decidable (Covered c) := by
   unfold Covered
   refine @instDecidableOr _ _ (decideProven c) ?_
   cases c <;> first | exact isFalse (fun h => h) | exact isTrue True.intro | infer_instance | skip
-  case resolveAliasChase fc pr a ctx visited last =>
-    cases a <;> first | exact isTrue True.intro | exact isFalse (fun h => h)
   case evalSuppliedCallCounted origin callee cells ctx env name => exact decideUser callee cells
   case evalNeedUserSupply a cells ctx env => unfold PlainUserHead; infer_instance
   case evalCounted e ctx env => cases e <;> first | exact isTrue True.intro | exact isFalse (fun h => h)
@@ -134,16 +132,15 @@ def coveredB : EvalCall → Bool
     .lookupLexicalValueProperty .. | .resolveAliasTarget .. | .resolveAliasStructure .. |
     .resolveAliasValueTarget .. | .needPlanNormalizeCallee .. | .evalUnaryCounted .. |
     .evalBinaryCounted .. | .evalComparisonCounted .. | .evalSuppliedAt .. |
-    .demandSequenceBuiltinCallItemValue .. | .demandNeedRecursive .. | .bindSequenceBuiltinArguments .. => true
+    .demandSequenceBuiltinCallItemValue .. | .demandNeedRecursive .. | .bindSequenceBuiltinArguments .. |
+    .resolveAliasChase .. | .aliasStepIsRuntime .. | .projectNeedCallable .. | .projectNeedWrittenAt .. |
+    .projectNeedWritten .. | .projectParameterCallable .. | .projectNeedStructuralMember .. |
+    .evalZeroArgPropertyAccessCounted .. => true
   | .evalSuppliedCallCounted _ callee cells .. =>
     match callee, cells with
     | .builtin _, _ | .alias .., _ | .mk .., _ :: _ => true
     | _, _ => false
   | .applyBuiltinCounted b .. => (sequenceBuiltinMetadata? b).isSome
-  | .resolveAliasChase _ _ a .. =>
-    match a with
-    | .alias .. => false
-    | _ => true
   | .applyBuiltinCountedSequence b .. =>
     match b with
     | .countBuiltin => true
@@ -172,8 +169,6 @@ theorem coveredB_sound {c : EvalCall} (h : coveredB c = true) : Covered c := by
     cases found : sequenceBuiltinMetadata? b with
     | none => simp [coveredB, found] at h
     | some metadata => exact .inl (by simp [Proven, found])
-  case resolveAliasChase fc pr a ctx visited last =>
-    cases a <;> first | (cases h; done) | exact .inr True.intro
   case applyBuiltinCountedSequence b metadata args ctx env =>
     cases b <;> first | (cases h; done) | exact .inr rfl
   case evalCounted e ctx env =>
@@ -221,6 +216,21 @@ theorem covered_run_pre (stop : Stop) (within : ∀ c s, stop c s = false → Co
   unfold History.truncate
   rw [firstStop_none covered]
   exact member
+
+/-- A completed ordinary run exits inside the contract, including after a memoized ordinary
+    error, if one replay has established that all its request bodies are covered. -/
+theorem covered_run_post (stop : Stop) (within : ∀ c s, stop c s = false → Covered c) {d n : Nat} {c : EvalCall}
+    {s : EvalState} (hp : bornContract.Pre c s)
+    (quiet : ((BreakpointReplay.openBreakAt stop d c).runState s).1.isIncomplete = false)
+    (completed : ((evalFuel n c).runState s).1.isIncomplete = false) :
+    bornContract.Post c s ((evalFuel n c).runState s) := by
+  have post := (Contract.prefix_entries bornContract covered_keeps
+    (fun c s _ => ⟨outsideInv, bornContract_refuses c s⟩)
+    (fun _ _ hp => ⟨hp.1, Grows.refl _, fun _ h => nomatch h⟩) stop within n c s hp).2
+  rw [history_prefix, History.truncate,
+    firstStop_none (HeapInsertionProbeSettles.allFuel_quiet stop d c s quiet n)] at post
+  simp only [BreakpointReplay.ordinary_history_answer] at post
+  exact post completed
 
 /-- Every ordinary public history has a certified prefix up to and including its first
     uncovered request. Every collection binder in this prefix is fuel-stable for all insertion

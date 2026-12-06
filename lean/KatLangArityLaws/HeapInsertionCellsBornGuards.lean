@@ -31,6 +31,11 @@ state, through the E-26 replay:
 * **The certified prefix continues through a binder.** Every collection binder's body and the recursive VALUE
   demand are covered (`bindSequenceBuiltinArguments_keeps`, `demandNeedRecursive_keeps`), so the second of two
   consecutive count binders lies in the prefix. Removing either body from the domain stops the prefix before it.
+* **The certified prefix continues through a property read.** `count(X)` demands `X` through
+  `evalZeroArgPropertyAccessCounted`, which is covered for every argument. Public runs reach its exported and
+  local-only reads, a cache hit, a refused read, a failing owner and a patterned owner inside the domain, and a
+  later count binder after the read. An explicit invocation is requested past the prefix, which ends at the
+  dispatch of a user callee over an empty supply.
 -/
 
 namespace KatLang.HeapInsertionCellsBornGuards
@@ -312,15 +317,25 @@ example (b : Builtin) (md : SequenceBuiltinMetadata) (args : List ResolvedArgume
 example (a : Nat) (s : EvalState) : firstUncovered (.demandNeedRecursive a) s = false := by
   simp [firstUncovered, Covered]
 
--- The CALLABLE projection that names a failed argument is the next uncovered request on that path.
-example (a : Nat) (s : EvalState) : firstUncovered (.projectNeedCallable a) s = true := by
-  simp [firstUncovered, Covered, Proven]
+-- Naming a failed argument can project a stored callable after the VALUE demand.
+example (a : Nat) (s : EvalState) : firstUncovered (.projectNeedCallable a) s = false := by
+  simp [firstUncovered, Covered]
 
 -- The constructor-level test accepts both bodies and refuses what `Covered` refuses.
 example (b : Builtin) (md : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     (env : ValEnv) : coveredB (.bindSequenceBuiltinArguments b md args ctx env) = true := rfl
 example (a : Nat) : coveredB (.demandNeedRecursive a) = true := rfl
-example (a : Nat) : coveredB (.projectNeedCallable a) = false := rfl
+example (a : Nat) : coveredB (.projectNeedCallable a) = true := rfl
+
+-- The zero-argument property access is covered for every access kind, owner, binding, resolved algorithm,
+-- context, value environment and request, a read and an invocation alike.
+example (kind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (a : Algorithm) (ctx : EvalCtx)
+    (env : ValEnv) (request : ZeroArgPropertyRequest) (s : EvalState) :
+    firstUncovered (.evalZeroArgPropertyAccessCounted kind owner binding a ctx env request) s = false := by
+  simp [firstUncovered, Covered]
+example (kind : ZeroArgPropertyAccessKind) (owner : Algorithm) (binding : PropDef) (a : Algorithm) (ctx : EvalCtx)
+    (env : ValEnv) (request : ZeroArgPropertyRequest) :
+    coveredB (.evalZeroArgPropertyAccessCounted kind owner binding a ctx env request) = true := rfl
 
 /-! ## The certified prefix reaches the first collection call and the first count binder -/
 
@@ -357,7 +372,8 @@ def isCollectionCall : EvalCall → Bool
 def blockCount : Expr := .algorithmExpr (alg [] [] [] [literalCount])
 /-- `{ 1 + 2, count(1) }`: an operator row precedes the call. -/
 def blockArithmetic : Expr := .algorithmExpr (alg [] [] [] [.binary .add (.num 1) (.num 2), literalCount])
-/-- `{ X = { 5 }; count(X) }`: the argument is suspended, so the property is not read before the binder. -/
+/-- `{ X = { 5 }; count(X) }`: the argument is suspended, so the property is not read before the binder.
+    The binder's item demand reads it. -/
 def blockProperty : Expr :=
   .algorithmExpr (algPrivate [] [] [("X", alg [] [] [] [.num 5])] [callF "count" [.resolve "X"]])
 /-- `{ 1 < 2, count(1) }`: the comparison's link loop precedes the call. -/
@@ -415,8 +431,9 @@ private def failingSlot : EvalCall → Bool
 -- reaches the CALLABLE projection after the cell's VALUE demand returns an error.
 #guard finishesAvoiding twoCounts firstUncovered
 #guard finishesAvoiding twoCounts firstUnchecked
-#guard !finishesAvoiding failingSecond firstUncovered
-#guard firstUncoveredIs (fun | .projectNeedCallable .. => true | _ => false) failingSecond
+#guard finishesAvoiding failingSecond firstUncovered
+#guard finishesAvoiding failingSecond firstUnchecked
+#guard certifiedUpTo (fun | .projectNeedCallable .. => true | _ => false) failingSecond
 -- Both binders are covered. Neither can be the first uncovered request.
 #guard !firstUncoveredIs isBinder failingSecond
 
@@ -431,20 +448,183 @@ private def listCount : Expr := .algorithmExpr (alg [] [] [] [callF "count" [.li
 #guard finishesAvoiding nestedCount firstUncovered
 #guard finishesAvoiding (forwarded "count") firstUncovered
 #guard finishesAvoiding gatedCount firstUncovered [[], ["x"]]
--- These count fixtures enter the binder before its probe or item demand reaches an uncovered request.
+-- Each alias chase occurs in the covered prefix, including the member-path selection.
 private def chasesAlias : EvalCall → Bool
   | .resolveAliasChase _ _ (.alias ..) .. => true
   | _ => false
 
-#guard firstUncoveredIs chasesAlias (oneHop "count")
-#guard firstUncoveredIs chasesAlias (twoHop "count")
-#guard firstUncoveredIs chasesAlias threeHop
-#guard firstUncoveredIs chasesAlias memberPath
-#guard firstUncoveredIs (fun | .evalZeroArgPropertyAccessCounted .. => true | _ => false) blockProperty
+#guard certifiedUpTo chasesAlias (oneHop "count")
+#guard finishesAvoiding (oneHop "count") firstUncovered
+#guard certifiedUpTo chasesAlias (twoHop "count")
+#guard finishesAvoiding (twoHop "count") firstUncovered
+#guard certifiedUpTo chasesAlias threeHop
+#guard finishesAvoiding threeHop firstUncovered
+#guard certifiedUpTo chasesAlias memberPath
+#guard finishesAvoiding memberPath firstUncovered
 #guard firstUncoveredIs (fun | .evalExplicitSequenceValueExprSlots .. => true | _ => false) listCount
-#guard !finishesAvoiding (oneHop "count") firstUncovered
-#guard !finishesAvoiding blockProperty firstUncovered
 #guard !finishesAvoiding listCount firstUncovered
+
+/-! ## A property read inside a count binder, and the binder after it
+
+`count(X)` suspends the written name `X`. Its binder probes the reference, misses, and demands the cell, whose
+evaluation requests `evalZeroArgPropertyAccessCounted`. That body is covered for every argument
+(`evalZeroArgPropertyAccessCounted_keeps`), so a run whose other requests are covered finishes inside the
+proved domain. The guards below locate the reads and the explicit invocation in public runs. -/
+
+private def isPropertyAccess : EvalCall → Bool
+  | .evalZeroArgPropertyAccessCounted .. => true
+  | _ => false
+
+private def readOf (exported : Bool) : EvaluatorDialogue.Stop
+  | .evalZeroArgPropertyAccessCounted _ _ binding _ _ _ request, _ =>
+    request.isRead && binding.exposure.isExported == exported
+  | _, _ => false
+
+private def endState (e : Expr) : EvalState :=
+  ((PublicRunBridge.runResultWith (evalFuel initialFuel) e []).runState EvalState.empty).2
+
+-- `count(X)` demands `X`: the read of the exported binding occurs in the certified prefix. The access is
+-- covered, so it is not the first uncovered request, and the run has no request outside the domain. The
+-- owning request publishes its one entry and releases its key.
+#guard valueIs (runResult blockProperty) (.atom 1)
+#guard certifiedUpTo isPropertyAccess blockProperty
+#guard stops blockProperty (readOf true)
+#guard !stops blockProperty (readOf false)
+#guard !firstUncoveredIs isPropertyAccess blockProperty
+#guard finishesAvoiding blockProperty firstUncovered
+#guard finishesAvoiding blockProperty firstUnchecked
+#guard (endState blockProperty).zeroArgPropertyCache.length == 1
+#guard (endState blockProperty).activeZeroArgProperties.isEmpty
+
+open KatLang.HeapInsertionPublicCount (propertyThenCount countOfProperty readOfProperty countAfterProperty)
+
+-- `X = { 5 }`, `count(X)`, `count(1)` is `blockProperty` with a second count row.
+example : propertyThenCount = .algorithmExpr
+    (algPrivate [] [] [("X", alg [] [] [] [.num 5])] [callF "count" [.resolve "X"], literalCount]) := rfl
+
+-- The ordinary run enters the first binder, the property read and the second binder. Their order at
+-- evaluator fuel 48 is `public_count_after_property`.
+#guard valueIs (runResult propertyThenCount) (.sequenceValue [.atom 1, .atom 1])
+#guard stops propertyThenCount countOfProperty
+#guard stops propertyThenCount readOfProperty
+#guard stops propertyThenCount countAfterProperty
+-- The second binder lies in the certified prefix, and the whole run is covered.
+#guard certifiedUpTo (countSlot 1) propertyThenCount
+#guard certifiedWith firstUnchecked (countSlot 1) propertyThenCount
+#guard finishesAvoiding propertyThenCount firstUncovered
+#guard finishesAvoiding propertyThenCount firstUnchecked
+-- Teeth: without the access body the prefix ends at the read, and the second binder is not certified.
+#guard !certifiedWith (fun c s => firstUncovered c s || isPropertyAccess c) (countSlot 1) propertyThenCount
+#guard certifiedWith (fun c s => firstUncovered c s || isPropertyAccess c) isPropertyAccess propertyThenCount
+-- Neither count binder's probe makes a reference hop, and no walk exhausts its bound.
+#guard stops propertyThenCount (fun c s => countOfProperty c s && atProbe 0 c s)
+#guard stops propertyThenCount (fun c s => countAfterProperty c s && atProbe 0 c s)
+#guard finishesAvoiding propertyThenCount HeapInsertionProbeSettles.exhaustedBinder
+
+/-- `X = { 5 }`, `count(X)`, `count(X)`: the second read finds the entry the first one published. -/
+private def propertyTwice : Expr :=
+  .algorithmExpr (algPrivate [] [] [("X", alg [] [] [] [.num 5])]
+    [callF "count" [.resolve "X"], callF "count" [.resolve "X"]])
+
+/-- On these fixtures a fresh read of `X` requests its output rows. Only the cache hit can return
+    the published five when every recursive request is incomplete. -/
+private def cachedRead : EvaluatorDialogue.Stop
+  | .evalZeroArgPropertyAccessCounted kind owner binding a ctx env .read, s =>
+    let read := EvalBody.evalZeroArgPropertyAccessCounted (evalFuel 0) kind owner binding a ctx env .read
+    binding.name == "X" && match (read.runState s).1 with
+      | .ok (.atom 5, 1) => true
+      | _ => false
+  | _, _ => false
+
+#guard valueIs (runResult propertyTwice) (.sequenceValue [.atom 1, .atom 1])
+#guard stops propertyTwice cachedRead
+#guard !stops blockProperty cachedRead
+#guard finishesAvoiding propertyTwice firstUncovered
+#guard (endState propertyTwice).zeroArgPropertyCache.length == 1
+
+/-- The two-count block with `X` local-only: the root records an activation, and the read is admitted in the
+    reader's own context. -/
+private def localProperty : Expr :=
+  .algorithmExpr (alg [] [] [privateLocalProp "X" (.localCapturedAncestorParams []) (alg [] [] [] [.num 5])]
+    [callF "count" [.resolve "X"], literalCount])
+
+#guard valueIs (runResult localProperty) (.sequenceValue [.atom 1, .atom 1])
+#guard stops localProperty (readOf false)
+#guard !stops localProperty (readOf true)
+#guard (endState localProperty).lexicalActivations.size == 1
+#guard (endState propertyThenCount).lexicalActivations.size == 0
+#guard certifiedUpTo (countSlot 1) localProperty
+#guard finishesAvoiding localProperty firstUncovered
+
+/-- `F(a) = { Q = { a }; P = { Q }; count(P) }`, `F(1)`, with `P` marked exported and `Q` local-only: the
+    detached evaluation of `P` reads `Q`, which is keyed on the activation it detaches. -/
+private def refusedRead : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] []
+      [privateLocalProp "Q" (.localCapturedAncestorParams []) (alg [] [] [] [.param "a"]),
+       privateProp "P" (alg [] [] [] [.resolve "Q"])]
+      [callF "count" [.resolve "P"]])]
+    [callF "F" [.num 1]])
+
+private def refusal : EvaluatorDialogue.Stop
+  | .evalZeroArgPropertyAccessCounted _ _ binding a ctx _ request, _ =>
+    request.isRead && localOnlyReadRefused binding a ctx
+  | _, _ => false
+
+private def refusesLocalOnly : Except Error Result → Bool
+  | .error e =>
+    match KatLang.CallReferenceGuards.innermost e with
+    | .localOnlyProperty .. => true
+    | _ => false
+  | .ok _ => false
+
+-- The refused read occurs in the certified prefix, and the run that reports it is covered to its end.
+#guard refusesLocalOnly (runResult refusedRead)
+#guard stops refusedRead refusal
+#guard taggedHit firstUncovered refusal refusedRead [] initialFuel
+#guard !stops propertyThenCount refusal
+#guard finishesAvoiding refusedRead firstUncovered
+
+/-- `X = { 1 / 0 }`, `count(X)`, `count(1)`: the owning request fails, publishes nothing and releases its key. -/
+private def failingProperty : Expr :=
+  .algorithmExpr (algPrivate [] [] [("X", alg [] [] [] [.binary .div (.num 1) (.num 0)])]
+    [callF "count" [.resolve "X"], literalCount])
+
+#guard match runResult failingProperty with
+  | .error e => KatLangTests.innermostIsDivByZero e
+  | .ok _ => false
+#guard certifiedUpTo isPropertyAccess failingProperty
+#guard finishesAvoiding failingProperty firstUncovered
+#guard (endState failingProperty).zeroArgPropertyCache.isEmpty
+#guard (endState failingProperty).activeZeroArgProperties.isEmpty
+-- The first row's failure ends the run: the second count is not reached.
+#guard !certifiedUpTo (countSlot 1) failingProperty
+
+/-- `Only(*xs) = xs`, `count(Only)`, `count(1)`: a patterned owner read property-style binds the empty supply
+    and pushes its one collector. -/
+private def collectingProperty : Expr :=
+  .algorithmExpr (algPrivate [] [] [("Only", algWithParameters (collecting "xs") [] [] [.param "xs"])]
+    [callF "count" [.resolve "Only"], literalCount])
+
+#guard valueIs (runResult collectingProperty) (.sequenceValue [.atom 0, .atom 1])
+#guard certifiedUpTo isPropertyAccess collectingProperty
+#guard certifiedUpTo (countSlot 1) collectingProperty
+#guard finishesAvoiding collectingProperty firstUncovered
+
+/-- `X = { 5 }`, `count(X())`: an explicit zero-supply invocation. -/
+private def invokedProperty : Expr :=
+  .algorithmExpr (algPrivate [] [] [("X", alg [] [] [] [.num 5])] [callF "count" [.call (.resolve "X") []]])
+
+private def invocation : EvaluatorDialogue.Stop
+  | .evalZeroArgPropertyAccessCounted _ _ _ _ _ _ request, _ => !request.isRead
+  | _, _ => false
+
+-- The ordinary run requests the access as an invocation, whose body is covered. The certified prefix ends
+-- before it: the dispatch of a user callee over an EMPTY supply is the first uncovered request.
+#guard valueIs (runResult invokedProperty) (.atom 1)
+#guard stops invokedProperty invocation
+#guard !certifiedUpTo isPropertyAccess invokedProperty
+#guard firstUncoveredIs (fun | .evalSuppliedCallCounted _ (.mk ..) [] .. => true | _ => false) invokedProperty
+#guard !finishesAvoiding invokedProperty firstUncovered
 
 #guard valueIs (runResult blockCount) (.atom 1)
 #guard certifiedUpTo isBinder literalCount
@@ -461,6 +641,30 @@ private def chasesAlias : EvalCall → Bool
 #guard !certifiedUpTo isBinder blockComparison
 -- The comparison row reaches its link loop before evaluation calls count in the next row.
 #guard firstUncoveredIs (fun | .evalComparisonLinksCounted .. => true | _ => false) blockComparison
+-- The later binder is reached and its literal settles on its first inspection.
+#guard reachedProbe blockComparison 0
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 3000000 in
+/-- The public replay of the comparison followed by `count(1)` completes at evaluator fuel 48.
+    This supplies the premise of `public_entry_settles_allFuel` beyond the covered prefix. -/
+theorem blockComparison_replay : ((PublicRunBridge.runResultWith (BreakpointReplay.openBreakAt
+    HeapInsertionProbeSettles.exhaustedBinder 48)
+    blockComparison []).runState EvalState.empty).1.isIncomplete = false := by
+  let prepared := Expr.algorithmExpr (.mk none [] [] []
+    [.comparison (.num 1) [⟨.lt, .num 2⟩], literalCount] (some (.syntax 0)))
+  have identified : (identifyPropertyExpr blockComparison).run' 0 = prepared := by
+    simp only [blockComparison, prepared, literalCount, callF, alg, identifyPropertyExpr,
+      identifyPropertyAlgorithm, List.mapM, List.mapM.loop]
+    rfl
+  rw [ValidationFrame.runResultWith_split_pure, identified]
+  cases checkProgramAdmission prepared with
+  | error violation => cases violation <;> rfl
+  | ok _ => dsimp only [prepared]; cbv
+
+/-- info: 'KatLang.HeapInsertionProbeSettles.public_entry_settles_allFuel' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionProbeSettles.public_entry_settles_allFuel
+
 -- A run that reaches no collection binder certifies none.
 #guard !certifiedUpTo isBinder (.algorithmExpr (alg [] [] [] [.num 7]))
 -- The take consumer is the last certified entry. Its binder is the immediate child in the ordinary history.
@@ -506,6 +710,15 @@ example : NonDescendingHop (evalFuel 50) 0 selfLoop 0 0 := by
 
 /-- info: 'KatLang.HeapInsertionCellsBorn.covered_keeps' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionCellsBorn.covered_keeps
+
+/-- info: 'KatLang.HeapInsertionCellsBorn.evalZeroArgPropertyAccessCounted_keeps' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionCellsBorn.evalZeroArgPropertyAccessCounted_keeps
+
+/-- info: 'KatLang.HeapInsertionCellsBorn.covered_run_post' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionCellsBorn.covered_run_post
+
+/-- info: 'KatLang.HeapInsertionPublicCount.public_count_after_property' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionPublicCount.public_count_after_property
 
 /-- info: 'KatLang.HeapInsertionCellsBorn.body_of_remaining_bounds' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionCellsBorn.body_of_remaining_bounds

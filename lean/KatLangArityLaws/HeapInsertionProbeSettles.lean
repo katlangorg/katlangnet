@@ -60,7 +60,7 @@ and errors on any heap and certifies settling misses at the actual binder entrie
 * **§9. Reached binder entries.** Every production binder returning a retained slice satisfies `ProbeSettles`
   (`retained_exit_settles`). On a miss, `distinguishes_iff` identifies the next address and state that would
   have to distinguish the two bounds. `public_entry_settles` applies to every probing binder of a public run
-  whose E-26 replay finds no exhausted walk.
+  whose E-26 replay completes. One such public replay certifies every evaluator fuel (`public_entry_settles_allFuel`).
 
 NOT proved here: `CellsBorn` on every reachable state. `HeapInsertionCellsBorn.lean` derives E-5's address facts at
 every reached request, proves `bornSusp_fresh`'s premises at every direct allocation of a suspended expression from
@@ -1940,32 +1940,6 @@ private theorem entrySettles_of_quiet {entry : EvaluatorDialogue.Entry}
   simp [exhaustedBinder, hi, hlen, hb, ha] at quiet
   exact ⟨_, Nat.le_refl _, settles_of_no_residual _ _ _ _ quiet⟩
 
-/-- Every public program, with its actual root-row input facts. If the E-26 replay completes at fuel `n`, either
-    the wrapper refuses before its first request, or each binder it reaches in the ordinary history at `n`
-    satisfies `ProbeSettles` past its arity gate. A binder's walk is measured against its own entry heap;
-    `n` controls the evaluator recursion. The same root request and continuation serve the production evaluator. -/
-theorem public_entry_settles (program : Expr) (rows : RootRowInputs) (n : Nat)
-    (replay : ((PublicRunBridge.runResultWith (BreakpointReplay.openBreakAt exhaustedBinder n) program rows).runState
-      EvalState.empty).1.isIncomplete = false) :
-    (∃ err : Error, ∀ rec, (PublicRunBridge.runResultWith rec program rows).runState EvalState.empty =
-      (.error err, EvalState.empty)) ∨
-    ∃ (root : EvalCall) (k : root.Ret → EvalM Result),
-      (∀ rec, (PublicRunBridge.runResultWith rec program rows).runState EvalState.empty =
-        (rec root >>= k).runState EvalState.empty) ∧
-      ∀ e ∈ (EvaluatorDialogue.history (fun _ _ => false) n root EvalState.empty).entries, EntrySettles e := by
-  rcases public_entry_minted program rows MintWorld.empty with ⟨err, he⟩ | ⟨root, k, _, _, he⟩
-  · exact .inl ⟨err, fun rec => he rec _⟩
-  refine .inr ⟨root, k, fun rec => he rec _, ?_⟩
-  rw [he, EvalM.bind_runState] at replay
-  have hr := congrArg Prod.snd (BreakpointReplay.openBreakAt_ordered_prefix exhaustedBinder n root EvalState.empty)
-  cases hstop : EvaluatorDialogue.firstStop exhaustedBinder
-      (EvaluatorDialogue.history (fun _ _ => false) n root EvalState.empty).entries with
-  | none => exact fun e hm => entrySettles_of_quiet (all_quiet _ (by rw [hstop]; rfl) e hm)
-  | some es =>
-    simp only [hstop] at hr
-    rw [hr] at replay
-    cases replay
-
 section FuelHistory
 
 open EvaluatorCore EvaluatorDialogue BreakpointReplay Lean.Order
@@ -2020,5 +1994,44 @@ theorem entrySettles_allFuel {d : Nat} {c : EvalCall} {s : EvalState}
 #guard_msgs (whitespace := lax) in #print axioms entrySettles_allFuel
 
 end FuelHistory
+
+/-- One completed public replay certifies every arity-correct binder at every evaluator fuel,
+    including binders reached inside an argument or after a request outside the birth proof.
+    Each probe settles within its own entry heap size. The public wrapper may finish with
+    an ordinary error. -/
+theorem public_entry_settles_allFuel (program : Expr) (rows : RootRowInputs) (d : Nat)
+    (replay : ((PublicRunBridge.runResultWith (BreakpointReplay.openBreakAt exhaustedBinder d) program rows).runState
+      EvalState.empty).1.isIncomplete = false) :
+    (∃ err : Error, ∀ rec, (PublicRunBridge.runResultWith rec program rows).runState EvalState.empty =
+      (.error err, EvalState.empty)) ∨
+    ∃ (root : EvalCall) (k : root.Ret → EvalM Result),
+      (∀ rec, (PublicRunBridge.runResultWith rec program rows).runState EvalState.empty =
+        (rec root >>= k).runState EvalState.empty) ∧
+      ∀ n, ∀ e ∈ (EvaluatorDialogue.history (fun _ _ => false) n root EvalState.empty).entries, EntrySettles e := by
+  rcases public_entry_minted program rows MintWorld.empty with ⟨err, he⟩ | ⟨root, k, _, _, he⟩
+  · exact .inl ⟨err, fun rec => he rec _⟩
+  refine .inr ⟨root, k, fun rec => he rec _, entrySettles_allFuel (d := d) ?_⟩
+  rw [he, EvalM.bind_runState] at replay
+  rcases hr : (BreakpointReplay.openBreakAt exhaustedBinder d root).runState EvalState.empty with ⟨out, t⟩
+  rw [hr] at replay
+  change out.isIncomplete = false
+  apply Bool.eq_false_iff.mpr
+  intro hi
+  rw [Except.isIncomplete_eq_true hi] at replay
+  cases replay
+
+/-- Settlement at the fuel used for the public replay. -/
+theorem public_entry_settles (program : Expr) (rows : RootRowInputs) (n : Nat)
+    (replay : ((PublicRunBridge.runResultWith (BreakpointReplay.openBreakAt exhaustedBinder n) program rows).runState
+      EvalState.empty).1.isIncomplete = false) :
+    (∃ err : Error, ∀ rec, (PublicRunBridge.runResultWith rec program rows).runState EvalState.empty =
+      (.error err, EvalState.empty)) ∨
+    ∃ (root : EvalCall) (k : root.Ret → EvalM Result),
+      (∀ rec, (PublicRunBridge.runResultWith rec program rows).runState EvalState.empty =
+        (rec root >>= k).runState EvalState.empty) ∧
+      ∀ e ∈ (EvaluatorDialogue.history (fun _ _ => false) n root EvalState.empty).entries, EntrySettles e := by
+  rcases public_entry_settles_allFuel program rows n replay with early | ⟨root, k, run, entries⟩
+  · exact .inl early
+  · exact .inr ⟨root, k, run, entries n⟩
 
 end KatLang.HeapInsertionProbeSettles

@@ -6,7 +6,9 @@ import KatLangArityLaws.HeapInsertionCellsBorn
 E-5 supplies a live starting address at every public addressed collection binder. A successful
 walk that exhausts this bound must revisit or increase an address on at least one hop. The
 original entry heap already contains the suspension responsible for such a hop. A distinguishing
-extra walk must also change the full residual answer given by `distinguishes_iff`.
+extra walk must also change the full residual answer given by `distinguishes_iff`. At any reached
+addressed public probe, `public_probeFuel_iff_bounded` reduces stability for every insertion length
+to the first positive lengths through the residual heap size.
 -/
 
 open KatLang KatLang.EvaluatorCore KatLang.EvaluatorDialogue
@@ -126,5 +128,154 @@ theorem public_probe_boundary (program : Expr) (rows : RootRowInputs) :
   rw [items] at allItems
   have live := (allItems ci List.mem_cons_self).1 a addr
   exact ⟨live, fun _ _ exhausted => exhausted_birth live exhausted⟩
+
+private abbrev Neutral (rec : EvalRec) (t : EvalState) (a k : Nat) : Prop :=
+  (EvalBody.retainedCellSlice? rec k a).runState t = (.ok none, t)
+
+private def FirstDifference (rec : EvalRec) (t : EvalState) (a k : Nat) : Prop :=
+  ¬ Neutral rec t a k ∧ ∀ j < k, Neutral rec t a j
+
+private theorem firstDifference_unique {rec t a n m}
+    (hn : FirstDifference rec t a n) (hm : FirstDifference rec t a m) : n = m := by
+  rcases Nat.lt_trichotomy n m with lt | eq | gt
+  · exact False.elim (hn.1 (hm.2 _ lt))
+  · exact eq
+  · exact False.elim (hm.1 (hn.2 _ gt))
+
+private theorem firstDifference_live {rec t a k} (h : FirstDifference rec t a k) : a < t.needs.size := by
+  apply Classical.byContradiction
+  intro absent
+  have he : t.needs[a]? = none := Array.getElem?_eq_none (by omega)
+  cases k with
+  | zero => exact h.1 rfl
+  | succ k =>
+    apply h.1
+    unfold Neutral
+    rw [EvalBody.retainedCellSlice?, get_bind_run, he]
+    rfl
+
+/-- Before the first distinguishing inspection, each step is a hop that leaves the
+    full state unchanged. Its successor has first difference exactly one inspection sooner. -/
+private theorem firstDifference_next {rec t a n} (h : FirstDifference rec t a (n+2)) :
+    ∃ b, FirstDifference rec t b (n+1) := by
+  have one := h.2 1 (by omega)
+  cases hr : residual? rec 1 a t with
+  | none =>
+    exact False.elim (h.1 ((settles_run (settles_of_no_residual rec 1 a t hr) _ (by omega)).trans one))
+  | some p =>
+    obtain ⟨b, u⟩ := p
+    have zero := run_at_residual rec 1 a t b u hr 0
+    have same := congrArg Prod.snd (one.symm.trans zero)
+    change t = u at same
+    subst u
+    have step (k : Nat) : Neutral rec t a (k+1) ↔ Neutral rec t b k := by
+      unfold Neutral
+      rw [Nat.add_comm k 1, run_at_residual rec 1 a t b t hr k]
+    exact ⟨b, fun neutral => h.1 ((step _).2 neutral),
+      fun j lt => (step _).1 (h.2 _ (by omega))⟩
+
+private theorem firstDifference_length {rec t} :
+    ∀ n a, FirstDifference rec t a n → ∀ available : List Nat,
+      (∀ b j, FirstDifference rec t b j → j ≤ n → b ∈ available) → n ≤ available.length
+  | 0, _, _, _, _ => Nat.zero_le _
+  | 1, a, h, available, all => by
+    have member := all a 1 h (Nat.le_refl _)
+    cases available with
+    | nil => cases member
+    | cons x xs => simp
+  | Nat.succ (Nat.succ n), a, h, available, all => by
+    obtain ⟨b, next⟩ := firstDifference_next h
+    have ha := all a _ h (Nat.le_refl _)
+    have bound := firstDifference_length (n+1) b next (available.erase a) (fun x j hj le => by
+      have ne : x ≠ a := by
+        intro eq
+        subst x
+        have := firstDifference_unique h hj
+        omega
+      exact (List.mem_erase_of_ne ne).2 (all x j hj (by omega)))
+    have len := List.length_erase_of_mem ha
+    omega
+
+/-- A residual walk differs from the original miss at some extra fuel exactly when one
+    of the first heap-size positive extra fuels differs. Equality here includes the full state. -/
+theorem residual_difference_iff_bounded (rec : EvalRec) (t : EvalState) (a : Nat) :
+    (∃ k, (EvalBody.retainedCellSlice? rec k a).runState t ≠ (.ok none, t)) ↔
+      ∃ k, 0 < k ∧ k ≤ t.needs.size ∧ (EvalBody.retainedCellSlice? rec k a).runState t ≠ (.ok none, t) := by
+  constructor
+  · rintro ⟨k, bad⟩
+    have first : ∀ n, ¬ Neutral rec t a n → ∃ j, FirstDifference rec t a j := by
+      intro n
+      induction n using Nat.strongRecOn with
+      | ind n ih =>
+        intro hn
+        by_cases prev : ∃ j < n, ¬ Neutral rec t a j
+        · obtain ⟨j, lt, hj⟩ := prev
+          exact ih j lt hj
+        · exact ⟨n, hn, fun j lt => Classical.byContradiction (fun hj => prev ⟨j, lt, hj⟩)⟩
+    obtain ⟨j, hj⟩ := first k bad
+    have bound := firstDifference_length j a hj (List.range t.needs.size)
+      (fun _ _ h _ => List.mem_range.mpr (firstDifference_live h))
+    have pos : 0 < j := by
+      cases j with
+      | zero => exact False.elim (hj.1 rfl)
+      | succ _ => omega
+    exact ⟨j, pos, by simpa using bound, hj.1⟩
+  · rintro ⟨k, _, _, bad⟩
+    exact ⟨k, bad⟩
+
+/-- If extending the original probe distinguishes at any length, there is a positive
+    distinguishing length bounded by the residual heap. The prefix of original inspections
+    may change the state, so the bound uses the heap after that prefix. -/
+theorem distinguishes_iff_bounded (rec : EvalRec) (a : Nat) (s : EvalState) :
+    (∃ k, ¬ FuelStable rec k a s) ↔
+      ∃ b t k, residual? rec s.needs.size a s = some (b, t) ∧ 0 < k ∧ k ≤ t.needs.size ∧
+        (EvalBody.retainedCellSlice? rec k b).runState t ≠ (.ok none, t) := by
+  constructor
+  · rintro ⟨k, bad⟩
+    obtain ⟨b, t, hr, h⟩ := (distinguishes_iff rec k a s).1 bad
+    obtain ⟨j, pos, len, diff⟩ := (residual_difference_iff_bounded rec t b).1 ⟨k, h⟩
+    exact ⟨b, t, j, hr, pos, len, diff⟩
+  · rintro ⟨b, t, k, hr, _, _, diff⟩
+    exact ⟨k, (distinguishes_iff rec k a s).2 ⟨b, t, hr, diff⟩⟩
+
+/-- A finite full-state criterion for every reached addressed probe, including exhausted
+    misses after an uncovered request. Both the public entry and its root-row inputs are
+    the ordinary evaluator's. No replay or heap invariant is needed. -/
+theorem public_probeFuel_iff_bounded (program : Expr) (rows : RootRowInputs) :
+    (∃ err : Error, ∀ rec, (PublicRunBridge.runResultWith rec program rows).runState EvalState.empty =
+      (.error err, EvalState.empty)) ∨
+    ∃ (root : EvalCall) (cont : root.Ret → EvalM Result),
+      (∀ rec, (PublicRunBridge.runResultWith rec program rows).runState EvalState.empty =
+        (rec root >>= cont).runState EvalState.empty) ∧
+      ∀ n, ∀ e ∈ (EvaluatorDialogue.history (fun _ _ => false) n root EvalState.empty).entries,
+        ∀ b md args ctx env ci rest a,
+        e.call = .bindSequenceBuiltinArguments b md args ctx env →
+        collectSequenceCallableCallItems args = ci :: rest → rest.length = md.suffixArgs.length →
+        b.readsRetainedCollector = true → ci.need? = some a →
+        a < e.state.needs.size ∧ ((∀ k, ProbeFuel evalUnbounded b args k e.state) ↔
+          ∀ next t, residual? evalUnbounded e.state.needs.size a e.state = some (next, t) →
+            ∀ j, 0 < j → j ≤ t.needs.size →
+              (EvalBody.retainedCellSlice? evalUnbounded j next).runState t = (.ok none, t)) := by
+  rcases public_probe_boundary program rows with refuses | ⟨root, cont, pub, entries⟩
+  · exact .inl refuses
+  refine .inr ⟨root, cont, pub, ?_⟩
+  intro n e he b md args ctx env ci rest a call items _arity reads address
+  refine ⟨(entries n e he b md args ctx env ci rest a call items address).1, ?_⟩
+  constructor
+  · intro stable next t hr j _ _
+    exact (fuelStable_at_residual hr).1 (stable j ci rest a items reads address)
+  · intro bounded k ci' rest' a' items' _ address'
+    rw [items] at items'
+    cases items'
+    rw [address] at address'
+    cases address'
+    apply Classical.byContradiction
+    intro bad
+    obtain ⟨next, t, j, hr, pos, len, diff⟩ :=
+      (distinguishes_iff_bounded evalUnbounded a e.state).1 ⟨k, bad⟩
+    exact diff (bounded next t hr j pos len)
+
+/-- info: 'KatLang.HeapInsertionProbeBoundary.public_probeFuel_iff_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms public_probeFuel_iff_bounded
 
 end KatLang.HeapInsertionProbeBoundary

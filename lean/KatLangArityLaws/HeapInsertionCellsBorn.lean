@@ -55,14 +55,17 @@ What every one of them owes is the activation bound of what it passes on (`CallP
 of its result, bounded stored identities and supplies) and `Reached` across its own writes. The address half is
 already at every request (§2). `HeapInsertionCellsBornBodies.lean` extends the proved domain through prepared output, row evaluation,
 counted expression dispatch except indexing, the zero-argument heads described by `DirectZero`, both lexical
-lookups, the alias-target wrappers, the operators up to a comparison's link loop, the recursive VALUE demand
-of every cell and every collection binder.
+lookups, the alias chase and its projections, the zero-argument property access, the operators up to a
+comparison's link loop, the recursive VALUE demand of every cell and every collection binder.
 `HeapInsertionCellsBornPrefix.lean` carries the combined precondition through the first uncovered request.
 E-37's `BodyMinted` constrains the mint world at request endpoints. The separate module
 `HeapInsertionPublicCount.lean` proves the written-slot path from a public expression root and a
 forwarded-slot path from a public algorithm root. It also proves whole-history fuel stability
-for two consecutive count calls, including a run whose second demand memoizes an ordinary error, and
-it carries `CellsBorn` to the second binder through the first binder's execution (`public_count_pair_born`).
+for two consecutive count calls, including a run whose second demand memoizes an ordinary error.
+Every reached request of either program satisfies the combined precondition at every evaluator fuel,
+and both exit heaps at fuel 48 satisfy `CellsBorn` (`public_count_pair_reached`).
+`public_count_after_property` carries the contract through a property read and its publication to a later
+count binder of the same public run.
 -/
 
 namespace KatLang.HeapInsertionCellsBorn

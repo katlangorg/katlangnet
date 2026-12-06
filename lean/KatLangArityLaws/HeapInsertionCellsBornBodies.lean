@@ -7,10 +7,9 @@ Prepared output records the algorithm activation before any row runs. The row lo
 bounds across spread and ordinary rows. Counted expression dispatch, zero-argument dispatch,
 callee resolution and the count consumer pass those bounds to their recursive requests. Both
 lexical lookups are covered on every route of the selection: a miss in the head reaches the
-enclosing levels and the opens (`HeapInsertionCellsBornLookup.lean`). The alias-target wrappers,
-the chase of an algorithm that is no alias, the call's alias normalization, the user arm of the
-supplied dispatch over a nonempty supply and the unary, binary and comparison operators only
-pass bounded inputs on. A user head of distinct fixed and collecting names transports the
+enclosing levels and the opens (`HeapInsertionCellsBornLookup.lean`). The alias-target wrappers, the call's alias normalization, the user arm
+of the supplied dispatch over a nonempty supply and the unary, binary and comparison operators
+pass bounded inputs to their recursive requests. A user head of distinct fixed and collecting names transports the
 supplied cells and allocates its collectors before passing the binding context to the body.
 Collection-item demand preserves the bounds on both VALUE and alias-projection outcomes. A
 supplied VALUE passes its receiver and caller bounds through each link route.
@@ -19,9 +18,15 @@ outcome, an evaluating cell, and a suspended cell's two writes around its comput
 value, a written expression or its invocation plan, a collector's materialization or a deferred
 application. Every collection binder (`bindSequenceBuiltinArguments_keeps`) covers the arity gate, the
 retained-collector probe on a hit and on a miss, the item demand, the controls and each return.
-`Covered` specifies the proved domain. Other user heads, the CALLABLE projection, property reads, the chase
-of an alias, the comparison link loop and the consumers of builtins other than `count` still require
-preservation proofs.
+The alias's static path keeps the enclosing visits. Its runtime route can allocate a binding cell,
+project it while serving the reader, and continue the chase with the published identity. Both writes
+of the CALLABLE shell preserve the heap invariant. The zero-argument property access
+(`evalZeroArgPropertyAccessCounted_keeps`) covers every request: an exported binding's detached and served
+evaluation, a refused and an admitted local-only read, and the publication law on a cache hit, a re-entrant
+request and an owning request that succeeds or fails, for a read and for an invocation. Its head binds the
+empty supply, whatever its patterns (`emptySupply_bsound`). `Covered` specifies the proved domain.
+Other user heads over a nonempty supply, the comparison link loop and consumers other than `count` still
+require preservation proofs.
 -/
 
 namespace KatLang.HeapInsertionCellsBorn
@@ -1212,14 +1217,23 @@ stored suspensions and asks the evaluator for static selections in their stored 
 `Reached.stored` bounds. Its own steps write nothing but input records, so a walk that exhausts the entry
 heap's size leaves a reached state exactly as a hit and a terminal miss do. -/
 
+/-- The structure callback of a path step carries its enclosing chase's visits. -/
+private abbrev chaseStructure (rec : EvalRec) (project : Bool) (visited : List AliasChaseKey)
+    (receiver : Algorithm) (stepCtx : EvalCtx) : EvalM (Option Algorithm) := do
+  match ← rec.resolveAliasChase false project receiver stepCtx visited none with
+  | .identity found _ => pure (some found)
+  | _ => pure none
+
 /-- The static structure of a path step's receiver: one structure chase in the step's context. -/
-private theorem structureVia_bsound {rec : EvalRec} (hr : BoundedRec rec) (receiver : Algorithm) (stepCtx : EvalCtx)
+private theorem structureVia_bsound {rec : EvalRec} (hr : BoundedRec rec) (project : Bool) (visited : List AliasChaseKey)
+    (receiver : Algorithm) (stepCtx : EvalCtx)
     {P : EvalState → Prop} (mono : GMono P)
     (hp : ∀ s, P s → BAlg s.lexicalActivations.size receiver ∧ BCtx s.lexicalActivations.size stepCtx) :
-    BSound P (HeapInsertionBinderExits.structureVia rec receiver stepCtx)
+    BSound P (chaseStructure rec project visited receiver stepCtx)
       (fun o s => bnd s.lexicalActivations.size o) := by
-  unfold HeapInsertionBinderExits.structureVia
-  refine BSound.bind (chase_bound hr false false receiver stepCtx hp) mono (fun chased => ?_)
+  unfold chaseStructure
+  refine BSound.bind (call_bound hr (.resolveAliasChase false project receiver stepCtx visited none)
+    (fun s h => ⟨(hp s h).1, (hp s h).2, fun _ _ => trivial, fun _ e => nomatch e⟩)) mono (fun chased => ?_)
   cases chased with
   | identity found last => exact BSound.pure _ (fun _ h x e => by cases e; exact h.2.1)
   | valueView alias => exact BSound.pure _ (fun _ _ _ e => nomatch e)
@@ -1227,19 +1241,20 @@ private theorem structureVia_bsound {rec : EvalRec} (hr : BoundedRec rec) (recei
 
 /-- The member steps of a static path: each receiver's structure is asked in the step's context, and each
     declared member is wired to its receiver there. -/
-private theorem navigate_bsound {rec : EvalRec} (hr : BoundedRec rec) (stepCtx : EvalCtx) (notStatic : Error) :
+private theorem navigate_bsound {rec : EvalRec} (hr : BoundedRec rec) (project : Bool) (visited : List AliasChaseKey)
+    (stepCtx : EvalCtx) (notStatic : Error) :
     ∀ (steps : List Ident) (value : Algorithm) (last : Option ResolvedProperty) (receiverName : String)
       {P : EvalState → Prop}, GMono P →
       (∀ s, P s → BAlg s.lexicalActivations.size value ∧ bnd s.lexicalActivations.size last ∧
         BCtx s.lexicalActivations.size stepCtx) →
-      BSound P (aliasStepNavigateWith (HeapInsertionBinderExits.structureVia rec) stepCtx notStatic value last
+      BSound P (aliasStepNavigateWith (chaseStructure rec project visited) stepCtx notStatic value last
         receiverName steps) (fun o s => bnd s.lexicalActivations.size o)
   | [], value, last, _, P, _, hp => by
     rw [aliasStepNavigateWith]
     exact BSound.pure _ (fun s h => (hp s h).2.1)
   | member :: rest, value, last, receiverName, P, mono, hp => by
     rw [aliasStepNavigateWith]
-    refine BSound.bind (structureVia_bsound hr value stepCtx mono (fun s h => ⟨(hp s h).1, (hp s h).2.2⟩)) mono
+    refine BSound.bind (structureVia_bsound hr project visited value stepCtx mono (fun s h => ⟨(hp s h).1, (hp s h).2.2⟩)) mono
       (fun found => ?_)
     cases found with
     | none => exact BSound.error _
@@ -1258,7 +1273,7 @@ private theorem navigate_bsound {rec : EvalRec} (hr : BoundedRec rec) (stepCtx :
           have mr : GMono (fun s => P s ∧ bnd s.lexicalActivations.size (some receiver)) :=
             mono.and (fun _ _ g h => Bnd.mono g.2 (some receiver) h)
           refine bind_keep mr noteMemberAccess_bsound (fun _ => ?_)
-          refine navigate_bsound hr stepCtx notStatic rest _ _ _ mr (fun s h => ?_)
+          refine navigate_bsound hr project visited stepCtx notStatic rest _ _ _ mr (fun s h => ?_)
           have hrec : BAlg s.lexicalActivations.size receiver := h.2 receiver rfl
           have hb := bnd_lookupPropDefAny hrec hprop
           have wired := childOfInContext_bnd hrec hb (hp s h.1).2.2
@@ -1266,11 +1281,12 @@ private theorem navigate_bsound {rec : EvalRec} (hr : BoundedRec rec) (stepCtx :
 
 /-- The binding a static path selects: the noted lexical lookup of its head name, or its block head wired to
     the site, then the member steps. -/
-private theorem staticPathSelect_bsound {rec : EvalRec} (hr : BoundedRec rec) (owner : Algorithm) (target : Expr)
+private theorem staticPathSelect_bsound {rec : EvalRec} (hr : BoundedRec rec) (project : Bool) (visited : List AliasChaseKey)
+    (owner : Algorithm) (target : Expr)
     (stepCtx : EvalCtx) {P : EvalState → Prop} (mono : GMono P)
     (hp : ∀ s, P s → BAlg s.lexicalActivations.size owner ∧ BExpr s.lexicalActivations.size target ∧
       BCtx s.lexicalActivations.size stepCtx) :
-    BSound P (staticPathSelectWith (HeapInsertionBinderExits.structureVia rec) owner target stepCtx)
+    BSound P (staticPathSelectWith (chaseStructure rec project visited) owner target stepCtx)
       (fun r s => bnd s.lexicalActivations.size r) := by
   unfold staticPathSelectWith
   split
@@ -1279,19 +1295,411 @@ private theorem staticPathSelect_bsound {rec : EvalRec} (hr : BoundedRec rec) (o
     refine BSound.bind (lookupNoted_bsound mono (fun s h => ⟨(hp s h).1, (hp s h).2.2⟩)) mono (fun resolved => ?_)
     have mr : GMono (fun s => P s ∧ bnd s.lexicalActivations.size resolved) :=
       mono.and (fun _ _ g h => Bnd.mono g.2 resolved h)
-    refine BSound.bind (navigate_bsound hr stepCtx _ steps resolved.alg (some resolved) name mr
+    refine BSound.bind (navigate_bsound hr project visited stepCtx _ steps resolved.alg (some resolved) name mr
       (fun s h => ⟨h.2.2.2, fun x e => by cases e; exact h.2, (hp s h.1).2.2⟩)) mr (fun found => ?_)
     cases found with
     | some r => exact BSound.pure _ (fun _ h => h.2 r rfl)
     | none => exact BSound.error _
   · rename_i block steps hpath
-    refine BSound.bind (navigate_bsound hr stepCtx _ steps (wireToCaller stepCtx block) none _ mono
+    refine BSound.bind (navigate_bsound hr project visited stepCtx _ steps (wireToCaller stepCtx block) none _ mono
       (fun s h => ⟨wireToCaller_bnd (hp s h).2.2 (bnd_staticAliasPath_head (hp s h).2.1 hpath),
         (fun _ e => nomatch e), (hp s h).2.2⟩)) mono (fun found => ?_)
     cases found with
     | some r => exact BSound.pure _ (fun _ h => h.2 r rfl)
     | none => exact BSound.error _
   · exact BSound.error _
+
+/-- Checking the runtime route of a static receiver navigates with the enclosing visits.
+    The final structure projection receives the selected member's current scope bound. -/
+private theorem aliasRoute_bsound {rec : EvalRec} (hr : BoundedRec rec) (visited : List AliasChaseKey)
+    (receiver : Expr) (ctx : EvalCtx) {P : EvalState → Prop} (mono : GMono P)
+    (hp : ∀ s, P s → BExpr s.lexicalActivations.size receiver ∧ BCtx s.lexicalActivations.size ctx) :
+    BSound P (aliasRouteIsIntrinsicWith (chaseStructure rec true visited) receiver ctx) (fun _ _ => True) := by
+  let notStatic := Error.illegalInEval (aliasTargetNotStaticPathMessage (openExprName receiver))
+  have finish (found : Option ResolvedProperty) {R : EvalState → Prop} (mr : GMono R)
+      (hb : ∀ t, R t → bnd t.lexicalActivations.size found ∧ BCtx t.lexicalActivations.size ctx) :
+      BSound R (do
+        let nav ← match found with
+          | some p => chaseStructure rec true visited p.alg ctx
+          | none => .error notStatic
+        match selectDotEdge ctx receiver "Algorithm" nav with
+        | .ok (.miss .algorithm) => pure true
+        | _ => pure false) (fun _ _ => True) := by
+    cases found with
+    | none => exact BSound.throw_bind _ _
+    | some p =>
+      refine bind_keep mr ((structureVia_bsound hr true visited p.alg ctx mr
+        (fun s h => ⟨((hb s h).1 p rfl).2.2, (hb s h).2⟩)).post (fun _ _ _ => trivial)) (fun nav => ?_)
+      dsimp only
+      split <;> exact BSound.pure _ (fun _ _ => trivial)
+  unfold aliasRouteIsIntrinsicWith
+  dsimp only
+  split
+  · rename_i name steps path
+    split
+    · rename_i owner rest stack
+      refine BSound.bind (lookupNoted_bsound mono (fun s h => ⟨(hp s h).2.1 owner
+        (by rw [stack]; exact List.mem_cons_self), (hp s h).2⟩)) mono (fun resolved => ?_)
+      have mr : GMono (fun s => P s ∧ bnd s.lexicalActivations.size resolved) :=
+        mono.and (fun _ _ g h => Bnd.mono g.2 resolved h)
+      refine BSound.bind (navigate_bsound hr true visited ctx _ steps resolved.alg (some resolved) name mr
+        (fun s h => ⟨h.2.2.2, fun _ he => by cases he; exact h.2, (hp s h.1).2⟩)) mr (fun found => ?_)
+      exact finish found (mr.and (fun _ _ g h => Bnd.mono g.2 found h)) (fun s h => ⟨h.2, (hp s h.1.1).2⟩)
+    · exact BSound.throw_bind _ _
+  · rename_i block steps path
+    refine BSound.bind (navigate_bsound hr true visited ctx _ steps (wireToCaller ctx block) none _ mono
+      (fun s h => ⟨wireToCaller_bnd (hp s h).2 (bnd_staticAliasPath_head (hp s h).1 path),
+        (fun _ he => nomatch he), (hp s h).2⟩)) mono (fun found => ?_)
+    exact finish found (mono.and (fun _ _ g h => Bnd.mono g.2 found h)) (fun s h => ⟨h.2, (hp s h.1).2⟩)
+  · exact BSound.throw_bind _ _
+
+/-- The runtime-step test preserves the birth invariant when the receiver route succeeds
+    and when an ordinary error selects the runtime row. -/
+theorem aliasStepIsRuntime_keeps : bornContract.BodyAt (fun c =>
+    ∃ a target ctx visited, c = .aliasStepIsRuntime a target ctx visited) := by
+  apply bodyAt_of_bounds
+  rintro rec hr _ c s ⟨a, target, ctx, visited, rfl⟩ hp
+  apply bounds_from_run (s := s) _ hp
+  let c := EvalCall.aliasStepIsRuntime a target ctx visited
+  have mono := gmono_pre c
+  change BSound (Inputs c) (EvalBody.aliasStepIsRuntime rec a target ctx visited) (fun _ _ => True)
+  unfold EvalBody.aliasStepIsRuntime
+  split
+  · exact BSound.pure _ (fun _ _ => trivial)
+  · split
+    · rename_i receiver name fallback he
+      split
+      · exact BSound.pure _ (fun _ _ => trivial)
+      · have hb (t : EvalState) (p : Inputs c t) :
+            BExpr t.lexicalActivations.size receiver ∧ BCtx t.lexicalActivations.size (ctx.push a) := by
+          exact ⟨p.2.2.1.1, push_bnd p.2.1 p.2.2.2.1⟩
+        refine bind_keep mono (BSound.attempt (Q := fun _ _ => True) ?_ |>.post (fun _ _ _ => trivial))
+          (fun outcome => ?_)
+        · split
+          · exact aliasRoute_bsound hr visited receiver (ctx.push a) mono hb
+          · exact call_bound hr (.algorithmIntrinsicRoute receiver (ctx.push a)) hb
+        · cases outcome <;> exact BSound.pure _ (fun _ _ => trivial)
+    · exact BSound.pure _ (fun _ _ => trivial)
+
+/-- A CALLABLE publication changes only the callable field at its own address.
+    A published identity must be bounded by the activations in the post-demand heap. -/
+private theorem writeCallable_bsound {P : EvalState → Prop} (a : Nat) (v : NeedCallableState)
+    (hv : ∀ s, P s → bnd s.lexicalActivations.size v) :
+    BSound P (modify fun s => NeedControl.Projection.setCallable a v s) (fun _ _ => True) := by
+  intro s hs ps
+  rw [CallPlan.modify_run]
+  let f := fun (c : NeedCell) => { c with callable := v }
+  have cells (b : Nat) (c : NeedCell) (h : (s.needs.modify a f)[b]? = some c) :
+      ∃ old, s.needs[b]? = some old ∧ (c = old ∨ c = f old) := by
+    rw [CallPlan.modify_get] at h
+    split at h
+    · cases hc : s.needs[b]? with
+      | none => simp [hc] at h
+      | some old => exact ⟨old, rfl, .inr (by simpa [hc] using h.symm)⟩
+    · exact ⟨c, h, .inl rfl⟩
+  refine ⟨⟨AddressInvariant.inv_modify hs.inv a f (fun old hc =>
+    let h := hs.inv.cells a old hc
+    ⟨rfl, h.susp, h.state, h.plan, h.callee, h.receiver⟩), ?_, ?_⟩,
+    ⟨by simp [NeedControl.Projection.setCallable, Array.size_modify], Nat.le_refl _⟩, fun _ _ => trivial⟩
+  · intro b c hc
+    obtain ⟨old, atOld, eq | eq⟩ := cells b c hc <;> rw [eq] <;> exact hs.born b old atOld
+  · intro b c hc
+    obtain ⟨old, atOld, rfl | rfl⟩ := cells b c hc
+    · exact hs.stored b _ atOld
+    · exact ⟨(hs.stored b old atOld).1, hv s ps, (hs.stored b old atOld).2.2⟩
+
+private theorem projectSuspension_bsound {rec : EvalRec} (hr : BoundedRec rec) (a : Nat)
+    (susp : NeedSuspension) {P : EvalState → Prop} (hp : ∀ s, P s → bnd s.lexicalActivations.size susp) :
+    BSound P (NeedProjection.suspended (rec.projectNeedWrittenAt a) susp) (fun x t => bnd t.lexicalActivations.size x) := by
+  cases susp with
+  | expression e ctx env =>
+    simp only [NeedProjection.suspended]
+    split
+    · exact BSound.pure _ (fun _ _ _ he => nomatch he)
+    · exact call_bound hr (.projectNeedWrittenAt a e ctx) hp
+  | _ => exact BSound.pure _ (fun _ _ _ he => nomatch he)
+
+/-- Projecting a suspended callable preserves birth through the projecting marker, the
+    recursive projection, and memoization of its actual outcome. -/
+theorem projectNeedCallable_keeps : bornContract.BodyAt (fun c => ∃ a, c = .projectNeedCallable a) := by
+  apply bodyAt_of_bounds
+  rintro rec hr _ c st ⟨a, rfl⟩ hp
+  apply bounds_from_run (s := st) _ hp
+  change BSound _ (NeedProjection.step _ a) (fun x s => bnd s.lexicalActivations.size x)
+  unfold NeedProjection.step
+  refine BSound.get_bind (fun s hs _ => ?_)
+  cases hc : s.needs[a]? with
+  | none => exact bsoundAt_throw hs _
+  | some cell =>
+    dsimp only
+    cases hcall : cell.callable with
+    | projecting => exact bsoundAt_throw hs _
+    | projected outcome =>
+      have saved := (hs.stored a cell hc).2.1
+      rw [hcall] at saved
+      cases outcome with
+      | ok x => exact bsoundAt_pure hs _ (saved _ rfl)
+      | error err => exact bsoundAt_throw hs err
+    | unprojected =>
+      let P := fun t : EvalState => bnd t.lexicalActivations.size cell.suspension
+      have mono : GMono P := fun _ _ g h => Bnd.mono g.2 cell.suspension h
+      refine BSound.at (P := P) ?_ hs (hs.stored a cell hc).1
+      refine bind_keep mono (writeCallable_bsound a .projecting (fun _ _ => trivial)) (fun _ => ?_)
+      refine BSound.bind ((projectSuspension_bsound hr a cell.suspension (fun _ h => h)).attempt) mono
+        (fun outcome => ?_)
+      have mo : GMono (fun t => P t ∧ bnd t.lexicalActivations.size outcome) :=
+        mono.and (fun _ _ g h => Bnd.mono g.2 outcome h)
+      refine bind_keep mo (writeCallable_bsound a (.projected outcome) (fun _ h => h.2)) (fun _ => ?_)
+      cases outcome with
+      | ok x => exact BSound.pure _ (fun _ h => h.2 _ rfl)
+      | error err => exact BSound.throw err
+
+/-- The supplied expression bounds its link receiver on the intrinsic route. -/
+theorem projectNeedWrittenAt_keeps : bornContract.BodyAt (fun c =>
+    ∃ a source caller, c = .projectNeedWrittenAt a source caller) := by
+  apply bodyAt_of_bounds
+  rintro rec hr _ c s ⟨a, source, caller, rfl⟩ hp
+  apply bounds_from_run (s := s) _ hp
+  let c := EvalCall.projectNeedWrittenAt a source caller
+  have ordinary := call_bound (P := Inputs c) hr (.projectNeedWritten source caller) (fun _ h => h.2)
+  change BSound (Inputs c) (EvalBody.projectNeedWrittenAt rec a source caller) _
+  unfold EvalBody.projectNeedWrittenAt
+  cases he : linkEdge? source with
+  | none => exact ordinary
+  | some p =>
+    obtain ⟨receiver, fallback⟩ := p
+    refine bind_keep (gmono_pre c) (call_bound hr (.algorithmIntrinsicRoute receiver caller)
+      (fun _ h => ⟨(linkEdge_bnd he h.2.1).1, h.2.2⟩)) (fun route => ?_)
+    cases route with
+    | false => exact ordinary
+    | true => exact call_bound hr (.linkCallable a) (fun _ _ => trivial)
+
+/-- Resolve the structure of a written alias. Projection errors that only report absence
+    return no identity. A runtime step propagates the structure channel's ordinary failure. -/
+private theorem writtenAlias_bsound {rec : EvalRec} (hr : BoundedRec rec) (alias : Algorithm) (caller : EvalCtx)
+    {P : EvalState → Prop} (mono : GMono P)
+    (hp : ∀ s, P s → BAlg s.lexicalActivations.size alias ∧ BCtx s.lexicalActivations.size caller) :
+    BSound P (do
+      match ← evalAttempt (rec.resolveAliasChase false false alias caller [] none) with
+      | .ok (.runtime _) => rec.resolveAliasStructure alias caller
+      | _ =>
+        match ← evalAttempt (rec.resolveAliasStructure alias caller) with
+        | .ok identity => pure identity
+        | .error err => if isLiftableArgResolutionError err then pure none else throw err)
+      (fun x t => bnd t.lexicalActivations.size x) := by
+  refine bind_keep mono ((chase_bound hr false false alias caller hp).attempt.post (fun _ _ _ => trivial))
+    (fun outcome => ?_)
+  have hs := call_bound hr (.resolveAliasStructure alias caller) hp
+  split
+  · exact hs
+  · refine BSound.bind hs.attempt mono (fun r => ?_)
+    cases r with
+    | ok x => exact BSound.pure _ (fun _ h => h.2 _ rfl)
+    | error err =>
+      dsimp only
+      split
+      · exact BSound.pure _ (fun _ _ _ he => nomatch he)
+      · exact BSound.throw _
+
+/-- Written expressions project through their resolved or selected algorithm. Each identity
+    returned to the CALLABLE shell is bounded in the state where it is published. -/
+theorem projectNeedWritten_keeps : bornContract.BodyAt (fun c =>
+    ∃ source caller, c = .projectNeedWritten source caller) := by
+  apply bodyAt_of_bounds
+  rintro rec hr _ c st ⟨source, caller, rfl⟩ pre
+  apply bounds_from_run (s := st) _ pre
+  let c := EvalCall.projectNeedWritten source caller
+  have mono := gmono_pre c
+  change BSound (Inputs c) (EvalBody.projectNeedWritten rec source caller) (fun x t => bnd t.lexicalActivations.size x)
+  unfold EvalBody.projectNeedWritten
+  split
+  · refine BSound.bind (call_bound hr (.projectNeedStructuralMember _ caller) (fun _ h => h.2)) mono
+      (fun selected => ?_)
+    cases selected with
+    | none => exact BSound.pure _ (fun _ _ _ he => nomatch he)
+    | some a => exact call_bound hr (.resolveAliasStructure a caller) (fun _ h => ⟨h.2 _ rfl, h.1.2.2⟩)
+  · dsimp only
+    split
+    · rename_i name _
+      split
+      · rename_i owner rest stack
+        refine BSound.bind ((lookupNoted_bsound mono (fun s h => ⟨h.2.2.1 owner
+          (by rw [stack]; exact List.mem_cons_self), h.2.2⟩)).attempt) mono (fun r => ?_)
+        cases r with
+        | ok resolved =>
+          dsimp only
+          have mb : GMono (fun s => Inputs c s ∧ ∀ x, (Except.ok resolved : Except Error ResolvedProperty) = .ok x →
+              bnd s.lexicalActivations.size x) :=
+            mono.and (fun _ _ g h x hx => Bnd.mono g.2 x (h x hx))
+          split
+          · exact writtenAlias_bsound hr resolved.alg caller mb
+              (fun _ h => ⟨(h.2 _ rfl).2.2, h.1.2.2⟩)
+          · exact BSound.pure _ (fun _ h x hx => by cases hx; exact (h.2 _ rfl).2.2)
+        | error err =>
+          dsimp only
+          split
+          · exact BSound.pure _ (fun _ _ _ he => nomatch he)
+          · exact BSound.throw _
+      · exact BSound.error _
+    · rename_i a _
+      have wired (s : EvalState) (p : Inputs c s) : BAlg s.lexicalActivations.size (wireToCaller caller a) :=
+        wireToCaller_bnd p.2.2 p.2.1
+      split
+      · rename_i eq
+        rw [← eq]
+        exact writtenAlias_bsound hr _ caller mono (fun s h => ⟨wired s h, h.2.2⟩)
+      · exact BSound.pure _ (fun s h x hx => by cases hx; exact wired s h)
+    · refine BSound.bind ((call_bound hr (.resolveAlg _ caller) (fun _ h => h.2)).attempt) mono (fun r => ?_)
+      cases r with
+      | ok a => exact BSound.pure _ (fun _ h x hx => by cases hx; exact h.2 _ rfl)
+      | error err =>
+        dsimp only
+        split
+        · exact BSound.pure _ (fun _ _ _ he => nomatch he)
+        · exact BSound.throw _
+
+theorem projectParameterCallable_keeps : bornContract.BodyAt (fun c =>
+    ∃ name ctx, c = .projectParameterCallable name ctx) := by
+  apply bodyAt_of_bounds
+  rintro rec hr _ c st ⟨name, ctx, rfl⟩ pre
+  apply bounds_from_run (s := st) _ pre
+  refine bind_keep (gmono_pre _) (captured_bsound name ctx (gmono_pre _)) (fun act => ?_)
+  split
+  · exact call_bound hr (.projectNeedCallable _) (fun _ _ => trivial)
+  · exact BSound.pure _ (fun _ _ _ he => nomatch he)
+
+/-- Structural member projection wires the selected property to the structure returned by
+    the receiver. Its scope and the caller are bounded when the result is constructed. -/
+theorem projectNeedStructuralMember_keeps : bornContract.BodyAt (fun c =>
+    ∃ source ctx, c = .projectNeedStructuralMember source ctx) := by
+  apply bodyAt_of_bounds
+  rintro rec hr _ c st ⟨source, ctx, rfl⟩ pre
+  apply bounds_from_run (s := st) _ pre
+  let c := EvalCall.projectNeedStructuralMember source ctx
+  have mono := gmono_pre c
+  change BSound (Inputs c) (EvalBody.projectNeedStructuralMember rec source ctx) (fun x t => bnd t.lexicalActivations.size x)
+  unfold EvalBody.projectNeedStructuralMember
+  split
+  · rename_i receiver name fallback
+    refine BSound.bind (call_bound (P := Inputs c) hr (.projectNeedStructuralMember receiver ctx) (fun _ h => ⟨h.2.1.1, h.2.2⟩))
+      mono (fun container => ?_)
+    cases container with
+    | none => exact BSound.pure _ (fun _ _ _ he => nomatch he)
+    | some selected =>
+      have ms : GMono (fun t => Inputs c t ∧ bnd t.lexicalActivations.size (some selected)) :=
+        mono.and (fun _ _ g h => Bnd.mono g.2 (some selected) h)
+      refine BSound.bind (call_bound hr (.resolveAliasStructure selected ctx)
+        (fun _ h => ⟨h.2 _ rfl, h.1.2.2⟩)) ms (fun structureOf => ?_)
+      cases structureOf with
+      | none => exact BSound.pure _ (fun _ _ _ he => nomatch he)
+      | some a =>
+        dsimp only
+        cases prop : Algorithm.lookupPropDefAny? a name with
+        | none =>
+          dsimp only
+          split
+          · exact BSound.throw _
+          · exact BSound.pure _ (fun _ _ _ he => nomatch he)
+        | some p =>
+          dsimp only
+          cases admitMember? ctx a p with
+          | none => exact BSound.throw _
+          | some reads =>
+            refine bind_keep (ms.and (fun _ _ g h => Bnd.mono g.2 (some a) h)) noteMemberAccess_bsound (fun _ => ?_)
+            exact BSound.pure _ (fun _ h x hx => by
+              cases hx
+              have ha := h.2 a rfl
+              exact childOfInContext_bnd ha (bnd_lookupPropDefAny ha prop) h.1.1.2.2)
+  · rename_i name _
+    split
+    · rename_i owner rest stack
+      refine BSound.bind (lookupNoted_bsound mono (fun s h => ⟨h.2.2.1 owner
+        (by rw [stack]; exact List.mem_cons_self), h.2.2⟩)) mono (fun r => ?_)
+      exact BSound.pure _ (fun _ h x hx => by cases hx; exact h.2.2.2)
+    · exact BSound.throw _
+  · exact BSound.pure _ (fun _ h x hx => by cases hx; exact wireToCaller_bnd h.2.2 h.2.1)
+  · exact call_bound hr (.projectParameterCallable _ ctx) (fun _ h => h.2.2)
+  · exact BSound.pure _ (fun _ _ _ he => nomatch he)
+
+/-- Serving a retained cell changes the input records around its channel. The channel's
+    bounded result survives restoration of the reader's serving owners. -/
+private theorem serving_bsound {α : Type} {P : EvalState → Prop} {Q : α → EvalState → Prop}
+    {m : EvalM α} (owners : List Nat) (mono : GMono P) (qm : ∀ x, GMono (Q x)) (h : BSound P m Q) :
+    BSound P (servingDetached owners m) Q := by
+  unfold servingDetached
+  refine BSound.get_bind (fun entered hs ps => ?_)
+  dsimp only
+  apply BSound.at (st := entered) _ hs ps
+  refine bind_keep mono cellInputsStep_bsound (fun _ => ?_)
+  refine BSound.bind h.attempt mono (fun outcome => ?_)
+  have mo : GMono (fun t => P t ∧ ∀ x, outcome = .ok x → Q x t) :=
+    mono.and (fun s t g post x hx => qm x s t g (post x hx))
+  refine bind_keep mo cellInputsStep_bsound (fun _ => ?_)
+  cases outcome with
+  | ok x => exact BSound.pure _ (fun _ post => post.2 _ rfl)
+  | error err => exact BSound.throw err
+
+private theorem reuse_bsound {α : Type} {P : EvalState → Prop} {Q : α → EvalState → Prop}
+    {m : EvalM α} (cell : Nat) (ctx : EvalCtx) (mono : GMono P) (qm : ∀ x, GMono (Q x)) (h : BSound P m Q) :
+    BSound P (reuseRetainedCell cell ctx m) Q :=
+  bind_keep mono cellInputsStep_bsound (fun _ => serving_bsound _ mono qm h)
+
+/-- Visiting a runtime alias projects its actual binding cell. If that cell is fresh,
+    the alias, row and caller already satisfy the pre-push bounds. -/
+private theorem runtimeStep_bsound {rec : EvalRec} (hr : BoundedRec rec) (a : Algorithm) (target : Expr)
+    (ctx : EvalCtx) {P : EvalState → Prop} (mono : GMono P)
+    (hp : ∀ s, P s → HeapAddressValidity.ValidCtx s.needs ctx ∧ BAlg s.lexicalActivations.size a ∧
+      BExpr s.lexicalActivations.size target ∧ BCtx s.lexicalActivations.size ctx) :
+    BSound P (runtimeAliasStepWith rec.projectNeedCallable a target ctx)
+      (fun r t => ∀ identity, r = .continue identity → BAlg t.lexicalActivations.size identity) := by
+  unfold runtimeAliasStepWith
+  refine bind_keep mono ((aliasBindingCell_bsound hp).post (fun _ _ _ => trivial)) (fun addr => ?_)
+  refine BSound.bind (reuse_bsound addr ctx mono (fun x _ _ g h => Bnd.mono g.2 x h)
+    (call_bound hr (.projectNeedCallable addr) (fun _ _ => trivial))) mono (fun projected => ?_)
+  cases projected with
+  | none => exact BSound.pure _ (fun _ _ _ he => nomatch he)
+  | some alg => exact BSound.pure _ (fun _ h _ he => by cases he; exact h.2 _ rfl)
+
+/-- Every branch of the alias chase preserves birth, including nested structure lookups
+    carrying the visited keys and projection of a runtime binding cell. -/
+theorem resolveAliasChase_keeps : bornContract.BodyAt (fun c =>
+    ∃ fc pr a ctx visited last, c = .resolveAliasChase fc pr a ctx visited last) := by
+  apply bodyAt_of_bounds
+  rintro rec hr _ c s ⟨fc, pr, a, ctx, visited, last, rfl⟩ hp
+  apply bounds_from_run (s := s) _ hp
+  let c := EvalCall.resolveAliasChase fc pr a ctx visited last
+  have mono := gmono_pre c
+  change BSound (Inputs c) (EvalBody.resolveAliasChase rec fc pr a ctx visited last) _
+  cases a with
+  | alias parent opens props target id reference =>
+    let step := Algorithm.alias parent opens props target id reference
+    have facts (st : EvalState) (p : Inputs (.resolveAliasChase fc pr step ctx visited last) st) :
+        HeapAddressValidity.ValidCtx st.needs ctx ∧ BAlg st.lexicalActivations.size step ∧
+        BExpr st.lexicalActivations.size target ∧ BCtx st.lexicalActivations.size ctx :=
+      ⟨p.1, p.2.1, p.2.1.2.2.2, p.2.2.1⟩
+    simp only [EvalBody.resolveAliasChase]
+    split
+    · exact BSound.pure _ (fun _ h => ⟨h.2.1, h.2.2.2.2⟩)
+    · split
+      · exact BSound.error _
+      · refine bind_keep mono (call_bound hr (.aliasStepIsRuntime step target ctx _)
+          (fun st h => ⟨(facts st h).2.1, (facts st h).2.2.1, (facts st h).2.2.2, fun _ _ => trivial⟩))
+          (fun rt => ?_)
+        split
+        · split
+          · exact BSound.pure _ (fun _ h => h.2.1)
+          · refine BSound.bind (runtimeStep_bsound hr step target ctx mono facts) mono (fun r => ?_)
+            cases r with
+            | terminal => exact BSound.pure _ (fun _ h => h.1.2.1)
+            | «continue» identity =>
+              exact call_bound hr (.resolveAliasChase fc pr identity ctx _ none)
+                (fun _ h => ⟨h.2 _ rfl, h.1.2.2.1, fun _ _ => trivial, fun _ he => nomatch he⟩)
+        · refine BSound.bind (staticPathSelect_bsound hr false _ step target (ctx.push step) mono
+            (fun st h => ⟨(facts st h).2.1, (facts st h).2.2.1, push_bnd (facts st h).2.1 (facts st h).2.2.2⟩))
+            mono (fun next => ?_)
+          exact call_bound hr (.resolveAliasChase fc pr next.alg ctx _ (some (next.owner, next.binding)))
+            (fun _ h => ⟨h.2.2.2, h.1.2.2.1, fun _ _ => trivial, fun _ he => by cases he; exact ⟨h.2.1, h.2.2.1⟩⟩)
+  | _ => exact BSound.pure _ (fun _ h => ⟨h.2.1, h.2.2.2.2⟩)
 
 /-- The VALUE terminal of a written static reference: a name's VALUE lookup, or a path's selection and the
     VALUE chase of the selected member. -/
@@ -1306,12 +1714,12 @@ private theorem staticReferenceTerminal_bsound {rec : EvalRec} (hr : BoundedRec 
     exact (call_bound hr (.lookupLexicalValueProperty owner name ctx)
       (fun s h => ⟨(hp s h).1, (hp s h).2.2⟩)).post (fun _ _ _ => trivial)
   · rw [HeapInsertionBinderExits.staticReferenceTerminal_path _ _ _ _ (fun name h => named ⟨name, h⟩)]
-    refine BSound.bind (staticPathSelect_bsound hr owner reference ctx mono hp) mono (fun selected => ?_)
+    refine BSound.bind (staticPathSelect_bsound hr false [] owner reference ctx mono hp) mono (fun selected => ?_)
     exact (call_bound hr (.resolveAliasValueTarget selected.alg ctx)
       (fun s h => ⟨h.2.2.2, (hp s h.1).2.2⟩)).post (fun _ _ _ => trivial)
 
-/-- One hop of the retained-collector probe: the reference's terminal, then a read of the transparent
-    parameter row's cell address. It demands, projects and allocates nothing. -/
+/-- One hop of the retained-collector probe preserves the birth invariant across the terminal
+    lookup and the subsequent read of the transparent parameter row's cell address. -/
 private theorem transparentRetainedCell_bsound {rec : EvalRec} (hr : BoundedRec rec) (reference : Expr)
     (ctx : EvalCtx) {P : EvalState → Prop} (mono : GMono P)
     (hp : ∀ s, P s → BExpr s.lexicalActivations.size reference ∧ BCtx s.lexicalActivations.size ctx) :
@@ -1662,6 +2070,504 @@ theorem bindSequenceBuiltinArguments_keeps : bornContract.BodyAt (fun c =>
 /-- info: 'KatLang.HeapInsertionCellsBorn.evalSuppliedAt_keeps' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms evalSuppliedAt_keeps
 
+/-! ## Zero-argument property access
+
+`EvalBody.evalZeroArgPropertyAccessCounted` enters the publication law in the reader's context or, for an
+exported binding, in the detached one, which keeps the reader's call stack and head scope. The law's
+calculation is a property-style demand or a fresh zero-supply invocation. Both bind the head over the EMPTY
+supply. The binder itself pushes collectors only. A repeated name also runs its two channels, which are the
+bodies of the recursive VALUE demand and of the CALLABLE projection. The address facts of the law's own
+writes (the activation a body entry records, the published cache entry) are E-5's, read off the same run
+(`BSound.addresses`). -/
+
+/-- E-5's address triple and the combined triple of one computation describe the same run. -/
+private theorem BSound.addresses {α : Type} {P : EvalState → Prop} {A : Array NeedCell → Prop} {m : EvalM α}
+    {Q : α → EvalState → Prop} {R : α → Array NeedCell → Prop} (hb : BSound P m Q) (ha : SoundI A m R)
+    (mono : HMono A) : BSound (fun s => P s ∧ A s.needs) m (fun x s => Q x s ∧ R x s.needs) :=
+  fun s hs ps =>
+    let ⟨v, g, r⟩ := hb s hs ps.1
+    ⟨v, g, fun x hx => ⟨r x hx, (ha mono s hs.inv ps.2).2.2 x hx⟩⟩
+
+/-- The binder's VALUE channel is the body of the recursive VALUE demand. -/
+private theorem valueChannel_bsound {rec : EvalRec} (hr : BoundedRec rec) (a : Nat) {P : EvalState → Prop} :
+    BSound P (rec.bindingChannels.value a) (fun r s => CRV s.needs r) := by
+  intro s hs _
+  obtain ⟨reached, grows, post⟩ := demandNeedRecursive_keeps rec (rec_of_bounded hr) (.demandNeedRecursive a) s
+    ⟨a, rfl⟩ ⟨hs, trivial, trivial⟩
+  exact ⟨reached, grows, fun x hx => (post x hx).1⟩
+
+/-- The binder's CALLABLE channel is the body of the CALLABLE projection. -/
+private theorem callableChannel_bsound {rec : EvalRec} (hr : BoundedRec rec) (a : Nat) {P : EvalState → Prop} :
+    BSound P (rec.bindingChannels.callable a) (fun _ _ => True) := by
+  intro s hs _
+  obtain ⟨reached, grows, _⟩ := projectNeedCallable_keeps rec (rec_of_bounded hr) (.projectNeedCallable a) s
+    ⟨a, rfl⟩ ⟨hs, trivial, trivial⟩
+  exact ⟨reached, grows, fun _ _ => trivial⟩
+
+/-- Materialization through any VALUE channel that keeps the contract: two Ready cells and one
+    application without a written source, then that application's demand. -/
+private theorem materializeVia_bsound {demand : Nat → EvalM CountedResult}
+    (hd : ∀ a {P : EvalState → Prop}, BSound P (demand a) (fun r s => CRV s.needs r)) (v : Result) :
+    BSound (fun s => RV s.needs v) (materializeVia demand v) (fun r s => RV s.needs r) := by
+  have mono : GMono (fun s => RV s.needs v) := fun _ _ g => RV.mono g.1
+  unfold materializeVia
+  split
+  · refine BSound.bind (ready_bsound (fun _ hv => hv)) mono (fun source => ?_)
+    have hs : GMono (fun s => RV s.needs v ∧ source < s.needs.size) :=
+      mono.and (fun _ _ g h => Nat.lt_of_lt_of_le h g.1)
+    refine BSound.bind (ready_bsound (fun _ _ => RV.list (fun _ h => nomatch h))) hs (fun path => ?_)
+    have hp := hs.and (fun _ _ (g : Grows _ _) (h : path < _) => Nat.lt_of_lt_of_le h g.1)
+    refine BSound.bind (allocateAs_bsound (role := .supplied) (susp := .applied (.builtin .materializedBuiltin)
+      [(source, none), (path, none)] EvalCtx.empty [] "materialized value") (fun s ps => ?_)) hp (fun cell => ?_)
+    · refine ⟨⟨ValidSourced.pair ps.1.2 (ValidSourced.pair ps.2 (fun _ h => nomatch h)),
+        (fun _ h => nomatch h), VEV.nil⟩, trivial, ?_, ?_⟩
+      · intro p h
+        rcases List.mem_cons.mp h with rfl | h
+        · exact ⟨trivial, fun _ e => nomatch e⟩
+        · cases List.mem_singleton.mp h
+          exact ⟨trivial, fun _ e => nomatch e⟩
+      · exact ⟨(fun _ h => nomatch h), trivial⟩
+    · refine BSound.bind (hd cell) (hp.and (fun _ _ g h => Nat.lt_of_lt_of_le h g.1)) (fun pair => ?_)
+      exact BSound.pure pair.1 (fun _ ps => ps.2)
+  · exact BSound.pure v (fun _ h => h)
+
+/-- The binder's whole-value read: the cell's VALUE, then its materialization through the same channel. -/
+private theorem wholeChannel_bsound {rec : EvalRec} (hr : BoundedRec rec) (a : Nat) {P : EvalState → Prop}
+    (mono : GMono P) : BSound P (rec.bindingChannels.capabilities.whole a) (fun _ _ => True) := by
+  refine BSound.bind (valueChannel_bsound hr a) mono (fun pair => ?_)
+  obtain ⟨value, count⟩ := pair
+  refine BSound.bind (Q := fun _ _ => True) (((materializeVia_bsound (fun b => valueChannel_bsound hr b) value).weaken
+    (fun _ h => h.2)).post (fun _ _ _ => trivial)) (mono.and (fun _ _ g h => CRV.mono g.1 h)) (fun r => ?_)
+  exact BSound.pure _ (fun _ _ => trivial)
+
+/-- NEED-04's data-anchor check demands whole values only. -/
+private theorem checkAnchor_bsound {rec : EvalRec} (hr : BoundedRec rec) (name : Ident) (anchor : CountedResult)
+    (family : Bool) {P : EvalState → Prop} (mono : GMono P) :
+    ∀ cells : List Nat, BSound P
+      (NeedBinder.checkAnchor rec.bindingChannels.capabilities name anchor family cells) (fun _ _ => True)
+  | [] => by
+    rw [NeedBinder.checkAnchor]
+    exact BSound.pure _ (fun _ _ => trivial)
+  | cell :: rest => by
+    rw [NeedBinder.checkAnchor]
+    refine bind_keep mono (wholeChannel_bsound hr cell mono) (fun own => ?_)
+    split
+    · exact checkAnchor_bsound hr name anchor family mono rest
+    · split
+      · exact BSound.pure _ (fun _ _ => trivial)
+      · exact BSound.throw _
+
+/-- One occurrence of a binder name, repeated or not: the binder's own state holds no scope, and its
+    channels keep the contract from every address. -/
+private theorem bindName_bsound {rec : EvalRec} (hr : BoundedRec rec) (name : Ident) (address : Nat)
+    (repeated : List Ident) (bound : NeedBindState) (family : Bool) {P : EvalState → Prop} (mono : GMono P) :
+    BSound P (NeedBinder.bindName rec.bindingChannels.capabilities name address repeated bound family)
+      (fun _ _ => True) := by
+  have mismatch (e : Error) : BSound P (NeedBinder.repeatedMismatch family e : EvalM (Option NeedBindState))
+      (fun _ _ => True) := by
+    unfold NeedBinder.repeatedMismatch
+    split
+    · exact BSound.pure _ (fun _ _ => trivial)
+    · exact BSound.throw _
+  unfold NeedBinder.bindName
+  split
+  · dsimp only
+    refine bind_keep mono (callableChannel_bsound hr address) (fun identity? => ?_)
+    cases identity? with
+    | some identity =>
+      dsimp only
+      split
+      · exact mismatch _
+      · have tail (agreed : Bool) : BSound P
+            (if agreed = true then pure (some (bound.withCallable name address identity))
+              else (pure none : EvalM (Option NeedBindState))) (fun _ _ => True) := by
+          split <;> exact BSound.pure _ (fun _ _ => trivial)
+        split
+        · exact bind_keep mono (checkAnchor_bsound hr name _ family mono [address]) tail
+        · exact bind_keep mono (BSound.pure _ (fun _ _ => trivial)) tail
+    | none =>
+      dsimp only
+      refine bind_keep mono (wholeChannel_bsound hr address mono) (fun own => ?_)
+      split
+      · split
+        · exact BSound.pure _ (fun _ _ => trivial)
+        · exact mismatch _
+      · refine bind_keep mono (checkAnchor_bsound hr name own family mono _) (fun agreed => ?_)
+        split <;> exact BSound.pure _ (fun _ _ => trivial)
+  · exact BSound.pure _ (fun _ _ => trivial)
+
+/-- A pattern that binds one name: a fixed or a collecting binding. -/
+private def NameBinding : NeedPattern → Prop
+  | .bind .. => True
+  | _ => False
+
+/-- A level of name bindings over valid sources: a supplied cell is transported, a collecting binding
+    pushes one collector over its slice, and every name is bound through `bindName_bsound`. -/
+private theorem bindSources_names {rec : EvalRec} (hr : BoundedRec rec) (repeated : List Ident) (family : Bool) :
+    ∀ (patterns : List NeedPattern), (∀ p ∈ patterns, NameBinding p) →
+      ∀ (sources : List (NeedSource Nat)) (current : NeedBindState),
+        BSound (fun s => SourcesV s.needs sources)
+          (NeedBinder.bindSources rec.bindingChannels.capabilities patterns sources repeated current family)
+          (fun _ _ => True)
+  | [], _, _, _ => by
+    rw [NeedBinder.bindSources]
+    exact BSound.pure _ (fun _ _ => trivial)
+  | pattern :: rest, names, sources, current => by
+    have mono : GMono (fun s : EvalState => SourcesV s.needs sources) := fun _ _ g h => SourcesV.mono g.1 h
+    have source (x : NeedSource Nat) :
+        BSound (fun s => HeapAddressValidity.ValidSource s.needs x) (needSourceAddress x) (fun _ _ => True) := by
+      cases x with
+      | missing => exact BSound.error _
+      | cell a => exact BSound.pure _ (fun _ _ => trivial)
+      | collector xs =>
+        exact (allocateAs_bsound (role := .supplied) (susp := .collector xs)
+          (fun _ h => ⟨h, trivial⟩)).post (fun _ _ _ => trivial)
+    rw [NeedBinder.bindSources]
+    refine bind_keep mono ((source _).weaken (fun _ h => SourcesV.headD h)) (fun address => ?_)
+    cases pattern with
+    | bind name collecting =>
+      rw [NeedBinder.bindOne]
+      refine bind_keep mono (bindName_bsound hr name address repeated current family mono) (fun next => ?_)
+      cases next with
+      | none => exact BSound.pure _ (fun _ _ => trivial)
+      | some state =>
+        exact (bindSources_names hr repeated family rest (fun p m => names p (List.mem_cons_of_mem _ m))
+          sources.tail state).weaken (fun _ h => SourcesV.tail h)
+    | _ => exact False.elim (names _ List.mem_cons_self)
+
+/-- A head that accepts the empty supply consists of collecting bindings. -/
+private theorem names_of_acceptsZero {patterns : List NeedPattern}
+    (accepted : needAcceptsCardinality patterns 0 = true) : ∀ p ∈ patterns, NameBinding p := by
+  have all : (patterns.filter NeedPattern.isCollecting).length = patterns.length := by
+    have le := List.length_filter_le NeedPattern.isCollecting patterns
+    have zero : needMinimumSuppliedSlots patterns = 0 := by
+      simp [needAcceptsCardinality] at accepted
+      exact accepted.1
+    unfold needMinimumSuppliedSlots at zero
+    omega
+  intro p member
+  have collecting := List.length_filter_eq_length_iff.mp all p member
+  cases p <;> first | trivial | cases collecting
+
+/-- **THE BINDER OVER THE EMPTY SUPPLY** (`bindNeedPatterns` at the evaluator's channels over no cell), for
+    every head and every recursive answer that keeps the bounds contract. A head that requires a supplied
+    cell is refused in the entry state. A head that accepts none consists of collecting bindings: the first
+    pushes one empty collector and binds its name, a repeated name through the binder's channels, and a
+    further binding finds no source. Every outcome leaves a reached state. -/
+theorem emptySupply_bsound {rec : EvalRec} (hr : BoundedRec rec) (patterns : List NeedPattern)
+    {P : EvalState → Prop} :
+    BSound P (bindNeedPatterns rec.bindingChannels patterns []) (fun _ _ => True) := by
+  suffices h : BSound (fun _ => True) (bindNeedPatterns rec.bindingChannels patterns []) (fun _ _ => True) from
+    h.weaken (fun _ _ => trivial)
+  have mono : GMono (fun _ : EvalState => True) := fun _ _ _ h => h
+  unfold bindNeedPatterns NeedBinder.bindPatterns NeedBinder.bindLevel NeedBinder.cardinalityGate
+  cases accepted : needAcceptsCardinality patterns 0 with
+  | false =>
+    simp only [Bool.not_false, ↓reduceIte, Bool.false_eq_true]
+    exact BSound.throw_bind _ _
+  | true =>
+    simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    refine bind_keep mono ((bindSources_names hr _ false patterns (names_of_acceptsZero accepted) _ {}).weaken
+      (fun s _ => SourcesV.level (cells := []) (fun _ m => nomatch m) patterns)) (fun state => ?_)
+    exact BSound.pure _ (fun _ _ => trivial)
+
+/-- The detached context of an exported evaluation keeps the reader's call stack and head scope. -/
+private theorem detach_bnd {top : Nat} {ctx : EvalCtx} (h : BCtx top ctx) (activations : Nat)
+    (owners : List Nat) : BCtx top (ctx.detach activations owners) := h
+
+/-- A valid and bounded context with valid values and a bounded algorithm: what a zero-argument
+    calculation runs in. -/
+private abbrev CalcIn (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalState) : Prop :=
+  (HeapAddressValidity.ValidCtx s.needs ctx ∧ VEV s.needs env) ∧
+    BAlg s.lexicalActivations.size a ∧ BCtx s.lexicalActivations.size ctx
+
+private theorem calcIn_mono (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) : GMono (CalcIn a ctx env) :=
+  fun _ _ g h => ⟨hmono_ctx_env ctx env _ _ g.1 h.1, BAlg.mono g.2 h.2.1, BCtx.mono g.2 h.2.2⟩
+
+/-- A property-style body entry: `enterAlgorithmBody` in the reader's context with the inherited
+    binding context, which no bound reads. -/
+private theorem enterOwner_bsound {a : Algorithm} {ctx : EvalCtx} {env : ValEnv} (inherited : Nat) :
+    BSound (CalcIn a ctx env) (enterPropertyOwnerBody a ctx env inherited)
+      (fun entered t => BCtx t.lexicalActivations.size entered) := by
+  unfold enterPropertyOwnerBody
+  refine BSound.bind (enter_body (ctx := { ctx with bindingContext := inherited, enteringInvocation := false })
+    (fun _ h => h)) (calcIn_mono a ctx env) (fun entered => ?_)
+  exact BSound.pure _ (fun _ h => h.2)
+
+/-- The owner's body after its entry check: the inherited binding context is read from the state,
+    the body is entered, and its rows are requested in the entered context. -/
+private theorem ownerRows_bsound {rec : EvalRec} (hr : BoundedRec rec) (a : Algorithm) (ctx : EvalCtx)
+    (env : ValEnv) (fallback : Nat) :
+    BSound (CalcIn a ctx env) (do
+      ActivatedBody.check a
+      let inherited := (propertyOwnerBindingContext a.parent (← get)).getD fallback
+      let pushed ← enterPropertyOwnerBody a ctx env inherited
+      let out ← rec.evalOutputRowsPreparedCore (Algorithm.output a) pushed env
+      pure out.counted) (fun _ _ => True) := by
+  have mono := calcIn_mono a ctx env
+  refine bind_keep mono (checkedBody a) (fun _ => ?_)
+  refine BSound.get_bind (fun st hst ps => ?_)
+  refine (BSound.bind (enterOwner_bsound _) mono (fun pushed => ?_)).at hst ps
+  refine BSound.bind (Q := fun _ _ => True) ((call_bound hr (.evalOutputRowsPreparedCore a.output pushed env)
+    (fun _ h => ⟨bExprs_mem h.1.2.1.output, h.2⟩)).post (fun _ _ _ => trivial))
+    (mono.and (fun _ _ g h => BCtx.mono g.2 h)) (fun out => ?_)
+  exact BSound.pure _ (fun _ _ => trivial)
+
+/-- **THE PROPERTY-STYLE DEMAND** (`EvalBody.evalPropertyDemandCounted`): a parameterless owner is
+    entered and its rows requested, a patterned owner first binds the empty supply and enters over the
+    bound context, and every other callable is the ordinary zero-argument demand. -/
+private theorem propertyDemand_bsound {rec : EvalRec} (hr : BoundedRec rec) (sound : RecSound rec)
+    (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
+    BSound (CalcIn a ctx env) (EvalBody.evalPropertyDemandCounted rec a ctx env) (fun _ _ => True) := by
+  have mono := calcIn_mono a ctx env
+  unfold EvalBody.evalPropertyDemandCounted
+  split
+  · exact ownerRows_bsound hr _ ctx env ctx.bindingContext
+  · rename_i parent p ps opens props output id
+    let a := Algorithm.mk parent (p :: ps) opens props output id
+    let patterns := (Algorithm.parameterPatterns a).map NeedPattern.ofParameter
+    have bound := ((emptySupply_bsound hr patterns (P := fun _ => True)).addresses
+      (bindNeedPatterns_spec (P := fun _ => True) (channelsSpec_rec sound) (cells := []) (family := false)
+        (fun _ _ _ m => nomatch m)) (fun _ _ _ h => h)).weaken (P' := CalcIn a ctx env) (fun _ _ => ⟨trivial, trivial⟩)
+    refine BSound.bind bound mono (fun found => ?_)
+    cases found with
+    | none => exact BSound.throw _
+    | some bindings =>
+      dsimp only
+      have valid : ∀ s, CalcIn a ctx env s ∧ (True ∧ HeapAddressValidity.OptEnvValid (some bindings) s.needs) →
+          HeapAddressValidity.ValidCtx s.needs ctx ∧ HeapAddressValidity.ValidNeedEnv s.needs bindings :=
+        fun _ h => ⟨h.1.1.1, h.2.2 bindings rfl⟩
+      have entered := ((bindingCtx_keep ctx bindings (P := CalcIn a ctx env) (fun _ h => h.2.2)).addresses
+        (needBindingContext_spec (P := fun h => HeapAddressValidity.ValidCtx h ctx ∧
+          HeapAddressValidity.ValidNeedEnv h bindings) (fun _ h => h))
+        (fun _ _ g h => ⟨HeapAddressValidity.ValidCtx.mono g h.1, HeapAddressValidity.ValidNeedEnv.mono g h.2⟩)).weaken
+          (P' := fun s => CalcIn a ctx env s ∧ (True ∧ HeapAddressValidity.OptEnvValid (some bindings) s.needs))
+          (fun s h => ⟨h.1, valid s h⟩)
+      refine BSound.bind entered (mono.and (fun _ _ g h =>
+        ⟨trivial, AddressInvariant.OptEnvValid.mono g.1 h.2⟩)) (fun boundCtx => ?_)
+      exact (ownerRows_bsound hr a boundCtx (ValEnv.shadow env (Algorithm.params a)) ctx.bindingContext).weaken
+        (fun _ h => ⟨⟨h.2.2, VEV.shadow h.1.1.1.2 _⟩, h.1.1.2.1, h.2.1⟩)
+  · exact (call_bound hr (.evalZeroArgumentDemandOutputCounted _ ctx env) (fun _ h => h.2)).post
+      (fun _ _ _ => trivial)
+
+/-- The equivalent user algorithm of a flat multi-binder family is wired under the family. -/
+private theorem flatBinder_bnd {top : Nat} {a simple : Algorithm} (ha : BAlg top a)
+    (h : flatBinderUserEquivalent? a = some simple) : BAlg top simple := by
+  unfold flatBinderUserEquivalent? at h
+  split at h
+  · rename_i parent opens branch id
+    split at h
+    · cases h
+      have body : BAlg top branch.body := by
+        have branches := ha.branches
+        obtain ⟨pattern, inner⟩ := branch
+        exact branches.1
+      have wired := childOf_bnd ha body
+      exact ⟨wired.parent, wired.opens, wired.props, wired.output⟩
+    · cases h
+  · cases h
+
+/-- The value view's cell is read from the alias records. -/
+private theorem valueViewCell_bsound {P : EvalState → Prop} (a : Algorithm) (ctx : EvalCtx) :
+    BSound P (valueViewCell? a ctx) (fun _ _ => True) := by
+  unfold valueViewCell?
+  split
+  · exact BSound.get_bind (fun _ hst _ => bsoundAt_pure hst _ trivial)
+  · exact BSound.pure _ (fun _ _ => trivial)
+
+/-- **THE FRESH ZERO-SUPPLY INVOCATION** (`EvalBody.evalNeedUserSupplyOutput` over no cell): the head
+    binds the empty supply, the bound context is minted, and the value view's cell is demanded while
+    serving the reader, or the body is requested under the invocation mark. -/
+private theorem zeroSupplyOutput_bsound {rec : EvalRec} (hr : BoundedRec rec) (a : Algorithm) (ctx : EvalCtx)
+    (env : ValEnv) :
+    BSound (CalcIn a ctx env) (EvalBody.evalNeedUserSupplyOutput rec a [] ctx env) (fun _ _ => True) := by
+  have mono := calcIn_mono a ctx env
+  have head (patterns : List NeedPattern) :
+      BSound (CalcIn a ctx env) (EvalBody.bindUserHead rec patterns []) (fun _ _ => True) := by
+    have ordinary : unpackingHead? patterns [] = none := by
+      unfold unpackingHead?
+      split
+      · rename_i heq
+        cases heq
+      · rfl
+    simp only [EvalBody.bindUserHead, EvalBody.unpackedHead, ordinary, EvalM.pure_bind]
+    exact emptySupply_bsound hr patterns
+  unfold EvalBody.evalNeedUserSupplyOutput
+  refine bind_keep mono ((head _).nested mono) (fun found => ?_)
+  cases found with
+  | none => exact BSound.throw _
+  | some bindings =>
+    dsimp only
+    split
+    · exact BSound.throw_bind _ _
+    · refine BSound.bind (bindingCtx_keep ctx bindings (fun _ h => h.2.2)) mono (fun next => ?_)
+      have mn : GMono (fun s => CalcIn a ctx env s ∧ BCtx s.lexicalActivations.size next) :=
+        mono.and (fun _ _ g h => BCtx.mono g.2 h)
+      refine bind_keep mn (valueViewCell_bsound a ctx) (fun view => ?_)
+      cases view with
+      | some address =>
+        dsimp only
+        exact reuse_bsound address ctx mn (fun _ _ _ _ h => h)
+          ((call_bound hr (.demandNeedRecursive address) (fun _ _ => trivial)).post (fun _ _ _ => trivial))
+      | none =>
+        exact (call_bound hr (.evalAlgOutputCountedCore a { next with enteringInvocation := true } _)
+          (fun _ h => ⟨h.1.2.1, h.2⟩)).post (fun _ _ _ => trivial)
+
+/-- **THE PROPERTY-LEVEL CALCULATION OF ONE REQUEST** (`EvalBody.zeroArgPropertyCalculation`), a read and an
+    invocation alike, with E-5's validity of its counted result in the heap it returns. -/
+private theorem calculation_bsound {rec : EvalRec} (hr : BoundedRec rec) (sound : RecSound rec)
+    (request : ZeroArgPropertyRequest) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
+    BSound (CalcIn a ctx env) (EvalBody.zeroArgPropertyCalculation rec request a ctx env)
+      (fun r s => CRV s.needs r) := by
+  have bounds : BSound (CalcIn a ctx env) (EvalBody.zeroArgPropertyCalculation rec request a ctx env)
+      (fun _ _ => True) := by
+    unfold EvalBody.zeroArgPropertyCalculation
+    cases request with
+    | read => exact propertyDemand_bsound hr sound a ctx env
+    | invoke name =>
+      dsimp only
+      split
+      · split
+        · rename_i simple flat
+          exact (call_bound hr (.evalNeedUserSupply simple [] ctx env)
+            (fun _ h => ⟨flatBinder_bnd h.2.1 flat, h.2.2⟩)).post (fun _ _ _ => trivial)
+        · exact (call_bound hr (.evalNeedFamilySupply _ [] ctx env name) (fun _ h => h.2)).post
+            (fun _ _ _ => trivial)
+      · exact zeroSupplyOutput_bsound hr a ctx env
+  exact ((bounds.addresses (zeroArgPropertyCalc_spec sound (P := fun h => HeapAddressValidity.ValidCtx h ctx ∧
+    VEV h env) (fun _ h => h)) (hmono_ctx_env ctx env)).weaken (fun _ h => ⟨h, h.1⟩)).post (fun _ _ h => h.2)
+
+/-- A state write that keeps the heap, the recorded activations and the alias cells, with E-5's
+    invariant of the written state, keeps the state reached. -/
+private theorem reached_fields {s t : EvalState} (hs : Reached s) (inv : Inv t) (needs : t.needs = s.needs)
+    (activations : t.lexicalActivations = s.lexicalActivations) : Reached t :=
+  ⟨inv, fun a c h => by rw [activations]; exact hs.born a c (needs ▸ h),
+    fun a c h => by rw [activations]; exact hs.stored a c (needs ▸ h)⟩
+
+private theorem grows_fields {s t : EvalState} (needs : t.needs = s.needs)
+    (activations : t.lexicalActivations = s.lexicalActivations) : Grows s t :=
+  ⟨by rw [needs]; exact Nat.le_refl _, by rw [activations]; exact Nat.le_refl _⟩
+
+/-- **THE PUBLICATION LAW** (`EvalBody.zeroArgPropertyPublication`), every branch: an established entry is
+    returned to a read and ignored by an invocation; a re-entrant request and an uncacheable callable run
+    the calculation alone; an owning request marks its key active, runs the calculation, and releases the
+    key on success and on an ordinary error. Only a success publishes, and the published counted result is
+    valid in the heap the calculation returned. No write changes a cell or an activation. -/
+private theorem publication_bsound {rec : EvalRec} (accessKind : ZeroArgPropertyAccessKind) (owner : Algorithm)
+    (binding : PropDef) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest)
+    {P : EvalState → Prop} (mono : GMono P)
+    (calculation : BSound P (EvalBody.zeroArgPropertyCalculation rec request a ctx env)
+      (fun r s => CRV s.needs r)) :
+    BSound P (EvalBody.zeroArgPropertyPublication rec accessKind owner binding a ctx env request)
+      (fun _ _ => True) := by
+  have plain := calculation.post (Q' := fun _ _ => True) (fun _ _ _ => trivial)
+  unfold EvalBody.zeroArgPropertyPublication
+  split
+  · intro s hs ps
+    rw [HeapInsertionBinderExits.get_bind_run]
+    dsimp only
+    generalize zeroArgPropertyCacheKey accessKind owner binding ctx env
+      (propertyOwnerBindingContext a.parent s) (propertyOwnerInvocation a.parent s) = key
+    cases hl : s.zeroArgPropertyCache.lookup key with
+    | some cached =>
+      simp only []
+      cases request with
+      | read => exact ⟨hs, Grows.refl _, fun _ _ => trivial⟩
+      | invoke name => exact plain s hs ps
+    | none =>
+      simp only []
+      split
+      · exact plain s hs ps
+      · rw [EvalM.bind_runState, set_run']
+        dsimp only
+        let marked : EvalState := { s with activeZeroArgProperties := key :: s.activeZeroArgProperties }
+        have hm : Reached marked := reached_fields hs (inv_of_fields hs.inv rfl rfl rfl rfl) rfl rfl
+        have gm : Grows s marked := grows_fields rfl rfl
+        rw [EvalM.bind_runState]
+        obtain ⟨v2, g2, r2⟩ := calculation.attempt marked hm (mono _ _ gm ps)
+        revert v2 g2 r2
+        rcases (evalAttempt (EvalBody.zeroArgPropertyCalculation rec request a ctx env)).runState marked with ⟨o2, t2⟩
+        intro v2 g2 r2
+        cases o2 with
+        | error e => exact ⟨v2, gm.trans g2, fun _ hx => by cases hx⟩
+        | ok outcome =>
+          dsimp only
+          rw [HeapInsertionBinderExits.get_bind_run]
+          cases outcome with
+          | ok counted =>
+            dsimp only
+            rw [EvalM.bind_runState, set_run']
+            have hc : CRV t2.needs counted := r2 _ rfl counted rfl
+            exact ⟨reached_fields v2 (inv_of_fields (inv_cache_insert v2.inv key counted hc) rfl rfl rfl rfl) rfl rfl,
+              gm.trans (g2.trans (grows_fields rfl rfl)), fun _ _ => trivial⟩
+          | error err =>
+            dsimp only
+            rw [EvalM.bind_runState, set_run']
+            exact ⟨reached_fields v2 (inv_of_fields v2.inv rfl rfl rfl rfl) rfl rfl,
+              gm.trans (g2.trans (grows_fields rfl rfl)), fun _ hx => by cases hx⟩
+  · exact plain
+
+/-- **THE ZERO-ARGUMENT PROPERTY ACCESS KEEPS THE COMBINED CONTRACT**
+    (`EvalBody.evalZeroArgPropertyAccessCounted`), for every access kind, owner, binding, resolved
+    algorithm, context, value environment and request:
+    * an EXPORTED binding runs the publication law in the detached context while serving the owners it
+      detaches. That context keeps the reader's call stack and head scope, so it is bounded with the
+      reader's, and its need tier and values are empty. The two serving writes change input records only;
+    * a refused LOCAL-ONLY read stops in the entry state;
+    * an admitted local-only request runs the law in the reader's own context. A read first notes its input;
+    * in the law (`publication_bsound`), a cache hit returns to a read, and a miss, a re-entrant request
+      and an invocation run the calculation (`calculation_bsound`): the property-style demand of a
+      parameterless or patterned owner, the ordinary zero-argument demand, or a fresh zero-supply
+      invocation. An owning read or invocation publishes on success and releases its key on success or
+      ordinary error.
+    Every answer ends in a reached state. The evaluator's fuel rule is not involved. -/
+theorem evalZeroArgPropertyAccessCounted_keeps : bornContract.BodyAt (fun c =>
+    ∃ accessKind owner binding a ctx env request,
+      c = .evalZeroArgPropertyAccessCounted accessKind owner binding a ctx env request) := by
+  apply bodyAt_of_bounds
+  rintro rec hr ha c s ⟨accessKind, owner, binding, a, ctx, env, request, rfl⟩ hp
+  apply bounds_from_run (s := s) _ hp
+  let c := EvalCall.evalZeroArgPropertyAccessCounted accessKind owner binding a ctx env request
+  have mono := gmono_pre c
+  have sound := addressContract_rec ha
+  have law (ctx' : EvalCtx) (env' : ValEnv) : BSound (CalcIn a ctx' env')
+      (EvalBody.zeroArgPropertyPublication rec accessKind owner binding a ctx' env' request)
+      (fun _ _ => True ∧ True) :=
+    (publication_bsound accessKind owner binding a ctx' env' request (calcIn_mono a ctx' env')
+      (calculation_bsound hr sound request a ctx' env')).post (fun _ _ _ => ⟨trivial, trivial⟩)
+  change BSound (Inputs c) (EvalBody.evalZeroArgPropertyAccessCounted rec accessKind owner binding a ctx env request)
+    (fun _ _ => True ∧ True)
+  unfold EvalBody.evalZeroArgPropertyAccessCounted
+  split
+  · refine BSound.get_bind (fun st hst ps => ?_)
+    refine (serving_bsound _ (calcIn_mono a _ []) (fun _ _ _ _ h => h) (law _ [])).at hst ?_
+    exact ⟨⟨(fun _ m => nomatch m), VEV.nil⟩, ps.2.2.2.1, detach_bnd ps.2.2.2.2 _ _⟩
+  · split
+    · exact BSound.throw _
+    · have noted : BSound (Inputs c) (if request.isRead then noteLocalOnlyRead binding a ctx else pure ())
+          (fun _ _ => True) := by
+        split
+        · unfold noteLocalOnlyRead
+          split
+          · unfold noteCellInput
+            split
+            · exact BSound.pure _ (fun _ _ => trivial)
+            · exact cellInputsStep_bsound
+          · exact BSound.pure _ (fun _ _ => trivial)
+        · exact BSound.pure _ (fun _ _ => trivial)
+      have hsplit : ((do
+          if request.isRead then noteLocalOnlyRead binding a ctx
+          EvalBody.zeroArgPropertyPublication rec accessKind owner binding a ctx env request) :
+            EvalM CountedResult)
+          = ((if request.isRead then noteLocalOnlyRead binding a ctx else pure ()) >>= fun _ =>
+              EvalBody.zeroArgPropertyPublication rec accessKind owner binding a ctx env request) := by
+        split <;> rfl
+      rw [hsplit]
+      exact bind_keep mono noted (fun _ => (law ctx env).weaken (fun _ h => ⟨h.1, h.2.2.2.1, h.2.2.2.2⟩))
+
+/-- info: 'KatLang.HeapInsertionCellsBorn.evalZeroArgPropertyAccessCounted_keeps' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms evalZeroArgPropertyAccessCounted_keeps
+
 /-- The requests covered here, including the earlier supply, dispatch and root-body proofs. -/
 def Covered (c : EvalCall) : Prop :=
   Proven c ∨ match c with
@@ -1671,8 +2577,10 @@ def Covered (c : EvalCall) : Prop :=
       .resolveAliasValueTarget .. | .needPlanNormalizeCallee .. | .evalUnaryCounted .. |
       .evalBinaryCounted .. | .evalComparisonCounted .. | .evalSuppliedAt .. |
       .demandSequenceBuiltinCallItemValue .. | .demandNeedRecursive .. |
-      .bindSequenceBuiltinArguments .. => True
-    | .resolveAliasChase _ _ a .. => Unaliased a
+      .bindSequenceBuiltinArguments .. | .resolveAliasChase .. | .aliasStepIsRuntime .. |
+      .projectNeedCallable .. | .projectNeedWrittenAt .. | .projectNeedWritten .. |
+      .projectParameterCallable .. | .projectNeedStructuralMember .. |
+      .evalZeroArgPropertyAccessCounted .. => True
     | .evalSuppliedCallCounted _ callee cells .. => SuppliedUser callee cells
     | .evalNeedUserSupply a .. => PlainUserHead a
     | .applyBuiltinCountedSequence b .. => b = .countBuiltin
@@ -1692,7 +2600,15 @@ theorem covered_keeps : bornContract.BodyAt Covered := by
     case evalCallCountedExpr => exact evalCallCountedExpr_keeps rec hr _ s ⟨_, _, _, _, rfl⟩ hp
     case lookupLexicalProperty => exact lookupLexical_keeps rec hr _ s ⟨_, _, _, .inl rfl⟩ hp
     case lookupLexicalValueProperty => exact lookupLexical_keeps rec hr _ s ⟨_, _, _, .inr rfl⟩ hp
-    case resolveAliasChase => exact resolveAliasChase_unaliased_keeps rec hr _ s ⟨_, _, _, _, _, _, h, rfl⟩ hp
+    case resolveAliasChase => exact resolveAliasChase_keeps rec hr _ s ⟨_, _, _, _, _, _, rfl⟩ hp
+    case aliasStepIsRuntime => exact aliasStepIsRuntime_keeps rec hr _ s ⟨_, _, _, _, rfl⟩ hp
+    case projectNeedCallable => exact projectNeedCallable_keeps rec hr _ s ⟨_, rfl⟩ hp
+    case projectNeedWrittenAt => exact projectNeedWrittenAt_keeps rec hr _ s ⟨_, _, _, rfl⟩ hp
+    case projectNeedWritten => exact projectNeedWritten_keeps rec hr _ s ⟨_, _, rfl⟩ hp
+    case projectParameterCallable => exact projectParameterCallable_keeps rec hr _ s ⟨_, _, rfl⟩ hp
+    case projectNeedStructuralMember => exact projectNeedStructuralMember_keeps rec hr _ s ⟨_, _, rfl⟩ hp
+    case evalZeroArgPropertyAccessCounted =>
+      exact evalZeroArgPropertyAccessCounted_keeps rec hr _ s ⟨_, _, _, _, _, _, _, rfl⟩ hp
     case resolveAliasTarget => exact resolveAliasTarget_keeps rec hr _ s ⟨_, _, rfl⟩ hp
     case resolveAliasStructure => exact resolveAliasStructure_keeps rec hr _ s ⟨_, _, rfl⟩ hp
     case resolveAliasValueTarget => exact resolveAliasValueTarget_keeps rec hr _ s ⟨_, _, rfl⟩ hp
