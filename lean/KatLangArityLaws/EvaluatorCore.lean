@@ -19,9 +19,8 @@ operations forward or project a call's answer without adding a constructor), ite
   answer, a completed answer only below itself), derived from the ordered-dialogue witness
   `EvaluatorDialogue.evalStep_sequential` by `EvaluatorDialogue.Sequential.monotone`
   (interpreting a dialogue is monotone in its recursive oracle, `Dialogue.run_approx`), with no
-  second enumeration of the bodies. The total helpers that take evaluator callbacks are monotone
-  in arbitrary callbacks and capabilities (§ Monotonicity of the total helpers), for the proofs
-  that compose them directly.
+  second enumeration of the bodies. Separate lemmas establish monotonicity in callbacks and
+  capabilities for selected total helpers (§ Monotonicity of selected total helpers).
 * **Fuel laws.** Law 1 `completed_stable` (outcome AND final state, for every larger fuel);
   law 3 `completed_deterministic`; law 4 `completed_failure_stable`; the incomplete outcome is
   THE canonical one (`evalFuel_incomplete_normal`). Law 2 is `derives_iff_fuel`: the relational
@@ -160,13 +159,17 @@ macro "evalrec_unfold" cfg:Lean.Parser.Tactic.optConfig " [" extra:Lean.Parser.T
     EvalRec.evalUserCall, EvalRec.evalConditionalCall, EvalRec.evalResolvedCall, EvalRec.evalCallExpr,
     EvalRec.evalDotCall, EvalRec.eval, $extra,*] at *)
 
-/-! ## Monotonicity of the total helpers the bodies call with evaluator callbacks
+/-! ## Monotonicity of selected total helpers in the callbacks they are given
 
-Each lemma states that a total helper is monotone in the callbacks it is given (`γ` is any
-order; in use, a function of the evaluator answer `EvalRec`). Registered for the syntax-directed
-`monotonicity` tactic, they let a proof cross a helper call, as the loop correspondence does for
-its activations (`FiniteLoopCorrespondence.lean`). `evalStep_monotone` needs none of them: it is
-derived from the ordered-dialogue witness. -/
+These lemmas describe how selected helpers vary with monotone families of callbacks indexed by
+a partial order `γ`. They support the proofs for the production binder and family dispatcher
+(`monotone_bindNeedPatterns`, `monotone_selectNeedFamilyBranch`). The registered lemmas also
+let the `monotonicity` tactic cross helper calls in the loop activation proofs
+(`FiniteLoopCorrespondence.lean`).
+
+The dialogue proof of `evalStep_monotone` compares the answers of a whole evaluator body as
+its recursive oracle varies. Monotonicity of a helper in arbitrary callbacks requires a
+separate proof. -/
 
 section Helpers
 variable {γ : Type} [PartialOrder γ]
@@ -180,41 +183,9 @@ variable {γ : Type} [PartialOrder γ]
     (m : γ → EvalM α) (h : monotone m) : monotone (fun x => withCtx c (m x)) := by
   unfold withCtx; mono_cb_tac
 
-@[partial_fixpoint_monotone] theorem monotone_withMissingOutputCtx {α : Type} (c : String)
-    (m : γ → EvalM α) (h : monotone m) : monotone (fun x => withMissingOutputCtx c (m x)) := by
-  unfold withMissingOutputCtx; mono_cb_tac
-
 @[partial_fixpoint_monotone] theorem monotone_withNestedMissingOutput {α : Type}
     (m : γ → EvalM α) (h : monotone m) : monotone (fun x => withNestedMissingOutput (m x)) := by
   unfold withNestedMissingOutput; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_withMissingOutputNesting {α : Type} (nested : Bool)
-    (m : γ → EvalM α) (h : monotone m) : monotone (fun x => withMissingOutputNesting nested (m x)) := by
-  unfold withMissingOutputNesting; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_formLeftToRight
-    (form : γ → Expr → EvalM (List Result)) (h : monotone form) (rows : List Expr) :
-    monotone (fun x => OutputRows.formLeftToRight (form x) rows) := by
-  induction rows with
-  | nil => unfold OutputRows.formLeftToRight; mono_cb_tac
-  | cons e rest ih => unfold OutputRows.formLeftToRight; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_discover
-    (form : γ → Expr → EvalM (List Result)) (h : monotone form) (rows : List Expr) :
-    monotone (fun x => WhileRound.discover (form x) rows) := by
-  induction rows with
-  | nil => unfold WhileRound.discover; mono_cb_tac
-  | cons e rest ih => unfold WhileRound.discover; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_conditionFirst
-    (form : γ → Expr → EvalM (List Result)) (h : monotone form) (rows : List Expr) :
-    monotone (fun x => WhileRound.conditionFirst (form x) rows) := by
-  unfold WhileRound.conditionFirst; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_whileAdvance
-    (round : γ → List NeedSupply.Sourced → EvalM (Option (List Result))) (h : monotone round) (cells : List NeedSupply.Sourced) :
-    monotone (fun x => WhileRound.advance (round x) cells) := by
-  unfold WhileRound.advance; mono_cb_tac
 
 @[partial_fixpoint_monotone] theorem monotone_planRouteOf
     (classify : γ → NeedPlan.CallShape → EvalM PlanRoute) (h : monotone classify) (a : Nat)
@@ -227,106 +198,7 @@ variable {γ : Type} [PartialOrder γ]
     monotone (fun x => NeedPlan.calleeCell (classify x) a) := by
   unfold NeedPlan.calleeCell; mono_cb_tac
 
-@[partial_fixpoint_monotone] theorem monotone_metaLoopCaptureSourced
-    (classify : γ → NeedPlan.CallShape → EvalM PlanRoute) (hc : monotone classify)
-    (read : γ → Nat → EvalM CountedResult) (hr : monotone read)
-    (view : γ → Nat → EvalM (List NeedSupply.Sourced)) (hv : monotone view) (adapter : Nat) :
-    monotone (fun x => metaLoopCaptureSourced (classify x) (read x) (view x) adapter) := by
-  unfold metaLoopCaptureSourced; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_metaLoopCapture
-    (classify : γ → NeedPlan.CallShape → EvalM PlanRoute) (hc : monotone classify)
-    (read : γ → Nat → EvalM CountedResult) (hr : monotone read)
-    (view : γ → Nat → EvalM (List NeedSupply.Sourced)) (hv : monotone view) (adapter : Nat) :
-    monotone (fun x => metaLoopCapture (classify x) (read x) (view x) adapter) := by
-  unfold metaLoopCapture; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_metaRepeatSetup {α : Type}
-    (setup : γ → EvalM α) (hs : monotone setup) (count : γ → EvalM Int) (hc : monotone count) :
-    monotone (fun x => metaRepeatSetup (setup x) (count x)) := by
-  unfold metaRepeatSetup; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_runtimeAliasStepWith
-    (project : γ → Nat → EvalM (Option Algorithm)) (h : monotone project)
-    (owner : Algorithm) (target : Expr) (ctx : EvalCtx) :
-    monotone (fun x => runtimeAliasStepWith (project x) owner target ctx) := by
-  unfold runtimeAliasStepWith; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_aliasStepNavigateWith
-    (structureOf : γ → Algorithm → EvalCtx → EvalM (Option Algorithm)) (h : monotone structureOf)
-    (stepCtx : EvalCtx) (notStatic : Error) (value : Algorithm) (last : Option ResolvedProperty)
-    (receiverName : String) (steps : List Ident) :
-    monotone (fun x => aliasStepNavigateWith (structureOf x) stepCtx notStatic value last receiverName steps) := by
-  induction steps generalizing value last receiverName with
-  | nil => unfold aliasStepNavigateWith; mono_cb_tac
-  | cons member rest ih => unfold aliasStepNavigateWith; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_staticPathSelectWith
-    (structureOf : γ → Algorithm → EvalCtx → EvalM (Option Algorithm)) (h : monotone structureOf)
-    (owner : Algorithm) (target : Expr) (stepCtx : EvalCtx) :
-    monotone (fun x => staticPathSelectWith (structureOf x) owner target stepCtx) := by
-  unfold staticPathSelectWith; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_resolveAliasStepWith
-    (structureOf : γ → Algorithm → EvalCtx → EvalM (Option Algorithm)) (h : monotone structureOf)
-    (step : Algorithm) (target : Expr) (ctx : EvalCtx) :
-    monotone (fun x => resolveAliasStepWith (structureOf x) step target ctx) := by
-  unfold resolveAliasStepWith; exact monotone_staticPathSelectWith structureOf h step target (ctx.push step)
-
-@[partial_fixpoint_monotone] theorem monotone_aliasRouteIsIntrinsicWith
-    (structureOf : γ → Algorithm → EvalCtx → EvalM (Option Algorithm)) (h : monotone structureOf)
-    (receiver : Expr) (ctx : EvalCtx) :
-    monotone (fun x => aliasRouteIsIntrinsicWith (structureOf x) receiver ctx) := by
-  unfold aliasRouteIsIntrinsicWith; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_projectParameterWith
-    (project : γ → Nat → EvalM (Option Algorithm)) (h : monotone project) (name : Ident) (ctx : EvalCtx) :
-    monotone (fun x => projectParameterWith (project x) name ctx) := by
-  unfold projectParameterWith; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_resolveCalleeAlgWith
-    (project : γ → Expr → EvalCtx → EvalM (Option Algorithm)) (hp : monotone project)
-    (normalize : γ → Algorithm → EvalCtx → EvalM Algorithm) (hn : monotone normalize)
-    (resolve : γ → Expr → EvalCtx → EvalM Algorithm) (hr : monotone resolve) (f : Expr) (ctx : EvalCtx) :
-    monotone (fun x => resolveCalleeAlgWith (project x) (normalize x) (resolve x) f ctx) := by
-  unfold resolveCalleeAlgWith; mono_cb_tac
-
-/-- The ONE ordered selection loop; its three readers below are its specializations. -/
-@[partial_fixpoint_monotone] theorem monotone_selectMany {α : Type}
-    (demand : γ → α → EvalM Result) (hd : monotone demand)
-    (atIndex : γ → Nat → EvalM Result) (ha : monotone atIndex) (selectors : List α) :
-    monotone (fun x => selectMany (demand x) (atIndex x) selectors) := by
-  induction selectors with
-  | nil => unfold selectMany; mono_cb_tac
-  | cons c rest ih => unfold selectMany; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_selectWith {α : Type}
-    (demand : γ → α → EvalM Result) (h : monotone demand) (receiver : Result) (cells : List α) :
-    monotone (fun x => selectWith (demand x) receiver cells) :=
-  monotone_selectMany demand h (fun _ => selectAt receiver) (monotone_const _) cells
-
-@[partial_fixpoint_monotone] theorem monotone_selectViewWith {α : Type}
-    (demand : γ → α → EvalM Result) (hd : monotone demand)
-    (cellsOf : γ → EvalM (List NeedSupply.Sourced)) (hc : monotone cellsOf)
-    (demandCell : γ → Nat → EvalM Result) (hdc : monotone demandCell) (selectors : List α) :
-    monotone (fun x => selectViewWith (demand x) (cellsOf x) (demandCell x) selectors) := by
-  unfold selectViewWith; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_expectPreparedSuffixArgAt {α : Type} (b : Builtin)
-    (descriptors : List SequenceBuiltinSuffixArgDescriptor) (args : List PreparedSequenceBuiltinSuffixArg)
-    (index : Nat) (expectedKind : SequenceBuiltinSuffixArgKind)
-    (projector : γ → SequenceBuiltinSuffixArgDescriptor → PreparedSequenceBuiltinSuffixArg → EvalM α)
-    (h : monotone projector) :
-    monotone (fun x => expectPreparedSequenceBuiltinSuffixArgAt b descriptors args index expectedKind (projector x)) := by
-  unfold expectPreparedSequenceBuiltinSuffixArgAt; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_argumentViewBuiltin
-    (cellsOf : γ → EvalM (List NeedSupply.Sourced)) (hc : monotone cellsOf)
-    (demandCell : γ → Nat → EvalM Result) (hdc : monotone demandCell) (b : Builtin) :
-    monotone (fun x => argumentViewBuiltin (cellsOf x) (demandCell x) b) := by
-  unfold argumentViewBuiltin; mono_cb_tac
-
-/-! ### Need cells: projection, demand, supply, plans and links -/
+/-! ### Need cells: projection, demand, supply and plans -/
 
 @[partial_fixpoint_monotone] theorem monotone_projectionSuspended
     (written : γ → Expr → EvalCtx → EvalM (Option Algorithm)) (h : monotone written) :
@@ -361,12 +233,6 @@ variable {γ : Type} [PartialOrder γ]
   induction args with
   | nil => unfold NeedSupply.form; mono_cb_tac
   | cons e rest ih => unfold NeedSupply.form; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_supplyAddresses
-    (spread : γ → NeedSupply.SpreadEval) (h : monotone spread) (ctx : EvalCtx) (env : ValEnv)
-    (args : OutputBundle) :
-    monotone (fun x => NeedSupply.addresses (spread x) ctx env args) := by
-  unfold NeedSupply.addresses; mono_cb_tac
 
 @[partial_fixpoint_monotone] theorem monotone_planPrepare
     (spread : γ → NeedSupply.SpreadEval) (h : monotone spread) (a : Nat) (shape : NeedPlan.CallShape) :
@@ -410,35 +276,18 @@ theorem monotone_planInvoke (route : γ → NeedPlan.Route) (h : RouteMono route
   have := monotone_planExecute route h
   mono_cb_tac
 
-@[partial_fixpoint_monotone] theorem monotone_planViewCells
-    (spread : γ → NeedSupply.SpreadEval) (h : monotone spread)
-    (classify : γ → NeedPlan.CallShape → EvalM PlanRoute) (hc : monotone classify) (a : Nat) :
-    monotone (fun x => NeedPlan.viewCells (spread x) (classify x) a) := by
-  unfold NeedPlan.viewCells; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_planViewSupply
-    (spread : γ → NeedSupply.SpreadEval) (h : monotone spread)
-    (classify : γ → NeedPlan.CallShape → EvalM PlanRoute) (hc : monotone classify) (a : Nat) :
-    monotone (fun x => NeedPlan.viewSupply (spread x) (classify x) a) := by
-  unfold NeedPlan.viewSupply; mono_cb_tac
-
 @[partial_fixpoint_monotone] theorem monotone_demandMaterialize
     (demand : γ → Nat → EvalM CountedResult) (h : monotone demand) (slice : List Nat) :
     monotone (fun x => NeedDemand.materialize (demand x) slice) := by
   unfold NeedDemand.materialize; mono_cb_tac
 
-@[partial_fixpoint_monotone] theorem monotone_retainedCollectorBuiltin
-    (demand : γ → Nat → EvalM CountedResult) (h : monotone demand) (b : Builtin)
-    (metadata : SequenceBuiltinMetadata) (suffixArgs : List PreparedSequenceBuiltinSuffixArg) (slice : List Nat) :
-    monotone (fun x => retainedCollectorBuiltin (demand x) b metadata suffixArgs slice) := by
-  unfold retainedCollectorBuiltin; mono_cb_tac
+/-! ### Lazy collections (issue #204): position discovery and materialization
 
-/-! ### Lazy collections (issue #204): the positional helpers are monotone in the VALUE demand -/
-
-@[partial_fixpoint_monotone] theorem monotone_forcePosition
-    (demand : γ → Nat → EvalM CountedResult) (h : monotone demand) (item : Result) :
-    monotone (fun x => forcePosition (demand x) item) := by
-  unfold forcePosition; mono_cb_tac
+At each fixed limit and candidate list, `LazyList.discover` is monotone in its VALUE demand
+and visit callback. `LazyList.positions` specializes discovery to a fixed visitor and is monotone
+in the demand. For each value and visiting path, `materializeVia` is also monotone in the demand.
+The latter two lemmas give `bindingCaps_mono` the positional reads for the binder's `positions`
+and `whole` capabilities, respectively. -/
 
 @[partial_fixpoint_monotone] theorem monotone_lazyDiscover
     (demand : γ → Nat → EvalM CountedResult) (hd : monotone demand)
@@ -455,55 +304,10 @@ theorem monotone_planInvoke (route : γ → NeedPlan.Route) (h : RouteMono route
     monotone (fun x => LazyList.positions (demand x) limit candidates) := by
   unfold LazyList.positions; mono_cb_tac
 
-@[partial_fixpoint_monotone] theorem monotone_lazyValues
-    (demand : γ → Nat → EvalM CountedResult) (hd : monotone demand) (candidates : List (Nat × Nat)) :
-    monotone (fun x => LazyList.values (demand x) candidates) := by
-  unfold LazyList.values; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_earlierPositions
-    (demand : γ → Nat → EvalM CountedResult) (hd : monotone demand)
-    (limit : Option Nat) (source : Result) (before : Int) :
-    monotone (fun x => LazyList.earlierPositions (demand x) limit source before) := by
-  cases source <;> unfold LazyList.earlierPositions <;> mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_discoveredPositions
-    (demand : γ → Nat → EvalM CountedResult) (hd : monotone demand) (limit : Option Nat) (value : Result) :
-    monotone (fun x => discoveredPositions (demand x) limit value) := by
-  unfold discoveredPositions; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_forceLevel
-    (demand : γ → Nat → EvalM CountedResult) (hd : monotone demand) (value : Result) :
-    monotone (fun x => forceLevel (demand x) value) := by
-  unfold forceLevel; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_collectionPositions
-    (demand : γ → Nat → EvalM CountedResult) (hd : monotone demand) (b : Builtin) (value : Result) :
-    monotone (fun x => collectionPositions (demand x) b value) := by
-  unfold collectionPositions; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_selectPositionsWith {α : Type}
-    (demand : γ → α → EvalM Result) (hd : monotone demand)
-    (positionAt : γ → Nat → EvalM (Option Result)) (hp : monotone positionAt)
-    (read : γ → Result → EvalM Result) (hr : monotone read) (selectors : List α) :
-    monotone (fun x => selectPositionsWith (demand x) (positionAt x) (read x) selectors) := by
-  unfold selectPositionsWith; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_peelSpreadLayers
-    (force : γ → Result → EvalM Result) (hf : monotone force) (layers : Nat) (value : Result) :
-    monotone (fun x => peelSpreadLayers (force x) layers value) := by
-  induction layers generalizing value with
-  | zero => unfold peelSpreadLayers; mono_cb_tac
-  | succ n ih => unfold peelSpreadLayers; mono_cb_tac
-
 @[partial_fixpoint_monotone] theorem monotone_materializeVia
     (demand : γ → Nat → EvalM CountedResult) (hd : monotone demand) (value : Result) (visiting : List Nat) :
     monotone (fun x => materializeVia (demand x) value visiting) := by
   unfold materializeVia; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_materializePosition
-    (demand : γ → Nat → EvalM CountedResult) (hd : monotone demand) (visiting : List Nat) (item : Result) :
-    monotone (fun x => materializePosition (demand x) visiting item) := by
-  unfold materializePosition; mono_cb_tac
 
 theorem monotone_suspendedValue
     (ev : γ → Expr → EvalCtx → ValEnv → EvalM CountedResult) (hev : monotone ev)
@@ -540,25 +344,6 @@ theorem monotone_demandStep
     monotone (fun x => NeedDemand.step (ev x) (route x) (demand x) a) := by
   have hsv := monotone_suspendedValue ev hev route hroute demand hd a
   unfold NeedDemand.step; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_linkDecodeCallee
-    (classify : γ → NeedPlan.CallShape → EvalM PlanRoute) (hc : monotone classify)
-    (demand : γ → Nat → EvalM CountedResult) (h : monotone demand) (a : Nat) :
-    monotone (fun x => NeedLink.decodeCallee (classify x) (demand x) a) := by
-  unfold NeedLink.decodeCallee; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_linkValue
-    (classify : γ → NeedPlan.CallShape → EvalM PlanRoute) (hc : monotone classify)
-    (demand : γ → Nat → EvalM CountedResult) (h : monotone demand) (a : Nat) :
-    monotone (fun x => NeedLink.value (classify x) (demand x) a) := by
-  unfold NeedLink.value; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_linkCallable
-    (classify : γ → NeedPlan.CallShape → EvalM PlanRoute) (hc : monotone classify)
-    (demand : γ → Nat → EvalM CountedResult) (h : monotone demand)
-    (project : γ → Nat → EvalM (Option Algorithm)) (hp : monotone project) (a : Nat) :
-    monotone (fun x => NeedLink.callable (classify x) (demand x) (project x) a) := by
-  unfold NeedLink.callable; mono_cb_tac
 
 @[partial_fixpoint_monotone] theorem monotone_classifyPlanRouteWith
     (resolve : γ → Expr → EvalCtx → EvalM (Option Algorithm)) (hr : monotone resolve)
@@ -755,17 +540,6 @@ theorem bindingCaps_mono {γ : Type} [PartialOrder γ] (recOf : γ → EvalRec) 
     (ctx : EvalCtx) (env : ValEnv) (calleeName : String) :
     monotone (fun x => selectNeedFamilyBranch (recOf x).bindingChannels callee cells ctx env calleeName) :=
   monotone_selectFamily _ (bindingCaps_mono recOf h) callee cells calleeName _
-
-@[partial_fixpoint_monotone] theorem monotone_planInvoke_rec {γ : Type} [PartialOrder γ]
-    (recOf : γ → EvalRec) (h : monotone recOf) (r : NeedPlan.CallReference) :
-    monotone (fun x => NeedPlan.invoke (recOf x).planRoute r) :=
-  monotone_planInvoke _ (planRoute_mono recOf h) r
-
-@[partial_fixpoint_monotone] theorem monotone_demandStep_rec {γ : Type} [PartialOrder γ]
-    (recOf : γ → EvalRec) (h : monotone recOf) (ev : γ → Expr → EvalCtx → ValEnv → EvalM CountedResult)
-    (hev : monotone ev) (a : Nat) :
-    monotone (fun x => NeedDemand.step (ev x) (recOf x).planRoute (recOf x).demandNeedRecursive a) :=
-  monotone_demandStep ev hev _ (planRoute_mono recOf h) _ (fun _ _ hxy _ => h _ _ hxy _) a
 
 /-! ### The head binder over an evaluator answer (issue #207) -/
 
