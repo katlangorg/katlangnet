@@ -67,9 +67,10 @@ candidate an offset and a verdict cell. This module proves the allocation law th
 
 `HeapInsertionPendingStagesGuards.lean` runs the production consumer on both sides of one inserted cell.
 
-NOT proved here (ledger E-18.11): the consumer after the binder's failure or after its three other alternatives (the
-ordinary alternative's lazy `filterItems` / `mapItems` allocate too), `BodyKeeps`, and an invariant `P` preserved by
-production runs that implies `Frame`. The binder itself has a theorem for every exit on its probe-stable domain
+NOT proved here (ledger E-18.11): the consumer after the binder's failure or after its three other alternatives, which
+`HeapInsertionConsumerExits.lean` proves on every exit with this module's allocation law
+(`HeapInsertionConsumerExits.consumer_bodyInsertedAt`), `BodyKeeps`, and an invariant `P` preserved by production runs
+that implies `Frame`. The binder itself has a theorem for every exit on its probe-stable domain
 (`HeapInsertionBinderExits.bind_bodyInsertedAt`). This module changes
 neither the historical table nor the evaluator.
 -/

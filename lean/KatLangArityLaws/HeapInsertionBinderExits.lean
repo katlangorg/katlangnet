@@ -69,8 +69,8 @@ NOT proved here:
 * that production keeps every probing walk fuel-stable or settled, a whole-run invariant;
 * `CellInputsBlind` and `base ≤ size` for the eventual invariant `P`;
 * `P` preserved by production runs and `BodyKeeps`;
-* the consumer `EvalBody.applyBuiltinCountedSequence` after the binder's failure and its non-pending alternatives
-  (the companion allocation work, `HeapInsertionPendingStages.lean`).
+* the consumer `EvalBody.applyBuiltinCountedSequence`, which `HeapInsertionConsumerExits.lean` proves on every exit
+  (`consumer_bodyInsertedAt`) and composes with this binder (`consumer_after_bind`).
 
 The shift tables (`shiftBound`, `historicalShiftBound`), the frozen layers and the numeric materialization path
 (`HeapInsertionPrivatePaths.lean`) are unchanged.
@@ -132,11 +132,13 @@ theorem sim_error {α β : Type} {P : EvalState → Prop} (ι : Insertion) (f : 
     Sim P ι f (EvalM.error e : EvalM β) (EvalM.error e : EvalM α) :=
   simOn_error (fun _ h => h) ι f e
 
-/-- **Sequencing.** The plan side's continuation runs on the image of production's value, from the embedding of a
-    state of `P`. -/
-theorem SimOn.bind {α β γ δ : Type} {D P : EvalState → Prop} {ι : Insertion} {f : α → β} {g : γ → δ}
-    {mp : EvalM β} {mo : EvalM α} {kp : β → EvalM δ} {ko : α → EvalM γ} (h : SimOn D P ι f mp mo)
-    (hk : ∀ a, Sim P ι g (kp (f a)) (ko a)) : SimOn D P ι g (mp >>= kp) (mo >>= ko) := by
+/-- Sequence a head that keeps `P` with its continuation at the values and states the head reaches.
+    A failed head returns immediately, so its final state must also satisfy the goal `G`. -/
+theorem SimOn.bindAfter {α β γ δ : Type} {D P G : EvalState → Prop} {ι : Insertion} {f : α → β} {g : γ → δ}
+    {mp : EvalM β} {mo : EvalM α} {kp : β → EvalM δ} {ko : α → EvalM γ} (hPG : ∀ s, P s → G s)
+    (h : SimOn D P ι f mp mo)
+    (hk : ∀ a, SimOn (fun t => P t ∧ PlanAlgorithmBridge.After D mo a t) G ι g (kp (f a)) (ko a)) :
+    SimOn D G ι g (mp >>= kp) (mo >>= ko) := by
   refine ⟨fun s hs => ?_, fun s hs hne => ?_⟩
   · obtain ⟨hiff, hrun⟩ := h.1 s hs
     have hkeep := h.2 s hs
@@ -160,14 +162,21 @@ theorem SimOn.bind {α β γ δ : Type} {D P : EvalState → Prop} {ι : Inserti
     | ok a =>
       obtain ⟨hR, hT⟩ := hrun (fun h' => nomatch h')
       subst hR hT
-      exact (hk a).1 t (hkeep (fun h' => nomatch h'))
+      exact (hk a).1 t ⟨hkeep (fun h' => nomatch h'), s, hs, hm⟩
   · rw [EvalM.bind_runState] at hne ⊢
     have hkeep := h.2 s hs
     rcases hm : mo.runState s with ⟨o, t⟩
     rw [hm] at hne hkeep
     cases o with
-    | error e => exact hkeep (fun h' => hne (by injection h' with h'; subst h'; rfl))
-    | ok a => exact (hk a).2 t (hkeep (fun h' => nomatch h')) hne
+    | error e => exact hPG _ (hkeep (fun h' => hne (by injection h' with h'; subst h'; rfl)))
+    | ok a => exact (hk a).2 t ⟨hkeep (fun h' => nomatch h'), s, hs, hm⟩ hne
+
+/-- **Sequencing.** The plan side's continuation runs on the image of production's value, from the embedding of a
+    state of `P`. -/
+theorem SimOn.bind {α β γ δ : Type} {D P : EvalState → Prop} {ι : Insertion} {f : α → β} {g : γ → δ}
+    {mp : EvalM β} {mo : EvalM α} {kp : β → EvalM δ} {ko : α → EvalM γ} (h : SimOn D P ι f mp mo)
+    (hk : ∀ a, Sim P ι g (kp (f a)) (ko a)) : SimOn D P ι g (mp >>= kp) (mo >>= ko) :=
+  h.bindAfter (fun _ hs => hs) (fun a => (hk a).mono (fun _ hs => hs.1))
 
 /-- A computation's simulation from the states of `P` (its recursive answer: `BodyInserted`'s premise at a call of
     the domain). -/
