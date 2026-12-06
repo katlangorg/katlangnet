@@ -32,6 +32,13 @@ namespace KatLang.ParserFuzz;
 /// outcomes those of its seeds that published and refused. An addition is an outcome of a mutation that published and
 /// refused and that no seed of any named set reaches. A set's own shapes are the seed shapes no other named set
 /// publishes.</para>
+///
+/// <para><b>Starts.</b> A corpus's start is the part of its directory's name after the last hyphen (<see cref="StartOf"/>):
+/// the engine seed in the README's names, so the corpora that one engine seed retained from each set share a start, and a
+/// repeat's <c>7101r</c> is a start of its own. A start keeps its role. When several corpora of one set and role have the
+/// same suffix, each is reported separately and left unpaired. The comparisons use the same <see cref="Outcome"/> keys:
+/// what each corpus reached (none included), the later set against each earlier one over the matched starts, how many of a group's starts reached
+/// each addition, the pairs of corpora that reached a common one, and the additions every two groups share.</para>
 /// </summary>
 internal static class ModuleClauseCensus
 {
@@ -94,7 +101,31 @@ internal static class ModuleClauseCensus
     /// <summary>A named corpus: its files, the copies of its own set's seeds, the other sets' seeds it holds, and its mutations.</summary>
     internal sealed record Corpus(
         Role Role, string Set, string Label, string Directory, IReadOnlyList<FileEntry> Files, IReadOnlyList<SeedMatch> SeedCopies,
-        IReadOnlyList<SeedMatch> OtherSeeds, IReadOnlyList<FileEntry> Mutations);
+        IReadOnlyList<SeedMatch> OtherSeeds, IReadOnlyList<FileEntry> Mutations)
+    {
+        /// <summary>The start that retained it, read from its label (<see cref="StartOf"/>).</summary>
+        public string StartName => StartOf(Label);
+    }
+
+    /// <summary>
+    /// One row in the comparison by start, with at most one corpus from each set.
+    /// </summary>
+    internal sealed record Start(Role Role, string Name, IReadOnlyList<Corpus> Corpora)
+    {
+        /// <summary>The corpus of set <paramref name="set"/> at this start, or <c>null</c> when none was named.</summary>
+        public Corpus? Of(string set) => Corpora.FirstOrDefault(corpus => corpus.Set == set);
+    }
+
+    /// <summary>
+    /// The start of a corpus labelled <paramref name="label"/>: the text after the label's last hyphen (the engine seed in
+    /// the README's names, <c>7101</c>, or a repeat's <c>7101r</c>), or the whole label when it has no hyphen or ends with
+    /// one.
+    /// </summary>
+    internal static string StartOf(string label)
+    {
+        var hyphen = label.LastIndexOf('-');
+        return hyphen < 0 || hyphen == label.Length - 1 ? label : label[(hyphen + 1)..];
+    }
 
     /// <summary>What one input that made a selection reached: its publication shape and its refusals in selection order.</summary>
     internal readonly record struct Outcome(string Shape, string Refusals)
@@ -136,6 +167,9 @@ internal static class ModuleClauseCensus
             /// <summary>The corpora they are in, in census order.</summary>
             public List<string> Corpora { get; } = [];
 
+            /// <summary>The files with this key in each of <see cref="Corpora"/>.</summary>
+            public Dictionary<string, int> OccurrencesByCorpus { get; } = new(StringComparer.Ordinal);
+
             /// <summary>The content of the first of them in census order.</summary>
             public string Example { get; } = example;
         }
@@ -152,8 +186,14 @@ internal static class ModuleClauseCensus
                 _entries.Add(key, entry = new Entry(content));
             entry.Occurrences++;
             entry.Contents.Add(content);
-            if (!entry.Corpora.Contains(corpus))
-                entry.Corpora.Add(corpus);
+            if (entry.OccurrencesByCorpus.TryGetValue(corpus, out var earlier))
+            {
+                entry.OccurrencesByCorpus[corpus] = earlier + 1;
+                return;
+            }
+
+            entry.OccurrencesByCorpus.Add(corpus, 1);
+            entry.Corpora.Add(corpus);
         }
     }
 
@@ -183,6 +223,7 @@ internal static class ModuleClauseCensus
     {
         private readonly Dictionary<string, HashSet<string>> _seedShapes = new(StringComparer.Ordinal);
         private readonly Dictionary<string, HashSet<Outcome>> _seedOutcomes = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, Dictionary<Outcome, int>> _additionsByCorpus = new(StringComparer.Ordinal);
 
         public Census(IReadOnlyList<SeedSet> seedSets, IReadOnlyList<Corpus> corpora, IReadOnlyDictionary<string, Observation> observations,
             IReadOnlyDictionary<string, string> firstPaths)
@@ -240,6 +281,31 @@ internal static class ModuleClauseCensus
             }
 
             Groups = groups;
+
+            // Each corpus's additions are its group's, keyed alike: an outcome is an addition of a corpus exactly when its
+            // group's entry for that outcome counts files there.
+            foreach (var corpus in corpora)
+                _additionsByCorpus.Add(corpus.Label, []);
+            foreach (var group in groups)
+            {
+                foreach (var (outcome, entry) in Additions(group))
+                {
+                    foreach (var (label, occurrences) in entry.OccurrencesByCorpus)
+                        _additionsByCorpus[label].Add(outcome, occurrences);
+                }
+            }
+
+            // A repeated suffix within one set and role cannot identify an individual run to pair with another set.
+            // Keep each such corpus in its own row. The others still pair by role and suffix in first-appearance order.
+            var repeated = corpora.GroupBy(static corpus => (corpus.Set, corpus.Role, corpus.StartName))
+                .Where(static run => run.Count() > 1)
+                .SelectMany(static run => run.Select(static corpus => corpus.Label))
+                .ToHashSet(StringComparer.Ordinal);
+            Starts = corpora.GroupBy(corpus => (corpus.Role, corpus.StartName, Unpaired: repeated.Contains(corpus.Label) ? corpus.Label : null))
+                .OrderBy(static start => start.Key.Role)
+                .Select(static start => new Start(start.Key.Role,
+                    start.Key.Unpaired is { } label ? $"{start.Key.StartName} ({label})" : start.Key.StartName, [.. start]))
+                .ToList();
         }
 
         public IReadOnlyList<SeedSet> SeedSets { get; }
@@ -247,6 +313,12 @@ internal static class ModuleClauseCensus
         public IReadOnlyList<Corpus> Corpora { get; }
 
         public IReadOnlyList<Group> Groups { get; }
+
+        /// <summary>The starts of the named corpora: the matched ones first, each role's in census order.</summary>
+        public IReadOnlyList<Start> Starts { get; }
+
+        /// <summary>The additions the mutations of <paramref name="corpus"/> reached, each with its files there; empty when it reached none.</summary>
+        public IReadOnlyDictionary<Outcome, int> AdditionsOf(Corpus corpus) => _additionsByCorpus[corpus.Label];
 
         /// <summary>The observation of every distinct content, by SHA-256.</summary>
         public IReadOnlyDictionary<string, Observation> Observations { get; }
@@ -543,8 +615,9 @@ internal static class ModuleClauseCensus
 
     /// <summary>
     /// Prints the census: the seed sets, the corpora, the means of each set's matched starts, what each group's mutations
-    /// reached (shapes, refusals and outcomes against the seeds), every addition by kind, every shape against the seeds,
-    /// and each repeat's overlap with the matched starts. Tables are tab-separated; the last line is the summary.
+    /// reached (shapes, refusals and outcomes against the seeds), every addition by kind, the additions by start and by
+    /// group and what starts and groups share of them, every shape against the seeds, and each repeat's overlap with the
+    /// matched starts. Tables are tab-separated; the last line is the summary.
     /// </summary>
     internal static void Print(Census census, TextWriter output)
     {
@@ -560,6 +633,11 @@ internal static class ModuleClauseCensus
             foreach (var group in census.Groups)
                 PrintGroup(census, group, output);
             PrintAdditions(census, output);
+            PrintAdditionsByStart(census, output);
+            PrintAdditionsByGroup(census, output);
+            PrintSharedByStarts(census, output);
+            PrintSharedByGroups(census, output);
+            PrintEveryAddition(census, output);
         }
 
         PrintShapes(census, output);
@@ -750,6 +828,213 @@ internal static class ModuleClauseCensus
         }
     }
 
+    // ── Additions by start and by group ─────────────────────────────────────
+
+    // The sets that have a corpus, in seed-set order.
+    private static List<string> SetsWithCorpora(Census census)
+        => census.SeedSets.Select(static seeds => seeds.Name).Where(set => census.Corpora.Any(corpus => corpus.Set == set)).ToList();
+
+    // The additions two corpora both reached, and those either reached.
+    private static (int Shared, int Union) Overlap(IReadOnlyDictionary<Outcome, int> first, IReadOnlyDictionary<Outcome, int> second)
+    {
+        var shared = first.Keys.Count(second.ContainsKey);
+        return (shared, first.Count + second.Count - shared);
+    }
+
+    /// <summary>
+    /// One row per start: the distinct additions and their inputs of each set's corpus there, a start where a set's
+    /// corpus reached none included, and how many additions the start's sets reached in all and in common. Then each set
+    /// against each earlier one over the matched starts where both have a corpus.
+    /// </summary>
+    private static void PrintAdditionsByStart(Census census, TextWriter output)
+    {
+        var sets = SetsWithCorpora(census);
+        output.WriteLine("Additions by start: the distinct additions the mutations of each set's corpus at a start reached, inputs in parentheses (\"-\": no");
+        output.WriteLine("corpus). A corpus's start is the part of its name after the last hyphen; \"shared\" counts the additions two or more sets reached there.");
+        output.WriteLine("With no suffix, the full name is used. If a set repeats a suffix in one role, its corpora appear in separate, unpaired rows by directory name.");
+        output.WriteLine("start\trole\t" + string.Join("\t", sets) + "\tall sets\tshared");
+        foreach (var start in census.Starts)
+        {
+            var cells = new List<string>();
+            var reached = new Dictionary<Outcome, int>();
+            foreach (var set in sets)
+            {
+                if (start.Of(set) is not { } corpus)
+                {
+                    cells.Add("-");
+                    continue;
+                }
+
+                var additions = census.AdditionsOf(corpus);
+                cells.Add($"{additions.Count} ({additions.Values.Sum()})");
+                foreach (var outcome in additions.Keys)
+                    reached[outcome] = reached.GetValueOrDefault(outcome) + 1;
+            }
+
+            output.WriteLine($"{start.Name}\t{RoleName(start.Role)}\t{string.Join("\t", cells)}\t{reached.Count}\t{reached.Values.Count(static count => count > 1)}");
+        }
+
+        var matched = census.Starts.Where(static start => start.Role == Role.Matched).ToList();
+        for (var earlier = 0; earlier < sets.Count; earlier++)
+        {
+            for (var later = earlier + 1; later < sets.Count; later++)
+            {
+                int more = 0, equal = 0, fewer = 0;
+                foreach (var start in matched)
+                {
+                    if (start.Of(sets[earlier]) is not { } first || start.Of(sets[later]) is not { } second)
+                        continue;
+                    var difference = census.AdditionsOf(second).Count - census.AdditionsOf(first).Count;
+                    if (difference > 0)
+                        more++;
+                    else if (difference == 0)
+                        equal++;
+                    else
+                        fewer++;
+                }
+
+                if (more + equal + fewer > 0)
+                {
+                    output.WriteLine(
+                        $"{sets[later]} vs {sets[earlier]} (distinct additions): more in {more}, equal in {equal}, fewer in {fewer} of " +
+                        $"{more + equal + fewer} matched start(s)");
+                }
+            }
+        }
+
+        output.WriteLine();
+    }
+
+    /// <summary>
+    /// One row per group: its starts, its pooled additions with their inputs, the additions per start, how many of its
+    /// starts reached each addition, and the mean overlap (Jaccard) of two starts' additions over the pairs that reached any.
+    /// </summary>
+    private static void PrintAdditionsByGroup(Census census, TextWriter output)
+    {
+        output.WriteLine("Additions by group: its starts, its distinct additions and their inputs (distinct contents), the additions per start, how many");
+        output.WriteLine("of its starts reached each addition, and the mean overlap (Jaccard) of two starts' additions over the pairs with any.");
+        output.WriteLine("group\tstarts\tadditions\tinputs\tper start\tstarts reaching each\tpairwise Jaccard");
+        foreach (var group in census.Groups)
+        {
+            var additions = census.Additions(group).ToList();
+            var perStart = group.Corpora.Select(corpus => census.AdditionsOf(corpus).Count).ToList();
+            var byStarts = additions.GroupBy(static entry => entry.Value.Corpora.Count)
+                .OrderBy(static same => same.Key)
+                .Select(static same => $"{same.Key} start(s): {same.Count()}");
+            var overlaps = new List<double>();
+            for (var i = 0; i < group.Corpora.Count; i++)
+            {
+                for (var j = i + 1; j < group.Corpora.Count; j++)
+                {
+                    var (shared, union) = Overlap(census.AdditionsOf(group.Corpora[i]), census.AdditionsOf(group.Corpora[j]));
+                    if (union > 0)
+                        overlaps.Add(shared / (double)union);
+                }
+            }
+
+            output.WriteLine(
+                $"{group.Name}\t{group.Corpora.Count}\t{additions.Count}\t" +
+                $"{additions.Sum(static entry => entry.Value.Occurrences)} ({additions.Sum(static entry => entry.Value.Contents.Count)})\t" +
+                $"{Mean(perStart, "0.###")} ({perStart.Min()} to {perStart.Max()})\t{Or(string.Join(", ", byStarts), "-")}\t" +
+                $"{(overlaps.Count == 0 ? "-" : PercentOf(overlaps.Average()))} over {overlaps.Count} pair(s)");
+        }
+
+        output.WriteLine();
+    }
+
+    /// <summary>Every two corpora, of one group or of two, whose mutations reached a common addition.</summary>
+    private static void PrintSharedByStarts(Census census, TextWriter output)
+    {
+        var rows = new List<string>();
+        for (var i = 0; i < census.Corpora.Count; i++)
+        {
+            for (var j = i + 1; j < census.Corpora.Count; j++)
+            {
+                var (first, second) = (census.Corpora[i], census.Corpora[j]);
+                var (shared, union) = Overlap(census.AdditionsOf(first), census.AdditionsOf(second));
+                if (shared > 0)
+                    rows.Add($"{first.Label}\t{second.Label}\t{shared}\t{union}\t{Percent(shared, union)}");
+            }
+        }
+
+        if (rows.Count == 0)
+        {
+            output.WriteLine("Corpora that reached a common addition: none.");
+            output.WriteLine();
+            return;
+        }
+
+        output.WriteLine("Corpora that reached a common addition: the additions both reached, of those either reached (Jaccard).");
+        output.WriteLine("corpus\tcorpus\tshared\tunion\tJaccard");
+        foreach (var row in rows)
+            output.WriteLine(row);
+        output.WriteLine();
+    }
+
+    /// <summary>
+    /// The additions every two groups share, each group's own on the diagonal; then how many additions exactly each
+    /// combination of groups reached, and how many distinct additions the groups reached in all.
+    /// </summary>
+    private static void PrintSharedByGroups(Census census, TextWriter output)
+    {
+        var groups = census.Groups;
+        var additions = groups.Select(group => census.Additions(group).Select(static entry => entry.Key).ToHashSet()).ToList();
+        output.WriteLine("Additions across groups: the additions each two groups both reached, each group's own on the diagonal.");
+        output.WriteLine("group\t" + string.Join("\t", groups.Select(static group => group.Name)));
+        for (var i = 0; i < groups.Count; i++)
+            output.WriteLine(groups[i].Name + "\t" + string.Join("\t", additions.Select(other => Number(additions[i].Count(other.Contains)))));
+
+        var union = additions.SelectMany(static outcomes => outcomes).ToHashSet();
+        var combinations = union
+            .Select(outcome => Enumerable.Range(0, groups.Count).Where(i => additions[i].Contains(outcome)).ToList())
+            .GroupBy(static members => string.Join(",", members.Select(static i => i.ToString("D4", CultureInfo.InvariantCulture))), StringComparer.Ordinal)
+            .OrderBy(static same => same.Key, StringComparer.Ordinal);
+        foreach (var combination in combinations)
+        {
+            var names = string.Join(", ", combination.First().Select(i => groups[i].Name));
+            output.WriteLine($"reached by exactly {names}: {combination.Count()} addition(s)");
+        }
+
+        output.WriteLine($"all groups: {union.Count} distinct addition(s)");
+        output.WriteLine();
+    }
+
+    /// <summary>Every addition of any group: its kind, then the starts of each group that reached it and that group's inputs.</summary>
+    private static void PrintEveryAddition(Census census, TextWriter output)
+    {
+        var additions = new Dictionary<Outcome, Tally<Outcome>.Entry>();
+        foreach (var group in census.Groups)
+        {
+            foreach (var (outcome, entry) in census.Additions(group))
+                additions.TryAdd(outcome, entry);
+        }
+
+        if (additions.Count == 0)
+        {
+            output.WriteLine("Every addition by group and start: none.");
+            output.WriteLine();
+            return;
+        }
+
+        var starts = census.Starts.SelectMany(start => start.Corpora.Select(corpus => (corpus.Label, start.Name)))
+            .ToDictionary(static entry => entry.Label, static entry => entry.Name, StringComparer.Ordinal);
+        var rows = additions.Select(addition => (Kind: census.KindOf(addition.Value), addition.Key))
+            .OrderBy(static row => row.Kind)
+            .ThenBy(static row => row.Key.Shape, StringComparer.Ordinal)
+            .ThenBy(static row => row.Key.Refusals, StringComparer.Ordinal);
+        output.WriteLine("Every addition by group and start: the starts of each group that reached it, that group's inputs in parentheses (\"-\": none).");
+        output.WriteLine("kind\toutcome\t" + string.Join("\t", census.Groups.Select(static group => group.Name)));
+        foreach (var (kind, outcome) in rows)
+        {
+            var cells = census.Groups.Select(group => group.Mixed.Entries.TryGetValue(outcome, out var entry)
+                ? $"{string.Join(" ", entry.Corpora.Select(label => starts[label]))} ({entry.Occurrences})"
+                : "-");
+            output.WriteLine($"{KindName(kind)}\t{outcome}\t{string.Join("\t", cells)}");
+        }
+
+        output.WriteLine();
+    }
+
     private static void PrintShapes(Census census, TextWriter output)
     {
         var shapes = new SortedSet<string>(StringComparer.Ordinal);
@@ -843,11 +1128,13 @@ internal static class ModuleClauseCensus
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 
-    private static string Mean(IReadOnlyCollection<int> values)
-        => (values.Sum() / (double)values.Count).ToString("0.0", CultureInfo.InvariantCulture);
+    private static string Mean(IReadOnlyCollection<int> values, string format = "0.0")
+        => (values.Sum() / (double)values.Count).ToString(format, CultureInfo.InvariantCulture);
 
     private static string Percent(int part, int whole)
         => whole == 0 ? "-" : (100.0 * part / whole).ToString("0.0", CultureInfo.InvariantCulture) + "%";
+
+    private static string PercentOf(double fraction) => (100.0 * fraction).ToString("0.0", CultureInfo.InvariantCulture) + "%";
 
     private static string Or(string text, string empty) => text.Length == 0 ? empty : text;
 

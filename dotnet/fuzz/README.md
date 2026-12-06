@@ -594,9 +594,24 @@ observed once. The means and pools cover the matched starts; repeats are pooled 
 keeps the depth, origin and multiplicity of every published body. An outcome adds the refusals,
 each with its depth, origin and code, in selection order. So inputs `0c63ae3b8ba1` and
 `6e612a47074a`, whose two codes are swapped between depths 0 and 1, are two of the 31 additions.
-Keying them by sorted places and sorted codes apart would merge them. `ModuleClauseCensusTests`
-pins a repeated file, a mixed outcome and reversed refusals. From the repository root, with the
-saved directories present:
+Keying them by sorted places and sorted codes apart would merge them.
+
+The census then compares those additions by start and by group, always as the same outcomes. A
+corpus's start is the part of its directory's name after the last hyphen (or the full name if
+there is no suffix). In the names below, that is the engine seed, and `7101r` is a start of its
+own. If several corpora of one set and role have the same suffix, the census gives each its
+own row with its directory name in parentheses. They all contribute to the group's totals.
+Only unambiguous pairs contribute to the win counts. For each start, the census lists every
+set's distinct additions and their inputs, including starts with none.
+It also counts the additions its sets reached in all and in common. Each later set is compared
+with each earlier one over the matched starts: more, equal or fewer distinct additions. A group
+is the matched starts or the repeats of one set. For each group the census gives its pooled
+additions, the additions per start, how many starts reached each addition, and the mean Jaccard
+overlap of two starts' additions. Then come the corpus pairs that share an addition, the
+additions shared by each pair of groups, and every addition with each group's starts and inputs.
+`ModuleClauseCensusTests` pins a repeated file, a mixed outcome, reversed refusals, starts
+without additions, repeated starts and an addition shared across groups. From the repository
+root, with the saved directories present:
 
 ```powershell
 $a = 'dotnet/fuzz/artifacts'
@@ -620,6 +635,13 @@ G-7105 retained one identical file, so G's matched starts pooled 17,604 mutation
 17,603 contents. Within each matched pool, every input that made a selection has distinct bytes.
 Every mixed mutation in the matched starts and repeats already lists its refusals in sorted
 order. Some inputs that only refused selections reached their diagnostics in a different order.
+
+On 2026-12-07 the same command added the comparison by start and by group, and every earlier
+line of its output was unchanged. G's matched starts reached 6, 7, 11, 13 and 11 additions, and
+P's starts none. Of G's 31 additions, 18 occurred in one start, 9 in two and 4 in three; two
+starts' additions overlapped by 12.4% on average (Jaccard, 10 pairs). G's repeat start `7101r`
+reached 7 additions, all of which G's matched starts also reached, so the two G groups share 7
+and the other 24 are the matched starts' alone. P's repeat start reached none.
 
 For a new directory of inputs, name the seed set its campaign started from, or pass the
 directory alone as a seed set:
@@ -780,14 +802,59 @@ triplets per batch, and the historical comparison ran one.
 )
 ```
 
-Count the saved inputs with the tracked census. Its additions table lists the runs that reached
-each outcome. The libFuzzer logs give the executions and features.
+Count the saved inputs with the tracked census. Its additions by start give each run's new
+outcomes and the wins the decision rule counts, and its tables of additions list the runs that
+reached each outcome. The libFuzzer logs give the executions and features.
 
 ```powershell
 $a = 'dotnet/fuzz/artifacts/dcs-repeat'
 $census = @('--seeds', "B=$a/dcs-seeds-B", '--seeds', "S=$a/dcs-seeds-S", '--seeds', "A=$a/dcs-seeds-A", '--seeds', "W=$a/dcs-seeds-W")
 foreach ($s in 7101..7108) { foreach ($arm in 'B', 'S', 'A') { $census += '--matched', "$arm=$a/dcs-corpus-$arm-$s" } }
 dotnet run -c Release --project dotnet/fuzz/KatLang.ParserFuzz -- frontend-clause-census @census
+```
+
+**Additions by start (measured 2026-12-07).** Run on the saved directories of both comparisons,
+the census's comparison by start gives the new-outcome columns of the discovery table, with 0 for
+every start without one, and the wins stated under the decision rule. For every matched start,
+pooled count, histogram, Jaccard mean and addition, it agrees with `census_runs.py`, the scratch
+script that derived the 2026-12-05 figures from the census's additions tables. Within each
+comparison, no addition was reached by two arms. Across the two comparisons, the two A arms
+share two additions: `published [0 input]; refused [1 input InvalidLoadUrl, 1 input
+InvalidLoadUrl]` (launcher-default 7108; historical 7101, 7102 and 7105) and `published [0 input,
+1 input]; refused [0 input InvalidLoadUrl, 2 input InvalidLoadUrl]` (launcher-default 7101;
+historical 7103, 7105 and 7108). A third launcher-default addition has the two refusals of a
+historical one in the other selection order, so they stay two outcomes. Together the six arms
+reached 18 distinct additions. Only the launcher-default comparison reached S's one addition
+and three of A's five. One census over both comparisons confirms this. There, the six arms
+are separate sets, with W read once. A corpus is labelled by its directory's name, so each
+corpus is read through a temporary Windows directory junction named by comparison, arm and engine seed. Each
+comparison's figures stay as in its own census:
+
+```powershell
+$ErrorActionPreference = 'Stop'
+# the saved directories of the launcher-default (L) and historical (H) comparisons
+$dirs = @{ L = 'dotnet/fuzz/artifacts/dcs-launcher-review-76289cc0'; H = 'dotnet/fuzz/artifacts' }
+$census = @('--seeds', "W=$($dirs.H)/dcs-seeds-W")
+$j = [IO.Directory]::CreateTempSubdirectory('katlang-census-')
+$links = [Collections.Generic.List[IO.DirectoryInfo]]::new()
+try {
+    foreach ($arm in 'B', 'S', 'A') {
+        foreach ($study in 'L', 'H') {
+            $d = $dirs[$study]
+            $census += '--seeds', "$study$arm=$d/dcs-seeds-$arm"
+            foreach ($s in 7101..7108) {
+                $corpus = Join-Path $j.FullName "$study$arm-$s"
+                $links.Add((New-Item -ItemType Junction -Path $corpus -Target (Resolve-Path "$d/dcs-corpus-$arm-$s").Path))
+                $census += '--matched', "$study$arm=$corpus"
+            }
+        }
+    }
+    dotnet run -c Release --project dotnet/fuzz/KatLang.ParserFuzz -- frontend-clause-census @census
+    if ($LASTEXITCODE) { throw "Census failed with exit code $LASTEXITCODE" }
+} finally {
+    foreach ($link in $links) { $link.Delete() }
+    $j.Delete()
+}
 ```
 
 ## Prerequisites

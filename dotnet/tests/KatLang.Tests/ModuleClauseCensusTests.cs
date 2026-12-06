@@ -15,10 +15,12 @@ using Role = ModuleClauseCensus.Role;
 /// content, a file with the bytes of a seed of the corpus's own set is a seed copy and no mutation, and a repeat stays out
 /// of the matched starts; an outcome that published and refused is an addition only when no named set's seeds reach it;
 /// and refusals keep their depth, origin and code together in selection order, so reversed refusals are two outcomes. The
-/// family itself, as a seed set, is counted as its constructed outcomes say.</para>
+/// additions are compared by start (the part of a corpus's name after the last hyphen) and by group as the same outcome
+/// keys: a corpus that reached none keeps its row with 0, a repeat is a start of its own, and an addition that two groups
+/// reached is shared by both. The family itself, as a seed set, is counted as its constructed outcomes say.</para>
 ///
-/// <para>What the suite cannot show: the counts of the 2026-12-03 campaigns. Their saved corpora are ignored artifacts; the
-/// README (Module clause family) records the census of them.</para>
+/// <para>What the suite cannot show: the counts of the 2026-12-03 and 2026-12-05 campaigns. Their saved corpora are
+/// ignored artifacts; the README (Module clause family) records the census of them.</para>
 /// </summary>
 public sealed class ModuleClauseCensusTests
 {
@@ -266,6 +268,164 @@ public sealed class ModuleClauseCensusTests
         Assert.Contains("  mixed refusal order: 1 input(s) list their refusals out of sorted order; sorting them would merge 1 outcome(s)", lines);
         Assert.Contains("  refused-only refusal order: 1 input(s) list their refusals out of sorted order; sorting them would merge 1 outcome(s)", lines);
         Assert.Contains("S matched additions by kind: two or more refusals: 4 outcome(s) in 4 input(s)", lines);
+    }
+
+    /// <summary>
+    /// ADDITIONS BY START AND BY GROUP. A corpus's start is the part of its name after the last hyphen, so <c>P-1</c> and
+    /// <c>G-1</c> are one matched start, and the repeats <c>P-1r</c> and <c>G-1r</c> another. Three mixed mutations that no
+    /// seed reaches are additions: X (a sibling refused by an <c>http</c> URL), Y (the nested branch refused by a missing
+    /// module) and Z (a sibling's undeclared name). X is shared across groups: P's and G's corpora at start 1 both
+    /// reached it. Y is reached by two of G's matched starts (by a repeated file, twice, in the first) and by G's repeat;
+    /// Z only by the repeat. Every other corpus reached no addition and keeps its row, with 0. The tables compare the same
+    /// outcome keys: per start (each set, all sets, shared by sets), each set against the earlier one, per group (pooled,
+    /// per start, by number of starts, pairwise Jaccard), per pair of corpora, and across groups.
+    /// </summary>
+    [Fact]
+    public void AdditionsByStart_CountZeroAdditions_RepeatedStarts_AndACaseSharedAcrossGroups()
+    {
+        Assert.Equal(
+            ["7101", "7101r", "corpus", "trailing-"],
+            new[] { "dcs-corpus-A-7101", "corpus-frontend-mcf-G-7101r", "corpus", "trailing-" }.Select(ModuleClauseCensus.StartOf));
+
+        using var fixture = new Fixture();
+        var leaf = Source("mcf/single/leaf/none");
+        var pure = Source("mcf/single/module/own");
+        var x = Source("mcf/mixed/sibling/invalid-url");
+        var y = Source("mcf/mixed/nested/missing-module");
+        var z = Source("mcf/mixed/sibling/undeclared");
+        var p = fixture.Directory("P", ("leaf", leaf));
+        var g = fixture.Directory("G", ("leaf", leaf));
+        var p1 = fixture.Directory("P-1", ("x", x), ("copy", leaf));
+        var p2 = fixture.Directory("P-2", ("pure", pure));
+        var p3 = fixture.Directory("P-3", ("pure", pure));
+        var p1r = fixture.Directory("P-1r", ("pure", pure));
+        var g1 = fixture.Directory("G-1", ("x", x), ("y", y), ("y-again", y));
+        var g2 = fixture.Directory("G-2", ("y", y));
+        var g3 = fixture.Directory("G-3", ("pure", pure));
+        var g1r = fixture.Directory("G-1r", ("y", y), ("z", z));
+        string[] args =
+        [
+            "--seeds", "P=" + p, "--seeds", "G=" + g,
+            "--matched", "P=" + p1, "--matched", "P=" + p2, "--matched", "P=" + p3, "--repeat", "P=" + p1r,
+            "--matched", "G=" + g1, "--matched", "G=" + g2, "--matched", "G=" + g3, "--repeat", "G=" + g1r,
+        ];
+
+        Assert.True(ModuleClauseCensus.TryParse(["frontend-clause-census", .. args], out var sources, out var problem), problem);
+        var census = ModuleClauseCensus.Read(sources);
+        Assert.Equal(
+            ["matched 1: P-1 G-1", "matched 2: P-2 G-2", "matched 3: P-3 G-3", "repeat 1r: P-1r G-1r"],
+            census.Starts.Select(static start =>
+                $"{start.Role.ToString().ToLowerInvariant()} {start.Name}: {string.Join(" ", start.Corpora.Select(static corpus => corpus.Label))}"));
+        const string X = "published [0 input]; refused [0 input InvalidLoadUrl]";
+        const string Y = "published [0 input]; refused [1 input LoadFetchFailed]";
+        const string Z = "published [0 input]; refused [0 input UndeclaredIdentifier]";
+        Assert.Equal(
+            [$"P-1: {X} 1", "P-2:", "P-3:", "P-1r:", $"G-1: {X} 1, {Y} 2", $"G-2: {Y} 1", "G-3:", $"G-1r: {Z} 1, {Y} 1"],
+            census.Corpora.Select(corpus => $"{corpus.Label}:{string.Concat(census.AdditionsOf(corpus)
+                .OrderBy(static addition => addition.Key.ToString(), StringComparer.Ordinal)
+                .Select(static (addition, i) => $"{(i == 0 ? " " : ", ")}{addition.Key} {addition.Value}"))}"));
+
+        var (exit, lines, error) = Run(args);
+        Assert.Equal(0, exit);
+        Assert.Empty(error);
+        string[] Table(string header, int rows)
+        {
+            var at = Array.IndexOf(lines, header);
+            Assert.True(at >= 0, $"no line '{header}'");
+            return lines[(at + 1)..(at + 1 + rows)];
+        }
+
+        Assert.Equal(
+            [
+                "1\tmatched\t1 (1)\t2 (3)\t2\t1",
+                "2\tmatched\t0 (0)\t1 (1)\t1\t0",
+                "3\tmatched\t0 (0)\t0 (0)\t0\t0",
+                "1r\trepeat\t0 (0)\t2 (2)\t2\t0",
+                "G vs P (distinct additions): more in 2, equal in 1, fewer in 0 of 3 matched start(s)",
+            ],
+            Table("start\trole\tP\tG\tall sets\tshared", 5));
+        Assert.Equal(
+            [
+                "P matched\t3\t1\t1 (1)\t0.333 (0 to 1)\t1 start(s): 1\t0.0% over 2 pair(s)",
+                "P repeat\t1\t0\t0 (0)\t0 (0 to 0)\t-\t- over 0 pair(s)",
+                "G matched\t3\t2\t4 (2)\t1 (0 to 2)\t1 start(s): 1, 2 start(s): 1\t16.7% over 3 pair(s)",
+                "G repeat\t1\t2\t2 (2)\t2 (2 to 2)\t1 start(s): 2\t- over 0 pair(s)",
+            ],
+            Table("group\tstarts\tadditions\tinputs\tper start\tstarts reaching each\tpairwise Jaccard", 4));
+        Assert.Equal(
+            ["P-1\tG-1\t1\t2\t50.0%", "G-1\tG-2\t1\t2\t50.0%", "G-1\tG-1r\t1\t3\t33.3%", "G-2\tG-1r\t1\t2\t50.0%"],
+            Table("corpus\tcorpus\tshared\tunion\tJaccard", 4));
+        Assert.Equal(
+            [
+                "P matched\t1\t0\t1\t0",
+                "P repeat\t0\t0\t0\t0",
+                "G matched\t1\t0\t2\t1",
+                "G repeat\t0\t0\t1\t2",
+                "reached by exactly P matched, G matched: 1 addition(s)",
+                "reached by exactly G matched, G repeat: 1 addition(s)",
+                "reached by exactly G repeat: 1 addition(s)",
+                "all groups: 3 distinct addition(s)",
+            ],
+            Table("group\tP matched\tP repeat\tG matched\tG repeat", 8));
+        Assert.Equal(
+            [
+                $"one refusal beside one input body\t{X}\t1 (1)\t-\t1 (1)\t-",
+                $"one refusal beside one input body\t{Z}\t-\t-\t-\t1r (1)",
+                $"one refusal beside one input body\t{Y}\t-\t-\t1 2 (3)\t1r (1)",
+            ],
+            Table("kind\toutcome\tP matched\tP repeat\tG matched\tG repeat", 3));
+    }
+
+    /// <summary>
+    /// A census without additions keeps every start and group, each with 0, and says so where a table would be empty.
+    /// </summary>
+    [Fact]
+    public void ACensusWithoutAdditions_KeepsEveryStartAndGroupAtZero()
+    {
+        using var fixture = new Fixture();
+        var leaf = Source("mcf/single/leaf/none");
+        var seeds = fixture.Directory("S", ("leaf", leaf));
+        var first = fixture.Directory("S-1", ("pure", Source("mcf/single/module/own")));
+        var second = fixture.Directory("S-2", ("copy", leaf));
+
+        var (exit, lines, _) = Run("--seeds", "S=" + seeds, "--matched", "S=" + first, "--matched", "S=" + second);
+        Assert.Equal(0, exit);
+        var at = Array.IndexOf(lines, "start\trole\tS\tall sets\tshared");
+        Assert.Equal(["1\tmatched\t0 (0)\t0\t0", "2\tmatched\t0 (0)\t0\t0"], lines[(at + 1)..(at + 3)]);
+        Assert.Contains("S matched\t2\t0\t0 (0)\t0 (0 to 0)\t-\t- over 0 pair(s)", lines);
+        Assert.Contains("Corpora that reached a common addition: none.", lines);
+        Assert.Contains("S matched\t0", lines);
+        Assert.Contains("all groups: 0 distinct addition(s)", lines);
+        Assert.DoesNotContain(lines, static line => line.StartsWith("reached by exactly", StringComparison.Ordinal));
+        Assert.Contains("Every addition by group and start: none.", lines);
+    }
+
+    [Fact]
+    public void SameSuffixWithinASet_KeepsEachRun_AndOnlyPairsUnambiguousCorporaOfTheSameRole()
+    {
+        using var fixture = new Fixture();
+        var seeds = fixture.Directory("seeds");
+        var mixed = Source("mcf/mixed/nested/missing-module");
+        var first = fixture.Directory("1", ("x", mixed));
+        var second = fixture.Directory("again-1", ("x", mixed));
+        var g = fixture.Directory("G-1", ("x", mixed));
+        var h = fixture.Directory("H-1");
+        var repeat = fixture.Directory("repeat-1", ("x", mixed));
+        var (exit, lines, error) = Run("--seeds", "S=" + seeds, "--seeds", "G=" + seeds, "--seeds", "H=" + seeds,
+            "--matched", "S=" + first, "--matched", "S=" + second, "--matched", "G=" + g, "--matched", "H=" + h,
+            "--repeat", "S=" + repeat);
+
+        Assert.Equal(0, exit);
+        Assert.Empty(error);
+        Assert.Contains("1 (1)\tmatched\t1 (1)\t-\t-\t1\t0", lines);
+        Assert.Contains("1 (again-1)\tmatched\t1 (1)\t-\t-\t1\t0", lines);
+        Assert.Contains("1\tmatched\t-\t1 (1)\t0 (0)\t1\t0", lines);
+        Assert.Contains("1\trepeat\t1 (1)\t-\t-\t1\t0", lines);
+        Assert.Equal(["H vs G (distinct additions): more in 0, equal in 0, fewer in 1 of 1 matched start(s)"],
+            lines.Where(static line => line.Contains(" (distinct additions):", StringComparison.Ordinal)));
+        Assert.Contains("S matched\t2\t1\t2 (1)\t1 (1 to 1)\t2 start(s): 1\t100.0% over 1 pair(s)", lines);
+        Assert.Contains("one refusal beside one input body\tpublished [0 input]; refused [1 input LoadFetchFailed]" +
+            "\t1 (1) 1 (again-1) (2)\t1 (1)\t1 (1)\t-", lines);
     }
 
     /// <summary>
