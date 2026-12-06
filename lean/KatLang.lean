@@ -8818,6 +8818,9 @@ Write a new forward or projection of an existing answer as a derived operation
 projection, and each whole-run law reaches it through the twin. The counted projection
 `evalAlgOutputCountedCore` still has a constructor because the navigation pilot's
 `vcOutput` premise is indexed by that call.
+Either kind of new accessor (`EvalRec.<name>`) also gets its registered monotonicity theorem
+`EvalRec.<name>_mono` (§ Monotonicity of the accessors) and its entries in
+`KatLangArityLaws/EvalRecAccessorMonotonicityGuards.lean`.
 
 PLAIN/COUNTED OWNERSHIP: for every plain/counted evaluator pair the COUNTED
 implementation is canonical and the plain implementation is its value
@@ -11459,6 +11462,25 @@ def EvalRec.planRoute (rec : EvalRec) : NeedPlan.Route :=
     recursive VALUE driver and written resolver. -/
 def EvalRec.bindingChannels (rec : EvalRec) : NeedChannels :=
   NeedChannels.shell rec.evalSuppliedAt rec.planRoute rec.demandNeedRecursive rec.projectNeedWrittenAt
+
+/-! Monotonicity of the accessors. Importing `KatLang` gives proofs a named theorem
+    `EvalRec.<f>_mono` and its `@[partial_fixpoint_monotone]` registration for each of the 82
+    call accessors (one per `EvalCall` constructor) and 22 derived answers. All 104 names and
+    registrations are part of the public proof interface (ledger E-38).
+
+    Suppose `recOf : γ → EvalRec` is a family over a partial order and `hrec : monotone recOf`.
+    For fixed accessor arguments the goal is `monotone (fun ρ => (recOf ρ).<f> args)`. The
+    order on answers is pointwise in the call, using `EvalM.Approx` to compare computations.
+    Lean's `monotonicity` tactic looks up the head `EvalRec.<f>` of the accessor application.
+    Its registered rule leaves one goal, `monotone recOf`, which `assumption` closes using
+    `hrec`. Removing the registration breaks that tactic step. Renaming the theorem breaks
+    proofs that apply it by its public name.
+
+    A new public call accessor or derived answer needs its registered theorem here and
+    both checks in `KatLangArityLaws/EvalRecAccessorMonotonicityGuards.lean`. That module
+    imports only `KatLang` and checks tactic lookup and the type of each named theorem.
+    The callback records above have separate laws in `KatLangArityLaws/EvaluatorCore.lean`:
+    `planRoute_mono` covers the route and `bindingCaps_mono` covers the binding capabilities. -/
 
 @[partial_fixpoint_monotone] theorem EvalRec.whileLoop_mono {γ : Type} [Lean.Order.PartialOrder γ]
     (recOf : γ → EvalRec) (hrec : Lean.Order.monotone recOf) (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (stepName : String) (cells : List NeedSupply.Sourced) :
