@@ -5090,7 +5090,9 @@ internal sealed record ExplicitParameterOutputViolation(SourceSpan? Span);
 /// <c>runResultM</c> runs before any evaluation. The evaluator's translation to
 /// <see cref="EvalError"/> (<c>Evaluator.PreEvaluationValidationError</c>) is Lean's
 /// <c>AdmissionViolation.toError</c>. Lean's two host-token cases have no kind here (a C# host
-/// scope is an object, and the Lean encoder gives it its token by reference), and
+/// scope is an object, and the Lean encoder gives it its token by reference), nor does Lean's
+/// <c>internalMaterializer</c> (a program holding the internal list materializer
+/// <c>materializedBuiltin</c>, a builtin C# does not have), and
 /// <see cref="PreEvaluationAstViolation.MetaClauseBinder"/> has no Lean case.
 /// A C# <c>closed</c> record: its sealed nested records are its only kinds, so the
 /// evaluator's translation to <see cref="EvalError"/> names each one with no catch-all arm.

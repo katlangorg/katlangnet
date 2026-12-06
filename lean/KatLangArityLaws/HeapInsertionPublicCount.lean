@@ -271,7 +271,8 @@ theorem public_count_literal (value : Int) (rows : RootRowInputs) :
   have admit : checkProgramAdmission (program (.num value)) = .ok () := by
     simp [program, callee, checkProgramAdmission, hostProvenanceViolation?, scanHostProvenanceExpr,
       aliasDeclarationViolation?, aliasDeclarationConflictExpr?, aliasOccurrencesExpr,
-      aliasDeclarationConflictIn?, aliasDeclarationConflictIn?.go, validateExprTree, List.attach_cons]
+      aliasDeclarationConflictIn?, aliasDeclarationConflictIn?.go, Expr.holdsInternalMaterializer,
+      validateExprTree, List.attach_cons]
     rfl
   have h := public_count_written (.num value) rows (by rw [identified]; exact admit)
     (by rw [identified]; intro _ h; cases h) (by rw [identified]; intro _ h; cases h)

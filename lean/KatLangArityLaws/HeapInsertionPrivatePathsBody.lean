@@ -50,7 +50,8 @@ The uniform hypotheses quantify over every framed heap and every choice of recor
 heap can expose a recorded cell as data (`HeapInsertionPrivatePathsBridgeGuards.leakDiffers`).
 For production on an admissible run use `HeapInsertionPrivatePathsAt.materialized_production_at`:
 its source and demand obligations are restricted to the actual calls and exit records.
-The admission of forged host paths and privacy along an entire run remain open.
+Public admission excludes host programs that embed `materializedBuiltin`. The helper equations still accept
+arbitrary incoming paths. Authenticity and privacy of evaluator-created paths along an entire run remain open.
 -/
 
 namespace KatLang.HeapInsertionPrivatePathsBody

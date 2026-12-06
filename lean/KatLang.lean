@@ -777,7 +777,11 @@ inductive Builtin where
   --   mapper's projection (on first use), then the ordinary callback invocation.
   -- * `keptBuiltin [predicate, item, marker, source, offset]`: one `filter` VERDICT.
   -- * `takenBuiltin [limit, own, source, offset]`: one `take` VERDICT over a pending list.
-  -- * `materializedBuiltin [value, path]`: the fully materialized form of a value.
+  -- * `materializedBuiltin [value, path]`: the fully materialized form of a value. Its `path` is
+  --   evaluator-owned data, the numeric addresses of the positions being materialized, so the
+  --   public admission check refuses a host-built program that holds this builtin anywhere
+  --   (`checkProgramAdmission`, `AdmissionViolation.internalMaterializer`); the only allocation of
+  --   its applications is `materializeVia`'s. The other three are not refused.
   | mappedBuiltin | keptBuiltin | takenBuiltin | materializedBuiltin
   deriving Repr, BEq, DecidableEq
 
@@ -3526,9 +3530,13 @@ end Algorithm
     counts of a clause-family arity mismatch, and the written name of an alias target
     (`openExprName`).
 
-    The two host-token cases, `hostMisplaced` and `hostIncoherent`, are Lean-only. They check the
-    input contract of host scope tokens (`PropertyIdentity.host`), which the C# encoder supplies by
-    object reference (`LeanAstEncoder`); a C# host scope is an object, so C# has no such check. The
+    Three cases are Lean-only. The two host-token cases, `hostMisplaced` and `hostIncoherent`, check
+    the input contract of host scope tokens (`PropertyIdentity.host`), which the C# encoder supplies
+    by object reference (`LeanAstEncoder`); a C# host scope is an object, so C# has no such check.
+    `internalMaterializer` refuses a program that holds the internal materializer
+    (`Builtin.materializedBuiltin`, `Expr.holdsInternalMaterializer`): its applications are the
+    evaluator's own (`materializeVia`), and no C# tree can name it, since C# materializes a value in
+    `Evaluator.MaterializeValue`, not through a builtin. The
     other cases mirror C#'s `PreEvaluationAstViolation` (`Ast.cs`), translated by
     `Evaluator.PreEvaluationValidationError`: `explicitParamsRequireOutput` is
     `ExplicitParametersWithoutOutput`, `branchArity` and `branchOutputArity` are
@@ -3544,6 +3552,8 @@ inductive AdmissionViolation where
   | hostIncoherent (token : Nat)
   /-- Two aliases of one declaration with different written targets in one declaring level (FWD-03). -/
   | aliasDeclarationConflict (first second : String)
+  /-- A program that holds the internal materializer `materializedBuiltin` anywhere (Lean-only). -/
+  | internalMaterializer
   /-- A sequence pattern with exactly one non-collecting item (the singleton rule). -/
   | singletonSequencePattern
   /-- More than one collecting capture at one pattern level (X-02). -/
@@ -3992,7 +4002,8 @@ mutual
       writes no evaluator state, and its result is the first violation in
       traversal order, or success. The public admission checks
       (`checkProgramAdmission`, `checkAlgorithmAdmission`) run it after the host
-      provenance check, and their `EvalM` entries lift it once each, translated by
+      provenance check (the program check also after its refusal of the internal
+      materializer), and their `EvalM` entries lift it once each, translated by
       `AdmissionViolation.toError`. -/
   def validateAlgorithmTree (a : Algorithm) (name : Ident)
       (chain : List Algorithm) (aliases : Nat) : Except AdmissionViolation Unit := do
@@ -4218,6 +4229,73 @@ mutual
       modify fun scan => { scan with misplaced := true }
     scanHostProvenanceAlgorithm p.alg
   termination_by sizeOf p
+  decreasing_by validation_decreasing
+end
+
+/-- The message of a program that holds the internal materializer (`Builtin.materializedBuiltin`;
+    Lean-only input contract, `Expr.holdsInternalMaterializer`). -/
+def internalMaterializerMessage : String :=
+  "a program may not hold the internal list materializer: only the evaluator applies it, when it reads a lazy list whole"
+
+/- THE INTERNAL MATERIALIZER IN A PROGRAM: whether a tree
+   holds the builtin `materializedBuiltin` anywhere. The scan matches the builtin itself, never a
+   name: a host binding such as `M = materializedBuiltin` holds it, an ordinary declaration named
+   `M` does not. It reads every part of the tree the host provenance scan reads — expressions,
+   algorithm bodies, opens, properties, clause-family branches, alias targets and host-built parent
+   scopes with their output rows and branches — and only the internal materializer: the other
+   internal pipeline steps (`mappedBuiltin`, `keptBuiltin`, `takenBuiltin`) are not refused. The
+   public admission check refuses a program for which it holds (`checkProgramAdmission`,
+   `AdmissionViolation.internalMaterializer`). -/
+mutual
+  /-- Whether an algorithm holds the internal materializer: it is the builtin, or a part holds it. -/
+  def Algorithm.holdsInternalMaterializer : Algorithm -> Bool
+    | .mk p _ op pr out _ =>
+        ScopeCtx.parentHoldsInternalMaterializer p || (op.map Expr.holdsInternalMaterializer).any id
+          || (pr.map (fun prop => prop.alg.holdsInternalMaterializer)).any id
+          || (out.map Expr.holdsInternalMaterializer).any id
+    | .builtin b => b == .materializedBuiltin
+    | .conditional p op branches _ =>
+        ScopeCtx.parentHoldsInternalMaterializer p || (op.map Expr.holdsInternalMaterializer).any id
+          || (branches.map (fun branch => branch.body.holdsInternalMaterializer)).any id
+    | .alias p op pr target _ _ =>
+        ScopeCtx.parentHoldsInternalMaterializer p || (op.map Expr.holdsInternalMaterializer).any id
+          || (pr.map (fun prop => prop.alg.holdsInternalMaterializer)).any id
+          || target.holdsInternalMaterializer
+  termination_by a => sizeOf a
+  decreasing_by validation_decreasing
+
+  /-- Whether a parent scope chain holds the internal materializer: in a level's opens, properties,
+      output rows or branches, or in an outer level. -/
+  def ScopeCtx.parentHoldsInternalMaterializer : Option ScopeCtx -> Bool
+    | none => false
+    | some (.mk parent? _ op pr out branches _ _) =>
+        ScopeCtx.parentHoldsInternalMaterializer parent? || (op.map Expr.holdsInternalMaterializer).any id
+          || (pr.map (fun prop => prop.alg.holdsInternalMaterializer)).any id
+          || (out.map Expr.holdsInternalMaterializer).any id
+          || (branches.map (fun branch => branch.body.holdsInternalMaterializer)).any id
+  termination_by p => sizeOf p
+  decreasing_by validation_decreasing
+
+  /-- Whether an expression holds the internal materializer in one of its blocks. -/
+  def Expr.holdsInternalMaterializer : Expr -> Bool
+    | .algorithmExpr alg => alg.holdsInternalMaterializer
+    | .unary _ operand => operand.holdsInternalMaterializer
+    | .binary _ left right => left.holdsInternalMaterializer || right.holdsInternalMaterializer
+    | .comparison first links =>
+        first.holdsInternalMaterializer || (links.map (fun link => link.operand.holdsInternalMaterializer)).any id
+    | .index target selectors =>
+        target.holdsInternalMaterializer || (selectors.map Expr.holdsInternalMaterializer).any id
+    | .sequenceConstruct left right => left.holdsInternalMaterializer || right.holdsInternalMaterializer
+    | .sequenceSpread operand => operand.holdsInternalMaterializer
+    | .listLiteral items => (items.map Expr.holdsInternalMaterializer).any id
+    | .capture rows => (rows.map Expr.holdsInternalMaterializer).any id
+    | .call fn args => fn.holdsInternalMaterializer || (args.map Expr.holdsInternalMaterializer).any id
+    | .dotMember target _ fallback args? =>
+        target.holdsInternalMaterializer || fallback.holdsInternalMaterializer || (match args? with
+          | none => false
+          | some args => (args.map Expr.holdsInternalMaterializer).any id)
+    | .param _ | .num _ | .stringLiteral _ | .boolLiteral _ | .emptySequence _ | .resolve _ => false
+  termination_by e => sizeOf e
   decreasing_by validation_decreasing
 end
 
@@ -9312,7 +9390,9 @@ def peelSpreadLayers (force : Result → EvalM Result) : Nat → Result → Eval
     building `L` reads nothing), so reaching a position that is being materialized already is a
     cycle of the value, reported as `demandCycle` (`materializePosition`) instead of an
     unbounded materialization. The path travels with the application as its second supplied
-    cell: a Ready list of the cells' addresses. C#: `Evaluator.MaterializeValue`. -/
+    cell: a Ready list of the cells' addresses. This is the only allocation of a
+    `materializedBuiltin` application, and public admission refuses a program that holds the
+    builtin (`AdmissionViolation.internalMaterializer`) before it can supply a path. C#: `Evaluator.MaterializeValue`. -/
 def materializeVia (demand : Nat → EvalM CountedResult) (value : Result) (visiting : List Nat := []) :
     EvalM Result :=
   if value.isLazy then do
@@ -16559,6 +16639,7 @@ def AdmissionViolation.toError : AdmissionViolation → Error
   | .hostMisplaced => .illegalInEval hostIdentityMisplacedMessage
   | .hostIncoherent token => .illegalInEval (hostProvenanceIncoherentMessage token)
   | .aliasDeclarationConflict first second => .illegalInEval (aliasDeclarationConflictMessage first second)
+  | .internalMaterializer => .illegalInEval internalMaterializerMessage
   | .singletonSequencePattern => .illegalInEval singletonSequencePatternMessage
   | .multipleCollectingCaptures => .illegalInEval multipleCollectingBindingsPerLevelMessage
   | .repeatedNameIncludesCollecting => .illegalInEval repeatedNameIncludesCollectingMessage
@@ -16572,7 +16653,9 @@ def AdmissionViolation.toError : AdmissionViolation → Error
 
 /-- The pure admission check of one algorithm tree, labelled `name`: the host provenance check
     (`hostProvenanceViolation?`), then `validateAlgorithmTree` over the whole tree, its alias count
-    read once. Its result is the first violation in that order, or success. -/
+    read once. Its result is the first violation in that order, or success. It does not refuse the
+    internal materializer: that refusal belongs to the public admission check of a program
+    (`checkProgramAdmission`), and no runner calls this check. -/
 def checkAlgorithmAdmission (a : Algorithm) (name : Ident := "conditional") : Except AdmissionViolation Unit := do
   if let some violation := hostProvenanceViolation? (.algorithmExpr a) then
     .error violation
@@ -16585,13 +16668,17 @@ def validateExplicitParamOutputInvariant (a : Algorithm) (name : Ident := "condi
   monadLift ((checkAlgorithmAdmission a name).mapError AdmissionViolation.toError)
 
 /-- THE PUBLIC ADMISSION CHECK of a program expression, pure: the host provenance check
-    (`hostProvenanceViolation?`), then `validateExprTree` over the whole tree, its alias count read
-    once. Its result is the first violation in that order, or success. `withAdmittedProgram` applies
-    it to the identified program through `validateExplicitParamOutputInvariantExpr` before the
-    public and corpus runners take their root step. -/
+    (`hostProvenanceViolation?`), then the refusal of the internal materializer
+    (`Expr.holdsInternalMaterializer`, `AdmissionViolation.internalMaterializer`),
+    then `validateExprTree` over the whole tree, its alias count read once. Its result is the first
+    violation in that order, or success. `withAdmittedProgram` applies it to the identified program
+    through `validateExplicitParamOutputInvariantExpr` before the public and corpus runners take
+    their root step. -/
 def checkProgramAdmission (e : Expr) : Except AdmissionViolation Unit := do
   if let some violation := hostProvenanceViolation? e then
     .error violation
+  if e.holdsInternalMaterializer then
+    .error .internalMaterializer
   validateExprTree e [] e.aliasCount
 
 /-- The pre-evaluation validation of a program expression, THE ADMISSION BOUNDARY of the public

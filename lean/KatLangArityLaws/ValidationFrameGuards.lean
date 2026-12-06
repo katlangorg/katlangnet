@@ -15,10 +15,14 @@ state is returned unchanged. The fixtures draw on `CoreTests/ParentScopeValidati
 
 The translation guards pin each violation's error, literal messages included. The
 diagnostic-precedence guards check which violation is reported first for competing clause arities,
-host tokens and alias declaration conflicts (FWD-03). Literal expectations pin the arity payload,
-the host-token messages and the alias declaration message. The differential guards compare the
-translated check with the former `Except Error Unit` check (`TypedAdmission`) on every fixture, raw
-and identified, and the two wrappers from two entry states. The prefix guards pass every fixture
+host tokens, alias declaration conflicts (FWD-03) and the internal materializer, which is refused
+wherever a program holds it — bound to a name and never called, called directly, or inside a host-built
+parent scope — while an ordinary declaration named `M` and the other internal pipeline steps are
+admitted. Literal expectations pin the arity payload, the host-token messages, the alias declaration
+message and the materializer message. The differential guards compare the former `Except Error Unit`
+check (`TypedAdmission`) with the typed check before the materializer refusal
+(`MaterializerAdmission`), and that check with the current one, on every fixture, raw and identified,
+and the wrappers from two entry states. The prefix guards pass every fixture
 to `withAdmittedProgram` with a run that marks its entry state. A refused fixture yields the
 public run's error with or without root-row facts. An admitted fixture starts the run on the
 identified program from the entry state.
@@ -101,8 +105,11 @@ def translates (v : AdmissionViolation) (expected : Error) : Bool :=
 #guard translates (.aliasTargetNotStaticPath "(num)")
   (.illegalInEval "callable alias target (num) is not a name or a declared member path")
 #guard translates .aliasCycle (.illegalInEval "callable alias cycle: an alias target leads back to an alias already on its chain")
+#guard translates .internalMaterializer (.illegalInEval
+  "a program may not hold the internal list materializer: only the evaluator applies it, when it reads a lazy list whole")
 -- The translation adds no context, and none is the incomplete outcome.
 #guard [AdmissionViolation.hostMisplaced, .hostIncoherent 0, .aliasDeclarationConflict "F" "G",
+    .internalMaterializer,
     .singletonSequencePattern, .multipleCollectingCaptures, .repeatedNameIncludesCollecting,
     .invalidMetaParameter, .explicitParamsRequireOutput, .familyDirectCollector, .branchArity "F" 1 2,
     .branchOutputArity "F" 1 2, .aliasTargetNotStaticPath "(num)", .aliasCycle].all fun v =>
@@ -125,6 +132,24 @@ def aliasCopied : Expr :=
     privateProp "A" (.alias none [] [] (resolve "F") (some (.shared 900))),
     privateProp "B" (.alias none [] [] (resolve "G") (some (.shared 900)))]
 #guard refuses aliasCopied (.illegalInEval (aliasDeclarationConflictMessage "F" "G"))
+-- internalMaterializer (option 2): the builtin itself, wherever the
+-- program holds it — bound to a name and never called, called directly, or in a host-built parent scope.
+def materializerHeld : Expr := holding [privateProp "M" (.builtin .materializedBuiltin)]
+#guard refuses materializerHeld (.illegalInEval internalMaterializerMessage)
+def materializerCalled : Expr :=
+  .algorithmExpr (alg [] [] [] [.call (.algorithmExpr (.builtin .materializedBuiltin))
+    [.listLiteral [num 1], .listLiteral [num 0]]])
+#guard refuses materializerCalled (.illegalInEval internalMaterializerMessage)
+def materializerInHostScope : Expr :=
+  .algorithmExpr (alg [] [.algorithmExpr (.mk (some (hostAt 31 [privateProp "M" (.builtin .materializedBuiltin)]))
+    [] [] [] [num 1])] [] [num 7])
+#guard refuses materializerInHostScope (.illegalInEval internalMaterializerMessage)
+-- Admitted: an ordinary declaration NAMED `M`, and the other internal pipeline steps.
+def ownM : Expr := holding [privateProp "M" (alg ["a", "b"] [] [] [param "a"])]
+#guard accepts ownM
+def otherInternalSteps : Expr := holding [privateProp "K" (.builtin .keptBuiltin),
+  privateProp "T" (.builtin .takenBuiltin), privateProp "P" (.builtin .mappedBuiltin)]
+#guard accepts otherInternalSteps
 -- the six fixed messages
 def singletonPattern : Expr :=
   holding [privateProp "Bad" (algWithParameterPatterns [.sequenceValue [cap "x"]] [] [] [param "x"])]
@@ -217,6 +242,9 @@ def runRefuses (e : Expr) (expected : Error) : Bool :=
 #guard runRefuses hostOnAlgorithm (.illegalInEval hostIdentityMisplacedMessage)
 #guard runRefuses hostReused (.illegalInEval (hostProvenanceIncoherentMessage 0))
 #guard runRefuses aliasCopied (.illegalInEval (aliasDeclarationConflictMessage "F" "G"))
+#guard runRefuses materializerHeld (.illegalInEval internalMaterializerMessage)
+#guard runRefuses materializerCalled (.illegalInEval internalMaterializerMessage)
+#guard runRefuses materializerInHostScope (.illegalInEval internalMaterializerMessage)
 #guard runRefuses singletonPattern (.illegalInEval singletonSequencePatternMessage)
 #guard runRefuses twoCollectors (.illegalInEval multipleCollectingBindingsPerLevelMessage)
 #guard runRefuses repeatedCollector (.illegalInEval repeatedNameIncludesCollectingMessage)
@@ -245,6 +273,10 @@ def checkAccepts (e : Expr) : Bool :=
 #guard checkRefuses hostOnAlgorithm .hostMisplaced
 #guard checkRefuses hostReused (.hostIncoherent 0)
 #guard checkRefuses aliasCopied (.aliasDeclarationConflict "F" "G")
+#guard checkRefuses materializerHeld .internalMaterializer
+#guard checkRefuses materializerCalled .internalMaterializer
+#guard checkRefuses materializerInHostScope .internalMaterializer
+#guard checkAccepts ownM && checkAccepts otherInternalSteps
 #guard checkRefuses singletonPattern .singletonSequencePattern
 #guard checkRefuses twoCollectors .multipleCollectingCaptures
 #guard checkRefuses repeatedCollector .repeatedNameIncludesCollecting
@@ -395,18 +427,51 @@ def aliasCopiedTo (first second : Ident) : Expr :=
   privateProp "A" (.alias none [] [] (resolve "F") (some (.shared 901))),
   privateProp "B" (.alias none [] [] (resolve "G") (some (.shared 902)))])
 
+/-! ## The internal materializer: after the host provenance check, before the walk -/
+
+-- A host-token violation and an alias declaration conflict outrank it, in either order.
+#guard checkRefuses (.listLiteral [materializerHeld, hostReused17]) (.hostIncoherent 17)
+#guard checkRefuses (.listLiteral [hostOnAlgorithm, materializerCalled]) .hostMisplaced
+#guard checkRefuses (.listLiteral [materializerHeld, aliasCopied]) (.aliasDeclarationConflict "F" "G")
+-- It outranks every walk violation, even an earlier one.
+open KatLang.MaterializerAdmission in
+#guard [materializerHeld, materializerCalled, materializerInHostScope].all fun e =>
+  (historicalCheckProgramAdmission e).toBool
+open KatLang.MaterializerAdmission in
+#guard reprStr (historicalCheckProgramAdmission (.listLiteral [noOutput, materializerHeld])) ==
+  reprStr (Except.error .explicitParamsRequireOutput : Except AdmissionViolation Unit)
+#guard checkRefuses (.listLiteral [noOutput, materializerHeld]) .internalMaterializer
+#guard refuses (.listLiteral [unevenHeads, materializerCalled]) (.illegalInEval internalMaterializerMessage)
+#guard runRefuses (.listLiteral [aliasLoop, materializerInHostScope]) (.illegalInEval internalMaterializerMessage)
+
 /-! ## The translated check is the former check (`TypedAdmission`) -/
 
-open KatLang.TypedAdmission in
+open KatLang.TypedAdmission KatLang.MaterializerAdmission in
 /-- On `e`, the former `Except Error Unit` check and the typed check translated by
-    `AdmissionViolation.toError` give the same outcome, and so do the former and the current
-    `EvalM` entries from two entry states, each returning its entry state. -/
+    `AdmissionViolation.toError` give the same outcome, and so do the former and the typed
+    `EvalM` entries from two entry states, each returning its entry state. The typed check and entry
+    are those before the refusal of the internal materializer (`MaterializerAdmission`). -/
 def agreesWithFormer (e : Expr) : Bool :=
   let old := untypedValidateExplicitParamOutputInvariantExpr e
-  let new := validateExplicitParamOutputInvariantExpr e
-  reprStr (untypedCheckProgramAdmission e) == reprStr ((checkProgramAdmission e).mapError AdmissionViolation.toError) &&
+  let new := historicalValidateExplicitParamOutputInvariantExpr e
+  reprStr (untypedCheckProgramAdmission e) ==
+      reprStr ((historicalCheckProgramAdmission e).mapError AdmissionViolation.toError) &&
     reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
     reprStr (old.runState busy) == reprStr (new.runState busy)
+
+open KatLang.MaterializerAdmission in
+/-- Compare the outcome and the two stateful entries. When the materializer diagnostic applies,
+    the former check could either admit the tree or return a semantic walk violation. -/
+def currentOverFormer (e : Expr) : Bool :=
+  let old := historicalValidateExplicitParamOutputInvariantExpr e
+  let new := validateExplicitParamOutputInvariantExpr e
+  if newlyRefused e then
+    checkRefuses e .internalMaterializer && refuses e (.illegalInEval internalMaterializerMessage) &&
+      reprStr (historicalCheckProgramAdmission e) != reprStr (checkProgramAdmission e)
+  else
+    reprStr (historicalCheckProgramAdmission e) == reprStr (checkProgramAdmission e) &&
+      reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
+      reprStr (old.runState busy) == reprStr (new.runState busy)
 
 /-- Every fixture above, refused or admitted. -/
 def fixtures : List Expr :=
@@ -417,11 +482,21 @@ def fixtures : List Expr :=
    hostReused17, twoConflicts 17 23, twoConflicts 23 17, anonymousCopies,
    twoOpened (hostAt 0 [pShared]) (hostAt 0 [pShared]),
    .listLiteral [noOutput, hostReused17], .listLiteral [aliasLoop, aliasCopied],
-   .listLiteral [aliasCopiedTo "H" "K", aliasCopiedTo "F" "G"]]
+   .listLiteral [aliasCopiedTo "H" "K", aliasCopiedTo "F" "G"],
+   materializerHeld, materializerCalled, materializerInHostScope, ownM, otherInternalSteps,
+   .listLiteral [materializerHeld, hostReused17], .listLiteral [noOutput, materializerHeld]]
 
 -- Raw and identified, every fixture: the same success or the same first error and payload.
 #guard fixtures.all agreesWithFormer
 #guard fixtures.all fun e => agreesWithFormer ((identifyPropertyExpr e).run' 0)
+-- Raw and identified, every fixture: the materializer refusal is the only difference from the check
+-- before it, and it occurs exactly on the four fixtures that hold the materializer with clean host
+-- provenance.
+#guard fixtures.all currentOverFormer
+#guard fixtures.all fun e => currentOverFormer ((identifyPropertyExpr e).run' 0)
+open KatLang.MaterializerAdmission in
+#guard (fixtures.filter newlyRefused).length == 4 &&
+  (fixtures.filter fun e => newlyRefused ((identifyPropertyExpr e).run' 0)).length == 4
 -- The algorithm-level checks agree too, under the fixture family's own label.
 open KatLang.TypedAdmission in
 #guard reprStr (untypedCheckAlgorithmAdmission competingFamily "G") ==
@@ -472,8 +547,11 @@ def admitsIdentified (e : Expr) : Bool := checkAccepts ((identifyPropertyExpr e)
 -- Every fixture, malformed host-built trees included: the prefix decides it as the pure check
 -- decides the IDENTIFIED tree, refusing with the public run's error before its run starts.
 #guard fixtures.all fun e => if admitsIdentified e then prefixAdmits e && prefixRunsIdentified e else prefixRefuses e
--- Both outcomes occur: three fixtures are admitted once identified.
-#guard (fixtures.filter admitsIdentified).length == 3
+-- Both outcomes occur: five fixtures are admitted once identified (two of them `ownM` and
+-- `otherInternalSteps`).
+#guard (fixtures.filter admitsIdentified).length == 5
+#guard prefixAdmits ownM && prefixAdmits otherInternalSteps && prefixRefuses materializerHeld
+  && prefixRefuses materializerCalled && prefixRefuses materializerInHostScope
 #guard prefixAdmits familyNestedCollector && prefixRunsIdentified familyNestedCollector
 -- Identification changes the tree, so the run is seen to receive the identified one.
 #guard reprStr ((identifyPropertyExpr familyNestedCollector).run' 0) != reprStr familyNestedCollector
@@ -518,9 +596,10 @@ example (a : Algorithm) (name : Ident) : Frame (validateExplicitParamOutputInvar
 example (e : Expr) : Passes (validateExplicitParamOutputInvariantExpr e) ↔ Admitted e :=
   ⟨fun h => (validate_ok_iff e EvalState.empty).1 (h _), fun h s => (validate_ok_iff e s).2 h⟩
 
--- Admitted tested for the absence of the former host-provenance message before Stage 2.
+-- The current admitted set requires both clean host provenance and the absence of the materializer.
 example (e : Expr) :
-    (TypedAdmission.untypedHostProvenanceViolation? e = none ∧ AdmittedExpr e [] e.aliasCount) ↔ Admitted e := by
+    (TypedAdmission.untypedHostProvenanceViolation? e = none ∧ e.holdsInternalMaterializer = false ∧
+      AdmittedExpr e [] e.aliasCount) ↔ Admitted e := by
   unfold Admitted
   have h := TypedAdmission.untypedHostProvenanceViolation_eq e
   cases h₁ : TypedAdmission.untypedHostProvenanceViolation? e <;>

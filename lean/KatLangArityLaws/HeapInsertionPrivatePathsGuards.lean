@@ -2,6 +2,7 @@ import KatLangArityLaws.HeapInsertionPrivatePaths
 import KatLangArityLaws.PlanAlgorithmBridgeGuards
 import KatLangArityLaws.BreakpointReplay
 import KatLangArityLaws.AddressInvariantSpecs
+import KatLangArityLaws.MaterializerAdmission
 
 open KatLang KatLang.CallPlan KatLang.PlanRouteBridge KatLang.HeapInsertion KatLang.PlanAlgorithmBridge
 open KatLang.HeapInsertionPrivatePaths
@@ -26,7 +27,15 @@ differing cell.
 `observedPaths` describes a snapshot for the witness and flat control; snapshot recognition supplies
 no allocation proof. The history-indexed claims are in
 `HeapInsertionPrivatePaths`. The guards also cover raw host-supplied paths, a source/path alias,
-the helper on `[999]`, and full-state breakpoint replay.
+the helper on `[999]`, and full-state breakpoint replay. Under option 2 the
+public run refuses a program that holds the internal materializer at admission
+(`AdmissionViolation.internalMaterializer`): the raw host programs `M([tick()], [k])` and
+`F([tick()])` with `F(p) = M(p, p)`, and the `[3]` and `[5]` witnesses as whole programs, are refused
+with the exact diagnostic, and their former outcomes are checked through the frozen former run
+(`MaterializerAdmission.historicalRunResultM`). The low-level plan and production runs from `ctxM`
+bypass admission, so the forged-path discrepancy stays inspectable. Ordinary source (an own
+declaration named `M`, the nested comparison and its `.Algorithm(0)` control) and the evaluator's own
+numeric paths keep their public results.
 -/
 
 namespace KatLang.HeapInsertionPrivatePathsGuards
@@ -622,20 +631,47 @@ example (events : List PathEvent) (S : List PathCell) (sp so : EvalState) (data 
 
 def program (props : List (String × Algorithm)) (rows : List Expr) : Expr := .algorithmExpr (algPrivate [] [] props rows)
 
-/-- The raw host-built call `M([tick()], [k])` of the internal materializer: its second argument is DATA that the
-    materializer reads as a path. -/
-def hostM (k : Int) : Except Error Result :=
-  runResult (program [("M", .builtin .materializedBuiltin)] [.call (.resolve "M") [lst [tick], lst [.num k]]])
+/-- The raw host-built program `M([tick()], [k])` with `M` bound to the internal materializer: its second argument is
+    DATA that the materializer would read as a path. -/
+def hostMProgram (k : Int) : Expr :=
+  program [("M", .builtin .materializedBuiltin)] [.call (.resolve "M") [lst [tick], lst [.num k]]]
 
-/-- `F([tick()])` with `F(p) = M(p, p)`: one list is both the value and the path. -/
-def hostShared : Except Error Result :=
-  runResult (program [("M", .builtin .materializedBuiltin), ("F", alg ["p"] [] [] [.call (.resolve "M") [.param "p", .param "p"]])]
-    [.call (.resolve "F") [lst [tick]]])
+/-- `F([tick()])` with `F(p) = M(p, p)`: one list would be both the value and the path. -/
+def hostSharedProgram : Expr :=
+  program [("M", .builtin .materializedBuiltin), ("F", alg ["p"] [] [] [.call (.resolve "M") [.param "p", .param "p"]])]
+    [.call (.resolve "F") [lst [tick]]]
 
--- Raw host-built cycle behavior, unchanged: the number 2 names the tick position cell of that run.
-#guard reprStr (hostM 2) == reprStr (Except.error (.withContext "while evaluating call to M" .demandCycle) : Except Error Result)
-#guard [0, 1, 3].all fun k => reprStr (hostM k) == reprStr (Except.ok (.listValue [.atom 1]) : Except Error Result)
-#guard reprStr hostShared == reprStr (Except.ok (.listValue [.atom 1]) : Except Error Result)
+/-- The public run of `M([tick()], [k])`. -/
+def hostM (k : Int) : Except Error Result := runResult (hostMProgram k)
+
+/-- The public run of `F([tick()])` with `F(p) = M(p, p)`. -/
+def hostShared : Except Error Result := runResult hostSharedProgram
+
+/-- The public run at `a02e20c7`, which accepted the raw host examples below (`MaterializerAdmission.historicalRunResultM`). -/
+def formerRun (e : Expr) : Except Error Result :=
+  match (KatLang.MaterializerAdmission.historicalRunResultM e).run EvalState.empty with
+  | .ok (result, _) => .ok result
+  | .error err => .error err
+
+/-- The exact admission refusal of a program that holds the internal materializer. -/
+def refusedMaterializer : Except Error Result := .error (.illegalInEval internalMaterializerMessage)
+
+-- THE HOST BOUNDARY: the public run refuses both raw host programs at admission, with the exact diagnostic, whatever
+-- number the forged path holds; nothing is evaluated.
+#guard [0, 1, 2, 3, 5].all fun k => reprStr (hostM k) == reprStr refusedMaterializer
+#guard reprStr hostShared == reprStr refusedMaterializer
+#guard reprStr refusedMaterializer == reprStr (Except.error (.illegalInEval
+  "a program may not hold the internal list materializer: only the evaluator applies it, when it reads a lazy list whole")
+  : Except Error Result)
+-- Before that decision the public run admitted them: the number 2 named the tick position cell of that run (a cycle),
+-- the others completed with `[1]`, and so did the shared value-and-path call.
+#guard reprStr (formerRun (hostMProgram 2)) ==
+  reprStr (Except.error (.withContext "while evaluating call to M" .demandCycle) : Except Error Result)
+#guard [0, 1, 3, 5].all fun k => reprStr (formerRun (hostMProgram k)) == reprStr (Except.ok (.listValue [.atom 1]) : Except Error Result)
+#guard reprStr (formerRun hostSharedProgram) == reprStr (Except.ok (.listValue [.atom 1]) : Except Error Result)
+-- The scan matches the builtin, not the name: an ordinary declaration named `M` is admitted and runs.
+def ownMProgram : Expr := program [("M", alg ["a", "b"] [] [] [.param "a"])] [.call (.resolve "M") [lst [tick], lst [.num 3]]]
+#guard reprStr (runResult ownMProgram) == reprStr (Except.ok (.listValue [.atom 1]) : Except Error Result)
 
 /-- The prelude context over the corpus declarations and the internal materializer `M`. -/
 def ctxM : EvalCtx :=
@@ -674,9 +710,47 @@ def forgedCycleOn (k : Int) (production : Bool) : Bool :=
   | _ => false
 
 -- A forged DATA path that names a moved position: production reports the cycle for `k = 3` and the plan side for
--- `k = 5`; no insertion relation relates those runs. Other numbers agree.
+-- `k = 5`; no insertion relation relates those runs. Other numbers agree. These low-level runs start from `ctxM`, not
+-- from a public run, so the discrepancy stays inspectable after the public boundary refuses the program.
 #guard forgedCycleOn 3 true && forgedCycleOn 5 false
 #guard [0, 1, 2, 4, 6].all forgedAgrees
+
+/-- The `[k]` witness as a whole host program, `(M([tick()], [k]) == [1]).Algorithm(0)` over the corpus declarations. -/
+def forgedProgram (k : Int) : Expr :=
+  program (KatLang.PlanRouteBridgeGuards.decls ++ [("M", .builtin .materializedBuiltin)])
+    [algoCall (eqE (.call (.resolve "M") [lst [tick], lst [.num k]]) (lst [.num 1])) [.num 0]]
+
+/-- The contextual type error of `.Algorithm(0)` on a Boolean comparison. -/
+def algorithmOfBoolean : Except Error Result :=
+  .error (.withContext "while evaluating dotCall .Algorithm of (comparison)"
+    (.typeMismatch "`Algorithm` requires a call reference, got a Boolean value: true"))
+
+-- At the public boundary the `[3]` and `[5]` witnesses are refused with the exact diagnostic. Before the decision the
+-- public run admitted them and followed production's route to the ordinary type error.
+#guard [3, 5].all fun k => reprStr (runResult (forgedProgram k)) == reprStr refusedMaterializer
+#guard [3, 5].all fun k => reprStr (formerRun (forgedProgram k)) == reprStr algorithmOfBoolean
+
+-- ORDINARY SOURCE is unaffected: the nested-list comparison and its `.Algorithm(0)` control give the results they gave
+-- before the decision.
+#guard reprStr (runResult (program [] [nestedEq])) == reprStr (Except.ok (Result.bool true) : Except Error Result)
+#guard reprStr (runResult (program [] [algoCall nestedEq [.num 0]])) == reprStr algorithmOfBoolean
+#guard [program [] [nestedEq], program [] [algoCall nestedEq [.num 0]], program [] [lst [lst [tick]]], ownMProgram].all
+  fun e => reprStr (runResult e) == reprStr (formerRun e)
+
+/-- The final state of an admitted public run. -/
+def publicFinal (e : Expr) : Option EvalState :=
+  match runResultWithState e with
+  | .ok (_, s) => some s
+  | .error _ => none
+
+-- EVALUATOR-CREATED MATERIALIZATION is unaffected: at the public boundary the run result `[[tick()]]` and the nested
+-- comparison materialize through applications the evaluator allocates, each with its numeric visiting path.
+#guard reprStr (runResult (program [] [lst [lst [tick]]])) ==
+  reprStr (Except.ok (.listValue [.listValue [.atom 1]]) : Except Error Result)
+#guard reprStr ((publicFinal (program [] [lst [lst [tick]]])).map observedPaths) ==
+  reprStr (some [(⟨2, []⟩ : PathCell), ⟨6, [0]⟩])
+#guard reprStr ((publicFinal (program [] [nestedEq])).map observedPaths) ==
+  reprStr (some [(⟨3, []⟩ : PathCell), ⟨7, [0]⟩, ⟨10, []⟩])
 
 /-! ## 5. Preserved domains -/
 

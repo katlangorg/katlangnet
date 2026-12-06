@@ -19,7 +19,8 @@ not depend on the entry state. This module states WHICH trees it accepts.
   the validator uses at that node, and every child the validator visits — opens, properties, output rows,
   branch bodies, alias targets, host-built parent scopes and their members, every
   subexpression — is admitted in turn. `Admitted e` adds the HOST-LEAN-O6 provenance check,
-  which ends with the FWD-03 alias declaration rule (§ 5).
+  which ends with the FWD-03 alias declaration rule (§ 5), and the absence of the internal
+  materializer anywhere in the tree (`Expr.holdsInternalMaterializer`, `public_refused_internalMaterializer`).
 * **The characterization** (§ 3): `validate_ok_iff` — the validation of `e` returns `ok` (from
   ANY entry state) exactly when `Admitted e`; `validate_error_iff` — it fails, with a validator
   error and the state unchanged, exactly when `¬ Admitted e`. The validation is the lift of the
@@ -215,10 +216,11 @@ decreasing_by validation_decreasing
 end
 
 /-- **THE ADMITTED SET** of the pre-evaluation validation: a program tree whose host provenance is
-    coherent (HOST-LEAN-O6, `hostProvenanceViolation?`) and that is admitted at the root, with the
-    empty static chain and the tree's own alias count. -/
+    coherent (HOST-LEAN-O6, `hostProvenanceViolation?`), that holds no internal materializer
+    (`Expr.holdsInternalMaterializer`) and that is admitted at the root,
+    with the empty static chain and the tree's own alias count. -/
 def Admitted (e : Expr) : Prop :=
-  hostProvenanceViolation? e = none ∧ AdmittedExpr e [] e.aliasCount
+  hostProvenanceViolation? e = none ∧ e.holdsInternalMaterializer = false ∧ AdmittedExpr e [] e.aliasCount
 
 /-- The admitted set of one algorithm tree (`validateExplicitParamOutputInvariant`). -/
 def AdmittedRoot (a : Algorithm) (name : Ident) : Prop :=
@@ -300,12 +302,17 @@ end
     in the admitted set. -/
 theorem checkProgramAdmission_ok_iff (e : Expr) : checkProgramAdmission e = .ok () ↔ Admitted e := by
   unfold checkProgramAdmission Admitted
-  split
-  · next message heq =>
-    simp only [ok_error_bind, heq, reduceCtorEq, false_and]
-  · next heq =>
-    dsimp only; rw [validateExprTree_passes]
-    exact ⟨fun h => ⟨by cases h' : hostProvenanceViolation? e <;> simp_all, h⟩, fun h => h.2⟩
+  cases hv : hostProvenanceViolation? e with
+  | some violation =>
+    dsimp only
+    simp only [ok_error_bind, reduceCtorEq, false_and]
+  | none =>
+    dsimp only
+    cases hm : e.holdsInternalMaterializer with
+    | true => simp only [↓reduceIte, ok_error_bind, Bool.true_eq_false, false_and, and_false]
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, true_and]
+      exact validateExprTree_passes e [] e.aliasCount
 
 /-- The admission check of one algorithm tree succeeds exactly on `AdmittedRoot`. -/
 theorem checkAlgorithmAdmission_ok_iff (a : Algorithm) (name : Ident) :
@@ -518,6 +525,20 @@ theorem public_refused_aliasDeclaration_exact (e : Expr) (rootRows : RootRowInpu
     rw [h]; rfl
   unfold checkProgramAdmission
   rw [hv]
+  rfl
+
+/-- **A HELD INTERNAL MATERIALIZER IS REFUSED**. With a
+    clean host provenance check, an identified tree that holds the internal materializer
+    (`Expr.holdsInternalMaterializer`) is refused at admission, before the walk, with the exact
+    error of `AdmissionViolation.internalMaterializer` and the entry state, for every root-row input:
+    nothing is evaluated. -/
+theorem public_refused_internalMaterializer (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
+    (hv : hostProvenanceViolation? (identified e) = none)
+    (h : (identified e).holdsInternalMaterializer = true) :
+    (runResultM e rootRows).runState s = (.error (.illegalInEval internalMaterializerMessage), s) := by
+  rw [public_split_pure]
+  unfold checkProgramAdmission
+  rw [hv, h]
   rfl
 
 /-! ## 6. Success of arbitrary EvalM steps -/

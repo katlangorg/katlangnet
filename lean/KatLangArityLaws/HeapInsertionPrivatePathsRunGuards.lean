@@ -5,7 +5,7 @@ import KatLangArityLaws.LazyStepVerdictsGuards
 open KatLang KatLang.CallPlan KatLang.PlanRouteBridge KatLang.HeapInsertion KatLang.PlanAlgorithmBridge
 open KatLang.HeapInsertionPrivatePaths KatLang.HeapInsertionPrivatePathsBody KatLang.HeapInsertionPrivatePathsAt
 open KatLang.HeapInsertionPrivatePathsGuards (lst tick eqE nestedEq runsAt observedPaths privateOk applications
-  stepRun ins readyCell ctxM dotBridgePathsAt groupedBridgePathsAt paramBridgePathsAt)
+  stepRun ins readyCell ctxM dotBridgePathsAt groupedBridgePathsAt paramBridgePathsAt program refusedMaterializer)
 open KatLang.PlanAlgorithmBridgeGuards (dotBridgeAt groupedBridgeAt paramBridgeAt)
 open KatLang.InvocationRouteGuards (algoCall)
 open KatLang.PlanRouteBridgeGuards (ctx)
@@ -38,7 +38,9 @@ caller recovers the E-26 replay at every fuel (`replayEdges_entry`).
   replay stops. Over a NESTED DISCOVERY the forged path still separates the routes:
   `(M([tick(), tick()].filter({n => n > 0}), [k]) == [1, 2]).Algorithm(0)` disagrees for `k` from 5 to 8 and
   agrees for the other `k` from 0 to 12 (the original forged witness in `HeapInsertionPrivatePathsGuards` is
-  unchanged).
+  unchanged). These are low-level runs from `ctxM`: under option 2 the public
+  run refuses every program that holds the internal materializer at admission
+  (`AdmissionViolation.internalMaterializer`), the nested-discovery program included (checked below).
 * § 4 A VERDICT CELL THAT IS A RECORD. On a framed heap whose pending source names a recorded path cell as a
   candidate's verdict cell, discovery reads the record: production `[1]`, the plan side `[3]`, in the verdict
   error. Kept as data, the sides agree. The chain's `NoRecord` requests are needed for verdict reads too.
@@ -295,6 +297,10 @@ def cycleOn (target : Expr) (production : Bool) : Bool :=
 #guard [5, 6, 7, 8].all fun k => !agreesM (forgedDisc k)
 #guard [0, 1, 2, 3, 4, 9, 10, 11, 12].all fun k => agreesM (forgedDisc k)
 #guard cycleOn (forgedDisc 5) true && cycleOn (forgedDisc 7) false
+-- As whole host programs, the forged nested discovery and the flat witness are refused at the public boundary.
+#guard [3, 5, 7].all fun k => [forgedDisc k, forgedFlat k].all fun target =>
+  reprStr (runResult (program (KatLang.PlanRouteBridgeGuards.decls ++ [("M", .builtin .materializedBuiltin)])
+      [algoCall target [.num 0]])) == reprStr refusedMaterializer
 
 /-! ## 4. A verdict cell that is a record -/
 

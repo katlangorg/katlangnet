@@ -1,6 +1,6 @@
-import KatLangArityLaws.ValidationFrame
+import KatLangArityLaws.MaterializerAdmission
 
-open KatLang KatLang.ValidationFrame
+open KatLang KatLang.ValidationFrame KatLang.MaterializerAdmission
 
 /-!
 # E-6: the typed public admission check is the former pure check
@@ -26,13 +26,22 @@ This module is the FROZEN LAYER of that change:
   former walk is the translated current walk (`untypedBranchArities_eq`, `untypedAlgorithmTree_eq`,
   `untypedScopeTree_eq`, `untypedExprTree_eq`), the former host check reports the translated
   violation's message (`untypedAliasDeclarationViolation_eq`, `untypedHostProvenanceViolation_eq`),
-  and the former checks are the translated current ones (`untypedCheckProgramAdmission_eq`,
+  and the former checks are the translated typed ones (`untypedCheckProgramAdmission_eq`,
   `untypedCheckAlgorithmAdmission_eq`): the same success, and the same first error with the same
-  payload. The former `EvalM` entries ARE the current ones (`untypedValidate_eq`,
+  payload. The former `EvalM` entries ARE the typed ones (`untypedValidate_eq`,
   `untypedValidateAlgorithm_eq`), so from every entry state they return the same outcome and the
   entry state (`untypedValidate_runState`, `untypedValidateAlgorithm_runState`), and the former
-  public run IS `runResultM` for every program, root-row input and entry state
+  public run IS the typed public run for every program, root-row input and entry state
   (`untypedRunResultM_eq`).
+
+The typed program check, entry and public run these statements name are the definitions as they
+stood before option 2, which made the public admission check
+refuse a program that holds the internal materializer: `MaterializerAdmission`'s frozen copies
+`historicalCheckProgramAdmission`, `historicalValidateExplicitParamOutputInvariantExpr` and
+`historicalRunResultM`. That module proves them equal to the current definitions where the materializer
+diagnostic does not apply (`historicalCheckProgramAdmission_eq`,
+`historicalValidate_eq`, `historicalRunResultM_eq`). The algorithm-level statements name the
+current definitions, which that decision left unchanged.
 
 The kernel checks the equalities; that the frozen copies are the former source text is a source
 comparison. `PureAdmission`, the frozen layer of the change before this one, states its theorems
@@ -418,10 +427,11 @@ theorem untypedHostProvenanceViolation_eq (e : Expr) :
     | none => exact untypedAliasDeclarationViolation_eq e
 
 /-- **THE FORMER PUBLIC ADMISSION CHECK IS THE TRANSLATED TYPED ONE**, for every program: the same
-    success, and the same first error with the same payload. -/
+    success, and the same first error with the same payload. The typed check is the one before the
+    refusal of the internal materializer (`MaterializerAdmission.historicalCheckProgramAdmission`). -/
 theorem untypedCheckProgramAdmission_eq (e : Expr) :
-    untypedCheckProgramAdmission e = (checkProgramAdmission e).mapError AdmissionViolation.toError := by
-  unfold untypedCheckProgramAdmission checkProgramAdmission
+    untypedCheckProgramAdmission e = (historicalCheckProgramAdmission e).mapError AdmissionViolation.toError := by
+  unfold untypedCheckProgramAdmission historicalCheckProgramAdmission
   have h := untypedHostProvenanceViolation_eq e
   cases hv : hostProvenanceViolation? e with
   | none =>
@@ -460,11 +470,12 @@ theorem untypedCheckAlgorithmAdmission_eq (a : Algorithm) (name : Ident) :
       simp only [Option.map_some, Option.some.injEq] at h
       simp only [↓except_error_bind, ↓mapError_error_bind, h]
 
-/-- **THE FORMER PUBLIC VALIDATION IS THE CURRENT ONE**, for every program: equal `EvalM`
-    computations. -/
+/-- **THE FORMER PUBLIC VALIDATION IS THE TYPED ONE**, for every program: equal `EvalM`
+    computations. The typed entry is the one before the refusal of the internal materializer
+    (`MaterializerAdmission.historicalValidateExplicitParamOutputInvariantExpr`). -/
 theorem untypedValidate_eq (e : Expr) :
-    untypedValidateExplicitParamOutputInvariantExpr e = validateExplicitParamOutputInvariantExpr e := by
-  unfold untypedValidateExplicitParamOutputInvariantExpr validateExplicitParamOutputInvariantExpr
+    untypedValidateExplicitParamOutputInvariantExpr e = historicalValidateExplicitParamOutputInvariantExpr e := by
+  unfold untypedValidateExplicitParamOutputInvariantExpr historicalValidateExplicitParamOutputInvariantExpr
   rw [untypedCheckProgramAdmission_eq]
 
 /-- The former validation of one algorithm tree is the current one, for every tree and label. -/
@@ -475,11 +486,12 @@ theorem untypedValidateAlgorithm_eq (a : Algorithm) (name : Ident) :
 
 /-- From every entry state the former validation of a program returned the translated outcome of
     the typed public admission check — success, or its first violation's error with that error's
-    payload — and the entry state itself. -/
+    payload — and the entry state itself. The typed check is the one before the refusal of the
+    internal materializer (`MaterializerAdmission.historicalCheckProgramAdmission`). -/
 theorem untypedValidate_runState (e : Expr) (s : EvalState) :
     (untypedValidateExplicitParamOutputInvariantExpr e).runState s =
-      ((checkProgramAdmission e).mapError AdmissionViolation.toError, s) := by
-  rw [untypedValidate_eq, validate_runState]
+      ((historicalCheckProgramAdmission e).mapError AdmissionViolation.toError, s) := by
+  rw [untypedValidate_eq, historicalValidate_runState]
 
 /-- The same for the former validation of one algorithm tree. -/
 theorem untypedValidateAlgorithm_runState (a : Algorithm) (name : Ident) (s : EvalState) :
@@ -487,11 +499,13 @@ theorem untypedValidateAlgorithm_runState (a : Algorithm) (name : Ident) (s : Ev
       ((checkAlgorithmAdmission a name).mapError AdmissionViolation.toError, s) := by
   rw [untypedValidateAlgorithm_eq, validateAlgorithm_runState]
 
-/-- **THE FORMER PUBLIC RUN IS THE CURRENT ONE**, for every program and every root-row input:
-    equal `EvalM` computations, so from every entry state the same outcome and the same final state. -/
+/-- **THE FORMER PUBLIC RUN IS THE TYPED ONE**, for every program and every root-row input:
+    equal `EvalM` computations, so from every entry state the same outcome and the same final state.
+    The typed run is the one before the refusal of the internal materializer
+    (`MaterializerAdmission.historicalRunResultM`). -/
 theorem untypedRunResultM_eq (e : Expr) (rootRows : RootRowInputs) :
-    untypedRunResultM e rootRows = runResultM e rootRows := by
-  unfold untypedRunResultM runResultM
+    untypedRunResultM e rootRows = historicalRunResultM e rootRows := by
+  unfold untypedRunResultM historicalRunResultM
   simp only [untypedValidate_eq]
   -- The two bodies now differ only in their `match` auxiliaries, one per definition.
   rfl

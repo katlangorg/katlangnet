@@ -32,6 +32,15 @@ $claims = @(
         'untypedValidateAlgorithm_eq', 'untypedValidate_runState', 'untypedValidateAlgorithm_runState'
         'untypedRunResultM_eq'
     )
+    New-FrozenClaim 'E-6' 'MaterializerAdmission' 'KatLang.MaterializerAdmission' @(
+        'historicalCheckProgramAdmission', 'historicalValidateExplicitParamOutputInvariantExpr'
+        'historicalWithAdmittedProgram', 'historicalRunResultM', 'newlyRefused'
+        'checkProgramAdmission_eq_historical', 'historicalCheckProgramAdmission_eq'
+        'checkProgramAdmission_internalMaterializer', 'historicalValidate_runState', 'historicalValidate_eq'
+        'historicalWithAdmittedProgram_runState', 'withAdmittedProgram_runState_historical'
+        'historicalWithAdmittedProgram_eq', 'historicalRunResultM_eq', 'runResultM_runState_historical'
+        'Witness.checks_differ'
+    )
     New-FrozenClaim 'E-27' 'BodyAdmission' 'KatLang.BodyAdmission' @(
         'legacyReadRows_eq', 'legacyPreparedCore_eq', 'legacyExplicitItems_eq', 'step_eq_legacy'
         'fuel_eq_legacy'

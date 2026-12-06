@@ -43,9 +43,9 @@ insertion) through its USES, and discharges the materializer's own recursion.
   (`insertedPathsAt_of_replyAt`, `pathSim_of_replyAt`). `algorithm_core_bridge_of_replies` is
   `HeapInsertionPrivatePathsBridge.algorithm_core_bridge_paths` with the frame of the flight as its record domain
   and its two contracts as replies of the receiver read and the tail; its other premises are the former bridge's.
-  The model and the admission of host inputs are unchanged: the replies are premises. For every materialization
-  they reach, the chain leaves foreign replies and births beyond its chosen depth. The forged host dispatch
-  in the guards supplies its own unrecorded path and has no such birth.
+  The replies are premises. For each materialization they reach, the chain leaves foreign replies and births
+  beyond its chosen depth. The low-level guard supplies an unrecorded path to a dispatch with no such birth.
+  Public admission rejects the corresponding host program because it embeds `materializedBuiltin`.
 * § 9 `production_born_run`: production's demand of a born application, exactly — the evaluating mark, the path
   read as its first request, then the rest, nested and re-counted, stored at the application.
 * § 10 `private_at_uses`: `matAlloc_private`'s description holds at birth, at the entry of the observing demand,

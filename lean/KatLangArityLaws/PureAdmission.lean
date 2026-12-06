@@ -1,6 +1,6 @@
 import KatLangArityLaws.TypedAdmission
 
-open KatLang KatLang.ValidationFrame KatLang.TypedAdmission
+open KatLang KatLang.ValidationFrame KatLang.TypedAdmission KatLang.MaterializerAdmission
 
 /-!
 # E-6: the pure public admission check is the former validation
@@ -27,17 +27,22 @@ This module is the FROZEN LAYER of that change:
 * **The equivalence** (§ 3), for EVERY input, including any host-built tree, malformed or not:
   the former walk is the lift of the pure walk (`legacyBranchArities_eq`,
   `legacyAlgorithmTree_eq`, `legacyScopeTree_eq`, `legacyExprTree_eq`). The former public entries
-  ARE the current ones as `EvalM` computations (`legacyValidate_eq`, `legacyValidateAlgorithm_eq`).
+  ARE their successors as `EvalM` computations (`legacyValidate_eq`, `legacyValidateAlgorithm_eq`).
   So from every entry state they give the same success or failure, the same first error with its
   payload, and the same returned state, namely the entry state (`legacyValidate_runState`,
-  `legacyValidateAlgorithm_runState`). The former public run IS `runResultM` for every program,
+  `legacyValidateAlgorithm_runState`). The former public run IS its successor for every program,
   every root-row input and every entry state (`legacyRunResultM_eq`).
 
 The pure walk and checks these statements name are the `Except Error Unit` definitions of this
 change. Since the admission check became typed (`AdmissionViolation`), they are frozen in
 `TypedAdmission` (`untyped*`), which proves each of them the translation of its typed successor
-(`AdmissionViolation.toError`) for every input; the statements over the public entries and the run
-name the current definitions unchanged.
+(`AdmissionViolation.toError`) for every input. The statements over the public program entry and the
+run name that successor as it stood before option 2, which made the
+public admission check refuse a program that holds the internal materializer:
+`MaterializerAdmission.historicalValidateExplicitParamOutputInvariantExpr` and
+`MaterializerAdmission.historicalRunResultM`, equal to the current definitions where the materializer diagnostic
+does not apply (`historicalValidate_eq`, `historicalRunResultM_eq`). The
+algorithm-level statements name the current definitions, which that decision left unchanged.
 
 The kernel checks the equalities; that the frozen copies are the former source text is a source
 comparison.
@@ -365,10 +370,11 @@ termination_by sizeOf e
 decreasing_by all_goals (simp_wf; assumption)
 end
 
-/-- **THE FORMER PUBLIC VALIDATION IS THE CURRENT ONE**, for every program: equal `EvalM`
-    computations. -/
+/-- **THE FORMER PUBLIC VALIDATION IS ITS SUCCESSOR**, for every program: equal `EvalM`
+    computations. The successor is the public entry before the refusal of the internal materializer
+    (`MaterializerAdmission.historicalValidateExplicitParamOutputInvariantExpr`). -/
 theorem legacyValidate_eq (e : Expr) :
-    legacyValidateExplicitParamOutputInvariantExpr e = validateExplicitParamOutputInvariantExpr e := by
+    legacyValidateExplicitParamOutputInvariantExpr e = historicalValidateExplicitParamOutputInvariantExpr e := by
   rw [← untypedValidate_eq]
   unfold legacyValidateExplicitParamOutputInvariantExpr untypedValidateExplicitParamOutputInvariantExpr
     untypedCheckProgramAdmission
@@ -400,11 +406,13 @@ theorem legacyValidateAlgorithm_runState (a : Algorithm) (name : Ident) (s : Eva
   rw [legacyValidateAlgorithm_eq, ← untypedValidateAlgorithm_eq]
   exact lift_runState _ _
 
-/-- **THE FORMER PUBLIC RUN IS THE CURRENT ONE**, for every program and every root-row input:
-    equal `EvalM` computations, so from every entry state the same outcome and the same final state. -/
+/-- **THE FORMER PUBLIC RUN IS ITS SUCCESSOR**, for every program and every root-row input:
+    equal `EvalM` computations, so from every entry state the same outcome and the same final state.
+    The successor is the public run before the refusal of the internal materializer
+    (`MaterializerAdmission.historicalRunResultM`). -/
 theorem legacyRunResultM_eq (e : Expr) (rootRows : RootRowInputs) :
-    legacyRunResultM e rootRows = runResultM e rootRows := by
-  unfold legacyRunResultM runResultM
+    legacyRunResultM e rootRows = historicalRunResultM e rootRows := by
+  unfold legacyRunResultM historicalRunResultM
   simp only [legacyValidate_eq]
   -- The two bodies now differ only in their `match` auxiliaries, one per definition.
   rfl

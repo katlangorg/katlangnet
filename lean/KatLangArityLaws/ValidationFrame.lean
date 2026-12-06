@@ -19,10 +19,13 @@ FG-I1 identification and wiring are total; since this module's task the validati
 The validation is PURE and TYPED: the walk and `validateConditionalBranchArities` return
 `Except AdmissionViolation Unit`, the public admission checks `checkProgramAdmission` /
 `checkAlgorithmAdmission` add the host provenance check (`hostProvenanceViolation?`, also typed),
-and each `EvalM` entry is ONE explicit lift (`monadLift`) of its check translated by
-`AdmissionViolation.toError`. `TypedAdmission` proves the translated check equal to the former
-`Except Error Unit` check, and `PureAdmission` the lift of that check equal to the former `EvalM`
-walk, for every input.
+the program check then refuses a program that holds the internal materializer
+(`Expr.holdsInternalMaterializer`), and each `EvalM` entry is ONE
+explicit lift (`monadLift`) of its check translated by `AdmissionViolation.toError`.
+`TypedAdmission` proves the translated check equal to the former `Except Error Unit` check, and
+`PureAdmission` the lift of that check equal to the former `EvalM` walk, for every input; both name
+the program check as it stood before the materializer refusal (`MaterializerAdmission`), which
+equals the current one on every program that does not hold the materializer.
 
 * **Former bodies** (§ 1): each former `partial` body, verbatim, is an equation of the total
   definition (`*_equation`); the validation walk's bodies are stated in
@@ -350,15 +353,16 @@ theorem scanHostProvenanceProperty_equation (p : PropDef) :
 
 /-- THE VALIDATOR'S ERROR SET: every error the pre-evaluation validation can raise — the
     host-provenance check's three messages (HOST-LEAN-O6 and the alias declaration rule of FWD-03),
-    the six fixed pattern/alias messages (a clause family's direct collector among them, Q-47), a
-    non-static alias target, explicit parameters without output, and the two conditional arity
-    mismatches. It is exactly the range of the translation `AdmissionViolation.toError`
-    (`validatorError_iff`). -/
+    the refusal of the internal materializer, the six fixed pattern/alias messages (a clause
+    family's direct collector among them, Q-47), a non-static alias target, explicit parameters
+    without output, and the two conditional arity mismatches. It is exactly the range of the
+    translation `AdmissionViolation.toError` (`validatorError_iff`). -/
 inductive ValidatorError : Error → Prop
   | hostMisplaced : ValidatorError (.illegalInEval hostIdentityMisplacedMessage)
   | hostIncoherent (t : Nat) : ValidatorError (.illegalInEval (hostProvenanceIncoherentMessage t))
   | aliasDeclaration (first second : String) :
       ValidatorError (.illegalInEval (aliasDeclarationConflictMessage first second))
+  | internalMaterializer : ValidatorError (.illegalInEval internalMaterializerMessage)
   | illegal (m : String) : m ∈ [singletonSequencePatternMessage, multipleCollectingBindingsPerLevelMessage,
       repeatedNameIncludesCollectingMessage, invalidMetaParameterMessage, aliasCycleMessage,
       familyDirectCollectorMessage] →
@@ -396,6 +400,7 @@ theorem _root_.KatLang.AdmissionViolation.validatorError (v : AdmissionViolation
   · exact .hostMisplaced
   · exact .hostIncoherent _
   · exact .aliasDeclaration _ _
+  · exact .internalMaterializer
   · exact ValidatorError.singleton
   · exact ValidatorError.multipleCollecting
   · exact ValidatorError.repeatedName
@@ -419,6 +424,7 @@ theorem validatorError_iff (err : Error) : ValidatorError err ↔ ∃ v : Admiss
   | hostMisplaced => exact ⟨.hostMisplaced, rfl⟩
   | hostIncoherent t => exact ⟨.hostIncoherent t, rfl⟩
   | aliasDeclaration first second => exact ⟨.aliasDeclarationConflict first second, rfl⟩
+  | internalMaterializer => exact ⟨.internalMaterializer, rfl⟩
   | illegal m hm =>
     cases hm with
     | head => exact ⟨.singletonSequencePattern, rfl⟩
