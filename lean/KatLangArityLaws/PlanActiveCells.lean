@@ -20,14 +20,15 @@ per-body tactic, adapted to this relation) over the relation
 * `ActDisc m`: `m` relates EVERY entry heap to its exit heap by `ActHeapKept` (successful and
   ordinary-error runs alike: `EvalM.runState` keeps the state of both).
 
-`evalStep_actDisc` proves `ActDisc` for every one of the 81 `EvalCall` bodies given its recursive
-answer; `evalFuel_actDisc` / `evalUnbounded_actDisc` transfer it through `invariant_transfer` /
-`production_preserves`. The ONE writer of `NeedCell.state` is the completion shell
-`NeedDemand.step`, and it writes only from an entry cell it read as `suspended` (an `evaluating`
-entry cell is a `demandCycle` with no write): its `evaluating` mark and its final `completed` write
-both target a cell that was NOT `evaluating` when the shell began (`actDisc_step`, entry-anchored
-by `ActHeapKept.modify_anchor`). Every other write — plan record, route, callee, receiver,
-invocation role, CALLABLE state, allocation — is a frame for the VALUE state.
+`evalStep_actDisc` proves `ActDisc` for the body of every `EvalCall` constructor (one case per arm
+of `evalStep`) given its recursive answer; `evalFuel_actDisc` / `evalUnbounded_actDisc` transfer
+it through `invariant_transfer` / `production_preserves`. The ONE writer of `NeedCell.state` is
+the completion shell `NeedDemand.step`, and it writes only from an entry cell it read as
+`suspended` (an `evaluating` entry cell is a `demandCycle` with no write): its `evaluating` mark
+and its final `completed` write both target a cell that was NOT `evaluating` when the shell began
+(`actDisc_step`, entry-anchored by `ActHeapKept.modify_anchor`). Every other write — plan record,
+route, callee, receiver, invocation role, CALLABLE state, allocation — is a frame for the VALUE
+state.
 
 THE CLAIM IS ENTRY-STATE PRESERVATION: a cell `evaluating` when an operation begins is
 `evaluating` when it ends. It says nothing about cells marked during the operation, and nothing
