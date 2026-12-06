@@ -2025,20 +2025,43 @@ public class HostParentDifferentialTests
     }
 
     /// <summary>
-    /// THE EXPOSURE JUDGMENT ON THE MATCHED INPUTS (Q-59). Exactly the source witnesses HP-29 to HP-32 claim
+    /// THE EXPOSURE JUDGMENT ON THE MATCHED INPUTS (Q-59). Exactly the programs of HP-22 to HP-32 whose trees are the front
+    /// end's own classification of ordinary source — the reviewed list below, in corpus order — claim
     /// <see cref="HostParentCase.JudgesExposure"/>, none of them has a host-wired parent, and the artifact guards
-    /// <c>exposureAgrees</c> once for each and for no other case. Each witness whose tree carries a local-only member — the
-    /// reviewed list below — also guards that the tree with every member exported fails the comparison, so the judgment
-    /// is not vacuous on it. The corpus-wide Q-59 comparison skips host-parent trees, so these are the witnesses' only
-    /// exposure checks.
+    /// <c>exposureAgrees</c> once for each and for no other case. The other cases of those families are mis-exposed or
+    /// renamed source trees, a host-wired tree (HP-22v) or a host-built tree (HP-29c), which the judgment does not
+    /// concern; the correctly classified controls of HP-19 and HP-20 are not judged. Each judged program whose tree
+    /// carries a local-only member — the second reviewed list — also guards that the tree with every member exported
+    /// fails the comparison, so the judgment is not vacuous on it. The corpus-wide Q-59 comparison skips host-parent
+    /// trees, so these are the programs' only exposure checks.
     /// </summary>
     [Fact]
     public void ExposureJudgment_IsGuardedOnExactlyTheSourceWitnesses()
     {
-        string[] algorithmRoute = ["HP-32a", "HP-32b", "HP-32c", "HP-32d", "HP-32e", "HP-32f", "HP-32g", "HP-32h", "HP-32i"];
+        string[] openTargetControls = ["HP-22l", "HP-22m", "HP-22p", "HP-22q", "HP-22r", "HP-22s", "HP-22t", "HP-22u", "HP-22w", "HP-22x", "HP-22y"];
+        string[] returnedCallables = ["HP-23a", "HP-23b", "HP-23c", "HP-23d", "HP-23e", "HP-23f", "HP-23g", "HP-23h", "HP-23l", "HP-23n", "HP-23m"];
+        string[] receivers =
+        [
+            "HP-24a", "HP-24b", "HP-24d", "HP-24e", "HP-24f", "HP-24g", "HP-24h", "HP-24i", "HP-24k", "HP-24l", "HP-24m", "HP-24n",
+            "HP-24o", "HP-24q", "HP-24r",
+        ];
+        string[] earlyRouteControls = ["HP-25i", "HP-25n"];
         string[] heldMemberCall = ["HP-25o", "HP-25p", "HP-25q", "HP-25r", "HP-25s", "HP-25t"];
-        string[] judged = [.. heldMemberCall, "HP-29a", "HP-29b", "HP-30a", "HP-30b", "HP-30c", "HP-31a", "HP-31b", "HP-31c", "HP-31d", .. algorithmRoute];
-        string[] withLocalOnlyMembers = [.. heldMemberCall, "HP-29a", "HP-29b", "HP-31b", "HP-31c", "HP-31d", .. algorithmRoute];
+        string[] furtherReceivers = ["HP-26a", "HP-26c", "HP-26d", "HP-26e", "HP-26g", "HP-26h", "HP-26i", "HP-26k", "HP-26l"];
+        string[] plainSites = ["HP-27a", "HP-27c", "HP-27d"];
+        string[] invokeSites = ["HP-28a", "HP-28b", "HP-28c", "HP-28d", "HP-28e", "HP-28g", "HP-28h"];
+        string[] algorithmRoute = ["HP-32a", "HP-32b", "HP-32c", "HP-32d", "HP-32e", "HP-32f", "HP-32g", "HP-32h", "HP-32i"];
+        // Every judged program of HP-22 to HP-28 declares a member that reads an enclosing parameter (Sub, H, Inner, G, L, C,
+        // Z, Sel or Mk), and so does every source witness of HP-29 to HP-32 but HP-30a…c and HP-31a.
+        string[] r1Families =
+        [
+            .. openTargetControls, .. returnedCallables, .. receivers, .. earlyRouteControls, .. heldMemberCall,
+            .. furtherReceivers, .. plainSites, .. invokeSites,
+        ];
+        string[] judged = [.. r1Families, "HP-29a", "HP-29b", "HP-30a", "HP-30b", "HP-30c", "HP-31a", "HP-31b", "HP-31c", "HP-31d", .. algorithmRoute];
+        string[] withLocalOnlyMembers = [.. r1Families, "HP-29a", "HP-29b", "HP-31b", "HP-31c", "HP-31d", .. algorithmRoute];
+        Assert.Equal(82, judged.Length);
+        Assert.Equal(78, withLocalOnlyMembers.Length);
         var cases = HostParentDifferentialCorpus.AllCases();
         Assert.Equal(judged, cases.Where(c => c.JudgesExposure).Select(c => c.Id));
         Assert.All(cases.Where(c => c.JudgesExposure), c => Assert.False(HasPreWiredParent(c), c.Id));
@@ -2052,16 +2075,20 @@ public class HostParentDifferentialTests
     }
 
     /// <summary>
-    /// C# only. When TryResume declines every parked chase, the forced async twin reaches the same errors with
-    /// the same resolution retry counts. Its alias chase work increases from 54/21/32 to 69/22/36. Use the
-    /// measured fresh-chase work as an exclusive bound so these fixtures detect that regression and allow cheaper runs.
-    /// The counted work includes alias visits, route decisions and successful resumes.
+    /// C# only. THE PARKED CHASES OF HP-31a…c ARE RESUMED, NOT ONLY RETRIED. On the forced async twin each fixture's
+    /// asynchronous resolutions retry 5/3/4 times (<c>ResolutionRetries</c>) and those retries resume 3/1/2 parked alias
+    /// chases (<c>ParkedChaseResumes</c>, the test-only count of successful <c>TryResume</c> calls), measured by an
+    /// instrumented scratch copy on 2026-12-04 before the counter existed. A retry whose chase is walked afresh counts in
+    /// <c>ResolutionRetries</c> alone, so a retry count above zero says nothing about resumption: when <c>TryResume</c>
+    /// declines every parked chase, the same errors and retry counts follow with no resume and more alias chase work
+    /// (54/21/32 rose to 69/22/36). That measured fresh-chase work stays an exclusive bound on the counted work, which
+    /// includes alias visits, route decisions and successful resumes. The generic route neither retries nor resumes.
     /// </summary>
     [Theory]
-    [InlineData("HP-31a", 69)]
-    [InlineData("HP-31b", 22)]
-    [InlineData("HP-31c", 36)]
-    public async Task ParkedChaseWitnesses_StayBelowFreshChaseWork(string id, long freshChaseWork)
+    [InlineData("HP-31a", 5, 3, 69)]
+    [InlineData("HP-31b", 3, 1, 22)]
+    [InlineData("HP-31c", 4, 2, 36)]
+    public async Task ParkedChaseWitnesses_ResumeTheirParkedChases(string id, long retries, int resumes, long freshChaseWork)
     {
         var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id);
         var (generic, genericBudget) = Evaluator.RunCountedObserved(hostCase.Program, enableOptimizations: false);
@@ -2071,8 +2098,8 @@ public class HostParentDifferentialTests
         Assert.True(twinBudget.IsAsynchronousRun);
         Assert.True(generic.IsError && twin.IsError, id);
         DifferentialErrors.RequireAgreement(id, generic.Error, twin.Error);
-        Assert.Equal(0, genericBudget.ResolutionRetries);
-        Assert.True(twinBudget.ResolutionRetries > 0, id);
+        Assert.Equal((0L, 0), (genericBudget.ResolutionRetries, genericBudget.ParkedChaseResumes));
+        Assert.Equal((retries, resumes), (twinBudget.ResolutionRetries, twinBudget.ParkedChaseResumes));
         Assert.InRange(twinBudget.AliasChaseVisits, 1, freshChaseWork - 1);
     }
 
@@ -2187,10 +2214,10 @@ public class HostParentDifferentialTests
             `#guard` pins the C# neutral observation and the C# published zero-argument cache entries
             (per property name, and in total), on success and on failure alike (KL-06). A successful
             case's `structural` guard also pins the C# `kl-struct-v1` identity of its value against the
-            Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). A source witness
-            whose tree is the front end's own classification (HP-29 to HP-32) also guards Lean's exposure
-            judgment on that matched input (`exposureAgrees`, Q-59, with its `eraseExposure` control when
-            the tree carries a local-only member). A case of an R-1
+            Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). Every case of HP-22
+            to HP-32 whose tree is the front end's own classification of ordinary source also guards Lean's
+            exposure judgment on that matched input (`exposureAgrees`, Q-59, with its `eraseExposure` control
+            when the tree carries a local-only member). A case of an R-1
             family (HP-19 to HP-29) also guards its `openConsumptions`, `openReceiverConsumptions`,
             `openInvocationReceiverConsumptions`, `openReceiverHeadConsumptions`,
             `openReceiverHeadRepeats`, `openPlainCallConsumptions`, `openPlainRouteConsumptions` and

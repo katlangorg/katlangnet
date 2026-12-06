@@ -61,7 +61,9 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// own classification (except HP-29c, the host-built collision control of the unnamed alias's reuse reason), the duplicate-name refusal through unentered parent scopes, HP-33, and the alias declaration rule's
 /// SYN witnesses and controls, HP-34)
 /// plus the discovered shapes (record-equal / shared / reused host objects,
-/// parent-replacing wiring routes, alias and family variants). Pure, Lean-representable ASTs only: no host
+/// parent-replacing wiring routes, alias and family variants). Every program of HP-22 to HP-32 that is the front end's
+/// own classification of ordinary source is also judged by Lean's exposure judgment
+/// (<see cref="HostParentCase.JudgesExposure"/>). Pure, Lean-representable ASTs only: no host
 /// operations, integer numbers.
 /// A raw host chain has no implicit prelude level; the module controls pin this boundary too.
 /// </summary>
@@ -947,6 +949,12 @@ public static class HostParentDifferentialCorpus
             const string Selector = "Cap(meta r) = r\nInc(n) = n + 1\nDbl(n) = n * 2\nSel(k) = if(k == 1, Cap(Inc(0)), Cap(Dbl(0)))\n";
             const string Witness = Selector + "F(y) = {\n  A = Sel(y).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1), F(2)\n";
             static Expr Classified(string source) => new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
+            // A comparable case whose tree is the front end's own classification of `source` and that is judged by Lean's
+            // exposure judgment (`JudgesExposure`: the artifact also guards `exposureAgrees`, and its `eraseExposure`
+            // control when the tree carries a local-only member). Every Classified program of HP-22 to HP-32 is judged
+            // (since December 2026); the earlier families' correctly classified controls are not.
+            void Judged(string id, string description, string source, params string[] watched)
+                => cases.Add(new(id, description, Classified(source), L(watched)) { JudgesExposure = true });
             static string With(string template, string rows) => template.Replace("{0}", rows, StringComparison.Ordinal);
             Case("HP-19a", "R-1: a falsely exported sibling reusing the call's established alias cell is refused with the alias's localOnlyProperty (formerly S[S[6, 6], S[10, 10]], unrefused)",
                 MisExposedSource(With(Witness, "A(5), P"), "F.P"), "P");
@@ -1088,22 +1096,22 @@ public static class HostParentDifferentialCorpus
                 MisExposedSource(Enclosing("A(5)", "P, A(5)"), "F.P"), "P");
             Case("HP-22k", "R-1 open-target rule: the sibling's own direct use is refused at the consulted level's step",
                 MisExposedSource(Enclosing("G(5)", "P"), "F.P"), "P");
-            Case("HP-22l", "R-1 open-target rule: a sibling target that can never pass fails every lookup of its level (genuinely exported P)",
-                Classified("Cap(meta r) = r\nF(y) = {\n  open Other, Lib.Inner\n  Lib(p) = {\n    public Inner = {\n      public Z = 1\n      p\n    }\n    p\n  }\n  Other = { public G(x) = x + 1 }\n  A = Cap(G(0)).Algorithm\n  P = A(5) + 0\n  P, A(5)\n}\nF(1)\n"), "P");
-            Case("HP-22m", "R-1 open-target rule control: F's own G shadows the open-provided one, no open is consulted; the genuinely exported sibling shares",
-                Classified(Target("Box.Sub", "G", "K", "G(x) = x + 1", "A(5)", "P, A(5)")), "P");
+            Judged("HP-22l", "R-1 open-target rule: a sibling target that can never pass fails every lookup of its level (genuinely exported P)",
+                "Cap(meta r) = r\nF(y) = {\n  open Other, Lib.Inner\n  Lib(p) = {\n    public Inner = {\n      public Z = 1\n      p\n    }\n    p\n  }\n  Other = { public G(x) = x + 1 }\n  A = Cap(G(0)).Algorithm\n  P = A(5) + 0\n  P, A(5)\n}\nF(1)\n", "P");
+            Judged("HP-22m", "R-1 open-target rule control: F's own G shadows the open-provided one, no open is consulted; the genuinely exported sibling shares",
+                Target("Box.Sub", "G", "K", "G(x) = x + 1", "A(5)", "P, A(5)"), "P");
             Case("HP-22n", "R-1 open-target rule: two providers offer G (host tree), the sibling first — the lookup's ambiguousOpen",
                 RenamedSource(MisExposedSource(Target("Box.Sub, Other", "G", "K", "", "A(5)", "P, A(5)"), "F.P"), "F.Other.K", "G"), "P");
             Case("HP-22o", "R-1 open-target rule: the falsely exported sibling's own direct use on the ambiguous host tree is refused at Sub first",
                 RenamedSource(MisExposedSource(Target("Box.Sub, Other", "G", "K", "", "G(5)", "P"), "F.P"), "F.Other.K", "G"), "P");
-            Case("HP-22p", "R-1 open-target rule control: an exported target step is admitted through no activation; the genuinely exported sibling shares",
-                Classified("Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = { public G(x) = x + 1 }\n    public H = y + 0\n  }\n  A = Cap(G(0)).Algorithm\n  P = A(5) + 0\n  P, A(5)\n}\nF(1)\n"), "P");
-            Case("HP-22q", "R-1 open-target rule control: the same exported step through L = Box.Sub",
-                Classified("Cap(meta r) = r\nF(y) = {\n  open L\n  Box = {\n    public Sub = { public G(x) = x + 1 }\n    public H = y + 0\n  }\n  L = Box.Sub\n  A = Cap(G(0)).Algorithm\n  P = A(5) + 0\n  P, A(5)\n}\nF(1)\n"), "P");
-            Case("HP-22r", "R-1 open-target rule control: a nearer level decides the name, F's local-only target is never consulted; the genuinely exported sibling shares",
-                Classified("Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public G(x) = x + 1\n      y\n    }\n    0\n  }\n  Other = { public G(x) = x + 1 }\n  Mk(k) = {\n    open Other\n    Cap(G(k))\n  }\n  A = Mk(0).Algorithm\n  P = A(5) + 0\n  P, A(5)\n}\nF(1)\n"), "P");
-            Case("HP-22s", "R-1 open-target rule control: correctly classified, the local-only sibling reads the cell through open L attached",
-                Classified(Target("L", "G", "K", "L = Box.Sub", "A(5)", "P, A(5)")), "P");
+            Judged("HP-22p", "R-1 open-target rule control: an exported target step is admitted through no activation; the genuinely exported sibling shares",
+                "Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = { public G(x) = x + 1 }\n    public H = y + 0\n  }\n  A = Cap(G(0)).Algorithm\n  P = A(5) + 0\n  P, A(5)\n}\nF(1)\n", "P");
+            Judged("HP-22q", "R-1 open-target rule control: the same exported step through L = Box.Sub",
+                "Cap(meta r) = r\nF(y) = {\n  open L\n  Box = {\n    public Sub = { public G(x) = x + 1 }\n    public H = y + 0\n  }\n  L = Box.Sub\n  A = Cap(G(0)).Algorithm\n  P = A(5) + 0\n  P, A(5)\n}\nF(1)\n", "P");
+            Judged("HP-22r", "R-1 open-target rule control: a nearer level decides the name, F's local-only target is never consulted; the genuinely exported sibling shares",
+                "Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public G(x) = x + 1\n      y\n    }\n    0\n  }\n  Other = { public G(x) = x + 1 }\n  Mk(k) = {\n    open Other\n    Cap(G(k))\n  }\n  A = Mk(0).Algorithm\n  P = A(5) + 0\n  P, A(5)\n}\nF(1)\n", "P");
+            Judged("HP-22s", "R-1 open-target rule control: correctly classified, the local-only sibling reads the cell through open L attached",
+                Target("L", "G", "K", "L = Box.Sub", "A(5)", "P, A(5)"), "P");
 
             // THE ADMISSION EVIDENCE ITSELF (the openConsumptions guards, OpenConsumptionTrace): correctly classified shapes
             // whose consumed selection carries several admissions in a fixed order — shared reference paths (C# keeps one
@@ -1116,10 +1124,10 @@ public static class HostParentDifferentialCorpus
             const string Bin = "public Bin = {\n        public G(x) = x + 1\n        y\n      }";
             const string BinNext = "public Bin = {\n        public Next = { y }\n        y\n      }";
             const string SharedDecls = "L = Box.Sub.Bin\n  M = L\n  N = L";
-            Case("HP-22t", "R-1 admission evidence: open L, M, N over one reference path Box.Sub.Bin — six steps, each later target's walk replayed under its own frame",
-                Classified(Shared("L, M, N", "G", "K", SharedDecls, "A(5)", "A(5), P", Bin)), "P");
-            Case("HP-22u", "R-1 admission evidence: a nested shared prefix (M = L.Next, N = M) beside the self-contained provider Other — eight steps",
-                Classified(Shared("L, M, N, Other", "H", "G", "L = Box.Sub.Bin\n  M = L.Next\n  N = M", "A(5)", "A(5), P", BinNext)), "P");
+            Judged("HP-22t", "R-1 admission evidence: open L, M, N over one reference path Box.Sub.Bin — six steps, each later target's walk replayed under its own frame",
+                Shared("L, M, N", "G", "K", SharedDecls, "A(5)", "A(5), P", Bin), "P");
+            Judged("HP-22u", "R-1 admission evidence: a nested shared prefix (M = L.Next, N = M) beside the self-contained provider Other — eight steps",
+                Shared("L, M, N, Other", "H", "G", "L = Box.Sub.Bin\n  M = L.Next\n  N = M", "A(5)", "A(5), P", BinNext), "P");
             var threeLevels = SourceProvenance.ParseValid("""
                 open Other
                 Other = { public G(x) = x + 1 }
@@ -1143,13 +1151,13 @@ public static class HostParentDifferentialCorpus
             var host = ScopeOpening(null, [R("Other")], threeLevels.Properties.Single(p => p.Name == "Other"));
             Case("HP-22v", "R-1 admission evidence: Inner's Lib.Sub (owner z) before Outer's Box.Sub (owner y); the consuming lookup resolves the host's open Other",
                 OpenedThrough(host, [Call("Outer", N(1))], [.. threeLevels.Properties.Where(p => p.Name != "Other")]), "P");
-            Case("HP-22w", "R-1 admission evidence: open Box.Sub, L with L = Box.Sub — one provider, the admissions of both walks",
-                Classified(Target("Box.Sub, L", "G", "K", "L = Box.Sub", "A(5)", "A(5), P")), "P");
-            Case("HP-22x", "R-1 admission evidence: open L, M with M = L — the second walk jumps to the first's remembered end and replays its step",
-                Classified(Target("L, M", "G", "K", "L = Box.Sub\n  M = L", "A(5)", "A(5), P")), "P");
-            Case("HP-22y", "R-1 admission evidence: a repeated written key walks once per lookup; B then A select different providers in each of two activations",
-                Classified(Target("Box.Sub, Box.Sub, Other", "G", "K", "B = Cap(K(0)).Algorithm", "A(5)", "B(5), A(5), P")
-                    .Replace("F(1)\n", "F(1), F(2)\n", StringComparison.Ordinal)), "P");
+            Judged("HP-22w", "R-1 admission evidence: open Box.Sub, L with L = Box.Sub — one provider, the admissions of both walks",
+                Target("Box.Sub, L", "G", "K", "L = Box.Sub", "A(5)", "A(5), P"), "P");
+            Judged("HP-22x", "R-1 admission evidence: open L, M with M = L — the second walk jumps to the first's remembered end and replays its step",
+                Target("L, M", "G", "K", "L = Box.Sub\n  M = L", "A(5)", "A(5), P"), "P");
+            Judged("HP-22y", "R-1 admission evidence: a repeated written key walks once per lookup; B then A select different providers in each of two activations",
+                Target("Box.Sub, Box.Sub, Other", "G", "K", "B = Cap(K(0)).Algorithm", "A(5)", "B(5), A(5), P")
+                    .Replace("F(1)\n", "F(1), F(2)\n", StringComparison.Ordinal), "P");
             Case("HP-22z", "R-1 admission evidence: the shared paths of HP-22t with a falsely exported P first — the same six-step evidence, refused at its first step",
                 MisExposedSource(Shared("L, M, N", "G", "K", SharedDecls, "A(5)", "P, A(5)", Bin), "F.P"), "P");
 
@@ -1164,35 +1172,35 @@ public static class HostParentDifferentialCorpus
             const string Returned = "Cap(meta r) = r\nBuild(z) = {\n  G(x) = x + z\n  Cap(G(0))\n}\nB = Build(5).Algorithm\nObserve = B(1) + 0\n";
             const string ReturnedInner = "Cap(meta r) = r\nF(y) = {\n  Build(z) = {\n    G(x) = x + z\n    Cap(G(0))\n  }\n  B = Build(5).Algorithm\n  Observe = B(1) + 0\n  {0}\n}\n";
             const string ReturnedReadingY = "Cap(meta r) = r\nF(y) = {\n  Build(z) = {\n    G(x) = x + z + y\n    Cap(G(0))\n  }\n  B = Build(5).Algorithm\n  Observe = B(1) + 0\n  {0}\n}\nF(1)\n";
-            Case("HP-23a", "returned callable: the row establishes B first, the detached Observe reads Build's z through it (formerly unknownName z)",
-                Classified(Returned + "B(2), Observe\n"), "Observe");
-            Case("HP-23b", "returned callable: the detached Observe first (S[6, 7] before and after)",
-                Classified(Returned + "Observe, B(2)\n"), "Observe");
-            Case("HP-23c", "returned callable inside a call of F, the row first: F's activation encloses Observe, Build's does not",
-                Classified(With(ReturnedInner, "B(2), Observe, y") + "F(1)\n"), "Observe");
-            Case("HP-23d", "returned callable inside fresh calls F(1), F(2), the sibling first",
-                Classified(With(ReturnedInner, "Observe, B(2), y") + "F(1), F(2)\n"), "Observe");
-            Case("HP-23e", "the callable of a call-reference value, C.Algorithm(2) first",
-                Classified("Cap(meta r) = r\nBuild(z) = {\n  G(x) = x + z\n  Cap(G(0))\n}\nC = Build(5)\nObserve = C.Algorithm(1) + 0\nC.Algorithm(2), Observe\n"), "Observe");
-            Case("HP-23f", "a local-only member of the callable's level, keyed on Build's activation, read by the callable for the detached Observe",
-                Classified("Cap(meta r) = r\nBuild(z) = {\n  L = z + 1\n  G(x) = x + L\n  Cap(G(0))\n}\nB = Build(5).Algorithm\nObserve = B(1) + 0\nB(2), Observe\n"), "Observe");
-            Case("HP-23g", "R-1: a local-only alias of the callable's level read Mk's y; the reuse judgment admits the detached Observe (dependsFor)",
-                Classified(Selector + "Mk(y) = {\n  C = Sel(y).Algorithm\n  G(x) = C(x) + 0\n  Cap(G(0))\n}\nB = Mk(1).Algorithm\nObserve = B(5) + 0\nB(5), Observe\n"), "Observe");
-            Case("HP-23h", "R-1: a retained cell's row invokes another cell's returned callable; the detached Observe reuses it",
-                Classified("Cap(meta r) = r\nBuild(z) = {\n  G(x) = x + z\n  Cap(G(0))\n}\nB2 = Build(5).Algorithm\nRe(w) = {\n  u = B2(w)\n  H(x) = x + w\n  if(u > 0, Cap(H(0)), Cap(H(1)))\n}\nB = Re(1).Algorithm\nObserve = B(1) + 0\nB2(1), B(2), Observe\n"), "Observe");
+            Judged("HP-23a", "returned callable: the row establishes B first, the detached Observe reads Build's z through it (formerly unknownName z)",
+                Returned + "B(2), Observe\n", "Observe");
+            Judged("HP-23b", "returned callable: the detached Observe first (S[6, 7] before and after)",
+                Returned + "Observe, B(2)\n", "Observe");
+            Judged("HP-23c", "returned callable inside a call of F, the row first: F's activation encloses Observe, Build's does not",
+                With(ReturnedInner, "B(2), Observe, y") + "F(1)\n", "Observe");
+            Judged("HP-23d", "returned callable inside fresh calls F(1), F(2), the sibling first",
+                With(ReturnedInner, "Observe, B(2), y") + "F(1), F(2)\n", "Observe");
+            Judged("HP-23e", "the callable of a call-reference value, C.Algorithm(2) first",
+                "Cap(meta r) = r\nBuild(z) = {\n  G(x) = x + z\n  Cap(G(0))\n}\nC = Build(5)\nObserve = C.Algorithm(1) + 0\nC.Algorithm(2), Observe\n", "Observe");
+            Judged("HP-23f", "a local-only member of the callable's level, keyed on Build's activation, read by the callable for the detached Observe",
+                "Cap(meta r) = r\nBuild(z) = {\n  L = z + 1\n  G(x) = x + L\n  Cap(G(0))\n}\nB = Build(5).Algorithm\nObserve = B(1) + 0\nB(2), Observe\n", "Observe");
+            Judged("HP-23g", "R-1: a local-only alias of the callable's level read Mk's y; the reuse judgment admits the detached Observe (dependsFor)",
+                Selector + "Mk(y) = {\n  C = Sel(y).Algorithm\n  G(x) = C(x) + 0\n  Cap(G(0))\n}\nB = Mk(1).Algorithm\nObserve = B(5) + 0\nB(5), Observe\n", "Observe");
+            Judged("HP-23h", "R-1: a retained cell's row invokes another cell's returned callable; the detached Observe reuses it",
+                "Cap(meta r) = r\nBuild(z) = {\n  G(x) = x + z\n  Cap(G(0))\n}\nB2 = Build(5).Algorithm\nRe(w) = {\n  u = B2(w)\n  H(x) = x + w\n  if(u > 0, Cap(H(0)), Cap(H(1)))\n}\nB = Re(1).Algorithm\nObserve = B(1) + 0\nB2(1), B(2), Observe\n", "Observe");
             Case("HP-23i", "the callable reads F's y too: forced exported, the detached Observe is refused at y (the row first)",
                 MisExposedSource(With(ReturnedReadingY, "B(2), Observe"), "F.B", "F.Observe"), "Observe");
             Case("HP-23j", "the callable reads F's y too: forced exported, refused at y (the sibling first)",
                 MisExposedSource(With(ReturnedReadingY, "Observe, B(2)"), "F.B", "F.Observe"), "Observe");
             Case("HP-23k", "a falsely exported Q declared in the callable's level, read through the callable, is refused at z",
                 MisExposedSource("Cap(meta r) = r\nBuild(z) = {\n  Q = z + 1\n  G(x) = x + Q\n  Cap(G(0))\n}\nB = Build(5).Algorithm\nObserve = B(1) + 0\nB(2), Observe\n", "Build.Q"), "Observe");
-            Case("HP-23l", "a deferred position of the returned callable's cell reads its own captured y while Observe is served",
-                Classified("Cap(meta r) = r\nMk(y) = {\n  Z(*xs) = [1, 2].map{ n + y }\n  C = Cap(Z()).Algorithm\n  G(i) = C[i] + 0\n  Cap(G(0))\n}\nB = Mk(1).Algorithm\nObserve = B(1) + 0\nB(0), Observe\n"), "Observe");
-            Case("HP-23n", "R-1: the reader's own enclosing call is recorded after the cell's read of Mk's y; the record keeps every read and the reader detaches none",
-                Classified(Selector + "Mk(y) = {\n  C = Sel(y).Algorithm\n  G(x) = C(x) + 0\n  Cap(G(0))\n}\nB = Mk(1).Algorithm\nK(v) = {\n  Observe = B(5) + 0\n  Observe, v\n}\nB(5), K(3)\n"), "Observe");
+            Judged("HP-23l", "a deferred position of the returned callable's cell reads its own captured y while Observe is served",
+                "Cap(meta r) = r\nMk(y) = {\n  Z(*xs) = [1, 2].map{ n + y }\n  C = Cap(Z()).Algorithm\n  G(i) = C[i] + 0\n  Cap(G(0))\n}\nB = Mk(1).Algorithm\nObserve = B(1) + 0\nB(0), Observe\n", "Observe");
+            Judged("HP-23n", "R-1: the reader's own enclosing call is recorded after the cell's read of Mk's y; the record keeps every read and the reader detaches none",
+                Selector + "Mk(y) = {\n  C = Sel(y).Algorithm\n  G(x) = C(x) + 0\n  Cap(G(0))\n}\nB = Mk(1).Algorithm\nK(v) = {\n  Observe = B(5) + 0\n  Observe, v\n}\nB(5), K(3)\n", "Observe");
             cases.Add(new("HP-23m", "per-call isolation: each call of F has its own activation of Build and its own exported T, shared by the row and Observe",
                 Classified(With(ReturnedInner, "B(2), Observe, y").Replace("    G(x) = x + z", "    T = tick()\n    G(x) = x + z + T", StringComparison.Ordinal) + "F(1), F(2)\n"),
-                L("Observe", "T")) { ExpectedTickCount = 2 });
+                L("Observe", "T")) { ExpectedTickCount = 2, JudgesExposure = true });
 
             // HP-24: THE ADMISSION EVIDENCE AT A SUPPLIED LINK RECEIVER'S CALLEE (ledger R-1; the openReceiverConsumptions
             // guards, OpenConsumptionTrace). `A = Mk(0).Algorithm` supplies the receiver call `Mk(0)`, whose VALUE selects Mk
@@ -1202,19 +1210,19 @@ public static class HostParentDifferentialCorpus
             // demanded in the reverse of their allocation order, which Lean's breakpoint replays observe (the plain-call site,
             // openPlainCallConsumptions).
             const string Receiver = "Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public Mk(k) = Cap(Inc(k))\n      public H(k) = k\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  A = Mk(0).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
-            Case("HP-24a", "R-1 receiver callee: the receiver Mk(0)'s VALUE selects Mk through open Box.Sub, cold, with the step Sub",
-                Classified(With(Receiver, "A(5), P")), "P");
-            Case("HP-24b", "R-1 receiver callee: the row's H(1) resolves the level first (memoized in C#), the receiver reuses it",
-                Classified(With(Receiver, "H(1), A(5), P")), "P");
+            Judged("HP-24a", "R-1 receiver callee: the receiver Mk(0)'s VALUE selects Mk through open Box.Sub, cold, with the step Sub",
+                With(Receiver, "A(5), P"), "P");
+            Judged("HP-24b", "R-1 receiver callee: the row's H(1) resolves the level first (memoized in C#), the receiver reuses it",
+                With(Receiver, "H(1), A(5), P"), "P");
             Case("HP-24c", "R-1 receiver callee: the falsely exported sibling establishes the cell, refused at the receiver's step Sub",
                 MisExposedSource(With(Receiver, "P, A(5)"), "F.P"), "P");
             const string Receivers = "Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public Mk(k) = Cap(Inc(k))\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Dec(x) = x - 1\n  Both(f, g) = if(g(0) + f(0) > 0, Cap(Inc(0)), Cap(Dec(0)))\n  Sel(k) = {\n    open Lib.Inner\n    Lib = {\n      public Inner = {\n        public Mk2(j) = Cap(Dec(j))\n        k\n      }\n      0\n    }\n    Both(Mk(k).Algorithm, Mk2(k).Algorithm)\n  }\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n";
-            Case("HP-24d", "R-1 receiver callees: Both(f, g) invokes g first, so Mk2's receiver (decided at Sel's level) starts before Mk's (Sel's level, then F's)",
-                Classified(Receivers), "P");
+            Judged("HP-24d", "R-1 receiver callees: Both(f, g) invokes g first, so Mk2's receiver (decided at Sel's level) starts before Mk's (Sel's level, then F's)",
+                Receivers, "P");
             cases.Add(new("HP-24e", "R-1 receiver callee: HP-20f correctly classified; the same evidence, and the effect runs once",
-                Classified(OpenedReceiver), L("P")) { ExpectedTickCount = 1 });
-            Case("HP-24f", "R-1 plain calls: Pick(a, b) = b + a demands H(k) before G(k), the reverse of their allocation order G, H",
-                Classified("Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public G(x) = x + 1\n      public H(x) = x + 2\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Pick(a, b) = b + a\n  Sel(k) = if(Pick(G(k), H(k)) > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n"), "P");
+                Classified(OpenedReceiver), L("P")) { ExpectedTickCount = 1, JudgesExposure = true });
+            Judged("HP-24f", "R-1 plain calls: Pick(a, b) = b + a demands H(k) before G(k), the reverse of their allocation order G, H",
+                "Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public G(x) = x + 1\n      public H(x) = x + 2\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Pick(a, b) = b + a\n  Sel(k) = if(Pick(G(k), H(k)) > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n", "P");
 
             // HP-24g…n: THE ADMISSION EVIDENCE AT A PLANNED `.Algorithm` INVOCATION'S RECEIVER (ledger R-1; the
             // openInvocationReceiverConsumptions guards, OpenConsumptionTrace). The planned invocation `Mk(k).Algorithm(5)`
@@ -1226,25 +1234,25 @@ public static class HostParentDifferentialCorpus
             // invoked twice, whose shared receiver is read once.
             const string Planned = "Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public Mk(k) = Cap(Inc(k))\n      public H(k) = k\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Use(f) = f + 0\n  Twice(meta r) = r.Invoke() + r.Invoke()\n  Sel(k) = if(USE > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
             static string PlannedWith(string use, string rows) => With(Planned.Replace("USE", use, StringComparison.Ordinal), rows);
-            Case("HP-24g", "R-1 invocation receiver: Use(Mk(k).Algorithm(5)) demands the plan, whose receiver cell's VALUE selects Mk through open Box.Sub, cold, with the step Sub",
-                Classified(PlannedWith("Use(Mk(k).Algorithm(5))", "A(5), P")), "P");
-            Case("HP-24h", "R-1 invocation receiver: the call form (Mk(k).Algorithm)(5) reads the same retained receiver cell",
-                Classified(PlannedWith("Use((Mk(k).Algorithm)(5))", "A(5), P")), "P");
-            Case("HP-24i", "R-1 invocation receiver: A's CALLABLE is the plan's callee link, whose own channel establishes and demands the receiver cell",
-                Classified("Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public Mk(k) = Cap(Inc(k))\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  M(k) = Cap(Mk(k).Algorithm(5))\n  A = M(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n"), "P");
+            Judged("HP-24g", "R-1 invocation receiver: Use(Mk(k).Algorithm(5)) demands the plan, whose receiver cell's VALUE selects Mk through open Box.Sub, cold, with the step Sub",
+                PlannedWith("Use(Mk(k).Algorithm(5))", "A(5), P"), "P");
+            Judged("HP-24h", "R-1 invocation receiver: the call form (Mk(k).Algorithm)(5) reads the same retained receiver cell",
+                PlannedWith("Use((Mk(k).Algorithm)(5))", "A(5), P"), "P");
+            Judged("HP-24i", "R-1 invocation receiver: A's CALLABLE is the plan's callee link, whose own channel establishes and demands the receiver cell",
+                "Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public Mk(k) = Cap(Inc(k))\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  M(k) = Cap(Mk(k).Algorithm(5))\n  A = M(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n", "P");
             Case("HP-24j", "R-1 invocation receiver: the falsely exported sibling establishes the cell, refused at the receiver's step Sub",
                 MisExposedSource(PlannedWith("Use(Mk(k).Algorithm(5))", "P, A(5)"), "F.P"), "P");
             const string PlannedReceivers = "Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public Mk(k) = Cap(Inc(k))\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Dec(x) = x - 1\n  Both(f, g) = g + f\n  Sel(k) = {\n    open Lib.Inner\n    Lib = {\n      public Inner = {\n        public Mk2(j) = Cap(Dec(j))\n        k\n      }\n      0\n    }\n    if(Both(Mk(k).Algorithm(5), Mk2(k).Algorithm(5)) > 0, Cap(Inc(0)), Cap(Dec(0)))\n  }\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n";
-            Case("HP-24k", "R-1 invocation receivers: Both(f, g) = g + f demands Mk2's plan first, so its receiver (decided at Sel's level) starts before Mk's (Sel's level, then F's)",
-                Classified(PlannedReceivers), "P");
-            Case("HP-24l", "R-1 invocation receivers: two plans over Mk(k) in each of two activations; Both demands g first; four receivers with pairwise equal evidence",
-                Classified("Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public Mk(k) = Cap(Inc(k))\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Both(f, g) = g + f\n  Sel(k) = if(Both(Mk(k).Algorithm(5), Mk(k).Algorithm(6)) > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1), F(2)\n"), "P");
+            Judged("HP-24k", "R-1 invocation receivers: Both(f, g) = g + f demands Mk2's plan first, so its receiver (decided at Sel's level) starts before Mk's (Sel's level, then F's)",
+                PlannedReceivers, "P");
+            Judged("HP-24l", "R-1 invocation receivers: two plans over Mk(k) in each of two activations; Both demands g first; four receivers with pairwise equal evidence",
+                "Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public Mk(k) = Cap(Inc(k))\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Both(f, g) = g + f\n  Sel(k) = if(Both(Mk(k).Algorithm(5), Mk(k).Algorithm(6)) > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1), F(2)\n", "P");
             // Mk's body ticks once per evaluation: the receiver Mk(k) runs once although the plan runs twice.
             cases.Add(new("HP-24m", "R-1 invocation receiver: Twice invokes one captured plan twice; its one retained receiver cell is read once (one tick)",
                 Classified(PlannedWith("Twice(Mk(k).Algorithm(5))", "A(5), P").Replace("public Mk(k) = Cap(Inc(k))",
-                    "public Mk(k) = if(tick() >= 0, Cap(Inc(k)), Cap(Inc(k)))", StringComparison.Ordinal)), L("P")) { ExpectedTickCount = 1 });
-            Case("HP-24n", "R-1 invocation receiver: the row's H(1) resolves the level first (memoized in C#), the receiver reuses it",
-                Classified(PlannedWith("Use(Mk(k).Algorithm(5))", "H(1), A(5), P")), "P");
+                    "public Mk(k) = if(tick() >= 0, Cap(Inc(k)), Cap(Inc(k)))", StringComparison.Ordinal)), L("P")) { ExpectedTickCount = 1, JudgesExposure = true });
+            Judged("HP-24n", "R-1 invocation receiver: the row's H(1) resolves the level first (memoized in C#), the receiver reuses it",
+                PlannedWith("Use(Mk(k).Algorithm(5))", "H(1), A(5), P"), "P");
 
             // HP-24o…r: THE ADMISSION EVIDENCE AT A SUPPLIED LINK'S DOTTED RECEIVER'S HEAD (ledger R-1; the
             // openReceiverHeadConsumptions guards). `A = Box.Mk(0).Algorithm` supplies the dotted receiver `Box.Mk(0)`, a plan
@@ -1253,15 +1261,15 @@ public static class HostParentDifferentialCorpus
             // their written order, and two receivers with the same evidence. Each member route resolves the head again when it
             // executes, in both engines (openReceiverHeadRepeats; ledger R-1, the held member call).
             const string Dotted = "Cap(meta r) = r\nF(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public Box = { public Mk(k) = Cap(Inc(k)) }\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  A = Box.Mk(0).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
-            Case("HP-24o", "R-1 receiver head: the receiver Box.Mk(0)'s route resolves Box through open Lib.Sub, cold, with the step Sub",
-                Classified(With(Dotted, "A(5), P")), "P");
+            Judged("HP-24o", "R-1 receiver head: the receiver Box.Mk(0)'s route resolves Box through open Lib.Sub, cold, with the step Sub",
+                With(Dotted, "A(5), P"), "P");
             Case("HP-24p", "R-1 receiver head: the falsely exported sibling establishes the cell, refused at the head's step Sub",
                 MisExposedSource(With(Dotted, "P, A(5)"), "F.P"), "P");
             const string DottedReceivers = "Cap(meta r) = r\nF(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public Box = { public Mk(k) = Cap(Inc(k)) }\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Dec(x) = x - 1\n  Both(f, g) = if(g(0) + f(0) > 0, Cap(Inc(0)), Cap(Dec(0)))\n  Sel(k) = {\n    open Pkg.Inner\n    Pkg = {\n      public Inner = {\n        public Kit = { public Mk2(j) = Cap(Dec(j)) }\n        k\n      }\n      0\n    }\n    Both(RECEIVERS)\n  }\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n";
-            Case("HP-24q", "R-1 receiver heads: Both(f, g) invokes g first, so Kit.Mk2(k)'s route (decided at Sel's level) resolves its head before Box.Mk(k)'s (Sel's level, then F's)",
-                Classified(DottedReceivers.Replace("RECEIVERS", "Box.Mk(k).Algorithm, Kit.Mk2(k).Algorithm", StringComparison.Ordinal)), "P");
-            Case("HP-24r", "R-1 receiver heads: two links over Box.Mk(k), each with its own receiver plan; two head lookups with equal evidence",
-                Classified(DottedReceivers.Replace("RECEIVERS", "Box.Mk(k).Algorithm, Box.Mk(k).Algorithm", StringComparison.Ordinal)), "P");
+            Judged("HP-24q", "R-1 receiver heads: Both(f, g) invokes g first, so Kit.Mk2(k)'s route (decided at Sel's level) resolves its head before Box.Mk(k)'s (Sel's level, then F's)",
+                DottedReceivers.Replace("RECEIVERS", "Box.Mk(k).Algorithm, Kit.Mk2(k).Algorithm", StringComparison.Ordinal), "P");
+            Judged("HP-24r", "R-1 receiver heads: two links over Box.Mk(k), each with its own receiver plan; two head lookups with equal evidence",
+                DottedReceivers.Replace("RECEIVERS", "Box.Mk(k).Algorithm, Box.Mk(k).Algorithm", StringComparison.Ordinal), "P");
 
             // HP-25: AN EARLY ROUTE AND A LATE SERVED EXECUTION — THE HELD MEMBER CALL IS CHECKED AGAIN WHEN IT EXECUTES (ledger
             // R-1; owner decision 2026-12-05, Option A). `Hold(v)` holds the dotted plan `Box.Mk(0)` supplied in A's row (an
@@ -1307,8 +1315,8 @@ public static class HostParentDifferentialCorpus
                 MisExposedSource(Early(EarlyMember, ArgumentsEarly, ValueLate), "F.P", "F.Q"), "P", "Q");
             Case("HP-25h", "R-1 held member call through the local-only member access: early .Arguments, Invoke() late, refused at Mk",
                 MisExposedSource(Early(EarlyMember, ArgumentsEarly, InvokeLate), "F.P", "F.Q"), "P", "Q");
-            Case("HP-25i", "R-1 held member call control: HP-25a correctly classified keeps S[L[2], 1, 2] in both engines",
-                Classified(Early(EarlyOpen, ArgumentsEarly, ValueLate)), "P", "Q");
+            Judged("HP-25i", "R-1 held member call control: HP-25a correctly classified keeps S[L[2], 1, 2] in both engines",
+                Early(EarlyOpen, ArgumentsEarly, ValueLate), "P", "Q");
             Case("HP-25j", "R-1 held member call control: no early route; Q's demand classifies the route itself, and both engines refuse that first consumption at Sub",
                 MisExposedSource(Early(EarlyOpen, "7", ValueLate), "F.P", "F.Q"), "P", "Q");
             Case("HP-25k", "R-1 held member call control: the early route, then the ROW demands P's position attached; nothing detached is served and both engines return S[L[2], 1, 2]",
@@ -1317,8 +1325,8 @@ public static class HostParentDifferentialCorpus
                 MisExposedSource(Early(EarlyMember, "7", ValueLate), "F.P", "F.Q"), "P", "Q");
             Case("HP-25m", "R-1 early route over a NAME receiver (R.Algorithm(5)): both engines read the receiver R at the late execution, and both refuse it at Sub",
                 MisExposedSource(Early(EarlyName, ArgumentsEarly, ValueLate), "F.P", "F.Q"), "P", "Q");
-            Case("HP-25n", "R-1 early route over a NAME receiver, correctly classified: S[L[7], 1, 7] in both engines",
-                Classified(Early(EarlyName, ArgumentsEarly, ValueLate)), "P", "Q", "R");
+            Judged("HP-25n", "R-1 early route over a NAME receiver, correctly classified: S[L[7], 1, 7] in both engines",
+                Early(EarlyName, ArgumentsEarly, ValueLate), "P", "Q", "R");
 
             // HP-25o…t: THE HELD MEMBER CALL FROM ORDINARY SOURCE (owner decision 2026-12-05, Option A). The witness W of the
             // tracked replay docs/design/experiments/receiver-head/ (HeldMemberCallWitness, verbatim) under the front end's own
@@ -1359,34 +1367,34 @@ public static class HostParentDifferentialCorpus
             // then its value — after the plan's route consumed it once at the plain route-head site). Cold, refused, two receivers started
             // in the reverse of their written order, and two equal lookups.
             const string Prefixed = "Cap(meta r) = r\nF(y) = {\n  open Pkg.Sub\n  Pkg = {\n    public Sub = {\n      public Lib = { public Box = { public Mk(k) = Cap(Inc(k)) } }\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  A = Lib.Box.Mk(0).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
-            Case("HP-26a", "R-1 receiver head through a prefix: the route of Lib.Box.Mk(0) resolves the path from Lib through open Pkg.Sub, cold, with the step Sub",
-                Classified(With(Prefixed, "A(5), P")), "P");
+            Judged("HP-26a", "R-1 receiver head through a prefix: the route of Lib.Box.Mk(0) resolves the path from Lib through open Pkg.Sub, cold, with the step Sub",
+                With(Prefixed, "A(5), P"), "P");
             Case("HP-26b", "R-1 receiver head through a prefix: the falsely exported sibling establishes the cell, refused at the head's step Sub",
                 MisExposedSource(With(Prefixed, "P, A(5)"), "F.P"), "P");
             const string PrefixedReceivers = "Cap(meta r) = r\nF(y) = {\n  open Pkg.Sub\n  Pkg = {\n    public Sub = {\n      public Lib = { public Box = { public Mk(k) = Cap(Inc(k)) } }\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Dec(x) = x - 1\n  Both(f, g) = if(g(0) + f(0) > 0, Cap(Inc(0)), Cap(Dec(0)))\n  Sel(k) = {\n    open Lib2.Inner\n    Lib2 = {\n      public Inner = {\n        public Kit = { public Tool = { public Mk2(j) = Cap(Dec(j)) } }\n        k\n      }\n      0\n    }\n    Both(RECEIVERS)\n  }\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n";
-            Case("HP-26c", "R-1 receiver heads through prefixes: Both(f, g) invokes g first, so Kit.Tool.Mk2(k)'s route (Sel's level) resolves its head before Lib.Box.Mk(k)'s (Sel's level, then F's)",
-                Classified(PrefixedReceivers.Replace("RECEIVERS", "Lib.Box.Mk(k).Algorithm, Kit.Tool.Mk2(k).Algorithm", StringComparison.Ordinal)), "P");
-            Case("HP-26d", "R-1 receiver heads through prefixes: two links over Lib.Box.Mk(k), two head lookups with equal evidence",
-                Classified(PrefixedReceivers.Replace("RECEIVERS", "Lib.Box.Mk(k).Algorithm, Lib.Box.Mk(k).Algorithm", StringComparison.Ordinal)), "P");
+            Judged("HP-26c", "R-1 receiver heads through prefixes: Both(f, g) invokes g first, so Kit.Tool.Mk2(k)'s route (Sel's level) resolves its head before Lib.Box.Mk(k)'s (Sel's level, then F's)",
+                PrefixedReceivers.Replace("RECEIVERS", "Lib.Box.Mk(k).Algorithm, Kit.Tool.Mk2(k).Algorithm", StringComparison.Ordinal), "P");
+            Judged("HP-26d", "R-1 receiver heads through prefixes: two links over Lib.Box.Mk(k), two head lookups with equal evidence",
+                PrefixedReceivers.Replace("RECEIVERS", "Lib.Box.Mk(k).Algorithm, Lib.Box.Mk(k).Algorithm", StringComparison.Ordinal), "P");
             const string DottedCall = "Cap(meta r) = r\nF(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public Box = { public Mk(k) = Cap(Inc(k)) }\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Use(f) = f + 0\n  Sel(k) = if(Use(Box.Mk(k).Algorithm(5)) > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
-            Case("HP-26e", "R-1 dotted-call invocation receiver: the receiver Box.Mk(k) is evaluated inside its dot carrier, whose head lookup selects Box through open Lib.Sub, cold, with the step Sub",
-                Classified(With(DottedCall, "A(5), P")), "P");
+            Judged("HP-26e", "R-1 dotted-call invocation receiver: the receiver Box.Mk(k) is evaluated inside its dot carrier, whose head lookup selects Box through open Lib.Sub, cold, with the step Sub",
+                With(DottedCall, "A(5), P"), "P");
             Case("HP-26f", "R-1 dotted-call invocation receiver: the falsely exported sibling establishes the cell, refused at the head's step Sub",
                 MisExposedSource(With(DottedCall, "P, A(5)"), "F.P"), "P");
             const string InvocationReceivers = "Cap(meta r) = r\nF(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public Box = { public Mk(k) = Cap(Inc(k)) }\n      public R = Cap(Inc(1))\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Dec(x) = x - 1\n  Both(f, g) = g + f\n  Sel(k) = {\n    open Pkg.Inner\n    Pkg = {\n      public Inner = {\n        public Kit = { public Mk2(j) = Cap(Dec(j)) }\n        public R2 = Cap(Dec(1))\n        k\n      }\n      0\n    }\n    if(Both(RECEIVERS) > 0, Cap(Inc(0)), Cap(Dec(0)))\n  }\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n";
-            Case("HP-26g", "R-1 dotted-call invocation receivers: Both(f, g) = g + f demands Kit.Mk2(k)'s plan first, so its receiver (Sel's level) starts before Box.Mk(k)'s (Sel's level, then F's)",
-                Classified(InvocationReceivers.Replace("RECEIVERS", "Box.Mk(k).Algorithm(5), Kit.Mk2(k).Algorithm(6)", StringComparison.Ordinal)), "P");
-            Case("HP-26h", "R-1 dotted-call invocation receiver through a prefix: the carrier of Lib.Box.Mk(k) looks Lib up through open Pkg.Sub",
-                Classified("Cap(meta r) = r\nF(y) = {\n  open Pkg.Sub\n  Pkg = {\n    public Sub = {\n      public Lib = { public Box = { public Mk(k) = Cap(Inc(k)) } }\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Use(f) = f + 0\n  Sel(k) = if(Use(Lib.Box.Mk(k).Algorithm(5)) > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n"), "P");
+            Judged("HP-26g", "R-1 dotted-call invocation receivers: Both(f, g) = g + f demands Kit.Mk2(k)'s plan first, so its receiver (Sel's level) starts before Box.Mk(k)'s (Sel's level, then F's)",
+                InvocationReceivers.Replace("RECEIVERS", "Box.Mk(k).Algorithm(5), Kit.Mk2(k).Algorithm(6)", StringComparison.Ordinal), "P");
+            Judged("HP-26h", "R-1 dotted-call invocation receiver through a prefix: the carrier of Lib.Box.Mk(k) looks Lib up through open Pkg.Sub",
+                "Cap(meta r) = r\nF(y) = {\n  open Pkg.Sub\n  Pkg = {\n    public Sub = {\n      public Lib = { public Box = { public Mk(k) = Cap(Inc(k)) } }\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Use(f) = f + 0\n  Sel(k) = if(Use(Lib.Box.Mk(k).Algorithm(5)) > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n", "P");
             const string NameReceiver = "Cap(meta r) = r\nF(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public R = Cap(Inc(1))\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Use(f) = f + 0\n  Sel(k) = if(Use(R.Algorithm(5)) > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
-            Case("HP-26i", "R-1 name invocation receiver: the plan's route consumes R (the plain route-head site), then its receiver read consumes R twice — identity, then value — cold, with the step Sub",
-                Classified(With(NameReceiver, "A(5), P")), "P", "R");
+            Judged("HP-26i", "R-1 name invocation receiver: the plan's route consumes R (the plain route-head site), then its receiver read consumes R twice — identity, then value — cold, with the step Sub",
+                With(NameReceiver, "A(5), P"), "P", "R");
             Case("HP-26j", "R-1 name invocation receiver: the falsely exported sibling's plan route is refused at Sub before any receiver read",
                 MisExposedSource(With(NameReceiver, "P, A(5)"), "F.P"), "P", "R");
-            Case("HP-26k", "R-1 name invocation receivers: Both(f, g) = g + f reads R2 (Sel's level) before R (Sel's level, then F's), each twice",
-                Classified(InvocationReceivers.Replace("RECEIVERS", "R.Algorithm(5), R2.Algorithm(6)", StringComparison.Ordinal)), "P", "R", "R2");
-            Case("HP-26l", "R-1 name invocation receiver: both lookups of R are admitted before its VALUE divides by zero",
-                Classified(With(NameReceiver.Replace("public R = Cap(Inc(1))", "public R = 1 div 0", StringComparison.Ordinal), "A(5), P")), "P", "R");
+            Judged("HP-26k", "R-1 name invocation receivers: Both(f, g) = g + f reads R2 (Sel's level) before R (Sel's level, then F's), each twice",
+                InvocationReceivers.Replace("RECEIVERS", "R.Algorithm(5), R2.Algorithm(6)", StringComparison.Ordinal), "P", "R", "R2");
+            Judged("HP-26l", "R-1 name invocation receiver: both lookups of R are admitted before its VALUE divides by zero",
+                With(NameReceiver.Replace("public R = Cap(Inc(1))", "public R = 1 div 0", StringComparison.Ordinal), "A(5), P"), "P", "R");
 
             // HP-27: THE PLAIN SITES' DEMAND ORDER (ledger R-1; the openPlainCallConsumptions and openPlainRouteConsumptions
             // guards, December 2026). A plain supplied plan — no supplied link's receiver — is demanded whenever its consumer
@@ -1400,17 +1408,17 @@ public static class HostParentDifferentialCorpus
             const string PlainCalls = "Cap(meta r) = r\nF(y) = {\n  open Box.Sub\n  Box = {\n    public Sub = {\n      public G(x) = x + 1\n      public H(x) = x + 2\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  PICK\n  Sel(k) = if(CALL > 0, Cap(Inc(k)), Cap(Inc(k)))\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
             static string PlainCallsWith(string pick, string call, string rows)
                 => With(PlainCalls.Replace("PICK", pick, StringComparison.Ordinal).Replace("CALL", call, StringComparison.Ordinal), rows);
-            Case("HP-27a", "R-1 plain calls: Pick3(a, b, c) = b + c + a demands the second G(k), then H(k), then the first G(k): two equal lookups around H, against the allocation order G, G, H",
-                Classified(PlainCallsWith("Pick3(a, b, c) = b + c + a", "Pick3(G(k), G(k), H(k))", "A(5), P")), "P");
+            Judged("HP-27a", "R-1 plain calls: Pick3(a, b, c) = b + c + a demands the second G(k), then H(k), then the first G(k): two equal lookups around H, against the allocation order G, G, H",
+                PlainCallsWith("Pick3(a, b, c) = b + c + a", "Pick3(G(k), G(k), H(k))", "A(5), P"), "P");
             Case("HP-27b", "R-1 plain calls: the falsely exported sibling establishes the cell; H(k), demanded first, is refused at its step Sub and G(k) is never demanded",
                 MisExposedSource(PlainCallsWith("Pick(a, b) = b + a", "Pick(G(k), H(k))", "P, A(5)"), "F.P"), "P");
-            Case("HP-27c", "R-1 plain route heads: Tri(f, g, h) = g + h + f classifies R2.Algorithm(6) first, then R.Algorithm(7), then R.Algorithm(5): routes R2, R, R against the allocation order R, R2, R",
-                Classified("Cap(meta r) = r\nF(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public R = Cap(Inc(1))\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Dec(x) = x - 1\n  Tri(f, g, h) = g + h + f\n  Sel(k) = {\n    open Pkg.Inner\n    Pkg = {\n      public Inner = {\n        public R2 = Cap(Dec(1))\n        k\n      }\n      0\n    }\n    if(Tri(R.Algorithm(5), R2.Algorithm(6), R.Algorithm(7)) > 0, Cap(Inc(0)), Cap(Dec(0)))\n  }\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n"),
+            Judged("HP-27c", "R-1 plain route heads: Tri(f, g, h) = g + h + f classifies R2.Algorithm(6) first, then R.Algorithm(7), then R.Algorithm(5): routes R2, R, R against the allocation order R, R2, R",
+                "Cap(meta r) = r\nF(y) = {\n  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public R = Cap(Inc(1))\n      y\n    }\n    0\n  }\n  Inc(x) = x + 1\n  Dec(x) = x - 1\n  Tri(f, g, h) = g + h + f\n  Sel(k) = {\n    open Pkg.Inner\n    Pkg = {\n      public Inner = {\n        public R2 = Cap(Dec(1))\n        k\n      }\n      0\n    }\n    if(Tri(R.Algorithm(5), R2.Algorithm(6), R.Algorithm(7)) > 0, Cap(Inc(0)), Cap(Dec(0)))\n  }\n  A = Sel(0).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1)\n",
                 "P", "R", "R2");
-            Case("HP-27d", "R-1 name receivers: .Arguments classifies g before f, then f's receiver is read before g's",
-                Classified(InvocationReceivers
+            Judged("HP-27d", "R-1 name receivers: .Arguments classifies g before f, then f's receiver is read before g's",
+                InvocationReceivers
                     .Replace("Both(f, g) = g + f", "Both(f, g) = Cap(g).Arguments.count + f + g", StringComparison.Ordinal)
-                    .Replace("RECEIVERS", "R2.Algorithm(6), R.Algorithm(5)", StringComparison.Ordinal)), "P", "R", "R2");
+                    .Replace("RECEIVERS", "R2.Algorithm(6), R.Algorithm(5)", StringComparison.Ordinal), "P", "R", "R2");
 
             // HP-28: EACH Invoke() EXECUTION'S CALLEE (ledger R-1; the openInvokeCalleeConsumptions guards, December 2026). A plan
             // captured in A's retained cell's computation is executed by R.Invoke() — every execution re-reads its callee through
@@ -1428,31 +1436,30 @@ public static class HostParentDifferentialCorpus
                 => With(InvokePlans.Replace("USE", use, StringComparison.Ordinal).Replace("CALL", call, StringComparison.Ordinal), rows);
             const string Twice = "Twice(meta r) = r.Invoke() + r.Invoke()";
             cases.Add(new("HP-28a", "R-1 invoke callee: Twice runs one captured plan G(k) twice; each execution reads G afresh (two equal lookups, two ticks)",
-                Classified(InvokePlansWith(Twice, "Twice(G(k))", "A(5), P")), L("P")) { ExpectedTickCount = 2 });
+                Classified(InvokePlansWith(Twice, "Twice(G(k))", "A(5), P")), L("P")) { ExpectedTickCount = 2, JudgesExposure = true });
             cases.Add(new("HP-28b", "R-1 invoke callee: Invoke(), the VALUE, Invoke(), the VALUE again — G read twice by the executions and once by the memoized VALUE (three ticks)",
-                Classified(InvokePlansWith("Mix(v) = Cap(v).Invoke() + v + Cap(v).Invoke() + v", "Mix(G(k))", "A(5), P")), L("P")) { ExpectedTickCount = 3 });
+                Classified(InvokePlansWith("Mix(v) = Cap(v).Invoke() + v + Cap(v).Invoke() + v", "Mix(G(k))", "A(5), P")), L("P")) { ExpectedTickCount = 3, JudgesExposure = true });
             cases.Add(new("HP-28c", "R-1 invoke callees: g, h, g executions of two plans interleave G, H, G against the allocation order G, H",
-                Classified(InvokePlansWith("Inter(meta g, meta h) = g.Invoke() + h.Invoke() + g.Invoke()", "Inter(G(k), H(k))", "A(5), P")), L("P")) { ExpectedTickCount = 3 });
+                Classified(InvokePlansWith("Inter(meta g, meta h) = g.Invoke() + h.Invoke() + g.Invoke()", "Inter(G(k), H(k))", "A(5), P")), L("P")) { ExpectedTickCount = 3, JudgesExposure = true });
             cases.Add(new("HP-28d", "R-1 invoke callee: two executions around two calls of the projected callee cell, whose projection reads G once (four ticks)",
-                Classified(InvokePlansWith("Proj(meta r) = r.Invoke() + r.Algorithm(5) + r.Invoke() + r.Algorithm(6)", "Proj(G(k))", "A(5), P")), L("P")) { ExpectedTickCount = 4 });
+                Classified(InvokePlansWith("Proj(meta r) = r.Invoke() + r.Algorithm(5) + r.Invoke() + r.Algorithm(6)", "Proj(G(k))", "A(5), P")), L("P")) { ExpectedTickCount = 4, JudgesExposure = true });
             cases.Add(new("HP-28e", "R-1 invoke callee on the extension route: the first execution classifies V.Ext(k) (V once), each execution reads Ext afresh",
-                Classified(InvokePlansWith(Twice, "Twice(V.Ext(k))", "A(5), P")), L("P")) { ExpectedTickCount = 2 });
+                Classified(InvokePlansWith(Twice, "Twice(V.Ext(k))", "A(5), P")), L("P")) { ExpectedTickCount = 2, JudgesExposure = true });
             cases.Add(new("HP-28f", "R-1 invoke callee: the falsely exported sibling establishes the cell; the first execution's lookup of G is refused at its step Sub, and no second execution runs",
                 MisExposedSource(InvokePlansWith(Twice, "Twice(G(k))", "P, A(5)"), "F.P"), L("P")) { ExpectedTickCount = 0 });
             cases.Add(new("HP-28g", "R-1 invoke control: two executions of an .Algorithm-route plan read no callee afresh; its route reads R once and its retained receiver R twice",
-                Classified(InvokePlansWith(Twice, "Twice(R.Algorithm(5))", "A(5), P")), L("P", "R")) { ExpectedTickCount = 0 });
+                Classified(InvokePlansWith(Twice, "Twice(R.Algorithm(5))", "A(5), P")), L("P", "R")) { ExpectedTickCount = 0, JudgesExposure = true });
             cases.Add(new("HP-28h", "R-1 invoke callee: the VALUE first (G once, memoized), then one execution reads G afresh (two ticks)",
-                Classified(InvokePlansWith("Mix2(v) = v + Cap(v).Invoke() + v", "Mix2(G(k))", "A(5), P")), L("P")) { ExpectedTickCount = 2 });
+                Classified(InvokePlansWith("Mix2(v) = v + Cap(v).Invoke() + v", "Mix2(G(k))", "A(5), P")), L("P")) { ExpectedTickCount = 2, JudgesExposure = true });
 
             // HP-29 to HP-31: SOURCE WITNESSES OF THREE ALIAS STUDIES, ON MATCHED INPUTS (December 2026). Each program but the
             // host-built HP-29c (below) is the front end's own classification of ordinary source (`JudgesExposure`: the artifact
             // also guards Lean's exposure judgment on it), and the generated guards compare only what both engines observe: the outcome, the structured
             // error, the value's identity, the published entries and, for the R-1 family HP-29, the consumed open selections.
             // Each study's engine-internal evidence is kept apart and labelled with its one engine: Lean's runtime-declaration
-            // counter for HP-30 (HostParentDifferentialTests.RuntimeDeclarationWitnesses, LEAN ONLY guards) and C#'s retried
-            // chase work on retries for HP-31 (HostParentDifferentialTests.ParkedChaseWitnesses_StayBelowFreshChaseWork, C# ONLY).
-            void Judged(string id, string description, string source, params string[] watched)
-                => cases.Add(new(id, description, Classified(source), L(watched)) { JudgesExposure = true });
+            // counter for HP-30 (HostParentDifferentialTests.RuntimeDeclarationWitnesses, LEAN ONLY guards) and C#'s resumed
+            // parked chases and chase work on retries for HP-31 (HostParentDifferentialTests.ParkedChaseWitnesses_ResumeTheirParkedChases,
+            // C# ONLY).
 
             // HP-29: R-1, A RETAINED ALIAS WITH NO PROPERTY OF ITS OWN (the propertyless-alias refusal's source witness S6;
             // RetainedCellReuseMessageTests pins its diagnostic text). The root row's `X.Algorithm(0)` first establishes the

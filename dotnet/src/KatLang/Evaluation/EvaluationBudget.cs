@@ -94,6 +94,13 @@ internal sealed class EvaluationBudget
     internal long AliasChaseVisits => Interlocked.Read(ref _aliasChaseVisits);
     internal void NoteAliasChaseVisit() => Interlocked.Increment(ref _aliasChaseVisits);
 
+    // Test observation only: how many parked alias chases a ResolveAsync retry resumed successfully
+    // (Evaluator.AliasChaseMachine.TryResume returned true). ResolutionRetries counts every retry,
+    // including the ones that walk the chase afresh.
+    private int _parkedChaseResumes;
+    internal int ParkedChaseResumes => Volatile.Read(ref _parkedChaseResumes);
+    internal void NoteParkedChaseResume() => Interlocked.Increment(ref _parkedChaseResumes);
+
     /// <summary>Pending recorder for the engine's root output. The root's row loop claims and clears it
     /// on entry, before evaluating any row or nested body.</summary>
     internal RootOutputRowRecorder? RootOutputRows { get; set; }

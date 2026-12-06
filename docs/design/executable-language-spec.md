@@ -184,8 +184,10 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   with its controls, each judged by `exposureAgrees`. The host-built collision control HP-29c (the owner decision of
   2026-12-04 on the reason of the unnamed alias's reuse refusal) is a conditional member whose refusal has the same
   description, name and exposure as HP-29a's and the default reason. All 328 cases are comparable, including 132 with
-  pre-wired parents. The cases have 554 named cache guards, 376 on the 187 successful cases and 178 on the 141 failing
-  cases. Each successful case also has a structural guard, with two additional negative cross-checks for HP-17a/b.
+  pre-wired parents. Since 2026-12-06 every program of HP-22…28 whose tree is the front end's own classification is
+  judged as well (58 more), so 82 cases guard `exposureAgrees` and the 78 that carry a local-only member also guard
+  `!exposureAgrees (eraseExposure …)`; no case, observation or other guard changed. The cases have 554 named cache
+  guards, 376 on the 187 successful cases and 178 on the 141 failing cases. Each successful case also has a structural guard, with two additional negative cross-checks for HP-17a/b.
   The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (328),
   `MinimumComparableCasesWithPreWiredParents` (132) and `MinimumSuccessCacheGuards` (376).
   Each coverage-drop control subtracts one from its measured metric and requires the reduced corpus to fall

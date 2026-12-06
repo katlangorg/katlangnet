@@ -258,6 +258,7 @@ public static partial class Evaluator
             ctx.Budget.NoteAliasChaseVisit();
             Run();
             end = _root.End;
+            ctx.Budget.NoteParkedChaseResume();
             return true;
         }
 

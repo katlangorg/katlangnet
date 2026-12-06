@@ -1529,7 +1529,8 @@ trees are the front end's own classification (`HostParentCase.JudgesExposure`). 
 both engines observe on the same input: the outcome, the structured error, the value's identity, the published
 entries and, for the R-1 family HP-29, all eight open-consumption sites. Because the corpus-wide Q-59 comparison
 skips host-parent trees, each source case also guards `exposureAgrees`. A source case with a local-only member also guards
-`!exposureAgrees (eraseExposure …)`: HP-29a/b and HP-31b/c/d.
+`!exposureAgrees (eraseExposure …)`: HP-29a/b and HP-31b/c/d. Since 2026-12-06 the same two guards also cover the
+front-end-classified programs of HP-22…28 (*The exposure judgment on the classified R-1 cases* below).
 
 - HP-29a/b: the propertyless-alias refusal and its reader-first control (*An alias with no property of its
   own* above). HP-29c, host-built and not judged, is the refusal's collision control.
@@ -1549,12 +1550,32 @@ Each study's engine-internal evidence is identified separately and compares noth
   The full value read includes the binding cell's computation of the link.
 - **C#.** An instrumented forced async run of HP-31a/b/c counted 3, 1 and 2 successful resumes, with 5, 3
   and 4 resolution retries. Making `TryResume` decline every parked chase preserved the errors and retry counts
-  but raised `AliasChaseVisits` from 54/21/32 to 69/22/36. The tracked test checks that retries occur and work
-  stays below those restart totals (`ParkedChaseWitnesses_StayBelowFreshChaseWork`). The generic runs and HP-31d
-  recorded zero resumes.
+  but raised `AliasChaseVisits` from 54/21/32 to 69/22/36. The generic runs and HP-31d recorded zero resumes.
+  Until 2026-12-06 the tracked test checked only that retries occur and that work stays below those restart
+  totals, so a retry was a proxy for a resume. Since then the budget counts successful `TryResume` calls
+  (`EvaluationBudget.ParkedChaseResumes`, a test-only observation beside `ResolutionRetries`), and
+  `ParkedChaseWitnesses_ResumeTheirParkedChases` requires 5/3/4 retries and 3/1/2 resumes on the forced async twin,
+  none of either on the generic route, and work below the restart totals. Two retries of HP-31a, two of HP-31b and
+  two of HP-31c therefore resume nothing. With `TryResume` declining, the test fails on the resume count while the
+  retry count still matches.
 
 The internal counters describe each engine separately. The disputed colliding host trees from the alias
 studies remain outside these witnesses. HP-29a and HP-29c compare the public refusal reason on matched trees.
+
+## The exposure judgment on the classified R-1 cases (HP-22…28, 2026-12-06)
+
+The R-1 families HP-22 to HP-28 mix three kinds of tree. Mis-exposed (and renamed) source trees force a member
+exported. A host-wired tree (HP-22v) has a host-built parent level. The other programs are the front end's own
+classification of ordinary source (the `Classified` controls and evidence witnesses). Until 2026-12-06 only HP-25o…t
+of these families guarded Lean's exposure judgment. Every classified program of HP-22…28 now does, through the same
+`HostParentCase.JudgesExposure` as HP-29…32. That is 58 more programs: HP-22l/m/p/q/r/s/t/u/w/x/y, HP-23a…h/l/n/m,
+HP-24a/b/d/e/f/g/h/i/k/l/m/n/o/q/r, HP-25i/n, HP-26a/c/d/e/g/h/i/k/l, HP-27a/c/d and HP-28a…e/g/h, in corpus order.
+Each of them declares a member that reads an enclosing parameter, so each also guards
+`!exposureAgrees (eraseExposure …)`. The artifact now guards `exposureAgrees` on 82 programs and the control on 78:
+every judged program except HP-30a…c and HP-31a. Their cases, ids, order, programs and other guards are unchanged.
+`ExposureJudgment_IsGuardedOnExactlyTheSourceWitnesses` pins both lists, and the generator still refuses a
+host-wired tree that claims the judgment. These are finite guards on matched inputs, not a proof that C#'s
+classification agrees with the judgment on every program.
 
 ## Plan-route failure contexts (2026-12-05)
 
