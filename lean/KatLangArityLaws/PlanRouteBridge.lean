@@ -730,10 +730,6 @@ theorem calleeBody_step (target : Expr) (N : Ident) (fallback : Expr) (ctx : Eva
   unfold EvalBody.resolveCalleeAlg resolveCalleeAlgWith calleeBody
   rfl
 
-theorem finite_calleeBody (f : Expr) (ctx : EvalCtx) :
-    KatLang.WhileRoundProduction.Finite (calleeBody f ctx) :=
-  EvaluatorDialogue.Sequential.finite (B := calleeBody f ctx) (by unfold calleeBody; dialogue)
-
 /-- **The plan's member callee phase.** When the structural projection of the argumentless member
     path reaches the selected member at `s'`, and the alias resolution of that member completes there,
     the production callee law of the path from `s` is that alias resolution from `s'`. -/
@@ -756,12 +752,6 @@ theorem member_callee_run (target : Expr) (N : Ident) (fallback : Expr) (ctx : E
     unfold ProductionCompletes; rw [hrun]; exact hres
   exact (KatLang.WhileRoundProduction.production_eq_of_step _ _
     (calleeBody_step target N fallback ctx) s hcb).trans hrun
-
-theorem finite_memberProjection (receiver : Expr) (N : Ident) (fallback : Expr) (ctx : EvalCtx) :
-    KatLang.WhileRoundProduction.Finite
-      (fun rec => EvalBody.projectNeedStructuralMember rec (.dotMember receiver N fallback none) ctx) :=
-  KatLang.WhileRoundProduction.finite_of_step (.projectNeedStructuralMember (.dotMember receiver N fallback none) ctx)
-    _ (fun _ => rfl)
 
 /-- A member selection is a declared member that THE member admission (`admitMember?`) admitted, and
     it carries that admission's evidence. -/
@@ -1424,31 +1414,8 @@ cannot form an empty supply before its first plain slot. This section covers the
 `t.N(xs*)` — for a receiver whose navigation is STATE-INERT (`NavInert`): a name bound in an
 enclosing scope to a structure-normal algorithm, an inline block, and member paths over them. -/
 
-open KatLang.WhileRoundProduction (Finite finite_of_step production_eq_of_step)
+open KatLang.WhileRoundProduction (production_eq_of_step)
 open KatLang.PlanConservativity (isAliasAlg resolveAliasTarget_not_alias resolved_body_not_alias)
-
-theorem finite_publicationBinding (owner : Algorithm) (binding : PropDef) (wired : Algorithm) (ctx : EvalCtx) :
-    Finite (fun rec => EvalBody.publicationBinding? rec owner binding wired ctx) :=
-  (by dialogue : EvaluatorDialogue.Sequential _).finite
-
-theorem finite_writtenCalleeBinding (callee : Expr) (caller : EvalCtx) :
-    Finite (fun rec => EvalBody.writtenCalleeBinding? rec callee caller) :=
-  (by dialogue : EvaluatorDialogue.Sequential _).finite
-
-theorem finite_cellCalleeBinding (address : Nat) :
-    Finite (fun rec => EvalBody.cellCalleeBinding? rec address) :=
-  (by dialogue : EvaluatorDialogue.Sequential _).finite
-
-/-- Reading a callee origin's property binding is a finite body of the evaluator answer. -/
-theorem finite_originBinding (o : CalleeOrigin) (ctx : EvalCtx) :
-    Finite (fun rec => EvalBody.originBinding? rec o ctx) :=
-  (by dialogue : EvaluatorDialogue.Sequential _).finite
-
-/-- The dispatch of a supplied call is a finite body of the evaluator answer, whatever its origin. -/
-theorem finite_suppliedBody (o : CalleeOrigin) (g : Algorithm) (cells : List NeedSupply.Sourced) (ctx : EvalCtx)
-    (env : ValEnv) (name : String) :
-    Finite (fun rec => EvalBody.evalSuppliedCallCounted rec o g cells ctx env name) :=
-  finite_of_step (.evalSuppliedCallCounted o g cells ctx env name) _ (fun _ => rfl)
 
 /-- Two origins whose property bindings read alike at `t` dispatch a normalized callee alike from
     `t`: the origin is consulted through `EvalBody.originBinding?` alone. -/
@@ -1488,15 +1455,6 @@ theorem supplied_origin_agrees (o₁ o₂ : CalleeOrigin) (g : Algorithm) (cells
   have h₁ := production_eq_of_step (.evalSuppliedCallCounted o₁ g cells ctx env name)
     (fun rec => EvalBody.evalSuppliedCallCounted rec o₁ g cells ctx env name) (fun _ => rfl) t hc₁
   exact h₁.trans (hbody.trans hu₂)
-
-theorem finite_slot (ctx : EvalCtx) (env : ValEnv) (e : Expr) :
-    Finite (fun rec : EvalRec => NeedSupply.slot rec.evalSupplySpread ctx env e) :=
-  (by dialogue : EvaluatorDialogue.Sequential _).finite
-
-/-- Supply formation is a finite body of the evaluator answer (only a computed spread re-enters it). -/
-theorem finite_form (ctx : EvalCtx) (env : ValEnv) :
-    ∀ args : OutputBundle, Finite (fun rec : EvalRec => NeedSupply.form rec.evalSupplySpread ctx env args) :=
-  fun _ => (by dialogue : EvaluatorDialogue.Sequential _).finite
 
 /-- Two origins whose property bindings read alike at every state make the resolved call of a
     normalized callee alike, over ANY bundle (an empty or spread-first one included). -/

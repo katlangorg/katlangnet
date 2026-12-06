@@ -37,8 +37,7 @@ ordinary row formation it passes, and the production operations themselves.
   (`finite_of_step`), and so is every computation the combinators below compose from finite
   components. The CONVERSE of `production_unfolds` holds at every step equation: wherever the
   body over production completes, production completes with the same outcome AND state
-  (`production_eq_of_step`, `EvaluatorCore.production_folds` read through the equation; the
-  original statement with a `Finite` body is `production_eq_of_finite`).
+  (`production_eq_of_step`, `EvaluatorCore.production_folds` read through the equation).
   Hence `whileVerdictSlots_production` / `evalAlgOutputSlots_production`: production completes iff
   its activated-body run over the production row formation does, and then they are EQUAL.
 * **Production CF laws** (`production_cf1_false_skips_earlier_rows`, `…cf2…`, `…cf5…`,
@@ -320,8 +319,7 @@ and wherever it completes over production it has the same outcome and state over
 iterate. Every sequential computation has both by its ordered dialogue (`Sequential.finite`).
 At a step equation, `finite_of_step` uses the dialogue of the evaluator call itself.
 `production_eq_of_step` and `production_completes_iff_of_step` transport the production fold
-and its completion equivalence through the same equation. The original corollaries
-`production_eq_of_finite` and `production_completes_iff_body` retain their `Finite` premise.
+and its completion equivalence through the same equation.
 `finite_bind` and the row-form lemmas over an arbitrary `FiniteForm` also apply to components
 for which only finiteness is known (`FiniteUseBoundaries.inspectBad_finite`,
 `FiniteUseBoundaries.inspectBad_not_sequential`). -/
@@ -426,12 +424,6 @@ theorem finite_bind {α β : Type} {B : EvalRec → EvalM α} {K : EvalRec → �
     simp only [h1]
     exact h2.trans hm₂
 
-/-- A DERIVED answer that is one call's projection (`rec.eval …`, `rec.evalArgumentValue …`: the
-    plain value of a counted call) is finite, like the call. -/
-theorem finite_value (c : EvalCall) {β : Type} (k : c.Ret → β) :
-    Finite (fun rec => rec c >>= fun out => pure (k out)) :=
-  (by dialogue : EvaluatorDialogue.Sequential _).finite
-
 /-- A row-forming capability over the evaluator answer whose every row is finite. -/
 def FiniteForm (form : EvalRec → Expr → EvalM (List Result)) : Prop := ∀ e, Finite (fun rec => form rec e)
 
@@ -488,25 +480,6 @@ theorem finite_readRows {α : Type}
     exact finite_bind (finite_const _) (fun _ => finite_bind (finite_const _)
       (fun pushed => hread _ (finiteForm_formOutputRow pushed env) _))
 
-set_option linter.unusedVariables false in
-/-- **THE FINITE-USE CONVERSE**, in its original statement with a `Finite` body: from every state
-    where `B` completes over production, production has EXACTLY `B`'s outcome and state. The
-    `Finite` premise is no longer needed (`production_eq_of_step`); the statement is kept for the
-    records that cite it. -/
-theorem production_eq_of_finite (c : EvalCall) (B : EvalRec → EvalM c.Ret)
-    (hstep : ∀ rec, evalStep rec c = B rec) (hB : Finite B) (s : EvalState)
-    (hc : ProductionCompletes (B evalUnbounded) s) :
-    (evalUnbounded c).runState s = (B evalUnbounded).runState s :=
-  production_eq_of_step c B hstep s hc
-
-set_option linter.unusedVariables false in
-/-- Production completes exactly when its finite body does over production. The `Finite` premise
-    is no longer needed (`production_completes_iff_of_step`). -/
-theorem production_completes_iff_body (c : EvalCall) (B : EvalRec → EvalM c.Ret)
-    (hstep : ∀ rec, evalStep rec c = B rec) (hB : Finite B) (s : EvalState) :
-    ProductionCompletes (evalUnbounded c) s ↔ ProductionCompletes (B evalUnbounded) s :=
-  production_completes_iff_of_step c B hstep s
-
 /-- A body run that never consults the evaluator answer at `s` is production's outcome there. -/
 theorem production_of_answer_free (c : EvalCall) (s : EvalState) (r : Except Error c.Ret × EvalState)
     (h : ∀ rec, (evalStep rec c).runState s = r) (hr : r.1 ≠ .error .fuelExhausted) :
@@ -517,14 +490,6 @@ theorem production_of_answer_free (c : EvalCall) (s : EvalState) (r : Except Err
     ⟨1, hfuel, (evalFuel_completes_iff 1 c s).2 (by rw [hfuel]; exact hr)⟩).1
 
 /-! ### The production row readers -/
-
-theorem finite_whileVerdictSlots (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    Finite (fun rec => EvalBody.whileVerdictSlots rec a ctx env) :=
-  finite_of_step (.whileVerdictSlots a ctx env) _ (fun _ => rfl)
-
-theorem finite_evalAlgOutputSlots (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    Finite (fun rec => EvalBody.evalAlgOutputSlots rec a ctx env) :=
-  finite_of_step (.evalAlgOutputSlots a ctx env) _ (fun _ => rfl)
 
 /-- **The production `while` reader IS its activated-body run** wherever that completes: the
     same outcome and state (`whileVerdictSlots_completes_iff` is the completion equivalence). -/

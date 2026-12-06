@@ -984,14 +984,6 @@ theorem production_ok_of_step (c : EvalCall) (B : EvalRec → EvalM c.Ret)
     (evalUnbounded c).runState s = (.ok v, t) :=
   (production_eq_of_step c B hstep s (by unfold ProductionCompletes; rw [h]; nofun)).trans h
 
-set_option linter.unusedVariables false in
-/-- `production_ok_of_step` in its original statement, with a `Finite` body it no longer needs. -/
-theorem production_ok_of_body (c : EvalCall) (B : EvalRec → EvalM c.Ret)
-    (hstep : ∀ rec, evalStep rec c = B rec) (hB : Finite B) (s t : EvalState) (v : c.Ret)
-    (h : (B evalUnbounded).runState s = (.ok v, t)) :
-    (evalUnbounded c).runState s = (.ok v, t) :=
-  production_ok_of_step c B hstep s t v h
-
 theorem resolved_builtin_eq (b : Builtin) (args : List ResolvedArgumentAlgorithm)
     (ctx : EvalCtx) (env : ValEnv) :
     applyBuiltinCountedResolved b args ctx env = applyBuiltinCounted b args ctx env :=

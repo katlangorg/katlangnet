@@ -123,7 +123,7 @@ namespace KatLang.PlanAlgorithmBridge
 
 open KatLang.HeapInsertion KatLang.PlanRouteBridge
 open KatLang.PlanConservativity (Keeps BodyKeeps keeps_fuel ObliviousOn withPlan_empty)
-open KatLang.WhileRoundProduction (Finite finite_of_step production_eq_of_step production_completes_iff_of_step)
+open KatLang.WhileRoundProduction (production_eq_of_step production_completes_iff_of_step)
 open KatLang.FiniteLoop (ctxOutcome ctx_run ctxOutcome_fuel)
 
 /-! ## The contract (§ 6.2) -/
@@ -366,10 +366,6 @@ def capturedCall (val : Result) (args : OutputBundle) (ctx : EvalCtx) (env : Val
   let algorithm ← capturedCallee callee
   let name ← NeedPlan.calleeName plan
   evalResolvedCallCounted algorithm args ctx env name (.cell callee)
-
-theorem finite_algorithmOfValue (val : Result) (args : OutputBundle) (ctx : EvalCtx) (env : ValEnv) :
-    Finite (fun rec : EvalRec => EvalBody.algorithmOfValue rec val (some args) ctx env) :=
-  finite_of_step (.algorithmOfValue val (some args) ctx env) _ (fun _ => rfl)
 
 /-- **`algorithmOfValue` IS the captured call**, wherever either completes (the finite-use
     converse of `algorithm_of_value_run`: no completion premise on the production operation). -/
@@ -649,17 +645,6 @@ theorem establish_run (a : Nat) (x : EvalState) (ca : NeedCell) (shape : NeedPla
 
 /-! ## The receiver cell's completion shell -/
 
-set_option linter.unusedVariables false in
-/-- The finite-use converse of `production_unfolds` at ONE state, in its original statement with a
-    fuel `m` at which the body reaches its production outcome. The fuel witness is no longer needed
-    (`WhileRoundProduction.production_eq_of_step`). -/
-theorem production_eq_of_reached (c : EvalCall) (B : EvalRec → EvalM c.Ret)
-    (hstep : ∀ rec, evalStep rec c = B rec) (s : EvalState) (m : Nat)
-    (hm : (B (evalFuel m)).runState s = (B evalUnbounded).runState s)
-    (hc : ProductionCompletes (B evalUnbounded) s) :
-    (evalUnbounded c).runState s = (B evalUnbounded).runState s :=
-  production_eq_of_step c B hstep s hc
-
 /-- What the VALUE completion shell makes of its computation's run: an incomplete outcome
     propagates and completes nothing; a completed outcome — success or ordinary failure — is
     returned and memoized in the cell. -/
@@ -723,14 +708,6 @@ theorem demand_expression_run (a : Nat) (s : EvalState) (cell : NeedCell) (e : E
   exact (production_eq_of_step (.demandNeedRecursive a)
     (fun rec => NeedDemand.step (rec.evalSuppliedAt a) rec.planRoute rec.demandNeedRecursive a)
     (fun _ => rfl) s hcB).trans hU
-
-theorem finite_invocationReceiverValue (receiver : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    Finite (fun rec : EvalRec => EvalBody.invocationReceiverValue rec receiver ctx env) :=
-  (by dialogue : EvaluatorDialogue.Sequential _).finite
-
-theorem finite_evalSuppliedAt (address : Nat) (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
-    Finite (fun rec : EvalRec => EvalBody.evalSuppliedAt rec address e ctx env) :=
-  finite_of_step (.evalSuppliedAt address e ctx env) _ (fun _ => rfl)
 
 /-- **The retained receiver cell's evaluator, with no completion premise on it**: wherever the
     invocation receiver read completes, the written-expression evaluator of a cell marked

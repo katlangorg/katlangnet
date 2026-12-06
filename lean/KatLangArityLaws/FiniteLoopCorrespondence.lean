@@ -419,11 +419,6 @@ theorem finite_nested {α : Type} {B : EvalRec → EvalM α} (hB : Finite B) :
   refine finite_bind (finite_evalAttempt hB) (fun o => ?_)
   cases o <;> exact finite_const _
 
-theorem finite_collect (ctx : EvalCtx) (env : ValEnv) (rows : List Expr) :
-    ∀ (acc : List Result) (n : Nat),
-      Finite (fun rec => EvalBody.evalOutputRowsPreparedCore.collect rec ctx env rows acc n) :=
-  fun acc n => (EvaluatorDialogue.Proofs.KatLang.EvalBody.evalOutputRowsPreparedCore.collect ctx env rows acc n).finite
-
 /-- The output reader of a non-builtin body IS the ONE body admission, one body entry and the rows
     core over the entered context — by definition (it calls `ActivatedBody.check`). -/
 theorem prepared_body (rec : EvalRec) (a : Algorithm) (ha : NotBuiltin a) (ctx : EvalCtx) (env : ValEnv) :
@@ -454,12 +449,6 @@ theorem rowsCore_eq (rows : List Expr) (ctx : EvalCtx) (env : ValEnv) (s : EvalS
     (evalOutputRowsPreparedCore rows ctx env).runState s = (rowsCollect ctx env rows [] 0).runState s :=
   production_eq_of_step (.evalOutputRowsPreparedCore rows ctx env)
     (fun rec => EvalBody.evalOutputRowsPreparedCore.collect rec ctx env rows [] 0) (fun _ => rfl) s hc
-
-set_option linter.unusedVariables false in
-/-- The step equation also covers the builtin case. Keep `ha` for callers of the non-builtin law. -/
-theorem finite_prepared (a : Algorithm) (ha : NotBuiltin a) (ctx : EvalCtx) (env : ValEnv) :
-    Finite (fun rec => EvalBody.evalAlgOutputPreparedCore rec a ctx env) :=
-  finite_of_step (.evalAlgOutputPreparedCore a ctx env) _ (fun _ => rfl)
 
 theorem counted_eq_prepared (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
     evalAlgOutputCounted a ctx env = evalAlgOutputPreparedCore a ctx env >>= fun out => pure out.counted := by
@@ -1620,10 +1609,6 @@ theorem whileBody_run (rec : EvalRec) (cells : List NeedSupply.Sourced) (s : Eva
           rw [show (List.mapM (fun value => readyNeed (value, Result.valueCount value)) ys).runState s₂ = _ from alloc_run ys s₂]
           rfl
 
-theorem finite_whileLoop (cells : List NeedSupply.Sourced) :
-    Finite (fun rec => EvalBody.whileLoop rec step ctx env name cells) :=
-  finite_of_step (.whileLoop step ctx env name cells) _ (fun _ => rfl)
-
 /-- **THE FINITE `while` DERIVATION**, indexed by its accepted transitions. Every step is the
     production `invokeNeed` and the production condition-first round; `stop` retains the ENTERING
     cells (with the written slots they entered with) and the state the false round left (its
@@ -1782,23 +1767,6 @@ theorem finite_mapM {α β : Type} (f : EvalRec → α → EvalM β) (h : ∀ a,
       exact finite_bind (h a) (fun b => ih (b :: acc))
   exact key xs []
 
-theorem finite_classify (shape : NeedPlan.CallShape) :
-    Finite (fun rec : EvalRec => rec.planRoute.classify shape) :=
-  (by dialogue : EvaluatorDialogue.Sequential _).finite
-
-theorem finite_routeOf (a : Nat) (shape : NeedPlan.CallShape) :
-    Finite (fun rec : EvalRec => NeedPlan.routeOf rec.planRoute.classify a shape) :=
-  (by dialogue : EvaluatorDialogue.Sequential _).finite
-
-theorem finite_calleeCell (a : Nat) :
-    Finite (fun rec : EvalRec => NeedPlan.calleeCell rec.planRoute.classify a) :=
-  (by dialogue : EvaluatorDialogue.Sequential _).finite
-
-theorem finite_metaLoopCaptureSourced (adapter : Nat) :
-    Finite (fun rec : EvalRec =>
-      metaLoopCaptureSourced rec.planRoute.classify rec.demandNeedRecursive rec.argumentViewCells adapter) :=
-  (by dialogue : EvaluatorDialogue.Sequential _).finite
-
 /-- The address of a builtin parameter in its binding. -/
 def boundCell (bindings : NeedEnv) (name : Ident) : EvalM Nat :=
   match lookupAssoc name bindings with
@@ -1913,47 +1881,12 @@ theorem while_binder_channel_free (ch ch' : NeedChannels) (cells : List Nat) :
     NeedBinder.bindSources, NeedBinder.bindOne, NeedBinder.bindName, NeedChannels.capabilities,
     List.contains_nil, Bool.false_eq_true, ↓reduceIte]
 
-theorem finite_loopCapture (bindings : NeedEnv) : Finite (fun rec => loopCapture rec bindings) :=
-  (by dialogue : EvaluatorDialogue.Sequential _).finite
-
-theorem finite_countDemand (c : ResolvedArgumentAlgorithm) (bindings : NeedEnv) (ctx : EvalCtx) (env : ValEnv) :
-    Finite (fun rec => countDemand rec c bindings ctx env) :=
-  (by dialogue : EvaluatorDialogue.Sequential _).finite
-
 theorem finite_finishLoop (D : EvalRec → EvalM (List NeedSupply.Sourced)) (hD : Finite D) :
     Finite (fun rec => finishLoop rec (D rec)) := by
   unfold finishLoop
   refine finite_bind hD (fun cells => ?_)
   refine finite_bind (finite_mapM _ (fun a => ?_) (cells.map Prod.fst)) (fun _ => finite_const _)
   exact finite_bind (B := fun rec => rec (.demandNeedRecursive a)) (finite_call _) (fun _ => finite_const _)
-
-theorem finite_repeatDriver (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (name : String) :
-    ∀ (n : Nat) (cells : List NeedSupply.Sourced), Finite (fun rec => repeatDriver step ctx env name rec n cells) :=
-  fun n cells => (EvaluatorDialogue.Proofs.KatLang.EvalBody.applyBuiltinCounted.repeatLoop ctx env step name n cells).finite
-
-theorem finite_repeatTail (c : ResolvedArgumentAlgorithm) (bindings : NeedEnv) (ctx : EvalCtx) (env : ValEnv) :
-    Finite (fun rec => repeatTail rec c bindings ctx env) :=
-  (by dialogue : EvaluatorDialogue.Sequential _).finite
-
-theorem finite_repeatBinding (c : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (o : Option NeedEnv) :
-    Finite (fun rec => repeatBinding rec c ctx env o) :=
-  (by dialogue : EvaluatorDialogue.Sequential _).finite
-
-theorem finite_repeatBody (a c : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    Finite (fun rec => repeatBody rec a c ctx env) :=
-  (by dialogue : EvaluatorDialogue.Sequential _).finite
-
-theorem finite_whileTail (bindings : NeedEnv) (ctx : EvalCtx) (env : ValEnv) :
-    Finite (fun rec => whileTail rec bindings ctx env) :=
-  (by dialogue : EvaluatorDialogue.Sequential _).finite
-
-theorem finite_whileBinding (ctx : EvalCtx) (env : ValEnv) (o : Option NeedEnv) :
-    Finite (fun rec => whileBinding rec ctx env o) :=
-  (by dialogue : EvaluatorDialogue.Sequential _).finite
-
-theorem finite_whileBody (a : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    Finite (fun rec => whileBody rec a ctx env) :=
-  (by dialogue : EvaluatorDialogue.Sequential _).finite
 
 /-- **PRODUCTION BRIDGE of the `repeat` arm**: production completes exactly when its stages do. -/
 theorem repeat_completes_iff (a c : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (s : EvalState) :

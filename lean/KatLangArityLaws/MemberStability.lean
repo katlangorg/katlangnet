@@ -105,7 +105,7 @@ namespace KatLang.MemberStability
 
 open KatLang.PlanRouteBridge
 open KatLang.PlanConservativity (isAliasAlg resolveAliasTarget_not_alias resolved_body_not_alias)
-open KatLang.WhileRoundProduction (Finite finite_of_step production_eq_of_step production_of_answer_free)
+open KatLang.WhileRoundProduction (production_eq_of_step production_of_answer_free)
 open KatLang.MemoLinks (LinkHeapKept LinkKept evalUnbounded_linkDisc linkDisc_form)
 open KatLang.OwnerContextStability (ActivationPrefix production_retained Retained)
 
@@ -706,10 +706,6 @@ theorem parameterAddressIn_stable (x : Ident) (ctx : EvalCtx) (s u : EvalState) 
   | none => rw [capturedRecord_without_id hid u.lexicalActivations s.lexicalActivations]
   | some id =>
     rw [capturedRecord_of_id hid, capturedRecord_of_id hid, h.lookup (hact id hid)]
-
-theorem finite_projectParameter (x : Ident) (ctx : EvalCtx) :
-    Finite (fun rec : EvalRec => projectParameterWith rec.projectNeedCallable x ctx) :=
-  finite_of_step (.projectParameterCallable x ctx) _ (fun _ => rfl)
 
 /-- **A parameter's CALLABLE is stable once projected.** After a production projection of the
     parameter `x` that returns the identity `owner` (the probe of a parameter receiver), from every
