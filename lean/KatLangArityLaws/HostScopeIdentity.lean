@@ -11,7 +11,7 @@ every ancestor of a resolving chain (OD-1(a), HOST-ALIAS-R14, HOST-NESTED-1). Le
 object identity as an explicit INPUT: the host-scope token `PropertyIdentity.host n` in a host
 level's identity slot. These laws are about the production definitions of `lean/KatLang.lean` that
 carry, compare or serialize it: `PropertyIdentity.hostToken?`, `ScopeCtx.hostChain`, `hostMarks`,
-`hostKeyPrefix`, the property-cache key `zeroArgPropertyCacheKey` (`hostOwners`), the runtime-alias
+the property-cache key `zeroArgPropertyCacheKey` (`hostOwners`), the runtime-alias
 keys `aliasCellKey` / `aliasChaseKey`, the declaring-scope relation `sameDeclaringScope` (NEED-04
 callables, Q-19 providers, accessibility), the identification decisions
 `preparedAlgorithmIdentity` / `preparedPropertyIdentity`, and the derived owner of
@@ -62,7 +62,26 @@ RESULTS.
     `aliasCellKey_separates_components`, `aliasChaseKey_separates_components`,
     `cacheKey_componentFree`, `empty_component_token`. Zero is the equivalent empty-list pair;
     nonempty component tokens are global across declarations.
+
+THE FORMER TEXTUAL HOST COMPONENT. `KatLang.hostKeyPrefix` is defined here, not in `KatLang.lean`: both
+alias keys carry their marks as fields, so no production definition reads it, and the correspondence
+layers write former keys with it (ledger E-35, E-36). `import KatLang` alone does not provide it; import
+this module. The frozen key builders call it as their source revisions did, and
+`AliasChaseKeyCorrespondence.hostKeyPrefix_legacy` relates it to the unfactored encoder by `rfl`.
 -/
+
+namespace KatLang
+
+/-- THE TEXTUAL HOST COMPONENT of a former string identity key: the host marks of the chain, then `@`
+    (`hostMarksPrefix`). Neither `h`, `u` nor `z` is `@`, so the prefix ends at its first `@` and two
+    keys with different marks differ whatever follows (`HostScopeIdentity.hostKeyPrefix_append_inj`); a
+    chain with no host level contributes the constant `"@"`. Both alias keys now carry the marks as
+    fields (`AliasChaseFields`, `AliasBindingCellFields`); this encoder writes their former text in
+    the correspondence layers (ledger E-35, E-36). -/
+def hostKeyPrefix (chain : List (Option Nat)) : String :=
+  hostMarksPrefix (hostMarks 0 chain)
+
+end KatLang
 
 namespace KatLang.HostScopeIdentity
 

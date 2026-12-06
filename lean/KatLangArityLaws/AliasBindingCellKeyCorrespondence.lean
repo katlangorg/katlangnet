@@ -8,8 +8,8 @@ open KatLang
 Until December 2026 (HEAD `ad394a6f`) a runtime-target alias's binding cell was recorded under ONE text
 (`aliasBindingCellKey : Algorithm → EvalCtx → EvalState → String`): the host marks and the owned
 component marks of the alias's declaring chain, each written as the unary prefix code closed by `@`
-(`hostKeyPrefix`), in front of the printed declaration, `@`, the printed declaring owner, `@` and the
-printed binding-context component. The run's table `EvalState.aliasCells` was a list of
+(`hostKeyPrefix`, now defined with its laws in `HostScopeIdentity.lean`), in front of the printed
+declaration, `@`, the printed declaring owner, `@` and the printed binding-context component. The run's table `EvalState.aliasCells` was a list of
 `String × Nat` rows read by `lookupAssoc`, whose first matching row wins. The cell is now recorded under
 a nominal `AliasBindingCellKey`. The production builder supplies the two ordered mark lists and the
 opaque remainder (`aliasBindingCellScopeKey`, `AliasBindingCellFields.withContext`), the table holds

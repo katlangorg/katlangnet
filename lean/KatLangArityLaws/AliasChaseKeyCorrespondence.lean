@@ -8,8 +8,9 @@ open KatLang
 Until December 2026 (HEAD `6b494372`) the alias chase (`EvalBody.resolveAliasChase`) recorded every
 binding it passed as ONE text (`aliasChaseKey : Algorithm → String`): the host marks and the owned
 component marks of the alias's declaring chain, each written as the unary prefix code closed by `@`
-(`hostKeyPrefix`), in front of the printed rest of its binding identity (`aliasCellShapeKey` and, for an
-alias without a declaration identity, `#` and its printed shape). Its visited lists, and the two requests
+(`hostKeyPrefix`, now defined with its laws in `HostScopeIdentity.lean`), in front of the printed rest of
+its binding identity (`aliasCellShapeKey` and, for an alias without a declaration identity, `#` and its
+printed shape). Its visited lists, and the two requests
 that carry them (`EvalCall.aliasStepIsRuntime`, `EvalCall.resolveAliasChase`), were lists of texts. The
 chase now records a nominal `AliasChaseKey`. The production builder supplies its ordered mark lists
 and opaque remainder. An unencodable old string has its own raw constructor. Binding cells kept the

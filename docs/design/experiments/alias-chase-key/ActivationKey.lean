@@ -1,14 +1,13 @@
 import KatLangArityLaws.RuntimeAliasGuards
 import KatLangArityLaws.NavigationRereadGuards
 import CoreTests.HostScopeIdentity
+import KatLangArityLaws.HostScopeIdentity
 
 /-!
 # The alias chase key: the whole activation chain (Lean) and the nearest activation (C#)
 
-Experiment file, not part of any Lake library. Run it from `lean/` after the imported modules are
-built (`lake build --no-build` reports them up to date):
-
-    lake env lean ../docs/design/experiments/alias-chase-key/ActivationKey.lean
+Standalone experiment file for revision `5f21ea3a`. The README's reproduction commands build the
+imports in that revision's Lean project and run this file against them.
 
 Lean keys a chase step by `aliasChaseKey`, whose activation component is the activation of EVERY
 level of the declaring chain (`ScopeCtx.activationChain`). C# keys it by `AliasChaseVisit`: the
@@ -17,6 +16,8 @@ chain (`AliasMemoOwner` = `DeclaringActivation`). `chaseKeyWith` below is `alias
 activation component as a parameter (`chaseKeyWith_chain` is `rfl`). `nearestKey` puts C#'s choice
 of that component into Lean's key. The rest of the key stays Lean's own, because the question here
 is the activation component. How C# compares the rest by reference is a separate difference (README).
+The host and component prefixes are written by `hostKeyPrefix`. `KatLang.lean` declared it at the
+experiment's revision; later revisions define it in `KatLangArityLaws.HostScopeIdentity`, imported above.
 
 Sections:
 1. The two keys and the chase decision they drive.

@@ -2787,7 +2787,11 @@ def hostMarksKeyChars : List (Nat × Nat) -> List Char
   | [] => []
   | (depth, token) :: rest => 'h' :: (unaryKeyChars depth ++ unaryKeyChars token ++ hostMarksKeyChars rest)
 
-/-- The legacy text of one ordered mark list, terminated by `@`. -/
+/-- The legacy text of one ordered mark list, terminated by `@`. It writes the former texts
+    (`AliasChaseFields.legacyText`, `AliasBindingCellFields.legacyText`) over which the `raw` keys'
+    invariants quantify. Its former chain-level form `hostKeyPrefix`, which no production definition
+    reads, is defined with its laws in the proof library (`KatLangArityLaws/HostScopeIdentity.lean`;
+    ledger E-36). -/
 abbrev hostMarksPrefix (marks : List (Nat × Nat)) : String :=
   String.ofList (hostMarksKeyChars marks) ++ "@"
 
@@ -3937,15 +3941,6 @@ def hostMarks (depth : Nat) : List (Option Nat) -> List (Nat × Nat)
   | [] => []
   | none :: rest => hostMarks (depth + 1) rest
   | some token :: rest => (depth, token) :: hostMarks (depth + 1) rest
-
-/-- THE TEXTUAL HOST COMPONENT of a former string identity key: the host marks of the chain, then `@`.
-    Neither `h`, `u` nor `z` is `@`, so the prefix ends at its first `@` and two keys with
-    different marks differ whatever follows (`HostScopeIdentity.hostKeyPrefix_append_inj`); a
-    chain with no host level contributes the constant `"@"`. Both alias keys now carry the marks as
-    fields (`AliasChaseFields`, `AliasBindingCellFields`); this encoder writes their former text in
-    the correspondence layers (ledger E-35, E-36). -/
-def hostKeyPrefix (chain : List (Option Nat)) : String :=
-  hostMarksPrefix (hostMarks 0 chain)
 
 /-- A host-built parent scope chain as the STATIC chain its members are declared in, outermost
     first: each scope a plain algorithm holding its opens and properties. A member of a parent

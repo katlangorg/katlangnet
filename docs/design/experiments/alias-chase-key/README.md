@@ -13,6 +13,10 @@ changed. The only commit that touched `KatLang.lean` in that range is about the 
 > `AliasChaseKeyCorrespondence.legacyAliasChaseKey`. The binding-cell key that `CrossExposure.lean` compares became a
 > nominal key the same way (`AliasBindingCellKey`, ledger E-36); its textual form is frozen as
 > `AliasBindingCellKeyCorrespondence.legacyAliasBindingCellKey`, and the two make the same comparisons.
+> The former host and component prefixes come from `hostKeyPrefix`, which later revisions define in
+> `KatLangArityLaws/HostScopeIdentity.lean` instead of `KatLang.lean`. `ActivationKey.lean` imports that module.
+> `instrument.py` patches `KatLang.lean`, which cannot import it, so the patch defines `akeyHostKeyPrefix` with the
+> same calculation.
 
 > The production proof adapts §4 to the prepared public entry and the evaluator's ordered recursive calls.
 > Its checked domain and remaining per-body obligation are in E-37 of the [formal correspondence ledger](../../formal-correspondence-ledger.md).
@@ -317,11 +321,14 @@ establishes a model-level example and its encoded control. Any language decision
 
 ## Reproduce
 
-From the repository root (PowerShell 7, Python 3.10 or later, the .NET SDK of `global.json`, and the Lean toolchain of
-`lean/lean-toolchain`):
+Run the scripts from the checkout containing this experiment. Set `$baseline` to a separate checkout of the
+measured revision, `5f21ea3a`. Use PowerShell 7, Python 3.10 or later, and the .NET SDK and Lean toolchain
+specified by that revision.
 
 ```powershell
-pwsh -NoProfile -File docs/design/experiments/alias-chase-key/reproduce.ps1 -Repository .
+$kit = (Resolve-Path docs/design/experiments/alias-chase-key).Path
+$baseline = (Resolve-Path 'path/to/5f21ea3a-checkout').Path
+pwsh -NoProfile -File "$kit/reproduce.ps1" -Repository $baseline
 ```
 
 - **What it does.** The script copies the tracked `dotnet/` and `conformance/` trees and the root build files into a
@@ -332,13 +339,13 @@ pwsh -NoProfile -File docs/design/experiments/alias-chase-key/reproduce.ps1 -Rep
 - **Phases.** The default uses fresh scratch storage. For separate phases, start with `-Phase CSharp -Scratch <empty-directory>`, then pass the same directory to `-Phase Lean` and `-Phase Summarize`.
 - **C3 output.** Each C# arm writes its actual encoding to `out/cross-exposure-*.lean`. The Lean phase checks their agreement and runs `CrossExposureReplay.lean`, which contains the raw fixture and the emitted pair. Its log is `cross-exposure.log`.
 
-The Lean evidence file runs against the repository's own build:
+Use the same baseline to build the imports and run the kit's Lean evidence file:
 
 ```powershell
-cd lean
-lake build --no-build KatLangArityLaws.RuntimeAliasGuards KatLangArityLaws.NavigationRereadGuards CoreTests.HostScopeIdentity
-lake env lean ../docs/design/experiments/alias-chase-key/ActivationKey.lean
+Push-Location "$baseline/lean"
+lake build KatLangArityLaws.RuntimeAliasGuards KatLangArityLaws.NavigationRereadGuards CoreTests.HostScopeIdentity KatLangArityLaws.HostScopeIdentity
+lake env lean "$kit/ActivationKey.lean"
+Pop-Location
 ```
 
-If the imported modules are up to date, the file prints nothing and exits 0. If they are not, build those three
-targets first.
+The evidence file prints nothing and exits 0 when its checks pass.

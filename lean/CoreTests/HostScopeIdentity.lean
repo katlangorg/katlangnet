@@ -354,3 +354,6 @@ def flatViewFamily : Algorithm := .conditional none []
 #guard (flatBinderUserEquivalent? flatViewFamily).map Algorithm.params == some ["x", "y"]
 
 end KatLangTests.HostScopeIdentity
+
+-- Only the correspondence library exposes the former textual prefix.
+#check_failure KatLang.hostKeyPrefix

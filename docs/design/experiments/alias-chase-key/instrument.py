@@ -4,7 +4,9 @@ Usage: python -I instrument.py <repository> <scratch>
 
 Reads the pristine repository text and writes patched copies into <scratch>, so it can be re-run. Every anchor must
 occur exactly once. The C# patches route the chase's two key decisions through Evaluator.AliasChaseKeyProbe and add
-the mutant arm's key component. The Lean patch traces every chase visit of KatLang.lean. All patches are
+the mutant arm's key component. The Lean patch traces every chase visit of KatLang.lean; it rebuilds the former
+host prefix from the base model's encoder because hostKeyPrefix is now defined in the proof library
+(KatLangArityLaws/HostScopeIdentity.lean), which KatLang.lean cannot import. All patches are
 observation-only: the chase still decides by the production key unless ALIAS_CHASE_KEY_MODE=chain selects the C#
 mutant arm.
 """
@@ -82,10 +84,16 @@ def akeyNearest : Option ScopeCtx -> Option Nat
   | some (.mk _ _ _ _ _ _ (some k) _) => some k
   | some (.mk parent _ _ _ _ _ none _) => akeyNearest parent
 
+/-- Alias chase key experiment: the former textual host component, the body of `hostKeyPrefix` at the
+    experiment's revision. `hostKeyPrefix` now lives in the proof library, which `KatLang.lean` cannot
+    import, so the patch carries the calculation itself. -/
+def akeyHostKeyPrefix (chain : List (Option Nat)) : String :=
+  String.ofList (hostMarksKeyChars (hostMarks 0 chain)) ++ "@"
+
 /-- Alias chase key experiment: `aliasChaseKey` with the nearest activation in place of the chain. -/
 def akeyNearestKey (a : Algorithm) : String :=
-  hostKeyPrefix (ScopeCtx.hostChainOf a.parent) ++
-    (hostKeyPrefix (ScopeCtx.componentChainOf a.parent) ++
+  akeyHostKeyPrefix (ScopeCtx.hostChainOf a.parent) ++
+    (akeyHostKeyPrefix (ScopeCtx.componentChainOf a.parent) ++
       (reprStr (PropertyIdentity.callableDeclaration a.declarationId) ++ "@" ++ reprStr (a.parent.map cacheScopeShape)
         ++ "@" ++ reprStr (akeyNearest a.parent))) ++
     (match a.declarationId with
