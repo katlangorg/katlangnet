@@ -69,8 +69,9 @@ candidate an offset and a verdict cell. This module proves the allocation law th
 
 NOT proved here (ledger E-18.11): the consumer after the binder's failure or after its three other alternatives, which
 `HeapInsertionConsumerExits.lean` proves on every exit with this module's allocation law
-(`HeapInsertionConsumerExits.consumer_bodyInsertedAt`), `BodyKeeps`, and an invariant `P` preserved by production runs
-that implies `Frame`. The binder itself has a theorem for every exit on its probe-stable domain
+(`HeapInsertionConsumerExits.consumer_bodyInsertedAt`), and the preservation on production runs of an invariant `P`
+that implies `Frame` (`HeapInsertionInvariant.lean` states it as `Framed base plan` and reduces its preservation to
+that of `Unrecorded plan`). The binder itself has a theorem for every exit on its probe-stable domain
 (`HeapInsertionBinderExits.bind_bodyInsertedAt`). This module changes
 neither the historical table nor the evaluator.
 -/

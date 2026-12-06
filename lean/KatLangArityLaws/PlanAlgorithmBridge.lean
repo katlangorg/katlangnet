@@ -107,14 +107,16 @@ theorems, a parameter bound to a cell of the comparison state that holds the rea
 production's receiver read; production selects the intrinsic — explicit, because a receiver probe
 may mint a runtime identity); `AddressInvariant.Inv` at the comparison state (every production run
 preserves it); the contract for the two computations the sides share; the preservation obligation
-(`Unrecorded`); `PlanCallees` at the tail entries (a fact of every reachable heap that no whole-run
-theorem states yet); and completion of the PRODUCTION side only (the plan side's completion is
-derived). No run equality and no receiver-resolution agreement is assumed.
+(`Unrecorded`); `PlanCallees` at the tail entries (kept by every production operation, so it
+follows from `PlanCallees` on the entry domain:
+`HeapInsertionInvariant.tail_entries_planCallees`); and completion of the PRODUCTION side only (the
+plan side's completion is derived). No run equality and no receiver-resolution agreement is assumed.
 
-NOT established for production in general: the contract, the preservation obligation and
-`PlanCallees` — on an arbitrary reached state they are the META-free programme's per-body pass.
-They ARE established, by the kernel, on the concrete states of `PlanAlgorithmBridgeInstances`, and
-decided by the executable guards elsewhere.
+NOT established for production in general: the contract and the preservation obligation — on an
+arbitrary reached state they are the META-free programme's per-body pass. They ARE established, by
+the kernel, on the concrete states of `PlanAlgorithmBridgeInstances`, and decided by the executable
+guards elsewhere. `PlanCallees` IS established: every request of every public run is entered in a
+state satisfying it (`HeapInsertionInvariant.public_entries_planCallees`).
 -/
 
 namespace KatLang.PlanAlgorithmBridge
@@ -535,8 +537,10 @@ open KatLang.AlgorithmProjectionLaws
 
 /-- **A recorded callee belongs to a plan cell.** `NeedPlan.calleeCell` records a callee only after
     reading the cell as a written invocation, and a suspension is never rewritten; it is a fact of
-    every reachable heap that the bridges ask of the invariant `P` (no whole-run theorem states it
-    yet). Without it the planned dispatch NAME could differ from the intrinsic's on a malformed heap:
+    every reachable heap that the bridges ask of the invariant `P`
+    (`HeapInsertionInvariant.planCallees_production`: every production operation keeps it;
+    `public_entries_planCallees`: it holds at every request of every public run).
+    Without it the planned dispatch NAME could differ from the intrinsic's on a malformed heap:
     the intrinsic refuses a decoded cell that is no plan (`NeedPlan.calleeName`), the plan's heap
     read falls back to the written link (`NeedPlan.dispatchNameIn`). -/
 def PlanCallees (s : EvalState) : Prop :=

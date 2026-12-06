@@ -72,8 +72,10 @@ NOT proved here:
   at the original fuel limit, `distinguishes_iff` gives the remaining condition. `HeapInsertionCellsBorn.lean`
   carries born cells from a builtin call over written arguments to its binder (`builtin_call_binder_born`) and
   leaves the per-body obligation of the other calls open;
-* `CellInputsBlind` and `base ≤ size` for the eventual invariant `P`;
-* `P` preserved by production runs and `BodyKeeps`;
+* `P` preserved by production runs. `HeapInsertionInvariant.lean` states the invariant `Framed base plan`, proves
+  `CellInputsBlind` and `base ≤ size` for it, proves that this binder's body keeps it whenever its recursive
+  answers do (`collection_bodyKeepsAt`), and reduces its preservation on production runs to that of
+  `Unrecorded plan`, which stays open;
 * the consumer `EvalBody.applyBuiltinCountedSequence`, which `HeapInsertionConsumerExits.lean` proves on every exit
   (`consumer_bodyInsertedAt`) and composes with this binder (`consumer_after_bind`).
 

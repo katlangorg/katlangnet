@@ -61,9 +61,11 @@ argument-view and retained-slice alternatives.
 
 The open obligations in E-18.11 include simulation and preservation for the argument-view request and cell VALUE
 demands (including the materialized application), and for `reduce`'s initial demand, step callback and fold.
-They also include `BodyKeeps` and a whole-run invariant `P`
-preserved by production runs that implies `Frame`, `ConsumerAdmissible` and the binder's premises. The shift tables,
-the frozen layers and the evaluator are unchanged.
+They also include the preservation of the invariant `P` on production runs. `HeapInsertionInvariant.lean` states
+`P` as `Framed base plan`, proves `Frame`, `ConsumerAdmissible` and `CellInputsBlind` for it
+(`collection_bodyInsertedAt_framed` is this module's fragment at that invariant), proves that the consumer's and the
+binder's bodies keep it whenever their recursive answers do, and reduces its preservation on production runs to that
+of `Unrecorded plan`. The shift tables, the frozen layers and the evaluator are unchanged.
 -/
 
 namespace KatLang.HeapInsertionConsumerExits
