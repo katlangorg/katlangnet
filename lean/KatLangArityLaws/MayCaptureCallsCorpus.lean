@@ -24,8 +24,8 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 4948
-- guarded: 4785 (795 may capture calls, 3990 cannot)
+- corpus programs: 4954
+- guarded: 4791 (795 may capture calls, 3996 cannot)
 - excluded: 163
   language-spec: 891 programs, 755 guarded (104 may capture calls), 163 with a local-only member, 112 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2821 programs, 2808 guarded (131 may capture calls), 66 with a local-only member, 13 excluded: the source does not parse (Lean has no surface parser)
@@ -34,7 +34,7 @@ Partition (machine-checked by the `*.length` guards below; nothing is sampled):
   host-parent: 328 programs, 328 guarded (159 may capture calls)
   modules: 15 programs, 12 guarded (0 may capture calls), 0 with a local-only member, 3 excluded: C#-only by the corpus's reviewed reason
   planned-loop-temps: 36 programs, 36 guarded (36 may capture calls), 36 with a local-only member
-  consulted-level-reentry: 94 programs, 92 guarded (0 may capture calls), 92 with a local-only member, 2 excluded: invalid front-end programs (Lean has no surface front end)
+  consulted-level-reentry: 100 programs, 98 guarded (0 may capture calls), 98 with a local-only member, 2 excluded: invalid front-end programs (Lean has no surface front end)
 
 Exclusion rules that currently exclude nothing: a tree the structural preflight refuses (no
 run admits it); a tree that holds a deferred module region (C#'s first clause; Lean has no
@@ -9619,6 +9619,12 @@ def plannedLoopTempProgramsWithLocalOnlyMember : Nat := 36
 #guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedMemberDeeperQualifiedBound14 == false
 #guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedMemberDeeperQualifiedBound15 == false
 #guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedMemberDeeperQualifiedBound16 == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothQualifiedMemberDeeperQualifiedAbsent6Bound8 == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothQualifiedMemberDeeperQualifiedAbsent7Bound8 == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedBothQualifiedMemberDeeperQualifiedAbsent8Bound8 == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedMemberDeeperQualifiedAbsent6Bound8 == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedMemberDeeperQualifiedAbsent7Bound8 == false
+#guard Expr.mayCaptureCalls ConsultedLevelReentryFamily.clrWrappedOuterQualifiedMemberDeeperQualifiedAbsent8Bound8 == false
 
 /-- The guarded programs of this corpus, listed by the loop that emits the guards above; the
     expected totals are computed independently from the corpus partition and from C#'s verdicts. -/
@@ -9714,13 +9720,19 @@ def consultedLevelReentryPrograms : List Expr := [
   ConsultedLevelReentryFamily.clrWrappedOuterQualifiedMemberDeeperQualifiedBound13,
   ConsultedLevelReentryFamily.clrWrappedOuterQualifiedMemberDeeperQualifiedBound14,
   ConsultedLevelReentryFamily.clrWrappedOuterQualifiedMemberDeeperQualifiedBound15,
-  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedMemberDeeperQualifiedBound16
+  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedMemberDeeperQualifiedBound16,
+  ConsultedLevelReentryFamily.clrWrappedBothQualifiedMemberDeeperQualifiedAbsent6Bound8,
+  ConsultedLevelReentryFamily.clrWrappedBothQualifiedMemberDeeperQualifiedAbsent7Bound8,
+  ConsultedLevelReentryFamily.clrWrappedBothQualifiedMemberDeeperQualifiedAbsent8Bound8,
+  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedMemberDeeperQualifiedAbsent6Bound8,
+  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedMemberDeeperQualifiedAbsent7Bound8,
+  ConsultedLevelReentryFamily.clrWrappedOuterQualifiedMemberDeeperQualifiedAbsent8Bound8
 ]
-#guard consultedLevelReentryPrograms.length == 92
+#guard consultedLevelReentryPrograms.length == 98
 #guard (consultedLevelReentryPrograms.filter Expr.mayCaptureCalls).length == 0
 /-- The programs of this list in which C# published a local-only member (a declaration that requires an
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
-def consultedLevelReentryProgramsWithLocalOnlyMember : Nat := 92
+def consultedLevelReentryProgramsWithLocalOnlyMember : Nat := 98
 
--- 4785 gate guards over 4948 corpus programs.
+-- 4791 gate guards over 4954 corpus programs.
 end KatLang.MayCaptureCallsCorpus

@@ -233,7 +233,10 @@ public class MayCaptureCallsLeanArtifactTests
         }
     }
 
-    // The checked baseline of 2026-12-05, recounted from the generated artifact's partition: 4,776 guarded programs,
+    // The checked baseline of 2026-12-06, recounted from the generated artifact's partition: 4,791 guarded programs,
+    // 795 that may capture calls and 3,996 that cannot. The re-entry family's mixed-footprint series adds six programs
+    // that cannot to the partition of 4,785, 795 and 3,990, which already held nine programs added after the recount
+    // of 2026-12-05 (eight that may capture calls and one that cannot). That recount: 4,776 guarded programs,
     // 787 that may capture calls and 3,989 that cannot. The eleven HP-33 duplicate-name cases and 26 HP-34 alias declaration cases add 37 quiet programs
     // to the previous partition of 4,739, 787 and 3,952 (4,730, 778 and 3,952 before the `.Algorithm` route
     // classification's source witnesses HP-32, nine that may capture calls; the floors of 2026-12-04 were 4,729, 778
@@ -241,9 +244,9 @@ public class MayCaptureCallsLeanArtifactTests
     // source witnesses HP-29 to HP-31, five that may and four that cannot; 4,712 and 3,939 before the re-entry family's
     // bound-owner series, eight programs that cannot). The previous floors (3,865 and 499 from 2026-11-21, 3,366 from
     // 2026-11-18) trailed the corpus by 841 guarded programs (4,706 on 2026-12-03).
-    private const int MinimumGuardedPrograms = 4776;
-    private const int MinimumFiredPrograms = 787;
-    private const int MinimumQuietPrograms = 3989;
+    private const int MinimumGuardedPrograms = 4791;
+    private const int MinimumFiredPrograms = 795;
+    private const int MinimumQuietPrograms = 3996;
 
     /// <summary>
     /// The exposure controls' ratchet (Q-59). Per list of source programs, the number in which C# published a
@@ -275,16 +278,18 @@ public class MayCaptureCallsLeanArtifactTests
         }
     }
 
-    // The checked baseline of 2026-12-04: 399 of the 4,435 source programs. Lean's own count of the programs its
-    // controls change was 161, 66, 44, 0, 36 and 84 before the bound-owner series (`#eval controlled …`), list by list.
+    // The checked baseline of 2026-12-06: 407 of the 4,444 source programs, list by list as below. The re-entry family's
+    // mixed-footprint series adds six controlled programs. Three language-spec programs were added after the baseline
+    // of 2026-12-04 (399 of 4,435), two with a local-only member. Lean's count of controlled programs was 161, 66, 44, 0, 36 and 84
+    // before the bound-owner series (`#eval controlled …`), list by list.
     private static readonly (string Corpus, int Floor)[] MinimumLocalOnlyPrograms =
     [
-        (SpecCorpus, 161),
+        (SpecCorpus, 163),
         (ExplorerCorpus, 66),
         (GeneratedCorpus, 44),
         (ModuleCorpus, 0),
         (LoopTempCorpus, 36),
-        (ReentryCorpus, 92),
+        (ReentryCorpus, 98),
     ];
 
     [Fact]

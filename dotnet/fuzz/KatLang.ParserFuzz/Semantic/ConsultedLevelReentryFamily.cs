@@ -26,8 +26,8 @@ namespace KatLang.ParserFuzz;
 /// landing the reader inside <c>L</c> settles <c>D</c>'s walk under a key above <c>L</c> that the share keeps for every
 /// site with a matching absence record, and the outside reader, checked from <c>L</c>'s parent, takes it and publishes
 /// <c>z@-1</c>: an owner on no level of its chain. The series' overflowed inside record already restricts reuse to
-/// its own site. In each CONTROL <c>U</c> reads <c>m</c> and omits <c>z</c>. Both sides of the bound-owner pairs
-/// also read every enclosing <c>vk</c>. Both readers reach every binding the control reads.</para>
+/// its own site. In each CONTROL <c>U</c> reads <c>m</c> and omits <c>z</c>. Both sides of the bound-owner and
+/// mixed-footprint pairs also read every enclosing <c>vk</c>. Both readers reach every binding the control reads.</para>
 ///
 /// <para><b>The base.</b> Its 27 re-entry cases take every (route, inside reader, outside reader) of the first three
 /// routes and inside readers once. Their binding is <c>(r + i + o) mod 3</c> over (<see cref="Binding.RootLevel"/>,
@@ -59,7 +59,7 @@ namespace KatLang.ParserFuzz;
 /// unavailable from <c>MaxFootprint</c>. The control's record lists the owners alone and is unavailable only at
 /// <c>MaxFootprint + 1</c>.</para>
 ///
-/// <para><b>The bound-owner series</b> (2026-12-04, last) separates the bound-owner footprint from the absence record.
+/// <para><b>The bound-owner series</b> (2026-12-04) separates the bound-owner footprint from the absence record.
 /// It is the qualified member reader's program with the deeper outside reader (<c>public B = M.L.D</c> as <c>L</c>'s
 /// output, <c>P.R.X = M.L.D + r</c>) inside <see cref="ConsultedLevelReentryCase.BoundOwners"/> enclosing owners
 /// <c>Wk(vk)</c>, each of whose output is its call of the next, and <c>U</c> also reads every <c>vk</c>. <c>B</c>'s
@@ -69,6 +69,16 @@ namespace KatLang.ParserFuzz;
 /// <c>M</c> and, in a re-entry case, <c>L</c>. The series takes <c>MaxFootprint - 3</c> to <c>MaxFootprint</c>
 /// enclosing owners, so the re-entry case's footprint passes <c>MaxFootprint</c> from the third count and the
 /// control's at the fourth, while no absence record of either holds more than <c>L</c>.</para>
+///
+/// <para><b>The mixed-footprint series</b> (2026-12-06, last) passes the footprint's limit with memberships of both
+/// kinds (<see cref="ConsultedLevelReentryCase.InMixedFootprintSeries"/>). It is the bound-owner series' program inside
+/// <c>MaxFootprint / 2</c> enclosing owners, with <c>D</c> also reading the members <c>V</c> of
+/// <c>MaxFootprint / 2 - 2</c> to <c>MaxFootprint / 2</c> root-level owners <c>Qk(ak)</c> in a branch no run takes
+/// (<c>public D = C + if(false, Q1.V + …, 0)</c>). At the program's root <c>D</c>'s walk reads the present membership
+/// of every <c>Wk</c>, <c>M</c> and, in a re-entry case, <c>L</c>, and the missing membership of every <c>Qk</c>, which
+/// is on no level of either reader's chain and so also an entry of the absence record. Together that is
+/// <c>MaxFootprint</c> to <c>MaxFootprint + 2</c> memberships in the re-entry case and one fewer in the control, while
+/// each kind alone stays below the limit and no absence record holds more than the <c>Qk</c> and <c>L</c>.</para>
 /// </summary>
 internal static class ConsultedLevelReentryFamily
 {
@@ -151,8 +161,8 @@ internal static class ConsultedLevelReentryFamily
 
     /// <summary>
     /// The base's 27 re-entry cases in (route, inside reader, outside reader) order and their 27 controls, then the
-    /// qualified re-entry cases, the absence series, the recovery tree, the shared-settlement series and the bound-owner
-    /// series, each group's re-entry cases before its controls.
+    /// qualified re-entry cases, the absence series, the recovery tree, the shared-settlement series, the bound-owner
+    /// series and the mixed-footprint series, each group's re-entry cases before its controls.
     /// </summary>
     internal static IReadOnlyList<ConsultedLevelReentryCase> Cases { get; } = Build();
 
@@ -175,7 +185,8 @@ internal static class ConsultedLevelReentryFamily
 /// <summary>One generated case of <see cref="ConsultedLevelReentryFamily"/>.</summary>
 /// <param name="AbsentOwners">
 /// How many root-level owners <c>Qk(ak) = { public V = ak ⏎ V }</c> precede the program, with <c>D</c> reading
-/// <c>C + Apply([Q1.V, …])</c>. Both the absence and shared-settlement series vary this count. Other groups have none.
+/// <c>C + Apply([Q1.V, …])</c>, or <c>C + if(false, Q1.V + …, 0)</c> in the mixed-footprint series. The absence,
+/// shared-settlement and mixed-footprint series vary this count. Other groups have none.
 /// </param>
 /// <param name="Recovering">
 /// A RECOVERY TREE: <c>L</c> also opens the undeclared <c>Nowhere</c> and the algorithm <c>Apply</c>, which has a
@@ -187,8 +198,8 @@ internal static class ConsultedLevelReentryFamily
 /// settlement of <c>D</c>'s walk from <c>M</c> is computed before either other reader's.
 /// </param>
 /// <param name="BoundOwners">
-/// The bound-owner series: how many owners <c>Wk(vk) = { … ⏎ Wk+1(k + 1) }</c> enclose <c>M</c>, the innermost one's
-/// output being <c>M(1)</c>, with <c>U</c> also reading every <c>vk</c>. Other groups have none.
+/// The bound-owner and mixed-footprint series: how many owners <c>Wk(vk) = { … ⏎ Wk+1(k + 1) }</c> enclose <c>M</c>,
+/// the innermost one's output being <c>M(1)</c>, with <c>U</c> also reading every <c>vk</c>. Other groups have none.
 /// </param>
 internal sealed partial record ConsultedLevelReentryCase(
     ConsultedLevelReentryFamily.Binding Binding,
@@ -224,15 +235,22 @@ internal sealed partial record ConsultedLevelReentryCase(
     public bool InAbsenceSeries => Inside == ConsultedLevelReentryFamily.InsideReader.Nested;
 
     /// <summary>
+    /// Whether the case is in the mixed-footprint series: the bound-owner series' program whose <c>D</c> also reads
+    /// absent owners, in a branch no run takes.
+    /// </summary>
+    public bool InMixedFootprintSeries => BoundOwners > 0 && AbsentOwners > 0;
+
+    /// <summary>
     /// Whether the program declares <c>Apply(f) = 0</c> first: every case but the hand-written program itself (the
-    /// absence series at no absent owner) and the bound-owner series, which read no <c>Apply</c>.
+    /// absence series at no absent owner) and the bound-owner and mixed-footprint series, which read no <c>Apply</c>.
     /// </summary>
     public bool DeclaresApply => (!InAbsenceSeries || AbsentOwners > 0) && BoundOwners == 0;
 
     /// <summary>
     /// The stable case id: <c>clr/{binding}/{route}-{inside reader}/{outside reader}-{outside route}</c>, then
     /// <c>/absent-{n}</c> for absent owners, <c>/recovery</c> for a recovery tree, <c>/reader-in-m</c> for the
-    /// shared-settlement series and <c>/bound-{n}</c> for the bound-owner series.
+    /// shared-settlement series and <c>/bound-{n}</c> for enclosing owners (the bound-owner series; the mixed-footprint
+    /// series has both <c>/absent-{n}</c> and <c>/bound-{n}</c>).
     /// </summary>
     public string Id => $"clr/{Kebab(Binding)}/{Kebab(Route)}-{Kebab(Inside)}/{Kebab(Outside)}-{Kebab(OutsideRoute)}"
         + (AbsentOwners > 0 ? string.Create(CultureInfo.InvariantCulture, $"/absent-{AbsentOwners}") : "")
@@ -263,7 +281,7 @@ internal sealed partial record ConsultedLevelReentryCase(
                 ConsultedLevelReentryFamily.Binding.WrappedBoth => "z + m",
                 _ => "z",
             };
-            var absentReads = string.Join(", ", Enumerable.Range(1, AbsentOwners).Select(static k => string.Create(CultureInfo.InvariantCulture, $"Q{k}.V")));
+            var absentReads = Enumerable.Range(1, AbsentOwners).Select(static k => string.Create(CultureInfo.InvariantCulture, $"Q{k}.V")).ToList();
             binder += string.Concat(Enumerable.Range(1, BoundOwners).Select(static k => string.Create(CultureInfo.InvariantCulture, $" + v{k}")));
 
             var level = new List<string>
@@ -271,7 +289,9 @@ internal sealed partial record ConsultedLevelReentryCase(
                 Recovering ? "open T.U, Nowhere, Apply" : "open T.U",
                 "T = { public U = { public C = 1",
                 $"  {binder} }} }}",
-                AbsentOwners == 0 ? "public D = C + 0" : $"public D = C + Apply([{absentReads}])",
+                AbsentOwners == 0 ? "public D = C + 0"
+                    : InMixedFootprintSeries ? $"public D = C + if(false, {string.Join(" + ", absentReads)}, 0)"
+                    : $"public D = C + Apply([{string.Join(", ", absentReads)}])",
             };
             if (Route == ConsultedLevelReentryFamily.Route.AliasInside)
                 level.Add("A = L");

@@ -225,12 +225,12 @@ internal static class SemanticGrammar
     /// <summary>
     /// A complete frontend program of <see cref="ConsultedLevelReentryFamily"/>. The outside reader follows the namespace
     /// in source order. The first pick is the group: the base, then qualified re-entry, the absence series, the
-    /// recovery tree, the shared-settlement series and the bound-owner series, so every earlier group's cases keep
-    /// their order. Within each group the control is picked first.
+    /// recovery tree, the shared-settlement series, the bound-owner series and the mixed-footprint series, so every
+    /// earlier group's cases keep their order. Within each group the control is picked first.
     /// </summary>
     internal static ConsultedLevelReentryCase BuildConsultedLevelReentry(SemanticChooser chooser)
     {
-        var group = chooser.Pick("reentry.group", 6);
+        var group = chooser.Pick("reentry.group", 7);
         var outerControl = chooser.Pick("reentry.outerControl", 2) == 1;
         switch (group)
         {
@@ -291,7 +291,7 @@ internal static class SemanticGrammar
                     ReaderInM: true);
             }
 
-            default:
+            case 5:
             {
                 // THE BOUND-OWNER SERIES: the qualified member reader's program inside MaxFootprint - 3 to MaxFootprint
                 // enclosing owners whose parameters U reads. At the root D's walk reads the bound-owner membership of each
@@ -304,6 +304,22 @@ internal static class SemanticGrammar
                     ConsultedLevelReentryFamily.Route.Qualified, ConsultedLevelReentryFamily.InsideReader.Member,
                     ConsultedLevelReentryFamily.OutsideReader.Deeper, ConsultedLevelReentryFamily.OutsideRoute.Qualified,
                     BoundOwners: bound);
+            }
+
+            default:
+            {
+                // THE MIXED-FOOTPRINT SERIES: the bound-owner series' program inside MaxFootprint / 2 enclosing owners, with D
+                // also reading the members of MaxFootprint / 2 - 2 to MaxFootprint / 2 root-level owners Qk in a branch no run
+                // takes. At the root D's walk reads MaxFootprint / 2 + 2 present memberships in the re-entry case (one fewer
+                // in the control) and one missing membership per Qk: MaxFootprint to MaxFootprint + 2 together in the
+                // re-entry case, while either kind alone stays below the limit and every absence record stays complete.
+                const int half = PropertyExposureResolver.SettlementShare.MaxFootprint / 2;
+                int[] absentOwners = [half - 2, half - 1, half];
+                var absent = absentOwners[chooser.Pick("reentry.absentOwners", absentOwners.Length)];
+                return new(outerControl ? ConsultedLevelReentryFamily.Binding.WrappedOuter : ConsultedLevelReentryFamily.Binding.WrappedBoth,
+                    ConsultedLevelReentryFamily.Route.Qualified, ConsultedLevelReentryFamily.InsideReader.Member,
+                    ConsultedLevelReentryFamily.OutsideReader.Deeper, ConsultedLevelReentryFamily.OutsideRoute.Qualified,
+                    absent, BoundOwners: half);
             }
         }
     }

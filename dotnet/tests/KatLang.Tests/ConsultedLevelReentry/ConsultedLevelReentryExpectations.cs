@@ -35,11 +35,12 @@ internal sealed partial record ConsultedLevelReentryCase
     /// position 0 alone. Every other declaration is exported; a recovery tree's declarations are classified as their
     /// clean counterparts'.
     ///
-    /// <para>The bound-owner series' <c>U</c> also reads the parameter <c>vk</c> of every enclosing owner <c>Wk</c>, so
-    /// every declaration that requires what is bound above <c>L</c> requires each <c>vk</c> too, the innermost owner's
-    /// one level above <c>m</c> and each further one a level higher. <c>M</c>, whose output reads <c>L</c>, requires them
-    /// from position 0, and each <c>Wk</c>, whose output calls the next owner, requires those of the owners around it.
-    /// The outermost owner is exported.</para>
+    /// <para>The <c>U</c> of the bound-owner and mixed-footprint series also reads the parameter <c>vk</c> of every
+    /// enclosing owner <c>Wk</c>, so every declaration that requires what is bound above <c>L</c> requires each <c>vk</c>
+    /// too, the innermost owner's one level above <c>m</c> and each further one a level higher. <c>M</c>, whose output
+    /// reads <c>L</c>, requires them from position 0, and each <c>Wk</c>, whose output calls the next owner, requires
+    /// those of the owners around it. The outermost owner is exported. A mixed-footprint case's <c>D</c> reads every
+    /// <c>Qk.V</c> in a branch no run takes and, as in the absence series, requires no <c>ak</c>.</para>
     /// </summary>
     public IReadOnlyList<ExpectedDeclaration> ExpectedDeclarations
     {

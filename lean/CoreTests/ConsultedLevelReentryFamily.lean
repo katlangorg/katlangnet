@@ -10,7 +10,7 @@ THE CONSULTED-LEVEL RE-ENTRY FAMILY. `L(z)` opens `T.U`, and `U`, declared in `L
 binding by its bare name. A reader inside `L` selects `L`'s member `D` through `L`'s name, a transparent
 alias `A = L` or the enclosing `M`'s name (`M.L.D`), written as `B`'s value, in a block held by a call
 argument or a list item, or in `L`'s own member `N(w)`, and a later reader outside `L` selects `D` from an
-output row's block, a sibling's member or a member one level further down. In the 46 re-entry
+output row's block, a sibling's member or a member one level further down. In the 49 re-entry
 cases the binding is `L`'s own `z` (alone or beside an enclosing `m`): the base takes every inside route,
 inside holder and outside reader together once, qualified re-entry every holder and outside reader with
 `M.L.D`, and the absence series is the landing tests' hand-written deeper program, then with `D` also
@@ -19,10 +19,14 @@ shared-settlement series adds `M`'s own reader `Z = M.L.D + m` to that program a
 17 owners. The bound-owner series sets the qualified member/deeper program inside 13 to 16
 enclosing owners `Wk(vk)` whose parameters `U` also reads, each owner's output its call of the next, so the
 inside reader's reference is settled again above `L` with those owners bound and their memberships read.
-In every control `U` reads `m` and omits `z`. Both sides of the bound-owner pairs also read every `vk`.
+The mixed-footprint series sets that program inside 8 enclosing owners, with `D` also reading
+6 to 8 absent owners in a branch no run takes (`if(false, Q1.V + …, 0)`), so the
+root's footprint holds present and missing memberships together.
+In every control `U` reads `m` and omits `z`. Both sides of the bound-owner and mixed-footprint pairs also
+read every `vk`.
 The frontend fuzz seed `px_consulted_level_reentry` is the case `clr/root-level/name-member/row-name`, verbatim.
 
-Generated 94, admitted 94, checked 92. Every case passes the
+Generated 100, admitted 100, checked 98. Every case passes the
 frontend fuzz target, reports exactly its constructed diagnostics, publishes the unshared settlement's
 metadata in every share mode with no unsupplied requirement, and publishes the constructed classification
 of every declaration on the C# side. The 2 recovery cases (four front-end diagnostics each) are
@@ -4483,8 +4487,578 @@ def clrWrappedOuterQualifiedMemberDeeperQualifiedBound16 : Expr :=
     requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10", "W11", "W12", "W13", "W14", "W15", "W16", "M", "P", "R", "X"] [("m", 2), ("r", 0), ("v1", 18), ("v10", 9), ("v11", 8), ("v12", 7), ("v13", 6), ("v14", 5), ("v15", 4), ("v16", 3), ("v2", 17), ("v3", 16), ("v4", 15), ("v5", 14), ("v6", 13), ("v7", 12), ("v8", 11), ("v9", 10)]
   ]
 
+-- clr/wrapped-both/qualified-member/deeper-qualified/absent-6/bound-8
+--   Q1(a1) = { public V = a1
+--     V }
+--   Q2(a2) = { public V = a2
+--     V }
+--   Q3(a3) = { public V = a3
+--     V }
+--   Q4(a4) = { public V = a4
+--     V }
+--   Q5(a5) = { public V = a5
+--     V }
+--   Q6(a6) = { public V = a6
+--     V }
+--   W1(v1) = {
+--     W2(v2) = {
+--       W3(v3) = {
+--         W4(v4) = {
+--           W5(v5) = {
+--             W6(v6) = {
+--               W7(v7) = {
+--                 W8(v8) = {
+--                   M(m) = {
+--                     L(z) = {
+--                       open T.U
+--                       T = { public U = { public C = 1
+--                         z + m + v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 } }
+--                       public D = C + if(false, Q1.V + Q2.V + Q3.V + Q4.V + Q5.V + Q6.V, 0)
+--                       public B = M.L.D
+--                       B
+--                     }
+--                     P(p) = {
+--                       R(r) = {
+--                         public X = M.L.D + r
+--                         r
+--                       }
+--                       R(p)
+--                     }
+--                     L(1) + P(3)
+--                   }
+--                   M(1)
+--                 }
+--                 W8(8)
+--               }
+--               W7(7)
+--             }
+--             W6(6)
+--           }
+--           W5(5)
+--         }
+--         W4(4)
+--       }
+--       W3(3)
+--     }
+--     W2(2)
+--   }
+--   W1(1)
+def clrWrappedBothQualifiedMemberDeeperQualifiedAbsent6Bound8 : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Q1" (alg ["a1"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a1"]) (.alias none [] [] (.param "a1"))) with requiredOwnerDepths := some [("a1", some 0)] }] [.resolve "V"]), privateProp "Q2" (alg ["a2"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a2"]) (.alias none [] [] (.param "a2"))) with requiredOwnerDepths := some [("a2", some 0)] }] [.resolve "V"]), privateProp "Q3" (alg ["a3"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a3"]) (.alias none [] [] (.param "a3"))) with requiredOwnerDepths := some [("a3", some 0)] }] [.resolve "V"]), privateProp "Q4" (alg ["a4"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a4"]) (.alias none [] [] (.param "a4"))) with requiredOwnerDepths := some [("a4", some 0)] }] [.resolve "V"]), privateProp "Q5" (alg ["a5"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a5"]) (.alias none [] [] (.param "a5"))) with requiredOwnerDepths := some [("a5", some 0)] }] [.resolve "V"]), privateProp "Q6" (alg ["a6"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a6"]) (.alias none [] [] (.param "a6"))) with requiredOwnerDepths := some [("a6", some 0)] }] [.resolve "V"]), privateProp "W1" (alg ["v1"] [] [{ (privateLocalProp "W2" (.localCapturedAncestorParams ["v1"]) (alg ["v2"] [] [{ (privateLocalProp "W3" (.localCapturedAncestorParams ["v1", "v2"]) (alg ["v3"] [] [{ (privateLocalProp "W4" (.localCapturedAncestorParams ["v1", "v2", "v3"]) (alg ["v4"] [] [{ (privateLocalProp "W5" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4"]) (alg ["v5"] [] [{ (privateLocalProp "W6" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5"]) (alg ["v6"] [] [{ (privateLocalProp "W7" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5", "v6"]) (alg ["v7"] [] [{ (privateLocalProp "W8" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5", "v6", "v7"]) (alg ["v8"] [] [{ (privateLocalProp "M" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg ["m"] [] [{ (privateLocalProp "L" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg ["z"] [(.dotCall (.resolve "T") "U" none)] [privateProp "T" (alg [] [] [{ (publicLocalProp "U" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "z"]) (alg [] [] [publicProp "C" (alg [] [] [] [.num 1])] [(.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.param "z") (.param "m")) (.param "v1")) (.param "v2")) (.param "v3")) (.param "v4")) (.param "v5")) (.param "v6")) (.param "v7")) (.param "v8"))])) with requiredOwnerDepths := some [("m", some 2), ("v1", some 10), ("v2", some 9), ("v3", some 8), ("v4", some 7), ("v5", some 6), ("v6", some 5), ("v7", some 4), ("v8", some 3), ("z", some 1)] }] []), { (publicLocalProp "D" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "z"]) (alg [] [] [] [(.binary .add (.resolve "C") (.call (.resolve "if") [.boolLiteral false, (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.dotCall (.resolve "Q1") "V" none) (.dotCall (.resolve "Q2") "V" none)) (.dotCall (.resolve "Q3") "V" none)) (.dotCall (.resolve "Q4") "V" none)) (.dotCall (.resolve "Q5") "V" none)) (.dotCall (.resolve "Q6") "V" none)), .num 0]))])) with requiredOwnerDepths := some [("m", some 1), ("v1", some 9), ("v2", some 8), ("v3", some 7), ("v4", some 6), ("v5", some 5), ("v6", some 4), ("v7", some 3), ("v8", some 2), ("z", some 0)] }, { (publicLocalProp "B" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "z"]) (.alias none [] [] ((.dotCall (.dotCall (.resolve "M") "L" none) "D" none)))) with requiredOwnerDepths := some [("m", some 1), ("v1", some 9), ("v2", some 8), ("v3", some 7), ("v4", some 6), ("v5", some 5), ("v6", some 4), ("v7", some 3), ("v8", some 2), ("z", some 0)] }] [.resolve "B"])) with requiredOwnerDepths := some [("m", some 0), ("v1", some 8), ("v2", some 7), ("v3", some 6), ("v4", some 5), ("v5", some 4), ("v6", some 3), ("v7", some 2), ("v8", some 1)] }, privateProp "P" (alg ["p"] [] [privateProp "R" (alg ["r"] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["m", "r", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "M") "L" none) "D" none) (.param "r"))])) with requiredOwnerDepths := some [("m", some 2), ("r", some 0), ("v1", some 10), ("v2", some 9), ("v3", some 8), ("v4", some 7), ("v5", some 6), ("v6", some 5), ("v7", some 4), ("v8", some 3)] }] [.param "r"])] [(.call (.resolve "R") [.param "p"])])] [(.binary .add (.call (.resolve "L") [.num 1]) (.call (.resolve "P") [.num 3]))])) with requiredOwnerDepths := some [("v1", some 7), ("v2", some 6), ("v3", some 5), ("v4", some 4), ("v5", some 3), ("v6", some 2), ("v7", some 1), ("v8", some 0)] }] [(.call (.resolve "M") [.num 1])])) with requiredOwnerDepths := some [("v1", some 6), ("v2", some 5), ("v3", some 4), ("v4", some 3), ("v5", some 2), ("v6", some 1), ("v7", some 0)] }] [(.call (.resolve "W8") [.num 8])])) with requiredOwnerDepths := some [("v1", some 5), ("v2", some 4), ("v3", some 3), ("v4", some 2), ("v5", some 1), ("v6", some 0)] }] [(.call (.resolve "W7") [.num 7])])) with requiredOwnerDepths := some [("v1", some 4), ("v2", some 3), ("v3", some 2), ("v4", some 1), ("v5", some 0)] }] [(.call (.resolve "W6") [.num 6])])) with requiredOwnerDepths := some [("v1", some 3), ("v2", some 2), ("v3", some 1), ("v4", some 0)] }] [(.call (.resolve "W5") [.num 5])])) with requiredOwnerDepths := some [("v1", some 2), ("v2", some 1), ("v3", some 0)] }] [(.call (.resolve "W4") [.num 4])])) with requiredOwnerDepths := some [("v1", some 1), ("v2", some 0)] }] [(.call (.resolve "W3") [.num 3])])) with requiredOwnerDepths := some [("v1", some 0)] }] [(.call (.resolve "W2") [.num 2])])] [(.call (.resolve "W1") [.num 1])])
+#guard derivesExactly clrWrappedBothQualifiedMemberDeeperQualifiedAbsent6Bound8 [
+    exported ["#", "Q1"],
+    requires ["#", "Q1", "V"] [("a1", 0)],
+    exported ["#", "Q2"],
+    requires ["#", "Q2", "V"] [("a2", 0)],
+    exported ["#", "Q3"],
+    requires ["#", "Q3", "V"] [("a3", 0)],
+    exported ["#", "Q4"],
+    requires ["#", "Q4", "V"] [("a4", 0)],
+    exported ["#", "Q5"],
+    requires ["#", "Q5", "V"] [("a5", 0)],
+    exported ["#", "Q6"],
+    requires ["#", "Q6", "V"] [("a6", 0)],
+    exported ["#", "W1"],
+    requires ["#", "W1", "W2"] [("v1", 0)],
+    requires ["#", "W1", "W2", "W3"] [("v1", 1), ("v2", 0)],
+    requires ["#", "W1", "W2", "W3", "W4"] [("v1", 2), ("v2", 1), ("v3", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5"] [("v1", 3), ("v2", 2), ("v3", 1), ("v4", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6"] [("v1", 4), ("v2", 3), ("v3", 2), ("v4", 1), ("v5", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7"] [("v1", 5), ("v2", 4), ("v3", 3), ("v4", 2), ("v5", 1), ("v6", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8"] [("v1", 6), ("v2", 5), ("v3", 4), ("v4", 3), ("v5", 2), ("v6", 1), ("v7", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M"] [("v1", 7), ("v2", 6), ("v3", 5), ("v4", 4), ("v5", 3), ("v6", 2), ("v7", 1), ("v8", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L"] [("m", 0), ("v1", 8), ("v2", 7), ("v3", 6), ("v4", 5), ("v5", 4), ("v6", 3), ("v7", 2), ("v8", 1)],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "T"],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "T", "U"] [("m", 2), ("v1", 10), ("v2", 9), ("v3", 8), ("v4", 7), ("v5", 6), ("v6", 5), ("v7", 4), ("v8", 3), ("z", 1)],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "T", "U", "C"],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "D"] [("m", 1), ("v1", 9), ("v2", 8), ("v3", 7), ("v4", 6), ("v5", 5), ("v6", 4), ("v7", 3), ("v8", 2), ("z", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "B"] [("m", 1), ("v1", 9), ("v2", 8), ("v3", 7), ("v4", 6), ("v5", 5), ("v6", 4), ("v7", 3), ("v8", 2), ("z", 0)],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P"],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R"],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R", "X"] [("m", 2), ("r", 0), ("v1", 10), ("v2", 9), ("v3", 8), ("v4", 7), ("v5", 6), ("v6", 5), ("v7", 4), ("v8", 3)]
+  ]
+
+-- clr/wrapped-both/qualified-member/deeper-qualified/absent-7/bound-8
+--   Q1(a1) = { public V = a1
+--     V }
+--   Q2(a2) = { public V = a2
+--     V }
+--   Q3(a3) = { public V = a3
+--     V }
+--   Q4(a4) = { public V = a4
+--     V }
+--   Q5(a5) = { public V = a5
+--     V }
+--   Q6(a6) = { public V = a6
+--     V }
+--   Q7(a7) = { public V = a7
+--     V }
+--   W1(v1) = {
+--     W2(v2) = {
+--       W3(v3) = {
+--         W4(v4) = {
+--           W5(v5) = {
+--             W6(v6) = {
+--               W7(v7) = {
+--                 W8(v8) = {
+--                   M(m) = {
+--                     L(z) = {
+--                       open T.U
+--                       T = { public U = { public C = 1
+--                         z + m + v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 } }
+--                       public D = C + if(false, Q1.V + Q2.V + Q3.V + Q4.V + Q5.V + Q6.V + Q7.V, 0)
+--                       public B = M.L.D
+--                       B
+--                     }
+--                     P(p) = {
+--                       R(r) = {
+--                         public X = M.L.D + r
+--                         r
+--                       }
+--                       R(p)
+--                     }
+--                     L(1) + P(3)
+--                   }
+--                   M(1)
+--                 }
+--                 W8(8)
+--               }
+--               W7(7)
+--             }
+--             W6(6)
+--           }
+--           W5(5)
+--         }
+--         W4(4)
+--       }
+--       W3(3)
+--     }
+--     W2(2)
+--   }
+--   W1(1)
+def clrWrappedBothQualifiedMemberDeeperQualifiedAbsent7Bound8 : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Q1" (alg ["a1"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a1"]) (.alias none [] [] (.param "a1"))) with requiredOwnerDepths := some [("a1", some 0)] }] [.resolve "V"]), privateProp "Q2" (alg ["a2"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a2"]) (.alias none [] [] (.param "a2"))) with requiredOwnerDepths := some [("a2", some 0)] }] [.resolve "V"]), privateProp "Q3" (alg ["a3"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a3"]) (.alias none [] [] (.param "a3"))) with requiredOwnerDepths := some [("a3", some 0)] }] [.resolve "V"]), privateProp "Q4" (alg ["a4"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a4"]) (.alias none [] [] (.param "a4"))) with requiredOwnerDepths := some [("a4", some 0)] }] [.resolve "V"]), privateProp "Q5" (alg ["a5"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a5"]) (.alias none [] [] (.param "a5"))) with requiredOwnerDepths := some [("a5", some 0)] }] [.resolve "V"]), privateProp "Q6" (alg ["a6"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a6"]) (.alias none [] [] (.param "a6"))) with requiredOwnerDepths := some [("a6", some 0)] }] [.resolve "V"]), privateProp "Q7" (alg ["a7"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a7"]) (.alias none [] [] (.param "a7"))) with requiredOwnerDepths := some [("a7", some 0)] }] [.resolve "V"]), privateProp "W1" (alg ["v1"] [] [{ (privateLocalProp "W2" (.localCapturedAncestorParams ["v1"]) (alg ["v2"] [] [{ (privateLocalProp "W3" (.localCapturedAncestorParams ["v1", "v2"]) (alg ["v3"] [] [{ (privateLocalProp "W4" (.localCapturedAncestorParams ["v1", "v2", "v3"]) (alg ["v4"] [] [{ (privateLocalProp "W5" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4"]) (alg ["v5"] [] [{ (privateLocalProp "W6" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5"]) (alg ["v6"] [] [{ (privateLocalProp "W7" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5", "v6"]) (alg ["v7"] [] [{ (privateLocalProp "W8" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5", "v6", "v7"]) (alg ["v8"] [] [{ (privateLocalProp "M" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg ["m"] [] [{ (privateLocalProp "L" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg ["z"] [(.dotCall (.resolve "T") "U" none)] [privateProp "T" (alg [] [] [{ (publicLocalProp "U" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "z"]) (alg [] [] [publicProp "C" (alg [] [] [] [.num 1])] [(.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.param "z") (.param "m")) (.param "v1")) (.param "v2")) (.param "v3")) (.param "v4")) (.param "v5")) (.param "v6")) (.param "v7")) (.param "v8"))])) with requiredOwnerDepths := some [("m", some 2), ("v1", some 10), ("v2", some 9), ("v3", some 8), ("v4", some 7), ("v5", some 6), ("v6", some 5), ("v7", some 4), ("v8", some 3), ("z", some 1)] }] []), { (publicLocalProp "D" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "z"]) (alg [] [] [] [(.binary .add (.resolve "C") (.call (.resolve "if") [.boolLiteral false, (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.dotCall (.resolve "Q1") "V" none) (.dotCall (.resolve "Q2") "V" none)) (.dotCall (.resolve "Q3") "V" none)) (.dotCall (.resolve "Q4") "V" none)) (.dotCall (.resolve "Q5") "V" none)) (.dotCall (.resolve "Q6") "V" none)) (.dotCall (.resolve "Q7") "V" none)), .num 0]))])) with requiredOwnerDepths := some [("m", some 1), ("v1", some 9), ("v2", some 8), ("v3", some 7), ("v4", some 6), ("v5", some 5), ("v6", some 4), ("v7", some 3), ("v8", some 2), ("z", some 0)] }, { (publicLocalProp "B" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "z"]) (.alias none [] [] ((.dotCall (.dotCall (.resolve "M") "L" none) "D" none)))) with requiredOwnerDepths := some [("m", some 1), ("v1", some 9), ("v2", some 8), ("v3", some 7), ("v4", some 6), ("v5", some 5), ("v6", some 4), ("v7", some 3), ("v8", some 2), ("z", some 0)] }] [.resolve "B"])) with requiredOwnerDepths := some [("m", some 0), ("v1", some 8), ("v2", some 7), ("v3", some 6), ("v4", some 5), ("v5", some 4), ("v6", some 3), ("v7", some 2), ("v8", some 1)] }, privateProp "P" (alg ["p"] [] [privateProp "R" (alg ["r"] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["m", "r", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "M") "L" none) "D" none) (.param "r"))])) with requiredOwnerDepths := some [("m", some 2), ("r", some 0), ("v1", some 10), ("v2", some 9), ("v3", some 8), ("v4", some 7), ("v5", some 6), ("v6", some 5), ("v7", some 4), ("v8", some 3)] }] [.param "r"])] [(.call (.resolve "R") [.param "p"])])] [(.binary .add (.call (.resolve "L") [.num 1]) (.call (.resolve "P") [.num 3]))])) with requiredOwnerDepths := some [("v1", some 7), ("v2", some 6), ("v3", some 5), ("v4", some 4), ("v5", some 3), ("v6", some 2), ("v7", some 1), ("v8", some 0)] }] [(.call (.resolve "M") [.num 1])])) with requiredOwnerDepths := some [("v1", some 6), ("v2", some 5), ("v3", some 4), ("v4", some 3), ("v5", some 2), ("v6", some 1), ("v7", some 0)] }] [(.call (.resolve "W8") [.num 8])])) with requiredOwnerDepths := some [("v1", some 5), ("v2", some 4), ("v3", some 3), ("v4", some 2), ("v5", some 1), ("v6", some 0)] }] [(.call (.resolve "W7") [.num 7])])) with requiredOwnerDepths := some [("v1", some 4), ("v2", some 3), ("v3", some 2), ("v4", some 1), ("v5", some 0)] }] [(.call (.resolve "W6") [.num 6])])) with requiredOwnerDepths := some [("v1", some 3), ("v2", some 2), ("v3", some 1), ("v4", some 0)] }] [(.call (.resolve "W5") [.num 5])])) with requiredOwnerDepths := some [("v1", some 2), ("v2", some 1), ("v3", some 0)] }] [(.call (.resolve "W4") [.num 4])])) with requiredOwnerDepths := some [("v1", some 1), ("v2", some 0)] }] [(.call (.resolve "W3") [.num 3])])) with requiredOwnerDepths := some [("v1", some 0)] }] [(.call (.resolve "W2") [.num 2])])] [(.call (.resolve "W1") [.num 1])])
+#guard derivesExactly clrWrappedBothQualifiedMemberDeeperQualifiedAbsent7Bound8 [
+    exported ["#", "Q1"],
+    requires ["#", "Q1", "V"] [("a1", 0)],
+    exported ["#", "Q2"],
+    requires ["#", "Q2", "V"] [("a2", 0)],
+    exported ["#", "Q3"],
+    requires ["#", "Q3", "V"] [("a3", 0)],
+    exported ["#", "Q4"],
+    requires ["#", "Q4", "V"] [("a4", 0)],
+    exported ["#", "Q5"],
+    requires ["#", "Q5", "V"] [("a5", 0)],
+    exported ["#", "Q6"],
+    requires ["#", "Q6", "V"] [("a6", 0)],
+    exported ["#", "Q7"],
+    requires ["#", "Q7", "V"] [("a7", 0)],
+    exported ["#", "W1"],
+    requires ["#", "W1", "W2"] [("v1", 0)],
+    requires ["#", "W1", "W2", "W3"] [("v1", 1), ("v2", 0)],
+    requires ["#", "W1", "W2", "W3", "W4"] [("v1", 2), ("v2", 1), ("v3", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5"] [("v1", 3), ("v2", 2), ("v3", 1), ("v4", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6"] [("v1", 4), ("v2", 3), ("v3", 2), ("v4", 1), ("v5", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7"] [("v1", 5), ("v2", 4), ("v3", 3), ("v4", 2), ("v5", 1), ("v6", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8"] [("v1", 6), ("v2", 5), ("v3", 4), ("v4", 3), ("v5", 2), ("v6", 1), ("v7", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M"] [("v1", 7), ("v2", 6), ("v3", 5), ("v4", 4), ("v5", 3), ("v6", 2), ("v7", 1), ("v8", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L"] [("m", 0), ("v1", 8), ("v2", 7), ("v3", 6), ("v4", 5), ("v5", 4), ("v6", 3), ("v7", 2), ("v8", 1)],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "T"],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "T", "U"] [("m", 2), ("v1", 10), ("v2", 9), ("v3", 8), ("v4", 7), ("v5", 6), ("v6", 5), ("v7", 4), ("v8", 3), ("z", 1)],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "T", "U", "C"],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "D"] [("m", 1), ("v1", 9), ("v2", 8), ("v3", 7), ("v4", 6), ("v5", 5), ("v6", 4), ("v7", 3), ("v8", 2), ("z", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "B"] [("m", 1), ("v1", 9), ("v2", 8), ("v3", 7), ("v4", 6), ("v5", 5), ("v6", 4), ("v7", 3), ("v8", 2), ("z", 0)],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P"],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R"],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R", "X"] [("m", 2), ("r", 0), ("v1", 10), ("v2", 9), ("v3", 8), ("v4", 7), ("v5", 6), ("v6", 5), ("v7", 4), ("v8", 3)]
+  ]
+
+-- clr/wrapped-both/qualified-member/deeper-qualified/absent-8/bound-8
+--   Q1(a1) = { public V = a1
+--     V }
+--   Q2(a2) = { public V = a2
+--     V }
+--   Q3(a3) = { public V = a3
+--     V }
+--   Q4(a4) = { public V = a4
+--     V }
+--   Q5(a5) = { public V = a5
+--     V }
+--   Q6(a6) = { public V = a6
+--     V }
+--   Q7(a7) = { public V = a7
+--     V }
+--   Q8(a8) = { public V = a8
+--     V }
+--   W1(v1) = {
+--     W2(v2) = {
+--       W3(v3) = {
+--         W4(v4) = {
+--           W5(v5) = {
+--             W6(v6) = {
+--               W7(v7) = {
+--                 W8(v8) = {
+--                   M(m) = {
+--                     L(z) = {
+--                       open T.U
+--                       T = { public U = { public C = 1
+--                         z + m + v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 } }
+--                       public D = C + if(false, Q1.V + Q2.V + Q3.V + Q4.V + Q5.V + Q6.V + Q7.V + Q8.V, 0)
+--                       public B = M.L.D
+--                       B
+--                     }
+--                     P(p) = {
+--                       R(r) = {
+--                         public X = M.L.D + r
+--                         r
+--                       }
+--                       R(p)
+--                     }
+--                     L(1) + P(3)
+--                   }
+--                   M(1)
+--                 }
+--                 W8(8)
+--               }
+--               W7(7)
+--             }
+--             W6(6)
+--           }
+--           W5(5)
+--         }
+--         W4(4)
+--       }
+--       W3(3)
+--     }
+--     W2(2)
+--   }
+--   W1(1)
+def clrWrappedBothQualifiedMemberDeeperQualifiedAbsent8Bound8 : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Q1" (alg ["a1"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a1"]) (.alias none [] [] (.param "a1"))) with requiredOwnerDepths := some [("a1", some 0)] }] [.resolve "V"]), privateProp "Q2" (alg ["a2"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a2"]) (.alias none [] [] (.param "a2"))) with requiredOwnerDepths := some [("a2", some 0)] }] [.resolve "V"]), privateProp "Q3" (alg ["a3"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a3"]) (.alias none [] [] (.param "a3"))) with requiredOwnerDepths := some [("a3", some 0)] }] [.resolve "V"]), privateProp "Q4" (alg ["a4"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a4"]) (.alias none [] [] (.param "a4"))) with requiredOwnerDepths := some [("a4", some 0)] }] [.resolve "V"]), privateProp "Q5" (alg ["a5"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a5"]) (.alias none [] [] (.param "a5"))) with requiredOwnerDepths := some [("a5", some 0)] }] [.resolve "V"]), privateProp "Q6" (alg ["a6"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a6"]) (.alias none [] [] (.param "a6"))) with requiredOwnerDepths := some [("a6", some 0)] }] [.resolve "V"]), privateProp "Q7" (alg ["a7"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a7"]) (.alias none [] [] (.param "a7"))) with requiredOwnerDepths := some [("a7", some 0)] }] [.resolve "V"]), privateProp "Q8" (alg ["a8"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a8"]) (.alias none [] [] (.param "a8"))) with requiredOwnerDepths := some [("a8", some 0)] }] [.resolve "V"]), privateProp "W1" (alg ["v1"] [] [{ (privateLocalProp "W2" (.localCapturedAncestorParams ["v1"]) (alg ["v2"] [] [{ (privateLocalProp "W3" (.localCapturedAncestorParams ["v1", "v2"]) (alg ["v3"] [] [{ (privateLocalProp "W4" (.localCapturedAncestorParams ["v1", "v2", "v3"]) (alg ["v4"] [] [{ (privateLocalProp "W5" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4"]) (alg ["v5"] [] [{ (privateLocalProp "W6" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5"]) (alg ["v6"] [] [{ (privateLocalProp "W7" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5", "v6"]) (alg ["v7"] [] [{ (privateLocalProp "W8" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5", "v6", "v7"]) (alg ["v8"] [] [{ (privateLocalProp "M" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg ["m"] [] [{ (privateLocalProp "L" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg ["z"] [(.dotCall (.resolve "T") "U" none)] [privateProp "T" (alg [] [] [{ (publicLocalProp "U" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "z"]) (alg [] [] [publicProp "C" (alg [] [] [] [.num 1])] [(.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.param "z") (.param "m")) (.param "v1")) (.param "v2")) (.param "v3")) (.param "v4")) (.param "v5")) (.param "v6")) (.param "v7")) (.param "v8"))])) with requiredOwnerDepths := some [("m", some 2), ("v1", some 10), ("v2", some 9), ("v3", some 8), ("v4", some 7), ("v5", some 6), ("v6", some 5), ("v7", some 4), ("v8", some 3), ("z", some 1)] }] []), { (publicLocalProp "D" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "z"]) (alg [] [] [] [(.binary .add (.resolve "C") (.call (.resolve "if") [.boolLiteral false, (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.dotCall (.resolve "Q1") "V" none) (.dotCall (.resolve "Q2") "V" none)) (.dotCall (.resolve "Q3") "V" none)) (.dotCall (.resolve "Q4") "V" none)) (.dotCall (.resolve "Q5") "V" none)) (.dotCall (.resolve "Q6") "V" none)) (.dotCall (.resolve "Q7") "V" none)) (.dotCall (.resolve "Q8") "V" none)), .num 0]))])) with requiredOwnerDepths := some [("m", some 1), ("v1", some 9), ("v2", some 8), ("v3", some 7), ("v4", some 6), ("v5", some 5), ("v6", some 4), ("v7", some 3), ("v8", some 2), ("z", some 0)] }, { (publicLocalProp "B" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "z"]) (.alias none [] [] ((.dotCall (.dotCall (.resolve "M") "L" none) "D" none)))) with requiredOwnerDepths := some [("m", some 1), ("v1", some 9), ("v2", some 8), ("v3", some 7), ("v4", some 6), ("v5", some 5), ("v6", some 4), ("v7", some 3), ("v8", some 2), ("z", some 0)] }] [.resolve "B"])) with requiredOwnerDepths := some [("m", some 0), ("v1", some 8), ("v2", some 7), ("v3", some 6), ("v4", some 5), ("v5", some 4), ("v6", some 3), ("v7", some 2), ("v8", some 1)] }, privateProp "P" (alg ["p"] [] [privateProp "R" (alg ["r"] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["m", "r", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "M") "L" none) "D" none) (.param "r"))])) with requiredOwnerDepths := some [("m", some 2), ("r", some 0), ("v1", some 10), ("v2", some 9), ("v3", some 8), ("v4", some 7), ("v5", some 6), ("v6", some 5), ("v7", some 4), ("v8", some 3)] }] [.param "r"])] [(.call (.resolve "R") [.param "p"])])] [(.binary .add (.call (.resolve "L") [.num 1]) (.call (.resolve "P") [.num 3]))])) with requiredOwnerDepths := some [("v1", some 7), ("v2", some 6), ("v3", some 5), ("v4", some 4), ("v5", some 3), ("v6", some 2), ("v7", some 1), ("v8", some 0)] }] [(.call (.resolve "M") [.num 1])])) with requiredOwnerDepths := some [("v1", some 6), ("v2", some 5), ("v3", some 4), ("v4", some 3), ("v5", some 2), ("v6", some 1), ("v7", some 0)] }] [(.call (.resolve "W8") [.num 8])])) with requiredOwnerDepths := some [("v1", some 5), ("v2", some 4), ("v3", some 3), ("v4", some 2), ("v5", some 1), ("v6", some 0)] }] [(.call (.resolve "W7") [.num 7])])) with requiredOwnerDepths := some [("v1", some 4), ("v2", some 3), ("v3", some 2), ("v4", some 1), ("v5", some 0)] }] [(.call (.resolve "W6") [.num 6])])) with requiredOwnerDepths := some [("v1", some 3), ("v2", some 2), ("v3", some 1), ("v4", some 0)] }] [(.call (.resolve "W5") [.num 5])])) with requiredOwnerDepths := some [("v1", some 2), ("v2", some 1), ("v3", some 0)] }] [(.call (.resolve "W4") [.num 4])])) with requiredOwnerDepths := some [("v1", some 1), ("v2", some 0)] }] [(.call (.resolve "W3") [.num 3])])) with requiredOwnerDepths := some [("v1", some 0)] }] [(.call (.resolve "W2") [.num 2])])] [(.call (.resolve "W1") [.num 1])])
+#guard derivesExactly clrWrappedBothQualifiedMemberDeeperQualifiedAbsent8Bound8 [
+    exported ["#", "Q1"],
+    requires ["#", "Q1", "V"] [("a1", 0)],
+    exported ["#", "Q2"],
+    requires ["#", "Q2", "V"] [("a2", 0)],
+    exported ["#", "Q3"],
+    requires ["#", "Q3", "V"] [("a3", 0)],
+    exported ["#", "Q4"],
+    requires ["#", "Q4", "V"] [("a4", 0)],
+    exported ["#", "Q5"],
+    requires ["#", "Q5", "V"] [("a5", 0)],
+    exported ["#", "Q6"],
+    requires ["#", "Q6", "V"] [("a6", 0)],
+    exported ["#", "Q7"],
+    requires ["#", "Q7", "V"] [("a7", 0)],
+    exported ["#", "Q8"],
+    requires ["#", "Q8", "V"] [("a8", 0)],
+    exported ["#", "W1"],
+    requires ["#", "W1", "W2"] [("v1", 0)],
+    requires ["#", "W1", "W2", "W3"] [("v1", 1), ("v2", 0)],
+    requires ["#", "W1", "W2", "W3", "W4"] [("v1", 2), ("v2", 1), ("v3", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5"] [("v1", 3), ("v2", 2), ("v3", 1), ("v4", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6"] [("v1", 4), ("v2", 3), ("v3", 2), ("v4", 1), ("v5", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7"] [("v1", 5), ("v2", 4), ("v3", 3), ("v4", 2), ("v5", 1), ("v6", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8"] [("v1", 6), ("v2", 5), ("v3", 4), ("v4", 3), ("v5", 2), ("v6", 1), ("v7", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M"] [("v1", 7), ("v2", 6), ("v3", 5), ("v4", 4), ("v5", 3), ("v6", 2), ("v7", 1), ("v8", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L"] [("m", 0), ("v1", 8), ("v2", 7), ("v3", 6), ("v4", 5), ("v5", 4), ("v6", 3), ("v7", 2), ("v8", 1)],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "T"],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "T", "U"] [("m", 2), ("v1", 10), ("v2", 9), ("v3", 8), ("v4", 7), ("v5", 6), ("v6", 5), ("v7", 4), ("v8", 3), ("z", 1)],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "T", "U", "C"],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "D"] [("m", 1), ("v1", 9), ("v2", 8), ("v3", 7), ("v4", 6), ("v5", 5), ("v6", 4), ("v7", 3), ("v8", 2), ("z", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "B"] [("m", 1), ("v1", 9), ("v2", 8), ("v3", 7), ("v4", 6), ("v5", 5), ("v6", 4), ("v7", 3), ("v8", 2), ("z", 0)],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P"],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R"],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R", "X"] [("m", 2), ("r", 0), ("v1", 10), ("v2", 9), ("v3", 8), ("v4", 7), ("v5", 6), ("v6", 5), ("v7", 4), ("v8", 3)]
+  ]
+
+-- clr/wrapped-outer/qualified-member/deeper-qualified/absent-6/bound-8
+--   Q1(a1) = { public V = a1
+--     V }
+--   Q2(a2) = { public V = a2
+--     V }
+--   Q3(a3) = { public V = a3
+--     V }
+--   Q4(a4) = { public V = a4
+--     V }
+--   Q5(a5) = { public V = a5
+--     V }
+--   Q6(a6) = { public V = a6
+--     V }
+--   W1(v1) = {
+--     W2(v2) = {
+--       W3(v3) = {
+--         W4(v4) = {
+--           W5(v5) = {
+--             W6(v6) = {
+--               W7(v7) = {
+--                 W8(v8) = {
+--                   M(m) = {
+--                     L(z) = {
+--                       open T.U
+--                       T = { public U = { public C = 1
+--                         m + v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 } }
+--                       public D = C + if(false, Q1.V + Q2.V + Q3.V + Q4.V + Q5.V + Q6.V, 0)
+--                       public B = M.L.D
+--                       B
+--                     }
+--                     P(p) = {
+--                       R(r) = {
+--                         public X = M.L.D + r
+--                         r
+--                       }
+--                       R(p)
+--                     }
+--                     L(1) + P(3)
+--                   }
+--                   M(1)
+--                 }
+--                 W8(8)
+--               }
+--               W7(7)
+--             }
+--             W6(6)
+--           }
+--           W5(5)
+--         }
+--         W4(4)
+--       }
+--       W3(3)
+--     }
+--     W2(2)
+--   }
+--   W1(1)
+def clrWrappedOuterQualifiedMemberDeeperQualifiedAbsent6Bound8 : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Q1" (alg ["a1"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a1"]) (.alias none [] [] (.param "a1"))) with requiredOwnerDepths := some [("a1", some 0)] }] [.resolve "V"]), privateProp "Q2" (alg ["a2"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a2"]) (.alias none [] [] (.param "a2"))) with requiredOwnerDepths := some [("a2", some 0)] }] [.resolve "V"]), privateProp "Q3" (alg ["a3"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a3"]) (.alias none [] [] (.param "a3"))) with requiredOwnerDepths := some [("a3", some 0)] }] [.resolve "V"]), privateProp "Q4" (alg ["a4"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a4"]) (.alias none [] [] (.param "a4"))) with requiredOwnerDepths := some [("a4", some 0)] }] [.resolve "V"]), privateProp "Q5" (alg ["a5"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a5"]) (.alias none [] [] (.param "a5"))) with requiredOwnerDepths := some [("a5", some 0)] }] [.resolve "V"]), privateProp "Q6" (alg ["a6"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a6"]) (.alias none [] [] (.param "a6"))) with requiredOwnerDepths := some [("a6", some 0)] }] [.resolve "V"]), privateProp "W1" (alg ["v1"] [] [{ (privateLocalProp "W2" (.localCapturedAncestorParams ["v1"]) (alg ["v2"] [] [{ (privateLocalProp "W3" (.localCapturedAncestorParams ["v1", "v2"]) (alg ["v3"] [] [{ (privateLocalProp "W4" (.localCapturedAncestorParams ["v1", "v2", "v3"]) (alg ["v4"] [] [{ (privateLocalProp "W5" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4"]) (alg ["v5"] [] [{ (privateLocalProp "W6" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5"]) (alg ["v6"] [] [{ (privateLocalProp "W7" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5", "v6"]) (alg ["v7"] [] [{ (privateLocalProp "W8" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5", "v6", "v7"]) (alg ["v8"] [] [{ (privateLocalProp "M" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg ["m"] [] [{ (privateLocalProp "L" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg ["z"] [(.dotCall (.resolve "T") "U" none)] [privateProp "T" (alg [] [] [{ (publicLocalProp "U" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg [] [] [publicProp "C" (alg [] [] [] [.num 1])] [(.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.param "m") (.param "v1")) (.param "v2")) (.param "v3")) (.param "v4")) (.param "v5")) (.param "v6")) (.param "v7")) (.param "v8"))])) with requiredOwnerDepths := some [("m", some 2), ("v1", some 10), ("v2", some 9), ("v3", some 8), ("v4", some 7), ("v5", some 6), ("v6", some 5), ("v7", some 4), ("v8", some 3)] }] []), { (publicLocalProp "D" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg [] [] [] [(.binary .add (.resolve "C") (.call (.resolve "if") [.boolLiteral false, (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.dotCall (.resolve "Q1") "V" none) (.dotCall (.resolve "Q2") "V" none)) (.dotCall (.resolve "Q3") "V" none)) (.dotCall (.resolve "Q4") "V" none)) (.dotCall (.resolve "Q5") "V" none)) (.dotCall (.resolve "Q6") "V" none)), .num 0]))])) with requiredOwnerDepths := some [("m", some 1), ("v1", some 9), ("v2", some 8), ("v3", some 7), ("v4", some 6), ("v5", some 5), ("v6", some 4), ("v7", some 3), ("v8", some 2)] }, { (publicLocalProp "B" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (.alias none [] [] ((.dotCall (.dotCall (.resolve "M") "L" none) "D" none)))) with requiredOwnerDepths := some [("m", some 1), ("v1", some 9), ("v2", some 8), ("v3", some 7), ("v4", some 6), ("v5", some 5), ("v6", some 4), ("v7", some 3), ("v8", some 2)] }] [.resolve "B"])) with requiredOwnerDepths := some [("m", some 0), ("v1", some 8), ("v2", some 7), ("v3", some 6), ("v4", some 5), ("v5", some 4), ("v6", some 3), ("v7", some 2), ("v8", some 1)] }, privateProp "P" (alg ["p"] [] [privateProp "R" (alg ["r"] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["m", "r", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "M") "L" none) "D" none) (.param "r"))])) with requiredOwnerDepths := some [("m", some 2), ("r", some 0), ("v1", some 10), ("v2", some 9), ("v3", some 8), ("v4", some 7), ("v5", some 6), ("v6", some 5), ("v7", some 4), ("v8", some 3)] }] [.param "r"])] [(.call (.resolve "R") [.param "p"])])] [(.binary .add (.call (.resolve "L") [.num 1]) (.call (.resolve "P") [.num 3]))])) with requiredOwnerDepths := some [("v1", some 7), ("v2", some 6), ("v3", some 5), ("v4", some 4), ("v5", some 3), ("v6", some 2), ("v7", some 1), ("v8", some 0)] }] [(.call (.resolve "M") [.num 1])])) with requiredOwnerDepths := some [("v1", some 6), ("v2", some 5), ("v3", some 4), ("v4", some 3), ("v5", some 2), ("v6", some 1), ("v7", some 0)] }] [(.call (.resolve "W8") [.num 8])])) with requiredOwnerDepths := some [("v1", some 5), ("v2", some 4), ("v3", some 3), ("v4", some 2), ("v5", some 1), ("v6", some 0)] }] [(.call (.resolve "W7") [.num 7])])) with requiredOwnerDepths := some [("v1", some 4), ("v2", some 3), ("v3", some 2), ("v4", some 1), ("v5", some 0)] }] [(.call (.resolve "W6") [.num 6])])) with requiredOwnerDepths := some [("v1", some 3), ("v2", some 2), ("v3", some 1), ("v4", some 0)] }] [(.call (.resolve "W5") [.num 5])])) with requiredOwnerDepths := some [("v1", some 2), ("v2", some 1), ("v3", some 0)] }] [(.call (.resolve "W4") [.num 4])])) with requiredOwnerDepths := some [("v1", some 1), ("v2", some 0)] }] [(.call (.resolve "W3") [.num 3])])) with requiredOwnerDepths := some [("v1", some 0)] }] [(.call (.resolve "W2") [.num 2])])] [(.call (.resolve "W1") [.num 1])])
+#guard derivesExactly clrWrappedOuterQualifiedMemberDeeperQualifiedAbsent6Bound8 [
+    exported ["#", "Q1"],
+    requires ["#", "Q1", "V"] [("a1", 0)],
+    exported ["#", "Q2"],
+    requires ["#", "Q2", "V"] [("a2", 0)],
+    exported ["#", "Q3"],
+    requires ["#", "Q3", "V"] [("a3", 0)],
+    exported ["#", "Q4"],
+    requires ["#", "Q4", "V"] [("a4", 0)],
+    exported ["#", "Q5"],
+    requires ["#", "Q5", "V"] [("a5", 0)],
+    exported ["#", "Q6"],
+    requires ["#", "Q6", "V"] [("a6", 0)],
+    exported ["#", "W1"],
+    requires ["#", "W1", "W2"] [("v1", 0)],
+    requires ["#", "W1", "W2", "W3"] [("v1", 1), ("v2", 0)],
+    requires ["#", "W1", "W2", "W3", "W4"] [("v1", 2), ("v2", 1), ("v3", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5"] [("v1", 3), ("v2", 2), ("v3", 1), ("v4", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6"] [("v1", 4), ("v2", 3), ("v3", 2), ("v4", 1), ("v5", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7"] [("v1", 5), ("v2", 4), ("v3", 3), ("v4", 2), ("v5", 1), ("v6", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8"] [("v1", 6), ("v2", 5), ("v3", 4), ("v4", 3), ("v5", 2), ("v6", 1), ("v7", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M"] [("v1", 7), ("v2", 6), ("v3", 5), ("v4", 4), ("v5", 3), ("v6", 2), ("v7", 1), ("v8", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L"] [("m", 0), ("v1", 8), ("v2", 7), ("v3", 6), ("v4", 5), ("v5", 4), ("v6", 3), ("v7", 2), ("v8", 1)],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "T"],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "T", "U"] [("m", 2), ("v1", 10), ("v2", 9), ("v3", 8), ("v4", 7), ("v5", 6), ("v6", 5), ("v7", 4), ("v8", 3)],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "T", "U", "C"],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "D"] [("m", 1), ("v1", 9), ("v2", 8), ("v3", 7), ("v4", 6), ("v5", 5), ("v6", 4), ("v7", 3), ("v8", 2)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "B"] [("m", 1), ("v1", 9), ("v2", 8), ("v3", 7), ("v4", 6), ("v5", 5), ("v6", 4), ("v7", 3), ("v8", 2)],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P"],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R"],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R", "X"] [("m", 2), ("r", 0), ("v1", 10), ("v2", 9), ("v3", 8), ("v4", 7), ("v5", 6), ("v6", 5), ("v7", 4), ("v8", 3)]
+  ]
+
+-- clr/wrapped-outer/qualified-member/deeper-qualified/absent-7/bound-8
+--   Q1(a1) = { public V = a1
+--     V }
+--   Q2(a2) = { public V = a2
+--     V }
+--   Q3(a3) = { public V = a3
+--     V }
+--   Q4(a4) = { public V = a4
+--     V }
+--   Q5(a5) = { public V = a5
+--     V }
+--   Q6(a6) = { public V = a6
+--     V }
+--   Q7(a7) = { public V = a7
+--     V }
+--   W1(v1) = {
+--     W2(v2) = {
+--       W3(v3) = {
+--         W4(v4) = {
+--           W5(v5) = {
+--             W6(v6) = {
+--               W7(v7) = {
+--                 W8(v8) = {
+--                   M(m) = {
+--                     L(z) = {
+--                       open T.U
+--                       T = { public U = { public C = 1
+--                         m + v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 } }
+--                       public D = C + if(false, Q1.V + Q2.V + Q3.V + Q4.V + Q5.V + Q6.V + Q7.V, 0)
+--                       public B = M.L.D
+--                       B
+--                     }
+--                     P(p) = {
+--                       R(r) = {
+--                         public X = M.L.D + r
+--                         r
+--                       }
+--                       R(p)
+--                     }
+--                     L(1) + P(3)
+--                   }
+--                   M(1)
+--                 }
+--                 W8(8)
+--               }
+--               W7(7)
+--             }
+--             W6(6)
+--           }
+--           W5(5)
+--         }
+--         W4(4)
+--       }
+--       W3(3)
+--     }
+--     W2(2)
+--   }
+--   W1(1)
+def clrWrappedOuterQualifiedMemberDeeperQualifiedAbsent7Bound8 : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Q1" (alg ["a1"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a1"]) (.alias none [] [] (.param "a1"))) with requiredOwnerDepths := some [("a1", some 0)] }] [.resolve "V"]), privateProp "Q2" (alg ["a2"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a2"]) (.alias none [] [] (.param "a2"))) with requiredOwnerDepths := some [("a2", some 0)] }] [.resolve "V"]), privateProp "Q3" (alg ["a3"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a3"]) (.alias none [] [] (.param "a3"))) with requiredOwnerDepths := some [("a3", some 0)] }] [.resolve "V"]), privateProp "Q4" (alg ["a4"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a4"]) (.alias none [] [] (.param "a4"))) with requiredOwnerDepths := some [("a4", some 0)] }] [.resolve "V"]), privateProp "Q5" (alg ["a5"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a5"]) (.alias none [] [] (.param "a5"))) with requiredOwnerDepths := some [("a5", some 0)] }] [.resolve "V"]), privateProp "Q6" (alg ["a6"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a6"]) (.alias none [] [] (.param "a6"))) with requiredOwnerDepths := some [("a6", some 0)] }] [.resolve "V"]), privateProp "Q7" (alg ["a7"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a7"]) (.alias none [] [] (.param "a7"))) with requiredOwnerDepths := some [("a7", some 0)] }] [.resolve "V"]), privateProp "W1" (alg ["v1"] [] [{ (privateLocalProp "W2" (.localCapturedAncestorParams ["v1"]) (alg ["v2"] [] [{ (privateLocalProp "W3" (.localCapturedAncestorParams ["v1", "v2"]) (alg ["v3"] [] [{ (privateLocalProp "W4" (.localCapturedAncestorParams ["v1", "v2", "v3"]) (alg ["v4"] [] [{ (privateLocalProp "W5" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4"]) (alg ["v5"] [] [{ (privateLocalProp "W6" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5"]) (alg ["v6"] [] [{ (privateLocalProp "W7" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5", "v6"]) (alg ["v7"] [] [{ (privateLocalProp "W8" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5", "v6", "v7"]) (alg ["v8"] [] [{ (privateLocalProp "M" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg ["m"] [] [{ (privateLocalProp "L" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg ["z"] [(.dotCall (.resolve "T") "U" none)] [privateProp "T" (alg [] [] [{ (publicLocalProp "U" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg [] [] [publicProp "C" (alg [] [] [] [.num 1])] [(.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.param "m") (.param "v1")) (.param "v2")) (.param "v3")) (.param "v4")) (.param "v5")) (.param "v6")) (.param "v7")) (.param "v8"))])) with requiredOwnerDepths := some [("m", some 2), ("v1", some 10), ("v2", some 9), ("v3", some 8), ("v4", some 7), ("v5", some 6), ("v6", some 5), ("v7", some 4), ("v8", some 3)] }] []), { (publicLocalProp "D" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg [] [] [] [(.binary .add (.resolve "C") (.call (.resolve "if") [.boolLiteral false, (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.dotCall (.resolve "Q1") "V" none) (.dotCall (.resolve "Q2") "V" none)) (.dotCall (.resolve "Q3") "V" none)) (.dotCall (.resolve "Q4") "V" none)) (.dotCall (.resolve "Q5") "V" none)) (.dotCall (.resolve "Q6") "V" none)) (.dotCall (.resolve "Q7") "V" none)), .num 0]))])) with requiredOwnerDepths := some [("m", some 1), ("v1", some 9), ("v2", some 8), ("v3", some 7), ("v4", some 6), ("v5", some 5), ("v6", some 4), ("v7", some 3), ("v8", some 2)] }, { (publicLocalProp "B" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (.alias none [] [] ((.dotCall (.dotCall (.resolve "M") "L" none) "D" none)))) with requiredOwnerDepths := some [("m", some 1), ("v1", some 9), ("v2", some 8), ("v3", some 7), ("v4", some 6), ("v5", some 5), ("v6", some 4), ("v7", some 3), ("v8", some 2)] }] [.resolve "B"])) with requiredOwnerDepths := some [("m", some 0), ("v1", some 8), ("v2", some 7), ("v3", some 6), ("v4", some 5), ("v5", some 4), ("v6", some 3), ("v7", some 2), ("v8", some 1)] }, privateProp "P" (alg ["p"] [] [privateProp "R" (alg ["r"] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["m", "r", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "M") "L" none) "D" none) (.param "r"))])) with requiredOwnerDepths := some [("m", some 2), ("r", some 0), ("v1", some 10), ("v2", some 9), ("v3", some 8), ("v4", some 7), ("v5", some 6), ("v6", some 5), ("v7", some 4), ("v8", some 3)] }] [.param "r"])] [(.call (.resolve "R") [.param "p"])])] [(.binary .add (.call (.resolve "L") [.num 1]) (.call (.resolve "P") [.num 3]))])) with requiredOwnerDepths := some [("v1", some 7), ("v2", some 6), ("v3", some 5), ("v4", some 4), ("v5", some 3), ("v6", some 2), ("v7", some 1), ("v8", some 0)] }] [(.call (.resolve "M") [.num 1])])) with requiredOwnerDepths := some [("v1", some 6), ("v2", some 5), ("v3", some 4), ("v4", some 3), ("v5", some 2), ("v6", some 1), ("v7", some 0)] }] [(.call (.resolve "W8") [.num 8])])) with requiredOwnerDepths := some [("v1", some 5), ("v2", some 4), ("v3", some 3), ("v4", some 2), ("v5", some 1), ("v6", some 0)] }] [(.call (.resolve "W7") [.num 7])])) with requiredOwnerDepths := some [("v1", some 4), ("v2", some 3), ("v3", some 2), ("v4", some 1), ("v5", some 0)] }] [(.call (.resolve "W6") [.num 6])])) with requiredOwnerDepths := some [("v1", some 3), ("v2", some 2), ("v3", some 1), ("v4", some 0)] }] [(.call (.resolve "W5") [.num 5])])) with requiredOwnerDepths := some [("v1", some 2), ("v2", some 1), ("v3", some 0)] }] [(.call (.resolve "W4") [.num 4])])) with requiredOwnerDepths := some [("v1", some 1), ("v2", some 0)] }] [(.call (.resolve "W3") [.num 3])])) with requiredOwnerDepths := some [("v1", some 0)] }] [(.call (.resolve "W2") [.num 2])])] [(.call (.resolve "W1") [.num 1])])
+#guard derivesExactly clrWrappedOuterQualifiedMemberDeeperQualifiedAbsent7Bound8 [
+    exported ["#", "Q1"],
+    requires ["#", "Q1", "V"] [("a1", 0)],
+    exported ["#", "Q2"],
+    requires ["#", "Q2", "V"] [("a2", 0)],
+    exported ["#", "Q3"],
+    requires ["#", "Q3", "V"] [("a3", 0)],
+    exported ["#", "Q4"],
+    requires ["#", "Q4", "V"] [("a4", 0)],
+    exported ["#", "Q5"],
+    requires ["#", "Q5", "V"] [("a5", 0)],
+    exported ["#", "Q6"],
+    requires ["#", "Q6", "V"] [("a6", 0)],
+    exported ["#", "Q7"],
+    requires ["#", "Q7", "V"] [("a7", 0)],
+    exported ["#", "W1"],
+    requires ["#", "W1", "W2"] [("v1", 0)],
+    requires ["#", "W1", "W2", "W3"] [("v1", 1), ("v2", 0)],
+    requires ["#", "W1", "W2", "W3", "W4"] [("v1", 2), ("v2", 1), ("v3", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5"] [("v1", 3), ("v2", 2), ("v3", 1), ("v4", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6"] [("v1", 4), ("v2", 3), ("v3", 2), ("v4", 1), ("v5", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7"] [("v1", 5), ("v2", 4), ("v3", 3), ("v4", 2), ("v5", 1), ("v6", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8"] [("v1", 6), ("v2", 5), ("v3", 4), ("v4", 3), ("v5", 2), ("v6", 1), ("v7", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M"] [("v1", 7), ("v2", 6), ("v3", 5), ("v4", 4), ("v5", 3), ("v6", 2), ("v7", 1), ("v8", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L"] [("m", 0), ("v1", 8), ("v2", 7), ("v3", 6), ("v4", 5), ("v5", 4), ("v6", 3), ("v7", 2), ("v8", 1)],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "T"],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "T", "U"] [("m", 2), ("v1", 10), ("v2", 9), ("v3", 8), ("v4", 7), ("v5", 6), ("v6", 5), ("v7", 4), ("v8", 3)],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "T", "U", "C"],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "D"] [("m", 1), ("v1", 9), ("v2", 8), ("v3", 7), ("v4", 6), ("v5", 5), ("v6", 4), ("v7", 3), ("v8", 2)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "B"] [("m", 1), ("v1", 9), ("v2", 8), ("v3", 7), ("v4", 6), ("v5", 5), ("v6", 4), ("v7", 3), ("v8", 2)],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P"],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R"],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R", "X"] [("m", 2), ("r", 0), ("v1", 10), ("v2", 9), ("v3", 8), ("v4", 7), ("v5", 6), ("v6", 5), ("v7", 4), ("v8", 3)]
+  ]
+
+-- clr/wrapped-outer/qualified-member/deeper-qualified/absent-8/bound-8
+--   Q1(a1) = { public V = a1
+--     V }
+--   Q2(a2) = { public V = a2
+--     V }
+--   Q3(a3) = { public V = a3
+--     V }
+--   Q4(a4) = { public V = a4
+--     V }
+--   Q5(a5) = { public V = a5
+--     V }
+--   Q6(a6) = { public V = a6
+--     V }
+--   Q7(a7) = { public V = a7
+--     V }
+--   Q8(a8) = { public V = a8
+--     V }
+--   W1(v1) = {
+--     W2(v2) = {
+--       W3(v3) = {
+--         W4(v4) = {
+--           W5(v5) = {
+--             W6(v6) = {
+--               W7(v7) = {
+--                 W8(v8) = {
+--                   M(m) = {
+--                     L(z) = {
+--                       open T.U
+--                       T = { public U = { public C = 1
+--                         m + v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 } }
+--                       public D = C + if(false, Q1.V + Q2.V + Q3.V + Q4.V + Q5.V + Q6.V + Q7.V + Q8.V, 0)
+--                       public B = M.L.D
+--                       B
+--                     }
+--                     P(p) = {
+--                       R(r) = {
+--                         public X = M.L.D + r
+--                         r
+--                       }
+--                       R(p)
+--                     }
+--                     L(1) + P(3)
+--                   }
+--                   M(1)
+--                 }
+--                 W8(8)
+--               }
+--               W7(7)
+--             }
+--             W6(6)
+--           }
+--           W5(5)
+--         }
+--         W4(4)
+--       }
+--       W3(3)
+--     }
+--     W2(2)
+--   }
+--   W1(1)
+def clrWrappedOuterQualifiedMemberDeeperQualifiedAbsent8Bound8 : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Q1" (alg ["a1"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a1"]) (.alias none [] [] (.param "a1"))) with requiredOwnerDepths := some [("a1", some 0)] }] [.resolve "V"]), privateProp "Q2" (alg ["a2"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a2"]) (.alias none [] [] (.param "a2"))) with requiredOwnerDepths := some [("a2", some 0)] }] [.resolve "V"]), privateProp "Q3" (alg ["a3"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a3"]) (.alias none [] [] (.param "a3"))) with requiredOwnerDepths := some [("a3", some 0)] }] [.resolve "V"]), privateProp "Q4" (alg ["a4"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a4"]) (.alias none [] [] (.param "a4"))) with requiredOwnerDepths := some [("a4", some 0)] }] [.resolve "V"]), privateProp "Q5" (alg ["a5"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a5"]) (.alias none [] [] (.param "a5"))) with requiredOwnerDepths := some [("a5", some 0)] }] [.resolve "V"]), privateProp "Q6" (alg ["a6"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a6"]) (.alias none [] [] (.param "a6"))) with requiredOwnerDepths := some [("a6", some 0)] }] [.resolve "V"]), privateProp "Q7" (alg ["a7"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a7"]) (.alias none [] [] (.param "a7"))) with requiredOwnerDepths := some [("a7", some 0)] }] [.resolve "V"]), privateProp "Q8" (alg ["a8"] [] [{ (publicLocalProp "V" (.localCapturedAncestorParams ["a8"]) (.alias none [] [] (.param "a8"))) with requiredOwnerDepths := some [("a8", some 0)] }] [.resolve "V"]), privateProp "W1" (alg ["v1"] [] [{ (privateLocalProp "W2" (.localCapturedAncestorParams ["v1"]) (alg ["v2"] [] [{ (privateLocalProp "W3" (.localCapturedAncestorParams ["v1", "v2"]) (alg ["v3"] [] [{ (privateLocalProp "W4" (.localCapturedAncestorParams ["v1", "v2", "v3"]) (alg ["v4"] [] [{ (privateLocalProp "W5" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4"]) (alg ["v5"] [] [{ (privateLocalProp "W6" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5"]) (alg ["v6"] [] [{ (privateLocalProp "W7" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5", "v6"]) (alg ["v7"] [] [{ (privateLocalProp "W8" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5", "v6", "v7"]) (alg ["v8"] [] [{ (privateLocalProp "M" (.localCapturedAncestorParams ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg ["m"] [] [{ (privateLocalProp "L" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg ["z"] [(.dotCall (.resolve "T") "U" none)] [privateProp "T" (alg [] [] [{ (publicLocalProp "U" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg [] [] [publicProp "C" (alg [] [] [] [.num 1])] [(.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.param "m") (.param "v1")) (.param "v2")) (.param "v3")) (.param "v4")) (.param "v5")) (.param "v6")) (.param "v7")) (.param "v8"))])) with requiredOwnerDepths := some [("m", some 2), ("v1", some 10), ("v2", some 9), ("v3", some 8), ("v4", some 7), ("v5", some 6), ("v6", some 5), ("v7", some 4), ("v8", some 3)] }] []), { (publicLocalProp "D" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg [] [] [] [(.binary .add (.resolve "C") (.call (.resolve "if") [.boolLiteral false, (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.binary .add (.dotCall (.resolve "Q1") "V" none) (.dotCall (.resolve "Q2") "V" none)) (.dotCall (.resolve "Q3") "V" none)) (.dotCall (.resolve "Q4") "V" none)) (.dotCall (.resolve "Q5") "V" none)) (.dotCall (.resolve "Q6") "V" none)) (.dotCall (.resolve "Q7") "V" none)) (.dotCall (.resolve "Q8") "V" none)), .num 0]))])) with requiredOwnerDepths := some [("m", some 1), ("v1", some 9), ("v2", some 8), ("v3", some 7), ("v4", some 6), ("v5", some 5), ("v6", some 4), ("v7", some 3), ("v8", some 2)] }, { (publicLocalProp "B" (.localCapturedAncestorParams ["m", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (.alias none [] [] ((.dotCall (.dotCall (.resolve "M") "L" none) "D" none)))) with requiredOwnerDepths := some [("m", some 1), ("v1", some 9), ("v2", some 8), ("v3", some 7), ("v4", some 6), ("v5", some 5), ("v6", some 4), ("v7", some 3), ("v8", some 2)] }] [.resolve "B"])) with requiredOwnerDepths := some [("m", some 0), ("v1", some 8), ("v2", some 7), ("v3", some 6), ("v4", some 5), ("v5", some 4), ("v6", some 3), ("v7", some 2), ("v8", some 1)] }, privateProp "P" (alg ["p"] [] [privateProp "R" (alg ["r"] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["m", "r", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "M") "L" none) "D" none) (.param "r"))])) with requiredOwnerDepths := some [("m", some 2), ("r", some 0), ("v1", some 10), ("v2", some 9), ("v3", some 8), ("v4", some 7), ("v5", some 6), ("v6", some 5), ("v7", some 4), ("v8", some 3)] }] [.param "r"])] [(.call (.resolve "R") [.param "p"])])] [(.binary .add (.call (.resolve "L") [.num 1]) (.call (.resolve "P") [.num 3]))])) with requiredOwnerDepths := some [("v1", some 7), ("v2", some 6), ("v3", some 5), ("v4", some 4), ("v5", some 3), ("v6", some 2), ("v7", some 1), ("v8", some 0)] }] [(.call (.resolve "M") [.num 1])])) with requiredOwnerDepths := some [("v1", some 6), ("v2", some 5), ("v3", some 4), ("v4", some 3), ("v5", some 2), ("v6", some 1), ("v7", some 0)] }] [(.call (.resolve "W8") [.num 8])])) with requiredOwnerDepths := some [("v1", some 5), ("v2", some 4), ("v3", some 3), ("v4", some 2), ("v5", some 1), ("v6", some 0)] }] [(.call (.resolve "W7") [.num 7])])) with requiredOwnerDepths := some [("v1", some 4), ("v2", some 3), ("v3", some 2), ("v4", some 1), ("v5", some 0)] }] [(.call (.resolve "W6") [.num 6])])) with requiredOwnerDepths := some [("v1", some 3), ("v2", some 2), ("v3", some 1), ("v4", some 0)] }] [(.call (.resolve "W5") [.num 5])])) with requiredOwnerDepths := some [("v1", some 2), ("v2", some 1), ("v3", some 0)] }] [(.call (.resolve "W4") [.num 4])])) with requiredOwnerDepths := some [("v1", some 1), ("v2", some 0)] }] [(.call (.resolve "W3") [.num 3])])) with requiredOwnerDepths := some [("v1", some 0)] }] [(.call (.resolve "W2") [.num 2])])] [(.call (.resolve "W1") [.num 1])])
+#guard derivesExactly clrWrappedOuterQualifiedMemberDeeperQualifiedAbsent8Bound8 [
+    exported ["#", "Q1"],
+    requires ["#", "Q1", "V"] [("a1", 0)],
+    exported ["#", "Q2"],
+    requires ["#", "Q2", "V"] [("a2", 0)],
+    exported ["#", "Q3"],
+    requires ["#", "Q3", "V"] [("a3", 0)],
+    exported ["#", "Q4"],
+    requires ["#", "Q4", "V"] [("a4", 0)],
+    exported ["#", "Q5"],
+    requires ["#", "Q5", "V"] [("a5", 0)],
+    exported ["#", "Q6"],
+    requires ["#", "Q6", "V"] [("a6", 0)],
+    exported ["#", "Q7"],
+    requires ["#", "Q7", "V"] [("a7", 0)],
+    exported ["#", "Q8"],
+    requires ["#", "Q8", "V"] [("a8", 0)],
+    exported ["#", "W1"],
+    requires ["#", "W1", "W2"] [("v1", 0)],
+    requires ["#", "W1", "W2", "W3"] [("v1", 1), ("v2", 0)],
+    requires ["#", "W1", "W2", "W3", "W4"] [("v1", 2), ("v2", 1), ("v3", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5"] [("v1", 3), ("v2", 2), ("v3", 1), ("v4", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6"] [("v1", 4), ("v2", 3), ("v3", 2), ("v4", 1), ("v5", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7"] [("v1", 5), ("v2", 4), ("v3", 3), ("v4", 2), ("v5", 1), ("v6", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8"] [("v1", 6), ("v2", 5), ("v3", 4), ("v4", 3), ("v5", 2), ("v6", 1), ("v7", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M"] [("v1", 7), ("v2", 6), ("v3", 5), ("v4", 4), ("v5", 3), ("v6", 2), ("v7", 1), ("v8", 0)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L"] [("m", 0), ("v1", 8), ("v2", 7), ("v3", 6), ("v4", 5), ("v5", 4), ("v6", 3), ("v7", 2), ("v8", 1)],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "T"],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "T", "U"] [("m", 2), ("v1", 10), ("v2", 9), ("v3", 8), ("v4", 7), ("v5", 6), ("v6", 5), ("v7", 4), ("v8", 3)],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "T", "U", "C"],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "D"] [("m", 1), ("v1", 9), ("v2", 8), ("v3", 7), ("v4", 6), ("v5", 5), ("v6", 4), ("v7", 3), ("v8", 2)],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "L", "B"] [("m", 1), ("v1", 9), ("v2", 8), ("v3", 7), ("v4", 6), ("v5", 5), ("v6", 4), ("v7", 3), ("v8", 2)],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P"],
+    exported ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R"],
+    requires ["#", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "M", "P", "R", "X"] [("m", 2), ("r", 0), ("v1", 10), ("v2", 9), ("v3", 8), ("v4", 7), ("v5", 6), ("v6", 5), ("v7", 4), ("v8", 3)]
+  ]
+
 /--
-The generated clean cases: the base's re-entry cases and their outer-binding controls, then qualified re-entry, the absence series, the shared-settlement series and the bound-owner series, each re-entry cases first.
+The generated clean cases: the base's re-entry cases and their outer-binding controls, then qualified re-entry, the absence series, the shared-settlement series, the bound-owner series and the mixed-footprint series, each re-entry cases first.
 -/
 def familyCaseIds : List String := [
   "clr/root-level/name-member/row-name",
@@ -4578,8 +5152,14 @@ def familyCaseIds : List String := [
   "clr/wrapped-outer/qualified-member/deeper-qualified/bound-13",
   "clr/wrapped-outer/qualified-member/deeper-qualified/bound-14",
   "clr/wrapped-outer/qualified-member/deeper-qualified/bound-15",
-  "clr/wrapped-outer/qualified-member/deeper-qualified/bound-16"
+  "clr/wrapped-outer/qualified-member/deeper-qualified/bound-16",
+  "clr/wrapped-both/qualified-member/deeper-qualified/absent-6/bound-8",
+  "clr/wrapped-both/qualified-member/deeper-qualified/absent-7/bound-8",
+  "clr/wrapped-both/qualified-member/deeper-qualified/absent-8/bound-8",
+  "clr/wrapped-outer/qualified-member/deeper-qualified/absent-6/bound-8",
+  "clr/wrapped-outer/qualified-member/deeper-qualified/absent-7/bound-8",
+  "clr/wrapped-outer/qualified-member/deeper-qualified/absent-8/bound-8"
 ]
-#guard familyCaseIds.length == 92
+#guard familyCaseIds.length == 98
 
 end ConsultedLevelReentryFamily

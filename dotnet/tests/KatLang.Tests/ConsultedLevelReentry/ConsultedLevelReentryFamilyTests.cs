@@ -16,8 +16,9 @@ using Mode = PropertyExposureResolver.SettlementShareMode;
 /// 27 re-entry cases; the extensions add 9 qualified re-entry cases (<c>M.L.D</c>), the absence series (the landing
 /// tests' hand-written deeper program, verbatim, then with <c>SettlementShare.MaxFootprint</c> absent owners and one
 /// more), one recovery tree, the shared-settlement series (the series' program with <c>M</c>'s own reader <c>Z</c>,
-/// at 15, 16 and 17 absent owners) and the bound-owner series (the qualified member reader's program inside 13 to 16
-/// enclosing owners whose parameters <c>U</c> reads). The frontend fuzz seed
+/// at 15, 16 and 17 absent owners), the bound-owner series (the qualified member reader's program inside 13 to 16
+/// enclosing owners whose parameters <c>U</c> reads) and the mixed-footprint series (that program inside 8 enclosing
+/// owners, with <c>D</c> also reading 6, 7 or 8 absent owners in a branch no run takes). The frontend fuzz seed
 /// <c>px_consulted_level_reentry</c> is one case, verbatim (<see cref="FrontEndCaptureOwnerDepthInvariantTests"/> keeps
 /// the seed file itself).
 ///
@@ -42,7 +43,11 @@ using Mode = PropertyExposureResolver.SettlementShareMode;
 /// shared-settlement cases, at 15 and 16 owners, also gained that capture in ExactBoundOwners alone: that share keeps
 /// one settlement per key, so the inside reader's, which only the missing landing lets it keep, replaces <c>Z</c>'s
 /// there and answers <c>X</c>, while Footprint keeps both and <c>Z</c>'s answers first. All 47 outer-binding controls
-/// kept their classification.</para>
+/// kept their classification. On 2026-12-06 it gave that capture in 46 cases in both sharing modes, the three
+/// mixed-footprint re-entry cases among them, with no exact entry replaced in that series, and in the same two in
+/// ExactBoundOwners alone. All 50 controls kept their classification, and Lean's Q-59 comparison of the regenerated
+/// landing-removed trees reported exactly the 45 clean cases that change in Footprint. With the landing no case
+/// replaces an exact entry (one settlement per exact key, the owner decision of 2026-12-06).</para>
 /// </summary>
 public sealed class ConsultedLevelReentryFamilyTests
 {
@@ -74,13 +79,14 @@ public sealed class ConsultedLevelReentryFamilyTests
     /// once per inside reader and per outside reader. The absence series: the hand-written shape at no absent owner, a
     /// full absence record and one owner past it. One recovery tree. The shared-settlement series: the absence series'
     /// shape with <c>M</c>'s own reader at 15, 16 and 17 absent owners. The bound-owner series: the qualified member
-    /// reader's shape with the deeper outside reader inside 13 to 16 enclosing owners, last. Every
+    /// reader's shape with the deeper outside reader inside 13 to 16 enclosing owners. The mixed-footprint series: that
+    /// shape inside 8 enclosing owners with 6, 7 and 8 absent owners, last. Every
     /// re-entry case has one control that differs from it in the binding alone, and the base comes first.
     /// </summary>
     [Fact]
     public void TheFamily_TakesEveryShapeOnce_WithOneOuterBindingControlEach()
     {
-        Assert.Equal(94, Cases.Count);
+        Assert.Equal(100, Cases.Count);
         Assert.Equal(Cases.Count, Cases.Select(static c => c.Id).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(Cases.Count, Cases.Select(static c => c.LeanName).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(Cases.Count, Cases.Select(static c => c.Source).Distinct(StringComparer.Ordinal).Count());
@@ -89,7 +95,7 @@ public sealed class ConsultedLevelReentryFamilyTests
 
         var reentry = Cases.Where(static c => !c.IsControl).ToList();
         var controls = Cases.Where(static c => c.IsControl).ToList();
-        Assert.Equal(47, reentry.Count);
+        Assert.Equal(50, reentry.Count);
         Assert.All(reentry, static c => Assert.True(c.ReadsLevelBinder));
         Assert.All(controls, static c => Assert.False(c.ReadsLevelBinder));
         Assert.Equal(reentry.Select(static c => c with { Binding = Binding.WrappedOuter }), controls);
@@ -148,7 +154,7 @@ public sealed class ConsultedLevelReentryFamilyTests
         Assert.All(series, static c => Assert.Equal(
             (Binding.WrappedBoth, Route.Qualified, OutsideReader.Deeper, OutsideRoute.Qualified, false),
             (c.Binding, c.Route, c.Outside, c.OutsideRoute, c.Recovering)));
-        Assert.All(Cases.Where(static c => c.AbsentOwners > 0), static c => Assert.True(c.InAbsenceSeries, c.Id));
+        Assert.All(Cases.Where(static c => c.AbsentOwners > 0 && !c.InMixedFootprintSeries), static c => Assert.True(c.InAbsenceSeries, c.Id));
 
         // The recovery tree.
         var recovery = Assert.Single(reentry, static c => c.Recovering);
@@ -160,19 +166,31 @@ public sealed class ConsultedLevelReentryFamilyTests
         Assert.Equal([full - 1, full, full + 1], shared.Select(static c => c.AbsentOwners));
         Assert.All(shared, static c => Assert.True(c.InAbsenceSeries && c.Binding == Binding.WrappedBoth && !c.Recovering, c.Id));
         Assert.Equal(6, Cases.Count(static c => c.ReaderInM));
-        Assert.All(Cases.SkipLast(8).TakeLast(6), static c => Assert.True(c.ReaderInM, c.Id));
+        Assert.All(Cases.SkipLast(14).TakeLast(6), static c => Assert.True(c.ReaderInM, c.Id));
 
-        // The bound-owner series: the qualified member reader's shape with the deeper outside reader, last. Its counts
-        // put the root's footprint below, at and past the limit in the re-entry case, and in the control one owner later.
-        var bound = reentry.Where(static c => c.BoundOwners > 0).ToList();
+        // The bound-owner series: the qualified member reader's shape with the deeper outside reader. Its counts put the
+        // root's footprint below, at and past the limit in the re-entry case, and in the control one owner later.
+        var bound = reentry.Where(static c => c.BoundOwners > 0 && !c.InMixedFootprintSeries).ToList();
         Assert.Equal([full - 3, full - 2, full - 1, full], bound.Select(static c => c.BoundOwners));
         Assert.All(bound, static c => Assert.Equal(
             (Binding.WrappedBoth, Route.Qualified, InsideReader.Member, OutsideReader.Deeper, OutsideRoute.Qualified, 0, false, false),
             (c.Binding, c.Route, c.Inside, c.Outside, c.OutsideRoute, c.AbsentOwners, c.Recovering, c.ReaderInM)));
-        Assert.Equal(8, Cases.Count(static c => c.BoundOwners > 0));
-        Assert.All(Cases.TakeLast(8), static c => Assert.True(c.BoundOwners > 0, c.Id));
+        Assert.Equal(8, Cases.Count(static c => c.BoundOwners > 0 && !c.InMixedFootprintSeries));
+        Assert.All(Cases.SkipLast(6).TakeLast(8), static c => Assert.True(c.BoundOwners > 0 && c.AbsentOwners == 0, c.Id));
         Assert.All(Cases.Where(static c => c.BoundOwners > 0), static c => Assert.False(c.DeclaresApply, c.Id));
-        Assert.Equal(92, CleanCases.Count);
+
+        // The mixed-footprint series: that shape inside half as many enclosing owners, with absent owners read too, last.
+        // Its counts put the root's present and missing memberships together at and past the limit in the re-entry case,
+        // and in the control one owner later.
+        const int half = full / 2;
+        var mixed = reentry.Where(static c => c.InMixedFootprintSeries).ToList();
+        Assert.Equal([half - 2, half - 1, half], mixed.Select(static c => c.AbsentOwners));
+        Assert.All(mixed, static c => Assert.Equal(
+            (Binding.WrappedBoth, Route.Qualified, InsideReader.Member, OutsideReader.Deeper, OutsideRoute.Qualified, half, false, false),
+            (c.Binding, c.Route, c.Inside, c.Outside, c.OutsideRoute, c.BoundOwners, c.Recovering, c.ReaderInM)));
+        Assert.Equal(6, Cases.Count(static c => c.InMixedFootprintSeries));
+        Assert.All(Cases.TakeLast(6), static c => Assert.True(c.InMixedFootprintSeries, c.Id));
+        Assert.Equal(98, CleanCases.Count);
     }
 
     /// <summary>
@@ -180,7 +198,8 @@ public sealed class ConsultedLevelReentryFamilyTests
     /// re-entry case whose factors are all at their first level, which is the landing tests' row-reader shape, and the
     /// absence series starts at the landing tests' deeper shape, verbatim. Every other case is a different program to
     /// the front end: no two cases publish the same parse and requirement fingerprints, and the readers the landing
-    /// protects sit at six different positions, and at four more inside the bound-owner series' enclosing owners.
+    /// protects sit at six different positions, and at five more inside the enclosing owners of the bound-owner and
+    /// mixed-footprint series.
     /// </summary>
     [Fact]
     public void TheFamily_HoldsTheSeedVerbatim_AndReachesDifferentCases()
@@ -207,10 +226,12 @@ public sealed class ConsultedLevelReentryFamilyTests
             .ToList();
         Assert.Equal(["#/#/X", "#/M/#/X", "#/M/P/R/X", "#/M/P/X", "#/P/R/X", "#/P/X"], protectedReaders);
 
-        // The bound-owner series' readers: P.R.X in M, inside each count of enclosing owners.
-        Assert.All(Cases.Where(static c => !c.IsControl && c.BoundOwners > 0), static c => Assert.Equal(
+        // The readers of the bound-owner and mixed-footprint series: P.R.X in M, inside each count of enclosing owners.
+        var enclosed = Cases.Where(static c => !c.IsControl && c.BoundOwners > 0).ToList();
+        Assert.All(enclosed, static c => Assert.Equal(
             "#/" + string.Concat(Enumerable.Range(1, c.BoundOwners).Select(static k => FormattableString.Invariant($"W{k}/"))) + "M/P/R/X",
             string.Join("/", c.ExpectedDeclarations.Single(d => d.Name == "X").Path)));
+        Assert.Equal(5, enclosed.Select(static c => c.BoundOwners).Distinct().Count());
     }
 
     /// <summary>
@@ -387,7 +408,7 @@ public sealed class ConsultedLevelReentryFamilyTests
     public void TheBoundOwnerSeries_PassesTheFootprintLimit_WhileEveryAbsenceRecordStaysComplete()
     {
         const int full = PropertyExposureResolver.SettlementShare.MaxFootprint;
-        var series = Cases.Where(static c => c.BoundOwners > 0).ToDictionary(static c => (c.IsControl, c.BoundOwners));
+        var series = Cases.Where(static c => c.BoundOwners > 0 && !c.InMixedFootprintSeries).ToDictionary(static c => (c.IsControl, c.BoundOwners));
         Assert.Equal(8, series.Count);
         var exactKeyHits = new Dictionary<(bool Control, int Owners), long>();
         foreach (var ((control, owners), boundCase) in series)
@@ -438,6 +459,112 @@ public sealed class ConsultedLevelReentryFamilyTests
         var first = exactKeyHits[(false, full - 1)];
         Assert.Equal(2 * first, exactKeyHits[(false, full)]);
         Assert.Equal(first, exactKeyHits[(true, full)]);
+    }
+
+    /// <summary>
+    /// THE MIXED-FOOTPRINT SERIES: A REUSED SETTLEMENT PASSES ITS FOOTPRINT'S LIMIT ONLY WITH BOTH KINDS OF MEMBERSHIP. It
+    /// is the bound-owner series' program inside <c>MaxFootprint / 2</c> enclosing owners, whose <c>D</c> also reads the
+    /// member <c>V</c> of every absent owner <c>Qk</c> in a branch no run takes. At the program's root <c>D</c>'s walk
+    /// reads, as in the bound-owner series, the present membership of every enclosing owner, <c>M</c> and, in a re-entry
+    /// case, <c>L</c>, and also the missing membership of every <c>Qk</c>, which no level of either reader's chain holds:
+    /// each is an entry of the absence record too, which stays complete. The root reuses that settlement as in the
+    /// bound-owner series (an instrumented scratch build logged the exact-key reuse at 7 absent owners with a footprint
+    /// of 10 present and 7 missing memberships and a record of the 7 owners; the differential-observations receipts).
+    /// In every share mode and at every count:
+    /// <list type="bullet">
+    /// <item>no frame's absence record becomes unavailable and no kept settlement is refused for one, while in the sharing
+    /// modes reuses are tested against records that hold the absent owners;</item>
+    /// <item>in Footprint the reuse is an exact-key hit exactly when the root's present and missing memberships together
+    /// are past <c>SettlementShare.MaxFootprint</c>: from <c>MaxFootprint / 2 - 1</c> absent owners in the re-entry case
+    /// and at <c>MaxFootprint / 2</c> in the control, which reads one present membership fewer. At the limit the
+    /// settlement is a footprint candidate. One more absent owner puts the next level's footprint past the limit too,
+    /// and adds the same number of exact-key hits;</item>
+    /// <item>removing the <c>vk</c> reads leaves the missing memberships plus <c>M</c>'s and, in a re-entry case,
+    /// <c>L</c>'s. Removing the <c>Qk.V</c> reads instead leaves only the present memberships. Both twins reuse
+    /// footprint candidates at every count. Only the twin that reads <c>Qk.V</c> checks a nonempty absence record;</item>
+    /// <item>Footprint and ExactBoundOwners publish the unshared settlement's metadata, ExactBoundOwners keeps no
+    /// candidates and Unshared keeps nothing, for every case and both of its twins.</item>
+    /// </list>
+    /// </summary>
+    [Fact]
+    public void TheMixedFootprintSeries_PassesTheFootprintLimit_OnlyWithBothKindsOfMembership()
+    {
+        const int full = PropertyExposureResolver.SettlementShare.MaxFootprint;
+        const int half = full / 2;
+        var series = Cases.Where(static c => c.InMixedFootprintSeries).ToDictionary(static c => (c.IsControl, c.AbsentOwners));
+        Assert.Equal(6, series.Count);
+        var exactKeyHits = new Dictionary<(bool Control, int Owners), long>();
+        foreach (var ((control, absent), mixedCase) in series)
+        {
+            // What D's walk reads at the root: every enclosing owner, M and, where U reads z, L present; every Qk missing.
+            var present = mixedCase.BoundOwners + (control ? 1 : 2);
+            Assert.True(present < full && absent < full, mixedCase.Id);
+            var boundReads = string.Concat(Enumerable.Range(1, mixedCase.BoundOwners).Select(static k => FormattableString.Invariant($" + v{k}"))) + " } }";
+            var absentReads = "if(false, " + string.Join(" + ", Enumerable.Range(1, absent).Select(static k => FormattableString.Invariant($"Q{k}.V"))) + ", 0)";
+            Assert.Contains(boundReads, mixedCase.Source, StringComparison.Ordinal);
+            Assert.Contains(absentReads, mixedCase.Source, StringComparison.Ordinal);
+            string[] twins =
+            [
+                mixedCase.Source.Replace(boundReads, " } }", StringComparison.Ordinal),
+                mixedCase.Source.Replace(absentReads, "0", StringComparison.Ordinal),
+            ];
+            var reference = Landing.Parse(mixedCase.Source, Mode.Unshared);
+            var twinReferences = twins.Select(static twin => Landing.Parse(twin, Mode.Unshared)).ToArray();
+            foreach (var mode in new[] { Mode.Footprint, Mode.ExactBoundOwners, Mode.Unshared })
+            {
+                var label = $"{mixedCase.Id}, {mode}";
+                var reader = mode == Mode.Unshared ? reference : Landing.Parse(mixedCase.Source, mode);
+                var twinReaders = mode == Mode.Unshared ? twinReferences : [.. twins.Select(twin => Landing.Parse(twin, mode))];
+                Assert.Empty(reader.Diagnostics);
+                Assert.Equal(reference.Metadata, reader.Metadata);
+                for (var t = 0; t < twins.Length; t++)
+                {
+                    Assert.Empty(twinReaders[t].Diagnostics);
+                    Assert.Equal(twinReferences[t].Metadata, twinReaders[t].Metadata);
+                }
+
+                foreach (var observed in twinReaders.Select(static twin => twin.Observations).Prepend(reader.Observations))
+                {
+                    Assert.Equal(0L, observed.SettlementAbsenceOverflows);
+                    Assert.Equal(0L, observed.SettlementAbsenceRefusals);
+                    if (mode == Mode.Unshared)
+                    {
+                        Assert.Equal(0L, observed.SettlementShareStores);
+                        Assert.Equal(0L, observed.SettlementShareHits);
+                        Assert.Equal(0L, observed.SettlementAbsenceTests);
+                    }
+                    else
+                    {
+                        Assert.True(observed.SettlementShareHits > 0, $"{label}: expected reuse in the case and each twin");
+                        if (mode == Mode.ExactBoundOwners)
+                            Assert.Equal(0L, observed.SettlementShareCandidateHits);
+                    }
+                }
+
+                if (mode == Mode.Unshared)
+                    continue;
+
+                Assert.True(reader.Observations.SettlementAbsenceTests > 0, $"{label}: expected a check of the absent owners");
+                Assert.True(twinReaders[0].Observations.SettlementAbsenceTests > 0, $"{label}: the twin still reads Qk.V");
+                Assert.Equal(0L, twinReaders[1].Observations.SettlementAbsenceTests);
+                if (mode == Mode.ExactBoundOwners)
+                    continue;
+
+                var hits = ExactKeyHits(reader.Observations);
+                Assert.True((present + absent > full) == (hits > 0),
+                    $"{label}: {hits} exact-key hits at {present} present and {absent} missing memberships");
+                Assert.All(twinReaders, twin => Assert.Equal(0L, ExactKeyHits(twin.Observations)));
+                exactKeyHits.Add((control, absent), hits);
+            }
+        }
+
+        // The re-entry case is one membership past the limit at half - 1 absent owners and two at half; the control one at half.
+        var first = exactKeyHits[(false, half - 1)];
+        Assert.Equal(2 * first, exactKeyHits[(false, half)]);
+        Assert.Equal(first, exactKeyHits[(true, half)]);
+
+        static long ExactKeyHits(FrontEndTraversalObservations observed)
+            => observed.SettlementShareHits - observed.SettlementShareCandidateHits;
     }
 
     /// <summary>
@@ -655,7 +782,11 @@ public sealed class ConsultedLevelReentryFamilyTests
             {{full + 1}} owners. The bound-owner series sets the qualified member/deeper program inside {{full - 3}} to {{full}}
             enclosing owners `Wk(vk)` whose parameters `U` also reads, each owner's output its call of the next, so the
             inside reader's reference is settled again above `L` with those owners bound and their memberships read.
-            In every control `U` reads `m` and omits `z`. Both sides of the bound-owner pairs also read every `vk`.
+            The mixed-footprint series sets that program inside {{full / 2}} enclosing owners, with `D` also reading
+            {{full / 2 - 2}} to {{full / 2}} absent owners in a branch no run takes (`if(false, Q1.V + …, 0)`), so the
+            root's footprint holds present and missing memberships together.
+            In every control `U` reads `m` and omits `z`. Both sides of the bound-owner and mixed-footprint pairs also
+            read every `vk`.
             The frontend fuzz seed `px_consulted_level_reentry` is the case `{{SeedId}}`, verbatim.
 
             Generated {{Cases.Count}}, admitted {{Cases.Count}}, checked {{CleanCases.Count}}. Every case passes the
@@ -696,8 +827,8 @@ public sealed class ConsultedLevelReentryFamilyTests
             builder.Append(Guard(reentryCase)).Append('\n');
         }
 
-        SemanticExplorerLeanArtifactTests.AppendCountGuard(builder, "familyCaseIds", [.. CleanCases.Select(static c => c.Id)], 92,
-            "The generated clean cases: the base's re-entry cases and their outer-binding controls, then qualified re-entry, the absence series, the shared-settlement series and the bound-owner series, each re-entry cases first.");
+        SemanticExplorerLeanArtifactTests.AppendCountGuard(builder, "familyCaseIds", [.. CleanCases.Select(static c => c.Id)], 98,
+            "The generated clean cases: the base's re-entry cases and their outer-binding controls, then qualified re-entry, the absence series, the shared-settlement series, the bound-owner series and the mixed-footprint series, each re-entry cases first.");
         builder.Append("end ConsultedLevelReentryFamily\n");
         return builder.ToString();
     }

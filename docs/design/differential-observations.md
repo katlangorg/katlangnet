@@ -1775,7 +1775,7 @@ tests) runs in about 2 s.
 temps, failing temps or handovers (the F01 table covers them). It also leaves
 out host operations, cancellation and resource limits.
 
-## Consulted-level re-entry family (2026-12-02; extended 2026-12-03 and 2026-12-04)
+## Consulted-level re-entry family (2026-12-02; extended 2026-12-03, 2026-12-04 and 2026-12-06)
 
 The witness family of THE CONSULTED LEVEL IS A LANDING
 (`language-rules/evaluator-and-hosting.md`): a small deterministic generator
@@ -1796,7 +1796,8 @@ Q-59 corpus comparison, and its module runs no program.
 
 **The family.** Every program declares `L(z)` with `open T.U`. `U`, declared in
 `L`'s own member `T`, reads a binding by its bare name. `D` reads `U`'s `C`
-through the open and adds either `0` or the absence series' call to `Apply`.
+through the open and adds `0`, the absence series' call to `Apply`, or the
+mixed-footprint series' `if(false, Q1.V + …, 0)`.
 `L`'s output is its inside reader `B`, `N(2)` for the nested holder, or
 `B + Missing` in the recovery tree.
 
@@ -1806,11 +1807,11 @@ through the open and adds either `0` or the absence series' call to `Apply`.
 | Inside holder | `public B = …`; a block held by a call argument, `Apply({ public K = … ⏎ K })`; a block held by a list item, `[{ public K = … ⏎ K }][0]`; `L`'s own member `N(w) = { public B = … + w ⏎ w }` (absence series only) |
 | Outside reader, after `L` | an output row's block, `{ public X = Apply(L.D) ⏎ X }.X`; a sibling's member, `P(p) = { public X = L.D ⏎ p }` with the row `L(1)`; one level further down, in `P`'s `R(r)`, with the row `L(1) + P(3)` |
 | Outside route | `L.D`; `A.D` through the alias beside `L`; `M.L.D` |
-| Binding | Re-entry reads `L`'s own `z` at the root, `z` inside `M(m)`, or `z + m`. Controls read `M`'s `m` and omit `z`. Both sides of the bound-owner pairs also read every enclosing `vk`. |
-| Absent owners (absence and shared-settlement series only) | none, 16 (`SettlementShare.MaxFootprint`) or 17 root-level owners `Qk(ak) = { public V = ak ⏎ V }` in the absence series, 15, 16 or 17 in the shared-settlement series, with `D` reading `C + Apply([Q1.V, …])` |
+| Binding | Re-entry reads `L`'s own `z` at the root, `z` inside `M(m)`, or `z + m`. Controls read `M`'s `m` and omit `z`. Both sides of the bound-owner and mixed-footprint pairs also read every enclosing `vk`. |
+| Absent owners (absence, shared-settlement and mixed-footprint series only) | none, 16 (`SettlementShare.MaxFootprint`) or 17 root-level owners `Qk(ak) = { public V = ak ⏎ V }` in the absence series, 15, 16 or 17 in the shared-settlement series, with `D` reading `C + Apply([Q1.V, …])`; 6, 7 or 8 in the mixed-footprint series, with `D` reading `C + if(false, Q1.V + …, 0)` |
 | Recovery (one case and its control) | `open T.U, Nowhere, Apply`, the row `B + Missing`, and the sibling `P(p)` without its output row |
 | `M`'s own reader (shared-settlement series only) | `public Z = M.L.D + m`, declared in `M` after `P` |
-| Enclosing owners (bound-owner series only) | 13, 14, 15 or 16 (`MaxFootprint - 3` to `MaxFootprint`) owners `Wk(vk)` nested around `M`, the first outermost. Each one's output is its call of the next, `Wk(k)`, and the innermost's is `M(1)`. `U` also reads every `vk`, and the program declares no `Apply` |
+| Enclosing owners (bound-owner and mixed-footprint series only) | 13, 14, 15 or 16 (`MaxFootprint - 3` to `MaxFootprint`) owners `Wk(vk)` nested around `M` in the bound-owner series, 8 (`MaxFootprint / 2`) in the mixed-footprint series, the first outermost. Each one's output is its call of the next, `Wk(k)`, and the innermost's is `M(1)`. `U` also reads every `vk`, and the program declares no `Apply` |
 
 The base's 27 re-entry cases take every (inside route, holder, outside reader)
 of the first three routes and holders once. Their binding is `(r + i + o) mod 3`
@@ -1828,9 +1829,11 @@ Lean definitions:
 | Recovery tree | 1 | the sibling-member reader at the root (`z`, `L.D` both ways) with four front-end diagnostics |
 | Shared-settlement series (2026-12-04) | 3 | the absence series' program with `M`'s own reader `Z`, at 15, 16 and 17 absent owners |
 | Bound-owner series (2026-12-04) | 4 | the qualified member holder with the deeper reader (`z + m`, `M.L.D` both ways) inside 13, 14, 15 and 16 enclosing owners whose parameters `U` reads |
+| Mixed-footprint series (2026-12-06) | 3 | the bound-owner series' program inside 8 enclosing owners, with `D` also reading the members of 6, 7 and 8 absent owners in a branch no run takes |
 
-With a control for each re-entry case, the family has 94 cases; 92 are clean
-(86 and 84 before the bound-owner series).
+With a control for each re-entry case, the family has 100 cases; 98 are clean
+(94 and 92 before the mixed-footprint series, 86 and 84 before the bound-owner
+series).
 
 **Expectations, constructed from the exposure rule.** `D`, `U` and the inside
 readers `B` and `K` require the binding at their own positions: `z` at `L`, `m`
@@ -1840,7 +1843,7 @@ above `L`. The outside reader keeps only what its own check site reaches (Q1):
 never `L`'s `z`, `m` when `M` binds it, and `R`'s `r`. For the same reason `D`
 requires no absent owner's `ak`, while each `Qk.V` requires its own. `M`'s own
 reader `Z` is such an outside reader at `M` itself and adds `m`, so it requires
-`m` at position 0 alone. In the bound-owner series `U` also reads every
+`m` at position 0 alone. In the bound-owner and mixed-footprint series `U` also reads every
 enclosing owner's `vk`, so each declaration that requires what is bound above
 `L` requires every `vk` too: the innermost owner's one level above `m`, and each
 further owner's a level higher. `M` requires them from position 0, each `Wk`
@@ -1848,8 +1851,9 @@ requires the parameters of the owners around it, and the outermost owner is
 exported. Every other declaration is exported, and the recovery
 tree's declarations are classified like their clean counterparts'. In the base and the nine qualified pairs, `B` is
 `1`, or `Apply`'s `0` when `K` is a call argument. The row reader's row is `0`,
-and the series' row `L(1) + P(3)`, which is `N(2) + R(3)`, is `5`. The
-bound-owner series' row is `B + R(3)`, `4`. The recovery
+and the series' row `L(1) + P(3)`, which is `N(2) + R(3)`, is `5`. The row of
+the bound-owner and mixed-footprint series is `B + R(3)`, `4`: no run takes the
+branch that reads the absent owners. The recovery
 tree's diagnostics and their spans are constructed too, in reporting order:
 `ExplicitParametersRequireOutput` at `P`'s `p`, `UndeclaredIdentifier` at
 `Missing`, `UnresolvedOpenTarget` at `Nowhere` and `IllegalInOpen` at `Apply`,
@@ -1863,17 +1867,18 @@ the Q-59 corpus walk exclude them as invalid front-end programs.
 
 | Check | Side | Cases |
 | --- | --- | --- |
-| Frontend fuzz target (`FrontEndInvariants.Check`), with wrapper parity and input independence sampled; every source is load-free and skips module stages 8 and 9 | C# | 94 |
-| Exactly the constructed diagnostics (none, or the recovery tree's four); Footprint and ExactBoundOwners publish the Unshared settlement's diagnostics and metadata; no unsupplied requirement | C# | 94 |
-| Every declaration's classification, names and owner positions against the constructed ones | C# | 94 |
-| Value on both engines and the async twin against the constructed one, or a `ParseFailure` with the constructed diagnostics | C# | 94 |
+| Frontend fuzz target (`FrontEndInvariants.Check`), with wrapper parity and input independence sampled; every source is load-free and skips module stages 8 and 9 | C# | 100 |
+| Exactly the constructed diagnostics (none, or the recovery tree's four); Footprint and ExactBoundOwners publish the Unshared settlement's diagnostics and metadata; no unsupplied requirement | C# | 100 |
+| Every declaration's classification, names and owner positions against the constructed ones | C# | 100 |
+| Value on both engines and the async twin against the constructed one, or a `ParseFailure` with the constructed diagnostics | C# | 100 |
 | The absence record's limit, through `SettlementAbsenceOverflows` in every share mode (below) | C# | the 6 absence-series cases |
 | A reused record: overflows, frames, exact-key hits and refusals with and without `Z`'s read, in every share mode (below) | C# | the 6 shared-settlement cases |
 | A reused settlement past its footprint's limit with every absence record complete: exact-key hits, overflows and refusals with and without `U`'s reads of the enclosing owners, in every share mode (below) | C# | the 8 bound-owner cases |
+| A reused settlement past its footprint's limit only with its present and missing memberships together: exact-key hits, overflows, refusals and absence tests, with and without `U`'s reads of the enclosing owners and with and without `D`'s reads of the absent owners, Footprint and ExactBoundOwners against Unshared (below) | C# | the 6 mixed-footprint cases |
 | A host-built level that names what `D` reads: no requirement, no overflow, the same metadata in every share mode (below) | C# | the shared-settlement program at 15, 16 and 17 names, re-rooted (not a family case) |
-| Structural preflight admits the tree; plan-retention gate verdict (none may capture calls) | C#, Lean `MayCaptureCallsCorpus.lean` | 92 |
-| Lean's own derivation (`derivedExposures`, carried metadata erased) states the constructed classification of every declaration (`derivesExactly`) | Lean | 92 |
-| Q-59: the carried metadata is the derived one (`disagreements`), and the missing-capture, spurious-capture and wrong-owner controls hold (`failedControls`) | Lean `ExposureJudgmentCorpus.lean` | 92, all controlled |
+| Structural preflight admits the tree; plan-retention gate verdict (none may capture calls) | C#, Lean `MayCaptureCallsCorpus.lean` | 98 |
+| Lean's own derivation (`derivedExposures`, carried metadata erased) states the constructed classification of every declaration (`derivesExactly`) | Lean | 98 |
+| Q-59: the carried metadata is the derived one (`disagreements`), and the missing-capture, spurious-capture and wrong-owner controls hold (`failedControls`) | Lean `ExposureJudgmentCorpus.lean` | 98, all controlled |
 
 *The controls' counts are pinned per list (2026-12-04).* Until then
 `ExposureJudgmentCorpus.lean` pinned the number of programs its controls change
@@ -1893,12 +1898,16 @@ programs and 92 of 92 here: 399 of 4,435. The first five counts match Lean's
 earlier `controlled` results. The re-entry list gained eight controlled programs,
 up from 84. The six equalities are checked by `lake build KatLangArityLaws`. The generator's class
 keeps the counts as floors (`ControlRatchet_EverySourceListKeepsItsProgramsWithLocalOnlyMembers`).
+On 2026-12-06, with the mixed-footprint series, they are 163 of 755, 66 of
+2,808, 44 of 735, 0 of 12, 36 of 36 and 98 of 98: 407 of 4,444. The other
+changes are three language-spec programs added on 2026-12-05 and 2026-12-06,
+two of them with a local-only member, and the floors now equal these counts.
 
-**Different cases.** The 94 programs publish 94 different parse and requirement
+**Different cases.** The 100 programs publish 100 different parse and requirement
 fingerprints. The protected outside readers `X` sit at six positions: the root's
 row block, `P.X` and `P.R.X`, and the same three inside `M`; the shared-settlement
-series adds `M`'s own reader `Z`, and the bound-owner series puts `M.P.R.X`
-inside 13 to 16 enclosing owners. Inside readers select the same member through
+series adds `M`'s own reader `Z`, the bound-owner series puts `M.P.R.X`
+inside 13 to 16 enclosing owners, and the mixed-footprint series inside 8. Inside readers select the same member through
 four routes from four holders. The four hand-written shapes have no alias route,
 list holder, deeper reader at the root, outer-binding control, absent owner,
 reader declared in `M` itself, enclosing owner or diagnostic.
@@ -2105,6 +2114,57 @@ live summary of `Apply` and was not kept, and the first exact-key hit came one
 owner later. Hence the reads are in `U`'s binding row and the series declares
 no `Apply`.
 
+*The mixed-footprint series: present and missing memberships together
+(2026-12-06).* The bound-owner series reads present memberships only, and the
+absence and shared-settlement series read missing ones only. This series
+reuses a settlement whose footprint passes the limit only with both kinds. It
+is the bound-owner series' program inside 8 enclosing owners, with `D` also
+reading `Q1.V + … + Qq.V` of 6, 7 or 8 root-level owners in the branch of
+`if(false, …, 0)` that no run takes. At the root `D`'s walk reads a present
+membership for every enclosing owner, for `M` and, in the re-entry case, for
+`L`, as in the bound-owner series. It also reads a missing membership for every
+`Qk`, which no level of either reader's chain holds, so each `Qk` is an entry
+of the absence record as well. So the re-entry case reads 16, 17 and 18
+memberships at the root and the control 15, 16 and 17, while either kind alone
+stays at 10 or fewer and no absence record holds more than the `Qk` and `L`.
+The instrumented copy logged every exact-key reuse with the composition of the
+settlement it took, all of them `D`'s seed under its exact bound-owner key. At 7
+absent owners the root's has 10 present and 7 missing memberships and a
+complete record of the 7 owners. At 8 the root's has 10 and 8, and `W1`'s
+level's 9 and 8. The control's at 8 has 9 and 8, at the root. No exact entry
+was replaced in any mode. Footprint:
+
+| Absent owners | Memberships at the root: re-entry, control | Exact-key hits: re-entry | Control | Settlement frames: re-entry | Control | Absence tests: re-entry | Control |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 6 | 16, 15 | 0 | 0 | 655 | 636 | 108 | 98 |
+| 7 | 17, 16 | 1 | 0 | 720 | 697 | 122 | 111 |
+| 8 | 18, 17 | 2 | 1 | 785 | 760 | 136 | 123 |
+
+ExactBoundOwners counts 46, 52 and 58 hits in the re-entry case and 46, 51 and
+57 in the control, none a candidate hit, and keeps 254, 278 and 302 exact
+entries without replacing one. Unshared settles 686, 756 and 826 frames (686,
+754 and 824). In every mode no absence record becomes unavailable and no kept
+settlement is refused for its record. `TheMixedFootprintSeries_PassesTheFootprintLimit_OnlyWithBothKindsOfMembership`
+asserts the relations, not the numbers: an exact-key hit exactly when the
+root's present and missing memberships together are past `MaxFootprint`, twice
+as many one absent owner later, the control one owner behind, and absence tests
+in both sharing modes but none in Unshared. It runs two twins of every case.
+With `U` reading `z + m` alone, the root still reads two present memberships
+(`M` and `L`) and all the missing ones. The outer-binding control reads only
+`M` among those two. With `D` reading `C + 0`, the root reads the present
+memberships alone. Both twins reuse footprint candidates at every count. Only
+the twin that still reads `Qk.V` checks a nonempty absence record, and neither
+twin has an exact-key hit in Footprint. Every case and twin publishes the Unshared diagnostics and metadata
+in Footprint and ExactBoundOwners (the scratch probe saw one metadata hash per
+program over all 18 programs and three modes), every run returns `4`, and all
+six cases join the Q-59 comparison. The shape was chosen on the scratch round
+of 2026-12-06 (48 variants: 7 or 8 enclosing owners with 7 or 8 absent owners,
+15 absent owners alone and 14 enclosing owners alone, each as a re-entry case,
+a control and a `z + m` twin). With the absent owners passed to an `Apply`
+declared at the root, the first exact-key hit came one absent owner later, as
+the bound-owner round saw with `Apply([v1, …])`. With `Apply` declared in `L`
+the counts equal the dead branch's, which declares nothing more.
+
 **Without the landing (scratch, 2026-12-02; not in the suite).** Two exports
 of `e4731b63`: production, whose `PropertyExposureResolver.cs` is byte-identical
 to this revision's (SHA-256 `d1eb69bd…`), and the same tree without the guarded
@@ -2288,19 +2348,112 @@ re-rooted program is a re-entry program and its `X` gains `z@-1` in
 ExactBoundOwners. Neither record mutation touches the bound-owner series, whose
 absence records never fill.
 
+**The mixed-footprint series without the landing, and the limit's mutations
+(scratch, 2026-12-06; not in the suite).** Copies of the working tree over
+`01faea9e`, with this change's generator, tests and Lean module, made without
+any Git operation. The production resolver is still `d1eb69bd…`. An
+instrumented copy (`9b947aad…`) logs every settlement kept, reused, replaced or
+refused, with the present and missing memberships it read; its landing-removed
+twin (`037b065f…`) differs from it by the guarded call alone. A plain copy and
+three mutants of it ran the test sets below.
+
+- *Probe of the 100 family sources* (300 blocks per build: diagnostics,
+  metadata, unsupplied requirements, counters and run values). With the landing
+  every source publishes one metadata in all three modes, with nothing
+  unsupplied. Without it 48 re-entry cases change, in 94 (case, sharing mode)
+  blocks, each by `z@-1` on the outside reader, and no control (0 of 50): the
+  45 cases of the bound-owner round and the mixed-footprint series' three, in
+  both sharing modes, except the shared-settlement cases at 15 and 16 owners,
+  which again change in ExactBoundOwners alone. The runs of the 12 row-reader
+  cases become `LocalOnlyProperty(X)`. The mixed-footprint cases need the
+  landing for their base shape's reason: the outside reader in `P.R` takes the
+  inside reader's settlement of `D`'s seed. Over that series and its twins (18
+  programs, 54 blocks) neither log holds a replaced exact entry, so they change
+  without the one-entry rule taking part.
+- *The family's tests on the landing-removed copy*: 66 of 209 fail. Admission
+  fails on the 48 changed cases, the run test on the 12 row readers, and the
+  Lean-module test, all four series tests and the host-built control fail too;
+  the mixed-footprint test fails at its comparison with Unshared (`X` gains `z`).
+  Among the lower-level classes the 7 landing tests fail, of 105.
+- *Lean*. That copy's regenerated module (454,404 bytes, with the same 99
+  guards) differs from this one in exactly 45 lines. Each is a clean re-entry
+  tree whose `X` carries `z` among its required names at no owner position
+  (`("z", none)`): the 46 cases that change in Footprint, less the recovery
+  tree. A check file per module, the module under another namespace plus the
+  Q-59 comparison of its carried trees (`exposureAgrees` with the C# prelude),
+  ran with `lake env lean` in the checkout's built environment (about 35 s
+  each). Every derivation guard holds on both modules. On the landing-removed
+  module the comparison reports exactly those 45 cases, the four bound-owner
+  re-entry cases (`bound-13` to `bound-16`) and the three mixed-footprint ones
+  among them, and on this module none. For each of `bound-13`, `bound-14`,
+  `bound-15` and `bound-16`, both C# sharing modes gave the outside reader
+  `X` the extra capture `z@-1`. Unshared kept its original captures and the
+  production-mode run still returned `4` on the scratch build. Lean derived
+  the original capture list in all four cases. The two shared-settlement trees
+  that change only in ExactBoundOwners are included in both modules, carrying
+  Footprint's unchanged metadata.
+- *Census of the single-entry policy, with the landing* (the instrumented
+  copy, Debug, each parse cancelled after 30 s). Every source of the
+  differential corpora — 891 language-spec, 2,821 explorer, 744 generated, the
+  100 family cases and 103 frontend seeds — and the 24,000 archived fuzz
+  programs of the off-chain differential were parsed in all three modes. On the
+  4,659 corpus programs the three modes publish the same diagnostics and
+  metadata, and no exact entry is replaced in any mode. Of the archive, 23,986
+  programs returned within the cap in every mode. Their metadata differs from Unshared's in 19
+  (program, mode) pairs of 12 programs, each one a refusal of the reference by
+  the static work bound (`StaticStructureLimitExceeded` in place of the tree):
+  Unshared in all 12, ExactBoundOwners as well in 5, while Footprint completes
+  every one. The 14 programs that passed the 30 s cap ran again on the plain
+  copy (all within 13 s): 7 publish one metadata in all three modes (3 of them
+  refused by the work bound in every mode), and in the other 7 the reference is
+  refused again (Unshared in 7, ExactBoundOwners in 3). The 38 follow-up records
+  cover 37 distinct programs because `f33_04210` occurs in both input lists.
+  Both sharing modes complete on 26 of these programs and publish the same
+  diagnostics, classifications and captures, including the complete requirement
+  fingerprints of nested declarations. As on 2026-11-29, a pair refused by the work bound is excluded:
+  no completed classification or capture differs. Footprint, production's
+  share, replaced no exact entry in any program. ExactBoundOwners replaced 127
+  entries in 12 archived programs, every one of them malformed (13 to 137
+  front-end diagnostics) and every one publishing Unshared's metadata. In two
+  of them a key was replaced more than once in one parse: `g22_04637` (13 keys,
+  two to four times each; 3,506, 5,169 and 6,722 settlement frames in
+  Footprint, ExactBoundOwners and Unshared) and `f33_05180` (one key twice;
+  193, 251 and 316 frames). An independent replay of the 37 sources returned
+  results for all 111 parses, including static work refusals, with the landing
+  enabled and no timing cutoff. It counted each
+  successful replacement by cache instance and the same `SettlementShare.Key`
+  equality the exact-entry dictionary uses. This supplies the missing counts
+  for the timed-out modes and verifies the repeated keys independently of their
+  printable labels. Of the 13 repeated keys in `g22_04637`, eleven were
+  replaced twice and two four times.
+- *The limit's mutations*. Each mutant changes how
+  `PendingResolution.Frame.NoteMembership` limits the footprint, matched
+  exactly once. Each ran the family class (209 tests), the three lower-level
+  classes (105) and the wider set of every test whose full name contains
+  `Exposure` or `Settlement` with `FrontEndCaptureOwnerDepthInvariantTests`
+  (1,136), all of which pass on the plain copy.
+
+| Mutation | Family class fails | Lower-level classes fail | Wider set fails |
+| --- | --- | --- | --- |
+| The limit counts the owners bound instead of the memberships read: every membership is recorded, and a settlement with more than 16 bound owners keeps no footprint (`Complete`) | 3: the bound-owner test at its twin, whose `U` reads none of the enclosing owners' parameters and must take no exact-key hit; the mixed-footprint test (`absent-7`: no exact-key hit at 10 present and 7 missing memberships); the shared-settlement test (no exact-key hit from `Z`'s read at 16 owners) | 2: `AnOverCapFootprint_FallsBackToExactKeys` (6,092 frames past the limit against 4,874 under it), `FootprintWork_StaysProportionalToTheFrames` (refused with `StaticStructureLimitExceeded`) | 15: the shared-settlement test and 14 frame, footprint-work and retained-weight bounds |
+| The limit counts present memberships alone | 2: the mixed-footprint test (`absent-7`, as above) and the shared-settlement test, whose reused settlement binds no owner | 0 | 1: the shared-settlement test alone |
+| The limit counts each kind separately (16 present and 16 missing memberships are still a footprint) | 1: the mixed-footprint test (`absent-7`, as above) | 0 | 0 |
+
 **Which cases distinguish what.**
 
 | Regression | Distinguished by |
 | --- | --- |
-| The landing removed | 45 re-entry cases (2026-12-04, with the bound-owner series; 41 before it): admission (the frontend invariant or the metadata comparison), the 12 row readers' runs, all three series tests and the host-built control. Lean Q-59 saw the 38 clean ones that change in Footprint (2026-12-03); the shared-settlement cases at 15 and 16 owners change in ExactBoundOwners only, so only the C# mode comparison sees them |
+| The landing removed | 48 re-entry cases (2026-12-06, with the mixed-footprint series; 45 with the bound-owner series, 41 before it): admission (the frontend invariant or the metadata comparison), the 12 row readers' runs, all four series tests and the host-built control. Lean Q-59 saw the 45 clean ones that change in Footprint (2026-12-06; 38 on 2026-12-03); the shared-settlement cases at 15 and 16 owners change in ExactBoundOwners only, so only the C# mode comparison sees them |
 | An absence record past its limit truncated instead of unavailable | the absence-series counter assertions in Footprint distinguish the observed truncation build. The 17-owner re-entry case also changes its published classification when the landing is removed as well |
 | An unavailable record answering another site | the shared-settlement series at 16 and 17 owners: admission (both sharing modes) and the series test's refusal count. At the lower level, `AnUnavailableAbsenceRecord_AnswersItsOwnSiteOnly_AndIsNeverReadAsEmpty` and the check-site test |
 | A reused result's unavailable record absorbed as its empty one | the series test's overflow assertion alone: no published change in the family, and no other failure among 1,133 exposure and settlement tests |
 | A footprint past its limit truncated instead of exact | the shared-settlement test's exact-key hit assertion, the bound-owner test's (no absence record involved), `AnOverCapFootprint_FallsBackToExactKeys` and three `ExposureSettlementFrameChargeTests`; no published change in the family |
 | The footprint's limit moved by one membership, either way | the bound-owner test at the first count past the moved limit (17 memberships with no exact-key hit, or 16 with two), the shared-settlement test and `AnOverCapFootprint_FallsBackToExactKeys`. The shape test ties the series' owner counts to `MaxFootprint` |
-| The limit counting owners bound instead of memberships read | the bound-owner test's twin, which binds the same owners with `U` reading none of their parameters and must have no exact-key hit (not run as a mutation) |
+| The limit counting owners bound instead of memberships read | the bound-owner test's twin, which binds the same owners with `U` reading none of their parameters and must have no exact-key hit. Run as a mutation on 2026-12-06: the mixed-footprint and shared-settlement tests and two lower-level tests catch it too |
+| The limit counting present memberships alone | the mixed-footprint test (no exact-key hit at 10 present and 7 missing memberships) and the shared-settlement test, whose reused settlement binds no owner. The bound-owner series reads present memberships only and passes |
+| The limit counting each kind of membership separately | the mixed-footprint test alone: neither kind passes the limit by itself there |
 | The inside re-entry no longer crosses the limit | the absence-series test compares the inside reader alone at the limit and one past it, then removes that read at the same owner count. The shape test ties the generated owner counts to `MaxFootprint` |
-| Lost landing on the outer-binding controls | all 47 retain their published classification (2026-12-04; 43 before the bound-owner series) |
+| Lost landing on the outer-binding controls | all 50 retain their published classification (2026-12-06; 47 with the bound-owner series, 43 before it) |
 
 The earlier hand-written comparisons stay in
 `artifacts/validation/consulted-level-landing-2026-12-02/` (ignored). The
@@ -2312,7 +2465,11 @@ validation logs are in `artifacts/validation/consulted-level-mechanisms-2026-12-
 (ignored), and the bound-owner series' (the two exploration rounds, the
 production and landing-removed probes with their event logs summarized, the
 host-built probe, the seven mutant runs and the validation logs) in
-`artifacts/validation/consulted-level-bound-owners-2026-12-04/` (ignored).
+`artifacts/validation/consulted-level-bound-owners-2026-12-04/` (ignored). The
+mixed-footprint round's (the exploration rounds, the probes of both builds,
+the Lean check files and their outputs, the agreement census, the mutant test
+summaries and the validation logs) are in
+`artifacts/validation/q59-mixed-2026-12-06/` (ignored).
 
 **The owner decisions of 2026-12-05.** The owner approved keeping both
 policies this family exercises. The two decisions are recorded separately, each
@@ -2353,11 +2510,39 @@ recorded with:
 | 2026-12-03 | the 80-case family, copies over `d6de3b3d` | 39 re-entry cases change, no control; the Q-59 comparison reports the 38 clean ones | scratch builds, not in the suite (The extension without the landing) |
 | 2026-12-04 | the 86-case family, copies over `45d8e5ac`: 258 (case, mode) records | 41 cases change (39 in Footprint, 41 in ExactBoundOwners), every one a re-entry case | the source report: the implementer's scratch mutant runs, and its reviewer's independent comparison of all 258 archived records, not a rerun of the mutant (The mechanisms without their rules) |
 | later on 2026-12-04 | the 94-case family, copies over `6b494372`: 282 blocks per build | 45 re-entry cases change, in 88 (case, sharing mode) blocks; all 47 outer-binding controls keep their classification | the bound-owner round (shared task `f37ad4c0fb3d4281812010f5812e86b3`, execution `2f99de173f3a4dbeae3cd1d32790c03d`, committed as `e12c01bb`): the implementer's instrumented probes, both traces parsed again by its reviewer (The bound-owner series without the landing) |
+| 2026-12-06 | the 100-case family, copies over `01faea9e`: 300 blocks per build | 48 re-entry cases change, in 94 (case, sharing mode) blocks; all 50 outer-binding controls keep their classification; the Q-59 comparison of the regenerated module reports the 45 clean ones that change in Footprint | the mixed-footprint round (Agents task `9d14a6d6ecbf446a8119b5fb070027bb`): the implementer's instrumented probes and Lean check files (The mixed-footprint series without the landing) |
 
 At that point C# checked all 94 cases, and Lean independently checked the 92
 valid elaborated programs among them (Generated, admitted and checked). The
 family's generator, tests and Lean module are unchanged from `e12c01bb` to
-`2f4ec505`, the `main` these decisions were recorded over.
+`2f4ec505`, the `main` these decisions were recorded over. Since 2026-12-06 the
+family has 100 cases: C# checks all of them and Lean the 98 clean ones.
+
+**The owner decision of 2026-12-06.** The owner approved Option 1: the
+exact-key share keeps ONE settlement per key, and an entry that does not hold
+from a new settlement's site gives way to it
+(`language-rules/evaluator-and-hosting.md`, ONE SETTLEMENT PER EXACT KEY). The
+rule, its explanation (THE ABSENCE RECORD) and its unit test
+(`SettlementsFromIncompatibleSites_AreKeptApart_AndAnExactEntryGivesWay`)
+already stated the policy, so no rule, program or classification changed. The
+landing and the recovery domain stay as decided on 2026-12-05. The evidence is
+production's: with the landing every family case, the mixed-footprint series
+and its twins included, publishes the Unshared diagnostics and metadata in both
+sharing modes, and the instrumented copy replaced no exact entry in any of the
+family's 300 blocks. Over the differential corpora and the 24,000 archived
+fuzz programs (Census of the single-entry policy, above) no completed
+classification or capture differs between the modes, and Footprint replaced no
+exact entry. ExactBoundOwners replaced entries only in malformed archived
+programs, which publish Unshared's metadata, and replaced one key more than once
+only in two of them. Such programs are refused at source evaluation and stay
+outside the judgment (the recovery decision above), so they are not the
+supported input the reopening condition asks for, and no benefit of keeping
+several settlements was measured. The one replacement the family has shown is
+the landing-removed comparison's (Why ExactBoundOwners alone changes at 15 and
+16 owners, above), scratch evidence of the lost landing and not production
+behavior. The question is reopened only if a supported input under these rules
+shows one key replaced repeatedly and a measurable benefit from keeping several
+applicable settlements per key.
 
 **Cost.** On 2026-12-02 the module was 132,712 bytes with 55 guards. `lake build
 CoreTests.ConsultedLevelReentryFamily` took 13 s, and rebuilding
@@ -2373,25 +2558,30 @@ module is 388,739 bytes with 93 guards: the eight new trees, 15 to 18 owners
 deep, are 120 KB of it. After an unrelated Lean commit the same command rebuilt
 93 modules in 26 minutes, in which the three took 41 s, 99 s and 131 s; the
 last now evaluates `controlled` on all six lists. The C# class (196 tests) runs
-in about 6 s.
+in about 6 s. With the mixed-footprint series, on 2026-12-06, the module is
+452,439 bytes with 99 guards: the six new trees, 10 owners deep with 6 to 8 more
+at the root, are about 63 KB of it. Elaborating a copy of the whole module with
+the Q-59 comparison of its 98 trees (`lake env lean`, the scratch check files
+above) takes about 35 s. The C# class (209 tests) runs in about 8 to 13 s.
 
 **Not covered.** A level a module load supplies, and the evaluator's view of a
 host-built tree. The recovery tree is C# only (above). No tree puts a name in
 an absence record through the exposure run, ordinary or host-built, so only the
 unit tests reach absent names (above). Every settlement key in the
-shared-settlement series binds no owner, and on its reused settlement the
-absence record and the bound-owner footprint cross their limits together. The
-bound-owner series crosses the footprint's limit alone, under one set of bound
-owners per level. A settlement past that limit that is asked under different
-bound owners and refused stays with the footprint tests above. The series
-reads present memberships only; a reused settlement whose footprint mixes
-present and missing owners past the limit is in neither series. The
-landing-removed trees of the bound-owner series were not regenerated in Lean:
-the Q-59 comparison last saw a landing-removed module on 2026-12-03. The
-recovery domain and the landing are kept by the owner decisions of 2026-12-05
-(above), each with the condition for revisiting it. Whether ExactBoundOwners
-should keep more than one settlement per key is still an owner question. The
-family pins today's classification only.
+shared-settlement series binds no owner, so its reused settlement's memberships
+are all missing ones, and its absence record and footprint cross their limits
+together. The bound-owner series crosses the footprint's limit with present
+memberships alone, under one set of bound owners per level, and the
+mixed-footprint series only with both kinds together, its absence records far
+from their limit. A settlement past that limit that is asked under different
+bound owners and refused stays with the footprint tests above. No family case
+replaces an exact entry while the landing is in place; the replacement the
+landing-removed comparison shows stays scratch evidence (above). The landing-removed
+trees are compared in Lean by scratch check files only (2026-12-02, 2026-12-03
+and 2026-12-06), never by the suite. The recovery domain, the landing and one
+settlement per exact key are kept by the owner decisions of 2026-12-05 and
+2026-12-06 (above), each with the condition for revisiting it. The family pins
+today's classification only.
 
 ## Module programs (MODULE-DIFF-1 pilot)
 
