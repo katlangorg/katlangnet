@@ -1344,10 +1344,16 @@ private theorem DialogueMinted.run {α : Type} {Q : MintWorld → α → Prop} {
       obtain ⟨z, hz, ht, hq⟩ := ih _ hnext
       exact ⟨z, (hle.trans hv).trans hz, ht, hq⟩
 
-theorem DialogueBodyMinted.endpoints (h : DialogueBodyMinted) : BodyMinted := by
-  intro rec hr c w hc s hs
+/-- The dialogue of a single production body suffices for that body's endpoint contract. -/
+theorem body_endpoint_of_dialogue {c : EvalCall} {w : MintWorld}
+    (h : ∀ s, MInv w s → DialogueMinted (fun v x => CallPostM v c x) w (body c s))
+    (rec : EvalRec) (hr : RecMinted rec) : MSound w (evalStep rec c) (fun v x => CallPostM v c x) := by
+  intro s hs
   rw [← body_run]
-  exact (h c w s hs hc).run rec hr
+  exact (h s hs).run rec hr
+
+theorem DialogueBodyMinted.endpoints (h : DialogueBodyMinted) : BodyMinted :=
+  fun rec hr c w hc => body_endpoint_of_dialogue (fun s hs => h c w s hs hc) rec hr
 
 /-- Worlds for an ordered list of actual entries. Each later world retains every earlier
     index, including when a later request no longer holds the earlier algorithm. -/
