@@ -10,8 +10,9 @@ are there. This note records what had stopped working by `a345bc9a`, how the fix
 the catalog sites re-derived against the current evaluator, the new `parent-lookup` group and the
 measurements of 2026-12-03; section 11 adds the case labels of 2026-12-04, section 12 the
 nearest-declaration specification case, the lexical order and the body admission order of
-2026-12-04, section 13 the duplicate refusal of 2026-12-05, and section 14 the cadence decided on
-2026-12-05: the catalog check in CI and the weekly campaign. Where the two disagree
+2026-12-04, section 13 the duplicate refusal of 2026-12-05, section 14 the cadence decided on
+2026-12-05: the catalog check in CI and the weekly campaign, and section 15 the test of 2026-12-06
+that runs the case labels and the `RequiredKillers` check on every pull request. Where the two disagree
 about the fixture, a catalog entry, a count or a duration, this note is the current one.
 
 ## 1. What had stopped working at `a345bc9a`
@@ -594,7 +595,8 @@ label of a guard of one of the working tree's corpora (a `(line N)` label names 
 refused `C#`, `the`, `R-1`, `Every`, `root__lbt [true]`, `(line 239)`, `hp-25a`, an unknown id and a
 witness id. The stock `parent-lookup-owner-wrapper` entry now requires `HP-25a` alongside its
 original LanguageSpec killer. Run `pwsh -NoProfile -File ./scripts/test-lean-model-mutant-labels.ps1`
-for the catalog check and focused positive and negative matching checks.
+for the catalog check and focused positive and negative matching checks. Section 15 describes the
+test that runs on every pull request.
 
 **The same mutations.** Labels do not enter a verdict or a count. Relabelling the failing guards
 recorded by the five final runs of 2026-12-03 (`...T155854Z-22628`, `...T170149Z-27664` and the
@@ -945,3 +947,87 @@ reach) and, as an owner decision, the groups split over alternate weeks.
 scheduled trigger, the dispatch form, the hosted duration of the campaign, the behaviour of the step timeout and
 the upload after it are therefore unobserved; the step timeout and the upload condition follow GitHub's
 documented behaviour.
+
+## 15. The case-label test (2026-12-06)
+
+Until now one check observed the case labels of section 11 automatically: the catalog check of
+section 14, which fails when one of the 20 ids the stock catalog requires (six of them host-parent
+cases) is no longer the label of a guard. It does not notice a comment that becomes a label, and
+nothing ran the refusal of an invalid `RequiredKillers` id. `LeanMutationRunnerCaseLabelTests`
+(`dotnet/tests/KatLang.Tests/Infrastructure/`, fast tier, so the .NET phase of every pull request and
+push) now runs the runner itself over fixture corpora. The runner, the catalog, the generators and
+the corpora are unchanged.
+
+**Rechecked first, at `c879ac8d`.** Seven commits since `917ed40f` regenerate the host-parent corpus. It
+now has 2,823 guards and 328 cases (2,196 and 266 on 2026-12-04), and no known divergence since the
+owner decision of 2026-12-05: the committed corpus holds no three-line header any more, while the
+generator still writes one for a divergent case. The labelling of `917ed40f` names every case of the
+current corpus: the 328 cases and the 25 exporter examples each label a guard, and seven helper guards
+report their line. The retired rule would give 160 of the 2,823 guards a label that is not their case,
+with eleven words: `C#` 72, `the` 43, `R-1` 20, `reused` 6, `a` 5, `one` 5, `Lean` 3, `Dropping` 2,
+`pinned` 2, `an` 1, `ordering` 1. No defect appeared.
+
+**How a test runs the runner.** It copies `run-lean-model-mutants.ps1` and the witness module, byte for
+byte, into a scratch repository root, beside a two-line fixture model, a scratch catalog (`-Catalog`)
+and one host-parent corpus; the other three corpora hold no case. It starts the copy as the workflows
+start the runner, `pwsh -NoProfile -File`. The child's `PATH` is an empty directory, so neither `lake`
+nor `git` can start. The runner tells what its labelling made of a corpus through the check of
+section 11, which accepts a named case if at least one guard carries its id. The catalog has one entry
+that requires every id expected to be a case, and one entry for each id expected not to be one.
+`-CheckCatalog` over the first entry alone must print `ok` and exit 0; over both groups it must print
+`ok` for the first entry, `INVALID  RequiredKillers names no case of the corpora: <id>` for each other
+entry, and exit 1.
+
+| Test | Host-parent corpus | Accepted | Refused |
+| --- | --- | --- | --- |
+| `RepresentativeHostParentHeaders_NameTheirCases_AndNoProseAboveAGuardNamesOne` | the comment forms of the generator, in the corpus's own lines | 8 | 16 |
+| `CommittedHostParentCorpus_NamesEveryCaseOfItsInventories_AndNoProseAboveAGuard` | `lean/CoreTests/HostParentDifferential.lean` as committed | 353 | 11 |
+| `RunWithAnInvalidRequiredKiller_IsRefusedBeforeTheWorkspaceANamedCaseReaches` | one guard, in a run without `-CheckCatalog` | 1 run | 2 runs |
+
+**The representative corpus.** Each case keeps only the guards under the form it stands for, because
+the check tells that an id labels some guard, not which one:
+
+- `HP-25a` under a known divergence's three-line header, the lines of the corpus at `917ed40f`. The
+  retired rule read `C#` there. `Reason`, whose line has a header's form, and the header with its
+  category, `HP-25a [KNOWN DIVERGENCE - excluded from the comparable partition]`, are refused too.
+- `HP-25c` with guards only below the notes that interrupt a guard group (`-- C# also consumed ...`,
+  `-- R-1 early route, LEAN ONLY ...`): `C#` and `R-1` are refused.
+- `HP-17a`, `HP-17b`, `HP-22t` and `HP-22y` with guards only in the evidence blocks after every program:
+  `KL-07`, `pinned`, `the` and `Dropping` are refused. Two forms there are in no committed corpus: a
+  one-word mutation description, `-- reordered`, which has a header's form and still does not name the
+  guard below it, and a string that names the program of `HP-22u`, which is defined later and has no
+  guard, so `HP-22u` is refused.
+- `zero` and `long-string` under an exporter example's own line.
+- The KL-06 probe and the partition count, which observe no program: their labels `(line 5)` and
+  `(line 81)` are refused although they are the labels of guards, and so is the retired rule's `a`.
+- `hp_25a` (the program's Lean name), `hp-25a` and `HP-99z` are refused.
+
+The test first applies the retired rule to the corpus and requires its nine words (`C#`, `Dropping`,
+`R-1`, `a`, `long-string`, `pinned`, `reordered`, `the`, `zero`), so the corpus demonstrably holds the
+prose that used to become a label.
+
+**The committed corpus.** The accepted ids are read from the corpus's own machine-checked inventories
+(`comparableCaseIds`, `divergentCaseIds`) and from `StructuralIdentityExamples`; the refused ids are
+every other word the retired rule reads above one of its guards, computed at each run. The test
+therefore detects a missing inventory id or a spurious id matching one of those words. It observes
+membership across the whole corpus. Two guards exchanging valid ids would preserve that membership.
+
+**Normal campaign entry.** A separate corpus contains one guard. Its program, `hp_25a`, is defined
+under the historical three-line header. The guard follows a prose note and names its program on a
+continuation line. A trailing Lean comment mentions a later definition, `hp_25c`. With
+`-Mutants <entry> -Groups <group> -Workspace <empty parent>`, only this guard can satisfy
+`RequiredKillers = @('HP-25a')`. That entry reaches workspace creation and stops at the first
+`git` call. Entries requiring `C#` or the guard's `(line N)` fallback exit 1 with
+`RequiredKillers that are not cases of the corpora: <entry> (<id>)` and leave the parent empty.
+
+**Limits.**
+
+- The labels are observed through the catalog check. The label of each failing guard in a kill list
+  comes from the same function, and only a campaign run exercises that path.
+- The committed-corpus test knows two kinds of names, the inventories and the exporter examples. A new
+  family of guards that observe no program and are named by their own comment line has to be added to
+  it.
+- A child `pwsh` on Windows writes its console code page, so a refused id with a non-ASCII character
+  is matched by its entry and not by its text. There is none today.
+- The .NET tests now need `pwsh` on `PATH`; they fail without it. The hosted images and
+  `validate-all.ps1` already provide it.

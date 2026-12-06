@@ -18,7 +18,10 @@ How the GitHub workflows validate and release the repository, and the rules for 
   `Witnesses` or `RequiredKillers` id that is not a case, fails the job. The
   check builds nothing and takes seconds; no mutant runs on a pull request or a
   push (the weekly campaign below). `ContinuousIntegrationPolicyTests` requires
-  this step and the weekly workflow to name exactly the catalog's groups.
+  this step and the weekly workflow to name exactly the catalog's groups. In
+  the .NET phase, `LeanMutationRunnerCaseLabelTests` checks HostParent guard
+  labels and verifies that the runner rejects an invalid `RequiredKillers` id
+  before creating a campaign workspace.
 - `.github/workflows/slow-tier-nightly.yml` (job `slow-tier`, 60 minutes) runs
   the slow tier (`validate-all.ps1 -Phase DotNet -Tier Slow`) on `main` every
   night and on manual dispatch, never on pull requests or pushes, and uploads
