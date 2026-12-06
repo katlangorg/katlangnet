@@ -2490,12 +2490,12 @@ saved == V, x == V, count(rest), all
 - Every invocation plan has at most one canonical callee cell: its route's callee, supplied in the plan's captured caller context through the ordinary supply-cell construction.
 - The callee is the written callee of a call route, the argumentless member path of a member route, the link `t.Algorithm` of the `.Algorithm` route, and the lexical fallback of an extension route. An intrinsic route has none.
 - A parameter callee is that parameter's existing cell (NEED-01), and a name callee an identity-only cell over the name.
-- The cell is established lazily, by the first observation that needs it, after the plan's route. Once the route is established, establishing the cell evaluates, prepares and demands nothing. Establishing the route itself may demand a runtime-projection receiver (CR-9).
-- Exactly one cell is retained, and every observation (CALLABLE projection, bare VALUE, fresh invocation) uses it.
+- After route selection, the first observation that successfully obtains the callee cell establishes it. Establishing the cell evaluates, prepares and demands nothing. Establishing the route itself may demand a runtime-projection receiver (CR-9).
+- A refused transport returns its error to the current observation. The slot stays available for a later attempt. Once the parameter becomes available, the plan can retain its original cell. Every subsequent observation (CALLABLE projection, bare VALUE, fresh invocation) uses the first successfully published cell.
 - The callee cell belongs to the plan's run. It is available whether or not the plan's own VALUE completed, and using it never reads or writes that VALUE.
 
 **Qualifications**
-- *C#-only:* concurrent establishment may construct candidates that are discarded unused.
+- *C#-only:* concurrent establishments may produce several candidates. The first successful publication wins. A racing refusal returns to its own caller and leaves the published cell in place. See `SuccessfulTransportPublicationTests` and correspondence ledger E-22 (vi).
 
 ```katlang
 Capture(meta op) = op
@@ -2554,12 +2554,12 @@ R.Algorithm, R.Algorithm.N
 
 ### CR-15 — The link
 
-- A supplied `X.Algorithm` is one link cell whose receiver `X` is one receiver cell, established lazily and retained exactly as in CR-13, shared by the link's VALUE and CALLABLE.
+- A supplied `X.Algorithm` is one link cell. Its VALUE and CALLABLE share the first successfully established receiver cell. A refused transport can be retried on the same link under CR-13.
 - Each channel demands that one receiver VALUE, at most once per written slot with its effects and failures shared, decodes the same reference and delegates to the same callee cell's corresponding channel.
 - The link's VALUE is the callee's VALUE, passed through as the callee reports it.
 - The link's CALLABLE is a runtime projection, a node of the run's wait-for graph under the single flight of NEED-09. It never demands the link's own VALUE or the callee cell's VALUE.
 - A plan on the `.Algorithm` route has such a link as its callee cell. Its one receiver cell is demanded at most once for the plan and is shared by the plan's VALUE, every `Invoke()`, its `.Algorithm` and a loop over it. Its first demand is the ordinary invocation receiver read, and a parameter receiver is that parameter's own cell.
-- Each ordinary invocation still takes the ordinary parameter receiver read, its checkpoint and error provenance included. Transporting the cell never replaces that read with an uncharged raw demand.
+- An invocation returns a receiver transport refusal immediately. After successful transport it takes the ordinary parameter receiver read, its checkpoint and error provenance included. Transporting the cell never replaces that read with an uncharged raw demand.
 - A different written occurrence is a different plan with its own receiver.
 
 ```katlang

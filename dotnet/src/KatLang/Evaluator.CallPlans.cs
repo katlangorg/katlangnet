@@ -502,24 +502,39 @@ public static partial class Evaluator
         /// <summary>
         /// The plan's ONE canonical callee cell (META-S3-1, CR-13; Lean <c>NeedPlan.calleeCell</c>): the
         /// route's callee supplied in the captured caller context (<see cref="CalleeCellOf"/>), established
-        /// on the first observation that needs it and retained. Read it after the route
+        /// on the first observation that obtains it and retained. Read it after the route
         /// (<see cref="PlanCalleeCell"/>); once the route is established, establishing the cell evaluates,
         /// prepares and demands nothing; a racing establishment may construct a candidate that is discarded
-        /// unused.
+        /// unused. Only a SUCCESSFULLY obtained transport is published (owner decision of 2026-12-06; Lean
+        /// records the callee only after <c>supplyCallee</c> succeeds): a REFUSED transport — an
+        /// UNAVAILABLE parameter callee (EXPORTED-DETACHED, <see cref="NeedCell.Refusal"/>) — goes back to
+        /// this caller alone and is never installed (nor does it create the observation holder), so a later
+        /// establishment supplies again and transports the parameter's original cell once it is available.
+        /// The first published cell wins and is never replaced; a racing refusal neither occupies the slot
+        /// nor displaces it.
         /// </summary>
-        internal NeedCell CalleeCell
+        internal NeedCell CalleeCell => EstablishedCalleeCell ?? PublishCalleeCell(CalleeCellOf(this));
+
+        /// <summary>
+        /// Publishes a successfully obtained callee transport (first writer wins) and returns the established
+        /// cell: <paramref name="candidate"/>, or the cell another establishment published first. A REFUSED
+        /// candidate (<see cref="NeedCell.Refusal"/>) is returned to its own caller unpublished: it neither
+        /// occupies the slot nor displaces a published cell, and it creates no observation holder.
+        /// </summary>
+        internal NeedCell PublishCalleeCell(NeedCell candidate)
         {
-            get
-            {
-                var holder = Observation;
-                return Volatile.Read(ref holder.CalleeCell)
-                    ?? Interlocked.CompareExchange(ref holder.CalleeCell, CalleeCellOf(this), null)
-                    ?? holder.CalleeCell!;
-            }
+            if (candidate.Refusal is not null) return candidate;
+            var holder = Observation;
+            return Interlocked.CompareExchange(ref holder.CalleeCell, candidate, null) ?? candidate;
         }
 
-        /// <summary>Supply the canonical callee after route selection. An unavailable parameter
-        /// fails here even when the consumer will never project the cell.</summary>
+        // The published callee cell, or null; reading it creates no observation holder.
+        private NeedCell? EstablishedCalleeCell
+            => Volatile.Read(ref _observation) is PlanObservation holder ? Volatile.Read(ref holder.CalleeCell) : null;
+
+        /// <summary>Supply the canonical callee after route selection (<see cref="CalleeCell"/>). An
+        /// unavailable parameter fails here, unpublished, even when the consumer will never project the
+        /// cell.</summary>
         internal EvalResult<NeedCell> SupplyCalleeCell()
         {
             var cell = CalleeCell;
@@ -530,8 +545,7 @@ public static partial class Evaluator
         internal bool HasObservationHolder => Volatile.Read(ref _observation) is PlanObservation;
 
         // Test observation only: whether the callee cell has been established.
-        internal bool HasCalleeCell
-            => Volatile.Read(ref _observation) is PlanObservation holder && Volatile.Read(ref holder.CalleeCell) is not null;
+        internal bool HasCalleeCell => EstablishedCalleeCell is not null;
 
         /// <summary>
         /// Test observation: how many times this plan formed its supply (at most once), as recorded by the
@@ -1203,6 +1217,7 @@ public static partial class Evaluator
     {
         var link = plan.CalleeCell;
         var receiverCell = ((LinkSuspension)link.Suspension!).Receiver((Expr.DotCall)link.Source!);
+        if (receiverCell.Refusal is { } refusal) return refusal;
         // Transporting a parameter retains its original cell (D-3), but an invocation still reads
         // the WRITTEN parameter through the ordinary receiver evaluator. In particular, an absent
         // CALLABLE takes Eval(param), including its dispatch checkpoint; an algorithm receiver takes
@@ -1228,6 +1243,7 @@ public static partial class Evaluator
     {
         var link = plan.CalleeCell;
         var receiverCell = ((LinkSuspension)link.Suspension!).Receiver((Expr.DotCall)link.Source!);
+        if (receiverCell.Refusal is { } refusal) return refusal;
         var receiver = edge.Target is Expr.Param
             ? await EvalAlgorithmReceiverAsync(edge, plan.Caller, plan.Values).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
             : ProjectCountedValue(await receiverCell.DemandAsync().ConfigureAwait(FoldTrampoline.CaptureFoldContext));

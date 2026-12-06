@@ -14,7 +14,8 @@ namespace KatLang;
 /// argumentless member path, the <c>.Algorithm</c> link, or an extension's lexical fallback) supplied in the
 /// plan's captured caller context through the ONE supply-cell constructor (<see cref="SupplyCell"/>) — so a
 /// parameter callee is that parameter's existing cell (NEED-01) and a name callee an identity-only cell over
-/// the name. It is established lazily, after the route, and compare-and-set retained; once the route is
+/// the name. It is established lazily, after the route, and compare-and-set retained once a transport
+/// succeeds (a refused transport goes back to its own operation and is never retained); once the route is
 /// established, establishing it evaluates, prepares and demands nothing (establishing the route itself may
 /// demand a runtime-projection receiver, D-4).</para>
 ///
@@ -48,8 +49,8 @@ public static partial class Evaluator
     /// <summary>
     /// The written link of a supplied <c>X.Algorithm</c> (CR-15): the ordinary written-argument
     /// suspension plus the link's ONE receiver cell, established lazily and compare-and-set retained
-    /// (Lean: the cell's <c>receiver</c> memo). A discarded candidate of a racing establishment is an
-    /// unattached cell nothing ever demands.
+    /// once a transport succeeds (<see cref="Receiver"/>; Lean: the cell's <c>receiver</c> memo). A
+    /// discarded candidate of a racing establishment is an unattached cell nothing ever demands.
     /// </summary>
     internal sealed class LinkSuspension(EvalCtx caller, ValEnv values) : ExpressionSuspension(caller, values)
     {
@@ -72,10 +73,29 @@ public static partial class Evaluator
         /// </summary>
         internal bool InvocationReceiver { get; init; }
 
+        /// <summary>
+        /// The link's ONE receiver cell (CR-15; Lean <c>NeedLink.receiverCell</c>), established by the first
+        /// channel that obtains it and compare-and-set retained. Only a SUCCESSFULLY obtained transport is
+        /// published (owner decision of 2026-12-06; Lean records the receiver only after
+        /// <c>supplyReceiver</c> succeeds): a REFUSED transport — an UNAVAILABLE parameter receiver
+        /// (EXPORTED-DETACHED, <see cref="NeedCell.Refusal"/>) — goes back to this caller alone and is never
+        /// installed, so a later establishment on the same link supplies again and transports the
+        /// parameter's original cell once it is available. The first published cell wins and is never
+        /// replaced; a racing refusal neither occupies the slot nor displaces it.
+        /// </summary>
         internal NeedCell Receiver(Expr.DotCall edge)
-            => Volatile.Read(ref _receiver)
-               ?? Interlocked.CompareExchange(ref _receiver, NewReceiver(edge), null)
-               ?? _receiver!;
+            => Volatile.Read(ref _receiver) ?? PublishReceiver(NewReceiver(edge));
+
+        /// <summary>
+        /// Publishes a successfully obtained receiver transport (first writer wins) and returns the
+        /// established cell: <paramref name="candidate"/>, or the cell another channel published first. A
+        /// REFUSED candidate (<see cref="NeedCell.Refusal"/>) is returned to its own caller unpublished: it
+        /// neither occupies the slot nor displaces a published cell.
+        /// </summary>
+        internal NeedCell PublishReceiver(NeedCell candidate)
+            => candidate.Refusal is not null
+                ? candidate
+                : Interlocked.CompareExchange(ref _receiver, candidate, null) ?? candidate;
 
         private NeedCell NewReceiver(Expr.DotCall edge)
         {
@@ -556,7 +576,8 @@ public static partial class Evaluator
     /// synchronous projection (<see cref="ProjectSuspendedCallable"/>) through the async resolution
     /// adapter, which performs every VALUE and runtime CALLABLE step it needs in its own order and
     /// replays each outcome where the projection reads it (S3-0b). Every cell it reaches is retry-stable:
-    /// the link's receiver and the plan's callee cell are compare-and-set retained.
+    /// the link's receiver and the plan's callee cell are compare-and-set retained once obtained, and a
+    /// refused transport, which neither retains, is a completed refusal that never reports a pending step.
     /// </summary>
     internal static ValueTask<EvalResult<Algorithm?>> ProjectSuspendedCallableAsync(NeedCell cell, Expr expression, ExpressionSuspension suspension)
         => ResolveAsync(suspension.Caller, (cell, expression, suspension), static state => ProjectSuspendedCallable(state.cell, state.expression, state.suspension));

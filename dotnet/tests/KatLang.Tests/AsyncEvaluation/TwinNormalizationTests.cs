@@ -277,7 +277,7 @@ public class TwinNormalizationTests(ITestOutputHelper output)
             "the plain Eval of the operand is the counted twin with its value projected"),
         new("Evaluator.PlanRouteOfAsync", "Evaluator.PlanRouteOf", "a262ffa6db7a4ed9", RA | AL,
             "the route is computed and published by the synchronous PlanRouteOf inside ResolveAsync; settled routes return ValueTask.FromResult"),
-        new("Evaluator.ProjectPlannedAlgorithmCalleeAsync", "Evaluator.ProjectPlannedAlgorithmCallee", "efd281ab500f81d4", RA,
+        new("Evaluator.ProjectPlannedAlgorithmCalleeAsync", "Evaluator.ProjectPlannedAlgorithmCallee", "311563cca6e3d8b1", RA,
             "the callee cell's callable is projected through ProjectCellCallableAsync"),
         new("Evaluator.EvalPlannedCallCountedAsync", "Evaluator.EvalPlannedCallCounted", "ea933baffe5bd1a7", OP | FS,
             "strategy pin asserted; EvalPlannedAlgorithmCalleeCallCounted's body (projection, failure report, planned dispatch) is inline"),

@@ -860,9 +860,10 @@ internal sealed class NeedCell : NeedNode
     /// The refusal this cell was created with, or <c>null</c> for every cell that carries a computation
     /// or a value: the cell of a written parameter that is UNAVAILABLE at the supplying site
     /// (<see cref="Evaluator.SupplyCell"/>). Its VALUE demand and its CALLABLE projection both report
-    /// it, and a written argument supply reports it while it is formed. Derived, not stored: a refused
-    /// cell holds the shared marker in its CALLABLE computation slot, and its completed VALUE outcome
-    /// is the refusal.
+    /// it, and a written argument supply reports it while it is formed. A plan's callee slot and a
+    /// link's receiver slot never publish such a cell (<see cref="Evaluator.InvocationPlan.CalleeCell"/>,
+    /// <see cref="Evaluator.LinkSuspension.Receiver"/>). Derived, not stored: a refused cell holds the
+    /// shared marker in its CALLABLE computation slot, and its completed VALUE outcome is the refusal.
     /// </summary>
     internal EvalError? Refusal
         => ReferenceEquals(_projection, RefusedTransport) ? _completed!.Value.Error : null;

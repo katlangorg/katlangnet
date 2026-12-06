@@ -104,7 +104,10 @@ public static partial class Evaluator
     /// (<c>FormNeedSupply</c>), whether or not the receiver would ever demand the argument; a
     /// plan's callee cell, a link's receiver cell and a parameter-row alias's binding cell are
     /// demanded or projected by the operation that establishes them, which reports the same
-    /// refusal. Lean: <c>supplyNeed</c> over <c>capturedParameterActivation?</c>.</para>
+    /// refusal, and no owner retains it: the callee and receiver slots publish only a successful
+    /// transport (<see cref="InvocationPlan.CalleeCell"/>, <see cref="LinkSuspension.Receiver"/>), and a
+    /// parameter row's cell is supplied again at each use. Lean: <c>supplyNeed</c> over
+    /// <c>capturedParameterActivation?</c>.</para>
     /// </summary>
     internal static NeedCell SupplyCell(Expr expression, EvalCtx caller, ValEnv values, bool retained = false,
         bool unobserved = false, bool literalElement = false)
