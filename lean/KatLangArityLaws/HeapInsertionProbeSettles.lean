@@ -65,8 +65,10 @@ and errors on any heap and certifies settling misses at the actual binder entrie
 NOT proved here: `CellsBorn` on every reachable state. `HeapInsertionCellsBorn.lean` derives E-5's address facts at
 every reached request, proves `bornSusp_fresh`'s premises at every direct allocation of a suspended expression from
 its enclosing operation's own inputs, and carries `CellsBorn` from a builtin call over written arguments to its
-binder. What stays open there is the per-body obligation of the other calls: the activation bound of the context
-and arguments each of them passes on.
+binder. It states the per-body obligation of the other calls: the activation bound of the context and arguments
+each of them passes on. `BornPassProduction.lean` proves that obligation on every call, so every request of every
+public run is entered in a state whose cells are born (`BornPass.public_entries_reached`) and the probe at every
+reached binder settles within the entry heap's size (`BornPass.public_probe_fuelStable`).
 `HeapInsertionProbeSettlesGuards.lean` shows what the born premise excludes: with a caller naming an activation
 recorded with a need tier at or above its cell, production's own hop climbs to a younger cell, or loops on the cell
 itself so that the walk never settles.

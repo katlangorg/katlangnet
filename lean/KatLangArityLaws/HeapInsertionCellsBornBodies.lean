@@ -25,8 +25,10 @@ of the CALLABLE shell preserve the heap invariant. The zero-argument property ac
 evaluation, a refused and an admitted local-only read, and the publication law on a cache hit, a re-entrant
 request and an owning request that succeeds or fails, for a read and for an invocation. Its head binds the
 empty supply, whatever its patterns (`emptySupply_bsound`). `Covered` specifies the proved domain.
-Other user heads over a nonempty supply, the comparison link loop and consumers other than `count` still
-require preservation proofs.
+Other user heads over a nonempty supply, the comparison link loop, consumers other than `count` and every other
+request outside `Covered` are proved in `BornPassBodies.lean`, by E-5's procedure over the same triple; three
+lemmas of the probe are public for it (`rec_of_bounded`, `transparentRetainedCell_bsound`,
+`retainedCellSlice_bsound`).
 -/
 
 namespace KatLang.HeapInsertionCellsBorn
@@ -844,7 +846,7 @@ computation allocated. Each write changes one cell's VALUE state and keeps its s
 published identity and its prepared supply, so birth and the stored bounds are unchanged. -/
 
 /-- A recursive answer that keeps the bounds contract keeps the combined contract. -/
-private theorem rec_of_bounded {rec : EvalRec} (hr : BoundedRec rec) : bornContract.Rec rec :=
+theorem rec_of_bounded {rec : EvalRec} (hr : BoundedRec rec) : bornContract.Rec rec :=
   fun c s hp => hr c s hp.1 hp.2.2
 
 private theorem bsound_map {α β : Type} {P : EvalState → Prop} {m : EvalM α} (f : α → β)
@@ -1720,7 +1722,7 @@ private theorem staticReferenceTerminal_bsound {rec : EvalRec} (hr : BoundedRec 
 
 /-- One hop of the retained-collector probe preserves the birth invariant across the terminal
     lookup and the subsequent read of the transparent parameter row's cell address. -/
-private theorem transparentRetainedCell_bsound {rec : EvalRec} (hr : BoundedRec rec) (reference : Expr)
+theorem transparentRetainedCell_bsound {rec : EvalRec} (hr : BoundedRec rec) (reference : Expr)
     (ctx : EvalCtx) {P : EvalState → Prop} (mono : GMono P)
     (hp : ∀ s, P s → BExpr s.lexicalActivations.size reference ∧ BCtx s.lexicalActivations.size ctx) :
     BSound P (EvalBody.transparentRetainedCell? rec reference ctx) (fun _ _ => True) := by
@@ -1745,7 +1747,7 @@ private theorem transparentRetainedCell_bsound {rec : EvalRec} (hr : BoundedRec 
 /-- **THE RETAINED-COLLECTOR PROBE KEEPS A REACHED STATE**, at every fuel and from every address, hit or miss:
     each hop reads a stored suspended expression in its stored caller (`Reached.stored`). No premise on the
     walk's length or outcome. -/
-private theorem retainedCellSlice_bsound {rec : EvalRec} (hr : BoundedRec rec) (fuel : Nat) :
+theorem retainedCellSlice_bsound {rec : EvalRec} (hr : BoundedRec rec) (fuel : Nat) :
     ∀ (address : Nat) {P : EvalState → Prop},
       BSound P (EvalBody.retainedCellSlice? rec fuel address) (fun _ _ => True) := by
   induction fuel with

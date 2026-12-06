@@ -23,8 +23,8 @@ state, through the E-26 replay:
   that the collection argument is a cell of the heap.
 * **Every entry of these runs** satisfies the decidable shadows of the reached-state invariant: born cells and
   stored suspensions, published identities and prepared supplies bounded by the recorded activations. This is
-  evidence for the per-body obligation `bornContract.Body` on the calls whose bodies are not yet proved, not a
-  proof of it.
+  executable evidence for the per-body obligation `bornContract.Body`, beside its proof on every call in
+  `BornPassProduction.lean` (`BornPass.bornContract_body`).
 * **The certified prefix reaches the first collection call.** Changing the tag in the target's incomplete
   reply changes the public answer only if that target occurs in the prefix (`public_prefix_target`).
   The guards check the first collection binder and call at the chosen fuel.

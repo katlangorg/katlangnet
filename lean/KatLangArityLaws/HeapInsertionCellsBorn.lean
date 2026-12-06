@@ -50,8 +50,9 @@ A suspended expression is allocated by `supplyNeed` and by three direct `allocat
 stage callback); `supplyNeed` is called by the supply former, the alias binding cell, the list literal, the plan
 callee and the link receiver. Each of these is proved here to push only born cells from valid and bounded inputs.
 
-NOT proved here: `bornContract.Body` on the calls outside `Proven`, hence `CellsBorn` on every reachable state.
-What every one of them owes is the activation bound of what it passes on (`CallPreB` at its requests, `CallPostB`
+`BornPassProduction.lean` completes `bornContract.Body` for all calls (`BornPass.bornContract_body`)
+and proves `CellsBorn` at every request entry of every public run (`BornPass.public_entries_reached`).
+Each body must establish the activation bound of what it passes on (`CallPreB` at its requests, `CallPostB`
 of its result, bounded stored identities and supplies) and `Reached` across its own writes. The address half is
 already at every request (§2). `HeapInsertionCellsBornBodies.lean` extends the proved domain through prepared output, row evaluation,
 counted expression dispatch except indexing, the zero-argument heads described by `DirectZero`, both lexical
@@ -1354,7 +1355,9 @@ theorem public_entries_inv (program : Expr) (rows : RootRowInputs) :
 /-- **EVERY REACHED PROBING BINDER, GIVEN THE PER-BODY OBLIGATION.** Every public program, with its actual
     root-row input facts, from the empty state: under `bornContract.Body`, every request the run makes is entered
     in a reached state, so production's probe at every collection binder is fuel-stable for every insertion
-    length. `bornContract.Body` is proved here for the calls of §§ 7 and 8 and is open for the others. -/
+    length. `bornContract.Body` is proved here for the calls of §§ 7 and 8, and on every call in
+    `BornPassProduction.lean` (`BornPass.bornContract_body`), which states this theorem without the premise
+    (`BornPass.public_probe_fuelStable`). -/
 theorem public_binders_probeFuel (hbody : bornContract.Body) (program : Expr) (rows : RootRowInputs) :
     (∃ err : Error, ∀ rec, (PublicRunBridge.runResultWith rec program rows).runState EvalState.empty =
       (.error err, EvalState.empty)) ∨

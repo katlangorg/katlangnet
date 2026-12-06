@@ -71,7 +71,9 @@ NOT proved here:
   (`retained_exit_settles`) and at the binder entries of public runs certified by `public_entry_settles`. For a miss
   at the original fuel limit, `distinguishes_iff` gives the remaining condition. `HeapInsertionCellsBorn.lean`
   carries born cells from a builtin call over written arguments to its binder (`builtin_call_binder_born`) and
-  leaves the per-body obligation of the other calls open;
+  states the per-body obligation of the other calls, which `BornPassProduction.lean` proves on every call: at every
+  reached binder of every public run the walk settles within the entry heap's size and is fuel-stable
+  (`BornPass.public_probe_fuelStable`);
 * `P` preserved by production runs. `HeapInsertionInvariant.lean` states the invariant `Framed base plan`, proves
   `CellInputsBlind` and `base ≤ size` for it, proves that this binder's body keeps it whenever its recursive
   answers do (`collection_bodyKeepsAt`), and reduces its preservation on production runs to that of
