@@ -35,7 +35,7 @@ evaluators again. Each `structural` guard on a host-parent success runs the plai
 evaluator once. The first four artifacts also emit the KL-06 cache observation
 (`CacheObservationDefinitions`): the host-parent artifact guards it on every
 case, the other three on a pilot each: four cases, one per class, and in the
-language specification one reviewed addition (§ Cache publications). The
+language specification two reviewed additions (§ Cache publications). The
 hand-maintained `lean/CoreTests/PlannedLoopPublications.lean` embeds the same
 definitions for the F01 loop cases (`PlannedLoopPublicationTests` checks its text).
 A sixth generated artifact, `lean/CoreTests/PlannedLoopTempFamily.lean`
@@ -434,13 +434,23 @@ guards `algorithm-route-argument-count-permits-binding-reuse`: `P=1 Q=0`, a
 second success with entries. It is the program of the host-parent witness
 HP-32a (§ `.Algorithm` route classification witnesses), promoted to portable
 conformance with a hand-written expectation. `CachePublicationPilotTests`
-admits it by id and class as that corpus's one additional case
+admits it by id and class as that corpus's first additional case
 (`Pilot.AdditionalCases`): the four-class check of every pilot and the exact
 coverage checks of the other two corpora are unchanged, and any further case
 with a cache expectation fails there until it is reviewed the same way. Unlike
 the original pilots, this case was added to the corpus, so the spec-derived
 artifacts (`FrontEndDecisionCases.lean`, `MayCaptureCallsCorpus.lean`) were
 regenerated with it.
+
+**A second reviewed addition (2026-12-06).** The language-specification pilot
+also guards `exported-property-refused-through-callable-of-its-own-call`:
+`P=0`, a second failure before any publication. It is the minimal witness of
+Option K (static exposure and returned callables, § Open-target admission
+evidence, *Static exposure and returned callables*): the exported `P` is
+refused with `UnknownName(y)` while it evaluates, so the run completes with an
+empty cache. `Pilot.AdditionalCases` admits it by id and class beside HP-32a's
+case. Of the six programs guarded by the language specification's pilot,
+three complete with entries and three complete with an empty cache.
 
 **Census (2026-11-20, scratch run, not part of the suite).** Every
 Lean-comparable program of the three corpora was observed on the C# routes and by
@@ -1087,7 +1097,7 @@ Choosing (c) leaves HP-25a…h divergent. Which behavior R-1 intends — refuse 
 question, and this evidence does not decide it.
 
 *From ordinary source (2026-12-02; W is an agreed refusal since the owner decision of
-2026-12-05, see the top of this subsection).* HP-25a…h force two exposures; the tracked replay
+2026-12-05. The owner settled static exposure on 2026-12-06, as recorded below).* HP-25a…h force two exposures; the tracked replay
 [`experiments/receiver-head/`](experiments/receiver-head/README.md) (`409074d9`; CI
 builds it, `16ad4b03`, and does not run it) retains HP-25a as its forced calibration.
 All 29 source variants use the exposures produced by elaboration. Its witness W is parsed and
@@ -1121,6 +1131,34 @@ properties, "Neutrality"). None of these programs is a conformance case. Until
 (``Property 'A' on `an enclosing call` is local-only.``). It now says that `A`'s binding
 cannot be reused because its computation read an input of an enclosing call; the code,
 payload and position are unchanged (`RetainedCellReuseMessageTests`).
+
+*Static exposure and returned callables (owner decision recorded 2026-12-06, Option K).*
+Classify a property's exposure from the names, member paths and opens its declaration
+statically selects, including the enclosing-parameter requirements of those declarations.
+Following a call result or a returned `.Algorithm` value adds no static requirement of its
+own. An exported evaluation refuses a read when it reaches an input of the enclosing
+invocation it detached. Each invocation has its own identity, and structural access such as
+`F.P` stays available. W, WC1 and WC4 therefore stay
+agreed refusals and remain outside the conformance corpus. The rule's minimal witness is the
+portable case `exported-property-refused-through-callable-of-its-own-call`
+(`conformance/features/call-reference-demand.json`, category `access-boundaries`): with
+`Cap(meta r) = r`, `F(y) = { G(k) = if(k == 0, y, P) ⏎ P = B(0) + 0 ⏎ Cap(G(0)) }` and
+`B = F(1).Algorithm`, only the last row varies. Observed on `main` @ `eb7916d4` with the case
+added:
+
+| Last row(s) | C# (plain, counted, generic, optimized, async) | Lean | `P` published by C# / Lean |
+|---|---|---|---|
+| `B(1)` (the case) | `unknownName [y]` at the `y` of `G` | Same | 0 / 0 |
+| `F.P` (probe 0) | `ok raw=1 n=1` | Same | 1 / 1 |
+| `C = F(2).Algorithm`, `C(1)` (probe 1) | `ok raw=1 n=1` | Same | 1 / 1 |
+
+In all three programs Lean derives the front end's classification. `exposureAgrees` holds,
+with `P` exported and `G` requiring `F`'s `y`. In `B(1)`, the retained cell of `B` has
+recorded no input reads and admits `P`. Execution then reaches the captured parameter `y`
+and fails there. The case's outcome, payload and publications are required of C# by
+`LanguageSpecRunnerTests` and of Lean by the generated `lean/LanguageSpecCases.lean`
+(§ Cache publications); the probes are checked by the surface runners only, and their Lean
+column comes from a scratch replay of the same elaborated trees, not part of the suite.
 
 *An alias with no property of its own (2026-12-04).* The same kind of route reaches the
 refusal of an inline alias block, which carries the placeholders of Lean's

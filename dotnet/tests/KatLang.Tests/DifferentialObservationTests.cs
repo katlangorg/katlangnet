@@ -121,6 +121,8 @@ public class DifferentialObservationTests
             // Q-46 (2026-11-28): an argument to a declaration with an empty parameter list, and the run-time demand a
             // closed empty list keeps for a reference it cannot supply.
             "empty-parameter-list-accepts-no-argument", "empty-parameter-list-never-gains-a-lifted-parameter",
+            // Option K (owner decision recorded 2026-12-06): the exported `P` refused at `y` of the `F(1)` it detached.
+            "exported-property-refused-through-callable-of-its-own-call",
             "fixed-call-preserves-boundaries", "fixed-empty-spread-zero-items", "grouped-runtime-member-value-arity", "need-closed-core-demand-is-runtime",
             "need-container-call-checks-cardinality-first", "need-selected-signature-payload", "need-variadic-minimum-payload",
             "need-wrong-arity-precedes-cell-demand", "output-spread-builtin-argument-is-spread-too", "output-spread-marked-call-as-loop-receiver",
@@ -178,6 +180,7 @@ public class DifferentialObservationTests
         // The explicitly empty parameter list (Q-46, 2026-11-28): 15 -> 17, its two error-payload cases.
         // A deconstructed argument view's wrong target count (issue #207, Q-84, 2026-11-28): 17 -> 18.
         // Missing root inputs in output-row order (Q-42, 2026-11-28): 18 -> 30, its twelve error-payload cases.
-        Assert.Equal(30, canonical.Split('\n').Count(l => l.StartsWith("#guard errorObs ", StringComparison.Ordinal)));
+        // Static exposure and returned callables (Option K, owner decision recorded 2026-12-06): 30 -> 31, its error-payload case.
+        Assert.Equal(31, canonical.Split('\n').Count(l => l.StartsWith("#guard errorObs ", StringComparison.Ordinal)));
     }
 }

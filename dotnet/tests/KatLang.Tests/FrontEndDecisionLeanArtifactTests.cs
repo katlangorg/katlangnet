@@ -681,8 +681,9 @@ public class FrontEndDecisionLeanArtifactTests
     }
 
     // The call-reference and META-capture cases of the LanguageSpec corpus (`Capture(meta call)` and the like); 52 since
-    // `algorithm-route-argument-count-permits-binding-reuse` (2026-12-05) added its `Cap(meta r)`.
-    private const int ExpectedCorpusMetaBinderGroups = 52;
+    // `algorithm-route-argument-count-permits-binding-reuse` (2026-12-05) added its `Cap(meta r)`, 53 since
+    // `exported-property-refused-through-callable-of-its-own-call` (2026-12-06) added its own.
+    private const int ExpectedCorpusMetaBinderGroups = 53;
 
     /// <summary>
     /// Coverage ratchet of the LanguageSpec groups: the counts may only be raised (or lowered in a reviewed diff that

@@ -14,15 +14,15 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 890
+- specification surface cases: 891
 - excluded parse-level cases (Lean has no surface parser): 112
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 754
-- probe observations (checked by surface runners): 1858
+- Lean-guarded cases: 755
+- probe observations (checked by surface runners): 1860
 - internal-node cases live in the semantic-explorer corpus, not here: see
   lean/SemanticExplorerCases.lean
-- cache-publication pilot (KL-06): 5 cases guard their published zero-argument cache entries
-  (3 with entries, 2 with an empty cache; 2 of them fail);
+- cache-publication pilot (KL-06): 6 cases guard their published zero-argument cache entries
+  (3 with entries, 3 with an empty cache; 3 of them fail);
   the other 749 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
@@ -3537,6 +3537,14 @@ def case_algorithm_route_argument_count_permits_binding_reuse : Expr :=
 #guard cacheEntries case_algorithm_route_argument_count_permits_binding_reuse "P" == some 1
 #guard cacheEntries case_algorithm_route_argument_count_permits_binding_reuse "Q" == some 0
 #guard cacheTotal case_algorithm_route_argument_count_permits_binding_reuse == some 1
+-- exported-property-refused-through-callable-of-its-own-call [access-boundaries]: Cap(meta r) = r \n  \n F(y) = { \n   G(k) = if(k == 0, y, P) \n   P = B(0) + 0 \n   Cap(G(0)) \n } \n  \n B = F(1).Algorithm \n B(1)
+def case_exported_property_refused_through_callable_of_its_own_call : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [] [privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "B") [.num 0]) (.num 0))]), { (privateLocalProp "G" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), .param "y", .resolve "P"])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [(.call (.resolve "B") [.num 1])])
+#guard obs case_exported_property_refused_through_callable_of_its_own_call == "err unknownName"
+
+#guard errorObs case_exported_property_refused_through_callable_of_its_own_call == .matched (some { kind := "unknownName", names := ["y"], counts := [] })
+#guard cacheEntries case_exported_property_refused_through_callable_of_its_own_call "P" == some 0
+#guard cacheTotal case_exported_property_refused_through_callable_of_its_own_call == some 0
 -- hunt-lifting-cycle-settles-as-one-signature [name-resolution]: C = B + z \n A = { \n   H = B + 0 \n   x + 1 \n } \n B = y + A \n C(1, 2, 3)
 def case_hunt_lifting_cycle_settles_as_one_signature : Expr :=
   .algorithmExpr (alg [] [] [privateProp "C" (alg ["z", "y", "x"] [] [] [(.binary .add (.call (.resolve "B") [.param "y", .param "x"]) (.param "z"))]), privateProp "A" (alg ["x"] [] [{ (privateLocalProp "H" (.localCapturedAncestorParams ["x"]) (alg ["y"] [] [] [(.binary .add (.call (.resolve "B") [.param "y", .param "x"]) (.num 0))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.binary .add (.param "x") (.num 1))]), privateProp "B" (alg ["y", "x"] [] [] [(.binary .add (.param "y") (.call (.resolve "A") [.param "x"]))])] [(.call (.resolve "C") [.num 1, .num 2, .num 3])])
@@ -4077,7 +4085,7 @@ def case_capitalized_load_is_an_ordinary_name : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Load" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "Load") [.num 2])])
 #guard obs case_capitalized_load_is_an_ordinary_name == "ok raw=3 n=1"
 
--- 754 canonical Lean-guarded specification cases.
+-- 755 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4734,6 +4742,7 @@ def specCaseIds : List String := [
   "hunt-meta-invoke-body-fresh-arguments-sticky",
   "hunt-meta-algorithm-call-takes-fresh-supply",
   "algorithm-route-argument-count-permits-binding-reuse",
+  "exported-property-refused-through-callable-of-its-own-call",
   "hunt-lifting-cycle-settles-as-one-signature",
   "hunt-lifting-cycle-declaration-order-unobservable",
   "hunt-lifting-mutual-recursion-settles",
@@ -4840,7 +4849,7 @@ def specCaseIds : List String := [
   "root-input-no-output-row-requires-is-reported-first",
   "capitalized-load-is-an-ordinary-name"
 ]
-#guard specCaseIds.length == 754
+#guard specCaseIds.length == 755
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards
@@ -4852,8 +4861,9 @@ def cachePilotCaseIds : List String := [
   "expanded-map-calls-may-skip-indexed-arguments",
   "index-out-of-range",
   "if-spread-builds-values-before-branch-selection",
-  "algorithm-route-argument-count-permits-binding-reuse"
+  "algorithm-route-argument-count-permits-binding-reuse",
+  "exported-property-refused-through-callable-of-its-own-call"
 ]
-#guard cachePilotCaseIds.length == 5
+#guard cachePilotCaseIds.length == 6
 
 end LanguageSpecCases

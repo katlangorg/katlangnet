@@ -162,5 +162,34 @@
     },
     "explanation": "Counting the arguments of `(Box.Algorithm)(5)` identifies the declared member. The evaluator records the dependency only when it consumes that member, so the exported `P` can reuse `A` and publish once.",
     "notes": "Host-parent witness HP-32a (AR-R1). HP-32f consumes the member earlier with `v + 0`. HP-32g uses the dot form `Box.Algorithm(5)`."
+  },
+  {
+    "id": "exported-property-refused-through-callable-of-its-own-call",
+    "category": "access-boundaries",
+    "source": "Cap(meta r) = r\n\nF(y) = {\n  G(k) = if(k == 0, y, P)\n  P = B(0) + 0\n  Cap(G(0))\n}\n\nB = F(1).Algorithm\nB(1)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "unknownName",
+    "expectedErrorPayload": {
+      "kind": "unknownName",
+      "names": [
+        "y"
+      ],
+      "counts": []
+    },
+    "expectedCachePublications": {
+      "P": 0
+    },
+    "probes": [
+      {
+        "source": "Cap(meta r) = r\n\nF(y) = {\n  G(k) = if(k == 0, y, P)\n  P = B(0) + 0\n  Cap(G(0))\n}\n\nB = F(1).Algorithm\nF.P",
+        "expectedNeutral": "ok raw=1 n=1"
+      },
+      {
+        "source": "Cap(meta r) = r\n\nF(y) = {\n  G(k) = if(k == 0, y, P)\n  P = B(0) + 0\n  Cap(G(0))\n}\n\nB = F(1).Algorithm\nC = F(2).Algorithm\nC(1)",
+        "expectedNeutral": "ok raw=1 n=1"
+      }
+    ],
+    "explanation": "`P` statically selects only the root alias `B`, and following the callable that `F(1).Algorithm` returned adds no requirement, so `P` is exported. `B(1)` runs `G(1)` inside `F(1)`, which demands `P`. `P`'s evaluation is detached from `F(1)`, its enclosing call, and its call `B(0)` returns into that same invocation and reads `y`: `UnknownName(y)`, before `P` publishes. Read from outside every call (`F.P`), or demanded inside the other invocation `F(2)` (`C(1)`), `P` detaches no activation of `F(1)`, so `B(0)` reads the captured `y = 1`.",
+    "notes": "Option K, owner decision recorded 2026-12-06: Constitution RES-08 and PROP-08, decision-lineages.md R-1 (the open-target rule) item 14. Each probe keeps the worksheet through `B = F(1).Algorithm` and changes only the final expression."
   }
 ]

@@ -1,5 +1,13 @@
 # A held member call can distinguish Lean and C# in ordinary source
 
+> **Status (2026-12-06).** The owner also settled the static question (Option K):
+> exposure is classified from what a declaration statically selects, and
+> following a call result or a returned `.Algorithm` value adds no requirement,
+> so W, WC1 and WC4 stay refused in both engines. The rule's minimal witness is
+> the portable conformance case
+> `exported-property-refused-through-callable-of-its-own-call` (see
+> [The static question](#the-static-question-2026-12-06) below).
+>
 > **Status (2026-12-05).** The owner chose Option A: every execution of a held
 > member call resolves its member path again under the access state of that
 > execution, as Lean already did. C# now refuses W too, and all 29 source
@@ -141,12 +149,12 @@ alias.
 The current records are row R-1 of the
 [formal correspondence ledger](../../formal-correspondence-ledger.md), "From
 ordinary source" in the R-1 section of
-[differential-observations.md](../../differential-observations.md), items 10 and 12 of
+[differential-observations.md](../../differential-observations.md), items 10, 12 and 14 of
 R-1 in [decision-lineages.md](../../../constitution/decision-lineages.md) and
 "Neutrality" in
 [evaluator-and-hosting.md](../../language-rules/evaluator-and-hosting.md). The
-owner settled W's execution rule on 2026-12-05. Whether static exposure should
-account for what a returned callable leads an exported evaluation back to stays open.
+owner settled W's execution rule on 2026-12-05 and the static question on
+2026-12-06 ([below](#the-static-question-2026-12-06)).
 
 ## After the owner decision, 2026-12-05
 
@@ -180,3 +188,24 @@ at its second execution under `Q`; before the change C# returned
 are attached. W, WC1, WC2 and the repeated invocation with its controls are
 host-parent corpus cases HP-25o…t, compared with Lean on every run of the
 differential, so this replay is no longer their only check.
+
+## The static question, 2026-12-06
+
+Option K: a property's exposure is classified from the names, member paths and
+opens its declaration statically selects, including the enclosing-parameter
+requirements of those declarations. Following a call result or a returned
+`.Algorithm` value adds no static requirement of its own, and ordinary lexical
+capture is unchanged. An exported evaluation is refused where a read actually
+reaches an input of the particular enclosing invocation it detached; a
+different invocation of the same declaration has its own identity. The owner
+kept structural access such as `F.P` and chose no propagation, narrow or wide,
+and no declaration warning. An input that must travel with a later call
+becomes an explicit parameter.
+
+So W, WC1 and WC4 stay refused in both engines, as the tables above record,
+and no observation here changed. The replay's programs stay outside the
+conformance corpus. The rule's minimal witness is the portable case
+`exported-property-refused-through-callable-of-its-own-call` in
+[call-reference-demand.json](../../../../conformance/features/call-reference-demand.json):
+`B(1)` is `UnknownName(y)` before `P` publishes, and its probes `F.P` and
+`C = F(2).Algorithm` with `C(1)` return `1`.

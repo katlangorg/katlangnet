@@ -669,6 +669,15 @@ public class MaintainedDocumentationConsistencyTests
             @"\bIsUnnamedAliasReuse\b|\bmarks\s+the\s+fallback\s+at\s+the\s+refusal\s+site\s+for\s+rendering\b|\bstructured\s+reason\s+of\s+its\s+own\s+would\s+change\b",
             "the unnamed alias's reuse refusal told apart by an internal presentation hint, a structured reason left to the owner (superseded by the owner decision of 2026-12-04: a public reason, set at the refusal)"
         },
+        // STATIC EXPOSURE AND RETURNED CALLABLES (Option K, owner decision recorded 2026-12-06; ledger R-1, Constitution
+        // RES-08 and PROP-08): a declaration is classified from what it statically selects, a call result or a returned
+        // `.Algorithm` value adds no requirement of its own, and an exported evaluation is refused where it actually reaches
+        // an input of the enclosing invocation it detached. So no current text still asks whether static exposure, the
+        // exposure judgment or a classification should account for what a returned callable leads such an evaluation to.
+        {
+            @"\bwhether\s+(?:the\s+|a\s+)?(?:static\s+)?(?:exposure(?:\s+judgment)?|classification)\s+should\s+account\s+for\s+(?:the\s+inputs\s+reached\s+through\s+returned\s+callables|what\s+a\s+returned\s+callable\s+leads\s+an\s+exported\s+evaluation\s+back\s+to)\b",
+            "what a returned callable leads an exported evaluation back to described as an open question of static exposure (decided 2026-12-06, Option K: a call result or a returned `.Algorithm` value adds no static requirement, and the read that reaches the detached invocation's input is refused)"
+        },
     };
 
     [Theory]

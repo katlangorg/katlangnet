@@ -24,10 +24,10 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 4947
-- guarded: 4784 (794 may capture calls, 3990 cannot)
+- corpus programs: 4948
+- guarded: 4785 (795 may capture calls, 3990 cannot)
 - excluded: 163
-  language-spec: 890 programs, 754 guarded (103 may capture calls), 162 with a local-only member, 112 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
+  language-spec: 891 programs, 755 guarded (104 may capture calls), 163 with a local-only member, 112 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2821 programs, 2808 guarded (131 may capture calls), 66 with a local-only member, 13 excluded: the source does not parse (Lean has no surface parser)
   explorer-internal: 19 programs, 19 guarded (0 may capture calls)
   generated: 744 programs, 735 guarded (365 may capture calls), 44 with a local-only member, 9 excluded: invalid front-end programs (Lean has no surface front end)
@@ -705,6 +705,7 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_meta_invoke_body_fresh_arguments_sticky == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_meta_algorithm_call_takes_fresh_supply == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_algorithm_route_argument_count_permits_binding_reuse == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_exported_property_refused_through_callable_of_its_own_call == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_lifting_cycle_settles_as_one_signature == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_lifting_cycle_declaration_order_unobservable == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_lifting_mutual_recursion_settles == false
@@ -1463,6 +1464,7 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_hunt_meta_invoke_body_fresh_arguments_sticky,
   LanguageSpecCases.case_hunt_meta_algorithm_call_takes_fresh_supply,
   LanguageSpecCases.case_algorithm_route_argument_count_permits_binding_reuse,
+  LanguageSpecCases.case_exported_property_refused_through_callable_of_its_own_call,
   LanguageSpecCases.case_hunt_lifting_cycle_settles_as_one_signature,
   LanguageSpecCases.case_hunt_lifting_cycle_declaration_order_unobservable,
   LanguageSpecCases.case_hunt_lifting_mutual_recursion_settles,
@@ -1569,11 +1571,11 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_root_input_no_output_row_requires_is_reported_first,
   LanguageSpecCases.case_capitalized_load_is_an_ordinary_name
 ]
-#guard languageSpecPrograms.length == 754
-#guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 103
+#guard languageSpecPrograms.length == 755
+#guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 104
 /-- The programs of this list in which C# published a local-only member (a declaration that requires an
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
-def languageSpecProgramsWithLocalOnlyMember : Nat := 162
+def languageSpecProgramsWithLocalOnlyMember : Nat := 163
 
 /-! ## explorer -/
 
@@ -9720,5 +9722,5 @@ def consultedLevelReentryPrograms : List Expr := [
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def consultedLevelReentryProgramsWithLocalOnlyMember : Nat := 92
 
--- 4784 gate guards over 4947 corpus programs.
+-- 4785 gate guards over 4948 corpus programs.
 end KatLang.MayCaptureCallsCorpus
