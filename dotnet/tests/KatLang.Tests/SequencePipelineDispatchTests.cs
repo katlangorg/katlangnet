@@ -407,7 +407,8 @@ public class SequencePipelineDispatchTests
         // The retained white-box entry must remain the exact composition of
         // TryRecognize + TryExecuteRecognized. All lookup-only eligibility
         // callbacks occur at depth zero; source evaluation is the first callback
-        // inside the committed outer argument-evaluation level.
+        // after the commit point, and it runs at depth zero too: the committed
+        // region holds no level of its own.
         var range = new Expr.Call(
             new Expr.Resolve("range"),
             [new Expr.Num(1), new Expr.Num(1)]);

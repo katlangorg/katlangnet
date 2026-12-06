@@ -27,8 +27,9 @@ namespace KatLang.Tests;
 /// <see cref="FilterCountFusionSpanParityTests"/> pins the filter's frame and span on lazy receivers.
 /// <see cref="Q09IndependentHostileReviewTests"/> cancels at every callback of a lazy pipeline on three routes,
 /// comparing the counters at that point. <see cref="BudgetConservationTests"/> throws an exception or a cancellation
-/// through the property cache while the branch judges, reads or discovers a position, and checks the released depth
-/// and the work charged against the unfaulted and the generic run.
+/// through the property cache while the branch judges, reads or discovers a position — in both fusing forms, below a
+/// <c>take</c> prefix and in a stack of scans a loop built too — and checks the released depth and the work charged
+/// against the unfaulted and the generic run.
 /// <see cref="FilterCountReceiverEmptyElementParityTests"/> covers empty
 /// elements, and <see cref="LazyCollectionTests"/> covers the shared-prefix consumers.</para>
 /// </summary>

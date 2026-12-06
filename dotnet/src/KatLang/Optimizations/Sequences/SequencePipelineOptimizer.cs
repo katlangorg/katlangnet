@@ -120,8 +120,8 @@ internal static class SequencePipelineOptimizer
 
     /// <summary>
     /// Everything after <see cref="TryRecognize"/> said yes: lookup-based
-    /// eligibility, the depth-charge commit point, source evaluation, and fused
-    /// execution. Assumes gating and syntactic recognition already passed — callers
+    /// eligibility, the elided stage head's expression checkpoint, source evaluation,
+    /// and fused execution. Assumes gating and syntactic recognition already passed — callers
     /// reach it only through <see cref="TryRecognize"/> (directly, or via
     /// <see cref="TryExecute"/>).
     /// </summary>
@@ -142,10 +142,8 @@ internal static class SequencePipelineOptimizer
             return true;
         }
 
-        // Finish every PURE eligibility check before committing to fusion. In
-        // particular, a lookup/shape fallback must not charge PeakDepth merely
-        // because the tree looked like a candidate. That would make the
-        // forced-generic oracle pass through the same accounting under review.
+        // Finish eligibility checks before charging the elided filter head. On fallback
+        // the generic evaluator records that checkpoint when it enters the filter.
         var preparationStatus = TryPrepareFilterCountPipeline(
             syntax,
             invocation,
@@ -196,8 +194,8 @@ internal static class SequencePipelineOptimizer
 
     /// <summary>
     /// Everything after the purely syntactic shape match that can still reject fusion
-    /// without evaluating source or callback code. No budget is charged here; the
-    /// caller enters the collection-argument depth level only after this method returns
+    /// without evaluating source or callback code. The caller charges the elided
+    /// stage head's expression checkpoint only after this method returns
     /// <see cref="FilterCountRecognitionStatus.Recognized"/>. The optimizer-enable gate
     /// already ran in <see cref="TryRecognize"/>, before any services existed.
     /// </summary>
@@ -572,8 +570,8 @@ internal static class SequencePipelineOptimizer
 
     /// <summary>
     /// Lookup-only direct-range recognition. This method never evaluates a bound or a
-    /// generic source, which lets the caller establish the exact depth-charge commit
-    /// point after every possible optimizer fallback.
+    /// generic source, which lets the caller place the commit point (the stage-head
+    /// checkpoint) after every possible optimizer fallback.
     /// </summary>
     private static bool TryRecognizeBuiltinRangeSource(
         Expr source,
@@ -613,15 +611,10 @@ internal static class SequencePipelineOptimizer
     }
 
     /// <summary>
-    /// The committed fused region. The caller holds the outer collection-argument
-    /// depth level across source evaluation and the later callbacks. No fallback is
-    /// possible from here: a failed SOURCE is the pipeline's verdict, exactly as the
-    /// generic call-item assembly of <c>filter(R, P)</c> reports it in BOTH spellings (a
-    /// dot receiver is the ordinary first argument; dot-call passes a value) — assembly
-    /// never value-evaluates the predicate, a CALLBACK slot (CALL-03), so no predicate
-    /// outcome can precede, follow, or replace the source failure, whether it is ordinary
-    /// (deferred to binding by the generic path, where it is the first failure raised) or
-    /// a resource limit (terminal at once, <see cref="Evaluator.IsDeferrableEvaluationFailure"/>).
+    /// The committed fused region holds no depth level of its own. Range bounds and the
+    /// filter receiver use the generic supply-cell demand. Source evaluation and callback
+    /// execution retain their ordinary depth charges. As in the generic filter, source
+    /// evaluation precedes predicate projection. A source failure ends the pipeline here.
     /// </summary>
     private static FilterCountRecognitionStatus TryCreateFilterCountPlan(
         FilterCountPipelinePreparation preparation,
