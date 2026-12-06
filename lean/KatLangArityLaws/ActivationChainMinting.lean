@@ -1468,6 +1468,13 @@ private theorem history_covers {n m : Nat} (h : n ≤ m) (c : EvalCall) (s : Eva
       · obtain ⟨f, hf⟩ := hwalk e he
         exact ⟨f, List.mem_cons_of_mem _ hf⟩
 
+/-- An ordinary request reached at lower evaluator fuel is reached with the same call and
+    full entry state at higher fuel. Its remaining evaluator fuel may change. -/
+theorem history_entry_of_le {n m : Nat} (h : n ≤ m) (c : EvalCall) (s : EvalState) :
+    ∀ e ∈ (history (fun _ _ => false) n c s).entries,
+      ∃ fuel, { e with fuel := fuel } ∈ (history (fun _ _ => false) m c s).entries :=
+  history_covers h c s
+
 /-- The completed part of fuel `n` keeps the contract. -/
 theorem completedPart_minted (n : Nat)
     (ih : ∀ c s w, Completes (evalFuel n c) s → MInv w s → CallPreM w c →

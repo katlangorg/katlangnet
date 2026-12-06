@@ -66,7 +66,12 @@ state of the domain:
 At that state the walk is not fuel-stable (`not_fuelStable`).
 
 NOT proved here:
-* that production keeps every probing walk fuel-stable or settled, a whole-run invariant;
+* that production keeps every probing walk fuel-stable. `HeapInsertionProbeSettles.lean` proves it on every state
+  whose cells are born (`probeFuel_of_born`, `bind_bodyInsertedAt_born`), at every production retained-slice exit
+  (`retained_exit_settles`) and at the binder entries of public runs certified by `public_entry_settles`. For a miss
+  at the original fuel limit, `distinguishes_iff` gives the remaining condition. `HeapInsertionCellsBorn.lean`
+  carries born cells from a builtin call over written arguments to its binder (`builtin_call_binder_born`) and
+  leaves the per-body obligation of the other calls open;
 * `CellInputsBlind` and `base ≤ size` for the eventual invariant `P`;
 * `P` preserved by production runs and `BodyKeeps`;
 * the consumer `EvalBody.applyBuiltinCountedSequence`, which `HeapInsertionConsumerExits.lean` proves on every exit
