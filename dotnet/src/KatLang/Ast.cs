@@ -5202,6 +5202,21 @@ internal closed record PreEvaluationAstViolation
     /// <c>Error.illegalInEval (aliasDeclarationConflictMessage …)</c>.
     /// </summary>
     internal sealed record AliasDeclarationConflict(Expr FirstTarget, Expr ConflictingTarget) : PreEvaluationAstViolation;
+
+    /// <summary>
+    /// A declaring level holding two callable aliases of ONE declaration identity with ONE written target whose other
+    /// declaration fields differ (FWD-03, owner decision of 2026-12-07, option 2): typically a record copy of an alias
+    /// switched between a transparent reference and a structural forwarding carrier
+    /// (<see cref="Algorithm.Alias.IsReference"/>), or given other <c>open</c> targets or other own declarations,
+    /// placed beside the original. <see cref="Target"/> is the conflicting alias's written target, <see cref="Field"/>
+    /// the first differing field in the order kind, opens, declarations
+    /// (<see cref="AliasDeclarationTargets.FieldDifference"/>), and <see cref="FirstIsReference"/> the earlier alias's
+    /// kind. Only a host-built tree reaches this. Found by the alias declaration scan after every written-target
+    /// conflict (<see cref="AliasDeclarationConflict"/>) and before the validation walk. Lean:
+    /// <c>Error.illegalInEval (aliasDeclarationFieldConflictMessage …)</c>.
+    /// </summary>
+    internal sealed record AliasDeclarationFieldConflict(Expr Target, AliasDeclarationField Field, bool FirstIsReference)
+        : PreEvaluationAstViolation;
 }
 
 /// <summary>
@@ -5549,8 +5564,9 @@ internal static class AlgorithmValidation
     /// entry point. Mirrors the pass Lean's <c>runResultM</c> runs before evaluation
     /// (<c>validateExplicitParamOutputInvariantExpr</c>): first the alias declaration rule
     /// (FWD-03, <see cref="AliasDeclarationTargets.FindFirstConflict"/>; Lean: the end of
-    /// <c>hostProvenanceViolation?</c>), then one depth-first walk in
-    /// Lean's traversal order that checks, at each node and in Lean's precedence,
+    /// <c>hostProvenanceViolation?</c>) and its declaration field rule (FWD-03 option 2, the same scan,
+    /// reported only when no written-target conflict exists; Lean: <c>aliasDeclarationFieldViolation?</c>),
+    /// then one depth-first walk in Lean's traversal order that checks, at each node and in Lean's precedence,
     /// the explicit-parameters-require-output invariant and the uniform conditional
     /// branch input/output arity invariants. The walk covers the whole tree, every
     /// host-built parent scope included. Returns the first violation, or
@@ -5572,7 +5588,8 @@ internal static class AlgorithmValidation
     /// every alias reach would answer <c>false</c>, so the walk builds no alias-reach table and asks none.
     /// Pass <c>true</c> only with that proof for the same graph; <c>false</c> is always safe.
     /// <paramref name="aliasDeclarationsAgree"/> is the run's admission proof that every two aliases of one
-    /// declaration in this graph have one written target (<see cref="AstStructuralPreflight.AdmittedProgramFacts.AliasDeclarationsAgree"/>):
+    /// declaration in this graph have one written target and one set of declaration fields
+    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.AliasDeclarationsAgree"/>):
     /// the alias declaration scan could then find nothing, so it is skipped. <c>false</c> is always safe: the
     /// scan runs, before the walk.
     /// <paramref name="cancellationToken"/> is the evaluator run's token, observed at every algorithm the walk

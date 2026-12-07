@@ -1425,6 +1425,28 @@ public static partial class Evaluator
             + $"{AliasDeclarationTargetName(conflictingTarget)} share one declaration identity in one declaring scope; "
             + "give the changed copy a fresh declaration identity (construct a new alias instead of copying one and changing its target)";
 
+    /// <summary>
+    /// Lean: <c>aliasDeclarationFieldConflictMessage</c> over <c>aliasDeclarationTargetName</c> of the conflicting alias's
+    /// target — the refusal of a declaring level holding two aliases of one declaration with one written target that
+    /// differ in their kind, their own <c>open</c> targets or their own declarations (FWD-03, option 2), naming the
+    /// field and telling the host author the correction.
+    /// </summary>
+    internal static string AliasDeclarationFieldConflictMessage(Expr target, AliasDeclarationField field, bool firstIsReference)
+    {
+        var (difference, change) = field switch
+        {
+            AliasDeclarationField.Kind => (firstIsReference
+                ? "kind (the first is a transparent reference, the other a structural forwarding carrier)"
+                : "kind (the first is a structural forwarding carrier, the other a transparent reference)", "its kind"),
+            AliasDeclarationField.Opens => ("their open targets", "its open targets"),
+            AliasDeclarationField.Declarations => ("their own declarations", "its declarations"),
+            _ => throw new ArgumentOutOfRangeException(nameof(field)),
+        };
+        return $"callable aliases with target {AliasDeclarationTargetName(target)} share one declaration identity in one "
+            + $"declaring scope but differ in {difference}; give the changed copy a fresh declaration identity "
+            + $"(construct a new alias instead of copying one and changing {change})";
+    }
+
     private static string AliasDeclarationTargetName(Expr target)
     {
         if (target.OpenTargetHead() is Expr.Resolve or Expr.Param)

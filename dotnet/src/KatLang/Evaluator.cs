@@ -4518,6 +4518,11 @@ public static partial class Evaluator
                 {
                     Span = v.ConflictingTarget.Span,
                 },
+            PreEvaluationAstViolation.AliasDeclarationFieldConflict v =>
+                new EvalError.IllegalInEval(AliasDeclarationFieldConflictMessage(v.Target, v.Field, v.FirstIsReference))
+                {
+                    Span = v.Target.Span,
+                },
         };
     }
 

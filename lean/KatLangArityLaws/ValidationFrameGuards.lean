@@ -15,13 +15,16 @@ state is returned unchanged. The fixtures draw on `CoreTests/ParentScopeValidati
 
 The translation guards pin each violation's error, literal messages included. The
 diagnostic-precedence guards check which violation is reported first for competing clause arities,
-host tokens, alias declaration conflicts (FWD-03) and the internal materializer, which is refused
+host tokens, alias declaration conflicts (FWD-03), alias declaration field conflicts (FWD-03, option 2:
+kind, opens and own declarations, with fresh-identity, equivalent-copy and two-level controls) and
+the internal materializer, which is refused
 wherever a program holds it — bound to a name and never called, called directly, or inside a host-built
 parent scope — while an ordinary declaration named `M` and the other internal pipeline steps are
 admitted. Literal expectations pin the arity payload, the host-token messages, the alias declaration
-message and the materializer message. The differential guards compare the former `Except Error Unit`
+message, the four field messages and the materializer message. The differential guards compare the former `Except Error Unit`
 check (`TypedAdmission`) with the typed check before the materializer refusal
-(`MaterializerAdmission`), and that check with the current one, on every fixture, raw and identified,
+(`MaterializerAdmission`), that check with the check before the field rule (`AliasFieldAdmission`),
+and that check with the current one, on every fixture, raw and identified,
 and the wrappers from two entry states. The prefix guards pass every fixture
 to `withAdmittedProgram` with a run that marks its entry state. A refused fixture yields the
 public run's error with or without root-row facts. An admitted fixture starts the run on the
@@ -107,9 +110,26 @@ def translates (v : AdmissionViolation) (expected : Error) : Bool :=
 #guard translates .aliasCycle (.illegalInEval "callable alias cycle: an alias target leads back to an alias already on its chain")
 #guard translates .internalMaterializer (.illegalInEval
   "a program may not hold the internal list materializer: only the evaluator applies it, when it reads a lazy list whole")
+#guard translates (.aliasDeclarationFieldConflict "G" (.kind true)) (.illegalInEval
+  ("callable aliases with target G share one declaration identity in one declaring scope but differ in " ++
+   "kind (the first is a transparent reference, the other a structural forwarding carrier); " ++
+   "give the changed copy a fresh declaration identity (construct a new alias instead of copying one and changing its kind)"))
+#guard translates (.aliasDeclarationFieldConflict "R.m" (.kind false)) (.illegalInEval
+  ("callable aliases with target R.m share one declaration identity in one declaring scope but differ in " ++
+   "kind (the first is a structural forwarding carrier, the other a transparent reference); " ++
+   "give the changed copy a fresh declaration identity (construct a new alias instead of copying one and changing its kind)"))
+#guard translates (.aliasDeclarationFieldConflict "G" .opens) (.illegalInEval
+  ("callable aliases with target G share one declaration identity in one declaring scope but differ in " ++
+   "their open targets; " ++
+   "give the changed copy a fresh declaration identity (construct a new alias instead of copying one and changing its open targets)"))
+#guard translates (.aliasDeclarationFieldConflict "G" .declarations) (.illegalInEval
+  ("callable aliases with target G share one declaration identity in one declaring scope but differ in " ++
+   "their own declarations; " ++
+   "give the changed copy a fresh declaration identity (construct a new alias instead of copying one and changing its declarations)"))
 -- The translation adds no context, and none is the incomplete outcome.
 #guard [AdmissionViolation.hostMisplaced, .hostIncoherent 0, .aliasDeclarationConflict "F" "G",
-    .internalMaterializer,
+    .aliasDeclarationFieldConflict "G" (.kind true), .aliasDeclarationFieldConflict "G" .opens,
+    .aliasDeclarationFieldConflict "G" .declarations, .internalMaterializer,
     .singletonSequencePattern, .multipleCollectingCaptures, .repeatedNameIncludesCollecting,
     .invalidMetaParameter, .explicitParamsRequireOutput, .familyDirectCollector, .branchArity "F" 1 2,
     .branchOutputArity "F" 1 2, .aliasTargetNotStaticPath "(num)", .aliasCycle].all fun v =>
@@ -444,6 +464,74 @@ open KatLang.MaterializerAdmission in
 #guard refuses (.listLiteral [unevenHeads, materializerCalled]) (.illegalInEval internalMaterializerMessage)
 #guard runRefuses (.listLiteral [aliasLoop, materializerInHostScope]) (.illegalInEval internalMaterializerMessage)
 
+/-! ## The alias declaration field rule (FWD-03, option 2): after the host provenance check
+
+Two aliases of one declaration in one declaring level with the one written target `G` must also
+agree on their kind, their own `open` targets and their own declarations. -/
+
+/-- The shared target `G`, whose public member is `X = 1`. -/
+def gShared : PropDef := privateProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [num 1])] [num 0])
+
+/-- An alias of the declaration `id` with the written target `G`. -/
+def gAlias (id : Nat) (reference : Bool := true) (opens : List Expr := []) (props : List PropDef := []) : Algorithm :=
+  .alias none opens props (resolve "G") (some (.shared id)) reference
+
+/-- An own member `X = 2` whose algorithm is the declaration `algId`. -/
+def ownX (algId : Nat) (isPublic : Bool := true) : PropDef :=
+  { name := "X", alg := (alg [] [] [] [num 2]).withDeclarationId (some (.shared algId)), isPublic := isPublic }
+
+/-- One level holding `G`, the open targets `L1` and `L2`, and the aliases `A` and `B`. -/
+def fieldLevel (a b : Algorithm) : Expr :=
+  holding [gShared, privateProp "L1" (alg [] [] [] [num 1]), privateProp "L2" (alg [] [] [] [num 2]),
+    privateProp "A" a, privateProp "B" b]
+
+def kindCopied : Expr := fieldLevel (gAlias 930) (gAlias 930 false)
+def kindCopiedCarrierFirst : Expr := fieldLevel (gAlias 930 false) (gAlias 930)
+def opensCopied : Expr := fieldLevel (gAlias 931 true [resolve "L1"]) (gAlias 931 true [resolve "L2"])
+def declarationsCopied : Expr := fieldLevel (gAlias 932 false [] [ownX 940]) (gAlias 932 false [] [ownX 941])
+#guard checkRefuses kindCopied (.aliasDeclarationFieldConflict "G" (.kind true))
+#guard checkRefuses kindCopiedCarrierFirst (.aliasDeclarationFieldConflict "G" (.kind false))
+#guard checkRefuses opensCopied (.aliasDeclarationFieldConflict "G" .opens)
+#guard checkRefuses declarationsCopied (.aliasDeclarationFieldConflict "G" .declarations)
+#guard refuses kindCopied (.illegalInEval (aliasDeclarationFieldConflictMessage "G" (.kind true)))
+#guard refuses opensCopied (.illegalInEval (aliasDeclarationFieldConflictMessage "G" .opens))
+#guard runRefuses kindCopiedCarrierFirst (.illegalInEval (aliasDeclarationFieldConflictMessage "G" (.kind false)))
+#guard runRefuses declarationsCopied (.illegalInEval (aliasDeclarationFieldConflictMessage "G" .declarations))
+-- A declaration differs in its visibility, its name, an added member or the order of two opens.
+#guard checkRefuses (fieldLevel (gAlias 932 false [] [ownX 940]) (gAlias 932 false [] [ownX 940 false]))
+  (.aliasDeclarationFieldConflict "G" .declarations)
+#guard checkRefuses (fieldLevel (gAlias 932 false [] [ownX 940]) (gAlias 932 false [] [{ ownX 940 with name := "Y" }]))
+  (.aliasDeclarationFieldConflict "G" .declarations)
+#guard checkRefuses (fieldLevel (gAlias 932 false [] []) (gAlias 932 false [] [ownX 940]))
+  (.aliasDeclarationFieldConflict "G" .declarations)
+#guard checkRefuses (fieldLevel (gAlias 931 true [resolve "L1", resolve "L2"]) (gAlias 931 true [resolve "L2", resolve "L1"]))
+  (.aliasDeclarationFieldConflict "G" .opens)
+-- The fields are compared in order: the kind, then the opens, then the declarations.
+#guard checkRefuses (fieldLevel (gAlias 933 true [resolve "L1"] [ownX 940]) (gAlias 933 false [resolve "L2"] [ownX 941]))
+  (.aliasDeclarationFieldConflict "G" (.kind true))
+#guard checkRefuses (fieldLevel (gAlias 933 true [resolve "L1"] [ownX 940]) (gAlias 933 true [resolve "L2"] [ownX 941]))
+  (.aliasDeclarationFieldConflict "G" .opens)
+-- Controls: a fresh identity, an equivalent copy, a property identity of its own (which the rule
+-- does not compare), and one declaration under two declaring levels are admitted.
+#guard checkAccepts (fieldLevel (gAlias 930) (gAlias 934 false))
+#guard checkAccepts (fieldLevel (gAlias 932 false [resolve "L1"] [ownX 940]) (gAlias 932 false [resolve "L1"] [ownX 940]))
+#guard checkAccepts (fieldLevel (gAlias 932 false [] [ownX 940]) (gAlias 932 false [] [{ ownX 940 with identity := some (.shared 950) }]))
+#guard checkAccepts (holding [gShared, privateProp "A" (gAlias 930),
+  privateProp "L" (alg [] [] [gShared, privateProp "B" (gAlias 930 false)] [num 0])])
+#guard accepts (fieldLevel (gAlias 930) (gAlias 934 false))
+-- A host-token violation and a written-target conflict outrank it, in either order.
+#guard checkRefuses (.listLiteral [kindCopied, hostReused17]) (.hostIncoherent 17)
+#guard checkRefuses (.listLiteral [kindCopied, aliasCopied]) (.aliasDeclarationConflict "F" "G")
+#guard checkRefuses (fieldLevel (gAlias 935) (.alias none [] [] (resolve "L1") (some (.shared 935)) false))
+  (.aliasDeclarationConflict "G" "L1")
+-- It outranks the materializer and every walk violation, even earlier ones.
+#guard checkRefuses (.listLiteral [materializerHeld, kindCopied]) (.aliasDeclarationFieldConflict "G" (.kind true))
+#guard checkRefuses (.listLiteral [noOutput, kindCopied]) (.aliasDeclarationFieldConflict "G" (.kind true))
+#guard runRefuses (.listLiteral [aliasLoop, opensCopied]) (.illegalInEval (aliasDeclarationFieldConflictMessage "G" .opens))
+-- The first field conflict in traversal order is reported.
+#guard checkRefuses (.listLiteral [opensCopied, kindCopied]) (.aliasDeclarationFieldConflict "G" .opens)
+#guard checkRefuses (.listLiteral [kindCopied, opensCopied]) (.aliasDeclarationFieldConflict "G" (.kind true))
+
 /-! ## The translated check is the former check (`TypedAdmission`) -/
 
 open KatLang.TypedAdmission KatLang.MaterializerAdmission in
@@ -459,17 +547,39 @@ def agreesWithFormer (e : Expr) : Bool :=
     reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
     reprStr (old.runState busy) == reprStr (new.runState busy)
 
-open KatLang.MaterializerAdmission in
-/-- Compare the outcome and the two stateful entries. When the materializer diagnostic applies,
-    the former check could either admit the tree or return a semantic walk violation. -/
-def currentOverFormer (e : Expr) : Bool :=
+open KatLang.MaterializerAdmission KatLang.AliasFieldAdmission in
+/-- Compare the check before the field rule (`AliasFieldAdmission`) with the check before the
+    materializer refusal: the outcome and the two stateful entries. When the materializer diagnostic
+    applies, the former check could either admit the tree or return a semantic walk violation. -/
+def materializerOverFormer (e : Expr) : Bool :=
   let old := historicalValidateExplicitParamOutputInvariantExpr e
-  let new := validateExplicitParamOutputInvariantExpr e
+  let new := targetOnlyValidateExplicitParamOutputInvariantExpr e
   if newlyRefused e then
-    checkRefuses e .internalMaterializer && refuses e (.illegalInEval internalMaterializerMessage) &&
-      reprStr (historicalCheckProgramAdmission e) != reprStr (checkProgramAdmission e)
+    reprStr (targetOnlyCheckProgramAdmission e) ==
+        reprStr (Except.error .internalMaterializer : Except AdmissionViolation Unit) &&
+      reprStr (new.runState EvalState.empty) ==
+        reprStr ((Except.error (.illegalInEval internalMaterializerMessage) : Except Error Unit), EvalState.empty) &&
+      reprStr (new.runState busy) ==
+        reprStr ((Except.error (.illegalInEval internalMaterializerMessage) : Except Error Unit), busy) &&
+      reprStr (historicalCheckProgramAdmission e) != reprStr (targetOnlyCheckProgramAdmission e)
   else
-    reprStr (historicalCheckProgramAdmission e) == reprStr (checkProgramAdmission e) &&
+    reprStr (historicalCheckProgramAdmission e) == reprStr (targetOnlyCheckProgramAdmission e) &&
+      reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
+      reprStr (old.runState busy) == reprStr (new.runState busy)
+
+open KatLang.AliasFieldAdmission in
+/-- Compare the current check with the one before the field rule: the outcome and the two stateful
+    entries. When the field rule's diagnostic applies, the former check could admit the tree or refuse
+    it for a later violation (the materializer, the walk). -/
+def currentOverTargetOnly (e : Expr) : Bool :=
+  let old := targetOnlyValidateExplicitParamOutputInvariantExpr e
+  let new := validateExplicitParamOutputInvariantExpr e
+  match fieldRefusal? e with
+  | some v =>
+    checkRefuses e v && refuses e v.toError &&
+      reprStr (targetOnlyCheckProgramAdmission e) != reprStr (checkProgramAdmission e)
+  | none =>
+    reprStr (targetOnlyCheckProgramAdmission e) == reprStr (checkProgramAdmission e) &&
       reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
       reprStr (old.runState busy) == reprStr (new.runState busy)
 
@@ -484,19 +594,32 @@ def fixtures : List Expr :=
    .listLiteral [noOutput, hostReused17], .listLiteral [aliasLoop, aliasCopied],
    .listLiteral [aliasCopiedTo "H" "K", aliasCopiedTo "F" "G"],
    materializerHeld, materializerCalled, materializerInHostScope, ownM, otherInternalSteps,
-   .listLiteral [materializerHeld, hostReused17], .listLiteral [noOutput, materializerHeld]]
+   .listLiteral [materializerHeld, hostReused17], .listLiteral [noOutput, materializerHeld],
+   kindCopied, kindCopiedCarrierFirst, opensCopied, declarationsCopied,
+   fieldLevel (gAlias 930) (gAlias 934 false),
+   fieldLevel (gAlias 932 false [resolve "L1"] [ownX 940]) (gAlias 932 false [resolve "L1"] [ownX 940]),
+   .listLiteral [kindCopied, hostReused17], .listLiteral [kindCopied, aliasCopied],
+   .listLiteral [materializerHeld, kindCopied], .listLiteral [noOutput, kindCopied]]
 
 -- Raw and identified, every fixture: the same success or the same first error and payload.
 #guard fixtures.all agreesWithFormer
 #guard fixtures.all fun e => agreesWithFormer ((identifyPropertyExpr e).run' 0)
--- Raw and identified, every fixture: the materializer refusal is the only difference from the check
--- before it, and it occurs exactly on the four fixtures that hold the materializer with clean host
--- provenance.
-#guard fixtures.all currentOverFormer
-#guard fixtures.all fun e => currentOverFormer ((identifyPropertyExpr e).run' 0)
+-- Raw and identified, every fixture: the materializer refusal is the only difference between the
+-- checks before and after it, and it occurs exactly on the five fixtures that hold the materializer
+-- with clean host provenance.
+#guard fixtures.all materializerOverFormer
+#guard fixtures.all fun e => materializerOverFormer ((identifyPropertyExpr e).run' 0)
 open KatLang.MaterializerAdmission in
-#guard (fixtures.filter newlyRefused).length == 4 &&
-  (fixtures.filter fun e => newlyRefused ((identifyPropertyExpr e).run' 0)).length == 4
+#guard (fixtures.filter newlyRefused).length == 5 &&
+  (fixtures.filter fun e => newlyRefused ((identifyPropertyExpr e).run' 0)).length == 5
+-- Raw and identified, every fixture: the field rule's refusal is the only difference from the check
+-- before it, and it occurs exactly on the six fixtures with a field conflict and clean host
+-- provenance (a written-target conflict is part of the host provenance check).
+#guard fixtures.all currentOverTargetOnly
+#guard fixtures.all fun e => currentOverTargetOnly ((identifyPropertyExpr e).run' 0)
+open KatLang.AliasFieldAdmission in
+#guard (fixtures.filter fun e => (fieldRefusal? e).isSome).length == 6 &&
+  (fixtures.filter fun e => (fieldRefusal? ((identifyPropertyExpr e).run' 0)).isSome).length == 6
 -- The algorithm-level checks agree too, under the fixture family's own label.
 open KatLang.TypedAdmission in
 #guard reprStr (untypedCheckAlgorithmAdmission competingFamily "G") ==
@@ -547,9 +670,12 @@ def admitsIdentified (e : Expr) : Bool := checkAccepts ((identifyPropertyExpr e)
 -- Every fixture, malformed host-built trees included: the prefix decides it as the pure check
 -- decides the IDENTIFIED tree, refusing with the public run's error before its run starts.
 #guard fixtures.all fun e => if admitsIdentified e then prefixAdmits e && prefixRunsIdentified e else prefixRefuses e
--- Both outcomes occur: five fixtures are admitted once identified (two of them `ownM` and
--- `otherInternalSteps`).
-#guard (fixtures.filter admitsIdentified).length == 5
+-- Both outcomes occur: seven fixtures are admitted once identified (among them `ownM`,
+-- `otherInternalSteps` and the alias declaration field rule's two controls, a fresh identity and an
+-- unchanged copy).
+#guard (fixtures.filter admitsIdentified).length == 7
+#guard admitsIdentified (fieldLevel (gAlias 930) (gAlias 934 false)) &&
+  admitsIdentified (fieldLevel (gAlias 932 false [resolve "L1"] [ownX 940]) (gAlias 932 false [resolve "L1"] [ownX 940]))
 #guard prefixAdmits ownM && prefixAdmits otherInternalSteps && prefixRefuses materializerHeld
   && prefixRefuses materializerCalled && prefixRefuses materializerInHostScope
 #guard prefixAdmits familyNestedCollector && prefixRunsIdentified familyNestedCollector
@@ -596,9 +722,11 @@ example (a : Algorithm) (name : Ident) : Frame (validateExplicitParamOutputInvar
 example (e : Expr) : Passes (validateExplicitParamOutputInvariantExpr e) ↔ Admitted e :=
   ⟨fun h => (validate_ok_iff e EvalState.empty).1 (h _), fun h s => (validate_ok_iff e s).2 h⟩
 
--- The current admitted set requires both clean host provenance and the absence of the materializer.
+-- The current admitted set requires clean host provenance, agreeing alias declaration fields and the
+-- absence of the materializer.
 example (e : Expr) :
-    (TypedAdmission.untypedHostProvenanceViolation? e = none ∧ e.holdsInternalMaterializer = false ∧
+    (TypedAdmission.untypedHostProvenanceViolation? e = none ∧ aliasDeclarationFieldViolation? e = none ∧
+      e.holdsInternalMaterializer = false ∧
       AdmittedExpr e [] e.aliasCount) ↔ Admitted e := by
   unfold Admitted
   have h := TypedAdmission.untypedHostProvenanceViolation_eq e

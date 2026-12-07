@@ -54,6 +54,17 @@ $claims = @(
         'historicalWithAdmittedProgram_eq', 'historicalRunResultM_eq', 'runResultM_runState_historical'
         'Witness.checks_differ'
     )
+    New-FrozenClaim 'E-6' 'AliasFieldAdmission' 'KatLang.AliasFieldAdmission' @(
+        'targetOnlyCheckAlgorithmAdmission', 'targetOnlyValidateAlgorithm'
+        'checkAlgorithmAdmission_eq_targetOnly', 'validateAlgorithm_runState_targetOnly'
+        'targetOnlyCheckProgramAdmission', 'targetOnlyValidateExplicitParamOutputInvariantExpr'
+        'targetOnlyWithAdmittedProgram', 'targetOnlyRunResultM', 'fieldRefusal?', 'checkProgramAdmission_eq_targetOnly'
+        'targetOnlyCheckProgramAdmission_eq', 'checkProgramAdmission_fieldConflict', 'fieldRefusal?_eq_none'
+        'fieldRefusal?_some', 'targetOnlyValidate_runState', 'targetOnlyValidate_eq'
+        'targetOnlyWithAdmittedProgram_runState', 'withAdmittedProgram_runState_targetOnly'
+        'targetOnlyWithAdmittedProgram_eq', 'targetOnlyRunResultM_eq', 'runResultM_runState_targetOnly'
+        'Witness.program'
+    )
     New-FrozenClaim 'E-27' 'BodyAdmission' 'KatLang.BodyAdmission' @(
         'legacyReadRows_eq', 'legacyPreparedCore_eq', 'legacyExplicitItems_eq', 'step_eq_legacy'
         'fuel_eq_legacy'
@@ -202,7 +213,8 @@ $claims = @(
         'algorithm_bridge_dot_of_bodies', 'algorithm_bridge_grouped_of_bodies'
     )
     New-SectionClaim 'KatLang' 'KatLang' @(
-        'AdmissionViolation', 'AdmissionViolation.internalMaterializer', 'checkProgramAdmission'
+        'AdmissionViolation', 'AdmissionViolation.internalMaterializer', 'AdmissionViolation.aliasDeclarationFieldConflict'
+        'checkProgramAdmission'
         'checkAlgorithmAdmission', 'LazyList.callbackCell'
     )
     New-SectionClaim 'PureAdmission' 'KatLang.PureAdmission' @(
@@ -211,6 +223,7 @@ $claims = @(
         'legacyValidateAlgorithm_eq', 'legacyRunResultM_eq'
     )
     New-SectionClaim 'TypedAdmission' 'KatLang.TypedAdmission' @(
+        'untypedCheckAlgorithmAdmission_eq', 'untypedValidateAlgorithm_eq', 'untypedValidateAlgorithm_runState'
         'untypedHostProvenanceViolation?', 'untypedCheckProgramAdmission', 'untypedCheckAlgorithmAdmission'
         'untypedValidate_runState', 'untypedCheckProgramAdmission_eq', 'untypedValidate_eq', 'untypedRunResultM_eq'
     )
@@ -232,7 +245,18 @@ $claims = @(
         'historicalWithAdmittedProgram', 'historicalRunResultM', 'historicalCheckProgramAdmission_eq'
         'historicalValidate_eq', 'historicalWithAdmittedProgram_eq', 'historicalRunResultM_eq'
         'checkProgramAdmission_eq_historical', 'withAdmittedProgram_runState_historical'
-        'runResultM_runState_historical'
+        'runResultM_runState_historical', 'checkProgramAdmission_internalMaterializer'
+    )
+    New-SectionClaim 'AliasFieldAdmission' 'KatLang' @(
+        'AliasFieldAdmission.Witness.program', 'AliasFieldAdmission.fieldRefusal?'
+    )
+    New-SectionClaim 'AliasFieldAdmission' 'KatLang.AliasFieldAdmission' @(
+        'targetOnlyCheckAlgorithmAdmission', 'targetOnlyValidateAlgorithm'
+        'checkAlgorithmAdmission_eq_targetOnly', 'validateAlgorithm_runState_targetOnly'
+        'targetOnlyCheckProgramAdmission', 'targetOnlyValidateExplicitParamOutputInvariantExpr'
+        'targetOnlyWithAdmittedProgram', 'targetOnlyRunResultM', 'targetOnlyCheckProgramAdmission_eq'
+        'targetOnlyValidate_eq', 'targetOnlyWithAdmittedProgram_eq', 'targetOnlyRunResultM_eq'
+        'checkProgramAdmission_eq_targetOnly', 'withAdmittedProgram_runState_targetOnly', 'runResultM_runState_targetOnly'
     )
     New-SectionClaim 'AdmittedSet' 'KatLang' @(
         'AdmittedSet.Admitted'
@@ -246,7 +270,7 @@ $claims = @(
 # section may cite a listed module, with or without `.lean`, and a commit, which is not checked here.
 $sectionProse = @(
     'Except Error Unit', 'untyped', 'untyped*_eq', 'map', 'filter', 'List.map', 'M([tick()], [3])', 'propext'
-    'Classical.choice', 'Quot.sound'
+    'Classical.choice', 'Quot.sound', 'G'
 )
 
 # The owner retained the E-32 and E-33 layers, including public theorems the ledger describes

@@ -233,6 +233,8 @@ public class MayCaptureCallsLeanArtifactTests
         }
     }
 
+    // HP-37 adds 17 programs that cannot capture calls, for 4,845 guarded programs, 800 that may capture calls and 4,045
+    // that cannot (the corpus before it held 4,828, 800 and 4,028: the floors trailed it by three programs that may).
     // HP-36 adds 20 programs that cannot capture calls, for 4,825 guarded and 4,028 quiet programs.
     // The portable HP-32f/g controls brought the 2026-12-07 partition to 4,805 guarded programs,
     // 797 that may capture calls and 4,008 that cannot. The twelve host-built `.Algorithm` member routes HP-35 add twelve
@@ -246,9 +248,9 @@ public class MayCaptureCallsLeanArtifactTests
     // source witnesses HP-29 to HP-31, five that may and four that cannot; 4,712 and 3,939 before the re-entry family's
     // bound-owner series, eight programs that cannot). The previous floors (3,865 and 499 from 2026-11-21, 3,366 from
     // 2026-11-18) trailed the corpus by 841 guarded programs (4,706 on 2026-12-03).
-    private const int MinimumGuardedPrograms = 4825;
-    private const int MinimumFiredPrograms = 797;
-    private const int MinimumQuietPrograms = 4028;
+    private const int MinimumGuardedPrograms = 4845;
+    private const int MinimumFiredPrograms = 800;
+    private const int MinimumQuietPrograms = 4045;
 
     /// <summary>
     /// The exposure controls' ratchet (Q-59). Per list of source programs, the number in which C# published a

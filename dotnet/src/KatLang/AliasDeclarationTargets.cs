@@ -14,14 +14,30 @@ namespace KatLang;
 /// <para>Callable identity includes the declaring chain, its component views, host provenance and
 /// activations. Open heads keep their host parent or bind at the prelude. Modules use their chain
 /// root. A deferred placeholder contributes its complete host parent. Lean: <c>aliasDeclarationViolation?</c>.</para>
+/// <para><b>The declaration fields</b> (owner decision of 2026-12-07, option 2). The same reading makes an alias's
+/// other RESOLVING fields part of its declaration: its kind (<see cref="Algorithm.Alias.IsReference"/>) decides
+/// whether <c>A.X</c> reads <c>X</c> among the target's members or among the alias's own, and its own <c>open</c>
+/// targets and declarations take part in resolving the target and, for a carrier, are its members. Two aliases of
+/// one binding with one written target must also agree on these fields (<see cref="FieldDifference"/>); the first
+/// that does not is refused (<see cref="PreEvaluationAstViolation.AliasDeclarationFieldConflict"/>) after every
+/// written-target conflict, which the same scan reports first, and before the validation walk. The comparison is
+/// structural and evaluates nothing: a kind is its flag, <c>open</c> targets compare in order as written targets
+/// (<see cref="SameWrittenTarget"/>), and declarations compare in order by name, visibility, exposure, owner
+/// metadata and the declared algorithm's declaration (<see cref="SameMember"/>), never by a property's own
+/// sharing identity or its source spans. Lean: <c>aliasDeclarationFieldViolation?</c>, applied by
+/// <c>checkProgramAdmission</c> right after the host provenance check.</para>
 /// </summary>
 internal static class AliasDeclarationTargets
 {
     /// <summary>
     /// The first occurrence whose written target differs from the earlier target of the same
-    /// binding, in input traversal order. Lean: <c>aliasDeclarationConflictExpr?</c>.
+    /// binding, in input traversal order (<see cref="PreEvaluationAstViolation.AliasDeclarationConflict"/>;
+    /// Lean: <c>aliasDeclarationConflictExpr?</c>); failing that, the first occurrence whose declaration
+    /// fields differ from the earlier occurrence of the same binding, in the same order
+    /// (<see cref="PreEvaluationAstViolation.AliasDeclarationFieldConflict"/>; Lean:
+    /// <c>aliasDeclarationFieldConflictExpr?</c>).
     /// </summary>
-    internal static PreEvaluationAstViolation.AliasDeclarationConflict? FindFirstConflict(
+    internal static PreEvaluationAstViolation? FindFirstConflict(
         Expr root, ValidationWork? work, int nodeCountHint = 0)
         => new Scan(work, nodeCountHint).Run(root);
 
@@ -87,6 +103,95 @@ internal static class AliasDeclarationTargets
         => left is Algorithm.Builtin builtin
             ? right is Algorithm.Builtin other && builtin.Id == other.Id
             : right is not Algorithm.Builtin && left.Declaration is { } declaration && ReferenceEquals(declaration, right.Declaration);
+
+    /// <summary>
+    /// The first declaration field in which <paramref name="next"/> differs from <paramref name="first"/>, two aliases
+    /// of one binding with one written target, in the rule's order: the kind, the own <c>open</c> targets, the own
+    /// declarations; <c>null</c> when they agree. Lean: <c>aliasFieldDifference?</c>.
+    /// </summary>
+    internal static AliasDeclarationField? FieldDifference(Algorithm.Alias first, Algorithm.Alias next, ValidationWork? work = null)
+    {
+        if (first.IsReference != next.IsReference)
+            return AliasDeclarationField.Kind;
+        if (!SameOpens(first.Opens, next.Opens, work))
+            return AliasDeclarationField.Opens;
+        if (!SameDeclarations(first.Properties, next.Properties, work))
+            return AliasDeclarationField.Declarations;
+        return null;
+    }
+
+    // Lean: `aliasExprListsAgree`, position by position.
+    private static bool SameOpens(IReadOnlyList<Expr> left, IReadOnlyList<Expr> right, ValidationWork? work)
+    {
+        if (ReferenceEquals(left, right))
+            return true;
+        if (left.Count != right.Count)
+            return false;
+        for (var index = 0; index < left.Count; index++)
+        {
+            work?.Step();
+            if (!SameWrittenTarget(left[index], right[index], work))
+                return false;
+        }
+        return true;
+    }
+
+    // Lean: `aliasMemberListsAgree`, position by position.
+    private static bool SameDeclarations(IReadOnlyList<Property> left, IReadOnlyList<Property> right, ValidationWork? work)
+    {
+        if (ReferenceEquals(left, right))
+            return true;
+        if (left.Count != right.Count)
+            return false;
+        for (var index = 0; index < left.Count; index++)
+        {
+            work?.Step();
+            if (!SameMember(left[index], right[index], work))
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Whether two OWN DECLARATIONS of an alias are one member for the alias declaration rule: the same name,
+    /// visibility and exposure (for a captured member, the same required names and owner depths), and an algorithm
+    /// that is the same declaration (a builtin: the same builtin),
+    /// compared like a block written in a target, whatever its body. Source spans and the property's own sharing
+    /// identity take no part. Lean: <c>aliasMembersAgree</c>.
+    /// </summary>
+    internal static bool SameMember(Property left, Property right, ValidationWork? work = null)
+        => ReferenceEquals(left, right)
+            || (string.Equals(left.Name, right.Name, StringComparison.Ordinal)
+                && left.IsPublic == right.IsPublic
+                && left.Exposure == right.Exposure
+                && (left.Exposure != PropertyExposure.LocalOnlyCapturedAncestorParameters
+                    || (SameNames(left.RequiredAncestorParameters, right.RequiredAncestorParameters, work)
+                        && SameOwnerDepths(OwnerDepths(left), OwnerDepths(right), work)))
+                && (ReferenceEquals(left.Value, right.Value) || SameBlock(left.Value, right.Value)));
+
+    // Called only for captured members. With no required names, absent and empty requirements both demand no owners.
+    private static IReadOnlyList<CapturedParameterRequirement>? OwnerDepths(Property property)
+        => property.CaptureRequirements is { } requirements
+            && (requirements.Count > 0 || property.RequiredAncestorParameters.Count > 0)
+            ? requirements
+            : null;
+
+    private static bool SameOwnerDepths(IReadOnlyList<CapturedParameterRequirement>? left,
+        IReadOnlyList<CapturedParameterRequirement>? right, ValidationWork? work)
+    {
+        if (left is null || right is null)
+            return left is null && right is null;
+        if (left.Count != right.Count)
+            return false;
+        for (var index = 0; index < left.Count; index++)
+        {
+            work?.Step();
+            if (!string.Equals(left[index].Name, right[index].Name, StringComparison.Ordinal)
+                || Math.Max(left[index].OwnerDepth, -1) != Math.Max(right[index].OwnerDepth, -1))
+                return false;
+        }
+        return true;
+    }
 
     private static bool SameNames(IReadOnlyList<string> left, IReadOnlyList<string> right, ValidationWork? work)
     {
@@ -167,10 +272,14 @@ internal static class AliasDeclarationTargets
         private readonly Dictionary<DeclarationIdentity, List<Algorithm.Alias>> _aliases = [];
         private readonly ScopeCtx _global = Evaluator.AsScopeCtx(Evaluator.PreludeAlg);
 
-        internal PreEvaluationAstViolation.AliasDeclarationConflict? Run(Expr root)
+        // The first field conflict in scan order, reported only if no written-target conflict follows it.
+        private PreEvaluationAstViolation.AliasDeclarationFieldConflict? _fieldConflict;
+
+        internal PreEvaluationAstViolation? Run(Expr root)
         {
-            // Only a declaration presented with more than one target can need a context
-            // comparison. Shared subgraphs reaching only other declarations are context-free.
+            // Only a declaration presented with more than one target or more than one set of declaration
+            // fields can need a context comparison. Shared subgraphs reaching only other declarations are
+            // context-free.
             var candidates = CandidateDeclarations(root);
             if (candidates.Count == 0)
                 return null;
@@ -256,7 +365,7 @@ internal static class AliasDeclarationTargets
                         break;
                 }
             }
-            return null;
+            return _fieldConflict;
         }
 
         private HashSet<DeclarationIdentity> CandidateDeclarations(Expr root)
@@ -320,8 +429,14 @@ internal static class AliasDeclarationTargets
             foreach (var first in bindings)
             {
                 work?.Step();
-                if (Evaluator.SameRepeatedCallableIdentity(first, alias))
-                    return SameWrittenTarget(first.Target, alias.Target, work) ? null : new(first.Target, alias.Target);
+                if (!Evaluator.SameRepeatedCallableIdentity(first, alias))
+                    continue;
+                if (!SameWrittenTarget(first.Target, alias.Target, work))
+                    return new(first.Target, alias.Target);
+                // A written-target conflict anywhere outranks it: remember the first and scan on.
+                if (_fieldConflict is null && FieldDifference(first, alias, work) is { } field)
+                    _fieldConflict = new(alias.Target, field, first.IsReference);
+                return null;
             }
             bindings.Add(alias);
             return null;
@@ -330,17 +445,18 @@ internal static class AliasDeclarationTargets
 }
 
 /// <summary>
-/// The admission walk's PROOF that a graph holds no alias declaration conflict
-/// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.AliasDeclarationsAgree"/>): fed every node of a
-/// complete walk, it remembers the first target object of each declaration. Distinct objects
-/// require a comparison after structural admission. Identical target objects already agree.
+/// The admission walk's PROOF that a graph holds no alias declaration conflict, of written targets or of
+/// declaration fields (<see cref="AstStructuralPreflight.AdmittedProgramFacts.AliasDeclarationsAgree"/>): fed every
+/// node of a complete walk, it remembers the first alias object of each declaration. An alias whose target, opens and
+/// declaration lists are the same objects and whose kind is the same already agrees with it; any other requires a
+/// comparison after structural admission.
 /// </summary>
 internal struct AliasDeclarationGate
 {
     private Algorithm.Alias? _first;
     private Dictionary<DeclarationIdentity, Algorithm.Alias>? _firstOfDeclaration;
 
-    /// <summary>Whether one declaration was seen with distinct target objects.</summary>
+    /// <summary>Whether one declaration was seen with distinct target, opens or declaration list objects, or two kinds.</summary>
     internal bool MayConflict { get; private set; }
 
     internal void Note(object node, HashSet<DeclarationIdentity>? candidates = null, ValidationWork? work = null)
@@ -373,16 +489,36 @@ internal struct AliasDeclarationGate
     private void Compare(Algorithm.Alias first, Algorithm.Alias next, DeclarationIdentity declaration,
         HashSet<DeclarationIdentity>? candidates, ValidationWork? work)
     {
-        if (ReferenceEquals(first.Target, next.Target))
+        if (ReferenceEquals(first.Target, next.Target) && first.IsReference == next.IsReference
+            && ReferenceEquals(first.Opens, next.Opens) && ReferenceEquals(first.Properties, next.Properties))
             return;
-        // The preflight tests references only. Compare target structure only on the already
-        // admitted graph, where this second pass can rule out a merely rebuilt target.
+        // The preflight tests references only. Compare target and field structure only on the already
+        // admitted graph, where this second pass can rule out a merely rebuilt target, open or declaration list.
         if (candidates is null)
             MayConflict = true;
-        else if (!candidates.Contains(declaration) && !AliasDeclarationTargets.SameWrittenTarget(first.Target, next.Target, work))
+        else if (!candidates.Contains(declaration)
+            && (!AliasDeclarationTargets.SameWrittenTarget(first.Target, next.Target, work)
+                || AliasDeclarationTargets.FieldDifference(first, next, work) is not null))
         {
             MayConflict = true;
             candidates.Add(declaration);
         }
     }
+}
+
+/// <summary>
+/// The declaration field, beyond the written target, in which two aliases of one binding differ (FWD-03, owner
+/// decision of 2026-12-07, option 2), in the order the rule compares them
+/// (<see cref="AliasDeclarationTargets.FieldDifference"/>). Lean: <c>AliasDeclarationField</c>.
+/// </summary>
+internal enum AliasDeclarationField
+{
+    /// <summary>The kind: a transparent reference or a structural forwarding carrier (<see cref="Algorithm.Alias.IsReference"/>).</summary>
+    Kind,
+
+    /// <summary>The alias's own <c>open</c> targets, in order.</summary>
+    Opens,
+
+    /// <summary>The alias's own declarations, in order (<see cref="AliasDeclarationTargets.SameMember"/>).</summary>
+    Declarations,
 }

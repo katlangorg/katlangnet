@@ -1,6 +1,6 @@
-import KatLangArityLaws.ValidationFrame
+import KatLangArityLaws.AliasFieldAdmission
 
-open KatLang KatLang.ValidationFrame
+open KatLang KatLang.ValidationFrame KatLang.AliasFieldAdmission
 
 /-!
 # E-6: the public admission check refuses the internal materializer
@@ -38,6 +38,16 @@ This module is the FROZEN LAYER of that change:
 `TypedAdmission` and `PureAdmission`, the frozen layers of the changes before this one, state their
 public-entry and run theorems over the copies of § 1. The kernel checks the equalities; that the
 frozen copies are the `a02e20c7` source text is a source comparison.
+
+The current check, entry, prefix and run of §§ 2–4 are the definitions as they stood before the
+owner decision of 2026-12-07 (option 2), which made the public admission check apply the alias
+declaration field rule (`aliasDeclarationFieldViolation?`) before the materializer refusal:
+`AliasFieldAdmission`'s frozen copies `targetOnlyCheckProgramAdmission`,
+`targetOnlyValidateExplicitParamOutputInvariantExpr`, `targetOnlyWithAdmittedProgram` and
+`targetOnlyRunResultM`. That module proves them equal to the current definitions where the field rule
+does not apply (`targetOnlyCheckProgramAdmission_eq`, `targetOnlyValidate_eq`,
+`targetOnlyWithAdmittedProgram_eq`, `targetOnlyRunResultM_eq`) and states the current check and run
+over them for every program (`checkProgramAdmission_eq_targetOnly`, `runResultM_runState_targetOnly`).
 -/
 
 namespace KatLang.MaterializerAdmission
@@ -93,20 +103,20 @@ theorem newlyRefused_eq_false {e : Expr} (h : e.holdsInternalMaterializer = fals
 /-- For every program, the current check returns the materializer violation when it takes
     precedence and the former outcome otherwise. -/
 theorem checkProgramAdmission_eq_historical (e : Expr) :
-    checkProgramAdmission e =
+    targetOnlyCheckProgramAdmission e =
       if newlyRefused e then .error .internalMaterializer else historicalCheckProgramAdmission e := by
-  unfold checkProgramAdmission historicalCheckProgramAdmission newlyRefused
+  unfold targetOnlyCheckProgramAdmission historicalCheckProgramAdmission newlyRefused
   cases hostProvenanceViolation? e <;> cases e.holdsInternalMaterializer <;> rfl
 
 /-- Outside the materializer diagnostic's domain the two checks have the same outcome. -/
 theorem historicalCheckProgramAdmission_eq {e : Expr} (h : newlyRefused e = false) :
-    historicalCheckProgramAdmission e = checkProgramAdmission e := by
+    historicalCheckProgramAdmission e = targetOnlyCheckProgramAdmission e := by
   rw [checkProgramAdmission_eq_historical, h]; rfl
 
 /-- **THE EXACT REFUSAL.** With a clean host provenance check, a program that holds the internal
     materializer is refused with `internalMaterializer`, before the walk. -/
 theorem checkProgramAdmission_internalMaterializer {e : Expr} (hv : hostProvenanceViolation? e = none)
-    (h : e.holdsInternalMaterializer = true) : checkProgramAdmission e = .error .internalMaterializer := by
+    (h : e.holdsInternalMaterializer = true) : targetOnlyCheckProgramAdmission e = .error .internalMaterializer := by
   rw [checkProgramAdmission_eq_historical]
   unfold newlyRefused
   rw [hv, h]; rfl
@@ -121,8 +131,8 @@ theorem historicalValidate_runState (e : Expr) (s : EvalState) :
 
 /-- Outside the materializer diagnostic's domain the two entries are equal. -/
 theorem historicalValidate_eq {e : Expr} (h : newlyRefused e = false) :
-    historicalValidateExplicitParamOutputInvariantExpr e = validateExplicitParamOutputInvariantExpr e := by
-  unfold historicalValidateExplicitParamOutputInvariantExpr validateExplicitParamOutputInvariantExpr
+    historicalValidateExplicitParamOutputInvariantExpr e = targetOnlyValidateExplicitParamOutputInvariantExpr e := by
+  unfold historicalValidateExplicitParamOutputInvariantExpr targetOnlyValidateExplicitParamOutputInvariantExpr
   rw [historicalCheckProgramAdmission_eq h]
 
 /-- The former prefix applied the former entry to the identified program, then passed it on. -/
@@ -143,25 +153,25 @@ theorem historicalWithAdmittedProgram_runState {α : Type} (e : Expr) (run : Exp
 /-- For every continuation and entry state, a materializer violation on the identified tree returns
     its error and the entry state. In every other case the two prefixes agree. -/
 theorem withAdmittedProgram_runState_historical {α : Type} (e : Expr) (run : Expr → EvalM α) (s : EvalState) :
-    (withAdmittedProgram e run).runState s =
+    (targetOnlyWithAdmittedProgram e run).runState s =
       if newlyRefused ((identifyPropertyExpr e).run' 0) then (.error (.illegalInEval internalMaterializerMessage), s)
       else (historicalWithAdmittedProgram e run).runState s := by
-  rw [withAdmittedProgram_runState, historicalWithAdmittedProgram_runState,
+  rw [targetOnlyWithAdmittedProgram_runState, historicalWithAdmittedProgram_runState,
     checkProgramAdmission_eq_historical]
   cases newlyRefused ((identifyPropertyExpr e).run' 0) <;> rfl
 
 /-- The two prefixes are equal outside the materializer diagnostic's domain on the identified tree. -/
 theorem historicalWithAdmittedProgram_eq {α : Type} (e : Expr) (run : Expr → EvalM α)
     (h : newlyRefused ((identifyPropertyExpr e).run' 0) = false) :
-    historicalWithAdmittedProgram e run = withAdmittedProgram e run := by
-  rw [historicalWithAdmittedProgram_split, withAdmittedProgram_split, historicalValidate_eq h]
+    historicalWithAdmittedProgram e run = targetOnlyWithAdmittedProgram e run := by
+  rw [historicalWithAdmittedProgram_split, targetOnlyWithAdmittedProgram_split, historicalValidate_eq h]
 
 /-- For every root-row input the two public runs are equal computations outside the materializer
     diagnostic's domain on the identified tree. -/
 theorem historicalRunResultM_eq (e : Expr) (rootRows : RootRowInputs)
     (h : newlyRefused ((identifyPropertyExpr e).run' 0) = false) :
-    historicalRunResultM e rootRows = runResultM e rootRows := by
-  unfold historicalRunResultM runResultM
+    historicalRunResultM e rootRows = targetOnlyRunResultM e rootRows := by
+  unfold historicalRunResultM targetOnlyRunResultM
   rw [historicalWithAdmittedProgram_eq _ _ h]
   -- The two runs now differ only in their `match` auxiliaries, one per definition.
   rfl
@@ -169,12 +179,12 @@ theorem historicalRunResultM_eq (e : Expr) (rootRows : RootRowInputs)
 /-- For every program, root-row input and entry state, a materializer violation on the identified
     tree yields its error and the entry state. In every other case the public runs agree. -/
 theorem runResultM_runState_historical (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
-    (runResultM e rootRows).runState s =
+    (targetOnlyRunResultM e rootRows).runState s =
       if newlyRefused ((identifyPropertyExpr e).run' 0) then (.error (.illegalInEval internalMaterializerMessage), s)
       else (historicalRunResultM e rootRows).runState s := by
   cases h : newlyRefused ((identifyPropertyExpr e).run' 0)
   · rw [historicalRunResultM_eq e rootRows h]; rfl
-  · unfold runResultM
+  · unfold targetOnlyRunResultM
     rw [withAdmittedProgram_runState_historical, h]; rfl
 
 /-! ## 4. The witness -/
@@ -196,7 +206,7 @@ private theorem ok_of_toBool {ε : Type} {x : Except ε Unit} (h : x.toBool = tr
     The kernel evaluates the former check, the host provenance check and the scan on the witness. -/
 theorem checks_differ :
     historicalCheckProgramAdmission program = .ok () ∧
-      checkProgramAdmission program = .error .internalMaterializer :=
+      targetOnlyCheckProgramAdmission program = .error .internalMaterializer :=
   ⟨ok_of_toBool (by decide +kernel),
     checkProgramAdmission_internalMaterializer (by decide +kernel) (by decide +kernel)⟩
 

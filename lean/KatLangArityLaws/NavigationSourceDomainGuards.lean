@@ -1570,14 +1570,30 @@ private def writtenReferenceModule : Expr :=
   | .member key _ _ => key == ["#open0", "T", "X"] | _ => false)
 #guard (match runResult writtenReferenceModule with | .ok (.atom 5) => true | _ => false)
 
-/-- A module carrier keeps its own `X` when reached as a written block and through a holder. -/
-private def writtenCarrier : Expr :=
-  let m := Algorithm.alias none [] [publicProp "X" (alg [] [] [] [.num 5]), privateProp "T" (alg [] [] [] [.num 9])]
+/-- A module carrier whose own members are blocks with the shared ids `1574` and `1575`, as the C#
+    encoder writes a reused module object, or with no ids (`memberIds := false`). -/
+private def carrierModule (memberIds : Bool) : Algorithm :=
+  let member (n : Int) (id : Nat) : Algorithm :=
+    if memberIds then .mk none [] [] [] [.num n] (some (.shared id)) else alg [] [] [] [.num n]
+  Algorithm.alias none [] [publicProp "X" (member 5 1574), privateProp "T" (member 9 1575)]
     (.resolve "T") (some (.module 3)) false
+
+private def writtenCarrierWith (memberIds : Bool) : Expr :=
+  let m := carrierModule memberIds
   .algorithmExpr (alg [] [.algorithmExpr m, .resolve "A"] [privateProp "A" m] [.resolve "X"])
+
+/-- A module carrier keeps its own `X` when reached as a written block and through a holder. -/
+private def writtenCarrier : Expr := writtenCarrierWith true
 
 #guard rootSelection writtenCarrier == .member ["#open0", "X"] [["#open0", "X"]] [none]
 #guard (match runResult writtenCarrier with | .ok (.atom 5) => true | _ => false)
+-- Identification makes a block without an id a fresh declaration at each position, so without
+-- member ids the two reaches of the one carrier declaration hold different own declarations, which
+-- the alias declaration field rule refuses before evaluation (FWD-03, owner decision of 2026-12-07),
+-- as the written-target rule refuses one id-less block target written twice.
+#guard (match runResult (writtenCarrierWith false) with
+  | .error (.illegalInEval msg) => msg == aliasDeclarationFieldConflictMessage "T" .declarations
+  | _ => false)
 
 /-- The navigation model follows both views to `Second.T`. When the two module roots share a
     declaration, admission sees their different targets at the prelude. -/

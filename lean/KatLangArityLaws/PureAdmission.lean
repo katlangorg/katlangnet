@@ -1,6 +1,6 @@
 import KatLangArityLaws.TypedAdmission
 
-open KatLang KatLang.ValidationFrame KatLang.TypedAdmission KatLang.MaterializerAdmission
+open KatLang KatLang.ValidationFrame KatLang.TypedAdmission KatLang.MaterializerAdmission KatLang.AliasFieldAdmission
 
 /-!
 # E-6: the pure public admission check is the former validation
@@ -42,7 +42,7 @@ public admission check refuse a program that holds the internal materializer:
 `MaterializerAdmission.historicalValidateExplicitParamOutputInvariantExpr` and
 `MaterializerAdmission.historicalRunResultM`, equal to the current definitions where the materializer diagnostic
 does not apply (`historicalValidate_eq`, `historicalRunResultM_eq`). The
-algorithm-level statements name the current definitions, which that decision left unchanged.
+algorithm-level statements name the definitions before the alias declaration field rule (`AliasFieldAdmission`).
 
 The kernel checks the equalities; that the frozen copies are the former source text is a source
 comparison.
@@ -382,9 +382,9 @@ theorem legacyValidate_eq (e : Expr) :
   | none => simp only [legacyExprTree_eq]
   | some m => simp only [↓error_bind, ↓lift_error_bind]
 
-/-- The former validation of one algorithm tree is the current one, for every tree and label. -/
+/-- The former validation of one algorithm tree is the typed entry before the field rule, for every tree and label. -/
 theorem legacyValidateAlgorithm_eq (a : Algorithm) (name : Ident) :
-    legacyValidateExplicitParamOutputInvariant a name = validateExplicitParamOutputInvariant a name := by
+    legacyValidateExplicitParamOutputInvariant a name = targetOnlyValidateAlgorithm a name := by
   rw [← untypedValidateAlgorithm_eq]
   unfold legacyValidateExplicitParamOutputInvariant untypedValidateExplicitParamOutputInvariant
     untypedCheckAlgorithmAdmission

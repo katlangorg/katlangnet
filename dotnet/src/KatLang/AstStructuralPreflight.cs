@@ -451,8 +451,9 @@ internal static class AstStructuralPreflight
     /// with no change to any visit, check or verdict. <c>false</c> (also the <c>default</c>) is the
     /// conservative answer: the table is built and walked as before.</para>
     /// <para><see cref="AliasDeclarationsAgree"/> is <c>true</c> only when this complete walk proved that every two
-    /// aliases of one declaration in the graph have one written target (<see cref="AliasDeclarationGate"/>): the
-    /// alias declaration rule (FWD-03, <see cref="AliasDeclarationTargets"/>) can then refuse nothing, so the
+    /// aliases of one declaration in the graph have one written target and one set of declaration fields — kind,
+    /// opens and own declarations (<see cref="AliasDeclarationGate"/>): the alias declaration rule and its field
+    /// rule (FWD-03, <see cref="AliasDeclarationTargets"/>) can then refuse nothing, so the
     /// validation skips its scan. <c>false</c> (also the <c>default</c>) is the conservative answer: the scan runs.</para>
     /// </summary>
     internal readonly record struct AdmittedProgramFacts(
@@ -538,7 +539,8 @@ internal static class AstStructuralPreflight
         var hasDeferredRegion = false;
         var hasMetaBinder = false;
         var hasValidationAlias = false;
-        // FWD-03: whether two aliases of one declaration with different written targets exist (AliasDeclarationsAgree).
+        // FWD-03: whether two aliases of one declaration with different written targets or declaration fields may
+        // exist (AliasDeclarationsAgree).
         var aliasDeclarations = default(AliasDeclarationGate);
         // Whether some node was reached through a second edge (shared, or a cycle): the graph is no tree.
         var reachedTwice = false;

@@ -3532,13 +3532,28 @@ namespace Algorithm
     | _ => false
 end Algorithm
 
+/-- THE DECLARATION FIELDS OF AN ALIAS that one declaration identity must also agree on within one
+    declaring scope (FWD-03, owner decision of 2026-12-07, option 2), checked in this order after the
+    written target (`aliasFieldDifference?`): its kind — a transparent reference or a structural
+    forwarding carrier (`reference`), carrying the FIRST occurrence's kind — its own `open` targets,
+    and its own declarations. C#: `AliasDeclarationField`. -/
+inductive AliasDeclarationField where
+  /-- The kind differs; `firstIsReference` is the earlier occurrence's `reference`. -/
+  | kind (firstIsReference : Bool)
+  /-- The alias's own `open` targets differ. -/
+  | opens
+  /-- The alias's own declarations (its `properties`) differ. -/
+  | declarations
+  deriving Repr, BEq, DecidableEq
+
 /-- THE ADMISSION VIOLATIONS: one constructor per refusal of the public admission check
     (`checkProgramAdmission`, `checkAlgorithmAdmission`), the closed set its result ranges over
     (`Except AdmissionViolation Unit`). The check decides; the admission boundary, the two `EvalM`
     entries `validateExplicitParamOutputInvariantExpr` and `validateExplicitParamOutputInvariant`,
     translates its first violation to the evaluator's error through ONE function,
     `AdmissionViolation.toError`. A payload is what that error reports: a host token, the two target
-    names of an alias declaration conflict (`aliasDeclarationTargetName`), the label and the two
+    names of an alias declaration conflict (`aliasDeclarationTargetName`), the target name and the
+    differing field of an alias declaration field conflict, the label and the two
     counts of a clause-family arity mismatch, and the written name of an alias target
     (`openExprName`).
 
@@ -3564,6 +3579,10 @@ inductive AdmissionViolation where
   | hostIncoherent (token : Nat)
   /-- Two aliases of one declaration with different written targets in one declaring level (FWD-03). -/
   | aliasDeclarationConflict (first second : String)
+  /-- Two aliases of one declaration with one written target in one declaring level whose kind, own
+      `open` targets or own declarations differ (FWD-03, option 2 of 2026-12-07): the alias's
+      written target name and the first field that differs. -/
+  | aliasDeclarationFieldConflict (target : String) (field : AliasDeclarationField)
   /-- A program that holds the internal materializer `materializedBuiltin` anywhere (Lean-only). -/
   | internalMaterializer
   /-- A sequence pattern with exactly one non-collecting item (the singleton rule). -/
@@ -4005,8 +4024,9 @@ mutual
       writes no evaluator state, and its result is the first violation in
       traversal order, or success. The public admission checks
       (`checkProgramAdmission`, `checkAlgorithmAdmission`) run it after the host
-      provenance check (the program check also after its refusal of the internal
-      materializer), and their `EvalM` entries lift it once each, translated by
+      provenance and alias declaration field checks (the program check also after
+      its refusal of the internal materializer), and their `EvalM` entries
+      lift it once each, translated by
       `AdmissionViolation.toError`. -/
   def validateAlgorithmTree (a : Algorithm) (name : Ident)
       (chain : List Algorithm) (aliases : Nat) : Except AdmissionViolation Unit := do
@@ -16473,7 +16493,19 @@ one declaration with different written targets is refused before evaluation
 for the other, so a chase that reaches the second would read it as a revisit of the first.
 Consistent reuse (the same written target), one declaration under two declaring levels, and distinct
 declarations that share a spelling, a target or a source position are all admitted. Elaboration
-gives every written declaration one identity and one target, so no source program is refused. -/
+gives every written declaration one identity and one target, so no source program is refused.
+
+The same reading makes the alias's other RESOLVING fields part of its declaration (owner decision
+of 2026-12-07, option 2): its kind decides whether `A.X` reads `X` among the target's members (a
+transparent reference) or among the alias's own (a structural forwarding carrier), and its own
+`open` targets and declarations take part in resolving its target and, for a carrier, are its
+members. Within one declaring scope, two aliases of one declaration with ONE written target must
+also agree on these fields (`aliasFieldDifference?`); the public admission check refuses the first
+disagreement right after the host provenance check (`aliasDeclarationFieldViolation?`), so a
+written-target conflict anywhere is reported first. The comparison is structural and evaluates
+nothing: a kind is its flag; `open` targets compare in order as written targets
+(`aliasTargetsAgree`); declarations compare in order by name, visibility, exposure, owner metadata
+and the declared algorithm's identity (`aliasMembersAgree`), never by a property identity. -/
 
 /-- The WRITTEN TARGET VIEW of an alias target, which `aliasTargetsAgree` compares: the target with
     every algorithm written in it (a block head, a block in a `.Algorithm` link's receiver) replaced
@@ -16521,69 +16553,95 @@ def AliasDeclarationOccurrence.binding (a : AliasDeclarationOccurrence) : Algori
 def AliasDeclarationOccurrence.sameBinding (a b : AliasDeclarationOccurrence) : Bool :=
   sameRepeatedCallableIdentity a.binding b.binding
 
+/-- An identified alias at the scope where this occurrence binds, with the declaration fields the
+    alias declaration rule compares beyond its target (`aliasFieldDifference?`): its kind and its own
+    `open` targets and declarations, as written. Its binding is its `AliasDeclarationOccurrence`'s. -/
+structure AliasFieldOccurrence where
+  declaration : PropertyIdentity
+  parent : Option ScopeCtx
+  target : Expr
+  reference : Bool
+  opens : List Expr
+  props : List PropDef
+
+/-- The occurrence the written-target rule records for the same alias. -/
+def AliasFieldOccurrence.toOccurrence (a : AliasFieldOccurrence) : AliasDeclarationOccurrence :=
+  ⟨a.declaration, a.parent, a.target⟩
+
 /- All alias occurrences in declaration order. Visit written input children only. A scope
     constructed for a child supplies its identity and is never traversed as fresh input. -/
 mutual
-  def aliasOccurrencesExpr (e : Expr) (parent : ScopeCtx) (openHead : Bool) : List AliasDeclarationOccurrence :=
+  def aliasFieldOccurrencesExpr (e : Expr) (parent : ScopeCtx) (openHead : Bool) : List AliasFieldOccurrence :=
     match e with
-    | .algorithmExpr a => aliasOccurrencesAlgorithm a parent openHead
-    | .unary _ operand | .sequenceSpread operand => aliasOccurrencesExpr operand parent false
+    | .algorithmExpr a => aliasFieldOccurrencesAlgorithm a parent openHead
+    | .unary _ operand | .sequenceSpread operand => aliasFieldOccurrencesExpr operand parent false
     | .binary _ left right | .sequenceConstruct left right =>
-        aliasOccurrencesExpr left parent false ++ aliasOccurrencesExpr right parent false
-    | .comparison first links => aliasOccurrencesExpr first parent false ++
-        links.attach.flatMap (fun ⟨link, _⟩ => aliasOccurrencesExpr link.operand parent false)
-    | .index target selectors => aliasOccurrencesExpr target parent false ++
-        selectors.attach.flatMap (fun ⟨selector, _⟩ => aliasOccurrencesExpr selector parent false)
+        aliasFieldOccurrencesExpr left parent false ++ aliasFieldOccurrencesExpr right parent false
+    | .comparison first links => aliasFieldOccurrencesExpr first parent false ++
+        links.attach.flatMap (fun ⟨link, _⟩ => aliasFieldOccurrencesExpr link.operand parent false)
+    | .index target selectors => aliasFieldOccurrencesExpr target parent false ++
+        selectors.attach.flatMap (fun ⟨selector, _⟩ => aliasFieldOccurrencesExpr selector parent false)
     | .listLiteral rows | .capture rows =>
-        rows.attach.flatMap (fun ⟨row, _⟩ => aliasOccurrencesExpr row parent false)
-    | .call fn args => aliasOccurrencesExpr fn parent false ++
-        args.attach.flatMap (fun ⟨arg, _⟩ => aliasOccurrencesExpr arg parent false)
+        rows.attach.flatMap (fun ⟨row, _⟩ => aliasFieldOccurrencesExpr row parent false)
+    | .call fn args => aliasFieldOccurrencesExpr fn parent false ++
+        args.attach.flatMap (fun ⟨arg, _⟩ => aliasFieldOccurrencesExpr arg parent false)
     | .dotMember target _ fallback args? =>
-        aliasOccurrencesExpr target parent (openHead && args?.isNone) ++
-        aliasOccurrencesExpr fallback parent false ++ (match args? with
+        aliasFieldOccurrencesExpr target parent (openHead && args?.isNone) ++
+        aliasFieldOccurrencesExpr fallback parent false ++ (match args? with
           | none => []
-          | some args => args.attach.flatMap (fun ⟨arg, _⟩ => aliasOccurrencesExpr arg parent false))
+          | some args => args.attach.flatMap (fun ⟨arg, _⟩ => aliasFieldOccurrencesExpr arg parent false))
     | _ => []
   termination_by sizeOf e
   decreasing_by validation_decreasing
 
-  def aliasOccurrencesAlgorithm (a : Algorithm) (parent : ScopeCtx) (openHead : Bool) :
-      List AliasDeclarationOccurrence :=
+  def aliasFieldOccurrencesAlgorithm (a : Algorithm) (parent : ScopeCtx) (openHead : Bool) :
+      List AliasFieldOccurrence :=
     let wired := if openHead then wireOpenBlockToGlobalScope { callStack := [preludeAlg] } a
                  else a.withParent (some parent)
     let scope := wired.asScopeCtx
     match a with
     | .builtin _ => []
     | .mk host _ opens props output _ =>
-        opens.attach.flatMap (fun ⟨e, _⟩ => aliasOccurrencesExpr e scope true) ++
-        props.attach.flatMap (fun ⟨p, _⟩ => aliasOccurrencesAlgorithm p.alg scope false) ++
-        output.attach.flatMap (fun ⟨e, _⟩ => aliasOccurrencesExpr e scope false) ++
-        (match host with | none => [] | some s => aliasOccurrencesScope s)
-    | .alias host opens props target id _ =>
-        (id.map (fun d => AliasDeclarationOccurrence.mk d wired.parent target)).toList ++
-        opens.attach.flatMap (fun ⟨e, _⟩ => aliasOccurrencesExpr e scope true) ++
-        props.attach.flatMap (fun ⟨p, _⟩ => aliasOccurrencesAlgorithm p.alg scope false) ++
-        aliasOccurrencesExpr target scope false ++
-        (match host with | none => [] | some s => aliasOccurrencesScope s)
+        opens.attach.flatMap (fun ⟨e, _⟩ => aliasFieldOccurrencesExpr e scope true) ++
+        props.attach.flatMap (fun ⟨p, _⟩ => aliasFieldOccurrencesAlgorithm p.alg scope false) ++
+        output.attach.flatMap (fun ⟨e, _⟩ => aliasFieldOccurrencesExpr e scope false) ++
+        (match host with | none => [] | some s => aliasFieldOccurrencesScope s)
+    | .alias host opens props target id reference =>
+        (id.map (fun d => AliasFieldOccurrence.mk d wired.parent target reference opens props)).toList ++
+        opens.attach.flatMap (fun ⟨e, _⟩ => aliasFieldOccurrencesExpr e scope true) ++
+        props.attach.flatMap (fun ⟨p, _⟩ => aliasFieldOccurrencesAlgorithm p.alg scope false) ++
+        aliasFieldOccurrencesExpr target scope false ++
+        (match host with | none => [] | some s => aliasFieldOccurrencesScope s)
     | .conditional host opens branches _ =>
-        opens.attach.flatMap (fun ⟨e, _⟩ => aliasOccurrencesExpr e scope true) ++
+        opens.attach.flatMap (fun ⟨e, _⟩ => aliasFieldOccurrencesExpr e scope true) ++
         branches.attach.flatMap (fun ⟨b, _⟩ =>
           let binders := ScopeCtx.mk wired.parent b.pattern.boundNames.eraseDups wired.opens wired.props
             wired.output wired.branches none wired.declarationId
-          aliasOccurrencesAlgorithm b.body binders false) ++
-        (match host with | none => [] | some s => aliasOccurrencesScope s)
+          aliasFieldOccurrencesAlgorithm b.body binders false) ++
+        (match host with | none => [] | some s => aliasFieldOccurrencesScope s)
   termination_by sizeOf a
   decreasing_by validation_decreasing
 
-  def aliasOccurrencesScope (s : ScopeCtx) : List AliasDeclarationOccurrence :=
+  def aliasFieldOccurrencesScope (s : ScopeCtx) : List AliasFieldOccurrence :=
     match s with
     | .mk parent _ opens props _ _ _ _ =>
-        opens.attach.flatMap (fun ⟨e, _⟩ => aliasOccurrencesExpr e s true) ++
-        props.attach.flatMap (fun ⟨p, _⟩ => aliasOccurrencesAlgorithm p.alg s false) ++
-        (match parent with | none => [] | some outer => aliasOccurrencesScope outer)
+        opens.attach.flatMap (fun ⟨e, _⟩ => aliasFieldOccurrencesExpr e s true) ++
+        props.attach.flatMap (fun ⟨p, _⟩ => aliasFieldOccurrencesAlgorithm p.alg s false) ++
+        (match parent with | none => [] | some outer => aliasFieldOccurrencesScope outer)
   termination_by sizeOf s
   decreasing_by validation_decreasing
 end
+
+/-- The target rule reads the binding and written target of each occurrence. Both admission rules
+    obtain their order and declaring context from the same traversal. -/
+def aliasOccurrencesExpr (e : Expr) (parent : ScopeCtx) (openHead : Bool) : List AliasDeclarationOccurrence :=
+  (aliasFieldOccurrencesExpr e parent openHead).map AliasFieldOccurrence.toOccurrence
+
+def aliasOccurrencesAlgorithm (a : Algorithm) (parent : ScopeCtx) (openHead : Bool) : List AliasDeclarationOccurrence :=
+  (aliasFieldOccurrencesAlgorithm a parent openHead).map AliasFieldOccurrence.toOccurrence
+
+def aliasOccurrencesScope (s : ScopeCtx) : List AliasDeclarationOccurrence :=
+  (aliasFieldOccurrencesScope s).map AliasFieldOccurrence.toOccurrence
 
 /-- Remember the first target of each declaration in its declaring context for this input. -/
 def aliasDeclarationConflictIn? (occurrences : List AliasDeclarationOccurrence) : Option (Expr × Expr) :=
@@ -16621,6 +16679,100 @@ def aliasDeclarationViolation? (e : Expr) : Option AdmissionViolation :=
   (aliasDeclarationConflictExpr? e).map fun (first, second) =>
     .aliasDeclarationConflict (aliasDeclarationTargetName first) (aliasDeclarationTargetName second)
 
+/-- Whether two lists of written expressions agree position by position as written targets
+    (`aliasTargetsAgree`): the same length, the same order. -/
+def aliasExprListsAgree : List Expr → List Expr → Bool
+  | [], [] => true
+  | a :: as, b :: bs => aliasTargetsAgree a b && aliasExprListsAgree as bs
+  | _, _ => false
+
+/-- Only a captured member consults owner depths in `admitMember?`. With no required names,
+    absent and empty requirements both admit the access without reading an owner. -/
+def PropDef.aliasMemberOwnerDepths (p : PropDef) : Option (List (Ident × Option Nat)) :=
+  match p.exposure, p.requiredOwnerDepths with
+  | .localCapturedAncestorParams [], some [] => none
+  | .localCapturedAncestorParams _, depths => depths
+  | _, _ => none
+
+/-- Whether two OWN DECLARATIONS of an alias are one member for the alias declaration rule: the same
+    name, visibility, exposure (with its required names) and owner metadata, and an algorithm that is
+    the same declaration (a builtin: the same builtin), compared like a block written in a target
+    (`aliasTargetsAgree`), whatever its body. The property's own identity (`PropDef.identity`) takes
+    no part. C#: `AliasDeclarationTargets.SameMember`. -/
+def aliasMembersAgree (p q : PropDef) : Bool :=
+  p.name == q.name && p.isPublic == q.isPublic && p.exposure == q.exposure &&
+    p.aliasMemberOwnerDepths == q.aliasMemberOwnerDepths &&
+    aliasTargetsAgree (.algorithmExpr p.alg) (.algorithmExpr q.alg)
+
+/-- Whether two lists of own declarations agree position by position (`aliasMembersAgree`). -/
+def aliasMemberListsAgree : List PropDef → List PropDef → Bool
+  | [], [] => true
+  | p :: ps, q :: qs => aliasMembersAgree p q && aliasMemberListsAgree ps qs
+  | _, _ => false
+
+def AliasFieldOccurrence.sameBinding (a b : AliasFieldOccurrence) : Bool :=
+  a.toOccurrence.sameBinding b.toOccurrence
+
+/-- The first declaration field in which a later occurrence `b` of a binding differs from its
+    earlier occurrence `a`, in the rule's order: the kind, the own `open` targets, the own
+    declarations. C#: `AliasDeclarationTargets.FieldDifference`. -/
+def aliasFieldDifference? (a b : AliasFieldOccurrence) : Option AliasDeclarationField :=
+  if a.reference != b.reference then some (.kind a.reference)
+  else if !aliasExprListsAgree a.opens b.opens then some .opens
+  else if !aliasMemberListsAgree a.props b.props then some .declarations
+  else none
+
+/-- Remember the first occurrence of each binding, as the written-target rule does
+    (`aliasDeclarationConflictIn?`), and report the first later occurrence whose declaration fields
+    differ from it: that occurrence's target and the first differing field. -/
+def aliasDeclarationFieldConflictIn? (occurrences : List AliasFieldOccurrence) :
+    Option (Expr × AliasDeclarationField) :=
+  go [] occurrences
+where
+  go (seen : List AliasFieldOccurrence) : List AliasFieldOccurrence → Option (Expr × AliasDeclarationField)
+    | [] => none
+    | b :: rest =>
+        match seen.find? (fun a => a.sameBinding b) with
+        | some a => match aliasFieldDifference? a b with
+            | some field => some (b.target, field)
+            | none => go seen rest
+        | none => go (b :: seen) rest
+
+def aliasDeclarationFieldConflictExpr? (e : Expr) : Option (Expr × AliasDeclarationField) :=
+  aliasDeclarationFieldConflictIn? (aliasFieldOccurrencesExpr e preludeAlg.asScopeCtx false)
+
+/-- What the two occurrences' differing field is, in the message (`aliasDeclarationFieldConflictMessage`). -/
+def AliasDeclarationField.difference : AliasDeclarationField → String
+  | .kind true => "kind (the first is a transparent reference, the other a structural forwarding carrier)"
+  | .kind false => "kind (the first is a structural forwarding carrier, the other a transparent reference)"
+  | .opens => "their open targets"
+  | .declarations => "their own declarations"
+
+/-- What the host changed on its copy, in the message's correction. -/
+def AliasDeclarationField.change : AliasDeclarationField → String
+  | .kind _ => "its kind"
+  | .opens => "its open targets"
+  | .declarations => "its declarations"
+
+/-- The message of an alias declaration field conflict (`aliasDeclarationFieldViolation?`): the
+    alias's written target, the field that differs and the correction.
+    C#: `Evaluator.AliasDeclarationFieldConflictMessage`. -/
+def aliasDeclarationFieldConflictMessage (target : String) (field : AliasDeclarationField) : String :=
+  s!"callable aliases with target {target} share one declaration identity in one declaring scope but differ in " ++
+    s!"{field.difference}; give the changed copy a fresh declaration identity (construct a new alias instead of " ++
+    s!"copying one and changing {field.change})"
+
+/-- THE ALIAS DECLARATION FIELD RULE (FWD-03, owner decision of 2026-12-07, option 2): report the
+    first occurrence whose kind, own `open` targets or own declarations differ from an earlier
+    occurrence of the same binding, as the violation `aliasDeclarationFieldConflict` with its target's
+    name (`aliasDeclarationTargetName`) and that field. The public admission check
+    (`checkProgramAdmission`) applies it after the host provenance check, whose written-target rule
+    (`aliasDeclarationViolation?`) therefore reports a target conflict first.
+    C#: `AliasDeclarationTargets.FindFirstConflict`, before the validation walk. -/
+def aliasDeclarationFieldViolation? (e : Expr) : Option AdmissionViolation :=
+  (aliasDeclarationFieldConflictExpr? e).map fun (target, field) =>
+    .aliasDeclarationFieldConflict (aliasDeclarationTargetName target) field
+
 /-- THE HOST PROVENANCE CHECK (HOST-LEAN-O6) of a prepared program: the enforceable part of the
     host input contract on identities. First the host-token contract (`PropertyIdentity.host`): a
     host token may mark only an ownerless host level's identity slot (no activation, owner body or
@@ -16652,6 +16804,7 @@ def AdmissionViolation.toError : AdmissionViolation → Error
   | .hostMisplaced => .illegalInEval hostIdentityMisplacedMessage
   | .hostIncoherent token => .illegalInEval (hostProvenanceIncoherentMessage token)
   | .aliasDeclarationConflict first second => .illegalInEval (aliasDeclarationConflictMessage first second)
+  | .aliasDeclarationFieldConflict target field => .illegalInEval (aliasDeclarationFieldConflictMessage target field)
   | .internalMaterializer => .illegalInEval internalMaterializerMessage
   | .singletonSequencePattern => .illegalInEval singletonSequencePatternMessage
   | .multipleCollectingCaptures => .illegalInEval multipleCollectingBindingsPerLevelMessage
@@ -16665,12 +16818,14 @@ def AdmissionViolation.toError : AdmissionViolation → Error
   | .aliasCycle => .illegalInEval aliasCycleMessage
 
 /-- The pure admission check of one algorithm tree, labelled `name`: the host provenance check
-    (`hostProvenanceViolation?`), then `validateAlgorithmTree` over the whole tree, its alias count
+    (`hostProvenanceViolation?`), the alias declaration field rule, then `validateAlgorithmTree` over the whole tree, its alias count
     read once. Its result is the first violation in that order, or success. It does not refuse the
     internal materializer: that refusal belongs to the public admission check of a program
     (`checkProgramAdmission`), and no runner calls this check. -/
 def checkAlgorithmAdmission (a : Algorithm) (name : Ident := "conditional") : Except AdmissionViolation Unit := do
   if let some violation := hostProvenanceViolation? (.algorithmExpr a) then
+    .error violation
+  if let some violation := aliasDeclarationFieldViolation? (.algorithmExpr a) then
     .error violation
   validateAlgorithmTree a name [] a.aliasCount
 
@@ -16681,14 +16836,17 @@ def validateExplicitParamOutputInvariant (a : Algorithm) (name : Ident := "condi
   monadLift ((checkAlgorithmAdmission a name).mapError AdmissionViolation.toError)
 
 /-- THE PUBLIC ADMISSION CHECK of a program expression, pure: the host provenance check
-    (`hostProvenanceViolation?`), then the refusal of the internal materializer
+    (`hostProvenanceViolation?`), then the alias declaration field rule
+    (`aliasDeclarationFieldViolation?`, FWD-03 option 2), then the refusal of the internal materializer
     (`Expr.holdsInternalMaterializer`, `AdmissionViolation.internalMaterializer`),
     then `validateExprTree` over the whole tree, its alias count read once. Its result is the first
     violation in that order, or success. `withAdmittedProgram` applies it to the identified program
     through `validateExplicitParamOutputInvariantExpr` before the public and corpus runners take
-    their root step. -/
+    their root step. The separate algorithm-level check applies the same host and alias rules. -/
 def checkProgramAdmission (e : Expr) : Except AdmissionViolation Unit := do
   if let some violation := hostProvenanceViolation? e then
+    .error violation
+  if let some violation := aliasDeclarationFieldViolation? e then
     .error violation
   if e.holdsInternalMaterializer then
     .error .internalMaterializer

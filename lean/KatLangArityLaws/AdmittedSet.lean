@@ -19,8 +19,9 @@ not depend on the entry state. This module states WHICH trees it accepts.
   the validator uses at that node, and every child the validator visits — opens, properties, output rows,
   branch bodies, alias targets, host-built parent scopes and their members, every
   subexpression — is admitted in turn. `Admitted e` adds the HOST-LEAN-O6 provenance check,
-  which ends with the FWD-03 alias declaration rule (§ 5), and the absence of the internal
-  materializer anywhere in the tree (`Expr.holdsInternalMaterializer`, `public_refused_internalMaterializer`).
+  which ends with the FWD-03 alias declaration rule (§ 5), the FWD-03 alias declaration field rule
+  (§ 5, `aliasDeclarationFieldViolation?`) and the absence of the internal materializer anywhere in
+  the tree (`Expr.holdsInternalMaterializer`, `public_refused_internalMaterializer`).
 * **The characterization** (§ 3): `validate_ok_iff` — the validation of `e` returns `ok` (from
   ANY entry state) exactly when `Admitted e`; `validate_error_iff` — it fails, with a validator
   error and the state unchanged, exactly when `¬ Admitted e`. The validation is the lift of the
@@ -51,7 +52,10 @@ not depend on the entry state. This module states WHICH trees it accepts.
   host-token scan and the alias declaration rule (`hostProvenanceViolation_none_iff`); a reported
   conflict is never spurious (`aliasDeclarationConflictIn_sound`); a conflicting identified tree is
   refused at admission with the entry state (`public_refused_aliasDeclaration`, exact form
-  `public_refused_aliasDeclaration_exact`).
+  `public_refused_aliasDeclaration_exact`). The field rule (owner decision of 2026-12-07, option 2)
+  scans the same occurrences (`aliasFieldOccurrencesExpr_toOccurrence`), never refuses spuriously
+  (`aliasDeclarationFieldConflictIn_sound`) and refuses at admission with the entry state
+  (`public_refused_aliasDeclarationField`, exact form `public_refused_aliasDeclarationField_exact`).
 
 What is NOT re-expressed: the node conditions are the validator's own total executable checks
 (`Algorithm.hasSingletonSequencePattern`, `staticAliasCycle`, `hostProvenanceViolation?`, …), named
@@ -216,15 +220,19 @@ decreasing_by validation_decreasing
 end
 
 /-- **THE ADMITTED SET** of the pre-evaluation validation: a program tree whose host provenance is
-    coherent (HOST-LEAN-O6, `hostProvenanceViolation?`), that holds no internal materializer
-    (`Expr.holdsInternalMaterializer`) and that is admitted at the root,
-    with the empty static chain and the tree's own alias count. -/
+    coherent (HOST-LEAN-O6, `hostProvenanceViolation?`), whose aliases of one declaration in one
+    declaring scope agree on their declaration fields (`aliasDeclarationFieldViolation?`, FWD-03
+    option 2), that holds no internal materializer (`Expr.holdsInternalMaterializer`) and that is
+    admitted at the root, with the empty static chain and the tree's own alias count. The conjuncts
+    follow the order of the check (`checkProgramAdmission`). -/
 def Admitted (e : Expr) : Prop :=
-  hostProvenanceViolation? e = none ∧ e.holdsInternalMaterializer = false ∧ AdmittedExpr e [] e.aliasCount
+  hostProvenanceViolation? e = none ∧ aliasDeclarationFieldViolation? e = none ∧
+    e.holdsInternalMaterializer = false ∧ AdmittedExpr e [] e.aliasCount
 
 /-- The admitted set of one algorithm tree (`validateExplicitParamOutputInvariant`). -/
 def AdmittedRoot (a : Algorithm) (name : Ident) : Prop :=
-  hostProvenanceViolation? (.algorithmExpr a) = none ∧ AdmittedAlgorithm a name [] a.aliasCount
+  hostProvenanceViolation? (.algorithmExpr a) = none ∧ aliasDeclarationFieldViolation? (.algorithmExpr a) = none ∧
+    AdmittedAlgorithm a name [] a.aliasCount
 
 /-! ## 3. The characterization -/
 
@@ -308,23 +316,24 @@ theorem checkProgramAdmission_ok_iff (e : Expr) : checkProgramAdmission e = .ok 
     simp only [ok_error_bind, reduceCtorEq, false_and]
   | none =>
     dsimp only
-    cases hm : e.holdsInternalMaterializer with
-    | true => simp only [↓reduceIte, ok_error_bind, Bool.true_eq_false, false_and, and_false]
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, true_and]
-      exact validateExprTree_passes e [] e.aliasCount
+    cases hf : aliasDeclarationFieldViolation? e with
+    | some violation =>
+      dsimp only
+      simp only [ok_error_bind, reduceCtorEq, false_and, and_false]
+    | none =>
+      dsimp only
+      cases hm : e.holdsInternalMaterializer with
+      | true => simp only [↓reduceIte, ok_error_bind, Bool.true_eq_false, false_and, and_false]
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, true_and]
+        exact validateExprTree_passes e [] e.aliasCount
 
 /-- The admission check of one algorithm tree succeeds exactly on `AdmittedRoot`. -/
 theorem checkAlgorithmAdmission_ok_iff (a : Algorithm) (name : Ident) :
     checkAlgorithmAdmission a name = .ok () ↔ AdmittedRoot a name := by
   unfold checkAlgorithmAdmission AdmittedRoot
-  split
-  · next message heq =>
-    simp only [ok_error_bind, heq, reduceCtorEq, false_and]
-  · next heq =>
-    dsimp only; rw [validateAlgorithmTree_passes]
-    exact ⟨fun h => ⟨by cases h' : hostProvenanceViolation? (.algorithmExpr a) <;> simp_all, h⟩,
-      fun h => h.2⟩
+  cases hostProvenanceViolation? (.algorithmExpr a) <;> cases aliasDeclarationFieldViolation? (.algorithmExpr a) <;>
+    simp [ok_error_bind, validateAlgorithmTree_passes]
 
 /-- **THE ADMITTED-SET THEOREM.** From any entry state, the pre-evaluation validation of `e`
     returns `ok` exactly when `e` is in the admitted set. -/
@@ -535,11 +544,111 @@ theorem public_refused_aliasDeclaration_exact (e : Expr) (rootRows : RootRowInpu
     nothing is evaluated. -/
 theorem public_refused_internalMaterializer (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
     (hv : hostProvenanceViolation? (identified e) = none)
+    (hf : aliasDeclarationFieldViolation? (identified e) = none)
     (h : (identified e).holdsInternalMaterializer = true) :
     (runResultM e rootRows).runState s = (.error (.illegalInEval internalMaterializerMessage), s) := by
   rw [public_split_pure]
   unfold checkProgramAdmission
-  rw [hv, h]
+  rw [hv, hf, h]
+  rfl
+
+/-! ### The alias declaration field rule (FWD-03, owner decision of 2026-12-07, option 2)
+
+Aliases of one declaration in one declaring scope that agree on their written target must also
+agree on their kind, their own `open` targets and their own declarations
+(`aliasDeclarationFieldViolation?`). The public admission check applies the rule right after the
+host provenance check. `aliasFieldOccurrencesExpr_toOccurrence` — the rule scans exactly the occurrences
+the written-target rule scans, in its order and under its declaring scopes, so the two rules read one
+binding relation; `aliasDeclarationFieldConflictIn_sound` — a refusal is never spurious: the
+reported field differs between two occurrences of one binding, the later of which carries the
+reported target; `public_refused_aliasDeclarationField` and its exact form — such a tree is refused at
+admission with the entry state, before the materializer refusal and the walk. -/
+
+theorem aliasFieldOccurrencesExpr_toOccurrence (e : Expr) (parent : ScopeCtx) (openHead : Bool) :
+    (aliasFieldOccurrencesExpr e parent openHead).map AliasFieldOccurrence.toOccurrence =
+      aliasOccurrencesExpr e parent openHead := rfl
+
+theorem aliasFieldOccurrencesAlgorithm_toOccurrence (a : Algorithm) (parent : ScopeCtx) (openHead : Bool) :
+    (aliasFieldOccurrencesAlgorithm a parent openHead).map AliasFieldOccurrence.toOccurrence =
+      aliasOccurrencesAlgorithm a parent openHead := rfl
+
+theorem aliasFieldOccurrencesScope_toOccurrence (s : ScopeCtx) :
+    (aliasFieldOccurrencesScope s).map AliasFieldOccurrence.toOccurrence = aliasOccurrencesScope s := rfl
+
+/-- A reported field conflict comes from two occurrences of one binding in the scanned occurrences
+    that differ in the reported field; the later one carries the reported target. The earlier one
+    can already be in the prefix the scan remembered. -/
+theorem aliasDeclarationFieldConflictGo_sound {seen l : List AliasFieldOccurrence}
+    {t : Expr} {field : AliasDeclarationField}
+    (h : aliasDeclarationFieldConflictIn?.go seen l = some (t, field)) :
+    ∃ a ∈ seen ++ l, ∃ b ∈ l,
+      a.sameBinding b = true ∧ aliasFieldDifference? a b = some field ∧ b.target = t := by
+  induction l generalizing seen with
+  | nil => simp [aliasDeclarationFieldConflictIn?.go] at h
+  | cons b rest ih =>
+    cases hf : seen.find? (fun a => a.sameBinding b) with
+    | none =>
+      simp only [aliasDeclarationFieldConflictIn?.go, hf] at h
+      obtain ⟨x, hx, y, hy, heq⟩ := ih h
+      refine ⟨x, ?_, y, List.mem_cons_of_mem _ hy, heq⟩
+      simp only [List.mem_append, List.mem_cons] at hx ⊢
+      rcases hx with (he | hseen) | hrest
+      · exact Or.inr (Or.inl he)
+      · exact Or.inl hseen
+      · exact Or.inr (Or.inr hrest)
+    | some a =>
+      simp only [aliasDeclarationFieldConflictIn?.go, hf] at h
+      cases hd : aliasFieldDifference? a b with
+      | some found =>
+        rw [hd] at h
+        cases h
+        have agreed := List.find?_some hf
+        exact ⟨a, List.mem_append_left _ (List.mem_of_find?_eq_some hf),
+          b, List.mem_cons_self .., agreed, hd, rfl⟩
+      | none =>
+        rw [hd] at h
+        obtain ⟨x, hx, y, hy, heq⟩ := ih h
+        refine ⟨x, ?_, y, List.mem_cons_of_mem _ hy, heq⟩
+        simp only [List.mem_append, List.mem_cons] at hx ⊢
+        exact hx.elim Or.inl (fun hrest => Or.inr (Or.inr hrest))
+
+/-- **A FIELD REFUSAL IS NEVER SPURIOUS.** The reported field differs between two occurrences of one
+    declaration in one declaring context, as judged by the written-target rule's binding relation
+    (`AliasFieldOccurrence.sameBinding`); the later occurrence carries the reported target. -/
+theorem aliasDeclarationFieldConflictIn_sound {l : List AliasFieldOccurrence} {t : Expr}
+    {field : AliasDeclarationField} (h : aliasDeclarationFieldConflictIn? l = some (t, field)) :
+    ∃ a ∈ l, ∃ b ∈ l,
+      a.sameBinding b = true ∧ aliasFieldDifference? a b = some field ∧ b.target = t := by
+  simpa using aliasDeclarationFieldConflictGo_sound h
+
+/-- **A CONFLICTING ALIAS DECLARATION FIELD IS REFUSED AT ADMISSION.** If a declaring scope of the
+    identified tree holds two aliases of one declaration that differ in a declaration field, the
+    public run fails with a validator error and returns its entry state: nothing is evaluated or
+    published. -/
+theorem public_refused_aliasDeclarationField (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
+    (h : aliasDeclarationFieldConflictExpr? (identified e) ≠ none) :
+    ∃ err, (runResultM e rootRows).runState s = (.error err, s) ∧ ValidatorError err :=
+  public_refused e rootRows s fun ⟨_, hf, _⟩ => h (by
+    unfold aliasDeclarationFieldViolation? at hf
+    exact Option.map_eq_none_iff.1 hf)
+
+/-- The refusal's exact error: with a clean host provenance check, the field conflict found first,
+    reported with its alias's target and the first differing field, before the materializer refusal
+    and the walk. -/
+theorem public_refused_aliasDeclarationField_exact (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
+    (target : Expr) (field : AliasDeclarationField)
+    (hv : hostProvenanceViolation? (identified e) = none)
+    (h : aliasDeclarationFieldConflictExpr? (identified e) = some (target, field)) :
+    (runResultM e rootRows).runState s =
+      (.error (.illegalInEval
+        (aliasDeclarationFieldConflictMessage (aliasDeclarationTargetName target) field)), s) := by
+  rw [public_split_pure]
+  have hf : aliasDeclarationFieldViolation? (identified e) =
+      some (.aliasDeclarationFieldConflict (aliasDeclarationTargetName target) field) := by
+    unfold aliasDeclarationFieldViolation?
+    rw [h]; rfl
+  unfold checkProgramAdmission
+  rw [hv, hf]
   rfl
 
 /-! ## 6. Success of arbitrary EvalM steps -/

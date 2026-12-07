@@ -24,9 +24,9 @@ public sealed class AliasDeclarationConflictAdmissionTests
         "callable aliases with targets R.m and C share one declaration identity in one declaring scope; "
         + "give the changed copy a fresh declaration identity (construct a new alias instead of copying one and changing its target)";
 
-    private enum Route { Plain, Flat, Generic, Optimized, TopLevel, Cancellable, Async, ForcedTwin, SuspendingTwin }
+    internal enum Route { Plain, Flat, Generic, Optimized, TopLevel, Cancellable, Async, ForcedTwin, SuspendingTwin }
 
-    private static readonly Route[] AllRoutes = Enum.GetValues<Route>();
+    internal static readonly Route[] AllRoutes = Enum.GetValues<Route>();
 
     // ----- witnesses ---------------------------------------------------------------------------
 
@@ -114,8 +114,9 @@ public sealed class AliasDeclarationConflictAdmissionTests
             ? "illegal " + illegal.Reason
             : "err " + SemanticExplorerHarness.ErrorCategory(error);
 
-    /// <summary>The outcome on <paramref name="route"/>, and whether the run charged any evaluation step (null: not observed).</summary>
-    private static async Task<(string Outcome, long? Steps)> Run(Route route, Expr expr)
+    /// <summary>The outcome on <paramref name="route"/>, and whether the run charged any evaluation step (null: not observed).
+    /// Shared with <see cref="AliasDeclarationFieldAdmissionTests"/>.</summary>
+    internal static async Task<(string Outcome, long? Steps)> Run(Route route, Expr expr)
     {
         switch (route)
         {
@@ -155,7 +156,7 @@ public sealed class AliasDeclarationConflictAdmissionTests
         }
     }
 
-    private static string Expected(Route route, string outcome)
+    internal static string Expected(Route route, string outcome)
         => !outcome.StartsWith("ok ", StringComparison.Ordinal) ? outcome
             : route switch { Route.Flat => "ok-flat", Route.TopLevel => "ok-top", _ => outcome };
 

@@ -271,7 +271,9 @@ theorem public_count_literal (value : Int) (rows : RootRowInputs) :
   have admit : checkProgramAdmission (program (.num value)) = .ok () := by
     simp [program, callee, checkProgramAdmission, hostProvenanceViolation?, scanHostProvenanceExpr,
       aliasDeclarationViolation?, aliasDeclarationConflictExpr?, aliasOccurrencesExpr,
-      aliasDeclarationConflictIn?, aliasDeclarationConflictIn?.go, Expr.holdsInternalMaterializer,
+      aliasDeclarationConflictIn?, aliasDeclarationConflictIn?.go, aliasDeclarationFieldViolation?,
+      aliasDeclarationFieldConflictExpr?, aliasFieldOccurrencesExpr, aliasDeclarationFieldConflictIn?,
+      aliasDeclarationFieldConflictIn?.go, Expr.holdsInternalMaterializer,
       validateExprTree, List.attach_cons]
     rfl
   have h := public_count_written (.num value) rows (by rw [identified]; exact admit)
@@ -341,7 +343,9 @@ private theorem forward_entry (rec : EvalRec) (rows : RootRowInputs) :
   have admission : checkProgramAdmission forwardedPrepared = .ok () := by
     cbv
     simp [scanHostProvenanceExpr, aliasDeclarationViolation?, aliasDeclarationConflictExpr?,
-      aliasOccurrencesExpr, aliasOccurrencesAlgorithm, aliasDeclarationConflictIn?, aliasDeclarationConflictIn?.go,
+      aliasOccurrencesExpr, aliasDeclarationConflictIn?, aliasDeclarationConflictIn?.go,
+      aliasDeclarationFieldViolation?, aliasDeclarationFieldConflictExpr?, aliasFieldOccurrencesExpr,
+      aliasFieldOccurrencesAlgorithm, aliasDeclarationFieldConflictIn?, aliasDeclarationFieldConflictIn?.go,
       validateExprTree, List.attach_cons] <;> first | rfl | cbv
     simp only [scanHostProvenanceExpr]
     cbv
@@ -473,7 +477,9 @@ private theorem pair_entry (rec : EvalRec) (i j : Int) (fails : Bool) (rows : Ro
   have admission : checkProgramAdmission (preparedPair i j fails) = .ok () := by
     cases fails <;> cbv
     all_goals simp [scanHostProvenanceExpr, aliasDeclarationViolation?, aliasDeclarationConflictExpr?,
-      aliasOccurrencesExpr, aliasOccurrencesAlgorithm, aliasDeclarationConflictIn?, aliasDeclarationConflictIn?.go,
+      aliasOccurrencesExpr, aliasDeclarationConflictIn?, aliasDeclarationConflictIn?.go,
+      aliasDeclarationFieldViolation?, aliasDeclarationFieldConflictExpr?, aliasFieldOccurrencesExpr,
+      aliasFieldOccurrencesAlgorithm, aliasDeclarationFieldConflictIn?, aliasDeclarationFieldConflictIn?.go,
       validateExprTree, List.attach_cons] <;> first | rfl | cbv
     all_goals simp only [scanHostProvenanceExpr]
     all_goals cbv
@@ -697,7 +703,9 @@ private theorem property_entry (rec : EvalRec) (rows : RootRowInputs) :
   have admission : checkProgramAdmission propertyPrepared = .ok () := by
     cbv
     simp [scanHostProvenanceExpr, aliasDeclarationViolation?, aliasDeclarationConflictExpr?,
-      aliasOccurrencesExpr, aliasOccurrencesAlgorithm, aliasDeclarationConflictIn?, aliasDeclarationConflictIn?.go,
+      aliasOccurrencesExpr, aliasDeclarationConflictIn?, aliasDeclarationConflictIn?.go,
+      aliasDeclarationFieldViolation?, aliasDeclarationFieldConflictExpr?, aliasFieldOccurrencesExpr,
+      aliasFieldOccurrencesAlgorithm, aliasDeclarationFieldConflictIn?, aliasDeclarationFieldConflictIn?.go,
       validateExprTree, List.attach_cons] <;> first | rfl | cbv
     simp only [scanHostProvenanceExpr]
     cbv

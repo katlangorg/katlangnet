@@ -43,8 +43,8 @@ observation (`HeldPlanEventTrace`); `!=` guards below pin one-step mutations of 
 LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
-- corpus cases: 360
-- comparable cases: 360
+- corpus cases: 377
+- comparable cases: 377
 - known divergences, pinned on both sides and excluded from comparison: 0
 
 Regenerate from the repo root with:
@@ -6262,6 +6262,178 @@ def hp_36t : Expr :=
 #guard cacheTotal hp_36t == some 0
 #guard heldPlanEvents hp_36t == some []
 
+-- HP-37a: kind: A = G, its copy B switched into a structural carrier: B.X would read B's own X (refused)
+def hp_37a : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [.num 0]), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "G"))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "G") none false))] [(.dotCall (.resolve "A") "X" none), (.dotCall (.resolve "B") "X" none)]))
+#guard obs hp_37a == "err illegalInEval"
+#guard cacheEntries hp_37a "A" == some 0
+#guard cacheEntries hp_37a "B" == some 0
+#guard cacheTotal hp_37a == some 0
+#guard heldPlanEvents hp_37a == some []
+
+-- HP-37b: kind: a carrier A = { G }, its copy B switched into a transparent reference (refused)
+def hp_37b : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [.num 0]), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "G") none false)), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "G")))] [(.dotCall (.resolve "A") "X" none), (.dotCall (.resolve "B") "X" none)]))
+#guard obs hp_37b == "err illegalInEval"
+#guard cacheEntries hp_37b "A" == some 0
+#guard cacheEntries hp_37b "B" == some 0
+#guard cacheTotal hp_37b == some 0
+#guard heldPlanEvents hp_37b == some []
+
+-- HP-37c: control: a fresh carrier B = { G } reads X among its own declarations, and it has none
+def hp_37c : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [.num 0]), privateProp "A" (.alias none [] [] (.resolve "G")), privateProp "B" (.alias none [] [] (.resolve "G") none false)] [(.dotCall (.resolve "A") "X" none), (.dotCall (.resolve "B") "X" none)]))
+#guard obs hp_37c == "err unknownName"
+#guard errorObs hp_37c == .matched (some { kind := "unknownName", names := ["X"], counts := [] })
+#guard cacheEntries hp_37c "A" == some 0
+#guard cacheEntries hp_37c "B" == some 0
+#guard cacheEntries hp_37c "X" == some 1
+#guard cacheTotal hp_37c == some 1
+#guard heldPlanEvents hp_37c == some []
+
+-- HP-37d: control: a fresh carrier B = { public X = 2; G } reads its own X (1, 2)
+def hp_37d : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [.num 0]), privateProp "A" (.alias none [] [] (.resolve "G")), privateProp "B" (.alias none [] [publicProp "X" (alg [] [] [] [.num 2])] (.resolve "G") none false)] [(.dotCall (.resolve "A") "X" none), (.dotCall (.resolve "B") "X" none)]))
+#guard obs hp_37d == "ok raw=S[1, 2] n=2"
+#guard structural hp_37d == some "kl-struct-v1:3:n3:1e0n3:2e0s2:0,1,;"
+#guard cacheEntries hp_37d "A" == some 0
+#guard cacheEntries hp_37d "B" == some 0
+#guard cacheEntries hp_37d "X" == some 2
+#guard cacheTotal hp_37d == some 2
+#guard heldPlanEvents hp_37d == some []
+
+-- HP-37e: control: an unchanged copy of A = G (1, 1)
+def hp_37e : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [.num 0]), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "G"))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "G")))] [(.dotCall (.resolve "A") "X" none), (.dotCall (.resolve "B") "X" none)]))
+#guard obs hp_37e == "ok raw=S[1, 1] n=2"
+#guard structural hp_37e == some "kl-struct-v1:2:n3:1e0s2:0,0,;"
+#guard cacheEntries hp_37e "A" == some 0
+#guard cacheEntries hp_37e "B" == some 0
+#guard cacheEntries hp_37e "X" == some 1
+#guard cacheTotal hp_37e == some 1
+#guard heldPlanEvents hp_37e == some []
+
+-- HP-37f: opens: A = G opening L1, its copy B opening L2 instead (refused)
+def hp_37f : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 7 7)) (alg [] [] [privateProp "L1" (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [publicProp "G" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] [.num 0]))] [.num 0])), privateProp "L2" (Algorithm.withDeclarationId (some (.sharedView 5 4)) (alg [] [] [publicProp "G" (Algorithm.withDeclarationId (some (.sharedView 4 3)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (alg [] [] [] [.num 2]))] [.num 0]))] [.num 0])), privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 6 5)) (.alias none [.resolve "L1"] [] (.resolve "G"))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 6 6)) (.alias none [.resolve "L2"] [] (.resolve "G")))] [(.dotCall (.resolve "A") "X" none), (.dotCall (.resolve "B") "X" none)])))
+#guard obs hp_37f == "err illegalInEval"
+#guard cacheEntries hp_37f "A" == some 0
+#guard cacheEntries hp_37f "B" == some 0
+#guard cacheTotal hp_37f == some 0
+#guard heldPlanEvents hp_37f == some []
+
+-- HP-37g: control: a fresh B = G opening L2 names L2's G (1, 2)
+def hp_37g : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "L1" (alg [] [] [publicProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [.num 0])] [.num 0]), privateProp "L2" (alg [] [] [publicProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [.num 2])] [.num 0])] [.num 0]), privateProp "A" (.alias none [.resolve "L1"] [] (.resolve "G")), privateProp "B" (.alias none [.resolve "L2"] [] (.resolve "G"))] [(.dotCall (.resolve "A") "X" none), (.dotCall (.resolve "B") "X" none)]))
+#guard obs hp_37g == "ok raw=S[1, 2] n=2"
+#guard structural hp_37g == some "kl-struct-v1:3:n3:1e0n3:2e0s2:0,1,;"
+#guard cacheEntries hp_37g "A" == some 0
+#guard cacheEntries hp_37g "B" == some 0
+#guard cacheEntries hp_37g "X" == some 2
+#guard cacheTotal hp_37g == some 2
+#guard heldPlanEvents hp_37g == some []
+
+-- HP-37h: control: the copy's open list rebuilt alike (1, 1)
+def hp_37h : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 7 7)) (alg [] [] [privateProp "L1" (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [publicProp "G" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] [.num 0]))] [.num 0])), privateProp "L2" (Algorithm.withDeclarationId (some (.sharedView 5 4)) (alg [] [] [publicProp "G" (Algorithm.withDeclarationId (some (.sharedView 4 3)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (alg [] [] [] [.num 2]))] [.num 0]))] [.num 0])), privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 6 5)) (.alias none [.resolve "L1"] [] (.resolve "G"))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 6 6)) (.alias none [.resolve "L1"] [] (.resolve "G")))] [(.dotCall (.resolve "A") "X" none), (.dotCall (.resolve "B") "X" none)])))
+#guard obs hp_37h == "ok raw=S[1, 1] n=2"
+#guard structural hp_37h == some "kl-struct-v1:2:n3:1e0s2:0,0,;"
+#guard cacheEntries hp_37h "A" == some 0
+#guard cacheEntries hp_37h "B" == some 0
+#guard cacheEntries hp_37h "X" == some 1
+#guard cacheTotal hp_37h == some 1
+#guard heldPlanEvents hp_37h == some []
+
+-- HP-37i: declarations: a carrier exposing X = 1, its copy exposing a new X = 2 (refused)
+def hp_37i : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 5 4)) (alg [] [] [privateProp "G" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] [.num 0])), privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 2)) (.alias none [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 2 0)) (alg [] [] [] [.num 1]))] (.resolve "G") none false)), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 3)) (.alias none [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [.num 2]))] (.resolve "G") none false))] [(.dotCall (.resolve "A") "X" none), (.dotCall (.resolve "B") "X" none)])))
+#guard obs hp_37i == "err illegalInEval"
+#guard cacheEntries hp_37i "A" == some 0
+#guard cacheEntries hp_37i "B" == some 0
+#guard cacheTotal hp_37i == some 0
+#guard heldPlanEvents hp_37i == some []
+
+-- HP-37j: declarations: the copy keeps the member's algorithm but makes it private (refused)
+def hp_37j : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 4 4)) (alg [] [] [privateProp "G" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] [.num 0])), privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 2)) (.alias none [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 2 0)) (alg [] [] [] [.num 1]))] (.resolve "G") none false)), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 3)) (.alias none [] [privateProp "X" (Algorithm.withDeclarationId (some (.sharedView 2 0)) (alg [] [] [] [.num 1]))] (.resolve "G") none false))] [(.dotCall (.resolve "A") "X" none), (.dotCall (.resolve "B") "X" none)])))
+#guard obs hp_37j == "err illegalInEval"
+#guard cacheEntries hp_37j "A" == some 0
+#guard cacheEntries hp_37j "B" == some 0
+#guard cacheTotal hp_37j == some 0
+#guard heldPlanEvents hp_37j == some []
+
+-- HP-37k: control: a fresh carrier exposing X = 2 (1, 2)
+def hp_37k : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [.num 0]), privateProp "A" (.alias none [] [publicProp "X" (alg [] [] [] [.num 1])] (.resolve "G") none false), privateProp "B" (.alias none [] [publicProp "X" (alg [] [] [] [.num 2])] (.resolve "G") none false)] [(.dotCall (.resolve "A") "X" none), (.dotCall (.resolve "B") "X" none)]))
+#guard obs hp_37k == "ok raw=S[1, 2] n=2"
+#guard structural hp_37k == some "kl-struct-v1:3:n3:1e0n3:2e0s2:0,1,;"
+#guard cacheEntries hp_37k "A" == some 0
+#guard cacheEntries hp_37k "B" == some 0
+#guard cacheEntries hp_37k "X" == some 2
+#guard cacheTotal hp_37k == some 2
+#guard heldPlanEvents hp_37k == some []
+
+-- HP-37l: control: the copy's member is a record copy over a `with` copy of its algorithm, one declaration (1, 1)
+def hp_37l : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 4 4)) (alg [] [] [privateProp "G" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] [.num 0])), privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 2)) (.alias none [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 2 0)) (alg [] [] [] [.num 1]))] (.resolve "G") none false)), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 3)) (.alias none [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 2 0)) (alg [] [] [] [.num 1]))] (.resolve "G") none false))] [(.dotCall (.resolve "A") "X" none), (.dotCall (.resolve "B") "X" none)])))
+#guard obs hp_37l == "ok raw=S[1, 1] n=2"
+#guard structural hp_37l == some "kl-struct-v1:2:n3:1e0s2:0,0,;"
+#guard cacheEntries hp_37l "A" == some 0
+#guard cacheEntries hp_37l "B" == some 0
+#guard cacheEntries hp_37l "X" == some 2
+#guard cacheTotal hp_37l == some 2
+#guard heldPlanEvents hp_37l == some []
+
+-- HP-37m: control: the copy differs only in the positions of its target, open and member (1, 1)
+def hp_37m : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 7 6)) (alg [] [] [privateProp "G" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] [.num 0])), privateProp "L1" (Algorithm.withDeclarationId (some (.sharedView 4 3)) (alg [] [] [publicProp "G" (Algorithm.withDeclarationId (some (.sharedView 3 2)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 2 0)) (alg [] [] [] [.num 1]))] [.num 0]))] [.num 0])), privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 6 4)) (.alias none [.resolve "L1"] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 5 0)) (alg [] [] [] [.num 1]))] (.resolve "G") none false)), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 6 5)) (.alias none [.resolve "L1"] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 5 0)) (alg [] [] [] [.num 1]))] (.resolve "G") none false))] [(.dotCall (.resolve "A") "X" none), (.dotCall (.resolve "B") "X" none)])))
+#guard obs hp_37m == "ok raw=S[1, 1] n=2"
+#guard structural hp_37m == some "kl-struct-v1:2:n3:1e0s2:0,0,;"
+#guard cacheEntries hp_37m "A" == some 0
+#guard cacheEntries hp_37m "B" == some 0
+#guard cacheEntries hp_37m "X" == some 2
+#guard cacheTotal hp_37m == some 2
+#guard heldPlanEvents hp_37m == some []
+
+-- HP-37n: control: the carrier copy in a nested level is another binding (1, 2)
+def hp_37n : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 7 5)) (alg [] [] [privateProp "G" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] [.num 0])), privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 2 0)) (.alias none [] [] (.resolve "G"))), privateProp "L" (Algorithm.withDeclarationId (some (.sharedView 6 4)) (alg [] [] [privateProp "G" (Algorithm.withDeclarationId (some (.sharedView 4 2)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (alg [] [] [] [.num 1]))] [.num 0])), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 2 3)) (.alias none [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 5 0)) (alg [] [] [] [.num 2]))] (.resolve "G") none false))] [(.dotCall (.resolve "B") "X" none)]))] [(.dotCall (.resolve "A") "X" none), .resolve "L"])))
+#guard obs hp_37n == "ok raw=S[1, 2] n=2"
+#guard structural hp_37n == some "kl-struct-v1:3:n3:1e0n3:2e0s2:0,1,;"
+#guard cacheEntries hp_37n "A" == some 0
+#guard cacheEntries hp_37n "L" == some 1
+#guard cacheEntries hp_37n "X" == some 2
+#guard cacheTotal hp_37n == some 3
+#guard heldPlanEvents hp_37n == some []
+
+-- HP-37o: an earlier E(x) with no output: the field conflict is reported before the walk (refused)
+def hp_37o : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] []), privateProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [.num 0]), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "G"))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "G") none false))] [(.dotCall (.resolve "A") "X" none), (.dotCall (.resolve "B") "X" none)]))
+#guard obs hp_37o == "err illegalInEval"
+#guard cacheEntries hp_37o "A" == some 0
+#guard cacheEntries hp_37o "B" == some 0
+#guard cacheTotal hp_37o == some 0
+#guard heldPlanEvents hp_37o == some []
+
+-- HP-37p: a copy that changes its target to H and its kind reports the target first (refused)
+def hp_37p : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [.num 0]), privateProp "H" (alg [] [] [publicProp "X" (alg [] [] [] [.num 2])] [.num 0]), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "G"))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "H") none false))] [(.dotCall (.resolve "A") "X" none), (.dotCall (.resolve "B") "X" none)]))
+#guard obs hp_37p == "err illegalInEval"
+#guard cacheEntries hp_37p "A" == some 0
+#guard cacheEntries hp_37p "B" == some 0
+#guard cacheTotal hp_37p == some 0
+#guard heldPlanEvents hp_37p == some []
+
+-- HP-37q: a tick before the kind copy's reads: refused before anything runs or is published
+def hp_37q : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [.num 0]), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "G"))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "G") none false))] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) []), (.dotCall (.resolve "A") "X" none), (.dotCall (.resolve "B") "X" none)]))
+#guard obs hp_37q == "err illegalInEval"
+#guard ((runCountedM hp_37q).runState EvalState.empty).2.tickCounter == 0
+#guard cacheEntries hp_37q "A" == some 0
+#guard cacheEntries hp_37q "B" == some 0
+#guard cacheTotal hp_37q == some 0
+#guard heldPlanEvents hp_37q == some []
+
 -- KL-07 acceptance (HP-17a / HP-17b): both values have the neutral text ok raw=L['a', 'b'] n=1,
 -- pinned above, but different kl-struct-v1 identities: neither Lean value has the other's.
 #guard structural hp_17a != some "kl-struct-v1:2:t6:a', 'bl1:0,;"
@@ -6838,9 +7010,26 @@ def comparableCaseIds : List String := [
   "HP-36q",
   "HP-36r",
   "HP-36s",
-  "HP-36t"
+  "HP-36t",
+  "HP-37a",
+  "HP-37b",
+  "HP-37c",
+  "HP-37d",
+  "HP-37e",
+  "HP-37f",
+  "HP-37g",
+  "HP-37h",
+  "HP-37i",
+  "HP-37j",
+  "HP-37k",
+  "HP-37l",
+  "HP-37m",
+  "HP-37n",
+  "HP-37o",
+  "HP-37p",
+  "HP-37q"
 ]
-#guard comparableCaseIds.length == 360
+#guard comparableCaseIds.length == 377
 
 /--
 Machine-checked known-divergence partition count (each reviewed case pinned on both sides).
@@ -6850,5 +7039,5 @@ def divergentCaseIds : List String := [
 ]
 #guard divergentCaseIds.length == 0
 
--- 360 comparable cases, 0 known divergences.
+-- 377 comparable cases, 0 known divergences.
 end HostParentDifferential

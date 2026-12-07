@@ -1,6 +1,6 @@
 import KatLangArityLaws.MaterializerAdmission
 
-open KatLang KatLang.ValidationFrame KatLang.MaterializerAdmission
+open KatLang KatLang.ValidationFrame KatLang.MaterializerAdmission KatLang.AliasFieldAdmission
 
 /-!
 # E-6: the typed public admission check is the former pure check
@@ -40,8 +40,8 @@ refuse a program that holds the internal materializer: `MaterializerAdmission`'s
 `historicalCheckProgramAdmission`, `historicalValidateExplicitParamOutputInvariantExpr` and
 `historicalRunResultM`. That module proves them equal to the current definitions where the materializer
 diagnostic does not apply (`historicalCheckProgramAdmission_eq`,
-`historicalValidate_eq`, `historicalRunResultM_eq`). The algorithm-level statements name the
-current definitions, which that decision left unchanged.
+`historicalValidate_eq`, `historicalRunResultM_eq`). The algorithm-level statements name the check and
+entry before the alias declaration field rule (`AliasFieldAdmission`).
 
 The kernel checks the equalities; that the frozen copies are the former source text is a source
 comparison. `PureAdmission`, the frozen layer of the change before this one, states its theorems
@@ -452,8 +452,8 @@ theorem untypedCheckProgramAdmission_eq (e : Expr) :
     and label. -/
 theorem untypedCheckAlgorithmAdmission_eq (a : Algorithm) (name : Ident) :
     untypedCheckAlgorithmAdmission a name =
-      (checkAlgorithmAdmission a name).mapError AdmissionViolation.toError := by
-  unfold untypedCheckAlgorithmAdmission checkAlgorithmAdmission
+      (targetOnlyCheckAlgorithmAdmission a name).mapError AdmissionViolation.toError := by
+  unfold untypedCheckAlgorithmAdmission targetOnlyCheckAlgorithmAdmission
   have h := untypedHostProvenanceViolation_eq (.algorithmExpr a)
   cases hv : hostProvenanceViolation? (.algorithmExpr a) with
   | none =>
@@ -478,10 +478,10 @@ theorem untypedValidate_eq (e : Expr) :
   unfold untypedValidateExplicitParamOutputInvariantExpr historicalValidateExplicitParamOutputInvariantExpr
   rw [untypedCheckProgramAdmission_eq]
 
-/-- The former validation of one algorithm tree is the current one, for every tree and label. -/
+/-- The former validation of one algorithm tree is the typed entry before the field rule, for every tree and label. -/
 theorem untypedValidateAlgorithm_eq (a : Algorithm) (name : Ident) :
-    untypedValidateExplicitParamOutputInvariant a name = validateExplicitParamOutputInvariant a name := by
-  unfold untypedValidateExplicitParamOutputInvariant validateExplicitParamOutputInvariant
+    untypedValidateExplicitParamOutputInvariant a name = targetOnlyValidateAlgorithm a name := by
+  unfold untypedValidateExplicitParamOutputInvariant targetOnlyValidateAlgorithm
   rw [untypedCheckAlgorithmAdmission_eq]
 
 /-- From every entry state the former validation of a program returned the translated outcome of
@@ -496,8 +496,9 @@ theorem untypedValidate_runState (e : Expr) (s : EvalState) :
 /-- The same for the former validation of one algorithm tree. -/
 theorem untypedValidateAlgorithm_runState (a : Algorithm) (name : Ident) (s : EvalState) :
     (untypedValidateExplicitParamOutputInvariant a name).runState s =
-      ((checkAlgorithmAdmission a name).mapError AdmissionViolation.toError, s) := by
-  rw [untypedValidateAlgorithm_eq, validateAlgorithm_runState]
+      ((targetOnlyCheckAlgorithmAdmission a name).mapError AdmissionViolation.toError, s) := by
+  rw [untypedValidateAlgorithm_eq]
+  exact lift_runState _ _
 
 /-- **THE FORMER PUBLIC RUN IS THE TYPED ONE**, for every program and every root-row input:
     equal `EvalM` computations, so from every entry state the same outcome and the same final state.

@@ -16,7 +16,8 @@ target to `C`. Before the rule, the bare read of `A` returned `5` in C# (the sta
 admits it. The executable C# correspondence is HP-34 and HP-36 in the generated
 `CoreTests/HostParentDifferential.lean`; the C# tests are `AliasDeclarationConflictAdmissionTests`;
 the laws are § 5 of `KatLangArityLaws/AdmittedSet.lean` and, for the converse,
-`KatLangArityLaws/AliasDeclarationConverse.lean`.
+`KatLangArityLaws/AliasDeclarationConverse.lean`. § 4 covers the declaration fields the owner decision
+of 2026-12-07 (option 2) adds: kind, own `open` targets and own declarations.
 -/
 
 namespace KatLangTests.AliasDeclarationIdentity
@@ -209,5 +210,105 @@ def activatedOpen (n view : Nat) (a : Algorithm) : Expr :=
 #guard refusedWith (.listLiteral [activatedOpen 1 1 aliasA, activatedOpen 1 1 copiedR]) synMessage
 #guard (aliasDeclarationViolation? (.listLiteral [activatedOpen 1 1 aliasA, activatedOpen 2 1 copiedR])).isNone
 #guard returns (.listLiteral [activatedOpen 1 1 aliasA, activatedOpen 1 2 copiedR]) (.listValue [.atom 0, .atom 0])
+
+
+/-! ## 4. The declaration fields (owner decision of 2026-12-07, option 2)
+
+Two aliases of one declaration in one declaring level with ONE written target `G` must also agree on
+their kind, their own `open` targets and their own declarations (`aliasDeclarationFieldViolation?`,
+after the host provenance check). A copy that changes one of them is refused at admission; a newly
+constructed alias (a fresh identity) runs, and shows what the changed field decides. Lean
+expressions carry no source position: the location-only control is C#'s
+(`AliasDeclarationFieldAdmissionTests`); the C# correspondence rows are HP-37. -/
+
+/-- `G = { public X = v ⏎ 0 }`. -/
+def gWith (v : Nat) : Algorithm := alg [] [] [publicProp "X" (alg [] [] [] [num v])] [num 0]
+/-- `A.X` and `B.X`. -/
+def readsX : List Expr :=
+  [.dotMember (resolve "A") "X" (resolve "X") none, .dotMember (resolve "B") "X" (resolve "X") none]
+/-- An alias `G` of the declaration `d`. -/
+def aliasG (d : Nat) (reference : Bool := true) (opens : List Expr := []) (props : List PropDef := []) : Algorithm :=
+  .alias none opens props (resolve "G") (some (.shared d)) reference
+/-- The level holding `G = { public X = 1 }`, `A` and `B`, reading `A.X` and `B.X`. -/
+def kindLevel (a b : Algorithm) : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "G" (gWith 1), privateProp "A" a, privateProp "B" b] readsX)
+/-- The kind conflict's message, the first alias a transparent reference. -/
+def kindMessage : String := aliasDeclarationFieldConflictMessage "G" (.kind true)
+
+-- The kind decides where `A.X` looks for `X`: a transparent reference reads it among the target's
+-- members (`G.X = 1`), a structural forwarding carrier among its own declarations. Switching a
+-- copy of the reference into a carrier is refused; a fresh carrier runs and reads its own `X`, or
+-- fails to find one.
+#guard refusedWith (kindLevel (aliasG 20) (aliasG 20 false)) kindMessage
+#guard refusedWith (kindLevel (aliasG 20 false) (aliasG 20)) (aliasDeclarationFieldConflictMessage "G" (.kind false))
+#guard returns (kindLevel (aliasG 20) (aliasG 20)) (.sequenceValue [.atom 1, .atom 1])
+#guard fails (kindLevel (aliasG 20) (aliasG 21 false)) (innermostIsUnknownName "X")
+#guard returns (kindLevel (aliasG 20) (aliasG 21 false [] [publicProp "X" (alg [] [] [] [num 2])]))
+  (.sequenceValue [.atom 1, .atom 2])
+
+/-- `L = { public G = { public X = v ⏎ 0 } ⏎ 0 }`, a library an alias can open. -/
+def library (v : Nat) : Algorithm := alg [] [] [publicProp "G" (gWith v)] [num 0]
+/-- The level holding `L1`, `L2`, `A` and `B` but no `G`: each alias finds `G` through its own opens. -/
+def openLevel (a b : Algorithm) : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "L1" (library 1), privateProp "L2" (library 2),
+    privateProp "A" a, privateProp "B" b] readsX)
+
+-- A lookup-relevant open: the alias's own `open` decides which `G` its target names.
+#guard refusedWith (openLevel (aliasG 22 true [resolve "L1"]) (aliasG 22 true [resolve "L2"]))
+  (aliasDeclarationFieldConflictMessage "G" .opens)
+#guard returns (openLevel (aliasG 22 true [resolve "L1"]) (aliasG 22 true [resolve "L1"]))
+  (.sequenceValue [.atom 1, .atom 1])
+#guard returns (openLevel (aliasG 22 true [resolve "L1"]) (aliasG 23 true [resolve "L2"]))
+  (.sequenceValue [.atom 1, .atom 2])
+
+/-- An own member `X = v` whose algorithm is the declaration `m`. -/
+def memberX (m v : Nat) (isPublic : Bool := true) : PropDef :=
+  { name := "X", alg := (alg [] [] [] [num v]).withDeclarationId (some (.shared m)), isPublic := isPublic }
+
+-- An exposed member: a carrier's own declarations are its members.
+#guard refusedWith (kindLevel (aliasG 24 false [] [memberX 30 1]) (aliasG 24 false [] [memberX 31 2]))
+  (aliasDeclarationFieldConflictMessage "G" .declarations)
+#guard refusedWith (kindLevel (aliasG 24 false [] [memberX 30 1]) (aliasG 24 false [] [memberX 30 1 false]))
+  (aliasDeclarationFieldConflictMessage "G" .declarations)
+#guard returns (kindLevel (aliasG 24 false [] [memberX 30 1]) (aliasG 24 false [] [memberX 30 1]))
+  (.sequenceValue [.atom 1, .atom 1])
+#guard returns (kindLevel (aliasG 24 false [] [memberX 30 1]) (aliasG 25 false [] [memberX 31 2]))
+  (.sequenceValue [.atom 1, .atom 2])
+
+-- Owner depths participate only in a captured member's accessibility check.
+#guard (let x := memberX 30 1
+  returns (kindLevel (aliasG 24 false [] [x])
+    (aliasG 24 false [] [{ x with requiredOwnerDepths := some [("unused", some 3)] }]))
+    (.sequenceValue [.atom 1, .atom 1]))
+#guard (let x := { memberX 30 1 with exposure := .localConditional }
+  aliasMembersAgree x { x with requiredOwnerDepths := some [("unused", some 3)] })
+#guard (let x := { memberX 30 1 with exposure := .localCapturedAncestorParams [] }
+  aliasMembersAgree x { x with requiredOwnerDepths := some [] })
+#guard (let x := { memberX 30 1 with exposure := .localCapturedAncestorParams ["n"] }
+  !(aliasMembersAgree x { x with requiredOwnerDepths := some [] }))
+
+-- Distinct declaring levels: the carrier copy in a nested level is another binding.
+#guard returns (.algorithmExpr (alg [] [] [privateProp "G" (gWith 1), privateProp "A" (aliasG 20),
+  privateProp "L" (alg [] [] [privateProp "G" (gWith 1),
+    privateProp "B" (aliasG 20 false [] [publicProp "X" (alg [] [] [] [num 2])])]
+    [.dotMember (resolve "B") "X" (resolve "X") none])]
+  [.dotMember (resolve "A") "X" (resolve "X") none, resolve "L"])) (.sequenceValue [.atom 1, .atom 2])
+
+-- Refused before evaluation and publication: the pure check's violation, and the entry state
+-- returned unchanged although a row would tick first.
+#guard (match checkProgramAdmission ((identifyPropertyExpr (kindLevel (aliasG 20) (aliasG 20 false))).run' 0) with
+  | .error v => v == .aliasDeclarationFieldConflict "G" (.kind true) &&
+      (match v.toError with
+       | .illegalInEval m => m == kindMessage
+       | _ => false)
+  | _ => false)
+#guard (match (runResultM (.algorithmExpr (alg [] [] [privateProp "G" (gWith 1), privateProp "A" (aliasG 20),
+    privateProp "B" (aliasG 20 false)] (tick :: readsX)))).runState EvalState.empty with
+  | (.error (.illegalInEval m), s) => m == kindMessage && reprStr s == reprStr EvalState.empty
+  | _ => false)
+-- A copy that changes its target and its kind reports the target first.
+#guard refusedWith (.algorithmExpr (alg [] [] [privateProp "G" (gWith 1), privateProp "H" (gWith 2),
+  privateProp "A" (aliasG 20), privateProp "B" (.alias none [] [] (resolve "H") (some (.shared 20)) false)] readsX))
+  (aliasDeclarationConflictMessage "G" "H")
 
 end KatLangTests.AliasDeclarationIdentity

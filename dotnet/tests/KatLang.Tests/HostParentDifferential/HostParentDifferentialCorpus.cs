@@ -60,8 +60,8 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// alias studies, HP-29 to HP-31, and of the `.Algorithm` route classification, HP-32, whose trees are the front end's
 /// own classification (except HP-29c, the host-built collision control of the unnamed alias's reuse reason), the duplicate-name refusal through unentered parent scopes, HP-33, the alias declaration rule's
 /// SYN witnesses and controls, HP-34, and the host-built runtime-row aliases whose `.Algorithm` route selects a declared
-/// member, HP-35, with two ordinary-source controls, and the alias declaration rule's written-target comparison
-/// constructor by constructor, HP-36)
+/// member, HP-35, with two ordinary-source controls, the alias declaration rule's written-target comparison
+/// constructor by constructor, HP-36, and its declaration fields (kind, opens, own declarations), HP-37)
 /// plus the discovered shapes (record-equal / shared / reused host objects,
 /// parent-replacing wiring routes, alias and family variants). Every program of HP-22 to HP-32 and HP-35 that is the front end's
 /// own classification of ordinary source is also judged by Lean's exposure judgment
@@ -1805,6 +1805,83 @@ public static class HostParentDifferentialCorpus
             Case("HP-36s", "spread: X* and X (refused)", Pair(new Expr.SequenceSpread(R("X")), R("X")), "A", "B");
             Case("HP-36t", "control: a compound target of every other constructor rebuilt with other spans is one written target (E is reported)",
                 Pair(Compound(5), Compound(9)), "A", "B");
+        }
+
+        // HP-37 (FWD-03, owner decision of 2026-12-07, option 2): THE DECLARATION FIELDS. Two aliases of one declaration in
+        // one level with ONE written target G must also agree on their kind, their own opens and their own declarations.
+        // The host copies A (`with`, which keeps its declaration, so the encoder gives both one `shared` identity) and changes
+        // one field: the copy is refused at admission in both engines, before evaluation or publication. A fresh alias (a
+        // newly constructed one) runs and shows what the field decides: where B.X looks for X (G's members or the carrier's
+        // own), which G a lookup-relevant open names, and which member a carrier exposes. The controls are unchanged and
+        // structurally equivalent copies, a copy differing only in source positions, and a copy in a nested level.
+        {
+            static Algorithm.User GWith(int v) => BodyWith([Public("X", Body(N(v)))], N(0));
+            static Algorithm.User Library(int v) => BodyWith([Public("G", GWith(v))], N(0));
+            static Algorithm.Alias Reference(params Expr[] opens) => new(null, L(opens), L<Property>(), R("G"));
+            static Algorithm.Alias Carrier(params Property[] members) => new(null, L<Expr>(), L(members), R("G")) { IsReference = false };
+            static Expr[] ReadsX(params Expr[] before) => [.. before, Dot(R("A"), "X"), Dot(R("B"), "X")];
+            static Expr KindLevel(Algorithm a, Algorithm b, params Expr[] before)
+                => Program([], [Prop("G", GWith(1)), Prop("A", a), Prop("B", b)], ReadsX(before));
+            static Expr OpenLevel(Algorithm a, Algorithm b)
+                => Program([], [Prop("L1", Library(1)), Prop("L2", Library(2)), Prop("A", a), Prop("B", b)], ReadsX());
+
+            var kind = Reference();
+            Case("HP-37a", "kind: A = G, its copy B switched into a structural carrier: B.X would read B's own X (refused)",
+                KindLevel(kind, kind with { IsReference = false }), "A", "B");
+            var carrierFirst = Carrier();
+            Case("HP-37b", "kind: a carrier A = { G }, its copy B switched into a transparent reference (refused)",
+                KindLevel(carrierFirst, carrierFirst with { IsReference = true }), "A", "B");
+            Case("HP-37c", "control: a fresh carrier B = { G } reads X among its own declarations, and it has none",
+                KindLevel(Reference(), Carrier()), "A", "B");
+            Case("HP-37d", "control: a fresh carrier B = { public X = 2; G } reads its own X (1, 2)",
+                KindLevel(Reference(), Carrier(Public("X", Body(N(2))))), "A", "B");
+            var unchanged = Reference();
+            Case("HP-37e", "control: an unchanged copy of A = G (1, 1)", KindLevel(unchanged, unchanged with { }), "A", "B");
+            var opened = Reference(R("L1"));
+            Case("HP-37f", "opens: A = G opening L1, its copy B opening L2 instead (refused)",
+                OpenLevel(opened, opened with { Opens = L(R("L2")) }), "A", "B");
+            Case("HP-37g", "control: a fresh B = G opening L2 names L2's G (1, 2)",
+                OpenLevel(Reference(R("L1")), Reference(R("L2"))), "A", "B");
+            var rebuilt = Reference(R("L1"));
+            Case("HP-37h", "control: the copy's open list rebuilt alike (1, 1)", OpenLevel(rebuilt, rebuilt with { Opens = L(R("L1")) }), "A", "B");
+            var member = Carrier(Public("X", Body(N(1))));
+            Case("HP-37i", "declarations: a carrier exposing X = 1, its copy exposing a new X = 2 (refused)",
+                KindLevel(member, member with { Properties = L(Public("X", Body(N(2)))) }), "A", "B");
+            Case("HP-37j", "declarations: the copy keeps the member's algorithm but makes it private (refused)",
+                KindLevel(member, member with { Properties = L(member.Properties[0] with { IsPublic = false }) }), "A", "B");
+            Case("HP-37k", "control: a fresh carrier exposing X = 2 (1, 2)",
+                KindLevel(Carrier(Public("X", Body(N(1)))), Carrier(Public("X", Body(N(2))))), "A", "B");
+            var copiedMember = Carrier(Public("X", Body(N(1))));
+            Case("HP-37l", "control: the copy's member is a record copy over a `with` copy of its algorithm, one declaration (1, 1)",
+                KindLevel(copiedMember, copiedMember with
+                {
+                    Properties = L(copiedMember.Properties[0] with { Value = (Algorithm.User)copiedMember.Properties[0].Value with { } }),
+                }), "A", "B");
+            var span = new SourceSpan(new SourcePosition(4, 1), new SourcePosition(4, 2));
+            var located = Carrier(Public("X", Body(N(1)))) with { Opens = L(R("L1")) };
+            Case("HP-37m", "control: the copy differs only in the positions of its target, open and member (1, 1)",
+                Program([], [Prop("G", GWith(1)), Prop("L1", Library(1)), Prop("A", located), Prop("B", located with
+                {
+                    Target = new Expr.Resolve("G") { Span = span },
+                    Opens = L<Expr>(new Expr.Resolve("L1") { Span = span }),
+                    Properties = L(located.Properties[0] with { DeclarationSpans = L(span) }),
+                })], ReadsX()), "A", "B");
+            var nested = Reference();
+            Case("HP-37n", "control: the carrier copy in a nested level is another binding (1, 2)",
+                Program([], [Prop("G", GWith(1)), Prop("A", nested), Prop("L", BodyWith(
+                    [Prop("G", GWith(1)), Prop("B", nested with { IsReference = false, Properties = L(Public("X", Body(N(2)))) })],
+                    Dot(R("B"), "X")))], Dot(R("A"), "X"), R("L")), "A", "L");
+            var walk = Reference();
+            Case("HP-37o", "an earlier E(x) with no output: the field conflict is reported before the walk (refused)",
+                Program([], [Prop("E", Fn(["x"]) with { HasExplicitParameterList = true }), Prop("G", GWith(1)), Prop("A", walk),
+                    Prop("B", walk with { IsReference = false })], ReadsX()), "A", "B");
+            var both = Reference();
+            Case("HP-37p", "a copy that changes its target to H and its kind reports the target first (refused)",
+                Program([], [Prop("G", GWith(1)), Prop("H", GWith(2)), Prop("A", both),
+                    Prop("B", both with { IsReference = false, Target = R("H") })], ReadsX()), "A", "B");
+            var ticking = Reference();
+            cases.Add(new HostParentCase("HP-37q", "a tick before the kind copy's reads: refused before anything runs or is published",
+                KindLevel(ticking, ticking with { IsReference = false }, Tick()), L("A", "B")) { ExpectedTickCount = 0 });
         }
 
         return cases.AsReadOnly();
