@@ -715,12 +715,15 @@ print(f"Only Lean probes a missing value-view cell in: {', '.join(sorted(lean_ex
 print()
 
 # --- The Lean-only controls ------------------------------------------------------------------------------------------
-# The unmarked trees of ScopeIdentity.lean § 2 and their annotated variants, compared with every C# run of the
-# corresponding witness graph. `False`: the comparison must fail (the Lean tree shares a cell the C# tree does not).
+# Option D refuses the permutation and both partial repairs before either evaluator route makes an alias decision.
+for control in ('control/unmarked-c3', 'control/fresh-c3', 'control/views-c3'):
+    if lean_rows.get(control) != (0, 0, 'err illegalInEval'):
+        failures.append(f'{control}: expected an admission refusal with no binding cells')
+    if any(lean_runs.get(control, {}).values()):
+        failures.append(f'{control}: an alias decision was traced after admission refused this tree')
+
+# Compare the admitted copies with every C# run of the corresponding witness graph.
 CONTROL_PAIRS = [
-    ('control/unmarked-c3', 'witness/witness-c3', False),
-    ('control/fresh-c3', 'witness/witness-c3', True),
-    ('control/views-c3', 'witness/witness-c3', True),
     ('control/unmarked-copy', 'witness/witness-copy', False),
     ('control/views-copy', 'witness/witness-copy', True),
     ('control/unmarked-copy', 'witness/witness-dag', True),
@@ -729,15 +732,14 @@ print('Lean-only controls (unmarked Lean trees) against every C# run of a witnes
 print('Lean tree\tC# graph\tLean reads (+ hit, * miss; cell)\texpected\tresult')
 for control, witness, expect in CONTROL_PAIRS:
     lean = lean_runs.get(control, {})
-    single_cell = control in ('control/unmarked-c3', 'control/unmarked-copy')
+    single_cell = control == 'control/unmarked-copy'
     expected_cells = 1 if single_cell else 2
     expected_outcome = 'ok raw=S[10, 10] n=1' if single_cell else 'ok raw=S[10, 100] n=1'
     if lean_rows.get(control) != (expected_cells, expected_cells, expected_outcome):
         failures.append(f'{control}: unexpected control result or store size')
     for route, events in lean.items():
         reads = [(e.own, e.flag, e.key) for e in events if e.kind == 'C']
-        slot = 'A' if control.endswith('copy') else 'B'
-        if (len(reads) != 2 or [r[:2] for r in reads] != [('A', 0), (slot, int(single_cell))]
+        if (len(reads) != 2 or [r[:2] for r in reads] != [('A', 0), ('A', int(single_cell))]
                 or (reads[0][2] == reads[1][2]) != single_cell or Trace(events).inconsistent):
             failures.append(f'{control} {route}: unexpected control reads {reads}')
     reads = ' '.join(f"{e.own}{'+' if e.flag else '*'}{e.key}" for e in lean.get('plain', []) if e.kind != 'V')

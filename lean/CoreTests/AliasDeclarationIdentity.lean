@@ -287,10 +287,11 @@ def memberX (m v : Nat) (isPublic : Bool := true) : PropDef :=
 #guard (let x := { memberX 30 1 with exposure := .localCapturedAncestorParams ["n"] }
   !(aliasMembersAgree x { x with requiredOwnerDepths := some [] }))
 
--- Distinct declaring levels: the carrier copy in a nested level is another binding.
-#guard returns (.algorithmExpr (alg [] [] [privateProp "G" (gWith 1), privateProp "A" (aliasG 20),
+-- Distinct declaring levels: the carrier copy in a nested level is another binding. Its two
+-- property lists require separate component tokens even across those levels.
+#guard returns (.algorithmExpr (alg [] [] [privateProp "G" (gWith 1), privateProp "A" ((aliasG 20).withDeclarationId (some (.sharedView 20 0))),
   privateProp "L" (alg [] [] [privateProp "G" (gWith 1),
-    privateProp "B" (aliasG 20 false [] [publicProp "X" (alg [] [] [] [num 2])])]
+    privateProp "B" ((aliasG 20 false [] [publicProp "X" (alg [] [] [] [num 2])]).withDeclarationId (some (.sharedView 20 1)))]
     [.dotMember (resolve "B") "X" (resolve "X") none])]
   [.dotMember (resolve "A") "X" (resolve "X") none, resolve "L"])) (.sequenceValue [.atom 1, .atom 2])
 

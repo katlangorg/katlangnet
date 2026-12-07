@@ -71,6 +71,18 @@ $claims = @(
         'identifiedOnlyWithAdmittedProgram_eq', 'identifiedOnlyRunResultM_eq', 'runResultM_runState_identifiedOnly'
         'Witness.refused'
     )
+    New-FrozenClaim 'E-6' 'IdentityCoherenceAdmission' 'KatLang.IdentityCoherenceAdmission' @(
+        'identityTrustingCheckProgramAdmission', 'identityTrustingCheckAlgorithmAdmission'
+        'identityTrustingValidateAlgorithm', 'identityTrustingValidateExplicitParamOutputInvariantExpr'
+        'identityTrustingWithAdmittedProgram', 'identityTrustingRunResultM', 'identityRefusal?'
+        'checkProgramAdmission_eq_identityTrusting', 'identityTrustingCheckProgramAdmission_eq'
+        'checkProgramAdmission_declarationIdentity', 'identityRefusal?_eq_none', 'identityRefusal?_some'
+        'checkAlgorithmAdmission_eq_identityTrusting', 'validateAlgorithm_runState_identityTrusting'
+        'receivedIdentityRefusal?', 'identityTrustingValidate_runState', 'identityTrustingValidate_eq'
+        'identityTrustingWithAdmittedProgram_runState', 'withAdmittedProgram_runState_identityTrusting'
+        'identityTrustingWithAdmittedProgram_eq', 'identityTrustingRunResultM_eq', 'runResultM_runState_identityTrusting'
+        'Witness.program'
+    )
     New-FrozenClaim 'E-27' 'BodyAdmission' 'KatLang.BodyAdmission' @(
         'legacyReadRows_eq', 'legacyPreparedCore_eq', 'legacyExplicitItems_eq', 'step_eq_legacy'
         'fuel_eq_legacy'
@@ -220,6 +232,7 @@ $claims = @(
     )
     New-SectionClaim 'KatLang' 'KatLang' @(
         'AdmissionViolation', 'AdmissionViolation.internalMaterializer', 'AdmissionViolation.aliasDeclarationFieldConflict'
+        'AdmissionViolation.propertyIdentityConflict', 'AdmissionViolation.ownerViewConflict', 'declarationIdentityViolation?'
         'checkProgramAdmission'
         'checkAlgorithmAdmission', 'LazyList.callbackCell'
         'withAdmittedProgram', 'checkIncomingProgram', 'Expr.holdsActivatedHostLevel'
@@ -271,9 +284,23 @@ $claims = @(
     New-SectionClaim 'HostActivationAdmission' 'KatLang.HostActivationAdmission' @(
         'identifiedOnlyWithAdmittedProgram', 'identifiedOnlyRunResultM', 'identifiedOnlyWithAdmittedProgram_eq'
         'identifiedOnlyRunResultM_eq', 'withAdmittedProgram_runState_identifiedOnly', 'runResultM_runState_identifiedOnly'
+        'identifiedOnlyWithAdmittedProgram_split', 'identifiedOnlyWithAdmittedProgram_runState'
+    )
+    New-SectionClaim 'IdentityCoherenceAdmission' 'KatLang' @(
+        'IdentityCoherenceAdmission.Witness.program'
+    )
+    New-SectionClaim 'IdentityCoherenceAdmission' 'KatLang.IdentityCoherenceAdmission' @(
+        'identityTrustingCheckProgramAdmission', 'identityTrustingCheckAlgorithmAdmission'
+        'identityTrustingValidateAlgorithm', 'identityTrustingValidateExplicitParamOutputInvariantExpr'
+        'identityTrustingWithAdmittedProgram', 'identityTrustingRunResultM', 'identityTrustingCheckProgramAdmission_eq'
+        'identityTrustingValidate_eq', 'identityTrustingWithAdmittedProgram_eq', 'identityTrustingRunResultM_eq'
+        'checkProgramAdmission_eq_identityTrusting', 'checkAlgorithmAdmission_eq_identityTrusting'
+        'validateAlgorithm_runState_identityTrusting', 'withAdmittedProgram_runState_identityTrusting'
+        'runResultM_runState_identityTrusting'
     )
     New-SectionClaim 'AdmittedSet' 'KatLang' @(
-        'AdmittedSet.Admitted', 'AdmittedSet.AdmittedReceived'
+        'AdmittedSet.Admitted', 'AdmittedSet.AdmittedReceived', 'AdmittedSet.AdmittedRoot'
+        'AdmittedSet.public_refused_internalMaterializer'
     )
     New-SectionClaim 'BodyAdmissionDecision' 'KatLang.BodyAdmissionDecision' @(
         'legacyCheck'

@@ -5096,7 +5096,10 @@ internal sealed record ExplicitParameterOutputViolation(SourceSpan? Span);
 /// <c>AdmissionViolation.toError</c>. Lean's two host-token cases have no kind here (a C# host
 /// scope is an object, and the Lean encoder gives it its token by reference), nor does Lean's
 /// <c>internalMaterializer</c> (a program holding the internal list materializer
-/// <c>materializedBuiltin</c>, a builtin C# does not have), and
+/// <c>materializedBuiltin</c>, a builtin C# does not have), nor do Lean's declaration identity
+/// cases <c>propertyIdentityConflict</c> and <c>ownerViewConflict</c> (option D, 2026-12-07: a Lean
+/// tree states its property and owner identities explicitly, while the C# encoder derives them from
+/// object references, which satisfy both rules by construction), and
 /// <see cref="PreEvaluationAstViolation.MetaClauseBinder"/> has no Lean case.
 /// A C# <c>closed</c> record: its sealed nested records are its only kinds, so the
 /// evaluator's translation to <see cref="EvalError"/> names each one with no catch-all arm.

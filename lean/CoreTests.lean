@@ -59,6 +59,7 @@ import CoreTests.RepeatedSpread
 import CoreTests.HostScopePropertyCache
 import CoreTests.HostScopeIdentity
 import CoreTests.AliasDeclarationIdentity
+import CoreTests.DeclarationIdentityCoherence
 import CoreTests.StructuralIdentity
 import CoreTests.HostParentDifferential
 import CoreTests.ModuleDifferential

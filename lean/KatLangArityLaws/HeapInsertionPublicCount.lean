@@ -276,7 +276,10 @@ theorem public_count_literal (value : Int) (rows : RootRowInputs) :
       aliasDeclarationViolation?, aliasDeclarationConflictExpr?, aliasOccurrencesExpr,
       aliasDeclarationConflictIn?, aliasDeclarationConflictIn?.go, aliasDeclarationFieldViolation?,
       aliasDeclarationFieldConflictExpr?, aliasFieldOccurrencesExpr, aliasDeclarationFieldConflictIn?,
-      aliasDeclarationFieldConflictIn?.go, Expr.holdsInternalMaterializer,
+      aliasDeclarationFieldConflictIn?.go, declarationIdentityViolation?, propertyIdentityViolation?,
+      propertyIdentityConflictExpr?, declaredPropertiesExpr, propertyIdentityConflictIn?,
+      propertyIdentityConflictIn?.go, ownerViewViolation?, ownerViewConflictExpr?, ownerViewConflictIn?,
+      ownerViewConflictIn?.go, ownerViewOccurrencesExpr, Expr.holdsInternalMaterializer,
       validateExprTree, List.attach_cons]
     rfl
   have h := public_count_written (.num value) rows (by simp [Expr.holdsActivatedHostLevel])
@@ -352,6 +355,9 @@ private theorem forward_entry (rec : EvalRec) (rows : RootRowInputs) :
       aliasOccurrencesExpr, aliasDeclarationConflictIn?, aliasDeclarationConflictIn?.go,
       aliasDeclarationFieldViolation?, aliasDeclarationFieldConflictExpr?, aliasFieldOccurrencesExpr,
       aliasFieldOccurrencesAlgorithm, aliasDeclarationFieldConflictIn?, aliasDeclarationFieldConflictIn?.go,
+      declarationIdentityViolation?, propertyIdentityViolation?, propertyIdentityConflictExpr?,
+      declaredPropertiesExpr, propertyIdentityConflictIn?, propertyIdentityConflictIn?.go, ownerViewViolation?,
+      ownerViewConflictExpr?, ownerViewConflictIn?, ownerViewConflictIn?.go, ownerViewOccurrencesExpr,
       validateExprTree, List.attach_cons] <;> first | rfl | cbv
     simp only [scanHostProvenanceExpr]
     cbv
@@ -490,6 +496,9 @@ private theorem pair_entry (rec : EvalRec) (i j : Int) (fails : Bool) (rows : Ro
       aliasOccurrencesExpr, aliasDeclarationConflictIn?, aliasDeclarationConflictIn?.go,
       aliasDeclarationFieldViolation?, aliasDeclarationFieldConflictExpr?, aliasFieldOccurrencesExpr,
       aliasFieldOccurrencesAlgorithm, aliasDeclarationFieldConflictIn?, aliasDeclarationFieldConflictIn?.go,
+      declarationIdentityViolation?, propertyIdentityViolation?, propertyIdentityConflictExpr?,
+      declaredPropertiesExpr, propertyIdentityConflictIn?, propertyIdentityConflictIn?.go, ownerViewViolation?,
+      ownerViewConflictExpr?, ownerViewConflictIn?, ownerViewConflictIn?.go, ownerViewOccurrencesExpr,
       validateExprTree, List.attach_cons] <;> first | rfl | cbv
     all_goals simp only [scanHostProvenanceExpr]
     all_goals cbv
@@ -718,6 +727,9 @@ private theorem property_entry (rec : EvalRec) (rows : RootRowInputs) :
       aliasOccurrencesExpr, aliasDeclarationConflictIn?, aliasDeclarationConflictIn?.go,
       aliasDeclarationFieldViolation?, aliasDeclarationFieldConflictExpr?, aliasFieldOccurrencesExpr,
       aliasFieldOccurrencesAlgorithm, aliasDeclarationFieldConflictIn?, aliasDeclarationFieldConflictIn?.go,
+      declarationIdentityViolation?, propertyIdentityViolation?, propertyIdentityConflictExpr?,
+      declaredPropertiesExpr, propertyIdentityConflictIn?, propertyIdentityConflictIn?.go, ownerViewViolation?,
+      ownerViewConflictExpr?, ownerViewConflictIn?, ownerViewConflictIn?.go, ownerViewOccurrencesExpr,
       validateExprTree, List.attach_cons] <;> first | rfl | cbv
     simp only [scanHostProvenanceExpr]
     cbv

@@ -1,6 +1,6 @@
-import KatLangArityLaws.ValidationFrame
+import KatLangArityLaws.IdentityCoherenceAdmission
 
-open KatLang KatLang.ValidationFrame
+open KatLang KatLang.ValidationFrame KatLang.IdentityCoherenceAdmission
 
 /-!
 # E-6: the public run refuses an activated host level as received
@@ -49,16 +49,27 @@ level the encoder emits has no activation.
 `AliasFieldAdmission`, the frozen layer of the change before this one, states its prefix and run
 theorems over the copies of § 1. The kernel checks the equalities; that the frozen copies are the
 `9c1d57a3` source text is a source comparison.
+
+The owner decision of 2026-12-07 (option D) then added the declaration identity rules to the public
+admission check (`IdentityCoherenceAdmission`). The former prefix of § 1 calls the entry it called
+before that change, `IdentityCoherenceAdmission`'s frozen copy
+`identityTrustingValidateExplicitParamOutputInvariantExpr`, and the prefix and run theorems of § 2
+are stated over that module's frozen copies `identityTrustingWithAdmittedProgram` and
+`identityTrustingRunResultM`, with the same meaning as before. That module states the current prefix
+and run over those copies for every program (`withAdmittedProgram_runState_identityTrusting`,
+`runResultM_runState_identityTrusting`). The refusal of the witness (§ 3) is stated over the current
+public run.
 -/
 
 namespace KatLang.HostActivationAdmission
 
 /-! ## 1. The former definitions (`lean/KatLang.lean` at `9c1d57a3`) -/
 
-/-- The former `withAdmittedProgram`. -/
+/-- The former `withAdmittedProgram`. Its entry is the one it called before the declaration identity
+    rules (`IdentityCoherenceAdmission`). -/
 def identifiedOnlyWithAdmittedProgram {α : Type} (e : Expr) (run : Expr → EvalM α) : EvalM α := do
   let e := (identifyPropertyExpr e).run' 0
-  validateExplicitParamOutputInvariantExpr e
+  identityTrustingValidateExplicitParamOutputInvariantExpr e
   run e
 
 /-- The former `runResultM`. -/
@@ -86,44 +97,44 @@ def identifiedOnlyRunResultM (e : Expr) (rootRows : RootRowInputs := []) : EvalM
     on. -/
 theorem identifiedOnlyWithAdmittedProgram_split {α : Type} (e : Expr) (run : Expr → EvalM α) :
     identifiedOnlyWithAdmittedProgram e run =
-      validateExplicitParamOutputInvariantExpr ((identifyPropertyExpr e).run' 0) >>= fun _ =>
+      identityTrustingValidateExplicitParamOutputInvariantExpr ((identifyPropertyExpr e).run' 0) >>= fun _ =>
         run ((identifyPropertyExpr e).run' 0) := rfl
 
 /-- The former prefix over the public admission check of the identified tree, for every run it
     starts and every entry state. -/
 theorem identifiedOnlyWithAdmittedProgram_runState {α : Type} (e : Expr) (run : Expr → EvalM α) (s : EvalState) :
     (identifiedOnlyWithAdmittedProgram e run).runState s =
-      match checkProgramAdmission ((identifyPropertyExpr e).run' 0) with
+      match identityTrustingCheckProgramAdmission ((identifyPropertyExpr e).run' 0) with
       | .ok () => (run ((identifyPropertyExpr e).run' 0)).runState s
       | .error v => (.error v.toError, s) := by
-  rw [identifiedOnlyWithAdmittedProgram_split, EvalM.bind_runState, validate_runState]
-  cases checkProgramAdmission ((identifyPropertyExpr e).run' 0) <;> rfl
+  rw [identifiedOnlyWithAdmittedProgram_split, EvalM.bind_runState, identityTrustingValidate_runState]
+  cases identityTrustingCheckProgramAdmission ((identifyPropertyExpr e).run' 0) <;> rfl
 
 /-- **THE CHANGE OF THE PREFIX.** For every continuation and entry state, a program that holds an
     activated host level yields the misplaced-token error and the entry state, before identification.
     On every other program the two prefixes agree. -/
 theorem withAdmittedProgram_runState_identifiedOnly {α : Type} (e : Expr) (run : Expr → EvalM α) (s : EvalState) :
-    (withAdmittedProgram e run).runState s =
+    (identityTrustingWithAdmittedProgram e run).runState s =
       match e.holdsActivatedHostLevel with
       | true => (.error AdmissionViolation.hostMisplaced.toError, s)
       | false => (identifiedOnlyWithAdmittedProgram e run).runState s := by
-  rw [withAdmittedProgram_runState, identifiedOnlyWithAdmittedProgram_runState]
+  rw [identityTrustingWithAdmittedProgram_runState, identifiedOnlyWithAdmittedProgram_runState]
   cases h : e.holdsActivatedHostLevel with
-  | true => rw [admitReceived_of_activated h]
-  | false => rw [admitReceived_of_clean h]; rfl
+  | true => rw [identityTrustingAdmitReceived_of_activated h]
+  | false => rw [identityTrustingAdmitReceived_of_clean h]; rfl
 
 /-- The two prefixes are equal on every program that holds no activated host level. -/
 theorem identifiedOnlyWithAdmittedProgram_eq {α : Type} (e : Expr) (run : Expr → EvalM α)
     (h : e.holdsActivatedHostLevel = false) :
-    identifiedOnlyWithAdmittedProgram e run = withAdmittedProgram e run :=
+    identifiedOnlyWithAdmittedProgram e run = identityTrustingWithAdmittedProgram e run :=
   EvalM.ext fun s => by rw [withAdmittedProgram_runState_identifiedOnly, h]
 
 /-- For every root-row input the two public runs are equal computations on every program that holds
     no activated host level. -/
 theorem identifiedOnlyRunResultM_eq (e : Expr) (rootRows : RootRowInputs)
     (h : e.holdsActivatedHostLevel = false) :
-    identifiedOnlyRunResultM e rootRows = runResultM e rootRows := by
-  unfold identifiedOnlyRunResultM runResultM
+    identifiedOnlyRunResultM e rootRows = identityTrustingRunResultM e rootRows := by
+  unfold identifiedOnlyRunResultM identityTrustingRunResultM
   rw [identifiedOnlyWithAdmittedProgram_eq _ _ h]
   -- The two runs now differ only in their `match` auxiliaries, one per definition.
   rfl
@@ -132,14 +143,14 @@ theorem identifiedOnlyRunResultM_eq (e : Expr) (rootRows : RootRowInputs)
     that holds an activated host level yields the misplaced-token error and the entry state. On every
     other program the public runs agree. -/
 theorem runResultM_runState_identifiedOnly (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
-    (runResultM e rootRows).runState s =
+    (identityTrustingRunResultM e rootRows).runState s =
       match e.holdsActivatedHostLevel with
       | true => (.error AdmissionViolation.hostMisplaced.toError, s)
       | false => (identifiedOnlyRunResultM e rootRows).runState s := by
   cases h : e.holdsActivatedHostLevel with
   | false => rw [identifiedOnlyRunResultM_eq e rootRows h]
   | true =>
-    unfold runResultM
+    unfold identityTrustingRunResultM
     rw [withAdmittedProgram_runState_identifiedOnly, h]
 
 /-! ## 3. The witness -/
@@ -163,6 +174,11 @@ theorem holds : program.holdsActivatedHostLevel = true ∧ hostOnly.holdsActivat
     misplaced-token error and returns that state, for every root-row input. -/
 theorem refused (rootRows : RootRowInputs) (s : EvalState) :
     (runResultM program rootRows).runState s = (.error (.illegalInEval hostIdentityMisplacedMessage), s) := by
+  have h : receivedIdentityRefusal? program = none := by
+    unfold receivedIdentityRefusal?
+    rw [holds.1]
+  rw [runResultM_runState_identityTrusting, h]
+  show (identityTrustingRunResultM program rootRows).runState s = _
   rw [runResultM_runState_identifiedOnly, holds.1]
   rfl
 

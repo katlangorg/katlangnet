@@ -19,7 +19,9 @@ def rawPair : Expr := .capture [.algorithmExpr (owner 7 8), .algorithmExpr (owne
     observation time, as input scopes do not carry the evaluator's activation. -/
 def observes (e : Expr) (marked : Bool) : Bool := Id.run do
   let prepared := (identifyPropertyExpr e).run' 0
-  unless (validateExplicitParamOutputInvariantExpr prepared).run EvalState.empty matches .ok _ do return false
+  -- The encoder's pair must pass public admission. The unmarked pair is a direct key probe.
+  if marked then
+    unless checkProgramAdmission prepared matches .ok () do return false
   let .capture [.algorithmExpr l, .algorithmExpr r] := prepared | return false
   let [la, lb] := l.props | return false
   let [ra, rb] := r.props | return false
@@ -40,6 +42,9 @@ def observes (e : Expr) (marked : Bool) : Bool := Id.run do
     aliasCellBindingContext a ctx state == some 3 && aliasCellBindingContext b ctx state == some 3 &&
     ((aliasBindingCellKey a ctx state == aliasBindingCellKey b ctx state) == !marked)
 
+#guard match checkProgramAdmission ((identifyPropertyExpr rawPair).run' 0) with
+  | .error v => v == .propertyIdentityConflict 10 "A" "A"
+  | .ok () => false
 #guard observes rawPair false
 -- Both slots in the same order select the same exposure for declaration 7.
 #guard !observes (.capture [.algorithmExpr (owner 7 8), .algorithmExpr (owner 7 8)]) false

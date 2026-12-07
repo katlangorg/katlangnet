@@ -3553,13 +3553,19 @@ inductive AliasDeclarationField where
     translates its first violation to the evaluator's error through ONE function,
     `AdmissionViolation.toError`. A payload is what that error reports: a host token, the two target
     names of an alias declaration conflict (`aliasDeclarationTargetName`), the target name and the
-    differing field of an alias declaration field conflict, the label and the two
+    differing field of an alias declaration field conflict, the shared property identity and the
+    two property names of a property identity conflict, the owner declaration of an owner view
+    conflict (`PropertyIdentity.label`), the label and the two
     counts of a clause-family arity mismatch, and the written name of an alias target
     (`openExprName`).
 
-    Three cases are Lean-only. The two host-token cases, `hostMisplaced` and `hostIncoherent`, check
+    Five cases are Lean-only. The two host-token cases, `hostMisplaced` and `hostIncoherent`, check
     the input contract of host scope tokens (`PropertyIdentity.host`), which the C# encoder supplies
     by object reference (`LeanAstEncoder`); a C# host scope is an object, so C# has no such check.
+    The two declaration identity cases, `propertyIdentityConflict` and `ownerViewConflict`, check the
+    input contract of shared property identities and owner-view component tokens
+    (`declarationIdentityViolation?`), which the encoder likewise supplies from C# object references:
+    a C# property is one object with one value, and a C# owner view retains its list storage.
     `internalMaterializer` refuses a program that holds the internal materializer
     (`Builtin.materializedBuiltin`, `Expr.holdsInternalMaterializer`): its applications are the
     evaluator's own (`materializeVia`), and no C# tree can name it, since C# materializes a value in
@@ -3583,6 +3589,13 @@ inductive AdmissionViolation where
       `open` targets or own declarations differ (FWD-03, option 2 of 2026-12-07): the alias's
       written target name and the first field that differs. -/
   | aliasDeclarationFieldConflict (target : String) (field : AliasDeclarationField)
+  /-- One explicit shared property identity given to two different property definitions (owner
+      decision of 2026-12-07, option D; Lean-only): the identity and the two definitions' names. -/
+  | propertyIdentityConflict (identity : Nat) (first second : Ident)
+  /-- One owner declaration presented with two different property lists and no
+      distinguishing view token (owner decision of 2026-12-07, option D; Lean-only): the owner
+      declaration (`PropertyIdentity.label`). -/
+  | ownerViewConflict (owner : String)
   /-- A program that holds the internal materializer `materializedBuiltin` anywhere (Lean-only). -/
   | internalMaterializer
   /-- A sequence pattern with exactly one non-collecting item (the singleton rule). -/
@@ -16838,6 +16851,346 @@ def aliasDeclarationFieldViolation? (e : Expr) : Option AdmissionViolation :=
   (aliasDeclarationFieldConflictExpr? e).map fun (target, field) =>
     .aliasDeclarationFieldConflict (aliasDeclarationTargetName target) field
 
+/-! ### Declaration identity coherence (owner decision of 2026-12-07, option D)
+
+A hand-built Lean input states declaration identity explicitly: a property's shared identity
+(`PropDef.identity`, `PropertyIdentity.shared`) and an owner's shared or module declaration with its
+optional owner-view component token (`sharedView`, `moduleView`). Lean cannot recover object identity
+from equal values, so these identities are an INPUT CONTRACT, which the C# encoder supplies from its
+reference maps (`LeanAstEncoder`), and the evaluator's keys read them: a property's identity names
+its declaration in the printed owner of cache and alias keys (`cacheScopeShape`), and an owner's
+declaration with its view names its declaring scope (`sameDeclaringScope`). An input that breaks the
+contract can merge what it presents as two things: the unmarked permutation of
+`docs/design/experiments/alias-scope-identity/ScopeIdentity.lean` gives two owner views of one
+declaration the same property identities while their alias declarations change places, and its two
+reads share ONE binding cell. Two rules check the contract on the identified program before
+evaluation. They compare declaration data and never evaluate a property or compare what two
+programs compute:
+
+* THE PROPERTY IDENTITY RULE (`propertyIdentityViolation?`): one explicit shared property identity
+  denotes ONE property definition. Wherever it occurs, its name, visibility, exposure, owner
+  metadata and written algorithm agree (`propertyDefinitionsAgree`). The algorithm comparison
+  includes its explicit declaration identity, body, and nested declaration data.
+* THE OWNER VIEW RULE (`ownerViewViolation?`): different property lists of one owner declaration
+  require distinct view tokens. The check compares the ordered property definitions and, in a
+  common declaring context, explicit slot identities. A fixed list reached again can be unmarked.
+
+The public admission check applies the property identity rule before the owner view rule, after
+the alias declaration field rule. Both checks ignore per-occurrence syntax numbers introduced by
+identification. The C# encoder assigns an owned slot's identity in its declaring context and
+annotates the component lists of distinct views. -/
+
+/-- A declaration level, its enclosing scope for identifying owned property slots, and its own
+    property list. A conditional family has an empty list. -/
+structure OwnerViewOccurrence where
+  declaration : Option PropertyIdentity
+  parent : Option ScopeCtx
+  props : List PropDef
+
+/- Visit written declaration levels in preorder. Follow the input scope that LeanAstEncoder uses
+   to number owned slots: a written parent takes precedence, a module or open starts in the
+   global context, and every clause body is a child of its family. A later call can rewire an
+   algorithm or supply branch binders after the encoder has already assigned its slot numbers. -/
+mutual
+  def ownerViewOccurrencesExpr (e : Expr) (parent : Option ScopeCtx) : List OwnerViewOccurrence :=
+    match e with
+    | .algorithmExpr a => ownerViewOccurrencesAlgorithm a parent
+    | .unary _ operand | .sequenceSpread operand => ownerViewOccurrencesExpr operand parent
+    | .binary _ left right | .sequenceConstruct left right =>
+        ownerViewOccurrencesExpr left parent ++ ownerViewOccurrencesExpr right parent
+    | .comparison first links => ownerViewOccurrencesExpr first parent ++
+        links.attach.flatMap (fun ⟨link, _⟩ => ownerViewOccurrencesExpr link.operand parent)
+    | .index target selectors => ownerViewOccurrencesExpr target parent ++
+        selectors.attach.flatMap (fun ⟨selector, _⟩ => ownerViewOccurrencesExpr selector parent)
+    | .listLiteral rows | .capture rows =>
+        rows.attach.flatMap (fun ⟨row, _⟩ => ownerViewOccurrencesExpr row parent)
+    | .call fn args => ownerViewOccurrencesExpr fn parent ++
+        args.attach.flatMap (fun ⟨arg, _⟩ => ownerViewOccurrencesExpr arg parent)
+    | .dotMember target _ fallback args? =>
+        ownerViewOccurrencesExpr target parent ++
+        ownerViewOccurrencesExpr fallback parent ++ (match args? with
+          | none => []
+          | some args => args.attach.flatMap (fun ⟨arg, _⟩ => ownerViewOccurrencesExpr arg parent))
+    | _ => []
+  termination_by sizeOf e
+  decreasing_by validation_decreasing
+
+  def ownerViewOccurrencesAlgorithm (a : Algorithm) (parent : Option ScopeCtx) :
+      List OwnerViewOccurrence :=
+    let owner := if a.parent.isSome || a.isModuleRoot then a else a.withParent parent
+    let scope := some owner.asScopeCtx
+    match a with
+    | .builtin _ => []
+    | .mk host _ opens props output id =>
+        OwnerViewOccurrence.mk id owner.parent props ::
+        (opens.attach.flatMap (fun ⟨e, _⟩ => ownerViewOccurrencesExpr e none) ++
+        props.attach.flatMap (fun ⟨p, _⟩ => ownerViewOccurrencesAlgorithm p.alg scope) ++
+        output.attach.flatMap (fun ⟨e, _⟩ => ownerViewOccurrencesExpr e scope) ++
+        (match host with | none => [] | some s => ownerViewOccurrencesScope s))
+    | .alias host opens props target id _ =>
+        OwnerViewOccurrence.mk id owner.parent props ::
+        (opens.attach.flatMap (fun ⟨e, _⟩ => ownerViewOccurrencesExpr e none) ++
+        props.attach.flatMap (fun ⟨p, _⟩ => ownerViewOccurrencesAlgorithm p.alg scope) ++
+        ownerViewOccurrencesExpr target scope ++
+        (match host with | none => [] | some s => ownerViewOccurrencesScope s))
+    | .conditional host opens branches id =>
+        OwnerViewOccurrence.mk id owner.parent [] ::
+        (opens.attach.flatMap (fun ⟨e, _⟩ => ownerViewOccurrencesExpr e none) ++
+        branches.attach.flatMap (fun ⟨b, _⟩ => ownerViewOccurrencesAlgorithm b.body scope) ++
+        (match host with | none => [] | some s => ownerViewOccurrencesScope s))
+  termination_by sizeOf a
+  decreasing_by validation_decreasing
+
+  def ownerViewOccurrencesScope (s : ScopeCtx) : List OwnerViewOccurrence :=
+    match s with
+    | .mk parent _ opens props output branches _ id =>
+        OwnerViewOccurrence.mk id parent props ::
+        (opens.attach.flatMap (fun ⟨e, _⟩ => ownerViewOccurrencesExpr e none) ++
+        props.attach.flatMap (fun ⟨p, _⟩ => ownerViewOccurrencesAlgorithm p.alg (some s)) ++
+        output.attach.flatMap (fun ⟨e, _⟩ => ownerViewOccurrencesExpr e (some s)) ++
+        branches.attach.flatMap (fun ⟨b, _⟩ => ownerViewOccurrencesAlgorithm b.body (some s)) ++
+        (match parent with | none => [] | some outer => ownerViewOccurrencesScope outer))
+  termination_by sizeOf s
+  decreasing_by validation_decreasing
+end
+
+/-- An algorithm identity written by a host. Syntax numbers are local to the traversal that
+    identified the input. They carry no information about a difference as written. -/
+def PropertyIdentity.writtenAlgorithmId : Option PropertyIdentity → Option PropertyIdentity
+  | some (.syntax _) => none
+  | id => id
+
+/-- Only explicit slot identities are declaration data. An encoder slot number is local to the
+    declaring context. Across contexts its shared marking survives comparison. -/
+def PropDef.declarationSlot (p : PropDef) (compareSlotIds : Bool) : Option PropertyIdentity :=
+  match p.identity with
+  | some (.shared n) => some (.shared (if compareSlotIds then n else 0))
+  | _ => none
+
+/- The data of a declared algorithm, including its body, written parent and nested declarations.
+   An owned slot's numeric property identity is qualified by its declaring context in the encoder.
+   Compare explicit slot numbers inside a value when the enclosing context is shared. Across
+   contexts the encoder can renumber the same owned slots. Their markings and definitions remain. -/
+mutual
+  def declarationExprData (compareSlotIds : Bool) : Expr -> Expr
+    | .param n => .param n
+    | .resolve n => .resolve n
+    | .num n => .num n
+    | .stringLiteral text => .stringLiteral text
+    | .boolLiteral b => .boolLiteral b
+    | .emptySequence depth => .emptySequence depth
+    | .unary op e => .unary op (declarationExprData compareSlotIds e)
+    | .binary op a b => .binary op (declarationExprData compareSlotIds a) (declarationExprData compareSlotIds b)
+    | .comparison first links =>
+        .comparison (declarationExprData compareSlotIds first)
+          (links.map (fun link => { link with operand := declarationExprData compareSlotIds link.operand }))
+    | .index a bs => .index (declarationExprData compareSlotIds a) (bs.map (declarationExprData compareSlotIds))
+    | .sequenceConstruct a b => .sequenceConstruct (declarationExprData compareSlotIds a) (declarationExprData compareSlotIds b)
+    | .sequenceSpread e => .sequenceSpread (declarationExprData compareSlotIds e)
+    | .listLiteral es => .listLiteral (es.map (declarationExprData compareSlotIds))
+    | .capture es => .capture (es.map (declarationExprData compareSlotIds))
+    | .algorithmExpr a => .algorithmExpr (declarationAlgorithmData compareSlotIds a)
+    | .call f args => .call (declarationExprData compareSlotIds f) (args.map (declarationExprData compareSlotIds))
+    | .dotMember target name fallback args => .dotMember (declarationExprData compareSlotIds target) name
+        (declarationExprData compareSlotIds fallback) (match args with
+          | none => none
+          | some args => some (args.map (declarationExprData compareSlotIds)))
+  termination_by e => sizeOf e
+  decreasing_by validation_decreasing
+
+  def declarationAlgorithmData (compareSlotIds : Bool) : Algorithm → Algorithm
+    | .builtin b => .builtin b
+    | .mk parent parameters opens props output id =>
+        .mk (declarationParentData compareSlotIds parent) parameters (opens.map (declarationExprData compareSlotIds))
+          (props.map (declarationPropertyData compareSlotIds)) (output.map (declarationExprData compareSlotIds)) (PropertyIdentity.writtenAlgorithmId id)
+    | .conditional parent opens branches id =>
+        .conditional (declarationParentData compareSlotIds parent) (opens.map (declarationExprData compareSlotIds))
+          (branches.map fun b => { b with body := declarationAlgorithmData compareSlotIds b.body }) (PropertyIdentity.writtenAlgorithmId id)
+    | .alias parent opens props target id reference =>
+        .alias (declarationParentData compareSlotIds parent) (opens.map (declarationExprData compareSlotIds))
+          (props.map (declarationPropertyData compareSlotIds)) (declarationExprData compareSlotIds target) (PropertyIdentity.writtenAlgorithmId id) reference
+  termination_by a => sizeOf a
+  decreasing_by validation_decreasing
+
+  def declarationParentData (compareSlotIds : Bool) : Option ScopeCtx → Option ScopeCtx
+    | none => none
+    | some scope => some (declarationScopeData compareSlotIds scope)
+  termination_by p => sizeOf p
+  decreasing_by validation_decreasing
+
+  def declarationScopeData (compareSlotIds : Bool) : ScopeCtx → ScopeCtx
+    | .mk parent params opens props output branches activation id =>
+        .mk (declarationParentData compareSlotIds parent) params (opens.map (declarationExprData compareSlotIds))
+          (props.map (declarationPropertyData compareSlotIds)) (output.map (declarationExprData compareSlotIds))
+          (branches.map fun b => { b with body := declarationAlgorithmData compareSlotIds b.body }) activation id
+  termination_by scope => sizeOf scope
+  decreasing_by validation_decreasing
+
+  def declarationPropertyData (compareSlotIds : Bool) (p : PropDef) : PropDef :=
+    { p with
+      alg := declarationAlgorithmData compareSlotIds p.alg
+      identity := p.declarationSlot compareSlotIds
+      requiredOwnerDepths := p.aliasMemberOwnerDepths }
+  termination_by sizeOf p
+  decreasing_by validation_decreasing
+end
+
+/-- Compare the written algorithms, including explicit declaration identities and bodies. -/
+def sameDeclaredAlgorithm (a b : Algorithm) (compareSlotIds : Bool := true) : Bool :=
+  reprStr (declarationAlgorithmData compareSlotIds a) == reprStr (declarationAlgorithmData compareSlotIds b)
+
+/-- Whether two property definitions are ONE PROPERTY DEFINITION: the same name, visibility,
+    exposure (with its required names) and owner metadata (`PropDef.aliasMemberOwnerDepths`), and
+    one declared algorithm (`sameDeclaredAlgorithm`). The property's own identity takes no part. -/
+def propertyDefinitionsAgree (p q : PropDef) (compareSlotIds : Bool := true) : Bool :=
+  p.name == q.name && p.isPublic == q.isPublic && p.exposure == q.exposure &&
+    p.aliasMemberOwnerDepths == q.aliasMemberOwnerDepths && sameDeclaredAlgorithm p.alg q.alg compareSlotIds
+
+/-- The explicit shared identity a property carries, if any (`PropertyIdentity.shared`). -/
+def PropDef.sharedIdentity? (p : PropDef) : Option Nat :=
+  match p.identity with
+  | some (.shared n) => some n
+  | _ => none
+
+/-- The encoder numbers owned property slots relative to the enclosing scope. In one scope their
+    explicit identities distinguish slots; across scopes the ordered definitions distinguish lists. -/
+def OwnerViewOccurrence.sameParent (a b : OwnerViewOccurrence) : Bool :=
+  match a.parent, b.parent with
+  | none, none => true
+  | some p, some q => sameDeclaringScope p q
+  | _, _ => false
+
+structure DeclaredPropertyOccurrence where
+  owner : OwnerViewOccurrence
+  prop : PropDef
+
+/-- Two occurrences compare their nested slot numbers in the same declaring context. The same
+    property object can also be supplied by two host levels with distinct ancestry. -/
+def DeclaredPropertyOccurrence.agrees (a b : DeclaredPropertyOccurrence) : Bool :=
+  let sameContext := a.owner.declaration == b.owner.declaration && a.owner.sameParent b.owner
+  propertyDefinitionsAgree a.prop b.prop sameContext
+
+/-- Report the first later occurrence whose definition disagrees with an earlier one under its
+    explicit shared identity. Keep all occurrences, since slot numbers are context-qualified. -/
+def propertyIdentityConflictIn? (decls : List DeclaredPropertyOccurrence) :
+    Option (Nat × DeclaredPropertyOccurrence × DeclaredPropertyOccurrence) :=
+  go [] decls
+where
+  go (seen : List DeclaredPropertyOccurrence) :
+      List DeclaredPropertyOccurrence → Option (Nat × DeclaredPropertyOccurrence × DeclaredPropertyOccurrence)
+    | [] => none
+    | q :: rest =>
+        match q.prop.sharedIdentity? with
+        | none => go seen rest
+        | some n =>
+            match seen.find? (fun p => p.prop.sharedIdentity? == some n && !p.agrees q) with
+            | some p => some (n, p, q)
+            | none => go (q :: seen) rest
+
+/-- Every property with its declaring occurrence, in the order of its declaration level. -/
+def declaredPropertiesExpr (e : Expr) : List DeclaredPropertyOccurrence :=
+  (ownerViewOccurrencesExpr e none).flatMap fun owner =>
+    owner.props.map fun p => ⟨owner, p⟩
+
+def propertyIdentityConflictExpr? (e : Expr) : Option (Nat × PropDef × PropDef) :=
+  (propertyIdentityConflictIn? (declaredPropertiesExpr e)).map fun (n, a, b) => (n, a.prop, b.prop)
+
+/-- The message of a property identity conflict (`propertyIdentityViolation?`). -/
+def propertyIdentityConflictMessage (identity : Nat) (first second : Ident) : String :=
+  s!"property identity {identity} is given to two different property definitions ({first} and {second}); " ++
+    "one property identity must denote one definition: give the changed property a fresh identity"
+
+/-- THE PROPERTY IDENTITY RULE (owner decision of 2026-12-07, option D; Lean-only): report the first
+    declaration whose shared property identity an earlier declaration of the program already carries
+    with another definition (`propertyDefinitionsAgree`), as the violation `propertyIdentityConflict`
+    with the identity and the two definitions' names. -/
+def propertyIdentityViolation? (e : Expr) : Option AdmissionViolation :=
+  (propertyIdentityConflictExpr? e).map fun (identity, first, second) =>
+    .propertyIdentityConflict identity first.name second.name
+
+/-- The owner declaration an identity slot names for the owner view rule: an explicit shared or
+    module declaration, with its view token if it has one. Fresh syntax and runtime identities name
+    no shared declaration, and a host token names a host level, which the host provenance check
+    judges. -/
+def PropertyIdentity.ownerDeclaration? : Option PropertyIdentity → Option PropertyIdentity
+  | some (.shared n) => some (.shared n)
+  | some (.module n) => some (.module n)
+  | some (.sharedView n view) => some (.sharedView n view)
+  | some (.moduleView n view) => some (.moduleView n view)
+  | _ => none
+
+/-- An identity as the diagnostics print it: its kind and numbers. -/
+def PropertyIdentity.label : PropertyIdentity → String
+  | .syntax n => s!"syntax {n}"
+  | .shared n => s!"shared {n}"
+  | .runtime n => s!"runtime {n}"
+  | .module n => s!"module {n}"
+  | .host n => s!"host {n}"
+  | .sharedView n view => s!"sharedView {n} {view}"
+  | .moduleView n view => s!"moduleView {n} {view}"
+
+/-- Two occurrences of one declaration require the same list unless both supply distinct view
+    tokens. The encoder supplies tokens for every view once it encounters a list variant. -/
+def OwnerViewOccurrence.sameOwnerView (a b : OwnerViewOccurrence) : Bool :=
+  match PropertyIdentity.ownerDeclaration? a.declaration, PropertyIdentity.ownerDeclaration? b.declaration with
+  | some x, some y =>
+      let base := PropertyIdentity.callableDeclaration (some x)
+      base == PropertyIdentity.callableDeclaration (some y) &&
+        (x == y || some x == base || some y == base)
+  | _, _ => false
+
+def propertyListsAgree (compareSlotIds : Bool) : List PropDef → List PropDef → Bool
+  | [], [] => true
+  | p :: ps, q :: qs =>
+      p.declarationSlot compareSlotIds == q.declarationSlot compareSlotIds &&
+        propertyDefinitionsAgree p q compareSlotIds && propertyListsAgree compareSlotIds ps qs
+  | _, _ => false
+
+def OwnerViewOccurrence.listsAgree (a b : OwnerViewOccurrence) : Bool :=
+  propertyListsAgree (a.sameParent b) a.props b.props
+
+/-- Check each earlier occurrence. An unmarked occurrence must agree with every marked view
+    of the same declaration, including views whose tokens distinguish them from one another. -/
+def ownerViewConflictIn? (occurrences : List OwnerViewOccurrence) :
+    Option (PropertyIdentity × OwnerViewOccurrence × OwnerViewOccurrence) :=
+  go [] occurrences
+where
+  go (seen : List OwnerViewOccurrence) :
+      List OwnerViewOccurrence → Option (PropertyIdentity × OwnerViewOccurrence × OwnerViewOccurrence)
+    | [] => none
+    | b :: rest =>
+        match PropertyIdentity.ownerDeclaration? b.declaration with
+        | none => go seen rest
+        | some owner =>
+            match seen.find? (fun a => a.sameOwnerView b && !a.listsAgree b) with
+            | some a => some (owner, a, b)
+            | none => go (b :: seen) rest
+
+def ownerViewConflictExpr? (e : Expr) : Option (PropertyIdentity × OwnerViewOccurrence × OwnerViewOccurrence) :=
+  ownerViewConflictIn? (ownerViewOccurrencesExpr e none)
+
+/-- The message of an owner view conflict (`ownerViewViolation?`). -/
+def ownerViewConflictMessage (owner : String) : String :=
+  s!"owner declaration {owner} presents two different property lists without distinct view tokens; " ++
+    "give each distinct view of the owner its own view token, or present one property list"
+
+/-- THE OWNER VIEW RULE (owner decision of 2026-12-07, option D; Lean-only): report the first view of
+    an owner declaration that presents another property list than an earlier view of the same owner
+    without distinguishing view tokens (`propertyListsAgree`), as the violation `ownerViewConflict` with the
+    owner declaration (`PropertyIdentity.label`). -/
+def ownerViewViolation? (e : Expr) : Option AdmissionViolation :=
+  (ownerViewConflictExpr? e).map fun (owner, _, _) => .ownerViewConflict owner.label
+
+/-- THE DECLARATION IDENTITY RULES (owner decision of 2026-12-07, option D; Lean-only): the property
+    identity rule, then the owner view rule. The public admission check (`checkProgramAdmission`)
+    applies them after the alias declaration field rule (`aliasDeclarationFieldViolation?`) and before
+    the refusal of the internal materializer, so in an input that breaks both rules the property
+    identity conflict is reported. -/
+def declarationIdentityViolation? (e : Expr) : Option AdmissionViolation :=
+  match propertyIdentityViolation? e with
+  | some violation => some violation
+  | none => ownerViewViolation? e
+
 /-- THE HOST PROVENANCE CHECK (HOST-LEAN-O6) of a prepared program: the enforceable part of the
     host input contract on identities. First the host-token contract (`PropertyIdentity.host`): a
     host token may mark only an ownerless host level's identity slot (no activation, owner body or
@@ -16873,6 +17226,9 @@ def AdmissionViolation.toError : AdmissionViolation → Error
   | .hostIncoherent token => .illegalInEval (hostProvenanceIncoherentMessage token)
   | .aliasDeclarationConflict first second => .illegalInEval (aliasDeclarationConflictMessage first second)
   | .aliasDeclarationFieldConflict target field => .illegalInEval (aliasDeclarationFieldConflictMessage target field)
+  | .propertyIdentityConflict identity first second =>
+      .illegalInEval (propertyIdentityConflictMessage identity first second)
+  | .ownerViewConflict owner => .illegalInEval (ownerViewConflictMessage owner)
   | .internalMaterializer => .illegalInEval internalMaterializerMessage
   | .singletonSequencePattern => .illegalInEval singletonSequencePatternMessage
   | .multipleCollectingCaptures => .illegalInEval multipleCollectingBindingsPerLevelMessage
@@ -16886,7 +17242,8 @@ def AdmissionViolation.toError : AdmissionViolation → Error
   | .aliasCycle => .illegalInEval aliasCycleMessage
 
 /-- The pure admission check of one algorithm tree, labelled `name`: the host provenance check
-    (`hostProvenanceViolation?`), the alias declaration field rule, then `validateAlgorithmTree` over the whole tree, its alias count
+    (`hostProvenanceViolation?`), the alias declaration field rule, the declaration identity rules
+    (`declarationIdentityViolation?`), then `validateAlgorithmTree` over the whole tree, its alias count
     read once. Its result is the first violation in that order, or success. It does not refuse the
     internal materializer: that refusal belongs to the public admission check of a program
     (`checkProgramAdmission`), and no runner calls this check. -/
@@ -16894,6 +17251,8 @@ def checkAlgorithmAdmission (a : Algorithm) (name : Ident := "conditional") : Ex
   if let some violation := hostProvenanceViolation? (.algorithmExpr a) then
     .error violation
   if let some violation := aliasDeclarationFieldViolation? (.algorithmExpr a) then
+    .error violation
+  if let some violation := declarationIdentityViolation? (.algorithmExpr a) then
     .error violation
   validateAlgorithmTree a name [] a.aliasCount
 
@@ -16905,17 +17264,21 @@ def validateExplicitParamOutputInvariant (a : Algorithm) (name : Ident := "condi
 
 /-- THE PUBLIC ADMISSION CHECK of a program expression, pure: the host provenance check
     (`hostProvenanceViolation?`), then the alias declaration field rule
-    (`aliasDeclarationFieldViolation?`, FWD-03 option 2), then the refusal of the internal materializer
+    (`aliasDeclarationFieldViolation?`, FWD-03 option 2), then the declaration identity rules
+    (`declarationIdentityViolation?`, option D: the property identity rule, then the owner view rule),
+    then the refusal of the internal materializer
     (`Expr.holdsInternalMaterializer`, `AdmissionViolation.internalMaterializer`),
     then `validateExprTree` over the whole tree, its alias count read once. Its result is the first
     violation in that order, or success. `withAdmittedProgram` applies it to the identified program
     through `validateExplicitParamOutputInvariantExpr` before the public and corpus runners take
     their root step, after the incoming check of the program as received (`checkIncomingProgram`).
-    The separate algorithm-level check applies the same host and alias rules. -/
+    The separate algorithm-level check applies the same host, alias and declaration identity rules. -/
 def checkProgramAdmission (e : Expr) : Except AdmissionViolation Unit := do
   if let some violation := hostProvenanceViolation? e then
     .error violation
   if let some violation := aliasDeclarationFieldViolation? e then
+    .error violation
+  if let some violation := declarationIdentityViolation? e then
     .error violation
   if e.holdsInternalMaterializer then
     .error .internalMaterializer

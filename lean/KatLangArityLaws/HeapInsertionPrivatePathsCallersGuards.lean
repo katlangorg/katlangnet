@@ -180,7 +180,7 @@ set_option maxRecDepth 8192 in
 theorem forged_not_admitted (k : Int) : ¬ AdmittedSet.Admitted (AdmittedSet.identified (forgedProgram k)) := by
   intro h
   have held : (AdmittedSet.identified (forgedProgram k)).holdsInternalMaterializer = true := by cbv
-  exact Bool.noConfusion (held.symm.trans h.2.2.1)
+  exact Bool.noConfusion (held.symm.trans h.2.2.2.1)
 
 -- At the public boundary both distinguishing numbers give the exact admission diagnostic.
 #guard [3, 5].all fun k => reprStr (runResult (forgedProgram k)) == reprStr refusedMaterializer

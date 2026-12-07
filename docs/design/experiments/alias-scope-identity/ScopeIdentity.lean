@@ -95,24 +95,42 @@ def admitted (e : Expr) : Bool :=
   | .ok _ => true
   | .error _ => false
 
--- The unmarked tree is an admitted public Lean input: no admission check relates a property identity to its
--- algorithm, or a declaration to its property lists.
-#guard admitted unmarkedC3
+/-- The first public admission diagnostic of the identified program, if any. -/
+def verdict (e : Expr) : Option AdmissionViolation :=
+  match checkProgramAdmission ((identifyPropertyExpr e).run' 0) with
+  | .ok _ => none
+  | .error v => some v
 
--- One alias declaration, exported in L and local-only in M, gets ONE binding cell: M.B reads the cell L.A established.
-#guard observe unmarkedC3 == ("S[10, 10]", 1)
+-- SINCE 7 DECEMBER 2026 (owner decision, option D) the unmarked tree is REFUSED at public admission, before
+-- evaluation: property identity 10 denotes two definitions (alias 7 in L, alias 8 in M), and owner declaration 20
+-- presents two different property lists without view tokens. The property identity conflict is reported first
+-- (`declarationIdentityViolation?`). Until then no admission check related a property identity to its algorithm, or a
+-- declaration to its property lists, and this tree returned `(10, 10)` from ONE binding cell: M.B read the cell L.A
+-- established. That former run is pinned in `KatLangArityLaws/IdentityCoherenceAdmission.lean` (`Witness`).
+#guard !admitted unmarkedC3
+#guard verdict unmarkedC3 == some (.propertyIdentityConflict 10 "A" "A")
+#guard observe unmarkedC3 == ("err", 0)
 
--- Either provenance annotation alone separates the owners again.
--- Fresh property identities (what identification gives slots the encoder does not mark), no view tokens:
-#guard observe (program (view 7 8 (.shared 20) none none) (view 8 7 (.shared 20) none none) "B") == ("S[10, 100]", 2)
+-- Either provenance annotation ALONE fixes one rule and leaves the other broken, so both trees are refused too.
+-- Fresh property identities (what identification gives slots the encoder does not mark), no view tokens: the owner
+-- view rule refuses it (formerly `(10, 100)`, two cells).
+#guard verdict (program (view 7 8 (.shared 20) none none) (view 8 7 (.shared 20) none none) "B")
+  == some (.ownerViewConflict "shared 20")
+#guard observe (program (view 7 8 (.shared 20) none none) (view 8 7 (.shared 20) none none) "B") == ("err", 0)
 -- View tokens (what the encoder gives every owned level once one declaration has two component lists), with the
--- shared slot identities kept:
+-- shared slot identities kept: the property identity rule refuses it (formerly `(10, 100)`, two cells).
+#guard verdict (program (view 7 8 (.sharedView 20 1) (shared 10) (shared 11)) (view 8 7 (.sharedView 20 2) (shared 10) (shared 11)) "B")
+  == some (.propertyIdentityConflict 10 "A" "A")
 #guard observe (program (view 7 8 (.sharedView 20 1) (shared 10) (shared 11)) (view 8 7 (.sharedView 20 2) (shared 10) (shared 11)) "B")
-  == ("S[10, 100]", 2)
+  == ("err", 0)
+-- Both annotations, the distinctly encoded permutation, separate the owners: `(10, 100)`, two cells.
+#guard admitted (program (view 7 8 (.sharedView 20 1) none none) (view 8 7 (.sharedView 20 2) none none) "B")
+#guard observe (program (view 7 8 (.sharedView 20 1) none none) (view 8 7 (.sharedView 20 2) none none) "B") == ("S[10, 100]", 2)
 
 /-- Two identical views (the same identities, the same slots): Lean cannot tell one owner reached twice from two
     owners with equal lists. This models the sharing of the encoded C# DAG. The replay uses the encoder's actual
-    expression for that DAG and the record copy with a distinct property list. -/
+    expression for that DAG and the record copy with a distinct property list. Option D keeps it admitted: one
+    identical unmarked view reached repeatedly is legitimate sharing. -/
 def unmarkedCopy : Expr := program (view 7 8 (.shared 20) (shared 10) (shared 11)) (view 7 8 (.shared 20) (shared 10) (shared 11)) "A"
 
 #guard admitted unmarkedCopy && observe unmarkedCopy == ("S[10, 10]", 1)

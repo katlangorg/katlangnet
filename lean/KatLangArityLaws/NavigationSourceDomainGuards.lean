@@ -1339,6 +1339,12 @@ def ambiguousX (program : Expr) : Bool :=
   | .error e => (match innermost e with | .ambiguousOpen "X" _ => true | _ => false)
   | .ok _ => false
 
+/-- Production refuses the program at admission with exactly the violation `v`, before evaluation: since
+    the owner decision of 2026-12-07 (option D) a host-built tree whose explicit declaration identities
+    are incoherent (`declarationIdentityViolation?`). -/
+def refusedAtAdmission (program : Expr) (v : AdmissionViolation) : Bool :=
+  reprStr (runResult program) == reprStr (Except.error v.toError : Except Error Result)
+
 /-- Production refuses the open target `Lib.Sub`: its member `Sub` needs an activation the reading
     context cannot use. Since EXPORTED-DETACHED (November 2026) that is the outcome of every witness
     below whose reader `R` is marked exported: `R` is evaluated detached from the call around it, and
@@ -1533,24 +1539,28 @@ private def subWithId (id : Option PropertyIdentity) : Algorithm :=
 private def memberPair (a b : Option PropertyIdentity) : Expr :=
   openDescendants (holding (.module 2) "Sub" (subWithId a)) (holding (.module 2) "Sub" (subWithId b)) ["Sub"]
 
--- Production assigns a fresh syntax id to each unmarked occurrence. The same member name under a
--- common module token cannot merge these declarations or override distinct explicit identities.
+-- Identical unmarked lists remain admitted. The open lookup distinguishes the fresh declarations.
 #guard rootSelection (memberPair none none) == .nothing
 #guard ambiguousX (memberPair none none)
+-- Different explicit member declarations distinguish the two lists of the same module.
 #guard rootSelection (memberPair (some (.shared 7)) (some (.shared 8))) == .nothing
-#guard ambiguousX (memberPair (some (.shared 7)) (some (.shared 8)))
+#guard refusedAtAdmission (memberPair (some (.shared 7)) (some (.shared 8))) (.ownerViewConflict "module 2")
 
--- The provider's own view is erased even when it is a shared descendant of the module.
+-- The provider's own view is erased even when it is a shared descendant of the module. The two
+-- holders present different member lists under one module token, so the public run refuses the pair
+-- at admission (formerly `5`); `SharedProviders` evaluates two views of one provider at one level.
 #guard rootSelection (memberPair (some (.sharedView 7 1)) (some (.sharedView 7 2))) == rootSelection descendant
-#guard (match runResult (memberPair (some (.sharedView 7 1)) (some (.sharedView 7 2))) with
-  | .ok (.atom 5) => true | _ => false)
+#guard refusedAtAdmission (memberPair (some (.sharedView 7 1)) (some (.sharedView 7 2))) (.ownerViewConflict "module 2")
 
 private def innerView (view : Nat) : Algorithm :=
   holding (.module 2) "Inner" (holding (.sharedView 3 view) "Sub" (subWithId (some (.shared 1))))
 
--- A view at an intermediate declaring level participates in a deeper provider's identity.
+-- A view at an intermediate declaring level participates in a deeper provider's identity: the model
+-- selects nothing. One module declaration whose member `Inner` has two different algorithm views
+-- is refused at admission (formerly `ambiguousOpen X`).
 #guard rootSelection (openDescendants (innerView 1) (innerView 2) ["Inner", "Sub"]) == .nothing
-#guard ambiguousX (openDescendants (innerView 1) (innerView 2) ["Inner", "Sub"])
+#guard refusedAtAdmission (openDescendants (innerView 1) (innerView 2) ["Inner", "Sub"])
+  (.ownerViewConflict "module 2")
 #guard (match rootSelection (openDescendants (innerView 1) (innerView 1) ["Inner", "Sub"]) with
   | .member key _ _ => key == ["A", "Inner", "Sub", "X"]
   | _ => false)
@@ -1728,13 +1738,14 @@ theorem selfNested_hostBuilt_refused : ¬ SourceDomain (selfNested 0 false neste
 /-- The control: `P` a second module identity. Two providers select nothing; the copy is admitted. -/
 theorem selfNested_twoModules_sourceDomain : SourceDomain (selfNested 1 false nestedCall) := ⟨by decide +kernel, by decide +kernel⟩
 
-#guard (match runResult (selfNested 0 true nestedCall) with | .ok (.atom 5) => true | _ => false)
-#guard (match runResult (selfNested 0 true nestedCallThenRead) with
-  | .error e => (match innermost e with | .localOnlyProperty _ "R" _ _ => true | _ => false)
-  | .ok _ => false)
--- The copy without the requirement is refused inside the call (formerly `(5, 5)`), and so is the
--- admitted two-provider control (formerly `ambiguousOpen X`): `refusesSub`.
-#guard refusesSub (selfNested 0 false nestedCallThenRead)
+-- The holder `P` presents the module token 0 with another member list than the module itself, so since
+-- the owner decision of 2026-12-07 (option D) the public run refuses these trees at admission, before
+-- the call (formerly `5`, a local-only refusal of `R`, and a refusal of `Lib.Sub` inside the call); the
+-- model statements above are unchanged. The two-provider control, `P` a second module identity, is
+-- still refused inside the call (formerly `ambiguousOpen X`): `refusesSub`.
+#guard refusedAtAdmission (selfNested 0 true nestedCall) (.ownerViewConflict "module 0")
+#guard refusedAtAdmission (selfNested 0 true nestedCallThenRead) (.ownerViewConflict "module 0")
+#guard refusedAtAdmission (selfNested 0 false nestedCallThenRead) (.ownerViewConflict "module 0")
 #guard refusesSub (selfNested 1 false nestedCall)
 
 end ModuleProviders
@@ -2137,6 +2148,10 @@ twice; no source program is known to hold one twice under one declaring scope ou
 three source-derived Lean corpora carry no shared identity at all). Production's outcome is asserted
 beside the model's.
 
+Since the owner decision of 2026-12-07 (option D) public admission also requires coherent declaration
+identities (`declarationIdentityViolation?`). A copy of one declaration with another member list and no
+view tokens is refused at admission while the model still selects the first reach's member.
+
 * One provider: `twoNames` over one declaration, over two VIEWS of it (the provider's own view is
   erased), `twoPaths` under two holders of ONE shared declaration, and one declaration written as
   two `open` blocks (both wired at the prelude).
@@ -2150,7 +2165,7 @@ beside the model's.
 
 namespace SharedProviders
 
-open ModuleProviders (Selection rootSelection ambiguousX refusesSub)
+open ModuleProviders (Selection rootSelection ambiguousX refusesSub refusedAtAdmission)
 open ReferenceRootCut (answers)
 
 /-- `{ public X = n }` with the declaration identity `id`. -/
@@ -2173,10 +2188,14 @@ def twoPaths (a b : Algorithm) : Expr :=
 /-- The shared declaration `{ public X = 5 }`. -/
 def one : Algorithm := xBlock (some (.shared 7))
 
--- One declaration held twice at one level: one provider, the first reach's (its copy answers).
+-- One declaration held twice at one level: one provider, the first reach's.
 #guard answers 5 (twoNames one one)
 #guard rootSelection (twoNames one one) == .member ["A", "X"] [["A", "X"]] [some "A", none]
-#guard answers 5 (twoNames one (xBlock (some (.shared 7)) 6))
+-- The model selects the first reach's member over a copy of the declaration with another member list
+-- (`{ public X = 6 }`, its member unmarked). Since the owner decision of 2026-12-07 (option D) the
+-- public run refuses that copy at admission (formerly `5`): one declaration, two member lists, no view
+-- tokens.
+#guard refusedAtAdmission (twoNames one (xBlock (some (.shared 7)) 6)) (.ownerViewConflict "shared 7")
 #guard rootSelection (twoNames one (xBlock (some (.shared 7)) 6)) == .member ["A", "X"] [["A", "X"]] [some "A", none]
 
 -- The provider's own view is erased.

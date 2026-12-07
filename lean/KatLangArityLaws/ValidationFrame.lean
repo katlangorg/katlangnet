@@ -19,8 +19,10 @@ FG-I1 identification and wiring are total; since this module's task the validati
 
 The validation is PURE and TYPED: the walk and `validateConditionalBranchArities` return
 `Except AdmissionViolation Unit`, the public admission checks `checkProgramAdmission` /
-`checkAlgorithmAdmission` apply the host provenance check (`hostProvenanceViolation?`, also typed)
-and the alias declaration field rule (`aliasDeclarationFieldViolation?`).
+`checkAlgorithmAdmission` apply the host provenance check (`hostProvenanceViolation?`, also typed),
+the alias declaration field rule (`aliasDeclarationFieldViolation?`) and the declaration identity
+rules (`declarationIdentityViolation?`: one shared property identity, one definition; one owner view,
+one property list).
 The program check also refuses a program that holds the internal materializer
 (`Expr.holdsInternalMaterializer`), and each `EvalM` entry is ONE
 explicit lift (`monadLift`) of its check translated by `AdmissionViolation.toError`.
@@ -28,8 +30,10 @@ explicit lift (`monadLift`) of its check translated by `AdmissionViolation.toErr
 `PureAdmission` the lift of that check equal to the former `EvalM` walk, for every input; both name
 the program check as it stood before the materializer refusal (`MaterializerAdmission`), which
 equals the check before the field rule (`AliasFieldAdmission.targetOnlyCheckProgramAdmission`) on
-every program that does not hold the materializer, which in turn equals the current check on every
-program the field rule does not refuse.
+every program that does not hold the materializer, which in turn equals the check before the
+declaration identity rules (`IdentityCoherenceAdmission.identityTrustingCheckProgramAdmission`) on
+every program the field rule does not refuse, which equals the current check on every program the
+declaration identity rules do not refuse.
 
 * **Former bodies** (§ 1): each former `partial` body, verbatim, is an equation of the total
   definition (`*_equation`); the validation walk's bodies are stated in
@@ -360,7 +364,8 @@ theorem scanHostProvenanceProperty_equation (p : PropDef) :
 
 /-- THE VALIDATOR'S ERROR SET: every error the pre-evaluation validation can raise — the
     host-provenance check's three messages (HOST-LEAN-O6 and the alias declaration rule of FWD-03),
-    the alias declaration field rule (FWD-03, option 2),
+    the alias declaration field rule (FWD-03, option 2), the property identity and owner view
+    rules (option D),
     the refusal of the internal materializer, the six fixed pattern/alias messages (a clause
     family's direct collector among them, Q-47), a non-static alias target, explicit parameters
     without output, and the two conditional arity mismatches. It is exactly the range of the
@@ -372,6 +377,9 @@ inductive ValidatorError : Error → Prop
       ValidatorError (.illegalInEval (aliasDeclarationConflictMessage first second))
   | aliasDeclarationField (target : String) (field : AliasDeclarationField) :
       ValidatorError (.illegalInEval (aliasDeclarationFieldConflictMessage target field))
+  | propertyIdentity (identity : Nat) (first second : Ident) :
+      ValidatorError (.illegalInEval (propertyIdentityConflictMessage identity first second))
+  | ownerView (owner : String) : ValidatorError (.illegalInEval (ownerViewConflictMessage owner))
   | internalMaterializer : ValidatorError (.illegalInEval internalMaterializerMessage)
   | illegal (m : String) : m ∈ [singletonSequencePatternMessage, multipleCollectingBindingsPerLevelMessage,
       repeatedNameIncludesCollectingMessage, invalidMetaParameterMessage, aliasCycleMessage,
@@ -411,6 +419,8 @@ theorem _root_.KatLang.AdmissionViolation.validatorError (v : AdmissionViolation
   · exact .hostIncoherent _
   · exact .aliasDeclaration _ _
   · exact .aliasDeclarationField _ _
+  · exact .propertyIdentity _ _ _
+  · exact .ownerView _
   · exact .internalMaterializer
   · exact ValidatorError.singleton
   · exact ValidatorError.multipleCollecting
@@ -436,6 +446,8 @@ theorem validatorError_iff (err : Error) : ValidatorError err ↔ ∃ v : Admiss
   | hostIncoherent t => exact ⟨.hostIncoherent t, rfl⟩
   | aliasDeclaration first second => exact ⟨.aliasDeclarationConflict first second, rfl⟩
   | aliasDeclarationField target field => exact ⟨.aliasDeclarationFieldConflict target field, rfl⟩
+  | propertyIdentity identity first second => exact ⟨.propertyIdentityConflict identity first second, rfl⟩
+  | ownerView owner => exact ⟨.ownerViewConflict owner, rfl⟩
   | internalMaterializer => exact ⟨.internalMaterializer, rfl⟩
   | illegal m hm =>
     cases hm with

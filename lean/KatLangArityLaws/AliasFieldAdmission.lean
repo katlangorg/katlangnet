@@ -1,6 +1,6 @@
 import KatLangArityLaws.HostActivationAdmission
 
-open KatLang KatLang.ValidationFrame KatLang.HostActivationAdmission
+open KatLang KatLang.ValidationFrame KatLang.HostActivationAdmission KatLang.IdentityCoherenceAdmission
 
 /-!
 # E-6: the public admission check applies the alias declaration field rule
@@ -48,7 +48,19 @@ received before identification: `HostActivationAdmission`'s frozen copies
 the current definitions on every program that holds no activated host level
 (`identifiedOnlyWithAdmittedProgram_eq`, `identifiedOnlyRunResultM_eq`) and states the current prefix
 and run over them for every program (`withAdmittedProgram_runState_identifiedOnly`,
-`runResultM_runState_identifiedOnly`). The check and the entry of § 2 and § 3 are the current ones.
+`runResultM_runState_identifiedOnly`).
+
+The checks and entries of § 2 and § 3 are the definitions as they stood before the owner decision of
+2026-12-07 (option D), which added the declaration identity rules to the public admission check:
+`IdentityCoherenceAdmission`'s frozen copies `identityTrustingCheckProgramAdmission`,
+`identityTrustingCheckAlgorithmAdmission`, `identityTrustingValidateAlgorithm` and
+`identityTrustingValidateExplicitParamOutputInvariantExpr`, which `HostActivationAdmission`'s former
+prefix calls. That module states the current check, entry, prefix and run over them for every
+program (`checkProgramAdmission_eq_identityTrusting`, `checkAlgorithmAdmission_eq_identityTrusting`,
+`validateAlgorithm_runState_identityTrusting`, `withAdmittedProgram_runState_identityTrusting`,
+`runResultM_runState_identityTrusting`). The exact refusal `checkProgramAdmission_fieldConflict` and
+the witness (§ 4) are stated over the current check and run: the field rule still precedes the
+declaration identity rules.
 -/
 
 namespace KatLang.AliasFieldAdmission
@@ -136,34 +148,34 @@ theorem fieldRefusal?_some {e : Expr} {v : AdmissionViolation} (h : fieldRefusal
 /-- For every program, the current check returns the field rule's violation when it takes
     precedence and the former outcome otherwise. -/
 theorem checkProgramAdmission_eq_targetOnly (e : Expr) :
-    checkProgramAdmission e =
+    identityTrustingCheckProgramAdmission e =
       match fieldRefusal? e with
       | some v => .error v
       | none => targetOnlyCheckProgramAdmission e := by
-  unfold checkProgramAdmission targetOnlyCheckProgramAdmission fieldRefusal?
+  unfold identityTrustingCheckProgramAdmission targetOnlyCheckProgramAdmission fieldRefusal?
   cases hostProvenanceViolation? e <;> cases aliasDeclarationFieldViolation? e <;> rfl
 
 /-- Outside the field rule's domain the two checks have the same outcome. -/
 theorem targetOnlyCheckProgramAdmission_eq {e : Expr} (h : fieldRefusal? e = none) :
-    targetOnlyCheckProgramAdmission e = checkProgramAdmission e := by
+    targetOnlyCheckProgramAdmission e = identityTrustingCheckProgramAdmission e := by
   rw [checkProgramAdmission_eq_targetOnly, h]
 
 /-- The algorithm-level check adds exactly the same field refusal. -/
 theorem checkAlgorithmAdmission_eq_targetOnly (a : Algorithm) (name : Ident) :
-    checkAlgorithmAdmission a name =
+    identityTrustingCheckAlgorithmAdmission a name =
       match fieldRefusal? (.algorithmExpr a) with
       | some v => .error v
       | none => targetOnlyCheckAlgorithmAdmission a name := by
-  unfold checkAlgorithmAdmission targetOnlyCheckAlgorithmAdmission fieldRefusal?
+  unfold identityTrustingCheckAlgorithmAdmission targetOnlyCheckAlgorithmAdmission fieldRefusal?
   cases hostProvenanceViolation? (.algorithmExpr a) <;> cases aliasDeclarationFieldViolation? (.algorithmExpr a) <;> rfl
 
 /-- The algorithm entry returns exactly the translated check and the original state. -/
 theorem validateAlgorithm_runState_targetOnly (a : Algorithm) (name : Ident) (s : EvalState) :
-    (validateExplicitParamOutputInvariant a name).runState s =
+    (identityTrustingValidateAlgorithm a name).runState s =
       match fieldRefusal? (.algorithmExpr a) with
       | some v => (.error v.toError, s)
       | none => (targetOnlyValidateAlgorithm a name).runState s := by
-  rw [validateAlgorithm_runState, checkAlgorithmAdmission_eq_targetOnly]
+  rw [identityTrustingValidateAlgorithm_runState, checkAlgorithmAdmission_eq_targetOnly]
   cases fieldRefusal? (.algorithmExpr a) with
   | none => exact (lift_runState _ _).symm
   | some _ => rfl
@@ -173,9 +185,9 @@ theorem validateAlgorithm_runState_targetOnly (a : Algorithm) (name : Ident) (s 
 theorem checkProgramAdmission_fieldConflict {e : Expr} {v : AdmissionViolation}
     (hv : hostProvenanceViolation? e = none) (h : aliasDeclarationFieldViolation? e = some v) :
     checkProgramAdmission e = .error v := by
-  rw [checkProgramAdmission_eq_targetOnly]
-  unfold fieldRefusal?
-  rw [hv, h]; rfl
+  unfold checkProgramAdmission
+  rw [hv, h]
+  rfl
 
 /-! ## 3. The entry, the prefix and the public run -/
 
@@ -187,8 +199,8 @@ theorem targetOnlyValidate_runState (e : Expr) (s : EvalState) :
 
 /-- Outside the field rule's domain the two entries are equal. -/
 theorem targetOnlyValidate_eq {e : Expr} (h : fieldRefusal? e = none) :
-    targetOnlyValidateExplicitParamOutputInvariantExpr e = validateExplicitParamOutputInvariantExpr e := by
-  unfold targetOnlyValidateExplicitParamOutputInvariantExpr validateExplicitParamOutputInvariantExpr
+    targetOnlyValidateExplicitParamOutputInvariantExpr e = identityTrustingValidateExplicitParamOutputInvariantExpr e := by
+  unfold targetOnlyValidateExplicitParamOutputInvariantExpr identityTrustingValidateExplicitParamOutputInvariantExpr
   rw [targetOnlyCheckProgramAdmission_eq h]
 
 /-- The former prefix applied the former entry to the identified program, then passed it on. -/

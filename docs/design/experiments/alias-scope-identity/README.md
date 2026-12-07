@@ -1,6 +1,8 @@
 # Alias scope identity with the activation chain held fixed
 
-An admitted, hand-built Lean input can use the same binding cell for two reads of one alias declaration through different owner views. The two reads return `(10, 10)`. Giving the views fresh property identities or distinct component tokens produces two cells and `(10, 100)`. The C# control that permutes the same declarations produces two cells. Its actual Lean encoding does too.
+Before option D, an admitted, hand-built Lean input could use the same binding cell for two reads of one alias declaration through different owner views. The two reads returned `(10, 10)`. Giving the views fresh property identities or distinct component tokens produced two cells and `(10, 100)`. The C# control that permutes the same declarations produces two cells. Its actual Lean encoding does too.
+
+**Since 7 December 2026 the witness is refused.** The owner approved option D: public Lean admission now applies two declaration identity rules after identification and before evaluation (`declarationIdentityViolation?` in `lean/KatLang.lean`). An explicit shared property identity must denote one property definition. An owner declaration with distinguishably different property lists must give each view its own view token. An identical unmarked list remains admissible even when identification assigns fresh syntax numbers to its members. The unmarked permutation breaks both rules. It is refused with the property identity conflict, so it no longer runs. Fresh slot identities alone, or view tokens alone, fix one rule and leave the other broken, so those trees are refused too. Only the distinctly encoded permutation, with view tokens and fresh slot identities, still returns `(10, 100)` from two cells. The unmarked copy and the tokened copy keep their outcomes. [§ Outcomes under option D](#outcomes-under-option-d-7-december-2026)
 
 This is a witness about the information supplied with a Lean tree. The 4 December census found no corresponding difference on its encoded host graphs or ordinary source. It compared actual C# visited-set decisions and cell lookups with a scope proxy, and measured Lean cell counts and neutral outcomes. Only the witness and host controls received the more detailed Lean key checks below.
 
@@ -33,7 +35,24 @@ To reach the store, the runtime witness uses the row `Pick(tick()).Algorithm`. A
 | Unmarked copy, same slots in the same order | L.A, M.A | `(10, 10)` | 1 |
 | Same copy with distinct view tokens | L.A, M.A | `(10, 100)` | 2 |
 
-`observe` reads the result and final `EvalState.aliasCells` of a public `runResultM`; another guard checks admission after identification. Separate key-level guards supply a common activation and binding context and compare both the binding-cell and chase keys. The numbers 0 and 3 in that control are fixture inputs. The witness invokes two separate chases, so its equal unmarked chase keys do not establish a cycle.
+The table records the outcomes until 7 December 2026. `observe` reads the result and final `EvalState.aliasCells` of a public `runResultM`; another guard checks admission after identification. Separate key-level guards supply a common activation and binding context and compare both the binding-cell and chase keys. The numbers 0 and 3 in that control are fixture inputs. The witness invokes two separate chases, so its equal unmarked chase keys do not establish a cycle.
+
+### Outcomes under option D, 7 December 2026
+
+`ScopeIdentity.lean` now pins these outcomes. `err` means the run was refused at admission and recorded no cell.
+
+| Prepared input | First admission diagnostic | Result | Recorded Lean cells |
+|---|---|---|---:|
+| Unmarked permutation, shared slot IDs | property identity 10 for two definitions | `err` | 0 |
+| Permutation with fresh slot identities, no view tokens | owner declaration `shared 20` with two lists | `err` | 0 |
+| Permutation with shared slot IDs and view tokens | property identity 10 for two definitions | `err` | 0 |
+| Permutation with fresh slot identities and view tokens | none | `(10, 100)` | 2 |
+| Unmarked copy, same slots in the same order | none | `(10, 10)` | 1 |
+| Copy with view tokens | none | `(10, 100)` | 2 |
+
+The former run of the unmarked permutation is pinned in `lean/KatLangArityLaws/IdentityCoherenceAdmission.lean`, which keeps the admission check of `99b3aa48` as a frozen copy. `lean/CoreTests/DeclarationIdentityCoherence.lean` covers each rule alone, the combined tree, the order of the diagnostics and the controls. The key-level guards in § "Why the unmarked pair merges" still hold: they call the key functions directly, without admission.
+
+The per-decision comparison below ran on `53606aeb`, before option D. Its “Unmarked Lean trees” table and the census totals describe that revision. The current trace check expects the three refused inputs to produce zero cells and no alias decisions on either route.
 
 ## Encoded C# controls
 
@@ -200,7 +219,7 @@ The script copies tracked .NET and conformance sources and `lean/KatLang.lean` i
 
 | File | Purpose |
 |---|---|
-| [ScopeIdentity.lean](ScopeIdentity.lean) | Parameter-row equation, admitted runtime witness, controls, recorded-key checks |
+| [ScopeIdentity.lean](ScopeIdentity.lean) | Parameter-row equation, runtime witness (refused since option D), controls, recorded-key checks |
 | [AliasScopeIdentityProbe.cs](AliasScopeIdentityProbe.cs) and [instrument.py](instrument.py) | Scratch instrumentation of the C# decisions and the Lean trace |
 | [AliasScopeIdentityCensus.cs](AliasScopeIdentityCensus.cs) | C# fixtures including the open and module sources, event analysis, the per-run event record and Lean driver generation |
 | [summarize.py](summarize.py) | Coverage, replay, outcome and count checks; the per-decision comparison, the unmarked Lean trees and the mutants |
