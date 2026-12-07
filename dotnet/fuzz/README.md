@@ -737,7 +737,8 @@ historical comparison A won seven times against each other arm, with one tie (no
 In the launcher-default comparison S beat B once (p = 0.5), A beat B four times (p = 0.0625),
 and A beat S three times (p = 0.125). All remaining starts tied on the respective comparison.
 These runs leave the gain for the default workload inconclusive. The measurement covers retained
-mixed outcomes at this budget. It does not isolate which of the other 30 examples contributed.
+mixed outcomes at this budget. The 2026-12-07 ablation below compares the six P and 24 G
+examples among the remaining 30.
 
 From the repository root, choose the original baseline and reconstruct the 37 examples from the
 manifest. Use a new study directory for each comparison. The following commands assume the two
@@ -776,9 +777,9 @@ triplets per batch, and the historical comparison ran one.
   set -eu
   a="$PWD/dotnet/fuzz/artifacts/dcs-repeat"
   batch=4  # set to 1 for the historical comparison
-  arms=(B S A)
+  arms=(B S A)  # (P6 G24 A) for the 2026-12-07 ablation
   for seed in {7101..7108}; do
-    for arm in B S A; do
+    for arm in "${arms[@]}"; do
       for path in "$a/dcs-corpus-$arm-$seed" "$a/dcs-crashes-$arm-$seed" "$a/$arm-$seed.log"; do
         if [[ -e "$path" ]]; then echo "Archive the previous run at $path" >&2; exit 1; fi
       done
@@ -856,6 +857,184 @@ try {
     $j.Delete()
 }
 ```
+
+#### Which of the 37 examples drive A's gain? (2026-12-07)
+
+**Keep all 37 examples in the historical opt-in recipe.** Across eight matched starts, A
+reached four distinct mixed outcomes absent from the seeds and both December 5 studies.
+G24 reached two, one shared with A, and P6 reached none. One more outcome appeared only
+in the serial baseline. These starts leave the discovery difference between A and G24
+unresolved. G24 averaged 3% more executions than A across seven complete wave pairs and
+10% more across three serial pairs. The launcher default remains the 136 seeds in `Testcases/`.
+
+The ablation repeated the historical comparison with A beside two partial expansions of its
+baseline B (`FrontendTestcases/`, 103 files). P6 adds the six P examples (109 files) and G24 the
+24 G examples outside S (127 files). A holds both groups and S's seven (140 files). B, A and W
+are byte for byte the historical comparison's sets. The design and the decision rule were fixed
+before the first run. Every run used one instrumented publish of `61e70712`, the pinned driver,
+the tracked dictionary and the settings above, each with a fresh writable corpus. For engine
+seeds 7101 to 7108, the three arms of a seed ran at the same time, one triplet at a time, in the
+launch order of the loop above. A serial baseline followed to measure throughput without
+competing campaigns. B, P6, G24 and A ran one campaign at a time for engine seeds 7101 to 7103,
+in rotating order. The census left out one retained seed copy in G24-7104 and observed
+98,314 distinct contents in 101,238 file occurrences with zero failures. The table counts a
+mixed outcome once per arm and start. “Outside seeds” excludes every outcome in B ∪ W, as
+specified before the study. “First seen” also excludes every outcome retained in either
+December 5 study. All columns give P6 / G24 / A.
+
+| Engine seed | Executions | Mixed inputs | Outside seeds | First seen |
+|---|---|---|---|---|
+| 7101 | 21,881 / 20,263 / 19,259 | 6 / 13 / 14 | 0 / 0 / 2 | 0 / 0 / 1 |
+| 7102 | 17,133 / 15,005 / 14,089 | 7 / 9 / 14 | 0 / 0 / 2 | 0 / 0 / 0 |
+| 7103 | 17,586 / 15,173 / 14,736 | 5 / 20 / 17 | 0 / 1 / 0 | 0 / 0 / 0 |
+| 7104 | 17,583 / 14,910 / 15,347 | 3 / 18 / 15 | 0 / 0 / 1 | 0 / 0 / 0 |
+| 7105 | 18,468 / 15,058 / 14,762 | 2 / 20 / 23 | 0 / 2 / 2 | 0 / 1 / 2 |
+| 7106 | 18,745 / 13,453 / 13,279 | 4 / 19 / 20 | 0 / 3 / 3 | 0 / 1 / 2 |
+| 7107 | 18,961 / 11,630 / 14,029 | 3 / 18 / 30 | 0 / 3 / 4 | 0 / 2 / 1 |
+| 7108 | 16,100 / 14,120 / 13,053 | 7 / 20 / 22 | 0 / 2 / 1 | 0 / 1 / 0 |
+
+Outside the seeds, G24 reached 7 distinct outcomes in 12 inputs and A reached 11 in 17.
+They shared 3, giving 15 distinct outcomes in the waves, each with two or more refusals.
+
+**Decision rule for outcomes outside the seeds.** The 2026-12-05 rule was applied to each pair
+in both directions, without a multiplicity correction. In each start, the arm with more distinct additions wins. Ties are
+dropped, and a one-sided exact sign test at p ≤ 0.05 decides. The table adds the 95%
+Clopper–Pearson interval for the chance that the first arm wins an untied start. It also gives
+the mean difference in additions per start with its 95% t-interval.
+
+| Comparison | More / equal / fewer | One-sided p | Chance of winning an untied start | Difference per start |
+|---|---|---|---|---|
+| A vs G24 | 4 / 2 / 2 | 0.34 (G24 over A: 0.89) | 0.22 to 0.96 | +0.50 (−0.50 to +1.50) |
+| A vs P6 | 7 / 1 / 0 | 0.0078 (reverse: 1) | 0.59 to 1.00 | +1.88 (+0.83 to +2.92) |
+| G24 vs P6 | 5 / 3 / 0 | 0.031 (reverse: 1) | 0.48 to 1.00 | +1.38 (+0.29 to +2.46) |
+
+A and G24 each beat P6 under the prespecified rule. G24 alone can therefore produce
+discoveries outside the seeds. Only six starts distinguished A from G24 on this measure.
+At a true 80% chance of winning an untied start, the rule has 26% power with six untied
+starts. The interval for their mean difference allows A half an outcome fewer to one and a
+half more per start. This comparison cannot isolate the contribution of S's seven examples
+or their interaction with P6. B and S ran in the earlier waves on a different build.
+
+**One wave run stopped early.** G24-7107 stopped after 11,630 executions with libFuzzer exit 70
+and a timeout artifact. Its log reports the unit running for −1 seconds and a timeout after
+18,446,744,073,709,551,615 seconds, which is −1 read as an unsigned count. libFuzzer times a
+unit by the wall clock, and WSL logged a clock change about every 31 seconds, one of them within
+a second of the artifact's timestamp. Through the same driver the saved input ran once in 1.4
+seconds and five times in 1.4 seconds. The timing and replay evidence point to a clock step.
+The prespecified analysis includes the run. The G24 versus P6 result depends on it.
+Without start 7107, G24 beats P6 in 4 starts and ties in 3 (p = 0.0625), and A against G24 is
+3 / 2 / 2 (p = 0.5).
+
+**Cost.** Campaigns that run at the same time compete for the machine, so the waves compare
+throughput only within a wave. There P6 ran 1.24 times A's executions (1.14 to 1.41 by seed) and
+G24 1.03 times (0.97 to 1.08, without G24-7107). No other campaign ran beside a serial run.
+For P6, G24 and A, complete serial runs reached 1.4 to 2.0 times the executions of the same
+arm and seed in the waves. The serial columns give B / P6 / G24 / A regardless of launch order.
+
+| Engine seed (order) | Executions | exec/s | Mixed inputs | Outcomes outside seeds |
+|---|---|---|---|---|
+| 7101 (B P6 G24 A) | 27,813 / 29,835 / 29,580 / 27,953 | 46 / 49 / 49 / 46 | 3 / 3 / 15 / 16 | 0 / 0 / 1 / 0 |
+| 7102 (P6 G24 A B) | 29,792 / 34,700 / 27,520 / 23,976 | 49 / 57 / 45 / 39 | 3 / 1 / 10 / 13 | 0 / 0 / 1 / 1 |
+| 7103 (G24 A B P6, P6 partial) | 29,789 / 19,107 / 27,195 / 24,656 | 49 / 35 / 45 / 41 | 4 / 1 / 17 / 16 | 0 / 0 / 3 / 3 |
+
+Against B of the same seed, A ran 0.88 of B's executions (1.01, 0.80 and 0.83; 95% interval
+0.61 to 1.15) and G24 0.97 (0.76 to 1.18). By seed, G24 ran 1.10 times A's executions (1.06 to
+1.15 across the three starts). For features gained after initialization, the average ratios
+to B were 0.90 for A and 0.91 for G24. P6 ran 1.12 times B's executions in its two complete
+runs. P6-7103 stopped after about 538 seconds, when the command running the serial
+batch reached a two-hour limit. It has no final statistics, so its row shows its last status
+line, and the ratios leave it out. With three starts, the paired sign test cannot reach p ≤ 0.05.
+Outside the seeds, the serial runs reached 0 / 0 / 5 / 4 distinct outcomes. A's waves had reached
+all four of A's, and G24's waves had reached none of G24's five.
+
+**Outcomes first observed in this study.** The joint census read 72 matched and 12 serial
+corpora from all three studies (203,812 file occurrences, zero failures). Eleven of this
+study's 17 distinct additions were already present in the December 5 corpora. The six remaining
+outcomes are below. The numbers before each place or refusal code give the selection depth.
+All refusals occurred in the input document, in the order shown. The hash identifies one
+retained input for each outcome.
+
+| Published places | Ordered refusals | A wave starts | G24 wave starts | Serial starts | Input SHA-256 prefix |
+|---|---|---|---|---|---|
+| 0 d.kat, 0 input | 1 InvalidLoadUrl, 1 UnforwardableParameter | 7105 | — | G24 7103 | `16a686f42d17` |
+| 0 input | 0 InvalidLoadUrl, 0 InvalidLoadUrl | 7107 | — | — | `2d1621cbeb65` |
+| 0 input | 0 InvalidLoadUrl, 1 UndeclaredIdentifier | 7106 | — | — | `257ad911640d` |
+| 0 input | 0 LoadFetchFailed, 1 LoadFetchFailed | — | 7105, 7107 | — | `b1d7c7a5b6bf` |
+| 0 input | 0 LoadFetchFailed, 1 UndeclaredIdentifier | — | — | G24 7101 | `eaa96cfd1275` |
+| 0 input | 1 InvalidLoadUrl, 1 LoadFetchFailed | 7101, 7105, 7106 | 7106, 7107, 7108 | A 7103 | `a30e4bb5f4c5` |
+
+On these outcomes A beat G24 in three starts, tied in three and lost in two (one-sided
+p = 0.50, exact 95% interval 0.15 to 0.95 for an A win given an untied start). A and G24
+each beat P6 in four starts and tied in four (p = 0.0625 each). None of the three differences
+meets the 0.05 threshold. As a sensitivity check on the census key, sorting refusals merges
+two of the 17 additions, from A-7106 and G24-7108. Both were already known. The resulting
+16 keys all differ from the seed keys, and every wave's counts outside the seeds stay the same.
+
+To repeat the study, build the seed sets with the recipe above, using the historical baseline
+`"$harness/FrontendTestcases"`. In the same session, add P6 and G24 (109 and 127 files):
+
+```powershell
+$manifest = Import-Csv dotnet/fuzz/manifests/module-clause-mixed.tsv -Delimiter "`t"
+foreach ($arm in 'P6', 'G24') {
+    New-Item -ItemType Directory "$a/dcs-seeds-$arm" | Out-Null
+    Get-ChildItem -File "$baseline/*" | Copy-Item -Destination "$a/dcs-seeds-$arm"
+}
+foreach ($row in $manifest) {
+    $id = $row.sha256.Substring(0, 12)
+    if ($row.run.StartsWith('P-')) { $arm = 'P6' }
+    elseif ($row.run.StartsWith('G-') -and $id -notin $subset) { $arm = 'G24' }
+    else { continue }
+    Copy-Item -LiteralPath "$a/replay/examples/$($row.sha256)" -Destination "$a/dcs-seeds-$arm/mx_$id"
+}
+```
+
+Run the waves with the loop above, with `batch=1` and `arms=(P6 G24 A)`. The study's own driver
+went on after a failed run and recorded every exit code, whereas the loop above stops after the
+failing triplet. Then run the serial baseline from the repository root. Its twelve runs take
+just over two hours:
+
+```bash
+(
+  set -eu
+  a="$PWD/dotnet/fuzz/artifacts/dcs-repeat"
+  arms=(B P6 G24 A)
+  for seed in {7101..7103}; do
+    for arm in "${arms[@]}"; do
+      for path in "$a/serial-corpus-$arm-$seed" "$a/serial-crashes-$arm-$seed" "$a/serial-$arm-$seed.log"; do
+        if [[ -e "$path" ]]; then echo "Archive the previous run at $path" >&2; exit 1; fi
+      done
+    done
+  done
+  for seed in {7101..7103}; do
+    for ((i=0; i<4; i++)); do
+      arm=${arms[$(((seed-7101+i)%4))]}
+      KATLANG_FUZZ_MODE=frontend KATLANG_FUZZ_SEED=$seed bash dotnet/fuzz/run-campaign.sh \
+        "$PWD/dotnet/fuzz/artifacts/publish-linux" "$a/dcs-seeds-$arm" "$a/serial-corpus-$arm-$seed" \
+        "$a/serial-crashes-$arm-$seed" "$PWD/dotnet/fuzz/katlang.dict" 600 16384 5 2048 > "$a/serial-$arm-$seed.log" 2>&1
+    done
+  done
+)
+```
+
+Count both with the census. On the saved study directory, the following command reproduces the
+census figures above. The libFuzzer logs give the executions and features.
+
+```powershell
+$a = 'dotnet/fuzz/artifacts/dcs-ablation-2026-12-07' # the saved study; use your dcs-repeat for a new one
+$census = @()
+foreach ($arm in 'B', 'P6', 'G24', 'A', 'W') { $census += '--seeds', "$arm=$a/dcs-seeds-$arm" }
+foreach ($s in 7101..7108) { foreach ($arm in 'P6', 'G24', 'A') { $census += '--matched', "$arm=$a/dcs-corpus-$arm-$s" } }
+foreach ($s in 7101..7103) { foreach ($arm in 'B', 'P6', 'G24', 'A') { $census += '--repeat', "$arm=$a/serial-corpus-$arm-$s" } }
+dotnet run -c Release --project dotnet/fuzz/KatLang.ParserFuzz -- frontend-clause-census @census
+```
+
+The design, the decision rule, the logs, the scripts and the census outputs are kept, untracked,
+in `artifacts/validation/deferred-clause-ablation-2026-12-07/`. There, `tools/census-joint.ps1`
+runs the census over the three studies. In its “Every addition by group and start” table, keep
+the rows with a December 7 occurrence and a dash in all six December 5 columns. Each remaining
+row is one first-seen outcome and lists every group and start that found it. The seed sets,
+the corpora and the publish are in
+`dotnet/fuzz/artifacts/dcs-ablation-2026-12-07/`.
 
 ## Prerequisites
 
