@@ -197,7 +197,8 @@ instance (W : Nat → Prop) : Records (RecHeapKept W) W where
   refl := RecHeapKept.refl W
   trans := RecHeapKept.trans
   push := RecHeapKept.push W
-  frame := RecHeapKept.frame W
+  frame := fun h a g hs hc _ => RecHeapKept.frame W h a g hs hc
+  stateWrite := fun h a _ _ => RecHeapKept.frame W h a _ (fun _ => rfl) (fun _ => rfl)
   record := RecHeapKept.record
 
 /-! ## 2. What the relation carries -/
@@ -511,7 +512,8 @@ instance (PH : Array NeedCell → Prop) [FrameClosed PH] : Records (Keeping PH) 
   refl := fun _ h => h
   trans := fun k1 k2 h => k2 (k1 h)
   push := fun h c hc => FrameClosed.push h c hc
-  frame := fun h a g hs hc => FrameClosed.frame h a g hs hc
+  frame := fun h a g hs hc _ => FrameClosed.frame h a g hs hc
+  stateWrite := fun h a _ _ => FrameClosed.frame h a _ (fun _ => rfl) (fun _ => rfl)
   record := fun _ _ _ _ _ _ hW _ => hW.elim
 
 /-- `rec`, with its incomplete answers stopping in their entry state. -/

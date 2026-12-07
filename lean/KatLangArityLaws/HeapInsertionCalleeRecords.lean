@@ -27,9 +27,15 @@ interface `Records R W`:
 
 * `refl`, `trans`;
 * `push`: a pushed cell without a callee record;
-* `frame`: a write at one address that keeps the cell's suspension and callee record;
+* `frame`: a write at one address that keeps the cell's suspension, VALUE state and callee record;
+* `stateWrite`: the VALUE shell's write of a state other than `suspended` at one address (the shell
+  writes `evaluating` and `completed` only);
 * `record`: the callee record of a cell that was an unrecorded written invocation at the entry of the
   computation, at an address `W` permits.
+
+These two clauses cover the evaluator's uses of the former frame clause. A relation may now track
+whether a cell is still `suspended` (`HeapInsertionUnrecordedSites.lean`: once demanded, a cell
+never returns to `suspended`).
 
 `Disc R m` says that `m` relates EVERY entry heap to its exit heap by `R`, whatever its outcome.
 
@@ -60,14 +66,16 @@ namespace KatLang.CalleeRecords
 
 /-- **A heap relation every evaluator write respects**: reflexive, transitive, holding across the
     push of a cell without a callee record, across a write at one address that keeps the cell's
-    suspension and callee record, and across the callee record of a cell that was an unrecorded
-    written invocation at the entry `h0` of the computation, at an address `W` permits. -/
+    suspension, VALUE state and callee record, across the VALUE shell's write of a non-`suspended`
+    state, and across the callee record of a cell that was an unrecorded written invocation at the
+    entry `h0` of the computation, at an address `W` permits. -/
 class Records (R : Array NeedCell → Array NeedCell → Prop) (W : outParam (Nat → Prop)) : Prop where
   refl : ∀ h, R h h
   trans : ∀ {h1 h2 h3}, R h1 h2 → R h2 h3 → R h1 h3
   push : ∀ h (c : NeedCell), c.callee = none → R h (h.push c)
   frame : ∀ h a (g : NeedCell → NeedCell), (∀ c, (g c).suspension = c.suspension) →
-    (∀ c, (g c).callee = c.callee) → R h (h.modify a g)
+    (∀ c, (g c).callee = c.callee) → (∀ c, (g c).state = c.state) → R h (h.modify a g)
+  stateWrite : ∀ h a (st : NeedState), st ≠ .suspended → R h (h.modify a (fun c => { c with state := st }))
   record : ∀ {h0 h1 : Array NeedCell} (a k : Nat) (c0 : NeedCell), h0[a]? = some c0 → c0.callee = none →
     (NeedPlan.ofSuspension? c0.suspension).isSome → W a → R h0 h1 →
     R h0 (h1.modify a (fun c => { c with callee := some k }))
@@ -291,15 +299,16 @@ theorem disc_form (ev : NeedSupply.SpreadEval) (hev : ∀ e c v, Disc R (ev e c 
     exact Disc.bind (disc_slot ev hev ctx env e) (fun _ => Disc.bind ih (fun _ => disc_pure _))
 
 theorem cr_frame (a : Nat) (g : NeedCell → NeedCell)
-    (hs : ∀ c, (g c).suspension = c.suspension) (hg : ∀ c, (g c).callee = c.callee) :
+    (hs : ∀ c, (g c).suspension = c.suspension) (hg : ∀ c, (g c).callee = c.callee)
+    (hst : ∀ c, (g c).state = c.state) :
     Disc R (modify fun s => { s with needs := s.needs.modify a g } : EvalM Unit) :=
-  cr_modify _ (fun _ => Records.frame _ a _ hs hg)
+  cr_modify _ (fun _ => Records.frame _ a _ hs hg hst)
 
 theorem disc_setSupply (a : Nat) (p : NeedPlanSupply) : Disc R (NeedPlan.setSupply a p) :=
-  cr_frame a _ (fun _ => rfl) (fun _ => rfl)
+  cr_frame a _ (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
 
 theorem disc_setRoute (a : Nat) (r : PlanRoute) : Disc R (NeedPlan.setRoute a r) :=
-  cr_frame a _ (fun _ => rfl) (fun _ => rfl)
+  cr_frame a _ (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
 
 /-- Preparation writes only the plan record: a frame over its formation. -/
 theorem disc_prepare (ev : NeedSupply.SpreadEval) (hev : ∀ e c v, Disc R (ev e c v))
@@ -351,6 +360,7 @@ theorem disc_projectionStep (project : NeedSuspension → EvalM (Option Algorith
       -- the `projecting` mark, a frame
       have k1 : R s.needs (KatLang.NeedControl.Projection.setCallable a .projecting s).needs :=
         Records.frame (R := R) s.needs a (fun c => { c with callable := .projecting }) (fun _ => rfl) (fun _ => rfl)
+          (fun _ => rfl)
       have k2 := hp cell.suspension (KatLang.NeedControl.Projection.setCallable a .projecting s)
       generalize hr : (project cell.suspension).runState
         (KatLang.NeedControl.Projection.setCallable a .projecting s) = r at k2
@@ -360,7 +370,7 @@ theorem disc_projectionStep (project : NeedSuspension → EvalM (Option Algorith
       | false =>
         rw [KatLang.NeedControl.Projection.unprojected_publishes project a s t cell outcome hc hs hr hinc]
         exact Records.trans k12 (Records.frame (R := R) t.needs a
-          (fun c => { c with callable := .projected outcome }) (fun _ => rfl) (fun _ => rfl))
+          (fun c => { c with callable := .projected outcome }) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl))
       | true =>
         have hrun : (NeedProjection.step project a).runState s = (.error .fuelExhausted, t) := by
           simp only [NeedProjection.step, bind_run, get_run, hc, hs, EvalM.modify_runState]
@@ -434,7 +444,7 @@ theorem disc_receiverCell (a : Nat) : Disc R (NeedLink.receiverCell a) := by
             with ⟨_ | x, u⟩ <;> rw [hsu] at k
           · exact k
           · exact Records.trans k (Records.frame (R := R) u.needs a
-              (fun cell => { cell with receiver := some x }) (fun _ => rfl) (fun _ => rfl))
+              (fun cell => { cell with receiver := some x }) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl))
       | ready v =>
         apply hother (.illegalInEval "not a link")
         simp only [NeedLink.receiverCell, bind_run, get_run, hc, hrec, hsusp]; rfl
@@ -583,13 +593,13 @@ theorem disc_step (ev : Expr → EvalCtx → ValEnv → EvalM CountedResult)
     split
     · exact At.of_disc (disc_lift _)
     · exact At.of_disc (disc_throw _)
-    · -- both writes are VALUE-state writes: frames for the suspension and the callee record
+    · -- both writes are VALUE-state writes of a state other than `suspended` (`Records.stateWrite`)
       have hX := (disc_suspendedValue ev route demand hev hspread htarget hnormal hdispatch
           hclassify hproject hdemand a cell.suspension hW).attempt
       unfold At
       simp only [bind_run, EvalM.modify_runState]
       have k1 : R st.needs (st.needs.modify a (fun cell => { cell with state := .evaluating })) :=
-        Records.frame _ a _ (fun _ => rfl) (fun _ => rfl)
+        Records.stateWrite _ a .evaluating (by nofun)
       have k2 := hX { st with needs := st.needs.modify a (fun cell => { cell with state := .evaluating }) }
       generalize (evalAttempt (NeedDemand.suspendedValue ev route demand a cell.suspension)).runState
         { st with needs := st.needs.modify a (fun cell => { cell with state := .evaluating }) } = r at k2 ⊢
@@ -599,8 +609,8 @@ theorem disc_step (ev : Expr → EvalCtx → ValEnv → EvalM CountedResult)
       | ok outcome =>
         dsimp only
         rw [lift_run]
-        exact Records.trans (Records.trans k1 k2) (Records.frame (R := R) t.needs a
-          (fun cell => { cell with state := .completed outcome }) (fun _ => rfl) (fun _ => rfl))
+        exact Records.trans (Records.trans k1 k2)
+          (Records.stateWrite (R := R) t.needs a (.completed outcome) (by nofun))
   · exact At.of_disc (disc_throw _)
 theorem disc_reify (a : Nat) : Disc R (NeedPlan.reify a) :=
   disc_of_needs _ (fun s => by rw [reify_inert])
