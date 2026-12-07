@@ -194,6 +194,8 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   structural-miss control and two ordinary-source controls judged by `exposureAgrees`. They bring the total to 340
   cases, all comparable (132 with pre-wired parents): 84 cases guard `exposureAgrees`, the same 78 also guard the
   control, and the 581 named cache guards are 396 on the 196 successful cases and 185 on the 144 failing cases. Each successful case also has a structural guard, with two additional negative cross-checks for HP-17a/b.
+  Since the owner decision of 2026-12-07 the refusals of named aliases carry the reason `namedAliasReuse`: the payload
+  guards of HP-19a, c, d, e, p, u, x, z, HP-20a, d, f, h, HP-22b, e, g and HP-32f/g append it; no case, count or floor changed.
   The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (340),
   `MinimumComparableCasesWithPreWiredParents` (132) and `MinimumSuccessCacheGuards` (396).
   Each coverage-drop control subtracts one from its measured metric and requires the reduced corpus to fall

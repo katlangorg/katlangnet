@@ -77,19 +77,21 @@ public static partial class Evaluator
 
         /// <summary>
         /// WHAT A DETACHED REUSE REPORTS (Lean <c>aliasReuseRefusal</c>): the
-        /// <see cref="EvalError.LocalOnlyProperty"/> of the alias's own property, with its stored exposure,
-        /// or, for an alias that is no property of its declaring scope (an inline alias block), Lean's
-        /// placeholders: the name <see cref="UnnamedAliasName"/> and
-        /// <see cref="PropertyExposure.LocalOnlyConditionalAlgorithm"/>, with the refusal's own reason
-        /// <see cref="LocalOnlyPropertyReason.UnnamedAliasReuse"/> (owner decision of 2026-12-04). The
-        /// reason is set here and nowhere else: a host-built conditional member can have the same
-        /// description and name, and its refusal keeps <see cref="LocalOnlyPropertyReason.Exposure"/>.
+        /// <see cref="EvalError.LocalOnlyProperty"/> of the alias's own property, with its actual name, its
+        /// stored exposure (exported or local-only) and its required names, and the refusal's own reason
+        /// <see cref="LocalOnlyPropertyReason.NamedAliasReuse"/> (owner decision of 2026-12-07); or, for an
+        /// alias that is no property of its declaring scope (an inline alias block), Lean's placeholders: the
+        /// name <see cref="UnnamedAliasName"/> and <see cref="PropertyExposure.LocalOnlyConditionalAlgorithm"/>,
+        /// with the reason <see cref="LocalOnlyPropertyReason.UnnamedAliasReuse"/> (owner decision of
+        /// 2026-12-04). Both reasons are set here and nowhere else: a direct access to a local-only member,
+        /// or a host-built conditional member with the same description and name, keeps
+        /// <see cref="LocalOnlyPropertyReason.Exposure"/>.
         /// Built when it is reported, from the alias the cell's row was entered under (the head
         /// of the row's context), so the record keeps no reference of its own to it.
         /// </summary>
         internal EvalError Refusal()
             => Cell?.Suspension?.Caller.Head is Algorithm.Alias alias && AliasOwnProperty(alias, _budget) is { } property
-                ? LocalOnlyPropertyError(DetachedReuseDescription, property)
+                ? LocalOnlyPropertyError(DetachedReuseDescription, property, LocalOnlyPropertyReason.NamedAliasReuse)
                 : new EvalError.LocalOnlyProperty(DetachedReuseDescription, UnnamedAliasName, PropertyExposure.LocalOnlyConditionalAlgorithm)
                 {
                     Reason = LocalOnlyPropertyReason.UnnamedAliasReuse,

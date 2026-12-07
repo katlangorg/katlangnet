@@ -98,6 +98,7 @@ def exposureKind : PropExposure -> String
 def reasonNames : LocalOnlyReason -> List String
   | .exposure => []
   | .unnamedAliasReuse => ["unnamedAliasReuse"]
+  | .namedAliasReuse => ["namedAliasReuse"]
 
 partial def sharedError : Error -> Option SharedErrorPayload
   | .withContext _ inner => sharedError inner
@@ -201,6 +202,9 @@ def errorObs (c : ProgramCase) : SharedErrorObservation :=
 #guard sharedError (.localOnlyProperty "object" "x" (.localCapturedAncestorParams ["a"])) == (some { kind := "localOnlyProperty", names := ["x", "captured"], counts := [] })
 #guard sharedError (.localOnlyProperty "an enclosing call" "alias" .localConditional .unnamedAliasReuse) == (some { kind := "localOnlyProperty", names := ["alias", "conditional", "unnamedAliasReuse"], counts := [] })
 #guard sharedError (.localOnlyProperty "an enclosing call" "alias" .localConditional .exposure) == (some { kind := "localOnlyProperty", names := ["alias", "conditional"], counts := [] })
+#guard sharedError (.localOnlyProperty "an enclosing call" "A" .exported .namedAliasReuse) == (some { kind := "localOnlyProperty", names := ["A", "exported", "namedAliasReuse"], counts := [] })
+#guard sharedError (.localOnlyProperty "an enclosing call" "A" (.localCapturedAncestorParams ["y"]) .namedAliasReuse) == (some { kind := "localOnlyProperty", names := ["A", "captured", "namedAliasReuse"], counts := [] })
+#guard sharedError (.localOnlyProperty "an enclosing call" "A" .exported .exposure) == (some { kind := "localOnlyProperty", names := ["A", "exported"], counts := [] })
 #guard sharedError (.ambiguousOpen "x" ["M", "N"]) == (some { kind := "ambiguousOpen", names := ["x"], counts := [] })
 #guard sharedError (.duplicateProperty "x") == (some { kind := "duplicateProperty", names := ["x"], counts := [] })
 #guard sharedError (.unresolvedImplicitParams ["z", "a"]) == (some { kind := "unresolvedImplicitParams", names := ["z", "a"], counts := [] })

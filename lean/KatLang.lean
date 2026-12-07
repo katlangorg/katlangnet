@@ -652,18 +652,24 @@ inductive MissingOutputOrigin where
   | nested
   deriving Repr, DecidableEq
 
-/-- WHY a `localOnlyProperty` refusal refuses where its exposure does not say (owner decision of
-    2026-12-04; C# `LocalOnlyPropertyReason`, the public `EvalError.LocalOnlyProperty.Reason`).
+/-- WHY a `localOnlyProperty` refusal refuses where its exposure does not say (owner decisions of
+    2026-12-04, unnamed aliases, and 2026-12-07, named aliases; C# `LocalOnlyPropertyReason`, the
+    public `EvalError.LocalOnlyProperty.Reason`).
     `exposure`, the DEFAULT: the refusal's exposure (with its required names) states the reason.
-    Every refusal but the one below has it, and so has a refusal written with the three earlier
-    fields alone: nothing assigns the other reason from a refusal's names or exposure.
+    Every refusal but the two alias reuse refusals below has it, and so has a refusal written with
+    the three earlier fields alone: nothing assigns another reason from a refusal's names or
+    exposure.
     `unnamedAliasReuse`: a detached reader's reuse of the retained binding cell of an alias with
     no property of its own (an inline alias block) is refused because the cell read an input of an
     enclosing call (ledger R-1; `aliasReuseRefusal`). Its name `alias` and its `.localConditional`
-    exposure are placeholders, not facts about a declaration. -/
+    exposure are placeholders, not facts about a declaration.
+    `namedAliasReuse`: the same refusal for an alias WITH a property of its own. Its name and
+    exposure are that property's, exported or local-only, and the exposure states the declaration,
+    not the reason: the reuse is refused because the cell read an input of an enclosing call. -/
 inductive LocalOnlyReason where
   | exposure
   | unnamedAliasReuse
+  | namedAliasReuse
   deriving Repr, DecidableEq
 
 inductive Error where
@@ -673,7 +679,9 @@ inductive Error where
   /-- Object desc, property name, exposure and the refusal's `LocalOnlyReason`. The reason
       defaults to `.exposure`, so a refusal written with three arguments has that reason. In a
       PATTERN Lean fills an omitted defaulted argument with its default, so a three-argument
-      pattern matches the `.exposure` reason only: a pattern names the reason or writes `..`. -/
+      pattern matches the `.exposure` reason only: a pattern names the reason or writes `..`
+      (the C# guard `LeanLocalOnlyReasonPatternTests` rejects a three-argument pattern in the
+      maintained Lean sources and in the C# emitters of Lean text). -/
   | localOnlyProperty : String -> Ident -> PropExposure -> (reason : LocalOnlyReason := .exposure) -> Error
   | notAnAlgorithm   : String -> Error          -- an invoking position received no callable identity (Q-06)
   | illegalInOpen    : String -> Error                -- semantic restriction (e.g., builtin not allowed)
@@ -8594,15 +8602,17 @@ def aliasCellContext (wired : Algorithm) (ctx : EvalCtx) (state : EvalState) : E
     | none => ctx
 
 /-- WHAT A DETACHED REUSE OF THE ALIAS'S BINDING CELL REPORTS (ledger R-1, `CellInputs.refusal`): the
-    alias's own name and exposure in `localOnlyProperty`. The description refers to the enclosing
-    input on which reuse depends. A root alias can record such an input too. An alias with no
-    property of its own has no name or exposure to report: it uses the placeholders `alias` and
-    `.localConditional`, and the refusal's own reason `.unnamedAliasReuse` (owner decision of
-    2026-12-04), which a refusal of a conditional family's member named `alias` does not have.
-    C#: `Evaluator.AliasCellInputs.Refusal`. -/
+    alias's own name and declared exposure in `localOnlyProperty`, exported or local-only, with the
+    refusal's own reason `.namedAliasReuse` (owner decision of 2026-12-07): the exposure names the
+    declaration and does not explain the refusal. The description refers to the enclosing input on
+    which reuse depends. A root alias can record such an input too. An alias with no property of its
+    own has no name or exposure to report: it uses the placeholders `alias` and `.localConditional`,
+    and the reason `.unnamedAliasReuse` (owner decision of 2026-12-04), which a refusal of a
+    conditional family's member named `alias` does not have. Every other refusal keeps the default
+    `.exposure`. C#: `Evaluator.AliasCellInputs.Refusal`. -/
 def aliasReuseRefusal (wired : Algorithm) : Error :=
   match aliasOwnProperty? wired with
-  | some property => Error.localOnlyProperty detachedReadDescription property.name property.exposure
+  | some property => Error.localOnlyProperty detachedReadDescription property.name property.exposure .namedAliasReuse
   | none => Error.localOnlyProperty detachedReadDescription "alias" .localConditional .unnamedAliasReuse
 
 /-- Opens the INPUT RECORD of the retained binding cell at `address` (ledger R-1): no read yet, under

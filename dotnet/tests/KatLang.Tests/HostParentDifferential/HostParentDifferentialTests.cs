@@ -1976,8 +1976,10 @@ public class HostParentDifferentialTests
     /// decision C# recorded the selected member while the route was only classified, so HP-32a/c/d refused A's reuse with
     /// <c>[A, exported]</c> and published nothing, HP-32b did the same at <c>B(1)</c>, and HP-32e refused it at <c>B(3)</c>
     /// with P alone published. The controls HP-32f/g (the access recorded before the judgment) and HP-32h/i (no retained
-    /// cell) observe the same before and after. The harness compares values and shared error payloads across the five
-    /// C# routes, named publications on the generic and optimized routes, and the total on the suspending async route.
+    /// cell) observe the same before and after; since the owner decision of 2026-12-07 the refusal of HP-32f/g ends with the
+    /// reason <c>namedAliasReuse</c>, because A is an alias with a property of its own. The harness compares values and
+    /// shared error payloads across the five C# routes, named publications on the generic and optimized routes, and the
+    /// total on the suspending async route.
     /// The generated guards check the corresponding Lean observations.
     /// </summary>
     [Theory]
@@ -1986,8 +1988,8 @@ public class HostParentDifferentialTests
     [InlineData("HP-32c", "ok raw=S[7, L[6], 5, L[6]] n=4", null, new string[0], "P=1 Q=0", 1)]
     [InlineData("HP-32d", "ok raw=S[7, L[6], 5, L[6]] n=4", null, new string[0], "P=1 Q=0", 1)]
     [InlineData("HP-32e", "ok raw=S[7, L[6], L[6], 1, L[6]] n=5", null, new string[0], "P=1 Q=0 P2=1", 2)]
-    [InlineData("HP-32f", "err localOnlyProperty", "localOnlyProperty", new[] { "A", "exported" }, "P=0 Q=0", 0)]
-    [InlineData("HP-32g", "err localOnlyProperty", "localOnlyProperty", new[] { "A", "exported" }, "P=0 Q=0", 0)]
+    [InlineData("HP-32f", "err localOnlyProperty", "localOnlyProperty", new[] { "A", "exported", "namedAliasReuse" }, "P=0 Q=0", 0)]
+    [InlineData("HP-32g", "err localOnlyProperty", "localOnlyProperty", new[] { "A", "exported", "namedAliasReuse" }, "P=0 Q=0", 0)]
     [InlineData("HP-32h", "ok raw=1 n=1", null, new string[0], "Held=1", 1)]
     [InlineData("HP-32i", "err div0", "div0", new string[0], "Held=1", 1)]
     public void AlgorithmRouteClassificationWitnesses_CSharpObservesLeansOutcome(
@@ -2022,9 +2024,9 @@ public class HostParentDifferentialTests
     [InlineData("algorithm-route-argument-count-permits-binding-reuse", "HP-32a",
         "ok raw=S[7, L[6], 1, L[6]] n=4", null, new string[0], "P=1 Q=0")]
     [InlineData("algorithm-route-value-use-refuses-binding-reuse", "HP-32f",
-        "err localOnlyProperty", "localOnlyProperty", new[] { "A", "exported" }, "P=0 Q=0")]
+        "err localOnlyProperty", "localOnlyProperty", new[] { "A", "exported", "namedAliasReuse" }, "P=0 Q=0")]
     [InlineData("algorithm-route-dot-form-refuses-binding-reuse", "HP-32g",
-        "err localOnlyProperty", "localOnlyProperty", new[] { "A", "exported" }, "P=0 Q=0")]
+        "err localOnlyProperty", "localOnlyProperty", new[] { "A", "exported", "namedAliasReuse" }, "P=0 Q=0")]
     public void AlgorithmRoutePortableCases_AreTheReviewedWitnessPrograms(
         string specId, string hostId, string neutral, string? kind, string[] names, string publications)
     {

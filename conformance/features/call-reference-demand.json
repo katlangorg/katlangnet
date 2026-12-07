@@ -173,7 +173,8 @@
       "kind": "localOnlyProperty",
       "names": [
         "A",
-        "exported"
+        "exported",
+        "namedAliasReuse"
       ],
       "counts": []
     },
@@ -194,7 +195,8 @@
       "kind": "localOnlyProperty",
       "names": [
         "A",
-        "exported"
+        "exported",
+        "namedAliasReuse"
       ],
       "counts": []
     },

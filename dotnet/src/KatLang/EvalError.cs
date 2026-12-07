@@ -252,9 +252,10 @@ public closed record EvalError
     /// Property exists but is local-only and the access site lies outside an owner of what it
     /// captures (structural dot access, an <c>open</c> path step, or an <c>open</c>-provided name),
     /// or is declared only inside a conditional family's branches; or a detached reader's reuse of a
-    /// retained runtime-alias binding cell is refused, naming the alias with its own exposure, which
-    /// may be <see cref="PropertyExposure.Exported"/>. An alias with no property of its own (an inline
-    /// alias block) has no name or exposure to report: its refusal has the
+    /// retained runtime-alias binding cell is refused. That refusal names the alias with its own
+    /// declared exposure, which may be <see cref="PropertyExposure.Exported"/>, and has the
+    /// <see cref="Reason"/> <see cref="LocalOnlyPropertyReason.NamedAliasReuse"/>. An alias with no
+    /// property of its own (an inline alias block) has no name or exposure to report: its refusal has the
     /// <see cref="Reason"/> <see cref="LocalOnlyPropertyReason.UnnamedAliasReuse"/> and the placeholder
     /// name <c>alias</c> and exposure <see cref="PropertyExposure.LocalOnlyConditionalAlgorithm"/>, which
     /// identify no declaration. Lean: <c>localOnlyProperty</c> with its <c>LocalOnlyReason</c>.
@@ -263,11 +264,11 @@ public closed record EvalError
     {
         /// <summary>
         /// Why the refusal was made where <see cref="Exposure"/> does not say (Lean <c>LocalOnlyReason</c>):
-        /// <see cref="LocalOnlyPropertyReason.UnnamedAliasReuse"/> only for the reuse refusal of an alias
-        /// with no property of its own, set where the evaluator refuses that reuse. An error constructed
-        /// from the other fields alone has <see cref="LocalOnlyPropertyReason.Exposure"/>, whatever its
-        /// names and exposure. Part of the error's equality, so a copy keeps it and a reconstruction
-        /// sets it.
+        /// <see cref="LocalOnlyPropertyReason.NamedAliasReuse"/> for the reuse refusal of an alias with a
+        /// property of its own and <see cref="LocalOnlyPropertyReason.UnnamedAliasReuse"/> for an alias with
+        /// none, both set only where the evaluator refuses that reuse. An error constructed from the other
+        /// fields alone has <see cref="LocalOnlyPropertyReason.Exposure"/>, whatever its names and exposure.
+        /// Part of the error's equality, so a copy keeps it and a reconstruction sets it.
         /// </summary>
         public LocalOnlyPropertyReason Reason { get; init; }
 
@@ -893,15 +894,15 @@ public closed record EvalError
 /// <summary>
 /// Why an <see cref="EvalError.LocalOnlyProperty"/> refusal was made where its
 /// <see cref="EvalError.LocalOnlyProperty.Exposure"/> does not say (Lean <c>LocalOnlyReason</c>; owner
-/// decision of 2026-12-04). The error code stays <see cref="KatLangErrorCode.LocalOnlyProperty"/> for
-/// every reason, so a host that classifies by code alone handles each the same way.
+/// decisions of 2026-12-04 and 2026-12-07). The error code stays <see cref="KatLangErrorCode.LocalOnlyProperty"/>
+/// for every reason, so a host that classifies by code alone handles each the same way.
 /// </summary>
 public enum LocalOnlyPropertyReason
 {
     /// <summary>
     /// The refusal's exposure, with its required parameter names, states the reason. Every refusal
-    /// has it except the one below, and so does an error constructed without a reason: nothing
-    /// assigns another reason from an error's names, exposure or message.
+    /// has it except the two alias reuse refusals below, and so does an error constructed without a
+    /// reason: nothing assigns another reason from an error's names, exposure or message.
     /// </summary>
     Exposure = 0,
 
@@ -914,4 +915,15 @@ public enum LocalOnlyPropertyReason
     /// refusal has the <see cref="Exposure"/> reason.
     /// </summary>
     UnnamedAliasReuse = 1,
+
+    /// <summary>
+    /// A detached reader may not reuse the retained binding of an alias that is a property of its
+    /// declaring scope, because the binding depends on an input from an enclosing call (ledger R-1;
+    /// owner decision of 2026-12-07). The refusal carries the alias's actual name and its declared
+    /// exposure, <see cref="PropertyExposure.Exported"/> or local-only, with its required parameter
+    /// names. That exposure describes the declaration and does not explain the refusal: an exported alias is
+    /// refused too. Direct access to a local-only member is no reuse and keeps the
+    /// <see cref="Exposure"/> reason.
+    /// </summary>
+    NamedAliasReuse = 2,
 }

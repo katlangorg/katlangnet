@@ -170,6 +170,7 @@ internal static class LeanObsTemplate
         def reasonNames : LocalOnlyReason -> List String
           | .exposure => []
           | .unnamedAliasReuse => ["unnamedAliasReuse"]
+          | .namedAliasReuse => ["namedAliasReuse"]
 
         partial def sharedError : Error -> Option SharedErrorPayload
           | .withContext _ inner => sharedError inner

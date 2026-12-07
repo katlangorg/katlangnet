@@ -71,11 +71,13 @@ What is proved here (all about the production definitions):
    the channel does not run, so no effect of the cell is executed (`reuseRetainedCell_refused`).
    SHARING: every other reader is admitted — the input records alone change — and the channel runs
    served from there (`reuseRetainedCell_admitted`).
-6. THE REFUSAL'S REASON (owner decision of 2026-12-04): an alias with no property of its own is
-   refused with the placeholders and the reason `.unnamedAliasReuse` (`aliasReuseRefusal_unnamed`), an
-   alias with a property of its own with that property's name and exposure and the default reason
-   (`aliasReuseRefusal_named`), and a refusal written with its three earlier fields has the default
-   reason (`localOnlyProperty_default_reason`).
+6. THE REFUSAL'S REASON (owner decisions of 2026-12-04 and 2026-12-07): an alias with no property of
+   its own is refused with the placeholders and the reason `.unnamedAliasReuse`
+   (`aliasReuseRefusal_unnamed`), an alias with a property of its own with that property's name and
+   declared exposure, exported or local-only, and the reason `.namedAliasReuse`
+   (`aliasReuseRefusal_named`), so no alias reuse refusal has the default reason
+   (`aliasReuseRefusal_reason_ne_exposure`), and a refusal written with its three earlier fields has the
+   default reason (`localOnlyProperty_default_reason`).
 
 What is NOT proved: that the notes a run makes are ALL the input reads of a cell's computation in the
 sense of an independent trace semantics (there is none to compare with — the guards and the C# tests
@@ -558,10 +560,10 @@ theorem judge_outcome (cell : Nat) (ctx : EvalCtx) (s : EvalState) :
   · exact .inl ⟨e, he⟩
   · exact .inr ⟨inputs, hi⟩
 
-/-! ## 6. The refusal's reason (owner decision of 2026-12-04) -/
+/-! ## 6. The refusal's reason (owner decisions of 2026-12-04 and 2026-12-07) -/
 
 /-- A refusal written with its three earlier fields has the default reason `.exposure`: no refusal
-    receives `.unnamedAliasReuse` from its names or its exposure. -/
+    receives `.unnamedAliasReuse` or `.namedAliasReuse` from its names or its exposure. -/
 theorem localOnlyProperty_default_reason (desc : String) (name : Ident) (exposure : PropExposure) :
     Error.localOnlyProperty desc name exposure = Error.localOnlyProperty desc name exposure .exposure := rfl
 
@@ -574,13 +576,23 @@ theorem aliasReuseRefusal_unnamed (wired : Algorithm) (h : aliasOwnProperty? wir
   unfold aliasReuseRefusal
   rw [h]
 
-/-- The reuse refusal of an alias with a property of its own: that property's name and exposure,
-    with the default reason. -/
+/-- The reuse refusal of an alias with a property of its own: that property's name and declared
+    exposure, whether exported or local-only, with the reason `.namedAliasReuse` (owner decision of
+    2026-12-07), which no other refusal site gives (C# `Evaluator.AliasCellInputs.Refusal`). -/
 theorem aliasReuseRefusal_named (wired : Algorithm) (property : PropDef)
     (h : aliasOwnProperty? wired = some property) :
     aliasReuseRefusal wired =
-      Error.localOnlyProperty detachedReadDescription property.name property.exposure .exposure := by
+      Error.localOnlyProperty detachedReadDescription property.name property.exposure .namedAliasReuse := by
   unfold aliasReuseRefusal
   rw [h]
+
+/-- No alias reuse refusal is a refusal its exposure explains: whatever its names and exposure, it
+    differs from every refusal written with the three earlier fields alone, which has the default
+    reason (`localOnlyProperty_default_reason`). -/
+theorem aliasReuseRefusal_reason_ne_exposure (wired : Algorithm) (desc : String) (name : Ident)
+    (exposure : PropExposure) :
+    aliasReuseRefusal wired ≠ Error.localOnlyProperty desc name exposure := by
+  unfold aliasReuseRefusal
+  split <;> simp
 
 end KatLang.RetainedCellReuse

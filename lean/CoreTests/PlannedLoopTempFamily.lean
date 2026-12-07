@@ -88,6 +88,7 @@ def exposureKind : PropExposure -> String
 def reasonNames : LocalOnlyReason -> List String
   | .exposure => []
   | .unnamedAliasReuse => ["unnamedAliasReuse"]
+  | .namedAliasReuse => ["namedAliasReuse"]
 
 partial def sharedError : Error -> Option SharedErrorPayload
   | .withContext _ inner => sharedError inner

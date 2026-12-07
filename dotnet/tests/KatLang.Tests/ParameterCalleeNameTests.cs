@@ -242,6 +242,7 @@ public class ParameterCalleeNameTests
     {
         LocalOnlyPropertyReason.Exposure => "",
         LocalOnlyPropertyReason.UnnamedAliasReuse => " unnamedAliasReuse",
+        LocalOnlyPropertyReason.NamedAliasReuse => " namedAliasReuse",
         var other => $" other {other}",
     };
 }

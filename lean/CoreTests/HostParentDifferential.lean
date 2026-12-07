@@ -130,6 +130,7 @@ def exposureKind : PropExposure -> String
 def reasonNames : LocalOnlyReason -> List String
   | .exposure => []
   | .unnamedAliasReuse => ["unnamedAliasReuse"]
+  | .namedAliasReuse => ["namedAliasReuse"]
 
 partial def sharedError : Error -> Option SharedErrorPayload
   | .withContext _ inner => sharedError inner
@@ -2709,7 +2710,7 @@ def hp_18u : Expr :=
 def hp_19a : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Inc" (alg ["n"] [] [] [(.binary .add (.param "n") (.num 1))]), privateProp "Dbl" (alg ["n"] [] [] [(.binary .mul (.param "n") (.num 2))]), privateProp "Sel" (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Dbl") [.num 0])])])]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.param "y"]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2])]))
 #guard obs hp_19a == "err localOnlyProperty"
-#guard errorObs hp_19a == .matched (some { kind := "localOnlyProperty", names := ["A", "captured"], counts := [] })
+#guard errorObs hp_19a == .matched (some { kind := "localOnlyProperty", names := ["A", "captured", "namedAliasReuse"], counts := [] })
 #guard cacheEntries hp_19a "P" == some 0
 #guard cacheTotal hp_19a == some 0
 #guard openConsumptions hp_19a == some []
@@ -2743,7 +2744,7 @@ def hp_19b : Expr :=
 def hp_19c : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "G" (alg ["v"] [] [] [(.binary .add (.param "v") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.param "y") "G" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.resolve "A") (.num 0))])] [(.binary .add (.resolve "A") (.num 0)), .resolve "P"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2])]))
 #guard obs hp_19c == "err localOnlyProperty"
-#guard errorObs hp_19c == .matched (some { kind := "localOnlyProperty", names := ["A", "captured"], counts := [] })
+#guard errorObs hp_19c == .matched (some { kind := "localOnlyProperty", names := ["A", "captured", "namedAliasReuse"], counts := [] })
 #guard cacheEntries hp_19c "P" == some 0
 #guard cacheTotal hp_19c == some 0
 #guard openConsumptions hp_19c == some []
@@ -2760,7 +2761,7 @@ def hp_19c : Expr :=
 def hp_19d : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Inc" (alg ["n"] [] [] [(.binary .add (.param "n") (.num 1))]), privateProp "Dbl" (alg ["n"] [] [] [(.binary .mul (.param "n") (.num 2))]), privateProp "Sel" (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Dbl") [.num 0])])])]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.resolve "Sel") [.param "y"])])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "L") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [(.dotCall (.resolve "L") "Algorithm" (some [.num 5])), (.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2])]))
 #guard obs hp_19d == "err localOnlyProperty"
-#guard errorObs hp_19d == .matched (some { kind := "localOnlyProperty", names := ["A", "captured"], counts := [] })
+#guard errorObs hp_19d == .matched (some { kind := "localOnlyProperty", names := ["A", "captured", "namedAliasReuse"], counts := [] })
 #guard cacheEntries hp_19d "L" == some 1
 #guard cacheEntries hp_19d "P" == some 0
 #guard cacheTotal hp_19d == some 1
@@ -2778,7 +2779,7 @@ def hp_19d : Expr :=
 def hp_19e : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Inc" (alg ["n"] [] [] [(.binary .add (.param "n") (.num 1))]), privateProp "Dbl" (alg ["n"] [] [] [(.binary .mul (.param "n") (.num 2))]), privateProp "Sel" (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Dbl") [.num 0])])])]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "B" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.param "y"]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "B") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [(.call (.resolve "B") [.num 5]), (.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2])]))
 #guard obs hp_19e == "err localOnlyProperty"
-#guard errorObs hp_19e == .matched (some { kind := "localOnlyProperty", names := ["A", "captured"], counts := [] })
+#guard errorObs hp_19e == .matched (some { kind := "localOnlyProperty", names := ["A", "captured", "namedAliasReuse"], counts := [] })
 #guard cacheEntries hp_19e "P" == some 0
 #guard cacheTotal hp_19e == some 0
 #guard openConsumptions hp_19e == some []
@@ -2974,7 +2975,7 @@ def hp_19o : Expr :=
 def hp_19p : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Mk") [.num 5]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.index (.resolve "A") [.num 1]) (.num 0))]), { (privateLocalProp "Q" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.index (.resolve "P") [.num 0]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "Mk" (.localCapturedAncestorParams ["y"]) (alg ["v"] [] [{ (privateLocalProp "Z" (.localCapturedAncestorParams ["y"]) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.listLiteral [.num 1, .num 2]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.binary .add (.param "n") (.param "y"))]))]))])) with requiredOwnerDepths := some [("y", some 1)] }] [(.call (.resolve "Cap") [(.call (.resolve "Z") [])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.dotCall (.resolve "A") "count" none), (.index (.resolve "A") [.num 1]), .resolve "P"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2])]))
 #guard obs hp_19p == "err localOnlyProperty"
-#guard errorObs hp_19p == .matched (some { kind := "localOnlyProperty", names := ["A", "captured"], counts := [] })
+#guard errorObs hp_19p == .matched (some { kind := "localOnlyProperty", names := ["A", "captured", "namedAliasReuse"], counts := [] })
 #guard cacheEntries hp_19p "P" == some 0
 #guard cacheEntries hp_19p "Z" == some 1
 #guard cacheTotal hp_19p == some 1
@@ -3068,7 +3069,7 @@ def hp_19t : Expr :=
 def hp_19u : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "G" (.localCapturedAncestorParams ["y"]) (alg ["x"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "x") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.dotCall (.resolve "Box") "G" (some [.num 0]))]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_19u == "err localOnlyProperty"
-#guard errorObs hp_19u == .matched (some { kind := "localOnlyProperty", names := ["A", "captured"], counts := [] })
+#guard errorObs hp_19u == .matched (some { kind := "localOnlyProperty", names := ["A", "captured", "namedAliasReuse"], counts := [] })
 #guard cacheEntries hp_19u "P" == some 0
 #guard cacheTotal hp_19u == some 0
 #guard openConsumptions hp_19u == some []
@@ -3119,7 +3120,7 @@ def hp_19w : Expr :=
 def hp_19x : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Mk" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 0])]), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.dotCall (.resolve "Box") "Mk" (some [.num 0])) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_19x == "err localOnlyProperty"
-#guard errorObs hp_19x == .matched (some { kind := "localOnlyProperty", names := ["A", "captured"], counts := [] })
+#guard errorObs hp_19x == .matched (some { kind := "localOnlyProperty", names := ["A", "captured", "namedAliasReuse"], counts := [] })
 #guard cacheEntries hp_19x "P" == some 0
 #guard cacheTotal hp_19x == some 0
 #guard openConsumptions hp_19x == some []
@@ -3153,7 +3154,7 @@ def hp_19y : Expr :=
 def hp_19z : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Effect" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "tick") [])]), privateProp "Sel" (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Cap") [(.call (.resolve "Effect") [])]), (.call (.resolve "Cap") [(.call (.resolve "Effect") [])])])]), privateProp "Same" (alg ["f", "f"] [] [] [.num 0]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.param "y"]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.resolve "A") (.num 0))])] [(.call (.resolve "Same") [.resolve "A", .resolve "A"]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_19z == "err localOnlyProperty"
-#guard errorObs hp_19z == .matched (some { kind := "localOnlyProperty", names := ["A", "captured"], counts := [] })
+#guard errorObs hp_19z == .matched (some { kind := "localOnlyProperty", names := ["A", "captured", "namedAliasReuse"], counts := [] })
 #guard cacheEntries hp_19z "P" == some 0
 #guard cacheTotal hp_19z == some 0
 #guard openConsumptions hp_19z == some []
@@ -3170,7 +3171,7 @@ def hp_19z : Expr :=
 def hp_20a : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [.resolve "Box"] [privateProp "Box" (alg [] [] [{ (publicLocalProp "G" (.localCapturedAncestorParams ["y"]) (alg ["x"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "x") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_20a == "err localOnlyProperty"
-#guard errorObs hp_20a == .matched (some { kind := "localOnlyProperty", names := ["A", "captured"], counts := [] })
+#guard errorObs hp_20a == .matched (some { kind := "localOnlyProperty", names := ["A", "captured", "namedAliasReuse"], counts := [] })
 #guard cacheEntries hp_20a "P" == some 0
 #guard cacheTotal hp_20a == some 0
 #guard openConsumptions hp_20a == some ["A|G|Box|captured(y)@0|"]
@@ -3221,7 +3222,7 @@ def hp_20c : Expr :=
 def hp_20d : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [.resolve "Box"] [privateProp "Box" (alg [] [] [{ (publicLocalProp "G" (.localCapturedAncestorParams ["y"]) (alg ["x"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "x") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), { (privateLocalProp "B" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "B") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [(.call (.resolve "B") [.num 5]), (.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_20d == "err localOnlyProperty"
-#guard errorObs hp_20d == .matched (some { kind := "localOnlyProperty", names := ["A", "captured"], counts := [] })
+#guard errorObs hp_20d == .matched (some { kind := "localOnlyProperty", names := ["A", "captured", "namedAliasReuse"], counts := [] })
 #guard cacheEntries hp_20d "P" == some 0
 #guard cacheTotal hp_20d == some 0
 #guard openConsumptions hp_20d == some ["B|G|Box|captured(y)@0|"]
@@ -3255,7 +3256,7 @@ def hp_20e : Expr :=
 def hp_20f : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Effect" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "tick") [])]), privateProp "Same" (alg ["f", "f"] [] [] [.num 0]), privateProp "F" (alg ["y"] [.resolve "Box"] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.call (.resolve "Cap") [(.call (.resolve "Effect") [])]), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.num 1]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.resolve "A") (.num 0))])] [(.call (.resolve "Same") [.resolve "A", .resolve "A"]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_20f == "err localOnlyProperty"
-#guard errorObs hp_20f == .matched (some { kind := "localOnlyProperty", names := ["A", "captured"], counts := [] })
+#guard errorObs hp_20f == .matched (some { kind := "localOnlyProperty", names := ["A", "captured", "namedAliasReuse"], counts := [] })
 #guard ((runCountedM hp_20f).runState EvalState.empty).2.tickCounter == 0
 #guard cacheEntries hp_20f "P" == some 0
 #guard cacheTotal hp_20f == some 0
@@ -3290,7 +3291,7 @@ def hp_20g : Expr :=
 def hp_20h : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Box") "Sub" none)] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_20h == "err localOnlyProperty"
-#guard errorObs hp_20h == .matched (some { kind := "localOnlyProperty", names := ["A", "captured"], counts := [] })
+#guard errorObs hp_20h == .matched (some { kind := "localOnlyProperty", names := ["A", "captured", "namedAliasReuse"], counts := [] })
 #guard cacheEntries hp_20h "P" == some 0
 #guard cacheTotal hp_20h == some 0
 #guard openConsumptions hp_20h == some ["A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
@@ -3341,7 +3342,7 @@ def hp_22a : Expr :=
 def hp_22b : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [.resolve "L"] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Other" (alg [] [] [publicProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Box") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_22b == "err localOnlyProperty"
-#guard errorObs hp_22b == .matched (some { kind := "localOnlyProperty", names := ["A", "captured"], counts := [] })
+#guard errorObs hp_22b == .matched (some { kind := "localOnlyProperty", names := ["A", "captured", "namedAliasReuse"], counts := [] })
 #guard cacheEntries hp_22b "P" == some 0
 #guard cacheTotal hp_22b == some 0
 #guard openConsumptions hp_22b == some ["A|G|L|exported@|L:Box.Sub[captured(y)]@0"]
@@ -3392,7 +3393,7 @@ def hp_22d : Expr :=
 def hp_22e : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Box") "Sub" none)] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Other" (alg [] [] [publicProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [(.call (.resolve "G") [.num 1]), (.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_22e == "err localOnlyProperty"
-#guard errorObs hp_22e == .matched (some { kind := "localOnlyProperty", names := ["A", "captured"], counts := [] })
+#guard errorObs hp_22e == .matched (some { kind := "localOnlyProperty", names := ["A", "captured", "namedAliasReuse"], counts := [] })
 #guard cacheEntries hp_22e "P" == some 0
 #guard cacheTotal hp_22e == some 0
 #guard openConsumptions hp_22e == some ["A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
@@ -3426,7 +3427,7 @@ def hp_22f : Expr :=
 def hp_22g : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Box") "Sub" none), .resolve "Other"] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "H" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Other" (alg [] [] [publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_22g == "err localOnlyProperty"
-#guard errorObs hp_22g == .matched (some { kind := "localOnlyProperty", names := ["A", "captured"], counts := [] })
+#guard errorObs hp_22g == .matched (some { kind := "localOnlyProperty", names := ["A", "captured", "namedAliasReuse"], counts := [] })
 #guard cacheEntries hp_22g "P" == some 0
 #guard cacheTotal hp_22g == some 0
 #guard openConsumptions hp_22g == some ["A|G|Other|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
@@ -5516,7 +5517,7 @@ def hp_32e : Expr :=
 def hp_32f : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "B") [.num 0]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.param "v"]), (.binary .add (.param "v") (.num 0))])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.call (.dotCall (.resolve "Box") "Algorithm" none) [.num 5])]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "A") [.num 0]), (.call (.resolve "A") [.num 1]), (.call (.resolve "B") [.num 1])]))
 #guard obs hp_32f == "err localOnlyProperty"
-#guard errorObs hp_32f == .matched (some { kind := "localOnlyProperty", names := ["A", "exported"], counts := [] })
+#guard errorObs hp_32f == .matched (some { kind := "localOnlyProperty", names := ["A", "exported", "namedAliasReuse"], counts := [] })
 #guard exposureAgrees hp_32f
 #guard !exposureAgrees (eraseExposure hp_32f)
 #guard cacheEntries hp_32f "P" == some 0
@@ -5528,7 +5529,7 @@ def hp_32f : Expr :=
 def hp_32g : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "B") [.num 0]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.param "v"]), (.dotCall (.dotCall (.call (.resolve "Cap") [.param "v"]) "Arguments" none) "count" none)])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Algorithm" (some [.num 5]))]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "A") [.num 0]), (.call (.resolve "A") [.num 1]), (.call (.resolve "B") [.num 1])]))
 #guard obs hp_32g == "err localOnlyProperty"
-#guard errorObs hp_32g == .matched (some { kind := "localOnlyProperty", names := ["A", "exported"], counts := [] })
+#guard errorObs hp_32g == .matched (some { kind := "localOnlyProperty", names := ["A", "exported", "namedAliasReuse"], counts := [] })
 #guard exposureAgrees hp_32g
 #guard !exposureAgrees (eraseExposure hp_32g)
 #guard cacheEntries hp_32g "P" == some 0

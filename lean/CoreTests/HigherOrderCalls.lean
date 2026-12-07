@@ -2214,6 +2214,7 @@ def pcnExposure : PropExposure -> String
 def pcnReason : KatLang.LocalOnlyReason -> String
   | .exposure => ""
   | .unnamedAliasReuse => " unnamedAliasReuse"
+  | .namedAliasReuse => " namedAliasReuse"
 
 /-- The leaf of the neutral tree: the error kind and its payload. -/
 def pcnNeutralLeaf : Error -> String

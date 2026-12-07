@@ -146,6 +146,15 @@ unchanged. [RetainedCellReuseMessageTests](../../../../dotnet/tests/KatLang.Test
 pins that message, the local-only message of WC1 and that of a local-only
 alias.
 
+> **Update (2026-12-07).** The owner decision of 2026-12-07 gives this refusal
+> the reason `LocalOnlyPropertyReason.NamedAliasReuse` (Lean
+> `LocalOnlyReason.namedAliasReuse`). The WC4 payload is now
+> `[A, exported, namedAliasReuse]`, and the message ends with
+> `Cannot reuse the binding of exported alias 'A' here because it depends on an input from an enclosing call.`
+> The code, the position and the publications are unchanged; the text above
+> records the revision of 2026-12-02. The current record is item 15 of R-1 in
+> [decision-lineages.md](../../../constitution/decision-lineages.md).
+
 The current records are row R-1 of the
 [formal correspondence ledger](../../formal-correspondence-ledger.md), "From
 ordinary source" in the R-1 section of

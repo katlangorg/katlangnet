@@ -159,6 +159,7 @@ internal sealed record MetamorphicErrorDetail(
     {
         LocalOnlyPropertyReason.Exposure => [],
         LocalOnlyPropertyReason.UnnamedAliasReuse => ["unnamedAliasReuse"],
+        LocalOnlyPropertyReason.NamedAliasReuse => ["namedAliasReuse"],
         _ => throw new ArgumentOutOfRangeException(nameof(reason)),
     };
 }

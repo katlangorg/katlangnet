@@ -43,6 +43,9 @@ lean.AppendLine("""
     #guard obs runWC1 == obs runW && errorObs runWC1 == errorObs runW
     #guard obs runWC2 == "ok raw=S[7, L[6], L[6], 1, 6] n=5"
     #guard cacheEntries runWC2 "P" == some 1 && cacheEntries runWC2 "Q" == some 0
+    #guard obs runWC4 == "err localOnlyProperty"
+    #guard errorObs runWC4 == .matched (some { kind := "localOnlyProperty", names := ["A", "exported", "namedAliasReuse"] })
+    #guard cacheTotal runWC4 == some 0
     #eval match runResult treeW with | .error e => reprStr e | .ok _ => "success"
     #eval repr (memberExposures treeOriginal)
     #eval repr (memberExposures treeW)

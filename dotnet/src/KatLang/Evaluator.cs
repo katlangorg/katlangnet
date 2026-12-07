@@ -2983,9 +2983,14 @@ public static partial class Evaluator
         return new EvalError.AmbiguousOpen(name, SafeReadOnlyCollection.OverList(providers));
     }
 
-    /// <summary>The ONE constructor of the captured-member refusal, carrying the required names for the report.</summary>
-    private static EvalError.LocalOnlyProperty LocalOnlyPropertyError(string objectDesc, Property member)
-        => new(objectDesc, member.Name, member.Exposure) { RequiredParameters = member.RequiredAncestorParameters };
+    /// <summary>
+    /// The ONE constructor of the captured-member refusal, carrying the required names for the report. Every
+    /// access refusal has the default <paramref name="reason"/>; only the retained alias's reuse refusal
+    /// (<see cref="AliasCellInputs.Refusal"/>) passes <see cref="LocalOnlyPropertyReason.NamedAliasReuse"/>.
+    /// </summary>
+    private static EvalError.LocalOnlyProperty LocalOnlyPropertyError(string objectDesc, Property member,
+        LocalOnlyPropertyReason reason = LocalOnlyPropertyReason.Exposure)
+        => new(objectDesc, member.Name, member.Exposure) { RequiredParameters = member.RequiredAncestorParameters, Reason = reason };
 
     /// <summary>
     /// Lean: lookupInParentsStructuralProperty. The BINDING lookup of the parent chain, the half of

@@ -97,7 +97,7 @@ counted arity, branch input arity and branch output arity stay distinct.
 | unknownName | UnknownName | unknownName | Comparable: name | None |
 | unknownProperty | UnknownProperty | unknownProperty | Partial: property name | Rendered object description |
 | notPublicProperty | NotPublicProperty | notPublicProperty | Partial: property name | Rendered object description |
-| localOnlyProperty | LocalOnlyProperty | localOnlyProperty | Partial. The names list holds the property name and exposure kind, followed by `unnamedAliasReuse` for that reason. | Object description and required parameter names. Lean embeds the names in the exposure and C# exposes them through the optional `RequiredParameters`. |
+| localOnlyProperty | LocalOnlyProperty | localOnlyProperty | Partial. The names list holds the property name and exposure kind, followed by `unnamedAliasReuse` or `namedAliasReuse` for those reasons. | Object description and required parameter names. Lean embeds the names in the exposure and C# exposes them through the optional `RequiredParameters`. |
 | ambiguousOpen | AmbiguousOpen | ambiguousOpen | Partial: name | Rendered provider descriptions |
 | duplicateProperty | DuplicateProperty | duplicateProperty | Comparable: name | None |
 | unresolvedImplicitParams | UnresolvedImplicitParams | unresolvedImplicitParams | Comparable: ordered parameter names | Implicit diagnostic provenance |
@@ -457,8 +457,9 @@ pilot also guards HP-32a's controls, HP-32f and HP-32g, promoted beside it:
 and `algorithm-route-dot-form-refuses-binding-reuse` (the dot form
 `Box.Algorithm(5)` records the member when its route is classified). Each is
 `P=0 Q=0`, a further failure before any publication: the exported `P`'s reuse
-of `A` is refused with `localOnlyProperty [A, exported]`, so the run completes
-with an empty cache. `Pilot.AdditionalCases` admits both by id and class. Of
+of `A` is refused with `localOnlyProperty [A, exported, namedAliasReuse]` (the
+reason since the owner decision of 2026-12-07), so the run completes with an
+empty cache. `Pilot.AdditionalCases` admits both by id and class. Of
 the eight programs the language specification's pilot guards, three complete
 with entries and five complete with an empty cache.
 
@@ -1144,6 +1145,10 @@ properties, "Neutrality"). None of these programs is a conformance case. Until
 (``Property 'A' on `an enclosing call` is local-only.``). It now says that `A`'s binding
 cannot be reused because its computation read an input of an enclosing call; the code,
 payload and position are unchanged (`RetainedCellReuseMessageTests`).
+*(2026-12-07: by the owner decision of that day WC4's refusal carries the reason
+`NamedAliasReuse`, so its payload is `[A, exported, namedAliasReuse]` and its message ends
+``Cannot reuse the binding of exported alias 'A' here because it depends on an input from an enclosing call.``;
+WC1's access of `Mk` keeps the default reason. The table above records the 2026-12-02 re-run.)*
 
 *Static exposure and returned callables (owner decision recorded 2026-12-06, Option K).*
 Classify a property's exposure from the names, member paths and opens its declaration
@@ -1202,6 +1207,23 @@ earlier fields, the message and the position are unchanged. The host-built colli
 family named `an enclosing call` whose branch declares `alias`; both engines refuse reading
 it with `["alias", "conditional"]` and the default reason (`RetainedCellReuseMessageTests`,
 `LocalOnlyReasonPublicContractTests`).
+
+**Named aliases (owner decision of 2026-12-07).** The refusal of an alias with a property of
+its own reports the alias's actual name and declared exposure and, since 2026-12-07, the reason
+`namedAliasReuse` (C# `LocalOnlyPropertyReason.NamedAliasReuse`), given by the same refusal site
+and by nothing else. The default reason had explained an access refused for that exposure,
+although an exported alias is not local-only. The shared payload appends `namedAliasReuse`, so
+the generated expectations of the local-only aliases HP-19a, c, d, e, p, u, x, z, HP-20a, d, f, h
+and HP-22b, e, g are `["A", "captured", "namedAliasReuse"]`, and those of the exported HP-32f/g
+and their two portable cases `["A", "exported", "namedAliasReuse"]`. A direct access to a
+local-only member keeps the default reason: WC1's `Box.Mk` and every other `localOnlyProperty`
+expectation of the corpora are unchanged. Three projection guards pin the named exported, the
+named captured and the default exported payloads. The C# message names the failed reuse,
+``Cannot reuse the binding of exported alias 'A' here because it depends on an input from an enclosing call.``
+(`local-only alias` for HP-19a); an error rebuilt from the earlier fields alone keeps the
+former text (`RetainedCellReuseMessageTests`, `LocalOnlyReasonPublicContractTests`). Because a
+three-argument Lean pattern matches only the default reason, `LeanLocalOnlyReasonPatternTests`
+rejects such patterns in the maintained Lean modules and the C# Lean emitters.
 
 **Normalization.** Each consumption is one text:
 `record|name|provider|exposure@reads|frame:receiver.member[exposure]@reads;…`.
@@ -1696,7 +1718,7 @@ consumption under `Q` is `localOnlyProperty [Algorithm, captured]` with `P` publ
 HP-32d (the zero-round loop setup `repeat(v, 0)`), HP-32e (a second exported reader `P2` after the W order: `P` and
 `P2` published), the controls HP-32f (`v + 0` consumes the member first) and HP-32g (the direct dot form
 `Box.Algorithm(5)`, whose member route records the access when it is classified in both engines), both
-`[A, exported]` with nothing published, and the owner brief's `Example(y)` with no retained cell, HP-32h/i (an
+`[A, exported, namedAliasReuse]` (the reason since the owner decision of 2026-12-07) with nothing published, and the owner brief's `Example(y)` with no retained cell, HP-32h/i (an
 argument count of 1, then the division by zero, unchanged by the decision). The generated guards compare the
 outcome, the structured payload, the value's identity and the published entries on success and failure;
 `HostParentDifferentialTests.AlgorithmRouteClassificationWitnesses_CSharpObservesLeansOutcome` pins Lean's
@@ -1715,7 +1737,7 @@ published once and `Q` never. An independent runner needs only the manifest and 
 **Portable controls (2026-12-07).** HP-32a's controls are the canonical cases that follow it in the same fixture:
 `algorithm-route-value-use-refuses-binding-reuse` (HP-32f, `v + 0`) and `algorithm-route-dot-form-refuses-binding-reuse`
 (HP-32g, the dot form `Box.Algorithm(5)`). Their sources are written out literally, and each expects
-`localOnlyProperty` with the payload `[A, exported]` and `P` and `Q` never published (total 0). The specification
+`localOnlyProperty` with the payload `[A, exported, namedAliasReuse]` (the reason since the owner decision of 2026-12-07) and `P` and `Q` never published (total 0). The specification
 runner, the payload test on the five C# routes and both public entries, and the generated `obs`, `errorObs` and cache
 guards check these expectations, as for AR-R1. The three portable cases form one matched set. In AR-R1 nothing records
 the member before `A` is reused. In each control the access is recorded before then: by consuming the member, or by

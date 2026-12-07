@@ -15,70 +15,152 @@ public class RetainedCellReuseMessageTests
         return witness.Replace(original, calls, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task ExportedAliasReuse_StatesWhyTheReuseIsRefused_WithoutCallingTheAliasLocalOnly()
-    {
-        var wc4 = WitnessWithCalls("A(1), B(1)");
-        var span = new SourceSpan(8, 7, 8, 8);
-        var expectedPayload = new EvalError.LocalOnlyProperty("an enclosing call", "A", PropertyExposure.Exported)
-        {
-            Span = span,
-            RequiredParameters = [],
-        };
-        const string expectedMessage = SelectorFrames
-            + "Cannot reuse the binding of exported property 'A' here because it depends on an input from an enclosing call.";
+    // WC4 of the receiver-head replay: the root alias `A = B(0).Algorithm` is exported, and its retained binding read
+    // `F(1)`'s `y` through the returned callable before `B(1)` demands the exported `P`, which reuses `A`.
+    private static readonly SourceSpan ExportedAliasReuseSpan = new(8, 7, 8, 8);
 
-        var results = new[] { KatLangEngine.Run(wc4), await KatLangEngine.RunAsync(wc4) };
-        foreach (var run in results)
+    private const string ExportedAliasReuseMessage = SelectorFrames
+        + "Cannot reuse the binding of exported alias 'A' here because it depends on an input from an enclosing call.";
+
+    // The refusal names the alias's actual name and declared exposure, and its own reason says why the reuse is refused
+    // (owner decision of 2026-12-07): the exported exposure does not.
+    private static readonly EvalError.LocalOnlyProperty ExportedAliasReusePayload =
+        new("an enclosing call", "A", PropertyExposure.Exported)
         {
-            var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(run).Errors);
+            Span = ExportedAliasReuseSpan,
+            RequiredParameters = [],
+            Reason = LocalOnlyPropertyReason.NamedAliasReuse,
+        };
+
+    private static string ExportedAliasReuse => WitnessWithCalls("A(1), B(1)");
+
+    [Fact]
+    public async Task ExportedAliasReuse_CarriesTheNamedAliasReason_OnEveryPublicRoute()
+    {
+        var wc4 = ExportedAliasReuse;
+        var parsed = SourceProvenance.ParseValid(wc4);
+        Assert.Equal(PropertyExposure.Exported, Assert.Single(parsed.Root.Properties, p => p.Name == "A").Exposure);
+        var evaluated = parsed.Evaluate();
+        var evaluatedAsync = await Evaluator.RunAsync(new Expr.AlgorithmExpr(parsed.Root));
+        Assert.True(evaluated.IsError);
+        Assert.True(evaluatedAsync.IsError);
+        var errors = new[]
+        {
+            Assert.Single(Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(wc4)).Errors),
+            Assert.Single(Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(wc4)).Errors),
+            KatLangError.FromEvalError(evaluated.Error),
+            KatLangError.FromEvalError(evaluatedAsync.Error),
+        };
+        foreach (var error in errors)
+        {
+            // The broad code is unchanged, so a host that classifies by code alone still handles this refusal.
             Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
-            Assert.Equal(span, error.Span);
+            Assert.False(error.IsResourceLimit);
+            Assert.Equal(ExportedAliasReuseSpan, error.Span);
             var refusal = Assert.IsType<EvalError.LocalOnlyProperty>(error.Source!.UnwrapContext());
-            Assert.Equal(expectedPayload, refusal);
-            // A named alias's refusal is explained by its exposure: the unnamed alias's reason is not assigned to it.
-            Assert.Equal(LocalOnlyPropertyReason.Exposure, refusal.Reason);
-            Assert.Equal(expectedMessage, error.Message);
+            Assert.Equal(ExportedAliasReusePayload, refusal);
+            Assert.Equal(ExportedAliasReusePayload.GetHashCode(), refusal.GetHashCode());
+            Assert.Equal(LocalOnlyPropertyReason.NamedAliasReuse, refusal.Reason);
+            Assert.Equal(ExportedAliasReuseMessage, error.Message);
         }
     }
 
     [Fact]
-    public void LocalOnlyMemberRefusal_KeepsItsLocalOnlyExplanation()
+    public async Task LocalOnlyMemberRefusal_IsAnAccessRefusal_WithTheExposureReason()
     {
+        // WC1: direct access to the local-only `Box.Mk` outside `F(1)`. It is no reuse of an alias's binding, so its
+        // exposure explains it.
         var wc1 = WitnessWithCalls("B(1), A(0)");
-        var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(wc1)).Errors);
-
-        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
-        Assert.Equal(new SourceSpan(10, 28, 10, 37), error.Span);
-        var refusal = Assert.IsType<EvalError.LocalOnlyProperty>(error.Source!.UnwrapContext());
-        Assert.Equal(("Box", "Mk", PropertyExposure.LocalOnlyCapturedAncestorParameters, LocalOnlyPropertyReason.Exposure),
-            (refusal.ObjectDesc, refusal.PropertyName, refusal.Exposure, refusal.Reason));
-        Assert.Equal(new[] { "y" }, refusal.RequiredParameters!);
-        Assert.Equal(
-            SelectorFrames + "while evaluating call to if: Property 'Mk' on `Box` is local-only because it depends on parameter 'y', "
-            + "and a required owner activation is unavailable in this lexical context.",
-            error.Message);
+        var runs = new[] { KatLangEngine.Run(wc1), await KatLangEngine.RunAsync(wc1) };
+        foreach (var run in runs)
+        {
+            var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(run).Errors);
+            Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
+            Assert.Equal(new SourceSpan(10, 28, 10, 37), error.Span);
+            var refusal = Assert.IsType<EvalError.LocalOnlyProperty>(error.Source!.UnwrapContext());
+            Assert.Equal(("Box", "Mk", PropertyExposure.LocalOnlyCapturedAncestorParameters, LocalOnlyPropertyReason.Exposure),
+                (refusal.ObjectDesc, refusal.PropertyName, refusal.Exposure, refusal.Reason));
+            Assert.Equal(new[] { "y" }, refusal.RequiredParameters!);
+            Assert.Equal(
+                SelectorFrames + "while evaluating call to if: Property 'Mk' on `Box` is local-only because it depends on parameter 'y', "
+                + "and a required owner activation is unavailable in this lexical context.",
+                error.Message);
+        }
     }
 
-    [Fact]
-    public void LocalOnlyAliasReuse_KeepsItsLocalOnlyExplanation()
-    {
-        // HP-19a refuses reuse at the same site as WC4. Here the alias itself captures y.
-        var fixture = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == "HP-19a");
-        var result = Evaluator.Run(fixture.Program);
+    private const string LocalOnlyAliasReuseMessage =
+        "Cannot reuse the binding of local-only alias 'A' here because it depends on an input from an enclosing call.";
 
-        Assert.True(result.IsError);
-        var error = KatLangError.FromEvalError(result.Error);
-        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
-        var refusal = Assert.IsType<EvalError.LocalOnlyProperty>(error.Source!.UnwrapContext());
-        Assert.Equal(("an enclosing call", "A", PropertyExposure.LocalOnlyCapturedAncestorParameters, LocalOnlyPropertyReason.Exposure),
-            (refusal.ObjectDesc, refusal.PropertyName, refusal.Exposure, refusal.Reason));
-        Assert.Equal(new[] { "y" }, refusal.RequiredParameters!);
-        Assert.EndsWith(
-            "Property 'A' on `an enclosing call` is local-only because it depends on parameter 'y', "
-            + "and a required owner activation is unavailable in this lexical context.",
-            error.Message,
-            StringComparison.Ordinal);
+    [Fact]
+    public async Task LocalOnlyAliasReuse_CarriesTheNamedAliasReason_WithItsDeclaredExposure()
+    {
+        // HP-19a refuses reuse at the same site as WC4. Here the alias itself captures y, so its declared exposure is
+        // local-only with the required name; the reason, not that exposure, explains the refusal.
+        var fixture = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == "HP-19a");
+        var results = new[] { Evaluator.Run(fixture.Program), await Evaluator.RunAsync(fixture.Program) };
+        foreach (var result in results)
+        {
+            Assert.True(result.IsError);
+            var error = KatLangError.FromEvalError(result.Error);
+            Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
+            var refusal = Assert.IsType<EvalError.LocalOnlyProperty>(error.Source!.UnwrapContext());
+            Assert.Equal(("an enclosing call", "A", PropertyExposure.LocalOnlyCapturedAncestorParameters, LocalOnlyPropertyReason.NamedAliasReuse),
+                (refusal.ObjectDesc, refusal.PropertyName, refusal.Exposure, refusal.Reason));
+            Assert.Equal(new[] { "y" }, refusal.RequiredParameters!);
+            Assert.EndsWith(LocalOnlyAliasReuseMessage, error.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("is local-only because", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// A named alias's refusal keeps its reason through context frames, a copy and a reconstruction from its public
+    /// fields; the same fields without the reason are a refusal its exposure explains, so nothing derives the reason from
+    /// the alias's name, its exposure or the description.
+    /// </summary>
+    [Fact]
+    public void NamedAliasRefusal_KeepsItsReasonThroughWrappingCopiesAndReconstruction_AndLegacyFieldsDoNot()
+    {
+        var evaluated = SourceProvenance.ParseValid(ExportedAliasReuse).Evaluate();
+        Assert.True(evaluated.IsError);
+        Assert.IsType<EvalError.WithContext>(evaluated.Error);
+        var refusal = Assert.IsType<EvalError.LocalOnlyProperty>(evaluated.Error.UnwrapContext());
+        Assert.Equal(LocalOnlyPropertyReason.NamedAliasReuse, refusal.Reason);
+
+        // Wrapped in one more frame, the reason and the message are the refusal's.
+        var wrapped = KatLangError.FromEvalError(new EvalError.WithContext("an outer frame", evaluated.Error));
+        Assert.Equal(LocalOnlyPropertyReason.NamedAliasReuse, Assert.IsType<EvalError.LocalOnlyProperty>(wrapped.Source!.UnwrapContext()).Reason);
+        Assert.EndsWith(ExportedAliasReuseMessage[SelectorFrames.Length..], wrapped.Message, StringComparison.Ordinal);
+
+        var copy = refusal with { };
+        Assert.Equal(refusal, copy);
+        Assert.Equal(LocalOnlyPropertyReason.NamedAliasReuse, copy.Reason);
+
+        var rebuilt = new EvalError.LocalOnlyProperty(refusal.ObjectDesc, refusal.PropertyName, refusal.Exposure)
+        {
+            Span = refusal.Span,
+            RequiredParameters = refusal.RequiredParameters,
+            Reason = refusal.Reason,
+        };
+        Assert.Equal(refusal, rebuilt);
+        Assert.Equal(KatLangError.FromEvalError(refusal).Message, KatLangError.FromEvalError(rebuilt).Message);
+
+        var legacy = new EvalError.LocalOnlyProperty(refusal.ObjectDesc, refusal.PropertyName, refusal.Exposure)
+        {
+            Span = refusal.Span,
+            RequiredParameters = refusal.RequiredParameters,
+        };
+        Assert.Equal(LocalOnlyPropertyReason.Exposure, legacy.Reason);
+        Assert.NotEqual(refusal, legacy);
+        Assert.Equal(refusal, legacy with { Reason = LocalOnlyPropertyReason.NamedAliasReuse });
+        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, KatLangError.FromEvalError(legacy).Code);
+        Assert.Equal(
+            "Cannot reuse the binding of exported property 'A' here because it depends on an input from an enclosing call.",
+            KatLangError.FromEvalError(legacy).Message);
+
+        // The two alias reasons are distinct from each other and from the default, field for field.
+        var unnamed = UnnamedAliasRefusal();
+        Assert.NotEqual(refusal, refusal with { Reason = LocalOnlyPropertyReason.UnnamedAliasReuse });
+        Assert.NotEqual(unnamed, unnamed with { Reason = LocalOnlyPropertyReason.NamedAliasReuse });
     }
 
     // The block `{ y.M }` is an alias with no property of its own. `Wrap` returns a call reference whose callee
@@ -245,8 +327,8 @@ public class RetainedCellReuseMessageTests
 
     /// <summary>
     /// A copy keeps every public field, the reason included, and the formatter describes the copy's own fields. The
-    /// reason alone selects the unnamed alias's explanation, which renders only the description; without it the
-    /// exposure decides, as for any other refusal.
+    /// reason alone selects an alias's explanation: the unnamed alias's renders only the description, the named alias's
+    /// its name and declared exposure; without a reason the exposure decides, as for any other refusal.
     /// </summary>
     [Theory]
     [InlineData("an enclosing call", "alias", PropertyExposure.LocalOnlyConditionalAlgorithm, false, LocalOnlyPropertyReason.UnnamedAliasReuse,
@@ -263,7 +345,20 @@ public class RetainedCellReuseMessageTests
         "Property 'Inner' on `Outer` is local-only because properties defined inside conditional algorithms are not publicly visible.")]
     [InlineData("an enclosing call", "A", PropertyExposure.Exported, true, LocalOnlyPropertyReason.Exposure,
         "Cannot reuse the binding of exported property 'A' here because it depends on an input from an enclosing call.")]
-    public void CopyOfUnnamedAliasRefusal_UsesTheMessageForItsCurrentPayload(
+    // The named alias's reason renders the copy's name and the declared exposure, exported or local-only, whatever the
+    // required names; its explanation is the failed reuse, never the exposure's.
+    [InlineData("an enclosing call", "A", PropertyExposure.Exported, true, LocalOnlyPropertyReason.NamedAliasReuse,
+        "Cannot reuse the binding of exported alias 'A' here because it depends on an input from an enclosing call.")]
+    [InlineData("an enclosing call", "A", PropertyExposure.LocalOnlyCapturedAncestorParameters, true, LocalOnlyPropertyReason.NamedAliasReuse,
+        "Cannot reuse the binding of local-only alias 'A' here because it depends on an input from an enclosing call.")]
+    [InlineData("an enclosing call", "A", PropertyExposure.LocalOnlyCapturedAncestorParameters, false, LocalOnlyPropertyReason.NamedAliasReuse,
+        "Cannot reuse the binding of local-only alias 'A' here because it depends on an input from an enclosing call.")]
+    [InlineData("Outer", "Inner", PropertyExposure.LocalOnlyConditionalAlgorithm, false, LocalOnlyPropertyReason.NamedAliasReuse,
+        "Cannot reuse the binding of local-only alias 'Inner' here because it depends on an input from Outer.")]
+    // Without the reason the same local-only fields are an access refusal its exposure explains.
+    [InlineData("an enclosing call", "A", PropertyExposure.LocalOnlyCapturedAncestorParameters, false, LocalOnlyPropertyReason.Exposure,
+        "Property 'A' on `an enclosing call` is local-only because it depends on parameter(s) owned by the enclosing algorithm.")]
+    public void CopyOfAliasReuseRefusal_UsesTheMessageForItsCurrentPayload(
         string objectDesc, string propertyName, PropertyExposure exposure, bool reportsRequiredNames,
         LocalOnlyPropertyReason reason, string expected)
     {

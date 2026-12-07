@@ -3558,7 +3558,11 @@ public sealed record CondBranch(Pattern Pattern, Algorithm Body)
 /// </summary>
 public enum PropertyExposure
 {
-    /// <summary>Self-contained: evaluable wherever the property can be reached.</summary>
+    /// <summary>
+    /// Self-contained: evaluable wherever the property can be reached. A detached reader's refused reuse
+    /// of an exported alias's retained binding still names this declared exposure, with the
+    /// <see cref="EvalError.LocalOnlyProperty.Reason"/> <see cref="LocalOnlyPropertyReason.NamedAliasReuse"/>.
+    /// </summary>
     Exported,
 
     /// <summary>

@@ -977,7 +977,8 @@ public class DetachedExportedEvaluationTests
 
     /// <summary>
     /// A detached REUSE of a retained cell already known to depend on an inaccessible activation: the
-    /// <c>LocalOnlyProperty</c> of the alias itself (audit SPECS §D, step 10), a binding of an enclosing call.
+    /// <c>LocalOnlyProperty</c> of the alias itself (audit SPECS §D, step 10), a binding of an enclosing call, with
+    /// the named alias's reason (owner decision of 2026-12-07), on every route.
     /// </summary>
     private static async Task AssertReuseRefused(Expr program, Route route, string alias = "A")
     {
@@ -986,6 +987,7 @@ public class DetachedExportedEvaluationTests
         var refusal = Assert.IsType<EvalError.LocalOnlyProperty>(result.Error.UnwrapContext());
         Assert.Equal(alias, refusal.PropertyName);
         Assert.Equal("an enclosing call", refusal.ObjectDesc);
+        Assert.Equal(LocalOnlyPropertyReason.NamedAliasReuse, refusal.Reason);
     }
 
     /// <summary>
@@ -1222,6 +1224,7 @@ public class DetachedExportedEvaluationTests
         var reuse = Assert.IsType<EvalError.LocalOnlyProperty>(warm.Result.Error.UnwrapContext());
         Assert.Equal("A", reuse.PropertyName);
         Assert.Equal("an enclosing call", reuse.ObjectDesc);
+        Assert.Equal(LocalOnlyPropertyReason.NamedAliasReuse, reuse.Reason);
 
         AssertOpenMemberRefused(await Run(MisExposed(Program("A(5)", "P, A(5)"), "F.P"), route), at: new SourceSpan(7, 11, 7, 12));
 
@@ -1724,7 +1727,8 @@ public class DetachedExportedEvaluationTests
     {
         Assert.True(result.IsError, AsyncEvaluationHarness.NeutralOf(result));
         var refusal = Assert.IsType<EvalError.LocalOnlyProperty>(result.Error.UnwrapContext());
-        Assert.Equal((alias, "an enclosing call"), (refusal.PropertyName, refusal.ObjectDesc));
+        Assert.Equal((alias, "an enclosing call", LocalOnlyPropertyReason.NamedAliasReuse),
+            (refusal.PropertyName, refusal.ObjectDesc, refusal.Reason));
     }
 
     /// <summary>

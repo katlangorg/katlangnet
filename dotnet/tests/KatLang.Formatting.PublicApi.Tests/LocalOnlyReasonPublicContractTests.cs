@@ -3,12 +3,13 @@ using KatLang;
 namespace KatLang.Formatting.PublicApi.Tests;
 
 /// <summary>
-/// The reason of a <see cref="EvalError.LocalOnlyProperty"/> refusal as a NuGet consumer meets it (owner decision of
-/// 2026-12-04, ledger R-1): this assembly is not a friend of KatLang, so every member used here is public package
-/// surface. The refused reuse of a retained alias with no property of its own (an inline alias block) keeps the code
-/// <see cref="KatLangErrorCode.LocalOnlyProperty"/> and its earlier fields, Lean's placeholders, and carries
-/// <see cref="LocalOnlyPropertyReason.UnnamedAliasReuse"/>. A host can copy the error or rebuild it from its public
-/// fields and keep the distinction; an error built from the earlier fields alone never receives that reason.
+/// The reason of a <see cref="EvalError.LocalOnlyProperty"/> refusal as a NuGet consumer meets it (owner decisions of
+/// 2026-12-04 and 2026-12-07, ledger R-1): this assembly is not a friend of KatLang, so every member used here is public
+/// package surface. The refused reuse of a retained alias with no property of its own (an inline alias block) keeps the
+/// code <see cref="KatLangErrorCode.LocalOnlyProperty"/> and its earlier fields, Lean's placeholders, and carries
+/// <see cref="LocalOnlyPropertyReason.UnnamedAliasReuse"/>; that of a named alias carries its actual name and declared
+/// exposure and <see cref="LocalOnlyPropertyReason.NamedAliasReuse"/>. A host can copy the error or rebuild it from its
+/// public fields and keep the distinction; an error built from the earlier fields alone never receives either reason.
 /// </summary>
 public sealed class LocalOnlyReasonPublicContractTests
 {
@@ -133,12 +134,104 @@ public sealed class LocalOnlyReasonPublicContractTests
     [Fact]
     public void ExportedAliasRefusalControl_IsExplainedByItsExposure()
     {
-        // A refusal a host builds for a named exported alias keeps its exposure reason and its exported explanation.
+        // A refusal a host builds for a named exported alias without a reason keeps the exposure reason and the
+        // explanation of its exported exposure.
         var exported = new EvalError.LocalOnlyProperty("an enclosing call", "A", PropertyExposure.Exported) { RequiredParameters = [] };
         Assert.Equal(LocalOnlyPropertyReason.Exposure, exported.Reason);
         Assert.Equal(
             "Cannot reuse the binding of exported property 'A' here because it depends on an input from an enclosing call.",
             KatLangError.FromEvalError(exported).Message);
+    }
+
+    // WC4 of the receiver-head replay (owner decision of 2026-12-07): the exported root alias `A = B(0).Algorithm`
+    // retains a binding that read `F(1)`'s `y` through the returned callable; `B(1)` then demands the exported `P`, whose
+    // reuse of `A` is refused.
+    private const string NamedAliasReuse = """
+        Cap(meta r) = r
+        Hold(v) = {
+          G(x) = if(x == 0, [v], Cap(v).Arguments.count)
+          Cap(G(0))
+        }
+        F(y) = {
+          Box = { public Mk(k) = if(true, k + 1, y + 0) }
+          P = A(0)
+          Q = P[0]
+          Sel(k) = if(k == 0, Hold(Box.Mk(5)), if(k == 1, P, if(k == 2, Q, 7)))
+          Cap(Sel(0))
+        }
+        B = F(1).Algorithm
+        A = B(0).Algorithm
+        B(7), A(0), A(1), B(1), B(2)
+        """;
+
+    private const string NamedAliasMessage =
+        "Cannot reuse the binding of exported alias 'A' here because it depends on an input from an enclosing call.";
+
+    [Fact]
+    public async Task NamedAliasReuse_CarriesItsReasonNameAndDeclaredExposure_OnBothEngineRoutes()
+    {
+        var errors = new[]
+        {
+            Assert.Single(Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(NamedAliasReuse)).Errors),
+            Assert.Single(Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(NamedAliasReuse)).Errors),
+        };
+        foreach (var error in errors)
+        {
+            Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
+            Assert.Equal(new SourceSpan(8, 7, 8, 8), error.Span);
+            Assert.EndsWith(NamedAliasMessage, error.Message, StringComparison.Ordinal);
+            var refusal = Innermost(error);
+            Assert.Equal(LocalOnlyPropertyReason.NamedAliasReuse, refusal.Reason);
+            Assert.Equal(("an enclosing call", "A", PropertyExposure.Exported),
+                (refusal.ObjectDesc, refusal.PropertyName, refusal.Exposure));
+            Assert.Empty(refusal.RequiredParameters!);
+            Assert.Contains("Reason = NamedAliasReuse", refusal.ToString(), StringComparison.Ordinal);
+            Assert.Equal(2, (int)refusal.Reason);
+        }
+    }
+
+    [Fact]
+    public void NamedAliasReuse_CopiesAndReconstructionsKeepTheReason_TheEarlierFieldsAloneDoNot()
+    {
+        var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(NamedAliasReuse)).Errors);
+        var refusal = Innermost(error);
+
+        var copy = refusal with { };
+        Assert.Equal(refusal, copy);
+        Assert.Equal(refusal.GetHashCode(), copy.GetHashCode());
+        Assert.Equal(NamedAliasMessage, KatLangError.FromEvalError(copy).Message);
+
+        // Rebuilt from its public fields, then wrapped again in its public context frames, the error is the same.
+        var rebuilt = new EvalError.LocalOnlyProperty(refusal.ObjectDesc, refusal.PropertyName, refusal.Exposure)
+        {
+            Span = refusal.Span,
+            RequiredParameters = refusal.RequiredParameters,
+            Reason = refusal.Reason,
+        };
+        Assert.Equal(refusal, rebuilt);
+        var reconstructed = KatLangError.FromEvalError(Rewrap(error.Source!, rebuilt));
+        Assert.Equal((error.Code, error.Message, error.Span), (reconstructed.Code, reconstructed.Message, reconstructed.Span));
+        Assert.Equal(LocalOnlyPropertyReason.NamedAliasReuse, Innermost(reconstructed).Reason);
+
+        // Without the reason, the same fields are a refusal its exposure explains: nothing derives the reason.
+        var legacy = new EvalError.LocalOnlyProperty(refusal.ObjectDesc, refusal.PropertyName, refusal.Exposure)
+        {
+            Span = refusal.Span,
+            RequiredParameters = refusal.RequiredParameters,
+        };
+        Assert.Equal(LocalOnlyPropertyReason.Exposure, legacy.Reason);
+        Assert.NotEqual(refusal, legacy);
+        var rendered = KatLangError.FromEvalError(Rewrap(error.Source!, legacy));
+        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, rendered.Code);
+        Assert.EndsWith(
+            "Cannot reuse the binding of exported property 'A' here because it depends on an input from an enclosing call.",
+            rendered.Message, StringComparison.Ordinal);
+        Assert.Equal(LocalOnlyPropertyReason.Exposure, Innermost(rendered).Reason);
+
+        // The unnamed alias's refusal keeps its own reason: the two alias reasons never stand for each other.
+        var unnamed = Innermost(Assert.Single(Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(UnnamedAliasReuse)).Errors));
+        Assert.Equal(LocalOnlyPropertyReason.UnnamedAliasReuse, unnamed.Reason);
+        Assert.NotEqual(refusal, refusal with { Reason = LocalOnlyPropertyReason.UnnamedAliasReuse });
     }
 
     // A host reads the payload through public members only: the context frames' Inner, down to the refusal.

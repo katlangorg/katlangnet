@@ -669,6 +669,14 @@ public class MaintainedDocumentationConsistencyTests
             @"\bIsUnnamedAliasReuse\b|\bmarks\s+the\s+fallback\s+at\s+the\s+refusal\s+site\s+for\s+rendering\b|\bstructured\s+reason\s+of\s+its\s+own\s+would\s+change\b",
             "the unnamed alias's reuse refusal told apart by an internal presentation hint, a structured reason left to the owner (superseded by the owner decision of 2026-12-04: a public reason, set at the refusal)"
         },
+        // THE NAMED ALIAS'S REUSE REASON (owner decision of 2026-12-07, ledger R-1; Lean `LocalOnlyReason.namedAliasReuse`):
+        // the refused reuse of an alias with a property of its own carries the reason `NamedAliasReuse` with its actual name
+        // and declared exposure, and its message states the failed reuse. So no current text says that such a refusal has
+        // the default reason, or that its message keeps a local-only alias's local-only (access) explanation.
+        {
+            @"\bmessage\s+keeps\s+a\s+local-only\s+alias's\s+local-only\s+explanation\b|\bnamed\s+alias's\s+(?:reuse\s+)?refusal\s+(?:has|keeps|carries)\s+the\s+default\s+reason\b",
+            "a named alias's reuse refusal with the default reason, its message an access explanation (superseded by the owner decision of 2026-12-07: the reason `NamedAliasReuse`, set at the refusal)"
+        },
         // STATIC EXPOSURE AND RETURNED CALLABLES (Option K, owner decision recorded 2026-12-06; ledger R-1, Constitution
         // RES-08 and PROP-08): a declaration is classified from what it statically selects, a call result or a returned
         // `.Algorithm` value adds no requirement of its own, and an exported evaluation is refused where it actually reaches
