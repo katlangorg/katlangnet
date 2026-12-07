@@ -31,7 +31,9 @@ insertion) through its USES, and discharges the materializer's own recursion.
   source that is no bare position is then read too (`rest_of_tail`).
 * § 7–8 THE CHAIN. `Nested` packages the obligations of a born application's demand at its birth state;
   `viaWith`, `positionWith`, `discoverWith` and `tailWith` are the materializer's steps over a `Nested`, and
-  `Nested.born` discharges one level with § 6. `Nested.prod k` discharges the first `k` nesting levels, the
+  `Nested.born` discharges one level with § 6. The steps reach their computations by `Step.congr`, never by a
+  tactic cast, so `needs` reduces definitionally at every depth, over symbolic values too
+  (`HeapInsertionPrivatePathsRepliesGuards.DepthOne`). `Nested.prod k` discharges the first `k` nesting levels, the
   applications born at accepted candidates of NESTED DISCOVERIES included. `materializeVia_production_at`,
   `born_production_at` and `materialized_production_chain` leave only FOREIGN replies: the VALUE demands of
   positions and verdict cells of the materialized values (`demandReq`: each of a live cell that no record names),
@@ -53,9 +55,11 @@ insertion) through its USES, and discharges the materializer's own recursion.
 
 The foreign replies along a whole run must still keep the records private (their demanded cells unrecorded,
 their values naming no record, the records' cells untouched). `HeapInsertionPrivatePathsRunGuards` observes
-this at every call entry of concrete runs. `HeapInsertionPrivatePathsCallers` relates evaluator equality,
-`atoms`, `contains`, `distinct` and the run result over this chain. Their foreign replies and the binder's
-whole read remain open.
+this at every call entry of concrete runs. `HeapInsertionPrivatePathsReplies` states this as a run history
+carried through the replies (`ReplyIn`, `Tracked`), the bridge in every written form included, and reduces each
+foreign reply to a privacy premise given E-24 (viii)'s pass. `HeapInsertionPrivatePathsCallers` relates
+evaluator equality, `atoms`, `contains`, `distinct` and the run result over this chain. Their foreign replies
+and the binder's whole read remain open.
 -/
 
 namespace KatLang.HeapInsertionPrivatePathsRun
@@ -588,14 +592,19 @@ def positionWith (recp reco : EvalRec) (N : Nested ι recp reco) (vis : List Nat
   | deferred a =>
     cases hc : vis.contains a with
     | true =>
-      simp only [shiftResult, materializePosition, contains_map_addr, hc, ↓reduceIte]
-      exact failure _
+      exact (failure (ι := ι) (f := shiftResult ι.site) Error.demandCycle).congr
+        (by simp only [shiftResult, materializePosition, contains_map_addr, hc, ↓reduceIte])
+        (by simp only [materializePosition, hc, ↓reduceIte])
     | false =>
-      obtain ⟨prod, plan⟩ := materializePosition_fresh_inserted ι.site recp.demandNeedRecursive
-        reco.demandNeedRecursive vis a hc
-      rw [prod, plan]
-      exact ((demandReq (ι := ι) recp reco a).map Prod.fst Prod.fst (g := shiftResult ι.site)
-        (fun _ => rfl)).nested.bind (fun w => viaWith recp reco N w (a :: vis))
+      exact Step.congr
+        (mp := forcePosition recp.demandNeedRecursive (.deferred (ι.site.addr a)) >>= fun w =>
+          materializeVia recp.demandNeedRecursive w ((a :: vis).map ι.site.addr))
+        (mo := forcePosition reco.demandNeedRecursive (.deferred a) >>= fun w =>
+          materializeVia reco.demandNeedRecursive w (a :: vis))
+        (((demandReq (ι := ι) recp reco a).map Prod.fst Prod.fst (g := shiftResult ι.site)
+          (fun _ => rfl)).nested.bind (fun w => viaWith recp reco N w (a :: vis)))
+        (materializePosition_fresh_inserted ι.site recp.demandNeedRecursive reco.demandNeedRecursive vis a hc).2
+        (materializePosition_fresh_inserted ι.site recp.demandNeedRecursive reco.demandNeedRecursive vis a hc).1
   | atom _ | str _ | bool _ | callRef _ | argView _ | listValue _ | sequenceValue _ | pendingList _ =>
     exact viaWith recp reco N _ vis
 
@@ -608,12 +617,14 @@ def positionsLoopWith (recp reco : EvalRec) (N : Nested ι recp reco) (vis : Lis
   | x :: rest, acc =>
     (positionWith recp reco N vis x).bind (fun w => positionsLoopWith recp reco N vis rest (w :: acc))
 
-def verdictStep (r : Result) : Step ι id (LazyList.verdict (shiftResult ι.site r)) (LazyList.verdict r) := by
-  rw [HeapInsertionBinderExits.verdict_shift]
-  unfold LazyList.verdict
-  cases r.asBool? with
-  | none => exact failure _
-  | some b => exact unchanged b b rfl
+def verdictStep (r : Result) : Step ι id (LazyList.verdict (shiftResult ι.site r)) (LazyList.verdict r) :=
+  Step.congr (mp := LazyList.verdict r) (mo := LazyList.verdict r)
+    (by
+      unfold LazyList.verdict
+      cases r.asBool? with
+      | none => exact failure _
+      | some b => exact unchanged b b rfl)
+    (HeapInsertionBinderExits.verdict_shift ι.site r) rfl
 
 /-- Position discovery of a pending list: each verdict cell demanded (a request), each ACCEPTED position materialized
     on the path — a NESTED DISCOVERY when the position's value is itself lazy. -/
@@ -627,7 +638,6 @@ def discoverWith (recp reco : EvalRec) (N : Nested ι recp reco) (vis : List Nat
   | [] => unchanged [] [] rfl
   | (a, v) :: rest => by
     change Step ι _ (LazyList.discover _ _ none ((ι.site.addr a, ι.site.addr v) :: shiftCandidates ι.site rest)) _
-    rw [LazyList.discover, LazyList.discover]
     refine (demandReq (ι := ι) recp reco v).bind (fun reply => ?_)
     refine (verdictStep (ι := ι) reply.1).bind (fun accept => ?_)
     cases accept with
@@ -643,12 +653,14 @@ def tailWith (recp reco : EvalRec) (N : Nested ι recp reco) (vis : List Nat) (v
       (materializedTail reco.demandNeedRecursive vis v) := by
   cases v with
   | listValue xs =>
-    rw [shiftResult_listValue]
+    refine Step.congr (mp := materializedTail recp.demandNeedRecursive (vis.map ι.site.addr)
+      (.listValue (xs.map (shiftResult ι.site)))) ?_ (by rw [shiftResult_listValue]) rfl
     exact (positionsLoopWith (ι := ι) recp reco N vis xs []).bind (fun ys =>
       unchanged (f := shiftCounted ι.site) (Result.listValue ys, 1)
         (Result.listValue (ys.map (shiftResult ι.site)), 1) (by rw [shiftCounted, shiftResult_listValue]))
   | sequenceValue xs =>
-    rw [shiftResult_sequenceValue]
+    refine Step.congr (mp := materializedTail recp.demandNeedRecursive (vis.map ι.site.addr)
+      (.sequenceValue (xs.map (shiftResult ι.site)))) ?_ (by rw [shiftResult_sequenceValue]) rfl
     exact (positionsLoopWith (ι := ι) recp reco N vis xs []).bind (fun ys =>
       unchanged (f := shiftCounted ι.site) (Result.sequenceValue ys, Result.valueCount (.sequenceValue ys))
         (Result.sequenceValue (ys.map (shiftResult ι.site)),
