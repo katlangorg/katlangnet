@@ -35,7 +35,7 @@ evaluators again. Each `structural` guard on a host-parent success runs the plai
 evaluator once. The first four artifacts also emit the KL-06 cache observation
 (`CacheObservationDefinitions`): the host-parent artifact guards it on every
 case, the other three on a pilot each: four cases, one per class, and in the
-language specification two reviewed additions (§ Cache publications). The
+language specification four reviewed additions (§ Cache publications). The
 hand-maintained `lean/CoreTests/PlannedLoopPublications.lean` embeds the same
 definitions for the F01 loop cases (`PlannedLoopPublicationTests` checks its text).
 A sixth generated artifact, `lean/CoreTests/PlannedLoopTempFamily.lean`
@@ -449,8 +449,18 @@ Option K (static exposure and returned callables, § Open-target admission
 evidence, *Static exposure and returned callables*): the exported `P` is
 refused with `UnknownName(y)` while it evaluates, so the run completes with an
 empty cache. `Pilot.AdditionalCases` admits it by id and class beside HP-32a's
-case. Of the six programs guarded by the language specification's pilot,
-three complete with entries and three complete with an empty cache.
+case.
+
+**Two more reviewed additions (2026-12-07).** The language-specification
+pilot also guards HP-32a's controls, HP-32f and HP-32g, promoted beside it:
+`algorithm-route-value-use-refuses-binding-reuse` (`v + 0` consumes the member)
+and `algorithm-route-dot-form-refuses-binding-reuse` (the dot form
+`Box.Algorithm(5)` records the member when its route is classified). Each is
+`P=0 Q=0`, a further failure before any publication: the exported `P`'s reuse
+of `A` is refused with `localOnlyProperty [A, exported]`, so the run completes
+with an empty cache. `Pilot.AdditionalCases` admits both by id and class. Of
+the eight programs the language specification's pilot guards, three complete
+with entries and five complete with an empty cache.
 
 **Census (2026-11-20, scratch run, not part of the suite).** Every
 Lean-comparable program of the three corpora was observed on the C# routes and by
@@ -1645,8 +1655,20 @@ program (dot form in W's row order) still differs as W does: that is the receive
 `access-boundaries`), with its expectations hand-written in the fixture: `S[7, L[6], 1, L[6]]`, 4 emitted items, `P`
 published once and `Q` never. An independent runner needs only the manifest and the fixture JSON.
 `LanguageSpecRunnerTests` requires the same result and named publications of C#, and the generated
-`lean/LanguageSpecCases.lean` guards require them of Lean (§ Cache publications). HP-32a stays as the host-parent
-cross-check; HP-32b…i remain host-parent cases only.
+`lean/LanguageSpecCases.lean` guards require them of Lean (§ Cache publications).
+
+**Portable controls (2026-12-07).** HP-32a's controls are the canonical cases that follow it in the same fixture:
+`algorithm-route-value-use-refuses-binding-reuse` (HP-32f, `v + 0`) and `algorithm-route-dot-form-refuses-binding-reuse`
+(HP-32g, the dot form `Box.Algorithm(5)`). Their sources are written out literally, and each expects
+`localOnlyProperty` with the payload `[A, exported]` and `P` and `Q` never published (total 0). The specification
+runner, the payload test on the five C# routes and both public entries, and the generated `obs`, `errorObs` and cache
+guards check these expectations, as for AR-R1. The three portable cases form one matched set. In AR-R1 nothing records
+the member before `A` is reused. In each control the access is recorded before then: by consuming the member, or by
+classifying the dot form's member route. `HostParentDifferentialTests.AlgorithmRoutePortableCases_AreTheReviewedWitnessPrograms`
+requires each source to be `AlgorithmRouteWitness` with the reviewed operation and held call. It also requires each
+elaborated tree to encode to the host-parent case's Lean term, and each set of hand-written expectations to be that
+case's reviewed observation. HP-32a, f and g stay as the host-parent cross-checks; HP-32b…e, h and i remain host-parent
+cases only.
 
 ## Duplicate refusal of the structural parent search (HP-33, 2026-12-05)
 
@@ -1974,7 +1996,9 @@ keeps the counts as floors (`ControlRatchet_EverySourceListKeepsItsProgramsWithL
 On 2026-12-06, with the mixed-footprint series, they are 163 of 755, 66 of
 2,808, 44 of 735, 0 of 12, 36 of 36 and 98 of 98: 407 of 4,444. The other
 changes are three language-spec programs added on 2026-12-05 and 2026-12-06,
-two of them with a local-only member, and the floors now equal these counts.
+two of them with a local-only member. Adding the portable HP-32f and HP-32g
+controls on 2026-12-07 raises the language-spec count to 165 of 757 and the
+overall count to 409 of 4,446. The floors include both controls.
 
 **Different cases.** The 100 programs publish 100 different parse and requirement
 fingerprints. The protected outside readers `X` sit at six positions: the root's

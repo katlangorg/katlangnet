@@ -115,7 +115,11 @@ public class DifferentialObservationTests
     public async Task CanonicalPayloadsAgreeOnAllEvaluatorAndPublicRoutes()
     {
         var cases = LanguageSpecCorpus.AllCases().Where(c => c.ExpectedErrorPayload is not null).ToArray();
-        Assert.Equal(new[] { "binding-failure-outranks-repeated-name-conflict", "decon-argument-view-wrong-count-precedes-arguments",
+        Assert.Equal(new[] {
+            // HP-32a's controls HP-32f and HP-32g, promoted to portable conformance beside it (2026-12-07): A's reuse is
+            // refused with [A, exported].
+            "algorithm-route-dot-form-refuses-binding-reuse", "algorithm-route-value-use-refuses-binding-reuse",
+            "binding-failure-outranks-repeated-name-conflict", "decon-argument-view-wrong-count-precedes-arguments",
             // Issue #207 / Q-84 (2026-11-28): the line above, a deconstructed argument view's wrong target count.
             "decon-arity-over", "decon-arity-under",
             // Q-46 (2026-11-28): an argument to a declaration with an empty parameter list, and the run-time demand a
@@ -181,6 +185,7 @@ public class DifferentialObservationTests
         // A deconstructed argument view's wrong target count (issue #207, Q-84, 2026-11-28): 17 -> 18.
         // Missing root inputs in output-row order (Q-42, 2026-11-28): 18 -> 30, its twelve error-payload cases.
         // Static exposure and returned callables (Option K, owner decision recorded 2026-12-06): 30 -> 31, its error-payload case.
-        Assert.Equal(31, canonical.Split('\n').Count(l => l.StartsWith("#guard errorObs ", StringComparison.Ordinal)));
+        // The portable `.Algorithm` route controls HP-32f and HP-32g (2026-12-07): 31 -> 33.
+        Assert.Equal(33, canonical.Split('\n').Count(l => l.StartsWith("#guard errorObs ", StringComparison.Ordinal)));
     }
 }

@@ -14,9 +14,10 @@ namespace KatLang.Tests;
 /// empty cache, a failure after a publication and the pre-publication control. The existing
 /// neutral, payload and count guards of the three artifacts are unchanged. A corpus may also guard
 /// reviewed ADDITIONAL cases, each admitted here by id with its class
-/// (<see cref="Pilot.AdditionalCases"/>): the language specification has two, the AR-R1 witness
-/// HP-32a promoted to portable conformance (2026-12-05), a second success with entries, and the
-/// Option K witness (2026-12-06), a second failure before any publication.
+/// (<see cref="Pilot.AdditionalCases"/>): the language specification has four, the AR-R1 witness
+/// HP-32a promoted to portable conformance (2026-12-05), a second success with entries, the
+/// Option K witness (2026-12-06), a second failure before any publication, and HP-32a's controls
+/// HP-32f and HP-32g promoted beside it (2026-12-07), two more failures before any publication.
 ///
 /// <para>Three publication states are kept apart everywhere (<see cref="CachePublicationState"/>):
 /// NO observation (no guard; Lean <c>none</c>), a completed run with an EMPTY cache (<c>some 0</c>)
@@ -67,7 +68,11 @@ public class CachePublicationPilotTests
             // The AR-R1 witness HP-32a promoted to portable conformance (2026-12-05): P reuses A and is published once.
             // The Option K witness (2026-12-06): the exported P reaches the input of the F(1) it detached and is refused
             // before it publishes.
+            // HP-32a's controls HP-32f (`v + 0`) and HP-32g (the dot form `Box.Algorithm(5)`), promoted beside it
+            // (2026-12-07): A's reuse is refused with [A, exported] before P or Q publishes.
             [("algorithm-route-argument-count-permits-binding-reuse", CachePilotCase.SuccessWithEntries),
+             ("algorithm-route-value-use-refuses-binding-reuse", CachePilotCase.FailureBeforePublication),
+             ("algorithm-route-dot-form-refuses-binding-reuse", CachePilotCase.FailureBeforePublication),
              ("exported-property-refused-through-callable-of-its-own-call", CachePilotCase.FailureBeforePublication)]),
         Generated => new(
             SemanticGeneratedLeanArtifactTests.CachePilotCases(),
@@ -130,10 +135,15 @@ public class CachePublicationPilotTests
         "#guard cacheEntries case_index_out_of_range \"x\" == some 1|#guard cacheTotal case_index_out_of_range == some 1")]
     [InlineData(Spec, "if-spread-builds-values-before-branch-selection", CachePilotCase.FailureBeforePublication, "err div0",
         "#guard cacheEntries case_if_spread_builds_values_before_branch_selection \"Risky\" == some 0|#guard cacheTotal case_if_spread_builds_values_before_branch_selection == some 0")]
-    // ... and its reviewed additional cases: the AR-R1 witness HP-32a (P published once, the unread Q watched at zero)
-    // and the Option K witness (the refused P watched at zero).
+    // ... and its reviewed additional cases: the AR-R1 witness HP-32a (P published once, the unread Q watched at zero),
+    // its controls HP-32f and HP-32g (A's reuse refused, P and Q watched at zero) and the Option K witness (the refused
+    // P watched at zero).
     [InlineData(Spec, "algorithm-route-argument-count-permits-binding-reuse", CachePilotCase.SuccessWithEntries, "ok raw=S[7, L[6], 1, L[6]] n=4",
         "#guard cacheEntries case_algorithm_route_argument_count_permits_binding_reuse \"P\" == some 1|#guard cacheEntries case_algorithm_route_argument_count_permits_binding_reuse \"Q\" == some 0|#guard cacheTotal case_algorithm_route_argument_count_permits_binding_reuse == some 1")]
+    [InlineData(Spec, "algorithm-route-value-use-refuses-binding-reuse", CachePilotCase.FailureBeforePublication, "err localOnlyProperty",
+        "#guard cacheEntries case_algorithm_route_value_use_refuses_binding_reuse \"P\" == some 0|#guard cacheEntries case_algorithm_route_value_use_refuses_binding_reuse \"Q\" == some 0|#guard cacheTotal case_algorithm_route_value_use_refuses_binding_reuse == some 0")]
+    [InlineData(Spec, "algorithm-route-dot-form-refuses-binding-reuse", CachePilotCase.FailureBeforePublication, "err localOnlyProperty",
+        "#guard cacheEntries case_algorithm_route_dot_form_refuses_binding_reuse \"P\" == some 0|#guard cacheEntries case_algorithm_route_dot_form_refuses_binding_reuse \"Q\" == some 0|#guard cacheTotal case_algorithm_route_dot_form_refuses_binding_reuse == some 0")]
     [InlineData(Spec, "exported-property-refused-through-callable-of-its-own-call", CachePilotCase.FailureBeforePublication, "err unknownName",
         "#guard cacheEntries case_exported_property_refused_through_callable_of_its_own_call \"P\" == some 0|#guard cacheTotal case_exported_property_refused_through_callable_of_its_own_call == some 0")]
     // SEM-2C generated cases (identity-prelude base members; the alpha-rename member guards the total).

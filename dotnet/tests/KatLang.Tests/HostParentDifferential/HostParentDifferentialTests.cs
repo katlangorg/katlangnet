@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using KatLang.ParserFuzz;
+using KatLang.Tests.LanguageSpec;
 
 namespace KatLang.Tests;
 
@@ -1994,6 +1995,53 @@ public class HostParentDifferentialTests
             Assert.Equal(int.Parse(pair[1], CultureInfo.InvariantCulture), observation.Published(pair[0]));
         }
         Assert.Equal(total, observation.PublishedTotal);
+    }
+
+    /// <summary>
+    /// THE PORTABLE `.Algorithm` ROUTE CASES ARE THE REVIEWED HP-32 PROGRAMS. The AR-R1 witness HP-32a (2026-12-05) and its
+    /// controls HP-32f and HP-32g (2026-12-07) are also canonical conformance cases, whose sources are written out
+    /// literally in <c>conformance/features/call-reference-demand.json</c>. Each source must be
+    /// <see cref="HostParentDifferentialCorpus.AlgorithmRouteWitness"/> with the reviewed operation and held call. Its
+    /// elaborated tree must encode to the same Lean term as the host-parent case's tree: once the way the host-parent
+    /// artifact encodes a case, and once the way the specification derives its Lean program and root-row facts. Its
+    /// hand-written expectations must be that case's reviewed observation (the rows of
+    /// <see cref="AlgorithmRouteClassificationWitnesses_CSharpObservesLeansOutcome"/>) over the case's watched names. So the
+    /// portable cases and the host-parent cross-checks cannot drift apart.
+    /// </summary>
+    [Theory]
+    [InlineData("algorithm-route-argument-count-permits-binding-reuse", "HP-32a",
+        "ok raw=S[7, L[6], 1, L[6]] n=4", null, new string[0], "P=1 Q=0")]
+    [InlineData("algorithm-route-value-use-refuses-binding-reuse", "HP-32f",
+        "err localOnlyProperty", "localOnlyProperty", new[] { "A", "exported" }, "P=0 Q=0")]
+    [InlineData("algorithm-route-dot-form-refuses-binding-reuse", "HP-32g",
+        "err localOnlyProperty", "localOnlyProperty", new[] { "A", "exported" }, "P=0 Q=0")]
+    public void AlgorithmRoutePortableCases_AreTheReviewedWitnessPrograms(
+        string specId, string hostId, string neutral, string? kind, string[] names, string publications)
+    {
+        var specCase = Assert.Single(LanguageSpecCorpus.AllCases(), c => c.Id == specId);
+        var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == hostId);
+        Assert.True(hostCase.JudgesExposure, hostId);
+        Assert.False(HasPreWiredParent(hostCase), hostId);
+
+        var reviewedSource = hostId switch
+        {
+            "HP-32a" => HostParentDifferentialCorpus.AlgorithmRouteWitness(),
+            "HP-32f" => HostParentDifferentialCorpus.AlgorithmRouteWitness(args: "v + 0"),
+            "HP-32g" => HostParentDifferentialCorpus.AlgorithmRouteWitness(callee: "Box.Algorithm(5)"),
+            _ => throw new ArgumentOutOfRangeException(nameof(hostId)),
+        };
+        Assert.Equal(reviewedSource, specCase.Source);
+        var hostRoot = Assert.IsType<Expr.AlgorithmExpr>(hostCase.Program).Algorithm;
+        Assert.Equal(LeanAstEncoder.EncodeExpr(hostCase.Program),
+            LeanAstEncoder.EncodeExpr(new Expr.AlgorithmExpr(SourceProvenance.ParseValid(specCase.Source).Root)));
+        Assert.Equal(LeanAstEncoder.EncodeProgram(hostRoot), specCase.LeanProgram);
+        Assert.Equal(LeanAstEncoder.EncodeRootRowInputs(hostRoot), specCase.LeanRootRows);
+
+        Assert.Equal(neutral, specCase.CanonicalNeutral);
+        Assert.Equal(kind is null ? null : new SharedErrorPayload(kind, names, []), specCase.ExpectedErrorPayload);
+        var portable = Assert.IsType<CachePublicationExpectation>(specCase.ExpectedCachePublications);
+        Assert.Equal(CachePublicationExpectation.Parse(publications).Entries, portable.Entries);
+        Assert.Equal(hostCase.WatchedProperties.Order(StringComparer.Ordinal), portable.Entries.Select(entry => entry.Name));
     }
 
     /// <summary>

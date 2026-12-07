@@ -161,7 +161,49 @@
       "Q": 0
     },
     "explanation": "Counting the arguments of `(Box.Algorithm)(5)` identifies the declared member. The evaluator records the dependency only when it consumes that member, so the exported `P` can reuse `A` and publish once.",
-    "notes": "Host-parent witness HP-32a (AR-R1). HP-32f consumes the member earlier with `v + 0`. HP-32g uses the dot form `Box.Algorithm(5)`."
+    "notes": "Host-parent witness HP-32a (AR-R1). Its controls are the next two cases: HP-32f consumes the member earlier with `v + 0` (`algorithm-route-value-use-refuses-binding-reuse`), and HP-32g uses the dot form `Box.Algorithm(5)` (`algorithm-route-dot-form-refuses-binding-reuse`)."
+  },
+  {
+    "id": "algorithm-route-value-use-refuses-binding-reuse",
+    "category": "access-boundaries",
+    "source": "Cap(meta r) = r\nHold(v) = {\n  G(x) = if(x == 0, [v], v + 0)\n  Cap(G(0))\n}\nF(y) = {\n  Box = { public Algorithm(k) = if(true, k + 1, y + 0) }\n  P = A(0)\n  Q = P[0]\n  Sel(k) = if(k == 0, Hold((Box.Algorithm)(5)), if(k == 1, P, if(k == 2, Q, 7)))\n  Cap(Sel(0))\n}\nB = F(1).Algorithm\nA = B(0).Algorithm\nB(7), A(0), A(1), B(1)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "localOnlyProperty",
+    "expectedErrorPayload": {
+      "kind": "localOnlyProperty",
+      "names": [
+        "A",
+        "exported"
+      ],
+      "counts": []
+    },
+    "expectedCachePublications": {
+      "P": 0,
+      "Q": 0
+    },
+    "explanation": "`A(1)` evaluates `v + 0`, which consumes `(Box.Algorithm)(5)`. The member's unselected branch mentions `y`, so access to the member requires the activation of `F(1)`. The binding of `A` records that access. When `B(1)` demands the exported `P`, evaluation of `P = A(0)` detaches that activation and refuses reuse of `A` before either `P` or `Q` publishes.",
+    "notes": "Host-parent control HP-32f (AR-C1) of the worksheet above: the member is consumed before the reuse is judged. It differs from that worksheet only in `Hold`'s `v + 0`."
+  },
+  {
+    "id": "algorithm-route-dot-form-refuses-binding-reuse",
+    "category": "access-boundaries",
+    "source": "Cap(meta r) = r\nHold(v) = {\n  G(x) = if(x == 0, [v], Cap(v).Arguments.count)\n  Cap(G(0))\n}\nF(y) = {\n  Box = { public Algorithm(k) = if(true, k + 1, y + 0) }\n  P = A(0)\n  Q = P[0]\n  Sel(k) = if(k == 0, Hold(Box.Algorithm(5)), if(k == 1, P, if(k == 2, Q, 7)))\n  Cap(Sel(0))\n}\nB = F(1).Algorithm\nA = B(0).Algorithm\nB(7), A(0), A(1), B(1)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "localOnlyProperty",
+    "expectedErrorPayload": {
+      "kind": "localOnlyProperty",
+      "names": [
+        "A",
+        "exported"
+      ],
+      "counts": []
+    },
+    "expectedCachePublications": {
+      "P": 0,
+      "Q": 0
+    },
+    "explanation": "`A(1)` counts the arguments of the held dot call `Box.Algorithm(5)`. Selecting that route records the declared member's required activation of `F(1)` on the binding of `A`, while the member body is still suspended. When `B(1)` demands the exported `P`, evaluation of `P = A(0)` detaches that activation and refuses reuse of `A` before either `P` or `Q` publishes.",
+    "notes": "Host-parent control HP-32g (AR-D1) of the worksheet above. It differs from that worksheet only in the held call `Box.Algorithm(5)`, where the worksheet has `(Box.Algorithm)(5)`."
   },
   {
     "id": "exported-property-refused-through-callable-of-its-own-call",
