@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using KatLang.ParserFuzz;
+using Xunit.Abstractions;
 
 namespace KatLang.Tests;
 
@@ -35,7 +36,7 @@ namespace KatLang.Tests;
 /// That run writes the artifact and then fails by design (see <see cref="ArtifactRegeneration"/>); review the
 /// diff, clear the flag, rerun.
 /// </summary>
-public class FrontEndDecisionLeanArtifactTests
+public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
 {
     private const string ArtifactRelativePath = "lean/CoreTests/FrontEndDecisionCases.lean";
 
@@ -821,10 +822,17 @@ public class FrontEndDecisionLeanArtifactTests
     [Fact]
     public void CoverageRatchet_GuardedDecisionsCannotSilentlyShrink()
     {
-        var shortfalls = CoverageShortfalls(CoverageBaseline, CoverageByCorpus(FrontEndDecisionCorpus.Programs));
+        var programs = FrontEndDecisionCorpus.Programs;
+        var rows = CoverageByCorpus(programs);
+        foreach (var corpus in programs.GroupBy(static program => program.Corpus))
+        {
+            output.WriteLine($"{corpus.Key} coverage: {rows[corpus.Key].ToSource()}");
+            output.WriteLine($"{corpus.Key} inputs: {Totals.Of(corpus)}");
+        }
+        var shortfalls = CoverageShortfalls(CoverageBaseline, rows);
         Assert.True(shortfalls.Count == 0, string.Join(Environment.NewLine, shortfalls));
 
-        var totals = Totals.Of(FrontEndDecisionCorpus.Programs);
+        var totals = Totals.Of(programs);
         Assert.Equal(0, totals.UnattributedLifts);
         Assert.Equal(0, totals.FinalTreeNoCounterpart);
     }
