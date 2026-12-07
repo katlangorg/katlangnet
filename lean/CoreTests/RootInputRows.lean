@@ -167,4 +167,60 @@ private def capturesX : PropDef :=
 #guard countedOutcome (program ["x", "y"] [] [divisionByZero, plus x one]) == "missing [x, y]"
 #guard countedOutcome (program [] [] [one, .num 2]) [["x"], []] == "ok [1, 2]"
 
+-- 8. The public counted run, and the raw run that skips its checks ------------------------
+
+-- `runCountedProgram` is the public run with the root emitted count kept: admission, the root
+-- step, materialization and the run result boundary. `runRawCountedProgram` takes the same root
+-- step on the tree as written and skips identification, admission and the boundary
+-- (`CoreTests/Common.lean`). Each block below checks one public step against the raw run.
+
+-- A multi-output root keeps its slot count: `1`, `X` (one value), `X*` (three items) and `()`
+-- (one visible empty row) emit six. The value is the plain public run's, and the raw run agrees.
+private def multiOutputRoot : Expr :=
+  program [] [privateProp "X" (alg [] [] [] [one, .num 2, .num 3])]
+    [one, .resolve "X", .sequenceSpread (.resolve "X"), .emptySequence 0]
+#guard match runCountedProgram multiOutputRoot, runResult multiOutputRoot with
+  | .ok (value, emitted), .ok plain =>
+      value == plain && emitted == 6 && value == .sequenceValue
+        [.atom 1, .sequenceValue [.atom 1, .atom 2, .atom 3], .atom 1, .atom 2, .atom 3, .sequenceValue []]
+  | _, _ => false
+#guard reprStr (runRawCountedProgram multiOutputRoot) == reprStr (runCountedProgram multiOutputRoot)
+
+-- Admission checks the whole program: `Bad(x)` has no output and nothing reads it, so the public
+-- run is refused with the plain public run's error. The raw run evaluates the rows.
+private def unreadMalformed (inputs : List Ident) (rows : List Expr) : Expr :=
+  program inputs [privateProp "Bad" (alg ["x"] [] [] [])] rows
+#guard match runCountedProgram (unreadMalformed [] [one, .num 2]), runResult (unreadMalformed [] [one, .num 2]) with
+  | .error .explicitParamsRequireOutput, .error .explicitParamsRequireOutput => true
+  | _, _ => false
+#guard match runRawCountedProgram (unreadMalformed [] [one, .num 2]) with
+  | .ok (value, emitted) => value == .sequenceValue [.atom 1, .atom 2] && emitted == 2
+  | _ => false
+-- Admission comes before the root step: its refusal precedes a missing root input.
+#guard match runCountedProgram (unreadMalformed ["x"] [x]) [["x"]] with
+  | .error .explicitParamsRequireOutput => true
+  | _ => false
+#guard match runRawCountedProgram (unreadMalformed ["x"] [x]) [["x"]] with
+  | .error err => kind err == "missing [x]"
+  | .ok _ => false
+
+-- The run result boundary: a call reference (`R = Capture(Sq(5))`, `Capture(meta op) = op`) is
+-- internal to its run. The public run refuses a result that holds one, as the plain public run
+-- does. The raw run returns it with its count. A value computed from the reference leaves the run.
+private def heldCall (rows : List Expr) : Expr :=
+  program [] [privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]),
+    privateProp "Sq" (alg ["x"] [] [] [.binary .mul x x]),
+    privateProp "R" (alg [] [] [] [call "Capture" [call "Sq" [.num 5]]])] rows
+private def leavesRun {α : Type} : Except Error α -> Bool
+  | .error (.typeMismatch message) => message == callReferenceLeavesRunMessage
+  | _ => false
+#guard leavesRun (runCountedProgram (heldCall [one, .resolve "R"]))
+  && leavesRun (runResult (heldCall [one, .resolve "R"]))
+#guard match runRawCountedProgram (heldCall [one, .resolve "R"]) with
+  | .ok (value, emitted) => value.containsCallRef && emitted == 2
+  | .error _ => false
+#guard match runCountedProgram (heldCall [.dotCall (.resolve "R") "Invoke" (some [])]) with
+  | .ok (value, emitted) => value == .atom 25 && emitted == 1
+  | .error _ => false
+
 end KatLangTests.RootInputRows

@@ -3,7 +3,7 @@ import CoreTests.Common
 
 namespace KatLangTests.CallbackResultBoundary
 open KatLang (alg algPrivate runResult Algorithm Error Result resolve)
-open KatLangTests (sequenceSpread runCountedProgram innermostIsMissingOutput innermostIsAnyTypeMismatch)
+open KatLangTests (sequenceSpread runRawCountedProgram innermostIsMissingOutput innermostIsAnyTypeMismatch)
 
 /-! # A callback returns its ordinary call result (HO-03; Q-25 resolved October 2026, Option B)
 
@@ -145,7 +145,7 @@ def reduceIsTheNestedOrdinaryCalls : Bool :=
 --    value — 0 exactly for `()`, whether steps ran or the initial value was returned.
 private def countedReduce (items : List KatLang.Expr) (step : Algorithm) (initial : KatLang.Expr) :
     Except Error KatLang.CountedResult :=
-  runCountedProgram (.call (resolve "reduce") [.listLiteral items, .algorithmExpr step, initial])
+  runRawCountedProgram (.call (resolve "reduce") [.listLiteral items, .algorithmExpr step, initial])
 
 #guard match countedReduce [.num 1] (alg ["x", "acc"] [] [] [.param "acc"]) (.emptySequence 0) with
   | .ok (value, count) => value == .sequenceValue [] && count == 0

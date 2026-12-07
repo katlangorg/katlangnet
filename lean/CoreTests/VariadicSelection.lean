@@ -108,7 +108,7 @@ def listv (items : List Int) : Result := .listValue (atoms items)
 -- Emitted counts (the selection expression itself, `evalCounted`): zero selections and a
 -- selected `()` emit nothing; everything else emits one value. The selection keeps no record
 -- of how many selectors produced it.
-def emitted (e : Expr) : Option Nat := ((runCountedProgram e).toOption).map Prod.snd
+def emitted (e : Expr) : Option Nat := ((runRawCountedProgram e).toOption).map Prod.snd
 def nestedLiteral : Expr :=
   .listLiteral [.capture [num 10, num 20], list [30, 40], .emptySequence 0, .listLiteral []]
 #guard emitted (sel (list [10, 20, 30]) []) == some 0

@@ -20,8 +20,10 @@ remainders of the keys are compared by running the printer, which no kernel proo
    public run, agree on the outcome AND the final state: transparent and runtime aliases, a parameter
    row passed into a call, an alias of a member (a static path and a parameter-rooted one), one
    declaration wired under two holders, a self-link re-entering its own projection, and an alias cycle
-   met inside a nested receiver walk (a nested STRUCTURE visit). A former chase over a visited list
-   holding a malformed string and a duplicate reports the cycle exactly where the current chase does.
+   met inside a nested receiver walk (a nested STRUCTURE visit). Every route runs through the public
+   admission prefix (`withAdmittedProgram`), so two malformed trees are refused before an evaluator is
+   asked. A former chase over a visited list holding a malformed string and a duplicate reports the
+   cycle exactly where the current chase does.
 4. AXIOMS (§ 4): the main theorems of the correspondence use `propext`, `Classical.choice` and
    `Quot.sound` only; a `sorry` would change the pinned message.
 -/
@@ -124,12 +126,13 @@ def formerList : List String :=
 /-! ## 3. Whole runs: the former evaluator, the current one and the public run -/
 
 /-- The public run (`runResultWithState`) of a program whose root accepts an empty supply, with its
-    root read answered by `eval`. -/
-def runWith (eval : EvalRec) (e : Expr) : EvalM Result := do
-  let e := (identifyPropertyExpr e).run' 0
-  validateExplicitParamOutputInvariantExpr e
-  let ctx : EvalCtx := { callStack := [preludeAlg] }
-  exportRunValue (<- eval (.evalRunValue e ctx []))
+    root read answered by `eval`: the public admission prefix (`withAdmittedProgram`), whose refusal
+    ends the run before `eval` is asked, then the root's run value and the run result boundary.
+    These programs state no root-row facts. -/
+def runWith (eval : EvalRec) (e : Expr) : EvalM Result :=
+  withAdmittedProgram e fun e => do
+    let ctx : EvalCtx := { callStack := [preludeAlg] }
+    exportRunValue (<- eval (.evalRunValue e ctx []))
 
 /-- Compare the full result and state, including the state at a failure. The public entry point
     exposes the final state on success. -/
@@ -180,6 +183,27 @@ def receiverCycle (opened : String) : Expr :=
     [("A", alias (.dotMember (.resolve "B") "C" (.resolve "C") none)), ("B", alias (.resolve "A"))]
     [.resolve "Y"])
 #guard ["A", "B"].all fun opened => agrees (receiverCycle opened) && isAliasCycle (outcome (receiverCycle opened))
+
+-- Malformed trees: admission refuses them before the evaluator is asked. The former run, the current
+-- run and the public run report the same first refusal from the empty state, and so does a run whose
+-- evaluator fails whenever it is asked. Neither alias is read: one declaration identity with two written
+-- targets (FWD-03), and an alias whose target is not a static path.
+def copiedAliases : Expr :=
+  prog [("C1", .alias none [] [] (.resolve "Sq") (some (.shared 900))),
+    ("C2", .alias none [] [] (.resolve "Inc") (some (.shared 900)))] [.num 1]
+def numberAlias : Expr := prog [("N", alias (.num 1))] [.num 1]
+/-- An evaluator that fails whenever it is asked. -/
+def refusingEval : EvalRec := fun _ => .error (.illegalInEval "evaluator asked")
+def refusedBeforeEvaluation (e : Expr) (refusal : Error) : Bool :=
+  let expected := reprStr ((Except.error refusal : Except Error Result), EvalState.empty)
+  agrees e && reprStr ((runWith (formerFuel initialFuel).1 e).runState EvalState.empty) == expected
+    && reprStr ((runWith refusingEval e).runState EvalState.empty) == expected
+#guard refusedBeforeEvaluation copiedAliases (.illegalInEval (aliasDeclarationConflictMessage "Sq" "Inc"))
+#guard refusedBeforeEvaluation numberAlias (.illegalInEval (aliasTargetNotStaticPathMessage "(num)"))
+-- An admitted program asks the evaluator: the refusing evaluator's error is then the run's.
+#guard match (runWith refusingEval (prog aliasR [callN "A" [.num 9]])).runState EvalState.empty with
+  | (.error (.illegalInEval message), _) => message == "evaluator asked"
+  | _ => false
 
 -- A former chase over a former visited list: the cycle is decided by the list's keys, a malformed
 -- string and a duplicate included.

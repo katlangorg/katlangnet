@@ -49,6 +49,14 @@ def libSub : KatLang.Expr := .dotCall (.resolve "Lib") "Sub" none
 #guard evaluatesTo (subInsideLib [libSub, .resolve "Sub"]) (.atom 1)
 #guard evaluatesTo (subInsideLib [.resolve "Sub"]) (.atom 1)
 
+-- Only identification gives the two paths the same provider identity. Without it
+-- the evaluator sees two providers of X, even though both paths resolve to Sub.
+#guard
+  let e := subInsideLib [.resolve "Sub", libSub]
+  match runCountedProgram e, runRawCountedProgram e with
+  | .ok (.atom 1, 1), .error err => innermostAmbiguity "X" err
+  | _, _ => false
+
 /-- A program whose root body opens `targets` over the root properties `props` and reads `X`. -/
 def openAtRoot (targets : List KatLang.Expr) (props : List KatLang.PropDef) : KatLang.Expr :=
   .algorithmExpr (alg [] targets props [.resolve "X"])

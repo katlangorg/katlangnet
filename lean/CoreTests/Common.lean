@@ -179,26 +179,55 @@ def innermostIsBooleanRequired (role description : String) : Error -> Bool :=
   innermostIsTypeMismatch
     s!"{role} must be a Boolean value (true or false), but was {description}"
 
-/-- Evaluate a whole program counted, mirroring `runResultM` but preserving the
-    root emitted count, so a boundary returning one value shows count 1 while the
-    root output list still shows its slot count. Like `runResultM`, the value is
-    materialized before it is returned (lazy collections, issue #204), and a root
-    that still requires a supplied argument fails through the ONE definition
-    `runResultM` uses (`missingRootInputs`, Q-42) over the root-row input facts
-    `rootRows` (none for a hand-built tree). -/
+/-- THE ROOT STEP of a counted program run: the step `runResultM` takes after admission, keeping
+    the root emitted count. An algorithm root is wired to the program's caller; a root that accepts
+    an empty supply is the ordinary zero-argument demand (`evalZeroArgumentDemandOutputCounted`),
+    and a root that still requires a supplied argument fails through the ONE definition
+    `runResultM` uses (`missingRootInputs`, Q-42) over the root-row input facts `rootRows` (none for
+    a hand-built tree). Any other expression is evaluated counted (`evalCounted`). Both counted
+    runners below take this step. A root output list keeps its slot count, while a call or
+    property boundary that returns one value shows count 1. -/
+def countedRootStep (e : KatLang.Expr) (rootRows : KatLang.RootRowInputs) :
+    KatLang.EvalM KatLang.CountedResult :=
+  let ctx : KatLang.EvalCtx := { callStack := [KatLang.preludeAlg] }
+  match e with
+  | .algorithmExpr a =>
+      let wired := KatLang.wireToCaller ctx a
+      if KatLang.Algorithm.acceptsZeroSuppliedArguments wired then
+        KatLang.evalZeroArgumentDemandOutputCounted wired ctx []
+      else
+        KatLang.missingRootInputs wired rootRows ctx
+  | _ => KatLang.evalCounted e ctx []
+
+/-- THE COUNTED PUBLIC RUN of a whole program: the runner for a guard that asserts what a KatLang
+    program returns (its value, its root emitted count, or its first error). A hand-built tree is
+    a public input too (C# `Evaluator.Run(Expr)`), with no root-row facts. It is `runResultM` with
+    the root emitted count kept, and the same steps as the counted runner of the generated
+    corpora (`runCountedM`, `LeanObsTemplate.SharedDefinitions`):
+    1. the admission prefix `withAdmittedProgram`: declaration identification, then the public
+       admission check of the identified program, so a malformed definition refuses the run even
+       when nothing reads it;
+    2. `countedRootStep` over the identified program;
+    3. the value is materialized before it leaves the run (lazy collections, issue #204);
+    4. the run result boundary `exportRunValue` refuses a value that holds a call reference.
+    `CoreTests/RootInputRows.lean` § 8 pins these steps against the raw runner. -/
 def runCountedProgram (e : KatLang.Expr) (rootRows : KatLang.RootRowInputs := []) :
     Except KatLang.Error KatLang.CountedResult :=
-  let ctx : KatLang.EvalCtx := { callStack := [KatLang.preludeAlg] }
+  KatLang.runEvalM (KatLang.withAdmittedProgram e fun e => do
+    let counted <- countedRootStep e rootRows
+    let value <- KatLang.materializeVia KatLang.demandNeedRecursive counted.fst
+    let _ <- KatLang.exportRunValue value
+    pure (value, counted.snd))
+
+/-- For guards that observe evaluator internals, such as an expression's own count before
+    a root output row consumes it. Enters `countedRootStep` on the tree as written in an empty
+    evaluator state, then materializes the value and keeps its count. This bypasses declaration
+    identification (`identifyPropertyExpr`), admission (`validateExplicitParamOutputInvariantExpr`)
+    and the run result boundary (`exportRunValue`), so a call reference can reach the guard. -/
+def runRawCountedProgram (e : KatLang.Expr) (rootRows : KatLang.RootRowInputs := []) :
+    Except KatLang.Error KatLang.CountedResult :=
   KatLang.runEvalM (do
-    let counted <-
-      (match e with
-       | .algorithmExpr a =>
-           let wired := KatLang.wireToCaller ctx a
-           if KatLang.Algorithm.acceptsZeroSuppliedArguments wired then
-             KatLang.evalZeroArgumentDemandOutputCounted wired ctx []
-           else
-             KatLang.missingRootInputs wired rootRows ctx
-       | _ => KatLang.evalCounted e ctx [])
+    let counted <- countedRootStep e rootRows
     pure (<- KatLang.materializeVia KatLang.demandNeedRecursive counted.fst, counted.snd))
 
 end KatLangTests

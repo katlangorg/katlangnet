@@ -441,8 +441,8 @@ def selectionCountBeforeRootDecoration : Bool :=
     let selectors := [KatLang.Expr.index collection [.num 0],
       .call (resolve "first") [collection], .call (resolve "last") [collection]]
     selectors.all fun selection =>
-      sameOutcome (runCountedProgram selection) (runCountedProgram selected) &&
-      (match runCountedProgram selection with
+      sameOutcome (runRawCountedProgram selection) (runRawCountedProgram selected) &&
+      (match runRawCountedProgram selection with
        | .ok (_, count) => count == (match selected with | .emptySequence _ => 0 | _ => 1)
        | _ => false)
 
