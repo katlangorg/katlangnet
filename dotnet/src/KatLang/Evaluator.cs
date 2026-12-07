@@ -1974,8 +1974,14 @@ public static partial class Evaluator
     }
 
     // The resolved algorithm carries its declaring scope. Two owners can share every property in a
-    // host-built tree and still give the same member distinct provider identities. A host can also
-    // make two views of one alias declaration with different targets or local declarations.
+    // host-built tree and still give the same member distinct provider identities. Two views of one
+    // alias declaration also stay distinct after admission: FWD-03 (AliasDeclarationTargets) compares
+    // a block or a member's algorithm by its declaration and an opens or own-declaration list by its
+    // items, but the walk reads each view's own objects, and a level's identity compares its lists by
+    // reference (IsSameDeclaringLevel). So admitted views can open different providers (a block-body
+    // copy in the target, a body copy or a rebuilt list among the own declarations, a rebuilt opens
+    // list; OpenStructureChainTests, HP-38), and the key keeps all three. Views declared in different
+    // levels or activations differ by their parent or callable identity.
     internal readonly struct OpenStructureKey(Algorithm.Alias reference) : IEquatable<OpenStructureKey>
     {
         private readonly Algorithm.Alias _reference = reference;

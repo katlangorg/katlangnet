@@ -172,6 +172,157 @@ public class OpenStructureChainTests
         }
     }
 
+    // At selection the open walk sees the alias from the compiled branch. The provisional
+    // view of the same declaration points to the other, equally valid provider.
+    [Theory]
+    [InlineData("L", "R", 1)]
+    [InlineData("R", "L", 2)]
+    public async Task SelectedDeferredBranch_OpensTheMaterializedAliasTarget(
+        string writtenTarget, string provisionalTarget, int expected)
+    {
+        var source = $$"""
+            L = { public X = 1 }
+            R = { public X = 2 }
+            F(0) = {
+                open A
+                A = {{writtenTarget}}
+                M = load('https://modules.example/probe.kat')
+                X
+            }
+            F(0)
+            """;
+        var options = new RunOptions
+        {
+            AllowedHosts = ["modules.example"],
+            DownloadCode = (_, _) => ValueTask.FromResult("public M0 = 0"),
+        };
+        var root = (await SourceProvenance.ParseValidAsync(source, options)).Root;
+        var function = root.Properties.Single(p => p.Name == "F");
+        var family = Assert.IsType<Algorithm.Conditional>(function.Value);
+        var branch = Assert.Single(family.Branches);
+        var placeholder = Assert.IsType<Algorithm.User>(branch.Body);
+        var region = Assert.IsType<DeferredModuleRegion>(placeholder.DeferredRegion);
+        var written = Assert.IsType<Algorithm.User>(region.RawBody.Properties.Single(p => p.Name == "A").Value);
+        var provisional = new Algorithm.Alias(written, new Expr.Resolve(provisionalTarget));
+        var view = placeholder with
+        {
+            Properties = [.. placeholder.Properties.Where(p => p.Name != "A"), new Property("A", provisional)],
+        };
+        var changed = function with { Value = family with { Branches = [branch with { Body = view }] } };
+        var program = new Expr.AlgorithmExpr(root with
+        {
+            Properties = [.. root.Properties.Select(p => p.Name == "F" ? changed : p)],
+        });
+
+        Assert.False(region.IsMaterialized);
+        var result = await Evaluator.RunAsync(program);
+        Assert.False(result.IsError, result.IsError ? result.Error.ToString() : null);
+        Assert.Equal(new Result.Atom(expected), result.Value);
+        Assert.True(region.TryGetMaterialized(out var materialized));
+        var selected = Assert.IsType<Algorithm.Alias>(materialized.Properties.Single(p => p.Name == "A").Value);
+        Assert.Same(provisional.Declaration, selected.Declaration);
+        Assert.Equal(writtenTarget, Assert.IsType<Expr.Resolve>(selected.Target).Name);
+    }
+
+    // ── Admitted views of one alias declaration: the walk key keeps what tells them apart ──
+
+    private static Algorithm.User LibOf(int value)
+        => new(null, [], [], [new Property("X", new Algorithm.User(null, [], [], [], [new Expr.Num(value)]), IsPublic: true)], []);
+
+    private static Algorithm.User Holder(int value) => new(null, [], [], [new Property("N", LibOf(value), IsPublic: true)], []);
+
+    /// <summary>A body copy of <paramref name="holder"/>: its declaration, another member <c>N</c>.</summary>
+    private static Algorithm.User BodyCopy(Algorithm.User holder, int value)
+        => holder with { Properties = [new Property("N", LibOf(value), IsPublic: true)] };
+
+    private static Expr HolderPath(Algorithm.User holder) => new Expr.DotCall(new Expr.AlgorithmExpr(holder), "N", null);
+
+    /// <summary>Two views <c>A</c>, <c>B</c> of one alias declaration, the level's other declarations, and the value of <c>X</c> each opens alone.</summary>
+    private sealed record AdmittedViews(Algorithm.Alias A, Algorithm.Alias B, Property[] More, int AloneA, int AloneB);
+
+    private static readonly Dictionary<string, Func<AdmittedViews>> AdmittedViewWitnesses = new()
+    {
+        // The written TARGET: A = { U }.N, B = { U' }.N with U' a body copy of U (HP-38a).
+        ["target"] = () =>
+        {
+            var u = Holder(1);
+            var a = new Algorithm.Alias(null, [], [], HolderPath(u));
+            return new(a, a with { Target = HolderPath(BodyCopy(u, 2)) }, [], 1, 2);
+        },
+        // The OWN DECLARATIONS, a body copy: A = H.N with its own H = U, B with its own H = U' (HP-38b).
+        ["own declaration body copy"] = () =>
+        {
+            var u = Holder(1);
+            var a = new Algorithm.Alias(null, [], [new Property("H", u)], new Expr.DotCall(new Expr.Resolve("H"), "N", null));
+            return new(a, a with { Properties = [new Property("H", BodyCopy(u, 2))] }, [], 1, 2);
+        },
+        // The OWN DECLARATIONS, a rebuilt list around the SAME member: U is declared in two levels (HP-38c).
+        ["own declaration list rebuilt"] = () =>
+        {
+            var u = Holder(1);
+            var a = new Algorithm.Alias(null, [], [new Property("H", u)], new Expr.DotCall(new Expr.Resolve("H"), "N", null));
+            return new(a, a with { Properties = [new Property("H", u)] }, [], 1, 1);
+        },
+        // The OPENS, rebuilt alike, of a view with own declarations: again two declaring levels of U (HP-38d).
+        ["opens rebuilt"] = () =>
+        {
+            var a = new Algorithm.Alias(null, [new Expr.Resolve("Lib")], [new Property("H", Holder(1))],
+                new Expr.DotCall(new Expr.Resolve("H"), "N", null));
+            return new(a, a with { Opens = [new Expr.Resolve("Lib")] }, [new Property("Lib", LibOf(9))], 1, 1);
+        },
+    };
+
+    public static TheoryData<string> AdmittedViewWitnessNames() => [.. AdmittedViewWitnesses.Keys];
+
+    /// <summary>
+    /// FWD-03 admits two views of ONE alias declaration in one declaring level when their written targets and fields agree
+    /// (<c>AliasDeclarationTargets</c>), but it compares a block or a member's algorithm by its DECLARATION, not its body,
+    /// and an opens or own-declaration list by its ITEMS, not its storage. The open walk reads the views' actual objects,
+    /// so two admitted views can still open different providers: a block-body copy in the target, an own declaration that
+    /// is a body copy, and — since a level's identity compares its lists by reference (<c>IsSameDeclaringLevel</c>) — the
+    /// own-declaration list rebuilt around the same member, or with own declarations the opens list rebuilt alike, each of
+    /// which declares the member in a second level. Opening both views is ambiguous on both routes, as in Lean (HP-38a…d).
+    /// So the walk's key (<c>Evaluator.OpenStructureKey</c>) keeps the view's target, own declarations and opens: a key
+    /// without the component a witness changes takes the second view for the first and opens one provider. Each view
+    /// alone opens its own provider, and one view object held under both names is one provider.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(AdmittedViewWitnessNames))]
+    public async Task AdmittedViewsOfOneAliasDeclaration_OpeningDifferentProviders_AreAmbiguous_OnBothRoutes(string witness)
+    {
+        var views = AdmittedViewWitnesses[witness]();
+        // The root opens each named view and reads X.
+        Expr Opening(params (string Name, Algorithm.Alias View)[] opened)
+            => new Expr.AlgorithmExpr(new Algorithm.User(null, [], [.. opened.Select(o => (Expr)new Expr.Resolve(o.Name))],
+                [.. opened.Select(o => new Property(o.Name, o.View)), .. views.More], [new Expr.Resolve("X")]));
+
+        var (sync, twin) = await BothRoutes(Opening(("A", views.A), ("B", views.B)));
+        foreach (var result in new[] { sync, twin })
+        {
+            Assert.True(result.IsError, result.IsError ? null : result.Value.ToString());
+            var error = Assert.IsType<EvalError.AmbiguousOpen>(Innermost(result.Error));
+            Assert.Equal("X", error.Name);
+            Assert.Equal(["A", "B"], error.Providers);
+        }
+
+        foreach (var (view, expected) in new[] { (views.A, views.AloneA), (views.B, views.AloneB) })
+        {
+            var (syncAlone, twinAlone) = await BothRoutes(Opening(("A", view)));
+            foreach (var result in new[] { syncAlone, twinAlone })
+            {
+                Assert.False(result.IsError, result.IsError ? result.Error.ToString() : null);
+                Assert.Equal(new Result.Atom(expected), result.Value);
+            }
+        }
+
+        var (syncOnce, twinOnce) = await BothRoutes(Opening(("A", views.A), ("B", views.A)));
+        foreach (var result in new[] { syncOnce, twinOnce })
+        {
+            Assert.False(result.IsError, result.IsError ? result.Error.ToString() : null);
+            Assert.Equal(new Result.Atom(views.AloneA), result.Value);
+        }
+    }
+
     /// <summary>
     /// A cycle through a reference RECEIVER (<c>A = B.C</c> / <c>B = A</c>, and <c>A = A.F</c>): the static gate
     /// follows declared members only, so it admits the tree, and the open walk meets the cycle — opened at the

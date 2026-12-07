@@ -659,6 +659,12 @@ public sealed class AliasDeclarationConflictAdmissionTests
         var b = new Algorithm.Alias(null, [], [], new Expr.Resolve("C"));
         Assert.True(Agree(new Expr.AlgorithmExpr(new Algorithm.User(null, [], [],
             [new Property("A", b), new Property("B", b with { }), new Property("C", Five())], [new Expr.Num(0)]))));
+        // A fresh Resolve node with the same spelling triggers preflight. The candidate
+        // comparison establishes written agreement before a context comparison is needed.
+        var rebuilt = Root(b, b with { Target = new Expr.Resolve("C") }, FiveHolder(), ReadA());
+        Assert.False(Agree(rebuilt));
+        Assert.Null(AlgorithmValidation.FindFirstPreEvaluationViolation(rebuilt));
+
         // Conservative across levels: the exact scan then admits the tree.
         var acrossLevels = new Expr.AlgorithmExpr(new Algorithm.User(null, [], [],
             [new Property("A", b), new Property("L", new Algorithm.User(null, [], [],

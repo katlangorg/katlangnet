@@ -62,7 +62,7 @@ public class HostParentDifferentialTests
         Assert.Contains("\nimport CoreTests.HostParentDifferential\n", root, StringComparison.Ordinal);
     }
 
-    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the held member call HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27, the Invoke() executions' callees HP-28, and the source witnesses of three alias studies: the retained alias with no property of its own HP-29 (R-1), the VALUE terminal's second chase over a dot-result receiver HP-30 and the alias chases under nested activations HP-31, the source witnesses of the `.Algorithm` route classification HP-32, the duplicate refusal of the structural parent search HP-33, the alias declaration rule HP-34, the host-built runtime-row aliases whose `.Algorithm` route selects a declared member HP-35, the alias declaration rule's written-target comparison constructor by constructor HP-36, and its declaration fields HP-37.</summary>
+    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the held member call HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27, the Invoke() executions' callees HP-28, and the source witnesses of three alias studies: the retained alias with no property of its own HP-29 (R-1), the VALUE terminal's second chase over a dot-result receiver HP-30 and the alias chases under nested activations HP-31, the source witnesses of the `.Algorithm` route classification HP-32, the duplicate refusal of the structural parent search HP-33, the alias declaration rule HP-34, the host-built runtime-row aliases whose `.Algorithm` route selects a declared member HP-35, the alias declaration rule's written-target comparison constructor by constructor HP-36, its declaration fields HP-37, and the open walk's views of one admitted alias declaration HP-38.</summary>
     [Fact]
     public void CorpusIds_AreStableUnique_AndCoverTheWholeMatrix()
     {
@@ -71,7 +71,7 @@ public class HostParentDifferentialTests
         Assert.Equal(cases.Count, cases.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(cases.Count, cases.Select(c => c.LeanName).Distinct(StringComparer.Ordinal).Count());
         var families = cases.Select(c => c.Id[..5]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(Enumerable.Range(1, 37).Select(n => $"HP-{n:00}"), families);
+        Assert.Equal(Enumerable.Range(1, 38).Select(n => $"HP-{n:00}"), families);
         Assert.All(cases, c => Assert.False(string.IsNullOrWhiteSpace(c.Description), c.Id));
     }
 
@@ -119,11 +119,14 @@ public class HostParentDifferentialTests
     /// success-cache-guard floor to 396; none has a pre-wired parent. The written-target comparison HP-36 raised the comparable
     /// floor to 360 and, with its three successes HP-36e/f/g, the success-cache-guard floor to 406; none has a pre-wired parent.
     /// The declaration fields HP-37 raised the comparable floor to 377 and, with their eight successes HP-37d/e/g/h/k/l/m/n,
-    /// the success-cache-guard floor to 430; none has a pre-wired parent.)
+    /// the success-cache-guard floor to 430; none has a pre-wired parent. The reference heads through a pre-wired host level
+    /// HP-33l…o and the open walk's views of one admitted alias declaration HP-38 raised the comparable floor to 389, the
+    /// pre-wired floor to 136 (HP-33l…o) and, with their five successes HP-33n and HP-38e…h, the success-cache-guard floor
+    /// to 444.)
     /// </summary>
-    private const int MinimumComparableCases = 377;
-    private const int MinimumComparableCasesWithPreWiredParents = 132;
-    private const int MinimumSuccessCacheGuards = 430;
+    private const int MinimumComparableCases = 389;
+    private const int MinimumComparableCasesWithPreWiredParents = 136;
+    private const int MinimumSuccessCacheGuards = 444;
 
     private const string ComparableMetric = "comparable";
     private const string PreWiredMetric = "pre-wired";
@@ -333,6 +336,9 @@ public class HostParentDifferentialTests
         // and a static reference's head in an open target's structure, each refused before anything is published.
         ("HP-33a", ["D", "Leaf"]), ("HP-33b", ["Lib", "P"]), ("HP-33c", ["Lib", "P"]), ("HP-33d", ["V"]), ("HP-33e", ["A"]),
         ("HP-33f", ["K"]),
+        // The same refusal at a static reference's head through a pre-wired host level: the name run, the member path and
+        // the dotted target's receiver walk.
+        ("HP-33l", ["A"]), ("HP-33m", ["K"]), ("HP-33o", ["K"]),
         // The alias declaration rule (FWD-03): every SYN_W variant and the level-kind witnesses are refused at admission
         // (nothing published); with a fresh R the carrier variants fail with the carrier's missing output.
         ("HP-34a", ["A", "R", "C"]), ("HP-34c", ["A", "R", "C"]), ("HP-34e", ["A", "R", "C"]), ("HP-34g", ["A", "R", "C"]),
@@ -353,6 +359,9 @@ public class HostParentDifferentialTests
         // without an X of its own fails to find one after A.X published G's X.
         ("HP-37a", ["A", "B"]), ("HP-37b", ["A", "B"]), ("HP-37c", ["A", "B", "X"]), ("HP-37f", ["A", "B"]), ("HP-37i", ["A", "B"]),
         ("HP-37j", ["A", "B"]), ("HP-37o", ["A", "B"]), ("HP-37p", ["A", "B"]), ("HP-37q", ["A", "B"]),
+        // The open walk's views of one admitted alias declaration: two views that open different providers make the open
+        // of both ambiguous, before anything is published.
+        ("HP-38a", ["A", "B"]), ("HP-38b", ["A", "B"]), ("HP-38c", ["A", "B"]), ("HP-38d", ["A", "B"]),
     ];
 
     /// <summary>
@@ -440,9 +449,9 @@ public class HostParentDifferentialTests
         // the `.Algorithm` route classification's successful witnesses HP-32a/c/d/e/h, the duplicate refusal's controls HP-33g…k,
         // the twelve successful alias declaration controls in HP-34, and the held member call's successful source witnesses
         // HP-25q/s, the nine successful host-built `.Algorithm` member routes and their source controls in HP-35,
-        // the three admitted written-target controls HP-36e/f/g, and the eight admitted declaration-field controls
-        // HP-37d/e/g/h/k/l/m/n.
-        const int MinimumStructuralGuards = 207;
+        // the three admitted written-target controls HP-36e/f/g, the eight admitted declaration-field controls
+        // HP-37d/e/g/h/k/l/m/n, and the five successful controls HP-33n and HP-38e…h.
+        const int MinimumStructuralGuards = 212;
 
         var cases = HostParentDifferentialCorpus.AllCases();
         var lines = GenerateArtifact(cases).Split('\n');
@@ -2069,9 +2078,10 @@ public class HostParentDifferentialTests
     /// mutation campaign's gap G3): the reviewed C# observation of each, written by hand, not from a run; the generated guards
     /// then require Lean's to be the same. The refused cases name the requested name on each consumer of the walk — the value
     /// read (HP-33a, HP-33d), an <c>open</c> target's head (HP-33b, HP-33e, and HP-33f's dotted <c>M.N</c>) and a static
-    /// reference's head in an open target's structure (HP-33c) — where a silent first or last selection would give a value
-    /// (HP-33a: 1 or 2). The controls read the nearer unique declaration (HP-33g, HP-33i, HP-33j: 3) and a unique name beside a
-    /// duplicate of another (HP-33h, HP-33k: 5). Every case is comparable; none judges exposure.
+    /// reference's head in an open target's structure (HP-33c, and through a pre-wired host level HP-33l's name run, HP-33m's
+    /// member path and HP-33o's dotted target's receiver) — where a silent first or last selection would give a value
+    /// (HP-33a: 1 or 2). The controls read the nearer unique declaration (HP-33g, HP-33i, HP-33j, HP-33n: 3) and a unique name
+    /// beside a duplicate of another (HP-33h, HP-33k: 5). Every case is comparable; none judges exposure.
     /// </summary>
     [Theory]
     [InlineData("HP-33a", "err duplicateProperty", "D")]
@@ -2085,6 +2095,10 @@ public class HostParentDifferentialTests
     [InlineData("HP-33i", "ok raw=3 n=1", null)]
     [InlineData("HP-33j", "ok raw=3 n=1", null)]
     [InlineData("HP-33k", "ok raw=5 n=1", null)]
+    [InlineData("HP-33l", "err duplicateProperty", "M")]
+    [InlineData("HP-33m", "err duplicateProperty", "M")]
+    [InlineData("HP-33n", "ok raw=3 n=1", null)]
+    [InlineData("HP-33o", "err duplicateProperty", "M")]
     public void DuplicateRefusalWitnesses_CSharpObservesTheReviewedOutcome(string id, string neutral, string? duplicate)
     {
         var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id);

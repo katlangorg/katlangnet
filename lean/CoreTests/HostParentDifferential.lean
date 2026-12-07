@@ -43,8 +43,8 @@ observation (`HeldPlanEventTrace`); `!=` guards below pin one-step mutations of 
 LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
-- corpus cases: 377
-- comparable cases: 377
+- corpus cases: 389
+- comparable cases: 389
 - known divergences, pinned on both sides and excluded from comparison: 0
 
 Regenerate from the repo root with:
@@ -5670,6 +5670,43 @@ def hp_33k : Expr :=
 #guard cacheTotal hp_33k == some 2
 #guard heldPlanEvents hp_33k == some []
 
+-- HP-33l: duplicate refusal, a static reference's head through a pre-wired host level: R = M over a level declaring M twice; open R refuses M
+def hp_33l : Expr :=
+  (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk (some (ScopeCtx.mk none [] [] [privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 1])] []), privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 2])] [])] [] [] none (some (.host 0)))) [] [] [privateProp "R" (.alias none [] [] (.resolve "M"))] [] [] none (some (.host 1)))) (alg [] [.resolve "R"] [publicProp "Run" (alg [] [] [] [.resolve "A"])] [])))] [] [.resolve "Run"]))
+#guard obs hp_33l == "err duplicateProperty"
+#guard errorObs hp_33l == .matched (some { kind := "duplicateProperty", names := ["M"], counts := [] })
+#guard cacheEntries hp_33l "A" == some 0
+#guard cacheTotal hp_33l == some 0
+#guard heldPlanEvents hp_33l == some []
+
+-- HP-33m: duplicate refusal, the head M of the member-path reference R = M.N through a pre-wired host level declaring M twice
+def hp_33m : Expr :=
+  (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk (some (ScopeCtx.mk none [] [] [privateProp "M" (alg [] [] [publicProp "N" (alg [] [] [publicProp "K" (alg [] [] [] [.num 4])] [])] []), privateProp "M" (alg [] [] [publicProp "N" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] [])] [])] [] [] none (some (.host 0)))) [] [] [privateProp "R" (.alias none [] [] ((.dotCall (.resolve "M") "N" none)))] [] [] none (some (.host 1)))) (alg [] [.resolve "R"] [publicProp "Run" (alg [] [] [] [.resolve "K"])] [])))] [] [.resolve "Run"]))
+#guard obs hp_33m == "err duplicateProperty"
+#guard errorObs hp_33m == .matched (some { kind := "duplicateProperty", names := ["M"], counts := [] })
+#guard cacheEntries hp_33m "K" == some 0
+#guard cacheTotal hp_33m == some 0
+#guard heldPlanEvents hp_33m == some []
+
+-- HP-33n: duplicate refusal control: a unique M declared beside the reference R = M shadows the farther duplicate M (3)
+def hp_33n : Expr :=
+  (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk (some (ScopeCtx.mk none [] [] [privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 1])] []), privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 2])] [])] [] [] none (some (.host 0)))) [] [] [privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 3])] []), privateProp "R" (.alias none [] [] (.resolve "M"))] [] [] none (some (.host 1)))) (alg [] [.resolve "R"] [publicProp "Run" (alg [] [] [] [.resolve "A"])] [])))] [] [.resolve "Run"]))
+#guard obs hp_33n == "ok raw=3 n=1"
+#guard structural hp_33n == some "kl-struct-v1:1:n3:3e0"
+#guard cacheEntries hp_33n "A" == some 1
+#guard cacheEntries hp_33n "Run" == some 1
+#guard cacheTotal hp_33n == some 2
+#guard heldPlanEvents hp_33n == some []
+
+-- HP-33o: duplicate refusal, the dotted open target R.N whose receiver R = M walks on to M declared twice in a pre-wired host level
+def hp_33o : Expr :=
+  (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk (some (ScopeCtx.mk none [] [] [privateProp "M" (alg [] [] [publicProp "N" (alg [] [] [publicProp "K" (alg [] [] [] [.num 4])] [])] []), privateProp "M" (alg [] [] [publicProp "N" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] [])] [])] [] [] none (some (.host 0)))) [] [] [privateProp "R" (.alias none [] [] (.resolve "M"))] [] [] none (some (.host 1)))) (alg [] [(.dotCall (.resolve "R") "N" none)] [publicProp "Run" (alg [] [] [] [.resolve "K"])] [])))] [] [.resolve "Run"]))
+#guard obs hp_33o == "err duplicateProperty"
+#guard errorObs hp_33o == .matched (some { kind := "duplicateProperty", names := ["M"], counts := [] })
+#guard cacheEntries hp_33o "K" == some 0
+#guard cacheTotal hp_33o == some 0
+#guard heldPlanEvents hp_33o == some []
+
 -- HP-34a: SYN_W: R copied from A with a changed target; the bare read A
 def hp_34a : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.resolve "R") "m" none)))), privateProp "R" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "C"))), privateProp "C" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0])] [.resolve "A"]))
@@ -6437,6 +6474,90 @@ def hp_37q : Expr :=
 #guard cacheTotal hp_37q == some 0
 #guard heldPlanEvents hp_37q == some []
 
+-- HP-38a: A = { U }.N and its copy B = { U' }.N, U' a body copy of U (one declaration): open A, B is ambiguous
+def hp_38a : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 6 5)) (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] []))] []))) "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 2 4)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 5 3)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [.num 2]))] []))] []))) "N" none))))] [.resolve "X"])))
+#guard obs hp_38a == "err ambiguousOpen"
+#guard errorObs hp_38a == .matched (some { kind := "ambiguousOpen", names := ["X"], counts := [] })
+#guard cacheEntries hp_38a "A" == some 0
+#guard cacheEntries hp_38a "B" == some 0
+#guard cacheTotal hp_38a == some 0
+#guard heldPlanEvents hp_38a == some []
+
+-- HP-38b: A = H.N with its own H = U and its copy B with its own H = U', a body copy: open A, B is ambiguous
+def hp_38b : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 6 7)) (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 3)) (.alias none [] [privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] []))] []))] ((.dotCall (.resolve "H") "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 6)) (.alias none [] [privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 2 5)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 5 4)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [.num 2]))] []))] []))] ((.dotCall (.resolve "H") "N" none))))] [.resolve "X"])))
+#guard obs hp_38b == "err ambiguousOpen"
+#guard errorObs hp_38b == .matched (some { kind := "ambiguousOpen", names := ["X"], counts := [] })
+#guard cacheEntries hp_38b "A" == some 0
+#guard cacheEntries hp_38b "B" == some 0
+#guard cacheTotal hp_38b == some 0
+#guard heldPlanEvents hp_38b == some []
+
+-- HP-38c: A = H.N with its own H = U and its copy B with a rebuilt list holding the same U: open A, B is ambiguous
+def hp_38c : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 4 5)) (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 3)) (.alias none [] [privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [{ (publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [{ (publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))) with identity := some (.shared 1) }] []))) with identity := some (.shared 0) }] []))] ((.dotCall (.resolve "H") "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 4)) (.alias none [] [privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [{ (publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [{ (publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))) with identity := some (.shared 3) }] []))) with identity := some (.shared 2) }] []))] ((.dotCall (.resolve "H") "N" none))))] [.resolve "X"])))
+#guard obs hp_38c == "err ambiguousOpen"
+#guard errorObs hp_38c == .matched (some { kind := "ambiguousOpen", names := ["X"], counts := [] })
+#guard cacheEntries hp_38c "A" == some 0
+#guard cacheEntries hp_38c "B" == some 0
+#guard cacheTotal hp_38c == some 0
+#guard heldPlanEvents hp_38c == some []
+
+-- HP-38d: A = H.N with its own H = U and its own open Lib, its copy B with the opens list rebuilt alike: open A, B is ambiguous
+def hp_38d : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 6 6)) (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 3)) (.alias none [.resolve "Lib"] [{ (privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [{ (publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [{ (publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))) with identity := some (.shared 2) }] []))) with identity := some (.shared 1) }] []))) with identity := some (.shared 0) }] ((.dotCall (.resolve "H") "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 4)) (.alias none [.resolve "Lib"] [{ (privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [{ (publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [{ (publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))) with identity := some (.shared 5) }] []))) with identity := some (.shared 4) }] []))) with identity := some (.shared 3) }] ((.dotCall (.resolve "H") "N" none)))), privateProp "Lib" (Algorithm.withDeclarationId (some (.sharedView 5 5)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [.num 9]))] []))] [.resolve "X"])))
+#guard obs hp_38d == "err ambiguousOpen"
+#guard errorObs hp_38d == .matched (some { kind := "ambiguousOpen", names := ["X"], counts := [] })
+#guard cacheEntries hp_38d "A" == some 0
+#guard cacheEntries hp_38d "B" == some 0
+#guard cacheTotal hp_38d == some 0
+#guard heldPlanEvents hp_38d == some []
+
+-- HP-38e: control: each view of HP-38a opened alone gives its own provider (1, 2)
+def hp_38e : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 8 7)) (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] []))] []))) "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 2 4)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 5 3)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [.num 2]))] []))] []))) "N" none)))), privateProp "Ra" (Algorithm.withDeclarationId (some (.sharedView 6 5)) (alg [] [.resolve "A"] [] [.resolve "X"])), privateProp "Rb" (Algorithm.withDeclarationId (some (.sharedView 7 6)) (alg [] [.resolve "B"] [] [.resolve "X"]))] [.resolve "Ra", .resolve "Rb"])))
+#guard obs hp_38e == "ok raw=S[1, 2] n=2"
+#guard structural hp_38e == some "kl-struct-v1:3:n3:1e0n3:2e0s2:0,1,;"
+#guard cacheEntries hp_38e "Ra" == some 1
+#guard cacheEntries hp_38e "Rb" == some 1
+#guard cacheEntries hp_38e "X" == some 2
+#guard cacheTotal hp_38e == some 4
+#guard heldPlanEvents hp_38e == some []
+
+-- HP-38f: control: one view object A = H.N held as both A and B is one provider (1)
+def hp_38f : Expr :=
+  (.algorithmExpr (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 3)) (.alias none [.resolve "Lib"] [{ (privateProp "H" (Algorithm.withDeclarationId (some (.shared 2)) (alg [] [] [{ (publicProp "N" (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [{ (publicProp "X" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.num 1]))) with identity := some (.shared 2) }] []))) with identity := some (.shared 1) }] []))) with identity := some (.shared 0) }] ((.dotCall (.resolve "H") "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 3)) (.alias none [.resolve "Lib"] [{ (privateProp "H" (Algorithm.withDeclarationId (some (.shared 2)) (alg [] [] [{ (publicProp "N" (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [{ (publicProp "X" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.num 1]))) with identity := some (.shared 2) }] []))) with identity := some (.shared 1) }] []))) with identity := some (.shared 0) }] ((.dotCall (.resolve "H") "N" none)))), privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 9])] [])] [.resolve "X"]))
+#guard obs hp_38f == "ok raw=1 n=1"
+#guard structural hp_38f == some "kl-struct-v1:1:n3:1e0"
+#guard cacheEntries hp_38f "A" == some 0
+#guard cacheEntries hp_38f "B" == some 0
+#guard cacheEntries hp_38f "X" == some 1
+#guard cacheTotal hp_38f == some 1
+#guard heldPlanEvents hp_38f == some []
+
+-- HP-38g: control: A = Lib and its copy B with a rebuilt target Lib are one provider (7)
+def hp_38g : Expr :=
+  (.algorithmExpr (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "Lib"))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "Lib"))), privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 7])] [])] [.resolve "X"]))
+#guard obs hp_38g == "ok raw=7 n=1"
+#guard structural hp_38g == some "kl-struct-v1:1:n3:7e0"
+#guard cacheEntries hp_38g "A" == some 0
+#guard cacheEntries hp_38g "B" == some 0
+#guard cacheEntries hp_38g "X" == some 1
+#guard cacheTotal hp_38g == some 1
+#guard heldPlanEvents hp_38g == some []
+
+-- HP-38h: control: A = Lib opening Lib, no own declarations, and its copy B with the opens list rebuilt alike are one provider (7)
+def hp_38h : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 3 4)) (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 0 1)) (.alias none [.resolve "Lib"] [] (.resolve "Lib"))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 0 2)) (.alias none [.resolve "Lib"] [] (.resolve "Lib"))), privateProp "Lib" (Algorithm.withDeclarationId (some (.sharedView 2 3)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 1 0)) (alg [] [] [] [.num 7]))] []))] [.resolve "X"])))
+#guard obs hp_38h == "ok raw=7 n=1"
+#guard structural hp_38h == some "kl-struct-v1:1:n3:7e0"
+#guard cacheEntries hp_38h "A" == some 0
+#guard cacheEntries hp_38h "B" == some 0
+#guard cacheEntries hp_38h "X" == some 1
+#guard cacheTotal hp_38h == some 1
+#guard heldPlanEvents hp_38h == some []
+
 -- KL-07 acceptance (HP-17a / HP-17b): both values have the neutral text ok raw=L['a', 'b'] n=1,
 -- pinned above, but different kl-struct-v1 identities: neither Lean value has the other's.
 #guard structural hp_17a != some "kl-struct-v1:2:t6:a', 'bl1:0,;"
@@ -6956,6 +7077,10 @@ def comparableCaseIds : List String := [
   "HP-33i",
   "HP-33j",
   "HP-33k",
+  "HP-33l",
+  "HP-33m",
+  "HP-33n",
+  "HP-33o",
   "HP-34a",
   "HP-34c",
   "HP-34e",
@@ -7030,9 +7155,17 @@ def comparableCaseIds : List String := [
   "HP-37n",
   "HP-37o",
   "HP-37p",
-  "HP-37q"
+  "HP-37q",
+  "HP-38a",
+  "HP-38b",
+  "HP-38c",
+  "HP-38d",
+  "HP-38e",
+  "HP-38f",
+  "HP-38g",
+  "HP-38h"
 ]
-#guard comparableCaseIds.length == 377
+#guard comparableCaseIds.length == 389
 
 /--
 Machine-checked known-divergence partition count (each reviewed case pinned on both sides).
@@ -7042,5 +7175,5 @@ def divergentCaseIds : List String := [
 ]
 #guard divergentCaseIds.length == 0
 
--- 377 comparable cases, 0 known divergences.
+-- 389 comparable cases, 0 known divergences.
 end HostParentDifferential

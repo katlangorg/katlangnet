@@ -232,6 +232,61 @@ public class PerSiteInvocationPlanRetentionTests
         }
     }
 
+    /// <summary>
+    /// With two declarations of <c>count</c>, B9's prediction follows the first. The value builtin leaves
+    /// <c>Step(0)</c> an ordinary cell and the loop builtin retains its plan. Either order gives
+    /// <see cref="EvalError.DuplicateProperty"/> before dispatch uses the cell. An entered callee refuses
+    /// its own duplicate on entry and a pre-wired parent's duplicate at lookup.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DuplicatedBuiltinHead_IsRefusedBeforeItsSlotIsUsed_AsInFullRetention(bool valueBuiltinFirst)
+    {
+        Property[] Twice()
+        {
+            var value = new Property("count", new Algorithm.Builtin(BuiltinId.@count), IsPublic: false);
+            var loop = new Property("count", new Algorithm.Builtin(BuiltinId.@while), IsPublic: false);
+            return valueBuiltinFirst ? [value, loop] : [loop, value];
+        }
+
+        // The callee's own level: F(s) = count(s) declares count twice itself.
+        Expr OwnLevel(HostOperations _)
+        {
+            var root = SourceProvenance.ParseValid(Step + "F(s) = s\nF(Step(0))").Root;
+            return new Expr.AlgorithmExpr(root with
+            {
+                Properties = [.. root.Properties.Select(property => property.Name != "F" ? property : property with
+                {
+                    Value = ((Algorithm.User)property.Value) with
+                    {
+                        Properties = Twice(),
+                        Output = [new Expr.Call(new Expr.Resolve("count"), [new Expr.Param("s")])],
+                    },
+                })],
+            });
+        }
+
+        // A pre-wired host level over the prelude: the root opens a block under it whose Run = F(Step(0)).
+        Expr HostLevel(HostOperations _)
+        {
+            var declared = SourceProvenance.ParseValid(Step + "F(s) = count(s)\nRun = F(Step(0))\n0").Root;
+            var host = new ScopeCtx(new ScopeCtx(null, [], BuiltinRegistry.CreateRuntimePreludeAlgorithm().Properties), [], Twice());
+            var block = new Algorithm.User(host, [], [], [.. declared.Properties.Select(p => p with { IsPublic = true })], OutputBundle.Empty);
+            return new Expr.AlgorithmExpr(new Algorithm.User(null, [], [new Expr.AlgorithmExpr(block)], [], [new Expr.Resolve("Run")]));
+        }
+
+        foreach (var build in new Func<HostOperations, Expr>[] { OwnLevel, HostLevel })
+        foreach (var engine in Engines)
+        {
+            var (production, oracle) = await Compare(build, engine);
+            Assert.StartsWith($"err {KatLangErrorCode.DuplicateProperty}: ", production.Value, StringComparison.Ordinal);
+            Assert.Contains("count", production.Value, StringComparison.Ordinal);
+            Assert.Equal(1, oracle.Plans);
+            Assert.Equal(production.PerSite && valueBuiltinFirst ? 0 : 1, production.Plans);
+        }
+    }
+
     [Fact]
     public async Task BuiltinSlotErrorsAndBudgetFailures_MatchFullRetention()
     {

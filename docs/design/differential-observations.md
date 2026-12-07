@@ -1762,14 +1762,75 @@ structured payload, and publish nothing.
 - HP-33b and HP-33c refuse `Lib` at an `open` target's head and at a static reference's head (`A = Lib`) in an open
   target's structure, under the same never-entered `Mid`.
 - HP-33d–f refuse `V`, `M` and the dotted target `M.N`'s head `M` declared twice in a pre-wired host level.
-- The controls succeed: a nearer unique declaration shadows a farther duplicate (HP-33g, HP-33i, HP-33j, each 3),
-  and a duplicate of another name in the declaring level refuses nothing (HP-33h, HP-33k, each 5). HP-33k also
-  shows that `Mid`'s body is never entered: its admission would refuse the duplicate `E`.
+- HP-33l, HP-33m and HP-33o (2026-12-07) refuse `M` at a static reference's head through a pre-wired host level: the
+  reference `R = M` or `R = M.N` is declared in a host level whose parent declares `M` twice, and the block opens `R`
+  (HP-33l, HP-33m) or the dotted target `R.N`, whose receiver walk reaches `M` (HP-33o).
+- The controls succeed: a nearer unique declaration shadows a farther duplicate (HP-33g, HP-33i, HP-33j, and
+  HP-33n's `M` declared beside `R`, each 3), and a duplicate of another name in the declaring level refuses nothing
+  (HP-33h, HP-33k, each 5). HP-33k also shows that `Mid`'s body is never entered: its admission would refuse the
+  duplicate `E`.
 
 `HostParentDifferentialTests.DuplicateRefusalWitnesses_CSharpObservesTheReviewedOutcome` pins the C# observation
 of each by hand. Under the catalog's `parent-lookup-duplicate-selects-first` and
 `parent-lookup-duplicate-selects-last`, which drop the refusal, the refused cases fail
 (`docs/design/lean-model-mutation-campaign-2026-12.md`, section 13).
+
+Lean checks the open head before the path. Moving that check inside the first name lookup in Lean gives the same
+computation for every expression and context (`resolveOpen_eq_armChecked` in `KatLangArityLaws/OpenTargetHeadPrecheck.lean`).
+An argumentless member edge resolves its receiver first in the same context. A duplicate implies a successful lookup
+in the same declaring level, and the refusal short-circuits the path before even a builtin head can be rejected.
+C# uses this order in the name arm of `ResolveAlgForOpen`. HP-33b/e/f exercise that correspondence.
+
+The C# per-site plan predictor also looks up a callee's head. For `F(s) = count(s)` called as `F(Step(0))`, give
+`count` two declarations, one the value builtin and one the loop builtin `while`. With the value builtin first,
+production forms zero plans. With the loop first it forms one. Full retention forms one in either order. The
+callee's own duplicate is refused at body entry, a pre-wired parent's at lookup. Both give `DuplicateProperty count`
+before the slot is used (`PerSiteInvocationPlanRetentionTests`, generic, optimized and async). Lean has no per-site planner.
+
+## The open walk's views of one admitted alias declaration (HP-38, 2026-12-07)
+
+FWD-03 admits two host views of ONE alias declaration in one declaring level when their written targets and
+declaration fields agree, but it compares a block or a member's algorithm by its declaration (not its body) and an
+opens or own-declaration list by its items (not its storage). The open walk reads each view's own objects, and a
+level's identity compares its lists by reference (C# `IsSameDeclaringLevel`, Lean `sameDeclaringScope` over the
+encoder's `sharedView` tokens). So two admitted views can open different providers, and both engines report the
+open of both as `ambiguousOpen`, publishing nothing:
+
+- HP-38a: `A = { U }.N` and its copy `B = { U' }.N`, `U'` a body copy of `U` (one declaration, another member `N`).
+- HP-38b: `A = H.N` with its own `H = U` and its copy `B` with its own `H = U'`, a body copy.
+- HP-38c: the copy `B` with its own-declaration list rebuilt around the same `U`, which is then declared in two
+  levels.
+- HP-38d: with own declarations, the copy's opens list rebuilt alike, again two declaring levels of the same `U`.
+- The controls succeed: each view of HP-38a opened alone gives its own provider (HP-38e: 1, 2), one view object held
+  as both `A` and `B` is one provider (HP-38f: 1), and copies whose rebuilt target (HP-38g) or opens list with no own
+  declaration (HP-38h) change no declaring level are one provider (7).
+
+C#'s open walk keys each view by its target, own declarations and opens by reference (`Evaluator.OpenStructureKey`).
+Measured on scratch mutants of that key (2026-12-07): without the target HP-38a's open gives 1, without the own
+declarations HP-38b and HP-38c give 1, and without the opens HP-38d gives 1; `OpenStructureChainTests` pins the
+same four witnesses on both evaluators.
+
+For a selected deferred clause, the region compiles the recorded body. In
+`OpenStructureChainTests.SelectedDeferredBranch_OpensTheMaterializedAliasTarget`, the provisional and compiled
+views of `A` have the same declaration and point to opposite providers. The branch's `open A` reads 1 when the
+recorded target is `L` and 2 when it is `R`. Only the compiled view supplies a key on this path. This case uses the
+async evaluator. Lean has no deferred regions.
+
+### Cost of the graph-wide alias declaration gate
+
+`First = Inner.Second`, with `Inner.Second` a copy of `First` targeting a local `Lib`, opens `Lib.X = 7`.
+The aliases have different declaring levels. An instrumented C# run on `841b54f2` visited 14 distinct nodes in
+the candidate walk. The context walk took 11 stack pops, five visits and one binding comparison. Constructing the second alias with a fresh
+declaration gave 7 without either walk. A gate keyed by the effective declaring level would see no repeated binding
+in this example. The current preflight visits a shared node once, so a change of key alone would miss its other
+declaring contexts.
+
+With 512 sibling levels each holding one copy, the context walk made 130,816 comparisons across levels. With 1,000
+unused expression rows per level the candidate walk visited 1,540,101 distinct nodes for separate bodies and 6,590 for a shared
+body. Best of five whole-evaluation times were 2,714 vs 2,171 ms for copies vs fresh declarations with separate bodies
+and 8.40 vs 3.64 ms with a shared body. These include instrumentation and all other evaluator work. They do not time
+an implemented per-level gate. A freshly allocated but structurally equal target also triggers preflight. The
+candidate walk rules it out before the context walk (`AliasDeclarationConflictAdmissionTests`).
 
 ## Host-built `.Algorithm` member routes (HP-35, 2026-12-07)
 
