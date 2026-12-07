@@ -1328,8 +1328,12 @@ theorem demand_completed (a : Nat) (s : EvalState) (c : NeedCell) (o : Except Er
 /-- **THE ALIAS LAW, AT PRODUCTION** (issue #204). A suspended Ready cell holding a DEFERRED list
     item is NOT a slot holding that item: it IS the item's position (`NeedDemand.suspendedValue`).
     Its VALUE demand is the position's demand, run with the alias cell marked `evaluating`, and the
-    alias cell caches that outcome, including a bare item if the position itself returns one. In `demand_ready`,
-    where a Ready cell holding a plain slot completes with that slot. -/
+    alias cell caches that outcome, including a bare item if the position itself returns one. Contrast
+    `demand_ready`, where a Ready cell holding a plain slot completes with that slot.
+
+    `NeedControl.Memo.suspended_retains_state` accounts for the alias cell update in the
+    position's exit state `t`. The existing `ho` then discharges the completion premise of
+    `production_eq_of_step` without a separate fuel witness. -/
 theorem demand_ready_alias (a position k : Nat) (s : EvalState) (c : NeedCell)
     (hc : s.needs[a]? = some c) (hs : c.state = .suspended) (hsusp : c.suspension = .ready (.deferred position, k))
     (o : Except Error CountedResult) (t : EvalState)
@@ -1342,22 +1346,18 @@ theorem demand_ready_alias (a position k : Nat) (s : EvalState) (c : NeedCell)
     cases o with
     | ok _ => rfl
     | error e => cases e <;> first | exact absurd rfl ho | rfl
-  have hpos' : (evalUnbounded (.demandNeedRecursive position)).runState
-      { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } = (o, t) := hpos
-  obtain ⟨m, hm, _⟩ := (production_completes_iff (.demandNeedRecursive position) _ (o, t)).1
-    ⟨hpos', by unfold ProductionCompletes; rw [hpos']; exact ho⟩
-  have hstep : (evalStep (evalFuel m) (.demandNeedRecursive a)).runState s =
+  have hbody : (NeedDemand.step (EvalRec.evalSuppliedAt evalUnbounded a)
+      (EvalRec.planRoute evalUnbounded) (EvalRec.demandNeedRecursive evalUnbounded) a).runState s =
       (o, { t with needs := t.needs.modify a (fun c => { c with state := .completed o }) }) := by
-    show (NeedDemand.step ((evalFuel m).evalSuppliedAt a) (evalFuel m).planRoute
-      (evalFuel m).demandNeedRecursive a).runState s = _
     refine KatLang.NeedControl.Memo.suspended_retains_state _ _ _ a s _ c o hc hs ?_ hcomplete
     rw [hsusp]
-    exact hm
-  have hfuel : (evalFuel (m + 1) (.demandNeedRecursive a)).runState s =
-      (o, { t with needs := t.needs.modify a (fun c => { c with state := .completed o }) }) := by
-    rw [evalFuel_succ, normalize_of_complete _ s (by rw [hstep]; exact ho), hstep]
-  exact ((production_completes_iff (.demandNeedRecursive a) s _).2
-    ⟨m + 1, hfuel, (evalFuel_completes_iff (m + 1) _ s).2 (by rw [hfuel]; exact ho)⟩).1
+    exact hpos
+  have hdone : ProductionCompletes (NeedDemand.step (EvalRec.evalSuppliedAt evalUnbounded a)
+      (EvalRec.planRoute evalUnbounded) (EvalRec.demandNeedRecursive evalUnbounded) a) s := by
+    unfold ProductionCompletes; rw [hbody]; exact ho
+  exact (production_eq_of_step (.demandNeedRecursive a)
+    (fun rec => NeedDemand.step (rec.evalSuppliedAt a) rec.planRoute rec.demandNeedRecursive a)
+    (fun _ => rfl) s hdone).trans hbody
 
 /-- The alias law over a COMPLETED position: the alias cell completes with the position's value,
     in the heap `evaluatedAt` describes — the same heap shape as `demand_ready`, with the
