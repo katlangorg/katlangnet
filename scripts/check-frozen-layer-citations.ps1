@@ -257,6 +257,11 @@ $claims = @(
     New-SectionClaim 'HeapInsertionPendingStages' 'KatLang.HeapInsertionPendingStages' @(
         'pendingExit_total', 'pendingExitAt_iff'
     )
+    New-SectionClaim 'SuppliedCallbackCells' 'KatLang.SuppliedCallbackCells' @(
+        'bind_suppliedCell', 'suppliedCallback', 'historicalApply_eq_current_of_binder', 'historicalEvalStep_eq_on'
+        'replay_eq_of', 'replay_eq', 'fuel_agree', 'fuel_agree_from', 'callbackSupplyDomain', 'evalStep_congr_source'
+        'sourceFuel_agree', 'sourceRoot_agree'
+    )
     New-SectionClaim 'MaterializerAdmission' 'KatLang' @(
         'MaterializerAdmission.Witness.checks_differ', 'MaterializerAdmission.newlyRefused'
     )
