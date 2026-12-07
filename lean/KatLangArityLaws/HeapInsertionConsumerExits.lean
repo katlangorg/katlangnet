@@ -59,9 +59,10 @@ The production runs for pending bindings live in `HeapInsertionPendingStagesGuar
 `HeapInsertionConsumerExitsGuards.lean` uses the same insertion check for binder failure and the ordinary,
 argument-view and retained-slice alternatives.
 
-The open obligations in E-18.11 include simulation and preservation for the argument-view request and cell VALUE
-demands (including the materialized application), and for `reduce`'s initial demand, step callback and fold.
-They also include the preservation of the invariant `P` on production runs. `HeapInsertionInvariant.lean` states
+`HeapInsertionConsumerBodies.lean` proves the bodies `hbodies` asks for: the argument-view request and its cells, cell
+VALUE demands (including the materialized application) and `reduce`'s initial demand, step callback and fold
+(`answers_bodies`, `consumer_after_bodies`). The `.Algorithm` route's execution remains a premise there. The open
+obligations in E-18.11 include the preservation of the invariant `P` on production runs. `HeapInsertionInvariant.lean` states
 `P` as `Framed base plan`, proves `Frame`, `ConsumerAdmissible` and `CellInputsBlind` for it
 (`collection_bodyInsertedAt_framed` is this module's fragment at that invariant), proves that the consumer's and the
 binder's bodies keep it whenever their recursive answers do, and reduces its preservation on production runs to that
@@ -830,7 +831,8 @@ theorem collection_bodyInsertedAt (Q : EvalCall → Prop) (P : EvalState → Pro
     the binder body over the recursive answers (`HeapInsertionBinderExits.sim_body`), and its other requests by the
     bodies they reach. `hbodies` requires their simulation and preservation of `P`. From states where the binder's probe is
     fuel-stable, the plan side's two steps on the shifted call are production's, value shifted, completion agreeing
-    in both directions, on every exit of both bodies. -/
+    in both directions, on every exit of both bodies. `HeapInsertionConsumerBodies.answers_bodies` proves `hbodies`
+    (`consumer_after_bodies`). -/
 theorem consumer_after_bind (ι : Insertion) (Q Q' : EvalCall → Prop) (P : EvalState → Prop) (recp reco : EvalRec)
     (hkeep : ∀ c, Q c → Keeps P (reco c))
     (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁)
