@@ -414,6 +414,8 @@ public class HostParentDifferentialTests
             $"#guard errorObs {lean} == .matched (some {{ kind := \"div0\", names := [], counts := [] }})",
             .. expected.Select(e => $"#guard cacheEntries {lean} \"{e.Name}\" == some {e.Count}"),
             $"#guard cacheTotal {lean} == some {total}",
+            // No held plan (HeldPlanEventTrace): every comparable case pins its trace, here empty.
+            $"#guard heldPlanEvents {lean} == some []",
         ];
         Assert.Equal(expectedGuards, GenerateArtifact([hostCase]).Split('\n').Where(line => line.StartsWith("#guard ", StringComparison.Ordinal)
             && line.Contains($" {lean} ", StringComparison.Ordinal)));
@@ -1655,7 +1657,7 @@ public class HostParentDifferentialTests
     }
 
     /// <summary>One optimized run of <paramref name="program"/> observing its consumed <c>open</c> selections.</summary>
-    private static OpenSelectionObservations ObserveRawOpenSelections(Expr program)
+    internal static OpenSelectionObservations ObserveRawOpenSelections(Expr program)
     {
         var observer = new OpenSelectionObservations();
         Evaluator.RunCountedObserved(program, observations: new EvaluationObservations { OpenSelections = observer });
@@ -2300,7 +2302,11 @@ public class HostParentDifferentialTests
             A reviewed divergence would be excluded from the comparable partition, its guards pinning
             Lean's own observation and that it is not C#'s; there is none (the R-1 head-repeat witnesses
             HP-25a…h were divergent until the owner decision of 2026-12-05 and are comparable since).
-            `openPlanRouteStates` pins each early-route witness's plan state (Lean only). HP-30's
+            `openPlanRouteStates` pins each early-route witness's plan state (Lean only). Every comparable case
+            also guards its `heldPlanEvents` (ledger R-1, the held member call): each held plan's route
+            classification, member-route executions and callee projection, in order, with the attachment,
+            the verdict and the publications at each, observed by breakpoint replays against the C#
+            observation (`HeldPlanEventTrace`); `!=` guards below pin one-step mutations of four witnesses. HP-30's
             LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
 
             Partition (machine-checked by the `*CaseIds.length` guards below):
@@ -2343,6 +2349,8 @@ public class HostParentDifferentialTests
 
             """.ReplaceLineEndings("\n"));
         builder.Append(OpenConsumptionTrace.LeanDefinitions.ReplaceLineEndings("\n"));
+        builder.Append("\n\n");
+        builder.Append(HeldPlanEventTrace.LeanDefinitions.ReplaceLineEndings("\n"));
         builder.Append("""
 
 
@@ -2363,6 +2371,7 @@ public class HostParentDifferentialTests
         var comparableIds = new List<string>();
         var divergentIds = new List<string>();
         var comparableObservations = new Dictionary<string, (HostParentCase Case, HostParentObservation Observation)>(StringComparer.Ordinal);
+        var heldPlanEvents = new Dictionary<string, (string LeanName, IReadOnlyList<string> Events)>(StringComparer.Ordinal);
         foreach (var hostCase in cases)
         {
             var program = EncodeCase(hostCase);
@@ -2422,7 +2431,8 @@ public class HostParentDifferentialTests
                 if (consumptions.PlainRouteRepeats > 0)
                 {
                     builder.Append($"-- C# also consumed {consumptions.PlainRouteRepeats.ToString(CultureInfo.InvariantCulture)} open selection(s) " +
-                        "at a plain plan's member-route execution, which these guards do not compare (OpenConsumptionTrace).\n");
+                        "at a plain plan's member-route execution, whose evidence these guards do not compare (OpenConsumptionTrace); " +
+                        "heldPlanEvents compares each execution's decision.\n");
                 }
 
                 builder.Append(OpenConsumptionTrace.Guard(hostCase.LeanName, consumptions.Entries)).Append('\n');
@@ -2440,6 +2450,11 @@ public class HostParentDifferentialTests
                 }
             }
 
+            // R-1, the held member call: each held plan's route, executions and callee projection in order, with the
+            // attachment, the verdict and the publications at each (HeldPlanEventTrace).
+            var held = HeldPlanEventTrace.Observe(hostCase);
+            heldPlanEvents.Add(hostCase.Id, (hostCase.LeanName, held));
+            builder.Append(HeldPlanEventTrace.Guard(hostCase.LeanName, held)).Append('\n');
             AppendPlanRouteStateGuard(builder, hostCase);
             AppendRuntimeDeclarationGuard(builder, hostCase);
 
@@ -2450,6 +2465,7 @@ public class HostParentDifferentialTests
 
         AppendNeutralCollisionGuards(builder, comparableObservations);
         AppendOpenConsumptionMutationGuards(builder, comparableObservations);
+        AppendHeldPlanEventMutationGuards(builder, heldPlanEvents);
 
         SemanticExplorerLeanArtifactTests.AppendCountGuard(builder, "comparableCaseIds", comparableIds, comparableExpected,
             "Machine-checked comparable partition count: the id list is built by the loop that emits the guards\n" +
@@ -2751,6 +2767,33 @@ public class HostParentDifferentialTests
     /// the reviewed allocation order of its plain supplied plans and that it is not their C# consumption order. Generation fails loudly when a
     /// witness does not observe the shape its mutations need or a mutation leaves its trace unchanged.
     /// </summary>
+    /// <summary>
+    /// THE HELD PLAN EVENTS HAVE TEETH (ledger R-1, the held member call): for each witness of
+    /// <see cref="HeldPlanEventTrace.Mutations"/> present, one <c>!=</c> guard per mutation of its C# trace — the late
+    /// execution's attachment, verdict or publications changed, an execution dropped, the projection and the execution
+    /// swapped — so a Lean trace equal to the mutated list fails beside the case's own equality guard.
+    /// </summary>
+    private static void AppendHeldPlanEventMutationGuards(
+        StringBuilder builder, IReadOnlyDictionary<string, (string LeanName, IReadOnlyList<string> Events)> held)
+    {
+        var present = HeldPlanEventTrace.Mutations.Where(m => held.ContainsKey(m.Id)).ToList();
+        if (present.Count == 0)
+            return;
+        builder.Append("-- R-1 held plan events: each list below differs from a witness's heldPlanEvents trace by one mutation,\n");
+        builder.Append("-- and Lean's trace is none of them.\n");
+        foreach (var (id, mutation, apply) in present)
+        {
+            var (leanName, events) = held[id];
+            var mutated = apply(events);
+            if (mutated.SequenceEqual(events, StringComparer.Ordinal))
+                throw new InvalidOperationException($"Held plan event mutation '{mutation}' of {id} leaves its trace unchanged.");
+            builder.Append($"-- {id}: {mutation}\n");
+            builder.Append(HeldPlanEventTrace.Guard(leanName, mutated, equal: false)).Append('\n');
+        }
+
+        builder.Append('\n');
+    }
+
     private static void AppendOpenConsumptionMutationGuards(
         StringBuilder builder, IReadOnlyDictionary<string, (HostParentCase Case, HostParentObservation Observation)> comparable)
     {

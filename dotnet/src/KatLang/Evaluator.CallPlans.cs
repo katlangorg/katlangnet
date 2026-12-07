@@ -200,7 +200,9 @@ public static partial class Evaluator
     /// refused there while a detached evaluation being served detaches its owner (ledger R-1). Lean: <c>selectDotEdge</c>
     /// over <c>resolveDotReceiver?</c> in <c>classifyPlanRouteWith</c>. In a run that observes its consumed <c>open</c>
     /// selections, the head's lookup is attributed to the classification's site, or with <paramref name="execution"/> to
-    /// the execution's (<see cref="ResolvePlanReceiverObserved"/>).
+    /// the execution's (<see cref="ResolvePlanReceiverObserved"/>). A run that observes its plans' selections
+    /// (<see cref="EvaluationObservations.PlannedMemberSelected"/>) is told of every member selection and of every failed
+    /// selection — a refused receiver step included — once it is decided.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static EvalError? SelectPlanDotEdge(
@@ -216,11 +218,12 @@ public static partial class Evaluator
         {
             route = default;
             member = null;
+            ctx.Observations?.PlannedMemberSelected?.Invoke(plan, execution, target.Error);
             return target.Error;
         }
 
         var error = SelectDotEdge(dot, receiver, ctx, out route, out member);
-        if (route == DotEdgeRoute.Member)
+        if (route == DotEdgeRoute.Member || error is not null)
             ctx.Observations?.PlannedMemberSelected?.Invoke(plan, execution, error);
         return error;
     }
@@ -537,8 +540,8 @@ public static partial class Evaluator
             return Interlocked.CompareExchange(ref holder.CalleeCell, candidate, null) ?? candidate;
         }
 
-        // The published callee cell, or null; reading it creates no observation holder.
-        private NeedCell? EstablishedCalleeCell
+        // The published callee cell, or null; reading it creates no observation holder (a test reads it too).
+        internal NeedCell? EstablishedCalleeCell
             => Volatile.Read(ref _observation) is PlanObservation holder ? Volatile.Read(ref holder.CalleeCell) : null;
 
         /// <summary>Supply the canonical callee after route selection (<see cref="CalleeCell"/>). An

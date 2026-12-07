@@ -1076,3 +1076,41 @@ algorithm's. It now separates the scope's construction, which includes the param
 the key consumes, none of which are parameters. The docstring of
 `ParentPropertyLookup.lookupInParentsStructuralProperty_owner_scope` changed the same way. The comment
 inside that module's frozen copy of the former definition is frozen text and stays.
+
+## 17. The `parent-lookup` group after the held member call decision (2026-12-07)
+
+**Why rerun.** Section 11 made `HP-25a` a required killer of `parent-lookup-owner-wrapper`. Section 13's
+run (`lean-model-mutants-20261205T024405Z-55072`, 02:44 UTC on 5 December) is the last `parent-lookup`
+measurement, and it predates the owner decision on the held member call. `42ac2ebd` (12:53 UTC the same
+day) made HP-25a–h comparable cases and added HP-25o–t. No later artifact showed that HP-25a still kills
+the entry, so the group was run again on the post-decision corpora. The run also included the
+`heldPlanEvents` guards added on 7 December (`differential-observations.md` § The held plan events). Those
+guards were uncommitted working-tree changes at the time.
+
+**The run.** `lean-model-mutants-20261207T045401Z-44436` measured `-Groups parent-lookup` at `881b78f4`, using
+the working tree's corpora. The baseline was clean (450 s). The run exited 0, completed as expected and
+reported both the repository and the copied inputs unchanged (model SHA-256
+`939BCC2FC344C7C0FDDD550E25DDB65A8A6B8128B3B7F139A176807DB0F147AF`). Every `Expect`, required killer and
+witness was met. The failing-guard counts are given as LanguageSpec / SemanticExplorer / SEM-2C / HostParent:
+
+| Entry | Verdict | Failing guards | HostParent cases | of which `heldPlanEvents` guards | Witnesses that fail | s |
+| --- | --- | --- | --- | --- | --- | --- |
+| `parent-lookup-outermost-level` | Killed | 1 / 1 / 0 / 21 | 6 | 0 | the three of section 13 | 473 |
+| `parent-lookup-duplicate-selects-first` | Killed | 0 / 0 / 0 / 25 | 6 (HP-33a–f) | 0 | the four of section 13 | 418 |
+| `parent-lookup-duplicate-selects-last` | Killed | 0 / 0 / 0 / 25 | 6 (HP-33a–f) | 0 | the five of section 13 | 491 |
+| `parent-lookup-start-level` | Killed | 39 / 4 / 3 / 448 | 109 | 24 | the seven of section 13 | 372 |
+| `parent-lookup-member-under-start` | Killed | 12 / 2 / 3 / 72 | 21 | 7 (HP-25o–t, HP-32g) | the two of section 6 | 327 |
+| `parent-lookup-owner-wrapper` | Killed | 3 / 3 / 0 / 42 | 16 | 11 (HP-25a–j, HP-25l) | `parent_lookup_owner_is_declaring_level` | 285 |
+
+- **HP-25a still kills `parent-lookup-owner-wrapper`.** The entry's required killers,
+  `hunt-cache-explicit-call-establishes-inner-reads-cached` and `HP-25a`, both fail. Under the mutant three
+  HP-25a guards fail: `errorObs` (the `Sub` / `captured` refusal payload), `heldPlanEvents` and
+  `openPlanRouteStates`. The mutant's 16 HostParent cases are HP-19d, HP-23e, HP-25a–j, HP-25l, HP-25m, HP-25n
+  and HP-29a.
+- **The new guards killed nothing new.** Every case that fails a `heldPlanEvents` guard also fails another guard,
+  so the case lists match those the other guards give. The HostParent guard counts rose from section 13's
+  because each comparable case has one more guard, and because the corpus has grown since 5 December.
+- The three entries that the held member call does not reach (`outermost-level` and the two duplicate entries)
+  have the same failing-guard counts as in section 13 (1 / 1 / 0 / 21, 0 / 0 / 0 / 25 and 0 / 0 / 0 / 25).
+
+**Not rerun.** The other five groups. The weekly campaign (section 14) runs every group on `main`.

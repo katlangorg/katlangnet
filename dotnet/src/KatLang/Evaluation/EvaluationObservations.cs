@@ -206,8 +206,21 @@ internal sealed class EvaluationObservations
     /// </summary>
     public OpenSelectionObservations? OpenSelections { get; init; }
 
-    /// <summary>A held plan's structural member selection, at classification or execution, with its access verdict.</summary>
+    /// <summary>
+    /// A dotted plan's dot-edge selection (<c>Evaluator.SelectPlanDotEdge</c>), at its route's classification (<c>false</c>)
+    /// or at an execution of its member route (<c>true</c>), once decided, with its verdict: every selection of a member and
+    /// every failed selection, a refused receiver step included (ledger R-1, the held member call). Test-only; recording
+    /// changes nothing.
+    /// </summary>
     internal Action<Evaluator.InvocationPlan, bool, EvalError?>? PlannedMemberSelected { get; init; }
+
+    /// <summary>
+    /// The CALLABLE projection of a supplied cell whose written source is an argumentless dot path (<c>Box.Mk</c>; not a
+    /// supplied <c>X.Algorithm</c> link), once computed, in the cell's caller context, with its failure if any
+    /// (<c>Evaluator.ProjectSuspendedCallable</c>; Lean <c>projectNeedWrittenAt</c>): a member-route plan's callee cell is
+    /// projected here (ledger R-1, the held member call). Test-only; recording changes nothing.
+    /// </summary>
+    internal Action<Evaluation.NeedCell, Evaluator.EvalCtx, EvalError?>? SuppliedPathProjected { get; init; }
 
     internal void RecordOpenTargetAdmissions(int entries)
         => OpenTargetAdmissionEntryCount = checked(OpenTargetAdmissionEntryCount + entries);

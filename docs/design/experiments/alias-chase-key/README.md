@@ -246,6 +246,11 @@ Lean-representable. Each case runs counted and plain, as the generated artifacts
   visits on both Lean routes. The two routes ran for all 449.
 - **The other eight** are HP-25a to HP-25h, the reviewed receiver-head divergences. They are excluded from that
   comparison only, and their visits are counted.
+  *Superseded 5 December 2026:* this records the census at `5f21ea3a` (4 December). The owner decision on the held
+  member call (ledger R-1, implemented in `42ac2ebd`) made C# select the member again at every execution, as Lean
+  does. HP-25a to HP-25h have had one outcome in both engines since then and are comparable host-parent cases. Since
+  7 December 2026 the host-parent artifact also compares their held plan events, the route, each execution and the
+  callee projection, with Lean's (`heldPlanEvents`, `HeldPlanEventTrace`). The census was not rerun.
 - **Visit counts are not comparable across engines.** C# skips visits on static-end memo hits and runs six routes;
   Lean visits every step and runs two.
 
@@ -279,6 +284,8 @@ No ordinary source has been established that reaches the reported cell identific
 - **Receiver witness W.** The separate replay in `docs/design/experiments/receiver-head` concerns an
   ordinary-source receiver. The census includes the related host fixtures HP-25a to HP-25h in the visit
   measurements and excludes their reviewed divergences from the engine outcome comparison.
+  *Superseded 5 December 2026:* those divergences were resolved by the held member call decision (`42ac2ebd`).
+  W and its controls are now the host-parent source witnesses HP-25o to HP-25t, compared in both engines.
 
 ## Remaining decision
 

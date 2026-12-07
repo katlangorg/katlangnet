@@ -370,7 +370,12 @@ public static partial class Evaluator
         // A dot expression carries the ONE identity its projection gives it in every
         // algorithm-capable position, the callee included (DOT-09).
         if (expression is Expr.DotCall edge)
-            return suspension is LinkSuspension link ? ProjectLinkCallable(edge, link) : ProjectDotPathCallable(edge, caller);
+        {
+            if (suspension is LinkSuspension link) return ProjectLinkCallable(edge, link);
+            if (caller.Observations?.SuppliedPathProjected is not null && edge.Args is null)
+                return ProjectDotPathCallableObserved(cell, edge, suspension);
+            return ProjectDotPathCallable(edge, caller);
+        }
         if (ShouldWrapArgExprAsValue(expression)) return EvalResult<Algorithm?>.Ok(null);
         // M4★ whole-algorithm transport (Lean `projectNeedWritten`): a name's or an inline block's
         // algorithm is read through its STRUCTURE — a transparent reference is its target, a structural
@@ -403,6 +408,22 @@ public static partial class Evaluator
         var resolved = ResolveAlg(expression, caller);
         return resolved.IsOk ? EvalResult<Algorithm?>.Ok(resolved.Value)
             : IsLiftableError(resolved.Error) ? EvalResult<Algorithm?>.Ok(null) : resolved.Error;
+    }
+
+    /// <summary>
+    /// The projection of a supplied dot path (<see cref="ProjectSuspendedCallable"/>) in a run that observes those projections
+    /// (<see cref="EvaluationObservations.SuppliedPathProjected"/>): the same identity-only projection
+    /// (<see cref="ProjectDotPathCallable"/>), reported once computed with its failure. Observation only, and never inlined,
+    /// so the projection's own frame gains nothing.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static EvalResult<Algorithm?> ProjectDotPathCallableObserved(NeedCell cell, Expr.DotCall edge, ExpressionSuspension suspension)
+    {
+        // References only: the projection frame passes no further context copy.
+        var caller = suspension.Caller;
+        var projected = ProjectDotPathCallable(edge, caller);
+        caller.Observations!.SuppliedPathProjected!.Invoke(cell, caller, projected.IsError ? projected.Error : null);
+        return projected;
     }
 
     /// <summary>

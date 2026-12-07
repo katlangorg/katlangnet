@@ -733,7 +733,9 @@ receiver whose head is no written name, every other receiver head, a `.string`
 receiver, and an alias step or other route decision. HP-25c…f each record one
 callee-cell projection at `Other`. The C# traces also retain plain plans' member-route
 executions. Lean's plan-state guards distinguish a recorded route and a refused VALUE,
-but do not reconstruct the order of those plain-plan executions.
+but do not reconstruct the order of those plain-plan executions; since 2026-12-07 the
+held plan events order them, with the route's classification and the callee-cell projection
+of HP-25c…f, and compare each decision, not its open evidence (§ The held plan events below).
 
 **C#.** `EvaluationObservations.OpenSelections` (`OpenSelectionObservations`) is
 an opt-in, bounded, synchronized recorder that keeps strings, serials and receiver ordinals only.
@@ -1004,7 +1006,8 @@ through `ResolveAsync`), so both engines consume the head twice on the member ro
 refuse the schedules of HP-25a…h, which became comparable cases. The repeat of a supplied
 link's dotted receiver is compared (`openReceiverHeadRepeats`, every guarded case;
 `ReceiverHeads_EachMemberRouteExecutionConsumesItsHeadAgain_InBothEngines`), a plain plan's
-repeats are recorded in C# at `PlainRouteRepeat` (`EarlyRoute_EachExecutionSelectsTheHeldMemberAgain`),
+repeats are recorded in C# at `PlainRouteRepeat` (`EarlyRoute_EachExecutionSelectsTheHeldMemberAgain`;
+each execution's decision compared since 2026-12-07, § The held plan events),
 and the source witnesses W, WC1, WC2 and a repeated invocation are corpus cases HP-25o…t
 (`evaluator-and-hosting.md` § Detached evaluation of exported properties, "THE HELD MEMBER
 CALL"). The rest of this subsection is the evidence as it stood before the decision.
@@ -1225,7 +1228,7 @@ the plain-call site 8 consumptions and 8 steps, the plain
 route-head site 24 consumptions and 28 steps and the invoke site 13 consumptions and 13
 steps; four consumptions are left at another site, the callee cell's projection after an
 early `.Algorithm` or loop setup in HP-25c…f, and ten plain plans' member-route executions
-are recorded and not compared
+are recorded and their evidence not compared (their decisions are, § The held plan events)
 (`FidelityRatchet_EveryR1FamilyCaseGuardsItsOpenConsumptions`; counts of 2026-12-05). Before the plain sites
 12 were: HP-24f's two plain supplied calls and the route classifications of HP-25i/j/k/m/n
 and HP-26i/j/k/l. Until the owner decision of 2026-12-05 the eight reviewed divergences
@@ -1525,12 +1528,64 @@ orders by are covered by kernel theorems — a replay is the ordinary run at the
 until it stops, and it stops exactly when no ordinary derivation avoids its stop points
 (*The replay's prefix property* above) — and the order argument rests on those theorems,
 the traces' and the invoke site's pins, and the stated event positions; there is no theorem about the order itself.
-The comparison excludes plain plans' member-route executions and the other consuming sites — a list element's call, the head of a
+The comparison excludes the open evidence of plain plans' member-route executions (their decisions are
+compared as held plan events) and the other consuming sites — a list element's call, the head of a
 dotted plan's callee path projected after `.Algorithm` or a loop's setup, other callee and value lookups,
 other receiver heads, `.string` receivers, alias steps and other route decisions — or on
 programs outside the corpus. It says nothing about whether the notes are ALL the input reads of
 a cell's computation (R-1 completeness stays unproved). Q-59 and the open half of E-22
 are unaffected.
+
+### The held plan events (ledger R-1, the held member call, 2026-12-07)
+
+The open traces above compare what a consumption's evidence is. They keep no ordered record of a plain plan's
+member-route executions or of its callee cell's projection, and they cannot see a held call whose head is reached
+through a member access rather than an `open` (W and its controls, HP-25o…s). Every comparable host-parent case
+now also guards `heldPlanEvents`. A HELD plan is a plain supplied dotted plan: an argument-bearing dot edge
+over a written head path, supplied in a context a retained cell marked, that is no supplied link's receiver, and
+whose route is the member route or not yet recorded. Its events, in run order, are:
+
+- `route`: the route's classification. C# reports it from `Evaluator.SelectPlanDotEdge` under
+  `ComputePlanRoute`. Lean enters it at the plan's receiver resolution (`resolveDotReceiver?` in the plan's
+  context) once the cell exists and while it has no route.
+- `exec`: each execution's new selection of the member path, its VALUE or an `Invoke()`. C# reports it from
+  `ResolvePlannedMember`. Lean enters it at `resolveCalleeAlg` over the argumentless path in the plan's context,
+  through `NeedPlan.calleeAlong`, after the cell records the member route.
+- `callee`: the CALLABLE projection of the plan's callee cell, after `.Algorithm` or a loop's setup. C# reports it
+  from `ProjectSuspendedCallable`'s dot-path arm. Lean enters it at `projectNeedWrittenAt` of the recorded callee.
+
+Each event also records three things. The first is whether the run serves a detached evaluation (C#
+`EvaluationBudget.ServingDetached`, Lean `CellRecords.serving`). The second is the verdict: `ok`,
+`refused <member>` for `localOnlyProperty`, or `error <category>`. The third is the zero-argument publications per
+binding name once the decision is made. C# observes the events through two test-only hooks,
+`EvaluationObservations.PlannedMemberSelected` and `SuppliedPathProjected`. Since this change the first hook also
+reports every failed selection, including a refused receiver step. The generic, optimized and suspending async
+routes must agree; the async route is compared without publications per name. Lean
+finds each event's attachment, verdict and publications with one-bit breakpoint replays (`openReplayStops`). The
+verdict and publications come from the entered decision run from its entry state. The events are ordered by the
+monotone clock `needs.size + nextBindingContext`, whose firing values are found by bisection. One clock may carry
+one plan's events only, its route first, since its executions and its projection need the recorded route.
+Events of two plans at one clock, or an execution and a projection at one clock, are refused (`none`).
+
+On 2026-12-07 the two engines gave the same trace for every case. Twenty-three cases have events:
+HP-19u/v/w, HP-25a…l, HP-25o…t, HP-26j and HP-32g (`CorpusCasesWithHeldPlanEvents_ArePinned`). Every other
+comparable case pins an empty trace. W (HP-25o) is `route attached ok [P=1]`, then `exec served refused Mk
+[P=1]`. WC1 (HP-25p) is one `route served refused Mk [P=1]`. WC2 (HP-25q) ends with `exec attached ok`. The
+repeated invocation (HP-25r) is the route, then `exec attached ok`, then `exec served refused Mk`. Its control
+(HP-25s) has three attached executions. Through `open Lib.Sub` (HP-25t) the second execution is refused at
+`Sub`. HP-25c…f put `callee attached ok` between the route and the refused execution. Where an `open` provides
+the head, the raw C# consumption record matches the decision trace in order across the route head, ten
+`PlainRouteRepeat` executions in nine cases and four callee projections at `Other`. Each refusal names the last
+target step that the consumption actually noted
+(`ExecutionEvents_MatchThePlainRouteRepeats`). Eight `!=` guards pin one-step mutations of HP-25o, HP-25p, HP-25c
+and HP-25t: a changed attachment, verdict or publications, a dropped execution, or the projection and the
+execution swapped. Without the new receiver-failure report, seven of the twelve `HeldPlanEventTraceTests` fail,
+because the refusals at `Sub` are receiver steps.
+
+Limits. Candidates are matched by context fingerprint and path text, not by identity. Two plans with the same
+receiver text in one context could share `route` or `exec` entries. Two events of one kind and plan at one clock
+would merge, which C#'s longer trace would expose. The open evidence of the executions is not compared. Like the
+other traces, the comparison is a finite differential over the corpus, not a theorem.
 
 ## Alias-study source witnesses (HP-29…31, 2026-12-04)
 

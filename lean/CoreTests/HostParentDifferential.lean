@@ -35,7 +35,11 @@ A missing trace also fails the guard, including a suspended open-provided head w
 A reviewed divergence would be excluded from the comparable partition, its guards pinning
 Lean's own observation and that it is not C#'s; there is none (the R-1 head-repeat witnesses
 HP-25a…h were divergent until the owner decision of 2026-12-05 and are comparable since).
-`openPlanRouteStates` pins each early-route witness's plan state (Lean only). HP-30's
+`openPlanRouteStates` pins each early-route witness's plan state (Lean only). Every comparable case
+also guards its `heldPlanEvents` (ledger R-1, the held member call): each held plan's route
+classification, member-route executions and callee projection, in order, with the attachment,
+the verdict and the publications at each, observed by breakpoint replays against the C#
+observation (`HeldPlanEventTrace`); `!=` guards below pin one-step mutations of four witnesses. HP-30's
 LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
@@ -1204,6 +1208,164 @@ def openInvokeCalleeConsumptions (c : ProgramCase) : Option (List String) := do
 def openInvokeTicks (c : ProgramCase) : Option (List Nat) := do
   return (← openInvokeExecutions c).map Prod.fst
 
+/-- THE HELD PLAN EVENTS (ledger R-1, the held member call, owner decision 2026-12-05; December 2026). A HELD plan is a
+    plain supplied dotted plan — an argument-bearing dot form over a written head path (`openHeadName?`), supplied in a
+    context a retained cell marked (`EvalCtx.inputRecord`), that is no supplied link's receiver
+    (`suppliedLinkReceivers`) — whose final recorded route is the member route (`call`) or none. Its events are the
+    decisions the run makes about it, each at the entry of the recursive call that makes it:
+    * `route` — its route's classification (`NeedPlan.routeOf` → `classifyPlanRouteWith`), entered at its receiver's
+      resolution (`resolveDotReceiver?` of the plan's receiver in the plan's own context) while the cell has no route;
+    * `exec` — an execution's callee phase on the member route (`NeedPlan.executeAlong` → `NeedPlan.calleeAlong` →
+      `resolveCalleeAlg` over the argumentless path `t.N` in the plan's own context): its VALUE and each `Invoke()`;
+    * `callee` — the CALLABLE projection of its recorded callee cell (`projectNeedWrittenAt`), for `.Algorithm` or a loop.
+    C#: `EvaluationObservations.PlannedMemberSelected` (route, exec) and `SuppliedPathProjected` (callee). -/
+structure HeldPlan where
+  address : Nat
+  path : String
+  shape : NeedPlan.CallShape
+  callee : Option Nat
+
+inductive HeldPlanEventKind where
+  | route | exec | callee
+  deriving BEq, Repr
+
+def HeldPlanEventKind.text : HeldPlanEventKind → String
+  | .route => "route"
+  | .exec => "exec"
+  | .callee => "callee"
+
+def HeldPlanEventKind.all : List HeldPlanEventKind := [.route, .exec, .callee]
+
+/-- The held plans of a final heap, in allocation order, each with the shape its classification reads. -/
+def heldPlans (state : EvalState) : List HeldPlan :=
+  let receivers := suppliedLinkReceivers state.needs
+  (List.range state.needs.size).filterMap fun a =>
+    if receivers.contains a then none else
+    match state.needs[a]? with
+    | some cell =>
+      match cell.suspension with
+      | .expression (.dotMember receiver member fallback (some args)) caller values =>
+        match openHeadName? receiver, caller.inputRecord with
+        | some _, some _ =>
+          if cell.route == none || cell.route == some .call then
+            some { address := a, path := openExprName receiver ++ "." ++ member,
+                   shape := ⟨.dotMember receiver member fallback none, args, caller, values, .dot receiver member fallback⟩,
+                   callee := cell.callee }
+          else none
+        | _, _ => none
+      | _ => none
+    | none => none
+
+/-- A context's fingerprint: what tells the plan's own context from another one at a call entry. -/
+def heldPlanSameCtx (a b : EvalCtx) : Bool :=
+  a.bindingContext == b.bindingContext && a.inputRecord == b.inputRecord &&
+    a.callStack.length == b.callStack.length && a.detachedBefore == b.detachedBefore
+
+def HeldPlan.receiver (p : HeldPlan) : Expr :=
+  match p.shape.form with
+  | .dot receiver _ _ => receiver
+  | .call => p.shape.callee
+
+/-- Whether the call entered in state `s` is the plan's event of kind `k`. -/
+def HeldPlan.firesAt (p : HeldPlan) : HeldPlanEventKind → EvalCall → EvalState → Bool
+  | .route, .resolveDotReceiver? r ctx, s =>
+      heldPlanSameCtx ctx p.shape.caller && openExprName r == openExprName p.receiver &&
+        (s.needs[p.address]?).any (fun cell => cell.route.isNone)
+  | .exec, .resolveCalleeAlg f ctx, s =>
+      ((s.needs[p.address]?).bind NeedCell.route) == some .call && heldPlanSameCtx ctx p.shape.caller &&
+        (match f with | .dotMember _ _ _ none => true | _ => false) &&
+        openExprName f == p.path
+  | .callee, .projectNeedWrittenAt c _ _, _ => p.callee == some c
+  | _, _, _ => false
+
+/-- The monotone clock the events are ordered by (`openDemandOrder`'s). -/
+def heldPlanClock (s : EvalState) : Nat := s.needs.size + s.nextBindingContext
+
+partial def heldPlanUnwrap : Error → Error
+  | .withContext _ inner => heldPlanUnwrap inner
+  | e => e
+
+def heldPlanVerdictOf {α : Type} : Except Error α → String
+  | .ok _ => "ok"
+  | .error e =>
+    match heldPlanUnwrap e with
+    | .localOnlyProperty _ name _ _ => "refused " ++ name
+    | inner => "error " ++ errCategory inner
+
+/-- The decision an event makes, run from its entry state: the classification for `route`, the entered call
+    otherwise; its verdict and the state it returns. -/
+def HeldPlan.decision (p : HeldPlan) (k : HeldPlanEventKind) (c : EvalCall) (s : EvalState) : String × EvalState :=
+  match k with
+  | .route =>
+    let (outcome, after) := ((evalFuel initialFuel).planRoute.classify p.shape).runState s
+    (heldPlanVerdictOf outcome, after)
+  | _ =>
+    let (outcome, after) := (evalFuel initialFuel c).runState s
+    (heldPlanVerdictOf outcome, after)
+
+/-- The clock values in `[lo, hi]` at which some event fires, by bisection (one replay per interval). -/
+def heldPlanClocks (root : Algorithm) (fires : EvalCall → EvalState → Bool) : Nat → Nat → Nat → Option (List Nat)
+  | 0, _, _ => none
+  | Nat.succ depth, lo, hi =>
+    if hi < lo then some [] else
+    if !openReplayStops root (fun c s => fires c s && lo ≤ heldPlanClock s && heldPlanClock s ≤ hi) then some []
+    else if lo == hi then some [lo]
+    else do
+      let mid := (lo + hi) / 2
+      return (← heldPlanClocks root fires depth lo mid) ++ (← heldPlanClocks root fires depth (mid + 1) hi)
+
+def heldPlanPublished (cache : ZeroArgPropertyCache) (name : String) : Nat :=
+  (cache.filter (·.1.propertyName == name)).length
+
+/-- THE HELD PLAN EVENTS of one plain run, in order: `<path> <kind> <attached|served> <verdict> [<name>=<count>,…]`.
+    The attachment is read at the entry (`CellRecords.serving` empty; C# `EvaluationBudget.ServingDetached` null); the
+    verdict (`ok`, `refused <member>` for `localOnlyProperty`, otherwise `error <category>`) and the zero-argument
+    publications per property name (`zeroArgPropertyCache`) are those of the decision run from the entry state
+    (`HeldPlan.decision`), so C# reads them once the decision is made. Every value is found with one-bit replays
+    (`openReplayStops`) among the final run's candidates; a verdict outside them is `none`. Events are ordered by
+    `heldPlanClock`, its firing values found by bisection. One clock's events must be ONE plan's, its route first —
+    its executions and its callee projection need the recorded route (`NeedPlan.routeOf`) — and a clock with events of
+    two plans, or with both an execution and a callee projection, is undetermined (`none`). Two events of one kind and
+    plan at one clock would merge into one; C#'s trace then has one more, so such a case fails rather than passes. -/
+def heldPlanEvents (c : ProgramCase) : Option (List String) := do
+  let (outcome, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
+  guard (state.needs.size ≤ 1024)
+  let plans := heldPlans state
+  if plans.isEmpty then return []
+  let root ← openRunRoot? c.expr
+  let fires := fun call s => plans.any fun p => HeldPlanEventKind.all.any fun k => p.firesAt k call s
+  let clocks ← heldPlanClocks root fires 64 0 (heldPlanClock state)
+  let names := (state.zeroArgPropertyCache.map (·.1.propertyName)).eraseDups.mergeSort (fun a b => decide (a ≤ b))
+  let failure? : List String := match outcome with
+    | .error e => match heldPlanUnwrap e with
+      | .localOnlyProperty owner name _ _ => ["refused " ++ name, "refused " ++ owner]
+      | inner => ["error " ++ errCategory inner]
+    | .ok _ => []
+  let mut out := #[]
+  for t in clocks do
+    let mut found : List (Nat × HeldPlanEventKind) := []
+    for p in plans do
+      for k in HeldPlanEventKind.all do
+        let hit := fun call s => p.firesAt k call s && heldPlanClock s == t
+        if !openReplayStops root hit then continue
+        found := found ++ [(p.address, k)]
+        let attachment :=
+          if openReplayStops root (fun call s => hit call s && s.cellInputs.serving.isEmpty) then "attached" else "served"
+        let candidates := ["ok"] ++ failure? ++ (p.path.splitOn ".").map ("refused " ++ ·)
+        let some verdict := candidates.find? (fun v => openReplayStops root (fun call s => hit call s && (p.decision k call s).1 == v))
+          | failure
+        let mut published := #[]
+        for n in names do
+          let mut count := 0
+          while openReplayStops root (fun call s => hit call s && heldPlanPublished (p.decision k call s).2.zeroArgPropertyCache n > count) do
+            count := count + 1
+          if count > 0 then published := published.push (n ++ "=" ++ toString count)
+        out := out.push (p.path ++ " " ++ k.text ++ " " ++ attachment ++ " " ++ verdict ++ " [" ++ String.intercalate "," published.toList ++ "]")
+    guard (found.length ≥ 1)
+    guard (found.all (·.1 == (found.head?.map (·.1)).getD 0))
+    guard (!(found.any (·.2 == .exec) && found.any (·.2 == .callee)))
+  return out.toList
+
 -- Exporter cross-check (KL-07; StructuralIdentityExamples): every Lean-comparable example
 -- value was built by C# and is written here as a Lean literal; the expected text is the C#
 -- encoder's text of the C# value.
@@ -1267,6 +1429,7 @@ def hp_01a : Expr :=
 #guard cacheEntries hp_01a "P" == some 1
 #guard cacheEntries hp_01a "Run" == some 1
 #guard cacheTotal hp_01a == some 2
+#guard heldPlanEvents hp_01a == some []
 
 -- HP-01b: three reads of one host property share ONE entry
 def hp_01b : Expr :=
@@ -1276,6 +1439,7 @@ def hp_01b : Expr :=
 #guard cacheEntries hp_01b "P" == some 1
 #guard cacheEntries hp_01b "Run" == some 1
 #guard cacheTotal hp_01b == some 2
+#guard heldPlanEvents hp_01b == some []
 
 -- HP-01c: an exported host property is evaluated once per run (both readers get the first evaluation)
 def hp_01c : Expr :=
@@ -1285,6 +1449,7 @@ def hp_01c : Expr :=
 #guard cacheEntries hp_01c "P" == some 1
 #guard cacheEntries hp_01c "Run" == some 1
 #guard cacheTotal hp_01c == some 2
+#guard heldPlanEvents hp_01c == some []
 
 -- HP-01d: a public host property is read by the block like a private one
 def hp_01d : Expr :=
@@ -1294,6 +1459,7 @@ def hp_01d : Expr :=
 #guard cacheEntries hp_01d "P" == some 1
 #guard cacheEntries hp_01d "Run" == some 1
 #guard cacheTotal hp_01d == some 2
+#guard heldPlanEvents hp_01d == some []
 
 -- HP-02a: a grandparent host level is reached through its parent level
 def hp_02a : Expr :=
@@ -1304,6 +1470,7 @@ def hp_02a : Expr :=
 #guard cacheEntries hp_02a "V" == some 1
 #guard cacheEntries hp_02a "W" == some 1
 #guard cacheTotal hp_02a == some 3
+#guard heldPlanEvents hp_02a == some []
 
 -- HP-02b: the nearest declaring level wins (parent V shadows grandparent V)
 def hp_02b : Expr :=
@@ -1313,6 +1480,7 @@ def hp_02b : Expr :=
 #guard cacheEntries hp_02b "Run" == some 1
 #guard cacheEntries hp_02b "V" == some 1
 #guard cacheTotal hp_02b == some 2
+#guard heldPlanEvents hp_02b == some []
 
 -- HP-02c: a host level's own property beats its opened provider (ownership before opens)
 def hp_02c : Expr :=
@@ -1322,6 +1490,7 @@ def hp_02c : Expr :=
 #guard cacheEntries hp_02c "Run" == some 1
 #guard cacheEntries hp_02c "V" == some 1
 #guard cacheTotal hp_02c == some 2
+#guard heldPlanEvents hp_02c == some []
 
 -- HP-02d: a grandparent's property beats the parent level's open (the whole owner walk first)
 def hp_02d : Expr :=
@@ -1331,6 +1500,7 @@ def hp_02d : Expr :=
 #guard cacheEntries hp_02d "Run" == some 1
 #guard cacheEntries hp_02d "V" == some 1
 #guard cacheTotal hp_02d == some 2
+#guard heldPlanEvents hp_02d == some []
 
 -- HP-02e: a name no level declares falls back to a host level's open provider
 def hp_02e : Expr :=
@@ -1341,6 +1511,7 @@ def hp_02e : Expr :=
 #guard cacheEntries hp_02e "U" == some 1
 #guard cacheEntries hp_02e "V" == some 1
 #guard cacheTotal hp_02e == some 3
+#guard heldPlanEvents hp_02e == some []
 
 -- HP-02f: an undeclared name under a host chain is an unknown name
 def hp_02f : Expr :=
@@ -1348,6 +1519,7 @@ def hp_02f : Expr :=
 #guard obs hp_02f == "err unknownName"
 #guard errorObs hp_02f == .matched (some { kind := "unknownName", names := ["Z"], counts := [] })
 #guard cacheTotal hp_02f == some 0
+#guard heldPlanEvents hp_02f == some []
 
 -- HP-03a: a block opens a host-declared namespace and reads its PUBLIC member
 def hp_03a : Expr :=
@@ -1357,6 +1529,7 @@ def hp_03a : Expr :=
 #guard cacheEntries hp_03a "A" == some 1
 #guard cacheEntries hp_03a "Run" == some 1
 #guard cacheTotal hp_03a == some 2
+#guard heldPlanEvents hp_03a == some []
 
 -- HP-03b: a PRIVATE member is not open-provided (structured refusal)
 def hp_03b : Expr :=
@@ -1364,6 +1537,7 @@ def hp_03b : Expr :=
 #guard obs hp_03b == "err unknownName"
 #guard errorObs hp_03b == .matched (some { kind := "unknownName", names := ["B"], counts := [] })
 #guard cacheTotal hp_03b == some 0
+#guard heldPlanEvents hp_03b == some []
 
 -- HP-03c: structural dot access selects the declared PRIVATE member of a host namespace
 def hp_03c : Expr :=
@@ -1374,6 +1548,7 @@ def hp_03c : Expr :=
 #guard cacheEntries hp_03c "B" == some 1
 #guard cacheEntries hp_03c "Run" == some 1
 #guard cacheTotal hp_03c == some 3
+#guard heldPlanEvents hp_03c == some []
 
 -- HP-03d: a dotted open step through a private member is refused
 def hp_03d : Expr :=
@@ -1381,6 +1556,7 @@ def hp_03d : Expr :=
 #guard obs hp_03d == "err notPublicProperty"
 #guard errorObs hp_03d == .matched (some { kind := "notPublicProperty", names := ["N"], counts := [] })
 #guard cacheTotal hp_03d == some 0
+#guard heldPlanEvents hp_03d == some []
 
 -- HP-03e: a dotted open step through a public member is open-provided
 def hp_03e : Expr :=
@@ -1390,6 +1566,7 @@ def hp_03e : Expr :=
 #guard cacheEntries hp_03e "K" == some 1
 #guard cacheEntries hp_03e "Run" == some 1
 #guard cacheTotal hp_03e == some 2
+#guard heldPlanEvents hp_03e == some []
 
 -- HP-04a: a block property shadows the host parent's property of the same name
 def hp_04a : Expr :=
@@ -1399,6 +1576,7 @@ def hp_04a : Expr :=
 #guard cacheEntries hp_04a "Run" == some 1
 #guard cacheEntries hp_04a "V" == some 1
 #guard cacheTotal hp_04a == some 2
+#guard heldPlanEvents hp_04a == some []
 
 -- HP-04b: a block property shadows a host level's open provider
 def hp_04b : Expr :=
@@ -1408,6 +1586,7 @@ def hp_04b : Expr :=
 #guard cacheEntries hp_04b "Run" == some 1
 #guard cacheEntries hp_04b "V" == some 1
 #guard cacheTotal hp_04b == some 2
+#guard heldPlanEvents hp_04b == some []
 
 -- HP-04c: a property of the reading body shadows both block and host declarations
 def hp_04c : Expr :=
@@ -1417,6 +1596,7 @@ def hp_04c : Expr :=
 #guard cacheEntries hp_04c "Run" == some 1
 #guard cacheEntries hp_04c "V" == some 1
 #guard cacheTotal hp_04c == some 2
+#guard heldPlanEvents hp_04c == some []
 
 -- HP-05a: an unactivated local-only host property keys on the ACCESS context: one entry per G call
 def hp_05a : Expr :=
@@ -1426,6 +1606,7 @@ def hp_05a : Expr :=
 #guard cacheEntries hp_05a "P" == some 2
 #guard cacheEntries hp_05a "Run" == some 1
 #guard cacheTotal hp_05a == some 3
+#guard heldPlanEvents hp_05a == some []
 
 -- HP-05b: two reads within ONE access context share the local-only entry
 def hp_05b : Expr :=
@@ -1435,6 +1616,7 @@ def hp_05b : Expr :=
 #guard cacheEntries hp_05b "P" == some 1
 #guard cacheEntries hp_05b "Run" == some 1
 #guard cacheTotal hp_05b == some 2
+#guard heldPlanEvents hp_05b == some []
 
 -- HP-05c: a host level's Parameters take no part in property lookup (the name stays unknown)
 def hp_05c : Expr :=
@@ -1442,6 +1624,7 @@ def hp_05c : Expr :=
 #guard obs hp_05c == "err unknownName"
 #guard errorObs hp_05c == .matched (some { kind := "unknownName", names := ["x"], counts := [] })
 #guard cacheTotal hp_05c == some 0
+#guard heldPlanEvents hp_05c == some []
 
 -- HP-05d: structural access M.L to a local-only member whose input x is named by the host level's Parameters
 def hp_05d : Expr :=
@@ -1449,6 +1632,7 @@ def hp_05d : Expr :=
 #guard obs hp_05d == "err localOnlyProperty"
 #guard errorObs hp_05d == .matched (some { kind := "localOnlyProperty", names := ["L", "captured"], counts := [] })
 #guard cacheTotal hp_05d == some 0
+#guard heldPlanEvents hp_05d == some []
 
 -- HP-05e: structural access M.L to a local-only member whose input x is named by no level
 def hp_05e : Expr :=
@@ -1456,6 +1640,7 @@ def hp_05e : Expr :=
 #guard obs hp_05e == "err localOnlyProperty"
 #guard errorObs hp_05e == .matched (some { kind := "localOnlyProperty", names := ["L", "captured"], counts := [] })
 #guard cacheTotal hp_05e == some 0
+#guard heldPlanEvents hp_05e == some []
 
 -- HP-05f: structural access M.L to a local-only member whose input x is required at owner depth 1, the host level naming it
 def hp_05f : Expr :=
@@ -1463,6 +1648,7 @@ def hp_05f : Expr :=
 #guard obs hp_05f == "err localOnlyProperty"
 #guard errorObs hp_05f == .matched (some { kind := "localOnlyProperty", names := ["L", "captured"], counts := [] })
 #guard cacheTotal hp_05f == some 0
+#guard heldPlanEvents hp_05f == some []
 
 -- HP-05g: structural access M.L to a local-only member whose input x is required at owner depth 1, the host level NOT naming it
 def hp_05g : Expr :=
@@ -1470,6 +1656,7 @@ def hp_05g : Expr :=
 #guard obs hp_05g == "err localOnlyProperty"
 #guard errorObs hp_05g == .matched (some { kind := "localOnlyProperty", names := ["L", "captured"], counts := [] })
 #guard cacheTotal hp_05g == some 0
+#guard heldPlanEvents hp_05g == some []
 
 -- HP-05h: open access to a local-only member whose input x is named by the host level's Parameters
 def hp_05h : Expr :=
@@ -1477,6 +1664,7 @@ def hp_05h : Expr :=
 #guard obs hp_05h == "err localOnlyProperty"
 #guard errorObs hp_05h == .matched (some { kind := "localOnlyProperty", names := ["L", "captured"], counts := [] })
 #guard cacheTotal hp_05h == some 0
+#guard heldPlanEvents hp_05h == some []
 
 -- HP-05i: open access to a local-only member whose input x is named by no level
 def hp_05i : Expr :=
@@ -1484,6 +1672,7 @@ def hp_05i : Expr :=
 #guard obs hp_05i == "err localOnlyProperty"
 #guard errorObs hp_05i == .matched (some { kind := "localOnlyProperty", names := ["L", "captured"], counts := [] })
 #guard cacheTotal hp_05i == some 0
+#guard heldPlanEvents hp_05i == some []
 
 -- HP-05j: structural access Box.L to a local-only member naming an unbound input, exact owners ABSENT
 def hp_05j : Expr :=
@@ -1491,6 +1680,7 @@ def hp_05j : Expr :=
 #guard obs hp_05j == "err localOnlyProperty"
 #guard errorObs hp_05j == .matched (some { kind := "localOnlyProperty", names := ["L", "captured"], counts := [] })
 #guard cacheTotal hp_05j == some 0
+#guard heldPlanEvents hp_05j == some []
 
 -- HP-05k: structural access Box.L to a local-only member naming an unbound input, exact owners EMPTY
 def hp_05k : Expr :=
@@ -1499,6 +1689,7 @@ def hp_05k : Expr :=
 #guard structural hp_05k == some "kl-struct-v1:1:n3:7e0"
 #guard cacheEntries hp_05k "L" == some 1
 #guard cacheTotal hp_05k == some 1
+#guard heldPlanEvents hp_05k == some []
 
 -- HP-06a: CACHE-PUB-1: H(x) = P() establishes the empty entry; the later read reuses it
 def hp_06a : Expr :=
@@ -1508,6 +1699,7 @@ def hp_06a : Expr :=
 #guard cacheEntries hp_06a "P" == some 1
 #guard cacheEntries hp_06a "Run" == some 1
 #guard cacheTotal hp_06a == some 2
+#guard heldPlanEvents hp_06a == some []
 
 -- HP-06b: an established entry is never replaced by a later fresh P()
 def hp_06b : Expr :=
@@ -1517,6 +1709,7 @@ def hp_06b : Expr :=
 #guard cacheEntries hp_06b "P" == some 1
 #guard cacheEntries hp_06b "Run" == some 1
 #guard cacheTotal hp_06b == some 2
+#guard heldPlanEvents hp_06b == some []
 
 -- HP-06c: Q-37: the outermost read owns the entry, the re-entrant read publishes nothing
 def hp_06c : Expr :=
@@ -1526,6 +1719,7 @@ def hp_06c : Expr :=
 #guard cacheEntries hp_06c "P" == some 1
 #guard cacheEntries hp_06c "Run" == some 1
 #guard cacheTotal hp_06c == some 2
+#guard heldPlanEvents hp_06c == some []
 
 -- HP-06d: Q-37 with the owning access an explicit P() (CACHE-PUB-1)
 def hp_06d : Expr :=
@@ -1535,6 +1729,7 @@ def hp_06d : Expr :=
 #guard cacheEntries hp_06d "P" == some 1
 #guard cacheEntries hp_06d "Run" == some 1
 #guard cacheTotal hp_06d == some 2
+#guard heldPlanEvents hp_06d == some []
 
 -- HP-07a: two calls of a host-declared F keep their own local-only L and M entries
 def hp_07a : Expr :=
@@ -1545,6 +1740,7 @@ def hp_07a : Expr :=
 #guard cacheEntries hp_07a "M" == some 2
 #guard cacheEntries hp_07a "Run" == some 1
 #guard cacheTotal hp_07a == some 5
+#guard heldPlanEvents hp_07a == some []
 
 -- HP-07b: repeated calls with one argument still bind fresh activations (D2)
 def hp_07b : Expr :=
@@ -1555,6 +1751,7 @@ def hp_07b : Expr :=
 #guard cacheEntries hp_07b "M" == some 2
 #guard cacheEntries hp_07b "Run" == some 1
 #guard cacheTotal hp_07b == some 5
+#guard heldPlanEvents hp_07b == some []
 
 -- HP-08a: two fresh equal host levels, each with its own P: two owners
 def hp_08a : Expr :=
@@ -1565,6 +1762,7 @@ def hp_08a : Expr :=
 #guard cacheEntries hp_08a "RunA" == some 1
 #guard cacheEntries hp_08a "RunB" == some 1
 #guard cacheTotal hp_08a == some 4
+#guard heldPlanEvents hp_08a == some []
 
 -- HP-08b: ONE Property object declared by two distinct host levels: two owners (former 5b shape)
 def hp_08b : Expr :=
@@ -1575,6 +1773,7 @@ def hp_08b : Expr :=
 #guard cacheEntries hp_08b "RunA" == some 1
 #guard cacheEntries hp_08b "RunB" == some 1
 #guard cacheTotal hp_08b == some 4
+#guard heldPlanEvents hp_08b == some []
 
 -- HP-08c: two distinct host levels sharing ONE property list: two owners
 def hp_08c : Expr :=
@@ -1585,6 +1784,7 @@ def hp_08c : Expr :=
 #guard cacheEntries hp_08c "RunA" == some 1
 #guard cacheEntries hp_08c "RunB" == some 1
 #guard cacheTotal hp_08c == some 4
+#guard heldPlanEvents hp_08c == some []
 
 -- HP-08d: a record `with` copy of a host level is another owner
 def hp_08d : Expr :=
@@ -1595,6 +1795,7 @@ def hp_08d : Expr :=
 #guard cacheEntries hp_08d "RunA" == some 1
 #guard cacheEntries hp_08d "RunB" == some 1
 #guard cacheTotal hp_08d == some 4
+#guard heldPlanEvents hp_08d == some []
 
 -- HP-08e: distinct parent objects over record-equal grandparents (copies) keep two owners
 def hp_08e : Expr :=
@@ -1605,6 +1806,7 @@ def hp_08e : Expr :=
 #guard cacheEntries hp_08e "RunA" == some 1
 #guard cacheEntries hp_08e "RunB" == some 1
 #guard cacheTotal hp_08e == some 4
+#guard heldPlanEvents hp_08e == some []
 
 -- HP-08f: two distinct host levels with distinct declarations of different values
 def hp_08f : Expr :=
@@ -1615,30 +1817,35 @@ def hp_08f : Expr :=
 #guard cacheEntries hp_08f "RunA" == some 1
 #guard cacheEntries hp_08f "RunB" == some 1
 #guard cacheTotal hp_08f == some 4
+#guard heldPlanEvents hp_08f == some []
 
 -- HP-08g: NEED-04: F from two fresh equal host levels is two callables
 def hp_08g : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7])] [] [] none (some (.host 0)))) (alg [] [] [publicProp "FA" (.alias none [] [] (.resolve "F"))] []))), (.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7])] [] [] none (some (.host 1)))) (alg [] [] [publicProp "FB" (.alias none [] [] (.resolve "F"))] [])))] [privateProp "P" (alg ["f", "f"] [] [] [.num 0])] [(.call (.resolve "P") [.resolve "FA", .resolve "FB"])]))
 #guard obs hp_08g == "err type"
 #guard cacheTotal hp_08g == some 0
+#guard heldPlanEvents hp_08g == some []
 
 -- HP-08h: NEED-04: one F Property in two distinct host levels is two callables
 def hp_08h : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7]))) with identity := some (.shared 0) }] [] [] none (some (.host 0)))) (alg [] [] [publicProp "FA" (.alias none [] [] (.resolve "F"))] []))), (.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7]))) with identity := some (.shared 0) }] [] [] none (some (.host 1)))) (alg [] [] [publicProp "FB" (.alias none [] [] (.resolve "F"))] [])))] [privateProp "P" (alg ["f", "f"] [] [] [.num 0])] [(.call (.resolve "P") [.resolve "FA", .resolve "FB"])]))
 #guard obs hp_08h == "err type"
 #guard cacheTotal hp_08h == some 0
+#guard heldPlanEvents hp_08h == some []
 
 -- HP-08i: NEED-04: one property list in two distinct host levels is two callables
 def hp_08i : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7]))) with identity := some (.shared 0) }] [] [] none (some (.host 0)))) (alg [] [] [publicProp "FA" (.alias none [] [] (.resolve "F"))] []))), (.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7]))) with identity := some (.shared 0) }] [] [] none (some (.host 1)))) (alg [] [] [publicProp "FB" (.alias none [] [] (.resolve "F"))] [])))] [privateProp "P" (alg ["f", "f"] [] [] [.num 0])] [(.call (.resolve "P") [.resolve "FA", .resolve "FB"])]))
 #guard obs hp_08i == "err type"
 #guard cacheTotal hp_08i == some 0
+#guard heldPlanEvents hp_08i == some []
 
 -- HP-08j: NEED-04: a record `with` copy of the host level is another callable scope
 def hp_08j : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7]))) with identity := some (.shared 0) }] [] [] none (some (.host 0)))) (alg [] [] [publicProp "FA" (.alias none [] [] (.resolve "F"))] []))), (.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7]))) with identity := some (.shared 0) }] [] [] none (some (.host 1)))) (alg [] [] [publicProp "FB" (.alias none [] [] (.resolve "F"))] [])))] [privateProp "P" (alg ["f", "f"] [] [] [.num 0])] [(.call (.resolve "P") [.resolve "FA", .resolve "FB"])]))
 #guard obs hp_08j == "err type"
 #guard cacheTotal hp_08j == some 0
+#guard heldPlanEvents hp_08j == some []
 
 -- HP-08k: a host level and an evaluator-owned block declaring ONE property list are two owners
 def hp_08k : Expr :=
@@ -1648,6 +1855,7 @@ def hp_08k : Expr :=
 #guard cacheEntries hp_08k "P" == some 2
 #guard cacheEntries hp_08k "RunA" == some 1
 #guard cacheTotal hp_08k == some 3
+#guard heldPlanEvents hp_08k == some []
 
 -- HP-09a: one host level object opened by two blocks: one owner, one entry
 def hp_09a : Expr :=
@@ -1658,6 +1866,7 @@ def hp_09a : Expr :=
 #guard cacheEntries hp_09a "RunA" == some 1
 #guard cacheEntries hp_09a "RunB" == some 1
 #guard cacheTotal hp_09a == some 3
+#guard heldPlanEvents hp_09a == some []
 
 -- HP-09b: one grandparent object reached through two distinct children: one owner
 def hp_09b : Expr :=
@@ -1668,6 +1877,7 @@ def hp_09b : Expr :=
 #guard cacheEntries hp_09b "RunA" == some 1
 #guard cacheEntries hp_09b "RunB" == some 1
 #guard cacheTotal hp_09b == some 3
+#guard heldPlanEvents hp_09b == some []
 
 -- HP-09c: one opened block object listed twice in one open list is one provider
 def hp_09c : Expr :=
@@ -1677,6 +1887,7 @@ def hp_09c : Expr :=
 #guard cacheEntries hp_09c "P" == some 1
 #guard cacheEntries hp_09c "Run" == some 1
 #guard cacheTotal hp_09c == some 2
+#guard heldPlanEvents hp_09c == some []
 
 -- HP-09d: NEED-04: F reached through ONE host level object twice is one callable
 def hp_09d : Expr :=
@@ -1684,6 +1895,7 @@ def hp_09d : Expr :=
 #guard obs hp_09d == "ok raw=0 n=1"
 #guard structural hp_09d == some "kl-struct-v1:1:n1:0"
 #guard cacheTotal hp_09d == some 0
+#guard heldPlanEvents hp_09d == some []
 
 -- HP-10a: a block opens a dotted path into a host-declared namespace
 def hp_10a : Expr :=
@@ -1693,6 +1905,7 @@ def hp_10a : Expr :=
 #guard cacheEntries hp_10a "K" == some 1
 #guard cacheEntries hp_10a "Run" == some 1
 #guard cacheTotal hp_10a == some 2
+#guard heldPlanEvents hp_10a == some []
 
 -- HP-10b: a block's own open target is another block with ITS OWN pre-wired parent
 def hp_10b : Expr :=
@@ -1704,6 +1917,7 @@ def hp_10b : Expr :=
 #guard cacheEntries hp_10b "Z" == some 1
 #guard cacheEntries hp_10b "Z2" == some 1
 #guard cacheTotal hp_10b == some 4
+#guard heldPlanEvents hp_10b == some []
 
 -- HP-10c: structural member access into a host-declared object
 def hp_10c : Expr :=
@@ -1714,6 +1928,7 @@ def hp_10c : Expr :=
 #guard cacheEntries hp_10c "B" == some 1
 #guard cacheEntries hp_10c "Run" == some 1
 #guard cacheTotal hp_10c == some 3
+#guard heldPlanEvents hp_10c == some []
 
 -- HP-10d: a host level's own open target supplies a name to the block
 def hp_10d : Expr :=
@@ -1723,6 +1938,7 @@ def hp_10d : Expr :=
 #guard cacheEntries hp_10d "Q" == some 1
 #guard cacheEntries hp_10d "Run" == some 1
 #guard cacheTotal hp_10d == some 2
+#guard heldPlanEvents hp_10d == some []
 
 -- HP-10e: a member of a member through a two-level host chain
 def hp_10e : Expr :=
@@ -1733,6 +1949,7 @@ def hp_10e : Expr :=
 #guard cacheEntries hp_10e "Run" == some 1
 #guard cacheEntries hp_10e "W" == some 1
 #guard cacheTotal hp_10e == some 3
+#guard heldPlanEvents hp_10e == some []
 
 -- HP-10f: a shared expression diamond in a host parent uses compact Lean let terms
 def hp_10f : Expr :=
@@ -1742,6 +1959,7 @@ def hp_10f : Expr :=
 #guard cacheEntries hp_10f "P" == some 1
 #guard cacheEntries hp_10f "Run" == some 1
 #guard cacheTotal hp_10f == some 2
+#guard heldPlanEvents hp_10f == some []
 
 -- HP-10g: compact terms keep the declaring contexts of shared host properties distinct
 def hp_10g : Expr :=
@@ -1753,6 +1971,7 @@ def hp_10g : Expr :=
 #guard cacheEntries hp_10g "RunA" == some 1
 #guard cacheEntries hp_10g "RunB" == some 1
 #guard cacheTotal hp_10g == some 4
+#guard heldPlanEvents hp_10g == some []
 
 -- HP-10h: an evaluator-accepted spread spine beyond recursive depth uses iterative compact printing
 def hp_10h : Expr :=
@@ -1762,6 +1981,7 @@ def hp_10h : Expr :=
 #guard cacheEntries hp_10h "P" == some 1
 #guard cacheEntries hp_10h "Run" == some 1
 #guard cacheTotal hp_10h == some 2
+#guard heldPlanEvents hp_10h == some []
 
 -- HP-10i: an evaluator-accepted join spine preserves the non-spread empty-leaf rule
 def hp_10i : Expr :=
@@ -1771,6 +1991,7 @@ def hp_10i : Expr :=
 #guard cacheEntries hp_10i "P" == some 1
 #guard cacheEntries hp_10i "Run" == some 1
 #guard cacheTotal hp_10i == some 2
+#guard heldPlanEvents hp_10i == some []
 
 -- HP-11a: a host-declared static alias calls its target
 def hp_11a : Expr :=
@@ -1779,6 +2000,7 @@ def hp_11a : Expr :=
 #guard structural hp_11a == some "kl-struct-v1:1:n3:6e0"
 #guard cacheEntries hp_11a "Run" == some 1
 #guard cacheTotal hp_11a == some 1
+#guard heldPlanEvents hp_11a == some []
 
 -- HP-11b: a host alias chain B -> A -> Inc
 def hp_11b : Expr :=
@@ -1787,6 +2009,7 @@ def hp_11b : Expr :=
 #guard structural hp_11b == some "kl-struct-v1:1:n3:6e0"
 #guard cacheEntries hp_11b "Run" == some 1
 #guard cacheTotal hp_11b == some 1
+#guard heldPlanEvents hp_11b == some []
 
 -- HP-11c: a host alias resolves its target in the HOST scope, never the block's shadowing Inc
 def hp_11c : Expr :=
@@ -1795,6 +2018,7 @@ def hp_11c : Expr :=
 #guard structural hp_11c == some "kl-struct-v1:1:n5:111e0"
 #guard cacheEntries hp_11c "Run" == some 1
 #guard cacheTotal hp_11c == some 1
+#guard heldPlanEvents hp_11c == some []
 
 -- HP-11d: a block alias over a host-declared target
 def hp_11d : Expr :=
@@ -1803,6 +2027,7 @@ def hp_11d : Expr :=
 #guard structural hp_11d == some "kl-struct-v1:1:n3:6e0"
 #guard cacheEntries hp_11d "Run" == some 1
 #guard cacheTotal hp_11d == some 1
+#guard heldPlanEvents hp_11d == some []
 
 -- HP-11e: an alias in a grandparent level through a member path
 def hp_11e : Expr :=
@@ -1811,6 +2036,7 @@ def hp_11e : Expr :=
 #guard structural hp_11e == some "kl-struct-v1:1:n4:42e0"
 #guard cacheEntries hp_11e "Run" == some 1
 #guard cacheTotal hp_11e == some 1
+#guard heldPlanEvents hp_11e == some []
 
 -- HP-12a: D4 terminal fallback: a zero-parameter target keeps ordinary-property semantics (A, A(), A, A())
 def hp_12a : Expr :=
@@ -1822,6 +2048,7 @@ def hp_12a : Expr :=
 #guard cacheEntries hp_12a "R" == some 1
 #guard cacheEntries hp_12a "Run" == some 1
 #guard cacheTotal hp_12a == some 3
+#guard heldPlanEvents hp_12a == some []
 
 -- HP-12b: D3 parameterized forwarding: A(args) is a fresh call of the projected F
 def hp_12b : Expr :=
@@ -1832,6 +2059,7 @@ def hp_12b : Expr :=
 #guard cacheEntries hp_12b "R" == some 1
 #guard cacheEntries hp_12b "Run" == some 1
 #guard cacheTotal hp_12b == some 2
+#guard heldPlanEvents hp_12b == some []
 
 -- HP-12c: one host object opened twice shares the alias's declaring namespace (HOST-ALIAS-R14)
 def hp_12c : Expr :=
@@ -1844,6 +2072,7 @@ def hp_12c : Expr :=
 #guard cacheEntries hp_12c "RunA" == some 1
 #guard cacheEntries hp_12c "RunB" == some 1
 #guard cacheTotal hp_12c == some 4
+#guard heldPlanEvents hp_12c == some []
 
 -- HP-12d: record-equal host objects sharing the member list keep one namespace each (HOST-ALIAS-R14)
 def hp_12d : Expr :=
@@ -1856,6 +2085,7 @@ def hp_12d : Expr :=
 #guard cacheEntries hp_12d "RunA" == some 1
 #guard cacheEntries hp_12d "RunB" == some 1
 #guard cacheTotal hp_12d == some 6
+#guard heldPlanEvents hp_12d == some []
 
 -- HP-13a: a host property whose CONDITIONAL value carries its own parent: lookup wiring replaces it
 def hp_13a : Expr :=
@@ -1865,6 +2095,7 @@ def hp_13a : Expr :=
 #guard cacheEntries hp_13a "Run" == some 1
 #guard cacheEntries hp_13a "V" == some 1
 #guard cacheTotal hp_13a == some 2
+#guard heldPlanEvents hp_13a == some []
 
 -- HP-13b: a host property whose ALIAS value carries its own parent: lookup wiring replaces it
 def hp_13b : Expr :=
@@ -1873,18 +2104,21 @@ def hp_13b : Expr :=
 #guard structural hp_13b == some "kl-struct-v1:1:n3:2e0"
 #guard cacheEntries hp_13b "Run" == some 1
 #guard cacheTotal hp_13b == some 1
+#guard heldPlanEvents hp_13b == some []
 
 -- HP-13c: a pre-wired CONDITIONAL as an open target is refused when a lookup reaches it
 def hp_13c : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "V" (alg [] [] [] [.num 1]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [] [] none (some (.host 0)))) (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1])⟩])))] [] [.resolve "Z"]))
 #guard obs hp_13c == "err illegalInOpen"
 #guard cacheTotal hp_13c == some 0
+#guard heldPlanEvents hp_13c == some []
 
 -- HP-13d: a pre-wired ALIAS as an open target is refused when a lookup reaches it
 def hp_13d : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "V" (alg [] [] [] [.num 1]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [] [] none (some (.host 0)))) (.alias none [] [] (.resolve "Inc"))))] [] [.resolve "Z"]))
 #guard obs hp_13d == "err illegalInOpen"
 #guard cacheTotal hp_13d == some 0
+#guard heldPlanEvents hp_13d == some []
 
 -- HP-13e: a pre-wired PROGRAM ROOT is wired under the prelude: its host parent is replaced
 def hp_13e : Expr :=
@@ -1892,6 +2126,7 @@ def hp_13e : Expr :=
 #guard obs hp_13e == "err unknownName"
 #guard errorObs hp_13e == .matched (some { kind := "unknownName", names := ["V"], counts := [] })
 #guard cacheTotal hp_13e == some 0
+#guard heldPlanEvents hp_13e == some []
 
 -- HP-13f: a pre-wired inline block in VALUE position is wired to its caller
 def hp_13f : Expr :=
@@ -1901,6 +2136,7 @@ def hp_13f : Expr :=
 #guard cacheEntries hp_13f "Run" == some 1
 #guard cacheEntries hp_13f "V" == some 1
 #guard cacheTotal hp_13f == some 2
+#guard heldPlanEvents hp_13f == some []
 
 -- HP-13g: a pre-wired inline CALLEE is wired to its caller
 def hp_13g : Expr :=
@@ -1910,6 +2146,7 @@ def hp_13g : Expr :=
 #guard cacheEntries hp_13g "Run" == some 1
 #guard cacheEntries hp_13g "V" == some 1
 #guard cacheTotal hp_13g == some 2
+#guard heldPlanEvents hp_13g == some []
 
 -- HP-13h: a pre-wired inline CONDITIONAL callee is wired to its caller
 def hp_13h : Expr :=
@@ -1919,6 +2156,7 @@ def hp_13h : Expr :=
 #guard cacheEntries hp_13h "Run" == some 1
 #guard cacheEntries hp_13h "V" == some 1
 #guard cacheTotal hp_13h == some 2
+#guard heldPlanEvents hp_13h == some []
 
 -- HP-13i: a pre-wired inline ALIAS callee resolves its target from the caller
 def hp_13i : Expr :=
@@ -1927,6 +2165,7 @@ def hp_13i : Expr :=
 #guard structural hp_13i == some "kl-struct-v1:1:n3:3e0"
 #guard cacheEntries hp_13i "Run" == some 1
 #guard cacheTotal hp_13i == some 1
+#guard heldPlanEvents hp_13i == some []
 
 -- HP-13j: a pre-wired property value of the BLOCK itself is replaced by the block's wiring
 def hp_13j : Expr :=
@@ -1937,6 +2176,7 @@ def hp_13j : Expr :=
 #guard cacheEntries hp_13j "U" == some 1
 #guard cacheEntries hp_13j "V" == some 1
 #guard cacheTotal hp_13j == some 3
+#guard heldPlanEvents hp_13j == some []
 
 -- HP-13k: a structural receiver block with a pre-wired parent is wired to its caller
 def hp_13k : Expr :=
@@ -1947,6 +2187,7 @@ def hp_13k : Expr :=
 #guard cacheEntries hp_13k "V" == some 1
 #guard cacheEntries hp_13k "W" == some 1
 #guard cacheTotal hp_13k == some 3
+#guard heldPlanEvents hp_13k == some []
 
 -- HP-13l: an explicitly wired module open preserves its host root instead of taking the caller's V
 def hp_13l : Expr :=
@@ -1956,6 +2197,7 @@ def hp_13l : Expr :=
 #guard cacheEntries hp_13l "Run" == some 1
 #guard cacheEntries hp_13l "V" == some 1
 #guard cacheTotal hp_13l == some 2
+#guard heldPlanEvents hp_13l == some []
 
 -- HP-13m: a module property roots at the supplied host chain, which has no implicit prelude count
 def hp_13m : Expr :=
@@ -1964,6 +2206,7 @@ def hp_13m : Expr :=
 #guard errorObs hp_13m == .matched (some { kind := "unknownName", names := ["count"], counts := [] })
 #guard cacheEntries hp_13m "M" == some 0
 #guard cacheTotal hp_13m == some 0
+#guard heldPlanEvents hp_13m == some []
 
 -- HP-14a: control: one declaration opened twice under ONE empty host level object is one provider
 def hp_14a : Expr :=
@@ -1972,6 +2215,7 @@ def hp_14a : Expr :=
 #guard structural hp_14a == some "kl-struct-v1:1:n3:7e0"
 #guard cacheEntries hp_14a "F" == some 1
 #guard cacheTotal hp_14a == some 1
+#guard heldPlanEvents hp_14a == some []
 
 -- HP-14b: Q-19: one declaration opened twice under two DISTINCT empty host level objects is two providers
 def hp_14b : Expr :=
@@ -1980,6 +2224,7 @@ def hp_14b : Expr :=
 #guard errorObs hp_14b == .matched (some { kind := "ambiguousOpen", names := ["F"], counts := [] })
 #guard cacheEntries hp_14b "F" == some 0
 #guard cacheTotal hp_14b == some 0
+#guard heldPlanEvents hp_14b == some []
 
 -- HP-14c: control: fresh host levels with their own nested declarations keep (S, P.Q) per level
 def hp_14c : Expr :=
@@ -1991,6 +2236,7 @@ def hp_14c : Expr :=
 #guard cacheEntries hp_14c "RunB" == some 1
 #guard cacheEntries hp_14c "S" == some 2
 #guard cacheTotal hp_14c == some 6
+#guard heldPlanEvents hp_14c == some []
 
 -- HP-14d: an owned Q nested under two record-equal host levels that share ONE property list keeps (S, P.Q) per level
 def hp_14d : Expr :=
@@ -2002,6 +2248,7 @@ def hp_14d : Expr :=
 #guard cacheEntries hp_14d "RunB" == some 1
 #guard cacheEntries hp_14d "S" == some 2
 #guard cacheTotal hp_14d == some 6
+#guard heldPlanEvents hp_14d == some []
 
 -- HP-14e: an owned P under two DISTINCT empty host ancestors is two cache owners (one evaluation per owner)
 def hp_14e : Expr :=
@@ -2012,6 +2259,7 @@ def hp_14e : Expr :=
 #guard cacheEntries hp_14e "RunA" == some 1
 #guard cacheEntries hp_14e "RunB" == some 1
 #guard cacheTotal hp_14e == some 4
+#guard heldPlanEvents hp_14e == some []
 
 -- HP-14f: control: the owned P under ONE empty host ancestor object reached twice is one cache owner
 def hp_14f : Expr :=
@@ -2022,12 +2270,14 @@ def hp_14f : Expr :=
 #guard cacheEntries hp_14f "RunA" == some 1
 #guard cacheEntries hp_14f "RunB" == some 1
 #guard cacheTotal hp_14f == some 3
+#guard heldPlanEvents hp_14f == some []
 
 -- HP-14g: NEED-04: one F declaration under two DISTINCT empty host ancestors is two callables
 def hp_14g : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.shared 1)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [] [] [] none (some (.host 0)))) (alg [] [] [{ (publicProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7]))) with identity := some (.shared 0) }] []))))] [publicProp "FA" (.alias none [] [] (.resolve "F"))] [])), (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.shared 1)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [] [] [] none (some (.host 1)))) (alg [] [] [{ (publicProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7]))) with identity := some (.shared 1) }] []))))] [publicProp "FB" (.alias none [] [] (.resolve "F"))] []))] [privateProp "P" (alg ["f", "f"] [] [] [.num 0])] [(.call (.resolve "P") [.resolve "FA", .resolve "FB"])]))
 #guard obs hp_14g == "err type"
 #guard cacheTotal hp_14g == some 0
+#guard heldPlanEvents hp_14g == some []
 
 -- HP-14h: NEED-04 control: one F declaration under ONE empty host ancestor object is one callable
 def hp_14h : Expr :=
@@ -2035,6 +2285,7 @@ def hp_14h : Expr :=
 #guard obs hp_14h == "ok raw=0 n=1"
 #guard structural hp_14h == some "kl-struct-v1:1:n1:0"
 #guard cacheTotal hp_14h == some 0
+#guard heldPlanEvents hp_14h == some []
 
 -- HP-14i: runtime alias cells under two DISTINCT empty host ancestors project two callables (NEED-04 refuses)
 def hp_14i : Expr :=
@@ -2042,6 +2293,7 @@ def hp_14i : Expr :=
 #guard obs hp_14i == "err type"
 #guard cacheEntries hp_14i "R" == some 2
 #guard cacheTotal hp_14i == some 2
+#guard heldPlanEvents hp_14i == some []
 
 -- HP-14j: control: runtime alias cells under ONE empty host ancestor object project one callable
 def hp_14j : Expr :=
@@ -2050,18 +2302,21 @@ def hp_14j : Expr :=
 #guard structural hp_14j == some "kl-struct-v1:1:n1:0"
 #guard cacheEntries hp_14j "R" == some 1
 #guard cacheTotal hp_14j == some 1
+#guard heldPlanEvents hp_14j == some []
 
 -- HP-14k: NEED-04: owned views with distinct nonempty property lists are distinct declaring scopes
 def hp_14k : Expr :=
   (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 7 5)) (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 3 2)) (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 1 1)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [] [] [] none (some (.host 0)))) (alg [] [] [{ (publicProp "F" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7]))) with identity := some (.shared 0) }] []))))] [publicProp "FA" (Algorithm.withDeclarationId (some (.sharedView 2 0)) (.alias none [] [] (.resolve "F")))] []))), (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 5 4)) (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 1 3)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [] [] [] none (some (.host 0)))) (alg [] [] [{ (publicProp "F" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7]))) with identity := some (.shared 1) }] []))))] [publicProp "FB" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (.alias none [] [] (.resolve "F")))] [])))] [privateProp "P" (Algorithm.withDeclarationId (some (.sharedView 6 0)) (alg ["f", "f"] [] [] [.num 0]))] [(.call (.resolve "P") [.resolve "FA", .resolve "FB"])])))
 #guard obs hp_14k == "err type"
 #guard cacheTotal hp_14k == some 0
+#guard heldPlanEvents hp_14k == some []
 
 -- HP-14l: NEED-04: owned views with distinct nonempty opens lists are distinct declaring scopes
 def hp_14l : Expr :=
   (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 9 6)) (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 5 3)) (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 3 2)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [] [] [] none (some (.host 0)))) (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [{ (publicProp "Unused" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 3]))) with identity := some (.shared 0) }] [])))] [{ (publicProp "F" (Algorithm.withDeclarationId (some (.sharedView 2 0)) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7]))) with identity := some (.shared 1) }] []))))] [publicProp "FA" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (.alias none [] [] (.resolve "F")))] []))), (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 7 5)) (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 3 4)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [] [] [] none (some (.host 0)))) (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [{ (publicProp "Unused" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 3]))) with identity := some (.shared 0) }] [])))] [{ (publicProp "F" (Algorithm.withDeclarationId (some (.sharedView 2 0)) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7]))) with identity := some (.shared 2) }] []))))] [publicProp "FB" (Algorithm.withDeclarationId (some (.sharedView 6 0)) (.alias none [] [] (.resolve "F")))] [])))] [privateProp "P" (Algorithm.withDeclarationId (some (.sharedView 8 0)) (alg ["f", "f"] [] [] [.num 0]))] [(.call (.resolve "P") [.resolve "FA", .resolve "FB"])])))
 #guard obs hp_14l == "err type"
 #guard cacheTotal hp_14l == some 0
+#guard heldPlanEvents hp_14l == some []
 
 -- HP-14m: NEED-04 control: copied empty opens lists keep equivalent owned scopes
 def hp_14m : Expr :=
@@ -2069,6 +2324,7 @@ def hp_14m : Expr :=
 #guard obs hp_14m == "ok raw=0 n=1"
 #guard structural hp_14m == some "kl-struct-v1:1:n1:0"
 #guard cacheTotal hp_14m == some 0
+#guard heldPlanEvents hp_14m == some []
 
 -- HP-14n: NEED-04: replacing a callable's OWN lists preserves its declaration identity
 def hp_14n : Expr :=
@@ -2076,6 +2332,7 @@ def hp_14n : Expr :=
 #guard obs hp_14n == "ok raw=0 n=1"
 #guard structural hp_14n == some "kl-struct-v1:1:n1:0"
 #guard cacheTotal hp_14n == some 0
+#guard heldPlanEvents hp_14n == some []
 
 -- HP-14o: Q-19: provider declarations under owned views with different nonempty lists stay distinct
 def hp_14o : Expr :=
@@ -2083,6 +2340,7 @@ def hp_14o : Expr :=
 #guard obs hp_14o == "err ambiguousOpen"
 #guard errorObs hp_14o == .matched (some { kind := "ambiguousOpen", names := ["F"], counts := [] })
 #guard cacheTotal hp_14o == some 0
+#guard heldPlanEvents hp_14o == some []
 
 -- HP-14p: Q-19 control: providers under equivalent owned reconstructions share identity
 def hp_14p : Expr :=
@@ -2091,6 +2349,7 @@ def hp_14p : Expr :=
 #guard structural hp_14p == some "kl-struct-v1:1:n3:7e0"
 #guard cacheEntries hp_14p "F" == some 1
 #guard cacheTotal hp_14p == some 1
+#guard heldPlanEvents hp_14p == some []
 
 -- HP-14q: shared runtime alias literal under property-free owned parents with distinct opens lists
 def hp_14q : Expr :=
@@ -2100,6 +2359,7 @@ def hp_14q : Expr :=
 #guard cacheEntries hp_14q "F" == some 1
 #guard cacheEntries hp_14q "R" == some 1
 #guard cacheTotal hp_14q == some 2
+#guard heldPlanEvents hp_14q == some []
 
 -- HP-14r: control: shared runtime alias literal under owned parents sharing their opens list
 def hp_14r : Expr :=
@@ -2109,18 +2369,21 @@ def hp_14r : Expr :=
 #guard cacheEntries hp_14r "F" == some 1
 #guard cacheEntries hp_14r "R" == some 1
 #guard cacheTotal hp_14r == some 2
+#guard heldPlanEvents hp_14r == some []
 
 -- HP-14s: NEED-04: one shared block as an open target and a property is two callables
 def hp_14s : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [{ (publicProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (alg ["x"] [] [] [.param "x"]))) with identity := some (.shared 0) }] [])))] [publicProp "N" (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [{ (publicProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (alg ["x"] [] [] [.param "x"]))) with identity := some (.shared 1) }] [])), privateProp "P" (alg ["f", "f", "f"] [] [] [.num 0])] [(.call (.resolve "P") [.resolve "F", (.dotCall (.resolve "N") "F" none), .resolve "F"])]))
 #guard obs hp_14s == "err type"
 #guard cacheTotal hp_14s == some 0
+#guard heldPlanEvents hp_14s == some []
 
 -- HP-14t: NEED-04: one block under two host levels and the prelude, at one depth, is three callables
 def hp_14t : Expr :=
   (.algorithmExpr (alg [] [] [publicProp "P" (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.shared 1)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [] [] [] none (some (.host 0)))) (alg [] [] [{ (publicProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (alg ["x"] [] [] [.param "x"]))) with identity := some (.shared 0) }] []))))] [publicProp "G" (.alias none [] [] (.resolve "F"))] []), publicProp "Q" (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [{ (publicProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (alg ["x"] [] [] [.param "x"]))) with identity := some (.shared 1) }] [])))] [publicProp "G" (.alias none [] [] (.resolve "F"))] []), publicProp "R" (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.shared 1)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [] [] [] none (some (.host 1)))) (alg [] [] [{ (publicProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (alg ["x"] [] [] [.param "x"]))) with identity := some (.shared 2) }] []))))] [publicProp "G" (.alias none [] [] (.resolve "F"))] []), privateProp "Same" (alg ["f", "f", "f"] [] [] [.num 0])] [(.call (.resolve "Same") [(.dotCall (.resolve "P") "G" none), (.dotCall (.resolve "Q") "G" none), (.dotCall (.resolve "R") "G" none)])]))
 #guard obs hp_14t == "err type"
 #guard cacheTotal hp_14t == some 0
+#guard heldPlanEvents hp_14t == some []
 
 -- HP-14u: Q-19: one declaration under two DISTINCT empty host levels, interleaved with another provider and a repeat, stays two providers
 def hp_14u : Expr :=
@@ -2128,6 +2391,7 @@ def hp_14u : Expr :=
 #guard obs hp_14u == "err ambiguousOpen"
 #guard errorObs hp_14u == .matched (some { kind := "ambiguousOpen", names := ["F"], counts := [] })
 #guard cacheTotal hp_14u == some 0
+#guard heldPlanEvents hp_14u == some []
 
 -- HP-14v: Q-19 control: the same interleaving under ONE empty host level object is one provider of F
 def hp_14v : Expr :=
@@ -2137,6 +2401,7 @@ def hp_14v : Expr :=
 #guard cacheEntries hp_14v "F" == some 1
 #guard cacheEntries hp_14v "G" == some 1
 #guard cacheTotal hp_14v == some 2
+#guard heldPlanEvents hp_14v == some []
 
 -- HP-15a: a deconstruction helper copied over another argument, copy read first (H04)
 def hp_15a : Expr :=
@@ -2148,6 +2413,7 @@ def hp_15a : Expr :=
 #guard cacheEntries hp_15a "c" == some 1
 #guard cacheEntries hp_15a "q" == some 1
 #guard cacheTotal hp_15a == some 4
+#guard heldPlanEvents hp_15a == some []
 
 -- HP-15b: a deconstruction helper copied over another argument, original read first (H05)
 def hp_15b : Expr :=
@@ -2159,6 +2425,7 @@ def hp_15b : Expr :=
 #guard cacheEntries hp_15b "c" == some 1
 #guard cacheEntries hp_15b "q" == some 1
 #guard cacheTotal hp_15b == some 4
+#guard heldPlanEvents hp_15b == some []
 
 -- HP-15c: a deconstruction helper copy with a changed unpacking pattern, copy read first (V05)
 def hp_15c : Expr :=
@@ -2169,6 +2436,7 @@ def hp_15c : Expr :=
 #guard cacheEntries hp_15c "a" == some 1
 #guard cacheEntries hp_15c "c" == some 1
 #guard cacheTotal hp_15c == some 3
+#guard heldPlanEvents hp_15c == some []
 
 -- HP-15d: a deconstruction helper copy with a changed unpacking pattern, original read first (V06)
 def hp_15d : Expr :=
@@ -2179,6 +2447,7 @@ def hp_15d : Expr :=
 #guard cacheEntries hp_15d "a" == some 1
 #guard cacheEntries hp_15d "c" == some 1
 #guard cacheTotal hp_15d == some 3
+#guard heldPlanEvents hp_15d == some []
 
 -- HP-15e: a deconstruction target body copied with a local shadowing source (V07)
 def hp_15e : Expr :=
@@ -2189,6 +2458,7 @@ def hp_15e : Expr :=
 #guard cacheEntries hp_15e "a" == some 1
 #guard cacheEntries hp_15e "c" == some 1
 #guard cacheTotal hp_15e == some 4
+#guard heldPlanEvents hp_15e == some []
 
 -- HP-16a: a run that fails after X = 7 was published keeps the entry (rows X, 1 / 0)
 def hp_16a : Expr :=
@@ -2197,6 +2467,7 @@ def hp_16a : Expr :=
 #guard errorObs hp_16a == .matched (some { kind := "div0", names := [], counts := [] })
 #guard cacheEntries hp_16a "X" == some 1
 #guard cacheTotal hp_16a == some 1
+#guard heldPlanEvents hp_16a == some []
 
 -- HP-16b: a failing host property and the failing owner reading it publish nothing
 def hp_16b : Expr :=
@@ -2206,6 +2477,7 @@ def hp_16b : Expr :=
 #guard cacheEntries hp_16b "P" == some 0
 #guard cacheEntries hp_16b "Run" == some 0
 #guard cacheTotal hp_16b == some 0
+#guard heldPlanEvents hp_16b == some []
 
 -- HP-16c: a failed owner publishes nothing while its host dependency P stays published
 def hp_16c : Expr :=
@@ -2215,6 +2487,7 @@ def hp_16c : Expr :=
 #guard cacheEntries hp_16c "P" == some 1
 #guard cacheEntries hp_16c "Run" == some 0
 #guard cacheTotal hp_16c == some 1
+#guard heldPlanEvents hp_16c == some []
 
 -- HP-17a: KL-07: a host property holding the list of the two strings a and b
 def hp_17a : Expr :=
@@ -2224,6 +2497,7 @@ def hp_17a : Expr :=
 #guard cacheEntries hp_17a "P" == some 1
 #guard cacheEntries hp_17a "Run" == some 1
 #guard cacheTotal hp_17a == some 2
+#guard heldPlanEvents hp_17a == some []
 
 -- HP-17b: KL-07: a host property holding the list of the ONE host-built string a', 'b
 def hp_17b : Expr :=
@@ -2233,6 +2507,7 @@ def hp_17b : Expr :=
 #guard cacheEntries hp_17b "P" == some 1
 #guard cacheEntries hp_17b "Run" == some 1
 #guard cacheTotal hp_17b == some 2
+#guard heldPlanEvents hp_17b == some []
 
 -- HP-18a: an exported host property reading a name it does not bind is refused, whoever reads it
 def hp_18a : Expr :=
@@ -2241,6 +2516,7 @@ def hp_18a : Expr :=
 #guard errorObs hp_18a == .matched (some { kind := "unknownName", names := ["x"], counts := [] })
 #guard cacheEntries hp_18a "P" == some 0
 #guard cacheTotal hp_18a == some 0
+#guard heldPlanEvents hp_18a == some []
 
 -- HP-18b: the same exported property declared by the evaluator-owned block is refused
 def hp_18b : Expr :=
@@ -2249,6 +2525,7 @@ def hp_18b : Expr :=
 #guard errorObs hp_18b == .matched (some { kind := "unknownName", names := ["x"], counts := [] })
 #guard cacheEntries hp_18b "P" == some 0
 #guard cacheTotal hp_18b == some 0
+#guard heldPlanEvents hp_18b == some []
 
 -- HP-18c: a local-only host property reading a parameter its unactivated host level names is refused
 def hp_18c : Expr :=
@@ -2257,6 +2534,7 @@ def hp_18c : Expr :=
 #guard errorObs hp_18c == .matched (some { kind := "unknownName", names := ["x"], counts := [] })
 #guard cacheEntries hp_18c "P" == some 0
 #guard cacheTotal hp_18c == some 0
+#guard heldPlanEvents hp_18c == some []
 
 -- HP-18d: a falsely exported P = y * 10 is refused in ONE call (formerly 10)
 def hp_18d : Expr :=
@@ -2265,6 +2543,7 @@ def hp_18d : Expr :=
 #guard errorObs hp_18d == .matched (some { kind := "unknownName", names := ["y"], counts := [] })
 #guard cacheEntries hp_18d "P" == some 0
 #guard cacheTotal hp_18d == some 0
+#guard heldPlanEvents hp_18d == some []
 
 -- HP-18e: the same P is refused in TWO calls (formerly S[10, 10]: the first call's value twice)
 def hp_18e : Expr :=
@@ -2273,6 +2552,7 @@ def hp_18e : Expr :=
 #guard errorObs hp_18e == .matched (some { kind := "unknownName", names := ["y"], counts := [] })
 #guard cacheEntries hp_18e "P" == some 0
 #guard cacheTotal hp_18e == some 0
+#guard heldPlanEvents hp_18e == some []
 
 -- HP-18f: an explicit P() of the falsely exported P is refused (formerly it published the first call's value)
 def hp_18f : Expr :=
@@ -2281,6 +2561,7 @@ def hp_18f : Expr :=
 #guard errorObs hp_18f == .matched (some { kind := "unknownName", names := ["y"], counts := [] })
 #guard cacheEntries hp_18f "P" == some 0
 #guard cacheTotal hp_18f == some 0
+#guard heldPlanEvents hp_18f == some []
 
 -- HP-18g: a falsely exported P navigating a local-only member is refused when the owner's call comes first (formerly S[10, 10])
 def hp_18g : Expr :=
@@ -2290,6 +2571,7 @@ def hp_18g : Expr :=
 #guard cacheEntries hp_18g "P" == some 0
 #guard cacheEntries hp_18g "Q" == some 0
 #guard cacheTotal hp_18g == some 0
+#guard heldPlanEvents hp_18g == some []
 
 -- HP-18h: the same navigation is refused when the outside read comes first
 def hp_18h : Expr :=
@@ -2299,6 +2581,7 @@ def hp_18h : Expr :=
 #guard cacheEntries hp_18h "P" == some 0
 #guard cacheEntries hp_18h "Q" == some 0
 #guard cacheTotal hp_18h == some 0
+#guard heldPlanEvents hp_18h == some []
 
 -- HP-18i: a falsely exported P reading an ESTABLISHED local-only entry is refused (formerly S[21, 31])
 def hp_18i : Expr :=
@@ -2308,6 +2591,7 @@ def hp_18i : Expr :=
 #guard cacheEntries hp_18i "L" == some 1
 #guard cacheEntries hp_18i "P" == some 0
 #guard cacheTotal hp_18i == some 1
+#guard heldPlanEvents hp_18i == some []
 
 -- HP-18j: control: the same P declared local-only keeps one value per call
 def hp_18j : Expr :=
@@ -2317,6 +2601,7 @@ def hp_18j : Expr :=
 #guard cacheEntries hp_18j "P" == some 2
 #guard cacheEntries hp_18j "Run" == some 1
 #guard cacheTotal hp_18j == some 3
+#guard heldPlanEvents hp_18j == some []
 
 -- HP-18k: control: a self-contained exported member of a called owner is evaluated once in each call of the owner
 def hp_18k : Expr :=
@@ -2326,6 +2611,7 @@ def hp_18k : Expr :=
 #guard cacheEntries hp_18k "Run" == some 1
 #guard cacheEntries hp_18k "T" == some 2
 #guard cacheTotal hp_18k == some 3
+#guard heldPlanEvents hp_18k == some []
 
 -- HP-18l: a falsely exported P = y(5) + 0 is refused where the parameter is INVOKED (formerly notAnAlgorithm)
 def hp_18l : Expr :=
@@ -2334,6 +2620,7 @@ def hp_18l : Expr :=
 #guard errorObs hp_18l == .matched (some { kind := "unknownName", names := ["y"], counts := [] })
 #guard cacheEntries hp_18l "P" == some 0
 #guard cacheTotal hp_18l == some 0
+#guard heldPlanEvents hp_18l == some []
 
 -- HP-18m: control: the same P declared local-only invokes the supplied callable
 def hp_18m : Expr :=
@@ -2343,6 +2630,7 @@ def hp_18m : Expr :=
 #guard cacheEntries hp_18m "P" == some 1
 #guard cacheEntries hp_18m "Run" == some 1
 #guard cacheTotal hp_18m == some 2
+#guard heldPlanEvents hp_18m == some []
 
 -- HP-18n: a falsely exported P = Ignore(y) + 0 is refused where the parameter is TRANSPORTED, although the callee ignores it (formerly 42)
 def hp_18n : Expr :=
@@ -2351,6 +2639,7 @@ def hp_18n : Expr :=
 #guard errorObs hp_18n == .matched (some { kind := "unknownName", names := ["y"], counts := [] })
 #guard cacheEntries hp_18n "P" == some 0
 #guard cacheTotal hp_18n == some 0
+#guard heldPlanEvents hp_18n == some []
 
 -- HP-18o: control: the same P declared local-only transports the parameter and the callee ignores it
 def hp_18o : Expr :=
@@ -2360,6 +2649,7 @@ def hp_18o : Expr :=
 #guard cacheEntries hp_18o "P" == some 1
 #guard cacheEntries hp_18o "Run" == some 1
 #guard cacheTotal hp_18o == some 2
+#guard heldPlanEvents hp_18o == some []
 
 -- HP-18p: a static owner's parameter is refused where a navigated member INVOKES it, never the caller's same-named callable (formerly 2)
 def hp_18p : Expr :=
@@ -2367,6 +2657,7 @@ def hp_18p : Expr :=
 #guard obs hp_18p == "err unknownName"
 #guard errorObs hp_18p == .matched (some { kind := "unknownName", names := ["y"], counts := [] })
 #guard cacheTotal hp_18p == some 0
+#guard heldPlanEvents hp_18p == some []
 
 -- HP-18q: a static owner's parameter is refused where a navigated member TRANSPORTS it (formerly 43)
 def hp_18q : Expr :=
@@ -2374,6 +2665,7 @@ def hp_18q : Expr :=
 #guard obs hp_18q == "err unknownName"
 #guard errorObs hp_18q == .matched (some { kind := "unknownName", names := ["y"], counts := [] })
 #guard cacheTotal hp_18q == some 0
+#guard heldPlanEvents hp_18q == some []
 
 -- HP-18r: a falsely exported P = y.string is refused at the intrinsic's receiver
 def hp_18r : Expr :=
@@ -2382,6 +2674,7 @@ def hp_18r : Expr :=
 #guard errorObs hp_18r == .matched (some { kind := "unknownName", names := ["y"], counts := [] })
 #guard cacheEntries hp_18r "P" == some 0
 #guard cacheTotal hp_18r == some 0
+#guard heldPlanEvents hp_18r == some []
 
 -- HP-18s: control: the same P declared local-only reads the receiver's text
 def hp_18s : Expr :=
@@ -2391,6 +2684,7 @@ def hp_18s : Expr :=
 #guard cacheEntries hp_18s "P" == some 1
 #guard cacheEntries hp_18s "Run" == some 1
 #guard cacheTotal hp_18s == some 2
+#guard heldPlanEvents hp_18s == some []
 
 -- HP-18t: a falsely exported P = Inc(y*) + 0 is refused at the spread operand
 def hp_18t : Expr :=
@@ -2399,6 +2693,7 @@ def hp_18t : Expr :=
 #guard errorObs hp_18t == .matched (some { kind := "unknownName", names := ["y"], counts := [] })
 #guard cacheEntries hp_18t "P" == some 0
 #guard cacheTotal hp_18t == some 0
+#guard heldPlanEvents hp_18t == some []
 
 -- HP-18u: control: the same P declared local-only spreads the parameter
 def hp_18u : Expr :=
@@ -2408,6 +2703,7 @@ def hp_18u : Expr :=
 #guard cacheEntries hp_18u "P" == some 1
 #guard cacheEntries hp_18u "Run" == some 1
 #guard cacheTotal hp_18u == some 2
+#guard heldPlanEvents hp_18u == some []
 
 -- HP-19a: R-1: a falsely exported sibling reusing the call's established alias cell is refused with the alias's localOnlyProperty (formerly S[S[6, 6], S[10, 10]], unrefused)
 def hp_19a : Expr :=
@@ -2424,6 +2720,7 @@ def hp_19a : Expr :=
 #guard openPlainCallConsumptions hp_19a == some []
 #guard openPlainRouteConsumptions hp_19a == some []
 #guard openInvokeCalleeConsumptions hp_19a == some []
+#guard heldPlanEvents hp_19a == some []
 
 -- HP-19b: R-1: the same sibling establishing the cell itself is refused at the written y, the direct read's unknownName (the other row order)
 def hp_19b : Expr :=
@@ -2440,6 +2737,7 @@ def hp_19b : Expr :=
 #guard openPlainCallConsumptions hp_19b == some []
 #guard openPlainRouteConsumptions hp_19b == some []
 #guard openInvokeCalleeConsumptions hp_19b == some []
+#guard heldPlanEvents hp_19b == some []
 
 -- HP-19c: R-1: a falsely exported bare read of a parameter-rooted path alias after an attached read is refused (the value route)
 def hp_19c : Expr :=
@@ -2456,6 +2754,7 @@ def hp_19c : Expr :=
 #guard openPlainCallConsumptions hp_19c == some []
 #guard openPlainRouteConsumptions hp_19c == some []
 #guard openInvokeCalleeConsumptions hp_19c == some []
+#guard heldPlanEvents hp_19c == some []
 
 -- HP-19d: R-1: a local-only HIT inside the cell's computation is recorded, so the reuse is refused
 def hp_19d : Expr :=
@@ -2473,6 +2772,7 @@ def hp_19d : Expr :=
 #guard openPlainCallConsumptions hp_19d == some []
 #guard openPlainRouteConsumptions hp_19d == some []
 #guard openInvokeCalleeConsumptions hp_19d == some []
+#guard heldPlanEvents hp_19d == some []
 
 -- HP-19e: R-1: a cell whose computation reuses another retained cell takes its read, so the reuse is refused
 def hp_19e : Expr :=
@@ -2489,6 +2789,7 @@ def hp_19e : Expr :=
 #guard openPlainCallConsumptions hp_19e == some []
 #guard openPlainRouteConsumptions hp_19e == some []
 #guard openInvokeCalleeConsumptions hp_19e == some []
+#guard heldPlanEvents hp_19e == some []
 
 -- HP-19f: R-1 control: an INDEPENDENT local-only alias cell is shared with the falsely exported sibling
 def hp_19f : Expr :=
@@ -2505,6 +2806,7 @@ def hp_19f : Expr :=
 #guard openPlainCallConsumptions hp_19f == some []
 #guard openPlainRouteConsumptions hp_19f == some []
 #guard openInvokeCalleeConsumptions hp_19f == some []
+#guard heldPlanEvents hp_19f == some []
 
 -- HP-19g: R-1 control: the witness correctly classified keeps S[S[6, 6], S[10, 10]]
 def hp_19g : Expr :=
@@ -2521,6 +2823,7 @@ def hp_19g : Expr :=
 #guard openPlainCallConsumptions hp_19g == some []
 #guard openPlainRouteConsumptions hp_19g == some []
 #guard openInvokeCalleeConsumptions hp_19g == some []
+#guard heldPlanEvents hp_19g == some []
 
 -- HP-19h: R-1: a falsely exported sibling reading a lazy position of a reused cell is refused at the deferred read (formerly S[S[2, 2], S[2, 3]], unrefused)
 def hp_19h : Expr :=
@@ -2538,6 +2841,7 @@ def hp_19h : Expr :=
 #guard openPlainCallConsumptions hp_19h == some []
 #guard openPlainRouteConsumptions hp_19h == some []
 #guard openInvokeCalleeConsumptions hp_19h == some []
+#guard heldPlanEvents hp_19h == some []
 
 -- HP-19i: R-1: the same sibling establishing the cell itself is refused at the same deferred read (the other row order)
 def hp_19i : Expr :=
@@ -2555,6 +2859,7 @@ def hp_19i : Expr :=
 #guard openPlainCallConsumptions hp_19i == some []
 #guard openPlainRouteConsumptions hp_19i == some []
 #guard openInvokeCalleeConsumptions hp_19i == some []
+#guard heldPlanEvents hp_19i == some []
 
 -- HP-19j: R-1 (owner decision): after the sibling read only the count, the attached row's later read of a position uses the row's own input
 def hp_19j : Expr :=
@@ -2572,6 +2877,7 @@ def hp_19j : Expr :=
 #guard openPlainCallConsumptions hp_19j == some []
 #guard openPlainRouteConsumptions hp_19j == some []
 #guard openInvokeCalleeConsumptions hp_19j == some []
+#guard heldPlanEvents hp_19j == some []
 
 -- HP-19k: R-1: a lazy value carried out of the sibling unread and read by the ROW is the row's own read
 def hp_19k : Expr :=
@@ -2589,6 +2895,7 @@ def hp_19k : Expr :=
 #guard openPlainCallConsumptions hp_19k == some []
 #guard openPlainRouteConsumptions hp_19k == some []
 #guard openInvokeCalleeConsumptions hp_19k == some []
+#guard heldPlanEvents hp_19k == some []
 
 -- HP-19l: R-1: a cell whose VALUE is another cell's lazy value is refused at the deferred read
 def hp_19l : Expr :=
@@ -2607,6 +2914,7 @@ def hp_19l : Expr :=
 #guard openPlainCallConsumptions hp_19l == some []
 #guard openPlainRouteConsumptions hp_19l == some []
 #guard openInvokeCalleeConsumptions hp_19l == some []
+#guard heldPlanEvents hp_19l == some []
 
 -- HP-19m: R-1 control: an INDEPENDENT lazy value is shared with the falsely exported sibling
 def hp_19m : Expr :=
@@ -2624,6 +2932,7 @@ def hp_19m : Expr :=
 #guard openPlainCallConsumptions hp_19m == some []
 #guard openPlainRouteConsumptions hp_19m == some []
 #guard openInvokeCalleeConsumptions hp_19m == some []
+#guard heldPlanEvents hp_19m == some []
 
 -- HP-19n: R-1 control: the lazy witness correctly classified keeps S[S[2, 2], S[2, 3]]
 def hp_19n : Expr :=
@@ -2641,6 +2950,7 @@ def hp_19n : Expr :=
 #guard openPlainCallConsumptions hp_19n == some []
 #guard openPlainRouteConsumptions hp_19n == some []
 #guard openInvokeCalleeConsumptions hp_19n == some []
+#guard heldPlanEvents hp_19n == some []
 
 -- HP-19o: R-1 (owner decision): the count-only sibling FIRST establishes the cell at the call's own watermark, and the row's later position read uses the row's own input
 def hp_19o : Expr :=
@@ -2658,6 +2968,7 @@ def hp_19o : Expr :=
 #guard openPlainCallConsumptions hp_19o == some []
 #guard openPlainRouteConsumptions hp_19o == some []
 #guard openInvokeCalleeConsumptions hp_19o == some []
+#guard heldPlanEvents hp_19o == some []
 
 -- HP-19p: R-1: a warm cell still enforces the reader's access — the sibling demands a position the row already read, and its reuse is refused
 def hp_19p : Expr :=
@@ -2675,6 +2986,7 @@ def hp_19p : Expr :=
 #guard openPlainCallConsumptions hp_19p == some []
 #guard openPlainRouteConsumptions hp_19p == some []
 #guard openInvokeCalleeConsumptions hp_19p == some []
+#guard heldPlanEvents hp_19p == some []
 
 -- HP-19q: R-1: a second falsely exported sibling that demands the escaped position is refused at the deferred read
 def hp_19q : Expr :=
@@ -2693,6 +3005,7 @@ def hp_19q : Expr :=
 #guard openPlainCallConsumptions hp_19q == some []
 #guard openPlainRouteConsumptions hp_19q == some []
 #guard openInvokeCalleeConsumptions hp_19q == some []
+#guard heldPlanEvents hp_19q == some []
 
 -- HP-19r: R-1 control (correctly classified): a list forwarded through a second root alias keeps its freshly owned input
 def hp_19r : Expr :=
@@ -2711,6 +3024,7 @@ def hp_19r : Expr :=
 #guard openPlainCallConsumptions hp_19r == some []
 #guard openPlainRouteConsumptions hp_19r == some []
 #guard openInvokeCalleeConsumptions hp_19r == some []
+#guard heldPlanEvents hp_19r == some []
 
 -- HP-19s: R-1 control (correctly classified): the same with the count reads in the other order
 def hp_19s : Expr :=
@@ -2729,6 +3043,7 @@ def hp_19s : Expr :=
 #guard openPlainCallConsumptions hp_19s == some []
 #guard openPlainRouteConsumptions hp_19s == some []
 #guard openInvokeCalleeConsumptions hp_19s == some []
+#guard heldPlanEvents hp_19s == some []
 
 -- HP-19t: R-1 control (correctly classified): the same with the exported reader establishing the second alias
 def hp_19t : Expr :=
@@ -2747,6 +3062,7 @@ def hp_19t : Expr :=
 #guard openPlainCallConsumptions hp_19t == some []
 #guard openPlainRouteConsumptions hp_19t == some []
 #guard openInvokeCalleeConsumptions hp_19t == some []
+#guard heldPlanEvents hp_19t == some []
 
 -- HP-19u: R-1: an admitted access of a local-only member is the cell's input read, so the sibling's reuse is refused although the member's body never reads y
 def hp_19u : Expr :=
@@ -2763,6 +3079,7 @@ def hp_19u : Expr :=
 #guard openPlainCallConsumptions hp_19u == some []
 #guard openPlainRouteConsumptions hp_19u == some []
 #guard openInvokeCalleeConsumptions hp_19u == some []
+#guard heldPlanEvents hp_19u == some ["Box.G route attached ok []", "Box.G callee attached ok []"]
 
 -- HP-19v: R-1: the same sibling establishing the cell is refused at the member access (the other row order)
 def hp_19v : Expr :=
@@ -2779,6 +3096,7 @@ def hp_19v : Expr :=
 #guard openPlainCallConsumptions hp_19v == some []
 #guard openPlainRouteConsumptions hp_19v == some []
 #guard openInvokeCalleeConsumptions hp_19v == some []
+#guard heldPlanEvents hp_19v == some ["Box.G route served refused G []"]
 
 -- HP-19w: R-1 control: the member witness correctly classified keeps S[6, 6]
 def hp_19w : Expr :=
@@ -2795,6 +3113,7 @@ def hp_19w : Expr :=
 #guard openPlainCallConsumptions hp_19w == some []
 #guard openPlainRouteConsumptions hp_19w == some []
 #guard openInvokeCalleeConsumptions hp_19w == some []
+#guard heldPlanEvents hp_19w == some ["Box.G route attached ok []", "Box.G callee attached ok []"]
 
 -- HP-19x: R-1: the same through a CALL of the local-only member as the cell's receiver
 def hp_19x : Expr :=
@@ -2811,6 +3130,7 @@ def hp_19x : Expr :=
 #guard openPlainCallConsumptions hp_19x == some []
 #guard openPlainRouteConsumptions hp_19x == some []
 #guard openInvokeCalleeConsumptions hp_19x == some []
+#guard heldPlanEvents hp_19x == some []
 
 -- HP-19y: R-1: the member call with the sibling first is refused at the member access
 def hp_19y : Expr :=
@@ -2827,6 +3147,7 @@ def hp_19y : Expr :=
 #guard openPlainCallConsumptions hp_19y == some []
 #guard openPlainRouteConsumptions hp_19y == some []
 #guard openInvokeCalleeConsumptions hp_19y == some []
+#guard heldPlanEvents hp_19y == some []
 
 -- HP-19z: R-1: a cold VALUE channel of a cell known to depend on y is refused before it runs
 def hp_19z : Expr :=
@@ -2843,6 +3164,7 @@ def hp_19z : Expr :=
 #guard openPlainCallConsumptions hp_19z == some []
 #guard openPlainRouteConsumptions hp_19z == some []
 #guard openInvokeCalleeConsumptions hp_19z == some []
+#guard heldPlanEvents hp_19z == some []
 
 -- HP-20a: R-1 (open route): an open-provided local-only member's admitted access is the cell's input read, so the sibling's reuse is refused (formerly S[6, 6], unrefused)
 def hp_20a : Expr :=
@@ -2859,6 +3181,7 @@ def hp_20a : Expr :=
 #guard openPlainCallConsumptions hp_20a == some []
 #guard openPlainRouteConsumptions hp_20a == some []
 #guard openInvokeCalleeConsumptions hp_20a == some []
+#guard heldPlanEvents hp_20a == some []
 
 -- HP-20b: R-1 (open route): the same sibling establishing the cell is refused at the member access in the row (the other row order)
 def hp_20b : Expr :=
@@ -2875,6 +3198,7 @@ def hp_20b : Expr :=
 #guard openPlainCallConsumptions hp_20b == some []
 #guard openPlainRouteConsumptions hp_20b == some []
 #guard openInvokeCalleeConsumptions hp_20b == some []
+#guard heldPlanEvents hp_20b == some []
 
 -- HP-20c: R-1 control: the open witness correctly classified keeps S[6, 6]
 def hp_20c : Expr :=
@@ -2891,6 +3215,7 @@ def hp_20c : Expr :=
 #guard openPlainCallConsumptions hp_20c == some []
 #guard openPlainRouteConsumptions hp_20c == some []
 #guard openInvokeCalleeConsumptions hp_20c == some []
+#guard heldPlanEvents hp_20c == some []
 
 -- HP-20d: R-1 (open route): the access recorded on a cell whose reuse the row's cell makes is forwarded, so the sibling's reuse is refused
 def hp_20d : Expr :=
@@ -2907,6 +3232,7 @@ def hp_20d : Expr :=
 #guard openPlainCallConsumptions hp_20d == some []
 #guard openPlainRouteConsumptions hp_20d == some []
 #guard openInvokeCalleeConsumptions hp_20d == some []
+#guard heldPlanEvents hp_20d == some []
 
 -- HP-20e: R-1 (open route): the forwarded shape with the sibling first is refused at the member access
 def hp_20e : Expr :=
@@ -2923,6 +3249,7 @@ def hp_20e : Expr :=
 #guard openPlainCallConsumptions hp_20e == some []
 #guard openPlainRouteConsumptions hp_20e == some []
 #guard openInvokeCalleeConsumptions hp_20e == some []
+#guard heldPlanEvents hp_20e == some []
 
 -- HP-20f: R-1 (open route): a cold VALUE channel of a cell known to depend on an open access is refused before its effect runs
 def hp_20f : Expr :=
@@ -2940,6 +3267,7 @@ def hp_20f : Expr :=
 #guard openPlainCallConsumptions hp_20f == some []
 #guard openPlainRouteConsumptions hp_20f == some []
 #guard openInvokeCalleeConsumptions hp_20f == some []
+#guard heldPlanEvents hp_20f == some []
 
 -- HP-20g: R-1 control: an EXPORTED member of a local-only provider is no input; the exported sibling shares the cell
 def hp_20g : Expr :=
@@ -2956,6 +3284,7 @@ def hp_20g : Expr :=
 #guard openPlainCallConsumptions hp_20g == some []
 #guard openPlainRouteConsumptions hp_20g == some []
 #guard openInvokeCalleeConsumptions hp_20g == some []
+#guard heldPlanEvents hp_20g == some []
 
 -- HP-20h: R-1 open-target rule: a local-only open target's path step is the cell's input read, so the sibling's reuse is refused (attached read first; formerly S[6, 6], unrefused)
 def hp_20h : Expr :=
@@ -2972,6 +3301,7 @@ def hp_20h : Expr :=
 #guard openPlainCallConsumptions hp_20h == some []
 #guard openPlainRouteConsumptions hp_20h == some []
 #guard openInvokeCalleeConsumptions hp_20h == some []
+#guard heldPlanEvents hp_20h == some []
 
 -- HP-20i: R-1 open-target rule: the sibling first is refused at the target's step Sub (formerly S[6, 6], unrefused)
 def hp_20i : Expr :=
@@ -2988,6 +3318,7 @@ def hp_20i : Expr :=
 #guard openPlainCallConsumptions hp_20i == some []
 #guard openPlainRouteConsumptions hp_20i == some []
 #guard openInvokeCalleeConsumptions hp_20i == some []
+#guard heldPlanEvents hp_20i == some []
 
 -- HP-22a: R-1 open-target rule: the sibling's own direct use through open Box.Sub is refused at the step Sub
 def hp_22a : Expr :=
@@ -3004,6 +3335,7 @@ def hp_22a : Expr :=
 #guard openPlainCallConsumptions hp_22a == some []
 #guard openPlainRouteConsumptions hp_22a == some []
 #guard openInvokeCalleeConsumptions hp_22a == some []
+#guard heldPlanEvents hp_22a == some []
 
 -- HP-22b: R-1 open-target rule: open L with L = Box.Sub, attached read first — the reuse is refused (formerly unrefused)
 def hp_22b : Expr :=
@@ -3020,6 +3352,7 @@ def hp_22b : Expr :=
 #guard openPlainCallConsumptions hp_22b == some []
 #guard openPlainRouteConsumptions hp_22b == some []
 #guard openInvokeCalleeConsumptions hp_22b == some []
+#guard heldPlanEvents hp_22b == some []
 
 -- HP-22c: R-1 open-target rule: open L with L = Box.Sub, the sibling first — refused at the reference's step Sub (formerly unrefused)
 def hp_22c : Expr :=
@@ -3036,6 +3369,7 @@ def hp_22c : Expr :=
 #guard openPlainCallConsumptions hp_22c == some []
 #guard openPlainRouteConsumptions hp_22c == some []
 #guard openInvokeCalleeConsumptions hp_22c == some []
+#guard heldPlanEvents hp_22c == some []
 
 -- HP-22d: R-1 open-target rule: the sibling's own direct use through open L is refused at the reference's step Sub
 def hp_22d : Expr :=
@@ -3052,6 +3386,7 @@ def hp_22d : Expr :=
 #guard openPlainCallConsumptions hp_22d == some []
 #guard openPlainRouteConsumptions hp_22d == some []
 #guard openInvokeCalleeConsumptions hp_22d == some []
+#guard heldPlanEvents hp_22d == some []
 
 -- HP-22e: R-1 open-target rule: the row reads through the level first (memoized in C#), attached read of the cell next — the reuse is refused, as from a cold level
 def hp_22e : Expr :=
@@ -3068,6 +3403,7 @@ def hp_22e : Expr :=
 #guard openPlainCallConsumptions hp_22e == some []
 #guard openPlainRouteConsumptions hp_22e == some []
 #guard openInvokeCalleeConsumptions hp_22e == some []
+#guard heldPlanEvents hp_22e == some []
 
 -- HP-22f: R-1 open-target rule: the row reads through the level first, the sibling establishes the cell — refused at the step, as from a cold level
 def hp_22f : Expr :=
@@ -3084,6 +3420,7 @@ def hp_22f : Expr :=
 #guard openPlainCallConsumptions hp_22f == some []
 #guard openPlainRouteConsumptions hp_22f == some []
 #guard openInvokeCalleeConsumptions hp_22f == some []
+#guard heldPlanEvents hp_22f == some []
 
 -- HP-22g: R-1 open-target rule: G from the self-contained Other beside a local-only sibling target, attached read first — the unrelated target's admission is recorded, the reuse refused
 def hp_22g : Expr :=
@@ -3100,6 +3437,7 @@ def hp_22g : Expr :=
 #guard openPlainCallConsumptions hp_22g == some []
 #guard openPlainRouteConsumptions hp_22g == some []
 #guard openInvokeCalleeConsumptions hp_22g == some []
+#guard heldPlanEvents hp_22g == some []
 
 -- HP-22h: R-1 open-target rule: the unrelated local-only sibling target, the sibling first — refused at the unrelated target's step
 def hp_22h : Expr :=
@@ -3116,6 +3454,7 @@ def hp_22h : Expr :=
 #guard openPlainCallConsumptions hp_22h == some []
 #guard openPlainRouteConsumptions hp_22h == some []
 #guard openInvokeCalleeConsumptions hp_22h == some []
+#guard heldPlanEvents hp_22h == some []
 
 -- HP-22i: R-1 open-target rule: the sibling's own direct use is refused at the unrelated target's step (fail-fast resolution)
 def hp_22i : Expr :=
@@ -3132,6 +3471,7 @@ def hp_22i : Expr :=
 #guard openPlainCallConsumptions hp_22i == some []
 #guard openPlainRouteConsumptions hp_22i == some []
 #guard openInvokeCalleeConsumptions hp_22i == some []
+#guard heldPlanEvents hp_22i == some []
 
 -- HP-22j: R-1 open-target rule: a consulted level that does not decide the name (the root's open Other does), the sibling first — refused at that level's step
 def hp_22j : Expr :=
@@ -3148,6 +3488,7 @@ def hp_22j : Expr :=
 #guard openPlainCallConsumptions hp_22j == some []
 #guard openPlainRouteConsumptions hp_22j == some []
 #guard openInvokeCalleeConsumptions hp_22j == some []
+#guard heldPlanEvents hp_22j == some []
 
 -- HP-22k: R-1 open-target rule: the sibling's own direct use is refused at the consulted level's step
 def hp_22k : Expr :=
@@ -3164,6 +3505,7 @@ def hp_22k : Expr :=
 #guard openPlainCallConsumptions hp_22k == some []
 #guard openPlainRouteConsumptions hp_22k == some []
 #guard openInvokeCalleeConsumptions hp_22k == some []
+#guard heldPlanEvents hp_22k == some []
 
 -- HP-22l: R-1 open-target rule: a sibling target that can never pass fails every lookup of its level (genuinely exported P)
 def hp_22l : Expr :=
@@ -3182,6 +3524,7 @@ def hp_22l : Expr :=
 #guard openPlainCallConsumptions hp_22l == some []
 #guard openPlainRouteConsumptions hp_22l == some []
 #guard openInvokeCalleeConsumptions hp_22l == some []
+#guard heldPlanEvents hp_22l == some []
 
 -- HP-22m: R-1 open-target rule control: F's own G shadows the open-provided one, no open is consulted; the genuinely exported sibling shares
 def hp_22m : Expr :=
@@ -3200,6 +3543,7 @@ def hp_22m : Expr :=
 #guard openPlainCallConsumptions hp_22m == some []
 #guard openPlainRouteConsumptions hp_22m == some []
 #guard openInvokeCalleeConsumptions hp_22m == some []
+#guard heldPlanEvents hp_22m == some []
 
 -- HP-22n: R-1 open-target rule: two providers offer G (host tree), the sibling first — the lookup's ambiguousOpen
 def hp_22n : Expr :=
@@ -3216,6 +3560,7 @@ def hp_22n : Expr :=
 #guard openPlainCallConsumptions hp_22n == some []
 #guard openPlainRouteConsumptions hp_22n == some []
 #guard openInvokeCalleeConsumptions hp_22n == some []
+#guard heldPlanEvents hp_22n == some []
 
 -- HP-22o: R-1 open-target rule: the falsely exported sibling's own direct use on the ambiguous host tree is refused at Sub first
 def hp_22o : Expr :=
@@ -3232,6 +3577,7 @@ def hp_22o : Expr :=
 #guard openPlainCallConsumptions hp_22o == some []
 #guard openPlainRouteConsumptions hp_22o == some []
 #guard openInvokeCalleeConsumptions hp_22o == some []
+#guard heldPlanEvents hp_22o == some []
 
 -- HP-22p: R-1 open-target rule control: an exported target step is admitted through no activation; the genuinely exported sibling shares
 def hp_22p : Expr :=
@@ -3250,6 +3596,7 @@ def hp_22p : Expr :=
 #guard openPlainCallConsumptions hp_22p == some []
 #guard openPlainRouteConsumptions hp_22p == some []
 #guard openInvokeCalleeConsumptions hp_22p == some []
+#guard heldPlanEvents hp_22p == some []
 
 -- HP-22q: R-1 open-target rule control: the same exported step through L = Box.Sub
 def hp_22q : Expr :=
@@ -3268,6 +3615,7 @@ def hp_22q : Expr :=
 #guard openPlainCallConsumptions hp_22q == some []
 #guard openPlainRouteConsumptions hp_22q == some []
 #guard openInvokeCalleeConsumptions hp_22q == some []
+#guard heldPlanEvents hp_22q == some []
 
 -- HP-22r: R-1 open-target rule control: a nearer level decides the name, F's local-only target is never consulted; the genuinely exported sibling shares
 def hp_22r : Expr :=
@@ -3286,6 +3634,7 @@ def hp_22r : Expr :=
 #guard openPlainCallConsumptions hp_22r == some []
 #guard openPlainRouteConsumptions hp_22r == some []
 #guard openInvokeCalleeConsumptions hp_22r == some []
+#guard heldPlanEvents hp_22r == some []
 
 -- HP-22s: R-1 open-target rule control: correctly classified, the local-only sibling reads the cell through open L attached
 def hp_22s : Expr :=
@@ -3304,6 +3653,7 @@ def hp_22s : Expr :=
 #guard openPlainCallConsumptions hp_22s == some []
 #guard openPlainRouteConsumptions hp_22s == some []
 #guard openInvokeCalleeConsumptions hp_22s == some []
+#guard heldPlanEvents hp_22s == some []
 
 -- HP-22t: R-1 admission evidence: open L, M, N over one reference path Box.Sub.Bin — six steps, each later target's walk replayed under its own frame
 def hp_22t : Expr :=
@@ -3322,6 +3672,7 @@ def hp_22t : Expr :=
 #guard openPlainCallConsumptions hp_22t == some []
 #guard openPlainRouteConsumptions hp_22t == some []
 #guard openInvokeCalleeConsumptions hp_22t == some []
+#guard heldPlanEvents hp_22t == some []
 
 -- HP-22u: R-1 admission evidence: a nested shared prefix (M = L.Next, N = M) beside the self-contained provider Other — eight steps
 def hp_22u : Expr :=
@@ -3340,6 +3691,7 @@ def hp_22u : Expr :=
 #guard openPlainCallConsumptions hp_22u == some []
 #guard openPlainRouteConsumptions hp_22u == some []
 #guard openInvokeCalleeConsumptions hp_22u == some []
+#guard heldPlanEvents hp_22u == some []
 
 -- HP-22v: R-1 admission evidence: Inner's Lib.Sub (owner z) before Outer's Box.Sub (owner y); the consuming lookup resolves the host's open Other
 def hp_22v : Expr :=
@@ -3357,6 +3709,7 @@ def hp_22v : Expr :=
 #guard openPlainCallConsumptions hp_22v == some []
 #guard openPlainRouteConsumptions hp_22v == some []
 #guard openInvokeCalleeConsumptions hp_22v == some []
+#guard heldPlanEvents hp_22v == some []
 
 -- HP-22w: R-1 admission evidence: open Box.Sub, L with L = Box.Sub — one provider, the admissions of both walks
 def hp_22w : Expr :=
@@ -3375,6 +3728,7 @@ def hp_22w : Expr :=
 #guard openPlainCallConsumptions hp_22w == some []
 #guard openPlainRouteConsumptions hp_22w == some []
 #guard openInvokeCalleeConsumptions hp_22w == some []
+#guard heldPlanEvents hp_22w == some []
 
 -- HP-22x: R-1 admission evidence: open L, M with M = L — the second walk jumps to the first's remembered end and replays its step
 def hp_22x : Expr :=
@@ -3393,6 +3747,7 @@ def hp_22x : Expr :=
 #guard openPlainCallConsumptions hp_22x == some []
 #guard openPlainRouteConsumptions hp_22x == some []
 #guard openInvokeCalleeConsumptions hp_22x == some []
+#guard heldPlanEvents hp_22x == some []
 
 -- HP-22y: R-1 admission evidence: a repeated written key walks once per lookup; B then A select different providers in each of two activations
 def hp_22y : Expr :=
@@ -3411,6 +3766,7 @@ def hp_22y : Expr :=
 #guard openPlainCallConsumptions hp_22y == some []
 #guard openPlainRouteConsumptions hp_22y == some []
 #guard openInvokeCalleeConsumptions hp_22y == some []
+#guard heldPlanEvents hp_22y == some []
 
 -- HP-22z: R-1 admission evidence: the shared paths of HP-22t with a falsely exported P first — the same six-step evidence, refused at its first step
 def hp_22z : Expr :=
@@ -3427,6 +3783,7 @@ def hp_22z : Expr :=
 #guard openPlainCallConsumptions hp_22z == some []
 #guard openPlainRouteConsumptions hp_22z == some []
 #guard openInvokeCalleeConsumptions hp_22z == some []
+#guard heldPlanEvents hp_22z == some []
 
 -- HP-21a: the escaped element projects its alias under the element's detached watermark and refuses y before tick
 def hp_21a : Expr :=
@@ -3444,6 +3801,7 @@ def hp_21a : Expr :=
 #guard openPlainCallConsumptions hp_21a == some []
 #guard openPlainRouteConsumptions hp_21a == some []
 #guard openInvokeCalleeConsumptions hp_21a == some []
+#guard heldPlanEvents hp_21a == some []
 
 -- HP-23a: returned callable: the row establishes B first, the detached Observe reads Build's z through it (formerly unknownName z)
 def hp_23a : Expr :=
@@ -3462,6 +3820,7 @@ def hp_23a : Expr :=
 #guard openPlainCallConsumptions hp_23a == some []
 #guard openPlainRouteConsumptions hp_23a == some []
 #guard openInvokeCalleeConsumptions hp_23a == some []
+#guard heldPlanEvents hp_23a == some []
 
 -- HP-23b: returned callable: the detached Observe first (S[6, 7] before and after)
 def hp_23b : Expr :=
@@ -3480,6 +3839,7 @@ def hp_23b : Expr :=
 #guard openPlainCallConsumptions hp_23b == some []
 #guard openPlainRouteConsumptions hp_23b == some []
 #guard openInvokeCalleeConsumptions hp_23b == some []
+#guard heldPlanEvents hp_23b == some []
 
 -- HP-23c: returned callable inside a call of F, the row first: F's activation encloses Observe, Build's does not
 def hp_23c : Expr :=
@@ -3498,6 +3858,7 @@ def hp_23c : Expr :=
 #guard openPlainCallConsumptions hp_23c == some []
 #guard openPlainRouteConsumptions hp_23c == some []
 #guard openInvokeCalleeConsumptions hp_23c == some []
+#guard heldPlanEvents hp_23c == some []
 
 -- HP-23d: returned callable inside fresh calls F(1), F(2), the sibling first
 def hp_23d : Expr :=
@@ -3516,6 +3877,7 @@ def hp_23d : Expr :=
 #guard openPlainCallConsumptions hp_23d == some []
 #guard openPlainRouteConsumptions hp_23d == some []
 #guard openInvokeCalleeConsumptions hp_23d == some []
+#guard heldPlanEvents hp_23d == some []
 
 -- HP-23e: the callable of a call-reference value, C.Algorithm(2) first
 def hp_23e : Expr :=
@@ -3535,6 +3897,7 @@ def hp_23e : Expr :=
 #guard openPlainCallConsumptions hp_23e == some []
 #guard openPlainRouteConsumptions hp_23e == some []
 #guard openInvokeCalleeConsumptions hp_23e == some []
+#guard heldPlanEvents hp_23e == some []
 
 -- HP-23f: a local-only member of the callable's level, keyed on Build's activation, read by the callable for the detached Observe
 def hp_23f : Expr :=
@@ -3554,6 +3917,7 @@ def hp_23f : Expr :=
 #guard openPlainCallConsumptions hp_23f == some []
 #guard openPlainRouteConsumptions hp_23f == some []
 #guard openInvokeCalleeConsumptions hp_23f == some []
+#guard heldPlanEvents hp_23f == some []
 
 -- HP-23g: R-1: a local-only alias of the callable's level read Mk's y; the reuse judgment admits the detached Observe (dependsFor)
 def hp_23g : Expr :=
@@ -3572,6 +3936,7 @@ def hp_23g : Expr :=
 #guard openPlainCallConsumptions hp_23g == some []
 #guard openPlainRouteConsumptions hp_23g == some []
 #guard openInvokeCalleeConsumptions hp_23g == some []
+#guard heldPlanEvents hp_23g == some []
 
 -- HP-23h: R-1: a retained cell's row invokes another cell's returned callable; the detached Observe reuses it
 def hp_23h : Expr :=
@@ -3591,6 +3956,7 @@ def hp_23h : Expr :=
 #guard openPlainCallConsumptions hp_23h == some []
 #guard openPlainRouteConsumptions hp_23h == some []
 #guard openInvokeCalleeConsumptions hp_23h == some []
+#guard heldPlanEvents hp_23h == some []
 
 -- HP-23i: the callable reads F's y too: forced exported, the detached Observe is refused at y (the row first)
 def hp_23i : Expr :=
@@ -3607,6 +3973,7 @@ def hp_23i : Expr :=
 #guard openPlainCallConsumptions hp_23i == some []
 #guard openPlainRouteConsumptions hp_23i == some []
 #guard openInvokeCalleeConsumptions hp_23i == some []
+#guard heldPlanEvents hp_23i == some []
 
 -- HP-23j: the callable reads F's y too: forced exported, refused at y (the sibling first)
 def hp_23j : Expr :=
@@ -3623,6 +3990,7 @@ def hp_23j : Expr :=
 #guard openPlainCallConsumptions hp_23j == some []
 #guard openPlainRouteConsumptions hp_23j == some []
 #guard openInvokeCalleeConsumptions hp_23j == some []
+#guard heldPlanEvents hp_23j == some []
 
 -- HP-23k: a falsely exported Q declared in the callable's level, read through the callable, is refused at z
 def hp_23k : Expr :=
@@ -3639,6 +4007,7 @@ def hp_23k : Expr :=
 #guard openPlainCallConsumptions hp_23k == some []
 #guard openPlainRouteConsumptions hp_23k == some []
 #guard openInvokeCalleeConsumptions hp_23k == some []
+#guard heldPlanEvents hp_23k == some []
 
 -- HP-23l: a deferred position of the returned callable's cell reads its own captured y while Observe is served
 def hp_23l : Expr :=
@@ -3658,6 +4027,7 @@ def hp_23l : Expr :=
 #guard openPlainCallConsumptions hp_23l == some []
 #guard openPlainRouteConsumptions hp_23l == some []
 #guard openInvokeCalleeConsumptions hp_23l == some []
+#guard heldPlanEvents hp_23l == some []
 
 -- HP-23n: R-1: the reader's own enclosing call is recorded after the cell's read of Mk's y; the record keeps every read and the reader detaches none
 def hp_23n : Expr :=
@@ -3676,6 +4046,7 @@ def hp_23n : Expr :=
 #guard openPlainCallConsumptions hp_23n == some []
 #guard openPlainRouteConsumptions hp_23n == some []
 #guard openInvokeCalleeConsumptions hp_23n == some []
+#guard heldPlanEvents hp_23n == some []
 
 -- HP-23m: per-call isolation: each call of F has its own activation of Build and its own exported T, shared by the row and Observe
 def hp_23m : Expr :=
@@ -3696,6 +4067,7 @@ def hp_23m : Expr :=
 #guard openPlainCallConsumptions hp_23m == some []
 #guard openPlainRouteConsumptions hp_23m == some []
 #guard openInvokeCalleeConsumptions hp_23m == some []
+#guard heldPlanEvents hp_23m == some []
 
 -- HP-24a: R-1 receiver callee: the receiver Mk(0)'s VALUE selects Mk through open Box.Sub, cold, with the step Sub
 def hp_24a : Expr :=
@@ -3714,6 +4086,7 @@ def hp_24a : Expr :=
 #guard openPlainCallConsumptions hp_24a == some []
 #guard openPlainRouteConsumptions hp_24a == some []
 #guard openInvokeCalleeConsumptions hp_24a == some []
+#guard heldPlanEvents hp_24a == some []
 
 -- HP-24b: R-1 receiver callee: the row's H(1) resolves the level first (memoized in C#), the receiver reuses it
 def hp_24b : Expr :=
@@ -3732,6 +4105,7 @@ def hp_24b : Expr :=
 #guard openPlainCallConsumptions hp_24b == some []
 #guard openPlainRouteConsumptions hp_24b == some []
 #guard openInvokeCalleeConsumptions hp_24b == some []
+#guard heldPlanEvents hp_24b == some []
 
 -- HP-24c: R-1 receiver callee: the falsely exported sibling establishes the cell, refused at the receiver's step Sub
 def hp_24c : Expr :=
@@ -3748,6 +4122,7 @@ def hp_24c : Expr :=
 #guard openPlainCallConsumptions hp_24c == some []
 #guard openPlainRouteConsumptions hp_24c == some []
 #guard openInvokeCalleeConsumptions hp_24c == some []
+#guard heldPlanEvents hp_24c == some []
 
 -- HP-24d: R-1 receiver callees: Both(f, g) invokes g first, so Mk2's receiver (decided at Sel's level) starts before Mk's (Sel's level, then F's)
 def hp_24d : Expr :=
@@ -3766,6 +4141,7 @@ def hp_24d : Expr :=
 #guard openPlainCallConsumptions hp_24d == some []
 #guard openPlainRouteConsumptions hp_24d == some []
 #guard openInvokeCalleeConsumptions hp_24d == some []
+#guard heldPlanEvents hp_24d == some []
 
 -- HP-24e: R-1 receiver callee: HP-20f correctly classified; the same evidence, and the effect runs once
 def hp_24e : Expr :=
@@ -3786,6 +4162,7 @@ def hp_24e : Expr :=
 #guard openPlainCallConsumptions hp_24e == some []
 #guard openPlainRouteConsumptions hp_24e == some []
 #guard openInvokeCalleeConsumptions hp_24e == some []
+#guard heldPlanEvents hp_24e == some []
 
 -- HP-24f: R-1 plain calls: Pick(a, b) = b + a demands H(k) before G(k), the reverse of their allocation order G, H
 def hp_24f : Expr :=
@@ -3804,6 +4181,7 @@ def hp_24f : Expr :=
 #guard openPlainCallConsumptions hp_24f == some ["A|H|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0", "A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openPlainRouteConsumptions hp_24f == some []
 #guard openInvokeCalleeConsumptions hp_24f == some []
+#guard heldPlanEvents hp_24f == some []
 
 -- HP-24g: R-1 invocation receiver: Use(Mk(k).Algorithm(5)) demands the plan, whose receiver cell's VALUE selects Mk through open Box.Sub, cold, with the step Sub
 def hp_24g : Expr :=
@@ -3822,6 +4200,7 @@ def hp_24g : Expr :=
 #guard openPlainCallConsumptions hp_24g == some []
 #guard openPlainRouteConsumptions hp_24g == some []
 #guard openInvokeCalleeConsumptions hp_24g == some []
+#guard heldPlanEvents hp_24g == some []
 
 -- HP-24h: R-1 invocation receiver: the call form (Mk(k).Algorithm)(5) reads the same retained receiver cell
 def hp_24h : Expr :=
@@ -3840,6 +4219,7 @@ def hp_24h : Expr :=
 #guard openPlainCallConsumptions hp_24h == some []
 #guard openPlainRouteConsumptions hp_24h == some []
 #guard openInvokeCalleeConsumptions hp_24h == some []
+#guard heldPlanEvents hp_24h == some []
 
 -- HP-24i: R-1 invocation receiver: A's CALLABLE is the plan's callee link, whose own channel establishes and demands the receiver cell
 def hp_24i : Expr :=
@@ -3858,6 +4238,7 @@ def hp_24i : Expr :=
 #guard openPlainCallConsumptions hp_24i == some []
 #guard openPlainRouteConsumptions hp_24i == some []
 #guard openInvokeCalleeConsumptions hp_24i == some []
+#guard heldPlanEvents hp_24i == some []
 
 -- HP-24j: R-1 invocation receiver: the falsely exported sibling establishes the cell, refused at the receiver's step Sub
 def hp_24j : Expr :=
@@ -3874,6 +4255,7 @@ def hp_24j : Expr :=
 #guard openPlainCallConsumptions hp_24j == some []
 #guard openPlainRouteConsumptions hp_24j == some []
 #guard openInvokeCalleeConsumptions hp_24j == some []
+#guard heldPlanEvents hp_24j == some []
 
 -- HP-24k: R-1 invocation receivers: Both(f, g) = g + f demands Mk2's plan first, so its receiver (decided at Sel's level) starts before Mk's (Sel's level, then F's)
 def hp_24k : Expr :=
@@ -3892,6 +4274,7 @@ def hp_24k : Expr :=
 #guard openPlainCallConsumptions hp_24k == some []
 #guard openPlainRouteConsumptions hp_24k == some []
 #guard openInvokeCalleeConsumptions hp_24k == some []
+#guard heldPlanEvents hp_24k == some []
 
 -- HP-24l: R-1 invocation receivers: two plans over Mk(k) in each of two activations; Both demands g first; four receivers with pairwise equal evidence
 def hp_24l : Expr :=
@@ -3910,6 +4293,7 @@ def hp_24l : Expr :=
 #guard openPlainCallConsumptions hp_24l == some []
 #guard openPlainRouteConsumptions hp_24l == some []
 #guard openInvokeCalleeConsumptions hp_24l == some []
+#guard heldPlanEvents hp_24l == some []
 
 -- HP-24m: R-1 invocation receiver: Twice invokes one captured plan twice; its one retained receiver cell is read once (one tick)
 def hp_24m : Expr :=
@@ -3929,6 +4313,7 @@ def hp_24m : Expr :=
 #guard openPlainCallConsumptions hp_24m == some []
 #guard openPlainRouteConsumptions hp_24m == some []
 #guard openInvokeCalleeConsumptions hp_24m == some []
+#guard heldPlanEvents hp_24m == some []
 
 -- HP-24n: R-1 invocation receiver: the row's H(1) resolves the level first (memoized in C#), the receiver reuses it
 def hp_24n : Expr :=
@@ -3947,6 +4332,7 @@ def hp_24n : Expr :=
 #guard openPlainCallConsumptions hp_24n == some []
 #guard openPlainRouteConsumptions hp_24n == some []
 #guard openInvokeCalleeConsumptions hp_24n == some []
+#guard heldPlanEvents hp_24n == some []
 
 -- HP-24o: R-1 receiver head: the receiver Box.Mk(0)'s route resolves Box through open Lib.Sub, cold, with the step Sub
 def hp_24o : Expr :=
@@ -3965,6 +4351,7 @@ def hp_24o : Expr :=
 #guard openPlainCallConsumptions hp_24o == some []
 #guard openPlainRouteConsumptions hp_24o == some []
 #guard openInvokeCalleeConsumptions hp_24o == some []
+#guard heldPlanEvents hp_24o == some []
 
 -- HP-24p: R-1 receiver head: the falsely exported sibling establishes the cell, refused at the head's step Sub
 def hp_24p : Expr :=
@@ -3981,6 +4368,7 @@ def hp_24p : Expr :=
 #guard openPlainCallConsumptions hp_24p == some []
 #guard openPlainRouteConsumptions hp_24p == some []
 #guard openInvokeCalleeConsumptions hp_24p == some []
+#guard heldPlanEvents hp_24p == some []
 
 -- HP-24q: R-1 receiver heads: Both(f, g) invokes g first, so Kit.Mk2(k)'s route (decided at Sel's level) resolves its head before Box.Mk(k)'s (Sel's level, then F's)
 def hp_24q : Expr :=
@@ -3999,6 +4387,7 @@ def hp_24q : Expr :=
 #guard openPlainCallConsumptions hp_24q == some []
 #guard openPlainRouteConsumptions hp_24q == some []
 #guard openInvokeCalleeConsumptions hp_24q == some []
+#guard heldPlanEvents hp_24q == some []
 
 -- HP-24r: R-1 receiver heads: two links over Box.Mk(k), each with its own receiver plan; two head lookups with equal evidence
 def hp_24r : Expr :=
@@ -4017,6 +4406,7 @@ def hp_24r : Expr :=
 #guard openPlainCallConsumptions hp_24r == some []
 #guard openPlainRouteConsumptions hp_24r == some []
 #guard openInvokeCalleeConsumptions hp_24r == some []
+#guard heldPlanEvents hp_24r == some []
 
 -- HP-25a: R-1 held member call: A(1) reads the held plan's .Arguments early (route decided, Box consumed); Q's demand of P's position runs the plan's VALUE, which selects Box again and is refused at Sub
 def hp_25a : Expr :=
@@ -4026,7 +4416,7 @@ def hp_25a : Expr :=
 #guard cacheEntries hp_25a "P" == some 1
 #guard cacheEntries hp_25a "Q" == some 0
 #guard cacheTotal hp_25a == some 1
--- C# also consumed 1 open selection(s) at a plain plan's member-route execution, which these guards do not compare (OpenConsumptionTrace).
+-- C# also consumed 1 open selection(s) at a plain plan's member-route execution, whose evidence these guards do not compare (OpenConsumptionTrace); heldPlanEvents compares each execution's decision.
 #guard openConsumptions hp_25a == some []
 #guard openReceiverConsumptions hp_25a == some []
 #guard openInvocationReceiverConsumptions hp_25a == some []
@@ -4035,6 +4425,7 @@ def hp_25a : Expr :=
 #guard openPlainCallConsumptions hp_25a == some []
 #guard openPlainRouteConsumptions hp_25a == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25a == some []
+#guard heldPlanEvents hp_25a == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec served refused Sub [P=1]"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25a == some ["Box.Mk route=call value=err localOnlyProperty"]
 
@@ -4046,7 +4437,7 @@ def hp_25b : Expr :=
 #guard cacheEntries hp_25b "P" == some 1
 #guard cacheEntries hp_25b "Q" == some 0
 #guard cacheTotal hp_25b == some 1
--- C# also consumed 1 open selection(s) at a plain plan's member-route execution, which these guards do not compare (OpenConsumptionTrace).
+-- C# also consumed 1 open selection(s) at a plain plan's member-route execution, whose evidence these guards do not compare (OpenConsumptionTrace); heldPlanEvents compares each execution's decision.
 #guard openConsumptions hp_25b == some []
 #guard openReceiverConsumptions hp_25b == some []
 #guard openInvocationReceiverConsumptions hp_25b == some []
@@ -4055,6 +4446,7 @@ def hp_25b : Expr :=
 #guard openPlainCallConsumptions hp_25b == some []
 #guard openPlainRouteConsumptions hp_25b == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25b == some []
+#guard heldPlanEvents hp_25b == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec served refused Sub [P=1]"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25b == some ["Box.Mk route=call value=suspended"]
 
@@ -4067,7 +4459,7 @@ def hp_25c : Expr :=
 #guard cacheEntries hp_25c "Q" == some 0
 #guard cacheTotal hp_25c == some 1
 -- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
--- C# also consumed 1 open selection(s) at a plain plan's member-route execution, which these guards do not compare (OpenConsumptionTrace).
+-- C# also consumed 1 open selection(s) at a plain plan's member-route execution, whose evidence these guards do not compare (OpenConsumptionTrace); heldPlanEvents compares each execution's decision.
 #guard openConsumptions hp_25c == some []
 #guard openReceiverConsumptions hp_25c == some []
 #guard openInvocationReceiverConsumptions hp_25c == some []
@@ -4076,6 +4468,7 @@ def hp_25c : Expr :=
 #guard openPlainCallConsumptions hp_25c == some []
 #guard openPlainRouteConsumptions hp_25c == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25c == some []
+#guard heldPlanEvents hp_25c == some ["Box.Mk route attached ok [P=1]", "Box.Mk callee attached ok [P=1]", "Box.Mk exec served refused Sub [P=1]"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25c == some ["Box.Mk route=call value=err localOnlyProperty"]
 
@@ -4088,7 +4481,7 @@ def hp_25d : Expr :=
 #guard cacheEntries hp_25d "Q" == some 0
 #guard cacheTotal hp_25d == some 1
 -- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
--- C# also consumed 1 open selection(s) at a plain plan's member-route execution, which these guards do not compare (OpenConsumptionTrace).
+-- C# also consumed 1 open selection(s) at a plain plan's member-route execution, whose evidence these guards do not compare (OpenConsumptionTrace); heldPlanEvents compares each execution's decision.
 #guard openConsumptions hp_25d == some []
 #guard openReceiverConsumptions hp_25d == some []
 #guard openInvocationReceiverConsumptions hp_25d == some []
@@ -4097,6 +4490,7 @@ def hp_25d : Expr :=
 #guard openPlainCallConsumptions hp_25d == some []
 #guard openPlainRouteConsumptions hp_25d == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25d == some []
+#guard heldPlanEvents hp_25d == some ["Box.Mk route attached ok [P=1]", "Box.Mk callee attached ok [P=1]", "Box.Mk exec served refused Sub [P=1]"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25d == some ["Box.Mk route=call value=suspended"]
 
@@ -4109,7 +4503,7 @@ def hp_25e : Expr :=
 #guard cacheEntries hp_25e "Q" == some 0
 #guard cacheTotal hp_25e == some 1
 -- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
--- C# also consumed 1 open selection(s) at a plain plan's member-route execution, which these guards do not compare (OpenConsumptionTrace).
+-- C# also consumed 1 open selection(s) at a plain plan's member-route execution, whose evidence these guards do not compare (OpenConsumptionTrace); heldPlanEvents compares each execution's decision.
 #guard openConsumptions hp_25e == some []
 #guard openReceiverConsumptions hp_25e == some []
 #guard openInvocationReceiverConsumptions hp_25e == some []
@@ -4118,6 +4512,7 @@ def hp_25e : Expr :=
 #guard openPlainCallConsumptions hp_25e == some []
 #guard openPlainRouteConsumptions hp_25e == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25e == some []
+#guard heldPlanEvents hp_25e == some ["Box.Mk route attached ok [P=1]", "Box.Mk callee attached ok [P=1]", "Box.Mk exec served refused Sub [P=1]"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25e == some ["Box.Mk route=call value=err localOnlyProperty"]
 
@@ -4130,7 +4525,7 @@ def hp_25f : Expr :=
 #guard cacheEntries hp_25f "Q" == some 0
 #guard cacheTotal hp_25f == some 1
 -- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
--- C# also consumed 1 open selection(s) at a plain plan's member-route execution, which these guards do not compare (OpenConsumptionTrace).
+-- C# also consumed 1 open selection(s) at a plain plan's member-route execution, whose evidence these guards do not compare (OpenConsumptionTrace); heldPlanEvents compares each execution's decision.
 #guard openConsumptions hp_25f == some []
 #guard openReceiverConsumptions hp_25f == some []
 #guard openInvocationReceiverConsumptions hp_25f == some []
@@ -4139,6 +4534,7 @@ def hp_25f : Expr :=
 #guard openPlainCallConsumptions hp_25f == some []
 #guard openPlainRouteConsumptions hp_25f == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25f == some []
+#guard heldPlanEvents hp_25f == some ["Box.Mk route attached ok [P=1]", "Box.Mk callee attached ok [P=1]", "Box.Mk exec served refused Sub [P=1]"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25f == some ["Box.Mk route=call value=suspended"]
 
@@ -4158,6 +4554,7 @@ def hp_25g : Expr :=
 #guard openPlainCallConsumptions hp_25g == some []
 #guard openPlainRouteConsumptions hp_25g == some []
 #guard openInvokeCalleeConsumptions hp_25g == some []
+#guard heldPlanEvents hp_25g == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec served refused Mk [P=1]"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25g == some ["Box.Mk route=call value=err localOnlyProperty"]
 
@@ -4177,6 +4574,7 @@ def hp_25h : Expr :=
 #guard openPlainCallConsumptions hp_25h == some []
 #guard openPlainRouteConsumptions hp_25h == some []
 #guard openInvokeCalleeConsumptions hp_25h == some []
+#guard heldPlanEvents hp_25h == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec served refused Mk [P=1]"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25h == some ["Box.Mk route=call value=suspended"]
 
@@ -4190,7 +4588,7 @@ def hp_25i : Expr :=
 #guard cacheEntries hp_25i "P" == some 1
 #guard cacheEntries hp_25i "Q" == some 1
 #guard cacheTotal hp_25i == some 2
--- C# also consumed 1 open selection(s) at a plain plan's member-route execution, which these guards do not compare (OpenConsumptionTrace).
+-- C# also consumed 1 open selection(s) at a plain plan's member-route execution, whose evidence these guards do not compare (OpenConsumptionTrace); heldPlanEvents compares each execution's decision.
 #guard openConsumptions hp_25i == some []
 #guard openReceiverConsumptions hp_25i == some []
 #guard openInvocationReceiverConsumptions hp_25i == some []
@@ -4199,6 +4597,7 @@ def hp_25i : Expr :=
 #guard openPlainCallConsumptions hp_25i == some []
 #guard openPlainRouteConsumptions hp_25i == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25i == some []
+#guard heldPlanEvents hp_25i == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec attached ok [P=1]"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25i == some ["Box.Mk route=call value=ok"]
 
@@ -4218,6 +4617,7 @@ def hp_25j : Expr :=
 #guard openPlainCallConsumptions hp_25j == some []
 #guard openPlainRouteConsumptions hp_25j == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25j == some []
+#guard heldPlanEvents hp_25j == some ["Box.Mk route served refused Sub [P=1]"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25j == some ["Box.Mk route=none value=err localOnlyProperty"]
 
@@ -4229,7 +4629,7 @@ def hp_25k : Expr :=
 #guard cacheEntries hp_25k "P" == some 1
 #guard cacheEntries hp_25k "Q" == some 0
 #guard cacheTotal hp_25k == some 1
--- C# also consumed 1 open selection(s) at a plain plan's member-route execution, which these guards do not compare (OpenConsumptionTrace).
+-- C# also consumed 1 open selection(s) at a plain plan's member-route execution, whose evidence these guards do not compare (OpenConsumptionTrace); heldPlanEvents compares each execution's decision.
 #guard openConsumptions hp_25k == some []
 #guard openReceiverConsumptions hp_25k == some []
 #guard openInvocationReceiverConsumptions hp_25k == some []
@@ -4238,6 +4638,7 @@ def hp_25k : Expr :=
 #guard openPlainCallConsumptions hp_25k == some []
 #guard openPlainRouteConsumptions hp_25k == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25k == some []
+#guard heldPlanEvents hp_25k == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec attached ok [P=1]"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25k == some ["Box.Mk route=call value=ok"]
 
@@ -4257,6 +4658,7 @@ def hp_25l : Expr :=
 #guard openPlainCallConsumptions hp_25l == some []
 #guard openPlainRouteConsumptions hp_25l == some []
 #guard openInvokeCalleeConsumptions hp_25l == some []
+#guard heldPlanEvents hp_25l == some ["Box.Mk route served refused Mk [P=1]"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25l == some ["Box.Mk route=none value=err localOnlyProperty"]
 
@@ -4276,6 +4678,7 @@ def hp_25m : Expr :=
 #guard openPlainCallConsumptions hp_25m == some []
 #guard openPlainRouteConsumptions hp_25m == some ["A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25m == some []
+#guard heldPlanEvents hp_25m == some []
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25m == some ["R.Algorithm route=algorithm value=err localOnlyProperty"]
 
@@ -4298,6 +4701,7 @@ def hp_25n : Expr :=
 #guard openPlainCallConsumptions hp_25n == some []
 #guard openPlainRouteConsumptions hp_25n == some ["A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25n == some []
+#guard heldPlanEvents hp_25n == some []
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25n == some ["R.Algorithm route=algorithm value=ok"]
 
@@ -4319,6 +4723,7 @@ def hp_25o : Expr :=
 #guard openPlainCallConsumptions hp_25o == some []
 #guard openPlainRouteConsumptions hp_25o == some []
 #guard openInvokeCalleeConsumptions hp_25o == some []
+#guard heldPlanEvents hp_25o == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec served refused Mk [P=1]"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25o == some ["Box.Mk route=call value=err localOnlyProperty"]
 
@@ -4340,6 +4745,7 @@ def hp_25p : Expr :=
 #guard openPlainCallConsumptions hp_25p == some []
 #guard openPlainRouteConsumptions hp_25p == some []
 #guard openInvokeCalleeConsumptions hp_25p == some []
+#guard heldPlanEvents hp_25p == some ["Box.Mk route served refused Mk [P=1]"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25p == some ["Box.Mk route=none value=err localOnlyProperty"]
 
@@ -4361,6 +4767,7 @@ def hp_25q : Expr :=
 #guard openPlainCallConsumptions hp_25q == some []
 #guard openPlainRouteConsumptions hp_25q == some []
 #guard openInvokeCalleeConsumptions hp_25q == some []
+#guard heldPlanEvents hp_25q == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec attached ok [P=1]"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25q == some ["Box.Mk route=call value=ok"]
 
@@ -4382,6 +4789,7 @@ def hp_25r : Expr :=
 #guard openPlainCallConsumptions hp_25r == some []
 #guard openPlainRouteConsumptions hp_25r == some []
 #guard openInvokeCalleeConsumptions hp_25r == some []
+#guard heldPlanEvents hp_25r == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec attached ok [P=1]", "Box.Mk exec served refused Mk [P=1]"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25r == some ["Box.Mk route=call value=suspended"]
 
@@ -4403,6 +4811,7 @@ def hp_25s : Expr :=
 #guard openPlainCallConsumptions hp_25s == some []
 #guard openPlainRouteConsumptions hp_25s == some []
 #guard openInvokeCalleeConsumptions hp_25s == some []
+#guard heldPlanEvents hp_25s == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec attached ok [P=1]", "Box.Mk exec attached ok [P=1]", "Box.Mk exec attached ok [P=1]"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25s == some ["Box.Mk route=call value=suspended"]
 
@@ -4416,7 +4825,7 @@ def hp_25t : Expr :=
 #guard cacheEntries hp_25t "P" == some 1
 #guard cacheEntries hp_25t "Q" == some 0
 #guard cacheTotal hp_25t == some 1
--- C# also consumed 2 open selection(s) at a plain plan's member-route execution, which these guards do not compare (OpenConsumptionTrace).
+-- C# also consumed 2 open selection(s) at a plain plan's member-route execution, whose evidence these guards do not compare (OpenConsumptionTrace); heldPlanEvents compares each execution's decision.
 #guard openConsumptions hp_25t == some []
 #guard openReceiverConsumptions hp_25t == some []
 #guard openInvocationReceiverConsumptions hp_25t == some []
@@ -4425,6 +4834,7 @@ def hp_25t : Expr :=
 #guard openPlainCallConsumptions hp_25t == some []
 #guard openPlainRouteConsumptions hp_25t == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25t == some []
+#guard heldPlanEvents hp_25t == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec attached ok [P=1]", "Box.Mk exec served refused Sub [P=1]"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25t == some ["Box.Mk route=call value=suspended"]
 
@@ -4445,6 +4855,7 @@ def hp_26a : Expr :=
 #guard openPlainCallConsumptions hp_26a == some []
 #guard openPlainRouteConsumptions hp_26a == some []
 #guard openInvokeCalleeConsumptions hp_26a == some []
+#guard heldPlanEvents hp_26a == some []
 
 -- HP-26b: R-1 receiver head through a prefix: the falsely exported sibling establishes the cell, refused at the head's step Sub
 def hp_26b : Expr :=
@@ -4461,6 +4872,7 @@ def hp_26b : Expr :=
 #guard openPlainCallConsumptions hp_26b == some []
 #guard openPlainRouteConsumptions hp_26b == some []
 #guard openInvokeCalleeConsumptions hp_26b == some []
+#guard heldPlanEvents hp_26b == some []
 
 -- HP-26c: R-1 receiver heads through prefixes: Both(f, g) invokes g first, so Kit.Tool.Mk2(k)'s route (Sel's level) resolves its head before Lib.Box.Mk(k)'s (Sel's level, then F's)
 def hp_26c : Expr :=
@@ -4479,6 +4891,7 @@ def hp_26c : Expr :=
 #guard openPlainCallConsumptions hp_26c == some []
 #guard openPlainRouteConsumptions hp_26c == some []
 #guard openInvokeCalleeConsumptions hp_26c == some []
+#guard heldPlanEvents hp_26c == some []
 
 -- HP-26d: R-1 receiver heads through prefixes: two links over Lib.Box.Mk(k), two head lookups with equal evidence
 def hp_26d : Expr :=
@@ -4497,6 +4910,7 @@ def hp_26d : Expr :=
 #guard openPlainCallConsumptions hp_26d == some []
 #guard openPlainRouteConsumptions hp_26d == some []
 #guard openInvokeCalleeConsumptions hp_26d == some []
+#guard heldPlanEvents hp_26d == some []
 
 -- HP-26e: R-1 dotted-call invocation receiver: the receiver Box.Mk(k) is evaluated inside its dot carrier, whose head lookup selects Box through open Lib.Sub, cold, with the step Sub
 def hp_26e : Expr :=
@@ -4515,6 +4929,7 @@ def hp_26e : Expr :=
 #guard openPlainCallConsumptions hp_26e == some []
 #guard openPlainRouteConsumptions hp_26e == some []
 #guard openInvokeCalleeConsumptions hp_26e == some []
+#guard heldPlanEvents hp_26e == some []
 
 -- HP-26f: R-1 dotted-call invocation receiver: the falsely exported sibling establishes the cell, refused at the head's step Sub
 def hp_26f : Expr :=
@@ -4531,6 +4946,7 @@ def hp_26f : Expr :=
 #guard openPlainCallConsumptions hp_26f == some []
 #guard openPlainRouteConsumptions hp_26f == some []
 #guard openInvokeCalleeConsumptions hp_26f == some []
+#guard heldPlanEvents hp_26f == some []
 
 -- HP-26g: R-1 dotted-call invocation receivers: Both(f, g) = g + f demands Kit.Mk2(k)'s plan first, so its receiver (Sel's level) starts before Box.Mk(k)'s (Sel's level, then F's)
 def hp_26g : Expr :=
@@ -4549,6 +4965,7 @@ def hp_26g : Expr :=
 #guard openPlainCallConsumptions hp_26g == some []
 #guard openPlainRouteConsumptions hp_26g == some []
 #guard openInvokeCalleeConsumptions hp_26g == some []
+#guard heldPlanEvents hp_26g == some []
 
 -- HP-26h: R-1 dotted-call invocation receiver through a prefix: the carrier of Lib.Box.Mk(k) looks Lib up through open Pkg.Sub
 def hp_26h : Expr :=
@@ -4567,6 +4984,7 @@ def hp_26h : Expr :=
 #guard openPlainCallConsumptions hp_26h == some []
 #guard openPlainRouteConsumptions hp_26h == some []
 #guard openInvokeCalleeConsumptions hp_26h == some []
+#guard heldPlanEvents hp_26h == some []
 
 -- HP-26i: R-1 name invocation receiver: the plan's route consumes R (the plain route-head site), then its receiver read consumes R twice — identity, then value — cold, with the step Sub
 def hp_26i : Expr :=
@@ -4586,6 +5004,7 @@ def hp_26i : Expr :=
 #guard openPlainCallConsumptions hp_26i == some []
 #guard openPlainRouteConsumptions hp_26i == some ["A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_26i == some []
+#guard heldPlanEvents hp_26i == some []
 
 -- HP-26j: R-1 name invocation receiver: the falsely exported sibling's plan route is refused at Sub before any receiver read
 def hp_26j : Expr :=
@@ -4603,6 +5022,7 @@ def hp_26j : Expr :=
 #guard openPlainCallConsumptions hp_26j == some []
 #guard openPlainRouteConsumptions hp_26j == some ["A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_26j == some []
+#guard heldPlanEvents hp_26j == some ["R.Algorithm route served refused Sub []"]
 
 -- HP-26k: R-1 name invocation receivers: Both(f, g) = g + f reads R2 (Sel's level) before R (Sel's level, then F's), each twice
 def hp_26k : Expr :=
@@ -4623,6 +5043,7 @@ def hp_26k : Expr :=
 #guard openPlainCallConsumptions hp_26k == some []
 #guard openPlainRouteConsumptions hp_26k == some ["A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_26k == some []
+#guard heldPlanEvents hp_26k == some []
 
 -- HP-26l: R-1 name invocation receiver: both lookups of R are admitted before its VALUE divides by zero
 def hp_26l : Expr :=
@@ -4642,6 +5063,7 @@ def hp_26l : Expr :=
 #guard openPlainCallConsumptions hp_26l == some []
 #guard openPlainRouteConsumptions hp_26l == some ["A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_26l == some []
+#guard heldPlanEvents hp_26l == some []
 
 -- HP-27a: R-1 plain calls: Pick3(a, b, c) = b + c + a demands the second G(k), then H(k), then the first G(k): two equal lookups around H, against the allocation order G, G, H
 def hp_27a : Expr :=
@@ -4660,6 +5082,7 @@ def hp_27a : Expr :=
 #guard openPlainCallConsumptions hp_27a == some ["A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0", "A|H|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0", "A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openPlainRouteConsumptions hp_27a == some []
 #guard openInvokeCalleeConsumptions hp_27a == some []
+#guard heldPlanEvents hp_27a == some []
 
 -- HP-27b: R-1 plain calls: the falsely exported sibling establishes the cell; H(k), demanded first, is refused at its step Sub and G(k) is never demanded
 def hp_27b : Expr :=
@@ -4676,6 +5099,7 @@ def hp_27b : Expr :=
 #guard openPlainCallConsumptions hp_27b == some ["A|H|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openPlainRouteConsumptions hp_27b == some []
 #guard openInvokeCalleeConsumptions hp_27b == some []
+#guard heldPlanEvents hp_27b == some []
 
 -- HP-27c: R-1 plain route heads: Tri(f, g, h) = g + h + f classifies R2.Algorithm(6) first, then R.Algorithm(7), then R.Algorithm(5): routes R2, R, R against the allocation order R, R2, R
 def hp_27c : Expr :=
@@ -4696,6 +5120,7 @@ def hp_27c : Expr :=
 #guard openPlainCallConsumptions hp_27c == some []
 #guard openPlainRouteConsumptions hp_27c == some ["A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_27c == some []
+#guard heldPlanEvents hp_27c == some []
 
 -- HP-27d: R-1 name receivers: .Arguments classifies g before f, then f's receiver is read before g's
 def hp_27d : Expr :=
@@ -4716,6 +5141,7 @@ def hp_27d : Expr :=
 #guard openPlainCallConsumptions hp_27d == some []
 #guard openPlainRouteConsumptions hp_27d == some ["A|R|Lib.Sub|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1;Lib.Sub:Lib.Sub[captured(y)]@0", "A|R2|Pkg.Inner|exported@|Pkg.Inner:Pkg.Inner[captured(k)]@1"]
 #guard openInvokeCalleeConsumptions hp_27d == some []
+#guard heldPlanEvents hp_27d == some []
 
 -- HP-28a: R-1 invoke callee: Twice runs one captured plan G(k) twice; each execution reads G afresh (two equal lookups, two ticks)
 def hp_28a : Expr :=
@@ -4736,6 +5162,7 @@ def hp_28a : Expr :=
 #guard openPlainRouteConsumptions hp_28a == some []
 #guard openInvokeCalleeConsumptions hp_28a == some ["A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0", "A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openInvokeTicks hp_28a == some [0, 1]
+#guard heldPlanEvents hp_28a == some []
 
 -- HP-28b: R-1 invoke callee: Invoke(), the VALUE, Invoke(), the VALUE again — G read twice by the executions and once by the memoized VALUE (three ticks)
 def hp_28b : Expr :=
@@ -4756,6 +5183,7 @@ def hp_28b : Expr :=
 #guard openPlainRouteConsumptions hp_28b == some []
 #guard openInvokeCalleeConsumptions hp_28b == some ["A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0", "A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openInvokeTicks hp_28b == some [0, 2]
+#guard heldPlanEvents hp_28b == some []
 
 -- HP-28c: R-1 invoke callees: g, h, g executions of two plans interleave G, H, G against the allocation order G, H
 def hp_28c : Expr :=
@@ -4776,6 +5204,7 @@ def hp_28c : Expr :=
 #guard openPlainRouteConsumptions hp_28c == some []
 #guard openInvokeCalleeConsumptions hp_28c == some ["A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0", "A|H|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0", "A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openInvokeTicks hp_28c == some [0, 1, 2]
+#guard heldPlanEvents hp_28c == some []
 
 -- HP-28d: R-1 invoke callee: two executions around two calls of the projected callee cell, whose projection reads G once (four ticks)
 def hp_28d : Expr :=
@@ -4796,6 +5225,7 @@ def hp_28d : Expr :=
 #guard openPlainRouteConsumptions hp_28d == some []
 #guard openInvokeCalleeConsumptions hp_28d == some ["A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0", "A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openInvokeTicks hp_28d == some [0, 2]
+#guard heldPlanEvents hp_28d == some []
 
 -- HP-28e: R-1 invoke callee on the extension route: the first execution classifies V.Ext(k) (V once), each execution reads Ext afresh
 def hp_28e : Expr :=
@@ -4816,6 +5246,7 @@ def hp_28e : Expr :=
 #guard openPlainRouteConsumptions hp_28e == some ["A|V|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_28e == some ["A|Ext|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0", "A|Ext|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openInvokeTicks hp_28e == some [0, 1]
+#guard heldPlanEvents hp_28e == some []
 
 -- HP-28f: R-1 invoke callee: the falsely exported sibling establishes the cell; the first execution's lookup of G is refused at its step Sub, and no second execution runs
 def hp_28f : Expr :=
@@ -4834,6 +5265,7 @@ def hp_28f : Expr :=
 #guard openPlainRouteConsumptions hp_28f == some []
 #guard openInvokeCalleeConsumptions hp_28f == some ["A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openInvokeTicks hp_28f == some [0]
+#guard heldPlanEvents hp_28f == some []
 
 -- HP-28g: R-1 invoke control: two executions of an .Algorithm-route plan read no callee afresh; its route reads R once and its retained receiver R twice
 def hp_28g : Expr :=
@@ -4855,6 +5287,7 @@ def hp_28g : Expr :=
 #guard openPlainRouteConsumptions hp_28g == some ["A|R|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_28g == some []
 #guard openInvokeTicks hp_28g == some []
+#guard heldPlanEvents hp_28g == some []
 
 -- HP-28h: R-1 invoke callee: the VALUE first (G once, memoized), then one execution reads G afresh (two ticks)
 def hp_28h : Expr :=
@@ -4875,6 +5308,7 @@ def hp_28h : Expr :=
 #guard openPlainRouteConsumptions hp_28h == some []
 #guard openInvokeCalleeConsumptions hp_28h == some ["A|G|Box.Sub|exported@|Box.Sub:Box.Sub[captured(y)]@0"]
 #guard openInvokeTicks hp_28h == some [1]
+#guard heldPlanEvents hp_28h == some []
 
 -- HP-29a: R-1 S6: the detached reader reuses a retained alias cell with no property of its own and receives the placeholder payload (alias, conditional) with the reason unnamedAliasReuse
 def hp_29a : Expr :=
@@ -4894,6 +5328,7 @@ def hp_29a : Expr :=
 #guard openPlainCallConsumptions hp_29a == some []
 #guard openPlainRouteConsumptions hp_29a == some []
 #guard openInvokeCalleeConsumptions hp_29a == some []
+#guard heldPlanEvents hp_29a == some []
 
 -- HP-29b: R-1 S6 control: the exported reader first establishes the cell itself, and its read of y is refused where it occurs (unknownName y)
 def hp_29b : Expr :=
@@ -4913,6 +5348,7 @@ def hp_29b : Expr :=
 #guard openPlainCallConsumptions hp_29b == some []
 #guard openPlainRouteConsumptions hp_29b == some []
 #guard openInvokeCalleeConsumptions hp_29b == some []
+#guard heldPlanEvents hp_29b == some []
 
 -- HP-29c: R-1 S6 collision control: a host-built conditional family named `an enclosing call` declares `alias` in its branch; reading it is refused with S6's description, name and exposure and the exposure reason (alias, conditional)
 def hp_29c : Expr :=
@@ -4928,6 +5364,7 @@ def hp_29c : Expr :=
 #guard openPlainCallConsumptions hp_29c == some []
 #guard openPlainRouteConsumptions hp_29c == some []
 #guard openInvokeCalleeConsumptions hp_29c == some []
+#guard heldPlanEvents hp_29c == some []
 
 -- HP-30a: SRC_STATE: a VALUE read of an .Algorithm alias over the dot-result receiver Box.Mk(5); both chases decide its route
 def hp_30a : Expr :=
@@ -4938,6 +5375,7 @@ def hp_30a : Expr :=
 #guard cacheEntries hp_30a "A" == some 0
 #guard cacheEntries hp_30a "Seven" == some 1
 #guard cacheTotal hp_30a == some 1
+#guard heldPlanEvents hp_30a == some []
 -- Lean 18 SRC_STATE, LEAN ONLY (nextRuntimeDeclaration, not compared with C#): runtime algorithms Lean identified in the run.
 #guard ((runCountedM hp_30a).runState EvalState.empty).2.nextRuntimeDeclaration == 3
 
@@ -4950,6 +5388,7 @@ def hp_30b : Expr :=
 #guard cacheEntries hp_30b "A" == some 0
 #guard cacheEntries hp_30b "Seven" == some 1
 #guard cacheTotal hp_30b == some 1
+#guard heldPlanEvents hp_30b == some []
 -- Lean 18 SRC_STATE, LEAN ONLY (nextRuntimeDeclaration, not compared with C#): runtime algorithms Lean identified in the run.
 #guard ((runCountedM hp_30b).runState EvalState.empty).2.nextRuntimeDeclaration == 0
 
@@ -4962,6 +5401,7 @@ def hp_30c : Expr :=
 #guard cacheEntries hp_30c "A" == some 0
 #guard cacheEntries hp_30c "Seven" == some 1
 #guard cacheTotal hp_30c == some 1
+#guard heldPlanEvents hp_30c == some []
 -- Lean 18 SRC_STATE, LEAN ONLY (nextRuntimeDeclaration, not compared with C#): runtime algorithms Lean identified in the run.
 #guard ((runCountedM hp_30c).runState EvalState.empty).2.nextRuntimeDeclaration == 5
 
@@ -4974,6 +5414,7 @@ def hp_31a : Expr :=
 #guard cacheEntries hp_31a "Box" == some 0
 #guard cacheEntries hp_31a "V" == some 0
 #guard cacheTotal hp_31a == some 0
+#guard heldPlanEvents hp_31a == some []
 
 -- HP-31b: activation experiment nested-route-reuse: reading the .Algorithm link chain under F(10) and W(1) fails with missing output
 def hp_31b : Expr :=
@@ -4985,6 +5426,7 @@ def hp_31b : Expr :=
 #guard cacheEntries hp_31b "Box" == some 0
 #guard cacheEntries hp_31b "V" == some 0
 #guard cacheTotal hp_31b == some 0
+#guard heldPlanEvents hp_31b == some []
 
 -- HP-31c: activation experiment nested-link-chain: Box and its .Algorithm link chain declared under two activated levels, F(x) and G(y) (missing output)
 def hp_31c : Expr :=
@@ -4996,6 +5438,7 @@ def hp_31c : Expr :=
 #guard cacheEntries hp_31c "Box" == some 0
 #guard cacheEntries hp_31c "V" == some 0
 #guard cacheTotal hp_31c == some 0
+#guard heldPlanEvents hp_31c == some []
 
 -- HP-31d: activation experiment three-levels: a static block's alias S.A of H(z) under three activated levels, F(x), G(y) and K(w), called twice in eight activations
 def hp_31d : Expr :=
@@ -5006,6 +5449,7 @@ def hp_31d : Expr :=
 #guard !exposureAgrees (eraseExposure hp_31d)
 #guard cacheEntries hp_31d "S" == some 0
 #guard cacheTotal hp_31d == some 0
+#guard heldPlanEvents hp_31d == some []
 
 -- HP-32a: AR-R1: the argument count only classifies the held (Box.Algorithm)(5), so the exported P reuses A and is published once
 def hp_32a : Expr :=
@@ -5017,6 +5461,7 @@ def hp_32a : Expr :=
 #guard cacheEntries hp_32a "P" == some 1
 #guard cacheEntries hp_32a "Q" == some 0
 #guard cacheTotal hp_32a == some 1
+#guard heldPlanEvents hp_32a == some []
 
 -- HP-32b: AR-R2: B(2) then consumes the captured Algorithm member under Q, refused at Box.Algorithm after P was published
 def hp_32b : Expr :=
@@ -5028,6 +5473,7 @@ def hp_32b : Expr :=
 #guard cacheEntries hp_32b "P" == some 1
 #guard cacheEntries hp_32b "Q" == some 0
 #guard cacheTotal hp_32b == some 1
+#guard heldPlanEvents hp_32b == some []
 
 -- HP-32c: AR-R5: the argument index reads the argument, not the member, so P reuses A and is published once
 def hp_32c : Expr :=
@@ -5039,6 +5485,7 @@ def hp_32c : Expr :=
 #guard cacheEntries hp_32c "P" == some 1
 #guard cacheEntries hp_32c "Q" == some 0
 #guard cacheTotal hp_32c == some 1
+#guard heldPlanEvents hp_32c == some []
 
 -- HP-32d: AR-R7: the loop setup of repeat(v, 0) classifies the step's route and runs no round, so P reuses A
 def hp_32d : Expr :=
@@ -5050,6 +5497,7 @@ def hp_32d : Expr :=
 #guard cacheEntries hp_32d "P" == some 1
 #guard cacheEntries hp_32d "Q" == some 0
 #guard cacheTotal hp_32d == some 1
+#guard heldPlanEvents hp_32d == some []
 
 -- HP-32e: AR-R6: in the W order the second exported reader P2 = A(0) reuses A after the classification (P and P2 published)
 def hp_32e : Expr :=
@@ -5062,6 +5510,7 @@ def hp_32e : Expr :=
 #guard cacheEntries hp_32e "P2" == some 1
 #guard cacheEntries hp_32e "Q" == some 0
 #guard cacheTotal hp_32e == some 2
+#guard heldPlanEvents hp_32e == some []
 
 -- HP-32f: AR-C1 control: the VALUE v + 0 consumes the member before the judgment, so A's reuse is refused and nothing is published
 def hp_32f : Expr :=
@@ -5073,6 +5522,7 @@ def hp_32f : Expr :=
 #guard cacheEntries hp_32f "P" == some 0
 #guard cacheEntries hp_32f "Q" == some 0
 #guard cacheTotal hp_32f == some 0
+#guard heldPlanEvents hp_32f == some []
 
 -- HP-32g: AR-D1 control: the direct dot form Box.Algorithm(5) records the member with its member route, so A's reuse is refused
 def hp_32g : Expr :=
@@ -5084,6 +5534,7 @@ def hp_32g : Expr :=
 #guard cacheEntries hp_32g "P" == some 0
 #guard cacheEntries hp_32g "Q" == some 0
 #guard cacheTotal hp_32g == some 0
+#guard heldPlanEvents hp_32g == some ["Box.Algorithm route attached ok []"]
 
 -- HP-32h: Example(y) control: the held (Box.Algorithm)(5) over k / y has one argument at Example(0)
 def hp_32h : Expr :=
@@ -5094,6 +5545,7 @@ def hp_32h : Expr :=
 #guard !exposureAgrees (eraseExposure hp_32h)
 #guard cacheEntries hp_32h "Held" == some 1
 #guard cacheTotal hp_32h == some 1
+#guard heldPlanEvents hp_32h == some []
 
 -- HP-32i: Example(y) control: after the argument count, Held.Invoke() at Example(0) is the division by zero
 def hp_32i : Expr :=
@@ -5104,6 +5556,7 @@ def hp_32i : Expr :=
 #guard !exposureAgrees (eraseExposure hp_32i)
 #guard cacheEntries hp_32i "Held" == some 1
 #guard cacheTotal hp_32i == some 1
+#guard heldPlanEvents hp_32i == some []
 
 -- HP-33a: duplicate refusal, VALUE read: Mid = { D = 1 / D = 2 / Leaf = D / 0 } / Mid.Leaf refuses D (a first selection 1, a last 2)
 def hp_33a : Expr :=
@@ -5113,6 +5566,7 @@ def hp_33a : Expr :=
 #guard cacheEntries hp_33a "D" == some 0
 #guard cacheEntries hp_33a "Leaf" == some 0
 #guard cacheTotal hp_33a == some 0
+#guard heldPlanEvents hp_33a == some []
 
 -- HP-33b: duplicate refusal, open target head: Mid = { Lib = { public P = 1 } / Lib = { public P = 2 } / Leaf = { open Lib / P } / 0 } / Mid.Leaf refuses Lib
 def hp_33b : Expr :=
@@ -5122,6 +5576,7 @@ def hp_33b : Expr :=
 #guard cacheEntries hp_33b "Lib" == some 0
 #guard cacheEntries hp_33b "P" == some 0
 #guard cacheTotal hp_33b == some 0
+#guard heldPlanEvents hp_33b == some []
 
 -- HP-33c: duplicate refusal, a static reference's head in an open target's structure: Mid = { Lib / Lib / A = Lib / Leaf = { open A / P } / 0 } / Mid.Leaf refuses Lib
 def hp_33c : Expr :=
@@ -5131,6 +5586,7 @@ def hp_33c : Expr :=
 #guard cacheEntries hp_33c "Lib" == some 0
 #guard cacheEntries hp_33c "P" == some 0
 #guard cacheTotal hp_33c == some 0
+#guard heldPlanEvents hp_33c == some []
 
 -- HP-33d: duplicate refusal, VALUE read through a pre-wired host level declaring V twice
 def hp_33d : Expr :=
@@ -5139,6 +5595,7 @@ def hp_33d : Expr :=
 #guard errorObs hp_33d == .matched (some { kind := "duplicateProperty", names := ["V"], counts := [] })
 #guard cacheEntries hp_33d "V" == some 0
 #guard cacheTotal hp_33d == some 0
+#guard heldPlanEvents hp_33d == some []
 
 -- HP-33e: duplicate refusal, open target head M declared twice in a pre-wired host level
 def hp_33e : Expr :=
@@ -5147,6 +5604,7 @@ def hp_33e : Expr :=
 #guard errorObs hp_33e == .matched (some { kind := "duplicateProperty", names := ["M"], counts := [] })
 #guard cacheEntries hp_33e "A" == some 0
 #guard cacheTotal hp_33e == some 0
+#guard heldPlanEvents hp_33e == some []
 
 -- HP-33f: duplicate refusal, the head M of the dotted open target M.N declared twice in a pre-wired host level
 def hp_33f : Expr :=
@@ -5155,6 +5613,7 @@ def hp_33f : Expr :=
 #guard errorObs hp_33f == .matched (some { kind := "duplicateProperty", names := ["M"], counts := [] })
 #guard cacheEntries hp_33f "K" == some 0
 #guard cacheTotal hp_33f == some 0
+#guard heldPlanEvents hp_33f == some []
 
 -- HP-33g: duplicate refusal control: a nearer unique V shadows the farther level's duplicate V (3)
 def hp_33g : Expr :=
@@ -5164,6 +5623,7 @@ def hp_33g : Expr :=
 #guard cacheEntries hp_33g "Run" == some 1
 #guard cacheEntries hp_33g "V" == some 1
 #guard cacheTotal hp_33g == some 2
+#guard heldPlanEvents hp_33g == some []
 
 -- HP-33h: duplicate refusal control: the declaring level's duplicate W refuses nothing for its unique V (5)
 def hp_33h : Expr :=
@@ -5174,6 +5634,7 @@ def hp_33h : Expr :=
 #guard cacheEntries hp_33h "V" == some 1
 #guard cacheEntries hp_33h "W" == some 0
 #guard cacheTotal hp_33h == some 2
+#guard heldPlanEvents hp_33h == some []
 
 -- HP-33i: duplicate refusal control: an open target head M declared once in a nearer level shadows the farther duplicate M (3)
 def hp_33i : Expr :=
@@ -5183,6 +5644,7 @@ def hp_33i : Expr :=
 #guard cacheEntries hp_33i "A" == some 1
 #guard cacheEntries hp_33i "Run" == some 1
 #guard cacheTotal hp_33i == some 2
+#guard heldPlanEvents hp_33i == some []
 
 -- HP-33j: duplicate refusal control: Mid = { D = 1 / D = 2 / Inner = { D = 3 / Leaf = D / 0 } / 0 } / Mid.Inner.Leaf reads the nearer unique D (3)
 def hp_33j : Expr :=
@@ -5192,6 +5654,7 @@ def hp_33j : Expr :=
 #guard cacheEntries hp_33j "D" == some 1
 #guard cacheEntries hp_33j "Leaf" == some 1
 #guard cacheTotal hp_33j == some 2
+#guard heldPlanEvents hp_33j == some []
 
 -- HP-33k: duplicate refusal control: Mid = { E = 1 / E = 2 / D = 5 / Leaf = D / 0 } / Mid.Leaf reads the unique D (5); Mid's body is never entered
 def hp_33k : Expr :=
@@ -5201,6 +5664,7 @@ def hp_33k : Expr :=
 #guard cacheEntries hp_33k "D" == some 1
 #guard cacheEntries hp_33k "Leaf" == some 1
 #guard cacheTotal hp_33k == some 2
+#guard heldPlanEvents hp_33k == some []
 
 -- HP-34a: SYN_W: R copied from A with a changed target; the bare read A
 def hp_34a : Expr :=
@@ -5210,6 +5674,7 @@ def hp_34a : Expr :=
 #guard cacheEntries hp_34a "C" == some 0
 #guard cacheEntries hp_34a "R" == some 0
 #guard cacheTotal hp_34a == some 0
+#guard heldPlanEvents hp_34a == some []
 
 -- HP-34c: SYN_W: R copied from A with a changed target; the invocation A()
 def hp_34c : Expr :=
@@ -5219,6 +5684,7 @@ def hp_34c : Expr :=
 #guard cacheEntries hp_34c "C" == some 0
 #guard cacheEntries hp_34c "R" == some 0
 #guard cacheTotal hp_34c == some 0
+#guard heldPlanEvents hp_34c == some []
 
 -- HP-34e: SYN_W: R copied from A with a changed target; the member read A.q
 def hp_34e : Expr :=
@@ -5228,6 +5694,7 @@ def hp_34e : Expr :=
 #guard cacheEntries hp_34e "C" == some 0
 #guard cacheEntries hp_34e "R" == some 0
 #guard cacheTotal hp_34e == some 0
+#guard heldPlanEvents hp_34e == some []
 
 -- HP-34g: SYN_W: R copied from A with a changed target; the arithmetic A + 1
 def hp_34g : Expr :=
@@ -5237,6 +5704,7 @@ def hp_34g : Expr :=
 #guard cacheEntries hp_34g "C" == some 0
 #guard cacheEntries hp_34g "R" == some 0
 #guard cacheTotal hp_34g == some 0
+#guard heldPlanEvents hp_34g == some []
 
 -- HP-34i: SYN_W: R copied from A with a changed target; a structural carrier at the chase's end, read bare
 def hp_34i : Expr :=
@@ -5246,6 +5714,7 @@ def hp_34i : Expr :=
 #guard cacheEntries hp_34i "C" == some 0
 #guard cacheEntries hp_34i "R" == some 0
 #guard cacheTotal hp_34i == some 0
+#guard heldPlanEvents hp_34i == some []
 
 -- HP-34k: SYN_W: R copied from A with a changed target; a structural carrier at the chase's end, spread [A*]
 def hp_34k : Expr :=
@@ -5255,6 +5724,7 @@ def hp_34k : Expr :=
 #guard cacheEntries hp_34k "C" == some 0
 #guard cacheEntries hp_34k "R" == some 0
 #guard cacheTotal hp_34k == some 0
+#guard heldPlanEvents hp_34k == some []
 
 -- HP-34m: SYN_W: R copied from A with a changed target; publication-sensitive rows A(), C.m over a ticking member
 def hp_34m : Expr :=
@@ -5266,6 +5736,7 @@ def hp_34m : Expr :=
 #guard cacheEntries hp_34m "R" == some 0
 #guard cacheEntries hp_34m "m" == some 0
 #guard cacheTotal hp_34m == some 0
+#guard heldPlanEvents hp_34m == some []
 
 -- HP-34o: SYN_W: R copied from A with a changed target; inside the activation F(1), attached: a row reads A
 def hp_34o : Expr :=
@@ -5274,6 +5745,7 @@ def hp_34o : Expr :=
 #guard cacheEntries hp_34o "A" == some 0
 #guard cacheEntries hp_34o "P" == some 0
 #guard cacheTotal hp_34o == some 0
+#guard heldPlanEvents hp_34o == some []
 
 -- HP-34q: SYN_W: R copied from A with a changed target; inside the activation F(1), detached: the property P = A
 def hp_34q : Expr :=
@@ -5282,6 +5754,7 @@ def hp_34q : Expr :=
 #guard cacheEntries hp_34q "A" == some 0
 #guard cacheEntries hp_34q "P" == some 0
 #guard cacheTotal hp_34q == some 0
+#guard heldPlanEvents hp_34q == some []
 
 -- HP-34b: SYN_C1: a fresh R; the bare read A
 def hp_34b : Expr :=
@@ -5293,6 +5766,7 @@ def hp_34b : Expr :=
 #guard cacheEntries hp_34b "R" == some 0
 #guard cacheEntries hp_34b "m" == some 1
 #guard cacheTotal hp_34b == some 1
+#guard heldPlanEvents hp_34b == some []
 
 -- HP-34d: SYN_C1: a fresh R; the invocation A()
 def hp_34d : Expr :=
@@ -5304,6 +5778,7 @@ def hp_34d : Expr :=
 #guard cacheEntries hp_34d "R" == some 0
 #guard cacheEntries hp_34d "m" == some 1
 #guard cacheTotal hp_34d == some 1
+#guard heldPlanEvents hp_34d == some []
 
 -- HP-34f: SYN_C1: a fresh R; the member read A.q
 def hp_34f : Expr :=
@@ -5315,6 +5790,7 @@ def hp_34f : Expr :=
 #guard cacheEntries hp_34f "R" == some 0
 #guard cacheEntries hp_34f "q" == some 1
 #guard cacheTotal hp_34f == some 1
+#guard heldPlanEvents hp_34f == some []
 
 -- HP-34h: SYN_C1: a fresh R; the arithmetic A + 1
 def hp_34h : Expr :=
@@ -5326,6 +5802,7 @@ def hp_34h : Expr :=
 #guard cacheEntries hp_34h "R" == some 0
 #guard cacheEntries hp_34h "m" == some 1
 #guard cacheTotal hp_34h == some 1
+#guard heldPlanEvents hp_34h == some []
 
 -- HP-34j: SYN_C1: a fresh R; a structural carrier at the chase's end, read bare
 def hp_34j : Expr :=
@@ -5336,6 +5813,7 @@ def hp_34j : Expr :=
 #guard cacheEntries hp_34j "C" == some 0
 #guard cacheEntries hp_34j "R" == some 0
 #guard cacheTotal hp_34j == some 0
+#guard heldPlanEvents hp_34j == some []
 
 -- HP-34l: SYN_C1: a fresh R; a structural carrier at the chase's end, spread [A*]
 def hp_34l : Expr :=
@@ -5346,6 +5824,7 @@ def hp_34l : Expr :=
 #guard cacheEntries hp_34l "C" == some 0
 #guard cacheEntries hp_34l "R" == some 0
 #guard cacheTotal hp_34l == some 0
+#guard heldPlanEvents hp_34l == some []
 
 -- HP-34n: SYN_C1: a fresh R; publication-sensitive rows A(), C.m over a ticking member
 def hp_34n : Expr :=
@@ -5358,6 +5837,7 @@ def hp_34n : Expr :=
 #guard cacheEntries hp_34n "R" == some 0
 #guard cacheEntries hp_34n "m" == some 1
 #guard cacheTotal hp_34n == some 1
+#guard heldPlanEvents hp_34n == some []
 
 -- HP-34p: SYN_C1: a fresh R; inside the activation F(1), attached: a row reads A
 def hp_34p : Expr :=
@@ -5368,6 +5848,7 @@ def hp_34p : Expr :=
 #guard cacheEntries hp_34p "P" == some 0
 #guard cacheEntries hp_34p "m" == some 1
 #guard cacheTotal hp_34p == some 1
+#guard heldPlanEvents hp_34p == some []
 
 -- HP-34r: SYN_C1: a fresh R; inside the activation F(1), detached: the property P = A
 def hp_34r : Expr :=
@@ -5378,6 +5859,7 @@ def hp_34r : Expr :=
 #guard cacheEntries hp_34r "P" == some 1
 #guard cacheEntries hp_34r "m" == some 1
 #guard cacheTotal hp_34r == some 2
+#guard heldPlanEvents hp_34r == some []
 
 -- HP-34s: control: one alias object held twice in one level is consistent reuse
 def hp_34s : Expr :=
@@ -5388,6 +5870,7 @@ def hp_34s : Expr :=
 #guard cacheEntries hp_34s "B" == some 0
 #guard cacheEntries hp_34s "C" == some 1
 #guard cacheTotal hp_34s == some 1
+#guard heldPlanEvents hp_34s == some []
 
 -- HP-34t: control: a copy whose new target is written alike is consistent reuse
 def hp_34t : Expr :=
@@ -5398,6 +5881,7 @@ def hp_34t : Expr :=
 #guard cacheEntries hp_34t "B" == some 0
 #guard cacheEntries hp_34t "C" == some 1
 #guard cacheTotal hp_34t == some 1
+#guard heldPlanEvents hp_34t == some []
 
 -- HP-34u: control: one declaration with a different target in a nested level
 def hp_34u : Expr :=
@@ -5409,6 +5893,7 @@ def hp_34u : Expr :=
 #guard cacheEntries hp_34u "D" == some 1
 #guard cacheEntries hp_34u "L" == some 1
 #guard cacheTotal hp_34u == some 3
+#guard heldPlanEvents hp_34u == some []
 
 -- HP-34v: control: one level in two activations, each its own binding (1 + 1, then 2 + 2)
 def hp_34v : Expr :=
@@ -5419,6 +5904,7 @@ def hp_34v : Expr :=
 #guard cacheEntries hp_34v "A" == some 0
 #guard cacheEntries hp_34v "C" == some 2
 #guard cacheTotal hp_34v == some 2
+#guard heldPlanEvents hp_34v == some []
 
 -- HP-34w: control: two declarations with one target position, and a copy whose target moved only in position
 def hp_34w : Expr :=
@@ -5431,6 +5917,7 @@ def hp_34w : Expr :=
 #guard cacheEntries hp_34w "D" == some 1
 #guard cacheEntries hp_34w "E" == some 0
 #guard cacheTotal hp_34w == some 2
+#guard heldPlanEvents hp_34w == some []
 
 -- HP-34x: inline alias blocks of one level's rows: one declaration, targets C and D, is refused
 def hp_34x : Expr :=
@@ -5439,6 +5926,7 @@ def hp_34x : Expr :=
 #guard cacheEntries hp_34x "C" == some 0
 #guard cacheEntries hp_34x "D" == some 0
 #guard cacheTotal hp_34x == some 0
+#guard heldPlanEvents hp_34x == some []
 
 -- HP-34y: a clause family's branch bodies: one declaration, targets C and D, is refused
 def hp_34y : Expr :=
@@ -5447,6 +5935,7 @@ def hp_34y : Expr :=
 #guard cacheEntries hp_34y "C" == some 0
 #guard cacheEntries hp_34y "D" == some 0
 #guard cacheTotal hp_34y == some 0
+#guard heldPlanEvents hp_34y == some []
 
 -- HP-34z: a host-built parent scope's members: one declaration, targets C and D, is refused
 def hp_34z : Expr :=
@@ -5455,6 +5944,7 @@ def hp_34z : Expr :=
 #guard cacheEntries hp_34z "A" == some 0
 #guard cacheEntries hp_34z "B" == some 0
 #guard cacheTotal hp_34z == some 0
+#guard heldPlanEvents hp_34z == some []
 
 -- HP-35a: host-built A = Box.Algorithm over a declared Algorithm(k): the route selects the member, so A(5) is 6
 def hp_35a : Expr :=
@@ -5464,6 +5954,7 @@ def hp_35a : Expr :=
 #guard cacheEntries hp_35a "A" == some 0
 #guard cacheEntries hp_35a "Algorithm" == some 0
 #guard cacheTotal hp_35a == some 0
+#guard heldPlanEvents hp_35a == some []
 
 -- HP-35b: host-built A = Box.Algorithm over a declared Algorithm = 7: the VALUE chase's static step reads the member (7)
 def hp_35b : Expr :=
@@ -5473,6 +5964,7 @@ def hp_35b : Expr :=
 #guard cacheEntries hp_35b "A" == some 0
 #guard cacheEntries hp_35b "Algorithm" == some 1
 #guard cacheTotal hp_35b == some 1
+#guard heldPlanEvents hp_35b == some []
 
 -- HP-35c: host-built A = Box.Algorithm over a ticking Algorithm: A() publishes under Box's Algorithm, not under A
 def hp_35c : Expr :=
@@ -5483,6 +5975,7 @@ def hp_35c : Expr :=
 #guard cacheEntries hp_35c "A" == some 0
 #guard cacheEntries hp_35c "Algorithm" == some 1
 #guard cacheTotal hp_35c == some 1
+#guard heldPlanEvents hp_35c == some []
 
 -- HP-35d: host-built A = Box.Algorithm: Box.Algorithm and the bare A reuse the entry A() established (1, 1, 1)
 def hp_35d : Expr :=
@@ -5493,6 +5986,7 @@ def hp_35d : Expr :=
 #guard cacheEntries hp_35d "A" == some 0
 #guard cacheEntries hp_35d "Algorithm" == some 1
 #guard cacheTotal hp_35d == some 1
+#guard heldPlanEvents hp_35d == some []
 
 -- HP-35e: host-built A = Outer.Box.Algorithm: the receiver path is navigated by declared members, so A(5) is 7
 def hp_35e : Expr :=
@@ -5502,6 +5996,7 @@ def hp_35e : Expr :=
 #guard cacheEntries hp_35e "A" == some 0
 #guard cacheEntries hp_35e "Algorithm" == some 0
 #guard cacheTotal hp_35e == some 0
+#guard heldPlanEvents hp_35e == some []
 
 -- HP-35f: host-built A = B.Algorithm with B = Box: the alias receiver head is read through its structure, so A(5) is 6
 def hp_35f : Expr :=
@@ -5512,6 +6007,7 @@ def hp_35f : Expr :=
 #guard cacheEntries hp_35f "Algorithm" == some 0
 #guard cacheEntries hp_35f "B" == some 0
 #guard cacheTotal hp_35f == some 0
+#guard heldPlanEvents hp_35f == some []
 
 -- HP-35g: inside F(1), A = Box.Algorithm over a local-only Algorithm = y + 0, attached: the selected member is accessible (1)
 def hp_35g : Expr :=
@@ -5522,6 +6018,7 @@ def hp_35g : Expr :=
 #guard cacheEntries hp_35g "Algorithm" == some 1
 #guard cacheEntries hp_35g "P" == some 0
 #guard cacheTotal hp_35g == some 1
+#guard heldPlanEvents hp_35g == some []
 
 -- HP-35h: inside F(1), the exported P = A detaches F(1): the route still selects the member, whose access is refused
 def hp_35h : Expr :=
@@ -5532,6 +6029,7 @@ def hp_35h : Expr :=
 #guard cacheEntries hp_35h "Algorithm" == some 0
 #guard cacheEntries hp_35h "P" == some 0
 #guard cacheTotal hp_35h == some 0
+#guard heldPlanEvents hp_35h == some []
 
 -- HP-35i: host-built A = Box.Algorithm over a clause family declaring Algorithm only in a branch: refused, never the intrinsic
 def hp_35i : Expr :=
@@ -5541,6 +6039,7 @@ def hp_35i : Expr :=
 #guard cacheEntries hp_35i "A" == some 0
 #guard cacheEntries hp_35i "Algorithm" == some 0
 #guard cacheTotal hp_35i == some 0
+#guard heldPlanEvents hp_35i == some []
 
 -- HP-35j: control: Box declares no Algorithm, so A = Box.Algorithm takes the intrinsic route over Box's value 5 (type)
 def hp_35j : Expr :=
@@ -5549,6 +6048,7 @@ def hp_35j : Expr :=
 #guard cacheEntries hp_35j "A" == some 0
 #guard cacheEntries hp_35j "Box" == some 1
 #guard cacheTotal hp_35j == some 1
+#guard heldPlanEvents hp_35j == some []
 
 -- HP-35k: ordinary-source control of HP-35a: the front end makes A = Box.Algorithm a static path (6)
 def hp_35k : Expr :=
@@ -5559,6 +6059,7 @@ def hp_35k : Expr :=
 #guard cacheEntries hp_35k "A" == some 0
 #guard cacheEntries hp_35k "Algorithm" == some 0
 #guard cacheTotal hp_35k == some 0
+#guard heldPlanEvents hp_35k == some []
 
 -- HP-35l: ordinary-source control of HP-35d: A(), Box.Algorithm, A over the static path (1, 1, 1)
 def hp_35l : Expr :=
@@ -5570,6 +6071,7 @@ def hp_35l : Expr :=
 #guard cacheEntries hp_35l "A" == some 0
 #guard cacheEntries hp_35l "Algorithm" == some 1
 #guard cacheTotal hp_35l == some 1
+#guard heldPlanEvents hp_35l == some []
 
 -- HP-36a: dot edge member name: A = R.m, its copy B = R.n is another target (refused)
 def hp_36a : Expr :=
@@ -5578,6 +6080,7 @@ def hp_36a : Expr :=
 #guard cacheEntries hp_36a "A" == some 0
 #guard cacheEntries hp_36a "B" == some 0
 #guard cacheTotal hp_36a == some 0
+#guard heldPlanEvents hp_36a == some []
 
 -- HP-36b: dot edge target: A = R.m, its copy B = S.m is another target (refused)
 def hp_36b : Expr :=
@@ -5586,6 +6089,7 @@ def hp_36b : Expr :=
 #guard cacheEntries hp_36b "A" == some 0
 #guard cacheEntries hp_36b "B" == some 0
 #guard cacheTotal hp_36b == some 0
+#guard heldPlanEvents hp_36b == some []
 
 -- HP-36c: dot edge fallback: A = R.m, its copy B = R.m with the parameter fallback m is another target (refused)
 def hp_36c : Expr :=
@@ -5594,6 +6098,7 @@ def hp_36c : Expr :=
 #guard cacheEntries hp_36c "A" == some 0
 #guard cacheEntries hp_36c "B" == some 0
 #guard cacheTotal hp_36c == some 0
+#guard heldPlanEvents hp_36c == some []
 
 -- HP-36d: dot edge argument bundle: A = R.m, its copy B = R.m() is another target (refused)
 def hp_36d : Expr :=
@@ -5602,6 +6107,7 @@ def hp_36d : Expr :=
 #guard cacheEntries hp_36d "A" == some 0
 #guard cacheEntries hp_36d "B" == some 0
 #guard cacheTotal hp_36d == some 0
+#guard heldPlanEvents hp_36d == some []
 
 -- HP-36e: control: the copy's R.m differs only in spans, member span and an explicit default fallback (5 + 5)
 def hp_36e : Expr :=
@@ -5613,6 +6119,7 @@ def hp_36e : Expr :=
 #guard cacheEntries hp_36e "R" == some 0
 #guard cacheEntries hp_36e "m" == some 1
 #guard cacheTotal hp_36e == some 1
+#guard heldPlanEvents hp_36e == some []
 
 -- HP-36f: control: both targets read m of ONE block object (5 + 5)
 def hp_36f : Expr :=
@@ -5623,6 +6130,7 @@ def hp_36f : Expr :=
 #guard cacheEntries hp_36f "B" == some 0
 #guard cacheEntries hp_36f "m" == some 1
 #guard cacheTotal hp_36f == some 1
+#guard heldPlanEvents hp_36f == some []
 
 -- HP-36g: control: the copy's target reads m of a `with` copy of the block, one declaration (5 + 5)
 def hp_36g : Expr :=
@@ -5633,6 +6141,7 @@ def hp_36g : Expr :=
 #guard cacheEntries hp_36g "B" == some 0
 #guard cacheEntries hp_36g "m" == some 1
 #guard cacheTotal hp_36g == some 1
+#guard heldPlanEvents hp_36g == some []
 
 -- HP-36h: a block is its declaration: the copy's target reads m of an equal block built anew (refused)
 def hp_36h : Expr :=
@@ -5641,6 +6150,7 @@ def hp_36h : Expr :=
 #guard cacheEntries hp_36h "A" == some 0
 #guard cacheEntries hp_36h "B" == some 0
 #guard cacheTotal hp_36h == some 0
+#guard heldPlanEvents hp_36h == some []
 
 -- HP-36i: call arguments: F(1) and F(2) (refused)
 def hp_36i : Expr :=
@@ -5649,6 +6159,7 @@ def hp_36i : Expr :=
 #guard cacheEntries hp_36i "A" == some 0
 #guard cacheEntries hp_36i "B" == some 0
 #guard cacheTotal hp_36i == some 0
+#guard heldPlanEvents hp_36i == some []
 
 -- HP-36j: index selectors: X[0] and X[1] (refused)
 def hp_36j : Expr :=
@@ -5657,6 +6168,7 @@ def hp_36j : Expr :=
 #guard cacheEntries hp_36j "A" == some 0
 #guard cacheEntries hp_36j "B" == some 0
 #guard cacheTotal hp_36j == some 0
+#guard heldPlanEvents hp_36j == some []
 
 -- HP-36k: list kinds: [1, 2] and the capture (1, 2) (refused)
 def hp_36k : Expr :=
@@ -5665,6 +6177,7 @@ def hp_36k : Expr :=
 #guard cacheEntries hp_36k "A" == some 0
 #guard cacheEntries hp_36k "B" == some 0
 #guard cacheTotal hp_36k == some 0
+#guard heldPlanEvents hp_36k == some []
 
 -- HP-36l: unary operand: -X and -Y (refused)
 def hp_36l : Expr :=
@@ -5673,6 +6186,7 @@ def hp_36l : Expr :=
 #guard cacheEntries hp_36l "A" == some 0
 #guard cacheEntries hp_36l "B" == some 0
 #guard cacheTotal hp_36l == some 0
+#guard heldPlanEvents hp_36l == some []
 
 -- HP-36m: binary operator: X + Y and X - Y (refused)
 def hp_36m : Expr :=
@@ -5681,6 +6195,7 @@ def hp_36m : Expr :=
 #guard cacheEntries hp_36m "A" == some 0
 #guard cacheEntries hp_36m "B" == some 0
 #guard cacheTotal hp_36m == some 0
+#guard heldPlanEvents hp_36m == some []
 
 -- HP-36n: comparison operator: X < Y and X <= Y (refused)
 def hp_36n : Expr :=
@@ -5689,6 +6204,7 @@ def hp_36n : Expr :=
 #guard cacheEntries hp_36n "A" == some 0
 #guard cacheEntries hp_36n "B" == some 0
 #guard cacheTotal hp_36n == some 0
+#guard heldPlanEvents hp_36n == some []
 
 -- HP-36o: name kinds: the name X and the parameter reference X (refused)
 def hp_36o : Expr :=
@@ -5697,6 +6213,7 @@ def hp_36o : Expr :=
 #guard cacheEntries hp_36o "A" == some 0
 #guard cacheEntries hp_36o "B" == some 0
 #guard cacheTotal hp_36o == some 0
+#guard heldPlanEvents hp_36o == some []
 
 -- HP-36p: literal kinds: 1 and true (refused)
 def hp_36p : Expr :=
@@ -5705,6 +6222,7 @@ def hp_36p : Expr :=
 #guard cacheEntries hp_36p "A" == some 0
 #guard cacheEntries hp_36p "B" == some 0
 #guard cacheTotal hp_36p == some 0
+#guard heldPlanEvents hp_36p == some []
 
 -- HP-36q: string values: "a" and "b" (refused)
 def hp_36q : Expr :=
@@ -5713,6 +6231,7 @@ def hp_36q : Expr :=
 #guard cacheEntries hp_36q "A" == some 0
 #guard cacheEntries hp_36q "B" == some 0
 #guard cacheTotal hp_36q == some 0
+#guard heldPlanEvents hp_36q == some []
 
 -- HP-36r: empty sequence depth: () and (()) (refused)
 def hp_36r : Expr :=
@@ -5721,6 +6240,7 @@ def hp_36r : Expr :=
 #guard cacheEntries hp_36r "A" == some 0
 #guard cacheEntries hp_36r "B" == some 0
 #guard cacheTotal hp_36r == some 0
+#guard heldPlanEvents hp_36r == some []
 
 -- HP-36s: spread: X* and X (refused)
 def hp_36s : Expr :=
@@ -5729,6 +6249,7 @@ def hp_36s : Expr :=
 #guard cacheEntries hp_36s "A" == some 0
 #guard cacheEntries hp_36s "B" == some 0
 #guard cacheTotal hp_36s == some 0
+#guard heldPlanEvents hp_36s == some []
 
 -- HP-36t: control: a compound target of every other constructor rebuilt with other spans is one written target (E is reported)
 def hp_36t : Expr :=
@@ -5738,6 +6259,7 @@ def hp_36t : Expr :=
 #guard cacheEntries hp_36t "A" == some 0
 #guard cacheEntries hp_36t "B" == some 0
 #guard cacheTotal hp_36t == some 0
+#guard heldPlanEvents hp_36t == some []
 
 -- KL-07 acceptance (HP-17a / HP-17b): both values have the neutral text ok raw=L['a', 'b'] n=1,
 -- pinned above, but different kl-struct-v1 identities: neither Lean value has the other's.
@@ -5931,6 +6453,25 @@ def hp_36t : Expr :=
 -- the compared trace follows the demand order R2, R, R, which the breakpoint replays observe.
 #guard openPlainRouteOrder hp_27c == some ["R", "R2", "R"]
 #guard openPlainRouteOrder hp_27c != some ["R2", "R", "R"]
+
+-- R-1 held plan events: each list below differs from a witness's heldPlanEvents trace by one mutation,
+-- and Lean's trace is none of them.
+-- HP-25o: the late execution attached
+#guard heldPlanEvents hp_25o != some ["Box.Mk route attached ok [P=1]", "Box.Mk exec attached refused Mk [P=1]"]
+-- HP-25o: the late execution admitted (the route's admission reused)
+#guard heldPlanEvents hp_25o != some ["Box.Mk route attached ok [P=1]", "Box.Mk exec served ok [P=1]"]
+-- HP-25o: no execution selects the member again
+#guard heldPlanEvents hp_25o != some ["Box.Mk route attached ok [P=1]"]
+-- HP-25o: P not yet published at the execution
+#guard heldPlanEvents hp_25o != some ["Box.Mk route attached ok [P=1]", "Box.Mk exec served refused Mk []"]
+-- HP-25p: the first selection attached
+#guard heldPlanEvents hp_25p != some ["Box.Mk route attached refused Mk [P=1]"]
+-- HP-25c: the execution before the callee projection
+#guard heldPlanEvents hp_25c != some ["Box.Mk route attached ok [P=1]", "Box.Mk exec served refused Sub [P=1]", "Box.Mk callee attached ok [P=1]"]
+-- HP-25t: one execution per plan, not per invocation
+#guard heldPlanEvents hp_25t != some ["Box.Mk route attached ok [P=1]", "Box.Mk exec served refused Sub [P=1]"]
+-- HP-25t: the second execution refused at the member, not at the open's step
+#guard heldPlanEvents hp_25t != some ["Box.Mk route attached ok [P=1]", "Box.Mk exec attached ok [P=1]", "Box.Mk exec served refused Mk [P=1]"]
 
 /--
 Machine-checked comparable partition count: the id list is built by the loop that emits the guards

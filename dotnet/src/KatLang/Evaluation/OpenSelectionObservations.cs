@@ -80,8 +80,12 @@ internal enum OpenSelectionSite : byte
     /// held member call; owner decision 2026-12-05): its VALUE and every <c>Invoke()</c> select the member path anew in the
     /// plan's own context, under the access state of that execution (<c>Evaluator.ResolvePlannedMember</c>; Lean
     /// <c>NeedPlan.executeAlong</c> → <c>NeedPlan.calleeAlong</c> → <c>resolveCalleeAlg</c>), at the plan's plain ordinal
-    /// (<see cref="OpenSelectionObservations.PlainPlanOrdinal"/>), once per execution. Recorded and counted, NOT compared: Lean's
-    /// trace keeps no order of these executions (its <c>openPlanRouteStates</c> pins each plan's recorded route and VALUE state).
+    /// (<see cref="OpenSelectionObservations.PlainPlanOrdinal"/>), once per execution. Recorded and counted; its evidence is NOT
+    /// compared. Each execution's DECISION is (December 2026): the host-parent differential's held plan events give, in order,
+    /// the route's classification, every execution's selection and the callee cell's projection, each with its attachment,
+    /// verdict and publications (<see cref="EvaluationObservations.PlannedMemberSelected"/>,
+    /// <see cref="EvaluationObservations.SuppliedPathProjected"/>), against breakpoint replays of the Lean run
+    /// (<c>heldPlanEvents</c>), and one execution event stands for each of these consumptions.
     /// </summary>
     PlainRouteRepeat,
 
@@ -180,7 +184,8 @@ internal sealed record ObservedOpenSelection(
 /// <c>openConsumptions</c>, <c>openReceiverConsumptions</c>, <c>openInvocationReceiverConsumptions</c>,
 /// <c>openReceiverHeadConsumptions</c>, <c>openReceiverHeadRepeats</c>, <c>openPlainCallConsumptions</c>,
 /// <c>openPlainRouteConsumptions</c>, <c>openInvokeCalleeConsumptions</c>). A plain plan's member-route executions are
-/// recorded (<see cref="OpenSelectionSite.PlainRouteRepeat"/>) and not compared.
+/// recorded (<see cref="OpenSelectionSite.PlainRouteRepeat"/>) and their evidence is not compared; their decisions are, as
+/// held plan events (<c>heldPlanEvents</c>).
 /// <para>Internal, test-only C# instrumentation, never language semantics. Created only by a test that asks for it:
 /// an ordinary run, or an observed run without it, records nothing and allocates nothing. Recording never influences
 /// evaluation — no demand, note, checkpoint or effect is added — and one instance belongs to one run; it is
