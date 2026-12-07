@@ -127,37 +127,37 @@ namespace HostBuilt
 open KatLang.NavigationContractGuards (MisExposed.program MisExposed.localOnly)
 
 /-- The exported parameter-row member of `MisExposed` is not exposure-complete … -/
-theorem mis_exposed_is_incomplete : exposureComplete (MisExposed.program .exported) = false := by cbv
+theorem mis_exposed_is_incomplete : exposureComplete (MisExposed.program .exported) = false := by decide +kernel
 
 /-- … its parameter is bound, so the tree fails the exposure premise alone … -/
-theorem mis_exposed_is_bound : paramsBound (MisExposed.program .exported) = true := by cbv
+theorem mis_exposed_is_bound : paramsBound (MisExposed.program .exported) = true := by decide +kernel
 
 theorem mis_exposed_is_not_sourceLike : ¬ SourceLike (MisExposed.program .exported) :=
   fun h => by have := h.exposed; rw [mis_exposed_is_incomplete] at this; cases this
 
 /-- … and the same tree with the member marked local-only is in the domain, deep reading included. -/
 theorem well_exposed_is_sourceLike : SourceLike (MisExposed.program MisExposed.localOnly) :=
-  ⟨by cbv, by cbv⟩
+  ⟨by decide +kernel, by decide +kernel⟩
 
 theorem well_exposed_is_deep : DeepSourceLike (MisExposed.program MisExposed.localOnly) :=
-  ⟨by cbv, by cbv⟩
+  ⟨by decide +kernel, by decide +kernel⟩
 
 /-- The full closure refuses the exported parameter-row member too … -/
-theorem mis_exposed_is_not_full : exposureFull (MisExposed.program .exported) = false := by cbv
+theorem mis_exposed_is_not_full : exposureFull (MisExposed.program .exported) = false := by decide +kernel
 
 theorem mis_exposed_is_not_sourceDomain : ¬ SourceDomain (MisExposed.program .exported) :=
   fun h => by have := h.exposed; rw [mis_exposed_is_not_full] at this; cases this
 
 /-- … and accepts the local-only one. -/
 theorem well_exposed_is_sourceDomain : SourceDomain (MisExposed.program MisExposed.localOnly) :=
-  ⟨by cbv, by cbv⟩
+  ⟨by decide +kernel, by decide +kernel⟩
 
 /-- `F = { A = y ⏎ 0 }` with no level binding `y`: a `.param` without an owner. -/
 def unbound : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg [] []
     [privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))] [.num 0])] [.num 0])
 
-theorem unbound_is_not_bound : paramsBound unbound = false := by cbv
+theorem unbound_is_not_bound : paramsBound unbound = false := by decide +kernel
 
 theorem unbound_is_not_sourceLike : ¬ SourceLike unbound :=
   fun h => by have := h.bound; rw [unbound_is_not_bound] at this; cases this
@@ -188,21 +188,21 @@ def program (exposure : PropExposure) : Expr :=
     [.param "y"])] [.num 0])
 
 /-- The fragment accepts the missing transitive requirement through `Lib.Q`. -/
-theorem misses_dotted_requirement : SourceLike (program .exported) := ⟨by cbv, by cbv⟩
+theorem misses_dotted_requirement : SourceLike (program .exported) := ⟨by decide +kernel, by decide +kernel⟩
 
 /-- Correcting that requirement also satisfies the fragment: it cannot distinguish the two trees. -/
 theorem admits_corrected_requirement : SourceLike (program (.localCapturedAncestorParams ["y"])) :=
-  ⟨by cbv, by cbv⟩
+  ⟨by decide +kernel, by decide +kernel⟩
 
 /-- **The full closure refuses the corrupted tree** … -/
-theorem full_refuses_missing_dotted_requirement : exposureFull (program .exported) = false := by cbv
+theorem full_refuses_missing_dotted_requirement : exposureFull (program .exported) = false := by decide +kernel
 
 theorem corrupted_is_not_sourceDomain : ¬ SourceDomain (program .exported) :=
   fun h => by have := h.exposed; rw [full_refuses_missing_dotted_requirement] at this; cases this
 
 /-- … and accepts the corrected one. -/
 theorem corrected_is_sourceDomain : SourceDomain (program (.localCapturedAncestorParams ["y"])) :=
-  ⟨by cbv, by cbv⟩
+  ⟨by decide +kernel, by decide +kernel⟩
 
 end ExposureFragment
 
@@ -225,12 +225,12 @@ def program (exposure : PropExposure) : Expr :=
          requiredOwnerDepths := if exposure.isExported then none else some [("y", some 0)] }]
     [.param "y"])] [.num 0])
 
-theorem fragment_misses_opened_requirement : SourceLike (program .exported) := ⟨by cbv, by cbv⟩
+theorem fragment_misses_opened_requirement : SourceLike (program .exported) := ⟨by decide +kernel, by decide +kernel⟩
 
-theorem full_refuses_missing_opened_requirement : exposureFull (program .exported) = false := by cbv
+theorem full_refuses_missing_opened_requirement : exposureFull (program .exported) = false := by decide +kernel
 
 theorem corrected_is_sourceDomain : SourceDomain (program (.localCapturedAncestorParams ["y"])) :=
-  ⟨by cbv, by cbv⟩
+  ⟨by decide +kernel, by decide +kernel⟩
 
 end OpenedFragment
 
@@ -262,15 +262,14 @@ namespace FrontEnd
 def dotted : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 1)] }] [.num 1]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.resolve "Lib") "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem dotted_sourceDomain : SourceDomain dotted := ⟨by cbv, by cbv⟩
+theorem dotted_sourceDomain : SourceDomain dotted := ⟨by decide +kernel, by decide +kernel⟩
 
 /-- The same tree with `A` host-corrupted to exported: the fragment accepts it, the full closure does not. -/
 def dottedExported : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 1)] }] [.num 1]), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.resolve "Lib") "Q" none) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
 theorem dotted_exported_refused : exposureComplete dottedExported = true ∧ exposureFull dottedExported = false := by
-  cbv
-  all_goals (repeat' (first | rfl | constructor))
+  decide +kernel
 
 #guard (match runResult dotted with | .ok (.atom 5) => true | _ => false)
 
@@ -293,15 +292,14 @@ theorem dotted_exported_refused : exposureComplete dottedExported = true ∧ exp
 def nested : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 1])] [.num 1]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem nested_sourceDomain : SourceDomain nested := ⟨by cbv, by cbv⟩
+theorem nested_sourceDomain : SourceDomain nested := ⟨by decide +kernel, by decide +kernel⟩
 
 /-- The same tree with `A` host-corrupted to exported: the fragment accepts it, the full closure does not. -/
 def nestedExported : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 1])] [.num 1]), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" none) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
 theorem nested_exported_refused : exposureComplete nestedExported = true ∧ exposureFull nestedExported = false := by
-  cbv
-  all_goals (repeat' (first | rfl | constructor))
+  decide +kernel
 
 #guard (match runResult nested with | .ok (.atom 5) => true | _ => false)
 
@@ -325,15 +323,14 @@ theorem nested_exported_refused : exposureComplete nestedExported = true ∧ exp
 def reference : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 1])] [.num 1]), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none))), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.resolve "L") "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem reference_sourceDomain : SourceDomain reference := ⟨by cbv, by cbv⟩
+theorem reference_sourceDomain : SourceDomain reference := ⟨by decide +kernel, by decide +kernel⟩
 
 /-- The same tree with `A` host-corrupted to exported: the fragment accepts it, the full closure does not. -/
 def referenceExported : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 1])] [.num 1]), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none))), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.resolve "L") "Q" none) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
 theorem reference_exported_refused : exposureComplete referenceExported = true ∧ exposureFull referenceExported = false := by
-  cbv
-  all_goals (repeat' (first | rfl | constructor))
+  decide +kernel
 
 #guard (match runResult reference with | .ok (.atom 5) => true | _ => false)
 
@@ -356,15 +353,14 @@ theorem reference_exported_refused : exposureComplete referenceExported = true �
 def opened : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 1)] }] [.num 1]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [.resolve "Lib"] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem opened_sourceDomain : SourceDomain opened := ⟨by cbv, by cbv⟩
+theorem opened_sourceDomain : SourceDomain opened := ⟨by decide +kernel, by decide +kernel⟩
 
 /-- The same tree with `A` host-corrupted to exported: the fragment accepts it, the full closure does not. -/
 def openedExported : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 1)] }] [.num 1]), privateProp "A" (alg [] [.resolve "Lib"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
 theorem opened_exported_refused : exposureComplete openedExported = true ∧ exposureFull openedExported = false := by
-  cbv
-  all_goals (repeat' (first | rfl | constructor))
+  decide +kernel
 
 #guard (match runResult opened with | .ok (.atom 5) => true | _ => false)
 
@@ -422,12 +418,12 @@ def program : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Use" (alg ["f"] [] [] [.num 1]), privateProp "F" (alg ["y"] [] [privateProp "p" (alg [] [] [{ (privateLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 1)] }] [.num 1])] [(.call (.resolve "Capture") [(.call (.resolve "Use") [(.dotCall (.param "y") "Q" none)])])])] [(.call (.resolve "F") [(.dotCall (.resolve "F") "p" none)])])
 
 /-- The source tree is in the assumed source domain … -/
-theorem sourceLike : SourceLike program := ⟨by cbv, by cbv⟩
+theorem sourceLike : SourceLike program := ⟨by decide +kernel, by decide +kernel⟩
 
-theorem sourceDomain : SourceDomain program := ⟨by cbv, by cbv⟩
+theorem sourceDomain : SourceDomain program := ⟨by decide +kernel, by decide +kernel⟩
 
 /-- … and outside the restricted one: the exported container `p` declares a capturing member. -/
-theorem not_deep : exposureDeep program = false := by cbv
+theorem not_deep : exposureDeep program = false := by decide +kernel
 
 def root : Algorithm := rootOf program
 /-- The root alone as the context of the program's rows (see the module note on the prelude). -/
@@ -514,11 +510,11 @@ namespace EscapedContainer
 def program : Expr :=
   .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "F") [.num 5])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Use" (alg ["f"] [] [] [.num 1]), privateProp "F" (alg ["y"] [] [privateProp "p" (alg [] [] [{ (privateLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 1)] }] [.num 1]), privateProp "Inner" (alg ["z"] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Use") [(.dotCall (.param "z") "Q" none)])])]), privateProp "K" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"])] [(.call (.resolve "K") [(.call (.resolve "Inner") [.num 0])])])] [(.dotCall (.resolve "R") "Algorithm" (some [(.dotCall (.resolve "F") "p" none)]))])
 
-theorem sourceLike : SourceLike program := ⟨by cbv, by cbv⟩
+theorem sourceLike : SourceLike program := ⟨by decide +kernel, by decide +kernel⟩
 
-theorem sourceDomain : SourceDomain program := ⟨by cbv, by cbv⟩
+theorem sourceDomain : SourceDomain program := ⟨by decide +kernel, by decide +kernel⟩
 
-theorem not_deep : exposureDeep program = false := by cbv
+theorem not_deep : exposureDeep program = false := by decide +kernel
 
 def root : Algorithm := rootOf program
 def ctx : EvalCtx := { callStack := [root] }
@@ -606,9 +602,9 @@ def outsideValue : Expr :=
 def shadowedRead : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "p" (alg [] [] [{ (privateLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 1)] }] [.num 1]), privateProp "G" (alg ["g", "y"] [] [] [(.dotCall (.param "g") "Q" none)])] [(.call (.resolve "G") [.param "y", .num 99])])] [(.call (.resolve "F") [(.dotCall (.resolve "F") "p" none)])])
 
-theorem shadowedRead_sourceLike : SourceLike shadowedRead := ⟨by cbv, by cbv⟩
+theorem shadowedRead_sourceLike : SourceLike shadowedRead := ⟨by decide +kernel, by decide +kernel⟩
 
-theorem shadowedRead_sourceDomain : SourceDomain shadowedRead := ⟨by cbv, by cbv⟩
+theorem shadowedRead_sourceDomain : SourceDomain shadowedRead := ⟨by decide +kernel, by decide +kernel⟩
 
 -- THE READ IS THE OWNER'S BINDING: the value of `F`'s `y`, 1 (before the anchoring, `G`'s 99).
 #guard (match runResult shadowedRead with | .ok (.atom 1) => true | _ => false)
@@ -657,11 +653,11 @@ def duplicateOpened : Expr :=
 def duplicateOpenedExported : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 1)] }] [.num 1]), privateProp "A" (alg [] [.resolve "Lib", .resolve "Lib"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem duplicate_opened_sourceDomain : SourceDomain duplicateOpened := ⟨by cbv, by cbv⟩
+theorem duplicate_opened_sourceDomain : SourceDomain duplicateOpened := ⟨by decide +kernel, by decide +kernel⟩
 
 /-- The missing `y` is detected: the repeated target is one provider. -/
 theorem duplicate_opened_exported_refused : ¬ SourceDomain duplicateOpenedExported :=
-  fun h => by have := h.exposed; rw [show exposureFull duplicateOpenedExported = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull duplicateOpenedExported = false by decide +kernel] at this; cases this
 
 #guard (match runResult duplicateOpened with | .ok (.atom 5) => true | _ => false)
 
@@ -674,11 +670,11 @@ def openedReceiver : Expr :=
 def openedReceiverExported : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 1])] [.num 1]), privateProp "A" (alg [] [.resolve "Lib"] [] [(.binary .add (.dotCall (.resolve "Box") "Q" none) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem opened_receiver_sourceDomain : SourceDomain openedReceiver := ⟨by cbv, by cbv⟩
+theorem opened_receiver_sourceDomain : SourceDomain openedReceiver := ⟨by decide +kernel, by decide +kernel⟩
 
 /-- The missing `y` is detected when the dotted receiver head is open-provided. -/
 theorem opened_receiver_exported_refused : ¬ SourceDomain openedReceiverExported :=
-  fun h => by have := h.exposed; rw [show exposureFull openedReceiverExported = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull openedReceiverExported = false by decide +kernel] at this; cases this
 
 #guard (match runResult openedReceiver with | .ok (.atom 5) => true | _ => false)
 
@@ -705,12 +701,12 @@ def longChainSource : Expr :=
 /-- The generator reproduces the source tree. -/
 theorem longChain_is_source : longChain (.localCapturedAncestorParams ["y"]) = longChainSource := by rfl
 
-theorem long_chain_sourceDomain : SourceDomain longChainSource := ⟨by cbv, by cbv⟩
+theorem long_chain_sourceDomain : SourceDomain longChainSource := ⟨by decide +kernel, by decide +kernel⟩
 
 /-- The fuel is derived from the program (`selFuel`): the 65-link chase completes, and the missing
     `y` is detected. -/
 theorem long_chain_exported_refused : ¬ SourceDomain (longChain .exported) :=
-  fun h => by have := h.exposed; rw [show exposureFull (longChain .exported) = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull (longChain .exported) = false by decide +kernel] at this; cases this
 
 #guard (match runResult longChainSource with | .ok (.atom 5) => true | _ => false)
 
@@ -757,10 +753,10 @@ def openedAliasTarget : Expr :=
 def openedAliasTargetExported : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 1])] [.num 1]), privateProp "A" (alg [] [.resolve "Lib"] [privateProp "L" (.alias none [] [] (.resolve "Box"))] [(.binary .add (.dotCall (.resolve "L") "Q" none) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem openedAliasTarget_sourceDomain : SourceDomain openedAliasTarget := ⟨by cbv, by cbv⟩
+theorem openedAliasTarget_sourceDomain : SourceDomain openedAliasTarget := ⟨by decide +kernel, by decide +kernel⟩
 
 theorem openedAliasTarget_exported_refused : ¬ SourceDomain openedAliasTargetExported :=
-  fun h => by have := h.exposed; rw [show exposureFull openedAliasTargetExported = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull openedAliasTargetExported = false by decide +kernel] at this; cases this
 
 #guard (match runResult openedAliasTarget with | .ok (.atom 5) => true | _ => false)
 
@@ -791,10 +787,10 @@ def sameProvider : Expr :=
 def sameProviderExported : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 1])] [.num 1]), privateProp "Sub" (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none))), privateProp "A" (alg [] [.resolve "Sub", (.dotCall (.resolve "Lib") "Sub" none)] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem sameProvider_sourceDomain : SourceDomain sameProvider := ⟨by cbv, by cbv⟩
+theorem sameProvider_sourceDomain : SourceDomain sameProvider := ⟨by decide +kernel, by decide +kernel⟩
 
 theorem sameProvider_exported_refused : ¬ SourceDomain sameProviderExported :=
-  fun h => by have := h.exposed; rw [show exposureFull sameProviderExported = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull sameProviderExported = false by decide +kernel] at this; cases this
 
 #guard (match runResult sameProvider with | .ok (.atom 5) => true | _ => false)
 
@@ -825,10 +821,10 @@ def openedNestedHead : Expr :=
 def openedNestedHeadExported : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Box" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 3)] }] [.num 1])] [.num 1])] [.num 1]), privateProp "A" (alg [] [.resolve "Lib"] [] [(.binary .add (.dotCall (.dotCall (.resolve "Box") "Sub" none) "Q" none) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem openedNestedHead_sourceDomain : SourceDomain openedNestedHead := ⟨by cbv, by cbv⟩
+theorem openedNestedHead_sourceDomain : SourceDomain openedNestedHead := ⟨by decide +kernel, by decide +kernel⟩
 
 theorem openedNestedHead_exported_refused : ¬ SourceDomain openedNestedHeadExported :=
-  fun h => by have := h.exposed; rw [show exposureFull openedNestedHeadExported = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull openedNestedHeadExported = false by decide +kernel] at this; cases this
 
 #guard (match runResult openedNestedHead with | .ok (.atom 5) => true | _ => false)
 
@@ -855,10 +851,10 @@ def outerOpenAliasTarget : Expr :=
 def outerOpenAliasTargetExported : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 1])] [.num 1]), privateProp "L" (.alias none [] [] (.resolve "Box")), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.resolve "L") "Q" none) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem outerOpenAliasTarget_sourceDomain : SourceDomain outerOpenAliasTarget := ⟨by cbv, by cbv⟩
+theorem outerOpenAliasTarget_sourceDomain : SourceDomain outerOpenAliasTarget := ⟨by decide +kernel, by decide +kernel⟩
 
 theorem outerOpenAliasTarget_exported_refused : ¬ SourceDomain outerOpenAliasTargetExported :=
-  fun h => by have := h.exposed; rw [show exposureFull outerOpenAliasTargetExported = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull outerOpenAliasTargetExported = false by decide +kernel] at this; cases this
 
 #guard (match runResult outerOpenAliasTarget with | .ok (.atom 5) => true | _ => false)
 
@@ -897,11 +893,11 @@ def singleProviderFallback : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib1" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 1)] }] [.num 1]), privateProp "Lib2" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 1)] }] [.num 2]), privateProp "Box" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 5])] [.num 0]), privateProp "G" (alg ["obj"] [.resolve "Lib1"] [] [(.dotCall (.param "obj") "Q" none)])] [(.call (.resolve "G") [.resolve "Box"])])] [(.call (.resolve "F") [.num 5])])
 
 /-- Two distinct providers charge nothing: the exported `G` is in the domain. -/
-theorem ambiguousFallback_sourceDomain : SourceDomain ambiguousFallback := ⟨by cbv, by cbv⟩
+theorem ambiguousFallback_sourceDomain : SourceDomain ambiguousFallback := ⟨by decide +kernel, by decide +kernel⟩
 
 /-- With one provider the possible fallback requires `y`: the exported `G` is refused. -/
 theorem singleProviderFallback_refused : ¬ SourceDomain singleProviderFallback :=
-  fun h => by have := h.exposed; rw [show exposureFull singleProviderFallback = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull singleProviderFallback = false by decide +kernel] at this; cases this
 
 #guard (match runResult ambiguousFallback with | .ok (.atom 5) => true | _ => false)
 
@@ -928,10 +924,10 @@ def selectedMemberOnly : Expr :=
 def missReadsReceiverExported : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "Lib" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.resolve "Lib") "Z" none) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem selectedMemberOnly_sourceDomain : SourceDomain selectedMemberOnly := ⟨by cbv, by cbv⟩
+theorem selectedMemberOnly_sourceDomain : SourceDomain selectedMemberOnly := ⟨by decide +kernel, by decide +kernel⟩
 
 theorem missReadsReceiver_refused : ¬ SourceDomain missReadsReceiverExported :=
-  fun h => by have := h.exposed; rw [show exposureFull missReadsReceiverExported = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull missReadsReceiverExported = false by decide +kernel] at this; cases this
 
 #guard (match runResult selectedMemberOnly with | .ok (.atom 1) => true | _ => false)
 
@@ -960,10 +956,10 @@ def preludeBeforeOpens : Expr :=
 def openedNotPrelude : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "cnt" (.localCapturedAncestorParams ["y"]) (alg ["xs"] [] [] [.param "y"])) with requiredOwnerDepths := some [("y", some 1)] }] [.num 1]), privateProp "A" (alg [] [.resolve "Lib"] [] [(.binary .add (.call (.resolve "cnt") [(.capture [.num 1, .num 2])]) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem preludeBeforeOpens_sourceDomain : SourceDomain preludeBeforeOpens := ⟨by cbv, by cbv⟩
+theorem preludeBeforeOpens_sourceDomain : SourceDomain preludeBeforeOpens := ⟨by decide +kernel, by decide +kernel⟩
 
 theorem openedNotPrelude_refused : ¬ SourceDomain openedNotPrelude :=
-  fun h => by have := h.exposed; rw [show exposureFull openedNotPrelude = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull openedNotPrelude = false by decide +kernel] at this; cases this
 
 #guard (match runResult preludeBeforeOpens with | .ok (.atom 2) => true | _ => false)
 
@@ -987,10 +983,10 @@ def moduleCut : Expr :=
 def moduleCutExported : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "M" (Algorithm.withDeclarationId (some (.module 0)) (alg [] [] [publicProp "V" (alg [] [] [] [(.call (.resolve "G") [.num 5])]), privateProp "G" (alg ["k"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["k"]) (.alias none [] [] (.param "k"))) with requiredOwnerDepths := some [("k", some 1)] }] [.num 1]), privateProp "A" (alg [] [.resolve "Lib"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] []))] [(.binary .add (.dotCall (.resolve "M") "V" none) (.num 0))])] [(.call (.resolve "F") [.num 7])])
 
-theorem moduleCut_sourceDomain : SourceDomain moduleCut := ⟨by cbv, by cbv⟩
+theorem moduleCut_sourceDomain : SourceDomain moduleCut := ⟨by decide +kernel, by decide +kernel⟩
 
 theorem moduleCut_exported_refused : ¬ SourceDomain moduleCutExported :=
-  fun h => by have := h.exposed; rw [show exposureFull moduleCutExported = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull moduleCutExported = false by decide +kernel] at this; cases this
 
 #guard (match runResult moduleCut with | .ok (.atom 5) => true | _ => false)
 
@@ -1021,10 +1017,10 @@ def referenceWalk : Expr :=
 def referenceWalkHostBuilt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.resolve "L") "Q" none) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem referenceWalk_sourceDomain : SourceDomain referenceWalk := ⟨by cbv, by cbv⟩
+theorem referenceWalk_sourceDomain : SourceDomain referenceWalk := ⟨by decide +kernel, by decide +kernel⟩
 
 theorem referenceWalk_hostBuilt_refused : ¬ SourceDomain referenceWalkHostBuilt :=
-  fun h => by have := h.exposed; rw [show exposureFull referenceWalkHostBuilt = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull referenceWalkHostBuilt = false by decide +kernel] at this; cases this
 
 #guard (match runResult referenceWalk with | .ok (.atom 1) => true | _ => false)
 
@@ -1037,10 +1033,10 @@ def referenceChain : Expr :=
 def referenceChainHostBuilt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "T" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "L0" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "M" (.alias none [] [] ((.dotCall (.resolve "L0") "T" none))), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.resolve "M") "Q" none) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem referenceChain_sourceDomain : SourceDomain referenceChain := ⟨by cbv, by cbv⟩
+theorem referenceChain_sourceDomain : SourceDomain referenceChain := ⟨by decide +kernel, by decide +kernel⟩
 
 theorem referenceChain_hostBuilt_refused : ¬ SourceDomain referenceChainHostBuilt :=
-  fun h => by have := h.exposed; rw [show exposureFull referenceChainHostBuilt = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull referenceChainHostBuilt = false by decide +kernel] at this; cases this
 
 #guard (match runResult referenceChain with | .ok (.atom 1) => true | _ => false)
 
@@ -1053,10 +1049,10 @@ def blockHead : Expr :=
 def blockHeadHostBuilt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.algorithmExpr (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 2)] }] [])) "Sub" none) "Q" none) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem blockHead_sourceDomain : SourceDomain blockHead := ⟨by cbv, by cbv⟩
+theorem blockHead_sourceDomain : SourceDomain blockHead := ⟨by decide +kernel, by decide +kernel⟩
 
 theorem blockHead_hostBuilt_refused : ¬ SourceDomain blockHeadHostBuilt :=
-  fun h => by have := h.exposed; rw [show exposureFull blockHeadHostBuilt = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull blockHeadHostBuilt = false by decide +kernel] at this; cases this
 
 #guard (match runResult blockHead with | .ok (.atom 1) => true | _ => false)
 
@@ -1069,10 +1065,10 @@ def openThroughReference : Expr :=
 def openThroughReferenceHostBuilt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "A" (alg [] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem openThroughReference_sourceDomain : SourceDomain openThroughReference := ⟨by cbv, by cbv⟩
+theorem openThroughReference_sourceDomain : SourceDomain openThroughReference := ⟨by decide +kernel, by decide +kernel⟩
 
 theorem openThroughReference_hostBuilt_refused : ¬ SourceDomain openThroughReferenceHostBuilt :=
-  fun h => by have := h.exposed; rw [show exposureFull openThroughReferenceHostBuilt = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull openThroughReferenceHostBuilt = false by decide +kernel] at this; cases this
 
 #guard (match runResult openThroughReference with | .ok (.atom 1) => true | _ => false)
 
@@ -1085,10 +1081,10 @@ def enclosingOpen : Expr :=
 def enclosingOpenHostBuilt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem enclosingOpen_sourceDomain : SourceDomain enclosingOpen := ⟨by cbv, by cbv⟩
+theorem enclosingOpen_sourceDomain : SourceDomain enclosingOpen := ⟨by decide +kernel, by decide +kernel⟩
 
 theorem enclosingOpen_hostBuilt_refused : ¬ SourceDomain enclosingOpenHostBuilt :=
-  fun h => by have := h.exposed; rw [show exposureFull enclosingOpenHostBuilt = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull enclosingOpenHostBuilt = false by decide +kernel] at this; cases this
 
 #guard (match runResult enclosingOpen with | .ok (.atom 1) => true | _ => false)
 
@@ -1101,10 +1097,10 @@ def enclosingUnusedOpen : Expr :=
 def enclosingUnusedOpenHostBuilt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none), .resolve "Other"] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Other" (alg [] [] [publicProp "X" (alg [] [] [] [.num 2])] []), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "X") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem enclosingUnusedOpen_sourceDomain : SourceDomain enclosingUnusedOpen := ⟨by cbv, by cbv⟩
+theorem enclosingUnusedOpen_sourceDomain : SourceDomain enclosingUnusedOpen := ⟨by decide +kernel, by decide +kernel⟩
 
 theorem enclosingUnusedOpen_hostBuilt_refused : ¬ SourceDomain enclosingUnusedOpenHostBuilt :=
-  fun h => by have := h.exposed; rw [show exposureFull enclosingUnusedOpenHostBuilt = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull enclosingUnusedOpenHostBuilt = false by decide +kernel] at this; cases this
 
 #guard (match runResult enclosingUnusedOpen with | .ok (.atom 2) => true | _ => false)
 
@@ -1113,7 +1109,7 @@ theorem enclosingUnusedOpen_hostBuilt_refused : ¬ SourceDomain enclosingUnusedO
 def intermediateSource : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem intermediateSource_sourceDomain : SourceDomain intermediateSource := ⟨by cbv, by cbv⟩
+theorem intermediateSource_sourceDomain : SourceDomain intermediateSource := ⟨by decide +kernel, by decide +kernel⟩
 
 #guard (match runResult intermediateSource with | .ok (.atom 1) => true | _ => false)
 
@@ -1122,7 +1118,7 @@ theorem intermediateSource_sourceDomain : SourceDomain intermediateSource := ⟨
 def valueOnlyReference : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "Lib" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.resolve "Lib"))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.resolve "L") "Q" none) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem valueOnlyReference_sourceDomain : SourceDomain valueOnlyReference := ⟨by cbv, by cbv⟩
+theorem valueOnlyReference_sourceDomain : SourceDomain valueOnlyReference := ⟨by decide +kernel, by decide +kernel⟩
 
 #guard (match runResult valueOnlyReference with | .ok (.atom 1) => true | _ => false)
 
@@ -1131,7 +1127,7 @@ theorem valueOnlyReference_sourceDomain : SourceDomain valueOnlyReference := ⟨
 def namedMemberOnly : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "B" (.localCapturedAncestorParams ["y"]) (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [(.binary .add (.param "y") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.resolve "B") "Q" none) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem namedMemberOnly_sourceDomain : SourceDomain namedMemberOnly := ⟨by cbv, by cbv⟩
+theorem namedMemberOnly_sourceDomain : SourceDomain namedMemberOnly := ⟨by decide +kernel, by decide +kernel⟩
 
 #guard (match runResult namedMemberOnly with | .ok (.atom 1) => true | _ => false)
 
@@ -1140,7 +1136,7 @@ theorem namedMemberOnly_sourceDomain : SourceDomain namedMemberOnly := ⟨by cbv
 def blockHeadRelaxed : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.algorithmExpr (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [(.binary .add (.param "y") (.num 0))])) "Q" none) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem blockHeadRelaxed_sourceDomain : SourceDomain blockHeadRelaxed := ⟨by cbv, by cbv⟩
+theorem blockHeadRelaxed_sourceDomain : SourceDomain blockHeadRelaxed := ⟨by decide +kernel, by decide +kernel⟩
 
 #guard (match runResult blockHeadRelaxed with | .ok (.atom 1) => true | _ => false)
 
@@ -1152,7 +1148,7 @@ theorem blockHeadRelaxed_sourceDomain : SourceDomain blockHeadRelaxed := ⟨by c
 def runtimeReferenceOpen : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [.resolve "L", .resolve "Other"] [{ (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Other" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] []), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem runtimeReferenceOpen_sourceDomain : SourceDomain runtimeReferenceOpen := ⟨by cbv, by cbv⟩
+theorem runtimeReferenceOpen_sourceDomain : SourceDomain runtimeReferenceOpen := ⟨by decide +kernel, by decide +kernel⟩
 
 #guard (match runResult runtimeReferenceOpen with | .ok (.atom 1) => true | _ => false)
 
@@ -1162,7 +1158,7 @@ def intermediateCorrupt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" none) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
 theorem intermediateCorrupt_refused : ¬ SourceDomain intermediateCorrupt :=
-  fun h => by have := h.exposed; rw [show exposureFull intermediateCorrupt = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull intermediateCorrupt = false by decide +kernel] at this; cases this
 
 end AccessChecks
 
@@ -1202,10 +1198,10 @@ def openCrossingInside : Expr :=
 def openCrossingInsideHostBuilt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "L" (.alias none [] [] ((.dotCall (.dotCall (.resolve "Lib") "Mid" none) "Sub" none))), privateProp "Lib" (alg [] [] [publicProp "Mid" (alg ["p"] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["p"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "p") none false)) with requiredOwnerDepths := some [("p", some 0)] }, privateProp "B" (alg ["z"] [.resolve "L"] [] [(.binary .add (.resolve "Q") (.num 0))])] [(.call (.resolve "B") [.num 0])])] [.num 0])] [(.dotCall (.resolve "Lib") "Mid" (some [.param "y"]))])] [(.call (.resolve "F") [.num 5])])
 
-theorem openCrossingInside_sourceDomain : SourceDomain openCrossingInside := ⟨by cbv, by cbv⟩
+theorem openCrossingInside_sourceDomain : SourceDomain openCrossingInside := ⟨by decide +kernel, by decide +kernel⟩
 
 theorem openCrossingInside_hostBuilt_refused : ¬ SourceDomain openCrossingInsideHostBuilt :=
-  fun h => by have := h.exposed; rw [show exposureFull openCrossingInsideHostBuilt = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull openCrossingInsideHostBuilt = false by decide +kernel] at this; cases this
 
 #guard (match runResult openCrossingInside with | .ok (.atom 1) => true | _ => false)
 
@@ -1214,7 +1210,7 @@ theorem openCrossingInside_hostBuilt_refused : ¬ SourceDomain openCrossingInsid
 def valueCrossingOutside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "L" (.alias none [] [] ((.dotCall (.dotCall (.resolve "Lib") "Mid" none) "Sub" none))), privateProp "Lib" (alg [] [] [publicProp "Mid" (alg ["p"] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["p"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "p") none false)) with requiredOwnerDepths := some [("p", some 0)] }] [.num 0])] [.num 0]), privateProp "Box" (alg [] [] [publicProp "A" (alg [] [] [] [(.call (.resolve "if") [.boolLiteral false, (.binary .add (.dotCall (.resolve "L") "Q" none) (.num 0)), .num 7])])] [])] [(.dotCall (.resolve "Box") "A" none)])] [(.call (.resolve "F") [.num 5])])
 
-theorem valueCrossingOutside_sourceDomain : SourceDomain valueCrossingOutside := ⟨by cbv, by cbv⟩
+theorem valueCrossingOutside_sourceDomain : SourceDomain valueCrossingOutside := ⟨by decide +kernel, by decide +kernel⟩
 
 #guard (match runResult valueCrossingOutside with | .ok (.atom 7) => true | _ => false)
 
@@ -1223,7 +1219,7 @@ theorem valueCrossingOutside_sourceDomain : SourceDomain valueCrossingOutside :=
 def consultedOutside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.dotCall (.resolve "Lib") "Mid" none) "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Mid" (alg ["p"] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["p"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "p") none false)) with requiredOwnerDepths := some [("p", some 0)] }, privateProp "A" (alg ["z"] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [(.call (.resolve "A") [.num 0])])] [.num 0])] [(.dotCall (.resolve "Lib") "Mid" (some [.param "y"]))])] [(.call (.resolve "F") [.num 5])])
 
-theorem consultedOutside_sourceDomain : SourceDomain consultedOutside := ⟨by cbv, by cbv⟩
+theorem consultedOutside_sourceDomain : SourceDomain consultedOutside := ⟨by decide +kernel, by decide +kernel⟩
 
 #guard (match runResult consultedOutside with
   | .error e => (match innermost e with | .localOnlyProperty _ "Sub" _ _ => true | _ => false)
@@ -1234,7 +1230,7 @@ theorem consultedOutside_sourceDomain : SourceDomain consultedOutside := ⟨by c
 def untakenImpossible : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "R" (alg [] [] [] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.resolve "F") "A" none), .num 0])])] []), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.param "y") (.num 1))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.dotCall (.resolve "Box") "R" none)])
 
-theorem untakenImpossible_sourceDomain : SourceDomain untakenImpossible := ⟨by cbv, by cbv⟩
+theorem untakenImpossible_sourceDomain : SourceDomain untakenImpossible := ⟨by decide +kernel, by decide +kernel⟩
 
 #guard (match runResult untakenImpossible with | .ok (.atom 0) => true | _ => false)
 
@@ -1247,10 +1243,10 @@ def staticPrefixRuntimeOpen : Expr :=
 def staticPrefixRuntimeOpenHostBuilt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [.resolve "L", .resolve "Other"] [{ (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.dotCall (.resolve "Lib") "Sub" none) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "Other" (alg [] [] [publicProp "Z" (alg [] [] [] [.num 2])] []), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Z") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem staticPrefixRuntimeOpen_sourceDomain : SourceDomain staticPrefixRuntimeOpen := ⟨by cbv, by cbv⟩
+theorem staticPrefixRuntimeOpen_sourceDomain : SourceDomain staticPrefixRuntimeOpen := ⟨by decide +kernel, by decide +kernel⟩
 
 theorem staticPrefixRuntimeOpen_hostBuilt_refused : ¬ SourceDomain staticPrefixRuntimeOpenHostBuilt :=
-  fun h => by have := h.exposed; rw [show exposureFull staticPrefixRuntimeOpenHostBuilt = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull staticPrefixRuntimeOpenHostBuilt = false by decide +kernel] at this; cases this
 
 #guard (match runResult staticPrefixRuntimeOpen with | .ok (.atom 2) => true | _ => false)
 
@@ -1263,10 +1259,10 @@ def blockHeadedOpen : Expr :=
 def blockHeadedOpenHostBuilt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [.resolve "L"] [privateProp "L" (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 3)] }] [.num 0])] [])) "Sub" none))), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5])])
 
-theorem blockHeadedOpen_sourceDomain : SourceDomain blockHeadedOpen := ⟨by cbv, by cbv⟩
+theorem blockHeadedOpen_sourceDomain : SourceDomain blockHeadedOpen := ⟨by decide +kernel, by decide +kernel⟩
 
 theorem blockHeadedOpen_hostBuilt_refused : ¬ SourceDomain blockHeadedOpenHostBuilt :=
-  fun h => by have := h.exposed; rw [show exposureFull blockHeadedOpenHostBuilt = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull blockHeadedOpenHostBuilt = false by decide +kernel] at this; cases this
 
 #guard (match runResult blockHeadedOpen with | .ok (.atom 5) => true | _ => false)
 
@@ -1408,7 +1404,7 @@ def writtenLoadDescendant : Expr :=
 theorem oneModule_sourceDomain :
     SourceDomain twoHolders ∧ SourceDomain holderAndWrittenLoad ∧ SourceDomain memberHolder ∧
       SourceDomain descendant ∧ SourceDomain descendantReference ∧ SourceDomain writtenLoadDescendant :=
-  ⟨⟨by cbv, by cbv⟩, ⟨by cbv, by cbv⟩, ⟨by cbv, by cbv⟩, ⟨by cbv, by cbv⟩, ⟨by cbv, by cbv⟩, ⟨by cbv, by cbv⟩⟩
+  ⟨⟨by decide +kernel, by decide +kernel⟩, ⟨by decide +kernel, by decide +kernel⟩, ⟨by decide +kernel, by decide +kernel⟩, ⟨by decide +kernel, by decide +kernel⟩, ⟨by decide +kernel, by decide +kernel⟩, ⟨by decide +kernel, by decide +kernel⟩⟩
 
 /-- `open A, B` / `A = load('x.kat')` / `B = load('y.kat')` / `X`, two canonical URLs serving the bytes
     `public X = 5`: `LeanAstEncoder`'s encoding of the front end's tree of the same source with the
@@ -1668,14 +1664,14 @@ def captureWitnessHostBuiltEscaped : Expr :=
 def captureTwoModulesHostBuilt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.module 1)) (alg [] [] [{ (publicProp "X" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.num 5]))) with identity := some (.shared 0) }] [])), privateProp "B" (Algorithm.withDeclarationId (some (.module 2)) (alg [] [] [{ (publicProp "X" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.num 5]))) with identity := some (.shared 0) }] [])), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none), .resolve "A", .resolve "B"] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.param "y") (.num 0))])) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "R" (alg [] [] [] [(.binary .add (.resolve "X") (.num 0))])] [.resolve "R"])] [(.call (.resolve "F") [.num 7])])
 
-theorem captureWitness_sourceDomain : SourceDomain captureWitness := ⟨by cbv, by cbv⟩
+theorem captureWitness_sourceDomain : SourceDomain captureWitness := ⟨by decide +kernel, by decide +kernel⟩
 
 /-- **The model refuses the copy without `R`'s requirement** (the baseline model admitted it). -/
 theorem captureWitness_hostBuilt_refused : ¬ SourceDomain captureWitnessHostBuilt :=
-  fun h => by have := h.exposed; rw [show exposureFull captureWitnessHostBuilt = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull captureWitnessHostBuilt = false by decide +kernel] at this; cases this
 
 /-- The control: over two module identities nothing is selected, and the same copy is admitted. -/
-theorem captureTwoModules_hostBuilt_sourceDomain : SourceDomain captureTwoModulesHostBuilt := ⟨by cbv, by cbv⟩
+theorem captureTwoModules_hostBuilt_sourceDomain : SourceDomain captureTwoModulesHostBuilt := ⟨by decide +kernel, by decide +kernel⟩
 
 #guard (match runResult captureWitness with | .ok (.atom 5) => true | _ => false)
 
@@ -1723,14 +1719,14 @@ def nestedCall : List Expr := [(.call (.resolve "G") [.num 7])]
 /-- The rows `G(7), G.R`. -/
 def nestedCallThenRead : List Expr := [(.call (.resolve "G") [.num 7]), .dotCall (.resolve "G") "R" none]
 
-theorem selfNested_sourceDomain : SourceDomain (selfNested 0 true nestedCall) := ⟨by cbv, by cbv⟩
+theorem selfNested_sourceDomain : SourceDomain (selfNested 0 true nestedCall) := ⟨by decide +kernel, by decide +kernel⟩
 
 /-- One provider inside the module too: the copy without `R`'s requirement is refused. -/
 theorem selfNested_hostBuilt_refused : ¬ SourceDomain (selfNested 0 false nestedCall) :=
-  fun h => by have := h.exposed; rw [show exposureFull (selfNested 0 false nestedCall) = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull (selfNested 0 false nestedCall) = false by decide +kernel] at this; cases this
 
 /-- The control: `P` a second module identity. Two providers select nothing; the copy is admitted. -/
-theorem selfNested_twoModules_sourceDomain : SourceDomain (selfNested 1 false nestedCall) := ⟨by cbv, by cbv⟩
+theorem selfNested_twoModules_sourceDomain : SourceDomain (selfNested 1 false nestedCall) := ⟨by decide +kernel, by decide +kernel⟩
 
 #guard (match runResult (selfNested 0 true nestedCall) with | .ok (.atom 5) => true | _ => false)
 #guard (match runResult (selfNested 0 true nestedCallThenRead) with
@@ -1877,21 +1873,21 @@ def carrierRow : Expr :=
 def carrierRowOrdinary : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "W" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "M" ((.alias none [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "W" (alg [] [] [] [.num 5])] [])] (.resolve "W") none false))] [(.binary .add (.resolve "M") (.num 0))])] [(.call (.resolve "F") [.num 7])])
 
-theorem carrierMember_sourceDomain : SourceDomain carrierMember := ⟨by cbv, by cbv⟩
+theorem carrierMember_sourceDomain : SourceDomain carrierMember := ⟨by decide +kernel, by decide +kernel⟩
 
-theorem carrierRow_sourceDomain : SourceDomain carrierRow := ⟨by cbv, by cbv⟩
+theorem carrierRow_sourceDomain : SourceDomain carrierRow := ⟨by decide +kernel, by decide +kernel⟩
 
 /-- The ordinary carrier's reader `A` reads the holder's `Q` and declares only `k`: refused. -/
 theorem carrierMember_ordinary_refused : ¬ SourceDomain carrierMemberOrdinary :=
-  fun h => by have := h.exposed; rw [show exposureFull carrierMemberOrdinary = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull carrierMemberOrdinary = false by decide +kernel] at this; cases this
 
 /-- The ordinary carrier's row is the holder's `W`, which requires `y`; `M` is exported: refused. -/
 theorem carrierRow_ordinary_refused : ¬ SourceDomain carrierRowOrdinary :=
-  fun h => by have := h.exposed; rw [show exposureFull carrierRowOrdinary = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull carrierRowOrdinary = false by decide +kernel] at this; cases this
 
 /-- The inside of an alias-rooted module is still checked: its reader without its requirement is refused. -/
 theorem carrierMember_exported_refused : ¬ SourceDomain carrierMemberExported :=
-  fun h => by have := h.exposed; rw [show exposureFull carrierMemberExported = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull carrierMemberExported = false by decide +kernel] at this; cases this
 
 -- Production: the module reads its own opened member. The ordinary carrier's ROW is its holder's `W`,
 -- a reference that owns no cache entry and is chased where it is read. Its MEMBER reader `A` is a
@@ -2081,23 +2077,23 @@ def paramRowBlock (id : Option PropertyIdentity) : Expr :=
 
 /-- The ordinary alias's row requires its holder's `y`: the exported copy is refused. -/
 theorem rowReadsHolder_ordinary_refused : ¬ SourceDomain (rowReadsHolder ordinary) :=
-  fun h => by have := h.exposed; rw [show exposureFull (rowReadsHolder ordinary) = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull (rowReadsHolder ordinary) = false by decide +kernel] at this; cases this
 
 /-- **The module root's row sees no level of its holder**: it requires nothing of `F`. (Before the
     cut the model refused this tree, charging the holder's `Q`.) -/
-theorem rowReadsHolder_module_sourceDomain : SourceDomain (rowReadsHolder moduleRoot) := ⟨by cbv, by cbv⟩
+theorem rowReadsHolder_module_sourceDomain : SourceDomain (rowReadsHolder moduleRoot) := ⟨by decide +kernel, by decide +kernel⟩
 
 /-- The same of a root written inline: neither the body it is written in nor a level above it is
     seen. The ordinary alias written there requires `y` of `G`, whose exported copy is refused. -/
-theorem inlineRowReadsWriter_module_sourceDomain : SourceDomain (inlineRowReadsWriter moduleRoot) := ⟨by cbv, by cbv⟩
+theorem inlineRowReadsWriter_module_sourceDomain : SourceDomain (inlineRowReadsWriter moduleRoot) := ⟨by decide +kernel, by decide +kernel⟩
 
 theorem inlineRowReadsWriter_ordinary_refused : ¬ SourceDomain (inlineRowReadsWriter ordinary) :=
-  fun h => by have := h.exposed; rw [show exposureFull (inlineRowReadsWriter ordinary) = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull (inlineRowReadsWriter ordinary) = false by decide +kernel] at this; cases this
 
 /-- The same of a member of an alias root, as of a member of a block root. -/
 theorem memberReadsHolder_module_sourceDomain :
     SourceDomain (memberReadsHolder moduleRoot) ∧ SourceDomain (memberReadsHolderBlock moduleRoot) :=
-  ⟨⟨by cbv, by cbv⟩, ⟨by cbv, by cbv⟩⟩
+  ⟨⟨by decide +kernel, by decide +kernel⟩, ⟨by decide +kernel, by decide +kernel⟩⟩
 
 #guard !exposureFull (memberReadsHolder ordinary)
 #guard !exposureFull (memberReadsHolderBlock ordinary)
@@ -2123,7 +2119,7 @@ theorem moduleRoot_paramRow_requires_nothing :
     ownerIndex? [holder] "y" = some 0 ∧
       reqAlg ⟨false, true, false⟩ [holder] [] (some "A") (.alias none [] [] (.param "y") (some (.module 1)) true) = [] ∧
       reqAlg ⟨false, true, false⟩ [holder] [] (some "A") (.alias none [] [] (.param "y") none true) = [("y", 0)] := by
-  refine ⟨by cbv, by cbv, by cbv⟩
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 end ReferenceRootCut
 
@@ -2273,16 +2269,16 @@ def call : List Expr := [.call (.resolve "F") [.num 7]]
 /-- The rows `F(7), F.R`. -/
 def callThenRead : List Expr := [.call (.resolve "F") [.num 7], .dotCall (.resolve "F") "R" none]
 
-theorem capture_sourceDomain : SourceDomain (capture one one true call) := ⟨by cbv, by cbv⟩
+theorem capture_sourceDomain : SourceDomain (capture one one true call) := ⟨by decide +kernel, by decide +kernel⟩
 
 /-- **One provider outside a module too: the copy without `R`'s requirement is refused** (the model
     admitted it while two holders of one shared declaration were two providers). -/
 theorem capture_hostBuilt_refused : ¬ SourceDomain (capture one one false call) :=
-  fun h => by have := h.exposed; rw [show exposureFull (capture one one false call) = false by cbv] at this; cases this
+  fun h => by have := h.exposed; rw [show exposureFull (capture one one false call) = false by decide +kernel] at this; cases this
 
 /-- The control: over two declarations nothing is selected, and the same copy is admitted. -/
 theorem capture_twoDeclarations_sourceDomain :
-    SourceDomain (capture one (xBlock (some (.shared 8))) false call) := ⟨by cbv, by cbv⟩
+    SourceDomain (capture one (xBlock (some (.shared 8))) false call) := ⟨by decide +kernel, by decide +kernel⟩
 
 #guard answers 5 (capture one one true call)
 #guard (match runResult (capture one one true callThenRead) with
