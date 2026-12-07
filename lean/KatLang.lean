@@ -4322,6 +4322,71 @@ mutual
   decreasing_by validation_decreasing
 end
 
+/- AN ACTIVATED HOST LEVEL IN A PROGRAM AS RECEIVED (owner decision of 2026-12-07, option 2):
+   whether a tree holds, anywhere, a scope level whose identity slot carries a host-scope token
+   (`PropertyIdentity.hostToken?`) and that also carries a runtime activation. Such a level is
+   misplaced (`HostProvenanceScan.level`), but identification gives every scope level no activation
+   (`identifyPropertyScope`), so the public admission check of the identified program cannot see it;
+   the incoming check reads it on the tree as received (`checkIncomingProgram`). The scan reads every
+   part of the tree the host provenance scan reads — expressions, algorithm bodies, opens,
+   properties, clause-family branches, alias targets and host-built parent scopes with their output
+   rows and branches. A level with an activation and no host token, and a host level with no
+   activation, are not matched. -/
+mutual
+  /-- Whether an algorithm holds an activated host level in one of its parts. -/
+  def Algorithm.holdsActivatedHostLevel : Algorithm -> Bool
+    | .mk p _ op pr out _ =>
+        ScopeCtx.parentHoldsActivatedHostLevel p || (op.map Expr.holdsActivatedHostLevel).any id
+          || (pr.map (fun prop => prop.alg.holdsActivatedHostLevel)).any id
+          || (out.map Expr.holdsActivatedHostLevel).any id
+    | .builtin _ => false
+    | .conditional p op branches _ =>
+        ScopeCtx.parentHoldsActivatedHostLevel p || (op.map Expr.holdsActivatedHostLevel).any id
+          || (branches.map (fun branch => branch.body.holdsActivatedHostLevel)).any id
+    | .alias p op pr target _ _ =>
+        ScopeCtx.parentHoldsActivatedHostLevel p || (op.map Expr.holdsActivatedHostLevel).any id
+          || (pr.map (fun prop => prop.alg.holdsActivatedHostLevel)).any id
+          || target.holdsActivatedHostLevel
+  termination_by a => sizeOf a
+  decreasing_by validation_decreasing
+
+  /-- Whether a parent scope chain holds an activated host level: a level carrying both a host token
+      and an activation, or one in a level's opens, properties, output rows or branches, or in an
+      outer level. -/
+  def ScopeCtx.parentHoldsActivatedHostLevel : Option ScopeCtx -> Bool
+    | none => false
+    | some (.mk parent? _ op pr out branches activation identity) =>
+        (activation.isSome && (PropertyIdentity.hostToken? identity).isSome)
+          || ScopeCtx.parentHoldsActivatedHostLevel parent? || (op.map Expr.holdsActivatedHostLevel).any id
+          || (pr.map (fun prop => prop.alg.holdsActivatedHostLevel)).any id
+          || (out.map Expr.holdsActivatedHostLevel).any id
+          || (branches.map (fun branch => branch.body.holdsActivatedHostLevel)).any id
+  termination_by p => sizeOf p
+  decreasing_by validation_decreasing
+
+  /-- Whether an expression holds an activated host level in one of its blocks. -/
+  def Expr.holdsActivatedHostLevel : Expr -> Bool
+    | .algorithmExpr alg => alg.holdsActivatedHostLevel
+    | .unary _ operand => operand.holdsActivatedHostLevel
+    | .binary _ left right => left.holdsActivatedHostLevel || right.holdsActivatedHostLevel
+    | .comparison first links =>
+        first.holdsActivatedHostLevel || (links.map (fun link => link.operand.holdsActivatedHostLevel)).any id
+    | .index target selectors =>
+        target.holdsActivatedHostLevel || (selectors.map Expr.holdsActivatedHostLevel).any id
+    | .sequenceConstruct left right => left.holdsActivatedHostLevel || right.holdsActivatedHostLevel
+    | .sequenceSpread operand => operand.holdsActivatedHostLevel
+    | .listLiteral items => (items.map Expr.holdsActivatedHostLevel).any id
+    | .capture rows => (rows.map Expr.holdsActivatedHostLevel).any id
+    | .call fn args => fn.holdsActivatedHostLevel || (args.map Expr.holdsActivatedHostLevel).any id
+    | .dotMember target _ fallback args? =>
+        target.holdsActivatedHostLevel || fallback.holdsActivatedHostLevel || (match args? with
+          | none => false
+          | some args => (args.map Expr.holdsActivatedHostLevel).any id)
+    | .param _ | .num _ | .stringLiteral _ | .boolLiteral _ | .emptySequence _ | .resolve _ => false
+  termination_by e => sizeOf e
+  decreasing_by validation_decreasing
+end
+
 namespace ScopeCtx
   def parent : ScopeCtx -> Option ScopeCtx
     | .mk p _ _ _ _ _ _ _ => p
@@ -16784,7 +16849,10 @@ def aliasDeclarationFieldViolation? (e : Expr) : Option AdmissionViolation :=
     with one token are indistinguishable here); the C# encoder's reference map owns it
     (`LeanAstEncoder`). Then the alias declaration rule (`aliasDeclarationViolation?`, FWD-03): one
     declaration identity in one declaring scope names one written alias target. A misplaced token
-    is `hostMisplaced` and an incoherent one `hostIncoherent` with that token. -/
+    is `hostMisplaced` and an incoherent one `hostIncoherent` with that token. The public run applies
+    this check to the IDENTIFIED program, where every scope level has no activation
+    (`identifyPropertyScope`); a host level that carries an activation is refused with
+    `hostMisplaced` on the tree as received, before identification (`checkIncomingProgram`). -/
 def hostProvenanceViolation? (e : Expr) : Option AdmissionViolation :=
   let scan := ((scanHostProvenanceExpr e).run {}).2
   if scan.misplaced then some .hostMisplaced
@@ -16842,7 +16910,8 @@ def validateExplicitParamOutputInvariant (a : Algorithm) (name : Ident := "condi
     then `validateExprTree` over the whole tree, its alias count read once. Its result is the first
     violation in that order, or success. `withAdmittedProgram` applies it to the identified program
     through `validateExplicitParamOutputInvariantExpr` before the public and corpus runners take
-    their root step. The separate algorithm-level check applies the same host and alias rules. -/
+    their root step, after the incoming check of the program as received (`checkIncomingProgram`).
+    The separate algorithm-level check applies the same host and alias rules. -/
 def checkProgramAdmission (e : Expr) : Except AdmissionViolation Unit := do
   if let some violation := hostProvenanceViolation? e then
     .error violation
@@ -16859,6 +16928,23 @@ def checkProgramAdmission (e : Expr) : Except AdmissionViolation Unit := do
 def validateExplicitParamOutputInvariantExpr (e : Expr) : EvalM Unit :=
   monadLift ((checkProgramAdmission e).mapError AdmissionViolation.toError)
 
+/-- THE INCOMING CHECK of a program AS RECEIVED, pure (owner decision of 2026-12-07, option 2): a
+    host-scope token on a scope level that also carries a runtime activation is misplaced
+    (`Expr.holdsActivatedHostLevel`), and the program is refused with `hostMisplaced`, the violation
+    the host provenance check reports for that level on the tree as written
+    (`hostProvenanceViolation?`). It reads the tree before identification, which gives every scope
+    level no activation (`identifyPropertyScope`) and so hides the combination from the public
+    admission check of the identified program. An untagged level with an activation is not refused
+    here: identification normalizes it, as before. Public C# hosts cannot set `ScopeCtx.Activation`.
+    `LeanAstEncoder` rejects a scope carrying an owner or activation before assigning a host token. -/
+def checkIncomingProgram (e : Expr) : Except AdmissionViolation Unit :=
+  if e.holdsActivatedHostLevel then .error .hostMisplaced else pure ()
+
+/-- The incoming check (`checkIncomingProgram`), translated by `AdmissionViolation.toError`, under
+    ONE explicit lift into `EvalM`, which reads and writes no evaluator state. -/
+def validateIncomingProgram (e : Expr) : EvalM Unit :=
+  monadLift ((checkIncomingProgram e).mapError AdmissionViolation.toError)
+
 /- Allocate declaration identities once, before execution. Lean ASTs are
     immutable values: two different declarations can have identical bodies,
     so `reprStr` alone cannot identify them. These numbers identify written
@@ -16868,7 +16954,9 @@ def validateExplicitParamOutputInvariantExpr (e : Expr) : EvalM Unit :=
     included — is kept verbatim (`identifyPropertyScope`), so the pass never mints or drops host
     provenance; a misplaced `host` identity on an algorithm or a property is kept too, for the
     pre-evaluation validation to refuse (`hostProvenanceViolation?`) instead of being silently
-    renamed. -/
+    renamed. A scope level's activation is NOT kept: the pass gives every level none, so the
+    incoming check reads a host level's activation on the program as received, before this pass
+    (`checkIncomingProgram`, `withAdmittedProgram`). -/
 
 /-- The declaration identity identification gives an ALGORITHM and the next fresh number: a
     supplied `shared`, `module`, owned-view or `host` identity survives unchanged, anything else takes the next
@@ -17040,13 +17128,16 @@ def missingRootInputsWith {α : Type} (evalRows : Algorithm → EvalM CountedRes
 def missingRootInputs {α : Type} (wired : Algorithm) (rootRows : RootRowInputs) (ctx : EvalCtx) : EvalM α :=
   missingRootInputsWith (fun root => evalAlgOutputCountedCore root ctx []) wired rootRows
 
-/-- THE ADMISSION PREFIX of a program run: declaration identification (`identifyPropertyExpr`), then
-    the public admission entry (`validateExplicitParamOutputInvariantExpr`) on the identified
-    program, and only then `run` over the identified program. A refused program ends the run with
-    its check's translated violation before `run` starts, and admission reads and writes no
-    evaluator state (`KatLangArityLaws/ValidationFrame`: `withAdmittedProgram_runState`).
+/-- THE ADMISSION PREFIX of a program run: the incoming check of the program as received
+    (`validateIncomingProgram`: a host level that carries an activation, which identification would
+    clear), then declaration identification (`identifyPropertyExpr`), then the public admission
+    entry (`validateExplicitParamOutputInvariantExpr`) on the identified program, and only then `run`
+    over the identified program. A refused program ends the run with its check's translated
+    violation before `run` starts, and admission reads and writes no evaluator state
+    (`KatLangArityLaws/ValidationFrame`: `withAdmittedProgram_runState`).
     `runResultM` and the corpus definitions of `runCountedM` share this prefix. -/
 def withAdmittedProgram {α : Type} (e : Expr) (run : Expr → EvalM α) : EvalM α := do
+  validateIncomingProgram e
   let e := (identifyPropertyExpr e).run' 0
   validateExplicitParamOutputInvariantExpr e
   run e

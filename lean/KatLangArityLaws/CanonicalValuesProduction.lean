@@ -209,7 +209,7 @@ theorem public_canonical (e : Expr) (rootRows : RootRowInputs) :
         (fun r => canon r) := fun e'' =>
     CSound.bind (production_canonical (.evalRunValue e'' { callStack := [preludeAlg] } []) canon_nil)
       (fun v hv => exportRunValue_canon hv)
-  cases checkProgramAdmission e' with
+  cases ValidationFrame.admitReceived e with
   | error err => exact ⟨hs, fun r h => by cases h⟩
   | ok u =>
     cases u

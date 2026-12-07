@@ -50,7 +50,8 @@ it to a semantic notion of target equality, and nothing here changes the rule.
   For occurrences under one declaring chain, `conflictExpr_one_level_iff` characterizes all pairs
   by callable declaration alone, without a first-occurrence or transitivity premise. The results for
   the public run, which refuses with its entry state (`public_refused_context`,
-  `public_refused_first_conflict`), use the traversal of the identified expression.
+  `public_refused_first_conflict`, the latter for a received program that holds no activated host
+  level), use the traversal of the identified expression.
 * **Controls** (§ 7). Occurrences under distinct identified declaring levels, distinct
   activations or distinct declarations never pair, whatever their targets
   (`sameBinding_distinct_levels`, `sameBinding_distinct_activations`,
@@ -719,11 +720,13 @@ theorem public_refused_context (e : Expr) (rootRows : RootRowInputs) (s : EvalSt
   public_refused_aliasDeclaration e rootRows s
     (conflictExpr_context _ pre mid post a b h hfirst hctx hdis)
 
-/-- **THE PUBLIC REFUSAL NAMES THE FIRST CONFLICT.** With a clean host-token scan, on the
-    transitivity domain, the public run refuses with the message that names the first written target
-    of the binding and the first target in traversal order that disagrees with it. -/
+/-- **THE PUBLIC REFUSAL NAMES THE FIRST CONFLICT.** For a received program with no activated host
+    level (which the incoming check refuses first) and a clean host-token scan, on the transitivity
+    domain, the public run refuses with the message that names the first written target of the
+    binding and the first target in traversal order that disagrees with it. -/
 theorem public_refused_first_conflict (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
     (pre₁ pre₂ post : List AliasDeclarationOccurrence) (a b : AliasDeclarationOccurrence)
+    (incoming : e.holdsActivatedHostLevel = false)
     (hm : ((scanHostProvenanceExpr (identified e)).run {}).2.misplaced = false)
     (hc : ((scanHostProvenanceExpr (identified e)).run {}).2.conflict = none)
     (h : occurrences (identified e) = pre₁ ++ a :: pre₂ ++ b :: post)
@@ -735,7 +738,7 @@ theorem public_refused_first_conflict (e : Expr) (rootRows : RootRowInputs) (s :
     (runResultM e rootRows).runState s =
       (.error (.illegalInEval (aliasDeclarationConflictMessage
         (aliasDeclarationTargetName a.target) (aliasDeclarationTargetName b.target))), s) :=
-  public_refused_aliasDeclaration_exact e rootRows s a.target b.target hm hc
+  public_refused_aliasDeclaration_exact e rootRows s a.target b.target incoming hm hc
     (conflictExpr_first_conflict _ pre₁ pre₂ post a b h hT hclean hfirst hab hdis)
 
 /-! ## 7. Controls: distinct levels and traversal order

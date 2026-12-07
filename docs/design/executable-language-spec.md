@@ -322,8 +322,9 @@ The six evaluation artifacts above embed the same observation machinery (`neutra
 `errCategory`, `runCountedM`, `obs`, and Q-67's `sharedError`/`errorObs`),
 emitted from the single C# constant `LeanObsTemplate.SharedDefinitions`. The
 counted runner `runCountedM` admits its program through the model's admission
-prefix `withAdmittedProgram` (declaration identification, then the public
-admission entry), the ONE definition `runResultM` uses too, so a change to that
+prefix `withAdmittedProgram` (the incoming check of the program as received,
+declaration identification, then the public admission entry), the ONE
+definition `runResultM` uses too, so a change to that
 prefix needs no regeneration; only its root step, which keeps the emitted count,
 is its own. The helpers observe a `ProgramCase`: a program with the root-row
 input facts its elaborated root carries (Q-42, Lean `RootRowInputs`). A case definition stays a plain

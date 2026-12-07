@@ -1613,7 +1613,7 @@ theorem public_entry_minted (e : Expr) (rows : RootRowInputs) (w : MintWorld) :
   simp only [ValidationFrame.runResultWith_split_pure]
   have hid := identified_minted w e 0
   generalize (identifyPropertyExpr e).run' 0 = prepared at hid ⊢
-  cases checkProgramAdmission prepared with
+  cases ValidationFrame.admitReceived e with
   | error v => exact .inl ⟨v.toError, fun _ _ => rfl⟩
   | ok admitted =>
     cases admitted

@@ -5,9 +5,9 @@ open KatLang KatLang.EvaluatorCore
 /-!
 # R7-FU-01: the public-entry bridge for `runResultM`
 
-`runResultM` (`lean/KatLang.lean`) identifies and validates the program before the root step,
-through `withAdmittedProgram`, the prefix it shares with the corpus definitions of `runCountedM`.
-The value path calls `evalRunValue` and passes its result to `exportRunValue`. Its projections
+`runResultM` (`lean/KatLang.lean`) checks the program as received, then identifies and validates
+it before the root step, through `withAdmittedProgram`, the prefix it shares with the corpus
+definitions of `runCountedM`. The value path calls `evalRunValue` and passes its result to `exportRunValue`. Its projections
 `runResultWithState`/`runResult`/`runFlat` drop the state on an error, so every state claim here
 is made over `(runResultM e rootRows).runState s`, for EVERY root-row input facts `rootRows`
 (Q-42; a host-built tree passes none).
@@ -38,10 +38,11 @@ by `rfl`, so any drift of `runResultM` breaks this module. Over it, with standar
 
 THE PREFIX. Identification (`identifyPropertyExpr`) and root wiring (`wireToCaller`) are total
 since FG-I1, validation (`validateExplicitParamOutputInvariantExpr` → `validate*Tree`, `aliasCount`,
-`staticChain` and the host-provenance scan) since E-6 Tier 2 (November 2026). The theorems below
-were proved PARAMETRIC in all three and stay so: the proofs never unfold them, they case-split on
-whatever outcome and state the validator yields and whatever tree identification yields
-(`runResultWith_oneCall`), and they assume no reachable-state, address or admission premise. What
+`staticChain` and the host-provenance scan) since E-6 Tier 2 (November 2026), and so is the incoming
+check of the program as received (`validateIncomingProgram`, owner decision of 2026-12-07,
+option 2). The theorems below were proved PARAMETRIC in the prefix and stay so: the proofs never
+unfold it, they case-split on whatever outcome and state the incoming check and the validator yield
+and whatever tree identification yields (`runResultWith_oneCall`), and they assume no reachable-state, address or admission premise. What
 validation DOES is `ValidationFrame`: it is the lift of the pure public admission check
 `checkProgramAdmission`, translated by `AdmissionViolation.toError`, so it returns that check's
 translated outcome and its entry state (`validate_runState`), fails only with a `ValidatorError`
@@ -81,6 +82,7 @@ theorem incomplete_iff {α : Type} (o : Except Error α) : Incomplete o ↔ o = 
     answer `rec` at its root call: the run-value call `evalRunValue`, written in both value
     branches, or the earlier rows of a root with a missing input (`missingRootInputsWith`, Q-42). -/
 def runResultWith (rec : EvalRec) (e : Expr) (rootRows : RootRowInputs := []) : EvalM Result := do
+  validateIncomingProgram e
   let e := (identifyPropertyExpr e).run' 0
   validateExplicitParamOutputInvariantExpr e
   let ctx : EvalCtx := { callStack := [preludeAlg] }
@@ -171,8 +173,9 @@ def rootRun (rec : EvalRec) (e : Expr) (rootRows : RootRowInputs := []) : EvalM 
 
 theorem runResultWith_split (rec : EvalRec) (e : Expr) (rootRows : RootRowInputs) :
     runResultWith rec e rootRows =
-      validateExplicitParamOutputInvariantExpr ((identifyPropertyExpr e).run' 0) >>= fun _ =>
-        rootRun rec ((identifyPropertyExpr e).run' 0) rootRows := by
+      validateIncomingProgram e >>= fun _ =>
+        validateExplicitParamOutputInvariantExpr ((identifyPropertyExpr e).run' 0) >>= fun _ =>
+          rootRun rec ((identifyPropertyExpr e).run' 0) rootRows := by
   unfold runResultWith rootRun
   generalize (identifyPropertyExpr e).run' 0 = e'
   cases e' <;> rfl
@@ -261,16 +264,31 @@ theorem rootRun_shape (e : Expr) (rootRows : RootRowInputs) :
 theorem runResultWith_oneCall (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
     OneCallAt (fun rec => runResultWith rec e rootRows) s := by
   have hsplit : ∀ rec : EvalRec, (runResultWith rec e rootRows).runState s =
-      match (validateExplicitParamOutputInvariantExpr ((identifyPropertyExpr e).run' 0)).runState s with
-      | (.ok _, t) => (rootRun rec ((identifyPropertyExpr e).run' 0) rootRows).runState t
-      | (.error err, t) => (.error err, t) := fun rec => by
+      match (validateIncomingProgram e).runState s with
+      | (.error err, t₀) => (.error err, t₀)
+      | (.ok _, t₀) =>
+        match (validateExplicitParamOutputInvariantExpr ((identifyPropertyExpr e).run' 0)).runState t₀ with
+        | (.ok _, t) => (rootRun rec ((identifyPropertyExpr e).run' 0) rootRows).runState t
+        | (.error err, t) => (.error err, t) := fun rec => by
     rw [runResultWith_split, EvalM.bind_runState]
-    rcases (validateExplicitParamOutputInvariantExpr ((identifyPropertyExpr e).run' 0)).runState s with ⟨o, t⟩
-    cases o <;> rfl
+    rcases (validateIncomingProgram e).runState s with ⟨o₀, t₀⟩
+    cases o₀ with
+    | error => rfl
+    | ok =>
+      dsimp only
+      rw [EvalM.bind_runState]
+      rcases (validateExplicitParamOutputInvariantExpr ((identifyPropertyExpr e).run' 0)).runState t₀ with ⟨o, t⟩
+      cases o <;> rfl
   unfold OneCallAt
   simp only [hsplit]
   generalize (identifyPropertyExpr e).run' 0 = e'
-  generalize (validateExplicitParamOutputInvariantExpr e').runState s = v
+  generalize (validateIncomingProgram e).runState s = v₀
+  rcases v₀ with ⟨o₀, t₀⟩
+  cases o₀ with
+  | error err => exact .inl (fun _ _ => rfl)
+  | ok _ =>
+  dsimp only
+  generalize (validateExplicitParamOutputInvariantExpr e').runState t₀ = v
   rcases v with ⟨o, t⟩
   cases o with
   | error err => exact .inl (fun _ _ => rfl)

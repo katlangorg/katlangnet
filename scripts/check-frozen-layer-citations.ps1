@@ -65,6 +65,12 @@ $claims = @(
         'targetOnlyWithAdmittedProgram_eq', 'targetOnlyRunResultM_eq', 'runResultM_runState_targetOnly'
         'Witness.program'
     )
+    New-FrozenClaim 'E-6' 'HostActivationAdmission' 'KatLang.HostActivationAdmission' @(
+        'identifiedOnlyWithAdmittedProgram', 'identifiedOnlyRunResultM'
+        'identifiedOnlyWithAdmittedProgram_runState', 'withAdmittedProgram_runState_identifiedOnly'
+        'identifiedOnlyWithAdmittedProgram_eq', 'identifiedOnlyRunResultM_eq', 'runResultM_runState_identifiedOnly'
+        'Witness.refused'
+    )
     New-FrozenClaim 'E-27' 'BodyAdmission' 'KatLang.BodyAdmission' @(
         'legacyReadRows_eq', 'legacyPreparedCore_eq', 'legacyExplicitItems_eq', 'step_eq_legacy'
         'fuel_eq_legacy'
@@ -216,6 +222,7 @@ $claims = @(
         'AdmissionViolation', 'AdmissionViolation.internalMaterializer', 'AdmissionViolation.aliasDeclarationFieldConflict'
         'checkProgramAdmission'
         'checkAlgorithmAdmission', 'LazyList.callbackCell'
+        'withAdmittedProgram', 'checkIncomingProgram', 'Expr.holdsActivatedHostLevel'
     )
     New-SectionClaim 'PureAdmission' 'KatLang.PureAdmission' @(
         'legacyBranchArities_eq', 'legacyAlgorithmTree_eq', 'legacyScopeTree_eq', 'legacyExprTree_eq'
@@ -258,8 +265,15 @@ $claims = @(
         'targetOnlyValidate_eq', 'targetOnlyWithAdmittedProgram_eq', 'targetOnlyRunResultM_eq'
         'checkProgramAdmission_eq_targetOnly', 'withAdmittedProgram_runState_targetOnly', 'runResultM_runState_targetOnly'
     )
+    New-SectionClaim 'HostActivationAdmission' 'KatLang' @(
+        'HostActivationAdmission.Witness.refused'
+    )
+    New-SectionClaim 'HostActivationAdmission' 'KatLang.HostActivationAdmission' @(
+        'identifiedOnlyWithAdmittedProgram', 'identifiedOnlyRunResultM', 'identifiedOnlyWithAdmittedProgram_eq'
+        'identifiedOnlyRunResultM_eq', 'withAdmittedProgram_runState_identifiedOnly', 'runResultM_runState_identifiedOnly'
+    )
     New-SectionClaim 'AdmittedSet' 'KatLang' @(
-        'AdmittedSet.Admitted'
+        'AdmittedSet.Admitted', 'AdmittedSet.AdmittedReceived'
     )
     New-SectionClaim 'BodyAdmissionDecision' 'KatLang.BodyAdmissionDecision' @(
         'legacyCheck'

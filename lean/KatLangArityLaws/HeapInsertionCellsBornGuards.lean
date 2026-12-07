@@ -657,7 +657,9 @@ theorem blockComparison_replay : ((PublicRunBridge.runResultWith (BreakpointRepl
     simp only [blockComparison, prepared, literalCount, callF, alg, identifyPropertyExpr,
       identifyPropertyAlgorithm, List.mapM, List.mapM.loop]
     rfl
-  rw [ValidationFrame.runResultWith_split_pure, identified]
+  rw [ValidationFrame.runResultWith_split_pure,
+    ValidationFrame.admitReceived_of_clean (by decide +kernel : blockComparison.holdsActivatedHostLevel = false),
+    identified]
   cases checkProgramAdmission prepared with
   | error violation => cases violation <;> rfl
   | ok _ => dsimp only [prepared]; cbv

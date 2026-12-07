@@ -31,19 +31,25 @@ not depend on the entry state. This module states WHICH trees it accepts.
   walk's `validateAlgorithmTree_passes`, `validateScopeTree_passes`, `validateExprTree_passes`
   (success of the `Except AdmissionViolation Unit` walk); the algorithm-level entry
   `validateAlgorithm_ok_iff`, over `checkAlgorithmAdmission_ok_iff`.
-* **The public run** (§ 4): `runResultM e rootRows` validates the IDENTIFIED tree
-  `(identifyPropertyExpr e).run' 0`, whatever root-row input facts it is given (Q-42: the facts
-  take no part in admission). If it is not admitted the public run refuses at once with a
-  validator error and its entry state (`public_refused`); if it is, the public run IS the root
-  step (`public_admitted`). Admission says nothing about a missing root input: that is a failure
-  of the root step, raised where the rows require it (`missingRootInputsWith`), never a refusal.
-  In pure form (`public_split_pure`, production's instance of
-  `ValidationFrame.runResultWith_split_pure`): the public run is the root step from the ENTRY state
-  when `checkProgramAdmission` accepts the identified tree, and the error of its violation with the
-  entry state when it refuses it; `public_refused` and `public_admitted` read it with the pure
-  characterization and the translation's error set (`AdmissionViolation.validatorError`). The
-  outcome-form incompletion corollary: the public outcome is
-  incomplete exactly when the identified tree is admitted and the root step is incomplete
+* **The public run** (§ 4): `runResultM e rootRows` first checks the program AS RECEIVED — a host
+  level that carries an activation is refused with the misplaced-token error
+  (`public_refused_incoming`, owner decision of 2026-12-07, option 2) — and then validates the
+  IDENTIFIED tree `(identifyPropertyExpr e).run' 0`, whatever root-row input facts it is given
+  (Q-42: the facts take no part in admission). The received program is admitted
+  (`AdmittedReceived`) when it holds no activated host level and its identified tree is in the
+  admitted set. If it is not admitted the public run refuses at once with a validator error and its
+  entry state (`public_refused_received`; `public_refused` for an identified tree outside the
+  admitted set); if it is, the public run IS the root step (`public_admitted`). Admission says
+  nothing about a missing root input: that is a failure of the root step, raised where the rows
+  require it (`missingRootInputsWith`), never a refusal. In pure form (`public_split_pure`,
+  production's instance of `ValidationFrame.runResultWith_split_pure`): the public run is the root
+  step from the ENTRY state when `admitReceived` accepts the program, and the error of its first
+  violation with the entry state when it refuses it; on a program with no activated host level that
+  is the public admission check of the identified tree alone (`public_split_clean`).
+  `public_refused_received` and `public_admitted` read it with the pure characterization
+  (`admitReceived_ok_iff_admitted`) and the translation's error set
+  (`AdmissionViolation.validatorError`). The outcome-form incompletion corollary: the public outcome
+  is incomplete exactly when the received program is admitted and the root step is incomplete
   (`public_incomplete_iff_root`), from `EvalState.empty` in fuel form
   (`public_incomplete_from_empty`). This relates outcomes only, through
   `PublicRunBridge.Incomplete`; it does not say whether a public incomplete outcome may or should
@@ -56,6 +62,8 @@ not depend on the entry state. This module states WHICH trees it accepts.
   scans the same occurrences (`aliasFieldOccurrencesExpr_toOccurrence`), never refuses spuriously
   (`aliasDeclarationFieldConflictIn_sound`) and refuses at admission with the entry state
   (`public_refused_aliasDeclarationField`, exact form `public_refused_aliasDeclarationField_exact`).
+  The exact forms, and `public_refused_internalMaterializer`, read a received program that holds no
+  activated host level, which the incoming check refuses first.
 
 What is NOT re-expressed: the node conditions are the validator's own total executable checks
 (`Algorithm.hasSingletonSequencePattern`, `staticAliasCycle`, `hostProvenanceViolation?`, …), named
@@ -366,64 +374,100 @@ open KatLang.PublicRunBridge
 /-- The tree the public run validates and evaluates. -/
 abbrev identified (e : Expr) : Expr := (identifyPropertyExpr e).run' 0
 
-/-- **THE PUBLIC RUN OVER THE PURE CHECK.** The public admission check decides the identified tree
-    without reading the state: if it accepts, the public run is the root step from the ENTRY state;
-    if it refuses, the public run returns the error of its violation (`AdmissionViolation.toError`)
-    and the entry state. For every root-row input. -/
+/-- **THE ADMISSION OF A RECEIVED PROGRAM.** The public run admits `e` when the program as received
+    holds no activated host level (the incoming check, owner decision of 2026-12-07, option 2) and
+    its identified tree is in the admitted set. -/
+def AdmittedReceived (e : Expr) : Prop := e.holdsActivatedHostLevel = false ∧ Admitted (identified e)
+
+/-- The pure admission of a received program succeeds exactly on `AdmittedReceived`. -/
+theorem admitReceived_ok_iff_admitted (e : Expr) : admitReceived e = .ok () ↔ AdmittedReceived e := by
+  rw [admitReceived_ok_iff, checkProgramAdmission_ok_iff]
+  exact Iff.rfl
+
+/-- **THE PUBLIC RUN OVER THE PURE CHECK.** The admission of the received program (`admitReceived`:
+    the incoming check of the tree as received, then the public admission check of the identified
+    tree) decides without reading the state: if it accepts, the public run is the root step from the
+    ENTRY state; if it refuses, the public run returns the error of its first violation
+    (`AdmissionViolation.toError`) and the entry state. For every program and root-row input. -/
 theorem public_split_pure (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
     (runResultM e rootRows).runState s =
-      match checkProgramAdmission (identified e) with
+      match admitReceived e with
       | .ok () => (rootRun evalUnbounded (identified e) rootRows).runState s
       | .error v => (.error v.toError, s) := by
   rw [runResultM_is_production]
   exact runResultWith_split_pure evalUnbounded e rootRows s
 
+/-- On a program that holds no activated host level, the public admission check of the identified
+    tree alone decides the public run. -/
+theorem public_split_clean (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
+    (incoming : e.holdsActivatedHostLevel = false) :
+    (runResultM e rootRows).runState s =
+      match checkProgramAdmission (identified e) with
+      | .ok () => (rootRun evalUnbounded (identified e) rootRows).runState s
+      | .error v => (.error v.toError, s) := by
+  rw [public_split_pure, admitReceived_of_clean incoming]
+
+/-- **AN ACTIVATED HOST LEVEL IS REFUSED AS RECEIVED.** A program that holds a host level carrying
+    an activation is refused before identification with the misplaced-token error and the entry
+    state, whatever its identified tree, for every root-row input: nothing is evaluated. -/
+theorem public_refused_incoming (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
+    (h : e.holdsActivatedHostLevel = true) :
+    (runResultM e rootRows).runState s = (.error (.illegalInEval hostIdentityMisplacedMessage), s) := by
+  rw [public_split_pure, admitReceived_of_activated h]
+  rfl
+
+/-- **A REFUSED PUBLIC RUN, EXACTLY.** Outside `AdmittedReceived` the public run fails with a
+    validator error and returns its entry state: nothing is evaluated. -/
+theorem public_refused_received (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (h : ¬ AdmittedReceived e) :
+    ∃ err, (runResultM e rootRows).runState s = (.error err, s) ∧ ValidatorError err := by
+  rw [public_split_pure]
+  cases hc : admitReceived e with
+  | ok u => cases u; exact absurd ((admitReceived_ok_iff_admitted _).1 hc) h
+  | error v => exact ⟨v.toError, rfl, v.validatorError⟩
+
 /-- **A REFUSED PUBLIC RUN.** Outside the admitted set the public run fails with a validator
     error and returns its entry state: nothing is evaluated. -/
 theorem public_refused (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (h : ¬ Admitted (identified e)) :
-    ∃ err, (runResultM e rootRows).runState s = (.error err, s) ∧ ValidatorError err := by
-  rw [public_split_pure]
-  cases hc : checkProgramAdmission (identified e) with
-  | ok u => cases u; exact absurd ((checkProgramAdmission_ok_iff _).1 hc) h
-  | error v => exact ⟨v.toError, rfl, v.validatorError⟩
+    ∃ err, (runResultM e rootRows).runState s = (.error err, s) ∧ ValidatorError err :=
+  public_refused_received e rootRows s fun hr => h hr.2
 
 /-- **AN ADMITTED PUBLIC RUN** takes the root step from the entry state. The zero-supply gate
     can report a missing input before any evaluator call (`missingRootInputsWith`). -/
-theorem public_admitted (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (h : Admitted (identified e)) :
+theorem public_admitted (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (h : AdmittedReceived e) :
     (runResultM e rootRows).runState s = (rootRun evalUnbounded (identified e) rootRows).runState s := by
-  rw [public_split_pure, (checkProgramAdmission_ok_iff _).2 h]
+  rw [public_split_pure, (admitReceived_ok_iff_admitted _).2 h]
 
 /-- **PUBLIC INCOMPLETION, OUTCOME FORM.** From any entry state, the public outcome is the
-    incomplete one exactly when the identified tree is admitted and the root step's outcome is
-    incomplete: validation contributes no incompletion (`validate_never_incomplete`) and hands the
+    incomplete one exactly when the received program is admitted and the root step's outcome is
+    incomplete: admission contributes no incompletion (`validate_never_incomplete`) and hands the
     root step the entry state itself. A statement about outcomes only (`Incomplete`); it neither
     excludes nor endorses a public incomplete outcome (Q-82, open). -/
 theorem public_incomplete_iff_root (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
     Incomplete ((runResultM e rootRows).runState s).1 ↔
-      Admitted (identified e) ∧ Incomplete ((rootRun evalUnbounded (identified e) rootRows).runState s).1 := by
-  by_cases h : Admitted (identified e)
+      AdmittedReceived e ∧ Incomplete ((rootRun evalUnbounded (identified e) rootRows).runState s).1 := by
+  by_cases h : AdmittedReceived e
   · rw [public_admitted e rootRows s h]; exact ⟨fun hi => ⟨h, hi⟩, fun hi => hi.2⟩
-  · obtain ⟨err, hr, herr⟩ := public_refused e rootRows s h
+  · obtain ⟨err, hr, herr⟩ := public_refused_received e rootRows s h
     rw [hr]
     exact ⟨fun hi => absurd hi (by unfold Incomplete; intro he; cases he; exact herr.ne_fuelExhausted rfl),
       fun hi => absurd hi.1 h⟩
 
 /-- **PUBLIC INCOMPLETION FROM `EvalState.empty`.** The public run from the empty state is
-    incomplete exactly when the identified tree is admitted and the root step over the total core
+    incomplete exactly when the received program is admitted and the root step over the total core
     is incomplete at EVERY fuel from the empty state. -/
 theorem public_incomplete_from_empty (e : Expr) (rootRows : RootRowInputs) :
     Incomplete ((runResultM e rootRows).runState EvalState.empty).1 ↔
-      Admitted (identified e) ∧
+      AdmittedReceived e ∧
         ∀ n, Incomplete ((rootRun (evalFuel n) (identified e) rootRows).runState EvalState.empty).1 := by
   rw [public_incomplete_iff]
-  by_cases h : Admitted (identified e)
+  by_cases h : AdmittedReceived e
   · have hsplit : ∀ n, (runResultWith (evalFuel n) e rootRows).runState EvalState.empty =
         (rootRun (evalFuel n) (identified e) rootRows).runState EvalState.empty := fun n => by
-      rw [runResultWith_split_pure, (checkProgramAdmission_ok_iff _).2 h]
+      rw [runResultWith_split_pure, (admitReceived_ok_iff_admitted _).2 h]
     simp only [hsplit]
     exact ⟨fun hi => ⟨h, hi⟩, fun hi => hi.2⟩
-  · cases hc : checkProgramAdmission (identified e) with
-    | ok u => cases u; exact absurd ((checkProgramAdmission_ok_iff _).1 hc) h
+  · cases hc : admitReceived e with
+    | ok u => cases u; exact absurd ((admitReceived_ok_iff_admitted _).1 hc) h
     | error v =>
       have hsplit : ∀ n, (runResultWith (evalFuel n) e rootRows).runState EvalState.empty =
           (.error v.toError, EvalState.empty) := fun n => by
@@ -518,16 +562,18 @@ theorem public_refused_aliasDeclaration (e : Expr) (rootRows : RootRowInputs) (s
     ∃ err, (runResultM e rootRows).runState s = (.error err, s) ∧ ValidatorError err :=
   public_refused e rootRows s fun ⟨hv, _⟩ => h ((hostProvenanceViolation_none_iff _).1 hv).2.2
 
-/-- The refusal's exact error: with a clean host-token scan, the alias declaration conflict found
-    first, reported with its earlier and its conflicting target, before any walk violation. -/
+/-- The refusal's exact error: for a received program with no activated host level (`incoming`) and a
+    clean host-token scan, the alias declaration conflict found first, reported with its earlier and
+    its conflicting target, before any walk violation. -/
 theorem public_refused_aliasDeclaration_exact (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
     (first second : Expr)
+    (incoming : e.holdsActivatedHostLevel = false)
     (hm : ((scanHostProvenanceExpr (identified e)).run {}).2.misplaced = false)
     (hc : ((scanHostProvenanceExpr (identified e)).run {}).2.conflict = none)
     (h : aliasDeclarationConflictExpr? (identified e) = some (first, second)) :
     (runResultM e rootRows).runState s =
       (.error (.illegalInEval (aliasDeclarationConflictMessage (aliasDeclarationTargetName first) (aliasDeclarationTargetName second))), s) := by
-  rw [public_split_pure]
+  rw [public_split_clean e rootRows s incoming]
   have hv : hostProvenanceViolation? (identified e) =
       some (.aliasDeclarationConflict (aliasDeclarationTargetName first) (aliasDeclarationTargetName second)) := by
     rw [hostProvenanceViolation_tokens_clean _ hm hc]
@@ -537,17 +583,18 @@ theorem public_refused_aliasDeclaration_exact (e : Expr) (rootRows : RootRowInpu
   rw [hv]
   rfl
 
-/-- **A HELD INTERNAL MATERIALIZER IS REFUSED**. With a
-    clean host provenance check, an identified tree that holds the internal materializer
+/-- **A HELD INTERNAL MATERIALIZER IS REFUSED**. For a received program with no activated host level
+    and a clean host provenance check, an identified tree that holds the internal materializer
     (`Expr.holdsInternalMaterializer`) is refused at admission, before the walk, with the exact
     error of `AdmissionViolation.internalMaterializer` and the entry state, for every root-row input:
     nothing is evaluated. -/
 theorem public_refused_internalMaterializer (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
+    (incoming : e.holdsActivatedHostLevel = false)
     (hv : hostProvenanceViolation? (identified e) = none)
     (hf : aliasDeclarationFieldViolation? (identified e) = none)
     (h : (identified e).holdsInternalMaterializer = true) :
     (runResultM e rootRows).runState s = (.error (.illegalInEval internalMaterializerMessage), s) := by
-  rw [public_split_pure]
+  rw [public_split_clean e rootRows s incoming]
   unfold checkProgramAdmission
   rw [hv, hf, h]
   rfl
@@ -632,17 +679,18 @@ theorem public_refused_aliasDeclarationField (e : Expr) (rootRows : RootRowInput
     unfold aliasDeclarationFieldViolation? at hf
     exact Option.map_eq_none_iff.1 hf)
 
-/-- The refusal's exact error: with a clean host provenance check, the field conflict found first,
-    reported with its alias's target and the first differing field, before the materializer refusal
-    and the walk. -/
+/-- The refusal's exact error: for a received program with no activated host level and a clean host
+    provenance check, the field conflict found first, reported with its alias's target and the first
+    differing field, before the materializer refusal and the walk. -/
 theorem public_refused_aliasDeclarationField_exact (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
     (target : Expr) (field : AliasDeclarationField)
+    (incoming : e.holdsActivatedHostLevel = false)
     (hv : hostProvenanceViolation? (identified e) = none)
     (h : aliasDeclarationFieldConflictExpr? (identified e) = some (target, field)) :
     (runResultM e rootRows).runState s =
       (.error (.illegalInEval
         (aliasDeclarationFieldConflictMessage (aliasDeclarationTargetName target) field)), s) := by
-  rw [public_split_pure]
+  rw [public_split_clean e rootRows s incoming]
   have hf : aliasDeclarationFieldViolation? (identified e) =
       some (.aliasDeclarationFieldConflict (aliasDeclarationTargetName target) field) := by
     unfold aliasDeclarationFieldViolation?

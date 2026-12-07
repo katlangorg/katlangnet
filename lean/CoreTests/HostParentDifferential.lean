@@ -171,8 +171,9 @@ instance : Coe Expr ProgramCase := ⟨fun e => { expr := e }⟩
 def withRootRows (program : Expr) (rootRows : RootRowInputs) : ProgramCase :=
   { expr := program, rootRows := rootRows }
 
-/-- Counted variant of `runResultM`: the same admission prefix (`withAdmittedProgram`: declaration
-    identification, then the public admission entry) and root wiring, but keeping the
+/-- Counted variant of `runResultM`: the same admission prefix (`withAdmittedProgram`: the incoming
+    check of the program as received, declaration identification, then the public admission entry)
+    and root wiring, but keeping the
     root emitted count (`evalAlgOutputCounted` / `evalCounted`), matching the
     C# `Evaluator.RunCounted` observation. A root that still requires a supplied argument fails
     through the ONE definition `runResultM` uses (`missingRootInputs`, Q-42). -/
@@ -793,12 +794,14 @@ def openCarrierLookup (state : EvalState) (receiver : Expr) (caller : EvalCtx) (
     the replayed plain run of `expr` stops, for a zero-input root whose ordinary run completes (`openRunRoot?`). Its
     kernel theorems give its ordinary call and state prefix through the first match (`openBreakAt_ordered_prefix`),
     and identify the observed bit with that match in the ordinary run (`openRunStops_firstStop`);
-    `runResultM_eq_openNameRun` pins the replayed run to the public entry. -/
+    `runResultM_eq_openNameRun` pins the replayed run to the public entry for a received program that holds no
+    activated host level, which the encoder never writes. -/
 example (program : Expr) (rows : RootRowInputs) (root : Algorithm)
+    (incoming : program.holdsActivatedHostLevel = false)
     (identified : (identifyPropertyExpr program).run' 0 = .algorithmExpr root)
     (ready : Algorithm.acceptsZeroSuppliedArguments (wireToCaller { callStack := [preludeAlg] } root) = true) :
     runResultM program rows = openNameRun evalUnbounded root :=
-  runResultM_eq_openNameRun program rows root identified ready
+  runResultM_eq_openNameRun program rows root incoming identified ready
 
 /-- The VALUE computation of the receiver cell at `address` begins with this call (pin (3)). -/
 def openSuppliedAt (address : Nat) (call : EvalCall) (_ : EvalState) : Bool :=

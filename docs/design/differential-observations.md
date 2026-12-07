@@ -871,7 +871,9 @@ heap records only allocation order. The replay is the maintained `KatLang.Breakp
 (`lean/KatLangArityLaws/BreakpointReplay.lean`; *The replay's prefix property* below):
 `openBreakAt stop` is `evalFuel`, except that a recursive call whose entry satisfies `stop` —
 a predicate of the call and its entry state — ends the run with THE incomplete outcome,
-which escapes every handler. `openRunStops` replays the public run of an algorithm root
+which escapes every handler. `openRunRoot?` checks the received expression before identification.
+A scope carrying both a host token and an activation leaves no root to replay. For inputs
+that pass this check, `openRunStops` replays the public run of an algorithm root
 accepting zero inputs whose ordinary run completes at `initialFuel`, the fuel production
 tries first (`openRunRoot?`; `runResultM_eq_openNameRun` pins that run to the public entry),
 and reports whether it stopped. Each compared cell has a

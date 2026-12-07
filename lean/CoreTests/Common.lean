@@ -204,9 +204,10 @@ def countedRootStep (e : KatLang.Expr) (rootRows : KatLang.RootRowInputs) :
     a public input too (C# `Evaluator.Run(Expr)`), with no root-row facts. It is `runResultM` with
     the root emitted count kept, and the same steps as the counted runner of the generated
     corpora (`runCountedM`, `LeanObsTemplate.SharedDefinitions`):
-    1. the admission prefix `withAdmittedProgram`: declaration identification, then the public
-       admission check of the identified program, so a malformed definition refuses the run even
-       when nothing reads it;
+    1. the admission prefix `withAdmittedProgram`: the incoming check of the program as received
+       (a host level that carries an activation is refused), declaration identification, then the
+       public admission check of the identified program, so a malformed definition refuses the run
+       even when nothing reads it;
     2. `countedRootStep` over the identified program;
     3. the value is materialized before it leaves the run (lazy collections, issue #204);
     4. the run result boundary `exportRunValue` refuses a value that holds a call reference.

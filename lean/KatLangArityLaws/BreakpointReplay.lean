@@ -233,12 +233,15 @@ def openNameRun (rec : EvalRec) (root : Algorithm) : EvalM Result :=
   validateExplicitParamOutputInvariantExpr (.algorithmExpr root) >>= fun _ =>
     ((rec (openRunCall root) : EvalM Result) >>= exportRunValue)
 
-/-- `runResultM` IS the plain run of such a root over the production evaluator. -/
+/-- `runResultM` IS the plain run of such a root over the production evaluator, for a received program that
+    holds no activated host level (the public run refuses one before identification). -/
 theorem runResultM_eq_openNameRun (program : Expr) (rows : RootRowInputs) (root : Algorithm)
+    (incoming : program.holdsActivatedHostLevel = false)
     (identified : (identifyPropertyExpr program).run' 0 = .algorithmExpr root)
     (ready : Algorithm.acceptsZeroSuppliedArguments (wireToCaller { callStack := [preludeAlg] } root) = true) :
     runResultM program rows = openNameRun evalUnbounded root := by
-  simp only [runResultM, withAdmittedProgram, identified, ready, ite_true]
+  simp only [runResultM, withAdmittedProgram, validateIncomingProgram, checkIncomingProgram, incoming,
+    Bool.false_eq_true, ite_false, identified, ready, ite_true]
   rfl
 
 /-- The plain run's admission reads no state: from every entry state, an admitted root's one recursive call is entered
@@ -283,10 +286,10 @@ theorem openNameRun_replay (stop : EvalCall → EvalState → Bool) (n : Nat) (r
     · left
       rw [EvalM.bind_runState, EvalM.bind_runState, he]
 
-/-- The root a replay observes: an identified algorithm root accepting zero inputs whose ordinary public run at
-    `initialFuel` — the fuel production tries first — completes, so a replay runs the very computation whose final state
-    the observations read. -/
+/-- After the received program passes the incoming check, replay its identified zero-input algorithm
+    root if the ordinary run completes at the first production fuel. -/
 def openRunRoot? (expr : Expr) : Option Algorithm := do
+  let .ok () := checkIncomingProgram expr | failure
   let .algorithmExpr root := (identifyPropertyExpr expr).run' 0 | failure
   guard (Algorithm.acceptsZeroSuppliedArguments (wireToCaller { callStack := [preludeAlg] } root))
   guard (!((openNameRun (evalFuel initialFuel) root).runState EvalState.empty).1.isIncomplete)
@@ -334,6 +337,7 @@ theorem openReplayStops_true (stop : EvalCall → EvalState → Bool) (n : Nat) 
 theorem openRunRoot?_completes (expr : Expr) (root : Algorithm) (h : openRunRoot? expr = some root) :
     ((openNameRun (evalFuel initialFuel) root).runState EvalState.empty).1.isIncomplete = false := by
   unfold openRunRoot? at h
+  split at h <;> try contradiction
   split at h
   · rename_i root' _
     by_cases hacc : Algorithm.acceptsZeroSuppliedArguments (wireToCaller { callStack := [preludeAlg] } root') = true

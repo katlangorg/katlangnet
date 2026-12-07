@@ -227,9 +227,11 @@ private theorem written_history (arg : Expr) (n : Nat) (hn : ∀ name, arg ≠ .
   · exact firstStop_subset _ (by assumption) reached
 
 /-- Every admitted public `count(arg)` with one fresh written slot enters its arity-checked binder
-    on exactly the singleton heap. The argument can itself fail or diverge. Public admission and
-    the slot's syntactic form are the only premises. -/
+    on exactly the singleton heap. The argument can itself fail or diverge. Public admission (the
+    received argument holds no activated host level, and the identified program passes the public
+    admission check) and the slot's syntactic form are the only premises. -/
 theorem public_count_written (arg : Expr) (rows : RootRowInputs)
+    (incoming : arg.holdsActivatedHostLevel = false)
     (admit : checkProgramAdmission (program ((identifyPropertyExpr arg).run' 0)) = .ok ())
     (hn : ∀ name, (identifyPropertyExpr arg).run' 0 ≠ .param name)
     (hs : ∀ operand, (identifyPropertyExpr arg).run' 0 ≠ .sequenceSpread operand) :
@@ -251,7 +253,8 @@ theorem public_count_written (arg : Expr) (rows : RootRowInputs)
   rw [NeedControl.Allocation.supply_nonparameter _ _ _ _ hn] at step
   have born : CellsBorn (writtenState source) := step.1.born
   refine ⟨fun rec => ?_, fun n => written_history source n hn hs, born, fun k => probeFuel_evalUnbounded born _ _ k⟩
-  rw [ValidationFrame.runResultWith_split_pure]
+  rw [ValidationFrame.runResultWith_split_pure,
+    ValidationFrame.admitReceived_of_clean (by simp [program, callee, Expr.holdsActivatedHostLevel, incoming])]
   have identified : (identifyPropertyExpr (program arg)).run' 0 = program source := by
     simp only [program, callee, identifyPropertyExpr, List.mapM, List.mapM.loop]
     rfl
@@ -276,7 +279,8 @@ theorem public_count_literal (value : Int) (rows : RootRowInputs) :
       aliasDeclarationFieldConflictIn?.go, Expr.holdsInternalMaterializer,
       validateExprTree, List.attach_cons]
     rfl
-  have h := public_count_written (.num value) rows (by rw [identified]; exact admit)
+  have h := public_count_written (.num value) rows (by simp [Expr.holdsActivatedHostLevel])
+    (by rw [identified]; exact admit)
     (by rw [identified]; intro _ h; cases h) (by rw [identified]; intro _ h; cases h)
   dsimp only at h
   rw [identified] at h
@@ -339,7 +343,9 @@ private theorem forward_identified : (identifyPropertyExpr forwardedProgram).run
 private theorem forward_entry (rec : EvalRec) (rows : RootRowInputs) :
     (PublicRunBridge.runResultWith rec forwardedProgram rows).runState EvalState.empty =
       (rec (.evalRunValue forwardedPrepared caller []) >>= exportRunValue).runState EvalState.empty := by
-  rw [ValidationFrame.runResultWith_split_pure, forward_identified]
+  rw [ValidationFrame.runResultWith_split_pure,
+    ValidationFrame.admitReceived_of_clean (by decide +kernel : forwardedProgram.holdsActivatedHostLevel = false),
+    forward_identified]
   have admission : checkProgramAdmission forwardedPrepared = .ok () := by
     cbv
     simp [scanHostProvenanceExpr, aliasDeclarationViolation?, aliasDeclarationConflictExpr?,
@@ -473,7 +479,11 @@ private theorem pair_identified (i j : Int) (fails : Bool) :
 private theorem pair_entry (rec : EvalRec) (i j : Int) (fails : Bool) (rows : RootRowInputs) :
     (PublicRunBridge.runResultWith rec (countPair i j fails) rows).runState EvalState.empty =
       (rec (pairRoot i j fails) >>= exportRunValue).runState EvalState.empty := by
-  rw [ValidationFrame.runResultWith_split_pure, pair_identified]
+  rw [ValidationFrame.runResultWith_split_pure,
+    ValidationFrame.admitReceived_of_clean (by
+      cases fails <;> simp [countPair, finalSlot, alg, program, callee, Expr.holdsActivatedHostLevel,
+        Algorithm.holdsActivatedHostLevel, ScopeCtx.parentHoldsActivatedHostLevel]),
+    pair_identified]
   have admission : checkProgramAdmission (preparedPair i j fails) = .ok () := by
     cases fails <;> cbv
     all_goals simp [scanHostProvenanceExpr, aliasDeclarationViolation?, aliasDeclarationConflictExpr?,
@@ -699,7 +709,9 @@ private theorem property_identified : (identifyPropertyExpr propertyThenCount).r
 private theorem property_entry (rec : EvalRec) (rows : RootRowInputs) :
     (PublicRunBridge.runResultWith rec propertyThenCount rows).runState EvalState.empty =
       (rec propertyRoot >>= exportRunValue).runState EvalState.empty := by
-  rw [ValidationFrame.runResultWith_split_pure, property_identified]
+  rw [ValidationFrame.runResultWith_split_pure,
+    ValidationFrame.admitReceived_of_clean (by decide +kernel : propertyThenCount.holdsActivatedHostLevel = false),
+    property_identified]
   have admission : checkProgramAdmission propertyPrepared = .ok () := by
     cbv
     simp [scanHostProvenanceExpr, aliasDeclarationViolation?, aliasDeclarationConflictExpr?,

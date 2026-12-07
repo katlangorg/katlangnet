@@ -143,8 +143,9 @@ instance : Coe Expr ProgramCase := ⟨fun e => { expr := e }⟩
 def withRootRows (program : Expr) (rootRows : RootRowInputs) : ProgramCase :=
   { expr := program, rootRows := rootRows }
 
-/-- Counted variant of `runResultM`: the same admission prefix (`withAdmittedProgram`: declaration
-    identification, then the public admission entry) and root wiring, but keeping the
+/-- Counted variant of `runResultM`: the same admission prefix (`withAdmittedProgram`: the incoming
+    check of the program as received, declaration identification, then the public admission entry)
+    and root wiring, but keeping the
     root emitted count (`evalAlgOutputCounted` / `evalCounted`), matching the
     C# `Evaluator.RunCounted` observation. A root that still requires a supplied argument fails
     through the ONE definition `runResultM` uses (`missingRootInputs`, Q-42). -/

@@ -357,7 +357,7 @@ theorem public_verdicts (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (h
     ∀ r, ((runResultM e rootRows).runState s).1 = .ok r → RV ((runResultM e rootRows).runState s).2.needs r := by
   rw [PublicRunBridge.runResultM_is_production, KatLang.ValidationFrame.runResultWith_split_pure]
   generalize (identifyPropertyExpr e).run' 0 = e'
-  cases checkProgramAdmission e' with
+  cases KatLang.ValidationFrame.admitReceived e with
   | error err => exact ⟨hs, fun r h => by cases h⟩
   | ok u =>
     cases u
@@ -415,7 +415,7 @@ theorem Reachable.public {s : EvalState} (hs : Reachable s) (e : Expr) (rootRows
     Reachable ((runResultM e rootRows).runState s).2 := by
   rw [PublicRunBridge.runResultM_is_production, KatLang.ValidationFrame.runResultWith_split_pure]
   generalize (identifyPropertyExpr e).run' 0 = e'
-  cases checkProgramAdmission e' with
+  cases KatLang.ValidationFrame.admitReceived e with
   | error err => exact hs
   | ok u =>
     cases u

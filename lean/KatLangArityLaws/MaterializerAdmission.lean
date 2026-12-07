@@ -47,7 +47,10 @@ declaration field rule (`aliasDeclarationFieldViolation?`) before the materializ
 `targetOnlyRunResultM`. That module proves them equal to the current definitions where the field rule
 does not apply (`targetOnlyCheckProgramAdmission_eq`, `targetOnlyValidate_eq`,
 `targetOnlyWithAdmittedProgram_eq`, `targetOnlyRunResultM_eq`) and states the current check and run
-over them for every program (`checkProgramAdmission_eq_targetOnly`, `runResultM_runState_targetOnly`).
+over them for every program (`checkProgramAdmission_eq_targetOnly`, `runResultM_runState_targetOnly`). Its
+prefix and run statements name the prefix and run as they stood before the incoming check of the owner
+decision of 2026-12-07 (option 2) on activated host levels (`HostActivationAdmission`), which equal the
+current ones on every program that holds no activated host level.
 -/
 
 namespace KatLang.MaterializerAdmission

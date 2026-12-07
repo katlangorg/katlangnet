@@ -45,8 +45,8 @@ partial def fine : Error -> String
   | .noMatchingBranch _ => "noMatchingBranch"
   | _ => "other"
 
-/-- Like the generated corpus runners, this runner uses `withAdmittedProgram` for declaration
-    identification and public admission before wiring the root. -/
+/-- Like the generated corpus runners, this runner uses `withAdmittedProgram` for the incoming check,
+    declaration identification and public admission before wiring the root. -/
 def runCountedM (e : Expr) : EvalM CountedResult :=
   withAdmittedProgram e fun e => do
     let ctx := { callStack := [preludeAlg] }

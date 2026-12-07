@@ -1,6 +1,6 @@
-import KatLangArityLaws.ValidationFrame
+import KatLangArityLaws.HostActivationAdmission
 
-open KatLang KatLang.ValidationFrame
+open KatLang KatLang.ValidationFrame KatLang.HostActivationAdmission
 
 /-!
 # E-6: the public admission check applies the alias declaration field rule
@@ -40,6 +40,15 @@ This module is the FROZEN LAYER of that change:
 `MaterializerAdmission`, the frozen layer of the change before this one, states its theorems over the
 copies of § 1. The kernel checks the equalities; that the frozen copies are the `2f18f721` source
 text is a source comparison.
+
+The current prefix and public run of § 3 are the definitions as they stood before the owner decision
+of 2026-12-07 (option 2) on activated host levels, which made the prefix check the program as
+received before identification: `HostActivationAdmission`'s frozen copies
+`identifiedOnlyWithAdmittedProgram` and `identifiedOnlyRunResultM`. That module proves them equal to
+the current definitions on every program that holds no activated host level
+(`identifiedOnlyWithAdmittedProgram_eq`, `identifiedOnlyRunResultM_eq`) and states the current prefix
+and run over them for every program (`withAdmittedProgram_runState_identifiedOnly`,
+`runResultM_runState_identifiedOnly`). The check and the entry of § 2 and § 3 are the current ones.
 -/
 
 namespace KatLang.AliasFieldAdmission
@@ -200,26 +209,26 @@ theorem targetOnlyWithAdmittedProgram_runState {α : Type} (e : Expr) (run : Exp
 /-- For every continuation and entry state, a field rule violation on the identified tree returns
     its error and the entry state. In every other case the two prefixes agree. -/
 theorem withAdmittedProgram_runState_targetOnly {α : Type} (e : Expr) (run : Expr → EvalM α) (s : EvalState) :
-    (withAdmittedProgram e run).runState s =
+    (identifiedOnlyWithAdmittedProgram e run).runState s =
       match fieldRefusal? ((identifyPropertyExpr e).run' 0) with
       | some v => (.error v.toError, s)
       | none => (targetOnlyWithAdmittedProgram e run).runState s := by
-  rw [withAdmittedProgram_runState, targetOnlyWithAdmittedProgram_runState,
+  rw [identifiedOnlyWithAdmittedProgram_runState, targetOnlyWithAdmittedProgram_runState,
     checkProgramAdmission_eq_targetOnly]
   cases fieldRefusal? ((identifyPropertyExpr e).run' 0) <;> rfl
 
 /-- The two prefixes are equal outside the field rule's domain on the identified tree. -/
 theorem targetOnlyWithAdmittedProgram_eq {α : Type} (e : Expr) (run : Expr → EvalM α)
     (h : fieldRefusal? ((identifyPropertyExpr e).run' 0) = none) :
-    targetOnlyWithAdmittedProgram e run = withAdmittedProgram e run := by
-  rw [targetOnlyWithAdmittedProgram_split, withAdmittedProgram_split, targetOnlyValidate_eq h]
+    targetOnlyWithAdmittedProgram e run = identifiedOnlyWithAdmittedProgram e run := by
+  rw [targetOnlyWithAdmittedProgram_split, identifiedOnlyWithAdmittedProgram_split, targetOnlyValidate_eq h]
 
 /-- For every root-row input the two public runs are equal computations outside the field rule's
     domain on the identified tree. -/
 theorem targetOnlyRunResultM_eq (e : Expr) (rootRows : RootRowInputs)
     (h : fieldRefusal? ((identifyPropertyExpr e).run' 0) = none) :
-    targetOnlyRunResultM e rootRows = runResultM e rootRows := by
-  unfold targetOnlyRunResultM runResultM
+    targetOnlyRunResultM e rootRows = identifiedOnlyRunResultM e rootRows := by
+  unfold targetOnlyRunResultM identifiedOnlyRunResultM
   rw [targetOnlyWithAdmittedProgram_eq _ _ h]
   -- The two runs now differ only in their `match` auxiliaries, one per definition.
   rfl
@@ -227,14 +236,14 @@ theorem targetOnlyRunResultM_eq (e : Expr) (rootRows : RootRowInputs)
 /-- For every program, root-row input and entry state, a field rule violation on the identified
     tree yields its error and the entry state. In every other case the public runs agree. -/
 theorem runResultM_runState_targetOnly (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
-    (runResultM e rootRows).runState s =
+    (identifiedOnlyRunResultM e rootRows).runState s =
       match fieldRefusal? ((identifyPropertyExpr e).run' 0) with
       | some v => (.error v.toError, s)
       | none => (targetOnlyRunResultM e rootRows).runState s := by
   cases h : fieldRefusal? ((identifyPropertyExpr e).run' 0) with
   | none => rw [targetOnlyRunResultM_eq e rootRows h]
   | some v =>
-    unfold runResultM
+    unfold identifiedOnlyRunResultM
     rw [withAdmittedProgram_runState_targetOnly, h]
 
 /-! ## 4. The witness -/

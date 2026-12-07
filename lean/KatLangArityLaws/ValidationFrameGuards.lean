@@ -1,5 +1,6 @@
 import KatLangArityLaws.TypedAdmission
 import KatLangArityLaws.AdmittedSet
+import KatLangArityLaws.BreakpointReplay
 
 open KatLang KatLang.ValidationFrame
 
@@ -25,10 +26,17 @@ message, the four field messages and the materializer message. The differential 
 check (`TypedAdmission`) with the typed check before the materializer refusal
 (`MaterializerAdmission`), that check with the check before the field rule (`AliasFieldAdmission`),
 and that check with the current one, on every fixture, raw and identified,
-and the wrappers from two entry states. The prefix guards pass every fixture
-to `withAdmittedProgram` with a run that marks its entry state. A refused fixture yields the
+and the wrappers from two entry states. The incoming-check guards (owner decision of 2026-12-07,
+option 2) pin the regression `hostWithActivation` — a block whose body is `1` under the host level of
+token `4` carrying the activation `3`, refused by the raw check and, since this decision, by the
+public run with the misplaced-token error and its entry state although its identified tree is
+admitted — beside its controls (the host level without its activation, an untagged level with an
+activation and an ordinary program, all evaluated), deeper activated host levels, and mixed-defect
+fixtures whose other violation the former public run reported first. The prefix guards pass every
+fixture to `withAdmittedProgram` with a run that marks its entry state. A refused fixture yields the
 public run's error with or without root-row facts. An admitted fixture starts the run on the
-identified program from the entry state.
+identified program from the entry state. They compare the prefix with the one before the incoming
+check (`HostActivationAdmission`) on every fixture.
 -/
 
 namespace KatLang.ValidationFrameGuards
@@ -369,11 +377,82 @@ def hostOnProperty : Expr := holding [{ privateProp "P" (alg [] [] [] [num 1]) w
   (.illegalInEval "a host scope identity may only mark an ownerless host-built parent scope level")
 #guard runRefuses hostOnProperty (.illegalInEval hostIdentityMisplacedMessage)
 
-/-- A host level that carries an activation is misplaced. -/
+/-- A host level that carries an activation is misplaced: the block whose body is `1` under the host
+    level of token `4` that carries the activation `3`. -/
 def hostWithActivation : Expr :=
   .algorithmExpr (.mk (some (.mk none [] [] [] [] [] (some 3) (some (.host 4)))) [] [] [] [num 1])
 #guard checkRefuses hostWithActivation .hostMisplaced
 #guard refuses hostWithActivation (.illegalInEval hostIdentityMisplacedMessage)
+#guard refuses hostWithActivation
+  (.illegalInEval "a host scope identity may only mark an ownerless host-built parent scope level")
+
+/-! ### An activated host level as received (owner decision of 2026-12-07, option 2)
+
+Identification gives every scope level no activation, so the public admission check of the
+identified tree accepts `hostWithActivation`. The public run therefore first checks the program AS
+RECEIVED (`checkIncomingProgram`) and refuses a host level that carries an activation with the
+misplaced-token error, the one the raw check reports. A host level with no activation and an untagged
+level with an activation are admitted, raw and public. -/
+
+/-- Keep the final state of the public run from the supplied entry state. -/
+def runFrom (e : Expr) (s : EvalState) : Except Error Result × EvalState := (runResultM e).runState s
+
+/-- The public run returns `expected`. -/
+def runYields (e : Expr) (expected : Result) : Bool :=
+  reprStr (runResult e) == reprStr (Except.ok expected : Except Error Result)
+
+#guard hostWithActivation.holdsActivatedHostLevel
+#guard !((identifyPropertyExpr hostWithActivation).run' 0).holdsActivatedHostLevel
+#guard checkAccepts ((identifyPropertyExpr hostWithActivation).run' 0)
+-- The exact error and payload of the public run, from two entry states, each returned unchanged.
+#guard runRefuses hostWithActivation
+  (.illegalInEval "a host scope identity may only mark an ownerless host-built parent scope level")
+#guard reprStr (runFrom hostWithActivation EvalState.empty) ==
+  reprStr ((Except.error (.illegalInEval hostIdentityMisplacedMessage) : Except Error Result), EvalState.empty)
+#guard reprStr (runFrom hostWithActivation busy) ==
+  reprStr ((Except.error (.illegalInEval hostIdentityMisplacedMessage) : Except Error Result), busy)
+-- The incoming check's own violation and its translation.
+#guard reprStr (checkIncomingProgram hostWithActivation) ==
+  reprStr (Except.error .hostMisplaced : Except AdmissionViolation Unit)
+#guard reprStr ((validateIncomingProgram hostWithActivation).runState busy) ==
+  reprStr ((Except.error (.illegalInEval hostIdentityMisplacedMessage) : Except Error Unit), busy)
+
+/-- The same block under the host level of token `4` with no activation. -/
+def hostTokenOnly : Expr :=
+  .algorithmExpr (.mk (some (.mk none [] [] [] [] [] none (some (.host 4)))) [] [] [] [num 1])
+#guard !hostTokenOnly.holdsActivatedHostLevel && checkAccepts hostTokenOnly && accepts hostTokenOnly
+#guard reprStr (checkIncomingProgram hostTokenOnly) == reprStr (Except.ok () : Except AdmissionViolation Unit)
+#guard runYields hostTokenOnly (.atom 1)
+
+-- A stop on the very first evaluator entry can fire only for the admitted control.
+#guard (BreakpointReplay.openRunStops hostWithActivation (fun _ _ => true)).isNone
+#guard BreakpointReplay.openRunStops hostTokenOnly (fun _ _ => true) == some true
+
+/-- The same block under an untagged level that carries the activation `3`: no host token, so no host
+    object, and the incoming check does not apply. -/
+def untaggedActivated : Expr :=
+  .algorithmExpr (.mk (some (.mk none [] [] [] [] [] (some 3) none)) [] [] [] [num 1])
+#guard !untaggedActivated.holdsActivatedHostLevel && checkAccepts untaggedActivated
+#guard runYields untaggedActivated (.atom 1)
+
+/-- An ordinary program as elaboration writes it, with no host level: `A = 2` and the row `A + 1`. -/
+def ordinarySource : Expr :=
+  .algorithmExpr ((alg [] [] [{ privateProp "A" ((alg [] [] [] [num 2]).withDeclarationId (some (.syntax 1))) with
+      identity := some (.syntax 2) }] [.binary .add (.resolve "A") (num 1)]).withDeclarationId (some (.syntax 0)))
+#guard !ordinarySource.holdsActivatedHostLevel && checkAccepts ordinarySource
+#guard runYields ordinarySource (.atom 3)
+
+/-- The activated host level deeper in the tree: as the grandparent of a host level, as the parent of
+    a property's algorithm, and in an `open` target. -/
+def activatedGrandparent : Expr :=
+  .algorithmExpr (.mk (some (.mk (some (.mk none [] [] [] [] [] (some 3) (some (.host 4)))) [] [] [] [] [] none
+    (some (.host 5)))) [] [] [] [num 1])
+def activatedInProperty : Expr :=
+  holding [privateProp "P" (.mk (some (.mk none [] [] [] [] [] (some 3) (some (.host 4)))) [] [] [] [num 1])]
+def activatedInOpen : Expr := .algorithmExpr (alg [] [hostWithActivation] [] [num 7])
+#guard [activatedGrandparent, activatedInProperty, activatedInOpen].all fun e =>
+  e.holdsActivatedHostLevel && checkRefuses e .hostMisplaced &&
+    runRefuses e (.illegalInEval hostIdentityMisplacedMessage)
 
 /-- One token on two different host levels is incoherent, reported with ITS token. -/
 def hostReused17 : Expr := twoOpened (hostAt 17 [pShared]) (hostAt 17)
@@ -532,6 +611,48 @@ def declarationsCopied : Expr := fieldLevel (gAlias 932 false [] [ownX 940]) (gA
 #guard checkRefuses (.listLiteral [opensCopied, kindCopied]) (.aliasDeclarationFieldConflict "G" .opens)
 #guard checkRefuses (.listLiteral [kindCopied, opensCopied]) (.aliasDeclarationFieldConflict "G" (.kind true))
 
+/-! ## An activated host level outranks every violation of the identified tree
+
+The incoming check runs before identification, so the public run reports an activated host level
+before every violation the public admission check finds in the identified tree: an incoherent token
+that only identification creates, an alias declaration conflict, a field conflict, the internal
+materializer and a walk violation, wherever each occurs. The former public run
+(`HostActivationAdmission.identifiedOnlyRunResultM`) reported that violation instead; the raw check,
+given the tree as received, already reported the misplaced token. -/
+
+open KatLang.HostActivationAdmission in
+/-- The former public run refused `e` with `expected`. -/
+def formerRunRefuses (e : Expr) (expected : Error) : Bool :=
+  match (identifiedOnlyRunResultM e).run EvalState.empty with
+  | .error err => reprStr err == reprStr expected
+  | .ok _ => false
+
+/-- Mixed-defect fixtures: an activated host level beside another defect, before or after it, with the
+    former public run's error. -/
+def mixedDefects : List (Expr × Error) :=
+  [(.listLiteral [anonymousCopies, hostWithActivation], .illegalInEval (hostProvenanceIncoherentMessage 17)),
+   (.listLiteral [hostWithActivation, anonymousCopies], .illegalInEval (hostProvenanceIncoherentMessage 17)),
+   (.listLiteral [aliasCopied, hostWithActivation], .illegalInEval (aliasDeclarationConflictMessage "F" "G")),
+   (.listLiteral [hostWithActivation, kindCopied],
+     .illegalInEval (aliasDeclarationFieldConflictMessage "G" (.kind true))),
+   (.listLiteral [materializerHeld, hostWithActivation], .illegalInEval internalMaterializerMessage),
+   (.listLiteral [noOutput, hostWithActivation], .explicitParamsRequireOutput)]
+
+-- The former public run reported the identified tree's violation; the current one reports the
+-- misplaced token, which the raw check reports too.
+#guard mixedDefects.all fun (e, former) =>
+  formerRunRefuses e former && runRefuses e (.illegalInEval hostIdentityMisplacedMessage) &&
+    checkRefuses e .hostMisplaced && checkRefuses ((identifyPropertyExpr e).run' 0) .hostMisplaced == false
+-- The pinned precedence fixture: the token that only identification makes incoherent.
+#guard formerRunRefuses (.listLiteral [anonymousCopies, hostWithActivation])
+  (.illegalInEval "host scope identity 17 marks two different scope levels")
+#guard runRefuses (.listLiteral [anonymousCopies, hostWithActivation])
+  (.illegalInEval "a host scope identity may only mark an ownerless host-built parent scope level")
+-- Without the activated level each defect keeps its own diagnostic and order.
+#guard runRefuses anonymousCopies (.illegalInEval (hostProvenanceIncoherentMessage 17))
+#guard runRefuses (.listLiteral [noOutput, hostTokenOnly]) .explicitParamsRequireOutput
+#guard runRefuses (.listLiteral [anonymousCopies, hostTokenOnly]) (.illegalInEval (hostProvenanceIncoherentMessage 17))
+
 /-! ## The translated check is the former check (`TypedAdmission`) -/
 
 open KatLang.TypedAdmission KatLang.MaterializerAdmission in
@@ -667,13 +788,39 @@ def prefixRunsIdentified (e : Expr) : Bool :=
 /-- Whether the public admission check accepts the identified `e`. -/
 def admitsIdentified (e : Expr) : Bool := checkAccepts ((identifyPropertyExpr e).run' 0)
 
--- Every fixture, malformed host-built trees included: the prefix decides it as the pure check
--- decides the IDENTIFIED tree, refusing with the public run's error before its run starts.
-#guard fixtures.all fun e => if admitsIdentified e then prefixAdmits e && prefixRunsIdentified e else prefixRefuses e
--- Both outcomes occur: seven fixtures are admitted once identified (among them `ownM`,
--- `otherInternalSteps` and the alias declaration field rule's two controls, a fresh identity and an
--- unchanged copy).
-#guard (fixtures.filter admitsIdentified).length == 7
+/-- Whether the public run admits the received `e` (`AdmittedSet.AdmittedReceived`): it holds no
+    activated host level, and the public admission check accepts its identified tree. -/
+def admitsReceived (e : Expr) : Bool := !e.holdsActivatedHostLevel && admitsIdentified e
+
+/-- The fixtures of the incoming check: the host level without its activation, the untagged activated
+    level, an ordinary program, the activated host level deeper in the tree, and the mixed defects. -/
+def incomingFixtures : List Expr :=
+  [hostTokenOnly, untaggedActivated, ordinarySource, activatedGrandparent, activatedInProperty, activatedInOpen] ++
+    mixedDefects.map Prod.fst
+
+/-- Every fixture of this module. -/
+def allFixtures : List Expr := fixtures ++ incomingFixtures
+
+-- Every fixture, malformed host-built trees included: the prefix decides it as the pure admission of
+-- the RECEIVED program decides it (the incoming check, then the check of the identified tree),
+-- refusing with the public run's error before its run starts.
+#guard allFixtures.all fun e => if admitsReceived e then prefixAdmits e && prefixRunsIdentified e else prefixRefuses e
+-- Both outcomes occur: nine fixtures are admitted (among them `ownM`, `otherInternalSteps`, the alias
+-- declaration field rule's two controls, a fresh identity and an unchanged copy, and the incoming
+-- check's three controls); ten hold an activated host level, and of those the four without another
+-- defect have an identified tree the public admission check accepts: the former public run evaluated
+-- them, and the current one refuses them.
+#guard (allFixtures.filter admitsReceived).length == 9
+#guard (allFixtures.filter (·.holdsActivatedHostLevel)).length == 10
+#guard (allFixtures.filter fun e => e.holdsActivatedHostLevel && admitsIdentified e).map reprStr ==
+  [hostWithActivation, activatedGrandparent, activatedInProperty, activatedInOpen].map reprStr
+open KatLang.HostActivationAdmission in
+#guard [(hostWithActivation, Result.atom 1), (activatedGrandparent, .atom 1), (activatedInProperty, .atom 7),
+    (activatedInOpen, .atom 7)].all fun (e, former) =>
+  (match (identifiedOnlyRunResultM e).run EvalState.empty with
+   | .ok (r, _) => reprStr r == reprStr former
+   | .error _ => false) &&
+  runRefuses e (.illegalInEval hostIdentityMisplacedMessage)
 #guard admitsIdentified (fieldLevel (gAlias 930) (gAlias 934 false)) &&
   admitsIdentified (fieldLevel (gAlias 932 false [resolve "L1"] [ownX 940]) (gAlias 932 false [resolve "L1"] [ownX 940]))
 #guard prefixAdmits ownM && prefixAdmits otherInternalSteps && prefixRefuses materializerHeld
@@ -684,10 +831,38 @@ def admitsIdentified (e : Expr) : Bool := checkAccepts ((identifyPropertyExpr e)
 -- Coherent as written, incoherent once identified: the prefix refuses it with its token.
 #guard checkAccepts anonymousCopies && prefixRefuses anonymousCopies
 -- Misplaced as written, admitted once identified: identification gives every scope level no
--- activation (`identifyPropertyScope`), so the prefix starts its run on the identified tree.
-#guard checkRefuses hostWithActivation .hostMisplaced && prefixAdmits hostWithActivation
-  && prefixRunsIdentified hostWithActivation
+-- activation (`identifyPropertyScope`), so the prefix checks the tree as received first and refuses it
+-- with the misplaced-token error and the entry state, before its run starts (owner decision of
+-- 2026-12-07, option 2; formerly it started its run on the identified tree).
+#guard checkRefuses hostWithActivation .hostMisplaced && admitsIdentified hostWithActivation
+  && prefixRefuses hostWithActivation
+#guard prefixAdmits hostTokenOnly && prefixRunsIdentified hostTokenOnly && prefixAdmits untaggedActivated
+  && prefixAdmits ordinarySource
 #guard prefixRefuses hostOnAlgorithm && prefixRefuses aliasCopied && prefixRefuses competingArities
+
+open KatLang.HostActivationAdmission in
+/-- Compare the current prefix with the one before the incoming check, from two entry states: a
+    program that holds an activated host level is refused with the misplaced-token error and the
+    entry state, and every other program has the former outcome and final state. -/
+def currentOverIdentifiedOnly (e : Expr) : Bool :=
+  let old := identifiedOnlyWithAdmittedProgram e probeRun
+  let new := withAdmittedProgram e probeRun
+  if e.holdsActivatedHostLevel then
+    reprStr (new.runState EvalState.empty) ==
+        reprStr ((Except.error (.illegalInEval hostIdentityMisplacedMessage) : Except Error Nat), EvalState.empty) &&
+      reprStr (new.runState busy) ==
+        reprStr ((Except.error (.illegalInEval hostIdentityMisplacedMessage) : Except Error Nat), busy)
+  else
+    reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
+      reprStr (old.runState busy) == reprStr (new.runState busy)
+
+-- Every fixture: the incoming check is the only difference from the prefix before it.
+#guard allFixtures.all currentOverIdentifiedOnly
+open KatLang.HostActivationAdmission in
+-- The former prefix started its run on `hostWithActivation`; the current one refuses it.
+#guard match (identifiedOnlyWithAdmittedProgram hostWithActivation probeRun).runState busy with
+  | (.ok 42, t) => t.tickCounter == 105
+  | _ => false
 
 /-! ## Axioms of the pure-run theorems -/
 
@@ -701,15 +876,31 @@ def admitsIdentified (e : Expr) : Bool := checkAccepts ((identifyPropertyExpr e)
 
 /-! ## Recovering the former public admission statements -/
 
-open KatLang.AdmittedSet KatLang.EvaluatorCore KatLang.PublicRunBridge
+open KatLang.AdmittedSet KatLang.EvaluatorCore KatLang.PublicRunBridge KatLang.HostActivationAdmission
 
+-- The former `AdmittedSet.public_split`, for every program, of the public run before the incoming
+-- check (owner decision of 2026-12-07, option 2) ...
 example (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
+    (identifiedOnlyRunResultM e rootRows).runState s =
+      match (validateExplicitParamOutputInvariantExpr (identified e)).runState s with
+      | (.ok _, t) => (rootRun evalUnbounded (identified e) rootRows).runState t
+      | (.error err, t) => (.error err, t) := by
+  unfold identifiedOnlyRunResultM
+  rw [identifiedOnlyWithAdmittedProgram_runState, validate_runState]
+  cases checkProgramAdmission (identified e) <;> rfl
+
+-- ... and of the current public run for every program that holds no activated host level.
+example (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (incoming : e.holdsActivatedHostLevel = false) :
     (runResultM e rootRows).runState s =
       match (validateExplicitParamOutputInvariantExpr (identified e)).runState s with
       | (.ok _, t) => (rootRun evalUnbounded (identified e) rootRows).runState t
       | (.error err, t) => (.error err, t) := by
-  rw [public_split_pure, validate_runState]
+  rw [public_split_clean e rootRows s incoming, validate_runState]
   cases checkProgramAdmission (identified e) <;> rfl
+
+-- The admission of a received program is the incoming check and the admitted set of its identified tree.
+example (e : Expr) : admitReceived e = .ok () ↔ (e.holdsActivatedHostLevel = false ∧ Admitted (identified e)) :=
+  admitReceived_ok_iff_admitted e
 
 example (e : Expr) : Frame (validateExplicitParamOutputInvariantExpr e) :=
   ⟨fun s => (validate_frame e s).1, validate_state_independent e, fun s => (validate_frame e s).2⟩

@@ -1315,7 +1315,7 @@ theorem public_entry (program : Expr) (rows : RootRowInputs) :
   simp only [ValidationFrame.runResultWith_split_pure]
   have hid : ∀ w, MExpr w ((identifyPropertyExpr program).run' 0) := fun w => identified_minted w program 0
   generalize (identifyPropertyExpr program).run' 0 = prepared at hid ⊢
-  cases checkProgramAdmission prepared with
+  cases ValidationFrame.admitReceived program with
   | error v => exact .inl ⟨v.toError, fun _ _ => rfl⟩
   | ok admitted =>
     cases admitted

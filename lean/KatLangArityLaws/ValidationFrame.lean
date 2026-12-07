@@ -7,9 +7,10 @@ open KatLang KatLang.EvaluatorCore
 /-!
 # E-6 Tier 2: the total pre-evaluation validation and the public-run frame
 
-`runResultM` (`lean/KatLang.lean`) identifies the program and validates it with
-`validateExplicitParamOutputInvariantExpr` through `withAdmittedProgram`, the prefix it shares
-with the corpus definitions of `runCountedM`. An admitted program takes the root step from the entry state.
+`runResultM` (`lean/KatLang.lean`) checks the program as received (`validateIncomingProgram`: a
+host level that carries an activation is refused, owner decision of 2026-12-07, option 2), then
+identifies it and validates it with `validateExplicitParamOutputInvariantExpr` through
+`withAdmittedProgram`, the prefix it shares with the corpus definitions of `runCountedM`. An admitted program takes the root step from the entry state.
 That step makes at most one production call (`PublicRunBridge.rootRun_shape`). Since
 FG-I1 identification and wiring are total; since this module's task the validation is total too:
 `Algorithm.aliasCount`/`ScopeCtx.parentAliasCount`/`Expr.aliasCount`, `ScopeCtx.staticChain`,
@@ -45,9 +46,12 @@ program the field rule does not refuse.
   validation leaves the state unchanged and fails only with a `ValidatorError`;
   `validate_never_incomplete` — it never yields the incomplete outcome
   (`PublicRunBridge.Incomplete`); `validate_state_independent` — its outcome does not depend on
-  the entry state. For every evaluator answer, the public composition is the root step from the
-  ENTRY state when the pure check admits the identified program, and the error of its violation
-  with that state when it refuses it (`runResultWith_split_pure`); the public address invariant,
+  the entry state. The pure admission of a received program, `admitReceived`, is the incoming
+  check followed by the public admission check of the identified tree: it is that check on every
+  program without an activated host level (`admitReceived_of_clean`) and `hostMisplaced` on every
+  other (`admitReceived_of_activated`). For every evaluator answer, the public composition is the
+  root step from the ENTRY state when `admitReceived` admits the program, and the error of its
+  first violation with that state when it refuses it (`runResultWith_split_pure`); the public address invariant,
   the admitted-set run theorems and the canonical-value run read it. The admission prefix that
   `runResultM` shares with the counted runners of the test corpora splits the same way for EVERY
   run it starts (`withAdmittedProgram_runState`): a refused program never starts its run.
@@ -522,40 +526,99 @@ theorem validate_state_independent (e : Expr) (s s' : EvalState) :
       ((validateExplicitParamOutputInvariantExpr e).runState s').1 := by
   rw [validate_runState, validate_runState]
 
-/-- **THE PUBLIC COMPOSITION OVER THE PURE CHECK, for every evaluator answer.** From every entry
-    state, `runResultWith rec` is the root step over `rec` from that ENTRY state when the public
-    admission check accepts the identified program, and the error of its violation
-    (`AdmissionViolation.toError`) with the entry state when it refuses it. Production
-    (`PublicRunBridge.runResultM_is_production`), every fuel `evalFuel n` and every other evaluator
-    answer are instances: the check reads no answer and no state. -/
-theorem runResultWith_split_pure (rec : EvalRec) (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
-    (PublicRunBridge.runResultWith rec e rootRows).runState s =
-      match checkProgramAdmission ((identifyPropertyExpr e).run' 0) with
-      | .ok () => (PublicRunBridge.rootRun rec ((identifyPropertyExpr e).run' 0) rootRows).runState s
-      | .error v => (.error v.toError, s) := by
-  rw [PublicRunBridge.runResultWith_split, EvalM.bind_runState, validate_runState]
-  cases checkProgramAdmission ((identifyPropertyExpr e).run' 0) <;> rfl
+/-! ### The incoming check and the admission of a received program
 
-/-- The shared prefix applies the public admission entry to the identified program, then
-    passes that program to the runner. -/
+The prefix first checks the program AS RECEIVED (`checkIncomingProgram`, owner decision of
+2026-12-07, option 2: a host level that carries an activation, which identification would clear, is
+refused with `hostMisplaced`), then the identified program. `admitReceived` is the two checks in that
+order, pure; every split below reads it. -/
+
+/-- The incoming entry returns its translated pure check's outcome and the entry state. -/
+theorem validateIncoming_runState (e : Expr) (s : EvalState) :
+    (validateIncomingProgram e).runState s =
+      ((checkIncomingProgram e).mapError AdmissionViolation.toError, s) :=
+  lift_runState _ _
+
+/-- The incoming check, translated, fails only with a validator error. -/
+theorem checkIncomingProgram_range (e : Expr) :
+    ValidatorRange ((checkIncomingProgram e).mapError AdmissionViolation.toError) :=
+  ValidatorRange.translate _
+
+/-- **THE PUBLIC ADMISSION OF A RECEIVED PROGRAM**, pure: the incoming check of the tree as
+    received, then the public admission check of the identified tree. Its result is the first
+    violation in that order, or success. -/
+def admitReceived (e : Expr) : Except AdmissionViolation Unit := do
+  checkIncomingProgram e
+  checkProgramAdmission ((identifyPropertyExpr e).run' 0)
+
+/-- Without an activated host level, the admission of the received program is the public
+    admission check of the identified tree. -/
+theorem admitReceived_of_clean {e : Expr} (h : e.holdsActivatedHostLevel = false) :
+    admitReceived e = checkProgramAdmission ((identifyPropertyExpr e).run' 0) := by
+  unfold admitReceived checkIncomingProgram
+  rw [h]
+  rfl
+
+/-- With an activated host level, the received program is refused with `hostMisplaced`, whatever
+    the identified tree. -/
+theorem admitReceived_of_activated {e : Expr} (h : e.holdsActivatedHostLevel = true) :
+    admitReceived e = .error .hostMisplaced := by
+  unfold admitReceived checkIncomingProgram
+  rw [h]
+  rfl
+
+/-- A received program is admitted exactly when it holds no activated host level and the public
+    admission check accepts its identified tree. -/
+theorem admitReceived_ok_iff (e : Expr) :
+    admitReceived e = .ok () ↔
+      e.holdsActivatedHostLevel = false ∧ checkProgramAdmission ((identifyPropertyExpr e).run' 0) = .ok () := by
+  cases h : e.holdsActivatedHostLevel with
+  | false => rw [admitReceived_of_clean h]; exact ⟨fun hc => ⟨rfl, hc⟩, fun hc => hc.2⟩
+  | true => rw [admitReceived_of_activated h]; exact ⟨(fun hc => nomatch hc), (fun hc => nomatch hc.1)⟩
+
+/-- The shared prefix applies the incoming entry to the program as received and the public
+    admission entry to the identified program, then passes that program to the runner. -/
 theorem withAdmittedProgram_split {α : Type} (e : Expr) (run : Expr → EvalM α) :
     withAdmittedProgram e run =
-      validateExplicitParamOutputInvariantExpr ((identifyPropertyExpr e).run' 0) >>= fun _ =>
-        run ((identifyPropertyExpr e).run' 0) := rfl
+      validateIncomingProgram e >>= fun _ =>
+        validateExplicitParamOutputInvariantExpr ((identifyPropertyExpr e).run' 0) >>= fun _ =>
+          run ((identifyPropertyExpr e).run' 0) := rfl
 
 /-- **THE SHARED ADMISSION PREFIX OVER THE PURE CHECK, for every run it starts.** From every entry
     state, `withAdmittedProgram e run` — the prefix of `runResultM` and of the counted runners of
-    the test corpora — is `run` on the identified program from that ENTRY state when the public
-    admission check accepts it, and the error of its violation (`AdmissionViolation.toError`) with
-    the entry state when it refuses it, malformed host-built trees included: `run` never starts on
-    a refused program, so nothing it holds — a runner's root-row facts included — is read there. -/
+    the test corpora — is `run` on the identified program from that ENTRY state when the received
+    program is admitted (`admitReceived`: the incoming check, then the public admission check of the
+    identified tree), and the error of the first violation (`AdmissionViolation.toError`) with the
+    entry state when it is refused, malformed host-built trees included: `run` never starts on a
+    refused program, so nothing it holds — a runner's root-row facts included — is read there. -/
 theorem withAdmittedProgram_runState {α : Type} (e : Expr) (run : Expr → EvalM α) (s : EvalState) :
     (withAdmittedProgram e run).runState s =
-      match checkProgramAdmission ((identifyPropertyExpr e).run' 0) with
+      match admitReceived e with
       | .ok () => (run ((identifyPropertyExpr e).run' 0)).runState s
       | .error v => (.error v.toError, s) := by
-  rw [withAdmittedProgram_split, EvalM.bind_runState, validate_runState]
-  cases checkProgramAdmission ((identifyPropertyExpr e).run' 0) <;> rfl
+  rw [withAdmittedProgram_split, EvalM.bind_runState, validateIncoming_runState]
+  unfold admitReceived
+  cases checkIncomingProgram e with
+  | error v => rfl
+  | ok u =>
+    cases u
+    show (validateExplicitParamOutputInvariantExpr _ >>= _).runState s = _
+    rw [EvalM.bind_runState, validate_runState]
+    cases checkProgramAdmission ((identifyPropertyExpr e).run' 0) <;> rfl
+
+/-- **THE PUBLIC COMPOSITION OVER THE PURE CHECK, for every evaluator answer.** From every entry
+    state, `runResultWith rec` is the root step over `rec` from that ENTRY state when the received
+    program is admitted (`admitReceived`), and the error of the first violation
+    (`AdmissionViolation.toError`) with the entry state when it is refused. Production
+    (`PublicRunBridge.runResultM_is_production`), every fuel `evalFuel n` and every other evaluator
+    answer are instances: the checks read no answer and no state. -/
+theorem runResultWith_split_pure (rec : EvalRec) (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
+    (PublicRunBridge.runResultWith rec e rootRows).runState s =
+      match admitReceived e with
+      | .ok () => (PublicRunBridge.rootRun rec ((identifyPropertyExpr e).run' 0) rootRows).runState s
+      | .error v => (.error v.toError, s) := by
+  rw [PublicRunBridge.runResultWith_split]
+  exact withAdmittedProgram_runState e (fun e' => PublicRunBridge.rootRun rec e' rootRows) s
 
 /-! ## 4. Identification keeps the root shape -/
 
@@ -650,12 +713,12 @@ theorem public_inv (e : Expr) (rootRows : RootRowInputs) (s : EvalState) (hs : A
     ∀ r, ((runResultM e rootRows).runState s).1 = .ok r →
       AddressInvariant.RV ((runResultM e rootRows).runState s).2.needs r := by
   rw [PublicRunBridge.runResultM_is_production, runResultWith_split_pure]
-  generalize (identifyPropertyExpr e).run' 0 = e'
-  cases checkProgramAdmission e' with
+  cases admitReceived e with
   | error err => exact ⟨hs, fun r h => by cases h⟩
   | ok u =>
     cases u
     dsimp only
+    generalize (identifyPropertyExpr e).run' 0 = e'
     unfold PublicRunBridge.rootRun
     cases e' with
     | algorithmExpr a =>
