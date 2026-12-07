@@ -47,8 +47,9 @@ the domain includes a demand at the protected plan (`HeapInsertionInvariantGuard
 `BodyObliviousOn` is a separate obligation. The recursive premises
 `hkeep` and `hrec` remain, on a domain holding the binder's and the bodies' requests. Among those requests, the
 dispatch of the materializer's application reads its path cell's numbers. Over `embed` that premise fails where the
-path names a moved position (E-18.11's numeric materialization path); its relation is `embedPaths`. The shift tables,
-the frozen layers and the evaluator are unchanged.
+path names a moved position (E-18.11's numeric materialization path); its relation is `embedPaths`, over which
+`HeapInsertionPrivatePathsConsumer.consumer_after_bind_paths` composes `contains` and `distinct` with the binder's body.
+The shift tables, the frozen layers and the evaluator are unchanged.
 -/
 
 namespace KatLang.HeapInsertionConsumerBodies

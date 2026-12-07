@@ -29,7 +29,8 @@ its value shifted, its final state production's embedded) and the relation `inse
   position as data. At a base at or below it the plan side's path holds the shifted number while `embed` keeps
   production's, so the final states are not related although the outcomes agree. The consumer's own allocation (an
   empty path) is not the cause: the materializer is a recursive answer, which `BodyInserted` assumes, and whose
-  relation is `HeapInsertionPrivatePaths.embedPaths`.
+  relation is `HeapInsertionPrivatePaths.embedPaths`. `HeapInsertionPrivatePathsConsumerGuards` relates the same call's
+  final states by `embedPaths` with the records born under the consumer.
 * THE ADMISSIBILITY WITNESS (kernel). A domain of three-cell states meets every premise of
   `consumer_bodyInsertedAt` but `ConsumerAdmissible` (`w_frame`, `not_admissible`). Production's oracle answers every
   demand `1`; the plan side's answers `1` from the plan side of every state of the domain and `2` elsewhere, so both
