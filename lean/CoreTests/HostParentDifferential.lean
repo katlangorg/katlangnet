@@ -39,8 +39,8 @@ HP-25a…h were divergent until the owner decision of 2026-12-05 and are compara
 LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
-- corpus cases: 340
-- comparable cases: 340
+- corpus cases: 360
+- comparable cases: 360
 - known divergences, pinned on both sides and excluded from comparison: 0
 
 Regenerate from the repo root with:
@@ -5571,6 +5571,174 @@ def hp_35l : Expr :=
 #guard cacheEntries hp_35l "Algorithm" == some 1
 #guard cacheTotal hp_35l == some 1
 
+-- HP-36a: dot edge member name: A = R.m, its copy B = R.n is another target (refused)
+def hp_36a : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] []), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.resolve "R") "m" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.resolve "R") "n" none)))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [.num 0]))
+#guard obs hp_36a == "err illegalInEval"
+#guard cacheEntries hp_36a "A" == some 0
+#guard cacheEntries hp_36a "B" == some 0
+#guard cacheTotal hp_36a == some 0
+
+-- HP-36b: dot edge target: A = R.m, its copy B = S.m is another target (refused)
+def hp_36b : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] []), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.resolve "R") "m" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.resolve "S") "m" none)))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [.num 0]))
+#guard obs hp_36b == "err illegalInEval"
+#guard cacheEntries hp_36b "A" == some 0
+#guard cacheEntries hp_36b "B" == some 0
+#guard cacheTotal hp_36b == some 0
+
+-- HP-36c: dot edge fallback: A = R.m, its copy B = R.m with the parameter fallback m is another target (refused)
+def hp_36c : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] []), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.resolve "R") "m" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotMember (.resolve "R") "m" (.param "m") none)))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [.num 0]))
+#guard obs hp_36c == "err illegalInEval"
+#guard cacheEntries hp_36c "A" == some 0
+#guard cacheEntries hp_36c "B" == some 0
+#guard cacheTotal hp_36c == some 0
+
+-- HP-36d: dot edge argument bundle: A = R.m, its copy B = R.m() is another target (refused)
+def hp_36d : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] []), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.resolve "R") "m" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.resolve "R") "m" (some []))))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [.num 0]))
+#guard obs hp_36d == "err illegalInEval"
+#guard cacheEntries hp_36d "A" == some 0
+#guard cacheEntries hp_36d "B" == some 0
+#guard cacheTotal hp_36d == some 0
+
+-- HP-36e: control: the copy's R.m differs only in spans, member span and an explicit default fallback (5 + 5)
+def hp_36e : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.resolve "R") "m" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.resolve "R") "m" none)))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [(.binary .add (.resolve "A") (.resolve "B"))]))
+#guard obs hp_36e == "ok raw=10 n=1"
+#guard structural hp_36e == some "kl-struct-v1:1:n3:1e1"
+#guard cacheEntries hp_36e "A" == some 0
+#guard cacheEntries hp_36e "B" == some 0
+#guard cacheEntries hp_36e "R" == some 0
+#guard cacheEntries hp_36e "m" == some 1
+#guard cacheTotal hp_36e == some 1
+
+-- HP-36f: control: both targets read m of ONE block object (5 + 5)
+def hp_36f : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 3)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 2)) (alg [] [] [{ (publicProp "m" (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [{ (publicProp "q" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.num 7]))) with identity := some (.shared 1) }] [.num 5]))) with identity := some (.shared 0) }] [.num 0]))) "m" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 3)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 2)) (alg [] [] [{ (publicProp "m" (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [{ (publicProp "q" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.num 7]))) with identity := some (.shared 1) }] [.num 5]))) with identity := some (.shared 0) }] [.num 0]))) "m" none)))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [(.binary .add (.resolve "A") (.resolve "B"))]))
+#guard obs hp_36f == "ok raw=10 n=1"
+#guard structural hp_36f == some "kl-struct-v1:1:n3:1e1"
+#guard cacheEntries hp_36f "A" == some 0
+#guard cacheEntries hp_36f "B" == some 0
+#guard cacheEntries hp_36f "m" == some 1
+#guard cacheTotal hp_36f == some 1
+
+-- HP-36g: control: the copy's target reads m of a `with` copy of the block, one declaration (5 + 5)
+def hp_36g : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 3)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 2)) (alg [] [] [{ (publicProp "m" (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [{ (publicProp "q" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.num 7]))) with identity := some (.shared 1) }] [.num 5]))) with identity := some (.shared 0) }] [.num 0]))) "m" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 3)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 2)) (alg [] [] [{ (publicProp "m" (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [{ (publicProp "q" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.num 7]))) with identity := some (.shared 1) }] [.num 5]))) with identity := some (.shared 0) }] [.num 0]))) "m" none)))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [(.binary .add (.resolve "A") (.resolve "B"))]))
+#guard obs hp_36g == "ok raw=10 n=1"
+#guard structural hp_36g == some "kl-struct-v1:1:n3:1e1"
+#guard cacheEntries hp_36g "A" == some 0
+#guard cacheEntries hp_36g "B" == some 0
+#guard cacheEntries hp_36g "m" == some 1
+#guard cacheTotal hp_36g == some 1
+
+-- HP-36h: a block is its declaration: the copy's target reads m of an equal block built anew (refused)
+def hp_36h : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] []), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0])) "m" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0])) "m" none)))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [.num 0]))
+#guard obs hp_36h == "err illegalInEval"
+#guard cacheEntries hp_36h "A" == some 0
+#guard cacheEntries hp_36h "B" == some 0
+#guard cacheTotal hp_36h == some 0
+
+-- HP-36i: call arguments: F(1) and F(2) (refused)
+def hp_36i : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] []), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.call (.resolve "F") [.num 1])))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.call (.resolve "F") [.num 2])))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [.num 0]))
+#guard obs hp_36i == "err illegalInEval"
+#guard cacheEntries hp_36i "A" == some 0
+#guard cacheEntries hp_36i "B" == some 0
+#guard cacheTotal hp_36i == some 0
+
+-- HP-36j: index selectors: X[0] and X[1] (refused)
+def hp_36j : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] []), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.index (.resolve "X") [.num 0])))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.index (.resolve "X") [.num 1])))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [.num 0]))
+#guard obs hp_36j == "err illegalInEval"
+#guard cacheEntries hp_36j "A" == some 0
+#guard cacheEntries hp_36j "B" == some 0
+#guard cacheTotal hp_36j == some 0
+
+-- HP-36k: list kinds: [1, 2] and the capture (1, 2) (refused)
+def hp_36k : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] []), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.listLiteral [.num 1, .num 2])))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.capture [.num 1, .num 2])))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [.num 0]))
+#guard obs hp_36k == "err illegalInEval"
+#guard cacheEntries hp_36k "A" == some 0
+#guard cacheEntries hp_36k "B" == some 0
+#guard cacheTotal hp_36k == some 0
+
+-- HP-36l: unary operand: -X and -Y (refused)
+def hp_36l : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] []), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.unary .minus (.resolve "X"))))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.unary .minus (.resolve "Y"))))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [.num 0]))
+#guard obs hp_36l == "err illegalInEval"
+#guard cacheEntries hp_36l "A" == some 0
+#guard cacheEntries hp_36l "B" == some 0
+#guard cacheTotal hp_36l == some 0
+
+-- HP-36m: binary operator: X + Y and X - Y (refused)
+def hp_36m : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] []), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.binary .add (.resolve "X") (.resolve "Y"))))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.binary .sub (.resolve "X") (.resolve "Y"))))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [.num 0]))
+#guard obs hp_36m == "err illegalInEval"
+#guard cacheEntries hp_36m "A" == some 0
+#guard cacheEntries hp_36m "B" == some 0
+#guard cacheTotal hp_36m == some 0
+
+-- HP-36n: comparison operator: X < Y and X <= Y (refused)
+def hp_36n : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] []), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.comparison (.resolve "X") [{ op := .lt, operand := (.resolve "Y") }])))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.comparison (.resolve "X") [{ op := .le, operand := (.resolve "Y") }])))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [.num 0]))
+#guard obs hp_36n == "err illegalInEval"
+#guard cacheEntries hp_36n "A" == some 0
+#guard cacheEntries hp_36n "B" == some 0
+#guard cacheTotal hp_36n == some 0
+
+-- HP-36o: name kinds: the name X and the parameter reference X (refused)
+def hp_36o : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] []), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "X"))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.param "X"))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [.num 0]))
+#guard obs hp_36o == "err illegalInEval"
+#guard cacheEntries hp_36o "A" == some 0
+#guard cacheEntries hp_36o "B" == some 0
+#guard cacheTotal hp_36o == some 0
+
+-- HP-36p: literal kinds: 1 and true (refused)
+def hp_36p : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] []), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.num 1))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.boolLiteral true))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [.num 0]))
+#guard obs hp_36p == "err illegalInEval"
+#guard cacheEntries hp_36p "A" == some 0
+#guard cacheEntries hp_36p "B" == some 0
+#guard cacheTotal hp_36p == some 0
+
+-- HP-36q: string values: "a" and "b" (refused)
+def hp_36q : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] []), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.stringLiteral "a"))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.stringLiteral "b"))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [.num 0]))
+#guard obs hp_36q == "err illegalInEval"
+#guard cacheEntries hp_36q "A" == some 0
+#guard cacheEntries hp_36q "B" == some 0
+#guard cacheTotal hp_36q == some 0
+
+-- HP-36r: empty sequence depth: () and (()) (refused)
+def hp_36r : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] []), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.emptySequence 0)))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.emptySequence 1)))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [.num 0]))
+#guard obs hp_36r == "err illegalInEval"
+#guard cacheEntries hp_36r "A" == some 0
+#guard cacheEntries hp_36r "B" == some 0
+#guard cacheTotal hp_36r == some 0
+
+-- HP-36s: spread: X* and X (refused)
+def hp_36s : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] []), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.sequenceSpread (.resolve "X"))))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "X"))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [.num 0]))
+#guard obs hp_36s == "err illegalInEval"
+#guard cacheEntries hp_36s "A" == some 0
+#guard cacheEntries hp_36s "B" == some 0
+#guard cacheTotal hp_36s == some 0
+
+-- HP-36t: control: a compound target of every other constructor rebuilt with other spans is one written target (E is reported)
+def hp_36t : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] []), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.listLiteral [(.call (.resolve "F") [.num 1]), (.index (.resolve "X") [.num 0]), (.unary .minus (.resolve "Y")), (.capture [.num 1, .stringLiteral "two"]), (.comparison (.resolve "X") [{ op := .le, operand := (.resolve "Y") }]), (.emptySequence 1), .boolLiteral true, (.binary .add (.param "x") (.num 1)), (.sequenceConstruct (.resolve "X") (.resolve "Y")), (.algorithmExpr (Algorithm.builtin .tickBuiltin)), (.sequenceSpread (.resolve "X"))])))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.listLiteral [(.call (.resolve "F") [.num 1]), (.index (.resolve "X") [.num 0]), (.unary .minus (.resolve "Y")), (.capture [.num 1, .stringLiteral "two"]), (.comparison (.resolve "X") [{ op := .le, operand := (.resolve "Y") }]), (.emptySequence 1), .boolLiteral true, (.binary .add (.param "x") (.num 1)), (.sequenceConstruct (.resolve "X") (.resolve "Y")), (.algorithmExpr (Algorithm.builtin .tickBuiltin)), (.sequenceSpread (.resolve "X"))])))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [.num 0]))
+#guard obs hp_36t == "err explicitParamsRequireOutput"
+#guard errorObs hp_36t == .matched (some { kind := "explicitParamsRequireOutput", names := [], counts := [] })
+#guard cacheEntries hp_36t "A" == some 0
+#guard cacheEntries hp_36t "B" == some 0
+#guard cacheTotal hp_36t == some 0
+
 -- KL-07 acceptance (HP-17a / HP-17b): both values have the neutral text ok raw=L['a', 'b'] n=1,
 -- pinned above, but different kl-struct-v1 identities: neither Lean value has the other's.
 #guard structural hp_17a != some "kl-struct-v1:2:t6:a', 'bl1:0,;"
@@ -6108,9 +6276,29 @@ def comparableCaseIds : List String := [
   "HP-35i",
   "HP-35j",
   "HP-35k",
-  "HP-35l"
+  "HP-35l",
+  "HP-36a",
+  "HP-36b",
+  "HP-36c",
+  "HP-36d",
+  "HP-36e",
+  "HP-36f",
+  "HP-36g",
+  "HP-36h",
+  "HP-36i",
+  "HP-36j",
+  "HP-36k",
+  "HP-36l",
+  "HP-36m",
+  "HP-36n",
+  "HP-36o",
+  "HP-36p",
+  "HP-36q",
+  "HP-36r",
+  "HP-36s",
+  "HP-36t"
 ]
-#guard comparableCaseIds.length == 340
+#guard comparableCaseIds.length == 360
 
 /--
 Machine-checked known-divergence partition count (each reviewed case pinned on both sides).
@@ -6120,5 +6308,5 @@ def divergentCaseIds : List String := [
 ]
 #guard divergentCaseIds.length == 0
 
--- 340 comparable cases, 0 known divergences.
+-- 360 comparable cases, 0 known divergences.
 end HostParentDifferential

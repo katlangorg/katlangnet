@@ -435,8 +435,9 @@ the rule; `hostProvenanceViolation_tokens_clean` — with a clean token scan, th
 and belong to two aliases of the level that carry one declaration identity (no spelling, source
 position or target alone makes a conflict). `public_refused_aliasDeclaration` and its exact form —
 a conflicting identified tree is refused at admission with the entry state, before evaluation or
-publication. Not proved: the converse of soundness (every disagreeing pair of a level is found),
-which the guards of `ValidationFrameGuards` and `CoreTests/AliasDeclarationIdentity` exercise. -/
+publication. The converse of soundness (a disagreeing pair in one declaring context is found, and
+which pair the scan reports) is `AliasDeclarationConverse`; the guards of `ValidationFrameGuards`
+and `CoreTests/AliasDeclarationIdentity` exercise the rule executably. -/
 
 /-- A reported pair comes from one binding in the scanned occurrences. The first occurrence
     can already be in the prefix the scan remembered. -/

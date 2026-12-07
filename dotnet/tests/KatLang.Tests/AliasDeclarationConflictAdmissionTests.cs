@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Numerics;
 using KatLang.Evaluation.Caching;
 using KatLang.Tests.AsyncEvaluation;
 
@@ -474,6 +476,160 @@ public sealed class AliasDeclarationConflictAdmissionTests
             new Expr.DotCall(new Expr.Resolve("R"), "m"), new Expr.DotCall(new Expr.Resolve("R"), "m", [])));
         Assert.True(AliasDeclarationTargets.SameWrittenTarget(
             new Expr.AlgorithmExpr(new Algorithm.Builtin(BuiltinId.@tick)), new Expr.AlgorithmExpr(new Algorithm.Builtin(BuiltinId.@tick))));
+    }
+
+    // ----- the written-target representation against Lean's ---------------------------------------
+    //
+    // Lean compares PRINTED written target views (`aliasTargetsAgree`, `Expr.writtenTargetView`) of the ENCODED targets.
+    // Three classes of evidence, kept apart: the kernel theorems and interpreter guards of
+    // `KatLangArityLaws/AliasDeclarationConverse.lean` (Lean alone), the end-to-end rows HP-36 of the host-parent
+    // differential (both engines on one host tree), and the C#-only checks below. Equal Lean encodings make equal views,
+    // so Lean agrees with itself on them (`agree_refl`). Block identities are allocated within one encoding,
+    // so a block comparison has to encode the two occurrences together (HP-36f/g/h).
+
+    private static SourceSpan Line(int line) => new(new SourcePosition(line, 1), new SourcePosition(line, 2));
+
+    private static void AssertSameWrittenTarget(Expr left, Expr right, bool expected, string label)
+    {
+        Assert.True(expected == AliasDeclarationTargets.SameWrittenTarget(left, right), $"{label}: left/right");
+        Assert.True(expected == AliasDeclarationTargets.SameWrittenTarget(right, left), $"{label}: right/left");
+    }
+
+    [Fact]
+    public void SameWrittenTarget_IgnoresTheMetadataTheLeanEncodingOmits()
+    {
+        // Spans everywhere, the member span, an explicit default fallback, the spread marker's span and a recovery
+        // literal's provenance: one written target in C#, one encoded Lean target (so one view).
+        var pairs = new (string Label, Expr Left, Expr Right)[]
+        {
+            ("name span", new Expr.Resolve("C") { Span = Line(1) }, new Expr.Resolve("C")),
+            ("dot edge spans and default fallback", new Expr.DotCall(new Expr.Resolve("R") { Span = Line(2) }, "m")
+                { Span = Line(3), MemberSpan = Line(4), LexicalFallback = new Expr.Resolve("m") { Span = Line(5) } },
+                new Expr.DotCall(new Expr.Resolve("R"), "m")),
+            ("spread marker", new Expr.SequenceSpread(new Expr.Resolve("X")) { SpreadMarkerSpan = Line(6) },
+                new Expr.SequenceSpread(new Expr.Resolve("X"))),
+            ("inserted spread", new Expr.SequenceSpread(new Expr.Resolve("X")) { InsertedFor = new("A", Line(6)) },
+                new Expr.SequenceSpread(new Expr.Resolve("X"))),
+            ("elaborated miss selection", new Expr.DotCall(new Expr.Resolve("R"), "m")
+                { ElaboratedMissSelection = LexicalFallbackSelection.Always }, new Expr.DotCall(new Expr.Resolve("R"), "m")),
+            ("recovery literal", new Expr.StringLiteral("a") { IsRecoveryLiteral = true }, new Expr.StringLiteral("a")),
+            ("operator and call spans", new Expr.Binary(BinaryOp.Add, new Expr.Call(new Expr.Resolve("F") { Span = Line(7) },
+                    [new Expr.Num(1) { Span = Line(8) }]) { Span = Line(9) }, new Expr.Param("x")) { Span = Line(10) },
+                new Expr.Binary(BinaryOp.Add, new Expr.Call(new Expr.Resolve("F"), [new Expr.Num(1)]), new Expr.Param("x"))),
+        };
+        foreach (var (label, left, right) in pairs)
+        {
+            AssertSameWrittenTarget(left, right, expected: true, label);
+            Assert.True(LeanAstEncoder.EncodeExpr(left) == LeanAstEncoder.EncodeExpr(right), $"{label}: the Lean encodings differ");
+        }
+    }
+
+    [Fact]
+    public void SameWrittenTarget_ComparesEncodedExpressionFields()
+    {
+        static Expr R(string name) => new Expr.Resolve(name);
+        static Expr N(int value) => new Expr.Num(value);
+        static Expr Compare(ComparisonOp op, params Expr[] operands)
+            => new Expr.Comparison(operands[0], [.. operands.Skip(1).Select(operand => new ComparisonLink(op, operand))]);
+
+        // Change the constructor, a scalar field, a child or the length of a list. The differences here are in
+        // encoder text. AliasDeclarationConverse § 9 and HP-36 exercise the Lean comparison on concrete examples.
+        var differing = new (string Label, Expr Left, Expr Right)[]
+        {
+            ("name", R("C"), R("D")),
+            ("name against parameter", R("C"), new Expr.Param("C")),
+            ("parameter name", new Expr.Param("x"), new Expr.Param("y")),
+            ("number", N(1), N(2)),
+            ("literal kind", N(1), new Expr.StringLiteral("1")),
+            ("string", new Expr.StringLiteral("a"), new Expr.StringLiteral("b")),
+            ("boolean", new Expr.BoolLiteral(true), new Expr.BoolLiteral(false)),
+            ("empty sequence depth", new Expr.EmptySequence(0), new Expr.EmptySequence(1)),
+            ("unary operator", new Expr.Unary(UnaryOp.Minus, N(1)), new Expr.Unary(UnaryOp.Not, N(1))),
+            ("unary operand", new Expr.Unary(UnaryOp.Minus, N(1)), new Expr.Unary(UnaryOp.Minus, N(2))),
+            ("binary operator", new Expr.Binary(BinaryOp.Add, N(1), N(2)), new Expr.Binary(BinaryOp.Sub, N(1), N(2))),
+            ("binary left", new Expr.Binary(BinaryOp.Add, N(1), N(2)), new Expr.Binary(BinaryOp.Add, N(3), N(2))),
+            ("binary right", new Expr.Binary(BinaryOp.Add, N(1), N(2)), new Expr.Binary(BinaryOp.Add, N(1), N(3))),
+            ("comparison first", Compare(ComparisonOp.Lt, N(1), N(2)), Compare(ComparisonOp.Lt, N(3), N(2))),
+            ("comparison operator", Compare(ComparisonOp.Lt, N(1), N(2)), Compare(ComparisonOp.Le, N(1), N(2))),
+            ("comparison operand", Compare(ComparisonOp.Lt, N(1), N(2)), Compare(ComparisonOp.Lt, N(1), N(3))),
+            ("comparison links", Compare(ComparisonOp.Lt, N(1), N(2)), Compare(ComparisonOp.Lt, N(1), N(2), N(3))),
+            ("index selector", new Expr.Index(R("X"), [N(0)]), new Expr.Index(R("X"), [N(1)])),
+            ("index target", new Expr.Index(R("X"), [N(0)]), new Expr.Index(R("Y"), [N(0)])),
+            ("index selector count", new Expr.Index(R("X"), [N(0)]), new Expr.Index(R("X"), [N(0), N(1)])),
+            ("join left", new Expr.SequenceConstruct(N(1), N(2)), new Expr.SequenceConstruct(N(3), N(2))),
+            ("join right", new Expr.SequenceConstruct(N(1), N(2)), new Expr.SequenceConstruct(N(1), N(3))),
+            ("spread against operand", new Expr.SequenceSpread(R("X")), R("X")),
+            ("spread operand", new Expr.SequenceSpread(R("X")), new Expr.SequenceSpread(R("Y"))),
+            ("list against capture", new Expr.ListLiteral([N(1), N(2)]), new Expr.Capture([N(1), N(2)])),
+            ("list order", new Expr.ListLiteral([N(1), N(2)]), new Expr.ListLiteral([N(2), N(1)])),
+            ("list length", new Expr.ListLiteral([N(1)]), new Expr.ListLiteral([N(1), N(2)])),
+            ("capture order", new Expr.Capture([N(1), N(2)]), new Expr.Capture([N(2), N(1)])),
+            ("capture length", new Expr.Capture([N(1)]), new Expr.Capture([N(1), N(2)])),
+            ("call argument", new Expr.Call(R("F"), [N(1)]), new Expr.Call(R("F"), [N(2)])),
+            ("argument count", new Expr.Call(R("F"), []), new Expr.Call(R("F"), [N(1)])),
+            ("callee", new Expr.Call(R("F"), [N(1)]), new Expr.Call(R("G"), [N(1)])),
+            ("dot member", new Expr.DotCall(R("R"), "m"), new Expr.DotCall(R("R"), "n")),
+            ("dot target", new Expr.DotCall(R("R"), "m"), new Expr.DotCall(R("S"), "m")),
+            ("dot fallback", new Expr.DotCall(R("R"), "m"), new Expr.DotCall(R("R"), "m") { LexicalFallback = new Expr.Param("m") }),
+            ("dot argument bundle", new Expr.DotCall(R("R"), "m"), new Expr.DotCall(R("R"), "m", OutputBundle.Empty)),
+            ("dot arguments", new Expr.DotCall(R("R"), "m", [N(1)]), new Expr.DotCall(R("R"), "m", [N(2)])),
+            ("dot argument count", new Expr.DotCall(R("R"), "m", []), new Expr.DotCall(R("R"), "m", [N(1)])),
+        };
+        foreach (var (label, left, right) in differing)
+        {
+            AssertSameWrittenTarget(left, right, expected: false, label);
+            Assert.True(LeanAstEncoder.EncodeExpr(left) != LeanAstEncoder.EncodeExpr(right), $"{label}: the Lean encodings agree");
+            // A rebuilt copy of either side is the same written target and the same encoding.
+            AssertSameWrittenTarget(left, left with { }, expected: true, label + " (copy)");
+            Assert.Equal(LeanAstEncoder.EncodeExpr(left), LeanAstEncoder.EncodeExpr(left with { }));
+        }
+    }
+
+    [Fact]
+    public void SameWrittenTarget_ModuleMarkOnACopy()
+    {
+        // Only internal code can change the module mark. C# keeps the block declaration on this deliberately
+        // inconsistent copy. The encoder emits the tags compared by the module/shared guard in Lean.
+        var body = Block(new Expr.Num(1));
+        var first = new Expr.AlgorithmExpr(body);
+        var copy = new Expr.AlgorithmExpr(body with { IsModuleElaborated = true });
+        AssertSameWrittenTarget(first, copy, expected: true, "one declaration");
+        var encoding = LeanAstEncoder.EncodeExpr(new Expr.Capture([first, copy]));
+        Assert.Contains("(.shared 0)", encoding, StringComparison.Ordinal);
+        Assert.Contains("(.module 0)", encoding, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SameWrittenTarget_DecidesHostInputsThatTheLeanEncoderRefuses()
+    {
+        // Exercise the standalone C# comparison. Each right-hand input is outside the evaluator encoder's domain.
+        static Decimal128 Number(string text) => Decimal128.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
+        var cases = new (string Label, Expr Left, Expr Right, bool Same)[]
+        {
+            ("grace", new Expr.Grace(new Expr.Resolve("x"), 1), new Expr.Grace(new Expr.Resolve("x"), 1), true),
+            ("grace weight", new Expr.Grace(new Expr.Resolve("x"), 1), new Expr.Grace(new Expr.Resolve("x"), 2), false),
+            ("native", new Expr.NativeCall("f", ["a"]), new Expr.NativeCall("f", ["a"]), true),
+            ("native argument names", new Expr.NativeCall("f", ["a"]), new Expr.NativeCall("f", ["b"]), false),
+            ("native name", new Expr.NativeCall("f", ["a"]), new Expr.NativeCall("g", ["a"]), false),
+            ("builtin", new Expr.AlgorithmExpr(new Algorithm.Builtin(BuiltinId.count)),
+                new Expr.AlgorithmExpr(new Algorithm.Builtin(BuiltinId.count)), true),
+            ("builtin id", new Expr.AlgorithmExpr(new Algorithm.Builtin(BuiltinId.count)),
+                new Expr.AlgorithmExpr(new Algorithm.Builtin(BuiltinId.sum)), false),
+            ("quantum", new Expr.Num(Number("1")), new Expr.Num(Number("1.0")), true),
+            ("negative zero", new Expr.Num(Decimal128.Zero), new Expr.Num(Decimal128.NegativeZero), true),
+            ("not a number", new Expr.Num(Decimal128.NaN), new Expr.Num(Decimal128.NaN), true),
+            ("non-integer", new Expr.Num(Number("1.5")), new Expr.Num(Number("2.5")), false),
+            ("negative depth", new Expr.EmptySequence(-1), new Expr.EmptySequence(-1), true),
+            ("invalid unary tag", new Expr.Unary(UnaryOp.Minus, new Expr.Num(1)),
+                new Expr.Unary((UnaryOp)(-1), new Expr.Num(1)), false),
+            ("lone surrogate", new Expr.StringLiteral("\uD800"), new Expr.StringLiteral("\uD801"), false),
+            ("control in a name", new Expr.Resolve("x\0"), new Expr.Resolve("x\0"), true),
+        };
+        foreach (var (label, left, right, same) in cases)
+        {
+            AssertSameWrittenTarget(left, right, same, label);
+            Assert.Throws<NotSupportedException>(() => LeanAstEncoder.EncodeExpr(right));
+        }
     }
 
     [Fact]

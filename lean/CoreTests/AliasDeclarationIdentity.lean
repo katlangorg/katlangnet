@@ -13,9 +13,10 @@ The SYN witnesses: `A` points to `R.m`, and the host builds `R` by copying `A` a
 target to `C`. Before the rule, the bare read of `A` returned `5` in C# (the static-end memo took
 `R`'s binding for `A`'s) and reported an alias cycle in Lean (the chase read `R` as a revisit of
 `A`). Both engines now refuse every variant at admission; giving `R` a fresh identity (SYN_C1)
-admits it. The executable C# correspondence is HP-34 in the generated
+admits it. The executable C# correspondence is HP-34 and HP-36 in the generated
 `CoreTests/HostParentDifferential.lean`; the C# tests are `AliasDeclarationConflictAdmissionTests`;
-the laws are § 5 of `KatLangArityLaws/AdmittedSet.lean`.
+the laws are § 5 of `KatLangArityLaws/AdmittedSet.lean` and, for the converse,
+`KatLangArityLaws/AliasDeclarationConverse.lean`.
 -/
 
 namespace KatLangTests.AliasDeclarationIdentity

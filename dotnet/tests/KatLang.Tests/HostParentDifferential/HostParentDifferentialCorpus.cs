@@ -60,7 +60,8 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// alias studies, HP-29 to HP-31, and of the `.Algorithm` route classification, HP-32, whose trees are the front end's
 /// own classification (except HP-29c, the host-built collision control of the unnamed alias's reuse reason), the duplicate-name refusal through unentered parent scopes, HP-33, the alias declaration rule's
 /// SYN witnesses and controls, HP-34, and the host-built runtime-row aliases whose `.Algorithm` route selects a declared
-/// member, HP-35, with two ordinary-source controls)
+/// member, HP-35, with two ordinary-source controls, and the alias declaration rule's written-target comparison
+/// constructor by constructor, HP-36)
 /// plus the discovered shapes (record-equal / shared / reused host objects,
 /// parent-replacing wiring routes, alias and family variants). Every program of HP-22 to HP-32 and HP-35 that is the front end's
 /// own classification of ordinary source is also judged by Lean's exposure judgment
@@ -1729,6 +1730,81 @@ public static class HostParentDifferentialCorpus
             cases.Add(new HostParentCase("HP-35l", "ordinary-source control of HP-35d: A(), Box.Algorithm, A over the static path (1, 1, 1)",
                 Source("Box = {\n  public Algorithm = tick()\n}\nA = Box.Algorithm\nA(), Box.Algorithm, A"), L("A", "Algorithm"))
                 { ExpectedTickCount = 1, JudgesExposure = true });
+        }
+
+        // HP-36 (FWD-03). A and its copy B hold the same declaration in one level. The cases vary a target's
+        // constructor, one of its fields or metadata. HP-36e/f/g run both aliases and return 5 + 5.
+        // Every other case puts E(x) with no output before the pair. A conflicting pair produces illegalInEval
+        // before the walk reaches E. An agreeing pair reaches E and produces explicitParamsRequireOutput.
+        // This distinguishes admission verdicts in the shared observation, which carries the error category.
+        {
+            static Algorithm.User Five() => BodyWith([Public("q", Body(N(7)))], N(5));
+            static Algorithm.User Holder() => BodyWith([Public("m", Five())], N(0));
+            static Expr Pair(Expr first, Expr second, params Expr[] rows)
+            {
+                var a = new Algorithm.Alias(null, L<Expr>(), L<Property>(), first);
+                Property[] level = [Prop("A", a), Prop("B", a with { Target = second }), Prop("R", Holder()), Prop("S", Holder()),
+                    Prop("X", Body(N(3))), Prop("Y", Body(N(4)))];
+                // Without requested alias reads, the first walk violation comes from E(x) with no output.
+                return rows.Length == 0
+                    ? Program([], [Prop("E", Fn(["x"]) with { HasExplicitParameterList = true }), .. level], N(0))
+                    : Program([], level, rows);
+            }
+
+            static Expr Both() => Add(R("A"), R("B"));
+            static Expr Index(Expr target, params Expr[] selectors) => new Expr.Index(target, new OutputBundle(selectors));
+            static Expr Compare(Expr first, ComparisonOp op, Expr operand) => new Expr.Comparison(first, L(new ComparisonLink(op, operand)));
+            static SourceSpan At(int line) => new(new SourcePosition(line, 1), new SourcePosition(line, 2));
+            static Expr Compound(int line) => ListOf(
+                Call(new Expr.Resolve("F") { Span = At(line) }, new Expr.Num(1) { Span = At(line) }),
+                Index(R("X"), N(0)) with { Span = At(line) },
+                new Expr.Unary(UnaryOp.Minus, R("Y")) { Span = At(line) },
+                new Expr.Capture(new OutputBundle([N(1), Str("two")])),
+                Compare(R("X"), ComparisonOp.Le, R("Y")),
+                new Expr.EmptySequence(1),
+                new Expr.BoolLiteral(true),
+                Add(X("x"), N(1)),
+                new Expr.SequenceConstruct(R("X"), R("Y")),
+                Block(new Algorithm.Builtin(BuiltinId.tick)),
+                new Expr.SequenceSpread(R("X")) { SpreadMarkerSpan = At(line) });
+
+            var fallbackSpan = new SourceSpan(new SourcePosition(4, 3), new SourcePosition(4, 4));
+            Case("HP-36a", "dot edge member name: A = R.m, its copy B = R.n is another target (refused)",
+                Pair(Dot(R("R"), "m"), Dot(R("R"), "n")), "A", "B");
+            Case("HP-36b", "dot edge target: A = R.m, its copy B = S.m is another target (refused)",
+                Pair(Dot(R("R"), "m"), Dot(R("S"), "m")), "A", "B");
+            Case("HP-36c", "dot edge fallback: A = R.m, its copy B = R.m with the parameter fallback m is another target (refused)",
+                Pair(Dot(R("R"), "m"), new Expr.DotCall(R("R"), "m") { LexicalFallback = X("m") }), "A", "B");
+            Case("HP-36d", "dot edge argument bundle: A = R.m, its copy B = R.m() is another target (refused)",
+                Pair(Dot(R("R"), "m"), new Expr.DotCall(R("R"), "m", OutputBundle.Empty)), "A", "B");
+            Case("HP-36e", "control: the copy's R.m differs only in spans, member span and an explicit default fallback (5 + 5)",
+                Pair(Dot(R("R"), "m"), new Expr.DotCall(new Expr.Resolve("R") { Span = At(2) }, "m")
+                    { Span = At(3), MemberSpan = fallbackSpan, LexicalFallback = new Expr.Resolve("m") { Span = fallbackSpan } }, Both()),
+                "A", "B", "R");
+            var holder = Holder();
+            Case("HP-36f", "control: both targets read m of ONE block object (5 + 5)",
+                Pair(Dot(Block(holder), "m"), Dot(Block(holder), "m"), Both()), "A", "B");
+            var copied = Holder();
+            Case("HP-36g", "control: the copy's target reads m of a `with` copy of the block, one declaration (5 + 5)",
+                Pair(Dot(Block(copied), "m"), Dot(Block(copied with { }), "m"), Both()), "A", "B");
+            Case("HP-36h", "a block is its declaration: the copy's target reads m of an equal block built anew (refused)",
+                Pair(Dot(Block(Holder()), "m"), Dot(Block(Holder()), "m")), "A", "B");
+            Case("HP-36i", "call arguments: F(1) and F(2) (refused)", Pair(Call("F", N(1)), Call("F", N(2))), "A", "B");
+            Case("HP-36j", "index selectors: X[0] and X[1] (refused)", Pair(Index(R("X"), N(0)), Index(R("X"), N(1))), "A", "B");
+            Case("HP-36k", "list kinds: [1, 2] and the capture (1, 2) (refused)",
+                Pair(ListOf(N(1), N(2)), new Expr.Capture(new OutputBundle([N(1), N(2)]))), "A", "B");
+            Case("HP-36l", "unary operand: -X and -Y (refused)",
+                Pair(new Expr.Unary(UnaryOp.Minus, R("X")), new Expr.Unary(UnaryOp.Minus, R("Y"))), "A", "B");
+            Case("HP-36m", "binary operator: X + Y and X - Y (refused)", Pair(Add(R("X"), R("Y")), Sub(R("X"), R("Y"))), "A", "B");
+            Case("HP-36n", "comparison operator: X < Y and X <= Y (refused)",
+                Pair(Compare(R("X"), ComparisonOp.Lt, R("Y")), Compare(R("X"), ComparisonOp.Le, R("Y"))), "A", "B");
+            Case("HP-36o", "name kinds: the name X and the parameter reference X (refused)", Pair(R("X"), X("X")), "A", "B");
+            Case("HP-36p", "literal kinds: 1 and true (refused)", Pair(N(1), new Expr.BoolLiteral(true)), "A", "B");
+            Case("HP-36q", "string values: \"a\" and \"b\" (refused)", Pair(Str("a"), Str("b")), "A", "B");
+            Case("HP-36r", "empty sequence depth: () and (()) (refused)", Pair(new Expr.EmptySequence(0), new Expr.EmptySequence(1)), "A", "B");
+            Case("HP-36s", "spread: X* and X (refused)", Pair(new Expr.SequenceSpread(R("X")), R("X")), "A", "B");
+            Case("HP-36t", "control: a compound target of every other constructor rebuilt with other spans is one written target (E is reported)",
+                Pair(Compound(5), Compound(9)), "A", "B");
         }
 
         return cases.AsReadOnly();
