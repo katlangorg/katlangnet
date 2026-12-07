@@ -316,6 +316,25 @@ public class RuntimeCallableAliasCorpusTests
         // once in its declaring activation. The ordinary control — a calculation — keeps CACHE-PUB-1: its
         // first owning A() establishes A's empty entry and later calls stay fresh.
         new("RF1-D4-local-cache-ordinary-control", "Ten = 10\nTwenty = 20\nUse(n) = {\n A = {\n R = if(tock() + n == n + 1, Capture(Ten()), Capture(Twenty()))\n R.Algorithm + 0\n }\n A(), A, A(), A\n}\nUse(5)", "ok (10, 10, 20, 10)", "", Ticks: 2),
+        // Option S (owner decision 2026-12-07): establishing a captured loop step's callee cell projects nothing.
+        // `A`'s `.Algorithm` route depends on the runtime receiver `y`, so the supply-time classification leaves it
+        // open: the cell is a runtime projection, resolved when an iteration projects the step — on the async
+        // engine through the async resolution. An unused step never runs `y`'s receiver; a running one runs it
+        // after `repeat` demands its count. The Was entries record the C# outcomes before the change; Lean gives the
+        // new outcomes on the `loop-step-runtime-alias-*` conformance cases these rows mirror (`loop-steps.json`).
+        // `Mark`/`MarkB` only delay the supplied reference behind an effect.
+        new("X11-unused-loop-step-alias-route", "Mark(t, v) = if(t >= 0, v, v)\nBox(k) = k + 1\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(A(1), 0), tock()\n}\nF(Mark(tock(), Capture(Box(0))).Algorithm)", "ok (1, 1)", "", Ticks: 1, Was: "Option S (2026-12-07): ok (1, 2) ticks 2 on the synchronous engines (the loop setup projected y); the async engine threw UnreachableException (missing async resolution site)"),
+        new("X11b-unused-loop-step-member-route", "Mark(t, v) = if(t >= 0, v, v)\nBox(k) = {\n  public Algorithm = 5\n  k\n}\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(A(1), 0), tock()\n}\nF(Mark(tock(), Capture(Box(0))).Algorithm)", "ok (1, 1)", "", Ticks: 1, Was: "Option S (2026-12-07): ok (1, 2) ticks 2 on the synchronous engines; the async engine threw UnreachableException"),
+        new("X11c-unused-loop-step-async-receiver", "Mark(t, v) = if(t >= 0, v, v)\nBox(k) = k + 1\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(A(1), 0), tock()\n}\nF(Mark(atrace(tock()), Capture(Box(0))).Algorithm)", "ok (1, 1)", "", Ticks: 1, Was: "Option S (2026-12-07): ok (1, 2) [a1] ticks 2 on the synchronous engines; the async engine threw UnreachableException"),
+        new("X11d-running-step-alias-route", "Mark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Capture(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(A(1), tock()), tock()\n}\nF(Mark(tock(), Capture(Ref())).Algorithm)", "ok (2, 3)", "", Ticks: 3, Loops: "1/0", Was: "Option S (2026-12-07): ok (3, 3) ticks 3 on the synchronous engines (the count was 2: the loop setup projected y before it); the async engine threw UnreachableException"),
+        new("X11e-running-step-async-receiver", "Mark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Capture(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(A(1), tock()), tock()\n}\nF(Mark(atrace(tock()), Capture(Ref())).Algorithm)", "ok (2, 3)", "a2", Ticks: 3, Loops: "1/0", Was: "Option S (2026-12-07): ok (3, 3) [a1] ticks 3 on the synchronous engines; the async engine threw UnreachableException"),
+        new("X11f-running-step-settled-route", "Mark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Capture(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  A(5), repeat(A(1), tock()), tock()\n}\nF(Mark(atrace(tock()), Capture(Ref())).Algorithm)", "ok (6, 3, 3)", "a1", Ticks: 3, Loops: "1/0"),
+        new("X11g-member-route-step-demanded", "Mark(t, v) = if(t >= 0, v, v)\nBox(k) = {\n  public Algorithm = 5\n  k\n}\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(A(1), tock()), tock()\n}\nF(Mark(atrace(tock()), Capture(Box(0))).Algorithm)", "err NotAnAlgorithm", "a2", Ticks: 2, Diagnostic: "while evaluating call to F: while evaluating call to repeat: The repeat step is not callable: the argument supplied for it is a value, not an algorithm. Pass an algorithm: a named algorithm, a builtin, or a block { ... }. @[13:10, 13:11)", Was: "Option S (2026-12-07): the async engine threw UnreachableException; the synchronous engines projected y at the loop setup ([a1])"),
+        new("X11h-member-route-callee-captured", "Spy(x) = 0\nMark(t, v) = if(t >= 0, v, v)\nBox(k) = {\n  public Algorithm = 5\n  k\n}\nW(v) = if(Spy(v) == 0, Capture(v).Algorithm, 0)\nF(y) = {\n  R = y\n  A = R.Algorithm\n  W(A(1))\n}\nF(Mark(atrace(tock()), Capture(Box(0))).Algorithm)", "err IllegalInEval", "a1", Ticks: 1, Diagnostic: "while evaluating call to F: while evaluating call to W: while evaluating call to if: Illegal in eval: callable alias target R.Algorithm is not a name or a declared member path @[14:7, 14:18)", Was: "Option S (2026-12-07): the async engine threw UnreachableException"),
+        new("X11i-unused-loop-step-cancel-in-receiver", "MarkB(t, v) = if(t, v, v)\nBox(k) = k + 1\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(A(1), 0), tock()\n}\nF(MarkB(stop(), Capture(Box(0))).Algorithm)", "ok (1, 1)", "", Ticks: 1, WithCancel: true, Was: "Option S (2026-12-07): cancelled on the synchronous engines (the loop setup ran stop); the async engine threw UnreachableException"),
+        new("X11j-running-step-cancel-in-receiver", "MarkB(t, v) = if(t, v, v)\nK(x) = x + 1\nRef = Capture(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(A(1), tock()), trace(99)\n}\nF(MarkB(stop(), Capture(Ref())).Algorithm)", "cancelled", "", Ticks: 1, WithCancel: true, Was: "Option S (2026-12-07): the async engine threw UnreachableException"),
+        new("X11k-unused-loop-step-async-row", "Box(k) = k + 1\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(A(1), 0), atrace(1)\n}\nF(Capture(Box(0)).Algorithm)", "ok (1, 1)", "a1", Was: "Option S (2026-12-07): the async engine threw UnreachableException"),
+        new("X11l-captured-alias-step-algorithm-call", "Box(k) = k + 1\nF(y) = {\n  R = y\n  A = R.Algorithm\n  atrace(Capture(A(1)).Algorithm(7))\n}\nF(Capture(Box(0)).Algorithm)", "err ArityMismatch", "", Diagnostic: "while evaluating call to F: while evaluating call to atrace: while evaluating dotCall .Algorithm of Capture(...): Property 'Box' expects 1 parameter, but was called with 0 arguments. @[11:11, 11:14)", Was: "Option S (2026-12-07): the async engine threw UnreachableException"),
     ];
 
     [Theory]
@@ -554,7 +573,8 @@ public class RuntimeCallableAliasCorpusTests
 
     /// <summary>
     /// Bounded MaxSteps scans over the newly exposed routes (brief §13: <c>B01</c>, <c>E09</c>, <c>G04</c>,
-    /// plus a chain, the freshness rows and the shared receiver): at every limit from 1 to 25 the three modes
+    /// plus a chain, the freshness rows, the shared receiver and the Option S running loop steps, whose callee
+    /// cell is classified at the loop setup and projected by the first iteration): at every limit from 1 to 25 the three modes
     /// reach the same outcome after the same number of steps with the same effects — no optimizer and no
     /// asynchronous resolution moves, repeats or skips a runtime alias's projection or its receiver demand.
     /// </summary>
@@ -574,6 +594,8 @@ public class RuntimeCallableAliasCorpusTests
     [InlineData("RF1-D4-async")]
     [InlineData("FR-nav-nested-call-read")]
     [InlineData("RF1-prior-projection-mixed")]
+    [InlineData("X11d-running-step-alias-route")]
+    [InlineData("X11e-running-step-async-receiver")]
     public async Task StepLimitScans_AgreeAcrossModes(string id)
     {
         if (Cases.Single(x => x.Id == id).Expected == "err DemandCycle")

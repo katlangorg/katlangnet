@@ -13,11 +13,11 @@ namespace KatLang;
 /// (<see cref="InvocationPlan.CalleeCell"/>): its ROUTE's callee (META-S3-4: the written callee, the
 /// argumentless member path, the <c>.Algorithm</c> link, or an extension's lexical fallback) supplied in the
 /// plan's captured caller context through the ONE supply-cell constructor (<see cref="SupplyCell"/>) — so a
-/// parameter callee is that parameter's existing cell (NEED-01) and a name callee an identity-only cell over
-/// the name. It is established lazily, after the route, and compare-and-set retained once a transport
+/// parameter callee transports its existing cell (NEED-01). A name callee gets a cell over that name, with
+/// a runtime projection when its resolution may need one. It is established lazily, after the route, and compare-and-set retained once a transport
 /// succeeds (a refused transport goes back to its own operation and is never retained); once the route is
-/// established, establishing it evaluates, prepares and demands nothing (establishing the route itself may
-/// demand a runtime-projection receiver, D-4).</para>
+/// established, establishing it evaluates, prepares, demands and projects nothing (establishing the route itself
+/// may demand a runtime-projection receiver, D-4).</para>
 ///
 /// <para><b>The intrinsic (CR-14).</b> On a structural miss an edge spelled <c>Algorithm</c> reads its
 /// receiver exactly as <c>Invoke</c> and <c>Arguments</c> do and requires a call reference of the

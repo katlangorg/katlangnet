@@ -339,6 +339,73 @@
     "explanation": "A zero-iteration `repeat` returns its initial state without projecting, validating or evaluating its step."
   },
   {
+    "id": "loop-step-runtime-alias-callee-setup-projects-nothing",
+    "category": "item-supply-vs-value",
+    "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nBox(k) = k + 1\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(A(1), 0), tick()\n}\nF(Mark(tick(), Cap(Box(0))).Algorithm)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(1, 1)"
+      }
+    ],
+    "expectedRaw": "S[1, 1]",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nBox(k) = k + 1\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(Box(1), 0), tick()\n}\nF(Mark(tick(), Cap(Box(0))).Algorithm)",
+        "expectedNeutral": "ok raw=S[1, 1] n=1"
+      },
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nBox(k) = k + 1\nG(v) = Cap(v).Arguments.count\nF(y) = {\n  R = y\n  A = R.Algorithm\n  G(A(1)), tick()\n}\nF(Mark(tick(), Cap(Box(0))).Algorithm)",
+        "expectedNeutral": "ok raw=S[1, 1] n=1"
+      }
+    ],
+    "notes": "Lean/C# differential regression (Option S, owner decision 2026-12-07). C# classified the step's callee cell when the loop was set up and projected the supplied `y` to decide `A`'s route, running the `tick()` inside `Mark`, so C# gave S[1, 2] while Lean gave S[1, 1]. The probes are the controls that always agreed: a plain step, and `Arguments`, which establishes no callee cell.",
+    "explanation": "Setting up a loop establishes the step's callee without evaluating anything. `A`'s `.Algorithm` route depends on the runtime receiver `y`, so it is decided only when an iteration projects the step. With zero iterations the `tick()` inside `Mark` never runs, and the row's `tick()` is the first in the run."
+  },
+  {
+    "id": "loop-step-runtime-alias-member-route-setup-projects-nothing",
+    "category": "item-supply-vs-value",
+    "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nBox(k) = {\n  public Algorithm = 5\n  k\n}\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(A(1), 0), tick()\n}\nF(Mark(tick(), Cap(Box(0))).Algorithm)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(1, 1)"
+      }
+    ],
+    "expectedRaw": "S[1, 1]",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nBox(k) = {\n  public Algorithm = 5\n  k\n}\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(A(1), tick()), tick()\n}\nF(Mark(tick(), Cap(Box(0))).Algorithm)",
+        "expectedNeutral": "err notAnAlgorithm"
+      }
+    ],
+    "notes": "Lean/C# differential regression (Option S, owner decision 2026-12-07), the declared-member twin of `loop-step-runtime-alias-callee-setup-projects-nothing`: C# gave S[1, 2] while Lean gave S[1, 1]. The probe runs the step.",
+    "explanation": "`Box` declares a member `Algorithm`, so `A` takes the declared-member route, which only projecting `y` reveals. With zero iterations nothing projects the step: the `tick()` inside `Mark` never runs and the loop returns its initial state. On the first iteration the evaluator projects `y`. The declared-member route supplies no callable step, so `repeat` reports `NotAnAlgorithm`."
+  },
+  {
+    "id": "loop-step-runtime-alias-callee-projects-when-the-step-runs",
+    "category": "item-supply-vs-value",
+    "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(A(1), tick()), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(2, 3)"
+      }
+    ],
+    "expectedRaw": "S[2, 3]",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  A(5), repeat(A(1), tick()), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "ok raw=S[6, 3, 3] n=1"
+      }
+    ],
+    "notes": "Lean/C# differential regression (Option S, owner decision 2026-12-07). C# projected `y` while setting up the loop, before `repeat` demanded its count, so the count was 2 and C# gave S[3, 3] while Lean gave S[2, 3]. The probe reuses the route that `A(5)` already decided.",
+    "explanation": "The step's callee is resolved when the first iteration projects it, after `repeat` has demanded its count. The count's `tick()` returns 1, the projection evaluates the receiver of `y` and its `tick()` (2), and the row's `tick()` returns 3. One iteration of `K` gives 2."
+  },
+  {
     "id": "loop-step-family-no-match-is-ordinary",
     "category": "conditionals",
     "source": "F(0) = 1\nF(1) = 2\nrepeat(F(5), 1)",

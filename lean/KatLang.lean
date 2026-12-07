@@ -12262,7 +12262,10 @@ def EvalBody.projectNeedWritten (rec : EvalRec) (source : Expr) (caller : EvalCt
     -- a RUNTIME projection — every failure of its structure propagates (NEED-06); any other keeps the
     -- static rule that a resolution reporting only absence is "no identity". The decision walks
     -- references statically and stops at a carrier, so it never resolves a carrier's target.
-    -- C#: `ReferenceReachesRuntimeAlias` makes exactly those supplied cells runtime projections.
+    -- C#: `ReferenceReachesRuntimeAlias` classifies each supplied cell when it is supplied, projecting
+    -- nothing (`supplyNeed` here classifies nothing). Those cells are runtime projections, and so is a
+    -- cell whose unsettled `.Algorithm` route decision would have to project a runtime receiver
+    -- (Option S, 2026-12-07); the decision below runs when the identity is demanded.
     let lifted : EvalM Algorithm → EvalM (Option Algorithm) := fun resolution => do
       match <- evalAttempt resolution with
       | .ok algorithm => pure (some algorithm)

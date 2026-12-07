@@ -327,7 +327,11 @@ public static partial class Evaluator
         return route.IsError ? route.Error : plan.SupplyCalleeCell();
     }
 
-    /// <summary>MIRROR OF <see cref="PlanCalleeCell"/> — the route through the async resolution adapter.</summary>
+    /// <summary>
+    /// MIRROR OF <see cref="PlanCalleeCell"/> — the route through the async resolution adapter. The callee
+    /// cell itself is established synchronously on both channels: establishing it projects nothing
+    /// (<see cref="InvocationPlan.CalleeCell"/>), so it needs no resolution site.
+    /// </summary>
     internal static async ValueTask<EvalResult<NeedCell>> PlanCalleeCellAsync(InvocationPlan plan)
     {
         var route = InvocationRouteOf(await PlanRouteOfAsync(plan).ConfigureAwait(FoldTrampoline.CaptureFoldContext), plan);
@@ -504,8 +508,13 @@ public static partial class Evaluator
         /// route's callee supplied in the captured caller context (<see cref="CalleeCellOf"/>), established
         /// on the first observation that obtains it and retained. Read it after the route
         /// (<see cref="PlanCalleeCell"/>); once the route is established, establishing the cell evaluates,
-        /// prepares and demands nothing; a racing establishment may construct a candidate that is discarded
-        /// unused. Only a SUCCESSFULLY obtained transport is published (owner decision of 2026-12-06; Lean
+        /// prepares, demands and PROJECTS nothing (Option S, owner decision 2026-12-07): the supply-time
+        /// classification of a name or path callee (<see cref="ReferenceReachesRuntimeAlias"/>) reads only
+        /// static facts and settled route decisions, and a callee whose identity resolution may need a
+        /// runtime projection — an <c>.Algorithm</c> route decision that would read a runtime receiver
+        /// included — is a runtime-projection cell, resolved through the synchronous or asynchronous path
+        /// only when its CALLABLE is demanded. A racing establishment may construct a candidate that is
+        /// discarded unused. Only a SUCCESSFULLY obtained transport is published (owner decision of 2026-12-06; Lean
         /// records the callee only after <c>supplyCallee</c> succeeds): a REFUSED transport — an
         /// UNAVAILABLE parameter callee (EXPORTED-DETACHED, <see cref="NeedCell.Refusal"/>) — goes back to
         /// this caller alone and is never installed (nor does it create the observation holder), so a later

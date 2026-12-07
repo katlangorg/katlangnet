@@ -137,9 +137,11 @@ public static partial class Evaluator
         else if (caller.Budget.MayReachRuntimeAliases && MayResolveThroughAlias(expression)
             && (caller.Budget.HasDeferredModuleRegions || ReferenceReachesRuntimeAlias(expression, caller)))
         {
-            // META-S3-2: resolving this reference's identity reaches a runtime-target alias's runtime
+            // META-S3-2: resolving this reference's identity may reach a runtime-target alias's runtime
             // projection, so the reference cell is a runtime projection from its formation — never
-            // runtime work under an identity-only cell lock, and never a second wrapper cell.
+            // runtime work under an identity-only cell lock, and never a second wrapper cell. The
+            // classification projects nothing (Option S): a route decision it cannot make without
+            // projecting a runtime receiver makes the cell a runtime projection.
             if (!retained && !literalElement) NeedCell.ThrowIfAllocatingRuntimeProjectionWhileObserving();
             runtimeProjection = true;
             suspension = new ExpressionSuspension(caller, values);
@@ -186,15 +188,22 @@ public static partial class Evaluator
         => expression is Expr.Resolve or Expr.DotCall { Args: null } or Expr.AlgorithmExpr { Algorithm: Algorithm.Alias };
 
     /// <summary>
-    /// Whether the identity resolution of a written REFERENCE reaches a runtime-target alias (META-S3-2;
+    /// THE SUPPLY-TIME CLASSIFICATION (C# implementation only; Lean <c>supplyNeed</c> classifies nothing):
+    /// whether the identity resolution of a written REFERENCE may reach a runtime-target alias (META-S3-2;
     /// M4★): its binding — a name by the ownership-first lookup, an inline alias block itself — is an
-    /// alias whose STATIC structure chase (references followed statically, a carrier the end, nothing
-    /// projected: <see cref="StructureReachesRuntimeAlias"/>) ends at a runtime-target alias, or a dot
-    /// path some receiver or member of which does (<see cref="DotPathReachesRuntimeAlias"/>). Static
-    /// identity work only, exactly the steps the reference's own projection takes first, so it never
-    /// resolves a carrier's target. A static resolution failure is no reach: the reference keeps the
-    /// static rule (absence lifted, any other failure propagated), as Lean's <c>projectNeedWritten</c>.
-    /// A parameter-rooted path and an <c>.Algorithm</c> link are classified by <see cref="IsRuntimeProjectionSource"/> before this.
+    /// alias whose STATIC structure chase (references followed statically, a carrier the end:
+    /// <see cref="StructureMayReachRuntimeAlias"/>) ends at a runtime-target alias, or a dot path some
+    /// receiver or member of which does (<see cref="DotPathReachesRuntimeAlias"/>). Static identity work
+    /// only, exactly the steps the reference's own projection takes first, so it never resolves a
+    /// carrier's target. NOTHING IS PROJECTED, an <c>.Algorithm</c> route decision included (Option S,
+    /// owner decision 2026-12-07): a decision is read from what is settled or decidable statically, and an
+    /// unsettled decision that would have to project a runtime receiver counts as reaching one. The cell
+    /// is then a runtime projection, resolved through the proper synchronous or asynchronous path when its
+    /// CALLABLE is demanded; a route that turns out static there gives the outcome an identity-only
+    /// cell's projection would give. A static resolution failure is no reach: the reference keeps the static
+    /// rule (absence lifted, any other failure propagated), as Lean's <c>projectNeedWritten</c>. A
+    /// parameter-rooted path and an <c>.Algorithm</c> link are classified by
+    /// <see cref="IsRuntimeProjectionSource"/> before this.
     /// </summary>
     private static bool ReferenceReachesRuntimeAlias(Expr expression, EvalCtx caller)
     {
@@ -212,14 +221,14 @@ public static partial class Evaluator
                 var binding = LookupLexicalRaw(caller.CallStack[0], name, caller);
                 return binding.IsOk
                     && binding.Value.ResolvedAlgorithm is Algorithm.Alias alias
-                    && StructureReachesRuntimeAlias(alias, caller, binding.Value.Binding);
+                    && StructureMayReachRuntimeAlias(alias, caller, binding.Value.Binding);
             }
 
             case Expr.DotCall edge:
                 return DotPathReachesRuntimeAlias(edge, caller);
 
             case Expr.AlgorithmExpr { Algorithm: Algorithm.Alias inline }:
-                return StructureReachesRuntimeAlias((Algorithm.Alias)WireToCaller(caller, inline), caller, null);
+                return StructureMayReachRuntimeAlias((Algorithm.Alias)WireToCaller(caller, inline), caller, null);
 
             default:
                 return false;
@@ -229,9 +238,12 @@ public static partial class Evaluator
     /// <summary>
     /// Whether the static navigation of the argumentless dot path <paramref name="edge"/> — its head by the
     /// ownership-first lookup, each receiver read through its STATIC structure, each DECLARED member wired
-    /// to it — meets a runtime-target alias: a receiver whose static structure ends at one, or a final
-    /// member whose static structure chase reaches one. The projection of such a path performs runtime
-    /// work, so its cell is a runtime projection from formation. Static work only; a failure is no reach.
+    /// to it — may meet a runtime-target alias: a receiver whose static structure ends at one, or a final
+    /// member whose static structure chase reaches one, each read by the supply-time classification
+    /// (<see cref="AliasChase.SupplyClassification"/>: nothing projected, an unsettled <c>.Algorithm</c>
+    /// route decision that would have to project counts as reaching one). The projection of such a path
+    /// performs runtime work, so its cell is a runtime projection from formation. Static work only; a
+    /// failure is no reach.
     /// </summary>
     private static bool DotPathReachesRuntimeAlias(Expr.DotCall edge, EvalCtx caller)
     {
@@ -272,7 +284,7 @@ public static partial class Evaluator
         {
             if (value is Algorithm.Alias receiver)
             {
-                var end = ChaseAlias(receiver, caller, AliasChase.StaticStructure);
+                var end = ChaseAlias(receiver, caller, AliasChase.SupplyClassification);
                 if (end.IsError)
                     return false;
                 if (end.Value.Kind == AliasChaseEndKind.Runtime)
@@ -285,7 +297,7 @@ public static partial class Evaluator
             value = ChildOfInContext(value, member.Value, caller);
         }
 
-        return value is Algorithm.Alias final && StructureReachesRuntimeAlias(final, caller, null);
+        return value is Algorithm.Alias final && StructureMayReachRuntimeAlias(final, caller, null);
     }
 
     /// <summary>
@@ -413,7 +425,9 @@ public static partial class Evaluator
     /// <c>projectNeedWritten</c>): its STRUCTURE. A reference whose static structure chase reaches a
     /// runtime-target alias is a RUNTIME projection — every failure of its structure propagates
     /// (NEED-06); any other keeps the static rule that a resolution reporting only absence is "no
-    /// identity".
+    /// identity". This runs when the CALLABLE is demanded, so its route decisions read their receivers
+    /// through the projecting structure chase, as Lean's do (<see cref="StructureReachesRuntimeAlias"/>),
+    /// unlike the supply-time classification (<see cref="ReferenceReachesRuntimeAlias"/>).
     /// </summary>
     private static EvalResult<Algorithm?> ProjectThroughAlias(Algorithm.Alias alias, EvalCtx caller, Property? binding)
     {

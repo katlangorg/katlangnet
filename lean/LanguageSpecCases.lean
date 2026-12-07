@@ -14,16 +14,16 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 893
+- specification surface cases: 896
 - excluded parse-level cases (Lean has no surface parser): 112
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 757
-- probe observations (checked by surface runners): 1860
+- Lean-guarded cases: 760
+- probe observations (checked by surface runners): 1864
 - internal-node cases live in the semantic-explorer corpus, not here: see
   lean/SemanticExplorerCases.lean
 - cache-publication pilot (KL-06): 8 cases guard their published zero-argument cache entries
   (3 with entries, 5 with an empty cache; 5 of them fail);
-  the other 749 programs have no cache observation, which is not an empty cache;
+  the other 752 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -730,6 +730,21 @@ def case_loop_step_value_is_rejected : Expr :=
 def case_loop_step_zero_iterations_never_projects : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Run" (alg ["f", "s"] [] [] [(.call (.resolve "repeat") [(.call (.param "f") [.param "s"]), .num 0])])] [(.call (.resolve "Run") [.num 5, .num 1]), (.call (.resolve "Run") [(.binary .div (.num 1) (.num 0)), .num 5])])
 #guard obs case_loop_step_zero_iterations_never_projects == "ok raw=S[1, 5] n=2"
+
+-- loop-step-runtime-alias-callee-setup-projects-nothing [item-supply-vs-value]: Cap(meta r) = r \n Mark(t, v) = if(t >= 0, v, v) \n Box(k) = k + 1 \n F(y) = { \n   R = y \n   A = R.Algorithm \n   repeat(A(1), 0), tick() \n } \n F(Mark(tick(), Cap(Box(0))).Algorithm)
+def case_loop_step_runtime_alias_callee_setup_projects_nothing : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "Box" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.resolve "A") [.num 1]), .num 0]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Box") [.num 0])])]) "Algorithm" none)])])
+#guard obs case_loop_step_runtime_alias_callee_setup_projects_nothing == "ok raw=S[1, 1] n=1"
+
+-- loop-step-runtime-alias-member-route-setup-projects-nothing [item-supply-vs-value]: Cap(meta r) = r \n Mark(t, v) = if(t >= 0, v, v) \n Box(k) = { \n   public Algorithm = 5 \n   k \n } \n F(y) = { \n   R = y \n   A = R.Algorithm \n   repeat(A(1), 0), tick() \n } \n F(Mark(tick(), Cap(Box(0))).Algorithm)
+def case_loop_step_runtime_alias_member_route_setup_projects_nothing : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "Box" (alg ["k"] [] [publicProp "Algorithm" (alg [] [] [] [.num 5])] [.param "k"]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.resolve "A") [.num 1]), .num 0]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Box") [.num 0])])]) "Algorithm" none)])])
+#guard obs case_loop_step_runtime_alias_member_route_setup_projects_nothing == "ok raw=S[1, 1] n=1"
+
+-- loop-step-runtime-alias-callee-projects-when-the-step-runs [item-supply-vs-value]: Cap(meta r) = r \n Mark(t, v) = if(t >= 0, v, v) \n K(x) = x + 1 \n Ref = Cap(K(1)) \n F(y) = { \n   R = y \n   A = R.Algorithm \n   repeat(A(1), tick()), tick() \n } \n F(Mark(tick(), Cap(Ref())).Algorithm)
+def case_loop_step_runtime_alias_callee_projects_when_the_step_runs : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.resolve "A") [.num 1]), (.call (.resolve "tick") [])]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])])
+#guard obs case_loop_step_runtime_alias_callee_projects_when_the_step_runs == "ok raw=S[2, 3] n=1"
 
 -- loop-step-family-no-match-is-ordinary [conditionals]: F(0) = 1 \n F(1) = 2 \n repeat(F(5), 1)
 def case_loop_step_family_no_match_is_ordinary : Expr :=
@@ -4103,7 +4118,7 @@ def case_capitalized_load_is_an_ordinary_name : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Load" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "Load") [.num 2])])
 #guard obs case_capitalized_load_is_an_ordinary_name == "ok raw=3 n=1"
 
--- 757 canonical Lean-guarded specification cases.
+-- 760 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4203,6 +4218,9 @@ def specCaseIds : List String := [
   "loop-step-alias-follows-target",
   "loop-step-value-is-rejected",
   "loop-step-zero-iterations-never-projects",
+  "loop-step-runtime-alias-callee-setup-projects-nothing",
+  "loop-step-runtime-alias-member-route-setup-projects-nothing",
+  "loop-step-runtime-alias-callee-projects-when-the-step-runs",
   "loop-step-family-no-match-is-ordinary",
   "loop-step-lazy-builtin-roles",
   "loop-step-builtin-argument-blame",
@@ -4869,7 +4887,7 @@ def specCaseIds : List String := [
   "root-input-no-output-row-requires-is-reported-first",
   "capitalized-load-is-an-ordinary-name"
 ]
-#guard specCaseIds.length == 757
+#guard specCaseIds.length == 760
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards

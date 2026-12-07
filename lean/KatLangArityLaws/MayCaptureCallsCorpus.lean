@@ -24,10 +24,10 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 4988
-- guarded: 4825 (797 may capture calls, 4028 cannot)
+- corpus programs: 4991
+- guarded: 4828 (800 may capture calls, 4028 cannot)
 - excluded: 163
-  language-spec: 893 programs, 757 guarded (106 may capture calls), 165 with a local-only member, 112 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
+  language-spec: 896 programs, 760 guarded (109 may capture calls), 168 with a local-only member, 112 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2821 programs, 2808 guarded (131 may capture calls), 66 with a local-only member, 13 excluded: the source does not parse (Lean has no surface parser)
   explorer-internal: 19 programs, 19 guarded (0 may capture calls)
   generated: 744 programs, 735 guarded (365 may capture calls), 44 with a local-only member, 9 excluded: invalid front-end programs (Lean has no surface front end)
@@ -148,6 +148,9 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_alias_follows_target == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_value_is_rejected == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_zero_iterations_never_projects == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_runtime_alias_callee_setup_projects_nothing == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_runtime_alias_member_route_setup_projects_nothing == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_runtime_alias_callee_projects_when_the_step_runs == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_family_no_match_is_ordinary == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_lazy_builtin_roles == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_builtin_argument_blame == true
@@ -909,6 +912,9 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_loop_step_alias_follows_target,
   LanguageSpecCases.case_loop_step_value_is_rejected,
   LanguageSpecCases.case_loop_step_zero_iterations_never_projects,
+  LanguageSpecCases.case_loop_step_runtime_alias_callee_setup_projects_nothing,
+  LanguageSpecCases.case_loop_step_runtime_alias_member_route_setup_projects_nothing,
+  LanguageSpecCases.case_loop_step_runtime_alias_callee_projects_when_the_step_runs,
   LanguageSpecCases.case_loop_step_family_no_match_is_ordinary,
   LanguageSpecCases.case_loop_step_lazy_builtin_roles,
   LanguageSpecCases.case_loop_step_builtin_argument_blame,
@@ -1575,11 +1581,11 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_root_input_no_output_row_requires_is_reported_first,
   LanguageSpecCases.case_capitalized_load_is_an_ordinary_name
 ]
-#guard languageSpecPrograms.length == 757
-#guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 106
+#guard languageSpecPrograms.length == 760
+#guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 109
 /-- The programs of this list in which C# published a local-only member (a declaration that requires an
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
-def languageSpecProgramsWithLocalOnlyMember : Nat := 165
+def languageSpecProgramsWithLocalOnlyMember : Nat := 168
 
 /-! ## explorer -/
 
@@ -9802,5 +9808,5 @@ def consultedLevelReentryPrograms : List Expr := [
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def consultedLevelReentryProgramsWithLocalOnlyMember : Nat := 98
 
--- 4825 gate guards over 4988 corpus programs.
+-- 4828 gate guards over 4991 corpus programs.
 end KatLang.MayCaptureCallsCorpus

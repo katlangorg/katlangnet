@@ -1734,6 +1734,48 @@ success-only retention of plan routes is covered under *Plan-route failure conte
 transport has its own rule under CR-13 and CR-15. Commit `4fc09ff5` already made a refusal leave the cell slot
 available for retry.
 
+## Supply-time route classification (Option S, 2026-12-07)
+
+Lean's `supplyNeed` classifies nothing: supplying a cell runs nothing, and an `.Algorithm` alias's route is decided
+(`aliasStepIsRuntime`, `EvalBody.projectNeedWritten`'s `throughAlias`) only when the identity is demanded. C# classifies
+each supplied reference cell when it is supplied, as identity-only or as a runtime projection
+(`Evaluator.ReferenceReachesRuntimeAlias`, `DotPathReachesRuntimeAlias`). Until the owner decision of 2026-12-07
+(Option S) that classification decided an unsettled `.Algorithm` route over a runtime receiver by projecting the
+receiver: the route chase nested a projecting structure chase. Establishing a callee cell (`InvocationPlan.CalleeCell`,
+here a loop step's) therefore ran the receiver's effects, which ordinary source observes. In each program below
+`F(y) = { R = y ⏎ A = R.Algorithm ⏎ … }` receives `y` as `Mark(tick(), Cap(…)).Algorithm`, where
+`Mark(t, v) = if(t >= 0, v, v)` delays the reference behind an effect:
+
+- L1i and L1m (`Box(k) = k + 1`, and `Box` declaring a member `Algorithm`): `repeat(A(1), 0), tick()` projected `y`
+  at the loop setup and ran the `tick()` inside `Mark`. C# gave `S[1, 2]`, Lean `S[1, 1]`.
+- RS (`Ref = Cap(K(1))`): `repeat(A(1), tick()), tick()` projected `y` before `repeat` demanded its count. C# gave
+  `S[3, 3]`, Lean `S[2, 3]`.
+- On the asynchronous routes the setup reached that runtime projection synchronously and threw
+  `UnreachableException` (META-S3-0b, missing async resolution site): L1i, L1m, RS, the running member-route step and
+  the owner brief's R1/R2 (`F(Cap(Box(0)).Algorithm)` with an asynchronous host operation `Pause`).
+
+C# now classifies without projecting (`AliasChase.SupplyClassification`, `Evaluator.StructureMayReachRuntimeAlias`). A
+settled route decision is reused and a static one is made from static facts as before. A decision that would have to
+project a runtime receiver leaves the route open, and the cell becomes a runtime projection whose CALLABLE is resolved
+through the synchronous or asynchronous path when it is demanded (`ProjectThroughAlias`, whose route decision still
+projects, as `throughAlias` does). D1 and D2 keep their demanded `IllegalInEval` result. In RS the change in effect
+order changes the iteration count and the result.
+
+The canonical cases `loop-step-runtime-alias-callee-setup-projects-nothing` (L1i; the plain-step and `Arguments`
+controls are its probes), `loop-step-runtime-alias-member-route-setup-projects-nothing` (L1m; its probe runs the step:
+`notAnAlgorithm`) and `loop-step-runtime-alias-callee-projects-when-the-step-runs` (RS; its probe reuses the route
+`A(5)` settled: `S[6, 3, 3]`) in `conformance/features/loop-steps.json` pin the results; the generated
+`lean/LanguageSpecCases.lean` guards the three cases, and the surface runners check the probes. The rows X11–X11l of
+`RuntimeCallableAliasCorpusTests` run the same programs, with asynchronous receivers and cancellation, on the generic,
+optimized and asynchronous engines, recording the old outcomes in their `Was` notes. `SupplyTimeClassificationTests`
+runs them on the public synchronous and asynchronous entry points with a genuinely asynchronous host operation (R1
+`S[1, 1]`, R2 the ordinary `ArityMismatch`). It also covers a required projection that awaits one, the captured callee
+cell's kind through the META seam (the declared-member D1/D2 are now runtime projections, the static S1 is still
+identity-only). After D1 settles the declared-member route, a fresh callee cell in that activation is identity-only.
+After a step limit becomes terminal, fresh classification observes the limit and the installed cell stays in place.
+The same suite covers a runtime alias reached through a receiver's member and host cancellation during a required
+projection. An unused step leaves its receiver's `Stop` uncalled.
+
 ## Planned-loop temp family (F01 follow-up)
 
 The follow-up of § 7 of the 2026-11-20 C#/Lean differential bug hunt, on the
