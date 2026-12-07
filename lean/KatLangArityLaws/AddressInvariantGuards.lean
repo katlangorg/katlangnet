@@ -29,19 +29,33 @@ Two kinds of evidence, complementing (never replacing) the universal theorems of
   are FALSE over `StateValid`); on whole programs every final state passes `invOk`, the
   clause-by-clause executable reading of `Inv` (every address a cell, activation, cache entry or
   alias cell holds is below the heap size; collector members precede their collector).
+* **The reading is exact for results** (kernel theorem `resultOk_iff`): `resultOk n r` holds exactly
+  when every address `Mentions r` names is below `n` — call references, argument views, deferred list
+  positions and both cells of every pending candidate, at any depth of sequence and list values —
+  so the result clauses of `invOk` decide `RV`. Lazy-collection controls put in-range and
+  out-of-range positions and candidates, nested in lists and sequences, in every place an `Inv`
+  state stores a `Result` and in a real final state; whole runs that retain deferred positions and
+  pending lists pass. The negative controls (`readyDeferred_not_inv`,
+  `activationPendingPosition_not_inv`, `cachePendingVerdict_not_inv`) are states outside `Inv`
+  that the former catch-all `| _ => true` reading accepted.
 -/
 
 namespace KatLang.AddressInvariantGuards
 
 /-! ## The executable reading of `Inv` -/
 
-/-- `RV`: every call reference / argument view inside the result is below `n`. -/
+/-- `RV`: every need address the result carries (`Mentions`) is below `n` — a call reference, an
+    argument view, a deferred list position and BOTH cells (position and verdict) of every pending
+    candidate, at any depth of sequence and list values. One arm per `Result` constructor, no
+    catch-all: a new constructor must be classified here. `resultOk_iff` proves the reading exact. -/
 def resultOk (n : Nat) : Result → Bool
   | .callRef a => decide (a < n)
   | .argView a => decide (a < n)
+  | .deferred a => decide (a < n)
+  | .pendingList cs => cs.all fun c => decide (c.1 < n) && decide (c.2 < n)
   | .sequenceValue xs => xs.attach.all fun ⟨x, _⟩ => resultOk n x
   | .listValue xs => xs.attach.all fun ⟨x, _⟩ => resultOk n x
-  | _ => true
+  | .atom _ | .str _ | .bool _ => true
 
 def optOk (n : Nat) : Option Nat → Bool
   | some a => decide (a < n)
@@ -73,6 +87,46 @@ def invOk (s : EvalState) : Bool :=
     act.needs.all (fun p => decide (p.2 < n)) && act.values.all (fun p => resultOk n p.2)) &&
   s.zeroArgPropertyCache.all (fun p => resultOk n p.2.1) &&
   s.aliasCells.all (fun p => decide (p.2 < n))
+
+/-- `resultOk` decides `Mentions`: it holds exactly when every address the result mentions is below
+    `n`, for every `Result` — deferred positions and pending candidates included. -/
+theorem resultOk_iff (n : Nat) : (r : Result) → (resultOk n r = true ↔ ∀ a, Mentions r a → a < n)
+  | .callRef b => by
+    simp only [resultOk, decide_eq_true_eq]
+    exact ⟨fun h a m => by cases m; exact h, fun h => h b (.callRef b)⟩
+  | .argView b => by
+    simp only [resultOk, decide_eq_true_eq]
+    exact ⟨fun h a m => by cases m; exact h, fun h => h b (.argView b)⟩
+  | .deferred b => by
+    simp only [resultOk, decide_eq_true_eq]
+    exact ⟨fun h a m => by cases m; exact h, fun h => h b (.deferred b)⟩
+  | .pendingList cs => by
+    simp only [resultOk, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+    refine ⟨fun h a m => ?_, fun h c hc => ⟨h _ (.pendingPosition hc), h _ (.pendingVerdict hc)⟩⟩
+    cases m with
+    | pendingPosition hc => exact (h _ hc).1
+    | pendingVerdict hc => exact (h _ hc).2
+  | .sequenceValue xs => by
+    have ih : ∀ x ∈ xs, (resultOk n x = true ↔ ∀ a, Mentions x a → a < n) := fun x _ => resultOk_iff n x
+    simp only [resultOk, List.all_eq_true, List.mem_attach, true_implies, Subtype.forall]
+    refine ⟨fun h a m => ?_, fun h x hx => (ih x hx).2 fun a m => h a (.seq hx m)⟩
+    cases m with
+    | seq hx m => exact (ih _ hx).1 (h _ hx) a m
+  | .listValue xs => by
+    have ih : ∀ x ∈ xs, (resultOk n x = true ↔ ∀ a, Mentions x a → a < n) := fun x _ => resultOk_iff n x
+    simp only [resultOk, List.all_eq_true, List.mem_attach, true_implies, Subtype.forall]
+    refine ⟨fun h a m => ?_, fun h x hx => (ih x hx).2 fun a m => h a (.list hx m)⟩
+    cases m with
+    | list hx m => exact (ih _ hx).1 (h _ hx) a m
+  | .atom _ => by simp only [resultOk, true_iff]; intro a m; cases m
+  | .str _ => by simp only [resultOk, true_iff]; intro a m; cases m
+  | .bool _ => by simp only [resultOk, true_iff]; intro a m; cases m
+
+/-- Hence `resultOk h.size` decides `RV h`, the result clause of every `Inv` clause that stores a
+    `Result` (a Ready payload, a captured value environment, a completed VALUE, a saved
+    activation's values, a property-cache entry). -/
+theorem resultOk_iff_RV (h : Array NeedCell) (r : Result) : resultOk h.size r = true ↔ RV h r :=
+  resultOk_iff h.size r
 
 /-! ## The malformed `StateValid` state -/
 
@@ -426,5 +480,182 @@ theorem incomplete_core_empty :
 #guard invOk {}
 #guard invOk HeapAddressValidityGuards.oneReady
 #guard !invOk badPlan
+
+/-! ## Lazy-collection addresses: deferred positions and pending candidates
+
+`Mentions` names a deferred list position (`deferred`) and both cells of every pending candidate
+(`pendingPosition`, `pendingVerdict`), at any depth of sequence and list values. `resultOk` reads
+each of them (`resultOk_iff`). The former reading ended in a catch-all `| _ => true`, which
+accepted every deferred position and every pending list whatever its addresses, so `invOk` passed
+states outside `Inv`: the negative controls below are such states. -/
+
+-- Direct forms: in range, and one past the heap. Each candidate cell is checked, not only the first
+-- candidate; the empty pending list and the scalars mention nothing.
+#guard resultOk 2 (.deferred 1) && !resultOk 2 (.deferred 2)
+#guard resultOk 2 (.pendingList [(0, 1), (1, 0)])
+#guard !resultOk 2 (.pendingList [(0, 1), (2, 0)]) && !resultOk 2 (.pendingList [(0, 1), (1, 2)])
+#guard resultOk 0 (.pendingList []) && resultOk 0 (.atom 5) && resultOk 0 (.str "s") && resultOk 0 (.bool true)
+
+/-- A deferred position `a` inside a sequence inside a list. -/
+def nestedDeferred (a : Nat) : Result := .listValue [.atom 1, .sequenceValue [.str "s", .deferred a]]
+
+/-- A pending list inside a list inside a sequence: the candidate `(0, 1)`, then `(p, v)`. -/
+def nestedPending (p v : Nat) : Result :=
+  .sequenceValue [.bool true, .listValue [.atom 3, .pendingList [(0, 1), (p, v)]]]
+
+#guard resultOk 2 (nestedDeferred 1) && !resultOk 2 (nestedDeferred 2)
+#guard resultOk 2 (nestedPending 1 0) && !resultOk 2 (nestedPending 2 0) && !resultOk 2 (nestedPending 1 2)
+
+/-! ### Retained states: every `Inv` clause that stores a `Result`
+
+Each state has a two-cell heap, so address 1 is in range and 2 is not; the payload is the only
+place where the controls differ. -/
+
+def baseCell : NeedCell := { suspension := .ready (.atom 0, 1) }
+
+/-- `CellV.susp`, a Ready payload. -/
+def readyHolding (r : Result) : EvalState := { needs := #[baseCell, { suspension := .ready (r, 1) }] }
+
+/-- `CellV.susp`, an expression suspension's captured value environment. -/
+def expressionHolding (r : Result) : EvalState :=
+  { needs := #[baseCell, { suspension := .expression (.num 0) emptyCtx [("v", r)] }] }
+
+/-- `CellV.susp`, a deferred application's captured value environment. -/
+def appliedHolding (r : Result) : EvalState :=
+  { needs := #[baseCell, { suspension := .applied (alg [] [] [] [.num 0]) [] emptyCtx [("v", r)] "F" }] }
+
+/-- `CellV.state`, a completed VALUE. -/
+def completedHolding (r : Result) : EvalState :=
+  { needs := #[baseCell, { suspension := .expression (.num 0) emptyCtx [], state := .completed (.ok (r, 1)) }] }
+
+/-- `Inv.activations`, a saved activation's values. -/
+def activationHolding (r : Result) : EvalState :=
+  { needs := #[baseCell, baseCell], lexicalActivations := #[{ values := [("v", r)] }] }
+
+def cacheKey : ZeroArgPropertyCacheKey :=
+  { accessKind := .lexical, owner := "O", hostOwners := [], componentOwners := [], propertyName := "P",
+    propertyAlgorithm := "", valEnv := none, bindingContext := none }
+
+/-- `Inv.cache`, a property-cache entry. -/
+def cacheHolding (r : Result) : EvalState :=
+  { needs := #[baseCell, baseCell], zeroArgPropertyCache := [(cacheKey, (r, 1))] }
+
+/-- In range the place keeps `invOk`; a position, a candidate position or a candidate verdict one
+    past the heap breaks it. -/
+def lazyControls (holding : Result → EvalState) : Bool :=
+  invOk (holding (nestedDeferred 1)) && invOk (holding (nestedPending 1 0)) &&
+  !invOk (holding (nestedDeferred 2)) && !invOk (holding (nestedPending 2 0)) &&
+  !invOk (holding (nestedPending 1 2))
+
+#guard lazyControls readyHolding
+#guard lazyControls expressionHolding
+#guard lazyControls appliedHolding
+#guard lazyControls completedHolding
+#guard lazyControls activationHolding
+#guard lazyControls cacheHolding
+
+/-! ### Negative controls: states the former catch-all accepted are not `Inv` (kernel) -/
+
+/-- A Ready payload naming the deferred position 2 of a two-cell heap. -/
+theorem readyDeferred_not_inv : ¬ Inv (readyHolding (nestedDeferred 2)) := by
+  intro h
+  have := (h.cells 1 _ rfl).susp 2
+    (.list (x := .sequenceValue [.str "s", .deferred 2]) (by simp) (.seq (by simp) (.deferred 2)))
+  simp [readyHolding] at this
+
+/-- A saved activation's value holding the pending candidate `(2, 0)`: its POSITION dangles. -/
+theorem activationPendingPosition_not_inv : ¬ Inv (activationHolding (nestedPending 2 0)) := by
+  intro h
+  have := (h.activations 0 _ rfl).2 _ (List.mem_singleton_self _) 2
+    (.seq (x := .listValue [.atom 3, .pendingList [(0, 1), (2, 0)]]) (by simp)
+      (.list (by simp) (.pendingPosition (cs := [(0, 1), (2, 0)]) (c := (2, 0)) (by simp))))
+  simp [activationHolding] at this
+
+/-- A property-cache entry holding the pending candidate `(1, 2)`: its VERDICT dangles. -/
+theorem cachePendingVerdict_not_inv : ¬ Inv (cacheHolding (nestedPending 1 2)) := by
+  intro h
+  have := h.cache _ (List.mem_singleton_self _) 2
+    (.seq (x := .listValue [.atom 3, .pendingList [(0, 1), (1, 2)]]) (by simp)
+      (.list (by simp) (.pendingVerdict (cs := [(0, 1), (1, 2)]) (c := (1, 2)) (by simp))))
+  simp [cacheHolding] at this
+
+#guard !invOk (readyHolding (nestedDeferred 2))
+#guard !invOk (activationHolding (nestedPending 2 0))
+#guard !invOk (cacheHolding (nestedPending 1 2))
+
+/-! ### Production: the lazy-collection addresses whole runs retain (executed) -/
+
+private def twoDeferred : Result → Bool
+  | .listValue [.deferred _, .deferred _] => true
+  | _ => false
+
+private def threeCandidates : Result → Bool
+  | .pendingList [_, _, _] => true
+  | _ => false
+
+private def completedWith (p : Result → Bool) (c : NeedCell) : Bool :=
+  match c.state with
+  | .completed (.ok (r, _)) => p r
+  | _ => false
+
+/-- The named property caches this value and a cell has completed with the same value. -/
+private def cachedAndCompleted (name : Ident) (p : Result → Bool) (s : EvalState) : Bool :=
+  s.zeroArgPropertyCache.any fun (key, r, _) =>
+    key.propertyName == name && p r && s.needs.any (completedWith (· == r))
+
+private def filteredList : Expr :=
+  let keep := Expr.algorithmExpr (alg ["n"] [] [] [.comparison (.param "n") [{ op := .gt, operand := .num 1 }]])
+  .dotCall (.listLiteral [.num 1, .num 2, .num 3]) "filter" (some [keep])
+
+/-- `Kept = [1, 2, 3].filter{n > 1}` (a stored pending list) and `CountXs(xs) = xs.count` (names
+    unused by `fixtures`). -/
+def lazyFixtures : List (Ident × Algorithm) :=
+  [("Kept", alg [] [] [] [filteredList]),
+   ("CountXs", alg ["xs"] [] [] [.dotCall (.param "xs") "count" (some [])])]
+
+def lazyProgram (rows : List Expr) : Expr := CallReferenceGuards.program (fixtures ++ lazyFixtures) rows
+
+/-- Check the public result, the specified retained values and the final heap bounds. -/
+def lazyObserves (rows : List Expr) (v : Result) (retains : EvalState → Bool) : Bool :=
+  match stateOf (lazyProgram rows) with
+  | some (r, s) => r == v && retains s && invOk s
+  | none => false
+
+-- `L = [R, R.Arguments]`, counted directly and through `distinct`: its list of two deferred
+-- positions, as the completed VALUE of the cell reading `L` and in the cache entry.
+#guard lazyObserves [dot (.resolve "L") "count"] (.atom 2) (cachedAndCompleted "L" twoDeferred)
+#guard lazyObserves [dot (callF "distinct" [.resolve "L"]) "count"] (.atom 2) (cachedAndCompleted "L" twoDeferred)
+-- `Kept.count`: its pending list of three candidates (six addresses), as the completed VALUE of the
+-- cell reading `Kept` and in the cache entry.
+#guard lazyObserves [.dotCall (.resolve "Kept") "count" (some [])] (.atom 2) (cachedAndCompleted "Kept" threeCandidates)
+-- `Kept` read whole: one Ready cell holds the pending list as its payload and as its completed VALUE.
+#guard lazyObserves [.resolve "Kept"] (.listValue [.atom 2, .atom 3]) fun s =>
+  cachedAndCompleted "Kept" threeCandidates s && s.needs.any fun c =>
+    match c.suspension with
+    | .ready (r, _) => threeCandidates r && completedWith (· == r) c
+    | _ => false
+-- A pending list supplied to the parameter `xs` of `CountXs`: the completed VALUE of its argument
+-- cell, no cache entry.
+#guard lazyObserves [callF "CountXs" [filteredList]] (.atom 2) fun s =>
+  s.needs.any (completedWith threeCandidates) && !(s.zeroArgPropertyCache.any fun p => threeCandidates p.2.1)
+
+/-- `invOk` of the final state of `Kept.count` extended by one more Ready payload `r` (`r` receives
+    the size of that final heap, the address of the new cell); `none` if the run fails. -/
+def keptCountWith (r : Nat → Result) : Option Bool :=
+  (stateOf (lazyProgram [.dotCall (.resolve "Kept") "count" (some [])])).map fun (_, s) =>
+    invOk ((readyNeed (r s.needs.size, 1)).runState s).2
+
+-- On that real final state, the appended payload's addresses decide `invOk`: the new cell's own
+-- address is in range; one past it is not, as a position, a candidate position or a verdict.
+#guard keptCountWith (fun n => .listValue [.deferred n]) == some true
+#guard keptCountWith (fun n => .sequenceValue [.pendingList [(n, 0), (0, n)]]) == some true
+#guard keptCountWith (fun n => .listValue [.deferred (n + 1)]) == some false
+#guard keptCountWith (fun n => .sequenceValue [.pendingList [(n + 1, 0)]]) == some false
+#guard keptCountWith (fun n => .sequenceValue [.pendingList [(0, n + 1)]]) == some false
+
+/-! ## Axiom audit -/
+
+/-- info: 'KatLang.AddressInvariantGuards.resultOk_iff' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms KatLang.AddressInvariantGuards.resultOk_iff
 
 end KatLang.AddressInvariantGuards
