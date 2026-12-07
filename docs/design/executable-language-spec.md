@@ -183,13 +183,17 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   refuse their late executions. The ordinary-source witnesses HP-25o…t add W, WC1, WC2 and a repeated invocation
   with its controls, each judged by `exposureAgrees`. The host-built collision control HP-29c (the owner decision of
   2026-12-04 on the reason of the unnamed alias's reuse refusal) is a conditional member whose refusal has the same
-  description, name and exposure as HP-29a's and the default reason. All 328 cases are comparable, including 132 with
+  description, name and exposure as HP-29a's and the default reason. All 328 cases were comparable, including 132 with
   pre-wired parents. Since 2026-12-06 every program of HP-22…28 whose tree is the front end's own classification is
-  judged as well (58 more), so 82 cases guard `exposureAgrees` and the 78 that carry a local-only member also guard
-  `!exposureAgrees (eraseExposure …)`; no case, observation or other guard changed. The cases have 554 named cache
-  guards, 376 on the 187 successful cases and 178 on the 141 failing cases. Each successful case also has a structural guard, with two additional negative cross-checks for HP-17a/b.
-  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (328),
-  `MinimumComparableCasesWithPreWiredParents` (132) and `MinimumSuccessCacheGuards` (376).
+  judged as well (58 more), so 82 cases guarded `exposureAgrees` and the 78 that carry a local-only member also guarded
+  `!exposureAgrees (eraseExposure …)`; no case, observation or other guard changed. The cases had 554 named cache
+  guards, 376 on the 187 successful cases and 178 on the 141 failing cases. The twelve HP-35 cases (2026-12-07) are
+  host-built aliases `A = Box.Algorithm` whose run-decided route selects a declared `Algorithm` member, with a
+  structural-miss control and two ordinary-source controls judged by `exposureAgrees`. They bring the total to 340
+  cases, all comparable (132 with pre-wired parents): 84 cases guard `exposureAgrees`, the same 78 also guard the
+  control, and the 581 named cache guards are 396 on the 196 successful cases and 185 on the 144 failing cases. Each successful case also has a structural guard, with two additional negative cross-checks for HP-17a/b.
+  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (340),
+  `MinimumComparableCasesWithPreWiredParents` (132) and `MinimumSuccessCacheGuards` (396).
   Each coverage-drop control subtracts one from its measured metric and requires the reduced corpus to fall
   below the floor. When a metric grows, raise the corresponding floor in the same change.
   A future reviewed model divergence would be excluded from the

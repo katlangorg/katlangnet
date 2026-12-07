@@ -67,6 +67,10 @@ cache entries, including entries surviving a failed run.
   took the C# static step (`Ast.cs:4865`). Lean checked the alias route and recorded at
   the consuming step. These cases establish no separate observable alias discrepancy.
   Host-built alias shapes and Lean's `aliasOriginBinding?` remain outside this comparison.
+  *(2026-12-07: the host-parent cases HP-35a…l now compare host-built `A = Box.Algorithm` aliases over a declared
+  member, with miss, branch-only, local-only and ordinary-source controls; both engines agree, and
+  `CoreTests/AliasForwarding.lean` § HP-35 guards Lean's route step and `aliasOriginBinding?` for them. See
+  [differential-observations.md](../differential-observations.md), § Host-built `.Algorithm` member routes.)*
 
 W has a different event order. It admits the reader first, then classifies a dot-form plan,
 then executes it under Q. C# reuses its wired member there and Lean re-reads the receiver

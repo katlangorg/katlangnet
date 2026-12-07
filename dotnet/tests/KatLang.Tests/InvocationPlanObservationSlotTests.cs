@@ -200,6 +200,10 @@ public partial class InvocationPlanTests
     // SYNTHETIC fixture. The seam receiver `Meta` classifies a plan while that plan's receiver is still being
     // projected and then lets evaluation continue past the failed attempt. The ordinary-source cases in
     // `InvocationRoute/PlanRouteFailureContextTests` observe the failure context of a nested classification.
+    // Lean pairing (December 2026): the final-heap section of `lean/CoreTests/PlanRouteFailureContext.lean` leaves
+    // the nested witness's route unset, and on that real post-failure heap a stand-in classifier's failing attempt
+    // records nothing while a later succeeding attempt records its route — this retry, at the level of
+    // `NeedPlan.routeOf` (`PlanRouteFailureContextTests.LeanTable_GuardsTheFinalHeapOfTheNestedWitness`).
 
     /// <summary>Row 1 reads <c>T</c>; projecting <c>T</c>'s link reads <c>N</c>, whose <c>Meta</c> argument is
     /// the plan <c>T.G(1)</c> — classified there while <c>T</c>'s projection is in flight. Row 2 retries.

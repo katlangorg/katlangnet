@@ -13,7 +13,7 @@ evaluator ran on every route (plain, counted, generic, optimized, suspending asy
 (per property name, and in total), on success and on failure alike (KL-06). A successful
 case's `structural` guard also pins the C# `kl-struct-v1` identity of its value against the
 Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). Every case of HP-22
-to HP-32 whose tree is the front end's own classification of ordinary source also guards Lean's
+to HP-32 and HP-35 whose tree is the front end's own classification of ordinary source also guards Lean's
 exposure judgment on that matched input (`exposureAgrees`, Q-59, with its `eraseExposure` control
 when the tree carries a local-only member). A case of an R-1
 family (HP-19 to HP-29) also guards its `openConsumptions`, `openReceiverConsumptions`,
@@ -39,8 +39,8 @@ HP-25a…h were divergent until the owner decision of 2026-12-05 and are compara
 LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
-- corpus cases: 328
-- comparable cases: 328
+- corpus cases: 340
+- comparable cases: 340
 - known divergences, pinned on both sides and excluded from comparison: 0
 
 Regenerate from the repo root with:
@@ -5456,6 +5456,121 @@ def hp_34z : Expr :=
 #guard cacheEntries hp_34z "B" == some 0
 #guard cacheTotal hp_34z == some 0
 
+-- HP-35a: host-built A = Box.Algorithm over a declared Algorithm(k): the route selects the member, so A(5) is 6
+def hp_35a : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Box") "Algorithm" none)))] [(.call (.resolve "A") [.num 5])]))
+#guard obs hp_35a == "ok raw=6 n=1"
+#guard structural hp_35a == some "kl-struct-v1:1:n3:6e0"
+#guard cacheEntries hp_35a "A" == some 0
+#guard cacheEntries hp_35a "Algorithm" == some 0
+#guard cacheTotal hp_35a == some 0
+
+-- HP-35b: host-built A = Box.Algorithm over a declared Algorithm = 7: the VALUE chase's static step reads the member (7)
+def hp_35b : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg [] [] [] [.num 7])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Box") "Algorithm" none)))] [.resolve "A"]))
+#guard obs hp_35b == "ok raw=7 n=1"
+#guard structural hp_35b == some "kl-struct-v1:1:n3:7e0"
+#guard cacheEntries hp_35b "A" == some 0
+#guard cacheEntries hp_35b "Algorithm" == some 1
+#guard cacheTotal hp_35b == some 1
+
+-- HP-35c: host-built A = Box.Algorithm over a ticking Algorithm: A() publishes under Box's Algorithm, not under A
+def hp_35c : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Box") "Algorithm" none)))] [(.call (.resolve "A") [])]))
+#guard obs hp_35c == "ok raw=1 n=1"
+#guard structural hp_35c == some "kl-struct-v1:1:n3:1e0"
+#guard ((runCountedM hp_35c).runState EvalState.empty).2.tickCounter == 1
+#guard cacheEntries hp_35c "A" == some 0
+#guard cacheEntries hp_35c "Algorithm" == some 1
+#guard cacheTotal hp_35c == some 1
+
+-- HP-35d: host-built A = Box.Algorithm: Box.Algorithm and the bare A reuse the entry A() established (1, 1, 1)
+def hp_35d : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Box") "Algorithm" none)))] [(.call (.resolve "A") []), (.dotCall (.resolve "Box") "Algorithm" none), .resolve "A"]))
+#guard obs hp_35d == "ok raw=S[1, 1, 1] n=3"
+#guard structural hp_35d == some "kl-struct-v1:2:n3:1e0s3:0,0,0,;"
+#guard ((runCountedM hp_35d).runState EvalState.empty).2.tickCounter == 1
+#guard cacheEntries hp_35d "A" == some 0
+#guard cacheEntries hp_35d "Algorithm" == some 1
+#guard cacheTotal hp_35d == some 1
+
+-- HP-35e: host-built A = Outer.Box.Algorithm: the receiver path is navigated by declared members, so A(5) is 7
+def hp_35e : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Outer" (alg [] [] [publicProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 2))])] [.num 0])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.dotCall (.resolve "Outer") "Box" none) "Algorithm" none)))] [(.call (.resolve "A") [.num 5])]))
+#guard obs hp_35e == "ok raw=7 n=1"
+#guard structural hp_35e == some "kl-struct-v1:1:n3:7e0"
+#guard cacheEntries hp_35e "A" == some 0
+#guard cacheEntries hp_35e "Algorithm" == some 0
+#guard cacheTotal hp_35e == some 0
+
+-- HP-35f: host-built A = B.Algorithm with B = Box: the alias receiver head is read through its structure, so A(5) is 6
+def hp_35f : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [.num 0]), privateProp "B" (.alias none [] [] (.resolve "Box")), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "B") "Algorithm" none)))] [(.call (.resolve "A") [.num 5])]))
+#guard obs hp_35f == "ok raw=6 n=1"
+#guard structural hp_35f == some "kl-struct-v1:1:n3:6e0"
+#guard cacheEntries hp_35f "A" == some 0
+#guard cacheEntries hp_35f "Algorithm" == some 0
+#guard cacheEntries hp_35f "B" == some 0
+#guard cacheTotal hp_35f == some 0
+
+-- HP-35g: inside F(1), A = Box.Algorithm over a local-only Algorithm = y + 0, attached: the selected member is accessible (1)
+def hp_35g : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [privateLocalProp "Algorithm" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.param "y") (.num 0))])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Box") "Algorithm" none))), privateProp "P" (alg [] [] [] [.resolve "A"])] [.resolve "A"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_35g == "ok raw=1 n=1"
+#guard structural hp_35g == some "kl-struct-v1:1:n3:1e0"
+#guard cacheEntries hp_35g "A" == some 0
+#guard cacheEntries hp_35g "Algorithm" == some 1
+#guard cacheEntries hp_35g "P" == some 0
+#guard cacheTotal hp_35g == some 1
+
+-- HP-35h: inside F(1), the exported P = A detaches F(1): the route still selects the member, whose access is refused
+def hp_35h : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [privateLocalProp "Algorithm" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.param "y") (.num 0))])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Box") "Algorithm" none))), privateProp "P" (alg [] [] [] [.resolve "A"])] [.resolve "P"])] [(.call (.resolve "F") [.num 1])]))
+#guard obs hp_35h == "err localOnlyProperty"
+#guard errorObs hp_35h == .matched (some { kind := "localOnlyProperty", names := ["Algorithm", "captured"], counts := [] })
+#guard cacheEntries hp_35h "A" == some 0
+#guard cacheEntries hp_35h "Algorithm" == some 0
+#guard cacheEntries hp_35h "P" == some 0
+#guard cacheTotal hp_35h == some 0
+
+-- HP-35i: host-built A = Box.Algorithm over a clause family declaring Algorithm only in a branch: refused, never the intrinsic
+def hp_35i : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Box" (.conditional none [] [⟨.bind "x", (alg [] [] [privateProp "Algorithm" (alg [] [] [] [.num 7])] [.num 0])⟩]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Box") "Algorithm" none)))] [.resolve "A"]))
+#guard obs hp_35i == "err localOnlyProperty"
+#guard errorObs hp_35i == .matched (some { kind := "localOnlyProperty", names := ["Algorithm", "conditional"], counts := [] })
+#guard cacheEntries hp_35i "A" == some 0
+#guard cacheEntries hp_35i "Algorithm" == some 0
+#guard cacheTotal hp_35i == some 0
+
+-- HP-35j: control: Box declares no Algorithm, so A = Box.Algorithm takes the intrinsic route over Box's value 5 (type)
+def hp_35j : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "V" (alg [] [] [] [.num 7])] [.num 5]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Box") "Algorithm" none)))] [.resolve "A"]))
+#guard obs hp_35j == "err type"
+#guard cacheEntries hp_35j "A" == some 0
+#guard cacheEntries hp_35j "Box" == some 1
+#guard cacheTotal hp_35j == some 1
+
+-- HP-35k: ordinary-source control of HP-35a: the front end makes A = Box.Algorithm a static path (6)
+def hp_35k : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] []), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Box") "Algorithm" none)))] [(.call (.resolve "A") [.num 5])]))
+#guard obs hp_35k == "ok raw=6 n=1"
+#guard structural hp_35k == some "kl-struct-v1:1:n3:6e0"
+#guard exposureAgrees hp_35k
+#guard cacheEntries hp_35k "A" == some 0
+#guard cacheEntries hp_35k "Algorithm" == some 0
+#guard cacheTotal hp_35k == some 0
+
+-- HP-35l: ordinary-source control of HP-35d: A(), Box.Algorithm, A over the static path (1, 1, 1)
+def hp_35l : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg [] [] [] [(.call (.resolve "tick") [])])] []), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Box") "Algorithm" none)))] [(.call (.resolve "A") []), (.dotCall (.resolve "Box") "Algorithm" none), .resolve "A"]))
+#guard obs hp_35l == "ok raw=S[1, 1, 1] n=3"
+#guard structural hp_35l == some "kl-struct-v1:2:n3:1e0s3:0,0,0,;"
+#guard ((runCountedM hp_35l).runState EvalState.empty).2.tickCounter == 1
+#guard exposureAgrees hp_35l
+#guard cacheEntries hp_35l "A" == some 0
+#guard cacheEntries hp_35l "Algorithm" == some 1
+#guard cacheTotal hp_35l == some 1
+
 -- KL-07 acceptance (HP-17a / HP-17b): both values have the neutral text ok raw=L['a', 'b'] n=1,
 -- pinned above, but different kl-struct-v1 identities: neither Lean value has the other's.
 #guard structural hp_17a != some "kl-struct-v1:2:t6:a', 'bl1:0,;"
@@ -5981,9 +6096,21 @@ def comparableCaseIds : List String := [
   "HP-34w",
   "HP-34x",
   "HP-34y",
-  "HP-34z"
+  "HP-34z",
+  "HP-35a",
+  "HP-35b",
+  "HP-35c",
+  "HP-35d",
+  "HP-35e",
+  "HP-35f",
+  "HP-35g",
+  "HP-35h",
+  "HP-35i",
+  "HP-35j",
+  "HP-35k",
+  "HP-35l"
 ]
-#guard comparableCaseIds.length == 328
+#guard comparableCaseIds.length == 340
 
 /--
 Machine-checked known-divergence partition count (each reviewed case pinned on both sides).
@@ -5993,5 +6120,5 @@ def divergentCaseIds : List String := [
 ]
 #guard divergentCaseIds.length == 0
 
--- 328 comparable cases, 0 known divergences.
+-- 340 comparable cases, 0 known divergences.
 end HostParentDifferential

@@ -58,10 +58,11 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// link's dotted receiver's head, HP-24; the early-route witnesses of the held member call, HP-25, whose HP-25a…h were
 /// the corpus's reviewed divergences until the owner decision of 2026-12-05; the further receiver shapes, HP-26; the source witnesses of three
 /// alias studies, HP-29 to HP-31, and of the `.Algorithm` route classification, HP-32, whose trees are the front end's
-/// own classification (except HP-29c, the host-built collision control of the unnamed alias's reuse reason), the duplicate-name refusal through unentered parent scopes, HP-33, and the alias declaration rule's
-/// SYN witnesses and controls, HP-34)
+/// own classification (except HP-29c, the host-built collision control of the unnamed alias's reuse reason), the duplicate-name refusal through unentered parent scopes, HP-33, the alias declaration rule's
+/// SYN witnesses and controls, HP-34, and the host-built runtime-row aliases whose `.Algorithm` route selects a declared
+/// member, HP-35, with two ordinary-source controls)
 /// plus the discovered shapes (record-equal / shared / reused host objects,
-/// parent-replacing wiring routes, alias and family variants). Every program of HP-22 to HP-32 that is the front end's
+/// parent-replacing wiring routes, alias and family variants). Every program of HP-22 to HP-32 and HP-35 that is the front end's
 /// own classification of ordinary source is also judged by Lean's exposure judgment
 /// (<see cref="HostParentCase.JudgesExposure"/>). Pure, Lean-representable ASTs only: no host
 /// operations, integer numbers.
@@ -952,7 +953,7 @@ public static class HostParentDifferentialCorpus
             // A comparable case whose tree is the front end's own classification of `source` and that is judged by Lean's
             // exposure judgment (`JudgesExposure`: the artifact also guards `exposureAgrees`, and its `eraseExposure`
             // control when the tree carries a local-only member). Every Classified program of HP-22 to HP-32 is judged
-            // (since December 2026); the earlier families' correctly classified controls are not.
+            // (since December 2026), as are HP-35's two source controls; the earlier families' correctly classified controls are not.
             void Judged(string id, string description, string source, params string[] watched)
                 => cases.Add(new(id, description, Classified(source), L(watched)) { JudgesExposure = true });
             static string With(string template, string rows) => template.Replace("{0}", rows, StringComparison.Ordinal);
@@ -1675,6 +1676,59 @@ public static class HostParentDifferentialCorpus
             Case("HP-34z", "a host-built parent scope's members: one declaration, targets C and D, is refused",
                 OpenedThrough(Scope(null, Prop("A", member), Prop("B", member with { Target = R("D") }), Prop("C", Five()), Prop("D", Body(N(9)))),
                     [R("A")]), "A", "B");
+        }
+
+        // HP-35: A HOST-BUILT RUNTIME-ROW ALIAS WHOSE `.Algorithm` ROUTE SELECTS A DECLARED MEMBER (December 2026). In source,
+        // the front end's structural verdict makes `A = Box.Algorithm` over a receiver that declares `Algorithm` the static path
+        // it denotes (`AliasTargetRows.IsRuntimeRow`), so the run never decides that step's route. A host-built tree carries no
+        // such verdict: the alias chase decides the route member-first at run time (C# `AliasChaseMachine.NavigateRoute` and
+        // `IsAlgorithmIntrinsicEdge`; Lean `aliasStepIsRuntime` and `aliasRouteIsIntrinsicWith`), and the declared member makes
+        // the step static. So `A` is `Box.Algorithm` for its invocation (HP-35a), its VALUE (HP-35b) and its publication origin
+        // (C# `AliasOriginBinding`, Lean `aliasOriginBinding?`): `A()` publishes under Box's `Algorithm`, never under the alias
+        // (HP-35c/d). A member-path receiver (HP-35e) and an alias receiver head (HP-35f) are navigated the same way. The access
+        // check follows the selection: a local-only member is read while its activation is attached (HP-35g) and refused through
+        // an exported reader that detaches it (HP-35h), and a member declared only in branches is refused (HP-35i). A receiver
+        // that declares no `Algorithm` takes the intrinsic route instead (HP-35j). HP-35k/l are rows of HP-35a/d written in
+        // ordinary source, where the front end makes the step static. `AlgorithmMemberAliasRouteTests` pins the C# route
+        // decisions, and `CoreTests/AliasForwarding.lean` the Lean route and origin of the same shape.
+        {
+            static Algorithm.Alias Link(Expr receiver) => new(null, L<Expr>(), L<Property>(), Dot(receiver, "Algorithm"));
+            static Algorithm.User Declaring(Algorithm member) => BodyWith([Public("Algorithm", member)], N(0));
+            static Expr Rooted(Algorithm box, params Expr[] rows) => Program([], [Prop("Box", box), Prop("A", Link(R("Box")))], rows);
+            static Expr Source(string source) => new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
+            static Expr InF(Expr row)
+                => Program([], [Prop("F", FnWith(["y"],
+                    [Prop("Box", BodyWith([Local("Algorithm", Body(Add(X("y"), N(0))), "y")], N(0))), Prop("A", Link(R("Box"))), Prop("P", Body(R("A")))],
+                    row))], Call("F", N(1)));
+            var increment = Fn(["k"], Add(X("k"), N(1)));
+            Case("HP-35a", "host-built A = Box.Algorithm over a declared Algorithm(k): the route selects the member, so A(5) is 6",
+                Rooted(Declaring(increment), Call("A", N(5))), "A", "Algorithm");
+            Case("HP-35b", "host-built A = Box.Algorithm over a declared Algorithm = 7: the VALUE chase's static step reads the member (7)",
+                Rooted(Declaring(Body(N(7))), R("A")), "A", "Algorithm");
+            cases.Add(new HostParentCase("HP-35c", "host-built A = Box.Algorithm over a ticking Algorithm: A() publishes under Box's Algorithm, not under A",
+                Rooted(Declaring(Body(Tick())), Call("A")), L("A", "Algorithm")) { ExpectedTickCount = 1 });
+            cases.Add(new HostParentCase("HP-35d", "host-built A = Box.Algorithm: Box.Algorithm and the bare A reuse the entry A() established (1, 1, 1)",
+                Rooted(Declaring(Body(Tick())), Call("A"), Dot(R("Box"), "Algorithm"), R("A")), L("A", "Algorithm")) { ExpectedTickCount = 1 });
+            Case("HP-35e", "host-built A = Outer.Box.Algorithm: the receiver path is navigated by declared members, so A(5) is 7",
+                Program([], [Prop("Outer", BodyWith([Public("Box", Declaring(Fn(["k"], Add(X("k"), N(2)))))], N(0))),
+                    Prop("A", Link(Dot(R("Outer"), "Box")))], Call("A", N(5))), "A", "Algorithm");
+            Case("HP-35f", "host-built A = B.Algorithm with B = Box: the alias receiver head is read through its structure, so A(5) is 6",
+                Program([], [Prop("Box", Declaring(increment)), Prop("B", new Algorithm.Alias(null, L<Expr>(), L<Property>(), R("Box"))),
+                    Prop("A", Link(R("B")))], Call("A", N(5))), "A", "B", "Algorithm");
+            Case("HP-35g", "inside F(1), A = Box.Algorithm over a local-only Algorithm = y + 0, attached: the selected member is accessible (1)",
+                InF(R("A")), "A", "P", "Algorithm");
+            Case("HP-35h", "inside F(1), the exported P = A detaches F(1): the route still selects the member, whose access is refused",
+                InF(R("P")), "A", "P", "Algorithm");
+            Case("HP-35i", "host-built A = Box.Algorithm over a clause family declaring Algorithm only in a branch: refused, never the intrinsic",
+                Rooted(new Algorithm.Conditional(null, L<Expr>(),
+                    L(new CondBranch(new Pattern.Bind("x"), BodyWith([Prop("Algorithm", Body(N(7)))], N(0))))), R("A")), "A", "Algorithm");
+            Case("HP-35j", "control: Box declares no Algorithm, so A = Box.Algorithm takes the intrinsic route over Box's value 5 (type)",
+                Rooted(BodyWith([Public("V", Body(N(7)))], N(5)), R("A")), "A", "Box");
+            cases.Add(new HostParentCase("HP-35k", "ordinary-source control of HP-35a: the front end makes A = Box.Algorithm a static path (6)",
+                Source("Box = {\n  public Algorithm(k) = k + 1\n}\nA = Box.Algorithm\nA(5)"), L("A", "Algorithm")) { JudgesExposure = true });
+            cases.Add(new HostParentCase("HP-35l", "ordinary-source control of HP-35d: A(), Box.Algorithm, A over the static path (1, 1, 1)",
+                Source("Box = {\n  public Algorithm = tick()\n}\nA = Box.Algorithm\nA(), Box.Algorithm, A"), L("A", "Algorithm"))
+                { ExpectedTickCount = 1, JudgesExposure = true });
         }
 
         return cases.AsReadOnly();

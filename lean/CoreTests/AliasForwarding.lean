@@ -830,4 +830,100 @@ def afFrameError (row : KatLang.Expr) : Option Error :=
   | some err => innermostIsMissingOutput err && hasContext "while evaluating property P" err
   | none => false
 
+--------------------------------------------------------------------------------
+-- HP-35: an alias whose `.Algorithm` route selects a DECLARED member (December 2026)
+--------------------------------------------------------------------------------
+-- `A = Box.Algorithm` with Box declaring `Algorithm`: the alias step's route decision
+-- (`aliasStepIsRuntime` → `aliasRouteIsIntrinsicWith` → `selectDotEdge`) is a STATIC step — the
+-- declared member is selected, member-first — and only a structural miss is the intrinsic (a
+-- runtime step). A member declared only in a clause family's branch is no hit and no miss: still
+-- not the intrinsic. The origin binding (`aliasOriginBinding?`, which names the binding `A()`
+-- publishes under, OD-E / CACHE-PUB-1) is Box's own `Algorithm` member, for a dotted receiver
+-- `Outer.Box` too; a miss and a branch-only member have none. Lean models no front-end verdict, so
+-- these steps are those of the host-built cases HP-35a to HP-35j AND of the source controls
+-- HP-35k/l (C# `AliasTargetRows.IsRuntimeRow`: a source edge whose receiver declares the member is a
+-- static path that asks no route; a host-built one asks `NavigateRoute` → `IsAlgorithmIntrinsicEdge`,
+-- `AlgorithmMemberAliasRouteTests`). The outcomes and cache entries of every HP-35 case are
+-- compared in the generated `CoreTests/HostParentDifferential.lean`.
+def afRouteRoot (decls : List KatLang.PropDef) : Algorithm :=
+  match (KatLang.identifyPropertyExpr (.algorithmExpr (alg [] [] decls []))).run' 0 with
+  | .algorithmExpr a => a
+  | _ => alg [] [] [] []
+
+def afRouteBase : KatLang.EvalCtx := { callStack := [KatLang.preludeAlg] }
+
+def afRouteCtx (decls : List KatLang.PropDef) : KatLang.EvalCtx :=
+  afRouteBase.push (KatLang.wireToCaller afRouteBase (afRouteRoot decls))
+
+def afRouteSelected (ctx : KatLang.EvalCtx) (name : String) : Option Algorithm :=
+  match ctx.callStack with
+  | top :: _ =>
+      match ((KatLang.lookupLexicalPropertyRaw top name ctx).runState EvalState.empty).1 with
+      | .ok found => some found.alg
+      | .error _ => none
+  | [] => none
+
+def afRouteRow (receiver : KatLang.Expr) : KatLang.Expr := .dotCall receiver "Algorithm" none
+
+def afRouteDecls (box : Algorithm) : List KatLang.PropDef :=
+  [KatLang.privateProp "Box" box, KatLang.privateProp "A" (.alias none [] [] (afRouteRow (resolve "Box")))]
+
+/-- The route decision of `A`'s step, as the chase asks it: `some false` is the static step. -/
+def afRouteStep (decls : List KatLang.PropDef) : Option Bool :=
+  let ctx := afRouteCtx decls
+  match afRouteSelected ctx "A" with
+  | some (step@(.alias _ _ _ target _ _)) =>
+      match ((KatLang.aliasStepIsRuntime step target ctx []).runState EvalState.empty).1 with
+      | .ok runtime => some runtime
+      | .error _ => none
+  | _ => none
+
+/-- `A`'s origin binding: its owner's declaration and the binding's name. -/
+def afRouteOrigin (decls : List KatLang.PropDef) : Option (Option (Option KatLang.PropertyIdentity × String)) :=
+  let ctx := afRouteCtx decls
+  match afRouteSelected ctx "A" with
+  | some step =>
+      match ((KatLang.aliasOriginBinding? step ctx).runState EvalState.empty).1 with
+      | .ok found => some (found.map fun (owner, binding) => (owner.declarationId, binding.name))
+      | .error _ => none
+  | none => none
+
+def afRouteDeclarationOf (decls : List KatLang.PropDef) (name : String) : Option KatLang.PropertyIdentity :=
+  (afRouteSelected (afRouteCtx decls) name).bind (·.declarationId)
+
+def afDeclaringBox (member : Algorithm) : Algorithm :=
+  alg [] [] [KatLang.publicProp "Algorithm" member] [num 0]
+def afIncrement : Algorithm := alg ["k"] [] [] [.binary .add (param "k") (num 1)]
+def afTicking : Algorithm := alg [] [] [] [.call (.algorithmExpr (.builtin .tickBuiltin)) []]
+def afMissBox : Algorithm := alg [] [] [KatLang.publicProp "V" (alg [] [] [] [num 7])] [num 5]
+def afBranchBox : Algorithm :=
+  .conditional none [] [⟨.bind "x", alg [] [] [KatLang.privateProp "Algorithm" (alg [] [] [] [num 7])] [num 0]⟩]
+def afOuterBox : KatLang.Expr := .dotCall (resolve "Outer") "Box" none
+def afOuterDecls : List KatLang.PropDef :=
+  [ KatLang.privateProp "Outer" (alg [] [] [KatLang.publicProp "Box" (afDeclaringBox afIncrement)] [num 0])
+  , KatLang.privateProp "A" (.alias none [] [] (afRouteRow afOuterBox)) ]
+
+-- HP-35a/k, HP-35c/l: a declared member is a static step; HP-35j: a miss is the intrinsic;
+-- HP-35i: a branch-only member is never the intrinsic; HP-35e: through `Outer.Box`.
+#guard afRouteStep (afRouteDecls (afDeclaringBox afIncrement)) == some false
+#guard afRouteStep (afRouteDecls (afDeclaringBox afTicking)) == some false
+#guard afRouteStep (afRouteDecls afMissBox) == some true
+#guard afRouteStep (afRouteDecls afBranchBox) == some false
+#guard afRouteStep afOuterDecls == some false
+-- The origin binding is the selected member, declared by Box (by `Outer.Box`); none otherwise.
+#guard afRouteDeclarationOf (afRouteDecls (afDeclaringBox afIncrement)) "Box" |>.isSome
+#guard afRouteOrigin (afRouteDecls (afDeclaringBox afIncrement))
+  == some (some (afRouteDeclarationOf (afRouteDecls (afDeclaringBox afIncrement)) "Box", "Algorithm"))
+#guard afRouteOrigin (afRouteDecls (afDeclaringBox afTicking))
+  == some (some (afRouteDeclarationOf (afRouteDecls (afDeclaringBox afTicking)) "Box", "Algorithm"))
+def afNestedBoxId : Option KatLang.PropertyIdentity := do
+  let outer ← afRouteSelected (afRouteCtx afOuterDecls) "Outer"
+  let box ← outer.props.find? (·.name == "Box")
+  box.alg.declarationId
+
+#guard afNestedBoxId.isSome
+#guard afRouteOrigin afOuterDecls == some (some (afNestedBoxId, "Algorithm"))
+#guard afRouteOrigin (afRouteDecls afMissBox) == some none
+#guard afRouteOrigin (afRouteDecls afBranchBox) == some none
+
 end KatLangTests

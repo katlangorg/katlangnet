@@ -129,6 +129,75 @@ def prfThroughCallDirect : Expr :=
   .algorithmExpr (alg [] [] [privateProp "R1" (alg [] [] [] [(.call (.resolve "Cap") [(.dotCall (.resolve "T") "G" (some [.num 1]))])]), privateProp "R2" (alg [] [] [] [(.call (.resolve "Use") [.resolve "R1"])]), privateProp "T" (.alias none [] [] ((.dotCall (.resolve "R2") "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "G" (alg ["t", "x"] [] [] [.param "x"]), privateProp "Use" (alg ["r"] [] [] [(.call (.resolve "if") [(.comparison (.dotCall (.dotCall (.param "r") "Arguments" none) "count" none) [{ op := .eq, operand := (.num 1) }]), .param "r", .param "r"])])] [(.call (.resolve "T") [.num 5])])
 #guard prfObserve prfThroughCallDirect == "call T > call Use > call if > dotCall .count of r.Arguments > demandCycle"
 
+--------------------------------------------------------------------------------
+-- The final heap: a nested failed classification leaves the route unset (December 2026)
+--------------------------------------------------------------------------------
+-- The state the run ends in (`runResultM`'s state, kept beside the failure): the nested witnesses'
+-- ONE plan cell — `T.count()` (`T.G(1)`) — holds NO route and its VALUE was never run, while the
+-- successful control records `.extension`. Classifying that plan again from the final heap, with the
+-- production classifier, meets the receiver's stored failure — the projection `N.Algorithm` reads `N`'s
+-- completed cell — and records nothing on either retry. A successful retry has no known source
+-- witness. On that same post-failure heap a failing stand-in records nothing, and a later
+-- successful stand-in records its route (`routeOf_fresh`). C# pairs these guards with
+-- `PlanRouteFailureContextTests.NestedWitness_EndsWithNoRoute` (the same plan ends with no route, and
+-- `Evaluator.PlanRouteOf` after the run fails again and publishes nothing) and with the seam witness
+-- `InvocationPlanTests.Route_TemporarilyFailingReceiver_IsClassifiedAgainAfterItCompletes` (a receiver
+-- failing in flight, then completing: the next classification publishes).
+
+/-- The heap a run ends in, beside its outcome. -/
+def prfFinalHeap (program : Expr) : EvalState := ((runResultM program).runState EvalState.empty).2
+
+/-- Find the sole plan by its call shape regardless of where the run allocated it. -/
+def prfOnlyPlan (s : EvalState) : Option (Nat × NeedPlan.CallShape) :=
+  match (List.range s.needs.size).filterMap (fun a =>
+    (NeedPlan.shapeAt? s.needs a).map fun shape => (a, shape)) with
+  | [plan] => some plan
+  | _ => none
+
+/-- The recorded route and whether the plan's VALUE remains suspended. -/
+def prfFinalPlan (program : Expr) : Option (Option PlanRoute × Bool) := do
+  let s := prfFinalHeap program
+  let (a, _) ← prfOnlyPlan s
+  let cell ← s.needs[a]?
+  return (cell.route, cell.state matches .suspended)
+
+/-- Retry the same plan, carrying each attempt's heap into the next. Record the returned outcome and
+    the route in the cell after each attempt. A missing plan or cell fails the observation. -/
+def prfRetry (program : Expr) (attempts : List (NeedPlan.CallShape → EvalM PlanRoute)) :
+    Option (List (Sum String PlanRoute × Option PlanRoute)) := do
+  let mut heap := prfFinalHeap program
+  let (a, shape) ← prfOnlyPlan heap
+  let mut observed := []
+  for classify in attempts do
+    let (outcome, nextHeap) := (NeedPlan.routeOf classify a shape).runState heap
+    let cell ← nextHeap.needs[a]?
+    let result := match outcome with
+      | .error err => Sum.inl (prfNeutralError err)
+      | .ok route => Sum.inr route
+    observed := (result, cell.route) :: observed
+    heap := nextHeap
+  return observed.reverse
+
+#guard prfFinalPlan prfNestedCount == some (none, true)
+#guard (prfFinalPlan prfNestedCountInvoke).map Prod.fst == some none
+#guard prfFinalPlan prfNestedExtension == some (none, true)
+#guard (prfFinalPlan prfNestedCountSuccess).map Prod.fst == some (some .extension)
+
+def prfStoredFailure : Sum String PlanRoute × Option PlanRoute :=
+  (.inl "dotCall .count of R.Arguments > demandCycle", none)
+
+#guard prfRetry prfNestedCount [productionPlanRoute.classify, productionPlanRoute.classify]
+  == some [prfStoredFailure, prfStoredFailure]
+#guard prfRetry prfNestedExtension [productionPlanRoute.classify] == some [prfStoredFailure]
+
+-- The seam witness's successful member route is Lean's ordinary call route. Check the first failure,
+-- the later success, then the retained success when the classifier supplied would fail.
+def prfStandInFailure : NeedPlan.CallShape → EvalM PlanRoute := fun _ => throw .demandCycle
+def prfStandInMember : NeedPlan.CallShape → EvalM PlanRoute := fun _ => pure .call
+
+#guard prfRetry prfNestedCount [prfStandInFailure, prfStandInMember, prfStandInFailure]
+  == some [(.inl "demandCycle", none), (.inr .call, some .call), (.inr .call, some .call)]
+
 end PlanRouteFailureContext
 
 end KatLangTests

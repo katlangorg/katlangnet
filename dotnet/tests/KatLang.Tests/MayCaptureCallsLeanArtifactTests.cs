@@ -233,8 +233,9 @@ public class MayCaptureCallsLeanArtifactTests
         }
     }
 
-    // The checked baseline of 2026-12-06, recounted from the generated artifact's partition: 4,791 guarded programs,
-    // 795 that may capture calls and 3,996 that cannot. The re-entry family's mixed-footprint series adds six programs
+    // The checked baseline of 2026-12-07, recounted from the generated artifact's partition: 4,803 guarded programs,
+    // 795 that may capture calls and 4,008 that cannot. The twelve host-built `.Algorithm` member routes HP-35 add twelve
+    // quiet programs to the baseline of 2026-12-06: 4,791 guarded programs, 795 that may capture calls and 3,996 that cannot. The re-entry family's mixed-footprint series adds six programs
     // that cannot to the partition of 4,785, 795 and 3,990, which already held nine programs added after the recount
     // of 2026-12-05 (eight that may capture calls and one that cannot). That recount: 4,776 guarded programs,
     // 787 that may capture calls and 3,989 that cannot. The eleven HP-33 duplicate-name cases and 26 HP-34 alias declaration cases add 37 quiet programs
@@ -244,9 +245,9 @@ public class MayCaptureCallsLeanArtifactTests
     // source witnesses HP-29 to HP-31, five that may and four that cannot; 4,712 and 3,939 before the re-entry family's
     // bound-owner series, eight programs that cannot). The previous floors (3,865 and 499 from 2026-11-21, 3,366 from
     // 2026-11-18) trailed the corpus by 841 guarded programs (4,706 on 2026-12-03).
-    private const int MinimumGuardedPrograms = 4791;
+    private const int MinimumGuardedPrograms = 4803;
     private const int MinimumFiredPrograms = 795;
-    private const int MinimumQuietPrograms = 3996;
+    private const int MinimumQuietPrograms = 4008;
 
     /// <summary>
     /// The exposure controls' ratchet (Q-59). Per list of source programs, the number in which C# published a

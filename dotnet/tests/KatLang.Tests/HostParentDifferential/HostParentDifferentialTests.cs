@@ -61,7 +61,7 @@ public class HostParentDifferentialTests
         Assert.Contains("\nimport CoreTests.HostParentDifferential\n", root, StringComparison.Ordinal);
     }
 
-    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the held member call HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27, the Invoke() executions' callees HP-28, and the source witnesses of three alias studies: the retained alias with no property of its own HP-29 (R-1), the VALUE terminal's second chase over a dot-result receiver HP-30 and the alias chases under nested activations HP-31, the source witnesses of the `.Algorithm` route classification HP-32, the duplicate refusal of the structural parent search HP-33, and the alias declaration rule HP-34.</summary>
+    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the held member call HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27, the Invoke() executions' callees HP-28, and the source witnesses of three alias studies: the retained alias with no property of its own HP-29 (R-1), the VALUE terminal's second chase over a dot-result receiver HP-30 and the alias chases under nested activations HP-31, the source witnesses of the `.Algorithm` route classification HP-32, the duplicate refusal of the structural parent search HP-33, the alias declaration rule HP-34, and the host-built runtime-row aliases whose `.Algorithm` route selects a declared member HP-35.</summary>
     [Fact]
     public void CorpusIds_AreStableUnique_AndCoverTheWholeMatrix()
     {
@@ -70,7 +70,7 @@ public class HostParentDifferentialTests
         Assert.Equal(cases.Count, cases.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(cases.Count, cases.Select(c => c.LeanName).Distinct(StringComparer.Ordinal).Count());
         var families = cases.Select(c => c.Id[..5]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(Enumerable.Range(1, 34).Select(n => $"HP-{n:00}"), families);
+        Assert.Equal(Enumerable.Range(1, 35).Select(n => $"HP-{n:00}"), families);
         Assert.All(cases, c => Assert.False(string.IsNullOrWhiteSpace(c.Description), c.Id));
     }
 
@@ -113,11 +113,13 @@ public class HostParentDifferentialTests
     /// floor to 313, and the owner decision of 2026-12-05 to 327: HP-25a…h, refused in both engines, are comparable failures,
     /// and the held member call's source witnesses HP-25o…t joined them (their two successes HP-25q/s raised the success-guard
     /// floor to 376). The S6 refusal's collision control HP-29c (owner decision of 2026-12-04 on the refusal's reason) raised
-    /// the comparable floor to 328. The pre-wired floor rose from 125 to 132 with HP-33d…i and HP-34z.)
+    /// the comparable floor to 328. The pre-wired floor rose from 125 to 132 with HP-33d…i and HP-34z. The host-built
+    /// `.Algorithm` member routes HP-35 raised the comparable floor to 340 and, with their nine successes HP-35a…g/k/l, the
+    /// success-cache-guard floor to 396; none has a pre-wired parent.)
     /// </summary>
-    private const int MinimumComparableCases = 328;
+    private const int MinimumComparableCases = 340;
     private const int MinimumComparableCasesWithPreWiredParents = 132;
-    private const int MinimumSuccessCacheGuards = 376;
+    private const int MinimumSuccessCacheGuards = 396;
 
     private const string ComparableMetric = "comparable";
     private const string PreWiredMetric = "pre-wired";
@@ -333,6 +335,9 @@ public class HostParentDifferentialTests
         ("HP-34i", ["A", "R", "C"]), ("HP-34j", ["A", "R", "C"]), ("HP-34k", ["A", "R", "C"]), ("HP-34l", ["A", "R", "C"]),
         ("HP-34m", ["A", "R", "C", "m"]), ("HP-34o", ["A", "P"]), ("HP-34q", ["A", "P"]),
         ("HP-34x", ["C", "D"]), ("HP-34y", ["C", "D"]), ("HP-34z", ["A", "B"]),
+        // The host-built `.Algorithm` member routes: the selected local-only member refused through the detaching exported P,
+        // the branch-only member refused (nothing published), and the intrinsic control over Box's value (Box published).
+        ("HP-35h", ["A", "P", "Algorithm"]), ("HP-35i", ["A", "Algorithm"]), ("HP-35j", ["A", "Box"]),
     ];
 
     /// <summary>
@@ -417,8 +422,8 @@ public class HostParentDifferentialTests
         // The count after the alias studies' witnesses HP-30a/b/c and HP-31d (December 2026; the floor had trailed at 138),
         // the `.Algorithm` route classification's successful witnesses HP-32a/c/d/e/h, the duplicate refusal's controls HP-33g…k,
         // the twelve successful alias declaration controls in HP-34, and the held member call's successful source witnesses
-        // HP-25q/s.
-        const int MinimumStructuralGuards = 187;
+        // HP-25q/s, and the nine successful host-built `.Algorithm` member routes and their source controls in HP-35.
+        const int MinimumStructuralGuards = 196;
 
         var cases = HostParentDifferentialCorpus.AllCases();
         var lines = GenerateArtifact(cases).Split('\n');
@@ -2025,7 +2030,7 @@ public class HostParentDifferentialTests
     }
 
     /// <summary>
-    /// THE EXPOSURE JUDGMENT ON THE MATCHED INPUTS (Q-59). Exactly the programs of HP-22 to HP-32 whose trees are the front
+    /// THE EXPOSURE JUDGMENT ON THE MATCHED INPUTS (Q-59). Exactly the programs of HP-22 to HP-32 and HP-35 whose trees are the front
     /// end's own classification of ordinary source — the reviewed list below, in corpus order — claim
     /// <see cref="HostParentCase.JudgesExposure"/>, none of them has a host-wired parent, and the artifact guards
     /// <c>exposureAgrees</c> once for each and for no other case. The other cases of those families are mis-exposed or
@@ -2051,6 +2056,8 @@ public class HostParentDifferentialTests
         string[] plainSites = ["HP-27a", "HP-27c", "HP-27d"];
         string[] invokeSites = ["HP-28a", "HP-28b", "HP-28c", "HP-28d", "HP-28e", "HP-28g", "HP-28h"];
         string[] algorithmRoute = ["HP-32a", "HP-32b", "HP-32c", "HP-32d", "HP-32e", "HP-32f", "HP-32g", "HP-32h", "HP-32i"];
+        // The ordinary-source controls of the host-built `.Algorithm` member routes (no local-only member).
+        string[] algorithmMemberRoute = ["HP-35k", "HP-35l"];
         // Every judged program of HP-22 to HP-28 declares a member that reads an enclosing parameter (Sub, H, Inner, G, L, C,
         // Z, Sel or Mk), and so does every source witness of HP-29 to HP-32 but HP-30a…c and HP-31a.
         string[] r1Families =
@@ -2058,9 +2065,9 @@ public class HostParentDifferentialTests
             .. openTargetControls, .. returnedCallables, .. receivers, .. earlyRouteControls, .. heldMemberCall,
             .. furtherReceivers, .. plainSites, .. invokeSites,
         ];
-        string[] judged = [.. r1Families, "HP-29a", "HP-29b", "HP-30a", "HP-30b", "HP-30c", "HP-31a", "HP-31b", "HP-31c", "HP-31d", .. algorithmRoute];
+        string[] judged = [.. r1Families, "HP-29a", "HP-29b", "HP-30a", "HP-30b", "HP-30c", "HP-31a", "HP-31b", "HP-31c", "HP-31d", .. algorithmRoute, .. algorithmMemberRoute];
         string[] withLocalOnlyMembers = [.. r1Families, "HP-29a", "HP-29b", "HP-31b", "HP-31c", "HP-31d", .. algorithmRoute];
-        Assert.Equal(82, judged.Length);
+        Assert.Equal(84, judged.Length);
         Assert.Equal(78, withLocalOnlyMembers.Length);
         var cases = HostParentDifferentialCorpus.AllCases();
         Assert.Equal(judged, cases.Where(c => c.JudgesExposure).Select(c => c.Id));
@@ -2215,7 +2222,7 @@ public class HostParentDifferentialTests
             (per property name, and in total), on success and on failure alike (KL-06). A successful
             case's `structural` guard also pins the C# `kl-struct-v1` identity of its value against the
             Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). Every case of HP-22
-            to HP-32 whose tree is the front end's own classification of ordinary source also guards Lean's
+            to HP-32 and HP-35 whose tree is the front end's own classification of ordinary source also guards Lean's
             exposure judgment on that matched input (`exposureAgrees`, Q-59, with its `eraseExposure` control
             when the tree carries a local-only member). A case of an R-1
             family (HP-19 to HP-29) also guards its `openConsumptions`, `openReceiverConsumptions`,

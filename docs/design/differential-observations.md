@@ -1602,6 +1602,16 @@ memoized where it arose. It is shown only with a synthetic seam fixture,
 `InvocationPlanTests.Route_TemporarilyFailingReceiver_IsClassifiedAgainAfterItCompletes`. That fixture is
 engine-internal and compares nothing.
 
+**Final heap (2026-12-07).** The Lean table now guards the state the witness's run ends in. The plan cell of
+`T.count()` (and of RF-M0's `T.G(1)`) holds no route and was never run, and the successful control records
+`.extension`. Classifying the plan again from that heap with the production classifier fails with the receiver's
+stored failure, `dotCall .count of R.Arguments > demandCycle`, and records nothing, also on a second try. On the same
+real heap, a stand-in classifier that fails records nothing, a later stand-in that succeeds records its route, and
+after that the route is not classified again. This is the Lean side of the synthetic C# retry. The C# seam observation
+now also classifies the plan again after the run with `Evaluator.PlanRouteOf` and gets the same tree twice, with
+nothing published. `PlanRouteFailureContextTests.LeanTable_GuardsTheFinalHeapOfTheNestedWitness` keeps the Lean guards
+in the file. A retry that succeeds still has no source witness.
+
 ## `.Algorithm` route classification witnesses (HP-32, 2026-12-05)
 
 Deciding whether an argumentless `.Algorithm` edge denotes a declared member or the intrinsic records nothing on
@@ -1659,6 +1669,48 @@ structured payload, and publish nothing.
 of each by hand. Under the catalog's `parent-lookup-duplicate-selects-first` and
 `parent-lookup-duplicate-selects-last`, which drop the refusal, the refused cases fail
 (`docs/design/lean-model-mutation-campaign-2026-12.md`, section 13).
+
+## Host-built `.Algorithm` member routes (HP-35, 2026-12-07)
+
+In source, an alias `A = Box.Algorithm` whose receiver statically declares `Algorithm` is an ordinary static path. The
+front end records its structural verdict on the edge (`ElaboratedMissSelection` `Never`), so
+`AliasTargetRows.IsRuntimeRow` is false and the alias chase asks for no route. A host-built tree carries no verdict, so
+the same edge is a runtime row. C#'s chase decides it during the run (`NavigateRoute` → `IsAlgorithmIntrinsicEdge`):
+a declared member is a static step and only a structural miss takes the intrinsic. Lean's alias step decides it the same
+way (`aliasStepIsRuntime` → `aliasRouteIsIntrinsicWith` → `selectDotEdge`). Lean models no front-end verdict, so it
+takes this step for the source controls too. The binding a call through `A` publishes under is the origin binding (C#
+`AliasOriginBinding`, Lean `aliasOriginBinding?`). The host-parent cases HP-35a…l compare outcome, payload, value
+identity and named cache entries:
+
+- HP-35a and HP-35b: a declared callable `Algorithm(k) = k + 1` and a declared value `Algorithm = 7`. The route selects
+  the member: `A(5)` is 6 and `A` is 7.
+- HP-35c and HP-35d: a ticking member. `A()` publishes under Box's `Algorithm` and never under `A` (OD-E), and
+  `Box.Algorithm` and the bare `A` reuse that entry: 1, 1, 1 with one tick.
+- HP-35e and HP-35f: the dotted receiver `Outer.Box` (7) and an alias receiver `B = Box` (6).
+- HP-35g and HP-35h: inside `F(1)`, the attached `A` reads a local-only member `Algorithm = y + 0` (1). After the
+  exported `P = A` detaches `F(1)`, the route still selects the member, and its access is refused as
+  `localOnlyProperty [Algorithm, captured]`.
+- HP-35i: Box is a clause family that declares `Algorithm` only in a branch. The result is
+  `localOnlyProperty [Algorithm, conditional]`, never the intrinsic.
+- HP-35j, the miss control: Box declares no `Algorithm`, so the intrinsic route over Box's value 5 is refused as `type`,
+  and `Box` is published.
+- HP-35k and HP-35l: the ordinary-source controls of HP-35a and HP-35d, judged by `exposureAgrees`. They give the same
+  values and entries over the static path.
+
+Both engines agree on every case. `AlgorithmMemberAliasRouteTests` checks the C# observations.
+
+- every host case's edge is a runtime row and neither source control's is;
+- the run-level settled route decisions are the same on the generic evaluator and the forced async twin. HP-35a…f and
+  HP-35i each have one static decision and HP-35j one runtime decision. In HP-35g and HP-35h the decision depends on
+  access to a local-only member, which prevents settlement. The two source controls take the static path directly;
+- the rejections' payloads and the publications.
+
+`CoreTests/AliasForwarding.lean` (§ HP-35) guards Lean's route decision: static for a declared member, also through
+`Outer.Box`, and for a branch-only member, and runtime for a miss. It also guards the origin binding: Box's (or
+`Outer.Box`'s) `Algorithm`, and none for a miss or a branch-only member. These are finite guards on matched inputs. The
+success-only retention of plan routes is covered under *Plan-route failure contexts* above. Callee and receiver
+transport has its own rule under CR-13 and CR-15. Commit `4fc09ff5` already made a refusal leave the cell slot
+available for retry.
 
 ## Planned-loop temp family (F01 follow-up)
 

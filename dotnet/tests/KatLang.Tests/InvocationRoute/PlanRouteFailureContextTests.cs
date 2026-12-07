@@ -29,7 +29,12 @@ namespace KatLang.Tests.InvocationRoute;
 ///
 /// <para>The synthetic retry — a receiver that fails while in flight, completes, and is classified again — is
 /// <c>InvocationPlanTests.Route_TemporarilyFailingReceiver_IsClassifiedAgainAfterItCompletes</c>. The seam lets
-/// evaluation continue after a failed attempt. None of the source cases exercises that retry.</para>
+/// evaluation continue after a failed attempt. None of the source cases exercises that retry. Its Lean counterpart
+/// (December 2026) is the table's FINAL-HEAP section: the witness's plan ends with route <c>none</c>, production
+/// classification from that heap fails again and records nothing, and a synthetic stand-in classifier on the same heap
+/// records nothing on failure and its route on a later success; <see cref="NestedWitness_EndsWithNoRoute"/> observes the
+/// same unset route and failing re-classification in C#, and <see cref="LeanTable_GuardsTheFinalHeapOfTheNestedWitness"/>
+/// keeps those guards in the Lean file.</para>
 /// </summary>
 public class PlanRouteFailureContextTests
 {
@@ -192,7 +197,9 @@ public class PlanRouteFailureContextTests
     /// The reviewed witness with <c>Cap</c> handing its reference to a seam receiver as well (a test-only body that
     /// keeps <c>Cap</c>'s value): both classifications of the plan fail, the row reports the outer attempt's two
     /// frames, and the plan ends with no route — Lean's final heap for the witness (route <c>none</c>, VALUE
-    /// suspended). An observation, not ordinary-source evidence: the seam only reads the plan.
+    /// suspended). Classified again after the run, it fails with its receiver's stored failure and still publishes
+    /// nothing, twice — Lean's re-classification from the final heap (<see cref="LeanTable_GuardsTheFinalHeapOfTheNestedWitness"/>).
+    /// An observation, not ordinary-source evidence: the seam only reads the plan.
     /// </summary>
     [Fact]
     public void NestedWitness_EndsWithNoRoute()
@@ -224,6 +231,43 @@ public class PlanRouteFailureContextTests
         var plan = Assert.Single(plans);
         Assert.True(plan.NeedsRoute);
         Assert.Null(plan.RouteState);
+
+        // Classified again after the run, the plan meets its receiver's stored failure (the projection `N.Algorithm` reads
+        // N's completed cell) and publishes nothing, however often it is asked: Lean's final-heap guards
+        // (`prfRetry prfNestedCount` applies the production classifier to the same plan twice).
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var again = Evaluator.PlanRouteOf(plan);
+            Assert.True(again.IsError);
+            Assert.Equal(ReclassifiedFailure, NeutralTree(again.Error));
+            Assert.Null(plan.RouteState);
+        }
+    }
+
+    /// <summary>The reviewed witness's plan classified again after the run: its receiver's stored failure.</summary>
+    private const string ReclassifiedFailure = "dotCall .count of R.Arguments > demandCycle";
+
+    /// <summary>
+    /// THE LEAN SIDE OF THE PAIRING: <c>PlanRouteFailureContext.lean</c> guards the final heap of the same witness — the plan
+    /// cell ends with route <c>none</c> and is never run, the successful control records <c>.extension</c>, production
+    /// classification again fails with <see cref="ReclassifiedFailure"/> and records nothing (twice), and on the same heap a
+    /// synthetic stand-in classifier's failing attempt records nothing while a later succeeding attempt records its route:
+    /// the Lean counterpart of the seam witness
+    /// <c>InvocationPlanTests.Route_TemporarilyFailingReceiver_IsClassifiedAgainAfterItCompletes</c>. This test keeps those
+    /// guards in the file, spelled with the failure C# reports (<see cref="NestedWitness_EndsWithNoRoute"/>).
+    /// </summary>
+    [Fact]
+    public void LeanTable_GuardsTheFinalHeapOfTheNestedWitness()
+    {
+        var leanText = File.ReadAllText(Path.Combine(RepoRoot.Find(), LeanTablePath)).ReplaceLineEndings("\n");
+        var failure = LeanAstEncoder.QuoteString(ReclassifiedFailure);
+        Assert.Contains("#guard prfFinalPlan prfNestedCount == some (none, true)\n", leanText);
+        Assert.Contains("#guard (prfFinalPlan prfNestedCountSuccess).map Prod.fst == some (some .extension)\n", leanText);
+        Assert.Contains($"def prfStoredFailure : Sum String PlanRoute × Option PlanRoute :=\n  (.inl {failure}, none)\n", leanText);
+        Assert.Contains("#guard prfRetry prfNestedCount [productionPlanRoute.classify, productionPlanRoute.classify]\n"
+            + "  == some [prfStoredFailure, prfStoredFailure]\n", leanText);
+        Assert.Contains("#guard prfRetry prfNestedCount [prfStandInFailure, prfStandInMember, prfStandInFailure]\n"
+            + "  == some [(.inl \"demandCycle\", none), (.inr .call, some .call), (.inr .call, some .call)]\n", leanText);
     }
 
     /// <summary>The Lean table's text for one case: the encoded program, then its guard.</summary>
