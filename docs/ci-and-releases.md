@@ -103,7 +103,8 @@ How the GitHub workflows validate and release the repository, and the rules for 
   (the run record, every candidate's logs, and `results.json` and `summary.md`
   when the run got that far) for 30 days. The budget is one runner and a
   240-minute job. The campaign step allows 230 minutes, leaving setup and the
-  upload to share the remaining time. The report's § 14 has the timing evidence.
+  upload to share the remaining time. The report's § 14 derives that budget,
+  and [§ 18 records the first scheduled run](design/lean-model-mutation-campaign-2026-12.md#18-the-first-weekly-run-on-github-2026-12-06).
 - `.github/workflows/release.yml` is manual-only. Dispatch it from `main` with
   the version already present in `KatLangVersion.props`. A push, merge, or tag
   never publishes a release automatically.

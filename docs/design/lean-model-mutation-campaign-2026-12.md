@@ -11,9 +11,11 @@ the catalog sites re-derived against the current evaluator, the new `parent-look
 measurements of 2026-12-03; section 11 adds the case labels of 2026-12-04, section 12 the
 nearest-declaration specification case, the lexical order and the body admission order of
 2026-12-04, section 13 the duplicate refusal of 2026-12-05, section 14 the cadence decided on
-2026-12-05: the catalog check in CI and the weekly campaign, and section 15 the test of 2026-12-06
-that runs the case labels and the `RequiredKillers` check on every pull request. Where the two disagree
-about the fixture, a catalog entry, a count or a duration, this note is the current one.
+2026-12-05: the catalog check in CI and the weekly campaign, section 15 the test of 2026-12-06
+that runs the case labels and the `RequiredKillers` check on every pull request, sections 16 and 17 the
+owner-parameter key fact and the `parent-lookup` rerun of 2026-12-07, and section 18 the first weekly run on
+GitHub, of 2026-12-06. Where the two disagree about the fixture, a catalog entry, a count or a duration, this
+note is the current one.
 
 ## 1. What had stopped working at `a345bc9a`
 
@@ -899,16 +901,15 @@ baseline steps (`need04-reference-value-at-once` counts about 1.7 steps, the lex
 of 2026-12-04 and 2026-12-05 were partly shorter (229–313 s). MODA is shared with other work, which all these
 times include.
 
-No campaign has run on a GitHub-hosted runner yet. The nearest hosted evidence is the Lean validation job of
-`validate.yml`. In six runs on `main` on 2026-12-05 UTC (run ids 47454954474, 47463034223,
+At the time of this estimate, no campaign had run on a GitHub-hosted runner. The nearest hosted evidence was
+the Lean validation job of `validate.yml`. In six runs on `main` on 2026-12-05 UTC (run ids 47454954474, 47463034223,
 47469493722, 47476983188, 47495819540 and 47500440676 on `ubuntu-24.04` with Lean 4.35.0) its build
 took 20–22 s for `KatLang`, 32–36 s for the host-parent corpus's four imports, 30–36 s for the SEM-2C corpus,
 122–139 s for the host-parent corpus, 32–40 s for the specification corpus and 101–124 s for the explorer
 corpus. That is 337–397 s for the modules of one campaign step, against 232–344 s for a baseline step on MODA.
-If a step takes as long on the hosted runner, 29 steps take 2 h 45 min to 3 h 15 min, inside the 230 minutes
+At those speeds, 29 steps would take 2 h 45 min to 3 h 15 min, inside the 230 minutes
 with about 35 to 65 minutes to spare. The hosted build compiled modules in parallel. The campaign measures
-the corpora in sequence. Its actual hosted duration and the time available for uploading logs after a
-timeout still need a campaign run on GitHub.
+the corpora in sequence.
 The remedies are follow-up 7 (the host-parent corpus only for the entries whose decision a host-built scope can
 reach) and, as an owner decision, the groups split over alternate weeks.
 
@@ -945,10 +946,8 @@ reach) and, as an owner decision, the groups split over alternate weeks.
   run, and the job summary ends with "baseline: control:FailingBaselineControl: GuardsFailed (1 failing guards,
   0 other errors, exit 1)". The three Linux baselines took 316, 306 and 290 s.
 
-**Not observed.** No run of either workflow change on GitHub: the change is pushed after this note. The
-scheduled trigger, the dispatch form, the hosted duration of the campaign, the behaviour of the step timeout and
-the upload after it are therefore unobserved; the step timeout and the upload condition follow GitHub's
-documented behaviour.
+These checks preceded the push that added the weekly workflow. Section 18 records the first scheduled run and
+its hosted duration on 2026-12-06. Manual dispatch, the step timeout and a diagnostics upload remain unobserved.
 
 ## 15. The case-label test (2026-12-06)
 
@@ -1080,10 +1079,11 @@ inside that module's frozen copy of the former definition is frozen text and sta
 ## 17. The `parent-lookup` group after the held member call decision (2026-12-07)
 
 **Why rerun.** Section 11 made `HP-25a` a required killer of `parent-lookup-owner-wrapper`. Section 13's
-run (`lean-model-mutants-20261205T024405Z-55072`, 02:44 UTC on 5 December) is the last `parent-lookup`
-measurement, and it predates the owner decision on the held member call. `42ac2ebd` (12:53 UTC the same
-day) made HP-25a–h comparable cases and added HP-25o–t. No later artifact showed that HP-25a still kills
-the entry, so the group was run again on the post-decision corpora. The run also included the
+run (`lean-model-mutants-20261205T024405Z-55072`, 02:44 UTC on 5 December) was the last `parent-lookup`
+measurement reviewed before this rerun. It predates the owner decision on the held member call. `42ac2ebd`
+(12:53 UTC the same day) made HP-25a–h comparable cases and added HP-25o–t. The group was run again to check
+that HP-25a still kills the entry on the post-decision corpora. The December 6 hosted run was reviewed later
+in section 18. The local rerun also included the
 `heldPlanEvents` guards added on 7 December (`differential-observations.md` § The held plan events). Those
 guards were uncommitted working-tree changes at the time.
 
@@ -1114,3 +1114,117 @@ witness was met. The failing-guard counts are given as LanguageSpec / SemanticEx
   have the same failing-guard counts as in section 13 (1 / 1 / 0 / 21, 0 / 0 / 0 / 25 and 0 / 0 / 0 / 25).
 
 **Not rerun.** The other five groups. The weekly campaign (section 14) runs every group on `main`.
+
+## 18. The first weekly run on GitHub (2026-12-06)
+
+On 2026-12-08 at `92a1f9b1`, GitHub listed one run of `lean-mutation-weekly.yml`. The timing and verdicts below
+come from the run metadata and job log (`gh api repos/katlangorg/katlangnet/actions/jobs/146083205770/logs`).
+[Workflow run 47649871879](https://github.com/katlangorg/katlangnet/actions/runs/47649871879) ·
+[Campaign job 146083205770](https://github.com/katlangorg/katlangnet/actions/runs/47649871879/job/146083205770)
+
+**The run.** Run 1, attempt 1, completed with `success` on event `schedule` at
+`main` head `e1a033fdbcc519b7f783dfe891fcb070ce60c3f6`. The workflow reached `main` with `2f4ec505` at
+14:27 UTC on 2026-12-05, so its first cron slot was Sunday 2026-12-06 at 03:37 UTC.
+GitHub created the run at 12:32:45 UTC, 8 h 56 min after that
+slot; the API gives no reason. The run took the head of `main` at its creation, `e1a033fd` (pushed at 11:58 UTC);
+at 03:37 the head was `7f96b79a`. The job ran on `ubuntu-24.04` (image 20261129.29.1, Ubuntu 24.04.5, runner
+2.338.2, Azure region `centralus`). `scripts/install-lean-toolchain.sh` installed Lean 4.35.0, the version of
+`lean/lean-toolchain`, after checking the archive against the release asset's SHA-256 digest.
+
+**Coverage.** A scheduled run has no inputs, so the step selected
+`-Groups hunt-gaps,extension,hunt-controls,parent-lookup,lexical-order,body-admission`, and all 25 catalog
+entries ran: `hunt-gaps` 3, `extension` 7, `hunt-controls` 7, `parent-lookup` 6, `lexical-order` 1,
+`body-admission` 1. The fixture was that of section 2 (the host-parent corpus with its four imports; the other
+corpora and the witness control with the model only), with the default deadlines (timeout factor 6, minimum
+240 s). The catalog, the runner, the witness module, the install script, the workflow and `lean/lean-toolchain`
+are the same at `2f4ec505`, `e1a033fd` and `92a1f9b1`. At `e1a033fd` the four corpora held
+836 / 3,231 / 910 / 2,823 guards.
+
+**Verdicts.** The baseline was clean in the four corpora and the witness control. Every entry met its `Expect`,
+`RequiredKillers` and `Witnesses` (`meets=True`): 24 Killed, and `admission-missing-output-first` Survived as
+expected (G4). The record ends `isolation: repository-unchanged=True inputs-unchanged=True` with the model
+SHA-256 `F129996452B24A3BC1E8C393B9B79B5136794B137529ED6A958D5DE94D42F962`, which is that of
+`lean/KatLang.lean` at `e1a033fd`. Failing guards are LanguageSpec / SemanticExplorer / SEM-2C / HostParent;
+"s" is the entry's whole step:
+
+| Entry | Group | Verdict | Failing guards | s |
+| --- | --- | --- | --- | --- |
+| (baseline) | - | Clean | 0 / 0 / 0 / 0 | 188 |
+| `select-demand-all-first` | `hunt-gaps` | Killed | 1 / 0 / 3 / 0 | 192 |
+| `map-right-to-left` | `hunt-gaps` | Killed | 3 / 0 / 47 / 0 | 201 |
+| `compare-preevaluate` | `hunt-gaps` | Killed | 1 / 0 / 0 / 0 | 187 |
+| `need04-reference-value-at-once` | `extension` | Killed | Lean aborted / 0 / 0 / 22 | 315 |
+| `need04-pending-before-anchor` | `extension` | Killed | 1 / 0 / 0 / 0 | 189 |
+| `take-not-a-retained-reader` | `extension` | Killed | 3 / 0 / 0 / 0 | 187 |
+| `take-first-element-before-count` | `extension` | Killed | 2 / 0 / 0 / 0 | 194 |
+| `decon-target-call-reruns-source` | `extension` | Killed | 1 / 0 / 0 / 0 | 190 |
+| `cache-key-local-as-exported` | `extension` | Killed | 0 / 0 / 0 / 4 | 201 |
+| `cache-key-exported-as-local` | `extension` | Killed | 3 / 0 / 3 / 44 | 194 |
+| `while-left-to-right` | `hunt-controls` | Killed | 7 / 3 / 13 / 0 | 196 |
+| `compare-short-circuit` | `hunt-controls` | Killed | 1 / 4 / 0 / 0 | 194 |
+| `repeat-count-first` | `hunt-controls` | Killed | 2 / 2 / 0 / 0 | 198 |
+| `cache-pub-1-off` | `hunt-controls` | Killed | 9 / 2 / 0 / 11 | 197 |
+| `view-count-demands` | `hunt-controls` | Killed | 5 / 4 / 0 / 0 | 200 |
+| `binary-right-first` | `hunt-controls` | Killed | 9 / 6 / 30 / 27 | 190 |
+| `cache-owner-d1-off` | `hunt-controls` | Killed | 5 / 2 / 0 / 0 | 190 |
+| `parent-lookup-outermost-level` | `parent-lookup` | Killed | 1 / 1 / 0 / 21 | 188 |
+| `parent-lookup-duplicate-selects-first` | `parent-lookup` | Killed | 0 / 0 / 0 / 25 | 192 |
+| `parent-lookup-duplicate-selects-last` | `parent-lookup` | Killed | 0 / 0 / 0 / 25 | 198 |
+| `parent-lookup-start-level` | `parent-lookup` | Killed | 31 / 4 / 3 / 424 | 135 |
+| `parent-lookup-member-under-start` | `parent-lookup` | Killed | 4 / 2 / 3 / 65 | 187 |
+| `parent-lookup-owner-wrapper` | `parent-lookup` | Killed | 3 / 3 / 0 / 31 | 185 |
+| `lexical-opens-before-parents` | `lexical-order` | Killed | 2 / 2 / 0 / 120 | 546 |
+| `admission-missing-output-first` | `body-admission` | **Survived** (expected, G4) | 0 / 0 / 0 / 0 | 189 |
+
+Under `need04-reference-value-at-once` Lean aborted the specification corpus, as on MODA (sections 6 and 8); the
+record counts 0 there and calls the guard list partial. Each verdict is the one of the entry's latest MODA run in
+this note (sections 11, 12, 13 and 17); the counts differ where the corpora differ. The job log gives counts
+only. This run has no downloadable diagnostics artifact with the case names.
+
+**Durations.** Step times as the API gives them, in whole seconds:
+
+| Step | UTC | Duration |
+| --- | --- | --- |
+| Set up job | 12:32:48 | under 1 s |
+| Check out source | 12:32:48–12:32:53 | 5 s |
+| Install repository-pinned Lean toolchain | 12:32:53–12:33:04 | 11 s |
+| Run the Lean mutation campaign | 12:33:04–14:03:33 | 5,429 s (90 min 29 s) |
+| Upload Lean mutation diagnostics | 14:03:33 | skipped |
+| Post Check out source | 14:03:33 | under 1 s |
+| Complete job | 14:03:33 | under 1 s |
+
+The job ran from 12:32:47 to 14:03:36 UTC (90 min 49 s); the run, from its creation to its last update,
+1 h 30 min 51 s. In the campaign step the runner started at 12:33:07 (record
+`lean-model-mutants-20261206T123307Z-2261`). The baseline took 188 s: model 18.1 s, specification 10.3 s,
+explorer 25 s, SEM-2C 12.6 s, host-parent imports 15.2 s and corpus 106.1 s, witnesses 0.8 s. The 25 entries
+took 5,235 s (median 192 s): 23 of them 135–201 s, `need04-reference-value-at-once` 315 s and
+`lexical-opens-before-parents` 546 s. The baseline and the entries are 5,423 of the step's 5,429 s.
+
+**Against the budget of section 14.** The campaign step used 90 min 29 s of its 230-minute limit (39.3 %),
+leaving 139 min 31 s. The job used 90 min 49 s of its 240 minutes. Setup took 17 s from job start to campaign
+start.
+
+Section 14 estimated 2 h 45 min to 3 h 15 min on a hosted runner: about 29 baseline steps at 337–397 s, the time
+the Lean validation job took on 2026-12-05 to build the modules of one step. The run did 28.8 baseline steps of
+work (5,423 s / 188 s), with `need04-reference-value-at-once` at 1.7 steps and the lexical swap at 2.9 (estimated:
+1.7 and 2.4). The count held; the step took about half the time assumed. Every module was faster than in those
+validation jobs: the model 18.1 s against 20–22 s, the specification corpus 10.3 s against 32–40 s, the explorer
+corpus 25 s against 101–124 s, SEM-2C 12.6 s against 30–36 s, the host-parent imports 15.2 s against 32–36 s and
+its corpus 106.1 s against 122–139 s. The validation job builds these modules beside its other Lean targets, while
+the campaign elaborates them one at a time; one run does not separate that from differences in the corpora or the
+machine. The run was also faster than MODA: its baseline 188 s against 232–450 s for the MODA baselines of
+sections 8 and 12 to 17, and 90.5 minutes for 25 entries against about 2 h 20 min for 22 in two runs on
+2026-12-03 (section 8).
+
+This is one timing sample at `e1a033fd`. By `92a1f9b1` the corpora held 852 / 3,234 / 910 / 3,639 guards,
+including 816 more HostParent guards than the hosted run measured.
+
+**Artifacts and the job summary.** GitHub marked `Upload Lean mutation diagnostics` as `skipped` and returned
+`total_count: 0` for the run's artifacts. The job log was available on 2026-12-08 under the repository's
+90-day log retention policy. It contains the selection, baseline, per-entry counts and isolation check.
+[Run artifacts](https://api.github.com/repos/katlangorg/katlangnet/actions/runs/47649871879/artifacts)
+
+The runner writes `summary.md` to `GITHUB_STEP_SUMMARY`. The public run page and the check-run API did not
+expose the rendered summary during this review, so its contents and case names are unverified. A failed,
+timed-out or cancelled campaign would be needed to observe the diagnostics upload on that path, its contents
+and the time available for it. Manual dispatch also remains unobserved.
