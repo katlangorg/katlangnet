@@ -863,7 +863,13 @@ A proof that used one of the restated names for the current entry or run must co
 `AdmittedSet.Admitted`, which is no frozen layer, gains the condition that no internal materializer is held.
 
 The [frozen-layer citation check](../../scripts/check-frozen-layer-citations.ps1) lists the historical declarations
-cited in E-6, E-27 through E-33, and the `legacyCheck` family in E-34. For each entry it checks the spelling in the row
-and asks Lean to resolve the qualified name after importing the supported module. A compatibility module can
-therefore re-export the declaration from its new home. When a row gains a historical claim, add its citation
-and import to the list. Review any change to a theorem's statement under the retention rule above.
+cited in E-6, E-27 through E-33, the `legacyCheck` family in E-34, and every declaration this section names. For each
+entry it checks the spelling in the row or in this section and asks Lean to resolve the qualified name after importing
+the supported module. A compatibility module can therefore re-export the declaration from its new home. Any other
+code span in this section must be a listed module, a commit-shaped reference or an entry on the check's list of other
+text. When a row or this section gains a historical claim, add its citation and import to the list. The check pins the
+public theorem types of the retained E-32 and E-33 layers, including the consumer contracts described collectively in
+E-32. It also pins the other historical declarations cited in those rows and this section's witnesses for them. Each pin
+records the declaration's kind and a hash of its type. A same-name weakening fails, as does a proof that uses sorry or any axiom
+besides `propext`, `Classical.choice` and `Quot.sound`. A failure prints the found pin and the statement. Change a pin
+only under the retention rule above, in the change that restates the declaration.

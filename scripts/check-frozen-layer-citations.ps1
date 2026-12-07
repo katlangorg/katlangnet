@@ -6,6 +6,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# The retention rule's section, whose citations are checked like a row's.
+$retentionSection = 'Retaining frozen proof layers'
+
 function New-FrozenClaim($Row, $Module, $Namespace, [string[]]$Names, [switch]$QualifiedCitationOnly) {
     [pscustomobject]@{
         Row = $Row
@@ -15,6 +18,16 @@ function New-FrozenClaim($Row, $Module, $Namespace, [string[]]$Names, [switch]$Q
         # The heap-insertion claims cite their qualified names without naming a .lean file.
         CitesFile = !$QualifiedCitationOnly
     }
+}
+
+# A declaration named in the retention section. The section may cite the module, but need not.
+function New-SectionClaim($Module, $Namespace, [string[]]$Names) {
+    New-FrozenClaim $retentionSection $Module $Namespace $Names -QualifiedCitationOnly
+}
+
+# The module `KatLang` is the model itself; every other module is a laws module.
+function Get-LeanImport($Module) {
+    if ($Module -ceq 'KatLang') { 'KatLang' } else { "KatLangArityLaws.$Module" }
 }
 
 # The names here are the spellings used in the ledger. A supported import can re-export
@@ -144,24 +157,359 @@ $claims = @(
     New-FrozenClaim 'E-34' 'BodyAdmissionDecision' 'KatLang.BodyAdmissionDecision' @(
         'legacyCheck', 'legacyCheck_eq', 'legacyCheck_funext', 'legacyCheck_bind_runState'
     )
+
+    # Every declaration the retention section names: the witnesses that separate a retained
+    # statement from its successor, the restated statements, and the current forms they name.
+    New-SectionClaim 'IterationItemsErasure' 'KatLang.IterationItemsErasure' @(
+        'legacyStep_of_consistent', 'legacyStep_translate_current', 'syntheticOracle', 'syntheticRecord'
+        'syntheticOracle_differs', 'legacyShiftBound_current', 'legacyFuel_current', 'legacyBreakAt_current'
+        'legacyFuel_other', 'legacyFuel_bind'
+    )
+    New-SectionClaim 'IterationItemsErasureContracts' 'KatLang.IterationItemsErasure' @(
+        'apply_bind_then_resume_current'
+    )
+    New-SectionClaim 'BoundCollectionAlternatives' 'KatLang.BoundCollectionAlternatives' @(
+        'productStep_eq', 'productStep_translate', 'contradictoryRecord', 'contradictoryOracle_bind'
+        'contradictoryOracle_step', 'toProduct_shiftBound', 'shiftBound_ofProduct', 'productApply_eq'
+        'productApply_translate', 'productFuel_eq', 'productFuel_other', 'productFuel_bind', 'productBreakAt_eq'
+        'contradictoryOracle_cellCallbacks', 'productApply_translate_current', 'productStep_eq_current'
+    )
+    New-SectionClaim 'BoundCollectionAlternatives' 'KatLang' @(
+        'BoundCollectionAlternatives.productStep_translate_differs'
+    )
+    New-SectionClaim 'BoundCollectionAlternativesContracts' 'KatLang.BoundCollectionAlternatives' @(
+        'productStep_sound', 'productStep_canon', 'apply_bind_then_resume', 'historicalStep_sound'
+        'historicalStep_canon'
+    )
+    New-SectionClaim 'HeapInsertionCalls' 'KatLang' @(
+        'HeapInsertion.shiftBound', 'HeapInsertion.historicalShiftBound'
+    )
+    New-SectionClaim 'HeapInsertionCalls' 'KatLang.HeapInsertion' @(
+        'shiftBound', 'shiftRet'
+    )
+    New-SectionClaim 'HeapInsertion' 'KatLang.HeapInsertion' @(
+        'shiftResult', 'shiftCandidates', 'shiftResult_fix'
+    )
+    New-SectionClaim 'HeapInsertionPendingCandidates' 'KatLang' @(
+        'HeapInsertionPendingCandidates.Witness.tables_differ'
+    )
+    New-SectionClaim 'HeapInsertionPendingCandidates' 'KatLang.HeapInsertionPendingCandidates' @(
+        'legacyShiftBound_current_candidates', 'shiftBound_ofProduct_current', 'toProduct_shiftBound_current'
+        'shiftBound_eq_historicalShiftBound_iff'
+    )
+    New-SectionClaim 'PlanAlgorithmBridge' 'KatLang.PlanAlgorithmBridge' @(
+        'BodyInserted', 'inserted_production', 'inserted_receiver_read', 'inserted_tail'
+        'algorithm_bridge_dot_of_bodies', 'algorithm_bridge_grouped_of_bodies'
+    )
+    New-SectionClaim 'KatLang' 'KatLang' @(
+        'AdmissionViolation', 'AdmissionViolation.internalMaterializer', 'checkProgramAdmission'
+        'checkAlgorithmAdmission', 'LazyList.callbackCell'
+    )
+    New-SectionClaim 'PureAdmission' 'KatLang.PureAdmission' @(
+        'legacyBranchArities_eq', 'legacyAlgorithmTree_eq', 'legacyScopeTree_eq', 'legacyExprTree_eq'
+        'legacyValidate_runState', 'legacyValidateAlgorithm_runState', 'legacyValidate_eq'
+        'legacyValidateAlgorithm_eq', 'legacyRunResultM_eq'
+    )
+    New-SectionClaim 'TypedAdmission' 'KatLang.TypedAdmission' @(
+        'untypedHostProvenanceViolation?', 'untypedCheckProgramAdmission', 'untypedCheckAlgorithmAdmission'
+        'untypedValidate_runState', 'untypedCheckProgramAdmission_eq', 'untypedValidate_eq', 'untypedRunResultM_eq'
+    )
+    New-SectionClaim 'HandBuiltCallbackStages' 'KatLang' @(
+        'HandBuiltCallbackStages.Witness.steps_differ', 'HandBuiltCallbackStages.CellCallback'
+    )
+    New-SectionClaim 'HandBuiltCallbackStages' 'KatLang.HandBuiltCallbackStages' @(
+        'historicalApplyBuiltinCountedSequence', 'historicalEvalStep', 'historicalEvalFuel', 'historicalOpenBreakAt'
+        'historicalAccessor_on_original_heap', 'historicalApply_eq_current', 'historicalEvalStep_eq_current'
+    )
+    New-SectionClaim 'HeapInsertionPendingStages' 'KatLang.HeapInsertionPendingStages' @(
+        'pendingExit_total', 'pendingExitAt_iff'
+    )
+    New-SectionClaim 'MaterializerAdmission' 'KatLang' @(
+        'MaterializerAdmission.Witness.checks_differ', 'MaterializerAdmission.newlyRefused'
+    )
+    New-SectionClaim 'MaterializerAdmission' 'KatLang.MaterializerAdmission' @(
+        'historicalCheckProgramAdmission', 'historicalValidateExplicitParamOutputInvariantExpr'
+        'historicalWithAdmittedProgram', 'historicalRunResultM', 'historicalCheckProgramAdmission_eq'
+        'historicalValidate_eq', 'historicalWithAdmittedProgram_eq', 'historicalRunResultM_eq'
+        'checkProgramAdmission_eq_historical', 'withAdmittedProgram_runState_historical'
+        'runResultM_runState_historical'
+    )
+    New-SectionClaim 'AdmittedSet' 'KatLang' @(
+        'AdmittedSet.Admitted'
+    )
+    New-SectionClaim 'BodyAdmissionDecision' 'KatLang.BodyAdmissionDecision' @(
+        'legacyCheck'
+    )
 )
+
+# The retention section's other code spans: they name no KatLang declaration. Besides these, the
+# section may cite a listed module, with or without `.lean`, and a commit, which is not checked here.
+$sectionProse = @(
+    'Except Error Unit', 'untyped', 'untyped*_eq', 'map', 'filter', 'List.map', 'M([tick()], [3])', 'propext'
+    'Classical.choice', 'Quot.sound'
+)
+
+# The owner retained the E-32 and E-33 layers, including public theorems the ledger describes
+# collectively. Pin each through its supported import, along with the cited definitions and witnesses.
+# A pin records the declaration kind and the shape of the type, independently of term binder names.
+# Change a pin only under the retention rule, in the change that restates the declaration.
+$frozenModules = @('IterationItemsErasure', 'IterationItemsErasureContracts',
+                   'BoundCollectionAlternatives', 'BoundCollectionAlternativesContracts')
+$pinnedRows = @('E-32', 'E-33')
+$witnessModules = $frozenModules + @('HeapInsertionPendingCandidates', 'HandBuiltCallbackStages')
+$statementPins = @{
+    BoundCollectionAlternatives = @'
+KatLang.BoundCollectionAlternatives.contradictory_boundV theorem 6ac7365185f4f0a9
+KatLang.BoundCollectionAlternatives.contradictory_canon theorem ac2416365f65acd8
+KatLang.BoundCollectionAlternatives.contradictory_not_wellFormed theorem 13bbef6cd9efddc7
+KatLang.BoundCollectionAlternatives.contradictory_ofProduct theorem 66bf11d4aa847b16
+KatLang.BoundCollectionAlternatives.contradictory_roundTrip theorem 6f3a1494c2d452ec
+KatLang.BoundCollectionAlternatives.contradictoryOracle_bind theorem c6659070902e6d87
+KatLang.BoundCollectionAlternatives.contradictoryOracle_cellCallbacks theorem 5b74a69d2d85c829
+KatLang.BoundCollectionAlternatives.contradictoryOracle_not_wellFormed theorem 03f5d75bceea892b
+KatLang.BoundCollectionAlternatives.contradictoryOracle_step theorem b2d7a2abbf7b49e9
+KatLang.BoundCollectionAlternatives.contradictoryRecord def a4e47f87c68ae7fc
+KatLang.BoundCollectionAlternatives.error_bind' theorem 997d0c5e80a059ae
+KatLang.BoundCollectionAlternatives.id_map' theorem 4e1a0e9940c98624
+KatLang.BoundCollectionAlternatives.map_bind' theorem 012461e0e2ef93b2
+KatLang.BoundCollectionAlternatives.map_bind_left theorem 575c375e05cadfb6
+KatLang.BoundCollectionAlternatives.map_error' theorem bdf199f65b47af75
+KatLang.BoundCollectionAlternatives.map_incomplete theorem d22e3d3a68e1659a
+KatLang.BoundCollectionAlternatives.map_map' theorem 4f4d54a810a4b706
+KatLang.BoundCollectionAlternatives.map_normalizeIncomplete theorem dbb1f918a88bc7cf
+KatLang.BoundCollectionAlternatives.map_pure' theorem a73ecfb87e841359
+KatLang.BoundCollectionAlternatives.map_runState_ok theorem eacf3c4d9c1429b3
+KatLang.BoundCollectionAlternatives.map_runState_ok_inv theorem ec0d9dc211acb3ef
+KatLang.BoundCollectionAlternatives.ofProduct def db13eda0c8146d8b
+KatLang.BoundCollectionAlternatives.ofProduct_map_toProduct theorem 9747aab29f63fb89
+KatLang.BoundCollectionAlternatives.ofProduct_toProduct theorem 03ad15ca7c7bad4a
+KatLang.BoundCollectionAlternatives.ordinary_eq theorem e233f3a50bb90834
+KatLang.BoundCollectionAlternatives.product_prepareControls_eq theorem 2709da1292a9dcf5
+KatLang.BoundCollectionAlternatives.productApply_eq theorem 462433ca76d2cd0b
+KatLang.BoundCollectionAlternatives.productApply_translate theorem 36c6d2acd296ba64
+KatLang.BoundCollectionAlternatives.productApply_translate_current theorem 3e87a928ceae537d
+KatLang.BoundCollectionAlternatives.productBind_eq theorem 2119567db8184769
+KatLang.BoundCollectionAlternatives.productBind_ofProduct theorem 241e591d6e77c88b
+KatLang.BoundCollectionAlternatives.productBind_wellFormed theorem 528cb6c2243b41fe
+KatLang.BoundCollectionAlternatives.ProductBoundSequenceBuiltinArguments.iterationItems def 71b5b1370f90e2b6
+KatLang.BoundCollectionAlternatives.ProductBoundV.iteration theorem 23d71d4da9379215
+KatLang.BoundCollectionAlternatives.ProductBoundV.mk' theorem ba084b7ca0bec09f
+KatLang.BoundCollectionAlternatives.ProductBoundV.mono theorem 70f8a7d4e67095be
+KatLang.BoundCollectionAlternatives.productBoundV_iff_of_wellFormed theorem 9f6669069ecc9c49
+KatLang.BoundCollectionAlternatives.productBoundV_ofProduct theorem e1b23ca1b1ef7733
+KatLang.BoundCollectionAlternatives.productBoundV_toProduct theorem 4fe212b96bc083d2
+KatLang.BoundCollectionAlternatives.productBreakAt_eq theorem 0c9c94257301d294
+KatLang.BoundCollectionAlternatives.productCanon_iff_of_wellFormed theorem 9df014a83a1f6eb8
+KatLang.BoundCollectionAlternatives.productCanon_iterationItems theorem b96e98246296b356
+KatLang.BoundCollectionAlternatives.productCanon_ofProduct theorem 70179e6e4e422d39
+KatLang.BoundCollectionAlternatives.productCanon_toProduct theorem 51252b1f581f0895
+KatLang.BoundCollectionAlternatives.productFuel_bind theorem d541fbea902ec96f
+KatLang.BoundCollectionAlternatives.productFuel_eq theorem 4b5994f06eec9dfc
+KatLang.BoundCollectionAlternatives.productFuel_other theorem 969a32d2ef469187
+KatLang.BoundCollectionAlternatives.ProductOracle.wellFormed_iff theorem 38b7b37e13659955
+KatLang.BoundCollectionAlternatives.productShiftBound_iterationItems theorem f4b80931b690c13e
+KatLang.BoundCollectionAlternatives.productStep_eq theorem 2dc7afda66ab4359
+KatLang.BoundCollectionAlternatives.productStep_eq_current theorem 982190e38e6496de
+KatLang.BoundCollectionAlternatives.productStep_translate theorem a81cafed88bd429d
+KatLang.BoundCollectionAlternatives.productStep_translate_differs theorem 51bc4fda2660f324
+KatLang.BoundCollectionAlternatives.shiftBound_ofProduct theorem 75f6ac23b00d70a1
+KatLang.BoundCollectionAlternatives.toProduct def 26a30a5479bc4296
+KatLang.BoundCollectionAlternatives.toProduct_injective theorem d972edeb9a98a4c6
+KatLang.BoundCollectionAlternatives.toProduct_iterationItems theorem a34569916c75c2d3
+KatLang.BoundCollectionAlternatives.toProduct_ofProduct theorem 343ef780aedcc89d
+KatLang.BoundCollectionAlternatives.toProduct_shiftBound theorem d8a5e6b9af579619
+KatLang.BoundCollectionAlternatives.translate_erased theorem ee3f7b5146fbc490
+KatLang.BoundCollectionAlternatives.translate_erased_iff theorem 69449d9390caa2bf
+KatLang.BoundCollectionAlternatives.translate_wellFormed theorem a0a6e5a5a3cea1e3
+KatLang.BoundCollectionAlternatives.WellFormed def 604f6858c74334dc
+KatLang.BoundCollectionAlternatives.wellFormed_iff theorem 19dc717a188fd25e
+KatLang.BoundCollectionAlternatives.wellFormed_toProduct theorem b46b41b4881ed63f
+'@
+    BoundCollectionAlternativesContracts = @'
+KatLang.BoundCollectionAlternatives.apply_bind_then_resume theorem 1dc1130a258bf99d
+KatLang.BoundCollectionAlternatives.count_application_value_former theorem d466d69bee56c630
+KatLang.BoundCollectionAlternatives.count_one_count_value_former theorem e6beb2ec705518a7
+KatLang.BoundCollectionAlternatives.historicalStep_canon theorem 77413946b086bb05
+KatLang.BoundCollectionAlternatives.historicalStep_sound theorem 911bdce4a26e3f90
+KatLang.BoundCollectionAlternatives.productApply_actDisc theorem 7e95c42aa966a871
+KatLang.BoundCollectionAlternatives.productApply_bind_then_resume theorem 793532d980a9f528
+KatLang.BoundCollectionAlternatives.productApply_canon theorem eb56800df33678d2
+KatLang.BoundCollectionAlternatives.productApply_disciplined theorem 96d1748c10d28449
+KatLang.BoundCollectionAlternatives.productApply_linkDisc theorem 1622cc72e45beb1a
+KatLang.BoundCollectionAlternatives.productApply_pres theorem ad25d4d83484ad6c
+KatLang.BoundCollectionAlternatives.productApply_pubDisc theorem 528737968253147a
+KatLang.BoundCollectionAlternatives.productApply_resume_sequential def e015fda3daa68c9a
+KatLang.BoundCollectionAlternatives.productApply_sound theorem 4ccb5950a42866c9
+KatLang.BoundCollectionAlternatives.productRecCanon_translate theorem 6428aeba1e5dcd7e
+KatLang.BoundCollectionAlternatives.productRecSound_translate theorem 71a96d2f1d0033fc
+KatLang.BoundCollectionAlternatives.productStep_canon theorem ac802a263df41e9e
+KatLang.BoundCollectionAlternatives.productStep_sound theorem d85101dc7380d55b
+'@
+    HandBuiltCallbackStages = @'
+KatLang.HandBuiltCallbackStages.callbackCell_algorithm theorem b2d6c7b43fb854cf
+KatLang.HandBuiltCallbackStages.callbackCell_needAlgorithm theorem 25ae451de5811673
+KatLang.HandBuiltCallbackStages.CellCallback def d08552b6fc520116
+KatLang.HandBuiltCallbackStages.directCallback_read theorem fbf274f1300faa62
+KatLang.HandBuiltCallbackStages.historicalAccessor_on_original_heap theorem 360fed0d3b8773c2
+KatLang.HandBuiltCallbackStages.historicalApply_eq_current theorem 7661d0175ad5e5e4
+KatLang.HandBuiltCallbackStages.historicalApplyBuiltinCountedSequence def a496f68d4fb1a79c
+KatLang.HandBuiltCallbackStages.historicalEvalFuel def 1f45f61817ecf7dd
+KatLang.HandBuiltCallbackStages.historicalEvalStep def 559db3c08c11ff80
+KatLang.HandBuiltCallbackStages.historicalEvalStep_eq_current theorem d0aa01f4458f4eee
+KatLang.HandBuiltCallbackStages.historicalEvalStep_other theorem 6acdd55b92925adf
+KatLang.HandBuiltCallbackStages.historicalOpenBreakAt def bbefc3a03f79112c
+KatLang.HandBuiltCallbackStages.Witness.consumers_differ theorem 178e6f1d6c032788
+KatLang.HandBuiltCallbackStages.Witness.steps_differ theorem 2e909a974751ea53
+'@
+    HeapInsertionCalls = @'
+KatLang.HeapInsertion.historicalShiftBound def ddcd87d81f8fa3fc
+'@
+    HeapInsertionPendingCandidates = @'
+KatLang.HeapInsertionPendingCandidates.legacyShiftBound_current_candidates theorem 114214ee01fcda58
+KatLang.HeapInsertionPendingCandidates.shiftBound_eq_historicalShiftBound_iff theorem 54448778f96d70f7
+KatLang.HeapInsertionPendingCandidates.shiftBound_ofProduct_current theorem 236733f8d1286c11
+KatLang.HeapInsertionPendingCandidates.toProduct_shiftBound_current theorem 1efdee51d814ac9f
+KatLang.HeapInsertionPendingCandidates.Witness.tables_differ theorem 2e423d72c87edf81
+'@
+    IterationItemsErasure = @'
+KatLang.IterationItemsErasure.consistent_iff_derived theorem 88190b254f97002b
+KatLang.IterationItemsErasure.emptyPolicy_bind theorem f38f0aa245fa7527
+KatLang.IterationItemsErasure.erase_injective_on_consistent theorem 2f73441c4065ffe3
+KatLang.IterationItemsErasure.erase_iterationItems theorem 67009b9fa1ebeba9
+KatLang.IterationItemsErasure.erase_legacyShiftBound theorem 651cbb895a0d4597
+KatLang.IterationItemsErasure.erase_map_withIteration theorem 8590f6779679cbb0
+KatLang.IterationItemsErasure.erase_withIteration theorem 6d095c3b1280a709
+KatLang.IterationItemsErasure.error_bind' theorem 997d0c5e80a059ae
+KatLang.IterationItemsErasure.id_map' theorem 4e1a0e9940c98624
+KatLang.IterationItemsErasure.iterationItems_agree_iff_consistent theorem 5c8a5c0c71c92c61
+KatLang.IterationItemsErasure.legacy_prepareControls_eq theorem 5b525fae429fc3cd
+KatLang.IterationItemsErasure.legacyApply_eq theorem f45894f5b96ff141
+KatLang.IterationItemsErasure.legacyBind_consistent theorem 87c29912a15bcabe
+KatLang.IterationItemsErasure.legacyBind_eq theorem 5d1c99cbc97ec6d1
+KatLang.IterationItemsErasure.legacyBind_erase theorem 9c2d2110fb731f5f
+KatLang.IterationItemsErasure.legacyBoundV_current theorem bab09dd7f740cb3d
+KatLang.IterationItemsErasure.legacyBoundV_iff theorem ae15e4f0139a2cad
+KatLang.IterationItemsErasure.legacyBoundV_mk theorem 5d2409025c8f7d34
+KatLang.IterationItemsErasure.legacyBoundV_withIteration theorem 29eb5629dac4c858
+KatLang.IterationItemsErasure.legacyBreakAt_current theorem 97b507a629082e05
+KatLang.IterationItemsErasure.legacyBreakAt_eq theorem e827920a199ab997
+KatLang.IterationItemsErasure.legacyCanon_current theorem 8bd3ed505c566937
+KatLang.IterationItemsErasure.legacyCanon_iff theorem cbe319473be0c3cf
+KatLang.IterationItemsErasure.legacyCanon_withIteration theorem 202758850db1e5ca
+KatLang.IterationItemsErasure.legacyFuel_bind theorem 6b68fe3b284165a8
+KatLang.IterationItemsErasure.legacyFuel_current theorem 0c5bf4e9e5df7502
+KatLang.IterationItemsErasure.legacyFuel_eq theorem 7d36bab4334a43ae
+KatLang.IterationItemsErasure.legacyFuel_other theorem 2847fbaa0df8153c
+KatLang.IterationItemsErasure.LegacyOracle.consistent_iff theorem 15137adce59d0001
+KatLang.IterationItemsErasure.legacyShiftBound_current theorem c00a143b8b3920a4
+KatLang.IterationItemsErasure.legacyShiftBound_withIteration theorem ca5a7230aee86b64
+KatLang.IterationItemsErasure.legacyStep_congr theorem 0e1ff4a79ac1dedc
+KatLang.IterationItemsErasure.legacyStep_of_consistent theorem 8a8d0afa143544db
+KatLang.IterationItemsErasure.legacyStep_translate theorem c8407983e4df988d
+KatLang.IterationItemsErasure.legacyStep_translate_current theorem 15d9641279240b66
+KatLang.IterationItemsErasure.map_bind' theorem 012461e0e2ef93b2
+KatLang.IterationItemsErasure.map_bind_left theorem 575c375e05cadfb6
+KatLang.IterationItemsErasure.map_error' theorem bdf199f65b47af75
+KatLang.IterationItemsErasure.map_incomplete theorem d22e3d3a68e1659a
+KatLang.IterationItemsErasure.map_map' theorem 4f4d54a810a4b706
+KatLang.IterationItemsErasure.map_normalizeIncomplete theorem dbb1f918a88bc7cf
+KatLang.IterationItemsErasure.map_pure' theorem a73ecfb87e841359
+KatLang.IterationItemsErasure.map_runState_ok theorem eacf3c4d9c1429b3
+KatLang.IterationItemsErasure.ordinary_eq theorem 8a84843abf1d372e
+KatLang.IterationItemsErasure.prepare_items theorem 4ba50c35dcd0fdfb
+KatLang.IterationItemsErasure.prepare_items_bind theorem 1c8b12e5f42cf646
+KatLang.IterationItemsErasure.synthetic_erase theorem efe107770e5cb656
+KatLang.IterationItemsErasure.synthetic_inconsistent theorem 949b536490361ed2
+KatLang.IterationItemsErasure.syntheticOracle def 2d6cc985f61ebbb8
+KatLang.IterationItemsErasure.syntheticOracle_differs theorem 3f7162ec88f5f080
+KatLang.IterationItemsErasure.syntheticOracle_inconsistent theorem b2eca4a672b3eb9e
+KatLang.IterationItemsErasure.syntheticOracle_step theorem 584ccf9178653eee
+KatLang.IterationItemsErasure.syntheticRecord def d9885d8254603b09
+KatLang.IterationItemsErasure.translate_consistent theorem d3e0298341613c2e
+KatLang.IterationItemsErasure.translate_erased theorem f63b017f3940c142
+KatLang.IterationItemsErasure.withIteration_consistent theorem f43a682af1430fb6
+'@
+    IterationItemsErasureContracts = @'
+KatLang.IterationItemsErasure.apply_bind_then_resume theorem f4cddd710d227dcc
+KatLang.IterationItemsErasure.apply_bind_then_resume_current theorem 5d9c7f0029b7c60a
+KatLang.IterationItemsErasure.legacyApply_actDisc theorem f030a26d5296e498
+KatLang.IterationItemsErasure.legacyApply_bind_then_resume theorem 3ed6f26246318593
+KatLang.IterationItemsErasure.legacyApply_canon theorem bd0d10a224badd69
+KatLang.IterationItemsErasure.legacyApply_disciplined theorem 427817c19a988292
+KatLang.IterationItemsErasure.legacyApply_linkDisc theorem f3c84aedd1a8a92b
+KatLang.IterationItemsErasure.legacyApply_pres theorem 644558d8d642661f
+KatLang.IterationItemsErasure.legacyApply_pubDisc theorem b2480e929636fe83
+KatLang.IterationItemsErasure.legacyApply_resume_sequential def e0c5604dd06e6013
+KatLang.IterationItemsErasure.legacyApply_sound theorem 1704662428777828
+'@
+}
+
+# Associate each pin with its import, even when the ledger describes the theorem without naming it.
+$pinsByModule = @{}
+foreach ($module in $statementPins.Keys) {
+    $moduleClaims = @($claims | Where-Object { $_.Module -ceq $module })
+    if ($moduleClaims.Count -eq 0) { throw "No supported import for statement pins in '$module'." }
+    $citations = @($moduleClaims | ForEach-Object {
+        $namespace = $_.Namespace
+        $_.Names | ForEach-Object { "$namespace.$_" }
+    })
+    $layerPrefix = 'KatLang.' + ($module -creplace 'Contracts$', '') + '.'
+    $pins = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+    foreach ($line in ($statementPins[$module] -split '\r?\n')) {
+        if ($line -cnotmatch '^(\S+) (theorem|def|axiom|opaque|inductive|constructor|recursor|quot) ([0-9a-f]{16})$') {
+            throw "Malformed statement pin '$line'."
+        }
+        $name = $Matches[1]
+        $kind = $Matches[2]
+        $digest = $Matches[3]
+        if ($pins.ContainsKey($name)) { throw "Duplicate statement pin for '$name' in '$module'." }
+        $layerTheorem = $module -cin $frozenModules -and $kind -ceq 'theorem' -and
+                        $name.StartsWith($layerPrefix, [StringComparison]::Ordinal)
+        if (!$layerTheorem -and $name -cnotin $citations) {
+            throw "The statement pin for '$name' names no listed citation in '$module'."
+        }
+        $pins.Add($name, "$kind $digest")
+    }
+    $pinsByModule[$module] = $pins
+}
 
 $ledger = Get-Content -LiteralPath $LedgerPath -Encoding utf8
 foreach ($row in $claims | Group-Object Row) {
-    $lines = @($ledger.Where({ $_.StartsWith("| $($row.Name) |", [StringComparison]::Ordinal) }))
-    if ($lines.Count -ne 1) {
-        throw "$($row.Name): expected one ledger row, found $($lines.Count)."
+    if ($row.Name -ceq $retentionSection) {
+        # The section runs from its heading to the next heading.
+        $heading = "### $retentionSection"
+        $headings = 0
+        $inSection = $false
+        $text = foreach ($line in $ledger) {
+            if ($line -cmatch '^#{1,6} ') {
+                $inSection = $line -ceq $heading
+                if ($inSection) { $headings++ }
+            }
+            elseif ($inSection) {
+                $line
+            }
+        }
+        if ($headings -ne 1) {
+            throw "Ledger section '$retentionSection': expected one, found $headings."
+        }
     }
+    else {
+        $lines = @($ledger.Where({ $_.StartsWith("| $($row.Name) |", [StringComparison]::Ordinal) }))
+        if ($lines.Count -ne 1) {
+            throw "$($row.Name): expected one ledger row, found $($lines.Count)."
+        }
 
-    # The proposition, definition, result and premises columns contain the Lean claims.
-    $cells = $lines[0] -split '(?<!\\)\|'
-    $spans = [regex]::Matches(($cells[2..5] -join '|'), '`([^`]+)`') | ForEach-Object { $_.Groups[1].Value }
+        # The proposition, definition, result and premises columns contain the Lean claims.
+        $cells = $lines[0] -split '(?<!\\)\|'
+        $text = $cells[2..5]
+    }
+    $spans = @([regex]::Matches(($text -join "`n"), '`([^`]+)`') | ForEach-Object { $_.Groups[1].Value })
     foreach ($claim in $row.Group) {
         $citations = $claim.Names
         if ($claim.CitesFile) { $citations += "$($claim.Module).lean" }
         foreach ($citation in $citations) {
             if ($citation -cnotin $spans) {
-                throw "$($row.Name): missing citation '$citation' (import KatLangArityLaws.$($claim.Module))."
+                throw "$($row.Name): missing citation '$citation' (import $(Get-LeanImport $claim.Module))."
             }
         }
     }
@@ -180,33 +528,128 @@ foreach ($row in $claims | Group-Object Row) {
             }
         }
     }
+
+    # A witness or restated name added to the retention section is listed here in the same change.
+    if ($row.Name -ceq $retentionSection) {
+        $listed = @($row.Group | ForEach-Object { $_.Names; $_.Module; "$($_.Module).lean" }) + $sectionProse
+        foreach ($span in $spans) {
+            if ($span -cnotin $listed -and $span -cnotmatch '^[0-9a-f]{7,40}$') {
+                throw "Section '$retentionSection': unlisted citation '$span'. List a declaration with its module, or other text in `$sectionProse."
+            }
+        }
+        foreach ($prose in $sectionProse) {
+            if ($prose -cnotin $spans) {
+                throw "Section '$retentionSection': '$prose' is listed in `$sectionProse, but the section no longer cites it."
+            }
+        }
+    }
 }
 
+# Compares each pinned declaration with its pin and lists its axioms beyond the standard three.
+$pinCheck = @'
+namespace FrozenLayerCitationCheck
+open Lean Meta
+
+/-- Hashes the node kinds, constants, universe levels, literals, binder types and binder kinds of an
+expression. Binder names and metadata are left out. -/
+partial def shape : Expr -> UInt64
+  | .bvar i => mixHash 1 (hash i)
+  | .fvar id => mixHash 2 (hash id.name)
+  | .mvar id => mixHash 3 (hash id.name)
+  | .sort u => mixHash 4 (hash u)
+  | .const n us => mixHash 5 (mixHash (hash n) (hash us))
+  | .app f a => mixHash 6 (mixHash (shape f) (shape a))
+  | .lam _ t b bi => mixHash 7 (mixHash (hash bi) (mixHash (shape t) (shape b)))
+  | .forallE _ t b bi => mixHash 8 (mixHash (hash bi) (mixHash (shape t) (shape b)))
+  | .letE _ t v b nonDep => mixHash 9 (mixHash (hash nonDep) (mixHash (shape t) (mixHash (shape v) (shape b))))
+  | .lit l => mixHash 10 (hash l)
+  | .mdata _ e => shape e
+  | .proj s i e => mixHash 12 (mixHash (hash s) (mixHash (hash i) (shape e)))
+
+def pin (info : ConstantInfo) : String :=
+  let kind := match info with
+    | .thmInfo _ => "theorem" | .defnInfo _ => "def" | .axiomInfo _ => "axiom" | .opaqueInfo _ => "opaque"
+    | .inductInfo _ => "inductive" | .ctorInfo _ => "constructor" | .recInfo _ => "recursor" | .quotInfo _ => "quot"
+  let digits := String.ofList (Nat.toDigits 16 (mixHash (hash info.levelParams) (shape info.type)).toNat)
+  s!"{kind} {"".pushn '0' (16 - digits.length)}{digits}"
+
+def check (pins : List (Prod Name String)) : MetaM Unit := do
+  let standard := [``propext, ``Classical.choice, ``Quot.sound]
+  let mut failures : Array MessageData := #[]
+  for (name, pinned) in pins do
+    let info <- getConstInfo name
+    let found := pin info
+    if found != pinned then
+      let expected := if pinned.isEmpty then "no pin" else s!"pin '{pinned}'"
+      failures := failures.push m!"{name}: {expected}, found '{found}' for the statement{indentExpr info.type}"
+    let axioms := (<- collectAxioms name).filter fun a => !standard.contains a
+    unless axioms.isEmpty do
+      failures := failures.push m!"{name} depends on the axioms {axioms.toList}"
+  unless failures.isEmpty do
+    throwError MessageData.joinSep failures.toList m!"\n"
+
+end FrozenLayerCitationCheck
+'@
+
 $sourcePath = Join-Path ([IO.Path]::GetTempPath()) "KatLangFrozenCitations$([Guid]::NewGuid().ToString('N')).lean"
+$consoleEncoding = try { [Console]::OutputEncoding } catch { $null }
 Push-Location (Join-Path $PSScriptRoot '../lean')
 try {
+    # Lean prints UTF-8. Decode it as such where the console allows (a Windows console uses a code page).
+    try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { }
     $count = 0
+    $pinCount = 0
+    $failures = [Collections.Generic.List[string]]::new()
     foreach ($module in $claims | Group-Object Module) {
-        $import = "KatLangArityLaws.$($module.Name)"
+        $import = Get-LeanImport $module.Name
+        $checks = [Collections.Generic.List[string]]::new()
+        $modulePins = $pinsByModule[$module.Name]
+        if ($null -eq $modulePins) {
+            $modulePins = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+        }
+        foreach ($claim in $module.Group) {
+            $requiresPin = $claim.Row -cin $pinnedRows -or
+                           ($claim.Row -ceq $retentionSection -and $module.Name -cin $witnessModules)
+            foreach ($name in $claim.Names) {
+                $qualified = "$($claim.Namespace).$name"
+                $checks.Add("#check @$qualified")
+                $count++
+                if ($requiresPin -and !$modulePins.ContainsKey($qualified)) {
+                    # Lean reports the missing pin alongside the actual statement.
+                    $modulePins.Add($qualified, '')
+                }
+            }
+        }
+        $pinCount += $modulePins.Count
         $source = @(
             "import $import"
-            foreach ($claim in $module.Group) {
-                foreach ($name in $claim.Names) {
-                    "#check @$($claim.Namespace).$name"
-                    $count++
-                }
+            if ($modulePins.Count -gt 0) { 'import Lean' }
+            $checks
+            if ($modulePins.Count -gt 0) {
+                $pinCheck
+                '#eval FrozenLayerCitationCheck.check ['
+                ($modulePins.GetEnumerator() | ForEach-Object {
+                    "  (`"$($_.Key)`".toName, `"$($_.Value)`")"
+                }) -join ",`n"
+                ']'
             }
         )
         [IO.File]::WriteAllLines($sourcePath, [string[]]$source)
         # lake lean rebuilds the imports if their sources changed, including on an incremental run.
         $output = & lake lean $sourcePath 2>&1
         if ($LASTEXITCODE -ne 0) {
-            throw "Checking $import failed (ledger $($module.Group.Row -join ', ')).`n$($output -join [Environment]::NewLine)"
+            $failures.Add("Checking $import failed (ledger $(@($module.Group.Row | Select-Object -Unique) -join ', ')).`n$($output -join [Environment]::NewLine)")
         }
     }
-    Write-Output "Verified $count frozen ledger citations through $(@($claims.Module | Sort-Object -Unique).Count) Lean imports."
+    if ($failures.Count -gt 0) {
+        throw ($failures -join "`n`n")
+    }
+    Write-Output "Verified $count frozen ledger citations through $(@($claims.Module | Sort-Object -Unique).Count) Lean imports, with $pinCount pinned statements."
 }
 finally {
     Pop-Location
+    if ($null -ne $consoleEncoding) {
+        try { [Console]::OutputEncoding = $consoleEncoding } catch { }
+    }
     if (Test-Path -LiteralPath $sourcePath) { Remove-Item -LiteralPath $sourcePath }
 }
