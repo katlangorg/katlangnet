@@ -51,9 +51,11 @@ insertion) through its USES, and discharges the materializer's own recursion.
 * § 10 `private_at_uses`: `matAlloc_private`'s description holds at birth, at the entry of the observing demand,
   after the path read and at the Ready source exit for a non-deferred source (`BornPrivate`).
 
-Open: that the foreign replies along a whole run keep the records private (their demanded cells unrecorded, their
-values naming no record, the records' cells untouched), which is the per-body pass over `embedPaths` for every body
-but the materializer's. `HeapInsertionPrivatePathsRunGuards` observes it at every call entry of concrete runs.
+The foreign replies along a whole run must still keep the records private (their demanded cells unrecorded,
+their values naming no record, the records' cells untouched). `HeapInsertionPrivatePathsRunGuards` observes
+this at every call entry of concrete runs. `HeapInsertionPrivatePathsCallers` relates evaluator equality,
+`atoms`, `contains`, `distinct` and the run result over this chain. Their foreign replies and the binder's
+whole read remain open.
 -/
 
 namespace KatLang.HeapInsertionPrivatePathsRun
