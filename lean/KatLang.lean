@@ -8158,9 +8158,14 @@ def lookupInParentsStructuralProperty (sc : ScopeCtx) (name : Ident)
     -- The binding belongs to `level` itself. `forOpens level` is a lookup wrapper
     -- whose PARENT is `level`; using it as owner adds a spurious scope level to
     -- the property key, splitting an ancestor read from a direct read.
-    -- The owner rebuilt from the level carries the level's own parameters, so its
-    -- `asScopeCtx` — the cache key's owner identity — equals the declaring
-    -- algorithm's own.
+    -- SCOPE CONSTRUCTION: the owner is rebuilt from the level's own parent,
+    -- parameters, opens, properties, output and identity slot, so its `asScopeCtx`
+    -- is the declaring level's scope without its activation and branches.
+    -- FIELDS THE KEY CONSUMES: `zeroArgPropertyCacheKey` reads that scope only
+    -- through its identity slot, `cacheScopeShape` (which erases the parameters),
+    -- `hostChain` and `componentChain`. None of them reads the parameters, so an
+    -- owner rebuilt without them has the same key; the parameters belong to the
+    -- scope construction, not to the key (`KatLangArityLaws/ParentPropertyOwnerKey`).
     let owner := match level with
       | .mk parent params opens props output _ _ id =>
           Algorithm.mk parent (Algorithm.normalParameters params) opens props output id

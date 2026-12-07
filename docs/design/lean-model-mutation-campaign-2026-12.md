@@ -526,7 +526,9 @@ names it.
    (option 2); section 13.
 3. **The rebuilt owner's parameters.** Decide whether any program observes them (section 4). If
    none can, the fact belongs in a theorem, not in the catalog. Section 12 records the four
-   program probes, the inspection of evaluator consumers and the proof at the cache key.
+   program probes, the inspection of evaluator consumers and the proof at the cache key. Partly
+   resolved 2026-12-07: the cache-key fact is a tracked theorem (section 16); that no program observes
+   the parameters still rests on the source reading of the consumers.
 4. **Lookup order.** The parent chain before the opens pass has no catalog entry. The scratch
    mutation is killed (2 / 2 / 0 / 110); it would be the first entry of a group about the order of
    the lexical chain, if one is wanted. Resolved 2026-12-04: the opt-in group `lexical-order`
@@ -1031,3 +1033,46 @@ continuation line. A trailing Lean comment mentions a later definition, `hp_25c`
   is matched by its entry and not by its text. There is none today.
 - The .NET tests now need `pwsh` on `PATH`; they fail without it. The hosted images and
   `validate-all.ps1` already provide it.
+
+## 16. The owner-parameter key fact in the proof library (2026-12-07)
+
+Follow-up 3 left the cache-key half of the section 12 bound in a scratch file. That file was still on
+disk; its lemmas were rechecked against `d12db4a1` and are now
+`lean/KatLangArityLaws/ParentPropertyOwnerKey.lean`, with controls and a corrected model comment. The
+model's definitions are unchanged.
+
+**Proved (kernel; axioms `propext` and `Quot.sound`).** The key reads its owner only through
+`propertyKeyOwner` (the identity slot and `cacheScopeShape`), `ScopeCtx.hostChain` and
+`ScopeCtx.componentChain`. The shape and both chains are unchanged when a scope's parameter list becomes `[]`
+(`cacheScopeShape_params_nil`, `hostChain_params_nil`, `componentChain_params_nil`). So the key does not
+depend on the owner's parameter patterns (`zeroArgPropertyCacheKey_params_irrelevant`), and the
+production owner and the mutant's give the same key at every level, for every other key input
+(`mutant_owner_same_key`). `lookupInParentsStructuralProperty_key_params_free` states the same for every
+owner the lookup returns.
+
+**Controls.** For a level with a parameter the two owners are different algorithms with different
+scopes (`mutant_owner_differs`, `mutant_owner_scope_differs`), so the equality is not one of owners.
+The key is not constant either. Two host-scope identities give different `hostOwners`
+(`key_separates_host_identities`, a kernel theorem). Two syntax identities give different keys, which a guard checks:
+only the `owner` string tells them apart, and `decide` does not reduce `reprStr` (it stops in
+`Std.Format.prettyM`).
+Scratch copies of the module with either guard inverted, or with a wrong axiom list for
+`mutant_owner_same_key`, failed to elaborate.
+
+**Known separately: the consumers.** That the evaluator reads the owner of a parent-chain selection
+only through this key is still the source reading of section 12, step 1, not a theorem. Rechecked at
+`d12db4a1`: the same four sites project the parent selection's owner as at `f40754ce`. An invocation
+chase discards its last binding. A static alias's terminal owner can also reach a zero-supply
+invocation through `EvalBody.aliasOriginBinding?`. Reads and invocations that use the rebuilt owner
+pass it to `EvalBody.evalZeroArgPropertyAccessCounted`, then to `EvalBody.zeroArgPropertyPublication`
+for key construction. Publication obtains the owner binding context and owning invocation from the
+wired algorithm's parent and the evaluation state. `ResolvedProperty` derives only
+`Repr`, and the model applies no equality to it. No theorem relates whole evaluations under the two
+owners, so the mutation stays outside the catalog.
+
+**The model comment.** The comment in `lookupInParentsStructuralProperty` said that the owner keeps the
+level's parameters so that its `asScopeCtx`, "the cache key's owner identity", equals the declaring
+algorithm's. It now separates the scope's construction, which includes the parameters, from the fields
+the key consumes, none of which are parameters. The docstring of
+`ParentPropertyLookup.lookupInParentsStructuralProperty_owner_scope` changed the same way. The comment
+inside that module's frozen copy of the former definition is frozen text and stays.

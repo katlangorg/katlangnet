@@ -287,10 +287,12 @@ theorem params_normalParameters (parent : Option ScopeCtx) (ps : List Ident) (op
   | nil => rfl
   | cons p rest ih => simp [ParameterPattern.captures, ih]
 
-/-- THE OWNER'S IDENTITY. The rebuilt owner's scope — the owner identity of the property-cache key —
-    is the declaring level itself with its own parent (never the level: no `forOpens` wrapper),
-    parameters, opens, properties, output and identity slot; only the level's activation and branch
-    list are not the owner's. -/
+/-- THE OWNER'S SCOPE. The rebuilt owner's scope is the declaring level itself with its own parent
+    (never the level: no `forOpens` wrapper), parameters, opens, properties, output and identity slot;
+    only the level's activation and branch list are not the owner's. This is the scope's construction.
+    The property-cache key reads this scope only through its identity slot, `cacheScopeShape`,
+    `hostChain` and `componentChain`, none of which reads the parameters
+    (`KatLangArityLaws/ParentPropertyOwnerKey`). -/
 theorem lookupInParentsStructuralProperty_owner_scope {sc : ScopeCtx} {name : Ident} {r : ResolvedProperty}
     (h : lookupInParentsStructuralProperty sc name = some r) :
     ∃ level prop, parentProperty? sc name = some (level, prop) ∧
