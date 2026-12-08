@@ -22,9 +22,11 @@ The validation is PURE and TYPED: the walk and `validateConditionalBranchArities
 `checkAlgorithmAdmission` apply the host provenance check (`hostProvenanceViolation?`, also typed),
 the alias declaration field rule (`aliasDeclarationFieldViolation?`), the declaration identity
 rules (`declarationIdentityViolation?`: one shared property identity, one definition; one owner view,
-one property list) and the internal step rule (`internalStepViolation?`, owner decision of
+one property list), the internal step rule (`internalStepViolation?`, owner decision of
 2026-12-08, option 4: a tree that holds the internal materializer, map element, filter verdict or
-take verdict step is refused), and each `EvalM` entry is ONE
+take verdict step is refused) and the declaration structure rules (`declarationStructureViolation?`,
+the owner decision of 2026-12-08 on declaration structure, option 4: one owner view, one open list;
+one standalone algorithm declaration, one written body), and each `EvalM` entry is ONE
 explicit lift (`monadLift`) of its check translated by `AdmissionViolation.toError`.
 `TypedAdmission` proves the translated check equal to the former `Except Error Unit` check, and
 `PureAdmission` the lift of that check equal to the former `EvalM` walk, for every input; both name
@@ -34,8 +36,11 @@ every program that does not hold the materializer, which in turn equals the chec
 declaration identity rules (`IdentityCoherenceAdmission.identityTrustingCheckProgramAdmission`) on
 every program the field rule does not refuse, which equals the check before the internal step rule
 (`InternalStepAdmission.stepAdmittingCheckProgramAdmission`) on every program the declaration
-identity rules do not refuse, which equals the current check on every program where the internal step
-rule's diagnostic does not take precedence (`InternalStepAdmission.stepRefusal?`).
+identity rules do not refuse, which equals the check before the declaration structure rules
+(`DeclarationStructureAdmission.structureTrustingCheckProgramAdmission`) on every program where the
+internal step rule's diagnostic does not take precedence (`InternalStepAdmission.stepRefusal?`), which
+equals the current check on every program where the declaration structure rules' diagnostic does not
+take precedence (`DeclarationStructureAdmission.structureRefusal?`).
 
 * **Former bodies** (§ 1): each former `partial` body, verbatim, is an equation of the total
   definition (`*_equation`); the validation walk's bodies are stated in
@@ -367,7 +372,7 @@ theorem scanHostProvenanceProperty_equation (p : PropDef) :
 /-- THE VALIDATOR'S ERROR SET: every error the pre-evaluation validation can raise — the
     host-provenance check's three messages (HOST-LEAN-O6 and the alias declaration rule of FWD-03),
     the alias declaration field rule (FWD-03, option 2), the property identity and owner view
-    rules (option D),
+    rules (option D), the owner view open and algorithm body rules (option 4 of 2026-12-08),
     the refusals of the four internal pipeline steps (the materializer, and since option 4 the map
     element, filter verdict and take verdict steps), the six fixed pattern/alias messages (a clause
     family's direct collector among them, Q-47), a non-static alias target, explicit parameters
@@ -383,6 +388,9 @@ inductive ValidatorError : Error → Prop
   | propertyIdentity (identity : Nat) (first second : Ident) :
       ValidatorError (.illegalInEval (propertyIdentityConflictMessage identity first second))
   | ownerView (owner : String) : ValidatorError (.illegalInEval (ownerViewConflictMessage owner))
+  | ownerOpens (owner : String) : ValidatorError (.illegalInEval (ownerOpensConflictMessage owner))
+  | algorithmBody (field : AlgorithmBodyField) :
+      ValidatorError (.illegalInEval (algorithmBodyConflictMessage field))
   | internalMaterializer : ValidatorError (.illegalInEval internalMaterializerMessage)
   | internalMapElement : ValidatorError (.illegalInEval internalMapElementMessage)
   | internalFilterVerdict : ValidatorError (.illegalInEval internalFilterVerdictMessage)
@@ -427,6 +435,8 @@ theorem _root_.KatLang.AdmissionViolation.validatorError (v : AdmissionViolation
   · exact .aliasDeclarationField _ _
   · exact .propertyIdentity _ _ _
   · exact .ownerView _
+  · exact .ownerOpens _
+  · exact .algorithmBody _
   · exact .internalMaterializer
   · exact .internalMapElement
   · exact .internalFilterVerdict
@@ -457,6 +467,8 @@ theorem validatorError_iff (err : Error) : ValidatorError err ↔ ∃ v : Admiss
   | aliasDeclarationField target field => exact ⟨.aliasDeclarationFieldConflict target field, rfl⟩
   | propertyIdentity identity first second => exact ⟨.propertyIdentityConflict identity first second, rfl⟩
   | ownerView owner => exact ⟨.ownerViewConflict owner, rfl⟩
+  | ownerOpens owner => exact ⟨.ownerOpensConflict owner, rfl⟩
+  | algorithmBody field => exact ⟨.algorithmBodyConflict field, rfl⟩
   | internalMaterializer => exact ⟨.internalMaterializer, rfl⟩
   | internalMapElement => exact ⟨.internalMapElement, rfl⟩
   | internalFilterVerdict => exact ⟨.internalFilterVerdict, rfl⟩

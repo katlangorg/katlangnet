@@ -832,12 +832,12 @@ theorem writtenTargetView_block (a : Algorithm) (h : ∀ x, a ≠ .builtin x) :
       .algorithmExpr (.mk none [] [] [] [] (PropertyIdentity.callableDeclaration a.declarationId)) := by
   cases a with
   | builtin x => exact absurd rfl (h x)
-  | _ => simp [Expr.writtenTargetView]
+  | _ => simp [Expr.writtenTargetView, Expr.writtenTargetViewUsing]
 
 /-- A builtin written in a target is itself (C#: its `BuiltinId`). -/
 theorem writtenTargetView_builtin (x : Builtin) :
     (Expr.algorithmExpr (.builtin x)).writtenTargetView = .algorithmExpr (.builtin x) := by
-  simp [Expr.writtenTargetView]
+  simp [Expr.writtenTargetView, Expr.writtenTargetViewUsing]
 
 /-- Leaves are their own views: names (`resolve` and `param` stay distinct constructors), literals
     and empty sequences (with their depth). -/
@@ -846,7 +846,7 @@ theorem writtenTargetView_leaves (n : Ident) (i : Int) (s : String) (v : Bool) (
       (Expr.num i).writtenTargetView = .num i ∧ (Expr.stringLiteral s).writtenTargetView = .stringLiteral s ∧
       (Expr.boolLiteral v).writtenTargetView = .boolLiteral v ∧
       (Expr.emptySequence d).writtenTargetView = .emptySequence d := by
-  simp [Expr.writtenTargetView]
+  simp [Expr.writtenTargetView, Expr.writtenTargetViewUsing]
 
 /-- Two blocks of one callable declaration are one written target, whatever their bodies, kinds,
     parents or owned views (C#: `ReferenceEquals` of the declarations). -/
@@ -872,7 +872,7 @@ theorem agree_shared_views (a b : Algorithm) (ha : ∀ x, a ≠ .builtin x) (hb 
 theorem writtenTargetView_dotMember (t f : Expr) (name : Ident) (args? : Option (List Expr)) :
     (Expr.dotMember t name f args?).writtenTargetView =
       .dotMember t.writtenTargetView name f.writtenTargetView (args?.map (·.map Expr.writtenTargetView)) := by
-  cases args? <;> simp [Expr.writtenTargetView]
+  cases args? <;> simp [Expr.writtenTargetView, Expr.writtenTargetViewUsing]
 
 /-- The block control of `order_reports_first_written_target`: two occurrences of one context whose
     targets are two different blocks of ONE declaration agree, so with a disagreeing third target the

@@ -280,7 +280,9 @@ theorem public_count_literal (value : Int) (rows : RootRowInputs) :
       propertyIdentityConflictExpr?, declaredPropertiesExpr, propertyIdentityConflictIn?,
       propertyIdentityConflictIn?.go, ownerViewViolation?, ownerViewConflictExpr?, ownerViewConflictIn?,
       ownerViewConflictIn?.go, ownerViewOccurrencesExpr, internalStepViolation?, Expr.holdsInternalMaterializer,
-      Expr.holdsBuiltin, validateExprTree, List.attach_cons]
+      Expr.holdsBuiltin, declarationStructureViolation?, ownerOpensViolation?, ownerOpensConflictIn?,
+      ownerOpensConflictIn?.go, algorithmBodyViolation?, algorithmBodyConflictIn?, algorithmBodyConflictIn?.go,
+      structureOccurrencesExpr, validateExprTree, List.attach_cons]
     rfl
   have h := public_count_written (.num value) rows (by simp [Expr.holdsActivatedHostLevel])
     (by rw [identified]; exact admit)

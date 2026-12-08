@@ -2223,7 +2223,11 @@ def one : Algorithm := xBlock (some (.shared 7))
 #guard rootSelection (twoPaths (holding (some (.shared 3)) one) (holding (some (.shared 4)) one)) == .nothing
 #guard ambiguousX (twoPaths (holding (some (.sharedView 3 1)) one) (holding (some (.sharedView 3 2)) one))
 #guard rootSelection (twoPaths (holding (some (.sharedView 3 1)) one) (holding (some (.sharedView 3 2)) one)) == .nothing
-#guard ambiguousX (twoPaths (holding (some (.shared 3)) one ["p"]) (holding (some (.shared 3)) one ["q"]))
+-- The model reads the holders with different binder names as two declaring scopes. Since the owner
+-- decision of 2026-12-08 (option 4) the public run refuses them at admission (formerly ambiguous): one
+-- holder declaration, two written parameter lists (the algorithm body rule).
+#guard refusedAtAdmission (twoPaths (holding (some (.shared 3)) one ["p"]) (holding (some (.shared 3)) one ["q"]))
+  (.algorithmBodyConflict .parameters)
 #guard rootSelection (twoPaths (holding (some (.shared 3)) one ["p"]) (holding (some (.shared 3)) one ["q"])) == .nothing
 
 /-- Host-built: one shared declaration written as two `open` blocks. Both are wired at the prelude. -/

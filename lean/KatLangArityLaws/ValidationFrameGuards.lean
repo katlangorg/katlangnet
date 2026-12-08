@@ -20,7 +20,10 @@ host tokens, alias declaration conflicts (FWD-03), alias declaration field confl
 kind, opens and own declarations, with fresh-identity, equivalent-copy and two-level controls), the
 declaration identity rules (owner decision of 2026-12-07, option D: one property identity for two
 definitions, one owner declaration with two property lists and no distinguishing view tokens, both
-broken, and their controls) and the internal pipeline steps (owner decision of 2026-12-08, option 4).
+broken, and their controls), the internal pipeline steps (owner decision of 2026-12-08, option 4) and
+the declaration structure rules (the owner decision of 2026-12-08 on declaration structure, option 4:
+one view token or an unmarked owner declaration for two open lists, one declaration for two bodies,
+their controls, and a structure conflict beside each earlier violation and beside a walk violation).
 The materializer, the map element step, the filter verdict step and the take verdict step are each
 refused wherever a tree holds one, with its own violation, by the program check, its entry, the public
 run, the algorithm-level check and its entry: bound to a name and never called, called directly,
@@ -31,12 +34,14 @@ reads the materializer first, then the map element, filter verdict and take verd
 declarations named `M`, `map`, `mapped`, `kept`, `taken` or `materialized` are admitted, and so are the
 public `map`, `filter` and `take` calls, whose runs still allocate and apply all four steps. Literal
 expectations pin the arity payload, the host-token messages, the alias declaration message, the four
-field messages, the two declaration identity messages and the four internal step messages.
+field messages, the two declaration identity messages, the four internal step messages and the two
+declaration structure messages.
 The differential guards compare the former `Except Error Unit` check (`TypedAdmission`) with the typed
 check before the materializer refusal (`MaterializerAdmission`), that check with the check before the
 field rule (`AliasFieldAdmission`), that check with the check before the declaration identity rules
 (`IdentityCoherenceAdmission`), that check with the check before the internal step rule
-(`InternalStepAdmission`), and that check with the current one, on every fixture, raw and identified,
+(`InternalStepAdmission`), that check with the check before the declaration structure rules
+(`DeclarationStructureAdmission`), and that check with the current one, on every fixture, raw and identified,
 and the wrappers from two entry states. The incoming-check guards (owner decision of 2026-12-07,
 option 2) pin the regression `hostWithActivation` — a block whose body is `1` under the host level of
 token `4` carrying the activation `3`, refused by the raw check and, since this decision, by the
@@ -48,8 +53,10 @@ fixture to `withAdmittedProgram` with a run that marks its entry state. A refuse
 public run's error with or without root-row facts. An admitted fixture starts the run on the
 identified program from the entry state. They compare the prefix before the declaration identity rules with the one
 before the incoming check (`HostActivationAdmission`), the prefix before the internal step rule with the
-one before the declaration identity rules (`IdentityCoherenceAdmission`), and the current prefix with
-the one before the internal step rule (`InternalStepAdmission`), on every fixture.
+one before the declaration identity rules (`IdentityCoherenceAdmission`), the prefix before the
+declaration structure rules with the one before the internal step rule (`InternalStepAdmission`), and
+the current prefix with the one before the declaration structure rules (`DeclarationStructureAdmission`),
+on every fixture.
 -/
 
 namespace KatLang.ValidationFrameGuards
@@ -162,11 +169,38 @@ def translates (v : AdmissionViolation) (expected : Error) : Bool :=
 #guard translates .internalTakeVerdict (.illegalInEval
   ("a program may not hold the internal take verdict step: only the evaluator applies it, " ++
    "when it decides whether a lazy take result keeps one candidate"))
+#guard translates (.ownerOpensConflict "sharedView 990 1") (.illegalInEval
+  ("owner declaration sharedView 990 1 presents two different open lists without distinct view tokens; " ++
+   "give each distinct view of the owner its own view token, or present one open list"))
+#guard translates (.algorithmBodyConflict .output) (.illegalInEval
+  ("algorithms that share one declaration identity differ in their output rows; one algorithm declaration " ++
+   "must denote one written body: give the changed copy a fresh declaration identity (construct a new " ++
+   "algorithm instead of copying one and changing its output rows)"))
+#guard translates (.algorithmBodyConflict .parameters) (.illegalInEval
+  ("algorithms that share one declaration identity differ in their parameters; one algorithm declaration " ++
+   "must denote one written body: give the changed copy a fresh declaration identity (construct a new " ++
+   "algorithm instead of copying one and changing its parameters)"))
+#guard translates (.algorithmBodyConflict .branches) (.illegalInEval
+  ("algorithms that share one declaration identity differ in their branches; one algorithm declaration " ++
+   "must denote one written body: give the changed copy a fresh declaration identity (construct a new " ++
+   "algorithm instead of copying one and changing its branches)"))
+#guard translates (.algorithmBodyConflict (.kind false)) (.illegalInEval
+  ("algorithms that share one declaration identity differ in kind (the first is an algorithm with output " ++
+   "rows, the other a clause family); one algorithm declaration must denote one written body: give the " ++
+   "changed copy a fresh declaration identity (construct a new algorithm instead of copying one and " ++
+   "changing its kind)"))
+#guard translates (.algorithmBodyConflict (.kind true)) (.illegalInEval
+  ("algorithms that share one declaration identity differ in kind (the first is a clause family, the other " ++
+   "an algorithm with output rows); one algorithm declaration must denote one written body: give the " ++
+   "changed copy a fresh declaration identity (construct a new algorithm instead of copying one and " ++
+   "changing its kind)"))
 -- The translation adds no context, and none is the incomplete outcome.
 #guard [AdmissionViolation.hostMisplaced, .hostIncoherent 0, .aliasDeclarationConflict "F" "G",
     .aliasDeclarationFieldConflict "G" (.kind true), .aliasDeclarationFieldConflict "G" .opens,
     .aliasDeclarationFieldConflict "G" .declarations, .propertyIdentityConflict 970 "P" "Q",
-    .ownerViewConflict "shared 980", .internalMaterializer, .internalMapElement, .internalFilterVerdict,
+    .ownerViewConflict "shared 980", .ownerOpensConflict "shared 990", .algorithmBodyConflict (.kind false),
+    .algorithmBodyConflict (.kind true), .algorithmBodyConflict .parameters, .algorithmBodyConflict .output,
+    .algorithmBodyConflict .branches, .internalMaterializer, .internalMapElement, .internalFilterVerdict,
     .internalTakeVerdict,
     .singletonSequencePattern, .multipleCollectingCaptures, .repeatedNameIncludesCollecting,
     .invalidMetaParameter, .explicitParamsRequireOutput, .familyDirectCollector, .branchArity "F" 1 2,
@@ -1055,41 +1089,85 @@ def stepAdmittingOverIdentityTrusting (e : Expr) : Bool :=
       reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
       reprStr (old.runState busy) == reprStr (new.runState busy)
 
-open KatLang.InternalStepAdmission in
-/-- Compare the current check with the one before the internal step rule: the outcome and the two
-    stateful entries. When the new diagnostic applies (`stepRefusal?`), the current check and entry refuse
-    with it; the former check refused with it too exactly when it is the materializer, and otherwise
-    admitted the tree or refused it for a walk violation. -/
-def currentOverStepAdmitting (e : Expr) : Bool :=
+open KatLang.InternalStepAdmission KatLang.DeclarationStructureAdmission in
+/-- Compare the check after the internal step rule and before the declaration structure rules
+    (`DeclarationStructureAdmission`) with the one before the internal step rule: the outcome and the two
+    stateful entries, from two entry states. When the new diagnostic applies (`stepRefusal?`), the later
+    check and entry refuse with it; the former check refused with it too exactly when it is the
+    materializer, and otherwise admitted the tree or refused it for a walk violation. -/
+def structureTrustingOverStepAdmitting (e : Expr) : Bool :=
   let old := stepAdmittingValidateExplicitParamOutputInvariantExpr e
-  let new := validateExplicitParamOutputInvariantExpr e
+  let new := structureTrustingValidateExplicitParamOutputInvariantExpr e
   match stepRefusal? e with
   | some v =>
-    checkRefuses e v && refuses e v.toError &&
-      (reprStr (stepAdmittingCheckProgramAdmission e) == reprStr (checkProgramAdmission e)) == (v == .internalMaterializer)
+    reprStr (structureTrustingCheckProgramAdmission e) == reprStr (Except.error v : Except AdmissionViolation Unit) &&
+      reprStr (new.runState EvalState.empty) ==
+        reprStr ((Except.error v.toError : Except Error Unit), EvalState.empty) &&
+      reprStr (new.runState busy) == reprStr ((Except.error v.toError : Except Error Unit), busy) &&
+      (reprStr (stepAdmittingCheckProgramAdmission e) == reprStr (structureTrustingCheckProgramAdmission e)) ==
+        (v == .internalMaterializer)
   | none =>
-    reprStr (stepAdmittingCheckProgramAdmission e) == reprStr (checkProgramAdmission e) &&
+    reprStr (stepAdmittingCheckProgramAdmission e) == reprStr (structureTrustingCheckProgramAdmission e) &&
       reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
       reprStr (old.runState busy) == reprStr (new.runState busy)
 
-open KatLang.InternalStepAdmission in
+open KatLang.InternalStepAdmission KatLang.DeclarationStructureAdmission in
 /-- The same comparison for the algorithm-level check of a root algorithm, under the label `G`, and its
     entry from two entry states. The former check refused no internal step, so where the new diagnostic
     applies the two outcomes differ. -/
-def currentAlgorithmOverStepAdmitting (e : Expr) : Bool :=
+def structureTrustingAlgorithmOverStepAdmitting (e : Expr) : Bool :=
   match e with
   | .algorithmExpr a =>
     let old := stepAdmittingValidateAlgorithm a "G"
-    let new := validateExplicitParamOutputInvariant a "G"
+    let new := structureTrustingValidateAlgorithm a "G"
     match stepRefusal? e with
+    | some v =>
+      (match structureTrustingCheckAlgorithmAdmission a "G" with
+       | .error w => w == v
+       | .ok _ => false) &&
+        reprStr (new.runState busy) == reprStr ((Except.error v.toError : Except Error Unit), busy) &&
+        reprStr (stepAdmittingCheckAlgorithmAdmission a "G") != reprStr (structureTrustingCheckAlgorithmAdmission a "G")
+    | none =>
+      reprStr (stepAdmittingCheckAlgorithmAdmission a "G") == reprStr (structureTrustingCheckAlgorithmAdmission a "G") &&
+        reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
+        reprStr (old.runState busy) == reprStr (new.runState busy)
+  | _ => true
+
+open KatLang.DeclarationStructureAdmission in
+/-- Compare the current check with the one before the declaration structure rules (the owner decision of
+    2026-12-08 on declaration structure, option 4): the outcome and the two stateful entries. When the
+    new diagnostic applies (`structureRefusal?`), the current check and entry refuse with it, and the
+    former check admitted the tree or refused it for a walk violation. -/
+def currentOverStructureTrusting (e : Expr) : Bool :=
+  let old := structureTrustingValidateExplicitParamOutputInvariantExpr e
+  let new := validateExplicitParamOutputInvariantExpr e
+  match structureRefusal? e with
+  | some v =>
+    checkRefuses e v && refuses e v.toError &&
+      reprStr (structureTrustingCheckProgramAdmission e) != reprStr (checkProgramAdmission e)
+  | none =>
+    reprStr (structureTrustingCheckProgramAdmission e) == reprStr (checkProgramAdmission e) &&
+      reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
+      reprStr (old.runState busy) == reprStr (new.runState busy)
+
+open KatLang.DeclarationStructureAdmission in
+/-- The same comparison for the algorithm-level check of a root algorithm, under the label `G`, and its
+    entry from two entry states. The former check refused no declaration structure, so where the new
+    diagnostic applies the two outcomes differ. -/
+def currentAlgorithmOverStructureTrusting (e : Expr) : Bool :=
+  match e with
+  | .algorithmExpr a =>
+    let old := structureTrustingValidateAlgorithm a "G"
+    let new := validateExplicitParamOutputInvariant a "G"
+    match structureRefusal? e with
     | some v =>
       (match checkAlgorithmAdmission a "G" with
        | .error w => w == v
        | .ok _ => false) &&
         reprStr (new.runState busy) == reprStr ((Except.error v.toError : Except Error Unit), busy) &&
-        reprStr (stepAdmittingCheckAlgorithmAdmission a "G") != reprStr (checkAlgorithmAdmission a "G")
+        reprStr (structureTrustingCheckAlgorithmAdmission a "G") != reprStr (checkAlgorithmAdmission a "G")
     | none =>
-      reprStr (stepAdmittingCheckAlgorithmAdmission a "G") == reprStr (checkAlgorithmAdmission a "G") &&
+      reprStr (structureTrustingCheckAlgorithmAdmission a "G") == reprStr (checkAlgorithmAdmission a "G") &&
         reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
         reprStr (old.runState busy) == reprStr (new.runState busy)
   | _ => true
@@ -1152,10 +1230,18 @@ open KatLang.IdentityCoherenceAdmission in
 -- clean host, field and declaration identity checks; only on `otherInternalSteps` is it a new refusal,
 -- the other four hold the materializer, which the former check refused the same way. The algorithm-level
 -- check over every root algorithm, with its entry, has the same single difference.
-#guard fixtures.all currentOverStepAdmitting
-#guard fixtures.all fun e => currentOverStepAdmitting ((identifyPropertyExpr e).run' 0)
-#guard fixtures.all currentAlgorithmOverStepAdmitting
-#guard fixtures.all fun e => currentAlgorithmOverStepAdmitting ((identifyPropertyExpr e).run' 0)
+#guard fixtures.all structureTrustingOverStepAdmitting
+#guard fixtures.all fun e => structureTrustingOverStepAdmitting ((identifyPropertyExpr e).run' 0)
+#guard fixtures.all structureTrustingAlgorithmOverStepAdmitting
+#guard fixtures.all fun e => structureTrustingAlgorithmOverStepAdmitting ((identifyPropertyExpr e).run' 0)
+-- Raw and identified, every fixture: the declaration structure rules (`DeclarationStructureAdmission`)
+-- apply to none of them, so the current checks and entries are the ones before those rules.
+#guard fixtures.all fun e => currentOverStructureTrusting e && currentAlgorithmOverStructureTrusting e
+#guard fixtures.all fun e =>
+  let i := (identifyPropertyExpr e).run' 0
+  currentOverStructureTrusting i && currentAlgorithmOverStructureTrusting i
+open KatLang.DeclarationStructureAdmission in
+#guard fixtures.all fun e => (structureRefusal? e).isNone && (structureRefusal? ((identifyPropertyExpr e).run' 0)).isNone
 open KatLang.InternalStepAdmission in
 #guard (fixtures.filter fun e => (stepRefusal? e).isSome).map reprStr ==
     [materializerHeld, materializerCalled, materializerInHostScope, otherInternalSteps,
@@ -1191,16 +1277,112 @@ def stepFixtures : List Expr :=
 -- controls that hold no materializer. The earlier violations are reported on four other controls (a host
 -- token, a written-target conflict, a field conflict and a property identity conflict), and the three
 -- admitted controls hold no internal step.
-#guard stepFixtures.all fun e => currentOverStepAdmitting e && currentAlgorithmOverStepAdmitting e
+#guard stepFixtures.all fun e => structureTrustingOverStepAdmitting e && structureTrustingAlgorithmOverStepAdmitting e
 #guard stepFixtures.all fun e =>
   let i := (identifyPropertyExpr e).run' 0
-  currentOverStepAdmitting i && currentAlgorithmOverStepAdmitting i
+  structureTrustingOverStepAdmitting i && structureTrustingAlgorithmOverStepAdmitting i
+-- The declaration structure rules apply to no step fixture either.
+#guard stepFixtures.all fun e => currentOverStructureTrusting e && currentAlgorithmOverStructureTrusting e
+#guard stepFixtures.all fun e =>
+  let i := (identifyPropertyExpr e).run' 0
+  currentOverStructureTrusting i && currentAlgorithmOverStructureTrusting i
+open KatLang.DeclarationStructureAdmission in
+#guard stepFixtures.all fun e =>
+  (structureRefusal? e).isNone && (structureRefusal? ((identifyPropertyExpr e).run' 0)).isNone
 open KatLang.InternalStepAdmission in
 #guard (stepFixtures.filter fun e => (stepRefusal? e).isSome).length == 53 &&
   (stepFixtures.filter fun e => (stepRefusal? ((identifyPropertyExpr e).run' 0)).isSome).length == 53 &&
   (stepFixtures.filter fun e => match stepRefusal? e with
     | some v => v != .internalMaterializer
     | none => false).length == 40
+
+/-! ## The declaration structure rules
+
+The owner decision of 2026-12-08 on declaration structure (option 4): an owner view identifies one
+ordered list of written `open` targets (`ownerOpensViolation?`), and one standalone algorithm declaration
+identifies one written body (`algorithmBodyViolation?`). The fixtures are the witnesses of
+`DeclarationStructureAdmission` under declaration identities no other fixture uses, their controls, and
+one body conflict beside each earlier violation and beside a walk violation. -/
+
+open KatLang.DeclarationStructureAdmission.Witness in
+/-- Two views `G` and `H` of the owner declaration 990 that read `X` through the opened blocks `L` (10)
+    and `R` (20), with the identities `first` and `second`. -/
+def opensFixture (first second : PropertyIdentity) : Expr := opensProgram first second
+
+open KatLang.DeclarationStructureAdmission.Witness in
+/-- The algorithms `A` and `B`, returning `first` and `second`, of the declarations `a` and `b`. -/
+def bodyFixture (first second : Int) (a b : PropertyIdentity) : Expr := bodyProgram first second a b
+
+/-- One view token for the two open lists. -/
+def opensShared : Expr := opensFixture (.sharedView 990 1) (.sharedView 990 1)
+
+/-- One declaration for the bodies returning 10 and 20. -/
+def bodyCopied : Expr := bodyFixture 10 20 (.shared 991) (.shared 991)
+
+/-- The fixtures of the declaration structure rules, with the violation each is refused with, if any.
+    Every earlier rule outranks them, and they outrank every walk violation, wherever it is written. -/
+def structureCases : List (Expr × Option AdmissionViolation) :=
+  [(opensFixture (.sharedView 990 1) (.sharedView 990 2), none),
+   (opensShared, some (.ownerOpensConflict "sharedView 990 1")),
+   (opensFixture (.shared 990) (.shared 990), some (.ownerOpensConflict "shared 990")),
+   (opensFixture (.sharedView 990 1) (.shared 990), some (.ownerOpensConflict "shared 990")),
+   (bodyCopied, some (.algorithmBodyConflict .output)),
+   (bodyFixture 10 20 (.shared 991) (.shared 992), none),
+   (bodyFixture 10 10 (.shared 991) (.shared 991), none),
+   (bodyFixture 10 20 (.sharedView 991 1) (.sharedView 991 2), some (.algorithmBodyConflict .output)),
+   (.listLiteral [opensShared, bodyCopied], some (.ownerOpensConflict "sharedView 990 1")),
+   (.listLiteral [hostReused17, bodyCopied], some (.hostIncoherent 17)),
+   (.listLiteral [aliasCopied, bodyCopied], some (.aliasDeclarationConflict "F" "G")),
+   (.listLiteral [kindCopied, bodyCopied], some (.aliasDeclarationFieldConflict "G" (.kind true))),
+   (.listLiteral [identityReused, bodyCopied], some (.propertyIdentityConflict 970 "P" "P")),
+   (.listLiteral [stepHeld .keptBuiltin, bodyCopied], some .internalFilterVerdict),
+   (.listLiteral [noOutput, bodyCopied], some (.algorithmBodyConflict .output)),
+   (.listLiteral [bodyCopied, noOutput], some (.algorithmBodyConflict .output))]
+
+def structureFixtures : List Expr := structureCases.map Prod.fst
+
+-- Raw and identified, every fixture: the current check refuses with exactly its violation or admits it,
+-- and so do the entry from two entry states and the public run.
+#guard structureCases.all fun (e, expected) =>
+  [e, (identifyPropertyExpr e).run' 0].all fun t =>
+    match expected with
+    | some v => checkRefuses t v && refuses t v.toError
+    | none => checkAccepts t && accepts t
+#guard structureCases.all fun (e, expected) =>
+  match expected with
+  | some v => runRefuses e v.toError
+  | none => true
+-- Raw and identified, every fixture: the earlier comparisons hold on them as well.
+#guard structureFixtures.all fun e =>
+  agreesWithFormer e && materializerOverFormer e && currentOverTargetOnly e && stepAdmittingOverIdentityTrusting e &&
+    structureTrustingOverStepAdmitting e && structureTrustingAlgorithmOverStepAdmitting e
+#guard structureFixtures.all fun e =>
+  let i := (identifyPropertyExpr e).run' 0
+  agreesWithFormer i && materializerOverFormer i && currentOverTargetOnly i && stepAdmittingOverIdentityTrusting i &&
+    structureTrustingOverStepAdmitting i && structureTrustingAlgorithmOverStepAdmitting i
+-- Raw and identified, every fixture: the declaration structure rules are the only difference from the
+-- check before them, for the program check and the algorithm-level check with their entries. They apply
+-- exactly where the fixture's violation is a declaration structure violation: one view token, an
+-- unmarked owner or a mixed one for two open lists, one declaration for two bodies (view tokens do not
+-- separate bodies), the open rule before the body rule, and the body rule before the walk on either side
+-- of it. The former check admitted the witnesses and reported the walk violation of the last two.
+#guard structureFixtures.all fun e => currentOverStructureTrusting e && currentAlgorithmOverStructureTrusting e
+#guard structureFixtures.all fun e =>
+  let i := (identifyPropertyExpr e).run' 0
+  currentOverStructureTrusting i && currentAlgorithmOverStructureTrusting i
+open KatLang.DeclarationStructureAdmission in
+#guard structureCases.all fun (e, expected) =>
+  let structural := match expected with
+    | some (.ownerOpensConflict _) | some (.algorithmBodyConflict _) => expected
+    | _ => none
+  reprStr (structureRefusal? e) == reprStr structural &&
+    reprStr (structureRefusal? ((identifyPropertyExpr e).run' 0)) == reprStr structural
+open KatLang.DeclarationStructureAdmission in
+#guard (structureFixtures.filter fun e => (structureRefusal? e).isSome).length == 8 &&
+  (structureTrustingCheckProgramAdmission opensShared).toBool &&
+  (structureTrustingCheckProgramAdmission bodyCopied).toBool &&
+  reprStr (structureTrustingCheckProgramAdmission (.listLiteral [noOutput, bodyCopied])) ==
+    reprStr (Except.error .explicitParamsRequireOutput : Except AdmissionViolation Unit)
 
 /-! ## Admission in `runResultM` and the corpus `runCountedM` definitions
 
@@ -1255,21 +1437,22 @@ def incomingFixtures : List Expr :=
     mixedDefects.map Prod.fst
 
 /-- Every fixture of this module. -/
-def allFixtures : List Expr := fixtures ++ stepFixtures ++ incomingFixtures
+def allFixtures : List Expr := fixtures ++ stepFixtures ++ structureFixtures ++ incomingFixtures
 
 -- Every fixture, malformed host-built trees included: the prefix decides it as the pure admission of
 -- the RECEIVED program decides it (the incoming check, then the check of the identified tree),
 -- refusing with the public run's error before its run starts.
 #guard allFixtures.all fun e => if admitsReceived e then prefixAdmits e && prefixRunsIdentified e else prefixRefuses e
--- Both outcomes occur: fourteen fixtures are admitted (among them `ownM`, the alias declaration field
+-- Both outcomes occur: seventeen fixtures are admitted (among them `ownM`, the alias declaration field
 -- rule's two controls, a fresh identity and an unchanged copy whose own member carries one property
 -- identity, the declaration identity rules' three controls, the incoming check's three controls, the
--- unchanged copy whose own member carries no identity, and the internal step rule's three controls:
+-- unchanged copy whose own member carries no identity, the internal step rule's three controls:
 -- `similarNames`, `incrementWorksheet` and `publicPipeline`; `otherInternalSteps` is no longer among
--- them); ten hold an activated host level, and of those the four without another defect have an
+-- them; and the declaration structure rules' three controls: distinct view tokens, fresh declarations
+-- and one body repeated under one declaration); ten hold an activated host level, and of those the four without another defect have an
 -- identified tree the public admission check accepts: the former public run evaluated them, and the
 -- current one refuses them.
-#guard (allFixtures.filter admitsReceived).length == 14
+#guard (allFixtures.filter admitsReceived).length == 17
 #guard (allFixtures.filter (·.holdsActivatedHostLevel)).length == 10
 #guard (allFixtures.filter fun e => e.holdsActivatedHostLevel && admitsIdentified e).map reprStr ==
   [hostWithActivation, activatedGrandparent, activatedInProperty, activatedInOpen].map reprStr
@@ -1353,14 +1536,15 @@ open KatLang.IdentityCoherenceAdmission in
   | _ => false
 #guard prefixRefuses viewsUnmarked
 
-open KatLang.InternalStepAdmission in
-/-- Compare the current prefix with the one before the internal step rule (owner decision of
-    2026-12-08, option 4), from two entry states: a received program whose new diagnostic applies
+open KatLang.InternalStepAdmission KatLang.DeclarationStructureAdmission in
+/-- Compare the prefix after the internal step rule (owner decision of 2026-12-08, option 4) and before
+    the declaration structure rules (`DeclarationStructureAdmission`) with the one before the internal
+    step rule, from two entry states: a received program whose new diagnostic applies
     (`receivedStepRefusal?`) is refused with its error and the entry state, and every other program has
     the former outcome and final state. -/
-def currentOverStepAdmittingPrefix (e : Expr) : Bool :=
+def structureTrustingOverStepAdmittingPrefix (e : Expr) : Bool :=
   let old := stepAdmittingWithAdmittedProgram e probeRun
-  let new := withAdmittedProgram e probeRun
+  let new := structureTrustingWithAdmittedProgram e probeRun
   match receivedStepRefusal? e with
   | some v =>
     reprStr (new.runState EvalState.empty) ==
@@ -1371,7 +1555,7 @@ def currentOverStepAdmittingPrefix (e : Expr) : Bool :=
       reprStr (old.runState busy) == reprStr (new.runState busy)
 
 -- Every fixture: the internal step rule is the only difference from the prefix before it.
-#guard allFixtures.all currentOverStepAdmittingPrefix
+#guard allFixtures.all structureTrustingOverStepAdmittingPrefix
 open KatLang.InternalStepAdmission in
 -- The former prefix reached the run with the three uncalled steps of `otherInternalSteps` and with
 -- each placement of the map element, filter verdict and take verdict steps; the current one refuses
@@ -1384,6 +1568,33 @@ open KatLang.InternalStepAdmission in
     | (.ok 42, t) => t.tickCounter == 105
     | _ => false
 #guard prefixRefuses otherInternalSteps
+open KatLang.DeclarationStructureAdmission in
+/-- Compare the current prefix with the one before the declaration structure rules (the owner decision
+    of 2026-12-08 on declaration structure, option 4), from two entry states: a received program whose
+    new diagnostic applies (`receivedStructureRefusal?`) is refused with its error and the entry state, and
+    every other program has the former outcome and final state. -/
+def currentOverStructureTrustingPrefix (e : Expr) : Bool :=
+  let old := structureTrustingWithAdmittedProgram e probeRun
+  let new := withAdmittedProgram e probeRun
+  match receivedStructureRefusal? e with
+  | some v =>
+    reprStr (new.runState EvalState.empty) ==
+        reprStr ((Except.error v.toError : Except Error Nat), EvalState.empty) &&
+      reprStr (new.runState busy) == reprStr ((Except.error v.toError : Except Error Nat), busy)
+  | none =>
+    reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
+      reprStr (old.runState busy) == reprStr (new.runState busy)
+
+-- Every fixture: the declaration structure rules are the only difference from the prefix before them.
+#guard allFixtures.all currentOverStructureTrustingPrefix
+open KatLang.DeclarationStructureAdmission in
+-- The former prefix reached the run with one view token, an unmarked owner and a mixed one for two open
+-- lists and with one declaration for two bodies; the current one refuses them before the run starts.
+#guard [opensShared, opensFixture (.shared 990) (.shared 990), opensFixture (.sharedView 990 1) (.shared 990),
+    bodyCopied, bodyFixture 10 20 (.sharedView 991 1) (.sharedView 991 2)].all fun e =>
+  (match (structureTrustingWithAdmittedProgram e probeRun).runState busy with
+   | (.ok 42, t) => t.tickCounter == 105
+   | _ => false) && prefixRefuses e
 open KatLang.HostActivationAdmission in
 -- The former prefix started its run on `hostWithActivation`; the current one refuses it.
 #guard match (identifiedOnlyWithAdmittedProgram hostWithActivation probeRun).runState busy with
@@ -1442,12 +1653,13 @@ example (e : Expr) : Passes (validateExplicitParamOutputInvariantExpr e) ↔ Adm
   ⟨fun h => (validate_ok_iff e EvalState.empty).1 (h _), fun h s => (validate_ok_iff e s).2 h⟩
 
 -- The current admitted set requires clean host provenance, agreeing alias declaration fields, coherent
--- declaration identities and the absence of every internal pipeline step (owner decision of 2026-12-08,
--- option 4; formerly only of the materializer).
+-- declaration identities, the absence of every internal pipeline step (owner decision of 2026-12-08,
+-- option 4; formerly only of the materializer) and a declaration structure that agrees with the
+-- declaration identities (the owner decision of 2026-12-08 on declaration structure, option 4).
 example (e : Expr) :
     (TypedAdmission.untypedHostProvenanceViolation? e = none ∧ aliasDeclarationFieldViolation? e = none ∧
       declarationIdentityViolation? e = none ∧ internalStepViolation? e = none ∧
-      AdmittedExpr e [] e.aliasCount) ↔ Admitted e := by
+      declarationStructureViolation? e = none ∧ AdmittedExpr e [] e.aliasCount) ↔ Admitted e := by
   unfold Admitted
   have h := TypedAdmission.untypedHostProvenanceViolation_eq e
   cases h₁ : TypedAdmission.untypedHostProvenanceViolation? e <;>

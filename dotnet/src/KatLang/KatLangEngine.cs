@@ -947,6 +947,7 @@ public static class KatLangEngine
             options?.EvaluationLimits,
             hostOperations,
             options?.RandomSeed,
+            compilerOutput: true,
             cancellationToken: evaluationCancellationToken);
 
         return AttachPropertyObservations(
@@ -1082,6 +1083,7 @@ public static class KatLangEngine
             hostOperations,
             options?.RandomSeed,
             treeRequiresAsyncEvaluation,
+            compilerOutput: true,
             evaluationCancellationToken).ConfigureAwait(false);
 
         return AttachPropertyObservations(

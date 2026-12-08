@@ -1,3 +1,6 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+
 namespace KatLang;
 
 /// <summary>
@@ -45,9 +48,11 @@ internal static class AliasDeclarationTargets
     /// Whether two alias targets are ONE WRITTEN TARGET: the same expression structure, compared
     /// field by field as the Lean encoder reads it (source positions and front-end metadata take no
     /// part), where an algorithm written in a target is the same block exactly when it is the same
-    /// declaration (a builtin: the same builtin). An equivalence relation. Lean: <c>aliasTargetsAgree</c>.
+    /// declaration (a builtin: the same builtin). The standalone body check also compares decimal
+    /// literal representations. Lean: <c>aliasTargetsAgree</c>.
     /// </summary>
-    internal static bool SameWrittenTarget(Expr left, Expr right, ValidationWork? work = null)
+    internal static bool SameWrittenTarget(Expr left, Expr right, ValidationWork? work = null,
+        bool compareLiteralRepresentation = false)
     {
         if (ReferenceEquals(left, right))
             return true;
@@ -64,7 +69,9 @@ internal static class AliasDeclarationTargets
 
             var same = a switch
             {
-                Expr.Num num => b is Expr.Num other && num.Value.Equals(other.Value),
+                Expr.Num num => b is Expr.Num other && (compareLiteralRepresentation
+                    ? SameLiteralRepresentation(num.Value, other.Value)
+                    : num.Value.Equals(other.Value)),
                 Expr.StringLiteral text => b is Expr.StringLiteral other && string.Equals(text.Value, other.Value, StringComparison.Ordinal),
                 Expr.BoolLiteral flag => b is Expr.BoolLiteral other && flag.Value == other.Value,
                 Expr.EmptySequence empty => b is Expr.EmptySequence other && empty.Depth == other.Depth,
@@ -98,8 +105,12 @@ internal static class AliasDeclarationTargets
         return true;
     }
 
+    // Decimal128 equality compares numeric values. A written literal also carries its quantum and sign.
+    internal static bool SameLiteralRepresentation(Decimal128 left, Decimal128 right)
+        => Unsafe.BitCast<Decimal128, UInt128>(left) == Unsafe.BitCast<Decimal128, UInt128>(right);
+
     // A block in a target is its declaration (Lean: `Expr.writtenTargetView`); a builtin has none and is its builtin.
-    private static bool SameBlock(Algorithm left, Algorithm right)
+    internal static bool SameBlock(Algorithm left, Algorithm right)
         => left is Algorithm.Builtin builtin
             ? right is Algorithm.Builtin other && builtin.Id == other.Id
             : right is not Algorithm.Builtin && left.Declaration is { } declaration && ReferenceEquals(declaration, right.Declaration);
@@ -113,7 +124,7 @@ internal static class AliasDeclarationTargets
     {
         if (first.IsReference != next.IsReference)
             return AliasDeclarationField.Kind;
-        if (!SameOpens(first.Opens, next.Opens, work))
+        if (!SameWrittenTargets(first.Opens, next.Opens, work))
             return AliasDeclarationField.Opens;
         if (!SameDeclarations(first.Properties, next.Properties, work))
             return AliasDeclarationField.Declarations;
@@ -121,7 +132,8 @@ internal static class AliasDeclarationTargets
     }
 
     // Lean: `aliasExprListsAgree`, position by position.
-    private static bool SameOpens(IReadOnlyList<Expr> left, IReadOnlyList<Expr> right, ValidationWork? work)
+    internal static bool SameWrittenTargets(IReadOnlyList<Expr> left, IReadOnlyList<Expr> right,
+        ValidationWork? work, bool compareLiteralRepresentation = false)
     {
         if (ReferenceEquals(left, right))
             return true;
@@ -130,7 +142,7 @@ internal static class AliasDeclarationTargets
         for (var index = 0; index < left.Count; index++)
         {
             work?.Step();
-            if (!SameWrittenTarget(left[index], right[index], work))
+            if (!SameWrittenTarget(left[index], right[index], work, compareLiteralRepresentation))
                 return false;
         }
         return true;

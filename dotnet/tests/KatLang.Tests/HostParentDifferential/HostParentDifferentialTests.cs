@@ -62,7 +62,7 @@ public class HostParentDifferentialTests
         Assert.Contains("\nimport CoreTests.HostParentDifferential\n", root, StringComparison.Ordinal);
     }
 
-    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the held member call HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27, the Invoke() executions' callees HP-28, and the source witnesses of three alias studies: the retained alias with no property of its own HP-29 (R-1), the VALUE terminal's second chase over a dot-result receiver HP-30 and the alias chases under nested activations HP-31, the source witnesses of the `.Algorithm` route classification HP-32, the duplicate refusal of the structural parent search HP-33, the alias declaration rule HP-34, the host-built runtime-row aliases whose `.Algorithm` route selects a declared member HP-35, the alias declaration rule's written-target comparison constructor by constructor HP-36, its declaration fields HP-37, the open walk's views of one admitted alias declaration HP-38, Option K's worksheet with its two successful controls HP-39, the duplicate refusal of a direct member selection HP-40, and the body admission's duplicate before a missing output HP-41.</summary>
+    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the held member call HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27, the Invoke() executions' callees HP-28, and the source witnesses of three alias studies: the retained alias with no property of its own HP-29 (R-1), the VALUE terminal's second chase over a dot-result receiver HP-30 and the alias chases under nested activations HP-31, the source witnesses of the `.Algorithm` route classification HP-32, the duplicate refusal of the structural parent search HP-33, the alias declaration rule HP-34, the host-built runtime-row aliases whose `.Algorithm` route selects a declared member HP-35, the alias declaration rule's written-target comparison constructor by constructor HP-36, its declaration fields HP-37, the open walk's views of one admitted alias declaration HP-38, Option K's worksheet with its two successful controls HP-39, the duplicate refusal of a direct member selection HP-40, the body admission's duplicate before a missing output HP-41, and the declaration structure rules HP-42.</summary>
     [Fact]
     public void CorpusIds_AreStableUnique_AndCoverTheWholeMatrix()
     {
@@ -71,7 +71,7 @@ public class HostParentDifferentialTests
         Assert.Equal(cases.Count, cases.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(cases.Count, cases.Select(c => c.LeanName).Distinct(StringComparer.Ordinal).Count());
         var families = cases.Select(c => c.Id[..5]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(Enumerable.Range(1, 41).Select(n => $"HP-{n:00}"), families);
+        Assert.Equal(Enumerable.Range(1, 42).Select(n => $"HP-{n:00}"), families);
         Assert.All(cases, c => Assert.False(string.IsNullOrWhiteSpace(c.Description), c.Id));
     }
 
@@ -127,11 +127,15 @@ public class HostParentDifferentialTests
     /// on its five successes HP-40m…q, bringing the floors to 409 and 453. Neither family has a pre-wired parent. The body admission
     /// order HP-41 adds three comparable failures, raising the comparable floor to 412; it has no success and no pre-wired parent.
     /// The held member call's WC4 and its two plans of one path text HP-25u/v/w add three comparable failures, raising the
-    /// comparable floor to 415; none succeeds or has a pre-wired parent.)
+    /// comparable floor to 415; none succeeds or has a pre-wired parent. The algorithm body rule (owner decision of
+    /// 2026-12-08, option 4) turned DECON-CACHE-2's HP-15a…e into comparable failures, refused in both engines; their
+    /// constructed-anew twins HP-15f…j and the declaration structure rules' witnesses and controls HP-42 raise the comparable
+    /// floor to 429, the pre-wired floor to 137 (HP-42g) and, with the twins' and HP-42a/e/f/g/h/i's successes, the
+    /// success-cache-guard floor to 471.)
     /// </summary>
-    private const int MinimumComparableCases = 415;
-    private const int MinimumComparableCasesWithPreWiredParents = 136;
-    private const int MinimumSuccessCacheGuards = 453;
+    private const int MinimumComparableCases = 429;
+    private const int MinimumComparableCasesWithPreWiredParents = 137;
+    private const int MinimumSuccessCacheGuards = 471;
 
     private const string ComparableMetric = "comparable";
     private const string PreWiredMetric = "pre-wired";
@@ -271,6 +275,9 @@ public class HostParentDifferentialTests
         ("HP-13c", []), ("HP-13d", []), ("HP-13e", []), ("HP-13m", ["M"]),
         ("HP-14b", ["F"]), ("HP-14g", []), ("HP-14i", ["R"]), ("HP-14k", []), ("HP-14l", []), ("HP-14o", []),
         ("HP-14s", []), ("HP-14t", []), ("HP-14u", []),
+        // The algorithm body rule (owner decision of 2026-12-08, option 4) refuses DECON-CACHE-2's record copies that change a
+        // written body under its declaration, before anything is published.
+        ("HP-15a", ["a", "c"]), ("HP-15b", ["a", "c"]), ("HP-15c", ["a", "c"]), ("HP-15d", ["a", "c"]), ("HP-15e", ["a", "c"]),
         ("HP-16a", ["X"]), ("HP-16b", ["P", "Run"]), ("HP-16c", ["P", "Run"]),
         // EXPORTED-DETACHED: the mis-exposed trees are refused, and publish nothing under the false key.
         ("HP-18a", ["P"]), ("HP-18b", ["P"]), ("HP-18c", ["P"]), ("HP-18d", ["P"]), ("HP-18e", ["P"]), ("HP-18f", ["P"]),
@@ -380,6 +387,8 @@ public class HostParentDifferentialTests
         // The body admission order: the property read and the anonymous row refuse D before the missing output, and the
         // explicit call reports the missing output before the admission, each before anything is published.
         ("HP-41a", ["D", "Mid"]), ("HP-41b", ["D"]), ("HP-41c", ["D", "Mid"]),
+        // The algorithm body rule's refusals: an output row, a parameter list and a branch list changed in a record copy.
+        ("HP-42b", ["A", "B"]), ("HP-42c", ["F", "G"]), ("HP-42d", ["F", "G"]),
     ];
 
     /// <summary>

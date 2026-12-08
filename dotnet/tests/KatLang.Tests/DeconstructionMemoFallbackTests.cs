@@ -51,11 +51,15 @@ public class DeconstructionMemoFallbackTests
         var body = Assert.IsType<Algorithm.User>(root.Properties.Single(p => p.Name == "a").Value);
         var call = Assert.IsType<Expr.Call>(Assert.Single(body.Output));
         var helper = Assert.IsType<Algorithm.User>(Assert.IsType<Expr.AlgorithmExpr>(call.Function).Algorithm);
-        var changed = helper with
+        // The changed helper is a new declaration that keeps the target's group token: `a` still holds the original
+        // helper, and a `with` copy with another body would be a second body of its declaration (refused before
+        // evaluation by the algorithm body rule, owner decision of 2026-12-08, option 4).
+        var changed = DeconstructionMemoEligibilityTests.Changed(helper with
         {
             ParameterPatterns = [new CaptureParameterPattern("unused"), new CaptureParameterPattern("tail", Kind: ParameterKind.Collecting)],
             Output = [new Expr.Param("tail")],
-        };
+        }, fresh: true);
+        Assert.NotNull(changed.AssignmentDeconstructionTarget);
         Algorithm.User Program(Algorithm.User callee) => root with
         {
             Properties = [.. root.Properties, new Property("H", callee)],

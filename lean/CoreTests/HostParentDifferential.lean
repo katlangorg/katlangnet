@@ -48,8 +48,8 @@ below pin one-step mutations of five witnesses' events and three witnesses' evid
 LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
-- corpus cases: 415
-- comparable cases: 415
+- corpus cases: 429
+- comparable cases: 429
 - known divergences, pinned on both sides and excluded from comparison: 0
 
 Regenerate from the repo root with:
@@ -2574,59 +2574,104 @@ def hp_14v : Expr :=
 -- HP-15a: a deconstruction helper copied over another argument, copy read first (H04)
 def hp_15a : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.num 1, .num 2])]), privateProp "a" (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"]))) [.resolve "$deconstruct$0"])])), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "q" (alg [] [] [] [(.capture [.num 7, .num 8])]), privateProp "c" (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"]))) [.resolve "q"])]))] [.resolve "c", .resolve "a"]))
-#guard obs hp_15a == "ok raw=S[7, 1] n=2"
-#guard structural hp_15a == some "kl-struct-v1:3:n3:7e0n3:1e0s2:0,1,;"
-#guard cacheEntries hp_15a "$deconstruct$0" == some 1
-#guard cacheEntries hp_15a "a" == some 1
-#guard cacheEntries hp_15a "c" == some 1
-#guard cacheEntries hp_15a "q" == some 1
-#guard cacheTotal hp_15a == some 4
+#guard obs hp_15a == "err illegalInEval"
+#guard cacheEntries hp_15a "a" == some 0
+#guard cacheEntries hp_15a "c" == some 0
+#guard cacheTotal hp_15a == some 0
 #guard heldPlanEvents hp_15a == some []
 
 -- HP-15b: a deconstruction helper copied over another argument, original read first (H05)
 def hp_15b : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.num 1, .num 2])]), privateProp "a" (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"]))) [.resolve "$deconstruct$0"])])), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "q" (alg [] [] [] [(.capture [.num 7, .num 8])]), privateProp "c" (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"]))) [.resolve "q"])]))] [.resolve "a", .resolve "c"]))
-#guard obs hp_15b == "ok raw=S[1, 7] n=2"
-#guard structural hp_15b == some "kl-struct-v1:3:n3:1e0n3:7e0s2:0,1,;"
-#guard cacheEntries hp_15b "$deconstruct$0" == some 1
-#guard cacheEntries hp_15b "a" == some 1
-#guard cacheEntries hp_15b "c" == some 1
-#guard cacheEntries hp_15b "q" == some 1
-#guard cacheTotal hp_15b == some 4
+#guard obs hp_15b == "err illegalInEval"
+#guard cacheEntries hp_15b "a" == some 0
+#guard cacheEntries hp_15b "c" == some 0
+#guard cacheTotal hp_15b == some 0
 #guard heldPlanEvents hp_15b == some []
 
 -- HP-15c: a deconstruction helper copy with a changed unpacking pattern, copy read first (V05)
 def hp_15c : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.listLiteral [.num 1]), .num 2])]), privateProp "a" (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"]))) [.resolve "$deconstruct$0"])])), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "c" (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameterPatterns [.unpacking [.listValue [.capture { name := "a" }], .capture { name := "b" }]] [] [] [.param "a"]))) [.resolve "$deconstruct$0"])]))] [.resolve "c", .resolve "a"]))
-#guard obs hp_15c == "ok raw=S[1, L[1]] n=2"
-#guard structural hp_15c == some "kl-struct-v1:3:n3:1e0l1:0,;s2:0,1,;"
-#guard cacheEntries hp_15c "$deconstruct$0" == some 1
-#guard cacheEntries hp_15c "a" == some 1
-#guard cacheEntries hp_15c "c" == some 1
-#guard cacheTotal hp_15c == some 3
+#guard obs hp_15c == "err illegalInEval"
+#guard cacheEntries hp_15c "a" == some 0
+#guard cacheEntries hp_15c "c" == some 0
+#guard cacheTotal hp_15c == some 0
 #guard heldPlanEvents hp_15c == some []
 
 -- HP-15d: a deconstruction helper copy with a changed unpacking pattern, original read first (V06)
 def hp_15d : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.listLiteral [.num 1]), .num 2])]), privateProp "a" (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"]))) [.resolve "$deconstruct$0"])])), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "c" (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameterPatterns [.unpacking [.listValue [.capture { name := "a" }], .capture { name := "b" }]] [] [] [.param "a"]))) [.resolve "$deconstruct$0"])]))] [.resolve "a", .resolve "c"]))
-#guard obs hp_15d == "ok raw=S[L[1], 1] n=2"
-#guard structural hp_15d == some "kl-struct-v1:3:n3:1e0l1:0,;s2:1,0,;"
-#guard cacheEntries hp_15d "$deconstruct$0" == some 1
-#guard cacheEntries hp_15d "a" == some 1
-#guard cacheEntries hp_15d "c" == some 1
-#guard cacheTotal hp_15d == some 3
+#guard obs hp_15d == "err illegalInEval"
+#guard cacheEntries hp_15d "a" == some 0
+#guard cacheEntries hp_15d "c" == some 0
+#guard cacheTotal hp_15d == some 0
 #guard heldPlanEvents hp_15d == some []
 
 -- HP-15e: a deconstruction target body copied with a local shadowing source (V07)
 def hp_15e : Expr :=
   (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 5 2)) (alg [] [] [privateProp "$deconstruct$0" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [(.capture [.num 1, .num 2])])), privateProp "a" (Algorithm.withDeclarationId (some (.sharedView 2 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 1 0)) (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"]))) [.resolve "$deconstruct$0"])])), privateProp "b" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 3 0)) (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"]))) [.resolve "$deconstruct$0"])])), privateProp "c" (Algorithm.withDeclarationId (some (.sharedView 2 1)) (alg [] [] [privateProp "$deconstruct$0" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 7, .num 8]))] [(.call (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 1 0)) (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"]))) [.resolve "$deconstruct$0"])]))] [.resolve "a", .resolve "c"])))
-#guard obs hp_15e == "ok raw=S[1, 7] n=2"
-#guard structural hp_15e == some "kl-struct-v1:3:n3:1e0n3:7e0s2:0,1,;"
-#guard cacheEntries hp_15e "$deconstruct$0" == some 2
-#guard cacheEntries hp_15e "a" == some 1
-#guard cacheEntries hp_15e "c" == some 1
-#guard cacheTotal hp_15e == some 4
+#guard obs hp_15e == "err illegalInEval"
+#guard cacheEntries hp_15e "a" == some 0
+#guard cacheEntries hp_15e "c" == some 0
+#guard cacheTotal hp_15e == some 0
 #guard heldPlanEvents hp_15e == some []
+
+-- HP-15f: HP-15a with the changed target body constructed anew (H04-NEW)
+def hp_15f : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.num 1, .num 2])]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"]))) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "q" (alg [] [] [] [(.capture [.num 7, .num 8])]), privateProp "c" (alg [] [] [] [(.call (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"]))) [.resolve "q"])])] [.resolve "c", .resolve "a"]))
+#guard obs hp_15f == "ok raw=S[7, 1] n=2"
+#guard structural hp_15f == some "kl-struct-v1:3:n3:7e0n3:1e0s2:0,1,;"
+#guard cacheEntries hp_15f "$deconstruct$0" == some 1
+#guard cacheEntries hp_15f "a" == some 1
+#guard cacheEntries hp_15f "c" == some 1
+#guard cacheEntries hp_15f "q" == some 1
+#guard cacheTotal hp_15f == some 4
+#guard heldPlanEvents hp_15f == some []
+
+-- HP-15g: HP-15b with the changed target body constructed anew (H05-NEW)
+def hp_15g : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.num 1, .num 2])]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"]))) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "q" (alg [] [] [] [(.capture [.num 7, .num 8])]), privateProp "c" (alg [] [] [] [(.call (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"]))) [.resolve "q"])])] [.resolve "a", .resolve "c"]))
+#guard obs hp_15g == "ok raw=S[1, 7] n=2"
+#guard structural hp_15g == some "kl-struct-v1:3:n3:1e0n3:7e0s2:0,1,;"
+#guard cacheEntries hp_15g "$deconstruct$0" == some 1
+#guard cacheEntries hp_15g "a" == some 1
+#guard cacheEntries hp_15g "c" == some 1
+#guard cacheEntries hp_15g "q" == some 1
+#guard cacheTotal hp_15g == some 4
+#guard heldPlanEvents hp_15g == some []
+
+-- HP-15h: HP-15c with the changed helper and its caller constructed anew (V05-NEW)
+def hp_15h : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.listLiteral [.num 1]), .num 2])]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "c" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.listValue [.capture { name := "a" }], .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])])] [.resolve "c", .resolve "a"]))
+#guard obs hp_15h == "ok raw=S[1, L[1]] n=2"
+#guard structural hp_15h == some "kl-struct-v1:3:n3:1e0l1:0,;s2:0,1,;"
+#guard cacheEntries hp_15h "$deconstruct$0" == some 1
+#guard cacheEntries hp_15h "a" == some 1
+#guard cacheEntries hp_15h "c" == some 1
+#guard cacheTotal hp_15h == some 3
+#guard heldPlanEvents hp_15h == some []
+
+-- HP-15i: HP-15d with the changed helper and its caller constructed anew (V06-NEW)
+def hp_15i : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.listLiteral [.num 1]), .num 2])]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "c" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.listValue [.capture { name := "a" }], .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])])] [.resolve "a", .resolve "c"]))
+#guard obs hp_15i == "ok raw=S[L[1], 1] n=2"
+#guard structural hp_15i == some "kl-struct-v1:3:n3:1e0l1:0,;s2:1,0,;"
+#guard cacheEntries hp_15i "$deconstruct$0" == some 1
+#guard cacheEntries hp_15i "a" == some 1
+#guard cacheEntries hp_15i "c" == some 1
+#guard cacheTotal hp_15i == some 3
+#guard heldPlanEvents hp_15i == some []
+
+-- HP-15j: HP-15e with the local shadowing source constructed anew (V07-NEW)
+def hp_15j : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 6 2)) (alg [] [] [privateProp "$deconstruct$0" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [(.capture [.num 1, .num 2])])), privateProp "a" (Algorithm.withDeclarationId (some (.sharedView 2 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 1 0)) (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"]))) [.resolve "$deconstruct$0"])])), privateProp "b" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 3 0)) (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"]))) [.resolve "$deconstruct$0"])])), privateProp "c" (Algorithm.withDeclarationId (some (.sharedView 2 1)) (alg [] [] [privateProp "$deconstruct$0" (Algorithm.withDeclarationId (some (.sharedView 5 0)) (alg [] [] [] [.num 7, .num 8]))] [(.call (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 1 0)) (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"]))) [.resolve "$deconstruct$0"])]))] [.resolve "a", .resolve "c"])))
+#guard obs hp_15j == "ok raw=S[1, 7] n=2"
+#guard structural hp_15j == some "kl-struct-v1:3:n3:1e0n3:7e0s2:0,1,;"
+#guard cacheEntries hp_15j "$deconstruct$0" == some 2
+#guard cacheEntries hp_15j "a" == some 1
+#guard cacheEntries hp_15j "c" == some 1
+#guard cacheTotal hp_15j == some 4
+#guard heldPlanEvents hp_15j == some []
 
 -- HP-16a: a run that fails after X = 7 was published keeps the entry (rows X, 1 / 0)
 def hp_16a : Expr :=
@@ -7039,6 +7084,99 @@ def hp_41c : Expr :=
 #guard cacheTotal hp_41c == some 0
 #guard heldPlanEvents hp_41c == some []
 
+-- HP-42a: owner opens: G opens L and its copy H opens R (distinct views of one declaration): G, H read X as (10, 20)
+def hp_42a : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 5 5)) (alg [] [] [privateProp "L" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 10]))] [])), privateProp "R" (Algorithm.withDeclarationId (some (.sharedView 3 2)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 2 0)) (alg [] [] [] [.num 20]))] [])), privateProp "G" (Algorithm.withDeclarationId (some (.sharedView 4 3)) (alg [] [.resolve "L"] [] [.resolve "X"])), privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 4 4)) (alg [] [.resolve "R"] [] [.resolve "X"]))] [.resolve "G", .resolve "H"])))
+#guard obs hp_42a == "ok raw=S[10, 20] n=2"
+#guard structural hp_42a == some "kl-struct-v1:3:n3:1e1n3:2e1s2:0,1,;"
+#guard cacheEntries hp_42a "G" == some 1
+#guard cacheEntries hp_42a "H" == some 1
+#guard cacheEntries hp_42a "X" == some 2
+#guard cacheTotal hp_42a == some 4
+#guard heldPlanEvents hp_42a == some []
+
+-- HP-42b: algorithm body: A = 10 and its copy B = 20 keeping A's declaration are refused before evaluation
+def hp_42b : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.num 10])), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.num 20]))] [.resolve "A", .resolve "B"]))
+#guard obs hp_42b == "err illegalInEval"
+#guard cacheEntries hp_42b "A" == some 0
+#guard cacheEntries hp_42b "B" == some 0
+#guard cacheTotal hp_42b == some 0
+#guard heldPlanEvents hp_42b == some []
+
+-- HP-42c: algorithm body: F(x) = x and its copy G(y) = x keeping F's declaration are refused before evaluation
+def hp_42c : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (alg ["x"] [] [] [.param "x"])), privateProp "G" (Algorithm.withDeclarationId (some (.shared 0)) (alg ["y"] [] [] [.param "x"]))] [(.call (.resolve "F") [.num 1]), (.call (.resolve "G") [.num 1])]))
+#guard obs hp_42c == "err illegalInEval"
+#guard cacheEntries hp_42c "F" == some 0
+#guard cacheEntries hp_42c "G" == some 0
+#guard cacheTotal hp_42c == some 0
+#guard heldPlanEvents hp_42c == some []
+
+-- HP-42d: algorithm body: a clause family and its copy with another branch list keeping its declaration are refused before evaluation
+def hp_42d : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 10])⟩, ⟨.bind "x", (alg [] [] [] [.num 20])⟩])), privateProp "G" (Algorithm.withDeclarationId (some (.shared 0)) (.conditional none [] [⟨.bind "x", (alg [] [] [] [.num 30])⟩]))] [(.call (.resolve "F") [.num 0]), (.call (.resolve "G") [.num 0])]))
+#guard obs hp_42d == "err illegalInEval"
+#guard cacheEntries hp_42d "F" == some 0
+#guard cacheEntries hp_42d "G" == some 0
+#guard cacheTotal hp_42d == some 0
+#guard heldPlanEvents hp_42d == some []
+
+-- HP-42e: algorithm body: A = 10 and B = 20 constructed anew are two declarations: A, B is (10, 20)
+def hp_42e : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 10]), privateProp "B" (alg [] [] [] [.num 20])] [.resolve "A", .resolve "B"]))
+#guard obs hp_42e == "ok raw=S[10, 20] n=2"
+#guard structural hp_42e == some "kl-struct-v1:3:n3:1e1n3:2e1s2:0,1,;"
+#guard cacheEntries hp_42e "A" == some 1
+#guard cacheEntries hp_42e "B" == some 1
+#guard cacheTotal hp_42e == some 2
+#guard heldPlanEvents hp_42e == some []
+
+-- HP-42f: control: A = 10 held as A and B, and an unchanged copy C, are one body: (10, 10, 10)
+def hp_42f : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.num 10])), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.num 10])), privateProp "C" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.num 10]))] [.resolve "A", .resolve "B", .resolve "C"]))
+#guard obs hp_42f == "ok raw=S[10, 10, 10] n=3"
+#guard structural hp_42f == some "kl-struct-v1:2:n3:1e1s3:0,0,0,;"
+#guard cacheEntries hp_42f "A" == some 1
+#guard cacheEntries hp_42f "B" == some 1
+#guard cacheEntries hp_42f "C" == some 1
+#guard cacheTotal hp_42f == some 3
+#guard heldPlanEvents hp_42f == some []
+
+-- HP-42g: control: an opened block under a pre-wired host parent with V = 10 and its copy under one with V = 20 keep one body: RunA, RunB is (10, 20)
+def hp_42g : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 5 3)) (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 2 1)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "V" (Algorithm.withDeclarationId (some (.sharedView 1 0)) (alg [] [] [] [.num 10]))] [] [] none (some (.host 0)))) (alg [] [] [publicProp "RunA" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.resolve "V"]))] [])))), (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 2 2)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "V" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [.num 20]))] [] [] none (some (.host 1)))) (alg [] [] [publicProp "RunB" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (alg [] [] [] [.resolve "V"]))] []))))] [] [.resolve "RunA", .resolve "RunB"])))
+#guard obs hp_42g == "ok raw=S[10, 20] n=2"
+#guard structural hp_42g == some "kl-struct-v1:3:n3:1e1n3:2e1s2:0,1,;"
+#guard cacheEntries hp_42g "RunA" == some 1
+#guard cacheEntries hp_42g "RunB" == some 1
+#guard cacheEntries hp_42g "V" == some 2
+#guard cacheTotal hp_42g == some 4
+#guard heldPlanEvents hp_42g == some []
+
+-- HP-42h: control: A = P with its own P = 1 and its copy with its own P = 2 are two views of one body: (1, 2)
+def hp_42h : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 3 3)) (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [privateProp "P" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] [.resolve "P"])), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 1 2)) (alg [] [] [privateProp "P" (Algorithm.withDeclarationId (some (.sharedView 2 0)) (alg [] [] [] [.num 2]))] [.resolve "P"]))] [.resolve "A", .resolve "B"])))
+#guard obs hp_42h == "ok raw=S[1, 2] n=2"
+#guard structural hp_42h == some "kl-struct-v1:3:n3:1e0n3:2e0s2:0,1,;"
+#guard cacheEntries hp_42h "A" == some 1
+#guard cacheEntries hp_42h "B" == some 1
+#guard cacheEntries hp_42h "P" == some 2
+#guard cacheTotal hp_42h == some 4
+#guard heldPlanEvents hp_42h == some []
+
+-- HP-42i: control: one body object S = V declared under two owners with V = 10 and V = 20 is one declaration and one body: (10, 20)
+def hp_42i : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "V" (alg [] [] [] [.num 10]), privateProp "S" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.resolve "V"]))] [.resolve "S"]), privateProp "B" (alg [] [] [privateProp "V" (alg [] [] [] [.num 20]), privateProp "S" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.resolve "V"]))] [.resolve "S"])] [.resolve "A", .resolve "B"]))
+#guard obs hp_42i == "ok raw=S[10, 20] n=2"
+#guard structural hp_42i == some "kl-struct-v1:3:n3:1e1n3:2e1s2:0,1,;"
+#guard cacheEntries hp_42i "A" == some 1
+#guard cacheEntries hp_42i "B" == some 1
+#guard cacheEntries hp_42i "S" == some 2
+#guard cacheEntries hp_42i "V" == some 2
+#guard cacheTotal hp_42i == some 6
+#guard heldPlanEvents hp_42i == some []
+
 -- KL-07 acceptance (HP-17a / HP-17b): both values have the neutral text ok raw=L['a', 'b'] n=1,
 -- pinned above, but different kl-struct-v1 identities: neither Lean value has the other's.
 #guard structural hp_17a != some "kl-struct-v1:2:t6:a', 'bl1:0,;"
@@ -7376,6 +7514,11 @@ def comparableCaseIds : List String := [
   "HP-15c",
   "HP-15d",
   "HP-15e",
+  "HP-15f",
+  "HP-15g",
+  "HP-15h",
+  "HP-15i",
+  "HP-15j",
   "HP-16a",
   "HP-16b",
   "HP-16c",
@@ -7682,9 +7825,18 @@ def comparableCaseIds : List String := [
   "HP-40q",
   "HP-41a",
   "HP-41b",
-  "HP-41c"
+  "HP-41c",
+  "HP-42a",
+  "HP-42b",
+  "HP-42c",
+  "HP-42d",
+  "HP-42e",
+  "HP-42f",
+  "HP-42g",
+  "HP-42h",
+  "HP-42i"
 ]
-#guard comparableCaseIds.length == 415
+#guard comparableCaseIds.length == 429
 
 /--
 Machine-checked known-divergence partition count (each reviewed case pinned on both sides).
@@ -7694,5 +7846,5 @@ def divergentCaseIds : List String := [
 ]
 #guard divergentCaseIds.length == 0
 
--- 415 comparable cases, 0 known divergences.
+-- 429 comparable cases, 0 known divergences.
 end HostParentDifferential

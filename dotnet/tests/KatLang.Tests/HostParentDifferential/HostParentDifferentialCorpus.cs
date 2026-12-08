@@ -65,8 +65,8 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// member, HP-35, with two ordinary-source controls, the alias declaration rule's written-target comparison
 /// constructor by constructor, HP-36, its declaration fields (kind, opens, own declarations), HP-37, the open walk's
 /// views of one admitted alias declaration, HP-38, Option K's worksheet with its two successful controls, HP-39,
-/// the duplicate refusal of a direct member selection, HP-40, and the body admission's duplicate before a missing output,
-/// HP-41)
+/// the duplicate refusal of a direct member selection, HP-40, the body admission's duplicate before a missing output,
+/// HP-41, and the declaration structure rules, HP-42)
 /// plus the discovered shapes (record-equal / shared / reused host objects,
 /// parent-replacing wiring routes, alias and family variants). Every program of HP-19 to HP-32, HP-35 and HP-39 that is the front end's
 /// own classification of ordinary source is also judged by Lean's exposure judgment
@@ -907,6 +907,12 @@ public static class HostParentDifferentialCorpus
         // agreement pins that the memo serves exactly the ordinary helper's value: a target helper copied
         // over ANOTHER argument (H04/H05), a copy whose unpacking pattern CHANGED under its retained group
         // token (V05/V06), and a copy reading a LOCALLY shadowing source (V07). Both read orders.
+        // Since the algorithm body rule (owner decision of 2026-12-08, option 4), HP-15a…e are refused before
+        // evaluation in both engines: each `with` copy changes a written body (H04/H05 the target body's output row,
+        // V05/V06 the helper's parameters, V07 the hoisted source's output rows) and keeps its declaration. Until then
+        // both engines returned S[7, 1], S[1, 7], S[1, L[1]], S[L[1], 1] and S[1, 7]. HP-15f…j are the same
+        // transformations with each changed algorithm constructed anew (the witnesses' `-NEW` twins), and keep those
+        // values.
         Case("HP-15a", "a deconstruction helper copied over another argument, copy read first (H04)",
             DeconstructionMemoEligibilityTests.HostWitness("H04"), "a", "c");
         Case("HP-15b", "a deconstruction helper copied over another argument, original read first (H05)",
@@ -917,6 +923,16 @@ public static class HostParentDifferentialCorpus
             DeconstructionMemoEligibilityTests.HostWitness("V06"), "a", "c");
         Case("HP-15e", "a deconstruction target body copied with a local shadowing source (V07)",
             DeconstructionMemoEligibilityTests.HostWitness("V07"), "a", "c");
+        Case("HP-15f", "HP-15a with the changed target body constructed anew (H04-NEW)",
+            DeconstructionMemoEligibilityTests.HostWitness("H04-NEW"), "a", "c");
+        Case("HP-15g", "HP-15b with the changed target body constructed anew (H05-NEW)",
+            DeconstructionMemoEligibilityTests.HostWitness("H05-NEW"), "a", "c");
+        Case("HP-15h", "HP-15c with the changed helper and its caller constructed anew (V05-NEW)",
+            DeconstructionMemoEligibilityTests.HostWitness("V05-NEW"), "a", "c");
+        Case("HP-15i", "HP-15d with the changed helper and its caller constructed anew (V06-NEW)",
+            DeconstructionMemoEligibilityTests.HostWitness("V06-NEW"), "a", "c");
+        Case("HP-15j", "HP-15e with the local shadowing source constructed anew (V07-NEW)",
+            DeconstructionMemoEligibilityTests.HostWitness("V07-NEW"), "a", "c");
 
         // HP-16: KL-06 — what a FAILED run leaves published. A failure keeps every entry a successful owner
         // published before it, and a failed owner publishes nothing; the generated guards compare both
@@ -2166,6 +2182,55 @@ public static class HostParentDifferentialCorpus
                 Program([], [], Block(duplicateWithoutOutput)), "D");
             Case("HP-41c", "body admission order control, explicit call: Mid() over the same body reports the missing output, checked before the admission",
                 Program([], [Prop("Mid", duplicateWithoutOutput)], Call("Mid")), "Mid", "D");
+        }
+
+        // HP-42: THE DECLARATION STRUCTURE RULES (owner decision of 2026-12-08 on declaration structure, option 4; Lean
+        // `declarationStructureViolation?`, C# `AlgorithmDeclarationBodies`). Owner opens: an owner view identifies one
+        // ordered list of written open targets. C# distinguishes the views of one declaration by their component lists, and
+        // the encoder writes a distinct `sharedView` token for each, so a `with` copy that opens R instead of L is a second
+        // view and both resolve X (HP-42a). Algorithm bodies: one standalone algorithm declaration denotes one written body.
+        // A copy returning 20 that keeps the declaration of A returning 10 is refused before evaluation in both engines
+        // (HP-42b), and so are copies that change the parameters (HP-42c) or a clause family's branches (HP-42d);
+        // constructing the copy anew gives (10, 20) (HP-42e). Before the rule both engines returned (10, 20) for HP-42b and
+        // (10, 30) for HP-42d, and failed HP-42c with unknownName x while evaluating the call to G (the copy's row still
+        // reads x). Controls that keep the body: one object read twice and an unchanged copy (HP-42f), a copy under another
+        // pre-wired host parent, opened (the route that keeps a pre-wired parent) with its own reader (HP-42g), a copy with
+        // other own declarations, a distinct view (HP-42h), and one body object declared under two owners, which the
+        // evaluator wires to each, so one declaration and one body return two results (HP-42i).
+        {
+            static Algorithm.User Lib(int value) => Namespace(Public("X", Body(N(value))));
+            var viewL = new Algorithm.User(null, L<ParameterPattern>(), L(R("L")), L<Property>(), new OutputBundle([R("X")]));
+            Case("HP-42a", "owner opens: G opens L and its copy H opens R (distinct views of one declaration): G, H read X as (10, 20)",
+                Program([], [Prop("L", Lib(10)), Prop("R", Lib(20)), Prop("G", viewL), Prop("H", viewL with { Opens = L(R("R")) })], R("G"), R("H")),
+                "G", "H", "X");
+
+            var ten = Body(N(10));
+            Case("HP-42b", "algorithm body: A = 10 and its copy B = 20 keeping A's declaration are refused before evaluation",
+                Program([], [Prop("A", ten), Prop("B", ten with { Output = new OutputBundle([N(20)]) })], R("A"), R("B")), "A", "B");
+            var identity = Fn(["x"], X("x"));
+            Case("HP-42c", "algorithm body: F(x) = x and its copy G(y) = x keeping F's declaration are refused before evaluation",
+                Program([], [Prop("F", identity), Prop("G", identity with { ParameterPatterns = L<ParameterPattern>(new CaptureParameterPattern("y")) })],
+                    Call("F", N(1)), Call("G", N(1))), "F", "G");
+            var family = new Algorithm.Conditional(null, L<Expr>(), L(new CondBranch(new Pattern.LitInt(0), Body(N(10))), new CondBranch(new Pattern.Bind("x"), Body(N(20)))));
+            Case("HP-42d", "algorithm body: a clause family and its copy with another branch list keeping its declaration are refused before evaluation",
+                Program([], [Prop("F", family), Prop("G", family with { Branches = L(new CondBranch(new Pattern.Bind("x"), Body(N(30)))) })],
+                    Call("F", N(0)), Call("G", N(0))), "F", "G");
+            Case("HP-42e", "algorithm body: A = 10 and B = 20 constructed anew are two declarations: A, B is (10, 20)",
+                Program([], [Prop("A", ten), Prop("B", Body(N(20)))], R("A"), R("B")), "A", "B");
+
+            Case("HP-42f", "control: A = 10 held as A and B, and an unchanged copy C, are one body: (10, 10, 10)",
+                Program([], [Prop("A", ten), Prop("B", ten), Prop("C", ten with { })], R("A"), R("B"), R("C")), "A", "B", "C");
+            var opened = new Algorithm.User(Scope(null, Prop("V", Body(N(10)))), L<ParameterPattern>(), L<Expr>(), L(Public("RunA", Body(R("V")))), OutputBundle.Empty);
+            var reopened = opened with { Parent = Scope(null, Prop("V", Body(N(20)))), Properties = L(Public("RunB", Body(R("V")))) };
+            Case("HP-42g", "control: an opened block under a pre-wired host parent with V = 10 and its copy under one with V = 20 keep one body: RunA, RunB is (10, 20)",
+                Program([Block(opened), Block(reopened)], [], R("RunA"), R("RunB")), "V");
+            var own = BodyWith([Prop("P", Body(N(1)))], R("P"));
+            Case("HP-42h", "control: A = P with its own P = 1 and its copy with its own P = 2 are two views of one body: (1, 2)",
+                Program([], [Prop("A", own), Prop("B", own with { Properties = L(Prop("P", Body(N(2)))) })], R("A"), R("B")), "A", "B", "P");
+            var shared = Body(R("V"));
+            Case("HP-42i", "control: one body object S = V declared under two owners with V = 10 and V = 20 is one declaration and one body: (10, 20)",
+                Program([], [Prop("A", BodyWith([Prop("V", Body(N(10))), Prop("S", shared)], R("S"))),
+                             Prop("B", BodyWith([Prop("V", Body(N(20))), Prop("S", shared)], R("S")))], R("A"), R("B")), "A", "B", "S");
         }
 
         return cases.AsReadOnly();

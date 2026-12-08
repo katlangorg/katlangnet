@@ -159,8 +159,9 @@ public class ClauseFamilyPreparationTests
     {
         var family = new Algorithm.Conditional(Parent: null, Opens: [],
             Branches: [Branch(N("0"), 10), Branch(B("x"), 20)]);
-        // Same declaration identity, replaced list: x and y are match-equivalent.
-        var duplicate = family with { Branches = [Branch(N("0"), 10), Branch(B("x"), 20), Branch(B("y"), 30)] };
+        // A fresh family over a replaced list: x and y are match-equivalent.
+        var duplicate = new Algorithm.Conditional(Parent: null, Opens: [],
+            Branches: [Branch(N("0"), 10), Branch(B("x"), 20), Branch(B("y"), 30)]);
         Assert.False(family.HasDuplicateBranchPatterns());
         Assert.True(duplicate.HasDuplicateBranchPatterns());
 
@@ -184,6 +185,21 @@ public class ClauseFamilyPreparationTests
         Assert.IsType<EvalError.DuplicateBranchPattern>(Innermost(both.Error));
         Assert.Equal("1:0:NonMatch 1:1:Matched", Trace(attempts));
         Assert.Equal(2, observations.ClauseFamilyPreparationCount);
+
+        // The replaced list in a `with` copy keeps F's declaration, which then denotes two written bodies: the
+        // algorithm body rule (owner decision of 2026-12-08, option 4) refuses the program before evaluation, even
+        // when only F is called. Nothing is prepared and no clause is tried.
+        var copy = family with { Branches = duplicate.Branches };
+        var refusedAttempts = new ClauseAttemptObservations();
+        var refusedObservations = new EvaluationObservations { ClauseAttempts = refusedAttempts };
+        var (refused, _) = await RunOn(route,
+            HostProgram([new Property("F", family, IsPublic: true), new Property("G", copy, IsPublic: true)], Call("F", Num(1))),
+            refusedObservations);
+        Assert.True(refused.IsError, $"{route}: expected the algorithm body refusal");
+        var reason = Assert.IsType<EvalError.IllegalInEval>(Innermost(refused.Error)).Reason;
+        Assert.StartsWith("algorithms that share one declaration identity differ in their branches;", reason, StringComparison.Ordinal);
+        Assert.Empty(refusedAttempts.Attempts);
+        Assert.Equal(0, refusedObservations.ClauseFamilyPreparationCount);
     }
 
     // ── 4. host edits between runs are observed ─────────────────────────────────

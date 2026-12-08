@@ -60,6 +60,7 @@ import CoreTests.HostScopePropertyCache
 import CoreTests.HostScopeIdentity
 import CoreTests.AliasDeclarationIdentity
 import CoreTests.DeclarationIdentityCoherence
+import CoreTests.DeclarationStructure
 import CoreTests.StructuralIdentity
 import CoreTests.HostParentDifferential
 import CoreTests.ModuleDifferential

@@ -3692,6 +3692,21 @@ public sealed record Property(
 /// The private storage slot excludes the token from structural record equality and printing;
 /// equal algorithms still hash alike. The token itself has ordinary reference equality.</para>
 ///
+/// <para><b>One declaration, one written body.</b> A view may change what is not the body: its
+/// parent, its opens and properties (distinct lists are distinct views), its source positions and
+/// front-end marks; one algorithm runs under different parents or with different arguments and
+/// returns different results. Within one submitted program, the views of one standalone algorithm
+/// declaration (<see cref="User"/>, <see cref="Conditional"/>) share ONE written body: the kind,
+/// then the parameter patterns and output rows, or the branches (owner decision of 2026-12-08,
+/// option 4; Lean: <c>algorithmBodyViolation?</c>). A host that gives a <c>with</c> copy other
+/// parameters, output rows or branches and submits it beside another view of the declaration has
+/// the program refused before evaluation (<see cref="PreEvaluationAstViolation.AlgorithmBodyConflict"/>,
+/// naming the first differing part): to change a body, construct a new algorithm, which is a fresh
+/// declaration. The prebuilt-AST entry points compare the submitted tree, including trees the
+/// host obtained from <c>Parser.Parse</c>. The source engine evaluates the compiler output it
+/// receives directly from the front end, preserving context-specific rewrites. Aliases
+/// follow the alias declaration rules (FWD-03) (<see cref="AlgorithmDeclarationBodies"/>).</para>
+///
 /// <para><b>Deferred-region state.</b> The one other equality-transparent fact an algorithm
 /// value carries is <see cref="DeferredRegion"/>: the deferred module-elaboration region a
 /// branch-body PLACEHOLDER stands for (B2c; null for every ordinary algorithm). It lives in
@@ -5061,9 +5076,11 @@ internal sealed class AssignmentDeconstructionGroup(IReadOnlyList<ParameterPatte
 /// <summary>
 /// The identity of ONE written declaration (<see cref="Algorithm.Declaration"/>): minted by
 /// the constructor of every <see cref="Algorithm.User"/> and <see cref="Algorithm.Conditional"/>
-/// and carried unchanged by every record copy. Ordinary equality and hashing are REFERENCE
-/// identity, including in collections. Algorithm's private storage slot excludes the token
-/// from synthesized record equality; semantic consumers never see that slot. Lean:
+/// and carried unchanged by every record copy. Within one submitted program it identifies ONE
+/// written body (<see cref="AlgorithmDeclarationBodies"/>, owner decision of 2026-12-08, option 4):
+/// a record copy given another body must be constructed anew instead. Ordinary equality and hashing
+/// are REFERENCE identity, including in collections. Algorithm's private storage slot excludes the
+/// token from synthesized record equality; semantic consumers never see that slot. Lean:
 /// <c>PropertyIdentity</c> as an <c>Algorithm.declarationId</c>, where the C# object reference
 /// plays the role of the number assigned at run preparation.
 /// </summary>
@@ -5100,10 +5117,14 @@ internal sealed record ExplicitParameterOutputViolation(SourceSpan? Span);
 /// pipeline steps <c>materializedBuiltin</c>, <c>mappedBuiltin</c>, <c>keptBuiltin</c> or
 /// <c>takenBuiltin</c>, builtins C# does not have: its lazy-list stages compute positions and
 /// verdicts, and <c>Evaluator.MaterializeValue</c> reads a list whole), nor do Lean's declaration identity
-/// cases <c>propertyIdentityConflict</c> and <c>ownerViewConflict</c> (option D, 2026-12-07: a Lean
-/// tree states its property and owner identities explicitly, while the C# encoder derives them from
-/// object references, which satisfy both rules by construction), and
-/// <see cref="PreEvaluationAstViolation.MetaClauseBinder"/> has no Lean case.
+/// cases <c>propertyIdentityConflict</c> and <c>ownerViewConflict</c> (option D, 2026-12-07) and its owner view
+/// open case <c>ownerOpensConflict</c> (owner decision of 2026-12-08, option 4): a Lean tree states its property
+/// and owner identities explicitly, while a C# view IS its component lists (<see cref="Evaluation.Caching.StructuralOwnerIdentity"/>)
+/// and the C# encoder derives the Lean identities from object references, which satisfy the three rules by
+/// construction. The algorithm body rule of the same decision is a kind here
+/// (<see cref="PreEvaluationAstViolation.AlgorithmBodyConflict"/>, Lean <c>algorithmBodyConflict</c>): a C#
+/// <c>with</c> copy keeps its declaration whatever body it is given. <see cref="PreEvaluationAstViolation.MetaClauseBinder"/>
+/// has no Lean case.
 /// A C# <c>closed</c> record: its sealed nested records are its only kinds, so the
 /// evaluator's translation to <see cref="EvalError"/> names each one with no catch-all arm.
 /// </summary>
@@ -5223,6 +5244,18 @@ internal closed record PreEvaluationAstViolation
     /// </summary>
     internal sealed record AliasDeclarationFieldConflict(Expr Target, AliasDeclarationField Field, bool FirstIsReference)
         : PreEvaluationAstViolation;
+
+    /// <summary>
+    /// Two standalone algorithms (<see cref="Algorithm.User"/>, <see cref="Algorithm.Conditional"/>) of ONE declaration
+    /// identity whose written bodies differ (owner decision of 2026-12-08, option 4): typically a record copy of an
+    /// algorithm given other parameters, output rows or branches, placed beside the original. <see cref="Field"/> is
+    /// the first differing part in the order kind, parameters, output, branches
+    /// (<see cref="AlgorithmDeclarationBodies.BodyDifference"/>), and <see cref="FirstIsFamily"/> the earlier
+    /// algorithm's kind. Opens, properties and the parent are views and wiring, never the body. Only a host-built tree
+    /// reaches this. Found by the algorithm body scan after the alias declaration scan and before the validation walk.
+    /// Lean: <c>Error.illegalInEval (algorithmBodyConflictMessage …)</c>.
+    /// </summary>
+    internal sealed record AlgorithmBodyConflict(AlgorithmBodyField Field, bool FirstIsFamily) : PreEvaluationAstViolation;
 }
 
 /// <summary>
@@ -5572,6 +5605,8 @@ internal static class AlgorithmValidation
     /// (FWD-03, <see cref="AliasDeclarationTargets.FindFirstConflict"/>; Lean: the end of
     /// <c>hostProvenanceViolation?</c>) and its declaration field rule (FWD-03 option 2, the same scan,
     /// reported only when no written-target conflict exists; Lean: <c>aliasDeclarationFieldViolation?</c>),
+    /// then the algorithm body rule (owner decision of 2026-12-08, option 4,
+    /// <see cref="AlgorithmDeclarationBodies.FindFirstConflict"/>; Lean: <c>algorithmBodyViolation?</c>),
     /// then one depth-first walk in Lean's traversal order that checks, at each node and in Lean's precedence,
     /// the explicit-parameters-require-output invariant and the uniform conditional
     /// branch input/output arity invariants. The walk covers the whole tree, every
@@ -5598,6 +5633,11 @@ internal static class AlgorithmValidation
     /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.AliasDeclarationsAgree"/>):
     /// the alias declaration scan could then find nothing, so it is skipped. <c>false</c> is always safe: the
     /// scan runs, before the walk.
+    /// <paramref name="algorithmBodiesAgree"/> is the run's admission proof that every two standalone algorithms of one
+    /// declaration in this graph share their parameter, row or branch lists
+    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.AlgorithmBodiesAgree"/>): the algorithm body scan could
+    /// then find nothing, so it is skipped. <c>false</c> is always safe: the scan runs, after the alias scan and
+    /// before the walk.
     /// <paramref name="cancellationToken"/> is the evaluator run's token, observed at every algorithm the walk
     /// expands (<see cref="FrontEndCancellationCheckpoint.WalkerAlgorithm"/>) and once per
     /// <see cref="AstStructuralPreflight.CancellationCheckpointEdges"/> units of work below them
@@ -5608,13 +5648,20 @@ internal static class AlgorithmValidation
     internal static PreEvaluationAstViolation? FindFirstPreEvaluationViolation(
         Expr expr, FrontEndTraversalObservations? observations, int nodeCountHint = 0,
         PreEvaluationTables? tables = null, bool graphIsAliasFree = false, bool aliasDeclarationsAgree = false,
-        CancellationToken cancellationToken = default)
+        bool algorithmBodiesAgree = false, CancellationToken cancellationToken = default)
     {
         var work = cancellationToken.CanBeCanceled ? new ValidationWork(observations, cancellationToken) : null;
         // An alias-free graph holds no two aliases either.
         if (!aliasDeclarationsAgree && !graphIsAliasFree
             && AliasDeclarationTargets.FindFirstConflict(expr, work, nodeCountHint) is { } aliasDeclarationConflict)
             return aliasDeclarationConflict;
+
+        // The algorithm body rule (owner decision of 2026-12-08, option 4; Lean: `algorithmBodyViolation?`, after the
+        // declaration identity rules and the internal step rule, which have no C# kind): one standalone algorithm
+        // declaration, one written body.
+        if (!algorithmBodiesAgree
+            && AlgorithmDeclarationBodies.FindFirstConflict(expr, work, nodeCountHint) is { } algorithmBodyConflict)
+            return algorithmBodyConflict;
 
         var walker = new PreEvaluationValidationWalker(
             stopAfterFirst: true, checkConditionalBranchArities: true, nodeCountHint, tables, graphIsAliasFree, observations, work)

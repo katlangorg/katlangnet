@@ -1,6 +1,6 @@
-import KatLangArityLaws.ValidationFrame
+import KatLangArityLaws.DeclarationStructureAdmission
 
-open KatLang KatLang.ValidationFrame
+open KatLang KatLang.ValidationFrame KatLang.DeclarationStructureAdmission
 
 /-!
 # E-6: the admission checks refuse every internal pipeline step
@@ -56,6 +56,22 @@ This module is the FROZEN LAYER of that change:
 `IdentityCoherenceAdmission`, the frozen layer of the change before this one, states its check, entry,
 prefix and run theorems over the definitions of § 1. The kernel checks the equalities; that the frozen
 copies are the `0ab794db` source text is a source comparison.
+
+The owner decision of 2026-12-08 on declaration structure (option 4) then added the declaration
+structure rules to both admission checks, after this rule (`DeclarationStructureAdmission`). The nine
+theorems of §§ 2–3 that related the copies of § 1 to the current checks, entries, prefix and run are
+stated over that module's frozen copies, with the same meaning as before:
+`checkProgramAdmission_eq_stepAdmitting`, `stepAdmittingCheckProgramAdmission_eq`,
+`checkAlgorithmAdmission_eq_stepAdmitting`, `validateAlgorithm_runState_stepAdmitting`,
+`stepAdmittingValidate_eq`, `withAdmittedProgram_runState_stepAdmitting`,
+`stepAdmittingWithAdmittedProgram_eq`, `stepAdmittingRunResultM_eq` and
+`runResultM_runState_stepAdmitting` name `structureTrustingCheckProgramAdmission`,
+`structureTrustingCheckAlgorithmAdmission`, `structureTrustingValidateAlgorithm`,
+`structureTrustingValidateExplicitParamOutputInvariantExpr`, `structureTrustingWithAdmittedProgram` and
+`structureTrustingRunResultM`. That module states the current checks, entries, prefix and run over those
+copies for every program and algorithm. The exact refusals `checkProgramAdmission_internalStep` and
+`checkAlgorithmAdmission_internalStep`, which the declaration structure rules leave true, and the
+witnesses (§ 4) are stated over the current definitions.
 -/
 
 namespace KatLang.InternalStepAdmission
@@ -177,14 +193,14 @@ theorem stepRefusal?_some {e : Expr} {v : AdmissionViolation} (h : stepRefusal? 
         simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at h
         exact ⟨rfl, rfl, rfl, h⟩
 
-/-- For every program, the current check returns the internal step violation when it takes precedence
-    and the former outcome otherwise. -/
+/-- For every program, the check before the declaration structure rules (`DeclarationStructureAdmission`)
+    returns the internal step violation when it takes precedence and the former outcome otherwise. -/
 theorem checkProgramAdmission_eq_stepAdmitting (e : Expr) :
-    checkProgramAdmission e =
+    structureTrustingCheckProgramAdmission e =
       match stepRefusal? e with
       | some v => .error v
       | none => stepAdmittingCheckProgramAdmission e := by
-  unfold checkProgramAdmission stepAdmittingCheckProgramAdmission stepRefusal? internalStepViolation?
+  unfold structureTrustingCheckProgramAdmission stepAdmittingCheckProgramAdmission stepRefusal? internalStepViolation?
   cases hostProvenanceViolation? e <;> cases aliasDeclarationFieldViolation? e <;>
     cases declarationIdentityViolation? e <;> cases e.holdsInternalMaterializer <;>
     cases e.holdsBuiltin .mappedBuiltin <;> cases e.holdsBuiltin .keptBuiltin <;>
@@ -192,7 +208,7 @@ theorem checkProgramAdmission_eq_stepAdmitting (e : Expr) :
 
 /-- Outside the internal step rule's domain the two program checks have the same outcome. -/
 theorem stepAdmittingCheckProgramAdmission_eq {e : Expr} (h : stepRefusal? e = none) :
-    stepAdmittingCheckProgramAdmission e = checkProgramAdmission e := by
+    stepAdmittingCheckProgramAdmission e = structureTrustingCheckProgramAdmission e := by
   rw [checkProgramAdmission_eq_stepAdmitting, h]
 
 /-- On a program the materializer is no new refusal: where the new diagnostic is the materializer, the
@@ -217,18 +233,18 @@ theorem checkProgramAdmission_internalStep {e : Expr} {v : AdmissionViolation}
     (hv : hostProvenanceViolation? e = none) (hf : aliasDeclarationFieldViolation? e = none)
     (hd : declarationIdentityViolation? e = none) (h : internalStepViolation? e = some v) :
     checkProgramAdmission e = .error v := by
-  rw [checkProgramAdmission_eq_stepAdmitting]
-  unfold stepRefusal?
+  unfold checkProgramAdmission
   rw [hv, hf, hd, h]
   rfl
 
-/-- The algorithm-level check adds the same refusal, the materializer included. -/
+/-- The algorithm-level check before the declaration structure rules adds the same refusal, the
+    materializer included. -/
 theorem checkAlgorithmAdmission_eq_stepAdmitting (a : Algorithm) (name : Ident) :
-    checkAlgorithmAdmission a name =
+    structureTrustingCheckAlgorithmAdmission a name =
       match stepRefusal? (.algorithmExpr a) with
       | some v => .error v
       | none => stepAdmittingCheckAlgorithmAdmission a name := by
-  unfold checkAlgorithmAdmission stepAdmittingCheckAlgorithmAdmission stepRefusal?
+  unfold structureTrustingCheckAlgorithmAdmission stepAdmittingCheckAlgorithmAdmission stepRefusal?
   cases hostProvenanceViolation? (.algorithmExpr a) <;> cases aliasDeclarationFieldViolation? (.algorithmExpr a) <;>
     cases declarationIdentityViolation? (.algorithmExpr a) <;> cases internalStepViolation? (.algorithmExpr a) <;> rfl
 
@@ -240,8 +256,7 @@ theorem checkAlgorithmAdmission_internalStep {a : Algorithm} {v : AdmissionViola
     (hd : declarationIdentityViolation? (.algorithmExpr a) = none)
     (h : internalStepViolation? (.algorithmExpr a) = some v) :
     checkAlgorithmAdmission a name = .error v := by
-  rw [checkAlgorithmAdmission_eq_stepAdmitting]
-  unfold stepRefusal?
+  unfold checkAlgorithmAdmission
   rw [hv, hf, hd, h]
   rfl
 
@@ -251,13 +266,14 @@ theorem stepAdmittingValidateAlgorithm_runState (a : Algorithm) (name : Ident) (
       ((stepAdmittingCheckAlgorithmAdmission a name).mapError AdmissionViolation.toError, s) :=
   lift_runState _ _
 
-/-- The algorithm entry returns exactly the translated check and the original state. -/
+/-- The algorithm entry before the declaration structure rules returns exactly the translated check and
+    the original state. -/
 theorem validateAlgorithm_runState_stepAdmitting (a : Algorithm) (name : Ident) (s : EvalState) :
-    (validateExplicitParamOutputInvariant a name).runState s =
+    (structureTrustingValidateAlgorithm a name).runState s =
       match stepRefusal? (.algorithmExpr a) with
       | some v => (.error v.toError, s)
       | none => (stepAdmittingValidateAlgorithm a name).runState s := by
-  rw [validateAlgorithm_runState, checkAlgorithmAdmission_eq_stepAdmitting]
+  rw [structureTrustingValidateAlgorithm_runState, checkAlgorithmAdmission_eq_stepAdmitting]
   cases stepRefusal? (.algorithmExpr a) with
   | none => exact (lift_runState _ _).symm
   | some _ => rfl
@@ -272,8 +288,9 @@ theorem stepAdmittingValidate_runState (e : Expr) (s : EvalState) :
 
 /-- Outside the internal step rule's domain the two entries are equal. -/
 theorem stepAdmittingValidate_eq {e : Expr} (h : stepRefusal? e = none) :
-    stepAdmittingValidateExplicitParamOutputInvariantExpr e = validateExplicitParamOutputInvariantExpr e := by
-  unfold stepAdmittingValidateExplicitParamOutputInvariantExpr validateExplicitParamOutputInvariantExpr
+    stepAdmittingValidateExplicitParamOutputInvariantExpr e =
+      structureTrustingValidateExplicitParamOutputInvariantExpr e := by
+  unfold stepAdmittingValidateExplicitParamOutputInvariantExpr structureTrustingValidateExplicitParamOutputInvariantExpr
   rw [stepAdmittingCheckProgramAdmission_eq h]
 
 /-- The former admission of a received program: the incoming check of the tree as received, then the
@@ -330,32 +347,32 @@ def receivedStepRefusal? (e : Expr) : Option AdmissionViolation :=
     activated host level returns its error and the entry state. In every other case the two prefixes
     agree. -/
 theorem withAdmittedProgram_runState_stepAdmitting {α : Type} (e : Expr) (run : Expr → EvalM α) (s : EvalState) :
-    (withAdmittedProgram e run).runState s =
+    (structureTrustingWithAdmittedProgram e run).runState s =
       match receivedStepRefusal? e with
       | some v => (.error v.toError, s)
       | none => (stepAdmittingWithAdmittedProgram e run).runState s := by
-  rw [withAdmittedProgram_runState, stepAdmittingWithAdmittedProgram_runState]
+  rw [structureTrustingWithAdmittedProgram_runState, stepAdmittingWithAdmittedProgram_runState]
   unfold receivedStepRefusal?
   cases h : e.holdsActivatedHostLevel with
   | true =>
-    rw [admitReceived_of_activated h, stepAdmittingAdmitReceived_of_activated h]
+    rw [structureTrustingAdmitReceived_of_activated h, stepAdmittingAdmitReceived_of_activated h]
   | false =>
-    rw [admitReceived_of_clean h, stepAdmittingAdmitReceived_of_clean h,
+    rw [structureTrustingAdmitReceived_of_clean h, stepAdmittingAdmitReceived_of_clean h,
       checkProgramAdmission_eq_stepAdmitting]
     cases stepRefusal? ((identifyPropertyExpr e).run' 0) <;> rfl
 
 /-- The two prefixes are equal outside the internal step rule's domain on the received program. -/
 theorem stepAdmittingWithAdmittedProgram_eq {α : Type} (e : Expr) (run : Expr → EvalM α)
     (h : receivedStepRefusal? e = none) :
-    stepAdmittingWithAdmittedProgram e run = withAdmittedProgram e run :=
+    stepAdmittingWithAdmittedProgram e run = structureTrustingWithAdmittedProgram e run :=
   EvalM.ext fun s => by rw [withAdmittedProgram_runState_stepAdmitting, h]
 
 /-- For every root-row input the two public runs are equal computations outside the internal step
     rule's domain on the received program. -/
 theorem stepAdmittingRunResultM_eq (e : Expr) (rootRows : RootRowInputs)
     (h : receivedStepRefusal? e = none) :
-    stepAdmittingRunResultM e rootRows = runResultM e rootRows := by
-  unfold stepAdmittingRunResultM runResultM
+    stepAdmittingRunResultM e rootRows = structureTrustingRunResultM e rootRows := by
+  unfold stepAdmittingRunResultM structureTrustingRunResultM
   rw [stepAdmittingWithAdmittedProgram_eq _ _ h]
   -- The two runs now differ only in their `match` auxiliaries, one per definition.
   rfl
@@ -364,14 +381,14 @@ theorem stepAdmittingRunResultM_eq (e : Expr) (rootRows : RootRowInputs)
     with no activated host level yields its error and the entry state. In every other case the public
     runs agree. -/
 theorem runResultM_runState_stepAdmitting (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
-    (runResultM e rootRows).runState s =
+    (structureTrustingRunResultM e rootRows).runState s =
       match receivedStepRefusal? e with
       | some v => (.error v.toError, s)
       | none => (stepAdmittingRunResultM e rootRows).runState s := by
   cases h : receivedStepRefusal? e with
   | none => rw [stepAdmittingRunResultM_eq e rootRows h]
   | some v =>
-    unfold runResultM
+    unfold structureTrustingRunResultM
     rw [withAdmittedProgram_runState_stepAdmitting, h]
 
 /-! ## 4. The witnesses -/
@@ -446,10 +463,21 @@ theorem refused (rootRows : RootRowInputs) (s : EvalState) :
   have mapped : receivedStepRefusal? (program .mappedBuiltin) = some .internalMapElement := by decide +kernel
   have kept : receivedStepRefusal? (program .keptBuiltin) = some .internalFilterVerdict := by decide +kernel
   have taken : receivedStepRefusal? (program .takenBuiltin) = some .internalTakeVerdict := by decide +kernel
+  -- The declaration structure rules come after the internal step rule, so they leave each witness to it.
+  have later (b : Builtin) (hb : internalStepViolation? ((identifyPropertyExpr (program b)).run' 0) ≠ none) :
+      (runResultM (program b) rootRows).runState s = (structureTrustingRunResultM (program b) rootRows).runState s := by
+    have hs : receivedStructureRefusal? (program b) = none := by
+      unfold receivedStructureRefusal?
+      split
+      · rfl
+      · obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.mp hb
+        unfold structureRefusal?
+        simp only [hv, Option.isSome_some, ↓reduceIte, ite_self]
+    rw [runResultM_runState_structureTrusting, hs]
   refine ⟨?_, ?_, ?_⟩
-  · rw [runResultM_runState_stepAdmitting, mapped]; rfl
-  · rw [runResultM_runState_stepAdmitting, kept]; rfl
-  · rw [runResultM_runState_stepAdmitting, taken]; rfl
+  · rw [later _ (by decide +kernel), runResultM_runState_stepAdmitting, mapped]; rfl
+  · rw [later _ (by decide +kernel), runResultM_runState_stepAdmitting, kept]; rfl
+  · rw [later _ (by decide +kernel), runResultM_runState_stepAdmitting, taken]; rfl
 
 /-- The neutral value of a run. -/
 def observe (run : EvalM Result) : String :=

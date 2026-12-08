@@ -4492,13 +4492,18 @@ public static partial class Evaluator
     /// <para>Before the walk, the alias declaration rule (FWD-03; Lean: the end of <c>hostProvenanceViolation?</c>)
     /// refuses a level holding two aliases of one declaration with different written targets. It is skipped when the
     /// preflight proved every two aliases of one declaration agree
-    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.AliasDeclarationsAgree"/>), where it could find nothing.</para>
+    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.AliasDeclarationsAgree"/>), where it could find nothing.
+    /// Then the algorithm body rule (owner decision of 2026-12-08, option 4; Lean: <c>algorithmBodyViolation?</c>) refuses
+    /// two standalone algorithms of one declaration with different written bodies; it is skipped when the preflight
+    /// proved every two of them share their body lists
+    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.AlgorithmBodiesAgree"/>).</para>
     /// </summary>
     private static EvalError? PreEvaluationValidationError(
         Expr expr,
         int nodeCountHint,
         bool graphIsAliasFree,
         bool aliasDeclarationsAgree,
+        bool algorithmBodiesAgree,
         PreEvaluationTables tables,
         FrontEndTraversalObservations? observations,
         CancellationToken cancellationToken)
@@ -4507,7 +4512,8 @@ public static partial class Evaluator
         try
         {
             violation = AlgorithmValidation.FindFirstPreEvaluationViolation(
-                expr, observations, nodeCountHint, tables, graphIsAliasFree, aliasDeclarationsAgree, cancellationToken);
+                expr, observations, nodeCountHint, tables, graphIsAliasFree, aliasDeclarationsAgree, algorithmBodiesAgree,
+                cancellationToken);
         }
         catch (FrontEndStackExhaustedException)
         {
@@ -4547,6 +4553,8 @@ public static partial class Evaluator
                 {
                     Span = v.Target.Span,
                 },
+            PreEvaluationAstViolation.AlgorithmBodyConflict v =>
+                new EvalError.IllegalInEval(AlgorithmBodyConflictMessage(v.Field, v.FirstIsFamily)),
         };
     }
 
@@ -4617,6 +4625,7 @@ public static partial class Evaluator
         HostOperations? hostOperations,
         long? randomSeed,
         TreeRouteFact? treeRequiresAsyncEvaluation,
+        bool compilerOutput,
         CancellationToken cancellationToken)
     {
         // Host cancellation preempts every pre-evaluation verdict: an already-cancelled
@@ -4642,6 +4651,7 @@ public static partial class Evaluator
             asynchronousRun: false,
             nodeCountHint,
             tables,
+            compilerOutput,
             cancellationToken);
     }
 
@@ -4673,6 +4683,7 @@ public static partial class Evaluator
         bool asynchronousRun,
         int nodeCountHint,
         PreEvaluationTables tables,
+        bool compilerOutput,
         CancellationToken cancellationToken)
     {
         // Creating the budget is field initialization plus the run's random-stream
@@ -4699,8 +4710,12 @@ public static partial class Evaluator
             return PreparedRun.Rejected(structuralError, budget);
         }
 
+        // Only a caller that owns the compilation may distinguish generated bodies from written input.
+        // An AST submitted to the public evaluator can carry stale publication metadata after a host edit.
+        var algorithmBodiesAgree = programFacts.AlgorithmBodiesAgree || (compilerOutput && ElaboratedPrograms.Holds(expr));
         if (PreEvaluationValidationError(expr, programFacts.NodeCount, programFacts.IsAliasFree,
-                programFacts.AliasDeclarationsAgree, tables, admissionObservations, cancellationToken)
+                programFacts.AliasDeclarationsAgree, algorithmBodiesAgree, tables, admissionObservations,
+                cancellationToken)
             is { } validationError)
         {
             budget.ObserveCancellation();
@@ -4758,6 +4773,7 @@ public static partial class Evaluator
             hostOperations,
             randomSeed,
             treeRequiresAsyncEvaluation,
+            compilerOutput: false,
             cancellationToken);
         if (preparation.Error is { } preparationError)
             return preparationError;
@@ -4843,6 +4859,7 @@ public static partial class Evaluator
         TreeRouteFact? treeRequiresAsyncEvaluation = null,
         RootOutputRowRecorder? rootOutputRows = null,
         bool? enableLoopOptimization = null,
+        bool compilerOutput = false,
         CancellationToken cancellationToken = default)
     {
         using var preparation = PrepareSynchronousRun(
@@ -4857,6 +4874,7 @@ public static partial class Evaluator
             hostOperations,
             randomSeed,
             treeRequiresAsyncEvaluation,
+            compilerOutput,
             cancellationToken);
         if (preparation.Error is { } preparationError)
             return (preparationError, preparation.Budget);
@@ -4900,6 +4918,7 @@ public static partial class Evaluator
             hostOperations,
             randomSeed,
             treeRequiresAsyncEvaluation,
+            compilerOutput: false,
             cancellationToken);
         if (preparation.Error is { } preparationError)
             return preparationError;
@@ -4930,6 +4949,7 @@ public static partial class Evaluator
         HostOperations? hostOperations = null,
         long? randomSeed = null,
         TreeRouteFact? treeRequiresAsyncEvaluation = null,
+        bool compilerOutput = false,
         CancellationToken cancellationToken = default)
     {
         using var preparation = PrepareSynchronousRun(
@@ -4944,6 +4964,7 @@ public static partial class Evaluator
             hostOperations,
             randomSeed,
             treeRequiresAsyncEvaluation,
+            compilerOutput,
             cancellationToken);
         if (preparation.Error is { } preparationError)
             return preparationError;

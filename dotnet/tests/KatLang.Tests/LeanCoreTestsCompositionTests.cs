@@ -70,6 +70,7 @@ public class LeanCoreTestsCompositionTests
         "HostScopeIdentity",
         "AliasDeclarationIdentity",
         "DeclarationIdentityCoherence",
+        "DeclarationStructure",
         "StructuralIdentity",
         "HostParentDifferential",
         "ModuleDifferential",

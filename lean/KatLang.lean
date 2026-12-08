@@ -3547,6 +3547,22 @@ inductive AliasDeclarationField where
   | declarations
   deriving Repr, BEq, DecidableEq
 
+/-- THE PARTS OF A WRITTEN BODY that one standalone algorithm declaration must agree on within one
+    program (owner decision of 2026-12-08, option 4), checked in this order (`algorithmBodyDifference?`):
+    its kind — an algorithm with output rows or a clause family, carrying whether the FIRST occurrence
+    is the family — then an algorithm's parameter patterns and its output rows, or a family's branches.
+    C#: `AlgorithmBodyField`. -/
+inductive AlgorithmBodyField where
+  /-- The kind differs; `firstIsFamily` is whether the earlier algorithm is the clause family. -/
+  | kind (firstIsFamily : Bool)
+  /-- The parameter patterns differ. -/
+  | parameters
+  /-- The output rows differ. -/
+  | output
+  /-- The clause family's branches differ. -/
+  | branches
+  deriving Repr, BEq, DecidableEq
+
 /-- THE ADMISSION VIOLATIONS: one constructor per refusal of the public admission check
     (`checkProgramAdmission`, `checkAlgorithmAdmission`), the closed set its result ranges over
     (`Except AdmissionViolation Unit`). The check decides; the admission boundary, the two `EvalM`
@@ -3556,17 +3572,24 @@ inductive AliasDeclarationField where
     names of an alias declaration conflict (`aliasDeclarationTargetName`), the target name and the
     differing field of an alias declaration field conflict, the shared property identity and the
     two property names of a property identity conflict, the owner declaration of an owner view
-    conflict (`PropertyIdentity.label`), the label and the two
+    conflict or an owner view open conflict (`PropertyIdentity.label`), the differing part of an
+    algorithm body conflict, the label and the two
     counts of a clause-family arity mismatch, and the written name of an alias target
     (`openExprName`).
 
-    Eight cases are Lean-only. The two host-token cases, `hostMisplaced` and `hostIncoherent`, check
+    Nine cases are Lean-only. The two host-token cases, `hostMisplaced` and `hostIncoherent`, check
     the input contract of host scope tokens (`PropertyIdentity.host`), which the C# encoder supplies
     by object reference (`LeanAstEncoder`); a C# host scope is an object, so C# has no such check.
     The two declaration identity cases, `propertyIdentityConflict` and `ownerViewConflict`, check the
     input contract of shared property identities and owner-view component tokens
     (`declarationIdentityViolation?`), which the encoder likewise supplies from C# object references:
     a C# property is one object with one value, and a C# owner view retains its list storage.
+    The owner view open case, `ownerOpensConflict` (owner decision of 2026-12-08, option 4), checks
+    the same contract for an owner view's ordered `open` targets (`ownerOpensViolation?`): a C# view IS
+    its opens and property lists (`StructuralOwnerIdentity`), so no C# tree can claim one view for two
+    open lists. The algorithm body case of that decision, `algorithmBodyConflict`, is not Lean-only:
+    a C# record copy keeps its declaration whatever body it is given, so C# refuses it too
+    (`AlgorithmBodyConflict`, `AlgorithmDeclarationBodies`).
     The four internal step cases refuse a tree that holds an internal pipeline step
     (`internalStepViolation?`, `Expr.holdsBuiltin`): `internalMaterializer` the materializer
     (`Builtin.materializedBuiltin`), `internalMapElement` the map element step (`mappedBuiltin`),
@@ -3600,6 +3623,13 @@ inductive AdmissionViolation where
       distinguishing view token (owner decision of 2026-12-07, option D; Lean-only): the owner
       declaration (`PropertyIdentity.label`). -/
   | ownerViewConflict (owner : String)
+  /-- One owner declaration presented with two different ordered lists of written `open` targets and
+      no distinguishing view token (owner decision of 2026-12-08, option 4; Lean-only): the owner
+      declaration (`PropertyIdentity.label`). -/
+  | ownerOpensConflict (owner : String)
+  /-- Two standalone algorithms of one declaration identity whose written bodies differ (owner decision
+      of 2026-12-08, option 4): the first part that differs. C#: `AlgorithmBodyConflict`. -/
+  | algorithmBodyConflict (field : AlgorithmBodyField)
   /-- A program that holds the internal materializer `materializedBuiltin` anywhere (Lean-only). -/
   | internalMaterializer
   /-- A tree that holds the internal map element step `mappedBuiltin` anywhere (Lean-only). -/
@@ -16714,33 +16744,35 @@ nothing: a kind is its flag; `open` targets compare in order as written targets
 (`aliasTargetsAgree`); declarations compare in order by name, visibility, exposure, owner metadata
 and the declared algorithm's identity (`aliasMembersAgree`), never by a property identity. -/
 
-/-- The WRITTEN TARGET VIEW of an alias target, which `aliasTargetsAgree` compares: the target with
-    every algorithm written in it (a block head, a block in a `.Algorithm` link's receiver) replaced
-    by its declaration identity alone (`PropertyIdentity.callableDeclaration`). A block is the same
-    block exactly when it is the same declaration, whatever its body, and a Lean expression carries
-    no source position. C#: `AliasDeclarationTargets.SameWrittenTarget`. -/
-def Expr.writtenTargetView : Expr → Expr
+/-- Normalize blocks in a written target to the identity selected by the comparison. -/
+def Expr.writtenTargetViewUsing (identity : Option PropertyIdentity → Option PropertyIdentity) : Expr → Expr
   | .algorithmExpr a => .algorithmExpr (match a with
       | .builtin b => .builtin b
-      | other => .mk none [] [] [] [] (PropertyIdentity.callableDeclaration other.declarationId))
-  | .unary op operand => .unary op operand.writtenTargetView
-  | .binary op left right => .binary op left.writtenTargetView right.writtenTargetView
+      | other => .mk none [] [] [] [] (identity other.declarationId))
+  | .unary op operand => .unary op (operand.writtenTargetViewUsing identity)
+  | .binary op left right => .binary op (left.writtenTargetViewUsing identity) (right.writtenTargetViewUsing identity)
   | .comparison first links =>
-      .comparison first.writtenTargetView
-        (links.map (fun link => { link with operand := link.operand.writtenTargetView }))
-  | .index target selectors => .index target.writtenTargetView (selectors.map Expr.writtenTargetView)
-  | .sequenceConstruct left right => .sequenceConstruct left.writtenTargetView right.writtenTargetView
-  | .sequenceSpread operand => .sequenceSpread operand.writtenTargetView
-  | .listLiteral items => .listLiteral (items.map Expr.writtenTargetView)
-  | .capture rows => .capture (rows.map Expr.writtenTargetView)
-  | .call fn args => .call fn.writtenTargetView (args.map Expr.writtenTargetView)
+      .comparison (first.writtenTargetViewUsing identity)
+        (links.map (fun link => { link with operand := link.operand.writtenTargetViewUsing identity }))
+  | .index target selectors => .index (target.writtenTargetViewUsing identity) (selectors.map (Expr.writtenTargetViewUsing identity))
+  | .sequenceConstruct left right =>
+      .sequenceConstruct (left.writtenTargetViewUsing identity) (right.writtenTargetViewUsing identity)
+  | .sequenceSpread operand => .sequenceSpread (operand.writtenTargetViewUsing identity)
+  | .listLiteral items => .listLiteral (items.map (Expr.writtenTargetViewUsing identity))
+  | .capture rows => .capture (rows.map (Expr.writtenTargetViewUsing identity))
+  | .call fn args => .call (fn.writtenTargetViewUsing identity) (args.map (Expr.writtenTargetViewUsing identity))
   | .dotMember target name fallback args? =>
-      .dotMember target.writtenTargetView name fallback.writtenTargetView (match args? with
+      .dotMember (target.writtenTargetViewUsing identity) name (fallback.writtenTargetViewUsing identity) (match args? with
         | none => none
-        | some args => some (args.map Expr.writtenTargetView))
+        | some args => some (args.map (Expr.writtenTargetViewUsing identity)))
   | other => other
 termination_by e => sizeOf e
 decreasing_by validation_decreasing
+
+/-- The written target of an alias, with each block reduced to its callable declaration.
+    C#: `AliasDeclarationTargets.SameWrittenTarget`. -/
+def Expr.writtenTargetView (e : Expr) : Expr :=
+  e.writtenTargetViewUsing PropertyIdentity.callableDeclaration
 
 /-- Whether two alias targets are ONE WRITTEN TARGET: their written target views
     (`Expr.writtenTargetView`) print alike. C#: `AliasDeclarationTargets.SameWrittenTarget`. -/
@@ -17320,6 +17352,244 @@ def declarationIdentityViolation? (e : Expr) : Option AdmissionViolation :=
   | some violation => some violation
   | none => ownerViewViolation? e
 
+/-! ### Declaration structure (owner decision of 2026-12-08, option 4)
+
+Two further rules hold the written structure of a declaration to its identity, for the C# evaluator
+and this model alike. They compare written data and never evaluate anything:
+
+* THE OWNER VIEW OPEN RULE (`ownerOpensViolation?`): an owner view identifies ONE ordered list of
+  written `open` targets. Two occurrences of one owner declaration whose open lists are
+  distinguishably different (`ownerOpensAgree`: position by position as written targets, retaining
+  the owner view of each literal block) must carry distinct view tokens, exactly as their property lists must (the
+  owner view rule of option D). Repeated occurrences of one view with one open list stay valid. A C#
+  view IS its component lists (C#: `StructuralOwnerIdentity`), and the encoder gives distinct lists
+  distinct view tokens (`LeanAstEncoder`), so the rule refuses only a hand-built Lean tree, such as a
+  raw host claiming one view for two open lists. C# has no case for it.
+* THE ALGORITHM BODY RULE (`algorithmBodyViolation?`): one STANDALONE ALGORITHM declaration (an
+  `Algorithm.mk` or a `.conditional`, its explicit shared or module declaration with its view token
+  erased, `PropertyIdentity.callableDeclaration`) identifies ONE WRITTEN BODY: the kind, then for an
+  algorithm with output rows its parameter patterns and its output rows, for a clause family its
+  branches (`algorithmBodyDifference?`). A block written in a row and a branch body compare by their
+  declarations (`aliasTargetsAgree`), never by their contents: each nested declaration is held to
+  the rule on its own. An algorithm's opens and properties are its view components, and its parent is
+  its wiring, so neither is part of its body: one algorithm can run under different parents or with
+  different arguments and return different results, and distinct views keep one body. An alias is
+  held to the alias declaration rules (FWD-03) instead. A C# record copy keeps its declaration, so a
+  host can supply a different body under it; C# refuses that copy with the same message
+  (`AlgorithmDeclarationBodies`), and the host gives a changed algorithm a fresh declaration.
+
+The public admission check applies both after the internal step rule and before the walk: first the
+owner view open rule, then the algorithm body rule. Like those rules they judge
+the IDENTIFIED tree, where an unmarked algorithm has a fresh syntax identity at every position, so an
+explicit declaration whose rows or open targets hold unmarked blocks at two positions is two
+different written bodies or open lists: a raw Lean tree that repeats one must mark its blocks (the
+encoder marks everything under a repeated object). -/
+
+/-- A declaration level as the declaration structure rules read it: its declaration identity, its own
+    `open` targets as written, and the level itself when it is a standalone algorithm (an algorithm
+    with output rows or a clause family); an alias and a scope level have none. -/
+structure StructureOccurrence where
+  declaration : Option PropertyIdentity
+  opens : List Expr
+  algorithm : Option Algorithm
+
+/- Visit the declaration levels in preorder, in the order of the owner view rule's traversal
+   (`ownerViewOccurrencesExpr`): a level, its opens, its declarations, its rows (an alias's target, a
+   family's branch bodies), then its parent scope. C#: `AlgorithmDeclarationBodies.FindFirstConflict`. -/
+mutual
+  def structureOccurrencesExpr (e : Expr) : List StructureOccurrence :=
+    match e with
+    | .algorithmExpr a => structureOccurrencesAlgorithm a
+    | .unary _ operand | .sequenceSpread operand => structureOccurrencesExpr operand
+    | .binary _ left right | .sequenceConstruct left right =>
+        structureOccurrencesExpr left ++ structureOccurrencesExpr right
+    | .comparison first links => structureOccurrencesExpr first ++
+        links.attach.flatMap (fun ⟨link, _⟩ => structureOccurrencesExpr link.operand)
+    | .index target selectors => structureOccurrencesExpr target ++
+        selectors.attach.flatMap (fun ⟨selector, _⟩ => structureOccurrencesExpr selector)
+    | .listLiteral rows | .capture rows =>
+        rows.attach.flatMap (fun ⟨row, _⟩ => structureOccurrencesExpr row)
+    | .call fn args => structureOccurrencesExpr fn ++
+        args.attach.flatMap (fun ⟨arg, _⟩ => structureOccurrencesExpr arg)
+    | .dotMember target _ fallback args? =>
+        structureOccurrencesExpr target ++
+        structureOccurrencesExpr fallback ++ (match args? with
+          | none => []
+          | some args => args.attach.flatMap (fun ⟨arg, _⟩ => structureOccurrencesExpr arg))
+    | _ => []
+  termination_by sizeOf e
+  decreasing_by validation_decreasing
+
+  def structureOccurrencesAlgorithm (a : Algorithm) : List StructureOccurrence :=
+    match a with
+    | .builtin _ => []
+    | .mk host parameters opens props output id =>
+        StructureOccurrence.mk id opens (some (.mk host parameters opens props output id)) ::
+        (opens.attach.flatMap (fun ⟨e, _⟩ => structureOccurrencesExpr e) ++
+        props.attach.flatMap (fun ⟨p, _⟩ => structureOccurrencesAlgorithm p.alg) ++
+        output.attach.flatMap (fun ⟨e, _⟩ => structureOccurrencesExpr e) ++
+        (match host with | none => [] | some s => structureOccurrencesScope s))
+    | .alias host opens props target id _ =>
+        StructureOccurrence.mk id opens none ::
+        (opens.attach.flatMap (fun ⟨e, _⟩ => structureOccurrencesExpr e) ++
+        props.attach.flatMap (fun ⟨p, _⟩ => structureOccurrencesAlgorithm p.alg) ++
+        structureOccurrencesExpr target ++
+        (match host with | none => [] | some s => structureOccurrencesScope s))
+    | .conditional host opens branches id =>
+        StructureOccurrence.mk id opens (some (.conditional host opens branches id)) ::
+        (opens.attach.flatMap (fun ⟨e, _⟩ => structureOccurrencesExpr e) ++
+        branches.attach.flatMap (fun ⟨b, _⟩ => structureOccurrencesAlgorithm b.body) ++
+        (match host with | none => [] | some s => structureOccurrencesScope s))
+  termination_by sizeOf a
+  decreasing_by validation_decreasing
+
+  def structureOccurrencesScope (s : ScopeCtx) : List StructureOccurrence :=
+    match s with
+    | .mk parent _ opens props output branches _ id =>
+        StructureOccurrence.mk id opens none ::
+        (opens.attach.flatMap (fun ⟨e, _⟩ => structureOccurrencesExpr e) ++
+        props.attach.flatMap (fun ⟨p, _⟩ => structureOccurrencesAlgorithm p.alg) ++
+        output.attach.flatMap (fun ⟨e, _⟩ => structureOccurrencesExpr e) ++
+        branches.attach.flatMap (fun ⟨b, _⟩ => structureOccurrencesAlgorithm b.body) ++
+        (match parent with | none => [] | some outer => structureOccurrencesScope outer))
+  termination_by sizeOf s
+  decreasing_by validation_decreasing
+end
+
+/-- Whether two declaration identities name one owner view for the owner view rules: the same owner
+    declaration (`PropertyIdentity.ownerDeclaration?`), unless both carry distinct view tokens. An
+    unmarked occurrence is a view of every marked one (`OwnerViewOccurrence.sameOwnerView`). -/
+def PropertyIdentity.sameOwnerView (a b : Option PropertyIdentity) : Bool :=
+  match PropertyIdentity.ownerDeclaration? a, PropertyIdentity.ownerDeclaration? b with
+  | some x, some y =>
+      let base := PropertyIdentity.callableDeclaration (some x)
+      base == PropertyIdentity.callableDeclaration (some y) &&
+        (x == y || some x == base || some y == base)
+  | _, _ => false
+
+/-- Compare ordered written open targets with each literal block represented by its owner identity,
+    including any explicit view token. A different view of a literal block can select different members. -/
+def ownerOpensAgree (a b : List Expr) : Bool :=
+  reprStr (a.map (Expr.writtenTargetViewUsing id)) == reprStr (b.map (Expr.writtenTargetViewUsing id))
+
+/-- Report the first later occurrence of an owner view whose open list differs from an earlier one of
+    the same view (`ownerOpensAgree`), with its owner declaration. An unmarked occurrence must agree
+    with every marked view of its declaration, as in the owner view rule (`ownerViewConflictIn?`). -/
+def ownerOpensConflictIn? (occurrences : List StructureOccurrence) : Option PropertyIdentity :=
+  go [] occurrences
+where
+  go (seen : List StructureOccurrence) : List StructureOccurrence → Option PropertyIdentity
+    | [] => none
+    | b :: rest =>
+        match PropertyIdentity.ownerDeclaration? b.declaration with
+        | none => go seen rest
+        | some owner =>
+            match seen.find? (fun a => PropertyIdentity.sameOwnerView a.declaration b.declaration &&
+                !ownerOpensAgree a.opens b.opens) with
+            | some _ => some owner
+            | none => go (b :: seen) rest
+
+/-- The message of an owner view open conflict (`ownerOpensViolation?`). -/
+def ownerOpensConflictMessage (owner : String) : String :=
+  s!"owner declaration {owner} presents two different open lists without distinct view tokens; " ++
+    "give each distinct view of the owner its own view token, or present one open list"
+
+/-- THE OWNER VIEW OPEN RULE (owner decision of 2026-12-08, option 4; Lean-only): report the first view
+    of an owner declaration that presents another ordered list of written `open` targets than an
+    earlier view of the same owner without distinguishing view tokens, as the violation
+    `ownerOpensConflict` with the owner declaration (`PropertyIdentity.label`). -/
+def ownerOpensViolation? (e : Expr) : Option AdmissionViolation :=
+  (ownerOpensConflictIn? (structureOccurrencesExpr e)).map fun owner => .ownerOpensConflict owner.label
+
+/-- Whether two clause-family branch lists are one written branch list: position by position, one
+    pattern as written (`reprStr`) and a body that is the same declaration (`aliasTargetsAgree`, a
+    block written in a target). -/
+def branchListsAgree : List CondBranch → List CondBranch → Bool
+  | [], [] => true
+  | b :: bs, c :: cs =>
+      aliasTargetsAgree (.algorithmExpr b.body) (.algorithmExpr c.body) &&
+        reprStr b.pattern == reprStr c.pattern && branchListsAgree bs cs
+  | _, _ => false
+
+/-- The first part of the written body in which a later standalone algorithm `b` of a declaration
+    differs from its first one `a`, in the rule's order: the kind, the parameter patterns (`reprStr`),
+    the output rows (`aliasExprListsAgree`), the branches (`branchListsAgree`).
+    C#: `AlgorithmDeclarationBodies.BodyDifference`. -/
+def algorithmBodyDifference? (a b : Algorithm) : Option AlgorithmBodyField :=
+  match a, b with
+  | .mk _ ps _ _ rows _, .mk _ qs _ _ rows' _ =>
+      if reprStr ps != reprStr qs then some .parameters
+      else if !aliasExprListsAgree rows rows' then some .output
+      else none
+  | .conditional _ _ bs _, .conditional _ _ cs _ =>
+      if branchListsAgree bs cs then none else some .branches
+  | .mk .., .conditional .. => some (.kind false)
+  | .conditional .., .mk .. => some (.kind true)
+  | _, _ => none
+
+/-- The declaration an occurrence's written body is held to: its explicit shared or module declaration
+    with the view token erased, for a standalone algorithm only. -/
+def StructureOccurrence.bodyDeclaration? (o : StructureOccurrence) : Option (PropertyIdentity × Algorithm) :=
+  match o.algorithm, PropertyIdentity.callableDeclaration (PropertyIdentity.ownerDeclaration? o.declaration) with
+  | some a, some declaration => some (declaration, a)
+  | _, _ => none
+
+/-- Remember the first standalone algorithm of each declaration and report the first later one whose
+    written body differs from it, with the first differing part (`algorithmBodyDifference?`). -/
+def algorithmBodyConflictIn? (occurrences : List StructureOccurrence) : Option AlgorithmBodyField :=
+  go [] occurrences
+where
+  go (seen : List (PropertyIdentity × Algorithm)) : List StructureOccurrence → Option AlgorithmBodyField
+    | [] => none
+    | o :: rest =>
+        match o.bodyDeclaration? with
+        | none => go seen rest
+        | some (declaration, b) =>
+            match seen.find? (fun entry => entry.1 == declaration) with
+            | some (_, a) => match algorithmBodyDifference? a b with
+                | some field => some field
+                | none => go seen rest
+            | none => go ((declaration, b) :: seen) rest
+
+/-- What the two algorithms' differing part is, in the message (`algorithmBodyConflictMessage`). -/
+def AlgorithmBodyField.difference : AlgorithmBodyField → String
+  | .kind false => "kind (the first is an algorithm with output rows, the other a clause family)"
+  | .kind true => "kind (the first is a clause family, the other an algorithm with output rows)"
+  | .parameters => "their parameters"
+  | .output => "their output rows"
+  | .branches => "their branches"
+
+/-- What the host changed on its copy, in the message's correction. -/
+def AlgorithmBodyField.change : AlgorithmBodyField → String
+  | .kind _ => "its kind"
+  | .parameters => "its parameters"
+  | .output => "its output rows"
+  | .branches => "its branches"
+
+/-- The message of an algorithm body conflict (`algorithmBodyViolation?`): the part that differs and the
+    correction. C#: `Evaluator.AlgorithmBodyConflictMessage`. -/
+def algorithmBodyConflictMessage (field : AlgorithmBodyField) : String :=
+  s!"algorithms that share one declaration identity differ in {field.difference}; one algorithm declaration must " ++
+    "denote one written body: give the changed copy a fresh declaration identity (construct a new algorithm " ++
+    s!"instead of copying one and changing {field.change})"
+
+/-- THE ALGORITHM BODY RULE (owner decision of 2026-12-08, option 4): report the first standalone
+    algorithm whose written body differs from the first algorithm of its declaration, as the violation
+    `algorithmBodyConflict` with the first differing part. C#: `AlgorithmDeclarationBodies.FindFirstConflict`,
+    after the alias declaration scan and before the validation walk. -/
+def algorithmBodyViolation? (e : Expr) : Option AdmissionViolation :=
+  (algorithmBodyConflictIn? (structureOccurrencesExpr e)).map AdmissionViolation.algorithmBodyConflict
+
+/-- THE DECLARATION STRUCTURE RULES (owner decision of 2026-12-08, option 4): the owner view open rule,
+    then the algorithm body rule. The public admission check (`checkProgramAdmission`) applies them
+    after the declaration identity rules (`declarationIdentityViolation?`) and the internal step rule
+    (`internalStepViolation?`) and before the walk (`validateExprTree`), so in an input that breaks
+    both the open list conflict is reported. -/
+def declarationStructureViolation? (e : Expr) : Option AdmissionViolation :=
+  match ownerOpensViolation? e with
+  | some violation => some violation
+  | none => algorithmBodyViolation? e
+
 /-- THE HOST PROVENANCE CHECK (HOST-LEAN-O6) of a prepared program: the enforceable part of the
     host input contract on identities. First the host-token contract (`PropertyIdentity.host`): a
     host token may mark only an ownerless host level's identity slot (no activation, owner body or
@@ -17358,6 +17628,8 @@ def AdmissionViolation.toError : AdmissionViolation → Error
   | .propertyIdentityConflict identity first second =>
       .illegalInEval (propertyIdentityConflictMessage identity first second)
   | .ownerViewConflict owner => .illegalInEval (ownerViewConflictMessage owner)
+  | .ownerOpensConflict owner => .illegalInEval (ownerOpensConflictMessage owner)
+  | .algorithmBodyConflict field => .illegalInEval (algorithmBodyConflictMessage field)
   | .internalMaterializer => .illegalInEval internalMaterializerMessage
   | .internalMapElement => .illegalInEval internalMapElementMessage
   | .internalFilterVerdict => .illegalInEval internalFilterVerdictMessage
@@ -17376,8 +17648,9 @@ def AdmissionViolation.toError : AdmissionViolation → Error
 /-- The pure admission check of one algorithm tree, labelled `name`: the host provenance check
     (`hostProvenanceViolation?`), the alias declaration field rule, the declaration identity rules
     (`declarationIdentityViolation?`), the internal step rule (`internalStepViolation?`, owner decision
-    of 2026-12-08, option 4), then `validateAlgorithmTree` over the whole tree, its alias count read
-    once. Its result is the first violation in that order, or success. The order is that of the
+    of 2026-12-08, option 4), the declaration structure rules (`declarationStructureViolation?`, owner
+    decision of 2026-12-08, option 4: the owner view open rule, then the algorithm body rule), then
+    `validateAlgorithmTree` over the whole tree, its alias count read once. Its result is the first violation in that order, or success. The order is that of the
     public admission check of a program (`checkProgramAdmission`); no runner calls this check. -/
 def checkAlgorithmAdmission (a : Algorithm) (name : Ident := "conditional") : Except AdmissionViolation Unit := do
   if let some violation := hostProvenanceViolation? (.algorithmExpr a) then
@@ -17387,6 +17660,8 @@ def checkAlgorithmAdmission (a : Algorithm) (name : Ident := "conditional") : Ex
   if let some violation := declarationIdentityViolation? (.algorithmExpr a) then
     .error violation
   if let some violation := internalStepViolation? (.algorithmExpr a) then
+    .error violation
+  if let some violation := declarationStructureViolation? (.algorithmExpr a) then
     .error violation
   validateAlgorithmTree a name [] a.aliasCount
 
@@ -17402,12 +17677,14 @@ def validateExplicitParamOutputInvariant (a : Algorithm) (name : Ident := "condi
     (`declarationIdentityViolation?`, option D: the property identity rule, then the owner view rule),
     then the internal step rule (`internalStepViolation?`, option 4: the internal materializer
     first, `AdmissionViolation.internalMaterializer`, then the map element, filter verdict and take
-    verdict steps), then `validateExprTree` over the whole tree, its alias count read once. Its result
+    verdict steps), then the declaration structure rules (`declarationStructureViolation?`, owner
+    decision of 2026-12-08, option 4: the owner view open rule, then the algorithm body rule), then
+    `validateExprTree` over the whole tree, its alias count read once. Its result
     is the first violation in that order, or success. `withAdmittedProgram` applies it to the
     identified program through `validateExplicitParamOutputInvariantExpr` before the public and corpus
     runners take their root step, after the incoming check of the program as received
     (`checkIncomingProgram`). The separate algorithm-level check applies the same host, alias,
-    declaration identity and internal step rules in the same order. -/
+    declaration identity, internal step and declaration structure rules in the same order. -/
 def checkProgramAdmission (e : Expr) : Except AdmissionViolation Unit := do
   if let some violation := hostProvenanceViolation? e then
     .error violation
@@ -17416,6 +17693,8 @@ def checkProgramAdmission (e : Expr) : Except AdmissionViolation Unit := do
   if let some violation := declarationIdentityViolation? e then
     .error violation
   if let some violation := internalStepViolation? e then
+    .error violation
+  if let some violation := declarationStructureViolation? e then
     .error violation
   validateExprTree e [] e.aliasCount
 

@@ -806,14 +806,25 @@ public class LiteralClauseRunTests
         Assert.Equal("(55, 80, 20)", RunOnce(out var second));
         Assert.Equal((1L, 1L), (second.ClauseFamilyPreparationCount, second.LiteralClauseRunCount));
 
-        // A copy that replaces the list is prepared, and indexed, on its own.
-        var copy = family with { Branches = [new CondBranch(new Pattern.LitInt(1), Body(1)), new CondBranch(new Pattern.LitInt(2), Body(2))] };
-        var both = new Expr.AlgorithmExpr(new Algorithm.User(null, [], [], [new Property("F", family, IsPublic: true), new Property("G", copy, IsPublic: true)],
+        // A family over another list is prepared, and indexed, on its own.
+        var other = new Algorithm.Conditional(Parent: null, Opens: [],
+            Branches: [new CondBranch(new Pattern.LitInt(1), Body(1)), new CondBranch(new Pattern.LitInt(2), Body(2))]);
+        Expr.AlgorithmExpr Both(Algorithm second) => new(new Algorithm.User(null, [], [],
+            [new Property("F", family, IsPublic: true), new Property("G", second, IsPublic: true)],
             [Call(2), new Expr.Call(new Expr.Resolve("G"), new OutputBundle([new Expr.Num(2)]))]));
         var observations = new EvaluationObservations();
-        var (result, _) = Evaluator.RunCountedObserved(both, observations: observations);
+        var (result, _) = Evaluator.RunCountedObserved(Both(other), observations: observations);
         Assert.Equal("(20, 2)", InvocationRouteCorpus.Value(result.Value.Value));
         Assert.Equal((2L, 2L), (observations.ClauseFamilyPreparationCount, observations.LiteralClauseRunCount));
+
+        // The same list in a `with` copy of F keeps F's declaration, which then denotes two written bodies: the
+        // algorithm body rule (owner decision of 2026-12-08, option 4) refuses the run before anything is prepared.
+        var copyObservations = new EvaluationObservations();
+        var (copied, _) = Evaluator.RunCountedObserved(Both(family with { Branches = other.Branches }), observations: copyObservations);
+        Assert.True(copied.IsError);
+        Assert.StartsWith("algorithms that share one declaration identity differ in their branches;",
+            Assert.IsType<EvalError.IllegalInEval>(copied.Error).Reason, StringComparison.Ordinal);
+        Assert.Equal((0L, 0L), (copyObservations.ClauseFamilyPreparationCount, copyObservations.LiteralClauseRunCount));
     }
 
     [Fact]

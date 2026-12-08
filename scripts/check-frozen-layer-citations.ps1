@@ -96,6 +96,19 @@ $claims = @(
         'stepAdmittingRunResultM_eq', 'runResultM_runState_stepAdmitting', 'Witness.program'
         'Witness.programs_differ', 'Witness.algorithms_differ', 'Witness.refused'
     )
+    New-FrozenClaim 'E-6' 'DeclarationStructureAdmission' 'KatLang.DeclarationStructureAdmission' @(
+        'structureTrustingCheckProgramAdmission', 'structureTrustingCheckAlgorithmAdmission'
+        'structureTrustingValidateExplicitParamOutputInvariantExpr', 'structureTrustingValidateAlgorithm'
+        'structureTrustingWithAdmittedProgram', 'structureTrustingRunResultM', 'structureRefusal?'
+        'checkProgramAdmission_eq_structureTrusting', 'structureTrustingCheckProgramAdmission_eq'
+        'checkProgramAdmission_declarationStructure', 'structureRefusal?_eq_none', 'structureRefusal?_some'
+        'declarationStructureViolation?_some', 'checkAlgorithmAdmission_eq_structureTrusting'
+        'checkAlgorithmAdmission_declarationStructure', 'validateAlgorithm_runState_structureTrusting'
+        'receivedStructureRefusal?', 'structureTrustingValidate_runState', 'structureTrustingValidate_eq'
+        'structureTrustingWithAdmittedProgram_runState', 'withAdmittedProgram_runState_structureTrusting'
+        'structureTrustingWithAdmittedProgram_eq', 'structureTrustingRunResultM_eq', 'runResultM_runState_structureTrusting'
+        'Witness.opensProgram', 'Witness.bodyProgram'
+    )
     New-FrozenClaim 'E-27' 'BodyAdmission' 'KatLang.BodyAdmission' @(
         'legacyReadRows_eq', 'legacyPreparedCore_eq', 'legacyExplicitItems_eq', 'step_eq_legacy'
         'fuel_eq_legacy'
@@ -271,7 +284,8 @@ $claims = @(
         'AdmissionViolation.propertyIdentityConflict', 'AdmissionViolation.ownerViewConflict', 'declarationIdentityViolation?'
         'AdmissionViolation.internalMapElement', 'AdmissionViolation.internalFilterVerdict'
         'AdmissionViolation.internalTakeVerdict', 'internalStepViolation?'
-        'checkProgramAdmission'
+        'AdmissionViolation.ownerOpensConflict', 'AdmissionViolation.algorithmBodyConflict'
+        'declarationStructureViolation?', 'checkProgramAdmission'
         'checkAlgorithmAdmission', 'LazyList.callbackCell', 'LazyList.checkStageCallback', 'LazyList.stageCallback'
         'withAdmittedProgram', 'checkIncomingProgram', 'Expr.holdsActivatedHostLevel', 'memberDuplicate?'
     )
@@ -355,7 +369,9 @@ $claims = @(
     )
     New-SectionClaim 'InternalStepAdmission' 'KatLang' @(
         'InternalStepAdmission.Witness.program', 'InternalStepAdmission.stepRefusal?'
-        'InternalStepAdmission.receivedStepRefusal?'
+        'InternalStepAdmission.receivedStepRefusal?', 'InternalStepAdmission.Witness.refused'
+        'InternalStepAdmission.checkProgramAdmission_internalStep'
+        'InternalStepAdmission.checkAlgorithmAdmission_internalStep'
     )
     New-SectionClaim 'InternalStepAdmission' 'KatLang.InternalStepAdmission' @(
         'stepAdmittingCheckProgramAdmission', 'stepAdmittingCheckAlgorithmAdmission', 'stepAdmittingValidateAlgorithm'
@@ -365,9 +381,24 @@ $claims = @(
         'checkAlgorithmAdmission_eq_stepAdmitting', 'validateAlgorithm_runState_stepAdmitting'
         'withAdmittedProgram_runState_stepAdmitting', 'runResultM_runState_stepAdmitting'
     )
+    New-SectionClaim 'DeclarationStructureAdmission' 'KatLang' @(
+        'DeclarationStructureAdmission.Witness.opensProgram', 'DeclarationStructureAdmission.structureRefusal?'
+        'DeclarationStructureAdmission.receivedStructureRefusal?'
+    )
+    New-SectionClaim 'DeclarationStructureAdmission' 'KatLang.DeclarationStructureAdmission' @(
+        'structureTrustingCheckProgramAdmission', 'structureTrustingCheckAlgorithmAdmission'
+        'structureTrustingValidateAlgorithm', 'structureTrustingValidateExplicitParamOutputInvariantExpr'
+        'structureTrustingWithAdmittedProgram', 'structureTrustingRunResultM', 'structureTrustingCheckProgramAdmission_eq'
+        'structureTrustingValidate_eq', 'structureTrustingWithAdmittedProgram_eq', 'structureTrustingRunResultM_eq'
+        'checkProgramAdmission_eq_structureTrusting', 'checkAlgorithmAdmission_eq_structureTrusting'
+        'validateAlgorithm_runState_structureTrusting', 'withAdmittedProgram_runState_structureTrusting'
+        'runResultM_runState_structureTrusting'
+    )
     New-SectionClaim 'AdmittedSet' 'KatLang' @(
         'AdmittedSet.Admitted', 'AdmittedSet.AdmittedReceived', 'AdmittedSet.AdmittedRoot'
         'AdmittedSet.public_refused_internalMaterializer', 'AdmittedSet.public_refused_internalStep'
+        'AdmittedSet.public_refused_declarationStructure', 'AdmittedSet.public_refused_ownerOpens'
+        'AdmittedSet.public_refused_algorithmBody'
     )
     New-SectionClaim 'BodyAdmissionDecision' 'KatLang.BodyAdmissionDecision' @(
         'legacyCheck'

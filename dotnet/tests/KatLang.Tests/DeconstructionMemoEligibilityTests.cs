@@ -190,41 +190,75 @@ public class DeconstructionMemoEligibilityTests
             Output = new OutputBundle([.. rows.Select(static name => (Expr)new Expr.Resolve(name))]),
         };
 
-    /// <summary>H04/H05: <c>c</c> is target <c>a</c>'s body with its (unchanged) helper applied to <c>Resolve(q)</c>.</summary>
-    private static Algorithm.User OtherArgumentCopy(params string[] rows)
+    /// <summary>
+    /// The CHANGED algorithm of a host transformation: the <c>with</c> copy itself, which keeps the declaration it
+    /// copies, or (<paramref name="fresh"/>) a NEW declaration over the copy's fields and parser marks. Since the
+    /// algorithm body rule (owner decision of 2026-12-08, option 4) a program in which one declaration has two written
+    /// bodies is refused before evaluation, and the rule's correction is to construct the changed algorithm anew. A
+    /// public host cannot write the internal deconstruction marks; these internal witnesses keep them, so the memo
+    /// still meets a helper whose retained group token no longer describes its pattern, argument or source.
+    /// </summary>
+    internal static Algorithm.User Changed(Algorithm.User copy, bool fresh)
+        => !fresh ? copy : new(copy.Parent, copy.ParameterPatterns, copy.Opens, copy.Properties, copy.Output)
+        {
+            HasExplicitParameterList = copy.HasExplicitParameterList,
+            ForwardingParameterStart = copy.ForwardingParameterStart,
+            AssignmentDeconstructionTarget = copy.AssignmentDeconstructionTarget,
+            AssignmentDeconstructionRowIndex = copy.AssignmentDeconstructionRowIndex,
+            IsModuleElaborated = copy.IsModuleElaborated,
+            IsWrittenBlock = copy.IsWrittenBlock,
+            OutputSpread = copy.OutputSpread,
+        };
+
+    /// <summary>
+    /// H04/H05: <c>c</c> is target <c>a</c>'s body with its (unchanged) helper applied to <c>Resolve(q)</c>. As a
+    /// <c>with</c> copy of <c>a</c>'s body, <c>c</c> is a second written body of that declaration (refused); built
+    /// <paramref name="fresh"/> (H04-NEW/H05-NEW), it is its own declaration over the same shared helper.
+    /// </summary>
+    private static Algorithm.User OtherArgumentCopy(bool fresh, params string[] rows)
     {
         var root = Parse("a, b = (1, 2)\nq = (7, 8)\na");
         var aBody = TargetBody(root, "a");
         var call = HelperCall(aBody);
         Helper(call);
-        var cBody = aBody with { Output = [call with { Args = [new Expr.Resolve("q")] }] };
+        var cBody = Changed(aBody with { Output = [call with { Args = [new Expr.Resolve("q")] }] }, fresh);
         return WithPropertyAndRows(root, new Property("c", cBody), rows);
     }
 
-    /// <summary>V05/V06: <c>c</c> is <c>a</c>'s body whose helper copy unpacks <c>([a], b)</c>, metadata retained.</summary>
-    private static Algorithm.User ChangedPatternCopy(params string[] rows)
+    /// <summary>
+    /// V05/V06: <c>c</c> is <c>a</c>'s body whose helper copy unpacks <c>([a], b)</c>, metadata retained. As
+    /// <c>with</c> copies, the helper is a second written body of its declaration (refused); built
+    /// <paramref name="fresh"/> (V05-NEW/V06-NEW), the changed helper and the body that calls it are new declarations
+    /// and the helper keeps the group token of the target it was copied from.
+    /// </summary>
+    private static Algorithm.User ChangedPatternCopy(bool fresh, params string[] rows)
     {
         var root = Parse("a, b = ([1], 2)\na");
         var aBody = TargetBody(root, "a");
         var call = HelperCall(aBody);
         var helper = Helper(call);
         var unpacking = Assert.IsType<UnpackingParameterPattern>(Assert.Single(helper.ParameterPatterns));
-        var changed = helper with
+        var changed = Changed(helper with
         {
             ParameterPatterns = [new UnpackingParameterPattern([new ListValueParameterPattern([unpacking.Items[0]]), unpacking.Items[1]])],
-        };
+        }, fresh);
         Assert.Equal(helper.AssignmentDeconstructionTarget, changed.AssignmentDeconstructionTarget);
-        var cBody = aBody with { Output = [call with { Function = new Expr.AlgorithmExpr(changed) }] };
+        var cBody = Changed(aBody with { Output = [call with { Function = new Expr.AlgorithmExpr(changed) }] }, fresh);
         return WithPropertyAndRows(root, new Property("c", cBody), rows);
     }
 
-    /// <summary>V07: <c>c</c> is <c>a</c>'s body plus a LOCAL <c>$deconstruct$0 = (7, 8)</c> its helper reads.</summary>
-    private static Algorithm.User LocallyShadowedSourceCopy(params string[] rows)
+    /// <summary>
+    /// V07: <c>c</c> is <c>a</c>'s body plus a LOCAL <c>$deconstruct$0 = (7, 8)</c> its helper reads. <c>c</c> is a
+    /// view of <c>a</c>'s body (its own declarations are a component of its view, not of its body); the local source,
+    /// as a <c>with</c> copy of the hoisted source, is a second written body of that declaration (refused), and built
+    /// <paramref name="fresh"/> (V07-NEW) it is a new declaration.
+    /// </summary>
+    private static Algorithm.User LocallyShadowedSourceCopy(bool fresh, params string[] rows)
     {
         var root = Parse("a, b = (1, 2)\na");
         var aBody = TargetBody(root, "a");
         var source = root.Properties.First(property => property.Name == "$deconstruct$0");
-        var shadow = source with { Value = Assert.IsType<Algorithm.User>(source.Value) with { Output = [new Expr.Num(7), new Expr.Num(8)] } };
+        var shadow = source with { Value = Changed(Assert.IsType<Algorithm.User>(source.Value) with { Output = [new Expr.Num(7), new Expr.Num(8)] }, fresh) };
         return WithPropertyAndRows(root, new Property("c", aBody with { Properties = [shadow] }), rows);
     }
 
@@ -847,12 +881,18 @@ public class DeconstructionMemoEligibilityTests
         ("H01", ordinary => Program(DirectSourceRead("$deconstruct$0", "b"), ordinary)),
         ("H02", ordinary => Program(DirectSourceRead("a", "b"), ordinary)),
         ("H03", ordinary => Program(DirectSourceRead("$deconstruct$0", "a", "b"), ordinary)),
-        ("H04", ordinary => Program(OtherArgumentCopy("c", "a"), ordinary)),
-        ("H05", ordinary => Program(OtherArgumentCopy("a", "c"), ordinary)),
-        ("V05", ordinary => Program(ChangedPatternCopy("c", "a"), ordinary)),
-        ("V06", ordinary => Program(ChangedPatternCopy("a", "c"), ordinary)),
-        ("V07", ordinary => Program(LocallyShadowedSourceCopy("a", "c"), ordinary)),
-        ("V07-C-FIRST", ordinary => Program(LocallyShadowedSourceCopy("c", "a"), ordinary)),
+        ("H04", ordinary => Program(OtherArgumentCopy(false, "c", "a"), ordinary)),
+        ("H05", ordinary => Program(OtherArgumentCopy(false, "a", "c"), ordinary)),
+        ("V05", ordinary => Program(ChangedPatternCopy(false, "c", "a"), ordinary)),
+        ("V06", ordinary => Program(ChangedPatternCopy(false, "a", "c"), ordinary)),
+        ("V07", ordinary => Program(LocallyShadowedSourceCopy(false, "a", "c"), ordinary)),
+        ("V07-C-FIRST", ordinary => Program(LocallyShadowedSourceCopy(false, "c", "a"), ordinary)),
+        ("H04-NEW", ordinary => Program(OtherArgumentCopy(true, "c", "a"), ordinary)),
+        ("H05-NEW", ordinary => Program(OtherArgumentCopy(true, "a", "c"), ordinary)),
+        ("V05-NEW", ordinary => Program(ChangedPatternCopy(true, "c", "a"), ordinary)),
+        ("V06-NEW", ordinary => Program(ChangedPatternCopy(true, "a", "c"), ordinary)),
+        ("V07-NEW", ordinary => Program(LocallyShadowedSourceCopy(true, "a", "c"), ordinary)),
+        ("V07-C-FIRST-NEW", ordinary => Program(LocallyShadowedSourceCopy(true, "c", "a"), ordinary)),
         ("D3-SAME", ordinary => HostScopes("a, b = tock(), tock()\na", "same", "a", "b", ordinary)),
         ("D3-FRESH", ordinary => HostScopes("a, b = tock(), tock()\na", "fresh", "a", "b", ordinary)),
         ("D3-COPY", ordinary => HostScopes("a, b = tock(), tock()\na", "copy", "a", "b", ordinary)),
@@ -882,18 +922,31 @@ public class DeconstructionMemoEligibilityTests
     ///   <item>V07 — replacing the actual lexical source by a parent-scope guess.</item>
     /// </list>
     /// H02, D3-SAME, D3-COPY-PURE and L02 are the controls that already agreed.
+    /// <para>Since the algorithm body rule (owner decision of 2026-12-08, option 4), H04, H05, V05, V06, V07 and
+    /// V07-C-FIRST are refused before evaluation in both engines: each changes a written body in a <c>with</c> copy that
+    /// keeps its declaration (H04/H05 <c>a</c>'s output row, V05/V06 the helper's parameters, V07 the hoisted source's
+    /// output rows), so the program holds two bodies of one declaration. Lean refuses them as HP-15a…e. Their
+    /// <c>-NEW</c> twins construct each changed algorithm anew, as the rule tells a host author, and keep every
+    /// expectation above: the memo still meets each shape it must not share, and the twins kill the same mechanisms.
+    /// IDX changes only parser metadata of its helper copy and COPY changes nothing, so both stay admitted.</para>
     /// </summary>
     private static readonly Dictionary<string, string> HostExpectations = new(StringComparer.Ordinal)
     {
         ["H01"] = "ok S[S[10, 4], 4] n=2 | tock#1,tock#2,tock#3,tock#4",
         ["H02"] = "ok S[10, 4] n=2 | tock#1,tock#2,tock#3,tock#4",
         ["H03"] = "ok S[S[10, 4], 0, 4] n=3 | tock#1,tock#2,tock#3,tock#4",
-        ["H04"] = "ok S[7, 1] n=2 | ",
-        ["H05"] = "ok S[1, 7] n=2 | ",
-        ["V05"] = "ok S[1, L[1]] n=2 | ",
-        ["V06"] = "ok S[L[1], 1] n=2 | ",
-        ["V07"] = "ok S[1, 7] n=2 | ",
-        ["V07-C-FIRST"] = "ok S[7, 1] n=2 | ",
+        ["H04"] = "err IllegalInEval | ",
+        ["H05"] = "err IllegalInEval | ",
+        ["V05"] = "err IllegalInEval | ",
+        ["V06"] = "err IllegalInEval | ",
+        ["V07"] = "err IllegalInEval | ",
+        ["V07-C-FIRST"] = "err IllegalInEval | ",
+        ["H04-NEW"] = "ok S[7, 1] n=2 | ",
+        ["H05-NEW"] = "ok S[1, 7] n=2 | ",
+        ["V05-NEW"] = "ok S[1, L[1]] n=2 | ",
+        ["V06-NEW"] = "ok S[L[1], 1] n=2 | ",
+        ["V07-NEW"] = "ok S[1, 7] n=2 | ",
+        ["V07-C-FIRST-NEW"] = "ok S[7, 1] n=2 | ",
         ["D3-SAME"] = "ok S[1, 2] n=2 | tock#1,tock#2",
         ["D3-FRESH"] = "ok S[1, 4] n=2 | tock#1,tock#2,tock#3,tock#4",
         ["D3-COPY"] = "ok S[1, 4] n=2 | tock#1,tock#2,tock#3,tock#4",
@@ -934,7 +987,8 @@ public class DeconstructionMemoEligibilityTests
     /// re-entrant inner bind unstorable, so the later target binds the published source again. An
     /// unchanged helper copy under another property (COPY) reads the same entry through the same pattern
     /// and shares the bind (OD-1: the key names no reader or caller scope); a copy whose target index no
-    /// longer matches its output (IDX) runs the ordinary call and binds nothing.
+    /// longer matches its output (IDX) runs the ordinary call and binds nothing. The <c>with</c>-copy witnesses that
+    /// the algorithm body rule refuses (H04, V05, V07) bind nothing; their <c>-NEW</c> twins bind as the copies did.
     /// </summary>
     [Theory]
     [InlineData("COPY", 1)]
@@ -944,9 +998,12 @@ public class DeconstructionMemoEligibilityTests
     [InlineData("D3-FRESH", 2)]
     [InlineData("L01", 2)]
     [InlineData("H01", 2)]
-    [InlineData("H04", 2)]
-    [InlineData("V05", 1)]
-    [InlineData("V07", 2)]
+    [InlineData("H04-NEW", 2)]
+    [InlineData("V05-NEW", 1)]
+    [InlineData("V07-NEW", 2)]
+    [InlineData("H04", 0)]
+    [InlineData("V05", 0)]
+    [InlineData("V07", 0)]
     [InlineData("L02", 0)]
     public async Task HostTransformedAst_SharesExactlyTheBindsOfOneActualSourceAndPattern(string id, long binds)
     {
@@ -988,10 +1045,12 @@ public class DeconstructionMemoEligibilityTests
         var aBody = TargetBody(root, "a");
         var call = HelperCall(aBody);
         var helper = Helper(call);
+        // Each changed helper, and the body calling it, is a new declaration (the algorithm body rule refuses a program
+        // in which one declaration has two written bodies); the helpers keep the target's group token.
         // `c` returns `b + 0` (no parameter read): not a projection, its ordinary body runs.
-        var computed = aBody with { Output = [call with { Function = new Expr.AlgorithmExpr(helper with { Output = [new Expr.Binary(BinaryOp.Add, new Expr.Param("b"), new Expr.Num(0))] }) }] };
+        var computed = Changed(aBody with { Output = [call with { Function = new Expr.AlgorithmExpr(Changed(helper with { Output = [new Expr.Binary(BinaryOp.Add, new Expr.Param("b"), new Expr.Num(0))] }, fresh: true)) }] }, fresh: true);
         // `d` returns the parameter `b`, not its target `a`: the projection follows the output.
-        var other = aBody with { Output = [call with { Function = new Expr.AlgorithmExpr(helper with { Output = [new Expr.Param("b")] }) }] };
+        var other = Changed(aBody with { Output = [call with { Function = new Expr.AlgorithmExpr(Changed(helper with { Output = [new Expr.Param("b")] }, fresh: true)) }] }, fresh: true);
         var program = WithPropertyAndRows(root, null, "a", "c", "d") with
         {
             Properties = [.. root.Properties, new Property("c", computed), new Property("d", other)],
@@ -1212,12 +1271,13 @@ public class DeconstructionMemoEligibilityTests
     [Fact]
     public async Task CancellationInsideTheRightHandSide_LeavesNothingForAFreshRun()
     {
-        // H04's shape with effects: `c` applies a's helper to `q`, rows c, a, b.
+        // H04-NEW's shape with effects: `c`, a new declaration, applies a's helper to `q`, rows c, a, b.
         static Algorithm.User Transformed()
         {
             var root = Parse("a, b = trace(1), 2\nq = (7, trace(8))\na");
             var aBody = TargetBody(root, "a");
-            return WithPropertyAndRows(root, new Property("c", aBody with { Output = [HelperCall(aBody) with { Args = [new Expr.Resolve("q")] }] }), "c", "a", "b");
+            return WithPropertyAndRows(root,
+                new Property("c", Changed(aBody with { Output = [HelperCall(aBody) with { Args = [new Expr.Resolve("q")] }] }, fresh: true)), "c", "a", "b");
         }
 
         var source = new Expr.AlgorithmExpr(Transformed());
@@ -1266,7 +1326,7 @@ public class DeconstructionMemoEligibilityTests
     [Fact]
     public void ConcurrentRunsOverOneTransformedGraph_StayIsolated()
     {
-        var cases = new[] { "H04", "V05", "V07", "D3-FRESH", "L01" }
+        var cases = new[] { "H04-NEW", "V05-NEW", "V07-NEW", "D3-FRESH", "L01" }
             .Select(id => (Id: id, Program: HostCorpus.Single(entry => entry.Id == id).Build(false)))
             .ToArray();
         var outcomes = new string[cases.Length * 16];

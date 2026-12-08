@@ -1459,6 +1459,28 @@ public static partial class Evaluator
             + $"(construct a new alias instead of copying one and changing {change})";
     }
 
+    /// <summary>
+    /// Lean: <c>algorithmBodyConflictMessage</c> — the refusal of two standalone algorithms of one declaration whose
+    /// written bodies differ (owner decision of 2026-12-08, option 4), naming the first differing part and telling the
+    /// host author the correction.
+    /// </summary>
+    internal static string AlgorithmBodyConflictMessage(AlgorithmBodyField field, bool firstIsFamily)
+    {
+        var (difference, change) = field switch
+        {
+            AlgorithmBodyField.Kind => (firstIsFamily
+                ? "kind (the first is a clause family, the other an algorithm with output rows)"
+                : "kind (the first is an algorithm with output rows, the other a clause family)", "its kind"),
+            AlgorithmBodyField.Parameters => ("their parameters", "its parameters"),
+            AlgorithmBodyField.Output => ("their output rows", "its output rows"),
+            AlgorithmBodyField.Branches => ("their branches", "its branches"),
+            _ => throw new ArgumentOutOfRangeException(nameof(field)),
+        };
+        return $"algorithms that share one declaration identity differ in {difference}; one algorithm declaration must "
+            + "denote one written body: give the changed copy a fresh declaration identity (construct a new algorithm "
+            + $"instead of copying one and changing {change})";
+    }
+
     private static string AliasDeclarationTargetName(Expr target)
     {
         if (target.OpenTargetHead() is Expr.Resolve or Expr.Param)

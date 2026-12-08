@@ -415,9 +415,11 @@ public sealed class SignatureSelectionReviewRegressionTests(ITestOutputHelper ou
             }
         }
 
+        // The front end keeps both occurrence contexts. On public submission the two written bodies
+        // of a single declaration are refused even when the graph carries a compiler publication.
         var value = Evaluator.RunFlat(new Expr.AlgorithmExpr(exposed));
-        Assert.False(value.IsError, value.IsError ? value.Error.ToString() : "");
-        Assert.Equal([(Decimal128)1, (Decimal128)2], value.Value);
+        Assert.StartsWith("algorithms that share one declaration identity differ in their output rows; ",
+            Assert.IsType<EvalError.IllegalInEval>(value.Error).Reason, StringComparison.Ordinal);
     }
 
     /// <summary>

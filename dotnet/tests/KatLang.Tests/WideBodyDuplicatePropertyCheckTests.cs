@@ -286,12 +286,14 @@ public class WideBodyDuplicatePropertyCheckTests
     public async Task AWithCopyThatReplacesTheList_GetsItsOwnVerdict_AndAWiredViewSharesIt()
     {
         // The same declaration twice: as written, and as a `with` copy over a list with a duplicate. Wired views of
-        // one list share its verdict; the copy's list is another key.
+        // one list share its verdict; the copy's list is another key. The copy keeps the written body (its parameters
+        // and output rows): its properties are a component of its view, while a copy that changed its body would be
+        // refused before evaluation (the algorithm body rule, owner decision of 2026-12-08, option 4).
         var properties = Constants(40);
         var written = Body(properties);
         var duplicated = Constants(40);
         duplicated[^1] = Constant("P0", -1);
-        var copy = written with { Properties = duplicated, Output = OutputBundle.From([new Expr.Param("a")]) };
+        var copy = written with { Properties = duplicated };
         var (outcome, verdicts) = await ObserveAllEngines(() => Program(
             [new Property("F", written), new Property("G", copy)],
             Call("F", 1), Call("F", 2), Call("G", 3)));

@@ -211,10 +211,16 @@ public class ParameterOwnershipTests
             Assert.IsType<Expr.Resolve>(detectedOuter.Properties.Single(p => p.Name == "Nearer").Value
                 .Properties.Single(p => p.Name == "Read").Value.Output.Single());
             Assert.IsType<Expr.Resolve>(detected.Properties.Single(p => p.Name == "Other").Value.Output.Single());
-            // The values are those of the COMPLETED elaboration. A Detect-only tree leaves every
-            // property at the default Exported, and the evaluator enforces exposure
-            // (EXPORTED-DETACHED): Left and Right read Outer's v, so as exported properties they are
-            // evaluated detached from Outer's call and that read is refused.
+            // The values are those of the COMPLETED elaboration. A Detect-only tree is not a runnable
+            // program. Where Outer binds v, detection elaborates the shared body once per region under
+            // its one declaration: Left and Right read Outer's parameter, Other and Nearer's Read
+            // resolve their own v. The completed elaboration is compiler output and keeps that, but a
+            // Detect-only tree is an intermediate the front end never completed (no completed lookup
+            // publication names it), so the algorithm body rule (owner decision of 2026-12-08 on
+            // declaration structure, option 4) judges it and refuses its two output rows of one
+            // declaration before evaluation. Before that rule, the evaluator enforced exposure instead
+            // (EXPORTED-DETACHED): Left and Right, exported by default, read Outer's v detached from
+            // Outer's call, and that read was refused (UnknownName).
             var elaborated = PropertyExposureResolver.Resolve(ImplicitArgumentResolver.Resolve(detectedInput));
             var result = Evaluator.Run(new Expr.AlgorithmExpr(elaborated));
             Assert.False(result.IsError);
@@ -222,7 +228,11 @@ public class ParameterOwnershipTests
             var partial = Evaluator.Run(new Expr.AlgorithmExpr(detected));
             Assert.Equal(parameter == "v", partial.IsError);
             if (parameter == "v")
-                Assert.Equal(KatLangErrorCode.UnknownName, KatLangError.FromEvalError(partial.Error).Code);
+            {
+                Assert.Equal(KatLangErrorCode.IllegalInEval, KatLangError.FromEvalError(partial.Error).Code);
+                Assert.StartsWith("algorithms that share one declaration identity differ in their output rows; ",
+                    Assert.IsType<EvalError.IllegalInEval>(partial.Error).Reason, StringComparison.Ordinal);
+            }
         }
         Assert.IsType<Expr.Resolve>(shared.Output.Single());
     }

@@ -455,10 +455,16 @@ internal static class AstStructuralPreflight
     /// opens and own declarations (<see cref="AliasDeclarationGate"/>): the alias declaration rule and its field
     /// rule (FWD-03, <see cref="AliasDeclarationTargets"/>) can then refuse nothing, so the
     /// validation skips its scan. <c>false</c> (also the <c>default</c>) is the conservative answer: the scan runs.</para>
+    /// <para><see cref="AlgorithmBodiesAgree"/> is <c>true</c> only when this complete walk proved that every two standalone
+    /// algorithms of one declaration in the graph are of one kind and share their parameter and row lists (a family: its
+    /// branch list) (<see cref="AlgorithmBodyGate"/>): the algorithm body rule (owner decision of 2026-12-08, option 4,
+    /// <see cref="AlgorithmDeclarationBodies"/>) can then refuse nothing, so the validation skips its scan. <c>false</c>
+    /// (also the <c>default</c>) is the conservative answer: the scan runs.</para>
     /// </summary>
     internal readonly record struct AdmittedProgramFacts(
         bool MayCaptureCalls, bool MayReachRuntimeAlias, bool HasDeferredModuleRegion, bool HasMetaBinder = false,
-        int TreeNodeCount = 0, int NodeCount = 0, bool IsAliasFree = false, bool AliasDeclarationsAgree = false)
+        int TreeNodeCount = 0, int NodeCount = 0, bool IsAliasFree = false, bool AliasDeclarationsAgree = false,
+        bool AlgorithmBodiesAgree = false)
     {
         /// <summary>The J7 gate fired only through the builtin loops: no user META binder, no deferred region.</summary>
         internal bool IsLoopOnly => MayCaptureCalls && !HasMetaBinder && !HasDeferredModuleRegion;
@@ -542,6 +548,9 @@ internal static class AstStructuralPreflight
         // FWD-03: whether two aliases of one declaration with different written targets or declaration fields may
         // exist (AliasDeclarationsAgree).
         var aliasDeclarations = default(AliasDeclarationGate);
+        // Whether two standalone algorithms of one declaration with different written bodies may exist
+        // (AlgorithmBodiesAgree).
+        var algorithmBodies = default(AlgorithmBodyGate);
         // Whether some node was reached through a second edge (shared, or a cycle): the graph is no tree.
         var reachedTwice = false;
         facts = default;
@@ -605,6 +614,7 @@ internal static class AstStructuralPreflight
             hasMetaBinder = IsMetaBinder(root);
             hasValidationAlias = IsValidationAlias(root);
             aliasDeclarations.Note(root);
+            algorithmBodies.Note(root);
         }
 
         while (frameCount > 0)
@@ -716,6 +726,7 @@ internal static class AstStructuralPreflight
                 if (!hasValidationAlias)
                     hasValidationAlias = IsValidationAlias(child);
                 aliasDeclarations.Note(child);
+                algorithmBodies.Note(child);
             }
             if (frameCount == frames.Length)
             {
@@ -734,7 +745,8 @@ internal static class AstStructuralPreflight
             TreeNodeCount: reachedTwice ? 0 : heights.Count, NodeCount: heights.Count,
             // Only the admission walk tests the predicate, and only a memo-free walk visits every node.
             IsAliasFree: detectCallCapture && deferredMemo is null && !hasValidationAlias,
-            AliasDeclarationsAgree: detectCallCapture && deferredMemo is null && moduleViews is null && !aliasDeclarations.MayConflict);
+            AliasDeclarationsAgree: detectCallCapture && deferredMemo is null && moduleViews is null && !aliasDeclarations.MayConflict,
+            AlgorithmBodiesAgree: detectCallCapture && deferredMemo is null && moduleViews is null && !algorithmBodies.MayConflict);
         // The table's last use: its storage moves on to the run's validation walk, which clears it.
         tables?.HandOver(heights);
         return null;

@@ -24,7 +24,11 @@ not depend on the entry state. This module states WHICH trees it accepts.
   `declarationIdentityViolation?`) and the absence of every internal pipeline step anywhere in
   the tree (`internalStepViolation?`, owner decision of 2026-12-08, option 4: the materializer, the
   map element, filter verdict and take verdict steps; `public_refused_internalMaterializer`,
-  `public_refused_internalStep`). `AdmittedRoot` adds the same conditions to an algorithm tree.
+  `public_refused_internalStep`), then the declaration structure rules (`declarationStructureViolation?`,
+  the owner decision of 2026-12-08 on declaration structure, its option 4: an owner view presents one
+  ordered list of written `open` targets, and a standalone algorithm declaration one written body;
+  `public_refused_declarationStructure`, `public_refused_ownerOpens`, `public_refused_algorithmBody`).
+  `AdmittedRoot` adds the same conditions to an algorithm tree.
 * **The characterization** (§ 3): `validate_ok_iff` — the validation of `e` returns `ok` (from
   ANY entry state) exactly when `Admitted e`; `validate_error_iff` — it fails, with a validator
   error and the state unchanged, exactly when `¬ Admitted e`. The validation is the lift of the
@@ -241,19 +245,22 @@ end
     option 2), whose explicit declaration identities are coherent (`declarationIdentityViolation?`,
     owner decision of 2026-12-07, option D), that holds no internal pipeline step (`internalStepViolation?`,
     owner decision of 2026-12-08, option 4: no materializer, map element, filter verdict or take
-    verdict step) and that is admitted at the root, with the empty static chain and the tree's own
-    alias count. The conjuncts follow the order of the check (`checkProgramAdmission`). -/
+    verdict step), whose declaration structure agrees with its declaration identities
+    (`declarationStructureViolation?`, the owner decision of 2026-12-08 on declaration structure, option 4)
+    and that is admitted at the root, with the empty static chain and the tree's own alias count. The
+    conjuncts follow the order of the check (`checkProgramAdmission`). -/
 def Admitted (e : Expr) : Prop :=
   hostProvenanceViolation? e = none ∧ aliasDeclarationFieldViolation? e = none ∧
-    declarationIdentityViolation? e = none ∧ internalStepViolation? e = none ∧ AdmittedExpr e [] e.aliasCount
+    declarationIdentityViolation? e = none ∧ internalStepViolation? e = none ∧
+    declarationStructureViolation? e = none ∧ AdmittedExpr e [] e.aliasCount
 
 /-- The admitted set of one algorithm tree (`validateExplicitParamOutputInvariant`): the conditions of
-    `Admitted` in the order of its check (`checkAlgorithmAdmission`), the internal step rule included,
-    over the algorithm's own walk. -/
+    `Admitted` in the order of its check (`checkAlgorithmAdmission`), the internal step rule and the
+    declaration structure rules included, over the algorithm's own walk. -/
 def AdmittedRoot (a : Algorithm) (name : Ident) : Prop :=
   hostProvenanceViolation? (.algorithmExpr a) = none ∧ aliasDeclarationFieldViolation? (.algorithmExpr a) = none ∧
     declarationIdentityViolation? (.algorithmExpr a) = none ∧ internalStepViolation? (.algorithmExpr a) = none ∧
-    AdmittedAlgorithm a name [] a.aliasCount
+    declarationStructureViolation? (.algorithmExpr a) = none ∧ AdmittedAlgorithm a name [] a.aliasCount
 
 /-! ## 3. The characterization -/
 
@@ -355,8 +362,14 @@ theorem checkProgramAdmission_ok_iff (e : Expr) : checkProgramAdmission e = .ok 
           simp only [ok_error_bind, reduceCtorEq, false_and, and_false]
         | none =>
           dsimp only
-          simp only [true_and]
-          exact validateExprTree_passes e [] e.aliasCount
+          cases hstructure : declarationStructureViolation? e with
+          | some violation =>
+            dsimp only
+            simp only [ok_error_bind, reduceCtorEq, false_and, and_false]
+          | none =>
+            dsimp only
+            simp only [true_and]
+            exact validateExprTree_passes e [] e.aliasCount
 
 /-- The admission check of one algorithm tree succeeds exactly on `AdmittedRoot`. -/
 theorem checkAlgorithmAdmission_ok_iff (a : Algorithm) (name : Ident) :
@@ -364,6 +377,7 @@ theorem checkAlgorithmAdmission_ok_iff (a : Algorithm) (name : Ident) :
   unfold checkAlgorithmAdmission AdmittedRoot
   cases hostProvenanceViolation? (.algorithmExpr a) <;> cases aliasDeclarationFieldViolation? (.algorithmExpr a) <;>
     cases declarationIdentityViolation? (.algorithmExpr a) <;> cases internalStepViolation? (.algorithmExpr a) <;>
+    cases declarationStructureViolation? (.algorithmExpr a) <;>
     simp [ok_error_bind, validateAlgorithmTree_passes]
 
 /-- **THE ADMITTED-SET THEOREM.** From any entry state, the pre-evaluation validation of `e`
@@ -643,6 +657,53 @@ theorem public_refused_internalMaterializer (e : Expr) (rootRows : RootRowInputs
     rw [h]
     rfl
   exact public_refused_internalStep e rootRows s incoming hv hf hd hs
+
+/-- **A DECLARATION STRUCTURE CONFLICT IS REFUSED** (the owner decision of 2026-12-08 on declaration
+    structure, option 4). For a received program with no activated host level whose identified tree
+    passes the host provenance check, the alias declaration field rule, the declaration identity rules and
+    the internal step rule, a declaration structure violation of that tree is refused at admission, before
+    the walk, with the violation's error and the entry state, for every root-row input: nothing is looked
+    up, evaluated or published. -/
+theorem public_refused_declarationStructure (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
+    {v : AdmissionViolation}
+    (incoming : e.holdsActivatedHostLevel = false)
+    (hv : hostProvenanceViolation? (identified e) = none)
+    (hf : aliasDeclarationFieldViolation? (identified e) = none)
+    (hd : declarationIdentityViolation? (identified e) = none)
+    (hs : internalStepViolation? (identified e) = none)
+    (h : declarationStructureViolation? (identified e) = some v) :
+    (runResultM e rootRows).runState s = (.error v.toError, s) := by
+  rw [public_split_clean e rootRows s incoming]
+  unfold checkProgramAdmission
+  rw [hv, hf, hd, hs, h]
+  rfl
+
+/-- **ONE VIEW, TWO OPEN LISTS.** Under the conditions of `public_refused_declarationStructure`, an
+    owner view open conflict (`ownerOpensViolation?`) is refused with its error and the entry state;
+    it is reported before any algorithm body conflict. -/
+theorem public_refused_ownerOpens (e : Expr) (rootRows : RootRowInputs) (s : EvalState) {v : AdmissionViolation}
+    (incoming : e.holdsActivatedHostLevel = false)
+    (hv : hostProvenanceViolation? (identified e) = none)
+    (hf : aliasDeclarationFieldViolation? (identified e) = none)
+    (hd : declarationIdentityViolation? (identified e) = none)
+    (hs : internalStepViolation? (identified e) = none)
+    (h : ownerOpensViolation? (identified e) = some v) :
+    (runResultM e rootRows).runState s = (.error v.toError, s) :=
+  public_refused_declarationStructure e rootRows s incoming hv hf hd hs (by unfold declarationStructureViolation?; rw [h])
+
+/-- **ONE DECLARATION, TWO BODIES.** Under the conditions of `public_refused_declarationStructure`, a
+    tree with no owner view open conflict whose algorithm body rule reports a conflict
+    (`algorithmBodyViolation?`) is refused with its error and the entry state. -/
+theorem public_refused_algorithmBody (e : Expr) (rootRows : RootRowInputs) (s : EvalState) {v : AdmissionViolation}
+    (incoming : e.holdsActivatedHostLevel = false)
+    (hv : hostProvenanceViolation? (identified e) = none)
+    (hf : aliasDeclarationFieldViolation? (identified e) = none)
+    (hd : declarationIdentityViolation? (identified e) = none)
+    (hs : internalStepViolation? (identified e) = none)
+    (ho : ownerOpensViolation? (identified e) = none)
+    (h : algorithmBodyViolation? (identified e) = some v) :
+    (runResultM e rootRows).runState s = (.error v.toError, s) :=
+  public_refused_declarationStructure e rootRows s incoming hv hf hd hs (by unfold declarationStructureViolation?; rw [ho, h])
 
 /-! ### The alias declaration field rule (FWD-03, owner decision of 2026-12-07, option 2)
 
