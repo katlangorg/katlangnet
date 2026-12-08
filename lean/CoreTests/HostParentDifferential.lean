@@ -43,8 +43,8 @@ observation (`HeldPlanEventTrace`); `!=` guards below pin one-step mutations of 
 LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
-- corpus cases: 409
-- comparable cases: 409
+- corpus cases: 412
+- comparable cases: 412
 - known divergences, pinned on both sides and excluded from comparison: 0
 
 Regenerate from the repo root with:
@@ -6765,6 +6765,35 @@ def hp_40q : Expr :=
 #guard cacheTotal hp_40q == some 0
 #guard heldPlanEvents hp_40q == some []
 
+-- HP-41a: body admission order, property read: Mid = { D = 1 / D = 2 } with no output / Mid refuses D before the missing output
+def hp_41a : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2])] [])] [.resolve "Mid"]))
+#guard obs hp_41a == "err duplicateProperty"
+#guard errorObs hp_41a == .matched (some { kind := "duplicateProperty", names := ["D"], counts := [] })
+#guard cacheEntries hp_41a "D" == some 0
+#guard cacheEntries hp_41a "Mid" == some 0
+#guard cacheTotal hp_41a == some 0
+#guard heldPlanEvents hp_41a == some []
+
+-- HP-41b: body admission order, anonymous row: the same body { D = 1 / D = 2 } with no output as the program's row refuses D before the missing output
+def hp_41b : Expr :=
+  (.algorithmExpr (alg [] [] [] [(.algorithmExpr (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2])] []))]))
+#guard obs hp_41b == "err duplicateProperty"
+#guard errorObs hp_41b == .matched (some { kind := "duplicateProperty", names := ["D"], counts := [] })
+#guard cacheEntries hp_41b "D" == some 0
+#guard cacheTotal hp_41b == some 0
+#guard heldPlanEvents hp_41b == some []
+
+-- HP-41c: body admission order control, explicit call: Mid() over the same body reports the missing output, checked before the admission
+def hp_41c : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2])] [])] [(.call (.resolve "Mid") [])]))
+#guard obs hp_41c == "err missingOutput"
+#guard errorObs hp_41c == .matched (some { kind := "missingOutput", names := [], counts := [] })
+#guard cacheEntries hp_41c "D" == some 0
+#guard cacheEntries hp_41c "Mid" == some 0
+#guard cacheTotal hp_41c == some 0
+#guard heldPlanEvents hp_41c == some []
+
 -- KL-07 acceptance (HP-17a / HP-17b): both values have the neutral text ok raw=L['a', 'b'] n=1,
 -- pinned above, but different kl-struct-v1 identities: neither Lean value has the other's.
 #guard structural hp_17a != some "kl-struct-v1:2:t6:a', 'bl1:0,;"
@@ -7390,9 +7419,12 @@ def comparableCaseIds : List String := [
   "HP-40n",
   "HP-40o",
   "HP-40p",
-  "HP-40q"
+  "HP-40q",
+  "HP-41a",
+  "HP-41b",
+  "HP-41c"
 ]
-#guard comparableCaseIds.length == 409
+#guard comparableCaseIds.length == 412
 
 /--
 Machine-checked known-divergence partition count (each reviewed case pinned on both sides).
@@ -7402,5 +7434,5 @@ def divergentCaseIds : List String := [
 ]
 #guard divergentCaseIds.length == 0
 
--- 409 comparable cases, 0 known divergences.
+-- 412 comparable cases, 0 known divergences.
 end HostParentDifferential

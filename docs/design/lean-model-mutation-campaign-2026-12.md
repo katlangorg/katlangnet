@@ -13,9 +13,9 @@ nearest-declaration specification case, the lexical order and the body admission
 2026-12-04, section 13 the duplicate refusal of 2026-12-05, section 14 the cadence decided on
 2026-12-05: the catalog check in CI and the weekly campaign, section 15 the test of 2026-12-06
 that runs the case labels and the `RequiredKillers` check on every pull request, sections 16 and 17 the
-owner-parameter key fact and the `parent-lookup` rerun of 2026-12-07, and section 18 the first weekly run on
-GitHub, of 2026-12-06. Where the two disagree about the fixture, a catalog entry, a count or a duration, this
-note is the current one.
+owner-parameter key fact and the `parent-lookup` rerun of 2026-12-07, section 18 the first weekly run on
+GitHub, of 2026-12-06, and section 19 the closure of gap G4 by host-parent cases on 2026-12-08. Where the two
+disagree about the fixture, a catalog entry, a count or a duration, this note is the current one.
 
 ## 1. What had stopped working at `a345bc9a`
 
@@ -290,7 +290,8 @@ not in the catalog on 2026-12-03:
 ## 5. Gaps: missing differential witnesses
 
 The pilot's G1 and G2 are closed (the pilot report, section 6). G3 below is closed by the owner
-decision of 2026-12-05 (section 13); G4 (section 12, the order of the body admission) is open:
+decision of 2026-12-05 (section 13), and G4 (section 12, the order of the body admission) by the
+host-parent cases HP-41 of 2026-12-08 (section 19):
 
 | Gap | Rule before the decision | Original witness | Model on 2026-12-03 | Under `parent-lookup-last-duplicate` |
 | --- | --- | --- | --- | --- |
@@ -308,6 +309,10 @@ and the measurements for its two replacements.
 | --- | --- | --- | --- | --- |
 | G4 | admission reports a duplicate before checking for missing output | `admission_read_duplicate_before_missing_output`: `Mid = { D = 1 / D = 2 }` (host-built, no output) / `Mid` | `duplicateProperty "D"` | `missingOutput` |
 | G4 | same admission order | `admission_block_row_duplicate_before_missing_output`: the same body as the program's anonymous row | `duplicateProperty "D"` | `missingOutput` |
+
+Until 2026-12-08 only these two witnesses detected the mutant. Since then the host-parent cases HP-41a
+and HP-41b carry the same two programs through both engines, and the entry is `Killed` with them as its
+required killers (section 19).
 
 ## 6. Results at `a345bc9a`
 
@@ -703,8 +708,9 @@ pattern `.mk _ _ _ _ [] _` for missing output (`conditional_refusal_exclusive`).
 `missingOutputFirstDecision` differs on exactly one of them, `dupNoOutput`.
 
 Missing output first is observable only for a body that declares a name twice and has no written
-output. The front end rejects that duplicate (`DuplicateProperty`). No guard of the four corpora
-distinguishes the order on a host-built body. This is gap G4 (section 5). A scratch probe compared the
+output. The front end rejects that duplicate (`DuplicateProperty`). At the time of this run, no guard
+of the four corpora distinguished the order on a host-built body. This was gap G4 (section 5), closed
+on 2026-12-08 (section 19). A scratch probe compared the
 readers of `Mid = { D = 1 / D = 2 }` (no output) on the model and on the mutant. The unmodified
 model refuses with `duplicateProperty "D"` for the property read `Mid`, the list item `[Mid]`, the
 program's anonymous row, the spread `Mid*`, `Mid.count` and `Mid + 1`. The mutant reports the
@@ -1228,3 +1234,83 @@ The runner writes `summary.md` to `GITHUB_STEP_SUMMARY`. The public run page and
 expose the rendered summary during this review, so its contents and case names are unverified. A failed,
 timed-out or cancelled campaign would be needed to observe the diagnostics upload on that path, its contents
 and the time available for it. Manual dispatch also remains unobserved.
+
+## 19. Gap G4 closed: the body admission order in the host-parent corpus (2026-12-08)
+
+**The decision.** Section 12 left the order of the two body admission refusals that can meet in one body,
+a duplicate property and a missing output, to the two witnesses of the witness module: no corpus program
+built such a body, so `admission-missing-output-first` survived every corpus (`Survives`, gap G4; last
+measured in the weekly run of section 18). The owner approved option 2: make the order a checked
+cross-engine guarantee for host-built trees, with host-parent cases for the property read and the
+anonymous row, and the explicit call `Mid()` as their control. The model, the C# evaluator and the witness
+module are unchanged. The work started at `69d57772`. The triage was at `255d0dcf`, and the decisions involved
+are byte for byte the same at both commits: `ActivatedBody.admissionError?` and
+`EvalBody.evalNeedUserSupplyOutput` in Lean, `Evaluator.OutputRowsAccessError` and
+`Evaluator.EvalNeedUserSupplyCounted` in C#. The catalog check accepted the entry's anchor before any edit.
+
+**The cases.** The host-parent family HP-41 (`HostParentDifferentialCorpus`) builds ONE body object,
+`{ D = 1 / D = 2 }` with no written output, parameter, open or wired parent, and reaches it three ways. Each
+engine reports one structured error. The C# harness compares the plain, counted, generic, optimized and
+async evaluator routes. The async route uses a cache that yields on access. HP-41b enters the anonymous
+body directly and needs no cache access. The generated `obs` and `errorObs` guards compare the innermost
+error's category and payload across engines. Neither engine publishes a cache entry:
+
+| Case | Program | Reader | Both engines | Lean under the mutant |
+| --- | --- | --- | --- | --- |
+| HP-41a | `Mid = { D = 1 / D = 2 }` / `Mid` | the property read, through the admission | `duplicateProperty`, names `["D"]` | `missingOutput` |
+| HP-41b | `{ D = 1 / D = 2 }` as the program's anonymous row | the row's output reader, through the admission | `duplicateProperty`, names `["D"]` | `missingOutput` |
+| HP-41c | `Mid = { D = 1 / D = 2 }` / `Mid()` | the user-call driver, which checks the callee's written output before the admission | `missingOutput`, no names | `missingOutput` |
+
+HP-41a and HP-41b are the programs of `admission_read_duplicate_before_missing_output` and
+`admission_block_row_duplicate_before_missing_output`: the encoder writes the root and the body as the
+witness module's `programOf` and `dupNoOutput` build them. No case looks a name up through `Mid` (the parent
+search, HP-33) or selects a member of it (the dot route, HP-40).
+`HostParentDifferentialTests.BodyAdmissionOrderWitnesses_CSharpObservesTheReviewedOutcome` pins the three C#
+observations by hand, and `BodyAdmissionOrderWitnesses_ReachOneMalformedBody_ThroughTheirThreeReaders` checks
+that the programs hold the one body object and reach it only through those readers.
+
+**Regenerated.** `lean/CoreTests/HostParentDifferential.lean` (`KATLANG_REGENERATE_HOST_PARENT_DIFFERENTIAL`):
+412 cases, all comparable, and 3,783 `#guard` commands, 17 of them HP-41's (six each for HP-41a and HP-41c,
+five for HP-41b, which declares no `Mid`). Then `lean/KatLangArityLaws/MayCaptureCallsCorpus.lean`
+(`KATLANG_REGENERATE_MAY_CAPTURE_CALLS`): 5,043 programs, 4,880 guarded, 803 that may capture calls and 4,077
+that cannot; none of the three may. `lake build CoreTests.HostParentDifferential
+KatLangArityLaws.MayCaptureCallsCorpus KatLangArityLaws.ExposureJudgmentCorpus` passed; the host-parent corpus
+took 229 s.
+
+**The measurement.** Run `lean-model-mutants-20261208T040408Z-48684` measured the entry from a scratch catalog
+holding it without `Expect`, `RequiredKillers` or `Gap`, its edit byte for byte the catalog's, over the
+working tree's corpora with the witness module as the control. The baseline was clean (384 s: model 32.7 s,
+specification 23.6 s, explorer 55.7 s, SEM-2C 26.8 s, host-parent imports 27.6 s and corpus 215.4 s, witnesses
+2.7 s). The run exited 0 and reported the repository and the copied inputs unchanged (model SHA-256
+`107191C715FF338B434A61D6F8788E94C9C875EB5B4305A22D703124C267A865`, that of `lean/KatLang.lean` at
+`69d57772`). Failing guards are LanguageSpec / SemanticExplorer / SEM-2C / HostParent:
+
+| Entry | Verdict | Failing guards | Host-parent guards that fail | Witnesses that fail | s |
+| --- | --- | --- | --- | --- | --- |
+| `admission-missing-output-first` | **Killed** | 0 / 0 / 0 / 4 | `obs` and `errorObs` of HP-41a (lines 6771, 6772) and of HP-41b (lines 6781, 6782) | both | 385 |
+
+The six guards of HP-41c (lines 6790–6795) pass under the mutant, and so do the cache guards of HP-41a and
+HP-41b: both orders publish nothing. No other guard of the four corpora fails, so HP-41a and HP-41b are the
+entry's only corpus killers.
+
+**The catalog.** The entry is now `Expect = 'Killed'` with `RequiredKillers = @('HP-41a', 'HP-41b')`. Its
+`Gap` is removed, and its note names the cases and the control. `-CheckCatalog` over the six groups accepts
+all 25 entries.
+
+**The confirming run.** Run `lean-model-mutants-20261208T043015Z-22832` then ran the group from the catalog
+itself (`-Groups body-admission`) over the same working tree. The baseline was clean (414 s: model 37.1 s,
+specification 30.9 s, explorer 68.5 s, SEM-2C 26.6 s, host-parent imports 33.7 s and corpus 215 s, witnesses
+2.5 s). The entry was `Killed` 0 / 0 / 0 / 4 again (385 s): the same four guards, both witnesses failing, and
+HP-41a and HP-41b as its only killing cases. It met its expectation (`meets=True`, no required killer
+missing). The run exited 0 with `Completed as expected.` and reported the repository and the copied inputs
+unchanged, with the same model SHA-256.
+
+**Limits.** HP-41 covers two of the readers that reach the admission: the property read and the anonymous
+row. In section 12's scratch probe, the list item `[Mid]`, the spread `Mid*`, `Mid.count` and `Mid + 1`
+showed the same order, but they have no corpus case. The witness module is unchanged and remains the
+entry's control. The theorem `admissionError?_duplicate` stays outside the fixture (section 12). Only the
+model was mutated. The generated guards compare Lean with the C# observations. C#'s own order is pinned by
+the hand-written HP-41 observations and by `BodyReaderAdmissionTests` on every C# host route. A C#
+evaluator with the two refusals reversed was not measured. Both runs are single measurements on one
+machine at `69d57772` with this change in the working tree. The weekly workflow
+(`lean-mutation-weekly.yml`), which runs all six groups, will measure the entry against `Killed` from now on.

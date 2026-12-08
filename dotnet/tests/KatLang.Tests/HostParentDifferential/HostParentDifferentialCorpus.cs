@@ -65,7 +65,8 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// member, HP-35, with two ordinary-source controls, the alias declaration rule's written-target comparison
 /// constructor by constructor, HP-36, its declaration fields (kind, opens, own declarations), HP-37, the open walk's
 /// views of one admitted alias declaration, HP-38, Option K's worksheet with its two successful controls, HP-39,
-/// and the duplicate refusal of a direct member selection, HP-40)
+/// the duplicate refusal of a direct member selection, HP-40, and the body admission's duplicate before a missing output,
+/// HP-41)
 /// plus the discovered shapes (record-equal / shared / reused host objects,
 /// parent-replacing wiring routes, alias and family variants). Every program of HP-19 to HP-32, HP-35 and HP-39 that is the front end's
 /// own classification of ordinary source is also judged by Lean's exposure judgment
@@ -2088,6 +2089,27 @@ public static class HostParentDifferentialCorpus
                 MidWith([Const("E", 1), Const("E", 2)], [extension], MidD()), "E");
             Case("HP-40q", "member duplicate refusal control: F(a, b) = b / F(Mid.D, 5) never demands the selection (5)",
                 MidWith(twoDs, [Prop("F", Fn(["a", "b"], X("b")))], Call("F", MidD(), N(5))), "D");
+        }
+
+        // HP-41: A DUPLICATE PROPERTY BEFORE A MISSING OUTPUT AT BODY ENTRY (option 2 of the Lean mutation campaign's gap
+        // G4, approved by the owner and recorded 2026-12-08; Lean `ActivatedBody.admissionError?`, C#
+        // `Evaluator.OutputRowsAccessError`). The one body admission refuses a duplicate property, then a clause family read
+        // as a value, then a user body without written output. Only the first and the last can apply to one body, and only
+        // a host-built body holds both: the parser refuses a second declaration of a name in one scope. Every case uses ONE
+        // malformed body object, `{ D = 1 / D = 2 }` with no written output. Read as the property `Mid` (HP-41a) and
+        // evaluated as the program's anonymous row (HP-41b), the body is entered through the admission, and both engines
+        // refuse it with `duplicateProperty` for `D`; the reversed order would report the missing output. The explicit call
+        // `Mid()` (HP-41c) is the control: the user-call driver checks the callee's written output before the admission
+        // (Lean `EvalBody.evalNeedUserSupplyOutput`, C# `Evaluator.EvalNeedUserSupplyCounted`), so it reports
+        // `missingOutput` in either order. No case looks a name up through `Mid` (HP-33) or selects a member of it (HP-40).
+        {
+            var duplicateWithoutOutput = Namespace(Prop("D", Body(N(1))), Prop("D", Body(N(2))));
+            Case("HP-41a", "body admission order, property read: Mid = { D = 1 / D = 2 } with no output / Mid refuses D before the missing output",
+                Program([], [Prop("Mid", duplicateWithoutOutput)], R("Mid")), "Mid", "D");
+            Case("HP-41b", "body admission order, anonymous row: the same body { D = 1 / D = 2 } with no output as the program's row refuses D before the missing output",
+                Program([], [], Block(duplicateWithoutOutput)), "D");
+            Case("HP-41c", "body admission order control, explicit call: Mid() over the same body reports the missing output, checked before the admission",
+                Program([], [Prop("Mid", duplicateWithoutOutput)], Call("Mid")), "Mid", "D");
         }
 
         return cases.AsReadOnly();

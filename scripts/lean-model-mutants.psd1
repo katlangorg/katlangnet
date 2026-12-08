@@ -658,9 +658,9 @@
             Group = 'body-admission'
             Rule = 'The body admission refuses a duplicate property BEFORE a missing output: a body that declares a name twice and has no written output is refused with `duplicateProperty` (`ActivatedBody.admissionError?`, ledger E-27; C#: `Evaluator.OutputRowsAccessError`).'
             Change = 'A user body without written output is refused with `missingOutput` first; the duplicate and clause-family refusals follow for every other body.'
-            Note = 'Only a host-built body can hold both: the parser rejects a second declaration of a name in one scope (`DuplicateProperty`). An explicit call `Mid()` checks its own written output before the admission (`EvalBody.evalNeedUserSupplyOutput`), so only a read through the admission shows the order. Moving the clause-family refusal first or last is not catalogued: `conditionalFirst_eq` and `conditionalLast_eq` (`KatLangArityLaws/BodyAdmissionDecision.lean`) prove both decide every body as the model does, and both survived all four corpora on 2026-12-04.'
-            Expect = 'Survives'
-            Gap = 'G4 (lean-model-mutation-campaign-2026-12.md, section 12): no guard in the four corpora distinguishes duplicateProperty from missingOutput at body admission'
+            Note = 'Only a host-built body can hold both: the parser rejects a second declaration of a name in one scope (`DuplicateProperty`). An explicit call `Mid()` checks its own written output before the admission (`EvalBody.evalNeedUserSupplyOutput`), so only a read through the admission shows the order. Gap G4 is closed since 2026-12-08 (lean-model-mutation-campaign-2026-12.md, section 19): the host-parent cases HP-41a (the property read `Mid`) and HP-41b (the program''s anonymous row) put the witnesses'' body `{ D = 1 / D = 2 }` with no output through both engines, and their `obs` and `errorObs` guards fail under this mutant; the explicit-call control HP-41c reports `missingOutput` in either order and passes. Moving the clause-family refusal first or last is not catalogued: `conditionalFirst_eq` and `conditionalLast_eq` (`KatLangArityLaws/BodyAdmissionDecision.lean`) prove both decide every body as the model does, and both survived all four corpora on 2026-12-04.'
+            Expect = 'Killed'
+            RequiredKillers = @('HP-41a', 'HP-41b')
             Witnesses = @('admission_read_duplicate_before_missing_output', 'admission_block_row_duplicate_before_missing_output')
             Edits = @(
                 @{

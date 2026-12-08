@@ -208,7 +208,10 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   also guard the control, and the 696 named cache guards are 446 on the 214 successful cases and 250 on the 178 failing
   cases. Each successful case also has a structural guard, with two additional negative cross-checks for HP-17a/b.
   HP-40 adds 17 host-built direct member selections and seven named cache guards on its five successful controls.
-  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (409),
+  HP-41 (2026-12-08) adds three host-built readers of one body that declares `D` twice and has no output: the
+  property read and the anonymous row, refused with `duplicateProperty`, and the explicit call, `missingOutput`, with
+  five named cache guards on these three failing cases.
+  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (412),
   `MinimumComparableCasesWithPreWiredParents` (136) and `MinimumSuccessCacheGuards` (453).
   Each coverage-drop control subtracts one from its measured metric and requires the reduced corpus to fall
   below the floor. When a metric grows, raise the corresponding floor in the same change.

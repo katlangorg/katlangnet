@@ -62,7 +62,7 @@ public class HostParentDifferentialTests
         Assert.Contains("\nimport CoreTests.HostParentDifferential\n", root, StringComparison.Ordinal);
     }
 
-    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the held member call HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27, the Invoke() executions' callees HP-28, and the source witnesses of three alias studies: the retained alias with no property of its own HP-29 (R-1), the VALUE terminal's second chase over a dot-result receiver HP-30 and the alias chases under nested activations HP-31, the source witnesses of the `.Algorithm` route classification HP-32, the duplicate refusal of the structural parent search HP-33, the alias declaration rule HP-34, the host-built runtime-row aliases whose `.Algorithm` route selects a declared member HP-35, the alias declaration rule's written-target comparison constructor by constructor HP-36, its declaration fields HP-37, the open walk's views of one admitted alias declaration HP-38, Option K's worksheet with its two successful controls HP-39, and the duplicate refusal of a direct member selection HP-40.</summary>
+    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the held member call HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27, the Invoke() executions' callees HP-28, and the source witnesses of three alias studies: the retained alias with no property of its own HP-29 (R-1), the VALUE terminal's second chase over a dot-result receiver HP-30 and the alias chases under nested activations HP-31, the source witnesses of the `.Algorithm` route classification HP-32, the duplicate refusal of the structural parent search HP-33, the alias declaration rule HP-34, the host-built runtime-row aliases whose `.Algorithm` route selects a declared member HP-35, the alias declaration rule's written-target comparison constructor by constructor HP-36, its declaration fields HP-37, the open walk's views of one admitted alias declaration HP-38, Option K's worksheet with its two successful controls HP-39, the duplicate refusal of a direct member selection HP-40, and the body admission's duplicate before a missing output HP-41.</summary>
     [Fact]
     public void CorpusIds_AreStableUnique_AndCoverTheWholeMatrix()
     {
@@ -71,7 +71,7 @@ public class HostParentDifferentialTests
         Assert.Equal(cases.Count, cases.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(cases.Count, cases.Select(c => c.LeanName).Distinct(StringComparer.Ordinal).Count());
         var families = cases.Select(c => c.Id[..5]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(Enumerable.Range(1, 40).Select(n => $"HP-{n:00}"), families);
+        Assert.Equal(Enumerable.Range(1, 41).Select(n => $"HP-{n:00}"), families);
         Assert.All(cases, c => Assert.False(string.IsNullOrWhiteSpace(c.Description), c.Id));
     }
 
@@ -124,9 +124,10 @@ public class HostParentDifferentialTests
     /// pre-wired floor to 136 (HP-33l…o) and, with their five successes HP-33n and HP-38e…h, the success-cache-guard floor
     /// to 444. Option K's worksheet and its two successful controls HP-39 raised the comparable floor to 392 and, with the
     /// controls HP-39b/c, the success-cache-guard floor to 446. HP-40 adds 17 comparable direct member selections and seven named cache guards
-    /// on its five successes HP-40m…q, bringing the floors to 409 and 453. Neither family has a pre-wired parent.)
+    /// on its five successes HP-40m…q, bringing the floors to 409 and 453. Neither family has a pre-wired parent. The body admission
+    /// order HP-41 adds three comparable failures, raising the comparable floor to 412; it has no success and no pre-wired parent.)
     /// </summary>
-    private const int MinimumComparableCases = 409;
+    private const int MinimumComparableCases = 412;
     private const int MinimumComparableCasesWithPreWiredParents = 136;
     private const int MinimumSuccessCacheGuards = 453;
 
@@ -371,6 +372,9 @@ public class HostParentDifferentialTests
         ("HP-40a", ["D"]), ("HP-40b", ["D"]), ("HP-40c", ["D"]), ("HP-40d", ["D"]), ("HP-40e", ["D", "X"]), ("HP-40f", ["A", "D"]),
         ("HP-40g", ["A", "D"]), ("HP-40h", ["D"]), ("HP-40i", ["string"]), ("HP-40j", ["Algorithm"]), ("HP-40k", ["D"]),
         ("HP-40l", ["D"]),
+        // The body admission order: the property read and the anonymous row refuse D before the missing output, and the
+        // explicit call reports the missing output before the admission, each before anything is published.
+        ("HP-41a", ["D", "Mid"]), ("HP-41b", ["D"]), ("HP-41c", ["D", "Mid"]),
     ];
 
     /// <summary>
@@ -2210,6 +2214,68 @@ public class HostParentDifferentialTests
         Assert.Equal(duplicate is null ? null : new SharedErrorPayload("duplicateProperty", [duplicate], []), observation.ErrorPayload);
         if (duplicate is not null)
             Assert.Equal(0, observation.PublishedTotal);
+    }
+
+    /// <summary>
+    /// THE BODY ADMISSION ORDER HP-41, C# half (option 2 of the Lean mutation campaign's gap G4, recorded 2026-12-08): the
+    /// reviewed C# observation of each, written by hand, not from a run; the generated guards then require Lean's to be the
+    /// same. The admission (<c>Evaluator.OutputRowsAccessError</c>, Lean <c>ActivatedBody.admissionError?</c>) refuses a
+    /// duplicate property before a missing output, so the body <c>{ D = 1 / D = 2 }</c> with no written output is refused
+    /// naming <c>D</c> when it is read as the property <c>Mid</c> (HP-41a) and as the program's anonymous row (HP-41b); the
+    /// reversed order would report <c>missingOutput</c> for both. The explicit call <c>Mid()</c> (HP-41c) reports the
+    /// missing output on every route: the user-call driver checks the callee's written output before the admission. Each
+    /// observation is the innermost structured error with its payload, the same on every C# route (the harness requires
+    /// it), and nothing is published. Every case is comparable; none judges exposure.
+    /// </summary>
+    [Theory]
+    [InlineData("HP-41a", "err duplicateProperty", "duplicateProperty", "D")]
+    [InlineData("HP-41b", "err duplicateProperty", "duplicateProperty", "D")]
+    [InlineData("HP-41c", "err missingOutput", "missingOutput", null)]
+    public void BodyAdmissionOrderWitnesses_CSharpObservesTheReviewedOutcome(string id, string neutral, string kind, string? duplicate)
+    {
+        var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id);
+        Assert.Null(hostCase.Divergence);
+        Assert.False(hostCase.JudgesExposure, id);
+        var observation = HostParentDifferentialHarness.Observe(hostCase);
+        Assert.Equal(neutral, observation.Neutral);
+        Assert.Equal(new SharedErrorPayload(kind, duplicate is null ? [] : [duplicate], []), observation.ErrorPayload);
+        Assert.Equal(0, observation.PublishedTotal);
+    }
+
+    /// <summary>
+    /// HP-41's three programs hold ONE body object, <c>{ D = 1 / D = 2 }</c> with no written output, parameter, open or
+    /// wired parent, and reach it through exactly the three readers they name: the property read <c>Mid</c> (HP-41a), the
+    /// program's anonymous row (HP-41b) and the explicit zero-argument call <c>Mid()</c> (HP-41c). None selects a member of
+    /// the body or looks a name up through it, so each observation is the body entry's, not the parent search's (HP-33) or
+    /// the member selection's (HP-40).
+    /// </summary>
+    [Fact]
+    public void BodyAdmissionOrderWitnesses_ReachOneMalformedBody_ThroughTheirThreeReaders()
+    {
+        static Algorithm.User Root(string id) => Assert.IsType<Algorithm.User>(Assert.IsType<Expr.AlgorithmExpr>(
+            HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id).Program).Algorithm);
+
+        var read = Root("HP-41a");
+        var row = Root("HP-41b");
+        var call = Root("HP-41c");
+
+        var body = Assert.IsType<Algorithm.User>(Assert.Single(read.Properties, static p => p.Name == "Mid").Value);
+        Assert.Equal(["D", "D"], body.Properties.Select(static p => p.Name));
+        Assert.All(body.Properties, static p => Assert.Single(Assert.IsType<Algorithm.User>(p.Value).Output));
+        Assert.Empty(body.Output);
+        Assert.Empty(body.ParameterPatterns);
+        Assert.Empty(body.Opens);
+        Assert.Null(body.Parent);
+
+        Assert.Single(read.Properties);
+        Assert.Equal("Mid", Assert.IsType<Expr.Resolve>(Assert.Single(read.Output)).Name);
+        Assert.Empty(row.Properties);
+        Assert.Same(body, Assert.IsType<Expr.AlgorithmExpr>(Assert.Single(row.Output)).Algorithm);
+        Assert.Same(body, Assert.Single(call.Properties, static p => p.Name == "Mid").Value);
+        Assert.Single(call.Properties);
+        var invocation = Assert.IsType<Expr.Call>(Assert.Single(call.Output));
+        Assert.Equal("Mid", Assert.IsType<Expr.Resolve>(invocation.Function).Name);
+        Assert.Empty(invocation.Args);
     }
 
     /// <summary>

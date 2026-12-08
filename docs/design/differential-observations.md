@@ -1854,6 +1854,29 @@ diagnostic with its site, the publications and when the selection is demanded. L
 frozen as they stood (ledger E-39), where each gives what its first declaration alone gives. An `open` target's member
 steps keep their own walk and are not part of this family.
 
+## Body admission order: a duplicate before a missing output (HP-41, 2026-12-08)
+
+The one body admission (Lean `ActivatedBody.admissionError?`, C# `Evaluator.OutputRowsAccessError`) refuses a
+duplicate property, then a clause family read as a value, then a user body without written output. Only the first and
+the last can apply to one body, and only a host-built body holds both, since the parser refuses a second declaration
+of a name in one scope. Option 2 of the Lean mutation campaign's gap G4, approved by the owner and recorded 2026-12-08,
+makes their order a cross-engine guarantee: every case reads ONE body object, `{ D = 1 / D = 2 }` with no written
+output, and both engines report the same structured error and publish nothing.
+
+- HP-41a reads the property `Mid` whose body it is: refused with `duplicateProperty` for `D`.
+- HP-41b evaluates the same body as the program's anonymous row: refused with `duplicateProperty` for `D`.
+- HP-41c, the control, calls `Mid()`: `missingOutput`, because the user-call driver checks the callee's written output
+  before the admission (Lean `EvalBody.evalNeedUserSupplyOutput`, C# `Evaluator.EvalNeedUserSupplyCounted`).
+
+HP-41a and HP-41b are the programs of the mutation witnesses `admission_read_duplicate_before_missing_output` and
+`admission_block_row_duplicate_before_missing_output`. With the order reversed (the catalog's
+`admission-missing-output-first`), both report `missingOutput`, and their `obs` and `errorObs` guards fail, while
+HP-41c passes (`docs/design/lean-model-mutation-campaign-2026-12.md`, section 19). No case looks a name up through
+`Mid` (HP-33) or selects a member of it (HP-40).
+`HostParentDifferentialTests.BodyAdmissionOrderWitnesses_CSharpObservesTheReviewedOutcome` pins the C# observation of
+each by hand, and `BodyAdmissionOrderWitnesses_ReachOneMalformedBody_ThroughTheirThreeReaders` checks the shared body
+and the three readers. `BodyReaderAdmissionTests` runs the admission's order through the C# readers themselves.
+
 ## The open walk's views of one admitted alias declaration (HP-38, 2026-12-07)
 
 FWD-03 admits two host views of ONE alias declaration in one declaring level when their written targets and
