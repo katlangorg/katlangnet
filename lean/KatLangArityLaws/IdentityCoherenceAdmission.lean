@@ -1,6 +1,6 @@
-import KatLangArityLaws.ValidationFrame
+import KatLangArityLaws.InternalStepAdmission
 
-open KatLang KatLang.ValidationFrame
+open KatLang KatLang.ValidationFrame KatLang.InternalStepAdmission
 
 /-!
 # E-6: the public admission check applies the declaration identity rules
@@ -50,6 +50,20 @@ This module is the FROZEN LAYER of that change:
 `HostActivationAdmission`, the frozen layer of the change before this one, defines its former prefix
 over the entry of § 1 and states its prefix and run theorems over the definitions of § 1. The kernel
 checks the equalities; that the frozen copies are the `99b3aa48` source text is a source comparison.
+
+The owner decision of 2026-12-08 (option 4) then added the internal step rule to both admission checks
+(`InternalStepAdmission`). The nine theorems of §§ 2–3 that related the copies of § 1 to the current
+checks, entries, prefix and run are stated over that module's frozen copies, with the same meaning as
+before: `checkProgramAdmission_eq_identityTrusting`, `identityTrustingCheckProgramAdmission_eq`,
+`checkAlgorithmAdmission_eq_identityTrusting`, `validateAlgorithm_runState_identityTrusting`,
+`identityTrustingValidate_eq`, `withAdmittedProgram_runState_identityTrusting`,
+`identityTrustingWithAdmittedProgram_eq`, `identityTrustingRunResultM_eq` and
+`runResultM_runState_identityTrusting` name `stepAdmittingCheckProgramAdmission`,
+`stepAdmittingCheckAlgorithmAdmission`, `stepAdmittingValidateAlgorithm`,
+`stepAdmittingValidateExplicitParamOutputInvariantExpr`, `stepAdmittingWithAdmittedProgram` and
+`stepAdmittingRunResultM`. That module states the current checks, entries, prefix and run over those
+copies for every program and algorithm. The exact refusal `checkProgramAdmission_declarationIdentity`,
+which the internal step rule leaves true, and the witness (§ 4) are stated over the current definitions.
 -/
 
 namespace KatLang.IdentityCoherenceAdmission
@@ -160,29 +174,30 @@ theorem identityRefusal?_some {e : Expr} {v : AdmissionViolation} (h : identityR
           cases h
           exact Or.inr ⟨rfl, owner, first, second, rfl, rfl⟩
 
-/-- For every program, the current check returns the declaration identity violation when it takes
-    precedence and the former outcome otherwise. -/
+/-- For every program, the check before the internal step rule (`InternalStepAdmission`) returns the
+    declaration identity violation when it takes precedence and the former outcome otherwise. -/
 theorem checkProgramAdmission_eq_identityTrusting (e : Expr) :
-    checkProgramAdmission e =
+    stepAdmittingCheckProgramAdmission e =
       match identityRefusal? e with
       | some v => .error v
       | none => identityTrustingCheckProgramAdmission e := by
-  unfold checkProgramAdmission identityTrustingCheckProgramAdmission identityRefusal?
+  unfold stepAdmittingCheckProgramAdmission identityTrustingCheckProgramAdmission identityRefusal?
   cases hostProvenanceViolation? e <;> cases aliasDeclarationFieldViolation? e <;>
     cases declarationIdentityViolation? e <;> rfl
 
 /-- Outside the declaration identity rules' domain the two checks have the same outcome. -/
 theorem identityTrustingCheckProgramAdmission_eq {e : Expr} (h : identityRefusal? e = none) :
-    identityTrustingCheckProgramAdmission e = checkProgramAdmission e := by
+    identityTrustingCheckProgramAdmission e = stepAdmittingCheckProgramAdmission e := by
   rw [checkProgramAdmission_eq_identityTrusting, h]
 
-/-- The algorithm-level check adds exactly the same declaration identity refusal. -/
+/-- The algorithm-level check before the internal step rule adds exactly the same declaration identity
+    refusal. -/
 theorem checkAlgorithmAdmission_eq_identityTrusting (a : Algorithm) (name : Ident) :
-    checkAlgorithmAdmission a name =
+    stepAdmittingCheckAlgorithmAdmission a name =
       match identityRefusal? (.algorithmExpr a) with
       | some v => .error v
       | none => identityTrustingCheckAlgorithmAdmission a name := by
-  unfold checkAlgorithmAdmission identityTrustingCheckAlgorithmAdmission identityRefusal?
+  unfold stepAdmittingCheckAlgorithmAdmission identityTrustingCheckAlgorithmAdmission identityRefusal?
   cases hostProvenanceViolation? (.algorithmExpr a) <;> cases aliasDeclarationFieldViolation? (.algorithmExpr a) <;>
     cases declarationIdentityViolation? (.algorithmExpr a) <;> rfl
 
@@ -192,26 +207,26 @@ theorem identityTrustingValidateAlgorithm_runState (a : Algorithm) (name : Ident
       ((identityTrustingCheckAlgorithmAdmission a name).mapError AdmissionViolation.toError, s) :=
   lift_runState _ _
 
-/-- The algorithm entry returns exactly the translated check and the original state. -/
+/-- The algorithm entry before the internal step rule returns exactly the translated check and the
+    original state. -/
 theorem validateAlgorithm_runState_identityTrusting (a : Algorithm) (name : Ident) (s : EvalState) :
-    (validateExplicitParamOutputInvariant a name).runState s =
+    (stepAdmittingValidateAlgorithm a name).runState s =
       match identityRefusal? (.algorithmExpr a) with
       | some v => (.error v.toError, s)
       | none => (identityTrustingValidateAlgorithm a name).runState s := by
-  rw [validateAlgorithm_runState, checkAlgorithmAdmission_eq_identityTrusting]
+  rw [stepAdmittingValidateAlgorithm_runState, checkAlgorithmAdmission_eq_identityTrusting]
   cases identityRefusal? (.algorithmExpr a) with
   | none => exact (lift_runState _ _).symm
   | some _ => rfl
 
 /-- **THE EXACT REFUSAL.** With a clean host provenance check and a clean alias declaration field
     rule, a program whose declaration identity rules refuse is refused with that violation, before
-    the materializer refusal and the walk. -/
+    the internal step rule and the walk. -/
 theorem checkProgramAdmission_declarationIdentity {e : Expr} {v : AdmissionViolation}
     (hv : hostProvenanceViolation? e = none) (hf : aliasDeclarationFieldViolation? e = none)
     (h : declarationIdentityViolation? e = some v) :
     checkProgramAdmission e = .error v := by
-  rw [checkProgramAdmission_eq_identityTrusting]
-  unfold identityRefusal?
+  unfold checkProgramAdmission
   rw [hv, hf, h]; rfl
 
 /-! ## 3. The entry, the prefix and the public run -/
@@ -222,10 +237,12 @@ theorem identityTrustingValidate_runState (e : Expr) (s : EvalState) :
       ((identityTrustingCheckProgramAdmission e).mapError AdmissionViolation.toError, s) :=
   lift_runState _ _
 
-/-- Outside the declaration identity rules' domain the two entries are equal. -/
+/-- Outside the declaration identity rules' domain the former entry and the entry before the internal
+    step rule are equal. -/
 theorem identityTrustingValidate_eq {e : Expr} (h : identityRefusal? e = none) :
-    identityTrustingValidateExplicitParamOutputInvariantExpr e = validateExplicitParamOutputInvariantExpr e := by
-  unfold identityTrustingValidateExplicitParamOutputInvariantExpr validateExplicitParamOutputInvariantExpr
+    identityTrustingValidateExplicitParamOutputInvariantExpr e =
+      stepAdmittingValidateExplicitParamOutputInvariantExpr e := by
+  unfold identityTrustingValidateExplicitParamOutputInvariantExpr stepAdmittingValidateExplicitParamOutputInvariantExpr
   rw [identityTrustingCheckProgramAdmission_eq h]
 
 /-- The former admission of a received program: the incoming check of the tree as received, then the
@@ -279,20 +296,20 @@ def receivedIdentityRefusal? (e : Expr) : Option AdmissionViolation :=
   | false => identityRefusal? ((identifyPropertyExpr e).run' 0)
 
 /-- For every continuation and entry state, a declaration identity violation of a received program
-    with no activated host level returns its error and the entry state. In every other case the two
-    prefixes agree. -/
+    with no activated host level makes the prefix before the internal step rule return its error and
+    the entry state. In every other case the two prefixes agree. -/
 theorem withAdmittedProgram_runState_identityTrusting {α : Type} (e : Expr) (run : Expr → EvalM α) (s : EvalState) :
-    (withAdmittedProgram e run).runState s =
+    (stepAdmittingWithAdmittedProgram e run).runState s =
       match receivedIdentityRefusal? e with
       | some v => (.error v.toError, s)
       | none => (identityTrustingWithAdmittedProgram e run).runState s := by
-  rw [withAdmittedProgram_runState, identityTrustingWithAdmittedProgram_runState]
+  rw [stepAdmittingWithAdmittedProgram_runState, identityTrustingWithAdmittedProgram_runState]
   unfold receivedIdentityRefusal?
   cases h : e.holdsActivatedHostLevel with
   | true =>
-    rw [admitReceived_of_activated h, identityTrustingAdmitReceived_of_activated h]
+    rw [stepAdmittingAdmitReceived_of_activated h, identityTrustingAdmitReceived_of_activated h]
   | false =>
-    rw [admitReceived_of_clean h, identityTrustingAdmitReceived_of_clean h,
+    rw [stepAdmittingAdmitReceived_of_clean h, identityTrustingAdmitReceived_of_clean h,
       checkProgramAdmission_eq_identityTrusting]
     cases identityRefusal? ((identifyPropertyExpr e).run' 0) <;> rfl
 
@@ -300,31 +317,31 @@ theorem withAdmittedProgram_runState_identityTrusting {α : Type} (e : Expr) (ru
     program. -/
 theorem identityTrustingWithAdmittedProgram_eq {α : Type} (e : Expr) (run : Expr → EvalM α)
     (h : receivedIdentityRefusal? e = none) :
-    identityTrustingWithAdmittedProgram e run = withAdmittedProgram e run :=
+    identityTrustingWithAdmittedProgram e run = stepAdmittingWithAdmittedProgram e run :=
   EvalM.ext fun s => by rw [withAdmittedProgram_runState_identityTrusting, h]
 
 /-- For every root-row input the two public runs are equal computations outside the declaration
     identity rules' domain on the received program. -/
 theorem identityTrustingRunResultM_eq (e : Expr) (rootRows : RootRowInputs)
     (h : receivedIdentityRefusal? e = none) :
-    identityTrustingRunResultM e rootRows = runResultM e rootRows := by
-  unfold identityTrustingRunResultM runResultM
+    identityTrustingRunResultM e rootRows = stepAdmittingRunResultM e rootRows := by
+  unfold identityTrustingRunResultM stepAdmittingRunResultM
   rw [identityTrustingWithAdmittedProgram_eq _ _ h]
   -- The two runs now differ only in their `match` auxiliaries, one per definition.
   rfl
 
 /-- For every program, root-row input and entry state, a declaration identity violation of a received
-    program with no activated host level yields its error and the entry state. In every other case the
-    public runs agree. -/
+    program with no activated host level makes the public run before the internal step rule yield its
+    error and the entry state. In every other case the public runs agree. -/
 theorem runResultM_runState_identityTrusting (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
-    (runResultM e rootRows).runState s =
+    (stepAdmittingRunResultM e rootRows).runState s =
       match receivedIdentityRefusal? e with
       | some v => (.error v.toError, s)
       | none => (identityTrustingRunResultM e rootRows).runState s := by
   cases h : receivedIdentityRefusal? e with
   | none => rw [identityTrustingRunResultM_eq e rootRows h]
   | some v =>
-    unfold runResultM
+    unfold stepAdmittingRunResultM
     rw [withAdmittedProgram_runState_identityTrusting, h]
 
 /-! ## 4. The witness -/

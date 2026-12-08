@@ -378,7 +378,7 @@ provenance.
 LEAN DECLARATION IDENTITY RULES (owner decision of 2026-12-07, option D; Lean-only, C# unchanged).
 Public Lean admission (`checkProgramAdmission`, `checkAlgorithmAdmission`) judges the explicit
 declaration identities of the identified tree before evaluation, after the alias declaration field
-rule and before the internal-materializer refusal (`declarationIdentityViolation?`). One shared
+rule and before the internal pipeline step refusal (`declarationIdentityViolation?`). One shared
 property identity denotes ONE property definition. Occurrences must agree on name, visibility,
 exposure, applicable owner metadata and the written algorithm, including its body, nested
 declarations, written parent and explicit algorithm identity (`sameDeclaredAlgorithm`). The

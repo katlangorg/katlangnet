@@ -20,15 +20,23 @@ host tokens, alias declaration conflicts (FWD-03), alias declaration field confl
 kind, opens and own declarations, with fresh-identity, equivalent-copy and two-level controls), the
 declaration identity rules (owner decision of 2026-12-07, option D: one property identity for two
 definitions, one owner declaration with two property lists and no distinguishing view tokens, both
-broken, and their controls) and the internal materializer, which is refused
-wherever a program holds it — bound to a name and never called, called directly, or inside a host-built
-parent scope — while an ordinary declaration named `M` and the other internal pipeline steps are
-admitted. Literal expectations pin the arity payload, the host-token messages, the alias declaration
-message, the four field messages, the two declaration identity messages and the materializer message.
+broken, and their controls) and the internal pipeline steps (owner decision of 2026-12-08, option 4).
+The materializer, the map element step, the filter verdict step and the take verdict step are each
+refused wherever a tree holds one, with its own violation, by the program check, its entry, the public
+run, the algorithm-level check and its entry: bound to a name and never called, called directly,
+nested in a property, in a clause-family branch, in a host-built parent scope's member or branch, as an
+alias target, in an `open` target and among a member call's arguments. Mixed-violation controls pin the
+order: the earlier rules outrank the internal step rule, the rule outranks every walk violation, and it
+reads the materializer first, then the map element, filter verdict and take verdict steps. Ordinary
+declarations named `M`, `map`, `mapped`, `kept`, `taken` or `materialized` are admitted, and so are the
+public `map`, `filter` and `take` calls, whose runs still allocate and apply all four steps. Literal
+expectations pin the arity payload, the host-token messages, the alias declaration message, the four
+field messages, the two declaration identity messages and the four internal step messages.
 The differential guards compare the former `Except Error Unit` check (`TypedAdmission`) with the typed
 check before the materializer refusal (`MaterializerAdmission`), that check with the check before the
 field rule (`AliasFieldAdmission`), that check with the check before the declaration identity rules
-(`IdentityCoherenceAdmission`), and that check with the current one, on every fixture, raw and identified,
+(`IdentityCoherenceAdmission`), that check with the check before the internal step rule
+(`InternalStepAdmission`), and that check with the current one, on every fixture, raw and identified,
 and the wrappers from two entry states. The incoming-check guards (owner decision of 2026-12-07,
 option 2) pin the regression `hostWithActivation` — a block whose body is `1` under the host level of
 token `4` carrying the activation `3`, refused by the raw check and, since this decision, by the
@@ -39,8 +47,9 @@ fixtures whose other violation the former public run reported first. The prefix 
 fixture to `withAdmittedProgram` with a run that marks its entry state. A refused fixture yields the
 public run's error with or without root-row facts. An admitted fixture starts the run on the
 identified program from the entry state. They compare the prefix before the declaration identity rules with the one
-before the incoming check (`HostActivationAdmission`), and the current prefix with the one before the
-declaration identity rules (`IdentityCoherenceAdmission`), on every fixture.
+before the incoming check (`HostActivationAdmission`), the prefix before the internal step rule with the
+one before the declaration identity rules (`IdentityCoherenceAdmission`), and the current prefix with
+the one before the internal step rule (`InternalStepAdmission`), on every fixture.
 -/
 
 namespace KatLang.ValidationFrameGuards
@@ -144,11 +153,21 @@ def translates (v : AdmissionViolation) (expected : Error) : Bool :=
 #guard translates (.ownerViewConflict "shared 980") (.illegalInEval
   ("owner declaration shared 980 presents two different property lists without distinct view tokens; " ++
    "give each distinct view of the owner its own view token, or present one property list"))
+#guard translates .internalMapElement (.illegalInEval
+  ("a program may not hold the internal map element step: only the evaluator applies it, " ++
+   "when it computes one position of a lazy map result"))
+#guard translates .internalFilterVerdict (.illegalInEval
+  ("a program may not hold the internal filter verdict step: only the evaluator applies it, " ++
+   "when it decides whether a lazy filter result keeps one candidate"))
+#guard translates .internalTakeVerdict (.illegalInEval
+  ("a program may not hold the internal take verdict step: only the evaluator applies it, " ++
+   "when it decides whether a lazy take result keeps one candidate"))
 -- The translation adds no context, and none is the incomplete outcome.
 #guard [AdmissionViolation.hostMisplaced, .hostIncoherent 0, .aliasDeclarationConflict "F" "G",
     .aliasDeclarationFieldConflict "G" (.kind true), .aliasDeclarationFieldConflict "G" .opens,
     .aliasDeclarationFieldConflict "G" .declarations, .propertyIdentityConflict 970 "P" "Q",
-    .ownerViewConflict "shared 980", .internalMaterializer,
+    .ownerViewConflict "shared 980", .internalMaterializer, .internalMapElement, .internalFilterVerdict,
+    .internalTakeVerdict,
     .singletonSequencePattern, .multipleCollectingCaptures, .repeatedNameIncludesCollecting,
     .invalidMetaParameter, .explicitParamsRequireOutput, .familyDirectCollector, .branchArity "F" 1 2,
     .branchOutputArity "F" 1 2, .aliasTargetNotStaticPath "(num)", .aliasCycle].all fun v =>
@@ -183,12 +202,15 @@ def materializerInHostScope : Expr :=
   .algorithmExpr (alg [] [.algorithmExpr (.mk (some (hostAt 31 [privateProp "M" (.builtin .materializedBuiltin)]))
     [] [] [] [num 1])] [] [num 7])
 #guard refuses materializerInHostScope (.illegalInEval internalMaterializerMessage)
--- Admitted: an ordinary declaration NAMED `M`, and the other internal pipeline steps.
+-- Admitted: an ordinary declaration NAMED `M`.
 def ownM : Expr := holding [privateProp "M" (alg ["a", "b"] [] [] [param "a"])]
 #guard accepts ownM
+-- The other internal pipeline steps (owner decision of 2026-12-08, option 4), never called: refused like
+-- the materializer, each with its own violation (§ The internal pipeline steps). The rule reads the steps
+-- in a fixed order, so the map element step is reported although `P` is declared last.
 def otherInternalSteps : Expr := holding [privateProp "K" (.builtin .keptBuiltin),
   privateProp "T" (.builtin .takenBuiltin), privateProp "P" (.builtin .mappedBuiltin)]
-#guard accepts otherInternalSteps
+#guard refuses otherInternalSteps (.illegalInEval internalMapElementMessage)
 -- the six fixed messages
 def singletonPattern : Expr :=
   holding [privateProp "Bad" (algWithParameterPatterns [.sequenceValue [cap "x"]] [] [] [param "x"])]
@@ -284,6 +306,7 @@ def runRefuses (e : Expr) (expected : Error) : Bool :=
 #guard runRefuses materializerHeld (.illegalInEval internalMaterializerMessage)
 #guard runRefuses materializerCalled (.illegalInEval internalMaterializerMessage)
 #guard runRefuses materializerInHostScope (.illegalInEval internalMaterializerMessage)
+#guard runRefuses otherInternalSteps (.illegalInEval internalMapElementMessage)
 #guard runRefuses singletonPattern (.illegalInEval singletonSequencePatternMessage)
 #guard runRefuses twoCollectors (.illegalInEval multipleCollectingBindingsPerLevelMessage)
 #guard runRefuses repeatedCollector (.illegalInEval repeatedNameIncludesCollectingMessage)
@@ -315,7 +338,7 @@ def checkAccepts (e : Expr) : Bool :=
 #guard checkRefuses materializerHeld .internalMaterializer
 #guard checkRefuses materializerCalled .internalMaterializer
 #guard checkRefuses materializerInHostScope .internalMaterializer
-#guard checkAccepts ownM && checkAccepts otherInternalSteps
+#guard checkAccepts ownM && checkRefuses otherInternalSteps .internalMapElement
 #guard checkRefuses singletonPattern .singletonSequencePattern
 #guard checkRefuses twoCollectors .multipleCollectingCaptures
 #guard checkRefuses repeatedCollector .repeatedNameIncludesCollecting
@@ -693,6 +716,227 @@ def viewsUnmarked : Expr := twoViews none none
       | .ok () => false
   | _ => false
 
+/-! ## The internal pipeline steps (owner decision of 2026-12-08, option 4): after the declaration identity rules
+
+Both admission checks refuse a tree that holds, anywhere and whether called or not, a builtin the
+evaluator allocates for a lazy stage (`internalStepViolation?`): the materializer first, then the map
+element step, the filter verdict step and the take verdict step, each scanned over the whole tree. The
+scan matches the builtin, never a name. The evaluator still allocates and applies all four after
+admission. -/
+
+/-- The internal step `b` as the private member `S`, never called. -/
+def stepHeld (b : Builtin) : Expr := holding [privateProp "S" (.builtin b)]
+/-- The internal step `b` called directly, with one list per parameter of its fixed supply. -/
+def stepCalled (b : Builtin) : Expr :=
+  .algorithmExpr (alg [] [] [] [.call (.algorithmExpr (.builtin b)) ((builtinSignature b).map fun _ => .listLiteral [num 0])])
+/-- The internal step `b` as a member of a member. -/
+def stepNested (b : Builtin) : Expr := holding [privateProp "P" (alg [] [] [privateProp "S" (.builtin b)] [num 1])]
+/-- The internal step `b` in a clause-family branch body. -/
+def stepInBranch (b : Builtin) : Expr := holding [privateProp "F" (.conditional none [] [
+  ⟨ .litInt 0, alg [] [] [privateProp "S" (.builtin b)] [num 1] ⟩,
+  ⟨ .bind "x", alg [] [] [] [param "x"] ⟩])]
+/-- The internal step `b` as a member of a host-built parent scope. -/
+def stepInHostScope (b : Builtin) : Expr :=
+  .algorithmExpr (alg [] [.algorithmExpr (.mk (some (hostAt 31 [privateProp "S" (.builtin b)])) [] [] [] [num 1])] [] [num 7])
+/-- The internal step `b` as a member of the outer level of a host-built parent chain. -/
+def stepInOuterHostScope (b : Builtin) : Expr :=
+  .algorithmExpr (.mk (some (hostAt 34 [] (some (hostAt 35 [privateProp "S" (.builtin b)])))) [] [] [] [num 1])
+/-- The internal step `b` as an `open` target of a host-built parent scope. -/
+def stepInHostOpen (b : Builtin) : Expr :=
+  .algorithmExpr (.mk (some (.mk none [] [.algorithmExpr (.builtin b)] [] [] [] none (some (.host 36)))) [] [] [] [num 1])
+/-- The internal step `b` as the branch body of a host-built parent scope (an untagged level: a host
+    token on a level with branches or output rows is misplaced). -/
+def stepInParentBranch (b : Builtin) : Expr :=
+  .algorithmExpr (.mk (some (.mk none [] [] [] [] [⟨ .litInt 0, .builtin b ⟩] none none)) [] [] [] [num 1])
+/-- The internal step `b` as an output row of a host-built parent scope. -/
+def stepInParentRow (b : Builtin) : Expr :=
+  .algorithmExpr (.mk (some (.mk none [] [] [] [.algorithmExpr (.builtin b)] [] none none)) [] [] [] [num 1])
+/-- The internal step `b` as an `open` target. -/
+def stepInOpen (b : Builtin) : Expr := .algorithmExpr (alg [] [.algorithmExpr (.builtin b)] [] [num 7])
+/-- The internal step `b` as the argument of the member call `R.F(b)`. -/
+def stepInDotArgs (b : Builtin) : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [publicProp "F" (alg ["a"] [] [] [param "a"])] [num 0])]
+    [.dotCall (resolve "R") "F" (some [.algorithmExpr (.builtin b)])])
+/-- The internal step `b` as an alias target, which the walk refuses as no static path. -/
+def stepAliasTarget (b : Builtin) : Expr := holding [privateProp "A" (.alias none [] [] (.algorithmExpr (.builtin b)))]
+
+/-- The placements of the internal step `b` that every other check admits: held, called, nested in a
+    member, in a clause-family branch, in host-built parent scopes (a member, an outer level, an `open`
+    target, a branch and an output row), in an `open` target and among a member call's arguments. -/
+def stepPlacementsClean (b : Builtin) : List Expr :=
+  [stepHeld b, stepCalled b, stepNested b, stepInBranch b, stepInHostScope b, stepInOuterHostScope b,
+   stepInHostOpen b, stepInParentBranch b, stepInParentRow b, stepInOpen b, stepInDotArgs b]
+
+/-- Every placement of the internal step `b` the guards check. -/
+def stepPlacements (b : Builtin) : List Expr := stepPlacementsClean b ++ [stepAliasTarget b]
+
+/-- The algorithm-level check refuses the root algorithm of `e` with `v`, and its entry refuses it with
+    `v`'s error from both entry states, returning each unchanged. -/
+def algorithmRefuses (e : Expr) (v : AdmissionViolation) : Bool :=
+  match e with
+  | .algorithmExpr a =>
+    (match checkAlgorithmAdmission a with
+     | .error w => w == v
+     | .ok _ => false) &&
+    (let entry := validateExplicitParamOutputInvariant a
+     match entry.runState EvalState.empty, entry.runState busy with
+     | (.error x, t₀), (.error y, t₁) =>
+         reprStr x == reprStr v.toError && reprStr y == reprStr v.toError &&
+           reprStr t₀ == reprStr EvalState.empty && reprStr t₁ == reprStr busy
+     | _, _ => false)
+  | _ => false
+
+/-- The algorithm-level check accepts the root algorithm of `e`. -/
+def algorithmAccepts (e : Expr) : Bool :=
+  match e with
+  | .algorithmExpr a => (checkAlgorithmAdmission a).toBool
+  | _ => false
+
+/-- Both admission checks refuse `e` with `v`: the program check, its entry from both entry states, the
+    public run, and the algorithm-level check of its root with its entry from both entry states. -/
+def bothRefuse (e : Expr) (v : AdmissionViolation) : Bool :=
+  checkRefuses e v && refuses e v.toError && runRefuses e v.toError && algorithmRefuses e v
+
+-- Each operation on its own, at every placement, through both checks, with its own diagnostic.
+#guard (stepPlacements .mappedBuiltin).all fun e => bothRefuse e .internalMapElement
+#guard (stepPlacements .keptBuiltin).all fun e => bothRefuse e .internalFilterVerdict
+#guard (stepPlacements .takenBuiltin).all fun e => bothRefuse e .internalTakeVerdict
+#guard (stepPlacements .materializedBuiltin).all fun e => bothRefuse e .internalMaterializer
+-- The exact messages, through the public run.
+#guard runRefuses (stepHeld .mappedBuiltin) (.illegalInEval
+  "a program may not hold the internal map element step: only the evaluator applies it, when it computes one position of a lazy map result")
+#guard runRefuses (stepHeld .keptBuiltin) (.illegalInEval
+  "a program may not hold the internal filter verdict step: only the evaluator applies it, when it decides whether a lazy filter result keeps one candidate")
+#guard runRefuses (stepHeld .takenBuiltin) (.illegalInEval
+  "a program may not hold the internal take verdict step: only the evaluator applies it, when it decides whether a lazy take result keeps one candidate")
+#guard runRefuses (stepHeld .materializedBuiltin) (.illegalInEval
+  "a program may not hold the internal list materializer: only the evaluator applies it, when it reads a lazy list whole")
+-- Before the rule, the algorithm-level check refused none of the four and the program check only the
+-- materializer: both admitted every clean placement of the other three, and the algorithm-level check
+-- every clean placement of the materializer. Both reported the alias target's walk violation.
+open KatLang.InternalStepAdmission in
+#guard [Builtin.mappedBuiltin, .keptBuiltin, .takenBuiltin, .materializedBuiltin].all fun b =>
+  (stepPlacementsClean b).all fun e => match e with
+    | .algorithmExpr a =>
+      (stepAdmittingCheckAlgorithmAdmission a).toBool &&
+        (stepAdmittingCheckProgramAdmission e).toBool == (b != .materializedBuiltin)
+    | _ => false
+open KatLang.InternalStepAdmission in
+#guard [Builtin.mappedBuiltin, .keptBuiltin, .takenBuiltin].all fun b =>
+  match stepAliasTarget b with
+  | .algorithmExpr a =>
+    reprStr (stepAdmittingCheckAlgorithmAdmission a) == reprStr (stepAdmittingCheckProgramAdmission (stepAliasTarget b)) &&
+      reprStr (stepAdmittingCheckProgramAdmission (stepAliasTarget b)) ==
+        reprStr (Except.error (.aliasTargetNotStaticPath "(inline library)") : Except AdmissionViolation Unit)
+  | _ => false
+
+-- The order of the steps: the materializer first, then the map element, filter verdict and take verdict
+-- steps, wherever each occurs.
+#guard checkRefuses (.listLiteral [stepHeld .takenBuiltin, stepHeld .keptBuiltin]) .internalFilterVerdict
+#guard checkRefuses (.listLiteral [stepHeld .takenBuiltin, stepInBranch .mappedBuiltin]) .internalMapElement
+#guard checkRefuses (.listLiteral [stepHeld .mappedBuiltin, materializerHeld]) .internalMaterializer
+#guard checkRefuses (.listLiteral [materializerCalled, stepInHostScope .keptBuiltin]) .internalMaterializer
+#guard bothRefuse (holding [privateProp "T" (.builtin .takenBuiltin), privateProp "K" (.builtin .keptBuiltin)])
+  .internalFilterVerdict
+#guard bothRefuse (holding [privateProp "P" (.builtin .mappedBuiltin), privateProp "M" (.builtin .materializedBuiltin)])
+  .internalMaterializer
+#guard bothRefuse otherInternalSteps .internalMapElement
+-- The host provenance check, the alias declaration rules and the declaration identity rules outrank it,
+-- in either order.
+#guard checkRefuses (.listLiteral [stepHeld .keptBuiltin, hostReused17]) (.hostIncoherent 17)
+#guard checkRefuses (.listLiteral [hostOnAlgorithm, stepCalled .takenBuiltin]) .hostMisplaced
+#guard checkRefuses (.listLiteral [stepHeld .mappedBuiltin, aliasCopied]) (.aliasDeclarationConflict "F" "G")
+#guard checkRefuses (.listLiteral [stepHeld .takenBuiltin, kindCopied]) (.aliasDeclarationFieldConflict "G" (.kind true))
+#guard checkRefuses (.listLiteral [stepHeld .keptBuiltin, identityReused]) (.propertyIdentityConflict 970 "P" "P")
+#guard checkRefuses (.listLiteral [viewsUnmarked, stepHeld .mappedBuiltin]) (.ownerViewConflict "shared 980")
+-- The same at the algorithm level: a host token on the root, two property definitions of one identity.
+#guard bothRefuse (.algorithmExpr ((alg [] [] [privateProp "S" (.builtin .takenBuiltin)] [num 1]).withDeclarationId
+  (some (.host 0)))) .hostMisplaced
+#guard bothRefuse (holding [{ privateProp "P" (declared 971 1) with identity := some (.shared 970) },
+    privateProp "Q" (alg [] [] [{ privateProp "P" (declared 972 1) with identity := some (.shared 970) }] [num 0]),
+    privateProp "S" (.builtin .keptBuiltin)])
+  (.propertyIdentityConflict 970 "P" "P")
+-- It outranks every walk violation, even an earlier one; the former checks reported the walk violation.
+#guard checkRefuses (.listLiteral [noOutput, stepHeld .keptBuiltin]) .internalFilterVerdict
+#guard refuses (.listLiteral [unevenHeads, stepCalled .takenBuiltin]) (.illegalInEval internalTakeVerdictMessage)
+#guard runRefuses (.listLiteral [aliasLoop, stepInOpen .mappedBuiltin]) (.illegalInEval internalMapElementMessage)
+#guard bothRefuse (holding [privateProp "Bad" (alg ["x"] [] [] []), privateProp "K" (.builtin .keptBuiltin)])
+  .internalFilterVerdict
+open KatLang.InternalStepAdmission in
+#guard reprStr (stepAdmittingCheckProgramAdmission (.listLiteral [noOutput, stepHeld .keptBuiltin])) ==
+  reprStr (Except.error .explicitParamsRequireOutput : Except AdmissionViolation Unit)
+open KatLang.InternalStepAdmission in
+#guard match holding [privateProp "Bad" (alg ["x"] [] [] []), privateProp "K" (.builtin .keptBuiltin)] with
+  | .algorithmExpr a => reprStr (stepAdmittingCheckAlgorithmAdmission a) ==
+      reprStr (Except.error .explicitParamsRequireOutput : Except AdmissionViolation Unit)
+  | _ => false
+-- A non-static alias target that IS an internal step reports the step, not the walk's alias violation.
+#guard checkRefuses (stepAliasTarget .takenBuiltin) .internalTakeVerdict
+#guard checkRefuses (holding [privateProp "A" (.alias none [] [] (num 1))]) (.aliasTargetNotStaticPath "(num)")
+-- An activated host level outranks it on the public run, as received.
+#guard checkRefuses (.listLiteral [stepHeld .keptBuiltin, hostWithActivation]) .hostMisplaced
+#guard runRefuses (.listLiteral [stepHeld .keptBuiltin, hostWithActivation]) (.illegalInEval hostIdentityMisplacedMessage)
+
+/-- Ordinary declarations named like the steps, the public builtins or the materializer `M`, each read
+    once: the scan matches builtins, never names. -/
+def similarNames : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "map" (alg ["a", "b"] [] [] [param "a"]),
+    privateProp "mapped" (alg ["a", "b"] [] [] [param "b"]), privateProp "kept" (alg ["a"] [] [] [param "a"]),
+    privateProp "taken" (alg [] [] [] [num 2]), privateProp "materialized" (alg [] [] [] [num 3]),
+    privateProp "M" (alg ["a", "b"] [] [] [param "a"])]
+    [.call (resolve "map") [num 1, num 2], .call (resolve "mapped") [num 1, num 2], .call (resolve "kept") [num 4],
+     resolve "taken", resolve "materialized", .call (resolve "M") [num 5, num 6]])
+#guard checkAccepts similarNames && accepts similarNames && algorithmAccepts similarNames
+#guard runYields similarNames (.sequenceValue [.atom 1, .atom 2, .atom 4, .atom 2, .atom 3, .atom 5])
+
+/-- `Increment(x) = x + 1`. -/
+def increment : PropDef := privateProp "Increment" (alg ["x"] [] [] [.binary .add (param "x") (num 1)])
+/-- `Big(x) = x > 2`. -/
+def big : PropDef := privateProp "Big" (alg ["x"] [] [] [.comparison (param "x") [{ op := .gt, operand := num 2 }]])
+/-- The worksheet `Increment(x) = x + 1`, then `map([1, 2], Increment)`. -/
+def incrementWorksheet : Expr :=
+  .algorithmExpr (alg [] [] [increment] [.call (resolve "map") [.listLiteral [num 1, num 2], resolve "Increment"]])
+/-- `take(filter(map([1, 2, 3], Increment), Big), 1)`: a lazy map, a filter over it and a take over the
+    filter's pending list, materialized whole by the run. -/
+def publicPipeline : Expr :=
+  .algorithmExpr (alg [] [] [increment, big] [.call (resolve "take")
+    [.call (resolve "filter") [.call (resolve "map") [.listLiteral [num 1, num 2, num 3], resolve "Increment"],
+      resolve "Big"], num 1]])
+
+/-- The builtins of the deferred applications a heap holds. -/
+def appliedBuiltins (s : EvalState) : List Builtin :=
+  s.needs.toList.filterMap fun c => match c.suspension with
+    | .applied (.builtin b) _ _ _ _ => some b
+    | _ => none
+
+-- The public operations through the normal runner: both checks admit them, the worksheet returns
+-- `[2, 3]`, and the pipeline `[3]`.
+#guard [incrementWorksheet, publicPipeline].all fun e => checkAccepts e && accepts e && algorithmAccepts e
+#guard runYields incrementWorksheet (.listValue [.atom 2, .atom 3])
+#guard runYields publicPipeline (.listValue [.atom 3])
+-- After admission the evaluator still allocates and applies every internal step: the pipeline's final
+-- heap holds three map element, three filter verdict and three take verdict applications and the run
+-- result's materializer application; the worksheet's holds two map element applications and one
+-- materializer application.
+#guard match runResultWithState publicPipeline with
+  | .ok (_, s) =>
+    let held := appliedBuiltins s
+    held.count .mappedBuiltin == 3 && held.count .keptBuiltin == 3 && held.count .takenBuiltin == 3 &&
+      held.count .materializedBuiltin == 1
+  | .error _ => false
+#guard match runResultWithState incrementWorksheet with
+  | .ok (_, s) => appliedBuiltins s == [.mappedBuiltin, .mappedBuiltin, .materializedBuiltin]
+  | .error _ => false
+-- Ordinary lazy-list materialization through the run: a nested lazy value read whole, and evaluator
+-- equality of a lazy map result with its concrete list.
+#guard runYields (.algorithmExpr (alg [] [] [increment] [.listLiteral
+    [.call (resolve "map") [.listLiteral [num 1], resolve "Increment"], .listLiteral [num 5]]]))
+  (.listValue [.listValue [.atom 2], .listValue [.atom 5]])
+#guard runYields (.algorithmExpr (alg [] [] [increment] [.comparison
+    (.call (resolve "map") [.listLiteral [num 1, num 2], resolve "Increment"])
+    [{ op := .eq, operand := .listLiteral [num 2, num 3] }]]))
+  (.bool true)
+
 /-! ## An activated host level outranks every violation of the identified tree
 
 The incoming check runs before identification, so the public run reports an activated host level
@@ -791,21 +1035,64 @@ def currentOverTargetOnly (e : Expr) : Bool :=
       reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
       reprStr (old.runState busy) == reprStr (new.runState busy)
 
-open KatLang.IdentityCoherenceAdmission in
-/-- Compare the current check with the one before the declaration identity rules: the outcome and the
+open KatLang.IdentityCoherenceAdmission KatLang.InternalStepAdmission in
+/-- Compare the check after the declaration identity rules and before the internal step rule
+    (`InternalStepAdmission`) with the one before the declaration identity rules: the outcome and the
     two stateful entries. When the new diagnostic applies (`identityRefusal?`), the former check could
     admit the tree or refuse it for a later violation (the materializer, the walk). -/
-def currentOverIdentityTrusting (e : Expr) : Bool :=
+def stepAdmittingOverIdentityTrusting (e : Expr) : Bool :=
   let old := identityTrustingValidateExplicitParamOutputInvariantExpr e
-  let new := validateExplicitParamOutputInvariantExpr e
+  let new := stepAdmittingValidateExplicitParamOutputInvariantExpr e
   match identityRefusal? e with
   | some v =>
-    checkRefuses e v && refuses e v.toError &&
-      reprStr (identityTrustingCheckProgramAdmission e) != reprStr (checkProgramAdmission e)
+    reprStr (stepAdmittingCheckProgramAdmission e) == reprStr (Except.error v : Except AdmissionViolation Unit) &&
+      reprStr (new.runState EvalState.empty) ==
+        reprStr ((Except.error v.toError : Except Error Unit), EvalState.empty) &&
+      reprStr (new.runState busy) == reprStr ((Except.error v.toError : Except Error Unit), busy) &&
+      reprStr (identityTrustingCheckProgramAdmission e) != reprStr (stepAdmittingCheckProgramAdmission e)
   | none =>
-    reprStr (identityTrustingCheckProgramAdmission e) == reprStr (checkProgramAdmission e) &&
+    reprStr (identityTrustingCheckProgramAdmission e) == reprStr (stepAdmittingCheckProgramAdmission e) &&
       reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
       reprStr (old.runState busy) == reprStr (new.runState busy)
+
+open KatLang.InternalStepAdmission in
+/-- Compare the current check with the one before the internal step rule: the outcome and the two
+    stateful entries. When the new diagnostic applies (`stepRefusal?`), the current check and entry refuse
+    with it; the former check refused with it too exactly when it is the materializer, and otherwise
+    admitted the tree or refused it for a walk violation. -/
+def currentOverStepAdmitting (e : Expr) : Bool :=
+  let old := stepAdmittingValidateExplicitParamOutputInvariantExpr e
+  let new := validateExplicitParamOutputInvariantExpr e
+  match stepRefusal? e with
+  | some v =>
+    checkRefuses e v && refuses e v.toError &&
+      (reprStr (stepAdmittingCheckProgramAdmission e) == reprStr (checkProgramAdmission e)) == (v == .internalMaterializer)
+  | none =>
+    reprStr (stepAdmittingCheckProgramAdmission e) == reprStr (checkProgramAdmission e) &&
+      reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
+      reprStr (old.runState busy) == reprStr (new.runState busy)
+
+open KatLang.InternalStepAdmission in
+/-- The same comparison for the algorithm-level check of a root algorithm, under the label `G`, and its
+    entry from two entry states. The former check refused no internal step, so where the new diagnostic
+    applies the two outcomes differ. -/
+def currentAlgorithmOverStepAdmitting (e : Expr) : Bool :=
+  match e with
+  | .algorithmExpr a =>
+    let old := stepAdmittingValidateAlgorithm a "G"
+    let new := validateExplicitParamOutputInvariant a "G"
+    match stepRefusal? e with
+    | some v =>
+      (match checkAlgorithmAdmission a "G" with
+       | .error w => w == v
+       | .ok _ => false) &&
+        reprStr (new.runState busy) == reprStr ((Except.error v.toError : Except Error Unit), busy) &&
+        reprStr (stepAdmittingCheckAlgorithmAdmission a "G") != reprStr (checkAlgorithmAdmission a "G")
+    | none =>
+      reprStr (stepAdmittingCheckAlgorithmAdmission a "G") == reprStr (checkAlgorithmAdmission a "G") &&
+        reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
+        reprStr (old.runState busy) == reprStr (new.runState busy)
+  | _ => true
 
 /-- Every fixture above, refused or admitted. -/
 def fixtures : List Expr :=
@@ -851,8 +1138,8 @@ open KatLang.AliasFieldAdmission in
 -- Raw and identified, every fixture: the declaration identity refusal is the only difference from the
 -- check before it (`IdentityCoherenceAdmission`), and it occurs exactly on the fixtures with incoherent
 -- declaration identities and clean host and field checks. Identification preserves an identical list.
-#guard fixtures.all currentOverIdentityTrusting
-#guard fixtures.all fun e => currentOverIdentityTrusting ((identifyPropertyExpr e).run' 0)
+#guard fixtures.all stepAdmittingOverIdentityTrusting
+#guard fixtures.all fun e => stepAdmittingOverIdentityTrusting ((identifyPropertyExpr e).run' 0)
 open KatLang.IdentityCoherenceAdmission in
 #guard (fixtures.filter fun e => (identityRefusal? e).isSome).map reprStr ==
     [identityReused, viewsUnmarked, .listLiteral [identityReused, viewsUnmarked],
@@ -860,10 +1147,60 @@ open KatLang.IdentityCoherenceAdmission in
   (fixtures.filter fun e => (identityRefusal? ((identifyPropertyExpr e).run' 0)).isSome).map reprStr ==
     [identityReused, viewsUnmarked, .listLiteral [identityReused, viewsUnmarked],
       .listLiteral [noOutput, identityReused]].map reprStr
+-- Raw and identified, every fixture: the internal step rule is the only difference from the check before
+-- it (`InternalStepAdmission`). It applies exactly to the five fixtures that hold an internal step with
+-- clean host, field and declaration identity checks; only on `otherInternalSteps` is it a new refusal,
+-- the other four hold the materializer, which the former check refused the same way. The algorithm-level
+-- check over every root algorithm, with its entry, has the same single difference.
+#guard fixtures.all currentOverStepAdmitting
+#guard fixtures.all fun e => currentOverStepAdmitting ((identifyPropertyExpr e).run' 0)
+#guard fixtures.all currentAlgorithmOverStepAdmitting
+#guard fixtures.all fun e => currentAlgorithmOverStepAdmitting ((identifyPropertyExpr e).run' 0)
+open KatLang.InternalStepAdmission in
+#guard (fixtures.filter fun e => (stepRefusal? e).isSome).map reprStr ==
+    [materializerHeld, materializerCalled, materializerInHostScope, otherInternalSteps,
+      .listLiteral [noOutput, materializerHeld]].map reprStr &&
+  (fixtures.filter fun e => (stepRefusal? ((identifyPropertyExpr e).run' 0)).isSome).length == 5
 -- The algorithm-level checks agree too, under the fixture family's own label.
 open KatLang.TypedAdmission in
 #guard reprStr (untypedCheckAlgorithmAdmission competingFamily "G") ==
   reprStr ((checkAlgorithmAdmission competingFamily "G").mapError AdmissionViolation.toError)
+
+/-- The fixtures of the internal step rule (owner decision of 2026-12-08, option 4): every placement of
+    each of the four steps, order and precedence controls, and the admitted controls. -/
+def stepFixtures : List Expr :=
+  [Builtin.mappedBuiltin, .keptBuiltin, .takenBuiltin, .materializedBuiltin].flatMap stepPlacements ++
+  [.listLiteral [stepHeld .takenBuiltin, stepHeld .keptBuiltin], .listLiteral [stepHeld .mappedBuiltin, materializerHeld],
+   holding [privateProp "T" (.builtin .takenBuiltin), privateProp "K" (.builtin .keptBuiltin)],
+   .listLiteral [stepHeld .keptBuiltin, hostReused17], .listLiteral [stepHeld .mappedBuiltin, aliasCopied],
+   .listLiteral [stepHeld .takenBuiltin, kindCopied], .listLiteral [stepHeld .keptBuiltin, identityReused],
+   .listLiteral [noOutput, stepHeld .keptBuiltin],
+   holding [privateProp "Bad" (alg ["x"] [] [] []), privateProp "K" (.builtin .keptBuiltin)],
+   similarNames, incrementWorksheet, publicPipeline]
+
+-- Raw and identified, every step fixture: the earlier comparisons hold on them as well.
+#guard stepFixtures.all fun e =>
+  agreesWithFormer e && materializerOverFormer e && currentOverTargetOnly e && stepAdmittingOverIdentityTrusting e
+#guard stepFixtures.all fun e =>
+  let i := (identifyPropertyExpr e).run' 0
+  agreesWithFormer i && materializerOverFormer i && currentOverTargetOnly i && stepAdmittingOverIdentityTrusting i
+-- Raw and identified, every step fixture: the internal step rule is the only difference from the check
+-- before it, for the program check and the algorithm-level check with their entries. It applies to the
+-- 48 placements and the five controls with no earlier violation; it is a new program-level refusal on
+-- the 36 placements of the map element, filter verdict and take verdict steps and the four of those
+-- controls that hold no materializer. The earlier violations are reported on four other controls (a host
+-- token, a written-target conflict, a field conflict and a property identity conflict), and the three
+-- admitted controls hold no internal step.
+#guard stepFixtures.all fun e => currentOverStepAdmitting e && currentAlgorithmOverStepAdmitting e
+#guard stepFixtures.all fun e =>
+  let i := (identifyPropertyExpr e).run' 0
+  currentOverStepAdmitting i && currentAlgorithmOverStepAdmitting i
+open KatLang.InternalStepAdmission in
+#guard (stepFixtures.filter fun e => (stepRefusal? e).isSome).length == 53 &&
+  (stepFixtures.filter fun e => (stepRefusal? ((identifyPropertyExpr e).run' 0)).isSome).length == 53 &&
+  (stepFixtures.filter fun e => match stepRefusal? e with
+    | some v => v != .internalMaterializer
+    | none => false).length == 40
 
 /-! ## Admission in `runResultM` and the corpus `runCountedM` definitions
 
@@ -918,19 +1255,21 @@ def incomingFixtures : List Expr :=
     mixedDefects.map Prod.fst
 
 /-- Every fixture of this module. -/
-def allFixtures : List Expr := fixtures ++ incomingFixtures
+def allFixtures : List Expr := fixtures ++ stepFixtures ++ incomingFixtures
 
 -- Every fixture, malformed host-built trees included: the prefix decides it as the pure admission of
 -- the RECEIVED program decides it (the incoming check, then the check of the identified tree),
 -- refusing with the public run's error before its run starts.
 #guard allFixtures.all fun e => if admitsReceived e then prefixAdmits e && prefixRunsIdentified e else prefixRefuses e
--- Both outcomes occur: twelve fixtures are admitted (among them `ownM`, `otherInternalSteps`, the alias
--- declaration field rule's two controls, a fresh identity and an unchanged copy whose own member carries
--- one property identity, the declaration identity rules' three controls, and the incoming check's three
--- controls, and the unchanged copy whose own member carries no identity); ten hold an activated host level, and of those the four without another
--- defect have an identified tree the public admission check accepts: the former public run evaluated
--- them, and the current one refuses them.
-#guard (allFixtures.filter admitsReceived).length == 12
+-- Both outcomes occur: fourteen fixtures are admitted (among them `ownM`, the alias declaration field
+-- rule's two controls, a fresh identity and an unchanged copy whose own member carries one property
+-- identity, the declaration identity rules' three controls, the incoming check's three controls, the
+-- unchanged copy whose own member carries no identity, and the internal step rule's three controls:
+-- `similarNames`, `incrementWorksheet` and `publicPipeline`; `otherInternalSteps` is no longer among
+-- them); ten hold an activated host level, and of those the four without another defect have an
+-- identified tree the public admission check accepts: the former public run evaluated them, and the
+-- current one refuses them.
+#guard (allFixtures.filter admitsReceived).length == 14
 #guard (allFixtures.filter (·.holdsActivatedHostLevel)).length == 10
 #guard (allFixtures.filter fun e => e.holdsActivatedHostLevel && admitsIdentified e).map reprStr ==
   [hostWithActivation, activatedGrandparent, activatedInProperty, activatedInOpen].map reprStr
@@ -946,8 +1285,12 @@ open KatLang.HostActivationAdmission in
 -- The unchanged unmarked list is admitted both before and after identification.
 #guard checkAccepts (fieldLevel (gAlias 932 false [resolve "L1"] [ownX 940]) (gAlias 932 false [resolve "L1"] [ownX 940])) &&
   admitsIdentified (fieldLevel (gAlias 932 false [resolve "L1"] [ownX 940]) (gAlias 932 false [resolve "L1"] [ownX 940]))
-#guard prefixAdmits ownM && prefixAdmits otherInternalSteps && prefixRefuses materializerHeld
+#guard prefixAdmits ownM && prefixRefuses otherInternalSteps && prefixRefuses materializerHeld
   && prefixRefuses materializerCalled && prefixRefuses materializerInHostScope
+#guard [Builtin.mappedBuiltin, .keptBuiltin, .takenBuiltin, .materializedBuiltin].all fun b =>
+  (stepPlacements b).all prefixRefuses
+#guard prefixAdmits similarNames && prefixRunsIdentified similarNames && prefixAdmits incrementWorksheet &&
+  prefixAdmits publicPipeline
 #guard prefixAdmits familyNestedCollector && prefixRunsIdentified familyNestedCollector
 -- Identification changes the tree, so the run is seen to receive the identified one.
 #guard reprStr ((identifyPropertyExpr familyNestedCollector).run' 0) != reprStr familyNestedCollector
@@ -983,14 +1326,15 @@ def currentOverIdentifiedOnly (e : Expr) : Bool :=
 -- Every fixture: the incoming check is the only difference from the prefix before it.
 #guard allFixtures.all currentOverIdentifiedOnly
 
-open KatLang.IdentityCoherenceAdmission in
-/-- Compare the current prefix with the one before the declaration identity rules, from two entry
+open KatLang.IdentityCoherenceAdmission KatLang.InternalStepAdmission in
+/-- Compare the prefix after the declaration identity rules and before the internal step rule
+    (`InternalStepAdmission`) with the one before the declaration identity rules, from two entry
     states: a received program whose new diagnostic applies (`receivedIdentityRefusal?`) is refused
     with its error and the entry state, and every other program has the former outcome and final
     state. -/
-def currentOverIdentityTrustingPrefix (e : Expr) : Bool :=
+def stepAdmittingOverIdentityTrustingPrefix (e : Expr) : Bool :=
   let old := identityTrustingWithAdmittedProgram e probeRun
-  let new := withAdmittedProgram e probeRun
+  let new := stepAdmittingWithAdmittedProgram e probeRun
   match receivedIdentityRefusal? e with
   | some v =>
     reprStr (new.runState EvalState.empty) ==
@@ -1001,13 +1345,45 @@ def currentOverIdentityTrustingPrefix (e : Expr) : Bool :=
       reprStr (old.runState busy) == reprStr (new.runState busy)
 
 -- Every fixture: the declaration identity rules are the only difference from the prefix before them.
-#guard allFixtures.all currentOverIdentityTrustingPrefix
+#guard allFixtures.all stepAdmittingOverIdentityTrustingPrefix
 open KatLang.IdentityCoherenceAdmission in
 -- The former prefix reached the run with these two distinct lists under one unmarked owner.
 #guard match (identityTrustingWithAdmittedProgram viewsUnmarked probeRun).runState busy with
   | (.ok 42, t) => t.tickCounter == 105
   | _ => false
 #guard prefixRefuses viewsUnmarked
+
+open KatLang.InternalStepAdmission in
+/-- Compare the current prefix with the one before the internal step rule (owner decision of
+    2026-12-08, option 4), from two entry states: a received program whose new diagnostic applies
+    (`receivedStepRefusal?`) is refused with its error and the entry state, and every other program has
+    the former outcome and final state. -/
+def currentOverStepAdmittingPrefix (e : Expr) : Bool :=
+  let old := stepAdmittingWithAdmittedProgram e probeRun
+  let new := withAdmittedProgram e probeRun
+  match receivedStepRefusal? e with
+  | some v =>
+    reprStr (new.runState EvalState.empty) ==
+        reprStr ((Except.error v.toError : Except Error Nat), EvalState.empty) &&
+      reprStr (new.runState busy) == reprStr ((Except.error v.toError : Except Error Nat), busy)
+  | none =>
+    reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
+      reprStr (old.runState busy) == reprStr (new.runState busy)
+
+-- Every fixture: the internal step rule is the only difference from the prefix before it.
+#guard allFixtures.all currentOverStepAdmittingPrefix
+open KatLang.InternalStepAdmission in
+-- The former prefix reached the run with the three uncalled steps of `otherInternalSteps` and with
+-- each placement of the map element, filter verdict and take verdict steps; the current one refuses
+-- them before the run starts.
+#guard [otherInternalSteps].all (fun e => match (stepAdmittingWithAdmittedProgram e probeRun).runState busy with
+    | (.ok 42, t) => t.tickCounter == 105
+    | _ => false) &&
+  ([Builtin.mappedBuiltin, .keptBuiltin, .takenBuiltin].flatMap stepPlacementsClean).all fun e =>
+    match (stepAdmittingWithAdmittedProgram e probeRun).runState busy with
+    | (.ok 42, t) => t.tickCounter == 105
+    | _ => false
+#guard prefixRefuses otherInternalSteps
 open KatLang.HostActivationAdmission in
 -- The former prefix started its run on `hostWithActivation`; the current one refuses it.
 #guard match (identifiedOnlyWithAdmittedProgram hostWithActivation probeRun).runState busy with
@@ -1066,10 +1442,11 @@ example (e : Expr) : Passes (validateExplicitParamOutputInvariantExpr e) ↔ Adm
   ⟨fun h => (validate_ok_iff e EvalState.empty).1 (h _), fun h s => (validate_ok_iff e s).2 h⟩
 
 -- The current admitted set requires clean host provenance, agreeing alias declaration fields, coherent
--- declaration identities and the absence of the materializer.
+-- declaration identities and the absence of every internal pipeline step (owner decision of 2026-12-08,
+-- option 4; formerly only of the materializer).
 example (e : Expr) :
     (TypedAdmission.untypedHostProvenanceViolation? e = none ∧ aliasDeclarationFieldViolation? e = none ∧
-      declarationIdentityViolation? e = none ∧ e.holdsInternalMaterializer = false ∧
+      declarationIdentityViolation? e = none ∧ internalStepViolation? e = none ∧
       AdmittedExpr e [] e.aliasCount) ↔ Admitted e := by
   unfold Admitted
   have h := TypedAdmission.untypedHostProvenanceViolation_eq e

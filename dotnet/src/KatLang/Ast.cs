@@ -5094,9 +5094,12 @@ internal sealed record ExplicitParameterOutputViolation(SourceSpan? Span);
 /// <c>runResultM</c> runs before any evaluation. The evaluator's translation to
 /// <see cref="EvalError"/> (<c>Evaluator.PreEvaluationValidationError</c>) is Lean's
 /// <c>AdmissionViolation.toError</c>. Lean's two host-token cases have no kind here (a C# host
-/// scope is an object, and the Lean encoder gives it its token by reference), nor does Lean's
-/// <c>internalMaterializer</c> (a program holding the internal list materializer
-/// <c>materializedBuiltin</c>, a builtin C# does not have), nor do Lean's declaration identity
+/// scope is an object, and the Lean encoder gives it its token by reference), nor do Lean's four
+/// internal step cases <c>internalMaterializer</c>, <c>internalMapElement</c>,
+/// <c>internalFilterVerdict</c> and <c>internalTakeVerdict</c> (a tree holding one of the internal
+/// pipeline steps <c>materializedBuiltin</c>, <c>mappedBuiltin</c>, <c>keptBuiltin</c> or
+/// <c>takenBuiltin</c>, builtins C# does not have: its lazy-list stages compute positions and
+/// verdicts, and <c>Evaluator.MaterializeValue</c> reads a list whole), nor do Lean's declaration identity
 /// cases <c>propertyIdentityConflict</c> and <c>ownerViewConflict</c> (option D, 2026-12-07: a Lean
 /// tree states its property and owner identities explicitly, while the C# encoder derives them from
 /// object references, which satisfy both rules by construction), and

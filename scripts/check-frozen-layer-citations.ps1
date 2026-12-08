@@ -83,6 +83,19 @@ $claims = @(
         'identityTrustingWithAdmittedProgram_eq', 'identityTrustingRunResultM_eq', 'runResultM_runState_identityTrusting'
         'Witness.program'
     )
+    New-FrozenClaim 'E-6' 'InternalStepAdmission' 'KatLang.InternalStepAdmission' @(
+        'stepAdmittingCheckProgramAdmission', 'stepAdmittingCheckAlgorithmAdmission'
+        'stepAdmittingValidateExplicitParamOutputInvariantExpr', 'stepAdmittingValidateAlgorithm'
+        'stepAdmittingWithAdmittedProgram', 'stepAdmittingRunResultM', 'stepRefusal?'
+        'checkProgramAdmission_eq_stepAdmitting', 'stepAdmittingCheckProgramAdmission_eq'
+        'checkProgramAdmission_internalStep', 'stepRefusal?_eq_none', 'stepRefusal?_some'
+        'stepAdmittingCheckProgramAdmission_internalMaterializer', 'checkAlgorithmAdmission_eq_stepAdmitting'
+        'checkAlgorithmAdmission_internalStep', 'validateAlgorithm_runState_stepAdmitting', 'receivedStepRefusal?'
+        'stepAdmittingValidate_runState', 'stepAdmittingValidate_eq', 'stepAdmittingWithAdmittedProgram_runState'
+        'withAdmittedProgram_runState_stepAdmitting', 'stepAdmittingWithAdmittedProgram_eq'
+        'stepAdmittingRunResultM_eq', 'runResultM_runState_stepAdmitting', 'Witness.program'
+        'Witness.programs_differ', 'Witness.algorithms_differ', 'Witness.refused'
+    )
     New-FrozenClaim 'E-27' 'BodyAdmission' 'KatLang.BodyAdmission' @(
         'legacyReadRows_eq', 'legacyPreparedCore_eq', 'legacyExplicitItems_eq', 'step_eq_legacy'
         'fuel_eq_legacy'
@@ -243,6 +256,8 @@ $claims = @(
     New-SectionClaim 'KatLang' 'KatLang' @(
         'AdmissionViolation', 'AdmissionViolation.internalMaterializer', 'AdmissionViolation.aliasDeclarationFieldConflict'
         'AdmissionViolation.propertyIdentityConflict', 'AdmissionViolation.ownerViewConflict', 'declarationIdentityViolation?'
+        'AdmissionViolation.internalMapElement', 'AdmissionViolation.internalFilterVerdict'
+        'AdmissionViolation.internalTakeVerdict', 'internalStepViolation?'
         'checkProgramAdmission'
         'checkAlgorithmAdmission', 'LazyList.callbackCell'
         'withAdmittedProgram', 'checkIncomingProgram', 'Expr.holdsActivatedHostLevel', 'memberDuplicate?'
@@ -311,11 +326,23 @@ $claims = @(
         'identityTrustingValidate_eq', 'identityTrustingWithAdmittedProgram_eq', 'identityTrustingRunResultM_eq'
         'checkProgramAdmission_eq_identityTrusting', 'checkAlgorithmAdmission_eq_identityTrusting'
         'validateAlgorithm_runState_identityTrusting', 'withAdmittedProgram_runState_identityTrusting'
-        'runResultM_runState_identityTrusting'
+        'runResultM_runState_identityTrusting', 'checkProgramAdmission_declarationIdentity'
+    )
+    New-SectionClaim 'InternalStepAdmission' 'KatLang' @(
+        'InternalStepAdmission.Witness.program', 'InternalStepAdmission.stepRefusal?'
+        'InternalStepAdmission.receivedStepRefusal?'
+    )
+    New-SectionClaim 'InternalStepAdmission' 'KatLang.InternalStepAdmission' @(
+        'stepAdmittingCheckProgramAdmission', 'stepAdmittingCheckAlgorithmAdmission', 'stepAdmittingValidateAlgorithm'
+        'stepAdmittingValidateExplicitParamOutputInvariantExpr', 'stepAdmittingWithAdmittedProgram'
+        'stepAdmittingRunResultM', 'stepAdmittingCheckProgramAdmission_eq', 'stepAdmittingValidate_eq'
+        'stepAdmittingWithAdmittedProgram_eq', 'stepAdmittingRunResultM_eq', 'checkProgramAdmission_eq_stepAdmitting'
+        'checkAlgorithmAdmission_eq_stepAdmitting', 'validateAlgorithm_runState_stepAdmitting'
+        'withAdmittedProgram_runState_stepAdmitting', 'runResultM_runState_stepAdmitting'
     )
     New-SectionClaim 'AdmittedSet' 'KatLang' @(
         'AdmittedSet.Admitted', 'AdmittedSet.AdmittedReceived', 'AdmittedSet.AdmittedRoot'
-        'AdmittedSet.public_refused_internalMaterializer'
+        'AdmittedSet.public_refused_internalMaterializer', 'AdmittedSet.public_refused_internalStep'
     )
     New-SectionClaim 'BodyAdmissionDecision' 'KatLang.BodyAdmissionDecision' @(
         'legacyCheck'

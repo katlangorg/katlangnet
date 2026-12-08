@@ -786,10 +786,11 @@ inductive Builtin where
   -- * `keptBuiltin [predicate, item, marker, source, offset]`: one `filter` VERDICT.
   -- * `takenBuiltin [limit, own, source, offset]`: one `take` VERDICT over a pending list.
   -- * `materializedBuiltin [value, path]`: the fully materialized form of a value. Its `path` is
-  --   evaluator-owned data, the numeric addresses of the positions being materialized, so the
-  --   public admission check refuses a host-built program that holds this builtin anywhere
-  --   (`checkProgramAdmission`, `AdmissionViolation.internalMaterializer`); the only allocation of
-  --   its applications is `materializeVia`'s. The other three are not refused.
+  --   evaluator-owned data, the numeric addresses of the positions being materialized; the only
+  --   allocation of its applications is `materializeVia`'s.
+  -- Only the evaluator allocates their applications. Both admission checks (`checkProgramAdmission`,
+  -- `checkAlgorithmAdmission`) refuse a host-built tree that holds any of the four anywhere, called
+  -- or not (`internalStepViolation?`, owner decision of 2026-12-08, option 4).
   | mappedBuiltin | keptBuiltin | takenBuiltin | materializedBuiltin
   deriving Repr, BEq, DecidableEq
 
@@ -3559,18 +3560,21 @@ inductive AliasDeclarationField where
     counts of a clause-family arity mismatch, and the written name of an alias target
     (`openExprName`).
 
-    Five cases are Lean-only. The two host-token cases, `hostMisplaced` and `hostIncoherent`, check
+    Eight cases are Lean-only. The two host-token cases, `hostMisplaced` and `hostIncoherent`, check
     the input contract of host scope tokens (`PropertyIdentity.host`), which the C# encoder supplies
     by object reference (`LeanAstEncoder`); a C# host scope is an object, so C# has no such check.
     The two declaration identity cases, `propertyIdentityConflict` and `ownerViewConflict`, check the
     input contract of shared property identities and owner-view component tokens
     (`declarationIdentityViolation?`), which the encoder likewise supplies from C# object references:
     a C# property is one object with one value, and a C# owner view retains its list storage.
-    `internalMaterializer` refuses a program that holds the internal materializer
-    (`Builtin.materializedBuiltin`, `Expr.holdsInternalMaterializer`): its applications are the
-    evaluator's own (`materializeVia`), and no C# tree can name it, since C# materializes a value in
-    `Evaluator.MaterializeValue`, not through a builtin. The
-    other cases mirror C#'s `PreEvaluationAstViolation` (`Ast.cs`), translated by
+    The four internal step cases refuse a tree that holds an internal pipeline step
+    (`internalStepViolation?`, `Expr.holdsBuiltin`): `internalMaterializer` the materializer
+    (`Builtin.materializedBuiltin`), `internalMapElement` the map element step (`mappedBuiltin`),
+    `internalFilterVerdict` the filter verdict step (`keptBuiltin`) and `internalTakeVerdict` the
+    take verdict step (`takenBuiltin`). Their applications are the evaluator's own (`materializeVia`,
+    `LazyList`), and no C# tree can name one: C# materializes a value in `Evaluator.MaterializeValue`
+    and computes a lazy position in its lazy-list stages (`Evaluator.LazyList`), not through a
+    builtin. The other cases mirror C#'s `PreEvaluationAstViolation` (`Ast.cs`), translated by
     `Evaluator.PreEvaluationValidationError`: `explicitParamsRequireOutput` is
     `ExplicitParametersWithoutOutput`, `branchArity` and `branchOutputArity` are
     `ConditionalBranchArityMismatch` and `ConditionalBranchOutputArityMismatch`,
@@ -3598,6 +3602,12 @@ inductive AdmissionViolation where
   | ownerViewConflict (owner : String)
   /-- A program that holds the internal materializer `materializedBuiltin` anywhere (Lean-only). -/
   | internalMaterializer
+  /-- A tree that holds the internal map element step `mappedBuiltin` anywhere (Lean-only). -/
+  | internalMapElement
+  /-- A tree that holds the internal filter verdict step `keptBuiltin` anywhere (Lean-only). -/
+  | internalFilterVerdict
+  /-- A tree that holds the internal take verdict step `takenBuiltin` anywhere (Lean-only). -/
+  | internalTakeVerdict
   /-- A sequence pattern with exactly one non-collecting item (the singleton rule). -/
   | singletonSequencePattern
   /-- More than one collecting capture at one pattern level (X-02). -/
@@ -4269,71 +4279,103 @@ mutual
 end
 
 /-- The message of a program that holds the internal materializer (`Builtin.materializedBuiltin`;
-    Lean-only input contract, `Expr.holdsInternalMaterializer`). -/
+    Lean-only input contract, `internalStepViolation?`). -/
 def internalMaterializerMessage : String :=
   "a program may not hold the internal list materializer: only the evaluator applies it, when it reads a lazy list whole"
 
-/- THE INTERNAL MATERIALIZER IN A PROGRAM: whether a tree
-   holds the builtin `materializedBuiltin` anywhere. The scan matches the builtin itself, never a
-   name: a host binding such as `M = materializedBuiltin` holds it, an ordinary declaration named
-   `M` does not. It reads every part of the tree the host provenance scan reads — expressions,
-   algorithm bodies, opens, properties, clause-family branches, alias targets and host-built parent
-   scopes with their output rows and branches — and only the internal materializer: the other
-   internal pipeline steps (`mappedBuiltin`, `keptBuiltin`, `takenBuiltin`) are not refused. The
-   public admission check refuses a program for which it holds (`checkProgramAdmission`,
-   `AdmissionViolation.internalMaterializer`). -/
+/-- The message of a tree that holds the internal map element step (`Builtin.mappedBuiltin`;
+    Lean-only input contract, `internalStepViolation?`). -/
+def internalMapElementMessage : String :=
+  "a program may not hold the internal map element step: only the evaluator applies it, when it computes one position of a lazy map result"
+
+/-- The message of a tree that holds the internal filter verdict step (`Builtin.keptBuiltin`;
+    Lean-only input contract, `internalStepViolation?`). -/
+def internalFilterVerdictMessage : String :=
+  "a program may not hold the internal filter verdict step: only the evaluator applies it, when it decides whether a lazy filter result keeps one candidate"
+
+/-- The message of a tree that holds the internal take verdict step (`Builtin.takenBuiltin`;
+    Lean-only input contract, `internalStepViolation?`). -/
+def internalTakeVerdictMessage : String :=
+  "a program may not hold the internal take verdict step: only the evaluator applies it, when it decides whether a lazy take result keeps one candidate"
+
+/- A BUILTIN IN A TREE: whether a tree holds one builtin `b` anywhere. The scan matches the builtin
+   itself, never a name: a host binding such as `M = materializedBuiltin` holds it, an ordinary
+   declaration named `M` or `map` does not. It reads every part of the tree the host provenance scan
+   reads — expressions, algorithm bodies, opens, properties, clause-family branches, alias targets and
+   host-built parent scopes with their output rows and branches — so a builtin held as an uncalled
+   member counts as much as a called one. The admission checks read it for the four internal pipeline
+   steps (`internalStepViolation?`). -/
 mutual
-  /-- Whether an algorithm holds the internal materializer: it is the builtin, or a part holds it. -/
-  def Algorithm.holdsInternalMaterializer : Algorithm -> Bool
+  /-- Whether an algorithm holds the builtin `b`: it is that builtin, or a part holds it. -/
+  def Algorithm.holdsBuiltin (b : Builtin) : Algorithm -> Bool
     | .mk p _ op pr out _ =>
-        ScopeCtx.parentHoldsInternalMaterializer p || (op.map Expr.holdsInternalMaterializer).any id
-          || (pr.map (fun prop => prop.alg.holdsInternalMaterializer)).any id
-          || (out.map Expr.holdsInternalMaterializer).any id
-    | .builtin b => b == .materializedBuiltin
+        ScopeCtx.parentHoldsBuiltin b p || (op.map (Expr.holdsBuiltin b)).any id
+          || (pr.map (fun prop => prop.alg.holdsBuiltin b)).any id
+          || (out.map (Expr.holdsBuiltin b)).any id
+    | .builtin held => held == b
     | .conditional p op branches _ =>
-        ScopeCtx.parentHoldsInternalMaterializer p || (op.map Expr.holdsInternalMaterializer).any id
-          || (branches.map (fun branch => branch.body.holdsInternalMaterializer)).any id
+        ScopeCtx.parentHoldsBuiltin b p || (op.map (Expr.holdsBuiltin b)).any id
+          || (branches.map (fun branch => branch.body.holdsBuiltin b)).any id
     | .alias p op pr target _ _ =>
-        ScopeCtx.parentHoldsInternalMaterializer p || (op.map Expr.holdsInternalMaterializer).any id
-          || (pr.map (fun prop => prop.alg.holdsInternalMaterializer)).any id
-          || target.holdsInternalMaterializer
+        ScopeCtx.parentHoldsBuiltin b p || (op.map (Expr.holdsBuiltin b)).any id
+          || (pr.map (fun prop => prop.alg.holdsBuiltin b)).any id
+          || target.holdsBuiltin b
   termination_by a => sizeOf a
   decreasing_by validation_decreasing
 
-  /-- Whether a parent scope chain holds the internal materializer: in a level's opens, properties,
-      output rows or branches, or in an outer level. -/
-  def ScopeCtx.parentHoldsInternalMaterializer : Option ScopeCtx -> Bool
+  /-- Whether a parent scope chain holds the builtin `b`: in a level's opens, properties, output rows
+      or branches, or in an outer level. -/
+  def ScopeCtx.parentHoldsBuiltin (b : Builtin) : Option ScopeCtx -> Bool
     | none => false
     | some (.mk parent? _ op pr out branches _ _) =>
-        ScopeCtx.parentHoldsInternalMaterializer parent? || (op.map Expr.holdsInternalMaterializer).any id
-          || (pr.map (fun prop => prop.alg.holdsInternalMaterializer)).any id
-          || (out.map Expr.holdsInternalMaterializer).any id
-          || (branches.map (fun branch => branch.body.holdsInternalMaterializer)).any id
+        ScopeCtx.parentHoldsBuiltin b parent? || (op.map (Expr.holdsBuiltin b)).any id
+          || (pr.map (fun prop => prop.alg.holdsBuiltin b)).any id
+          || (out.map (Expr.holdsBuiltin b)).any id
+          || (branches.map (fun branch => branch.body.holdsBuiltin b)).any id
   termination_by p => sizeOf p
   decreasing_by validation_decreasing
 
-  /-- Whether an expression holds the internal materializer in one of its blocks. -/
-  def Expr.holdsInternalMaterializer : Expr -> Bool
-    | .algorithmExpr alg => alg.holdsInternalMaterializer
-    | .unary _ operand => operand.holdsInternalMaterializer
-    | .binary _ left right => left.holdsInternalMaterializer || right.holdsInternalMaterializer
+  /-- Whether an expression holds the builtin `b` in one of its blocks. -/
+  def Expr.holdsBuiltin (b : Builtin) : Expr -> Bool
+    | .algorithmExpr alg => alg.holdsBuiltin b
+    | .unary _ operand => operand.holdsBuiltin b
+    | .binary _ left right => left.holdsBuiltin b || right.holdsBuiltin b
     | .comparison first links =>
-        first.holdsInternalMaterializer || (links.map (fun link => link.operand.holdsInternalMaterializer)).any id
+        first.holdsBuiltin b || (links.map (fun link => link.operand.holdsBuiltin b)).any id
     | .index target selectors =>
-        target.holdsInternalMaterializer || (selectors.map Expr.holdsInternalMaterializer).any id
-    | .sequenceConstruct left right => left.holdsInternalMaterializer || right.holdsInternalMaterializer
-    | .sequenceSpread operand => operand.holdsInternalMaterializer
-    | .listLiteral items => (items.map Expr.holdsInternalMaterializer).any id
-    | .capture rows => (rows.map Expr.holdsInternalMaterializer).any id
-    | .call fn args => fn.holdsInternalMaterializer || (args.map Expr.holdsInternalMaterializer).any id
+        target.holdsBuiltin b || (selectors.map (Expr.holdsBuiltin b)).any id
+    | .sequenceConstruct left right => left.holdsBuiltin b || right.holdsBuiltin b
+    | .sequenceSpread operand => operand.holdsBuiltin b
+    | .listLiteral items => (items.map (Expr.holdsBuiltin b)).any id
+    | .capture rows => (rows.map (Expr.holdsBuiltin b)).any id
+    | .call fn args => fn.holdsBuiltin b || (args.map (Expr.holdsBuiltin b)).any id
     | .dotMember target _ fallback args? =>
-        target.holdsInternalMaterializer || fallback.holdsInternalMaterializer || (match args? with
+        target.holdsBuiltin b || fallback.holdsBuiltin b || (match args? with
           | none => false
-          | some args => (args.map Expr.holdsInternalMaterializer).any id)
+          | some args => (args.map (Expr.holdsBuiltin b)).any id)
     | .param _ | .num _ | .stringLiteral _ | .boolLiteral _ | .emptySequence _ | .resolve _ => false
   termination_by e => sizeOf e
   decreasing_by validation_decreasing
 end
+
+/-- Whether an expression holds the internal materializer (`Builtin.materializedBuiltin`) anywhere. -/
+def Expr.holdsInternalMaterializer (e : Expr) : Bool :=
+  e.holdsBuiltin .materializedBuiltin
+
+/-- THE INTERNAL STEP RULE (owner decision of 2026-12-08, option 4), shared by both admission checks
+    (`checkProgramAdmission`, `checkAlgorithmAdmission`): a tree that holds an internal pipeline step
+    anywhere (`Expr.holdsBuiltin`), called or not, is refused with that step's violation. The steps
+    are read in a fixed order, each over the whole tree: the materializer first
+    (`Expr.holdsInternalMaterializer`, `internalMaterializer`, the refusal the program check made
+    before), then the map element step (`internalMapElement`), the filter verdict step
+    (`internalFilterVerdict`) and the take verdict step (`internalTakeVerdict`). The evaluator still
+    allocates and applies all four after admission (`LazyList`, `materializeVia`). -/
+def internalStepViolation? (e : Expr) : Option AdmissionViolation :=
+  if e.holdsInternalMaterializer then some .internalMaterializer
+  else if e.holdsBuiltin .mappedBuiltin then some .internalMapElement
+  else if e.holdsBuiltin .keptBuiltin then some .internalFilterVerdict
+  else if e.holdsBuiltin .takenBuiltin then some .internalTakeVerdict
+  else none
 
 /- AN ACTIVATED HOST LEVEL IN A PROGRAM AS RECEIVED (owner decision of 2026-12-07, option 2):
    whether a tree holds, anywhere, a scope level whose identity slot carries a host-scope token
@@ -9262,8 +9304,9 @@ theorems. They are the ONE positional reading every consumer uses:
 
 The stage steps themselves — one mapped element, one filter or take verdict, one materialized
 value — are DEFERRED APPLICATIONS (`NeedSuspension.applied`) of the internal pipeline builtins
-(`Builtin.mappedBuiltin`, …), executed by `applyBuiltinCounted` on first demand. C#:
-`Evaluator.LazyLists.cs`. -/
+(`Builtin.mappedBuiltin`, …), executed by `applyBuiltinCounted` on first demand. Both admission
+checks refuse a host-built tree that holds one of these builtins (`internalStepViolation?`), so
+every application of one is the evaluator's own. C#: `Evaluator.LazyLists.cs`. -/
 
 /-- INDEXED VALUE DEMAND: the VALUE one list position holds. A deferred item is its cell's one
     VALUE demand (memoized; the element's computation is a subordinate computation of whichever
@@ -9523,7 +9566,8 @@ def peelSpreadLayers (force : Result → EvalM Result) : Nat → Result → Eval
     unbounded materialization. The path travels with the application as its second supplied
     cell: a Ready list of the cells' addresses. This is the only allocation of a
     `materializedBuiltin` application, and public admission refuses a program that holds the
-    builtin (`AdmissionViolation.internalMaterializer`) before it can supply a path. C#: `Evaluator.MaterializeValue`. -/
+    builtin (`AdmissionViolation.internalMaterializer`, `internalStepViolation?`) before it can
+    supply a path. C#: `Evaluator.MaterializeValue`. -/
 def materializeVia (demand : Nat → EvalM CountedResult) (value : Result) (visiting : List Nat := []) :
     EvalM Result :=
   if value.isLazy then do
@@ -17266,6 +17310,9 @@ def AdmissionViolation.toError : AdmissionViolation → Error
       .illegalInEval (propertyIdentityConflictMessage identity first second)
   | .ownerViewConflict owner => .illegalInEval (ownerViewConflictMessage owner)
   | .internalMaterializer => .illegalInEval internalMaterializerMessage
+  | .internalMapElement => .illegalInEval internalMapElementMessage
+  | .internalFilterVerdict => .illegalInEval internalFilterVerdictMessage
+  | .internalTakeVerdict => .illegalInEval internalTakeVerdictMessage
   | .singletonSequencePattern => .illegalInEval singletonSequencePatternMessage
   | .multipleCollectingCaptures => .illegalInEval multipleCollectingBindingsPerLevelMessage
   | .repeatedNameIncludesCollecting => .illegalInEval repeatedNameIncludesCollectingMessage
@@ -17279,16 +17326,18 @@ def AdmissionViolation.toError : AdmissionViolation → Error
 
 /-- The pure admission check of one algorithm tree, labelled `name`: the host provenance check
     (`hostProvenanceViolation?`), the alias declaration field rule, the declaration identity rules
-    (`declarationIdentityViolation?`), then `validateAlgorithmTree` over the whole tree, its alias count
-    read once. Its result is the first violation in that order, or success. It does not refuse the
-    internal materializer: that refusal belongs to the public admission check of a program
-    (`checkProgramAdmission`), and no runner calls this check. -/
+    (`declarationIdentityViolation?`), the internal step rule (`internalStepViolation?`, owner decision
+    of 2026-12-08, option 4), then `validateAlgorithmTree` over the whole tree, its alias count read
+    once. Its result is the first violation in that order, or success. The order is that of the
+    public admission check of a program (`checkProgramAdmission`); no runner calls this check. -/
 def checkAlgorithmAdmission (a : Algorithm) (name : Ident := "conditional") : Except AdmissionViolation Unit := do
   if let some violation := hostProvenanceViolation? (.algorithmExpr a) then
     .error violation
   if let some violation := aliasDeclarationFieldViolation? (.algorithmExpr a) then
     .error violation
   if let some violation := declarationIdentityViolation? (.algorithmExpr a) then
+    .error violation
+  if let some violation := internalStepViolation? (.algorithmExpr a) then
     .error violation
   validateAlgorithmTree a name [] a.aliasCount
 
@@ -17302,13 +17351,14 @@ def validateExplicitParamOutputInvariant (a : Algorithm) (name : Ident := "condi
     (`hostProvenanceViolation?`), then the alias declaration field rule
     (`aliasDeclarationFieldViolation?`, FWD-03 option 2), then the declaration identity rules
     (`declarationIdentityViolation?`, option D: the property identity rule, then the owner view rule),
-    then the refusal of the internal materializer
-    (`Expr.holdsInternalMaterializer`, `AdmissionViolation.internalMaterializer`),
-    then `validateExprTree` over the whole tree, its alias count read once. Its result is the first
-    violation in that order, or success. `withAdmittedProgram` applies it to the identified program
-    through `validateExplicitParamOutputInvariantExpr` before the public and corpus runners take
-    their root step, after the incoming check of the program as received (`checkIncomingProgram`).
-    The separate algorithm-level check applies the same host, alias and declaration identity rules. -/
+    then the internal step rule (`internalStepViolation?`, option 4: the internal materializer
+    first, `AdmissionViolation.internalMaterializer`, then the map element, filter verdict and take
+    verdict steps), then `validateExprTree` over the whole tree, its alias count read once. Its result
+    is the first violation in that order, or success. `withAdmittedProgram` applies it to the
+    identified program through `validateExplicitParamOutputInvariantExpr` before the public and corpus
+    runners take their root step, after the incoming check of the program as received
+    (`checkIncomingProgram`). The separate algorithm-level check applies the same host, alias,
+    declaration identity and internal step rules in the same order. -/
 def checkProgramAdmission (e : Expr) : Except AdmissionViolation Unit := do
   if let some violation := hostProvenanceViolation? e then
     .error violation
@@ -17316,8 +17366,8 @@ def checkProgramAdmission (e : Expr) : Except AdmissionViolation Unit := do
     .error violation
   if let some violation := declarationIdentityViolation? e then
     .error violation
-  if e.holdsInternalMaterializer then
-    .error .internalMaterializer
+  if let some violation := internalStepViolation? e then
+    .error violation
   validateExprTree e [] e.aliasCount
 
 /-- The pre-evaluation validation of a program expression, THE ADMISSION BOUNDARY of the public

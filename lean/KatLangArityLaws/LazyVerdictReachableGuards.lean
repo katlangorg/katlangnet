@@ -17,10 +17,12 @@ Boolean at count one. These guards run the compiled evaluator:
   one, and the number of checked verdict addresses is pinned (the check is not vacuous).
 * A filter followed by a positive take supplies two verdicts per stage, one true and one false. Each guard compares
   the captured builtin at its marked entry with the fresh demand and the subsequent memo reread, count included.
-* NOT A CENSUS OF EVERY KEPT APPLICATION. A host-built `reduce` whose step is the internal `keptBuiltin` allocates a
-  `keptBuiltin` application over two cells: a verdict suspension that is no well-formed verdict cell. No pending list
-  names it; its demand stored the arity refusal, not a value. So the memo clause covers it and the provenance clause
-  is stated for the cells pending lists name.
+* NOT A CENSUS OF EVERY KEPT APPLICATION. A host-built `reduce` whose step is the internal `keptBuiltin`, run by the
+  evaluator, allocates a `keptBuiltin` application over two cells: a verdict suspension that is no well-formed verdict
+  cell. No pending list names it; its demand stored the arity refusal, not a value. So the memo clause covers it and
+  the provenance clause is stated for the cells pending lists name. The public run no longer reaches that heap: both
+  admission checks refuse a tree that holds an internal pipeline step (`internalStepViolation?`, owner decision of
+  2026-12-08, option 4), and the guards run the identified tree as the former public run did after admission.
 * THE INVARIANT IS A REAL PREMISE. On a host-built heap (`LazyStepVerdictsGuards.hostHeap`) with a forged Ready pending
   list whose verdict cell holds the number `5`, the check fails and the VALUE demand of that verdict address succeeds
   with `(5, 1)`: the demand conclusion is false outside the invariant. The empty state and the public run's final
@@ -165,11 +167,17 @@ private def checkDemand (s : EvalState) (a : Nat) (expected : Bool) : Bool := Id
 
 /-! ## Not a census of every kept application -/
 
-/-- `reduce([1], <the internal keptBuiltin>, 0)`, host-built. -/
+/-- `reduce([1], <the internal keptBuiltin>, 0)`, host-built. Both public admission checks refuse it
+    (`internalStepViolation?`, owner decision of 2026-12-08, option 4); the evaluator still runs it. -/
 def reduceJunk : Expr :=
   .algorithmExpr (algPrivate [] [] [] [call "reduce" [lst [.num 1], .algorithmExpr (.builtin .keptBuiltin), .num 0]])
 
-def junkState : EvalState := ((runResultM reduceJunk).runState EvalState.empty).2
+/-- The production run of the identified `reduceJunk` from the empty state: the run the public run started after
+    admission before the internal step rule. -/
+def junkRun : EvalM Result :=
+  PublicRunBridge.rootRun evalUnbounded ((identifyPropertyExpr reduceJunk).run' 0)
+
+def junkState : EvalState := (junkRun.runState EvalState.empty).2
 
 /-- Cell 6 of the final heap: a `keptBuiltin` application over two cells, its stored outcome the arity refusal. -/
 def junkCell : Bool :=
@@ -178,9 +186,12 @@ def junkCell : Bool :=
     reprStr err == reprStr (builtinArityError .keptBuiltin 2)
   | _ => false
 
--- The run fails at the step's arity gate; the heap keeps the malformed verdict application, which no stored value
--- names and which the census forms reject.
-#guard (match ((runResultM reduceJunk).runState EvalState.empty).1 with | .error _ => true | .ok _ => false)
+-- The public run refuses the program at admission with the filter verdict step's diagnostic and the entry state.
+#guard reprStr ((runResultM reduceJunk).runState EvalState.empty) ==
+  reprStr ((Except.error (.illegalInEval internalFilterVerdictMessage) : Except Error Result), EvalState.empty)
+-- The production run fails at the step's arity gate; the heap keeps the malformed verdict application, which no
+-- stored value names and which the census forms reject.
+#guard (match (junkRun.runState EvalState.empty).1 with | .error _ => true | .ok _ => false)
 #guard junkCell
 #guard !wfCheck junkState (junkState.needs.size + 1) 6
 #guard !(heapVerdicts junkState).contains 6

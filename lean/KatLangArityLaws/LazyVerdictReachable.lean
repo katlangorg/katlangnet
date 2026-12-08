@@ -53,8 +53,11 @@ contract (`CallPre`) in the current heap — the condition every operation the e
 list whose verdict cell holds a number, the VALUE demand of that verdict address succeeds with the number
 (`LazyVerdictReachableGuards`). The producer census over ALL kept applications of a heap is not a reachable-run
 property for host-built trees: an internal step written as a callee allocates a `keptBuiltin` application over
-cells no stage arranged (the guards show one over two cells, through `reduce`); the provenance clause constrains the
-verdict cells pending lists name, and the memo clause every verdict application.
+cells no stage arranged (the guards show one over two cells, through `reduce`, in the production run of the
+identified tree); the provenance clause constrains the verdict cells pending lists name, and the memo clause every
+verdict application. The public run no longer starts such a run: both admission checks refuse a tree that holds an
+internal pipeline step (`internalStepViolation?`, owner decision of 2026-12-08, option 4), but `Reachable` does not
+go through admission.
 -/
 
 namespace KatLang.LazyVerdictReachable

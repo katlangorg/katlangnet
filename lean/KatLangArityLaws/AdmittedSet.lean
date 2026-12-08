@@ -21,8 +21,10 @@ not depend on the entry state. This module states WHICH trees it accepts.
   subexpression — is admitted in turn. `Admitted e` adds the HOST-LEAN-O6 provenance check,
   which ends with the FWD-03 alias declaration rule (§ 5), the FWD-03 alias declaration field rule
   (§ 5, `aliasDeclarationFieldViolation?`), the declaration identity rules (§ 5,
-  `declarationIdentityViolation?`) and the absence of the internal materializer anywhere in
-  the tree (`Expr.holdsInternalMaterializer`, `public_refused_internalMaterializer`).
+  `declarationIdentityViolation?`) and the absence of every internal pipeline step anywhere in
+  the tree (`internalStepViolation?`, owner decision of 2026-12-08, option 4: the materializer, the
+  map element, filter verdict and take verdict steps; `public_refused_internalMaterializer`,
+  `public_refused_internalStep`). `AdmittedRoot` adds the same conditions to an algorithm tree.
 * **The characterization** (§ 3): `validate_ok_iff` — the validation of `e` returns `ok` (from
   ANY entry state) exactly when `Admitted e`; `validate_error_iff` — it fails, with a validator
   error and the state unchanged, exactly when `¬ Admitted e`. The validation is the lift of the
@@ -68,8 +70,8 @@ not depend on the entry state. This module states WHICH trees it accepts.
   `ownerViewConflictIn_sound`), and such a tree is refused at admission with the entry state
   (`public_refused_declarationIdentity`, `public_refused_propertyIdentity`, `public_refused_ownerView`;
   exact forms `public_refused_propertyIdentity_exact`, `public_refused_ownerView_exact`).
-  The exact forms, and `public_refused_internalMaterializer`, read a received program that holds no
-  activated host level, which the incoming check refuses first.
+  The exact forms, `public_refused_internalMaterializer` and `public_refused_internalStep` read a
+  received program that holds no activated host level, which the incoming check refuses first.
 
 What is NOT re-expressed: the node conditions are the validator's own total executable checks
 (`Algorithm.hasSingletonSequencePattern`, `staticAliasCycle`, `hostProvenanceViolation?`, …), named
@@ -237,17 +239,21 @@ end
     coherent (HOST-LEAN-O6, `hostProvenanceViolation?`), whose aliases of one declaration in one
     declaring scope agree on their declaration fields (`aliasDeclarationFieldViolation?`, FWD-03
     option 2), whose explicit declaration identities are coherent (`declarationIdentityViolation?`,
-    owner decision of 2026-12-07, option D), that holds no internal materializer (`Expr.holdsInternalMaterializer`) and that is
-    admitted at the root, with the empty static chain and the tree's own alias count. The conjuncts
-    follow the order of the check (`checkProgramAdmission`). -/
+    owner decision of 2026-12-07, option D), that holds no internal pipeline step (`internalStepViolation?`,
+    owner decision of 2026-12-08, option 4: no materializer, map element, filter verdict or take
+    verdict step) and that is admitted at the root, with the empty static chain and the tree's own
+    alias count. The conjuncts follow the order of the check (`checkProgramAdmission`). -/
 def Admitted (e : Expr) : Prop :=
   hostProvenanceViolation? e = none ∧ aliasDeclarationFieldViolation? e = none ∧
-    declarationIdentityViolation? e = none ∧ e.holdsInternalMaterializer = false ∧ AdmittedExpr e [] e.aliasCount
+    declarationIdentityViolation? e = none ∧ internalStepViolation? e = none ∧ AdmittedExpr e [] e.aliasCount
 
-/-- The admitted set of one algorithm tree (`validateExplicitParamOutputInvariant`). -/
+/-- The admitted set of one algorithm tree (`validateExplicitParamOutputInvariant`): the conditions of
+    `Admitted` in the order of its check (`checkAlgorithmAdmission`), the internal step rule included,
+    over the algorithm's own walk. -/
 def AdmittedRoot (a : Algorithm) (name : Ident) : Prop :=
   hostProvenanceViolation? (.algorithmExpr a) = none ∧ aliasDeclarationFieldViolation? (.algorithmExpr a) = none ∧
-    declarationIdentityViolation? (.algorithmExpr a) = none ∧ AdmittedAlgorithm a name [] a.aliasCount
+    declarationIdentityViolation? (.algorithmExpr a) = none ∧ internalStepViolation? (.algorithmExpr a) = none ∧
+    AdmittedAlgorithm a name [] a.aliasCount
 
 /-! ## 3. The characterization -/
 
@@ -343,10 +349,13 @@ theorem checkProgramAdmission_ok_iff (e : Expr) : checkProgramAdmission e = .ok 
         simp only [ok_error_bind, reduceCtorEq, false_and, and_false]
       | none =>
         dsimp only
-        cases hm : e.holdsInternalMaterializer with
-        | true => simp only [↓reduceIte, ok_error_bind, Bool.true_eq_false, false_and, and_false]
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, true_and]
+        cases hs : internalStepViolation? e with
+        | some violation =>
+          dsimp only
+          simp only [ok_error_bind, reduceCtorEq, false_and, and_false]
+        | none =>
+          dsimp only
+          simp only [true_and]
           exact validateExprTree_passes e [] e.aliasCount
 
 /-- The admission check of one algorithm tree succeeds exactly on `AdmittedRoot`. -/
@@ -354,7 +363,7 @@ theorem checkAlgorithmAdmission_ok_iff (a : Algorithm) (name : Ident) :
     checkAlgorithmAdmission a name = .ok () ↔ AdmittedRoot a name := by
   unfold checkAlgorithmAdmission AdmittedRoot
   cases hostProvenanceViolation? (.algorithmExpr a) <;> cases aliasDeclarationFieldViolation? (.algorithmExpr a) <;>
-    cases declarationIdentityViolation? (.algorithmExpr a) <;>
+    cases declarationIdentityViolation? (.algorithmExpr a) <;> cases internalStepViolation? (.algorithmExpr a) <;>
     simp [ok_error_bind, validateAlgorithmTree_passes]
 
 /-- **THE ADMITTED-SET THEOREM.** From any entry state, the pre-evaluation validation of `e`
@@ -597,12 +606,31 @@ theorem public_refused_aliasDeclaration_exact (e : Expr) (rootRows : RootRowInpu
   rw [hv]
   rfl
 
+/-- **A HELD INTERNAL PIPELINE STEP IS REFUSED** (owner decision of 2026-12-08, option 4). For a
+    received program with no activated host level, a clean host provenance check, a clean alias
+    declaration field rule and coherent declaration identities, an identified tree that holds an
+    internal pipeline step — called or not — is refused at admission, before the walk, with the error
+    of the internal step rule's violation (`internalStepViolation?`) and the entry state, for every
+    root-row input: nothing is evaluated. -/
+theorem public_refused_internalStep (e : Expr) (rootRows : RootRowInputs) (s : EvalState) {v : AdmissionViolation}
+    (incoming : e.holdsActivatedHostLevel = false)
+    (hv : hostProvenanceViolation? (identified e) = none)
+    (hf : aliasDeclarationFieldViolation? (identified e) = none)
+    (hd : declarationIdentityViolation? (identified e) = none)
+    (h : internalStepViolation? (identified e) = some v) :
+    (runResultM e rootRows).runState s = (.error v.toError, s) := by
+  rw [public_split_clean e rootRows s incoming]
+  unfold checkProgramAdmission
+  rw [hv, hf, hd, h]
+  rfl
+
 /-- **A HELD INTERNAL MATERIALIZER IS REFUSED**. For a received program with no activated host level,
     a clean host provenance check, a clean alias declaration field rule and coherent declaration
     identities, an identified tree that holds the internal materializer
     (`Expr.holdsInternalMaterializer`) is refused at admission, before the walk, with the exact
     error of `AdmissionViolation.internalMaterializer` and the entry state, for every root-row input:
-    nothing is evaluated. -/
+    nothing is evaluated. The internal step rule reads the materializer first, whatever other step
+    the tree holds. -/
 theorem public_refused_internalMaterializer (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
     (incoming : e.holdsActivatedHostLevel = false)
     (hv : hostProvenanceViolation? (identified e) = none)
@@ -610,10 +638,11 @@ theorem public_refused_internalMaterializer (e : Expr) (rootRows : RootRowInputs
     (hd : declarationIdentityViolation? (identified e) = none)
     (h : (identified e).holdsInternalMaterializer = true) :
     (runResultM e rootRows).runState s = (.error (.illegalInEval internalMaterializerMessage), s) := by
-  rw [public_split_clean e rootRows s incoming]
-  unfold checkProgramAdmission
-  rw [hv, hf, hd, h]
-  rfl
+  have hs : internalStepViolation? (identified e) = some .internalMaterializer := by
+    unfold internalStepViolation?
+    rw [h]
+    rfl
+  exact public_refused_internalStep e rootRows s incoming hv hf hd hs
 
 /-! ### The alias declaration field rule (FWD-03, owner decision of 2026-12-07, option 2)
 
