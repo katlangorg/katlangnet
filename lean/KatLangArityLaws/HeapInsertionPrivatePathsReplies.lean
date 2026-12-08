@@ -60,6 +60,9 @@ that through the replies, and instantiates the bridge in every written form.
   The bridge's path-history domain lies in the tracked one (`tracked_of_historyFrom`).
 
 The replies stay premises. Their privacy along a whole admitted run is the open obligation of E-18.11.
+`HeapInsertionPrivatePathsForeign` states the residual facts for the replies the chain reaches, allowing births that
+are allocations of the history (`TrackedReply`, `demand_reached_tracked`), and carries the history through
+`Nested.prod` (`NestedT.prod`); the bodies of the other suspensions stay premises.
 -/
 
 namespace KatLang.HeapInsertionPrivatePathsReplies

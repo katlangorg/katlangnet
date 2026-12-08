@@ -59,7 +59,8 @@ this at every call entry of concrete runs. `HeapInsertionPrivatePathsReplies` st
 carried through the replies (`ReplyIn`, `Tracked`), the bridge in every written form included, and reduces each
 foreign reply to a privacy premise given E-24 (viii)'s pass. `HeapInsertionPrivatePathsCallers` relates
 evaluator equality, `atoms`, `contains`, `distinct` and the run result over this chain. Their foreign replies
-and the binder's whole read remain open.
+and the binder's whole read remain open. `HeapInsertionPrivatePathsForeign` reduces a reached VALUE demand to its
+suspension's body and carries the run history through this chain (`NestedT.prod`, `born_tracked_at`).
 -/
 
 namespace KatLang.HeapInsertionPrivatePathsRun

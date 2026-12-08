@@ -906,6 +906,14 @@ theorem cread_of_step {E : EvalState → Prop} {ι : Insertion} {m : EvalM Resul
     subst hS
     exact st.sound _ [] s (h s hs)
 
+/-- The receiver's exit frame keeps the plan cell unrecorded. -/
+theorem keeps_unrecorded_of_paths_read {E : EvalState → Prop} {ι : Insertion} {m : EvalM Result}
+    (read : InsertedPathsAt (fun S s => S = [] ∧ E s) (PathsFrame ι) ι shiftResult m m) :
+    KeepsOn E (Unrecorded ι.plan) m := by
+  intro s hs hc
+  obtain ⟨_, _, frame, _⟩ := (read [] s ⟨rfl, hs⟩).2 hc
+  exact frame.1.2.2
+
 /-- At this comparison flight, the receiver's state-local simulation supplies both its read contract and
     the frame at every completed exit. The latter keeps the plan cell unrecorded. The receiver read also
     preserves the flight's `PlanCallees`. Its remaining simulation premises are the replies to operand and
@@ -933,11 +941,8 @@ theorem algorithm_core_bridge_paths_comparison_at (k : Nat) (a : Nat)
   have read := cread_of_step (E := (· = x)) (comparisonReceiver (ι := ι) k first links shape.caller shape.values)
     (by rintro _ rfl; exact hneeds)
   refine algorithm_core_bridge_paths_comparison (· = x) (PathsFrame ι) (fun _ _ h => h.2) a shape first links
-    fallback x ca hedge ha hshape hroute hnone hinv rfl read ?_ ?_ hcomp
-  · intro s hs hc
-    obtain ⟨_, _, frame, _⟩ := (read [] s ⟨rfl, hs⟩).2 hc
-    exact frame.1.2.2
-  · exact HeapInsertionInvariant.tail_entries_planCallees _ _ _ (by rintro _ rfl; exact hplans)
+    fallback x ca hedge ha hshape hroute hnone hinv rfl read (keeps_unrecorded_of_paths_read read)
+    (HeapInsertionInvariant.tail_entries_planCallees _ _ _ (by rintro _ rfl; exact hplans)) hcomp
 
 end RefusedTail
 

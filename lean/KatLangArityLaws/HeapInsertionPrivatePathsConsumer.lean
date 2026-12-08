@@ -48,8 +48,12 @@ WHAT STAYS OPEN. `DemandsUnrecorded` over the demand BODIES is a uniform premise
 cell as data through an unrecorded demand address (`HeapInsertionPrivatePathsBridgeGuards.leakDiffers` shows the
 leak in the dispatch body). Production needs a reply contract restricted to private paths. The demand shell over
 `embedPaths` (the record-free one is
-`HeapInsertionConsumerBodies.sim_demandNeedRecursive_body`) is not proved here. The binder lift requires entry
-records the site does not move. A binder entered with a moved record needs the binder's body over `embedPaths`.
+`HeapInsertionConsumerBodies.sim_demandNeedRecursive_body`) is not proved here.
+`HeapInsertionPrivatePathsForeign.demand_reached_tracked` proves it state-locally at a reached cell that is no record
+and no record's application, with the suspension's body as its premise.
+`consumer_after_bind_paths_of_tracked_demands` in that module supplies the binder's VALUE answers from tracked
+replies with fixed exit paths and uses the composition here with its separate demand-body premise. The binder lift
+requires entry records the site does not move. A binder entered with a moved record needs the binder's body over `embedPaths`.
 The other builtins' consumers over `embedPaths` with born records are not composed here. The binder's production
 premises (`Answers` over the production evaluator on its request domain) are the record-free pass's.
 `HeapInsertionPrivatePathsConsumerGuards` runs the composition on a nested heap: the binder's exit is related by
