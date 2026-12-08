@@ -3195,19 +3195,18 @@ public static partial class Evaluator
 
     /// <summary>
     /// Evaluate a builtin argument's algorithm body through the depth-charged
-    /// chokepoint (<see cref="EvaluationBudget.TryEnterArgumentEvaluation"/>).
-    /// Builtin argument evaluation re-enters an algorithm body exactly like a call
-    /// does, so it must consume depth: without the charge, a zero-parameter
-    /// property that reaches itself through a builtin argument (<c>A = count(A)</c>,
-    /// <c>A = if(true, A, 0)</c>, <c>A = range(1, A)</c>, a loop's initial state or
-    /// count) recurses outside every budget chokepoint and terminates the process
-    /// with an uncatchable <see cref="StackOverflowException"/>. It charges no STEP,
-    /// preserving the frozen step accounting (steps count dynamic invocations and
-    /// loop iterations only) and the plain/dot work-parity pins. The level is entered
-    /// through the shared <see cref="TryEnterArgumentEvaluationLevel"/> helper and
-    /// released by its <see cref="BudgetLevel"/> (see <c>Evaluator.BudgetScopes.cs</c>). A
-    /// Model-C supply cell — every written argument of an ordinary call, the generic and the
-    /// planned <c>if</c> alike — is demanded without such a level.
+    /// chokepoint (<see cref="EvaluationBudget.TryEnterArgumentEvaluation"/>). Only an
+    /// argument WITHOUT a supplied cell reaches it — the direct-invocation seam of hand-built
+    /// plans (<see cref="ResolvedArgumentAlgorithm"/>). This level charges the body entry,
+    /// which takes place outside the dynamic-invocation protocol. A Model-C supply cell is
+    /// demanded directly, including by both generic and planned <c>if</c>, so
+    /// <c>A = count(A)</c>, <c>A = if(true, A, 0)</c>, <c>A = range(1, A)</c> and a loop's
+    /// initial state or count reach A through A's own property access, whose dynamic
+    /// invocation bounds the recursion. It charges no STEP, preserving the frozen step
+    /// accounting (steps count dynamic invocations and loop iterations only) and the
+    /// plain/dot work-parity pins. The level is entered through the shared
+    /// <see cref="TryEnterArgumentEvaluationLevel"/> helper and released by its
+    /// <see cref="BudgetLevel"/> (see <c>Evaluator.BudgetScopes.cs</c>).
     /// </summary>
     private static EvalResult<CountedResult> EvalArgumentAlgOutputCounted(
         Algorithm algorithm,
@@ -3333,12 +3332,12 @@ public static partial class Evaluator
     /// A <c>.string</c> receiver that names a lexical property is that property's ordinary
     /// zero-argument property access — the SAME binding <see cref="ResolveDotReceiver"/>
     /// resolved, read through the run cache — so <c>A.string</c> converts the value
-    /// <c>A</c> reads and never re-runs A's body. The receiver is a builtin VALUE slot, so
-    /// the read happens inside one depth-only argument-evaluation level exactly as
-    /// <c>sum(A)</c>'s value channel is read: the argument level, then the property access's
-    /// own dynamic invocation — which also keeps a self-referential <c>A = A.string</c>
-    /// bounded by the deterministic depth limit. Kept out of the receiver dispatch's own frame
-    /// (<c>.string</c> chains recurse through it).
+    /// <c>A</c> reads and never re-runs A's body. The read happens inside one depth-only
+    /// argument-evaluation level, and then in the property access's own dynamic invocation:
+    /// two levels, where <c>sum(A)</c>'s supplied cell reads A in one (a written builtin
+    /// argument holds no argument level). A self-referential <c>A = A.string</c> therefore
+    /// holds two levels per round and stays bounded by the deterministic depth limit. Kept out
+    /// of the receiver dispatch's own frame (<c>.string</c> chains recurse through it).
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static EvalResult<Result> EvalDotStringLexicalPropertyReceiver(

@@ -1123,19 +1123,24 @@ internal sealed class EvaluationBudget
     internal int PeakDepth { get; private set; }
 
     /// <summary>
-    /// Charges one level of depth — and NO step — for re-entering an algorithm body
-    /// outside a dynamic invocation: builtin argument/control-argument evaluation and
-    /// value demand through a name- or parameter-resolved algorithm. These boundaries
-    /// are not units of semantic work (steps count
-    /// dynamic invocations and loop iterations only, and the frozen plain/dot work
-    /// parity depends on that), but each IS a level of host recursion: without this
-    /// charge a zero-parameter property can reach itself through a builtin argument
-    /// (<c>A = count(A)</c>), a parameter's supplied cell, or a name-resolved
-    /// <c>.string</c> receiver and recurse outside every budget chokepoint. Same
-    /// contract as
-    /// <see cref="TryEnterInvocation"/>: on <c>null</c>, balance with
-    /// <see cref="ExitInvocation"/> from a <c>finally</c> block; on an error the
-    /// depth is left unchanged.
+    /// Charges one level of depth — and NO step — for a value demand that re-enters an
+    /// algorithm body outside the dynamic-invocation protocol. Two kinds of site use it
+    /// (through <c>Evaluator.TryEnterArgumentEvaluationLevel</c>). The first is the
+    /// name-resolved <c>.string</c> receiver reads: a lexical property, an alias and a
+    /// navigated structural member, and their async twins. Each holds this level around the
+    /// receiver's own read, so a round of <c>A = A.string</c> holds two levels: this one and
+    /// A's property access. The second is a builtin argument WITHOUT a supplied cell
+    /// (<c>Evaluator.EvalArgumentAlgOutputCounted</c>, the direct-invocation seam of hand-built
+    /// plans): it re-enters the argument's body with no invocation of its own, so this level is
+    /// the only depth that re-entry is charged. These boundaries are not units of
+    /// semantic work (steps count dynamic invocations and loop iterations only, and the frozen
+    /// plain/dot work parity depends on that), but each IS a level of host recursion. A
+    /// written builtin argument holds no such level: since Model C, <c>A = count(A)</c>
+    /// demands A through count's supplied cell, and each round is bounded by A's own property
+    /// access (<see cref="TryEnterInvocation"/>: one level, one step). A parameter's supplied
+    /// cell holds none either. Same contract as <see cref="TryEnterInvocation"/>: on
+    /// <c>null</c>, balance with <see cref="ExitInvocation"/> from a <c>finally</c> block; on
+    /// an error the depth is left unchanged.
     /// </summary>
     internal EvalError? TryEnterArgumentEvaluation()
     {

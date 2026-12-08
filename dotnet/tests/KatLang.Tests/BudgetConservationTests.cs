@@ -454,16 +454,12 @@ public class BudgetConservationTests
     }
 
     /// <summary>
-    /// A rejected enter must not evaluate what the region would have evaluated. Source
-    /// level: <c>count(A)</c> demands its collection argument through a supply cell, which
-    /// holds no depth level, so the first level is A's own zero-argument property access (a
-    /// builtin argument that names a property reads it like any value position), and A's
-    /// body reaches <c>B</c> through B's access, the second level. At each boundary the
-    /// rejected enter consults nothing beneath it: the cache is never asked for a property
-    /// whose access level was refused.
+    /// <c>count(A)</c> demands A through a supplied cell at no depth cost. A's property access
+    /// holds the first level and consults the cache. With that level held, the invocation enter
+    /// for B is refused before B's cache lookup (<see cref="EvaluationBudget.TryEnterInvocation"/>).
     /// </summary>
     [Fact]
-    public void RejectedArgumentDepthEnter_DoesNotEvaluateTheArgumentBody()
+    public void RejectedPropertyAccessBehindASuppliedCell_SkipsItsCacheLookup()
     {
         var ast = Ast("A = B + 0\nB = 7\ncount(A)");
 
@@ -492,6 +488,82 @@ public class BudgetConservationTests
         Assert.False(nestedResult.IsError);
         Assert.Equal(2, nested.Accesses);
         AssertConserved(nestedBudget, "count(A) at its exact depth boundary");
+    }
+
+    /// <summary>
+    /// The source-reachable sites of <see cref="EvaluationBudget.TryEnterArgumentEvaluation"/>.
+    /// A <c>.string</c> receiver that names a property is read inside ONE depth-only argument
+    /// level (<c>Evaluator.TryEnterArgumentEvaluationLevel</c>), around that property's own
+    /// access: a lexical property (<c>EvalDotStringLexicalPropertyReceiver</c>), an alias, read
+    /// through its value terminal (<c>EvalAliasDotStringLexicalReceiver</c>), and a navigated
+    /// structural member (<c>EvalDotStringStructuralMemberReceiver</c>). A written builtin
+    /// argument such as <c>count(A)</c> is a supplied cell and holds no level. The other builtin
+    /// argument site, <c>EvalArgumentAlgOutputCounted</c>, serves only cell-less hand-built
+    /// plans.
+    /// </summary>
+    public static TheoryData<string> DotStringReceiverSites() =>
+        new() { "lexical property", "alias", "structural member" };
+
+    /// <summary>
+    /// A program that reads <c>A</c>, whose body is <paramref name="body"/>, once through the
+    /// <paramref name="site"/> receiver: through <c>.string</c>, or — the control — as a value
+    /// read of the same receiver, which holds no argument level.
+    /// </summary>
+    private static string DotStringReceiverProgram(string site, string body, bool throughString = true)
+    {
+        var suffix = throughString ? ".string" : "";
+        return site switch
+        {
+            "lexical property" => $"A = {body}\nA{suffix}",
+            "alias" => $"N = A\nA = {body}\nN{suffix}",
+            "structural member" => $"Obj = {{\nA = {body}\n}}\nObj.A{suffix}",
+            _ => throw new ArgumentOutOfRangeException(nameof(site), site, "no such receiver site"),
+        };
+    }
+
+    /// <summary>
+    /// A rejected ARGUMENT-LEVEL enter reads nothing beneath it. B's access holds the one level
+    /// of a ceiling of one, so the <c>.string</c> receiver's argument level is the refused
+    /// enter: it is refused unspanned, and the run reports it at the <c>A.string</c> expression.
+    /// A is never read, so the cache is not consulted and no step is charged. A ceiling of two
+    /// admits the argument level and refuses A's own access, which is reported at A. A ceiling
+    /// of three admits all levels and reads both properties.
+    /// </summary>
+    [Fact]
+    public void RejectedArgumentLevelEnter_AtADotStringReceiver_ReadsNoReceiver()
+    {
+        var ast = Ast("B = A.string\nA = 7\nB");
+        (int MaxDepth, SourceSpan? RefusedAt, int Accesses, long Steps)[] rows =
+        [
+            (1, new SourceSpan(1, 5, 1, 13), 1, 1),
+            (2, new SourceSpan(2, 1, 2, 2), 1, 1),
+            (3, null, 2, 2),
+        ];
+
+        foreach (var (maxDepth, refusedAt, accesses, steps) in rows)
+        {
+            var cache = new CountingZeroArgPropertyResultCache(new RunScopedZeroArgPropertyResultCache());
+            var (result, budget) = Evaluator.RunCountedObserved(
+                ast, new EvaluationLimits { MaxDepth = maxDepth }, zeroArgPropertyResultCache: cache);
+            var what = $"B = A.string at MaxDepth={maxDepth}";
+
+            if (refusedAt is { } span)
+            {
+                Assert.True(result.IsError, what);
+                var refusal = Assert.IsType<EvalError.EvaluationDepthExceeded>(Innermost(result.Error));
+                Assert.Equal(span, refusal.Span);
+            }
+            else
+            {
+                Assert.False(result.IsError, what);
+                Assert.Equal(new Result.Str("7"), result.Value.Value);
+            }
+
+            Assert.Equal(accesses, cache.Accesses);
+            Assert.Equal(steps, budget.ConsumedSteps);
+            Assert.Equal(maxDepth, budget.PeakDepth);
+            AssertConserved(budget, what);
+        }
     }
 
     // ── B. Balanced exactly once: structured failure ─────────────────────────
@@ -578,11 +650,11 @@ public class BudgetConservationTests
     }
 
     [Fact]
-    public void ArgumentEvaluationDepth_IsReleasedOnStructuredFailure()
+    public void PropertyAccessBehindASuppliedCell_IsReleasedOnStructuredFailure()
     {
-        // `count(A)` demands its collection argument through a supply cell, which holds no
-        // level: A's property access is the one level live when its body fails with an
-        // ordinary error.
+        // `count(A)` demands its collection argument through a supplied cell, which holds no
+        // level: A's property access (an invocation level, not an argument level) is the one
+        // level live when its body fails with an ordinary error.
         var (result, budget) = Evaluator.RunCountedObserved(
             Ast("A = 1 / 0\ncount(A)"),
             new EvaluationLimits { MaxDepth = 8 });
@@ -591,6 +663,74 @@ public class BudgetConservationTests
         Assert.IsType<EvalError.DivByZero>(Innermost(result.Error));
         Assert.Equal(1, budget.PeakDepth);
         AssertConserved(budget, "structured failure under count's collection argument");
+    }
+
+    /// <summary>
+    /// A REAL argument-evaluation level on a structured-failure exit: A's body fails while the
+    /// receiver's argument level and A's own access are both live, and both unwind. The peak of
+    /// two, against one for the value read of the same receiver, shows that the argument level
+    /// was held.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(DotStringReceiverSites))]
+    public void DotStringReceiverArgumentLevel_IsReleasedOnStructuredFailure(string site)
+    {
+        var (valueRead, valueReadBudget) = Evaluator.RunCountedObserved(
+            Ast(DotStringReceiverProgram(site, "1 / 0", throughString: false)),
+            new EvaluationLimits { MaxDepth = 8 });
+        Assert.IsType<EvalError.DivByZero>(Innermost(valueRead.Error));
+        Assert.Equal(1, valueReadBudget.PeakDepth);
+        AssertConserved(valueReadBudget, $"structured failure of the {site} value read");
+
+        var cache = new CountingZeroArgPropertyResultCache(new RunScopedZeroArgPropertyResultCache());
+        var (result, budget) = Evaluator.RunCountedObserved(
+            Ast(DotStringReceiverProgram(site, "1 / 0")),
+            new EvaluationLimits { MaxDepth = 8 },
+            zeroArgPropertyResultCache: cache);
+
+        Assert.True(result.IsError);
+        Assert.IsType<EvalError.DivByZero>(Innermost(result.Error));
+        Assert.Equal(1, cache.Accesses);
+        Assert.Equal(2, budget.PeakDepth);
+        AssertConserved(budget, $"structured failure under the argument level of the {site} .string receiver");
+    }
+
+    /// <summary>
+    /// The argument level's release shows in the run's own outcome, without the budget accessor.
+    /// At a ceiling of exactly two, each of two consecutive <c>.string</c> reads holds its
+    /// argument level and its property's access, so the second read is admitted only because
+    /// the first released both: had the first argument level been kept, B's access would need a
+    /// third level and be refused. A ceiling of one refuses the first read before it reads
+    /// anything, and the same two properties read as values need a single level.
+    /// </summary>
+    [Fact]
+    public void DotStringReceiverArgumentLevel_IsReleasedBeforeTheNextRead_AtTheExactDepthBoundary()
+    {
+        var program = Ast("A = 7\nB = 8\nA.string, B.string");
+
+        var atBoundary = new CountingZeroArgPropertyResultCache(new RunScopedZeroArgPropertyResultCache());
+        var (result, budget) = Evaluator.RunCountedObserved(
+            program, new EvaluationLimits { MaxDepth = 2 }, zeroArgPropertyResultCache: atBoundary);
+        Assert.False(result.IsError, "two consecutive .string reads must both fit a ceiling of two");
+        var values = Assert.IsType<Result.SequenceValue>(result.Value.Value);
+        Assert.Equal(new Result[] { new Result.Str("7"), new Result.Str("8") }, values.Items);
+        Assert.Equal(2, atBoundary.Accesses);
+        Assert.Equal(2, budget.PeakDepth);
+        AssertConserved(budget, "two .string reads at their exact depth boundary");
+
+        var below = new CountingZeroArgPropertyResultCache(new RunScopedZeroArgPropertyResultCache());
+        var (refused, refusedBudget) = Evaluator.RunCountedObserved(
+            program, new EvaluationLimits { MaxDepth = 1 }, zeroArgPropertyResultCache: below);
+        Assert.True(refused.IsError);
+        Assert.IsType<EvalError.EvaluationDepthExceeded>(Innermost(refused.Error));
+        Assert.Equal(0, below.Accesses);
+        AssertConserved(refusedBudget, "two .string reads one level below their boundary");
+
+        var (plain, plainBudget) = Evaluator.RunCountedObserved(
+            Ast("A = 7\nB = 8\nA, B"), new EvaluationLimits { MaxDepth = 1 });
+        Assert.False(plain.IsError);
+        Assert.Equal(1, plainBudget.PeakDepth);
+        AssertConserved(plainBudget, "the same two properties read as values");
     }
 
     [Fact]
@@ -628,11 +768,12 @@ public class BudgetConservationTests
     }
 
     [Fact]
-    public void ArgumentEvaluationDepth_IsReleasedOnException()
+    public void PropertyAccessBehindASuppliedCell_IsReleasedOnException()
     {
-        // `A = count(B)` stacks A's property access -> count's collection argument (a supply
+        // `A = count(B)` stacks A's property access -> count's collection argument (a supplied
         // cell: no level) -> C's property access. `B = C` is an alias (M4★), which owns no
         // property access of its own, so the second cache access — and the second level — is C's.
+        // Both levels are invocation levels; no argument level is entered.
         var (_, budget) = RunFaulting<InvalidOperationException>(
             "A = count(B)\nB = C\nC = 1\nA",
             faultAtAccess: 2,
@@ -641,6 +782,26 @@ public class BudgetConservationTests
 
         Assert.Equal(2, budget.PeakDepth);
         AssertConserved(budget, "exception under two property accesses across count's collection argument");
+    }
+
+    /// <summary>
+    /// A REAL argument-evaluation level on an exceptional unwind: the fault is thrown at A's
+    /// access, the run's one, inside the receiver's argument level and A's own invocation, so
+    /// both levels are live when it is thrown.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(DotStringReceiverSites))]
+    public void DotStringReceiverArgumentLevel_IsReleasedOnException(string site)
+    {
+        var (thrown, budget) = RunFaulting<InvalidOperationException>(
+            DotStringReceiverProgram(site, "7"),
+            faultAtAccess: 1,
+            () => new InvalidOperationException("fault-injection"),
+            limits: new EvaluationLimits { MaxDepth = 12 });
+
+        Assert.Equal("fault-injection", thrown.Message);
+        Assert.Equal(2, budget.PeakDepth);
+        AssertConserved(budget, $"exception under the argument level of the {site} .string receiver");
     }
 
     /// <summary>
@@ -702,52 +863,47 @@ public class BudgetConservationTests
     }
 
     [Fact]
-    public void ArgumentEvaluationDepth_IsReleasedOnCancellation()
+    public void PropertyAccessBehindASuppliedCell_IsReleasedOnCancellation()
     {
         using var cts = new CancellationTokenSource();
         cts.Cancel();
 
         // The same two property-access levels as the exception case above.
-        var (_, budget) = RunFaulting<OperationCanceledException>(
+        var (thrown, budget) = RunFaulting<OperationCanceledException>(
             "A = count(B)\nB = C\nC = 1\nA",
             faultAtAccess: 2,
             () => new OperationCanceledException(cts.Token),
             limits: new EvaluationLimits { MaxDepth = 12 });
 
+        Assert.Equal(cts.Token, thrown.CancellationToken);
         Assert.Equal(2, budget.PeakDepth);
         AssertConserved(budget, "cancellation under two property accesses across count's collection argument");
     }
 
-    [Fact]
-    public void CancellationInsideAFusedPipelinePredicate_ReleasesEveryScopedLevel()
+    /// <summary>The cancellation case of <see cref="DotStringReceiverArgumentLevel_IsReleasedOnException"/>.</summary>
+    [Theory]
+    [MemberData(nameof(DotStringReceiverSites))]
+    public void DotStringReceiverArgumentLevel_IsReleasedOnCancellation(string site)
     {
         using var cts = new CancellationTokenSource();
         cts.Cancel();
 
-        // The predicate body reads a zero-argument property, so the fault fires inside the
-        // filter callback's invocation and K's property access: the two levels live. The
-        // committed fused region itself holds none.
-        var (_, budget) = RunFaulting<OperationCanceledException>(
-            "K = 2\nP(x) = x > K\nrange(1, 6).filter(P).count",
+        var (thrown, budget) = RunFaulting<OperationCanceledException>(
+            DotStringReceiverProgram(site, "7"),
             faultAtAccess: 1,
             () => new OperationCanceledException(cts.Token),
             limits: new EvaluationLimits { MaxDepth = 12 });
 
+        Assert.Equal(cts.Token, thrown.CancellationToken);
         Assert.Equal(2, budget.PeakDepth);
-        AssertConserved(budget, "cancellation inside a fused pipeline predicate");
+        AssertConserved(budget, $"cancellation under the argument level of the {site} .string receiver");
     }
 
-    [Fact]
-    public void ExceptionInsideAFusedPipelinePredicate_ReleasesEveryScopedLevel()
-    {
-        var (_, budget) = RunFaulting<InvalidOperationException>(
-            "K = 2\nP(x) = x > K\nrange(1, 6).filter(P).count",
-            faultAtAccess: 1,
-            () => new InvalidOperationException("fault-injection"),
-            limits: new EvaluationLimits { MaxDepth = 12 });
-
-        AssertConserved(budget, "exception inside a fused pipeline predicate");
-    }
+    // A fault inside a fused pipeline's predicate, and inside a fused range bound, is a row of the
+    // E4 matrix (FaultOnTheDirectRangeAndEagerFusedRoutes_…): the "direct range" rows at access 1
+    // throw an exception and a cancellation inside the predicate's call and K's access, and the
+    // "direct range alias bound" and "direct range bound" rows throw them inside the bound's
+    // property accesses, with the same release, depth and identity checks and more.
 
     // ── E. Fused pipeline and range optimizer regions ────────────────────────
 
@@ -755,7 +911,8 @@ public class BudgetConservationTests
     /// The direct-range optimizer evaluates the range bounds itself, through the same supply
     /// cells as an ordinary range call: neither the committed fused region nor a bound holds
     /// a depth level of its own. The levels live in a bound are its property accesses, and a
-    /// fault there must release them.
+    /// fault there must release them (the E4 rows "direct range alias bound" and "direct range
+    /// bound" throw an exception and a cancellation there).
     ///
     /// <para>The bound is written <c>N</c> with <c>N = M</c>: an alias (M4★) owns no
     /// property access, so the run's one property access — and its one level — is M's, read
@@ -784,37 +941,12 @@ public class BudgetConservationTests
         Assert.Equal(0, diagnostics.DirectRangeFusionFallbacks);
     }
 
+    /// <summary>
+    /// A structured failure inside a fused range bound: the level is N's property access, which
+    /// unwinds; the range optimizer holds none of its own.
+    /// </summary>
     [Fact]
-    public void RangeOptimizerDepth_IsReleasedOnBoundFault()
-    {
-        AssertFusesThroughTheDirectRangeSource(FusedRangeBoundProgram);
-
-        var (_, budget) = RunFaulting<InvalidOperationException>(
-            FusedRangeBoundProgram,
-            faultAtAccess: 1,
-            () => new InvalidOperationException("fault-injection"),
-            limits: new EvaluationLimits { MaxDepth = 12 });
-
-        AssertConserved(budget, "exception inside a fused range bound");
-    }
-
-    [Fact]
-    public void RangeOptimizerDepth_IsReleasedOnBoundCancellation()
-    {
-        using var cts = new CancellationTokenSource();
-        cts.Cancel();
-
-        var (_, budget) = RunFaulting<OperationCanceledException>(
-            FusedRangeBoundProgram,
-            faultAtAccess: 1,
-            () => new OperationCanceledException(cts.Token),
-            limits: new EvaluationLimits { MaxDepth = 12 });
-
-        AssertConserved(budget, "cancellation inside a fused range bound");
-    }
-
-    [Fact]
-    public void RangeOptimizerDepth_IsReleasedOnStructuredBoundFailure()
+    public void FusedRangeBoundPropertyAccess_IsReleasedOnStructuredFailure()
     {
         var (result, budget) = Evaluator.RunCountedObserved(
             Ast("N = 1 / 0\nP(x) = x > 2\nrange(1, N).filter(P).count"),
@@ -835,7 +967,7 @@ public class BudgetConservationTests
     /// nothing below it could be refused.)
     /// </summary>
     [Fact]
-    public void RangeOptimizerNestedDepth_IsReleasedOnItsOwnDepthRejection()
+    public void FusedRangeBoundPropertyAccess_IsReleasedWhenTheNestedBoundReadIsRefused()
     {
         AssertFusesThroughTheDirectRangeSource(FusedNestedRangeBoundProgram);
 
@@ -862,17 +994,19 @@ public class BudgetConservationTests
 
     /// <summary>
     /// The committed fused region holds no depth level of its own — its commit point is the
-    /// elided <c>filter</c> stage head's expression checkpoint — so an EXCEPTION escaping it,
-    /// like a structured error returned from it
+    /// elided <c>filter</c> stage head's expression checkpoint, and nothing in
+    /// <c>SequencePipelineOptimizer</c> enters a level — so an EXCEPTION escaping it, like a
+    /// structured error returned from it
     /// (<c>BudgetCrossTalkMatrixTests.CommittedSourceFailure_HasNoTransportDepthAndPreservesInvocationCapacity</c>
-    /// pins the structured case), leaves the depth untouched: no peak, nothing to release.
-    /// Driven through the optimizer's own service seam so the fault lands exactly in the
-    /// committed region.
+    /// pins the structured case), leaves the depth untouched: no peak, nothing to release. The
+    /// zero peak is the assertion: a level entered there would show as a peak even if it were
+    /// released. Driven through the optimizer's own service seam so the fault lands exactly in
+    /// the committed region.
     /// </summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void FusedPipelineOuterDepth_IsReleasedWhenAnExceptionEscapesTheCommittedRegion(bool cancellation)
+    public void FusedPipelineCommittedRegion_HoldsNoDepth_WhenAnExceptionEscapesIt(bool cancellation)
     {
         using var cts = new CancellationTokenSource();
         cts.Cancel();
@@ -903,7 +1037,7 @@ public class BudgetConservationTests
     /// the dot receiver instead of range bounds.
     /// </summary>
     [Fact]
-    public void FusedPipelineOuterDepth_IsReleasedWhenTheGenericSourceThrows()
+    public void FusedPipelineGenericSourceRegion_HoldsNoDepth_WhenTheSourceThrows()
     {
         var budget = EvaluationBudget.Create(new EvaluationLimits { MaxDepth = 4 });
         var ctx = Evaluator.EvalCtx.Empty with { Budget = budget };
@@ -1282,6 +1416,8 @@ public class BudgetConservationTests
         Assert.Equal(1, route.FilterCountFusionHits);
         Assert.Equal(0, route.FilterCountFusionFallbacks);
         Assert.Equal(sourceExecution == DirectRangeSourceExecution ? 1 : 0, route.DirectRangeFusionHits);
+        if (sourceExecution == DirectRangeSourceExecution)
+            Assert.Equal(0, route.DirectRangeFusionFallbacks);
         var pipeline = Assert.Single(route.Pipelines);
         Assert.True(pipeline.Optimized, pipeline.FallbackReason);
         Assert.Equal(form, pipeline.Form);
@@ -1509,9 +1645,11 @@ public class BudgetConservationTests
         int Count,
         int Accesses,
         long StepsAtCompletion,
-        long ItemsAtCompletion);
+        long ItemsAtCompletion,
+        string[]? BoundReads = null);
 
     private const string DirectRangeBoundSite = "direct range bound";
+    private const string DirectRangeAliasBoundSite = "direct range alias bound";
 
     /// <summary>
     /// The other sources a fused <c>filter</c>→<c>count</c> reads, each in every form that fuses
@@ -1522,11 +1660,15 @@ public class BudgetConservationTests
     /// <item>the same range with a bound read through a property, which the optimizer evaluates
     /// itself before it records anything (<c>EvaluateRangeCallArgumentsForSequenceOptimizer</c>):
     /// N's access, then M's inside N's body, both before the first predicate call;</item>
+    /// <item>the same range with the bound <c>N = M</c>, an alias (M4★) that owns no access, so
+    /// the bound's one read is M's;</item>
     /// <item>a concrete list, read as a collection (<c>ExecuteGenericFilterCount</c>), whose
     /// predicate reads <c>K</c>.</item>
     /// </list>
     /// The range reserves its six items once its bounds are known, the list its six when it is
-    /// built, and the counted filter what it kept after its last verdict.
+    /// built, and the counted filter what it kept after its last verdict. <c>BoundReads</c> names
+    /// the properties a bound reads, in order, before the pipeline is planned; every other access
+    /// is a read of <c>K</c>.
     /// </summary>
     private static readonly Dictionary<string, FusedRouteSite> FusedRouteSites = new()
     {
@@ -1535,7 +1677,12 @@ public class BudgetConservationTests
             DirectRangeSourceExecution, [DotFilterDotCount, PlainCountDotFilter, PlainCountPlainFilter], 4, 6, 12, 10),
         [DirectRangeBoundSite] = new(
             FusedNestedRangeBoundProgram,
-            DirectRangeSourceExecution, [DotFilterDotCount, PlainCountDotFilter, PlainCountPlainFilter], 4, 2, 8, 10),
+            DirectRangeSourceExecution, [DotFilterDotCount, PlainCountDotFilter, PlainCountPlainFilter], 4, 2, 8, 10,
+            BoundReads: ["N", "M"]),
+        [DirectRangeAliasBoundSite] = new(
+            FusedRangeBoundProgram,
+            DirectRangeSourceExecution, [DotFilterDotCount, PlainCountDotFilter, PlainCountPlainFilter], 4, 1, 7, 10,
+            BoundReads: ["M"]),
         ["eager collection"] = new(
             "K = 3\nP(x) = x > K\n[2, 3, 4, 5, 6, 7].filter(P).count",
             EagerSourceExecution, [DotFilterDotCount, PlainCountDotFilter], 4, 6, 12, 10),
@@ -1550,6 +1697,8 @@ public class BudgetConservationTests
             ("direct range", 1, 2, 2), ("direct range", 4, 2, 8), ("direct range", 6, 2, 12),
             // N's access, then M's inside it: nothing of the pipeline has run.
             (DirectRangeBoundSite, 1, 1, 1), (DirectRangeBoundSite, 2, 2, 2),
+            // M's access through the alias bound: nothing of the pipeline has run.
+            (DirectRangeAliasBoundSite, 1, 1, 1),
             // n predicate calls and n reads of K, the predicate's level and K's.
             ("eager collection", 1, 2, 2), ("eager collection", 4, 2, 8), ("eager collection", 6, 2, 12),
         ];
@@ -1582,7 +1731,7 @@ public class BudgetConservationTests
     public void FaultOnTheDirectRangeAndEagerFusedRoutes_ReleasesEveryScopedLevel_AndKeepsTheWorkChargedSoFar(
         string site, string form, int faultAtAccess, int depthAtTheFault, long stepsAtTheFault, bool cancellation)
     {
-        var (source, sourceExecution, _, count, accesses, stepsAtCompletion, itemsAtCompletion) = FusedRouteSites[site];
+        var (source, sourceExecution, _, count, accesses, stepsAtCompletion, itemsAtCompletion, boundReads) = FusedRouteSites[site];
         var program = Ast(Spelled(source, form));
         var limits = MatrixLimits;
         var what = $"{site} ({form})";
@@ -1601,8 +1750,8 @@ public class BudgetConservationTests
         AssertConserved(completeBudget, $"{what}: unfaulted fused run");
 
         var access = recording.Accesses[faultAtAccess - 1];
-        var isBound = site == DirectRangeBoundSite;
-        Assert.Equal(isBound ? (faultAtAccess == 1 ? "N" : "M") : "K", access.Property);
+        var isBound = boundReads is not null;
+        Assert.Equal(isBound ? boundReads![faultAtAccess - 1] : "K", access.Property);
         Assert.Equal(isBound || faultAtAccess == 1 ? FaultSite.InsideCachedEvaluation : FaultSite.BeforeCacheLookup, access.Site);
         Assert.Equal(depthAtTheFault, access.Depth);
         Assert.Equal(0, access.Loops);
