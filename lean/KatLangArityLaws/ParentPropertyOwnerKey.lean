@@ -48,7 +48,9 @@ used for a read or invocation, `EvalBody.evalZeroArgPropertyAccessCounted` passe
 context and owning invocation from the wired algorithm's parent and the evaluation state.
 `lookupOpenProperties` also passes an owner to `admitMember?`. That owner comes from the open provider.
 
-The theorems below cover key equality. Equivalence of whole program evaluations remains unproved.
+The theorems below cover key equality. `ParentPropertyOwnerAccess.lean` carries it through the
+publication law, the access, the production evaluator and a static alias's terminal owner (December
+8, 2026). Equivalence of whole program evaluations remains unproved.
 The direct guard `parent_lookup_owner_is_declaring_level` in `scripts/LeanMutationWitnesses.lean`
 observes the parameters of the returned owner itself and distinguishes the two records.
 -/

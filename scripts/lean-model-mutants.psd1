@@ -595,8 +595,8 @@
         @{
             Name = 'parent-lookup-owner-wrapper'
             Group = 'parent-lookup'
-            Rule = 'The owner of a parent-chain selection is the declaring level itself, rebuilt with its own parameters and parent, so an ancestor read and a direct read of one property share one cache key (`lookupInParentsStructuralProperty`).'
-            Change = 'The owner is the lookup wrapper `Algorithm.forOpens level`, whose PARENT is the declaring level: one scope level too many in the owner identity.'
+            Rule = 'The owner of a parent-chain selection is rebuilt from the declaring level itself (`lookupInParentsStructuralProperty`). Its parent chain, opens, properties and identity slot give the same owner key fields as a direct read of that declaration. The rebuilt record also carries the level''s parameters, which the key never reads. The full key agrees when the other key inputs agree, including the binding context for a local-only property or the owning invocation for an exported one (`ParentPropertyOwnerAccess.lean`).'
+            Change = 'The owner is the lookup wrapper `Algorithm.forOpens level`, whose PARENT is the declaring level and which has no properties or identity slot of its own: one scope level too many in the owner fields the key reads.'
             Expect = 'Killed'
             RequiredKillers = @('hunt-cache-explicit-call-establishes-inner-reads-cached', 'HP-25a')
             Witnesses = @('parent_lookup_owner_is_declaring_level')

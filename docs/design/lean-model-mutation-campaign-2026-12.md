@@ -535,7 +535,9 @@ names it.
    none can, the fact belongs in a theorem, not in the catalog. Section 12 records the four
    program probes, the inspection of evaluator consumers and the proof at the cache key. Partly
    resolved 2026-12-07: the cache-key fact is a tracked theorem (section 16); that no program observes
-   the parameters still rests on the source reading of the consumers.
+   the parameters still rests on the source reading of the consumers. On 2026-12-08 the property access,
+   its production run and a static alias's terminal owner became theorems too (section 20); the source
+   reading now covers only where the evaluator passes the owner record.
 4. **Lookup order.** The parent chain before the opens pass has no catalog entry. The scratch
    mutation is killed (2 / 2 / 0 / 110); it would be the first entry of a group about the order of
    the lexical chain, if one is wanted. Resolved 2026-12-04: the opt-in group `lexical-order`
@@ -1314,3 +1316,97 @@ the hand-written HP-41 observations and by `BodyReaderAdmissionTests` on every C
 evaluator with the two refusals reversed was not measured. Both runs are single measurements on one
 machine at `69d57772` with this change in the working tree. The weekly workflow
 (`lean-mutation-weekly.yml`), which runs all six groups, will measure the entry against `Killed` from now on.
+
+## 20. The owner-parameter fact through the property access (2026-12-08)
+
+**Why.** Section 16 proved that the zero-argument property cache key reads none of the owner's parameters,
+and left the evaluator's use of the owner to the source reading of section 12. Its follow-up asked for the
+next step: the publication law and the access run the same computation for two owners whose keys agree.
+The work started at `1fca769c` and reads the definitions there. The new module is
+`lean/KatLangArityLaws/ParentPropertyOwnerAccess.lean`. The model is unchanged.
+
+**What the key observes.** The key reads its owner through three fields, `propertyKeyOwner` and the host
+and component marks of the owner's chain (`OwnerKeyFields`). One pair of equal keys, whatever their other
+inputs, gives the three equalities, and the three give equal keys at every input (`ownerKeyFields_of_key`,
+`key_congr`). Owners that differ only in parameter patterns have them (`ownerKeyFields_params`). This
+covers both a direct read, whose owner is the declaring algorithm with its written patterns, and the
+mutant's paramless owner (`ownerKeyFields_paramless`).
+
+**What stays fixed.** The publication reads the owner only to form the key. Its owner binding context and
+owning invocation come from the resolved algorithm's parent and the activation array of the entry state
+(`keyAt_activations`). Both are observed: two binding contexts separate a local-only binding's keys, two
+owning invocations an exported one's (`key_observes_owner_binding_context`,
+`key_observes_owning_invocation`). The pointwise theorems fix the access kind, binding, resolved algorithm,
+context, environment and request, and assume key equality only at those two inputs of the entry state. A
+parent-chain selection wires its resolved algorithm under the declaring level whatever its owner, so the
+mutation changes neither.
+
+**Proved (kernel; `propext` and `Quot.sound`, with `Classical.choice` at production).**
+- The publication law gives the same outcome and exit state (`publication_runState_congr`), and so does the
+  access on both exposure branches: the detached exported request inside `servingDetached`, which writes
+  the input records only, and the local-only read with its refusal check and input note
+  (`access_runState_congr`).
+- The production evaluator gives the same, with no completion premise (`production_access_runState_congr`,
+  through `production_eq_step_or_entry`). For owners with the same key fields these are equalities of
+  computations (`access_owner_congr`, `production_access_owner_congr`), and `RespectsOwnerKeys` holds for
+  every `evalStep rec`, every fuel and production.
+- Every parent-chain selection's access equals the access under the paramless owner of the level the walk
+  found (`lookup_owner_access`).
+
+**The static alias's terminal owner.** A bare target name absent from the alias's own scope and
+declared once at the selected parent level picks that parent-chain selection
+(`static_name_step_selects_parent_owner`). Production classifies the bare name as static
+(`production_name_step_is_static`). If the step has no cycle, the VALUE chase passes this selection's
+owner and binding to its continuation (`value_chase_parent_step`). When the VALUE chase completes
+at that binding and the reference-only chase completes, production transfers that owner to the
+VALUE terminal (`production_value_terminal_of_chases`). The origin lookup projects the same owner and
+binding (`alias_origin_of_terminal_binding`). A member path
+discards its head's selection (`member_path_discards_head`) and keys its terminal by the receiver of its
+last member, which the mutation does not change. Of the terminal's readers, `alg`, `nested`, `bindingOr`,
+`readNameOr`, `transparentParameterRow?` and `demandError?` ignore the owner (`terminal_owner_blind`). The
+three that read it, the bare read `EvalBody.terminalAccess`, the structural read through
+`AliasTerminal.ownerOr` and the zero-supply invocation of the origin returned by
+`EvalBody.aliasOriginBinding?`, run the same computation under the paramless owner at every answer that
+respects owner keys (`static_alias_terminal_owner`). They call the access through the evaluator answer
+`rec`, so the equality needs `RespectsOwnerKeys rec`, which every fuel and production satisfy.
+
+**Controls.** The records stay distinct: for a level with a parameter the two owners differ
+(`mutant_owner_differs`), so do the terminals that carry them (`parent_terminal_records_differ`), and the
+witness `parent_lookup_owner_is_declaring_level` still tells them apart. The module's guards run production
+on one chain whose property `P` is `tick()`:
+
+| Second read after a read under the rebuilt owner | Outcome | Cache entries |
+| --- | --- | --- |
+| under the paramless owner (local-only and exported `P`) | `1`, the published value | 1 |
+| under the lookup wrapper `Algorithm.forOpens level` | `2`, `tick()` ran again | 2 |
+| ancestor read after a direct read from the declaring algorithm (its parameter a collector) | `1` | 1 |
+| ancestor read under the wrapper after that direct read | `2` | 2 |
+| direct read under the paramless owner after the alias `A = P` | `1` | 1 |
+| direct read under the wrapper after the alias read | `2` | 2 |
+
+The wrapper changes fields the key reads: one scope level more, with no properties and no identity slot.
+For a host-identified level its host marks move one level deeper (`wrapper_key_separates_host`).
+
+**The source reading, rechecked at `1fca769c`.** Outside the access, the owner of a selection is read where
+section 16 found it. `lookupOpenProperties` passes an open provider's owner to `admitMember?`. The alias
+chase stores the last static hop as `(next.owner, next.binding)`. `resolveAliasValueTarget` and
+`lookupLexicalValueProperty` build `AliasTerminal.binding owner …`. `publicationBinding?`,
+`writtenCalleeBinding?` and `aliasOriginBinding?` return `(owner, binding)` pairs for
+`evalSuppliedCallCounted`'s invocation request (a member call's `.bound` origin carries its container,
+never a parent-chain owner). `terminalAccess`, `evalDotStringReceiverValue` and `evalDotCallCounted`
+(through `ownerOr`) request the access. No other definition projects an owner field of a
+`ResolvedProperty` or an `AliasTerminal` (`DeclaredPropertyOccurrence.agrees` reads the owner of an
+admission record, a different structure). The proofs cover the accesses and the transfer at a static
+bare-name hop. A simulation of complete chases and whole evaluations under both definitions remains
+open, so the mutation stays outside the catalog.
+
+**The catalog wording.** The `Rule` of `parent-lookup-owner-wrapper` said that the owner is the declaring
+level "rebuilt with its own parameters and parent, so" the two reads share a key. The parameters play no
+part in that sharing. The `Rule` now identifies the observable owner fields and states that full key
+equality depends on the other key inputs as well. The `Change` names the wrapper's missing properties
+and identity slot. The edit anchors, killers and witness are unchanged.
+
+**Checks.** `lake build KatLangArityLaws` passed with the new module, which has no warnings. Five scratch
+copies, each with one guard or axiom pin inverted, failed at the edited line. The frozen-layer citation
+check, `-CheckCatalog` over every group, `MaintainedDocumentationConsistencyTests` and
+`ContinuousIntegrationPolicyTests` passed.
