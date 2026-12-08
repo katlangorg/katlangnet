@@ -1283,6 +1283,13 @@ code span in this section must be a listed module, a commit-shaped reference or 
 text. When a row or this section gains a historical claim, add its citation and import to the list. The check pins the
 public theorem types of the retained E-32 and E-33 layers, including the consumer contracts described collectively in
 E-32. It also pins the other historical declarations cited in those rows and this section's witnesses for them. Each pin
-records the declaration's kind and a hash of its type. A same-name weakening fails, as does a proof that uses sorry or any axiom
-besides `propext`, `Classical.choice` and `Quot.sound`. A failure prints the found pin and the statement. Change a pin
-only under the retention rule above, in the change that restates the declaration.
+records the declaration's kind and a hash of its type. A definition's pin also hashes its value, so a body replaced
+under the same type fails. Every definition of those layers' modules that a pinned type or value names needs such a pin,
+including the two dialogue continuations, whose values contain both request trees and correctness proofs. Generated
+definitions are hashed by content, including a matcher's compiled case tree and any generated sparse case splits it
+uses. A change in that code can fail a pin even when the main term is unchanged. Identical matchers hash the same
+regardless of their name. For example, `HeapInsertion.historicalShiftBound` uses the matcher generated for
+`HeapInsertion.shiftBound`. A same-name weakening fails, as does a proof that uses sorry or any axiom besides `propext`,
+`Classical.choice` and `Quot.sound`. A failure prints the found pin and the statement. Change a pin only under the
+retention rule above, in the change that restates the declaration, or in a Lean toolchain update reviewed as the
+[validation guide](../testing-and-validation.md#lean-validation) describes.

@@ -38,6 +38,12 @@ When local validation is requested, V3 is the required scope for changes to pars
 
 - V3 always runs all seven Lean targets, even when no `.lean` file changed — a C#-only optimizer, async, or ownership change is V3, and `SemanticExplorerCases`/`LanguageSpecCases` are how Lean/C# correspondence is checked.
 - V1/V2: build the affected Lean targets and the dependent artifact/parity checks whenever Lean code, proofs, guards, imports, or generated Lean content changes or is affected; a meaningful Lean-only change never gets zero Lean validation, and unclear dependency reach means V3. Pure Lean comments may be V0; regenerating an artifact without a content change is not itself a semantic change.
+- A Lean toolchain update can change frozen-layer pins (Commands below) without any source change, because a pin hashes the terms Lean elaborates: the names of library constants and instances, and the compiled form of matches and recursion. Re-pin only in the update itself, after this review:
+  1. Keep the statements and definition bodies covered by pins as written. Make any necessary theorem proof repairs separately identifiable in the update.
+  2. The frozen-layer check, run with `-ShowPins` on the update, fails only on pins (a changed pin, or a layer definition without one), never on a citation or an axiom.
+  3. In each revision under its own toolchain, compare `set_option pp.all true in #print Name` for the failing definitions and their generated dependencies (including matchers and sparse case splits). For theorem statements compare `set_option pp.all true in #check @Name`. Accept a new pin only after accounting for the difference as elaboration, such as a renamed library constant, another instance path or a differently compiled match or recursion. The ledger's [§ Retaining frozen proof layers](design/formal-correspondence-ledger.md#retaining-frozen-proof-layers) governs restatements such as changed patterns, branches or model constants.
+  4. All seven Lean targets pass on the update, including the layers' witnesses and `#guard`s.
+  5. Replace the reviewed failing lines in `$statementPins` and add any reviewed missing pins. Name the toolchain update as the reason in the change description and rerun the citation check with the revised pins.
 
 ### Commands
 
@@ -82,9 +88,13 @@ Lean CoreTests use `#guard` for semantic assertions, so a failing assertion fail
 
 The Lean phase checks the historical names cited in E-6, E-27 through E-33, the `legacyCheck` family in E-34, and the
 declarations named in the ledger's retention section. For E-32 and E-33 it checks the pinned types of the retained public
-theorems, the other cited historical declarations and the named witnesses.
+theorems, the other cited historical declarations and the named witnesses, and the pinned values of those that are
+definitions. Every definition of those layers' modules that a pinned type or value names must have such a pin too. A
+declaration Lean generates while elaborating another one, such as a matcher, is hashed by its content, so renumbering it
+changes no pin.
 For a focused run, invoke `pwsh -NoProfile -File ./scripts/check-frozen-layer-citations.ps1` from the repository root.
-It builds the required imports and checks each group of names with only its supported module imported.
+It builds the required imports and checks each group of names with only its supported module imported. With `-ShowPins`
+it also prints every pin as computed, grouped as in the script's `$statementPins`, before it reports any failure.
 
 Focused V1/V2 runs build the affected projects, then filter, for example:
 
