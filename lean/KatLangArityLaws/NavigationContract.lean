@@ -82,14 +82,15 @@ on its completed runs is approximated by its completed part, which is sound on e
 ## NOT proved here (B2)
 
 That such a contract EXISTS for the production evaluator: `K.BodySound` for a concrete `K` is a
-proof family over all 81 bodies, with a value contract on every algorithm-returning call. The
-proposed state half is `StoredOK` (every stored caller and every published CALLABLE is `CtxOK` /
-`AlgOK`); it is stated, holds of the empty state, and is NOT proved to be kept. In particular
-`ParamRowOwned` is not a consequence of binder facts: it needs the local-only law — a member that
-captures an ancestor parameter is wired only under that ancestor's activation — whose static half
-(the exposure metadata is complete) is computed by the C# front end and is NOT validated by this
-file's pre-evaluation checks. `NavigationContractGuards` shows a host-built tree with an exported
-parameter-row member reaches a navigation that is not re-read. Nothing here is about C#.
+proof family over every `evalStep` body (one per `EvalCall` constructor), with a value contract on
+every algorithm-returning call. The proposed state half is `StoredOK` (every stored caller and
+every published CALLABLE is `CtxOK` / `AlgOK`); it is stated, holds of the empty state, and is NOT
+proved to be kept. In particular `ParamRowOwned` is not a consequence of binder facts: it needs the
+local-only law — a member that captures an ancestor parameter is wired only under that ancestor's
+activation — whose static half (the exposure metadata is complete) is computed by the C# front end
+and is NOT validated by this file's pre-evaluation checks. `NavigationContractGuards` shows a
+host-built tree with an exported parameter-row member reaches a navigation that is not re-read.
+Nothing here is about C#.
 -/
 
 namespace KatLang.NavigationContract

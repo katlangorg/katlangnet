@@ -686,6 +686,14 @@ public class MaintainedDocumentationConsistencyTests
             @"\bwhether\s+(?:the\s+|a\s+)?(?:static\s+)?(?:exposure(?:\s+judgment)?|classification)\s+should\s+account\s+for\s+(?:the\s+inputs\s+reached\s+through\s+returned\s+callables|what\s+a\s+returned\s+callable\s+leads\s+an\s+exported\s+evaluation\s+back\s+to)\b",
             "what a returned callable leads an exported evaluation back to described as an open question of static exposure (decided 2026-12-06, Option K: a call result or a returned `.Algorithm` value adds no static requirement, and the read that reaches the detached invocation's input is refused)"
         },
+        // EVALUATOR BODY COUNTS (2026-12-08): the per-body proof families range over the constructors of `EvalCall`, one
+        // arm of `evalStep` each, and that number changes with the evaluator; the Lean doc comments name the declaration
+        // instead of a count. So no current text states the stale count of 81 evaluator bodies or calls (`EvalCall` had 82
+        // constructors when the last of those comments was replaced).
+        {
+            @"\bconstructor,\s+81\s+in\s+all\b|\b(?:all|the)\s+81\s+(?:`?EvalCall`?\s+|evaluator\s+)?(?:bodies|calls)\b",
+            "a hard-coded count of 81 evaluator bodies or calls (stale: the per-body proofs range over every `EvalCall` constructor; cite `EvalCall` or the enumerated declaration instead of a count)"
+        },
     };
 
     [Theory]

@@ -6,9 +6,9 @@ open KatLang.CallPlan (bind_run get_run pure_run modify_run throw_run lift_run e
 /-!
 # FG-H1-FU-01 (M3): the per-body obligation
 
-For EVERY evaluator body `EvalBody.X` (one per `EvalCall` constructor, 81 in all; a DERIVED answer —
-a projection of its twin's answer or a pure forward, such as `rec.eval …` — has no body and no
-contract: the procedure unfolds it to its twin's call), from an answer
+For EVERY evaluator body `EvalBody.X` (one per `EvalCall` constructor, one case per arm of `evalStep`;
+a DERIVED answer — a projection of its twin's answer or a pure forward, such as `rec.eval …` — has
+no body and no contract: the procedure unfolds it to its twin's call), from an answer
 `rec` that keeps the call contract (`RecSound rec`), the body keeps the contract of its own call:
 `SoundI (CallPre c) (EvalBody.X rec …) (CallPost c)` (`EvalBody.X_sound`), hence
 `evalStep_sound : BodySound`. The proofs are the syntax-directed procedure `ht_tac`

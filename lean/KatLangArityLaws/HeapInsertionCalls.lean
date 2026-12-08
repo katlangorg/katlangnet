@@ -9,8 +9,9 @@ The non-observation contract of `PlanAlgorithmBridge.lean` relates the plan-side
 computation with its production-side run. For the PER-BODY obligations — every evaluator body
 simulates whenever its recursive answer does — the two sides run DIFFERENT calls: the plan side's
 arguments are the production side's with every need address shifted past the inserted cells. This
-module is that shift, for all 81 calls of the total core (a derived answer — `eval`, `applyBuiltin`, … —
-is no call: its shift is its twin's, and the shift of a counted result shifts its value):
+module is that shift, for every call of the total core, one per `EvalCall` constructor (a derived
+answer — `eval`, `applyBuiltin`, … — is no call: its shift is its twin's, and the shift of a counted
+result shifts its value):
 
 * the address-bearing auxiliary types of the evaluator — a resolved builtin argument's supplied
   cell (`shiftArgument`), a callee origin (`shiftOrigin`: a written callee's caller context, a
