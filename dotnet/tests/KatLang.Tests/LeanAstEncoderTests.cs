@@ -575,6 +575,78 @@ public class LeanAstEncoderTests
         Assert.DoesNotContain("quantum-bearing", ex.Message);
     }
 
+    // FWD-03 compares a number written in an alias target or in an alias's own open target by its stored Decimal128
+    // representation (owner decision of 2026-12-08, option 2); Lean compares the printed Int, which has one representation
+    // per value. In those positions only the representation a number's digits parse to is encoded. Another representation
+    // of an encodable value is refused, never normalized, and keeps its by-value encoding everywhere else.
+    [Fact]
+    public void AliasPositionNumbers_AreEncodedOnlyInTheRepresentationTheirDigitsParseTo()
+    {
+        static Decimal128 Literal(string text) => Decimal128.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
+        static string Bits(Decimal128 value)
+            => System.Runtime.CompilerServices.Unsafe.BitCast<Decimal128, UInt128>(value).ToString("X32", CultureInfo.InvariantCulture);
+        static Algorithm.User Level(Algorithm.Alias alias) => new(null, [], [], [new Property("A", alias)], [new Expr.Num(0)]);
+        static Algorithm.Alias To(Expr target) => new(null, [], [], target);
+        static Expr Fallback(Decimal128 value) => new Expr.DotCall(new Expr.Resolve("R"), "m") { LexicalFallback = new Expr.Num(value) };
+        // A literal target, a static target's fallback, a runtime target's receiver, a nested call argument, and an own open target.
+        static Algorithm.Alias[] Positions(Decimal128 value) =>
+        [
+            To(new Expr.Num(value)),
+            To(Fallback(value)),
+            To(new Expr.DotCall(new Expr.Num(value), "Algorithm")),
+            To(new Expr.Call(new Expr.Resolve("F"), [new Expr.Binary(BinaryOp.Add, new Expr.Resolve("x"), new Expr.Num(value))])),
+            new(null, [new Expr.Index(new Expr.Resolve("L"), [new Expr.Num(value)])], [], new Expr.Resolve("G")),
+        ];
+
+        // The representation the digits parse to: encoded by value in every position.
+        foreach (var (text, encoded) in new[]
+        {
+            ("1", "1"), ("1000", "1000"), ("-42", "(-42)"), ("0", "0"), ("0001", "1"), ("1.5e1", "15"), ("1.000e3", "1000"),
+        })
+        {
+            Assert.True(Bits(Literal(text)) == Bits(Literal(encoded.Trim('(', ')'))), text);
+            foreach (var alias in Positions(Literal(text)))
+                Assert.Contains($".num {encoded}", LeanAstEncoder.EncodeAlgorithm(Level(alias)), StringComparison.Ordinal);
+        }
+
+        // Another representation of an Int value: encoded by value outside alias positions, refused in each of them in
+        // both domains, and encoded by value again inside a block written in the target, which is its declaration.
+        foreach (var (text, encoded) in new[]
+        {
+            ("1e3", "1000"), ("10e2", "1000"), ("0e5", "0"), ("-1e1", "(-10)"), ("1.0e34", "1" + new string('0', 34)),
+        })
+        {
+            var value = Literal(text);
+            Assert.Equal($".num {encoded}", LeanAstEncoder.EncodeExpr(new Expr.Num(value)));
+            foreach (var alias in Positions(value))
+            {
+                foreach (var domain in new[] { LeanEncodingDomain.EvaluatorEvidence, LeanEncodingDomain.SyntaxOnly })
+                {
+                    var refusal = Assert.Throws<NotSupportedException>(() => LeanAstEncoder.EncodeAlgorithm(Level(alias), domain));
+                    Assert.Contains($"stored as 0x{Bits(value)} in an alias target", refusal.Message, StringComparison.Ordinal);
+                    Assert.Contains("FWD-03", refusal.Message, StringComparison.Ordinal);
+                }
+            }
+            var block = new Expr.AlgorithmExpr(new Algorithm.User(null, [], [], [], [new Expr.Num(value)]));
+            Assert.Contains($".num {encoded}", LeanAstEncoder.EncodeAlgorithm(Level(To(new Expr.DotCall(block, "m")))), StringComparison.Ordinal);
+        }
+
+        // Outside the Lean Int model the ordinary refusal applies in these positions too.
+        foreach (var value in new[] { Literal("1.0"), Decimal128.NegativeZero, Decimal128.NaN, Decimal128.PositiveInfinity, Literal("0.5") })
+        {
+            foreach (var alias in Positions(value))
+            {
+                var refusal = Assert.Throws<NotSupportedException>(() => LeanAstEncoder.EncodeAlgorithm(Level(alias)));
+                Assert.DoesNotContain("FWD-03", refusal.Message, StringComparison.Ordinal);
+            }
+        }
+
+        // The exposure encoding prints all 128 bits, so it keeps the representations apart and refuses none of them.
+        var exposure = LeanAstEncoder.EncodeExposureAgreement(Level(To(Fallback(Literal("1e3")))), "[]");
+        Assert.Contains(System.Runtime.CompilerServices.Unsafe.BitCast<Decimal128, UInt128>(Literal("1e3")).ToString(CultureInfo.InvariantCulture),
+            exposure, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("fr-FR")]
     [InlineData("ar-SA")]

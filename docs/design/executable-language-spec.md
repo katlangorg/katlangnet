@@ -217,8 +217,12 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   HP-41 (2026-12-08) adds three host-built readers of one body that declares `D` twice and has no output: the
   property read and the anonymous row, refused with `duplicateProperty`, and the explicit call, `missingOutput`, with
   five named cache guards on these three failing cases.
-  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (412),
-  `MinimumComparableCasesWithPreWiredParents` (136) and `MinimumSuccessCacheGuards` (453).
+  The held member call's HP-25u/v/w, the algorithm body rule's constructed-anew twins HP-15f…j with the declaration
+  structure cases HP-42 (DECON-CACHE-2's HP-15a…e are refused in both engines since that rule), the bare-first
+  `.Algorithm` member route HP-35m/n and the numbers in a static alias target HP-36u/v (all 2026-12-08) bring the
+  corpus to 433 cases, all comparable.
+  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (433),
+  `MinimumComparableCasesWithPreWiredParents` (137) and `MinimumSuccessCacheGuards` (478).
   Each coverage-drop control subtracts one from its measured metric and requires the reduced corpus to fall
   below the floor. When a metric grows, raise the corresponding floor in the same change.
   The module's genuine Lean-only observations sit under `LEAN ONLY` comments and are not compared with C#:

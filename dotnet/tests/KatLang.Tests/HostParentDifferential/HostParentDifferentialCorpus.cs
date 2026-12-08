@@ -1888,7 +1888,7 @@ public static class HostParentDifferentialCorpus
         }
 
         // HP-36 (FWD-03). A and its copy B hold the same declaration in one level. The cases vary a target's
-        // constructor, one of its fields or metadata. HP-36e/f/g run both aliases and return 5 + 5.
+        // constructor, one of its fields or metadata. HP-36e/f/g/u run both aliases and return 5 + 5.
         // Every other case puts E(x) with no output before the pair. A conflicting pair produces illegalInEval
         // before the walk reaches E. An agreeing pair reaches E and produces explicitParamsRequireOutput.
         // This distinguishes admission verdicts in the shared observation, which carries the error category.
@@ -1960,6 +1960,15 @@ public static class HostParentDifferentialCorpus
             Case("HP-36s", "spread: X* and X (refused)", Pair(new Expr.SequenceSpread(R("X")), R("X")), "A", "B");
             Case("HP-36t", "control: a compound target of every other constructor rebuilt with other spans is one written target (E is reported)",
                 Pair(Compound(5), Compound(9)), "A", "B");
+            // A number in the dot fallback of a STATIC target (owner decision of 2026-12-08,
+            // option 2, compares its stored representation). Lean's Int literal has one representation per value, so the
+            // encoder prints these only in the representation their digits parse to; the other representations
+            // (1.0, 1e3, -0, NaN payloads) are C#-only rows of AliasDeclarationConflictAdmissionTests.
+            static Expr MemberOr(int fallback) => new Expr.DotCall(R("R"), "m") { LexicalFallback = N(fallback) };
+            Case("HP-36u", "control: a number in a static target, A = R.m with the literal fallback 1, its copy's fallback a rebuilt 1 (5 + 5)",
+                Pair(MemberOr(1), MemberOr(1), Both()), "A", "B");
+            Case("HP-36v", "a number in a static target: the literal fallbacks 1 and 2 are two targets (refused)",
+                Pair(MemberOr(1), MemberOr(2)), "A", "B");
         }
 
         // HP-37 (FWD-03, owner decision of 2026-12-07, option 2): THE DECLARATION FIELDS. Two aliases of one declaration in

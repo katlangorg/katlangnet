@@ -48,8 +48,8 @@ below pin one-step mutations of five witnesses' events and three witnesses' evid
 LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
-- corpus cases: 431
-- comparable cases: 431
+- corpus cases: 433
+- comparable cases: 433
 - known divergences, pinned on both sides and excluded from comparison: 0
 
 Regenerate from the repo root with:
@@ -6631,6 +6631,26 @@ def hp_36t : Expr :=
 #guard cacheTotal hp_36t == some 0
 #guard heldPlanEvents hp_36t == some []
 
+-- HP-36u: control: a number in a static target, A = R.m with the literal fallback 1, its copy's fallback a rebuilt 1 (5 + 5)
+def hp_36u : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotMember (.resolve "R") "m" (.num 1) none)))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotMember (.resolve "R") "m" (.num 1) none)))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [(.binary .add (.resolve "A") (.resolve "B"))]))
+#guard obs hp_36u == "ok raw=10 n=1"
+#guard structural hp_36u == some "kl-struct-v1:1:n3:1e1"
+#guard cacheEntries hp_36u "A" == some 0
+#guard cacheEntries hp_36u "B" == some 0
+#guard cacheEntries hp_36u "m" == some 1
+#guard cacheTotal hp_36u == some 1
+#guard heldPlanEvents hp_36u == some []
+
+-- HP-36v: a number in a static target: the literal fallbacks 1 and 2 are two targets (refused)
+def hp_36v : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] []), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotMember (.resolve "R") "m" (.num 1) none)))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotMember (.resolve "R") "m" (.num 2) none)))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [.num 0]))
+#guard obs hp_36v == "err illegalInEval"
+#guard cacheEntries hp_36v "A" == some 0
+#guard cacheEntries hp_36v "B" == some 0
+#guard cacheTotal hp_36v == some 0
+#guard heldPlanEvents hp_36v == some []
+
 -- HP-37a: kind: A = G, its copy B switched into a structural carrier: B.X would read B's own X (refused)
 def hp_37a : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [.num 0]), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "G"))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] (.resolve "G") none false))] [(.dotCall (.resolve "A") "X" none), (.dotCall (.resolve "B") "X" none)]))
@@ -7803,6 +7823,8 @@ def comparableCaseIds : List String := [
   "HP-36r",
   "HP-36s",
   "HP-36t",
+  "HP-36u",
+  "HP-36v",
   "HP-37a",
   "HP-37b",
   "HP-37c",
@@ -7861,7 +7883,7 @@ def comparableCaseIds : List String := [
   "HP-42h",
   "HP-42i"
 ]
-#guard comparableCaseIds.length == 431
+#guard comparableCaseIds.length == 433
 
 /--
 Machine-checked known-divergence partition count (each reviewed case pinned on both sides).
@@ -7871,5 +7893,5 @@ def divergentCaseIds : List String := [
 ]
 #guard divergentCaseIds.length == 0
 
--- 431 comparable cases, 0 known divergences.
+-- 433 comparable cases, 0 known divergences.
 end HostParentDifferential

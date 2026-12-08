@@ -133,11 +133,13 @@ public class HostParentDifferentialTests
     /// floor to 429, the pre-wired floor to 137 (HP-42g) and, with the twins' and HP-42a/e/f/g/h/i's successes, the
     /// success-cache-guard floor to 471. The bare-first order of the host-built `.Algorithm` member route HP-35m and its
     /// source control HP-35n (2026-12-08) raise the comparable floor to 431 and, with their two successes, the
-    /// success-cache-guard floor to 475; neither has a pre-wired parent.)
+    /// success-cache-guard floor to 475; neither has a pre-wired parent. The written-target comparison's numbers in a static
+    /// target HP-36u/v (owner decision of 2026-12-08, option 2) raise the comparable floor to 433 and, with HP-36u's three
+    /// guards, the success-cache-guard floor to 478; neither has a pre-wired parent.)
     /// </summary>
-    private const int MinimumComparableCases = 431;
+    private const int MinimumComparableCases = 433;
     private const int MinimumComparableCasesWithPreWiredParents = 137;
-    private const int MinimumSuccessCacheGuards = 475;
+    private const int MinimumSuccessCacheGuards = 478;
 
     private const string ComparableMetric = "comparable";
     private const string PreWiredMetric = "pre-wired";
@@ -370,7 +372,7 @@ public class HostParentDifferentialTests
         ("HP-36a", ["A", "B"]), ("HP-36b", ["A", "B"]), ("HP-36c", ["A", "B"]), ("HP-36d", ["A", "B"]), ("HP-36h", ["A", "B"]),
         ("HP-36i", ["A", "B"]), ("HP-36j", ["A", "B"]), ("HP-36k", ["A", "B"]), ("HP-36l", ["A", "B"]), ("HP-36m", ["A", "B"]),
         ("HP-36n", ["A", "B"]), ("HP-36o", ["A", "B"]), ("HP-36p", ["A", "B"]), ("HP-36q", ["A", "B"]), ("HP-36r", ["A", "B"]),
-        ("HP-36s", ["A", "B"]), ("HP-36t", ["A", "B"]),
+        ("HP-36s", ["A", "B"]), ("HP-36t", ["A", "B"]), ("HP-36v", ["A", "B"]),
         // The declaration fields: every copy that changes its kind, opens or own declarations is refused at admission
         // (nothing published, the tick never runs), as is the target-and-kind copy, by its target; the fresh carrier
         // without an X of its own fails to find one after A.X published G's X.
@@ -478,10 +480,12 @@ public class HostParentDifferentialTests
         // the `.Algorithm` route classification's successful witnesses HP-32a/c/d/e/h, the duplicate refusal's controls HP-33g…k,
         // the twelve successful alias declaration controls in HP-34, and the held member call's successful source witnesses
         // HP-25q/s, the nine successful host-built `.Algorithm` member routes and their source controls in HP-35,
-        // the three admitted written-target controls HP-36e/f/g, the eight admitted declaration-field controls
+        // the four admitted written-target controls HP-36e/f/g/u, the eight admitted declaration-field controls
         // HP-37d/e/g/h/k/l/m/n, the five successful controls HP-33n and HP-38e…h, Option K's two successful controls HP-39b/c,
-        // the member duplicate refusal's five controls HP-40m…q, and the bare-first order HP-35m and its source control HP-35n.
-        const int MinimumStructuralGuards = 221;
+        // the member duplicate refusal's five controls HP-40m…q, the bare-first order HP-35m and its source control HP-35n, and
+        // the algorithm body rule's constructed-anew twins HP-15f…j and successful declaration structure cases HP-42a/e/f/g/h/i
+        // (that rule made DECON-CACHE-2's HP-15a…e refusals, so the count rose by six; the floor trailed at 221 until 2026-12-08).
+        const int MinimumStructuralGuards = 228;
 
         var cases = HostParentDifferentialCorpus.AllCases();
         var lines = GenerateArtifact(cases).Split('\n');

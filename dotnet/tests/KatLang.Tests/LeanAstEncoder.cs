@@ -39,7 +39,10 @@ namespace KatLang.Tests;
 /// counter. Numbers must be integer-valued AND render as plain integers
 /// (the Lean core is <c>Int</c>; the runtime keeps Decimal128 quantum, so
 /// <c>1.0</c> is refused) and strings must be control-character-free; both are
-/// validated fail-loud.
+/// validated fail-loud. In an alias's written target and its own <c>open</c>
+/// targets a number must moreover be stored in the representation its digits
+/// parse to, because FWD-03 compares stored representations there (<c>1e3</c>
+/// is refused in those positions only; see <c>RequireParsedLiteralRepresentations</c>).
 /// </para>
 ///
 /// <para>
@@ -792,9 +795,16 @@ internal sealed class LeanAstEncoding
             // `reference := false`, a transparent reference keeps the default.
             var aliasOpens = EncodeOpens(alias.Opens);
             var aliasProperties = EncodeList(alias.Properties, property => EncodeProperty(property, alias));
+            var target = EncodeExpr(alias.Target);
+            if (!_exposureLiterals)
+            {
+                RequireParsedLiteralRepresentations(alias.Target);
+                foreach (var open in alias.Opens)
+                    RequireParsedLiteralRepresentations(open);
+            }
             return alias.IsReference
-                ? $"(.alias none [{aliasOpens}] [{aliasProperties}] ({EncodeExpr(alias.Target)}))"
-                : $"(.alias none [{aliasOpens}] [{aliasProperties}] ({EncodeExpr(alias.Target)}) none false)";
+                ? $"(.alias none [{aliasOpens}] [{aliasProperties}] ({target}))"
+                : $"(.alias none [{aliasOpens}] [{aliasProperties}] ({target}) none false)";
         }
 
         if (algorithm is not Algorithm.User user)
@@ -1000,6 +1010,12 @@ internal sealed class LeanAstEncoding
     /// Decimal128-only numeric tier (the numeric row in
     /// <c>dotnet/src/KatLang/SEMANTIC-ALIGNMENT.md</c>); a case that needs it is
     /// excluded with a <c>LeanExclusionReason</c>, never given a Lean encoding.
+    /// Encoding by value is faithful where a number is evaluated. Where FWD-03
+    /// compares it as written data — an alias's target and its own open targets —
+    /// <see cref="RequireParsedLiteralRepresentations"/> also refuses a
+    /// representation other than the one its digits parse to. The algorithm body
+    /// rule (<c>AlgorithmDeclarationBodies</c>) compares output rows and clause
+    /// literals by representation too, but those positions are not checked here.
     /// </summary>
     private static string EncodeNumber(Decimal128 value)
     {
@@ -1034,6 +1050,74 @@ internal sealed class LeanAstEncoding
         }
 
         return text.StartsWith('-') ? $"({text})" : text;
+    }
+
+    /// <summary>
+    /// FWD-03 (owner decision of 2026-12-08, option 2) compares a number written in an alias's target or in its own
+    /// <c>open</c> targets by its stored Decimal128 representation, all 128 bits
+    /// (<see cref="AliasDeclarationTargets.SameLiteralRepresentation"/>), while Lean's <c>aliasTargetsAgree</c> compares
+    /// printed <c>.num</c> literals, and an <c>Int</c> has one representation per value. So in these positions the
+    /// encoder prints only the representation the number's own digits parse to (<c>1000</c>, never <c>1e3</c> or
+    /// <c>10e2</c>; <c>0</c>, never <c>0e5</c>): on those the two comparisons agree. Any other representation is refused,
+    /// never normalized, because two literals C# keeps apart would print alike. Every number outside the Lean Int model
+    /// (a fraction, a quantum, negative zero, a NaN or an infinity) is already refused by <see cref="EncodeNumber"/> when
+    /// the target is encoded. A block written in a target is compared by its declaration
+    /// (<c>Expr.writtenTargetView</c>), so its body is not visited here: the numbers in it keep the ordinary
+    /// encoding. The exposure-literal encoding prints all 128 bits and is not checked. C#-only coverage:
+    /// <c>AliasDeclarationConflictAdmissionTests</c>.
+    /// </summary>
+    private static void RequireParsedLiteralRepresentations(Expr written)
+    {
+        var pending = new Stack<Expr>();
+        var visited = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
+        pending.Push(written);
+        while (pending.TryPop(out var expr))
+        {
+            if (!visited.Add(expr))
+                continue;
+            if (expr is Expr.Num(var value))
+            {
+                RequireParsedRepresentation(value);
+                continue;
+            }
+
+            // The children AliasDeclarationTargets.SameWrittenTarget compares.
+            IEnumerable<Expr> children = expr switch
+            {
+                Expr.Num or Expr.StringLiteral or Expr.BoolLiteral or Expr.EmptySequence or Expr.Resolve or Expr.Param
+                    or Expr.NativeCall or Expr.AlgorithmExpr => [],
+                Expr.Capture capture => capture.Body,
+                Expr.ListLiteral list => list.Items,
+                Expr.SequenceSpread spread => [spread.Operand],
+                Expr.Unary unary => [unary.Operand],
+                Expr.Binary binary => [binary.Left, binary.Right],
+                Expr.Comparison comparison => [comparison.First, .. comparison.Links.Select(static link => link.Operand)],
+                Expr.Index index => [index.Target, .. index.Selectors],
+                Expr.SequenceConstruct join => [join.Left, join.Right],
+                Expr.DotCall dot => [dot.Target, dot.EffectiveLexicalFallback, .. dot.Args ?? OutputBundle.Empty],
+                Expr.Call call => [call.Function, .. call.Args],
+                Expr.Grace grace => [grace.Inner],
+            };
+            foreach (var child in children)
+                pending.Push(child);
+        }
+    }
+
+    private static void RequireParsedRepresentation(Decimal128 value)
+    {
+        // The evaluator encoding's own refusals come first: this number is an Int Lean can print.
+        EncodeNumber(value);
+        var digits = value.ToString("F0", CultureInfo.InvariantCulture);
+        var parsed = Decimal128.Parse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        if (AliasDeclarationTargets.SameLiteralRepresentation(value, parsed))
+            return;
+        static string Bits(Decimal128 number)
+            => System.Runtime.CompilerServices.Unsafe.BitCast<Decimal128, UInt128>(number).ToString("X32", CultureInfo.InvariantCulture);
+        throw new NotSupportedException(
+            $"{nameof(LeanAstEncoder)} cannot encode the number {digits} stored as 0x{Bits(value)} in an alias target or an " +
+            $"alias's own open target: FWD-03 compares a written literal by its stored Decimal128 representation, and the " +
+            $"Lean literal .num {digits} would also stand for 0x{Bits(parsed)}, the representation its digits parse to. " +
+            "Only that representation is encoded here; any other is C#-only coverage (AliasDeclarationConflictAdmissionTests).");
     }
 
     private static string EncodeLiteralNumber(Decimal128 value, bool exposureLiterals)

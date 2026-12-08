@@ -124,7 +124,7 @@ internal static class AlgorithmDeclarationBodies
         {
             (Algorithm.User a, Algorithm.User b) => !SameParameterPatterns(a.ParameterPatterns, b.ParameterPatterns, work)
                 ? AlgorithmBodyField.Parameters
-                : !AliasDeclarationTargets.SameWrittenTargets(a.Output, b.Output, work, compareLiteralRepresentation: true)
+                : !AliasDeclarationTargets.SameWrittenTargets(a.Output, b.Output, work)
                     ? AlgorithmBodyField.Output
                     : null,
             (Algorithm.Conditional a, Algorithm.Conditional b) => SameBranches(a.Branches, b.Branches, work)

@@ -694,6 +694,13 @@ public class MaintainedDocumentationConsistencyTests
             @"\bconstructor,\s+81\s+in\s+all\b|\b(?:all|the)\s+81\s+(?:`?EvalCall`?\s+|evaluator\s+)?(?:bodies|calls)\b",
             "a hard-coded count of 81 evaluator bodies or calls (stale: the per-body proofs range over every `EvalCall` constructor; cite `EvalCall` or the enumerated declaration instead of a count)"
         },
+        // NUMBERS IN ALIAS TARGETS (FWD-03, owner decision of 2026-12-08, option 2): a number in a written target is its
+        // stored Decimal128 representation, all 128 bits, so two representations of one value are two targets. So no
+        // current text says that `1` and `1.0`, or `0` and `-0`, are one target.
+        {
+            @"(?<![\w.])`?(?:1`?\s+and\s+`?1\.0|-0`?\s+and\s+`?0|0`?\s+and\s+`?-0)`?\s+(?:are\s+)?one\s+(?:written\s+)?(?:alias\s+)?target\b",
+            "two representations of one numeric value as one alias target (superseded by the owner decision of 2026-12-08: FWD-03 compares a number's stored Decimal128 representation, all 128 bits)"
+        },
     };
 
     [Theory]
