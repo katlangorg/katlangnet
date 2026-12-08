@@ -61,7 +61,9 @@ argument-view and retained-slice alternatives.
 
 `HeapInsertionConsumerBodies.lean` proves the bodies `hbodies` asks for: the argument-view request and its cells, cell
 VALUE demands (including the materialized application) and `reduce`'s initial demand, step callback and fold
-(`answers_bodies`, `consumer_after_bodies`). The `.Algorithm` route's execution remains a premise there. The open
+(`answers_bodies`, `consumer_after_bodies`). The `.Algorithm` route's execution remains a premise there.
+`HeapInsertionAlgorithmExecution.lean` proves it for other cells from the answer, receiver and origin premises and
+discharges it for a demanded plan cell (`consumer_after_bodies_demanded`). The open
 obligations in E-18.11 include the preservation of the invariant `P` on production runs. `HeapInsertionInvariant.lean` states
 `P` as `Framed base plan`, proves `Frame`, `ConsumerAdmissible` and `CellInputsBlind` for it
 (`collection_bodyInsertedAt_framed` is this module's fragment at that invariant), proves that the consumer's and the

@@ -29,7 +29,8 @@ full `embed` state equation by kernel reduction.
 * THE `.Algorithm` ROUTE AT THE PLAN CELL (`AlgorithmExecution`). Production supplies the plan's callee link and its
   receiver cell. The plan side reads the link `embed` recorded and supplies only the receiver. Both report the same
   refusal, but the final states are not related: the plan side has 4 cells and `embed` of production's has 5
-  (`algorithm_*`).
+  (`algorithm_*`). Here the plan cell is still `suspended`. A demand of the plan cell while it is `evaluating` is a
+  cycle on both sides (`HeapInsertionAlgorithmExecutionGuards.plan_cycle_*`), and a completed cell returns its memo.
 -/
 
 namespace KatLang.HeapInsertionConsumerBodiesGuards

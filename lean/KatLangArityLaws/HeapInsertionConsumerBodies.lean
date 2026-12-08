@@ -33,15 +33,19 @@ callee, normalization and dispatch, an argument view's cells, a cell's CALLABLE 
 alias target and zero-argument demand.
 
 THE PREMISES. `P` survives the bodies' own writes (`WriteClosed`: pushes of cells without a callee record, writes of one
-cell that keep its suspension and callee record, and the input records) and bounds the base, and the plan cell lies
-below the base. The `.Algorithm` execution premise (`AlgorithmExecution`) applies only at states reached when the
-demand marks its cell evaluating and the cell's actual shape successfully selects that route. Execution reads and
-records the plan's callee and decodes the link's receiver VALUE. Since `embed` sets the protected plan cell's callee
-record, the sides can diverge when execution or link decoding selects the protected plan
-(`HeapInsertionConsumerBodiesGuards.algorithm_unrelated`).
+cell that keep its suspension and callee record and never return a cell to `suspended`, and the input records) and
+bounds the base, and the plan cell lies below the base. The `.Algorithm` execution premise (`AlgorithmExecutionAt`)
+applies only at states reached when the demand marks its cell evaluating and the cell's actual shape successfully
+selects that route, and only at cells a demand from `P` reads `suspended` (`AlgorithmExecutionReached`). Execution
+reads and records the plan's callee and decodes the link's receiver VALUE. Since `embed` sets the protected plan cell's
+callee record, the sides can diverge when execution or link decoding selects the protected plan
+(`HeapInsertionConsumerBodiesGuards.algorithm_unrelated`). `HeapInsertionAlgorithmExecution` proves the premise at every
+other cell and needs none at the plan cell once it has been demanded.
 
 `answers_bodies` proves `hbodies`. `consumer_after_bodies` is `consumer_after_bind` without that premise, and
-`consumer_after_bodies_framed` instantiates `P := Framed base plan` (`writeClosed_framed`). Each body keeps `P` on
+`consumer_after_bodies_framed` instantiates `P := Framed base plan` (`writeClosed_framed`);
+`HeapInsertionAlgorithmExecution.consumer_after_bodies_demanded` proves the execution premise from conditions on
+the reached callee phases for domains where the plan cell has already been demanded. Each body keeps `P` on
 completed production exits under its answer premises. The domain-closed `BodyKeeps` with `Framed` can fail when
 the domain includes a demand at the protected plan (`HeapInsertionInvariantGuards.bodyKeeps_demand_refuted`).
 `BodyObliviousOn` is a separate obligation. The recursive premises
@@ -66,18 +70,22 @@ open KatLang.HeapInsertionInvariant (Framed framed_push framed_of_recorded cellI
 /-! ## 1. The kit -/
 
 /-- **`P` survives the writes these bodies make themselves**: the push of a cell without a callee record, a write of
-    one cell that keeps its suspension and its callee record (a VALUE state, a route, a prepared supply), and any
-    write of the input records. -/
+    one cell that keeps its suspension and its callee record and never returns a demanded cell to `suspended` (a
+    VALUE state `evaluating` or `completed`, a route, a prepared supply, a receiver record), and any write of the input
+    records. Among these bodies the VALUE shell alone writes a cell's state, and it writes only those two states, so
+    a cell that has been demanded stays demanded (`HeapInsertionAlgorithmExecution` relies on that for the plan
+    cell; `HeapInsertionAlgorithmExecutionGuards.resuspend_undemanded` shows the unrestricted clause fails). -/
 structure WriteClosed (P : EvalState → Prop) : Prop where
   push : ∀ s (c : NeedCell), c.callee = none → P s → P { s with needs := s.needs.push c }
   frame : ∀ s a (g : NeedCell → NeedCell), (∀ c, (g c).suspension = c.suspension) →
-    (∀ c, (g c).callee = c.callee) → P s → P { s with needs := s.needs.modify a g }
+    (∀ c, (g c).callee = c.callee) → (∀ c : NeedCell, c.state ≠ .suspended → (g c).state ≠ .suspended) → P s →
+    P { s with needs := s.needs.modify a g }
   inputs : CellInputsBlind P
 
 /-- The heap insertion's invariant survives them. -/
 theorem writeClosed_framed (base plan : Nat) : WriteClosed (Framed base plan) where
   push _ c hc hs := framed_push c hc hs
-  frame _ a g hsusp hcal hs :=
+  frame _ a g hsusp hcal _ hs :=
     framed_of_recorded (W := fun _ => False) hs (RecHeapKept.frame _ _ a g hsusp hcal) (fun h => h)
   inputs := cellInputsBlind_framed base plan
 
@@ -123,31 +131,33 @@ section Writes
 variable {P : EvalState → Prop} (ι : Insertion) (hw : WriteClosed P) (hb : ∀ s, P s → ι.base ≤ s.needs.size)
 include hw hb
 
-/-- **A frame write** (the cell's suspension and callee record kept) at the shifted address on the plan side. -/
+/-- **A frame write** (the cell's suspension and callee record kept, a demanded cell kept demanded) at the shifted
+    address on the plan side. -/
 theorem sim_write (a : Nat) (f g : NeedCell → NeedCell) (hfg : ∀ c, embedCell ι a (f c) = g (embedCell ι a c))
-    (hsusp : ∀ c, (f c).suspension = c.suspension) (hcal : ∀ c, (f c).callee = c.callee) :
+    (hsusp : ∀ c, (f c).suspension = c.suspension) (hcal : ∀ c, (f c).callee = c.callee)
+    (hst : ∀ c : NeedCell, c.state ≠ .suspended → (f c).state ≠ .suspended) :
     Sim P ι id (modify fun s => { s with needs := s.needs.modify (ι.site.addr a) g } : EvalM Unit)
       (modify fun s => { s with needs := s.needs.modify a f }) := by
-  refine ⟨fun s hs => ?_, fun s hs _ => hw.frame s a f hsusp hcal hs⟩
+  refine ⟨fun s hs => ?_, fun s hs _ => hw.frame s a f hsusp hcal hst hs⟩
   rw [EvalM.modify_runState, EvalM.modify_runState]
   refine ⟨⟨fun h => (nomatch h), fun h => (nomatch h)⟩, fun _ => ⟨rfl, ?_⟩⟩
   exact (embed_modify ι s (hb s hs) a f g hfg).symm
 
-theorem sim_setState (a : Nat) (st : NeedState) :
+theorem sim_setState (a : Nat) (st : NeedState) (hst : st ≠ .suspended) :
     Sim P ι id
       (modify fun s =>
           { s with needs := s.needs.modify (ι.site.addr a) (fun cell =>
               { cell with state := shiftNeedState ι.site st }) } : EvalM Unit)
       (modify fun s => { s with needs := s.needs.modify a (fun cell => { cell with state := st }) }) :=
-  sim_write ι hw hb a _ _ (fun c => embedCell_setState ι a c st) (fun _ => rfl) (fun _ => rfl)
+  sim_write ι hw hb a _ _ (fun c => embedCell_setState ι a c st) (fun _ => rfl) (fun _ => rfl) (fun _ _ => hst)
 
 theorem sim_setRoute (a : Nat) (r : PlanRoute) :
     Sim P ι id (NeedPlan.setRoute (ι.site.addr a) r) (NeedPlan.setRoute a r) :=
-  sim_write ι hw hb a _ _ (fun c => embedCell_setRoute ι a c (some r)) (fun _ => rfl) (fun _ => rfl)
+  sim_write ι hw hb a _ _ (fun c => embedCell_setRoute ι a c (some r)) (fun _ => rfl) (fun _ => rfl) (fun _ h => h)
 
 theorem sim_setSupply (a : Nat) (p : NeedPlanSupply) :
     Sim P ι id (NeedPlan.setSupply (ι.site.addr a) (shiftPlan ι.site p)) (NeedPlan.setSupply a p) :=
-  sim_write ι hw hb a _ _ (fun c => embedCell_setPlan ι a c p) (fun _ => rfl) (fun _ => rfl)
+  sim_write ι hw hb a _ _ (fun c => embedCell_setPlan ι a c p) (fun _ => rfl) (fun _ => rfl) (fun _ h => h)
 
 omit hw hb in
 theorem allocateNeedAs_run (role : NeedInvocationRole) (susp : NeedSuspension) (s : EvalState) :
@@ -852,16 +862,40 @@ theorem writtenDispatchName_shift (σ : Site) (eff : NeedPlan.CallShape) (r : Pl
 def EvaluatingSuspension (a : Nat) (susp : NeedSuspension) (s : EvalState) : Prop :=
   ∃ cell, s.needs[a]? = some cell ∧ cell.state = .evaluating ∧ cell.suspension = susp
 
-/-- The `.Algorithm` execution premise applies at successful exits of route selection for the cell actually being
-    evaluated. At this boundary execution can read or record the protected plan's callee, directly or while decoding
-    the link's receiver VALUE. -/
-def AlgorithmExecution (P : EvalState → Prop) (ι : Insertion) (recp reco : EvalRec) : Prop :=
-  ∀ a susp shape, NeedPlan.ofSuspension? susp = some shape →
-    SimOn (fun t => P t ∧ After (fun s => P s ∧ EvaluatingSuspension a susp s)
-        (withCtx shape.ctxMsg (NeedPlan.routeOf reco.planRoute.classify a shape)) .algorithm t)
+/-- The production-side entry after route selection for a cell being evaluated. -/
+def AlgorithmEntry (P : EvalState → Prop) (reco : EvalRec) (a : Nat) (susp : NeedSuspension)
+    (shape : NeedPlan.CallShape) (t : EvalState) : Prop :=
+  P t ∧ After (fun s => P s ∧ EvaluatingSuspension a susp s)
+    (withCtx shape.ctxMsg (NeedPlan.routeOf reco.planRoute.classify a shape)) .algorithm t
+
+/-- The `.Algorithm` execution premise at the cell `a`: it applies at successful exits of route selection for that
+    cell while it is being evaluated. At this boundary execution can read or record the protected plan's callee,
+    directly or while decoding the link's receiver VALUE. -/
+def AlgorithmExecutionAt (P : EvalState → Prop) (ι : Insertion) (recp reco : EvalRec) (a : Nat) : Prop :=
+  ∀ susp shape, NeedPlan.ofSuspension? susp = some shape →
+    SimOn (AlgorithmEntry P reco a susp shape)
       P ι (shiftCounted ι.site)
       (NeedPlan.executeAlong recp.planRoute (ι.site.addr a) (shiftShape ι.site shape) .algorithm)
       (NeedPlan.executeAlong reco.planRoute a shape .algorithm)
+
+/-- The `.Algorithm` execution premise at every cell. `HeapInsertionAlgorithmExecution.algorithmExecutionAt_of` proves
+    it at every cell other than the plan cell from premises on the answers; a demand of the plan cell needs none of it
+    once that cell has been demanded (`HeapInsertionAlgorithmExecution.algorithmExecutionReached_of`). -/
+def AlgorithmExecution (P : EvalState → Prop) (ι : Insertion) (recp reco : EvalRec) : Prop :=
+  ∀ a, AlgorithmExecutionAt P ι recp reco a
+
+/-- A demand from `P` can compute the cell `a`: some state of `P` holds it `suspended`. -/
+def SuspendedIn (P : EvalState → Prop) (a : Nat) : Prop :=
+  ∃ s c, P s ∧ s.needs[a]? = some c ∧ c.state = .suspended
+
+/-- The `.Algorithm` execution premise at the cells a demand from `P` computes: the demand body (`NeedDemand.step`)
+    reaches a cell's `.Algorithm` branch only after reading it `suspended`. -/
+def AlgorithmExecutionReached (P : EvalState → Prop) (ι : Insertion) (recp reco : EvalRec) : Prop :=
+  ∀ a, SuspendedIn P a → AlgorithmExecutionAt P ι recp reco a
+
+theorem AlgorithmExecution.reached {P : EvalState → Prop} {ι : Insertion} {recp reco : EvalRec}
+    (h : AlgorithmExecution P ι recp reco) : AlgorithmExecutionReached P ι recp reco :=
+  fun a _ => h a
 
 section Demand
 
@@ -915,9 +949,8 @@ theorem sim_executeWritten (dc : DemandCalls Q) {r : PlanRoute} (hr : WrittenRou
     deferred position demanded), a written expression (its route, then the ordinary evaluation or the plan's
     execution), a collector (its elements demanded in order) and a deferred application (its one dispatch). The
     `.Algorithm` route's execution is the premise `hexec`. -/
-theorem sim_suspendedValue (dc : DemandCalls Q)
-    (hexec : AlgorithmExecution P ι recp reco)
-    (a : Nat) (susp : NeedSuspension) :
+theorem sim_suspendedValue (dc : DemandCalls Q) (a : Nat)
+    (hexec : AlgorithmExecutionAt P ι recp reco a) (susp : NeedSuspension) :
     SimOn (fun s => P s ∧ EvaluatingSuspension a susp s) P ι (shiftCounted ι.site)
       (NeedDemand.suspendedValue (recp.evalSuppliedAt (ι.site.addr a)) recp.planRoute recp.demandNeedRecursive
         (ι.site.addr a) (shiftSuspension ι.site susp))
@@ -941,7 +974,7 @@ theorem sim_suspendedValue (dc : DemandCalls Q)
       refine (hroute.mono (fun _ hs => hs.1)).bindAfter (fun _ hs => hs) (fun r => ?_)
       cases r with
       | intrinsic => exact (SimOn.reCount (hans _ (dc.supplied a e ctx env))).mono (fun _ hs => hs.1)
-      | algorithm => exact hexec a (.expression e ctx env) shape hshape
+      | algorithm => exact hexec (.expression e ctx env) shape hshape
       | call =>
         exact (sim_executeWritten ι hans hw hb hplan dc (r := .call) ⟨nofun, nofun⟩ a shape).mono (fun _ hs => hs.1)
       | extension =>
@@ -962,9 +995,10 @@ theorem sim_suspendedValue (dc : DemandCalls Q)
 
 /-- **THE `demandNeedRecursive` BODY** (`NeedDemand.step` over the production route): a completed cell's memo read
     back shifted, a cell being evaluated refused as a cycle, and a suspended cell marked, computed once over its
-    shifted suspension and completed with the shifted outcome — at the shifted address. -/
+    shifted suspension and completed with the shifted outcome — at the shifted address. The `.Algorithm` premise is
+    asked only at a cell read `suspended` (`AlgorithmExecutionReached`). -/
 theorem sim_demandNeedRecursive_body (dc : DemandCalls Q)
-    (hexec : AlgorithmExecution P ι recp reco)
+    (hexec : AlgorithmExecutionReached P ι recp reco)
     (a : Nat) :
     Sim P ι (shiftRet ι.site (.demandNeedRecursive a)) (evalStep recp (shiftCall ι.site (.demandNeedRecursive a)))
       (evalStep reco (.demandNeedRecursive a)) := by
@@ -980,16 +1014,16 @@ theorem sim_demandNeedRecursive_body (dc : DemandCalls Q)
     simp only [Option.map_some]
     rw [embedCell_state, embedCell_suspension]
     refine SimOn.mono (D := fun t => P t ∧ t = s) ?_ (fun _ ht => ⟨ht ▸ hs, ht⟩)
-    cases c.state with
+    cases hst : c.state with
     | completed outcome =>
       cases outcome with
       | ok v => exact (sim_pure ι (shiftCounted ι.site) v).mono (fun _ h => h.1)
       | error e => exact (sim_error ι (shiftCounted ι.site) e).mono (fun _ h => h.1)
     | evaluating => exact (sim_throw ι _ _).mono (fun _ h => h.1)
     | suspended =>
-      refine ((sim_setState ι hw hb a .evaluating).mono (fun _ h => h.1)).bindAfter
+      refine ((sim_setState ι hw hb a .evaluating (fun h => nomatch h)).mono (fun _ h => h.1)).bindAfter
         (fun _ h => h) (fun _ => ?_)
-      have hbody := (sim_suspendedValue ι hans hw hb hplan dc hexec a c.suspension).mono
+      have hbody := (sim_suspendedValue ι hans hw hb hplan dc a (hexec a ⟨s, c, hs, hcell, hst⟩) c.suspension).mono
         (D' := fun t => P t ∧ After (fun x => P x ∧ x = s)
           (modify fun x => { x with needs := x.needs.modify a (fun cell => { cell with state := .evaluating }) }) () t)
         (fun t ht => by
@@ -1000,9 +1034,11 @@ theorem sim_demandNeedRecursive_body (dc : DemandCalls Q)
       refine (SimOn.attempt hbody).bind (fun outcome => ?_)
       cases outcome with
       | ok v =>
-        exact (sim_setState ι hw hb a (.completed (.ok v))).bind (fun _ => sim_pure ι (shiftCounted ι.site) v)
+        exact (sim_setState ι hw hb a (.completed (.ok v)) (fun h => nomatch h)).bind
+          (fun _ => sim_pure ι (shiftCounted ι.site) v)
       | error e =>
-        exact (sim_setState ι hw hb a (.completed (.error e))).bind (fun _ => sim_error ι (shiftCounted ι.site) e)
+        exact (sim_setState ι hw hb a (.completed (.error e)) (fun h => nomatch h)).bind
+          (fun _ => sim_error ι (shiftCounted ι.site) e)
 
 end Demand
 
@@ -1040,10 +1076,10 @@ theorem consumerCalls_bodyReach (b : Builtin) (metadata : SequenceBuiltinMetadat
 /-- **THE BODIES ANSWER** (`hbodies`): over recursive answers that simulate and keep `P` on `BodyCalls`, every call of
     `BodyReach` simulates under the insertion and its production body keeps `P`, for any `P` closed under the
     production writes (`WriteClosed`) that bounds the base, with the plan cell below the base and the `.Algorithm`
-    route's execution as the one remaining premise. -/
+    route's execution at the cells a demand computes (`AlgorithmExecutionReached`) as the one remaining premise. -/
 theorem answers_bodies {Q : EvalCall → Prop} {P : EvalState → Prop} (ι : Insertion) {recp reco : EvalRec}
     (hans : Answers Q P ι recp reco) (hw : WriteClosed P) (hb : ∀ s, P s → ι.base ≤ s.needs.size)
-    (hplan : ι.plan < ι.base) (bc : BodyCalls Q) (hexec : AlgorithmExecution P ι recp reco) (b : Builtin)
+    (hplan : ι.plan < ι.base) (bc : BodyCalls Q) (hexec : AlgorithmExecutionReached P ι recp reco) (b : Builtin)
     (metadata : SequenceBuiltinMetadata) (ctx : EvalCtx) (env : ValEnv) :
     Answers (BodyReach b metadata ctx env) P ι (evalStep recp) (evalStep reco) := by
   intro c hc
@@ -1062,7 +1098,7 @@ theorem answers_bodies {Q : EvalCall → Prop} {P : EvalState → Prop} (ι : In
 theorem sim_argumentViewBuiltin_over_bodies {Q : EvalCall → Prop} {P : EvalState → Prop} (ι : Insertion)
     {recp reco : EvalRec} (hans : Answers Q P ι recp reco) (hw : WriteClosed P)
     (hb : ∀ s, P s → ι.base ≤ s.needs.size) (hplan : ι.plan < ι.base)
-    (dc : DemandCalls Q) (hexec : AlgorithmExecution P ι recp reco) (b : Builtin) (a : Nat) :
+    (dc : DemandCalls Q) (hexec : AlgorithmExecutionReached P ι recp reco) (b : Builtin) (a : Nat) :
     Sim P ι (shiftCounted ι.site)
       (evalStep (evalStep recp) (shiftCall ι.site (.evalArgumentViewBuiltin b a)))
       (evalStep (evalStep reco) (.evalArgumentViewBuiltin b a)) := by
@@ -1075,12 +1111,13 @@ theorem sim_argumentViewBuiltin_over_bodies {Q : EvalCall → Prop} {P : EvalSta
 
 /-- **`consumer_after_bind` WITHOUT `hbodies`**: the consumer over the binder's body, its other requests answered by
     the bodies of this module. What remains are the recursive premises `hkeep`/`hrec` on a domain holding the binder's
-    and the bodies' requests, `WriteClosed P`, and the `.Algorithm` route's execution. -/
+    and the bodies' requests, `WriteClosed P`, and the `.Algorithm` route's execution at the
+    cells a demand computes. -/
 theorem consumer_after_bodies (ι : Insertion) (Q : EvalCall → Prop) (P : EvalState → Prop) (recp reco : EvalRec)
     (hkeep : ∀ c, Q c → Keeps P (reco c))
     (hrec : ∀ c, Q c → Simulates P (embed ι) (fun o₁ o₂ => o₂ = Except.map (shiftRet ι.site c) o₁)
       (recp (shiftCall ι.site c)) (reco c))
-    (bc : BodyCalls Q) (hexec : AlgorithmExecution P ι recp reco) (hw : WriteClosed P)
+    (bc : BodyCalls Q) (hexec : AlgorithmExecutionReached P ι recp reco) (hw : WriteClosed P)
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     (env : ValEnv) (hbinder : KatLang.HeapInsertionBinderExits.BinderCalls Q b metadata args ctx env)
     (hplan : ι.plan < ι.base) (hb : ∀ s, P s → ι.base ≤ s.needs.size)
@@ -1109,8 +1146,8 @@ theorem consumer_after_bodies_framed (ι : Insertion) (Q : EvalCall → Prop) (r
       AnyState ι (shiftCounted ι.site)
       (evalStep (evalStep recp) (shiftCall ι.site (.applyBuiltinCountedSequence b metadata args ctx env)))
       (evalStep (evalStep reco) (.applyBuiltinCountedSequence b metadata args ctx env)) :=
-  consumer_after_bodies ι Q (Framed ι.base ι.plan) recp reco hkeep hrec bc hexec (writeClosed_framed ι.base ι.plan)
-    b metadata args ctx env hbinder hplan (fun _ hs => hs.base_le)
+  consumer_after_bodies ι Q (Framed ι.base ι.plan) recp reco hkeep hrec bc hexec.reached
+    (writeClosed_framed ι.base ι.plan) b metadata args ctx env hbinder hplan (fun _ hs => hs.base_le)
     (KatLang.HeapInsertionInvariant.consumerAdmissible_framed ι.base ι.plan)
     (fun _ => cellInputsBlind_framed ι.base ι.plan)
 
