@@ -14,10 +14,14 @@ namespace KatLang.Tests;
 /// empty cache, a failure after a publication and the pre-publication control. The existing
 /// neutral, payload and count guards of the three artifacts are unchanged. A corpus may also guard
 /// reviewed ADDITIONAL cases, each admitted here by id with its class
-/// (<see cref="Pilot.AdditionalCases"/>): the language specification has four, the AR-R1 witness
+/// (<see cref="Pilot.AdditionalCases"/>): the language specification has eight, the AR-R1 witness
 /// HP-32a promoted to portable conformance (2026-12-05), a second success with entries, the
-/// Option K witness (2026-12-06), a second failure before any publication, and HP-32a's controls
-/// HP-32f and HP-32g promoted beside it (2026-12-07), two more failures before any publication.
+/// Option K witness (2026-12-06), a second failure before any publication, HP-32a's controls
+/// HP-32f and HP-32g promoted beside it (2026-12-07), two more failures before any publication, and
+/// four Option S sites (2026-12-08): three successes with entries (the map callback,
+/// the forwarded callable and the extension step publish the receiver's callee <c>Ref</c> once, when
+/// the runtime alias is first used) and one success with an empty cache (the inline
+/// <c>(R.Algorithm)(1)</c> step's route reads only its receiver's identity).
 ///
 /// <para>Three publication states are kept apart everywhere (<see cref="CachePublicationState"/>):
 /// NO observation (no guard; Lean <c>none</c>), a completed run with an EMPTY cache (<c>some 0</c>)
@@ -70,10 +74,17 @@ public class CachePublicationPilotTests
             // before it publishes.
             // HP-32a's controls HP-32f (`v + 0`) and HP-32g (the dot form `Box.Algorithm(5)`), promoted beside it
             // (2026-12-07): A's reuse is refused with [A, exported] before P or Q publishes.
+            // The Option S sites (2026-12-08): a map callback, a forwarded callable and an extension step through the
+            // runtime alias A = R.Algorithm publish Ref once, when A is first used, and never R or A; the inline
+            // `(R.Algorithm)(1)` step establishes its route from y's identity alone, so nothing is published.
             [("algorithm-route-argument-count-permits-binding-reuse", CachePilotCase.SuccessWithEntries),
              ("algorithm-route-value-use-refuses-binding-reuse", CachePilotCase.FailureBeforePublication),
              ("algorithm-route-dot-form-refuses-binding-reuse", CachePilotCase.FailureBeforePublication),
-             ("exported-property-refused-through-callable-of-its-own-call", CachePilotCase.FailureBeforePublication)]),
+             ("exported-property-refused-through-callable-of-its-own-call", CachePilotCase.FailureBeforePublication),
+             ("runtime-alias-map-callback-projects-when-applied", CachePilotCase.SuccessWithEntries),
+             ("runtime-alias-forwarded-callable-projects-when-called", CachePilotCase.SuccessWithEntries),
+             ("loop-step-extension-runtime-alias-projects-when-the-step-runs", CachePilotCase.SuccessWithEntries),
+             ("loop-step-inline-algorithm-route-projects-receiver-at-setup", CachePilotCase.SuccessWithEmptyCache)]),
         Generated => new(
             SemanticGeneratedLeanArtifactTests.CachePilotCases(),
             SemanticGeneratedLeanArtifactTests.GenerateArtifact,
@@ -146,6 +157,16 @@ public class CachePublicationPilotTests
         "#guard cacheEntries case_algorithm_route_dot_form_refuses_binding_reuse \"P\" == some 0|#guard cacheEntries case_algorithm_route_dot_form_refuses_binding_reuse \"Q\" == some 0|#guard cacheTotal case_algorithm_route_dot_form_refuses_binding_reuse == some 0")]
     [InlineData(Spec, "exported-property-refused-through-callable-of-its-own-call", CachePilotCase.FailureBeforePublication, "err unknownName",
         "#guard cacheEntries case_exported_property_refused_through_callable_of_its_own_call \"P\" == some 0|#guard cacheTotal case_exported_property_refused_through_callable_of_its_own_call == some 0")]
+    // The Option S sites (2026-12-08): the receiver's callee Ref published once when the runtime alias A is first used,
+    // the aliases R and A watched at zero; the inline (R.Algorithm)(1) step publishes nothing, Ref watched at zero.
+    [InlineData(Spec, "runtime-alias-map-callback-projects-when-applied", CachePilotCase.SuccessWithEntries, "ok raw=S[L[], 2, 3] n=1",
+        "#guard cacheEntries case_runtime_alias_map_callback_projects_when_applied \"A\" == some 0|#guard cacheEntries case_runtime_alias_map_callback_projects_when_applied \"R\" == some 0|#guard cacheEntries case_runtime_alias_map_callback_projects_when_applied \"Ref\" == some 1|#guard cacheTotal case_runtime_alias_map_callback_projects_when_applied == some 1")]
+    [InlineData(Spec, "runtime-alias-forwarded-callable-projects-when-called", CachePilotCase.SuccessWithEntries, "ok raw=S[0, 2, 3] n=1",
+        "#guard cacheEntries case_runtime_alias_forwarded_callable_projects_when_called \"A\" == some 0|#guard cacheEntries case_runtime_alias_forwarded_callable_projects_when_called \"R\" == some 0|#guard cacheEntries case_runtime_alias_forwarded_callable_projects_when_called \"Ref\" == some 1|#guard cacheTotal case_runtime_alias_forwarded_callable_projects_when_called == some 1")]
+    [InlineData(Spec, "loop-step-extension-runtime-alias-projects-when-the-step-runs", CachePilotCase.SuccessWithEntries, "ok raw=S[5, 6, 3] n=1",
+        "#guard cacheEntries case_loop_step_extension_runtime_alias_projects_when_the_step_runs \"A\" == some 0|#guard cacheEntries case_loop_step_extension_runtime_alias_projects_when_the_step_runs \"R\" == some 0|#guard cacheEntries case_loop_step_extension_runtime_alias_projects_when_the_step_runs \"Ref\" == some 1|#guard cacheTotal case_loop_step_extension_runtime_alias_projects_when_the_step_runs == some 1")]
+    [InlineData(Spec, "loop-step-inline-algorithm-route-projects-receiver-at-setup", CachePilotCase.SuccessWithEmptyCache, "ok raw=S[1, 2] n=1",
+        "#guard cacheEntries case_loop_step_inline_algorithm_route_projects_receiver_at_setup \"R\" == some 0|#guard cacheEntries case_loop_step_inline_algorithm_route_projects_receiver_at_setup \"Ref\" == some 0|#guard cacheTotal case_loop_step_inline_algorithm_route_projects_receiver_at_setup == some 0")]
     // SEM-2C generated cases (identity-prelude base members; the alpha-rename member guards the total).
     [InlineData(Generated, "sem2b/v2/sys/cache/0", CachePilotCase.SuccessWithEntries, "ok raw=S[L[1, 1], 997] n=2",
         "#guard cacheEntries case_sem2b_2Fv2_2Fsys_2Fcache_2F0 \"v1\" == some 1|#guard cacheTotal case_sem2b_2Fv2_2Fsys_2Fcache_2F0 == some 1|#guard cacheTotal case_sem2b_2Fv2_2Fsys_2Fcache_2F0_alpha == some 1")]

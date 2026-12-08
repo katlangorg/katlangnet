@@ -685,8 +685,11 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
     // `algorithm-route-argument-count-permits-binding-reuse` (2026-12-05) added its `Cap(meta r)`, 53 since
     // `exported-property-refused-through-callable-of-its-own-call` (2026-12-06) added its own, 55 since HP-32a's portable
     // controls `algorithm-route-value-use-refuses-binding-reuse` and `algorithm-route-dot-form-refuses-binding-reuse`
-    // (2026-12-07) added theirs, and 58 with the three `loop-step-runtime-alias-*` cases of Option S (2026-12-07).
-    private const int ExpectedCorpusMetaBinderGroups = 58;
+    // (2026-12-07) added theirs, 58 with the three `loop-step-runtime-alias-*` cases of Option S (2026-12-07), and 62
+    // with Option S's four further sites (2026-12-08): `runtime-alias-map-callback-projects-when-applied`,
+    // `runtime-alias-forwarded-callable-projects-when-called`, `loop-step-extension-runtime-alias-projects-when-the-step-runs`
+    // and `loop-step-inline-algorithm-route-projects-receiver-at-setup`.
+    private const int ExpectedCorpusMetaBinderGroups = 62;
 
     /// <summary>
     /// Coverage ratchet of the LanguageSpec groups: the counts may only be raised (or lowered in a reviewed diff that

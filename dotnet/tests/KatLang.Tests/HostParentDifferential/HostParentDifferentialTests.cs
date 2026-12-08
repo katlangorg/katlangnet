@@ -131,11 +131,13 @@ public class HostParentDifferentialTests
     /// 2026-12-08, option 4) turned DECON-CACHE-2's HP-15a…e into comparable failures, refused in both engines; their
     /// constructed-anew twins HP-15f…j and the declaration structure rules' witnesses and controls HP-42 raise the comparable
     /// floor to 429, the pre-wired floor to 137 (HP-42g) and, with the twins' and HP-42a/e/f/g/h/i's successes, the
-    /// success-cache-guard floor to 471.)
+    /// success-cache-guard floor to 471. The bare-first order of the host-built `.Algorithm` member route HP-35m and its
+    /// source control HP-35n (2026-12-08) raise the comparable floor to 431 and, with their two successes, the
+    /// success-cache-guard floor to 475; neither has a pre-wired parent.)
     /// </summary>
-    private const int MinimumComparableCases = 429;
+    private const int MinimumComparableCases = 431;
     private const int MinimumComparableCasesWithPreWiredParents = 137;
-    private const int MinimumSuccessCacheGuards = 471;
+    private const int MinimumSuccessCacheGuards = 475;
 
     private const string ComparableMetric = "comparable";
     private const string PreWiredMetric = "pre-wired";
@@ -478,8 +480,8 @@ public class HostParentDifferentialTests
         // HP-25q/s, the nine successful host-built `.Algorithm` member routes and their source controls in HP-35,
         // the three admitted written-target controls HP-36e/f/g, the eight admitted declaration-field controls
         // HP-37d/e/g/h/k/l/m/n, the five successful controls HP-33n and HP-38e…h, Option K's two successful controls HP-39b/c,
-        // and the member duplicate refusal's five controls HP-40m…q.
-        const int MinimumStructuralGuards = 219;
+        // the member duplicate refusal's five controls HP-40m…q, and the bare-first order HP-35m and its source control HP-35n.
+        const int MinimumStructuralGuards = 221;
 
         var cases = HostParentDifferentialCorpus.AllCases();
         var lines = GenerateArtifact(cases).Split('\n');
@@ -2348,7 +2350,7 @@ public class HostParentDifferentialTests
     public void ExposureJudgment_IsGuardedOnExactlyTheSourceWitnesses()
     {
         var cases = HostParentDifferentialCorpus.AllCases();
-        Assert.Equal(98, ReviewedExposureJudged.Length);
+        Assert.Equal(99, ReviewedExposureJudged.Length);
         Assert.Equal(92, ReviewedExposureLocalOnly.Length);
         Assert.Empty(ExposureJudgmentCohortViolations(cases, ReviewedExposureJudged, ReviewedExposureLocalOnly));
 
@@ -2443,7 +2445,7 @@ public class HostParentDifferentialTests
         string[] invokeSites = ["HP-28a", "HP-28b", "HP-28c", "HP-28d", "HP-28e", "HP-28g", "HP-28h"];
         string[] algorithmRoute = ["HP-32a", "HP-32b", "HP-32c", "HP-32d", "HP-32e", "HP-32f", "HP-32g", "HP-32h", "HP-32i"];
         // The ordinary-source controls of the host-built `.Algorithm` member routes (no local-only member).
-        string[] algorithmMemberRoute = ["HP-35k", "HP-35l"];
+        string[] algorithmMemberRoute = ["HP-35k", "HP-35l", "HP-35n"];
         // Option K's worksheet and its two successful controls (G reads F's y in each).
         string[] optionK = ["HP-39a", "HP-39b", "HP-39c"];
         // Every judged program of HP-19 to HP-28 declares a member that reads an enclosing parameter (A, Mk, Z, G, H, Sub,

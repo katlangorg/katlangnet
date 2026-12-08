@@ -5,7 +5,7 @@ namespace KatLang.Tests;
 
 /// <summary>
 /// A HOST-BUILT RUNTIME-ROW ALIAS WHOSE <c>.Algorithm</c> ROUTE SELECTS A DECLARED MEMBER (HP-35, December 2026): the
-/// C# side of the host-parent cases HP-35a to HP-35l, which the generated <c>CoreTests/HostParentDifferential.lean</c>
+/// C# side of the host-parent cases HP-35a to HP-35n, which the generated <c>CoreTests/HostParentDifferential.lean</c>
 /// compares with Lean on every outcome and cache entry (<see cref="HostParentDifferentialTests"/>), and whose Lean route
 /// decision and origin binding <c>CoreTests/AliasForwarding.lean</c> pins (<c>aliasStepIsRuntime</c> and
 /// <c>aliasOriginBinding?</c> over the same shapes).
@@ -53,9 +53,9 @@ public class AlgorithmMemberAliasRouteTests
     public static TheoryData<string, bool> RuntimeRowCases() => new()
     {
         { "HP-35a", true }, { "HP-35b", true }, { "HP-35c", true }, { "HP-35d", true }, { "HP-35e", true },
-        { "HP-35f", true }, { "HP-35g", true }, { "HP-35h", true }, { "HP-35i", true }, { "HP-35j", true },
+        { "HP-35f", true }, { "HP-35g", true }, { "HP-35h", true }, { "HP-35i", true }, { "HP-35j", true }, { "HP-35m", true },
         // The source controls: the front end's verdict makes the declared member's edge a static path.
-        { "HP-35k", false }, { "HP-35l", false },
+        { "HP-35k", false }, { "HP-35l", false }, { "HP-35n", false },
     };
 
     [Theory]
@@ -93,6 +93,8 @@ public class AlgorithmMemberAliasRouteTests
         { "HP-35j", "runtime", "err type" },
         { "HP-35k", "", "ok raw=6 n=1" },
         { "HP-35l", "", "ok raw=S[1, 1, 1] n=3" },
+        { "HP-35m", "static", "ok raw=S[1, 2, 1] n=3" },
+        { "HP-35n", "", "ok raw=S[1, 2, 1] n=3" },
     };
 
     [Theory]
@@ -155,6 +157,32 @@ public class AlgorithmMemberAliasRouteTests
         Assert.Equal(1, observation.PublishedTotal);
         var (_, budget) = Evaluator.RunCountedObserved(CaseOf(id).Program, enableOptimizations: false);
         Assert.Equal(1, budget.TickCount);
+    }
+
+    /// <summary>
+    /// The same rows bare first (HP-35m, 2026-12-08; HP-35n is its source control): the bare <c>A</c> is the first to
+    /// decide the host-built row's route, through the VALUE chase, and publishes under Box's <c>Algorithm</c> (1). The
+    /// explicit <c>A()</c> after it is a FRESH call (2, OD-E) that leaves that entry in place, so <c>Box.Algorithm</c>
+    /// reads 1: <c>(1, 2, 1)</c> with two ticks and one entry, none under <c>A</c>, on the generic evaluator and the
+    /// forced async twin alike. In the call-first order (HP-35d) the call establishes the entry and both reads reuse it.
+    /// </summary>
+    [Theory]
+    [InlineData("HP-35m")]
+    [InlineData("HP-35n")]
+    public async Task BareReadFirst_PublishesUnderTheMember_AndTheCallAfterItIsFresh(string id)
+    {
+        var observation = HostParentDifferentialHarness.Observe(CaseOf(id));
+        Assert.Equal("ok raw=S[1, 2, 1] n=3", observation.Neutral);
+        Assert.Equal(1, observation.Published("Algorithm"));
+        Assert.Equal(0, observation.Published("A"));
+        Assert.Equal(1, observation.PublishedTotal);
+
+        var (_, budget) = Evaluator.RunCountedObserved(CaseOf(id).Program, enableOptimizations: false);
+        Assert.Equal(2, budget.TickCount);
+        var (_, twinBudget) = await Evaluator.RunCountedObservedAsync(CaseOf(id).Program,
+            zeroArgPropertyResultCache: new Evaluation.Caching.RunScopedAsyncZeroArgPropertyResultCache());
+        Assert.True(twinBudget.IsAsynchronousRun);
+        Assert.Equal(2, twinBudget.TickCount);
     }
 
     private static EvalError Unwrap(EvalError error)

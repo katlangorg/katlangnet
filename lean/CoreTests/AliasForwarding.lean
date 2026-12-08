@@ -840,8 +840,8 @@ def afFrameError (row : KatLang.Expr) : Option Error :=
 -- not the intrinsic. The origin binding (`aliasOriginBinding?`, which names the binding `A()`
 -- publishes under, OD-E / CACHE-PUB-1) is Box's own `Algorithm` member, for a dotted receiver
 -- `Outer.Box` too; a miss and a branch-only member have none. Lean models no front-end verdict, so
--- these steps are those of the host-built cases HP-35a to HP-35j AND of the source controls
--- HP-35k/l (C# `AliasTargetRows.IsRuntimeRow`: a source edge whose receiver declares the member is a
+-- these steps are those of the host-built cases HP-35a to HP-35j and HP-35m and of the source controls
+-- HP-35k/l/n (C# `AliasTargetRows.IsRuntimeRow`: a source edge whose receiver declares the member is a
 -- static path that asks no route; a host-built one asks `NavigateRoute` → `IsAlgorithmIntrinsicEdge`,
 -- `AlgorithmMemberAliasRouteTests`). The outcomes and cache entries of every HP-35 case are
 -- compared in the generated `CoreTests/HostParentDifferential.lean`.

@@ -406,6 +406,77 @@
     "explanation": "The step's callee is resolved when the first iteration projects it, after `repeat` has demanded its count. The count's `tick()` returns 1, the projection evaluates the receiver of `y` and its `tick()` (2), and the row's `tick()` returns 3. One iteration of `K` gives 2."
   },
   {
+    "id": "loop-step-extension-runtime-alias-projects-when-the-step-runs",
+    "category": "item-supply-vs-value",
+    "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(5.A(), 0), repeat(5.A(), tick()), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(5, 6, 3)"
+      }
+    ],
+    "expectedRaw": "S[5, 6, 3]",
+    "expectedEmittedCount": 1,
+    "expectedCachePublications": {
+      "R": 0,
+      "A": 0,
+      "Ref": 1
+    },
+    "probes": [
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  [1, 2].map(A), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "ok raw=S[L[2, 3], 1] n=1"
+      },
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  5.A(), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "ok raw=S[6, 2] n=1"
+      },
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(5.K(), 0), repeat(5.K(), tick()), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "ok raw=S[5, 6, 2] n=1"
+      }
+    ],
+    "explanation": "`5` has no member `A`, so `5.A()` falls back to the alias `A`, which becomes the step's callee. Setting up a loop establishes that callee without resolving it: `repeat(5.A(), 0)` returns 5, and `y`'s receiver does not run. The second `repeat` demands its count first (`tick()` is 1). Its first iteration resolves `A` and projects `y`: `Mark`'s `tick()` is 2, `Ref` is read once, and one iteration of `K` gives 6. The row's `tick()` is 3.",
+    "notes": "Lean/C# differential regression at an Option S site (2026-12-08). Before Option S (61e70712) C# projected `y` while it set up the first loop, so the second count was 2: the synchronous engines gave S[5, 7, 3] and the asynchronous ones threw UnreachableException (META-S3-0b). Lean gives S[5, 6, 3]. The probes: `[1, 2].map(A)`, a dot fallback that passes `A` to `map` (formerly S[L[2, 3], 2]), the direct call `5.A()`, which projects `y` before the row's `tick()` (unchanged), and the plain `K`, a control that always agreed."
+  },
+  {
+    "id": "loop-step-inline-algorithm-route-projects-receiver-at-setup",
+    "category": "item-supply-vs-value",
+    "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  repeat((R.Algorithm)(1), 0), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(1, 2)"
+      }
+    ],
+    "expectedRaw": "S[1, 2]",
+    "expectedEmittedCount": 1,
+    "expectedCachePublications": {
+      "R": 0,
+      "Ref": 0
+    },
+    "probes": [
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(A(1), 0), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "ok raw=S[1, 1] n=1"
+      },
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  repeat((R.Algorithm)(1), tick()), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "ok raw=S[3, 3] n=1"
+      },
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nG(f) = 0\nF(y) = {\n  R = y\n  G(R.Algorithm), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "ok raw=S[0, 1] n=1"
+      },
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nBox(k) = {\n  public Algorithm(z) = z * 10\n  k\n}\nF(y) = {\n  R = y\n  repeat((R.Algorithm)(1), 0), tick()\n}\nF(Mark(tick(), Cap(Box(0))).Algorithm)",
+        "expectedNeutral": "ok raw=S[1, 2] n=1"
+      }
+    ],
+    "explanation": "The written step `(R.Algorithm)(1)` is an invocation of its own. Setting up the loop establishes its route first: whether `R` declares a member `Algorithm` or the `.Algorithm` intrinsic applies. That decision resolves `R`, the runtime receiver `y`, so `Mark` runs its `tick()` (1) even though the loop runs no iteration, and the row's `tick()` is 2. The route needs only `y`'s identity, so `Ref` is not read. Through an alias `A = R.Algorithm` the step's callee is established without resolving it, and nothing runs (the first probe).",
+    "notes": "Lean/C# agreement at the edge of Option S (2026-12-08), unchanged by it in both engines: establishing a plan's route may demand a runtime-projection receiver (CR-13, D-4), while an alias's supply projects nothing. The probes: the alias form (S[1, 1]; before Option S C# gave S[1, 2] and threw UnreachableException on the asynchronous engines), a counted step whose route is established before `repeat` demands its count (S[3, 3], against S[2, 3] through the alias in `loop-step-runtime-alias-callee-projects-when-the-step-runs`), a supplied link that nothing calls (S[0, 1]) and a receiver that declares `Algorithm` (S[1, 2])."
+  },
+  {
     "id": "loop-step-family-no-match-is-ordinary",
     "category": "conditionals",
     "source": "F(0) = 1\nF(1) = 2\nrepeat(F(5), 1)",

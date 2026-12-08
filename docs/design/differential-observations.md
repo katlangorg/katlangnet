@@ -35,7 +35,7 @@ evaluators again. Each `structural` guard on a host-parent success runs the plai
 evaluator once. The first four artifacts also emit the KL-06 cache observation
 (`CacheObservationDefinitions`): the host-parent artifact guards it on every
 case, the other three on a pilot each: four cases, one per class, and in the
-language specification four reviewed additions (§ Cache publications). The
+language specification eight reviewed additions (§ Cache publications). The
 hand-maintained `lean/CoreTests/PlannedLoopPublications.lean` embeds the same
 definitions for the F01 loop cases (`PlannedLoopPublicationTests` checks its text).
 A sixth generated artifact, `lean/CoreTests/PlannedLoopTempFamily.lean`
@@ -462,6 +462,22 @@ reason since the owner decision of 2026-12-07), so the run completes with an
 empty cache. `Pilot.AdditionalCases` admits both by id and class. Of
 the eight programs the language specification's pilot guards, three complete
 with entries and five complete with an empty cache.
+
+**Four more reviewed additions (2026-12-08).** The language-specification
+pilot also guards four sites of Option S (§ Supply-time route classification,
+*Further sites*). Three are
+`Ref=1 R=0 A=0`, further successes with entries:
+`runtime-alias-map-callback-projects-when-applied`,
+`runtime-alias-forwarded-callable-projects-when-called` and
+`loop-step-extension-runtime-alias-projects-when-the-step-runs` publish the
+receiver's callee `Ref` once, when the runtime alias `A = R.Algorithm` is first
+used, and neither alias owns an entry (OD-E). The fourth,
+`loop-step-inline-algorithm-route-projects-receiver-at-setup`, is `Ref=0 R=0`,
+a further success with an empty cache: the inline `(R.Algorithm)(1)` step
+establishes its route from its receiver's identity, and the step never runs.
+`Pilot.AdditionalCases` admits all four by id and class. Of the twelve
+programs the language specification's pilot guards, six complete with entries
+and six with an empty cache; five of the twelve fail.
 
 **Census (2026-11-20, scratch run, not part of the suite).** Every
 Lean-comparable program of the three corpora was observed on the C# routes and by
@@ -1755,8 +1771,10 @@ on 81.
 Since 2026-12-08 the eight correctly classified controls of HP-19 and HP-20 are judged as well: HP-19g, n, r, s, t
 and w (the retained-cell witness, its lazy form, the forwarded list in three row orders and the member witness) and
 HP-20c and g (the open witness and the exported member of a local-only provider). Each declares a local-only member
-that reads an enclosing parameter (`A`, `Mk`, `Z`, `G` or `H`), so each also guards the control. The artifact now
-guards `exposureAgrees` on 95 programs and the control on 89; no case, observation or other guard changed. The 27
+that reads an enclosing parameter (`A`, `Mk`, `Z`, `G` or `H`), so each also guards the control. The artifact then
+guarded `exposureAgrees` on 95 programs and the control on 89; no case, observation or other guard changed. Later
+that day HP-25u…w were judged with a local-only member and HP-35n (§ Host-built `.Algorithm` member routes)
+without one: the artifact now guards `exposureAgrees` on 99 programs and the control on 92. The 27
 other HP-19 and HP-20 trees are mis-exposed or renamed and stay unjudged; the scratch recount of 2026-12-08 found
 the judgment false on every one of them (ledger E-18.12). The comparison cannot select its own cohort, because it
 also accepts 92 host-built trees whose carried metadata happens to match the derivation (HP-29c among them). Two
@@ -2004,7 +2022,7 @@ the same edge is a runtime row. C#'s chase decides it during the run (`NavigateR
 a declared member is a static step and only a structural miss takes the intrinsic. Lean's alias step decides it the same
 way (`aliasStepIsRuntime` → `aliasRouteIsIntrinsicWith` → `selectDotEdge`). Lean models no front-end verdict, so it
 takes this step for the source controls too. The binding a call through `A` publishes under is the origin binding (C#
-`AliasOriginBinding`, Lean `aliasOriginBinding?`). The host-parent cases HP-35a…l compare outcome, payload, value
+`AliasOriginBinding`, Lean `aliasOriginBinding?`). The host-parent cases HP-35a…n compare outcome, payload, value
 identity and named cache entries:
 
 - HP-35a and HP-35b: a declared callable `Algorithm(k) = k + 1` and a declared value `Algorithm = 7`. The route selects
@@ -2021,13 +2039,18 @@ identity and named cache entries:
   and `Box` is published.
 - HP-35k and HP-35l: the ordinary-source controls of HP-35a and HP-35d, judged by `exposureAgrees`. They give the same
   values and entries over the static path.
+- HP-35m and HP-35n (2026-12-08): HP-35d's rows read bare first, `A, A(), Box.Algorithm`, host-built and as
+  ordinary source (judged by `exposureAgrees`). The bare `A` is the first to decide the route, through the value chase,
+  and publishes under Box's `Algorithm`; the explicit `A()` after it is a fresh call that leaves that entry in place
+  (OD-E): 1, 2, 1 with two ticks and one entry, none under `A`. Call first (HP-35d) gives 1, 1, 1 with one tick.
 
 Both engines agree on every case. `AlgorithmMemberAliasRouteTests` checks the C# observations.
 
-- every host case's edge is a runtime row and neither source control's is;
-- the run-level settled route decisions are the same on the generic evaluator and the forced async twin. HP-35a…f and
-  HP-35i each have one static decision and HP-35j one runtime decision. In HP-35g and HP-35h the decision depends on
-  access to a local-only member, which prevents settlement. The two source controls take the static path directly;
+- every host case's edge is a runtime row and none of the source controls' is;
+- the run-level settled route decisions are the same on the generic evaluator and the forced async twin. HP-35a…f,
+  HP-35i and HP-35m each have one static decision and HP-35j one runtime decision. In HP-35g and HP-35h the decision
+  depends on access to a local-only member, which prevents settlement. The three source controls take the static path
+  directly;
 - the rejections' payloads and the publications.
 
 `CoreTests/AliasForwarding.lean` (§ HP-35) guards Lean's route decision: static for a declared member, also through
@@ -2078,6 +2101,44 @@ identity-only). After D1 settles the declared-member route, a fresh callee cell 
 After a step limit becomes terminal, fresh classification observes the limit and the installed cell stays in place.
 The same suite covers a runtime alias reached through a receiver's member and host cancellation during a required
 projection. An unused step leaves its receiver's `Stop` uncalled.
+
+**Further sites (2026-12-08).** The differentials also cover sites that the cases above leave unguarded: a
+`map` callback, a forwarded callable, an extension-fallback callee and the inline route `(R.Algorithm)(1)`. Each program
+passes `y = Mark(tick(), Cap(Ref())).Algorithm` with `Ref = Cap(K(1))` and `K(x) = x + 1`, and each row ends with
+`tick()`, so its value shows how many receiver projections ran before it. In a scratch differential, Lean and current
+C# agreed on every program below and on each case's probes. The maintained Lean guards cover the four programs,
+and `KatLangArityLaws/SupplyTimeClassificationGuards.lean` checks their final tick counts. The values in brackets are
+the synchronous results from a scratch build that restored the supply-time classification from before Option S
+(`61e70712^`). Its asynchronous engines threw `UnreachableException` in the first three programs:
+
+- a map callback, `map([], A), map([tick(), tick()], A)[1], tick()`: `S[L[], 2, 3]` [`S[L[], 3, 3]`]. The empty map
+  applies nothing. The indexed lazy map evaluates its element first (1), and applying `A` then projects `y` (2).
+- a forwarded callable, `Pass(A), Fwd(A, tick()), tick()`: `S[0, 2, 3]` [`S[0, 3, 3]`]. `Pass(f) = G(f)` forwards
+  to the unused parameter of `G(f) = 0`. `Fwd(f, t) = Use(f, t)` forwards to `Use(f, t) = if(t > 0, f(t), 0)`,
+  which reads `t` (1) before its call projects `y` (2).
+- extension fallback, `repeat(5.A(), 0), repeat(5.A(), tick()), tick()`: `S[5, 6, 3]` [`S[5, 7, 3]`]. `5` has no
+  member `A`, so `5.A()` calls the alias. The unused first loop projects nothing; the second demands its count (1)
+  before its first iteration projects `y` (2).
+- the inline route, `repeat((R.Algorithm)(1), 0), tick()`: `S[1, 2]` [the same]. Setting up the loop establishes the
+  written step's route, and that decision projects `y` although no iteration runs (CR-13, D-4). Through the alias
+  `A = R.Algorithm` the same loop gives `S[1, 1]`. A counted inline step, `repeat((R.Algorithm)(1), tick()), tick()`,
+  gives `S[3, 3]`, where the alias form gives RS's `S[2, 3]`.
+
+No alias owns a cache entry. The receiver's callee `Ref` is published once, when the alias is first used, and not at
+all in the inline case, whose route reads only `y`'s identity. The canonical cases
+`runtime-alias-map-callback-projects-when-applied` and `runtime-alias-forwarded-callable-projects-when-called`
+(`conformance/features/runtime-aliases.json`) and `loop-step-extension-runtime-alias-projects-when-the-step-runs` and
+`loop-step-inline-algorithm-route-projects-receiver-at-setup` (`loop-steps.json`) pin the results, their probes and the
+publications (§ Cache publications). The rows X12–X12k of `RuntimeCallableAliasCorpusTests` run the sites, with
+asynchronous receivers and step limits, on the generic, optimized and asynchronous engines.
+`SupplyTimeClassificationTests` runs them through the public synchronous and asynchronous entry points with a
+genuinely asynchronous host operation `Pause`: an unused site never runs the receiver, and a used one runs it exactly
+once.
+
+HP-35's bare-first order is the host-parent pair HP-35m and HP-35n (§ Host-built `.Algorithm` member routes). A private
+declared `Algorithm` was probed the same way, host-built and as source: `A(5)` over `Algorithm(k) = k + 1`, and the
+ticking member read bare first. Each gave the same values, ticks and entries as its public counterpart in both engines,
+and the same C# route decisions. It takes the same route, so it was not added as a case.
 
 ## Planned-loop temp family (F01 follow-up)
 

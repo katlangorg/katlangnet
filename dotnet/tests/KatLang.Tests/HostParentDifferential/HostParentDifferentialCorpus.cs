@@ -62,7 +62,7 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// alias studies, HP-29 to HP-31, and of the `.Algorithm` route classification, HP-32, whose trees are the front end's
 /// own classification (except HP-29c, the host-built collision control of the unnamed alias's reuse reason), the duplicate-name refusal through unentered parent scopes, HP-33, the alias declaration rule's
 /// SYN witnesses and controls, HP-34, and the host-built runtime-row aliases whose `.Algorithm` route selects a declared
-/// member, HP-35, with two ordinary-source controls, the alias declaration rule's written-target comparison
+/// member, HP-35, with three ordinary-source controls, the alias declaration rule's written-target comparison
 /// constructor by constructor, HP-36, its declaration fields (kind, opens, own declarations), HP-37, the open walk's
 /// views of one admitted alias declaration, HP-38, Option K's worksheet with its two successful controls, HP-39,
 /// the duplicate refusal of a direct member selection, HP-40, the body admission's duplicate before a missing output,
@@ -1064,7 +1064,7 @@ public static class HostParentDifferentialCorpus
             // exposure judgment (`JudgesExposure`: the artifact also guards `exposureAgrees`, and its `eraseExposure`
             // control when the tree carries a local-only member). Every Classified program of HP-19 to HP-32 is judged:
             // HP-22 to HP-32 since December 2026, HP-19's and HP-20's eight correctly classified controls since 2026-12-08;
-            // so are HP-35's two source controls and HP-39.
+            // so are HP-35's three source controls and HP-39.
             void Judged(string id, string description, string source, params string[] watched)
                 => cases.Add(new(id, description, Classified(source), L(watched)) { JudgesExposure = true });
             static string With(string template, string rows) => template.Replace("{0}", rows, StringComparison.Ordinal);
@@ -1835,8 +1835,10 @@ public static class HostParentDifferentialCorpus
         // check follows the selection: a local-only member is read while its activation is attached (HP-35g) and refused through
         // an exported reader that detaches it (HP-35h), and a member declared only in branches is refused (HP-35i). A receiver
         // that declares no `Algorithm` takes the intrinsic route instead (HP-35j). HP-35k/l are rows of HP-35a/d written in
-        // ordinary source, where the front end makes the step static. `AlgorithmMemberAliasRouteTests` pins the C# route
-        // decisions, and `CoreTests/AliasForwarding.lean` the Lean route and origin of the same shape.
+        // ordinary source, where the front end makes the step static. HP-35m reads HP-35d's rows bare first, so the VALUE
+        // chase is the first to decide the route; HP-35n is its ordinary-source control.
+        // `AlgorithmMemberAliasRouteTests` pins the C# route decisions, and `CoreTests/AliasForwarding.lean` the Lean route
+        // and origin of the same shape.
         {
             static Algorithm.Alias Link(Expr receiver) => new(null, L<Expr>(), L<Property>(), Dot(receiver, "Algorithm"));
             static Algorithm.User Declaring(Algorithm member) => BodyWith([Public("Algorithm", member)], N(0));
@@ -1874,6 +1876,15 @@ public static class HostParentDifferentialCorpus
             cases.Add(new HostParentCase("HP-35l", "ordinary-source control of HP-35d: A(), Box.Algorithm, A over the static path (1, 1, 1)",
                 Classified("Box = {\n  public Algorithm = tick()\n}\nA = Box.Algorithm\nA(), Box.Algorithm, A"), L("A", "Algorithm"))
                 { ExpectedTickCount = 1, JudgesExposure = true });
+            // HP-35m/n (2026-12-08): HP-35d's rows BARE FIRST. The bare `A` decides the runtime row's route through the VALUE
+            // chase and publishes under Box's `Algorithm`; the explicit `A()` that follows is a fresh call (2) that leaves the
+            // entry in place, so `Box.Algorithm` reads 1 again: (1, 2, 1) with two ticks and one entry, never one under `A`.
+            // HP-35n is the ordinary-source control, over the static path.
+            cases.Add(new HostParentCase("HP-35m", "host-built A = Box.Algorithm read bare first: the bare A publishes under Box's Algorithm, A() is fresh (1, 2, 1)",
+                Rooted(Declaring(Body(Tick())), R("A"), Call("A"), Dot(R("Box"), "Algorithm")), L("A", "Algorithm")) { ExpectedTickCount = 2 });
+            cases.Add(new HostParentCase("HP-35n", "ordinary-source control of HP-35m: A, A(), Box.Algorithm over the static path (1, 2, 1)",
+                Classified("Box = {\n  public Algorithm = tick()\n}\nA = Box.Algorithm\nA, A(), Box.Algorithm"), L("A", "Algorithm"))
+                { ExpectedTickCount = 2, JudgesExposure = true });
         }
 
         // HP-36 (FWD-03). A and its copy B hold the same declaration in one level. The cases vary a target's

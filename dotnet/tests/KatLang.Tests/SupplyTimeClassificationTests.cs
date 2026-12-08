@@ -26,6 +26,18 @@ namespace KatLang.Tests;
 /// <c>loop-step-runtime-alias-callee-projects-when-the-step-runs</c> (RS), and the three-engine pins are the <c>X11*</c>
 /// rows of <see cref="RuntimeCallableAliasCorpusTests"/>.</para>
 ///
+/// <para><b>The other sites (2026-12-08).</b> The same supply-time classification runs wherever the alias is supplied:
+/// as a <c>map</c> callback, as a forwarded callable and as the fallback callee of an extension step <c>5.A()</c>
+/// (MapUnused, ForwardUnused and ExtensionUnused; used after an earlier effect in MapApplied, Forwarded and
+/// ExtensionStep). On 61e70712^, the code before the change, every one of them projected <c>y</c> at the supply: the
+/// synchronous routes gave the receiver's <c>tick()</c> before the earlier effects and the asynchronous ones threw. The
+/// conformance cases <c>runtime-alias-map-callback-projects-when-applied</c>,
+/// <c>runtime-alias-forwarded-callable-projects-when-called</c> and
+/// <c>loop-step-extension-runtime-alias-projects-when-the-step-runs</c> pin the Lean results and publications, and the
+/// <c>X12*</c> rows the three engines. InlineStep (<c>loop-step-inline-algorithm-route-projects-receiver-at-setup</c>)
+/// is the edge: the loop setup establishes the route of an inline <c>(R.Algorithm)(1)</c> step (D-4), which resolves
+/// <c>y</c> in both engines, before and after the change.</para>
+///
 /// <para><b>What did not.</b> A route decision that needs no projection is made at supply time exactly as before
 /// (<c>S1</c> stays identity-only), cancellation and terminal results keep their rules, and a callee cell is still
 /// published only after a successful transport (4fc09ff5). A cell that is now a runtime projection instead of
@@ -205,6 +217,123 @@ public class SupplyTimeClassificationTests
         F(1)
         """;
 
+    /// <summary>
+    /// MapUnused (an Option S site, 2026-12-08): <c>A</c> passed to <c>map</c> over an empty list, and to a <c>map</c>
+    /// whose <c>count</c> never applies it.
+    /// </summary>
+    private const string MapUnused = """
+        Cap(meta r) = r
+        Mark(t, v) = if(t >= 0, v, v)
+        Box(k) = k + 1
+        F(y) = {
+          R = y
+          A = R.Algorithm
+          map([], A), map([1, 2], A).count, tick()
+        }
+        F(Mark(tick(), Cap(Box(0))).Algorithm)
+        """;
+
+    /// <summary>ForwardUnused: <c>A</c> forwarded to a parameter that is never called, directly and through <c>Pass</c>.</summary>
+    private const string ForwardUnused = """
+        Cap(meta r) = r
+        Mark(t, v) = if(t >= 0, v, v)
+        Box(k) = k + 1
+        G(f) = 0
+        Pass(f) = G(f)
+        F(y) = {
+          R = y
+          A = R.Algorithm
+          G(A), Pass(A), tick()
+        }
+        F(Mark(tick(), Cap(Box(0))).Algorithm)
+        """;
+
+    /// <summary>ExtensionUnused: an unused loop step whose callee is <c>A</c> through the extension fallback <c>5.A()</c>.</summary>
+    private const string ExtensionUnused = """
+        Cap(meta r) = r
+        Mark(t, v) = if(t >= 0, v, v)
+        Box(k) = k + 1
+        F(y) = {
+          R = y
+          A = R.Algorithm
+          repeat(5.A(), 0), tick()
+        }
+        F(Mark(tick(), Cap(Box(0))).Algorithm)
+        """;
+
+    /// <summary>
+    /// MapApplied (the conformance case <c>runtime-alias-map-callback-projects-when-applied</c>): the empty <c>map</c>
+    /// never applies <c>A</c>; the second applies it to the element it evaluated first (1), which projects <c>y</c> (2).
+    /// </summary>
+    private const string MapApplied = """
+        Cap(meta r) = r
+        Mark(t, v) = if(t >= 0, v, v)
+        K(x) = x + 1
+        Ref = Cap(K(1))
+        F(y) = {
+          R = y
+          A = R.Algorithm
+          map([], A), map([tick(), tick()], A)[1], tick()
+        }
+        F(Mark(tick(), Cap(Ref())).Algorithm)
+        """;
+
+    /// <summary>
+    /// Forwarded (<c>runtime-alias-forwarded-callable-projects-when-called</c>): <c>Pass</c> forwards <c>f</c> to
+    /// <c>G</c>, which never calls it. <c>Fwd</c> forwards to <c>Use</c>, which reads <c>t</c> (1) and then
+    /// calls <c>f(t)</c>, projecting <c>y</c> (2).
+    /// </summary>
+    private const string Forwarded = """
+        Cap(meta r) = r
+        Mark(t, v) = if(t >= 0, v, v)
+        K(x) = x + 1
+        Ref = Cap(K(1))
+        G(f) = 0
+        Use(f, t) = if(t > 0, f(t), 0)
+        Pass(f) = G(f)
+        Fwd(f, t) = Use(f, t)
+        F(y) = {
+          R = y
+          A = R.Algorithm
+          Pass(A), Fwd(A, tick()), tick()
+        }
+        F(Mark(tick(), Cap(Ref())).Algorithm)
+        """;
+
+    /// <summary>
+    /// ExtensionStep (<c>loop-step-extension-runtime-alias-projects-when-the-step-runs</c>): the unused step projects
+    /// nothing; the running one demands its count (1) and its first iteration projects <c>y</c> (2).
+    /// </summary>
+    private const string ExtensionStep = """
+        Cap(meta r) = r
+        Mark(t, v) = if(t >= 0, v, v)
+        K(x) = x + 1
+        Ref = Cap(K(1))
+        F(y) = {
+          R = y
+          A = R.Algorithm
+          repeat(5.A(), 0), repeat(5.A(), tick()), tick()
+        }
+        F(Mark(tick(), Cap(Ref())).Algorithm)
+        """;
+
+    /// <summary>
+    /// InlineStep (<c>loop-step-inline-algorithm-route-projects-receiver-at-setup</c>, the edge of Option S): the written
+    /// step <c>(R.Algorithm)(1)</c> is an invocation whose route the loop setup establishes (D-4), and deciding it resolves
+    /// the runtime receiver <c>y</c>, so its <c>tick()</c> runs although no iteration does.
+    /// </summary>
+    private const string InlineStep = """
+        Cap(meta r) = r
+        Mark(t, v) = if(t >= 0, v, v)
+        K(x) = x + 1
+        Ref = Cap(K(1))
+        F(y) = {
+          R = y
+          repeat((R.Algorithm)(1), 0), tick()
+        }
+        F(Mark(tick(), Cap(Ref())).Algorithm)
+        """;
+
     /// <summary>R1 (the brief's source): <c>Pause</c> is a host operation.</summary>
     private const string R1 = """
         Cap(meta r) = r
@@ -254,6 +383,13 @@ public class SupplyTimeClassificationTests
         "D2" => D2,
         "D1i" => D1i,
         "S1" => S1,
+        "MapUnused" => MapUnused,
+        "ForwardUnused" => ForwardUnused,
+        "ExtensionUnused" => ExtensionUnused,
+        "MapApplied" => MapApplied,
+        "Forwarded" => Forwarded,
+        "ExtensionStep" => ExtensionStep,
+        "InlineStep" => InlineStep,
         _ => throw new ArgumentOutOfRangeException(nameof(id), id, null),
     };
 
@@ -378,6 +514,84 @@ public class SupplyTimeClassificationTests
         Assert.Equal(1, twin.Pauses);
     }
 
+    // ── The other Option S sites: a map callback, a forwarded callable, an extension step ─────────────────
+
+    /// <summary>
+    /// The same alias at the other sites that supply it without demanding it (2026-12-08): passed to <c>map</c> over an
+    /// empty list and to a <c>map</c> whose <c>count</c> never applies it, forwarded to parameters that are never called,
+    /// and the callee of an unused extension step <c>5.A()</c>. Nothing projects <c>y</c>, so the row's <c>tick()</c> is the
+    /// first on every route, and through the public <see cref="KatLangEngine.RunAsync"/> with that <c>tick()</c> passed
+    /// through a genuinely asynchronous host operation. Before Option S (61e70712^) the synchronous routes projected
+    /// <c>y</c> at the supply (the row's <c>tick()</c> was 2) and the asynchronous ones threw
+    /// <see cref="System.Diagnostics.UnreachableException"/>.
+    /// </summary>
+    [Theory]
+    [InlineData("MapUnused", "S[L[], 2, 1]")]
+    [InlineData("ForwardUnused", "S[0, 0, 1]")]
+    [InlineData("ExtensionUnused", "S[5, 1]")]
+    public async Task UnusedSite_SuppliesTheAlias_WithoutProjectingIt(string id, string expected)
+    {
+        var source = Fixture(id);
+        await AssertEveryRoute(source, "Success " + expected, $"ok {expected} n=1");
+
+        var paused = source.ReplaceLineEndings("\n").Replace(", tick()\n", ", Pause(tick())\n");
+        Assert.NotEqual(source.ReplaceLineEndings("\n"), paused);
+        var host = new PauseHost();
+        Assert.Equal("Success " + expected, Public(await KatLangEngine.RunAsync(paused, host.Options())));
+        Assert.Equal(1, host.Pauses);
+    }
+
+    /// <summary>
+    /// The sites when the alias IS used, after an earlier effect: <c>map</c> applies it after evaluating the element,
+    /// <c>Use</c> calls it after reading its <c>t</c>, and the extension step's first iteration resolves it after
+    /// <c>repeat</c> demanded its count. The receiver's effect runs exactly once, at that demand, on every route, and with
+    /// the receiver's <c>tick()</c> passed through a genuinely asynchronous host operation on the public
+    /// <see cref="KatLangEngine.RunAsync"/> and the forced twin. Before Option S the synchronous routes ran it at the
+    /// supply, ahead of the earlier effect (<c>S[L[], 3, 3]</c>, <c>S[0, 3, 3]</c> and <c>S[5, 7, 3]</c>), and the
+    /// asynchronous ones threw.
+    /// </summary>
+    [Theory]
+    [InlineData("MapApplied", "S[L[], 2, 3]", 3)]
+    [InlineData("Forwarded", "S[0, 2, 3]", 3)]
+    [InlineData("ExtensionStep", "S[5, 6, 3]", 3)]
+    public async Task UsedSite_ProjectsTheAlias_WhenItsCallableIsDemanded(string id, string expected, int ticks)
+        => await AssertReceiverRunsOnce(id, expected, ticks);
+
+    /// <summary>
+    /// The edge of Option S, unchanged by it: the written step <c>(R.Algorithm)(1)</c> is an invocation whose ROUTE the
+    /// loop setup establishes (CR-13, D-4), and deciding the route resolves <c>R</c>, the runtime receiver <c>y</c>. So
+    /// the receiver's <c>tick()</c> runs although the loop runs no iteration (<c>S[1, 2]</c>, as in Lean), and the
+    /// asynchronous routes await it there. Through the alias <c>A = R.Algorithm</c> the same unused step runs nothing
+    /// (L1i).
+    /// </summary>
+    [Fact]
+    public async Task InlineAlgorithmStep_EstablishesItsRoute_AtTheLoopSetup()
+        => await AssertReceiverRunsOnce("InlineStep", "S[1, 2]", ticks: 2);
+
+    // The fixture on every route, then with the receiver's tick() passed through Pause: synchronously, through the public
+    // asynchronous entry point and on the forced twin, each running the receiver exactly once.
+    private static async Task AssertReceiverRunsOnce(string id, string expected, int ticks)
+    {
+        await AssertEveryRoute(Fixture(id), "Success " + expected, $"ok {expected} n=1");
+        var source = Fixture(id).Replace("Mark(tick(),", "Mark(Pause(tick()),", StringComparison.Ordinal);
+        Assert.NotEqual(Fixture(id), source);
+
+        var synchronous = new PauseHost(asynchronous: false);
+        Assert.Equal("Success " + expected, Public(KatLangEngine.Run(source, synchronous.Options())));
+        Assert.Equal(1, synchronous.Pauses);
+
+        var host = new PauseHost();
+        Assert.Equal("Success " + expected, Public(await KatLangEngine.RunAsync(source, host.Options())));
+        Assert.Equal(1, host.Pauses);
+
+        var twin = new PauseHost();
+        var (result, budget) = await RunTwin(Parse(source, twin.Operations), twin.Operations);
+        Assert.True(budget.IsAsynchronousRun);
+        Assert.Equal($"ok {expected} n=1", Outcome(result));
+        Assert.Equal(ticks, budget.TickCount);
+        Assert.Equal(1, twin.Pauses);
+    }
+
     // ── A callee cell that is now a runtime projection: same demanded outcome ────────────────────────────
 
     /// <summary>
@@ -474,20 +688,23 @@ public class SupplyTimeClassificationTests
     /// <c>Stop</c> cancels the caller's own token when <c>y</c>'s receiver runs. An unused step never runs it, so the
     /// run succeeds with the token still live (before the change the synchronous run threw while setting the loop up,
     /// and the asynchronous one threw <see cref="System.Diagnostics.UnreachableException"/>); the plain step is the
-    /// control.
+    /// control. The other unused sites (2026-12-08) never run it either.
     /// </summary>
     [Theory]
-    [InlineData("L1i")]
-    [InlineData("L1m")]
-    [InlineData("L1p")]
-    public async Task UnusedStep_NeverRunsItsReceiver_SoItsCancellationNeverHappens(string id)
+    [InlineData("L1i", "S[1, 1]")]
+    [InlineData("L1m", "S[1, 1]")]
+    [InlineData("L1p", "S[1, 1]")]
+    [InlineData("MapUnused", "S[L[], 2, 1]")]
+    [InlineData("ForwardUnused", "S[0, 0, 1]")]
+    [InlineData("ExtensionUnused", "S[5, 1]")]
+    public async Task UnusedStep_NeverRunsItsReceiver_SoItsCancellationNeverHappens(string id, string expected)
     {
         var source = Fixture(id).Replace("Mark(tick(),", "Mark(Stop(0),", StringComparison.Ordinal);
         Assert.NotEqual(Fixture(id), source);
         foreach (var route in CancellationRoutes)
         {
             var host = new PauseHost(asynchronous: route is "RunAsync" or "twin");
-            Assert.Equal("ok S[1, 1]", await RunCancellable(route, source, host));
+            Assert.Equal("ok " + expected, await RunCancellable(route, source, host));
             Assert.False(host.Cancellation.IsCancellationRequested, $"{id} {route}: the receiver ran");
         }
     }
@@ -496,11 +713,17 @@ public class SupplyTimeClassificationTests
     /// Cancellation DURING A REQUIRED PROJECTION: the running step's first iteration projects <c>y</c>, whose receiver
     /// runs <c>Stop</c>. Every route ends with <see cref="OperationCanceledException"/> carrying the caller's token — the
     /// public synchronous and asynchronous entry points, the generic evaluator and the forced twin — with RS reaching
-    /// the projection in the loop and RSSettled reaching it in the preceding <c>A(5)</c> call.
+    /// the projection in the loop and RSSettled reaching it in the preceding <c>A(5)</c> call. The used sites reach it
+    /// when <c>map</c> applies the alias, when <c>Use</c> calls it and in the extension step's first iteration; the inline
+    /// step reaches it while the loop is set up.
     /// </summary>
     [Theory]
     [InlineData("RS")]
     [InlineData("RSSettled")]
+    [InlineData("MapApplied")]
+    [InlineData("Forwarded")]
+    [InlineData("ExtensionStep")]
+    [InlineData("InlineStep")]
     public async Task HostCancellation_DuringARequiredProjection_EndsTheRunWithTheCallersToken(string id)
     {
         var source = Fixture(id).Replace("Mark(tick(),", "Mark(Stop(0),", StringComparison.Ordinal);

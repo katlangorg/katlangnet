@@ -335,6 +335,22 @@ public class RuntimeCallableAliasCorpusTests
         new("X11j-running-step-cancel-in-receiver", "MarkB(t, v) = if(t, v, v)\nK(x) = x + 1\nRef = Capture(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(A(1), tock()), trace(99)\n}\nF(MarkB(stop(), Capture(Ref())).Algorithm)", "cancelled", "", Ticks: 1, WithCancel: true, Was: "Option S (2026-12-07): the async engine threw UnreachableException"),
         new("X11k-unused-loop-step-async-row", "Box(k) = k + 1\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(A(1), 0), atrace(1)\n}\nF(Capture(Box(0)).Algorithm)", "ok (1, 1)", "a1", Was: "Option S (2026-12-07): the async engine threw UnreachableException"),
         new("X11l-captured-alias-step-algorithm-call", "Box(k) = k + 1\nF(y) = {\n  R = y\n  A = R.Algorithm\n  atrace(Capture(A(1)).Algorithm(7))\n}\nF(Capture(Box(0)).Algorithm)", "err ArityMismatch", "", Diagnostic: "while evaluating call to F: while evaluating call to atrace: while evaluating dotCall .Algorithm of Capture(...): Property 'Box' expects 1 parameter, but was called with 0 arguments. @[11:11, 11:14)", Was: "Option S (2026-12-07): the async engine threw UnreachableException"),
+        // The other Option S sites (2026-12-08): the same runtime alias as a map callback (X12…X12c), a forwarded callable
+        // (X12d…X12f) and the fallback callee of an extension step `5.A()` (X12g…X12i) projects y only when its callable is
+        // demanded, after every earlier effect. The `Was` outcomes were observed on 61e70712^, the code before Option S. The
+        // inline step `(R.Algorithm)(1)` (X12j/k) establishes its route at the loop setup, which demands y (D-4), before
+        // and after Option S; through the alias the count comes first (X11d gives (2, 3), X12k (3, 3)).
+        new("X12-map-callback-unused", "Mark(t, v) = if(t >= 0, v, v)\nBox(k) = k + 1\nF(y) = {\n  R = y\n  A = R.Algorithm\n  map([], A), map([1, 2], A).count, tock()\n}\nF(Mark(tock(), Capture(Box(0))).Algorithm)", "ok ([], 2, 1)", "", Ticks: 1, Was: "before Option S (61e70712^): ok ([], 2, 2) ticks 2 on the synchronous engines (supplying A to the first map projected y); the async engine threw UnreachableException"),
+        new("X12b-map-callback-applied-after-its-element", "Mark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Capture(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  map([tock(), tock()], A)[1], tock()\n}\nF(Mark(tock(), Capture(Ref())).Algorithm)", "ok (2, 3)", "", Ticks: 3, Was: "before Option S (61e70712^): ok (3, 3) on the synchronous engines (y was projected before the element); the async engine threw UnreachableException"),
+        new("X12c-map-callback-async-receiver", "Mark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Capture(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  map([tock(), tock()], A)[1], tock()\n}\nF(Mark(atrace(tock()), Capture(Ref())).Algorithm)", "ok (2, 3)", "a2", Ticks: 3, Was: "before Option S (61e70712^): ok (3, 3) [a1] on the synchronous engines; the async engine threw UnreachableException"),
+        new("X12d-forwarded-callable-unused", "Mark(t, v) = if(t >= 0, v, v)\nBox(k) = k + 1\nG(f) = 0\nPass(f) = G(f)\nF(y) = {\n  R = y\n  A = R.Algorithm\n  B = A\n  G(A), Pass(A), G(B), tock()\n}\nF(Mark(tock(), Capture(Box(0))).Algorithm)", "ok (0, 0, 0, 1)", "", Ticks: 1, Was: "before Option S (61e70712^): ok (0, 0, 0, 2) ticks 2 on the synchronous engines (supplying A to G projected y); the async engine threw UnreachableException"),
+        new("X12e-forwarded-callable-called-after-effect", "Mark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Capture(K(1))\nUse(f, t) = if(t > 0, f(t), 0)\nPass(f, t) = Use(f, t)\nF(y) = {\n  R = y\n  A = R.Algorithm\n  Use(A, tock()), Pass(A, tock()), tock()\n}\nF(Mark(tock(), Capture(Ref())).Algorithm)", "ok (2, 4, 4)", "", Ticks: 4, Was: "before Option S (61e70712^): ok (3, 4, 4) on the synchronous engines (y was projected before Use read t); the async engine threw UnreachableException"),
+        new("X12f-forwarded-callable-async-receiver", "Mark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Capture(K(1))\nUse(f, t) = if(t > 0, f(t), 0)\nPass(f, t) = Use(f, t)\nF(y) = {\n  R = y\n  A = R.Algorithm\n  Use(A, tock()), Pass(A, tock()), tock()\n}\nF(Mark(atrace(tock()), Capture(Ref())).Algorithm)", "ok (2, 4, 4)", "a2", Ticks: 4, Was: "before Option S (61e70712^): ok (3, 4, 4) [a1] on the synchronous engines; the async engine threw UnreachableException"),
+        new("X12g-extension-step-unused", "Mark(t, v) = if(t >= 0, v, v)\nBox(k) = k + 1\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(5.A(), 0), tock()\n}\nF(Mark(tock(), Capture(Box(0))).Algorithm)", "ok (5, 1)", "", Ticks: 1, Was: "before Option S (61e70712^): ok (5, 2) ticks 2 on the synchronous engines (the loop setup projected y); the async engine threw UnreachableException"),
+        new("X12h-extension-step-runs", "Mark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Capture(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(5.A(), 0), repeat(5.A(), tock()), tock()\n}\nF(Mark(tock(), Capture(Ref())).Algorithm)", "ok (5, 6, 3)", "", Ticks: 3, Loops: "1/0", Was: "before Option S (61e70712^): ok (5, 7, 3) on the synchronous engines (the first loop's setup projected y, so the count was 2); the async engine threw UnreachableException"),
+        new("X12i-extension-step-async-receiver", "Mark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Capture(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(5.A(), 0), repeat(5.A(), tock()), tock()\n}\nF(Mark(atrace(tock()), Capture(Ref())).Algorithm)", "ok (5, 6, 3)", "a2", Ticks: 3, Loops: "1/0", Was: "before Option S (61e70712^): ok (5, 7, 3) [a1] on the synchronous engines; the async engine threw UnreachableException"),
+        new("X12j-inline-algorithm-step-route-at-setup", "Mark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Capture(K(1))\nF(y) = {\n  R = y\n  repeat((R.Algorithm)(1), 0), tock()\n}\nF(Mark(atrace(tock()), Capture(Ref())).Algorithm)", "ok (1, 2)", "a1", Ticks: 2),
+        new("X12k-inline-algorithm-step-route-before-count", "Mark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Capture(K(1))\nF(y) = {\n  R = y\n  repeat((R.Algorithm)(1), tock()), tock()\n}\nF(Mark(tock(), Capture(Ref())).Algorithm)", "ok (3, 3)", "", Ticks: 3, Loops: "1/0"),
     ];
 
     [Theory]
@@ -574,7 +590,8 @@ public class RuntimeCallableAliasCorpusTests
     /// <summary>
     /// Bounded MaxSteps scans over the newly exposed routes (brief §13: <c>B01</c>, <c>E09</c>, <c>G04</c>,
     /// plus a chain, the freshness rows, the shared receiver and the Option S running loop steps, whose callee
-    /// cell is classified at the loop setup and projected by the first iteration): at every limit from 1 to 25 the three modes
+    /// cell is classified at the loop setup and projected by the first iteration, and the other Option S sites' first
+    /// demands: a forwarded callable called after an earlier effect and an extension step): at every limit from 1 to 25 the three modes
     /// reach the same outcome after the same number of steps with the same effects — no optimizer and no
     /// asynchronous resolution moves, repeats or skips a runtime alias's projection or its receiver demand.
     /// </summary>
@@ -596,6 +613,8 @@ public class RuntimeCallableAliasCorpusTests
     [InlineData("RF1-prior-projection-mixed")]
     [InlineData("X11d-running-step-alias-route")]
     [InlineData("X11e-running-step-async-receiver")]
+    [InlineData("X12f-forwarded-callable-async-receiver")]
+    [InlineData("X12i-extension-step-async-receiver")]
     public async Task StepLimitScans_AgreeAcrossModes(string id)
     {
         if (Cases.Single(x => x.Id == id).Expected == "err DemandCycle")

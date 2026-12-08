@@ -277,5 +277,73 @@
     ],
     "explanation": "`Outer(0)` works out the `A` of that call (`tick()` is 1: `Ten`). `Outer.A(1)` is written outside every call of `Outer`, so it uses the `A` that belongs to the run, worked out separately (`tick()` is 2: `Hun`). The order does not matter, and every read from outside uses that same one: a call of `Outer` never supplies it and never replaces it.",
     "notes": "INNER-PROPERTY LIFETIME (November 2026): the read from outside every call of the owner has its own alias, apart from every call's. Under ALIAS-CELL-LIFETIME alone (from 2026-11-15) this was (10, 10) — one cell for the run, shared by the call and the outside read."
+  },
+  {
+    "id": "runtime-alias-map-callback-projects-when-applied",
+    "category": "item-supply-vs-value",
+    "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  map([], A), map([tick(), tick()], A)[1], tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "([], 2, 3)"
+      }
+    ],
+    "expectedRaw": "S[L[], 2, 3]",
+    "expectedEmittedCount": 1,
+    "expectedCachePublications": {
+      "R": 0,
+      "A": 0,
+      "Ref": 1
+    },
+    "probes": [
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  map([1, 2], A).count, tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "ok raw=S[2, 1] n=1"
+      },
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  map([1, 2], A), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "ok raw=S[L[2, 3], 1] n=1"
+      },
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  map([], K), map([tick(), tick()], K)[1], tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "ok raw=S[L[], 2, 2] n=1"
+      }
+    ],
+    "explanation": "`A`'s `.Algorithm` route depends on the runtime receiver `y`, so passing `A` to `map` runs nothing until `map` applies it. `map([], A)` never applies it, and the `tick()` inside `Mark` does not run. `map([tick(), tick()], A)[1]` evaluates only the element it applies `A` to (`tick()` is 1). Applying `A` projects `y`: `Mark`'s `tick()` is 2, `Ref` is read once and `K(1)` is 2. The row's `tick()` is 3. The aliases `R` and `A` publish nothing.",
+    "notes": "Lean/C# differential regression at an Option S site (2026-12-08). Before Option S (61e70712) C# projected `y` when it supplied `A` to the first `map`: the synchronous engines gave S[L[], 3, 3] and the asynchronous ones threw UnreachableException (META-S3-0b, missing async resolution site). Lean gives S[L[], 2, 3]. The probes: a `count` that never applies the callback (formerly S[2, 2]), the lazy list built after the row's `tick()` (formerly S[L[2, 3], 2]), and the plain callback `K`, a control that always agreed."
+  },
+  {
+    "id": "runtime-alias-forwarded-callable-projects-when-called",
+    "category": "item-supply-vs-value",
+    "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nG(f) = 0\nUse(f, t) = if(t > 0, f(t), 0)\nPass(f) = G(f)\nFwd(f, t) = Use(f, t)\nF(y) = {\n  R = y\n  A = R.Algorithm\n  Pass(A), Fwd(A, tick()), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(0, 2, 3)"
+      }
+    ],
+    "expectedRaw": "S[0, 2, 3]",
+    "expectedEmittedCount": 1,
+    "expectedCachePublications": {
+      "R": 0,
+      "A": 0,
+      "Ref": 1
+    },
+    "probes": [
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nG(f) = 0\nUse(f, t) = if(t > 0, f(t), 0)\nF(y) = {\n  R = y\n  A = R.Algorithm\n  G(A), Use(A, tick()), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "ok raw=S[0, 2, 3] n=1"
+      },
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nG(f) = 0\nF(y) = {\n  R = y\n  A = R.Algorithm\n  B = A\n  G(B), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "ok raw=S[0, 1] n=1"
+      },
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nG(f) = 0\nUse(f, t) = if(t > 0, f(t), 0)\nF(y) = {\n  R = y\n  A = R.Algorithm\n  G(K), Use(K, tick()), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "ok raw=S[0, 2, 2] n=1"
+      }
+    ],
+    "explanation": "`Pass` forwards its parameter to `G`, which never calls it. `Fwd` forwards its parameters to `Use`, which reads `t` first (`tick()` is 1) and then calls `f(t)`. That call resolves `A` and projects `y`. `Mark`'s `tick()` is 2, `Ref` is read once and `K(1)` is 2. The row's `tick()` is 3. The aliases `R` and `A` publish nothing.",
+    "notes": "Lean/C# differential regression at an Option S site (2026-12-08). Before Option S (61e70712) C# projected `y` when it supplied `A` to `Pass`. The synchronous engines gave S[0, 3, 3] (`t` was 2) and the asynchronous ones threw UnreachableException (META-S3-0b). Lean gives S[0, 2, 3]. The probes pass `A` directly to `G` and `Use` (formerly S[0, 3, 3]) and pass an alias of the alias (formerly S[0, 2]). The plain `K` is a control that always agreed."
   }
 ]

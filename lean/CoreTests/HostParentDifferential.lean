@@ -48,8 +48,8 @@ below pin one-step mutations of five witnesses' events and three witnesses' evid
 LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
-- corpus cases: 429
-- comparable cases: 429
+- corpus cases: 431
+- comparable cases: 431
 - known divergences, pinned on both sides and excluded from comparison: 0
 
 Regenerate from the repo root with:
@@ -6420,6 +6420,29 @@ def hp_35l : Expr :=
 #guard cacheTotal hp_35l == some 1
 #guard heldPlanEvents hp_35l == some []
 
+-- HP-35m: host-built A = Box.Algorithm read bare first: the bare A publishes under Box's Algorithm, A() is fresh (1, 2, 1)
+def hp_35m : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Box") "Algorithm" none)))] [.resolve "A", (.call (.resolve "A") []), (.dotCall (.resolve "Box") "Algorithm" none)]))
+#guard obs hp_35m == "ok raw=S[1, 2, 1] n=3"
+#guard structural hp_35m == some "kl-struct-v1:3:n3:1e0n3:2e0s3:0,1,0,;"
+#guard ((runCountedM hp_35m).runState EvalState.empty).2.tickCounter == 2
+#guard cacheEntries hp_35m "A" == some 0
+#guard cacheEntries hp_35m "Algorithm" == some 1
+#guard cacheTotal hp_35m == some 1
+#guard heldPlanEvents hp_35m == some []
+
+-- HP-35n: ordinary-source control of HP-35m: A, A(), Box.Algorithm over the static path (1, 2, 1)
+def hp_35n : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg [] [] [] [(.call (.resolve "tick") [])])] []), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Box") "Algorithm" none)))] [.resolve "A", (.call (.resolve "A") []), (.dotCall (.resolve "Box") "Algorithm" none)]))
+#guard obs hp_35n == "ok raw=S[1, 2, 1] n=3"
+#guard structural hp_35n == some "kl-struct-v1:3:n3:1e0n3:2e0s3:0,1,0,;"
+#guard ((runCountedM hp_35n).runState EvalState.empty).2.tickCounter == 2
+#guard exposureAgrees hp_35n
+#guard cacheEntries hp_35n "A" == some 0
+#guard cacheEntries hp_35n "Algorithm" == some 1
+#guard cacheTotal hp_35n == some 1
+#guard heldPlanEvents hp_35n == some []
+
 -- HP-36a: dot edge member name: A = R.m, its copy B = R.n is another target (refused)
 def hp_36a : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] []), privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.resolve "R") "m" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (.alias none [] [] ((.dotCall (.resolve "R") "n" none)))), privateProp "R" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "S" (alg [] [] [publicProp "m" (alg [] [] [publicProp "q" (alg [] [] [] [.num 7])] [.num 5])] [.num 0]), privateProp "X" (alg [] [] [] [.num 3]), privateProp "Y" (alg [] [] [] [.num 4])] [.num 0]))
@@ -7758,6 +7781,8 @@ def comparableCaseIds : List String := [
   "HP-35j",
   "HP-35k",
   "HP-35l",
+  "HP-35m",
+  "HP-35n",
   "HP-36a",
   "HP-36b",
   "HP-36c",
@@ -7836,7 +7861,7 @@ def comparableCaseIds : List String := [
   "HP-42h",
   "HP-42i"
 ]
-#guard comparableCaseIds.length == 429
+#guard comparableCaseIds.length == 431
 
 /--
 Machine-checked known-divergence partition count (each reviewed case pinned on both sides).
@@ -7846,5 +7871,5 @@ def divergentCaseIds : List String := [
 ]
 #guard divergentCaseIds.length == 0
 
--- 429 comparable cases, 0 known divergences.
+-- 431 comparable cases, 0 known divergences.
 end HostParentDifferential

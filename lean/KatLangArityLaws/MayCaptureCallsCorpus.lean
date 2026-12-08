@@ -24,14 +24,14 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 5060
-- guarded: 4897 (806 may capture calls, 4091 cannot)
+- corpus programs: 5066
+- guarded: 4903 (810 may capture calls, 4093 cannot)
 - excluded: 163
-  language-spec: 896 programs, 760 guarded (109 may capture calls), 168 with a local-only member, 112 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
+  language-spec: 900 programs, 764 guarded (113 may capture calls), 172 with a local-only member, 112 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2821 programs, 2808 guarded (131 may capture calls), 66 with a local-only member, 13 excluded: the source does not parse (Lean has no surface parser)
   explorer-internal: 19 programs, 19 guarded (0 may capture calls)
   generated: 744 programs, 735 guarded (365 may capture calls), 44 with a local-only member, 9 excluded: invalid front-end programs (Lean has no surface front end)
-  host-parent: 429 programs, 429 guarded (165 may capture calls)
+  host-parent: 431 programs, 431 guarded (165 may capture calls)
   modules: 15 programs, 12 guarded (0 may capture calls), 0 with a local-only member, 3 excluded: C#-only by the corpus's reviewed reason
   planned-loop-temps: 36 programs, 36 guarded (36 may capture calls), 36 with a local-only member
   consulted-level-reentry: 100 programs, 98 guarded (0 may capture calls), 98 with a local-only member, 2 excluded: invalid front-end programs (Lean has no surface front end)
@@ -151,6 +151,8 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_runtime_alias_callee_setup_projects_nothing == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_runtime_alias_member_route_setup_projects_nothing == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_runtime_alias_callee_projects_when_the_step_runs == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_extension_runtime_alias_projects_when_the_step_runs == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_inline_algorithm_route_projects_receiver_at_setup == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_family_no_match_is_ordinary == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_lazy_builtin_roles == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_loop_step_builtin_argument_blame == true
@@ -515,6 +517,8 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_cell_fresh_in_every_call == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_cell_unused_sibling_changes_nothing == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_cell_read_from_outside_after_a_call == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_map_callback_projects_when_applied == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_runtime_alias_forwarded_callable_projects_when_called == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_inner_property_lifetime_every_call_is_fresh == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_inner_property_lifetime_inside_and_outside_a_call == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_inner_property_lifetime_explicit_call_from_outside == false
@@ -915,6 +919,8 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_loop_step_runtime_alias_callee_setup_projects_nothing,
   LanguageSpecCases.case_loop_step_runtime_alias_member_route_setup_projects_nothing,
   LanguageSpecCases.case_loop_step_runtime_alias_callee_projects_when_the_step_runs,
+  LanguageSpecCases.case_loop_step_extension_runtime_alias_projects_when_the_step_runs,
+  LanguageSpecCases.case_loop_step_inline_algorithm_route_projects_receiver_at_setup,
   LanguageSpecCases.case_loop_step_family_no_match_is_ordinary,
   LanguageSpecCases.case_loop_step_lazy_builtin_roles,
   LanguageSpecCases.case_loop_step_builtin_argument_blame,
@@ -1279,6 +1285,8 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_runtime_alias_cell_fresh_in_every_call,
   LanguageSpecCases.case_runtime_alias_cell_unused_sibling_changes_nothing,
   LanguageSpecCases.case_runtime_alias_cell_read_from_outside_after_a_call,
+  LanguageSpecCases.case_runtime_alias_map_callback_projects_when_applied,
+  LanguageSpecCases.case_runtime_alias_forwarded_callable_projects_when_called,
   LanguageSpecCases.case_inner_property_lifetime_every_call_is_fresh,
   LanguageSpecCases.case_inner_property_lifetime_inside_and_outside_a_call,
   LanguageSpecCases.case_inner_property_lifetime_explicit_call_from_outside,
@@ -1581,11 +1589,11 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_root_input_no_output_row_requires_is_reported_first,
   LanguageSpecCases.case_capitalized_load_is_an_ordinary_name
 ]
-#guard languageSpecPrograms.length == 760
-#guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 109
+#guard languageSpecPrograms.length == 764
+#guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 113
 /-- The programs of this list in which C# published a local-only member (a declaration that requires an
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
-def languageSpecProgramsWithLocalOnlyMember : Nat := 168
+def languageSpecProgramsWithLocalOnlyMember : Nat := 172
 
 /-! ## explorer -/
 
@@ -9101,6 +9109,8 @@ def generatedProgramsWithLocalOnlyMember : Nat := 44
 #guard Expr.mayCaptureCalls HostParentDifferential.hp_35j == false
 #guard Expr.mayCaptureCalls HostParentDifferential.hp_35k == false
 #guard Expr.mayCaptureCalls HostParentDifferential.hp_35l == false
+#guard Expr.mayCaptureCalls HostParentDifferential.hp_35m == false
+#guard Expr.mayCaptureCalls HostParentDifferential.hp_35n == false
 #guard Expr.mayCaptureCalls HostParentDifferential.hp_36a == false
 #guard Expr.mayCaptureCalls HostParentDifferential.hp_36b == false
 #guard Expr.mayCaptureCalls HostParentDifferential.hp_36c == false
@@ -9534,6 +9544,8 @@ def hostParentPrograms : List Expr := [
   HostParentDifferential.hp_35j,
   HostParentDifferential.hp_35k,
   HostParentDifferential.hp_35l,
+  HostParentDifferential.hp_35m,
+  HostParentDifferential.hp_35n,
   HostParentDifferential.hp_36a,
   HostParentDifferential.hp_36b,
   HostParentDifferential.hp_36c,
@@ -9612,7 +9624,7 @@ def hostParentPrograms : List Expr := [
   HostParentDifferential.hp_42h,
   HostParentDifferential.hp_42i
 ]
-#guard hostParentPrograms.length == 429
+#guard hostParentPrograms.length == 431
 #guard (hostParentPrograms.filter Expr.mayCaptureCalls).length == 165
 
 /-! ## modules -/
@@ -9946,5 +9958,5 @@ def consultedLevelReentryPrograms : List Expr := [
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def consultedLevelReentryProgramsWithLocalOnlyMember : Nat := 98
 
--- 4897 gate guards over 5060 corpus programs.
+-- 4903 gate guards over 5066 corpus programs.
 end KatLang.MayCaptureCallsCorpus
