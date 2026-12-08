@@ -191,13 +191,24 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   `!exposureAgrees (eraseExposure …)`; no case, observation or other guard changed. The cases had 554 named cache
   guards, 376 on the 187 successful cases and 178 on the 141 failing cases. The twelve HP-35 cases (2026-12-07) are
   host-built aliases `A = Box.Algorithm` whose run-decided route selects a declared `Algorithm` member, with a
-  structural-miss control and two ordinary-source controls judged by `exposureAgrees`. They bring the total to 340
-  cases, all comparable (132 with pre-wired parents): 84 cases guard `exposureAgrees`, the same 78 also guard the
-  control, and the 581 named cache guards are 396 on the 196 successful cases and 185 on the 144 failing cases. Each successful case also has a structural guard, with two additional negative cross-checks for HP-17a/b.
+  structural-miss control and two ordinary-source controls judged by `exposureAgrees`. They brought the total to 340
+  cases, all comparable (132 with pre-wired parents): 84 cases guarded `exposureAgrees`, the same 78 also guarded the
+  control, and the 581 named cache guards were 396 on the 196 successful cases and 185 on the 144 failing cases.
   Since the owner decision of 2026-12-07 the refusals of named aliases carry the reason `namedAliasReuse`: the payload
   guards of HP-19a, c, d, e, p, u, x, z, HP-20a, d, f, h, HP-22b, e, g and HP-32f/g append it; no case, count or floor changed.
-  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (340),
-  `MinimumComparableCasesWithPreWiredParents` (132) and `MinimumSuccessCacheGuards` (396).
+  Later on 2026-12-07 the alias declaration rule's host-built written-target comparison HP-36 (20 cases) and its
+  declaration fields HP-37 (17), the reference heads through a pre-wired host level HP-33l…o (4) and the open walk's
+  views of one admitted alias declaration HP-38 (8) brought the total to 389 cases (136 with pre-wired parents), and
+  Option K's worksheet with its two successful controls HP-39 (2026-12-08, judged by `exposureAgrees`) brought it to 392.
+  Since 2026-12-08 HP-19's and HP-20's eight correctly classified controls, HP-19g/n/r/s/t/w and HP-20c/g, are judged as
+  well. The corpus records the source of every tree that is the front end's unchanged classification; that record, the
+  reviewed list in `HostParentDifferentialTests` and each case's claim must name the same cases, and re-parsing each
+  recorded source must give the case's tree. Counted on 2026-12-08 over `5dad80a5` with that change, all 392 cases are
+  comparable (136 with pre-wired parents), 95 cases guard `exposureAgrees`, the 89 of them that carry a local-only member
+  also guard the control, and the 696 named cache guards are 446 on the 214 successful cases and 250 on the 178 failing
+  cases. Each successful case also has a structural guard, with two additional negative cross-checks for HP-17a/b.
+  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (392),
+  `MinimumComparableCasesWithPreWiredParents` (136) and `MinimumSuccessCacheGuards` (446).
   Each coverage-drop control subtracts one from its measured metric and requires the reduced corpus to fall
   below the floor. When a metric grows, raise the corresponding floor in the same change.
   A future reviewed model divergence would be excluded from the

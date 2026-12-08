@@ -12,8 +12,8 @@ evaluator ran on every route (plain, counted, generic, optimized, suspending asy
 `#guard` pins the C# neutral observation and the C# published zero-argument cache entries
 (per property name, and in total), on success and on failure alike (KL-06). A successful
 case's `structural` guard also pins the C# `kl-struct-v1` identity of its value against the
-Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). Every case of HP-22
-to HP-32 and HP-35 whose tree is the front end's own classification of ordinary source also guards Lean's
+Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). Every case of HP-19
+to HP-32, HP-35 and HP-39 whose tree is the front end's own classification of ordinary source also guards Lean's
 exposure judgment on that matched input (`exposureAgrees`, Q-59, with its `eraseExposure` control
 when the tree carries a local-only member). A case of an R-1
 family (HP-19 to HP-29) also guards its `openConsumptions`, `openReceiverConsumptions`,
@@ -2817,6 +2817,8 @@ def hp_19g : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Inc" (alg ["n"] [] [] [(.binary .add (.param "n") (.num 1))]), privateProp "Dbl" (alg ["n"] [] [] [(.binary .mul (.param "n") (.num 2))]), privateProp "Sel" (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Dbl") [.num 0])])])]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Sel") [.param "y"]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2])]))
 #guard obs hp_19g == "ok raw=S[S[6, 6], S[10, 10]] n=2"
 #guard structural hp_19g == some "kl-struct-v1:5:n3:6e0s2:0,0,;n3:1e1s2:2,2,;s2:1,3,;"
+#guard exposureAgrees hp_19g
+#guard !exposureAgrees (eraseExposure hp_19g)
 #guard cacheEntries hp_19g "P" == some 2
 #guard cacheTotal hp_19g == some 2
 #guard openConsumptions hp_19g == some []
@@ -2943,6 +2945,8 @@ def hp_19n : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Mk") [.num 5]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.index (.resolve "A") [.num 0]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "Q" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.index (.resolve "P") [.num 0]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "Mk" (.localCapturedAncestorParams ["y"]) (alg ["v"] [] [{ (privateLocalProp "Z" (.localCapturedAncestorParams ["y"]) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.listLiteral [.num 1, .num 2]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.binary .add (.param "n") (.param "y"))]))]))])) with requiredOwnerDepths := some [("y", some 1)] }] [(.call (.resolve "Cap") [(.call (.resolve "Z") [])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.dotCall (.resolve "A") "count" none), .resolve "P"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2])]))
 #guard obs hp_19n == "ok raw=S[S[2, 2], S[2, 3]] n=2"
 #guard structural hp_19n == some "kl-struct-v1:5:n3:2e0s2:0,0,;n3:3e0s2:0,2,;s2:1,3,;"
+#guard exposureAgrees hp_19n
+#guard !exposureAgrees (eraseExposure hp_19n)
 #guard cacheEntries hp_19n "P" == some 2
 #guard cacheEntries hp_19n "Z" == some 2
 #guard cacheTotal hp_19n == some 4
@@ -3016,6 +3020,8 @@ def hp_19r : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "Build") [.num 5]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "Build2") [.num 0]) "Algorithm" none))), privateProp "Observe" (alg [] [] [] [(.binary .add (.dotCall (.resolve "A") "count" none) (.num 0))]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Build" (alg ["z"] [] [{ (privateLocalProp "Z" (.localCapturedAncestorParams ["z"]) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.listLiteral [.num 1, .num 2]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.binary .add (.param "n") (.param "z"))]))]))])) with requiredOwnerDepths := some [("z", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Z") [])])]), privateProp "Build2" (alg ["v"] [] [privateProp "W" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.resolve "B"])] [(.call (.resolve "Cap") [(.call (.resolve "W") [])])])] [(.dotCall (.resolve "B") "count" none), (.dotCall (.resolve "A") "count" none), .resolve "Observe", (.index (.resolve "A") [.num 0])]))
 #guard obs hp_19r == "ok raw=S[2, 2, 2, 6] n=4"
 #guard structural hp_19r == some "kl-struct-v1:3:n3:2e0n3:6e0s4:0,0,0,1,;"
+#guard exposureAgrees hp_19r
+#guard !exposureAgrees (eraseExposure hp_19r)
 #guard cacheEntries hp_19r "Observe" == some 1
 #guard cacheEntries hp_19r "W" == some 1
 #guard cacheEntries hp_19r "Z" == some 1
@@ -3035,6 +3041,8 @@ def hp_19s : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "Build") [.num 5]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "Build2") [.num 0]) "Algorithm" none))), privateProp "Observe" (alg [] [] [] [(.binary .add (.dotCall (.resolve "A") "count" none) (.num 0))]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Build" (alg ["z"] [] [{ (privateLocalProp "Z" (.localCapturedAncestorParams ["z"]) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.listLiteral [.num 1, .num 2]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.binary .add (.param "n") (.param "z"))]))]))])) with requiredOwnerDepths := some [("z", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Z") [])])]), privateProp "Build2" (alg ["v"] [] [privateProp "W" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.resolve "B"])] [(.call (.resolve "Cap") [(.call (.resolve "W") [])])])] [(.dotCall (.resolve "A") "count" none), (.dotCall (.resolve "B") "count" none), .resolve "Observe", (.index (.resolve "A") [.num 0])]))
 #guard obs hp_19s == "ok raw=S[2, 2, 2, 6] n=4"
 #guard structural hp_19s == some "kl-struct-v1:3:n3:2e0n3:6e0s4:0,0,0,1,;"
+#guard exposureAgrees hp_19s
+#guard !exposureAgrees (eraseExposure hp_19s)
 #guard cacheEntries hp_19s "Observe" == some 1
 #guard cacheEntries hp_19s "W" == some 1
 #guard cacheEntries hp_19s "Z" == some 1
@@ -3054,6 +3062,8 @@ def hp_19t : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "Build") [.num 5]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "Build2") [.num 0]) "Algorithm" none))), privateProp "Observe" (alg [] [] [] [(.binary .add (.dotCall (.resolve "A") "count" none) (.num 0))]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Build" (alg ["z"] [] [{ (privateLocalProp "Z" (.localCapturedAncestorParams ["z"]) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.listLiteral [.num 1, .num 2]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.binary .add (.param "n") (.param "z"))]))]))])) with requiredOwnerDepths := some [("z", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Z") [])])]), privateProp "Build2" (alg ["v"] [] [privateProp "W" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.resolve "B"])] [(.call (.resolve "Cap") [(.call (.resolve "W") [])])])] [(.dotCall (.resolve "B") "count" none), .resolve "Observe", (.index (.resolve "A") [.num 0])]))
 #guard obs hp_19t == "ok raw=S[2, 2, 6] n=3"
 #guard structural hp_19t == some "kl-struct-v1:3:n3:2e0n3:6e0s3:0,0,1,;"
+#guard exposureAgrees hp_19t
+#guard !exposureAgrees (eraseExposure hp_19t)
 #guard cacheEntries hp_19t "Observe" == some 1
 #guard cacheEntries hp_19t "W" == some 1
 #guard cacheEntries hp_19t "Z" == some 1
@@ -3107,6 +3117,8 @@ def hp_19w : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "G" (.localCapturedAncestorParams ["y"]) (alg ["x"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "x") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.dotCall (.resolve "Box") "G" (some [.num 0]))]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_19w == "ok raw=S[6, 6] n=1"
 #guard structural hp_19w == some "kl-struct-v1:2:n3:6e0s2:0,0,;"
+#guard exposureAgrees hp_19w
+#guard !exposureAgrees (eraseExposure hp_19w)
 #guard cacheEntries hp_19w "P" == some 1
 #guard cacheTotal hp_19w == some 1
 #guard openConsumptions hp_19w == some []
@@ -3209,6 +3221,8 @@ def hp_20c : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [.resolve "Box"] [privateProp "Box" (alg [] [] [{ (publicLocalProp "G" (.localCapturedAncestorParams ["y"]) (alg ["x"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "x") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "P", (.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_20c == "ok raw=S[6, 6] n=1"
 #guard structural hp_20c == some "kl-struct-v1:2:n3:6e0s2:0,0,;"
+#guard exposureAgrees hp_20c
+#guard !exposureAgrees (eraseExposure hp_20c)
 #guard cacheEntries hp_20c "P" == some 1
 #guard cacheTotal hp_20c == some 1
 #guard openConsumptions hp_20c == some ["A|G|Box|captured(y)@0|"]
@@ -3278,6 +3292,8 @@ def hp_20g : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [.resolve "Box"] [privateProp "Box" (alg [] [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.param "y") (.num 0))])) with requiredOwnerDepths := some [("y", some 1)] }, publicProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])]) "Algorithm" none))), privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])] [.resolve "P", (.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.num 1])]))
 #guard obs hp_20g == "ok raw=S[6, 6] n=1"
 #guard structural hp_20g == some "kl-struct-v1:2:n3:6e0s2:0,0,;"
+#guard exposureAgrees hp_20g
+#guard !exposureAgrees (eraseExposure hp_20g)
 #guard cacheEntries hp_20g "P" == some 1
 #guard cacheTotal hp_20g == some 1
 #guard openConsumptions hp_20g == some ["A|G|Box|exported@|"]

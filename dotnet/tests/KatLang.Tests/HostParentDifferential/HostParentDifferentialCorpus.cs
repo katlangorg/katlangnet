@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Runtime.CompilerServices;
 
 namespace KatLang.Tests;
 
@@ -34,8 +35,9 @@ public sealed record HostParentCase(
 
     /// <summary>
     /// Opts a source witness into the Q-59 <c>exposureAgrees</c> guard. The witness must carry its original
-    /// front-end classification and have no host-wired parent. The corpus-wide <c>ExposureJudgmentCorpus</c> skips
-    /// the host-parent corpus.
+    /// front-end classification and have no host-wired parent: exactly the programs with a recorded classification
+    /// source (<see cref="HostParentDifferentialCorpus.ClassifiedSourceOf"/>) claim it. The corpus-wide
+    /// <c>ExposureJudgmentCorpus</c> skips the host-parent corpus.
     /// </summary>
     public bool JudgesExposure { get; init; }
 }
@@ -64,7 +66,7 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// constructor by constructor, HP-36, its declaration fields (kind, opens, own declarations), HP-37, the open walk's
 /// views of one admitted alias declaration, HP-38, and Option K's worksheet with its two successful controls, HP-39)
 /// plus the discovered shapes (record-equal / shared / reused host objects,
-/// parent-replacing wiring routes, alias and family variants). Every program of HP-22 to HP-32, HP-35 and HP-39 that is the front end's
+/// parent-replacing wiring routes, alias and family variants). Every program of HP-19 to HP-32, HP-35 and HP-39 that is the front end's
 /// own classification of ordinary source is also judged by Lean's exposure judgment
 /// (<see cref="HostParentCase.JudgesExposure"/>). Pure, Lean-representable ASTs only: no host
 /// operations, integer numbers.
@@ -306,6 +308,36 @@ public static class HostParentDifferentialCorpus
         static Property AliasF(string name) => Public(name, new Algorithm.Alias(null, L<Expr>(), L<Property>(), R("F")));
         return Program([OpenBlock(first, [], AliasF("FA")), OpenBlock(second, [], AliasF("FB"))],
             [Prop("P", Fn(["f", "f"], N(0)))], Call("P", R("FA"), R("FB")));
+    }
+
+    /// <summary>
+    /// CLASSIFICATION PROVENANCE: the source text of every root the front end published for a clean parse in
+    /// <see cref="Classified"/>, keyed by that root's identity. A tree the corpus rewrites afterwards (a forced exposure, a
+    /// renamed property, a wired parent) is a new object and has no entry, and a host-built tree never has one.
+    /// </summary>
+    private static readonly ConditionalWeakTable<Algorithm, string> s_classifiedSources = new();
+
+    /// <summary>
+    /// The front end's own classification of ordinary source: the root of <c>SourceProvenance.ParseValid(source)</c>, unchanged,
+    /// with its source recorded (<see cref="ClassifiedSourceOf"/>). Every such program is judged by Lean's exposure judgment
+    /// (<see cref="HostParentCase.JudgesExposure"/>); <c>HostParentDifferentialTests</c> derives that cohort from this record
+    /// and checks each record by parsing its source again.
+    /// </summary>
+    private static Expr Classified(string source)
+    {
+        var root = SourceProvenance.ParseValid(source).Root;
+        s_classifiedSources.Add(root, source);
+        return new Expr.AlgorithmExpr(root);
+    }
+
+    /// <summary>
+    /// The source whose clean elaboration <paramref name="program"/> is, when the corpus built it with
+    /// <see cref="Classified"/> and left it unchanged; otherwise null.
+    /// </summary>
+    internal static string? ClassifiedSourceOf(Expr program)
+    {
+        _ = s_cases.Value;
+        return program is Expr.AlgorithmExpr { Algorithm: var root } && s_classifiedSources.TryGetValue(root, out var source) ? source : null;
     }
 
     /// <summary>
@@ -970,15 +1002,15 @@ public static class HostParentDifferentialCorpus
         // localOnlyProperty before the channel runs, whichever row established the cell; a read the cell's
         // computation makes while such an evaluation is served is refused where it happens, with its own
         // refusal. Parsed programs with members forced exported (the front end classifies them local-only);
-        // the controls keep their values.
+        // the controls keep their values, and those that are the front end's own classification are judged.
         {
             const string Selector = "Cap(meta r) = r\nInc(n) = n + 1\nDbl(n) = n * 2\nSel(k) = if(k == 1, Cap(Inc(0)), Cap(Dbl(0)))\n";
             const string Witness = Selector + "F(y) = {\n  A = Sel(y).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1), F(2)\n";
-            static Expr Classified(string source) => new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
             // A comparable case whose tree is the front end's own classification of `source` and that is judged by Lean's
             // exposure judgment (`JudgesExposure`: the artifact also guards `exposureAgrees`, and its `eraseExposure`
-            // control when the tree carries a local-only member). Every Classified program of HP-22 to HP-32 is judged
-            // (since December 2026), as are HP-35's two source controls; the earlier families' correctly classified controls are not.
+            // control when the tree carries a local-only member). Every Classified program of HP-19 to HP-32 is judged:
+            // HP-22 to HP-32 since December 2026, HP-19's and HP-20's eight correctly classified controls since 2026-12-08;
+            // so are HP-35's two source controls and HP-39.
             void Judged(string id, string description, string source, params string[] watched)
                 => cases.Add(new(id, description, Classified(source), L(watched)) { JudgesExposure = true });
             static string With(string template, string rows) => template.Replace("{0}", rows, StringComparison.Ordinal);
@@ -994,8 +1026,8 @@ public static class HostParentDifferentialCorpus
                 MisExposedSource(Selector + "F(y) = {\n  B = Sel(y).Algorithm\n  A = Cap(B(0)).Algorithm\n  P = A(5) + 0\n  B(5), A(5), P\n}\nF(1), F(2)\n", "F.P"), "P");
             Case("HP-19f", "R-1 control: an INDEPENDENT local-only alias cell is shared with the falsely exported sibling",
                 MisExposedSource("Cap(meta r) = r\nInc(n) = n + 1\nDbl(n) = n * 2\nF(y) = {\n  A = if(true, Cap(Inc(0)), Cap(Dbl(y))).Algorithm\n  P = A(5) + 0\n  A(5), P\n}\nF(1), F(2)\n", "F.P"), "P");
-            Case("HP-19g", "R-1 control: the witness correctly classified keeps S[S[6, 6], S[10, 10]]",
-                Classified(With(Witness, "A(5), P")), "P");
+            Judged("HP-19g", "R-1 control: the witness correctly classified keeps S[S[6, 6], S[10, 10]]",
+                With(Witness, "A(5), P"), "P");
 
             // DEFERRED READS: the cell's VALUE is a lazy list built in its own computation, whose positions read
             // y only when read. THE DEMAND DECIDES (owner decision 2026-11-24): the read is refused while a
@@ -1015,8 +1047,8 @@ public static class HostParentDifferentialCorpus
                 MisExposedSource("Cap(meta r) = r\nF(y) = {\n  Mk(v) = {\n    Z(*xs) = [1, 2].map{ n + y }\n    Cap(Z())\n  }\n  B = Mk(5).Algorithm\n  Mk2(v) = {\n    W(*xs) = B\n    Cap(W())\n  }\n  A = Mk2(0).Algorithm\n  P = A[0] + 0\n  B.count, A.count, P\n}\nF(1), F(2)\n", "F.P"), "P");
             Case("HP-19m", "R-1 control: an INDEPENDENT lazy value is shared with the falsely exported sibling",
                 MisExposedSource("Cap(meta r) = r\nDbl(n) = n * 2\nZ0(*xs) = [1, 2].map{ n + 1 }\nF(y) = {\n  A = if(true, Cap(Z0()), Cap(Dbl(y))).Algorithm\n  P = A[0] + 0\n  A.count, P\n}\nF(1), F(2)\n", "F.P"), "P");
-            Case("HP-19n", "R-1 control: the lazy witness correctly classified keeps S[S[2, 2], S[2, 3]]",
-                Classified(Rows(Lazy, "A[0] + 0", "A.count, P")), "P");
+            Judged("HP-19n", "R-1 control: the lazy witness correctly classified keeps S[S[2, 2], S[2, 3]]",
+                Rows(Lazy, "A[0] + 0", "A.count, P"), "P");
             Case("HP-19o", "R-1 (owner decision): the count-only sibling FIRST establishes the cell at the call's own watermark, and the row's later position read uses the row's own input",
                 MisExposedSource(Rows(Lazy, "A.count + 0", "P, A.count, A[1]"), "F.P"), "P");
             Case("HP-19p", "R-1: a warm cell still enforces the reader's access — the sibling demands a position the row already read, and its reuse is refused",
@@ -1027,12 +1059,12 @@ public static class HostParentDifferentialCorpus
             // A CORRECTLY CLASSIFIED program (review 050804fe, finding 1): the activation supplying z is recorded
             // inside B's own computation, so forwarding B's list through A keeps that input B's own.
             const string Forwarded = "Cap(meta r) = r\nBuild(z) = {\n  Z(*xs) = [1, 2].map{ n + z }\n  Cap(Z())\n}\nB = Build(5).Algorithm\nBuild2(v) = {\n  W(*xs) = B\n  Cap(W())\n}\nA = Build2(0).Algorithm\nObserve = A.count + 0\n{0}\n";
-            Case("HP-19r", "R-1 control (correctly classified): a list forwarded through a second root alias keeps its freshly owned input",
-                Classified(With(Forwarded, "B.count, A.count, Observe, A[0]")), "Observe");
-            Case("HP-19s", "R-1 control (correctly classified): the same with the count reads in the other order",
-                Classified(With(Forwarded, "A.count, B.count, Observe, A[0]")), "Observe");
-            Case("HP-19t", "R-1 control (correctly classified): the same with the exported reader establishing the second alias",
-                Classified(With(Forwarded, "B.count, Observe, A[0]")), "Observe");
+            Judged("HP-19r", "R-1 control (correctly classified): a list forwarded through a second root alias keeps its freshly owned input",
+                With(Forwarded, "B.count, A.count, Observe, A[0]"), "Observe");
+            Judged("HP-19s", "R-1 control (correctly classified): the same with the count reads in the other order",
+                With(Forwarded, "A.count, B.count, Observe, A[0]"), "Observe");
+            Judged("HP-19t", "R-1 control (correctly classified): the same with the exported reader establishing the second alias",
+                With(Forwarded, "B.count, Observe, A[0]"), "Observe");
 
             // AN ADMITTED LOCAL-ONLY MEMBER ACCESS is an input read (finding 2): the member's accessibility uses
             // the enclosing activation although the selected branch never reads y.
@@ -1042,8 +1074,8 @@ public static class HostParentDifferentialCorpus
                 MisExposedSource(With(Member, "A(5), P"), "F.P"), "P");
             Case("HP-19v", "R-1: the same sibling establishing the cell is refused at the member access (the other row order)",
                 MisExposedSource(With(Member, "P, A(5)"), "F.P"), "P");
-            Case("HP-19w", "R-1 control: the member witness correctly classified keeps S[6, 6]",
-                Classified(With(Member, "A(5), P")), "P");
+            Judged("HP-19w", "R-1 control: the member witness correctly classified keeps S[6, 6]",
+                With(Member, "A(5), P"), "P");
             Case("HP-19x", "R-1: the same through a CALL of the local-only member as the cell's receiver",
                 MisExposedSource(With(MemberCall, "A(5), P"), "F.P"), "P");
             Case("HP-19y", "R-1: the member call with the sibling first is refused at the member access",
@@ -1065,8 +1097,8 @@ public static class HostParentDifferentialCorpus
                 MisExposedSource(With(Opened, "A(5), P"), "F.P"), "P");
             Case("HP-20b", "R-1 (open route): the same sibling establishing the cell is refused at the member access in the row (the other row order)",
                 MisExposedSource(With(Opened, "P, A(5)"), "F.P"), "P");
-            Case("HP-20c", "R-1 control: the open witness correctly classified keeps S[6, 6]",
-                Classified(With(Opened, "P, A(5)")), "P");
+            Judged("HP-20c", "R-1 control: the open witness correctly classified keeps S[6, 6]",
+                With(Opened, "P, A(5)"), "P");
             const string OpenedForwarded = "Cap(meta r) = r\nF(y) = {\n  open Box\n  Box = {\n    public G(x) = if(true, x + 1, y + 0)\n  }\n  B = Cap(G(0)).Algorithm\n  A = Cap(B(0)).Algorithm\n  P = A(5) + 0\n  {0}\n}\nF(1)\n";
             Case("HP-20d", "R-1 (open route): the access recorded on a cell whose reuse the row's cell makes is forwarded, so the sibling's reuse is refused",
                 MisExposedSource(With(OpenedForwarded, "B(5), A(5), P"), "F.P"), "P");
@@ -1074,8 +1106,8 @@ public static class HostParentDifferentialCorpus
                 MisExposedSource(With(OpenedForwarded, "P, B(5), A(5)"), "F.P"), "P");
             cases.Add(new("HP-20f", "R-1 (open route): a cold VALUE channel of a cell known to depend on an open access is refused before its effect runs",
                 MisExposedSource(OpenedReceiver, "F.P"), L("P")) { ExpectedTickCount = 0 });
-            Case("HP-20g", "R-1 control: an EXPORTED member of a local-only provider is no input; the exported sibling shares the cell",
-                Classified("Cap(meta r) = r\nF(y) = {\n  open Box\n  Box = {\n    public G(x) = x + 1\n    public H = y + 0\n  }\n  A = Cap(G(0)).Algorithm\n  P = A(5) + 0\n  P, A(5)\n}\nF(1)\n"), "P");
+            Judged("HP-20g", "R-1 control: an EXPORTED member of a local-only provider is no input; the exported sibling shares the cell",
+                "Cap(meta r) = r\nF(y) = {\n  open Box\n  Box = {\n    public G(x) = x + 1\n    public H = y + 0\n  }\n  A = Cap(G(0)).Algorithm\n  P = A(5) + 0\n  P, A(5)\n}\nF(1)\n", "P");
 
             // THE OPEN-TARGET RULE (owner decision November 2026, Option C; formerly the open-target qualification):
             // the member steps of an `open` TARGET's path are judged when the level's opens are resolved, returned with
@@ -1735,7 +1767,6 @@ public static class HostParentDifferentialCorpus
             static Algorithm.Alias Link(Expr receiver) => new(null, L<Expr>(), L<Property>(), Dot(receiver, "Algorithm"));
             static Algorithm.User Declaring(Algorithm member) => BodyWith([Public("Algorithm", member)], N(0));
             static Expr Rooted(Algorithm box, params Expr[] rows) => Program([], [Prop("Box", box), Prop("A", Link(R("Box")))], rows);
-            static Expr Source(string source) => new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
             static Expr InF(Expr row)
                 => Program([], [Prop("F", FnWith(["y"],
                     [Prop("Box", BodyWith([Local("Algorithm", Body(Add(X("y"), N(0))), "y")], N(0))), Prop("A", Link(R("Box"))), Prop("P", Body(R("A")))],
@@ -1765,9 +1796,9 @@ public static class HostParentDifferentialCorpus
             Case("HP-35j", "control: Box declares no Algorithm, so A = Box.Algorithm takes the intrinsic route over Box's value 5 (type)",
                 Rooted(BodyWith([Public("V", Body(N(7)))], N(5)), R("A")), "A", "Box");
             cases.Add(new HostParentCase("HP-35k", "ordinary-source control of HP-35a: the front end makes A = Box.Algorithm a static path (6)",
-                Source("Box = {\n  public Algorithm(k) = k + 1\n}\nA = Box.Algorithm\nA(5)"), L("A", "Algorithm")) { JudgesExposure = true });
+                Classified("Box = {\n  public Algorithm(k) = k + 1\n}\nA = Box.Algorithm\nA(5)"), L("A", "Algorithm")) { JudgesExposure = true });
             cases.Add(new HostParentCase("HP-35l", "ordinary-source control of HP-35d: A(), Box.Algorithm, A over the static path (1, 1, 1)",
-                Source("Box = {\n  public Algorithm = tick()\n}\nA = Box.Algorithm\nA(), Box.Algorithm, A"), L("A", "Algorithm"))
+                Classified("Box = {\n  public Algorithm = tick()\n}\nA = Box.Algorithm\nA(), Box.Algorithm, A"), L("A", "Algorithm"))
                 { ExpectedTickCount = 1, JudgesExposure = true });
         }
 
@@ -1990,7 +2021,6 @@ public static class HostParentDifferentialCorpus
         // activation of F(1), so B(0) reads the captured y = 1: raw 1, one value, P published once. The trees are the front
         // end's own classification (P exported, G local-only on y), judged by Lean's exposure judgment, and P is watched.
         {
-            static Expr Classified(string source) => new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
             void Judged(string id, string description, string rows)
                 => cases.Add(new(id, description, Classified(OptionKWorksheet(rows)), L("P")) { JudgesExposure = true });
             Judged("HP-39a", "Option K worksheet B(1): P detaches F(1), and its B(0) reads y in F(1), refused with unknownName before P publishes",

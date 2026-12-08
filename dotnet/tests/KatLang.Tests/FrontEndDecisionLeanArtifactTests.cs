@@ -734,9 +734,11 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
             && group.Observed.Clauses.Skip(1).Any(static clause => clause.Body.Opens.Count > 0));
     }
 
-    private const int MinimumCorpusGroups = 784;
+    // The counts measured on 2026-12-08 at 5dad80a5, unchanged since the recount of 2026-12-07 at e9a2d327 (ledger FD-11);
+    // the floors of 2026-12-02 were 784 groups, 55 families and 511 guards.
+    private const int MinimumCorpusGroups = 810;
     private const int MinimumCorpusFamilies = 55;
-    private const int MinimumCorpusGuards = 511;
+    private const int MinimumCorpusGuards = 527;
 
     /// <summary>
     /// THE EXPOSURE-SENSITIVE PROMOTION PROBES (ledger FD-P1), by program, level and candidate name: C# resolves the name
@@ -958,6 +960,8 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
     /// THE COVERAGE BASELINE (ledger FD, "Coverage baseline"): each corpus's row as recounted on 2026-12-02 at
     /// <c>464e8072</c>, where the decision counts are those of the 2026-12-01 recount at <c>2c8701d2</c>; the two FD-P1
     /// control measures were added on 2026-12-03 at <c>cdff4c52</c>, over the artifact unchanged since <c>e4731b63</c>.
+    /// The LanguageSpec row is the observed row of the 2026-12-07 recount at <c>e9a2d327</c>, adopted on 2026-12-08 at
+    /// <c>5dad80a5</c>, whose LanguageSpec inputs are the same (896 programs, fingerprint <c>19595f94f8867f54</c>).
     /// To update a row, rerun <see cref="CoverageRatchet_GuardedDecisionsCannotSilentlyShrink"/>, whose message prints each failing
     /// corpus's observed row, confirm the loss with <c>scripts/recount-front-end-decisions.py</c> on the regenerated
     /// artifact, and record the revision, the old and new rows and the reason in the ledger in the same change.
@@ -971,12 +975,12 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
             ForwardingOwn: 65, ForwardingCaptured: 2, ForwardingForwarded: 176, ForwardingUnavailable: 2, UnavailableFromBareForwarding: 0,
             CollisionLevels: 121, ConflictingLevels: 0, ValidityChains: 187, ShownValue: 6, ReportedValue: 0, ShownCallable: 251,
             MultiNameRefusals: 0),
-        [FrontEndDecisionCorpus.LanguageSpecCorpus] = new(Programs: 888, Fingerprint: "78e804310061e547", Guarded: 835, NameOccurrences: 4239,
-            ParameterVerdicts: 1165, OpenHeads: 111, ParameterOpenHeads: 9, Families: 59, UnnameableFamilies: 15, ForwardedLevels: 52,
-            PromotionsOverChain: 1847, PromotionsOverTree: 103, PromotedNames: 144, ResolvedThroughOpen: 72, AmbiguousProbes: 5,
+        [FrontEndDecisionCorpus.LanguageSpecCorpus] = new(Programs: 896, Fingerprint: "19595f94f8867f54", Guarded: 843, NameOccurrences: 4415,
+            ParameterVerdicts: 1213, OpenHeads: 111, ParameterOpenHeads: 9, Families: 59, UnnameableFamilies: 15, ForwardedLevels: 52,
+            PromotionsOverChain: 1891, PromotionsOverTree: 103, PromotedNames: 144, ResolvedThroughOpen: 72, AmbiguousProbes: 5,
             ControlledPrograms: 58, AnsweringControlProbes: 18,
             ForwardingOwn: 27, ForwardingCaptured: 20, ForwardingForwarded: 80, ForwardingUnavailable: 11, UnavailableFromBareForwarding: 5,
-            CollisionLevels: 381, ConflictingLevels: 6, ValidityChains: 352, ShownValue: 7, ReportedValue: 0, ShownCallable: 71,
+            CollisionLevels: 395, ConflictingLevels: 6, ValidityChains: 376, ShownValue: 7, ReportedValue: 0, ShownCallable: 71,
             MultiNameRefusals: 0),
         [FrontEndDecisionCorpus.SemanticGeneratedCorpus] = new(Programs: 744, Fingerprint: "ed157409851cf14a", Guarded: 740, NameOccurrences: 8917,
             ParameterVerdicts: 3318, OpenHeads: 0, ParameterOpenHeads: 0, Families: 22, UnnameableFamilies: 0, ForwardedLevels: 0,

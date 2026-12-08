@@ -2165,19 +2165,105 @@ public class HostParentDifferentialTests
     }
 
     /// <summary>
-    /// THE EXPOSURE JUDGMENT ON THE MATCHED INPUTS (Q-59). Exactly the programs of HP-22 to HP-32, HP-35 and HP-39 whose trees are the front
-    /// end's own classification of ordinary source — the reviewed list below, in corpus order — claim
-    /// <see cref="HostParentCase.JudgesExposure"/>, none of them has a host-wired parent, and the artifact guards
-    /// <c>exposureAgrees</c> once for each and for no other case. The other cases of those families are mis-exposed or
-    /// renamed source trees, a host-wired tree (HP-22v) or a host-built tree (HP-29c), which the judgment does not
-    /// concern; the correctly classified controls of HP-19 and HP-20 are not judged. Each judged program whose tree
-    /// carries a local-only member — the second reviewed list — also guards that the tree with every member exported
-    /// fails the comparison, so the judgment is not vacuous on it. The corpus-wide Q-59 comparison skips host-parent
-    /// trees, so these are the programs' only exposure checks.
+    /// THE EXPOSURE JUDGMENT ON THE MATCHED INPUTS (Q-59). Exactly the programs of HP-19 to HP-32, HP-35 and HP-39 whose trees
+    /// are the front end's own classification of ordinary source claim <see cref="HostParentCase.JudgesExposure"/>, none of
+    /// them has a host-wired parent, and the artifact guards <c>exposureAgrees</c> once for each and for no other case. Two
+    /// oracles fix that cohort, and neither is the claim or the Lean comparison it requests (that comparison also accepts 92
+    /// host-built trees whose carried metadata happens to match the derivation, HP-29c among them): the reviewed list below,
+    /// in corpus order, and the corpus's classification provenance (<see cref="HostParentDifferentialCorpus.ClassifiedSourceOf"/>),
+    /// each record of which is checked by parsing its source again. The other cases of those families are mis-exposed or
+    /// renamed source trees, a host-wired tree (HP-22v) or a host-built tree (HP-29c), which the judgment does not concern.
+    /// Each judged program whose tree carries a local-only member — the second reviewed list — also guards that the tree with
+    /// every member exported fails the comparison, so the judgment is not vacuous on it. The corpus-wide Q-59 comparison skips
+    /// host-parent trees, so these are the programs' only exposure checks.
+    /// <see cref="ExposureJudgmentCohort_RefusesADroppedOrErasedControlAndAnAdmittedWrongTree"/> shows that the cohort check
+    /// fails when a judged control is dropped, left unreviewed or erased, or a wrong tree is admitted.
     /// </summary>
     [Fact]
     public void ExposureJudgment_IsGuardedOnExactlyTheSourceWitnesses()
     {
+        var cases = HostParentDifferentialCorpus.AllCases();
+        Assert.Equal(95, ReviewedExposureJudged.Length);
+        Assert.Equal(89, ReviewedExposureLocalOnly.Length);
+        Assert.Empty(ExposureJudgmentCohortViolations(cases, ReviewedExposureJudged, ReviewedExposureLocalOnly));
+
+        // Every provenance record is the front end's classification of its source: a fresh clean parse encodes alike.
+        foreach (var hostCase in cases)
+        {
+            if (HostParentDifferentialCorpus.ClassifiedSourceOf(hostCase.Program) is not { } source)
+                continue;
+            Assert.Equal(LeanAstEncoder.EncodeExpr(new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root)),
+                LeanAstEncoder.EncodeExpr(hostCase.Program));
+        }
+
+        var lines = GenerateArtifact(cases).Split('\n');
+        Assert.Equal(ReviewedExposureJudged.Select(id => ExposureJudgmentGuard(cases.Single(c => c.Id == id).LeanName)),
+            lines.Where(line => line.StartsWith("#guard exposureAgrees ", StringComparison.Ordinal)));
+        Assert.Equal(ReviewedExposureLocalOnly.Select(id => ExposureJudgmentControlGuard(cases.Single(c => c.Id == id).LeanName)),
+            lines.Where(line => line.StartsWith("#guard !exposureAgrees ", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// NEGATIVE CONTROLS OF THE JUDGED COHORT, in memory (the corpus is untouched). Each variant changes one case, or the
+    /// reviewed lists, and must fail <see cref="ExposureJudgmentCohortViolations"/> with exactly the listed checks, each naming
+    /// the case. <c>dropped</c>: HP-19g no longer claims the judgment, so its two guards would disappear. <c>unreviewed</c>:
+    /// the same with HP-19g also left out of both reviewed lists, the state of HP-19's and HP-20's correctly classified
+    /// controls until 2026-12-08, which only the provenance record catches. <c>erased</c>: HP-19g keeps its claim but runs
+    /// HP-19a's tree, its source with <c>F.P</c>'s local-only exposure erased; the artifact would still print
+    /// <c>#guard exposureAgrees hp_19g</c>, which Lean refuses on that tree, and the provenance record catches it in C#.
+    /// <c>mis-exposed</c>: HP-19a, a mis-exposed sibling, claims the judgment. <c>host-built</c>: HP-29c claims it, a host-built
+    /// tree that Lean's comparison accepts, so <c>exposureAgrees</c> could not have selected the cohort itself.
+    /// </summary>
+    [Theory]
+    [InlineData("dropped", "HP-19g", "claim,local-only")]
+    [InlineData("unreviewed", "HP-19g", "provenance")]
+    [InlineData("erased", "HP-19g", "provenance")]
+    [InlineData("mis-exposed", "HP-19a", "claim,local-only")]
+    [InlineData("host-built", "HP-29c", "claim")]
+    public void ExposureJudgmentCohort_RefusesADroppedOrErasedControlAndAnAdmittedWrongTree(string variant, string id, string checks)
+    {
+        var cases = HostParentDifferentialCorpus.AllCases();
+        HostParentCase Named(string name) => cases.Single(c => c.Id == name);
+        var erasedTree = Named("HP-19a").Program;
+        // The premises: HP-19a is HP-19g's source with F.P exported, and neither it nor HP-29c has a provenance record.
+        Assert.NotNull(HostParentDifferentialCorpus.ClassifiedSourceOf(Named("HP-19g").Program));
+        Assert.Null(HostParentDifferentialCorpus.ClassifiedSourceOf(erasedTree));
+        Assert.Null(HostParentDifferentialCorpus.ClassifiedSourceOf(Named("HP-29c").Program));
+        Assert.True(CarriesLocalOnlyMember(erasedTree));
+        Assert.False(CarriesLocalOnlyMember(Named("HP-29c").Program));
+        Assert.NotEqual(LeanAstEncoder.EncodeExpr(Named("HP-19g").Program), LeanAstEncoder.EncodeExpr(erasedTree));
+
+        var variantCases = cases.Select(c => c.Id != id ? c : variant switch
+        {
+            "dropped" or "unreviewed" => c with { JudgesExposure = false },
+            "erased" => c with { Program = erasedTree },
+            "mis-exposed" or "host-built" => c with { JudgesExposure = true },
+            _ => throw new ArgumentOutOfRangeException(nameof(variant), variant, "Unknown variant."),
+        }).ToList();
+        var judged = variant == "unreviewed" ? ReviewedExposureJudged.Where(c => c != id).ToArray() : ReviewedExposureJudged;
+        var localOnly = variant == "unreviewed" ? ReviewedExposureLocalOnly.Where(c => c != id).ToArray() : ReviewedExposureLocalOnly;
+
+        var violations = ExposureJudgmentCohortViolations(variantCases, judged, localOnly);
+        Assert.Equal(checks.Split(','), violations.Select(v => v.Check));
+        Assert.All(violations, v => Assert.Contains(id, v.Message, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The reviewed programs of HP-19 to HP-32, HP-35 and HP-39 that are the front end's own classification of ordinary source,
+    /// in corpus order: the cohort that claims <see cref="HostParentCase.JudgesExposure"/>.
+    /// </summary>
+    private static readonly string[] ReviewedExposureJudged = ReviewedExposureCohort(localOnly: false);
+
+    /// <summary>The reviewed judged programs whose trees carry a local-only member, in corpus order.</summary>
+    private static readonly string[] ReviewedExposureLocalOnly = ReviewedExposureCohort(localOnly: true);
+
+    private static string[] ReviewedExposureCohort(bool localOnly)
+    {
+        // HP-19's and HP-20's correctly classified controls (judged since 2026-12-08): the witness, the lazy witness, the
+        // forwarded list in three row orders and the member witness; the open witness and the exported member of a local-only
+        // provider.
+        string[] retainedCellControls = ["HP-19g", "HP-19n", "HP-19r", "HP-19s", "HP-19t", "HP-19w"];
+        string[] openRouteControls = ["HP-20c", "HP-20g"];
         string[] openTargetControls = ["HP-22l", "HP-22m", "HP-22p", "HP-22q", "HP-22r", "HP-22s", "HP-22t", "HP-22u", "HP-22w", "HP-22x", "HP-22y"];
         string[] returnedCallables = ["HP-23a", "HP-23b", "HP-23c", "HP-23d", "HP-23e", "HP-23f", "HP-23g", "HP-23h", "HP-23l", "HP-23n", "HP-23m"];
         string[] receivers =
@@ -2195,27 +2281,45 @@ public class HostParentDifferentialTests
         string[] algorithmMemberRoute = ["HP-35k", "HP-35l"];
         // Option K's worksheet and its two successful controls (G reads F's y in each).
         string[] optionK = ["HP-39a", "HP-39b", "HP-39c"];
-        // Every judged program of HP-22 to HP-28 declares a member that reads an enclosing parameter (Sub, H, Inner, G, L, C,
-        // Z, Sel or Mk), and so does every source witness of HP-29 to HP-32 but HP-30a…c and HP-31a, and every HP-39 program (G).
+        // Every judged program of HP-19 to HP-28 declares a member that reads an enclosing parameter (A, Mk, Z, G, H, Sub,
+        // Inner, L, C or Sel), and so does every source witness of HP-29 to HP-32 but HP-30a…c and HP-31a, and every HP-39
+        // program (G).
         string[] r1Families =
         [
-            .. openTargetControls, .. returnedCallables, .. receivers, .. earlyRouteControls, .. heldMemberCall,
-            .. furtherReceivers, .. plainSites, .. invokeSites,
+            .. retainedCellControls, .. openRouteControls, .. openTargetControls, .. returnedCallables, .. receivers,
+            .. earlyRouteControls, .. heldMemberCall, .. furtherReceivers, .. plainSites, .. invokeSites,
         ];
-        string[] judged = [.. r1Families, "HP-29a", "HP-29b", "HP-30a", "HP-30b", "HP-30c", "HP-31a", "HP-31b", "HP-31c", "HP-31d", .. algorithmRoute, .. algorithmMemberRoute, .. optionK];
-        string[] withLocalOnlyMembers = [.. r1Families, "HP-29a", "HP-29b", "HP-31b", "HP-31c", "HP-31d", .. algorithmRoute, .. optionK];
-        Assert.Equal(87, judged.Length);
-        Assert.Equal(81, withLocalOnlyMembers.Length);
-        var cases = HostParentDifferentialCorpus.AllCases();
-        Assert.Equal(judged, cases.Where(c => c.JudgesExposure).Select(c => c.Id));
-        Assert.All(cases.Where(c => c.JudgesExposure), c => Assert.False(HasPreWiredParent(c), c.Id));
-        Assert.Equal(withLocalOnlyMembers, cases.Where(c => c.JudgesExposure && CarriesLocalOnlyMember(c.Program)).Select(c => c.Id));
+        return localOnly
+            ? [.. r1Families, "HP-29a", "HP-29b", "HP-31b", "HP-31c", "HP-31d", .. algorithmRoute, .. optionK]
+            : [.. r1Families, "HP-29a", "HP-29b", "HP-30a", "HP-30b", "HP-30c", "HP-31a", "HP-31b", "HP-31c", "HP-31d", .. algorithmRoute, .. algorithmMemberRoute, .. optionK];
+    }
 
-        var lines = GenerateArtifact(cases).Split('\n');
-        Assert.Equal(judged.Select(id => ExposureJudgmentGuard(cases.Single(c => c.Id == id).LeanName)),
-            lines.Where(line => line.StartsWith("#guard exposureAgrees ", StringComparison.Ordinal)));
-        Assert.Equal(withLocalOnlyMembers.Select(id => ExposureJudgmentControlGuard(cases.Single(c => c.Id == id).LeanName)),
-            lines.Where(line => line.StartsWith("#guard !exposureAgrees ", StringComparison.Ordinal)));
+    /// <summary>
+    /// How <paramref name="cases"/> departs from the judged cohort <paramref name="judged"/>, each departure named by its check:
+    /// <c>claim</c>, the cases claiming <see cref="HostParentCase.JudgesExposure"/> are not <paramref name="judged"/>;
+    /// <c>provenance</c>, the cases with a classification provenance record are not; <c>host-wired</c>, a claiming case has a
+    /// pre-wired parent; <c>local-only</c>, the claiming cases that carry a local-only member are not <paramref name="localOnly"/>.
+    /// </summary>
+    private static List<(string Check, string Message)> ExposureJudgmentCohortViolations(
+        IReadOnlyList<HostParentCase> cases, IReadOnlyList<string> judged, IReadOnlyList<string> localOnly)
+    {
+        var violations = new List<(string Check, string Message)>();
+        void Compare(string check, IReadOnlyList<string> expected, IEnumerable<string> actual)
+        {
+            var observed = actual.ToList();
+            if (observed.SequenceEqual(expected, StringComparer.Ordinal))
+                return;
+            var missing = expected.Except(observed, StringComparer.Ordinal);
+            var extra = observed.Except(expected, StringComparer.Ordinal);
+            violations.Add((check, $"{check}: missing [{string.Join(", ", missing)}], extra [{string.Join(", ", extra)}]"));
+        }
+
+        Compare("claim", judged, cases.Where(c => c.JudgesExposure).Select(c => c.Id));
+        Compare("provenance", judged, cases.Where(c => HostParentDifferentialCorpus.ClassifiedSourceOf(c.Program) is not null).Select(c => c.Id));
+        foreach (var wired in cases.Where(c => c.JudgesExposure && HasPreWiredParent(c)))
+            violations.Add(("host-wired", $"host-wired: {wired.Id} claims the judgment"));
+        Compare("local-only", localOnly, cases.Where(c => c.JudgesExposure && CarriesLocalOnlyMember(c.Program)).Select(c => c.Id));
+        return violations;
     }
 
     /// <summary>
@@ -2358,8 +2462,8 @@ public class HostParentDifferentialTests
             `#guard` pins the C# neutral observation and the C# published zero-argument cache entries
             (per property name, and in total), on success and on failure alike (KL-06). A successful
             case's `structural` guard also pins the C# `kl-struct-v1` identity of its value against the
-            Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). Every case of HP-22
-            to HP-32 and HP-35 whose tree is the front end's own classification of ordinary source also guards Lean's
+            Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). Every case of HP-19
+            to HP-32, HP-35 and HP-39 whose tree is the front end's own classification of ordinary source also guards Lean's
             exposure judgment on that matched input (`exposureAgrees`, Q-59, with its `eraseExposure` control
             when the tree carries a local-only member). A case of an R-1
             family (HP-19 to HP-29) also guards its `openConsumptions`, `openReceiverConsumptions`,

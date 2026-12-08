@@ -1673,11 +1673,29 @@ of these families guarded Lean's exposure judgment. Every classified program of 
 `HostParentCase.JudgesExposure` as HP-29…32. That is 58 more programs: HP-22l/m/p/q/r/s/t/u/w/x/y, HP-23a…h/l/n/m,
 HP-24a/b/d/e/f/g/h/i/k/l/m/n/o/q/r, HP-25i/n, HP-26a/c/d/e/g/h/i/k/l, HP-27a/c/d and HP-28a…e/g/h, in corpus order.
 Each of them declares a member that reads an enclosing parameter, so each also guards
-`!exposureAgrees (eraseExposure …)`. The artifact now guards `exposureAgrees` on 82 programs and the control on 78:
+`!exposureAgrees (eraseExposure …)`. On 2026-12-06 the artifact guarded `exposureAgrees` on 82 programs and the control on 78:
 every judged program except HP-30a…c and HP-31a. Their cases, ids, order, programs and other guards are unchanged.
 HP-35k and HP-35l (2026-12-07) are judged without a local-only member, and Option K's HP-39a…c (2026-12-08) are
-judged with one (`G` requires `F`'s `y`). So the artifact now guards `exposureAgrees` on 87 programs and the control
+judged with one (`G` requires `F`'s `y`). The artifact then guarded `exposureAgrees` on 87 programs and the control
 on 81.
+
+Since 2026-12-08 the eight correctly classified controls of HP-19 and HP-20 are judged as well: HP-19g, n, r, s, t
+and w (the retained-cell witness, its lazy form, the forwarded list in three row orders and the member witness) and
+HP-20c and g (the open witness and the exported member of a local-only provider). Each declares a local-only member
+that reads an enclosing parameter (`A`, `Mk`, `Z`, `G` or `H`), so each also guards the control. The artifact now
+guards `exposureAgrees` on 95 programs and the control on 89; no case, observation or other guard changed. The 27
+other HP-19 and HP-20 trees are mis-exposed or renamed and stay unjudged; the scratch recount of 2026-12-08 found
+the judgment false on every one of them (ledger E-18.12). The comparison cannot select its own cohort, because it
+also accepts 92 host-built trees whose carried metadata happens to match the derivation (HP-29c among them). Two
+oracles that do not depend on the claim fix the cohort instead: the reviewed lists in `HostParentDifferentialTests`
+and the corpus's classification provenance. The corpus records the source of every tree it builds by
+`Classified(source)`, which is the front end's unchanged classification, and the test parses each recorded source
+again and requires the same encoding. The claim, the record and the reviewed list must name the same cases.
+`ExposureJudgmentCohort_RefusesADroppedOrErasedControlAndAnAdmittedWrongTree` checks five in-memory variants:
+HP-19g no longer claiming the judgment; the same with HP-19g also left out of both reviewed lists (the state before
+2026-12-08, which only the record catches); HP-19g keeping its claim but running HP-19a's tree, whose `F.P` loses its
+local-only exposure (the record catches it in C#, and Lean refuses `exposureAgrees hp_19a`); and the mis-exposed
+HP-19a and the host-built HP-29c claiming the judgment.
 `ExposureJudgment_IsGuardedOnExactlyTheSourceWitnesses` pins both lists, and the generator still refuses a
 host-wired tree that claims the judgment. These are finite guards on matched inputs, not a proof that C#'s
 classification agrees with the judgment on every program.
