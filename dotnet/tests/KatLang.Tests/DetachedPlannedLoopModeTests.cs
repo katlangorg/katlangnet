@@ -124,7 +124,7 @@ public class DetachedPlannedLoopModeTests
         var unknown = Assert.IsType<EvalError.UnknownName>(EvaluatorTestSupport.Innermost(planned.Result.Error));
         Assert.Equal("y", unknown.Name);
         Assert.Contains(Contexts(planned.Result.Error), context
-            => context is TextErrorContext text && text.Message == Evaluator.DetachedParameterMessage("y"));
+            => context is TextErrorContext text && text.Message == Evaluator.DetachedParameterMessage("y", "F"));
         // The loop was entered PLANNED and no row ran generically: the refusal is the planned round's.
         Assert.Equal(1, planned.Diagnostics.OptimizedLoopHits);
         Assert.Equal(0, planned.Diagnostics.OptimizedLoopFallbacks);
@@ -205,7 +205,7 @@ public class DetachedPlannedLoopModeTests
         var unknown = Assert.IsType<EvalError.UnknownName>(EvaluatorTestSupport.Innermost(planned.Result.Error));
         Assert.Equal("s", unknown.Name);
         Assert.Contains(Contexts(planned.Result.Error), context
-            => context is TextErrorContext text && text.Message == Evaluator.DetachedParameterMessage("s"));
+            => context is TextErrorContext text && text.Message == Evaluator.DetachedParameterMessage("s", "Step"));
         // The intended fallback: the temp is left unplanned for the stated reason, the loop is STILL
         // entered planned, and the refusing row is the one generic evaluation inside it.
         Assert.Equal(1, planned.Diagnostics.FallbackReasons[LoopOptimizer.ExportedTempInputFallbackReason]);

@@ -240,7 +240,28 @@ public closed record EvalError
     }
 
     /// <summary>Name could not be resolved in any scope.</summary>
-    public sealed record UnknownName(string Name) : EvalError;
+    public sealed record UnknownName(string Name) : EvalError
+    {
+        private readonly RuntimeStateSlot<long> _detachedOwnerSerial;
+
+        /// <summary>
+        /// Diagnostic-only: for the refusal of a captured parameter whose lexical owner's activation is
+        /// DETACHED (EXPORTED-DETACHED; <c>Evaluator.UnboundParameter</c>), the serial of that activation —
+        /// the enclosing call whose input the name is; zero for every other unknown name. The detached
+        /// evaluation of an exported property reads it on its failure path only, to name the property when
+        /// the refused activation is one of its own enclosing calls
+        /// (<c>Evaluator.FrameDetachedParameterRefusal</c>). Never rendered: a serial is a runtime identity,
+        /// and the report names the call by its declaration. C#-side metadata with no Lean counterpart —
+        /// the structured kind and payload are unchanged — carried in an equality-transparent slot like the
+        /// other diagnostic slots, so the span-attaching and context-wrapping copies keep it while record
+        /// equality, hashing and text ignore it.
+        /// </summary>
+        internal long DetachedOwnerSerial
+        {
+            get => _detachedOwnerSerial.Value;
+            init => _detachedOwnerSerial = new(value);
+        }
+    }
 
     /// <summary>Property not found on the target algorithm.</summary>
     public sealed record UnknownProperty(string ObjectDesc, string PropertyName) : EvalError;

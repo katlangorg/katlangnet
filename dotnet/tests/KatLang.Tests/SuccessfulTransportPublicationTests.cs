@@ -42,7 +42,7 @@ namespace KatLang.Tests;
 /// </summary>
 public class SuccessfulTransportPublicationTests
 {
-    private const string Detached = "parameter 'y' is an input of the enclosing call, not of an exported (self-contained) property";
+    private const string Detached = "parameter 'y' is an input of the enclosing call to F, not of an exported (self-contained) property";
 
     private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(60);
 
@@ -178,7 +178,9 @@ public class SuccessfulTransportPublicationTests
     // T1L: the callee cell is a `repeat` step.
     private static string LoopSetup(string text) => text.Replace("[Cap(v).Algorithm(5)]", "[repeat(v, 1)]", StringComparison.Ordinal);
 
-    private static readonly string[] Rows = ["call(B)", "call(if)", "call(if)", "call(if)"];
+    // The served row B(2) under Sel and its ifs, then the exported Q whose detached evaluation refuses F(1)'s y (the property
+    // frame of a detached-input refusal, 2026-12-08: `Evaluator.FrameDetachedParameterRefusal`).
+    private static readonly string[] Rows = ["call(B)", "call(if)", "call(if)", "call(if)", "property(Q)"];
 
     // ── Public outcomes and diagnostics: unchanged ─────────────────────────────────────────────────────
 
@@ -187,7 +189,9 @@ public class SuccessfulTransportPublicationTests
     /// code, span and message) and its evaluator outcome with the full context chain on the generic,
     /// optimized and async-twin routes. The expected values are the ones the same fixtures produced on
     /// <c>b0306402</c>, before the change: ordinary source reaches only the initial refusal, which the change
-    /// does not alter. (T2-NR, the route-classification case, belongs to the route-publication rule.)
+    /// does not alter. Since 2026-12-08 the refusal names its enclosing call <c>F</c> and carries the frame of the
+    /// exported property <c>Q</c> whose evaluation detached it (diagnostics only: the code, span and terminal error are
+    /// unchanged). (T2-NR, the route-classification case, belongs to the route-publication rule.)
     /// </summary>
     public static TheoryData<string, string, string> PublicCases => new()
     {
@@ -228,7 +232,7 @@ public class SuccessfulTransportPublicationTests
     public async Task PersistentRefusal_EvaluatorOutcome_IsThePreChangeOne()
     {
         var program = new Expr.AlgorithmExpr(Export(SourceProvenance.ParseValid(T1Static).Root, ["F", "P"], 0));
-        var expected = Refusal("[5:9, 5:10)", ["call(F)", "call(W)", "call(if)", "dot(Cap(...).Algorithm)"]);
+        var expected = Refusal("[5:9, 5:10)", ["call(F)", "property(P)", "call(W)", "call(if)", "dot(Cap(...).Algorithm)"]);
         Assert.Equal(expected, Outcome(Evaluator.RunCountedObserved(program, enableOptimizations: false).Result));
         Assert.Equal(expected, Outcome(Evaluator.RunCountedObserved(program).Result));
         Assert.Equal(expected, Outcome((await AsyncEvaluationHarness.Complete(Evaluator.RunCountedObservedAsync(
@@ -435,7 +439,7 @@ public class SuccessfulTransportPublicationTests
     {
         var outcome = await RunSeam(T1Static, asyncEngine, (captured, first) =>
         {
-            Assert.Equal(Refusal("[4:9, 4:10)", ["call(F)", "call(W)", "call(if)", "dot(Cap(...).Algorithm)"]), Outcome(first));
+            Assert.Equal(Refusal("[4:9, 4:10)", ["call(F)", "property(P)", "call(W)", "call(if)", "dot(Cap(...).Algorithm)"]), Outcome(first));
             var plan = Assert.IsType<Evaluator.InvocationPlan>(captured.Suspension);
             AssertLiveAndAttached(plan);
             Assert.False(plan.HasCalleeCell);
@@ -841,6 +845,7 @@ public class SuccessfulTransportPublicationTests
     {
         var inner = frame[(frame.IndexOf('(') + 1)..^1];
         if (frame.StartsWith("call(", StringComparison.Ordinal)) return "call to " + inner;
+        if (frame.StartsWith("property(", StringComparison.Ordinal)) return "property " + inner;
         var dot = inner.LastIndexOf('.');
         return $"dotCall .{inner[(dot + 1)..]} of {inner[..dot]}";
     }
@@ -855,6 +860,7 @@ public class SuccessfulTransportPublicationTests
             {
                 TextErrorContext text => $"text(\"{text.Message}\")",
                 CallContext call => $"call({call.CalleeDescription})",
+                PropertyEvaluationContext property => $"property({property.PropertyName})",
                 DotCallContext dot => $"dot({dot.ReceiverDescription}.{dot.PropertyName})",
                 var other => other.GetType().Name,
             });

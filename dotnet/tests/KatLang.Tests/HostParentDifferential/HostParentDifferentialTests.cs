@@ -62,7 +62,7 @@ public class HostParentDifferentialTests
         Assert.Contains("\nimport CoreTests.HostParentDifferential\n", root, StringComparison.Ordinal);
     }
 
-    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the held member call HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27, the Invoke() executions' callees HP-28, and the source witnesses of three alias studies: the retained alias with no property of its own HP-29 (R-1), the VALUE terminal's second chase over a dot-result receiver HP-30 and the alias chases under nested activations HP-31, the source witnesses of the `.Algorithm` route classification HP-32, the duplicate refusal of the structural parent search HP-33, the alias declaration rule HP-34, the host-built runtime-row aliases whose `.Algorithm` route selects a declared member HP-35, the alias declaration rule's written-target comparison constructor by constructor HP-36, its declaration fields HP-37, and the open walk's views of one admitted alias declaration HP-38.</summary>
+    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the held member call HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27, the Invoke() executions' callees HP-28, and the source witnesses of three alias studies: the retained alias with no property of its own HP-29 (R-1), the VALUE terminal's second chase over a dot-result receiver HP-30 and the alias chases under nested activations HP-31, the source witnesses of the `.Algorithm` route classification HP-32, the duplicate refusal of the structural parent search HP-33, the alias declaration rule HP-34, the host-built runtime-row aliases whose `.Algorithm` route selects a declared member HP-35, the alias declaration rule's written-target comparison constructor by constructor HP-36, its declaration fields HP-37, the open walk's views of one admitted alias declaration HP-38, and Option K's worksheet with its two successful controls HP-39.</summary>
     [Fact]
     public void CorpusIds_AreStableUnique_AndCoverTheWholeMatrix()
     {
@@ -71,7 +71,7 @@ public class HostParentDifferentialTests
         Assert.Equal(cases.Count, cases.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(cases.Count, cases.Select(c => c.LeanName).Distinct(StringComparer.Ordinal).Count());
         var families = cases.Select(c => c.Id[..5]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(Enumerable.Range(1, 38).Select(n => $"HP-{n:00}"), families);
+        Assert.Equal(Enumerable.Range(1, 39).Select(n => $"HP-{n:00}"), families);
         Assert.All(cases, c => Assert.False(string.IsNullOrWhiteSpace(c.Description), c.Id));
     }
 
@@ -122,11 +122,12 @@ public class HostParentDifferentialTests
     /// the success-cache-guard floor to 430; none has a pre-wired parent. The reference heads through a pre-wired host level
     /// HP-33l…o and the open walk's views of one admitted alias declaration HP-38 raised the comparable floor to 389, the
     /// pre-wired floor to 136 (HP-33l…o) and, with their five successes HP-33n and HP-38e…h, the success-cache-guard floor
-    /// to 444.)
+    /// to 444. Option K's worksheet and its two successful controls HP-39 raised the comparable floor to 392 and, with the
+    /// controls HP-39b/c, the success-cache-guard floor to 446; none has a pre-wired parent.)
     /// </summary>
-    private const int MinimumComparableCases = 389;
+    private const int MinimumComparableCases = 392;
     private const int MinimumComparableCasesWithPreWiredParents = 136;
-    private const int MinimumSuccessCacheGuards = 444;
+    private const int MinimumSuccessCacheGuards = 446;
 
     private const string ComparableMetric = "comparable";
     private const string PreWiredMetric = "pre-wired";
@@ -362,6 +363,8 @@ public class HostParentDifferentialTests
         // The open walk's views of one admitted alias declaration: two views that open different providers make the open
         // of both ambiguous, before anything is published.
         ("HP-38a", ["A", "B"]), ("HP-38b", ["A", "B"]), ("HP-38c", ["A", "B"]), ("HP-38d", ["A", "B"]),
+        // Option K's worksheet: B(1) refuses y inside F(1) during P's detached evaluation, before P publishes.
+        ("HP-39a", ["P"]),
     ];
 
     /// <summary>
@@ -2074,6 +2077,56 @@ public class HostParentDifferentialTests
     }
 
     /// <summary>
+    /// HP-39 IS OPTION K'S PORTABLE CASE AND ITS TWO PROBES (owner decision recorded 2026-12-06). The case
+    /// <c>exported-property-refused-through-callable-of-its-own-call</c> and its successful probes are written out literally
+    /// in <c>conformance/features/call-reference-demand.json</c>; the probes run in the source runner only, and HP-39 makes
+    /// them durable Lean checks. Each row's source must be the JSON text — the case's source for HP-39a (<paramref name="probeIndex"/>
+    /// -1), the probe's for HP-39b/c — and it must be <see cref="HostParentDifferentialCorpus.OptionKWorksheet"/> over the
+    /// worksheet's one common prefix with the reviewed rows. The source, parsed independently here, must encode to the same
+    /// Lean term as the host-parent tree (and, for the case, to the specification's derived program and root-row facts),
+    /// and the C# observation must be the hand-written expectation: the case's refusal, payload and P=0, or the probe's
+    /// <c>ok raw=1 n=1</c> with P published once. So the generated host-parent guards check exactly the programs the
+    /// source runner runs, and the two cannot drift apart.
+    /// </summary>
+    [Theory]
+    [InlineData("HP-39a", -1, "B(1)", "err unknownName", "unknownName", new[] { "y" }, 0)]
+    [InlineData("HP-39b", 0, "F.P", "ok raw=1 n=1", null, new string[0], 1)]
+    [InlineData("HP-39c", 1, "C = F(2).Algorithm\nC(1)", "ok raw=1 n=1", null, new string[0], 1)]
+    public void OptionKPortableCase_HostParentRowsAreItsWorksheetAndProbes(
+        string hostId, int probeIndex, string rows, string neutral, string? kind, string[] names, int publishedP)
+    {
+        var specCase = Assert.Single(LanguageSpecCorpus.AllCases(), c => c.Id == "exported-property-refused-through-callable-of-its-own-call");
+        var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == hostId);
+        Assert.True(hostCase.JudgesExposure, hostId);
+        Assert.False(HasPreWiredParent(hostCase), hostId);
+        Assert.Equal(new[] { "P" }, hostCase.WatchedProperties);
+
+        Assert.Equal(2, specCase.Probes.Count);
+        var source = probeIndex < 0 ? specCase.Source : specCase.Probes[probeIndex].Probe;
+        Assert.Equal(HostParentDifferentialCorpus.OptionKWorksheet(rows), source);
+        Assert.StartsWith(HostParentDifferentialCorpus.OptionKWorksheetPrefix, source, StringComparison.Ordinal);
+        Assert.Equal(neutral, probeIndex < 0 ? specCase.CanonicalNeutral : specCase.Probes[probeIndex].ExpectedNeutral);
+
+        Assert.Equal(LeanAstEncoder.EncodeExpr(hostCase.Program),
+            LeanAstEncoder.EncodeExpr(new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root)));
+        if (probeIndex < 0)
+        {
+            var hostRoot = Assert.IsType<Expr.AlgorithmExpr>(hostCase.Program).Algorithm;
+            Assert.Equal(LeanAstEncoder.EncodeProgram(hostRoot), specCase.LeanProgram);
+            Assert.Equal(LeanAstEncoder.EncodeRootRowInputs(hostRoot), specCase.LeanRootRows);
+            Assert.Equal(new SharedErrorPayload(kind!, names, []), specCase.ExpectedErrorPayload);
+            var portable = Assert.IsType<CachePublicationExpectation>(specCase.ExpectedCachePublications);
+            Assert.Equal(CachePublicationExpectation.Parse($"P={publishedP}").Entries, portable.Entries);
+        }
+
+        var observation = HostParentDifferentialHarness.Observe(hostCase);
+        Assert.Equal(neutral, observation.Neutral);
+        Assert.Equal(kind is null ? null : new SharedErrorPayload(kind, names, []), observation.ErrorPayload);
+        Assert.Equal(publishedP, observation.Published("P"));
+        Assert.Equal(publishedP, observation.PublishedTotal);
+    }
+
+    /// <summary>
     /// THE DUPLICATE REFUSAL OF THE STRUCTURAL PARENT SEARCH HP-33, C# half (owner decision 2026-12-05, option 2 of the Lean
     /// mutation campaign's gap G3): the reviewed C# observation of each, written by hand, not from a run; the generated guards
     /// then require Lean's to be the same. The refused cases name the requested name on each consumer of the walk — the value
@@ -2112,7 +2165,7 @@ public class HostParentDifferentialTests
     }
 
     /// <summary>
-    /// THE EXPOSURE JUDGMENT ON THE MATCHED INPUTS (Q-59). Exactly the programs of HP-22 to HP-32 and HP-35 whose trees are the front
+    /// THE EXPOSURE JUDGMENT ON THE MATCHED INPUTS (Q-59). Exactly the programs of HP-22 to HP-32, HP-35 and HP-39 whose trees are the front
     /// end's own classification of ordinary source — the reviewed list below, in corpus order — claim
     /// <see cref="HostParentCase.JudgesExposure"/>, none of them has a host-wired parent, and the artifact guards
     /// <c>exposureAgrees</c> once for each and for no other case. The other cases of those families are mis-exposed or
@@ -2140,17 +2193,19 @@ public class HostParentDifferentialTests
         string[] algorithmRoute = ["HP-32a", "HP-32b", "HP-32c", "HP-32d", "HP-32e", "HP-32f", "HP-32g", "HP-32h", "HP-32i"];
         // The ordinary-source controls of the host-built `.Algorithm` member routes (no local-only member).
         string[] algorithmMemberRoute = ["HP-35k", "HP-35l"];
+        // Option K's worksheet and its two successful controls (G reads F's y in each).
+        string[] optionK = ["HP-39a", "HP-39b", "HP-39c"];
         // Every judged program of HP-22 to HP-28 declares a member that reads an enclosing parameter (Sub, H, Inner, G, L, C,
-        // Z, Sel or Mk), and so does every source witness of HP-29 to HP-32 but HP-30a…c and HP-31a.
+        // Z, Sel or Mk), and so does every source witness of HP-29 to HP-32 but HP-30a…c and HP-31a, and every HP-39 program (G).
         string[] r1Families =
         [
             .. openTargetControls, .. returnedCallables, .. receivers, .. earlyRouteControls, .. heldMemberCall,
             .. furtherReceivers, .. plainSites, .. invokeSites,
         ];
-        string[] judged = [.. r1Families, "HP-29a", "HP-29b", "HP-30a", "HP-30b", "HP-30c", "HP-31a", "HP-31b", "HP-31c", "HP-31d", .. algorithmRoute, .. algorithmMemberRoute];
-        string[] withLocalOnlyMembers = [.. r1Families, "HP-29a", "HP-29b", "HP-31b", "HP-31c", "HP-31d", .. algorithmRoute];
-        Assert.Equal(84, judged.Length);
-        Assert.Equal(78, withLocalOnlyMembers.Length);
+        string[] judged = [.. r1Families, "HP-29a", "HP-29b", "HP-30a", "HP-30b", "HP-30c", "HP-31a", "HP-31b", "HP-31c", "HP-31d", .. algorithmRoute, .. algorithmMemberRoute, .. optionK];
+        string[] withLocalOnlyMembers = [.. r1Families, "HP-29a", "HP-29b", "HP-31b", "HP-31c", "HP-31d", .. algorithmRoute, .. optionK];
+        Assert.Equal(87, judged.Length);
+        Assert.Equal(81, withLocalOnlyMembers.Length);
         var cases = HostParentDifferentialCorpus.AllCases();
         Assert.Equal(judged, cases.Where(c => c.JudgesExposure).Select(c => c.Id));
         Assert.All(cases.Where(c => c.JudgesExposure), c => Assert.False(HasPreWiredParent(c), c.Id));

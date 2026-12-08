@@ -61,10 +61,10 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// own classification (except HP-29c, the host-built collision control of the unnamed alias's reuse reason), the duplicate-name refusal through unentered parent scopes, HP-33, the alias declaration rule's
 /// SYN witnesses and controls, HP-34, and the host-built runtime-row aliases whose `.Algorithm` route selects a declared
 /// member, HP-35, with two ordinary-source controls, the alias declaration rule's written-target comparison
-/// constructor by constructor, HP-36, its declaration fields (kind, opens, own declarations), HP-37, and the open walk's
-/// views of one admitted alias declaration, HP-38)
+/// constructor by constructor, HP-36, its declaration fields (kind, opens, own declarations), HP-37, the open walk's
+/// views of one admitted alias declaration, HP-38, and Option K's worksheet with its two successful controls, HP-39)
 /// plus the discovered shapes (record-equal / shared / reused host objects,
-/// parent-replacing wiring routes, alias and family variants). Every program of HP-22 to HP-32 and HP-35 that is the front end's
+/// parent-replacing wiring routes, alias and family variants). Every program of HP-22 to HP-32, HP-35 and HP-39 that is the front end's
 /// own classification of ordinary source is also judged by Lean's exposure judgment
 /// (<see cref="HostParentCase.JudgesExposure"/>). Pure, Lean-representable ASTs only: no host
 /// operations, integer numbers.
@@ -161,6 +161,29 @@ public static class HostParentDifferentialCorpus
         A = B(0).Algorithm
         ROWS
         """;
+
+    /// <summary>
+    /// HP-39's common prefix, Option K's worksheet (owner decision recorded 2026-12-06; the portable case
+    /// <c>exported-property-refused-through-callable-of-its-own-call</c>): <c>P</c> statically selects only the root alias
+    /// <c>B</c>, so it is exported, and <c>B = F(1).Algorithm</c> is the callable <c>G</c> inside <c>F(1)</c>. Every HP-39
+    /// program is this text, through <c>B = F(1).Algorithm</c> and its line break, followed by its own rows
+    /// (<see cref="OptionKWorksheet"/>), exactly as the portable case and its two probes write it.
+    /// </summary>
+    internal const string OptionKWorksheetPrefix = """
+        Cap(meta r) = r
+
+        F(y) = {
+          G(k) = if(k == 0, y, P)
+          P = B(0) + 0
+          Cap(G(0))
+        }
+
+        B = F(1).Algorithm
+
+        """;
+
+    /// <summary>Option K's worksheet with <paramref name="rows"/> after its common prefix (<see cref="OptionKWorksheetPrefix"/>).</summary>
+    internal static string OptionKWorksheet(string rows) => OptionKWorksheetPrefix + rows;
 
     /// <summary>The AR-R1 witness itself: <see cref="AlgorithmRouteClassification"/> with the argument count, the call form and rows <c>B(7), A(0), A(1), B(1)</c>.</summary>
     internal static string AlgorithmRouteWitness(
@@ -1954,6 +1977,28 @@ public static class HostParentDifferentialCorpus
             var plain = new Algorithm.Alias(null, L(R("Lib")), L<Property>(), R("Lib"));
             Case("HP-38h", "control: A = Lib opening Lib, no own declarations, and its copy B with the opens list rebuilt alike are one provider (7)",
                 OpensBoth(plain, plain with { Opens = L(R("Lib")) }, Prop("Lib", Lib(7))), "A", "B");
+        }
+
+        // HP-39: OPTION K'S WORKSHEET AND ITS TWO SUCCESSFUL CONTROLS (owner decision recorded 2026-12-06: static exposure does
+        // not follow a returned callable; Constitution RES-08 and PROP-08, decision-lineages.md R-1 item 14). The worksheet is
+        // the portable case `exported-property-refused-through-callable-of-its-own-call`, whose generated guards check the
+        // refusal and P=0; its two successful probes run in the source runner only, so these rows make them durable Lean
+        // checks. Each program keeps the worksheet's common prefix through `B = F(1).Algorithm` (OptionKWorksheetPrefix).
+        // HP-39a is the case's own row B(1): P's evaluation detaches F(1), and its B(0) returns into F(1) and reads y,
+        // refused with unknownName before P publishes. HP-39b replaces only that row with F.P, read outside every call; HP-39c
+        // adds C = F(2).Algorithm and the row C(1), which demands P inside the other invocation F(2). Neither detaches an
+        // activation of F(1), so B(0) reads the captured y = 1: raw 1, one value, P published once. The trees are the front
+        // end's own classification (P exported, G local-only on y), judged by Lean's exposure judgment, and P is watched.
+        {
+            static Expr Classified(string source) => new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
+            void Judged(string id, string description, string rows)
+                => cases.Add(new(id, description, Classified(OptionKWorksheet(rows)), L("P")) { JudgesExposure = true });
+            Judged("HP-39a", "Option K worksheet B(1): P detaches F(1), and its B(0) reads y in F(1), refused with unknownName before P publishes",
+                "B(1)");
+            Judged("HP-39b", "Option K control: the row F.P reads P outside every call, so B(0) reads the captured y = 1 (1)",
+                "F.P");
+            Judged("HP-39c", "Option K control: C = F(2).Algorithm and the row C(1) demand P inside F(2), which detaches no activation of F(1) (1)",
+                "C = F(2).Algorithm\nC(1)");
         }
 
         return cases.AsReadOnly();

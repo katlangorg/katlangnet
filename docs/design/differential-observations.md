@@ -1177,8 +1177,21 @@ with `P` exported and `G` requiring `F`'s `y`. In `B(1)`, the retained cell of `
 recorded no input reads and admits `P`. Execution then reaches the captured parameter `y`
 and fails there. The case's outcome, payload and publications are required of C# by
 `LanguageSpecRunnerTests` and of Lean by the generated `lean/LanguageSpecCases.lean`
-(§ Cache publications); the probes are checked by the surface runners only, and their Lean
-column comes from a scratch replay of the same elaborated trees, not part of the suite.
+(§ Cache publications). Until 2026-12-07 the probes were checked by the surface runners only,
+and their Lean column came from a scratch replay of the same elaborated trees. Since
+2026-12-08 the case and both probes are also the judged host-parent cases HP-39a…c
+(`HostParentDifferentialCorpus`, built from the case's full source with only the last row(s)
+replaced; `HostParentDifferentialTests.OptionKPortableCase_HostParentRowsAreItsWorksheetAndProbes`
+requires each to equal the spec case's source or probe). Their generated guards in
+`lean/CoreTests/HostParentDifferential.lean` compare the outcome, the error payload `["y"]`
+or the structural value, `P`'s cache entries (0, 1, 1) and the cache total, `exposureAgrees`,
+and `!exposureAgrees (eraseExposure …)`. They stay separate from HP-32f/g. C#'s rendered
+message for `B(1)` also changed on 2026-12-08. It names the exported property and the
+invocation it detached: `… while evaluating property P: … parameter 'y' is an input of the
+enclosing call to F, not of an exported (self-contained) property: Unknown name: y`. Kind,
+payload, span and publications are unchanged, and the engines still compare only the
+innermost kind and payload (`evaluator-and-hosting.md` § Detached evaluation of exported
+properties).
 
 *An alias with no property of its own (2026-12-04).* The same kind of route reaches the
 refusal of an inline alias block, which carries the placeholders of Lean's
@@ -1662,6 +1675,9 @@ HP-24a/b/d/e/f/g/h/i/k/l/m/n/o/q/r, HP-25i/n, HP-26a/c/d/e/g/h/i/k/l, HP-27a/c/d
 Each of them declares a member that reads an enclosing parameter, so each also guards
 `!exposureAgrees (eraseExposure …)`. The artifact now guards `exposureAgrees` on 82 programs and the control on 78:
 every judged program except HP-30a…c and HP-31a. Their cases, ids, order, programs and other guards are unchanged.
+HP-35k and HP-35l (2026-12-07) are judged without a local-only member, and Option K's HP-39a…c (2026-12-08) are
+judged with one (`G` requires `F`'s `y`). So the artifact now guards `exposureAgrees` on 87 programs and the control
+on 81.
 `ExposureJudgment_IsGuardedOnExactlyTheSourceWitnesses` pins both lists, and the generator still refuses a
 host-wired tree that claims the judgment. These are finite guards on matched inputs, not a proof that C#'s
 classification agrees with the judgment on every program.

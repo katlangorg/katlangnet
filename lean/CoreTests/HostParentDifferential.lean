@@ -43,8 +43,8 @@ observation (`HeldPlanEventTrace`); `!=` guards below pin one-step mutations of 
 LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
-- corpus cases: 389
-- comparable cases: 389
+- corpus cases: 392
+- comparable cases: 392
 - known divergences, pinned on both sides and excluded from comparison: 0
 
 Regenerate from the repo root with:
@@ -6558,6 +6558,39 @@ def hp_38h : Expr :=
 #guard cacheTotal hp_38h == some 1
 #guard heldPlanEvents hp_38h == some []
 
+-- HP-39a: Option K worksheet B(1): P detaches F(1), and its B(0) reads y in F(1), refused with unknownName before P publishes
+def hp_39a : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [] [privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "B") [.num 0]) (.num 0))]), { (privateLocalProp "G" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), .param "y", .resolve "P"])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [(.call (.resolve "B") [.num 1])]))
+#guard obs hp_39a == "err unknownName"
+#guard errorObs hp_39a == .matched (some { kind := "unknownName", names := ["y"], counts := [] })
+#guard exposureAgrees hp_39a
+#guard !exposureAgrees (eraseExposure hp_39a)
+#guard cacheEntries hp_39a "P" == some 0
+#guard cacheTotal hp_39a == some 0
+#guard heldPlanEvents hp_39a == some []
+
+-- HP-39b: Option K control: the row F.P reads P outside every call, so B(0) reads the captured y = 1 (1)
+def hp_39b : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [] [privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "B") [.num 0]) (.num 0))]), { (privateLocalProp "G" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), .param "y", .resolve "P"])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [(.dotCall (.resolve "F") "P" none)]))
+#guard obs hp_39b == "ok raw=1 n=1"
+#guard structural hp_39b == some "kl-struct-v1:1:n3:1e0"
+#guard exposureAgrees hp_39b
+#guard !exposureAgrees (eraseExposure hp_39b)
+#guard cacheEntries hp_39b "P" == some 1
+#guard cacheTotal hp_39b == some 1
+#guard heldPlanEvents hp_39b == some []
+
+-- HP-39c: Option K control: C = F(2).Algorithm and the row C(1) demand P inside F(2), which detaches no activation of F(1) (1)
+def hp_39c : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "C" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 2]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [] [privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "B") [.num 0]) (.num 0))]), { (privateLocalProp "G" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), .param "y", .resolve "P"])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [(.call (.resolve "C") [.num 1])]))
+#guard obs hp_39c == "ok raw=1 n=1"
+#guard structural hp_39c == some "kl-struct-v1:1:n3:1e0"
+#guard exposureAgrees hp_39c
+#guard !exposureAgrees (eraseExposure hp_39c)
+#guard cacheEntries hp_39c "P" == some 1
+#guard cacheTotal hp_39c == some 1
+#guard heldPlanEvents hp_39c == some []
+
 -- KL-07 acceptance (HP-17a / HP-17b): both values have the neutral text ok raw=L['a', 'b'] n=1,
 -- pinned above, but different kl-struct-v1 identities: neither Lean value has the other's.
 #guard structural hp_17a != some "kl-struct-v1:2:t6:a', 'bl1:0,;"
@@ -7163,9 +7196,12 @@ def comparableCaseIds : List String := [
   "HP-38e",
   "HP-38f",
   "HP-38g",
-  "HP-38h"
+  "HP-38h",
+  "HP-39a",
+  "HP-39b",
+  "HP-39c"
 ]
-#guard comparableCaseIds.length == 389
+#guard comparableCaseIds.length == 392
 
 /--
 Machine-checked known-divergence partition count (each reviewed case pinned on both sides).
@@ -7175,5 +7211,5 @@ def divergentCaseIds : List String := [
 ]
 #guard divergentCaseIds.length == 0
 
--- 389 comparable cases, 0 known divergences.
+-- 392 comparable cases, 0 known divergences.
 end HostParentDifferential

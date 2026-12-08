@@ -458,12 +458,15 @@ public static partial class Evaluator
     /// <summary>
     /// <see cref="EvaluateZeroArgPropertyResult"/> of an EXPORTED binding: the same calculation over the
     /// DETACHED context (<see cref="DetachedEvaluation"/>, "exported means detached"). It serves the
-    /// miss and a re-entrant calculation alike, since both run the read's one calculation. Inlined
-    /// into the calculation's delegate, so an exported miss adds no frame. Lean: the exported arm of
+    /// miss and a re-entrant calculation alike, since both run the read's one calculation. A failure
+    /// that refuses an input of one of the binding's own enclosing calls leaves it framed with the
+    /// property's name (<see cref="FrameDetachedParameterRefusal"/>, diagnostic only). Inlined into the
+    /// calculation's delegate, so an exported miss adds no frame. Lean: the exported arm of
     /// <c>EvalBody.evalZeroArgPropertyAccessCounted</c>.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static EvalResult<ZeroArgPropertyResult> EvaluateDetachedZeroArgPropertyResult(
+        string propertyName,
         Algorithm resolvedAlgorithm,
         EvalCtx ctx,
         ValEnv valEnv)
@@ -472,8 +475,43 @@ public static partial class Evaluator
         // read it demands in a retained cell's computation, however deferred, is judged against its watermark.
         var detached = DetachedEvaluation(ctx, valEnv, resolvedAlgorithm.Parent, out var values);
         detached.Budget.EnterServing(detached.ServingOwners);
-        try { return EvaluateZeroArgPropertyResult(resolvedAlgorithm, detached, values); }
+        try
+        {
+            var result = EvaluateZeroArgPropertyResult(resolvedAlgorithm, detached, values);
+            return result.IsError ? FrameDetachedParameterRefusal(result.Error, propertyName, resolvedAlgorithm) : result;
+        }
         finally { detached.Budget.ExitServing(); }
+    }
+
+    /// <summary>
+    /// THE EXPORTED PROPERTY OF A DETACHED-INPUT REFUSAL (diagnostic only; no Lean counterpart, whose error
+    /// carries no such context): <paramref name="error"/>, the failure of the detached evaluation of the
+    /// exported binding wired as <paramref name="resolvedAlgorithm"/>, framed with the property's name
+    /// (<see cref="PropertyEvaluationContext"/>, "while evaluating property P") exactly when its terminal is
+    /// the refusal of a captured parameter whose owner's activation is detached
+    /// (<see cref="UnboundParameter"/>, <see cref="EvalError.UnknownName.DetachedOwnerSerial"/>) and that
+    /// activation is a level of the binding's own declaring chain — an input of an enclosing call this
+    /// evaluation detaches. Each such evaluation the error leaves adds its frame, the innermost first;
+    /// every other failure passes through unchanged. The frame keeps the refusal's span, and the terminal's
+    /// kind, payload and span are untouched, so the error's code, location and every comparison with
+    /// Lean are those of the plain refusal. The resolved binding supplies the name, and a synthetic
+    /// deconstruction frame stays transparent. Never inlined: only a failing exported evaluation comes here.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static EvalError FrameDetachedParameterRefusal(EvalError error, string propertyName, Algorithm resolvedAlgorithm)
+    {
+        if (error.UnwrapContext() is not EvalError.UnknownName { DetachedOwnerSerial: var serial and not 0 }
+            || Algorithm.IsSyntheticDeconstructionFrame(resolvedAlgorithm)
+            || resolvedAlgorithm.Parent is not { } declaringChain)
+            return error;
+
+        for (var scope = declaringChain; scope is not null; scope = scope.Parent)
+        {
+            if (scope.Activation is { } activation && activation.Serial == serial)
+                return new EvalError.WithContext(CtxProperty(propertyName), error) { Span = error.Span };
+        }
+
+        return error;
     }
 
     /// <summary>
@@ -689,7 +727,7 @@ public static partial class Evaluator
         return ctx.PropertyAccessCache.GetOrEvaluate(
             ZeroArgPropertyReadExecution(owner, binding, accessKind, resolvedAlgorithm, ctx, valEnv),
             IsExported(binding)
-                ? () => EvaluateDetachedZeroArgPropertyResult(resolvedAlgorithm, ctx, valEnv)
+                ? () => EvaluateDetachedZeroArgPropertyResult(binding.Name, resolvedAlgorithm, ctx, valEnv)
                 : () => EvaluateZeroArgPropertyResult(resolvedAlgorithm, ctx, valEnv));
     }
 

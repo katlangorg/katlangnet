@@ -890,23 +890,45 @@ public static partial class Evaluator
     /// site: <see cref="EvalError.UnknownName"/> at the written occurrence. When the name is
     /// unavailable because its lexical owner's activation is DETACHED
     /// (<see cref="ParameterActivation.UnboundDetached"/>), the report says so: the reading property is
-    /// classified self-contained, and the name is an input of the call around it. Decided again here,
-    /// on the failure path only, from the same context the operation used (only its need tier was
-    /// replaced, which the lookup does not read). Never inlined: the operation's frame carries no
-    /// error construction (frame-size discipline).
+    /// classified self-contained, and the name is an input of the call around it, which the report names
+    /// by its declaration's path (<see cref="EnclosingCallDescription"/>; never the activation's runtime
+    /// identity). The refusal also records that activation's serial on the terminal
+    /// (<see cref="EvalError.UnknownName.DetachedOwnerSerial"/>), so the exported property whose evaluation
+    /// detached it can add its own name as the error leaves it (<see cref="FrameDetachedParameterRefusal"/>).
+    /// Kind, payload and span are those of the plain refusal. Decided again here, on the failure path
+    /// only, from the same context the operation used (only its need tier was replaced, which the lookup
+    /// does not read): the owner is the level the lookup found (<see cref="RequiredParameterOwner"/> from
+    /// the head's parent). Never inlined: the operation's frame carries no error construction (frame-size
+    /// discipline).
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     internal static EvalError UnboundParameter(string name, SourceSpan? span, EvalCtx ctx)
     {
-        var unknown = new EvalError.UnknownName(name) { Span = span };
-        return ReferenceEquals(CapturedParameterActivation(name, ctx), ParameterActivation.UnboundDetached)
-            ? new EvalError.WithContext(new TextErrorContext(DetachedParameterMessage(name)), unknown) { Span = span }
-            : unknown;
+        if (!ReferenceEquals(CapturedParameterActivation(name, ctx), ParameterActivation.UnboundDetached))
+            return new EvalError.UnknownName(name) { Span = span };
+
+        var owner = ctx.Head?.Parent is { } parent ? RequiredParameterOwner(parent, name) : null;
+        var unknown = new EvalError.UnknownName(name) { Span = span, DetachedOwnerSerial = owner?.Activation?.Serial ?? 0 };
+        return new EvalError.WithContext(
+            new TextErrorContext(DetachedParameterMessage(name, EnclosingCallDescription(owner))), unknown) { Span = span };
     }
 
-    /// <summary>The context of a parameter read refused because its owner's activation is detached.</summary>
-    internal static string DetachedParameterMessage(string name)
-        => $"parameter '{name}' is an input of the enclosing call, not of an exported (self-contained) property";
+    /// <summary>
+    /// The context of a parameter read refused because its owner's activation is detached: the enclosing
+    /// call named by <paramref name="enclosingCall"/>, its declaration's path, or unnamed when it has none.
+    /// </summary>
+    internal static string DetachedParameterMessage(string name, string? enclosingCall)
+        => enclosingCall is null
+            ? $"parameter '{name}' is an input of the enclosing call, not of an exported (self-contained) property"
+            : $"parameter '{name}' is an input of the enclosing call to {enclosingCall}, not of an exported (self-contained) property";
+
+    /// <summary>
+    /// How a detached-input refusal names the call that owns the refused parameter: the path of the
+    /// level's owner (a clause family for its binders), or null when it has none (an unnamed block, a
+    /// host-built level). Presentation only, on the failure path.
+    /// </summary>
+    private static string? EnclosingCallDescription(ScopeCtx? owner)
+        => owner?.Owner is { } algorithm ? TryGetAlgorithmPath(algorithm) : null;
 
     /// <summary>
     /// THE REFUSAL of an executed operation on the written parameter occurrence <paramref name="name"/>

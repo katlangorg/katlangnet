@@ -221,9 +221,9 @@ public class DetachedExportedEvaluationTests
 
         Assert.True(result.IsError);
         Assert.Equal(KatLangErrorCode.UnknownName, KatLangError.FromEvalError(result.Error).Code);
-        Assert.Contains(Evaluator.DetachedParameterMessage("y"), KatLangError.FromEvalError(result.Error).Message, StringComparison.Ordinal);
+        Assert.Contains(Evaluator.DetachedParameterMessage("y", "F"), KatLangError.FromEvalError(result.Error).Message, StringComparison.Ordinal);
         Assert.Contains(Contexts(result.Error), context
-            => context is TextErrorContext text && text.Message == Evaluator.DetachedParameterMessage("y"));
+            => context is TextErrorContext text && text.Message == Evaluator.DetachedParameterMessage("y", "F"));
     }
 
     // ── 2. A local-only structural step, in both row orders ────────────────────────────────────
@@ -357,8 +357,7 @@ public class DetachedExportedEvaluationTests
         var unknown = Assert.IsType<EvalError.UnknownName>(EvaluatorTestSupport.Innermost(result.Error));
         Assert.Equal("y", unknown.Name);
         // No exported evaluation is involved: this refusal is the lexical-only rule alone.
-        Assert.DoesNotContain(Contexts(result.Error), context => context is TextErrorContext { Message: var message }
-            && message == Evaluator.DetachedParameterMessage("y"));
+        Assert.DoesNotContain(Contexts(result.Error), context => IsDetachedParameterFrame(context, "y"));
     }
 
     [Theory]
@@ -400,7 +399,7 @@ public class DetachedExportedEvaluationTests
         Assert.Equal("y", unknown.Name);
         Assert.Equal(KatLangErrorCode.UnknownName, KatLangError.FromEvalError(result.Error).Code);
         Assert.Contains(Contexts(result.Error), context
-            => context is TextErrorContext text && text.Message == Evaluator.DetachedParameterMessage("y"));
+            => context is TextErrorContext text && text.Message == Evaluator.DetachedParameterMessage("y", "F"));
         // The refused owner publishes nothing.
         Assert.Equal(0, published);
     }
@@ -415,7 +414,7 @@ public class DetachedExportedEvaluationTests
         var unknown = Assert.IsType<EvalError.UnknownName>(EvaluatorTestSupport.Innermost(result.Error));
         Assert.Equal("y", unknown.Name);
         Assert.Contains(Contexts(result.Error), context
-            => context is TextErrorContext text && text.Message == Evaluator.DetachedParameterMessage("y"));
+            => context is TextErrorContext text && text.Message == Evaluator.DetachedParameterMessage("y", "F"));
         Assert.Equal(0, published);
     }
 
@@ -479,8 +478,7 @@ public class DetachedExportedEvaluationTests
         {
             var unknown = Assert.IsType<EvalError.UnknownName>(EvaluatorTestSupport.Innermost(result.Error));
             Assert.Equal("y", unknown.Name);
-            Assert.DoesNotContain(Contexts(result.Error), context => context is TextErrorContext { Message: var message }
-                && message == Evaluator.DetachedParameterMessage("y"));
+            Assert.DoesNotContain(Contexts(result.Error), context => IsDetachedParameterFrame(context, "y"));
         }
     }
 
@@ -964,15 +962,18 @@ public class DetachedExportedEvaluationTests
 
             """ + "repeat(Step(0), " + calls.ToString(CultureInfo.InvariantCulture) + ")\n";
 
-    /// <summary>A DIRECT read of an unavailable captured parameter: <c>UnknownName(y)</c> with the detached-parameter context.</summary>
-    private static async Task AssertRefusedForY(Expr program, Route route)
+    /// <summary>
+    /// A DIRECT read of an unavailable captured parameter: <c>UnknownName(y)</c> with the detached-parameter context, which
+    /// names <paramref name="enclosingCall"/>, the call whose input <c>y</c> is.
+    /// </summary>
+    private static async Task AssertRefusedForY(Expr program, Route route, string enclosingCall = "F")
     {
         var result = await Run(program, route);
         Assert.True(result.IsError, AsyncEvaluationHarness.NeutralOf(result));
         var unknown = Assert.IsType<EvalError.UnknownName>(result.Error.UnwrapContext());
         Assert.Equal("y", unknown.Name);
         Assert.Contains(Contexts(result.Error), context =>
-            context is TextErrorContext { Message: var message } && message == Evaluator.DetachedParameterMessage("y"));
+            context is TextErrorContext { Message: var message } && message == Evaluator.DetachedParameterMessage("y", enclosingCall));
     }
 
     /// <summary>
@@ -3318,8 +3319,8 @@ public class DetachedExportedEvaluationTests
         foreach (var rows in new[] { "B(2), Observe", "Observe, B(2)" })
         {
             var source = ReturnedCallableReadingY.Replace("ROWS", rows, StringComparison.Ordinal);
-            await AssertRefusedFor("y", MisExposed(source, "F.B", "F.Observe"), route);
-            await AssertRefusedFor("y", MisExposed(source, "F.Observe"), route);
+            await AssertRefusedFor("y", MisExposed(source, "F.B", "F.Observe"), route, "F");
+            await AssertRefusedFor("y", MisExposed(source, "F.Observe"), route, "F");
         }
     }
 
@@ -3335,7 +3336,7 @@ public class DetachedExportedEvaluationTests
     {
         var level = ReturnedCallableRoot.Replace("  G(x) = x + z", "  Q = z + 1\n  G(x) = x + Q", StringComparison.Ordinal);
         foreach (var rows in new[] { "B(2), Observe\n", "Observe, B(2)\n" })
-            await AssertRefusedFor("z", MisExposed(level + rows, "Build.Q"), route);
+            await AssertRefusedFor("z", MisExposed(level + rows, "Build.Q"), route, "Build");
     }
 
     /// <summary>
@@ -3373,15 +3374,18 @@ public class DetachedExportedEvaluationTests
         return (live, value);
     }
 
-    /// <summary>A DIRECT read of an unavailable captured parameter <paramref name="name"/>: <c>UnknownName</c> with the detached-parameter context.</summary>
-    private static async Task AssertRefusedFor(string name, Expr program, Route route)
+    /// <summary>
+    /// A DIRECT read of an unavailable captured parameter <paramref name="name"/>: <c>UnknownName</c> with the detached-parameter
+    /// context, which names <paramref name="enclosingCall"/>, the call whose input the parameter is.
+    /// </summary>
+    private static async Task AssertRefusedFor(string name, Expr program, Route route, string enclosingCall)
     {
         var result = await Run(program, route);
         Assert.True(result.IsError, AsyncEvaluationHarness.NeutralOf(result));
         var unknown = Assert.IsType<EvalError.UnknownName>(result.Error.UnwrapContext());
         Assert.Equal(name, unknown.Name);
         Assert.Contains(Contexts(result.Error), context =>
-            context is TextErrorContext { Message: var message } && message == Evaluator.DetachedParameterMessage(name));
+            context is TextErrorContext { Message: var message } && message == Evaluator.DetachedParameterMessage(name, enclosingCall));
     }
 
     [Theory]
@@ -3783,6 +3787,11 @@ public class DetachedExportedEvaluationTests
         for (var current = error; current is EvalError.WithContext wrapped; current = wrapped.Inner)
             yield return wrapped.ErrorContext;
     }
+
+    // Whether a frame is the detached-parameter context of `name`, whichever enclosing call it names (negative pins).
+    private static bool IsDetachedParameterFrame(ErrorContext context, string name)
+        => context is TextErrorContext { Message: var message }
+            && message.StartsWith($"parameter '{name}' is an input of the enclosing call", StringComparison.Ordinal);
 
     private static async Task<(EvalResult<Evaluator.CountedResult> Result, EvaluationBudget Budget)> RunWithBudget(
         Expr program, Route route, EvaluationObservations? observations = null, bool expectCacheAccess = true)

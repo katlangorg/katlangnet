@@ -2022,6 +2022,7 @@ public static partial class Evaluator
     /// <summary>MIRROR OF <see cref="EvaluateDetachedZeroArgPropertyResult"/> — keep in lock-step.</summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static async ValueTask<EvalResult<ZeroArgPropertyResult>> EvaluateDetachedZeroArgPropertyResultAsync(
+        string propertyName,
         Algorithm resolvedAlgorithm,
         EvalCtx ctx,
         ValEnv valEnv)
@@ -2030,7 +2031,11 @@ public static partial class Evaluator
         // read it demands in a retained cell's computation, however deferred, is judged against its watermark.
         var detached = DetachedEvaluation(ctx, valEnv, resolvedAlgorithm.Parent, out var values);
         detached.Budget.EnterServing(detached.ServingOwners);
-        try { return await EvaluateZeroArgPropertyResultAsync(resolvedAlgorithm, detached, values).ConfigureAwait(FoldTrampoline.CaptureFoldContext); }
+        try
+        {
+            var result = await EvaluateZeroArgPropertyResultAsync(resolvedAlgorithm, detached, values).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            return result.IsError ? FrameDetachedParameterRefusal(result.Error, propertyName, resolvedAlgorithm) : result;
+        }
         finally { detached.Budget.ExitServing(); }
     }
 
@@ -2134,7 +2139,7 @@ public static partial class Evaluator
         return await asyncCache.GetOrEvaluateAsync(
             ZeroArgPropertyReadExecution(owner, binding, accessKind, resolvedAlgorithm, ctx, valEnv),
             IsExported(binding)
-                ? () => EvaluateDetachedZeroArgPropertyResultAsync(resolvedAlgorithm, ctx, valEnv)
+                ? () => EvaluateDetachedZeroArgPropertyResultAsync(binding.Name, resolvedAlgorithm, ctx, valEnv)
                 : () => EvaluateZeroArgPropertyResultAsync(resolvedAlgorithm, ctx, valEnv)).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
     }
 
