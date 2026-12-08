@@ -1,5 +1,6 @@
 import KatLangArityLaws.BreakpointReplay
 import KatLangArityLaws.HandBuiltCallbackStages
+import KatLangArityLaws.PublicRunBridge
 
 open KatLang KatLang.EvaluatorCore
 
@@ -39,12 +40,25 @@ evaluator issues, and derives the step, replay and fuel forms of the agreement w
   (`publicRun_agree`).
 * § 8 also proves closure of the source request domain (`evalStep_congr_source`, `source_avoiding`). The two fuel
   evaluators agree at EVERY fuel, including exhaustion, from every entry state on that domain (`sourceFuel_agree`).
-  Every public root enters the domain (`sourceRoot_agree`).
+  Every public root enters the domain (`sourceRoot_agree`). For every received program and root-row facts the public
+  runs over the two fuel evaluators are the same computation (`publicRun_fuel_agree`), as are the public replays over
+  any shared breakpoint (`source_replay_agree`, `publicRun_replay_agree`).
+* § 8 REACHABILITY. Every request that a source request reaches lies in the domain, at every fuel (exhaustion
+  included) and from every entry state (`source_entries`). So does every request of every public run
+  (`public_run_entries`; `public_entries` for the observed roots). This includes a request issued at the fuel cutoff,
+  because each entered body's dialogue asks only requests in the domain. Each `map` or `filter` request of the sequence
+  consumer or the binder among them declares one callback and supplies a cell for every control argument
+  (`source_mapFilter_entry`). So `handBuiltStop` changes no source run (`handReplay_eq_fuel`), and the observation's
+  premise holds for every program it accepts (`openRunStops_handBuilt`, `publicRun_agree_of_root`).
+* § 8 PRODUCTION. No equation of production evaluators is claimed: the repository has no frozen one. The production
+  bridge relates current production to the frozen FUEL evaluator (`source_production_iff`). The current public run
+  `runResultM` completes with an answer exactly when the frozen fuel public run completes with it at some fuel
+  (`runResultM_iff_historical`, `runResultM_incomplete_iff_historical`).
 * § 9 FORGED CONTROLS, kept apart (`Forged`). `HandBuiltCallbackStages.Witness`'s oracle does not bind with the binder
   (`Forged.witness_not_binderControls`). A control argument without a cell leaves the domain, and the binder itself
-  carries it as `.algorithm` (`Forged.handBuilt_outside`, `Forged.bind_handBuilt`). Forged two-callback metadata with
-  every cell supplied gives a binder-shaped answer outside the domain on which the consumers differ
-  (`Forged.consumers_differ`).
+  carries it as `.algorithm` (`Forged.handBuilt_outside`, `Forged.handBuilt_dispatch_outside`,
+  `Forged.bind_handBuilt`). Forged two-callback metadata with every cell supplied gives a binder-shaped answer outside
+  the domain on which the consumers differ (`Forged.consumers_differ`).
 * § 10 measures the cells built over a supplied empty pending list (`EmptyPending`) and checks callback demand.
 
 The comparison is with the frozen fuel evaluator. The repository has no frozen historical production evaluator.
@@ -930,6 +944,324 @@ theorem sourceRoot_agree (n : Nat) (root : Algorithm) (s : EvalState) :
     rw [openNameRun_runState_ok _ root s hv, openNameRun_runState_ok _ root s hv,
       sourceFuel_agree n (openRunCall root) rfl]
 
+/-- The public run (`PublicRunBridge.runResultWith`, `runResultM` over an evaluator answer) asks its answer only at
+    its root request, `evalRunValue` or the earlier rows' `evalAlgOutputCountedCore`, both in the source domain: two
+    answers that agree on the domain give the same public run, for every program and root-row facts. -/
+theorem publicRun_congr {r r' : EvalRec} (h : ∀ c, callbackSupplyDomain c = true → r c = r' c) (program : Expr)
+    (rows : RootRowInputs) :
+    PublicRunBridge.runResultWith r program rows = PublicRunBridge.runResultWith r' program rows := by
+  have hv : ∀ e ctx env, r.evalRunValue e ctx env = r'.evalRunValue e ctx env := fun _ _ _ => h _ rfl
+  have ha : ∀ a ctx env, r.evalAlgOutputCountedCore a ctx env = r'.evalAlgOutputCountedCore a ctx env :=
+    fun _ _ _ => h _ rfl
+  simp only [PublicRunBridge.runResultWith, hv, ha]
+
+/-- **EVERY PUBLIC RUN AGREES**: for every received program and root-row facts, at every fuel, the public run over
+    the frozen fuel evaluator IS the public run over the current one. This includes refusals before the root
+    request, roots with a missing input, and exhaustion, from every entry state. -/
+theorem publicRun_fuel_agree (n : Nat) (program : Expr) (rows : RootRowInputs) :
+    PublicRunBridge.runResultWith (historicalEvalFuel n) program rows =
+      PublicRunBridge.runResultWith (evalFuel n) program rows :=
+  publicRun_congr (sourceFuel_agree n) program rows
+
+/-- Source replays agree at every fuel for any shared breakpoint. -/
+theorem source_replay_agree (stop : EvalCall → EvalState → Bool) :
+    ∀ n c, callbackSupplyDomain c = true → historicalOpenBreakAt stop n c = openBreakAt stop n c
+  | 0, _, _ => rfl
+  | Nat.succ n, c, hc => by
+    apply EvalM.ext
+    intro s
+    rw [historicalOpenBreakAt_succ_runState, openBreakAt_succ_runState]
+    cases hs : stop c s with
+    | true => rfl
+    | false =>
+      simp only [Bool.false_eq_true, ite_false]
+      rw [historicalEvalStep_eq_on _ (binderControls_historicalOpenBreakAt stop n) c (callbackSupplyDomain_supplied hc),
+        evalStep_congr_source (source_replay_agree stop n) c hc]
+
+/-- Every public replay agrees at every fuel, for every program, root-row facts, and shared breakpoint. -/
+theorem publicRun_replay_agree (stop : EvalCall → EvalState → Bool) (n : Nat) (program : Expr) (rows : RootRowInputs) :
+    PublicRunBridge.runResultWith (historicalOpenBreakAt stop n) program rows =
+      PublicRunBridge.runResultWith (openBreakAt stop n) program rows :=
+  publicRun_congr (source_replay_agree stop n) program rows
+
+/-! ### Every request a source request reaches lies in the source domain
+
+`evalStep_congr_source` is a congruence of answers. Read on the ordered request tree of a body
+(`EvaluatorDialogue.body`) it also bounds the requests: along every path its answers choose, the tree of a
+source request asks only source requests. The first request outside the domain would end the tree's run with the
+state its answer carries, so two oracles that agree on the domain and carry different states outside it would give
+different runs, which `evalStep_congr_source` excludes. Every positive-fuel entry recorded by `history` is therefore
+a source request, including in an exhausted run. Each entered body's dialogue covers its requests at fuel zero too. -/
+
+section Reach
+open EvaluatorDialogue
+
+/-- Along the path the answers of `rec` choose, every request the tree asks satisfies `P`. An incomplete answer ends
+    the path. (`HeapInsertionCellsBorn.Asks` is the same predicate over entry states.) -/
+def AsksWithin (P : EvalCall → Bool) (rec : EvalRec) {α : Type} : Dialogue α → Prop
+  | .done _ => True
+  | .ask c s k => P c = true ∧
+      (((rec c).runState s).1.isIncomplete = false → AsksWithin P rec (k ((rec c).runState s)))
+
+/-- `rec` on the source domain; elsewhere THE incomplete outcome, carrying the state `mark`. -/
+def markOutside (mark : EvalState) (rec : EvalRec) : EvalRec := fun c =>
+  if callbackSupplyDomain c then rec c else ⟨fun _ => (.error .fuelExhausted, mark)⟩
+
+theorem markOutside_inside (mark : EvalState) (rec : EvalRec) {c : EvalCall} (hc : callbackSupplyDomain c = true) :
+    markOutside mark rec c = rec c := by
+  simp only [markOutside, hc, ite_true]
+
+theorem markOutside_outside (mark : EvalState) (rec : EvalRec) {c : EvalCall} (hc : callbackSupplyDomain c = false)
+    (s : EvalState) : (markOutside mark rec c).runState s = (.error .fuelExhausted, mark) := by
+  simp only [markOutside, hc, Bool.false_eq_true, ite_false]
+
+/-- A tree whose runs over two differently marked oracles agree asks only requests of the domain along the path the
+    answers of `rec` choose: the first request outside it would end each run with its own mark. -/
+theorem asksWithin_of_marks (rec : EvalRec) {m₀ m₁ : EvalState} (hm : m₀ ≠ m₁) {α : Type} (d : Dialogue α)
+    (h : d.run (markOutside m₀ rec) = d.run (markOutside m₁ rec)) : AsksWithin callbackSupplyDomain rec d := by
+  induction d with
+  | done => trivial
+  | ask c s k ih =>
+    cases hc : callbackSupplyDomain c with
+    | false =>
+      exfalso
+      simp only [Dialogue.run, markOutside_outside _ _ hc] at h
+      exact hm (congrArg Prod.snd h)
+    | true =>
+      refine ⟨hc, fun hinc => ih _ ?_⟩
+      simp only [Dialogue.run, markOutside_inside _ _ hc, hinc, Bool.false_eq_true, ite_false] at h
+      exact h
+
+/-- Two different states: their tick counters differ. -/
+theorem tick_marks_differ : ({ tickCounter := 0 } : EvalState) ≠ { tickCounter := 1 } :=
+  fun h => Nat.zero_ne_one (congrArg EvalState.tickCounter h)
+
+/-- **THE REQUEST TREE OF A SOURCE REQUEST ASKS ONLY SOURCE REQUESTS**, along every path its answers choose: for every
+    oracle and from every entry state. -/
+theorem body_asksWithin (rec : EvalRec) {c : EvalCall} (hc : callbackSupplyDomain c = true) (s : EvalState) :
+    AsksWithin callbackSupplyDomain rec (body c s) := by
+  apply asksWithin_of_marks rec tick_marks_differ
+  rw [body_run, body_run, evalStep_congr_source (r := markOutside _ rec) (r' := markOutside _ rec)
+    (fun q hq => by simp only [markOutside, hq, ite_true]) c hc]
+
+/-- The walk of a tree that asks only requests of `P`, over children whose answers are those of `rec` and whose
+    histories from requests of `P` enter only requests of `P`, enters only requests of `P`. -/
+theorem walk_entries_within (P : EvalCall → Bool) (rec : EvalRec) (child : (c : EvalCall) → EvalState → History c.Ret)
+    (hans : ∀ c s, (child c s).answer = (rec c).runState s)
+    (hchild : ∀ c s, P c = true → ∀ e ∈ (child c s).entries, P e.call = true) {α : Type} (d : Dialogue α)
+    (hd : AsksWithin P rec d) : ∀ e ∈ (d.walk child).entries, P e.call = true := by
+  induction d with
+  | done => intro e he; simp [Dialogue.walk] at he
+  | ask c s k ih =>
+    obtain ⟨hc, hk⟩ := hd
+    intro e he
+    simp only [Dialogue.walk, History.continueWith] at he
+    split at he
+    · exact hchild c s hc e he
+    · rename_i hinc
+      rcases List.mem_append.mp he with he | he
+      · exact hchild c s hc e he
+      · rw [hans] at hinc he
+        exact ih _ (hk (Bool.eq_false_iff.mpr hinc)) e he
+
+/-- **EVERY REQUEST A SOURCE REQUEST REACHES LIES IN THE SOURCE DOMAIN**, at every fuel (exhaustion included) and from
+    every entry state: every entry of the ordered history of the ordinary run (`history`) is a request of
+    `callbackSupplyDomain`. -/
+theorem source_entries : ∀ (n : Nat) (c : EvalCall) (s : EvalState), callbackSupplyDomain c = true →
+    ∀ e ∈ (history (fun _ _ => false) n c s).entries, callbackSupplyDomain e.call = true
+  | 0, _, _, _, e, he => by simp [history] at he
+  | Nat.succ n, c, s, hc, e, he => by
+    simp only [history, Bool.false_eq_true, ite_false, History.enter] at he
+    rcases List.mem_cons.mp he with rfl | he
+    · exact hc
+    · exact walk_entries_within callbackSupplyDomain (evalFuel n) (history (fun _ _ => false) n)
+        (ordinary_history_answer n) (source_entries n) (body c s) (body_asksWithin _ hc s) e he
+
+/-- … so each is a request of `suppliedCallbackCall`, and `handBuiltStop` fires at none of them. -/
+theorem source_entries_supplied (n : Nat) (c : EvalCall) (s : EvalState) (hc : callbackSupplyDomain c = true) :
+    ∀ e ∈ (history (fun _ _ => false) n c s).entries, suppliedCallbackCall e.call = true :=
+  fun e he => callbackSupplyDomain_supplied (source_entries n c s hc e he)
+
+/-- **IN PARTICULAR, every `map` and `filter` request a source request reaches** as a sequence-consumer or binder
+    request declares ONE callback as its entire suffix and supplies a cell for every control argument. -/
+theorem source_mapFilter_entry (n : Nat) (c : EvalCall) (s : EvalState) (hc : callbackSupplyDomain c = true)
+    (e : Entry) (he : e ∈ (history (fun _ _ => false) n c s).entries) {b : Builtin}
+    (hb : b = .mapBuiltin ∨ b = .filterBuiltin) {metadata : SequenceBuiltinMetadata}
+    {args : List ResolvedArgumentAlgorithm} {ctx : EvalCtx} {env : ValEnv}
+    (hcall : e.call = .applyBuiltinCountedSequence b metadata args ctx env ∨
+      e.call = .bindSequenceBuiltinArguments b metadata args ctx env) :
+    metadata.suffixArgs.map (·.kind) = [.algorithm] ∧ ∀ arg ∈ args.tail, arg.need?.isSome = true := by
+  have h := source_entries n c s hc e he
+  have hs : suppliedCallback b metadata args = true := by
+    rcases hcall with hcall | hcall <;> rw [hcall] at h <;> exact (Bool.and_eq_true_iff.mp h).2
+  rcases hb with rfl | rfl <;>
+    · simp only [suppliedCallback, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hs
+      exact hs
+
+/-- The dispatcher's builtin requests a source request reaches supply a cell for every control argument. -/
+theorem source_dispatch_entry (n : Nat) (c : EvalCall) (s : EvalState) (hc : callbackSupplyDomain c = true)
+    (e : Entry) (he : e ∈ (history (fun _ _ => false) n c s).entries) {b : Builtin}
+    {args : List ResolvedArgumentAlgorithm} {ctx : EvalCtx} {env : ValEnv}
+    (hcall : e.call = .applyBuiltinCounted b args ctx env) : ∀ arg ∈ args.tail, arg.need?.isSome = true := by
+  have h := source_entries n c s hc e he
+  rw [hcall] at h
+  exact List.all_eq_true.mp h
+
+/-- **EVERY REQUEST THE PUBLIC RUN OF A ROOT REACHES** lies in the source domain, at every fuel and from every entry
+    state (`ordinaryEntries`: the ordered entries of the public run; none when admission refuses the root). -/
+theorem public_entries (n : Nat) (root : Algorithm) (s : EvalState) :
+    ∀ e ∈ ordinaryEntries n root s, callbackSupplyDomain e.call = true := by
+  unfold ordinaryEntries
+  split
+  · exact source_entries n (openRunCall root) s rfl
+  · intro e he; simp at he
+
+/-- **EVERY REQUEST OF EVERY PUBLIC RUN** lies in the source domain: for every received program, root-row facts and
+    entry state, the public run does not depend on the evaluator answer, or it is ONE root request of the source
+    domain followed by a fixed continuation (`PublicRunBridge.runResultWith_oneCall`), and every request that root
+    reaches lies in the domain at every fuel. Each entered body's issued requests qualify too, including requests at
+    the fuel cutoff. A root outside the domain would end the run with the state a marked answer carries, against
+    `publicRun_congr`. -/
+theorem public_run_entries (program : Expr) (rows : RootRowInputs) (s : EvalState) :
+    (∀ rec rec' : EvalRec, (PublicRunBridge.runResultWith rec program rows).runState s =
+      (PublicRunBridge.runResultWith rec' program rows).runState s) ∨
+    ∃ (c : EvalCall) (k : c.Ret → EvalM Result) (t : EvalState), callbackSupplyDomain c = true ∧
+      (∀ rec, (PublicRunBridge.runResultWith rec program rows).runState s = (rec c >>= k).runState t) ∧
+      ∀ n, ∀ e ∈ (history (fun _ _ => false) n c t).entries,
+        callbackSupplyDomain e.call = true ∧
+          AsksWithin callbackSupplyDomain (evalFuel (e.fuel - 1)) (body e.call e.state) := by
+  rcases PublicRunBridge.runResultWith_oneCall program rows s with hind | ⟨c, k, t, hcall⟩
+  · exact .inl hind
+  · have hc : callbackSupplyDomain c = true := by
+      cases hc : callbackSupplyDomain c with
+      | true => rfl
+      | false =>
+        exfalso
+        have h := (hcall (markOutside { tickCounter := 0 } evalUnbounded)).symm.trans
+          ((congrArg (fun m => m.runState s) (publicRun_congr (r := markOutside { tickCounter := 0 } evalUnbounded)
+            (r' := markOutside { tickCounter := 1 } evalUnbounded)
+            (fun q hq => by simp only [markOutside, hq, ite_true]) program rows)).trans
+            (hcall (markOutside { tickCounter := 1 } evalUnbounded)))
+        rw [EvalM.bind_runState, EvalM.bind_runState, markOutside_outside _ _ hc, markOutside_outside _ _ hc] at h
+        exact tick_marks_differ (congrArg Prod.snd h)
+    refine .inr ⟨c, k, t, hc, hcall, fun n e he => ?_⟩
+    have hd := source_entries n c t hc e he
+    exact ⟨hd, body_asksWithin _ hd e.state⟩
+
+end Reach
+
+/-! ### The replay premise, discharged -/
+
+/-- `handBuiltStop` fires only outside the source domain. -/
+theorem handBuiltStop_outside (c : EvalCall) (s : EvalState) (h : handBuiltStop c s = true) :
+    callbackSupplyDomain c = false := by
+  cases hc : callbackSupplyDomain c with
+  | false => rfl
+  | true =>
+    have := callbackSupplyDomain_supplied hc
+    simp [handBuiltStop, this] at h
+
+/-- **A BREAKPOINT THAT FIRES ONLY OUTSIDE THE SOURCE DOMAIN** changes no run from it: its replay IS the fuel evaluator
+    at every fuel, exhaustion included. -/
+theorem replay_eq_fuel_of_outside (stop : EvalCall → EvalState → Bool)
+    (hstop : ∀ c s, stop c s = true → callbackSupplyDomain c = false) :
+    ∀ n c, callbackSupplyDomain c = true → openBreakAt stop n c = evalFuel n c
+  | 0, _, _ => rfl
+  | Nat.succ n, c, hc => by
+    apply EvalM.ext
+    intro s
+    have hs : stop c s = false := by
+      cases h : stop c s with
+      | false => rfl
+      | true => rw [hstop c s h] at hc; cases hc
+    rw [openBreakAt_succ_runState, hs, evalStep_congr_source (replay_eq_fuel_of_outside stop hstop n) c hc]
+    rfl
+
+/-- The replay with the domain's breakpoint IS the fuel evaluator on every source request. -/
+theorem handReplay_eq_fuel : ∀ n c, callbackSupplyDomain c = true → openBreakAt handBuiltStop n c = evalFuel n c :=
+  replay_eq_fuel_of_outside handBuiltStop handBuiltStop_outside
+
+/-- The replayed public run of every root IS its plain public run, at every fuel. -/
+theorem publicReplay_eq (n : Nat) (root : Algorithm) :
+    openNameRun (openBreakAt handBuiltStop n) root = openNameRun (evalFuel n) root := by
+  unfold openNameRun
+  rw [handReplay_eq_fuel n (openRunCall root) rfl]
+
+/-- **THE OBSERVATION'S PREMISE HOLDS ON ITS WHOLE DOMAIN**: `openRunStops expr handBuiltStop` is `some false` for every
+    program `openRunRoot?` accepts and `none` for every other, so `publicRun_agree` needs no per-program premise. -/
+theorem openRunStops_handBuilt (expr : Expr) :
+    openRunStops expr handBuiltStop = (openRunRoot? expr).map fun _ => false := by
+  cases hr : openRunRoot? expr with
+  | none => simp [openRunStops, hr]
+  | some root =>
+    have hrs : openRunStops expr handBuiltStop = some (openReplayStops root handBuiltStop) := by
+      simp [openRunStops, hr]
+    rw [hrs]
+    show some (openReplayStops root handBuiltStop) = some false
+    unfold openReplayStops
+    rw [publicReplay_eq, openRunRoot?_completes expr root hr]
+
+/-- The observed public run of every program the observation accepts: its replay does not stop, and the frozen and
+    current public runs at the observation's fuel give the same outcome and final state. -/
+theorem publicRun_agree_of_root (expr : Expr) (root : Algorithm) (hr : openRunRoot? expr = some root) :
+    openRunStops expr handBuiltStop = some false ∧
+      (openNameRun (historicalEvalFuel initialFuel) root).runState EvalState.empty =
+        (openNameRun (evalFuel initialFuel) root).runState EvalState.empty :=
+  ⟨by rw [openRunStops_handBuilt, hr]; rfl, sourceRoot_agree initialFuel root EvalState.empty⟩
+
+/-! ### Production: what follows, and what does not
+
+`sourceFuel_agree`, `sourceRoot_agree` and `publicRun_fuel_agree` equate the two FUEL evaluators. The repository has
+no frozen production evaluator, so no equation between production evaluators is claimed. The production bridge
+(`production_completes_iff`) relates the CURRENT production evaluator `evalUnbounded` to the frozen FUEL evaluator:
+their completed answers are the same, and where current production does not complete, no fuel of the frozen
+evaluator completes. No termination is claimed, and the fuel that completes a run depends on the request and the entry
+state. -/
+
+/-- **CURRENT PRODUCTION AND THE FROZEN FUEL EVALUATOR**, from every source request and entry state: production
+    completes with `r` exactly when the frozen fuel evaluator completes with `r` at some fuel. -/
+theorem source_production_iff (c : EvalCall) (hc : callbackSupplyDomain c = true) (s : EvalState)
+    (r : Except Error c.Ret × EvalState) :
+    ((evalUnbounded c).runState s = r ∧ ProductionCompletes (evalUnbounded c) s) ↔
+      ∃ m, (historicalEvalFuel m c).runState s = r ∧ Completes (historicalEvalFuel m c) s := by
+  rw [production_completes_iff]
+  constructor <;> rintro ⟨m, hm⟩ <;> refine ⟨m, ?_⟩
+  · rwa [sourceFuel_agree m c hc]
+  · rwa [← sourceFuel_agree m c hc]
+
+/-- Where current production completes, the frozen fuel evaluator gives its outcome and final state at every large
+    enough fuel. -/
+theorem source_production_eventually (c : EvalCall) (hc : callbackSupplyDomain c = true) (s : EvalState)
+    (hp : ProductionCompletes (evalUnbounded c) s) :
+    ∃ n, ∀ m ≥ n, (historicalEvalFuel m c).runState s = (evalUnbounded c).runState s := by
+  obtain ⟨n, hn⟩ := evalFuel_eventually c s hp
+  exact ⟨n, fun m hm => by rw [sourceFuel_agree m c hc]; exact hn m hm⟩
+
+/-- Where current production does not complete, no fuel of the frozen evaluator completes. -/
+theorem source_production_incomplete (c : EvalCall) (hc : callbackSupplyDomain c = true) (s : EvalState)
+    (hp : ¬ ProductionCompletes (evalUnbounded c) s) (m : Nat) : ¬ Completes (historicalEvalFuel m c) s :=
+  fun hm => hp ((source_production_iff c hc s _).2 ⟨m, rfl, hm⟩).2
+
+/-- **THE PUBLIC RUN** `runResultM`, for every received program, root-row facts and entry state: the current public
+    run completes with `r` (outcome AND final state) exactly when the public run over the frozen fuel evaluator
+    completes with `r` at some fuel (`PublicRunBridge.public_bridge`, `publicRun_fuel_agree`). -/
+theorem runResultM_iff_historical (program : Expr) (rows : RootRowInputs) (s : EvalState)
+    (r : Except Error Result × EvalState) :
+    ((runResultM program rows).runState s = r ∧ ¬ PublicRunBridge.Incomplete r.1) ↔
+      ∃ n, (PublicRunBridge.runResultWith (historicalEvalFuel n) program rows).runState s = r ∧
+        ¬ PublicRunBridge.Incomplete r.1 := by
+  rw [PublicRunBridge.public_bridge]
+  simp only [publicRun_fuel_agree]
+
+/-- … and its outcome is incomplete exactly when the frozen fuel public run is incomplete at every fuel. In the kernel
+    this is not divergence (`PublicRunBridge`, module header). -/
+theorem runResultM_incomplete_iff_historical (program : Expr) (rows : RootRowInputs) (s : EvalState) :
+    PublicRunBridge.Incomplete ((runResultM program rows).runState s).1 ↔
+      ∀ n, PublicRunBridge.Incomplete
+        ((PublicRunBridge.runResultWith (historicalEvalFuel n) program rows).runState s).1 := by
+  rw [PublicRunBridge.public_incomplete_iff]
+  simp only [publicRun_fuel_agree]
+
 /-! ## 9. Forged controls, kept apart
 
 The domain is not a restriction of convenience. Each witness below leaves it in ONE way. -/
@@ -945,6 +1277,11 @@ theorem witness_not_binderControls (e : Error) : ¬ BinderControls (Witness.orac
 /-- A cell-less control argument (the fixture seam) leaves the domain … -/
 theorem handBuilt_outside (coll : ResolvedArgumentAlgorithm) (f : Algorithm) :
     suppliedCallback .mapBuiltin Witness.mapMetadata [coll, { need? := none, algorithm := f }] = false := rfl
+
+/-- … and so does the dispatcher's request that carries it: no source request reaches one (`source_entries`). -/
+theorem handBuilt_dispatch_outside (b : Builtin) (coll : ResolvedArgumentAlgorithm) (f : Algorithm) (ctx : EvalCtx)
+    (env : ValEnv) :
+    callbackSupplyDomain (.applyBuiltinCounted b [coll, { need? := none, algorithm := f }] ctx env) = false := rfl
 
 /-- … and THE BINDER ITSELF carries it as the cell-less fallback control: under one callback descriptor every
     success of the binder, over every oracle and from every entry state, carries `[.algorithm f]`. -/
@@ -1134,5 +1471,26 @@ end EmptyPending
 
 /-- info: 'KatLang.SuppliedCallbackCells.sourceFuel_agree' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms sourceFuel_agree
+
+/-- info: 'KatLang.SuppliedCallbackCells.source_entries' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms source_entries
+
+/-- info: 'KatLang.SuppliedCallbackCells.source_mapFilter_entry' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms source_mapFilter_entry
+
+/-- info: 'KatLang.SuppliedCallbackCells.openRunStops_handBuilt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms openRunStops_handBuilt
+
+/-- info: 'KatLang.SuppliedCallbackCells.public_run_entries' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms public_run_entries
+
+/-- info: 'KatLang.SuppliedCallbackCells.publicRun_fuel_agree' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms publicRun_fuel_agree
+
+/-- info: 'KatLang.SuppliedCallbackCells.publicRun_replay_agree' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms publicRun_replay_agree
+
+/-- info: 'KatLang.SuppliedCallbackCells.runResultM_iff_historical' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms runResultM_iff_historical
 
 end KatLang.SuppliedCallbackCells
