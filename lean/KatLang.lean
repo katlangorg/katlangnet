@@ -6206,7 +6206,8 @@ structure PreparedSequenceBuiltinInput where
     address (`.needAlgorithm`, projected when the builtin invokes it), or, for an
     argument without a cell (the hand-built fixture seam), the algorithm it invokes
     (`.algorithm`; a lazy `map` or `filter` stage gives it a cell, `LazyList.callbackCell`,
-    and `reduce` invokes it as it is). A VALUE control carries the value its one demand established. A
+    and `reduce` invokes it as it is). A `map` or `filter` checks its controls' structure when it
+    builds its stage, over an empty collection too (`LazyList.checkStageCallback`). A VALUE control carries the value its one demand established. A
     DEFERRED control (`SequenceBuiltinSuffixArgDescriptor.deferred`) carries its
     undemanded call item, which the builtin demands itself when it needs the value. -/
 inductive PreparedSequenceBuiltinSuffixArg where
@@ -9470,12 +9471,52 @@ def callbackCell (b : Builtin) (descriptors : List SequenceBuiltinSuffixArgDescr
         internalSequenceBuiltinSuffixArgMetadataError b
           s!"prepared suffix argument {index + 1} ({descriptor.name}) did not match metadata kind {sequenceBuiltinSuffixArgKindDesc .algorithm}"
 
-/-- All four stage constructors use this adapter. A supplied cell transfers directly, including
-    for an abstract binder answer with arbitrary metadata. Other controls use the metadata check. -/
-def stageCallback (b : Builtin) (metadata : SequenceBuiltinMetadata) :
-    List PreparedSequenceBuiltinSuffixArg → EvalM Nat
-  | [.needAlgorithm address] => pure address
-  | controls => callbackCell b metadata.suffixArgs controls 0
+/-- The first control after the callback whose prepared kind disagrees with its descriptor.
+    The suffix accessor owns the count check. Only `.value` descriptors can defer their value. -/
+def stageControlMismatch? : List SequenceBuiltinSuffixArgDescriptor →
+    List PreparedSequenceBuiltinSuffixArg → Nat → Option String
+  | d :: ds, c :: cs, index =>
+    let kindMatches := match d.kind, d.deferred, c with
+      | .algorithm, _, .needAlgorithm _ | .algorithm, _, .algorithm _ => true
+      | .wholeNumber, _, .wholeNumber _ => true
+      | .value, false, .value _ | .value, true, .deferred _ => true
+      | _, _, _ => false
+    if kindMatches then stageControlMismatch? ds cs (index + 1)
+    else some s!"prepared suffix argument {index + 1} ({d.name}) did not match metadata kind {sequenceBuiltinSuffixArgKindDesc d.kind}"
+  | _, _, _ => none
+
+/-- THE STAGE CONTROL CHECK (owner decision 2026-12-08, option 1; ledger E-33). The controls must
+    match the metadata's descriptors. The first descriptor must be the callback slot
+    (`.algorithm`), with a supplied cell (`.needAlgorithm`) or a resolved algorithm
+    (`.algorithm`) as its control. A mismatch is the internal metadata error. The check reads
+    nothing, projects nothing, allocates nothing and leaves the state as it is. A `map` or `filter`
+    over an EMPTY ordinary collection makes it before returning `[]`; other constructions make
+    it before supplying the callback cell (`stageCallback`). The binder
+    prepares well-formed controls for the builtins' own metadata, so only hand-built metadata or
+    controls reach the error. C#: `CheckStageControls`, made by the positional consumer before its
+    known-empty shortcut. -/
+def checkStageCallback (b : Builtin) (metadata : SequenceBuiltinMetadata)
+    (controls : List PreparedSequenceBuiltinSuffixArg) : EvalM Unit :=
+  expectPreparedSequenceBuiltinSuffixArgAt b metadata.suffixArgs controls 0 .algorithm fun descriptor control =>
+    match control with
+    | .needAlgorithm _ | .algorithm _ =>
+        match stageControlMismatch? metadata.suffixArgs.tail controls.tail 1 with
+        | none => pure ()
+        | some message => internalSequenceBuiltinSuffixArgMetadataError b message
+    | _ =>
+        internalSequenceBuiltinSuffixArgMetadataError b
+          s!"prepared suffix argument {0 + 1} ({descriptor.name}) did not match metadata kind {sequenceBuiltinSuffixArgKindDesc .algorithm}"
+
+/-- All four stage constructors use this adapter: check the control structure, then read the stage's
+    callback cell (`callbackCell` at the first suffix slot). A supplied cell transfers
+    directly when the metadata declares the callback slot it fills; a control list the metadata does
+    not describe — a supplied cell under metadata without that slot included — is the check's
+    internal metadata error, before anything is allocated (owner decision 2026-12-08, option 1; until
+    then a single supplied cell transferred under any metadata). -/
+def stageCallback (b : Builtin) (metadata : SequenceBuiltinMetadata)
+    (controls : List PreparedSequenceBuiltinSuffixArg) : EvalM Nat := do
+  checkStageCallback b metadata controls
+  callbackCell b metadata.suffixArgs controls 0
 
 /-- Recover the direct callback stored by the stage adapter. Reading the control leaves the heap
     untouched. Only an ordinary supplied callback needs CALLABLE projection. -/
@@ -13745,7 +13786,9 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       -- A PENDING LIST under a lazy stage (issue #204): `take` keeps a quota of its candidates,
       -- `map` gives every candidate a mapped position and `filter` a second verdict; no candidate
       -- is inspected and no callback projected. A callback WITHOUT a cell (the hand-built fixture
-      -- seam) is given one (`LazyList.callbackCell`), and the same stage is built over it.
+      -- seam) is given one (`LazyList.callbackCell`), and the same stage is built over it. The
+      -- callback cell is read through the metadata check first, so a control list the metadata does
+      -- not describe is refused before any candidate is inspected (`LazyList.stageCallback`).
       | .pendingCandidates candidates controls =>
         match b with
         | .takeBuiltin => do
@@ -13773,17 +13816,23 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
         -- LAZY `filter` / `map` (issue #204): the result is a stage over the collection's
         -- positions — a pending list of candidates with one deferred verdict each, a list of
         -- deferred mapped items — and building it reads no element and projects no callback.
-        -- An EMPTY collection is `[]` at once, allocating nothing. A callback WITHOUT a cell (the
-        -- hand-built fixture seam) is given one (`LazyList.callbackCell`), and the same stage is
+        -- An EMPTY collection is `[]` at once, allocating nothing, once its controls pass the
+        -- stage control check (`LazyList.checkStageCallback`, owner decision 2026-12-08). A
+        -- callback WITHOUT a cell (the hand-built fixture seam) is given one
+        -- (`LazyList.stageCallback`, which makes the same check first), and the same stage is
         -- built over it.
         | .filterBuiltin =>
             withPreparedSuffixArgs fun preparedSuffixArgs => do
-              if input.items.isEmpty then return makeCollectionListResult []
+              if input.items.isEmpty then
+                LazyList.checkStageCallback b metadata preparedSuffixArgs
+                return makeCollectionListResult []
               let predicate <- LazyList.stageCallback b metadata preparedSuffixArgs
               pure (<- LazyList.filterItems (predicate, none) ctx env input.items, 1)
         | .mapBuiltin =>
             withPreparedSuffixArgs fun preparedSuffixArgs => do
-              if input.items.isEmpty then return makeCollectionListResult []
+              if input.items.isEmpty then
+                LazyList.checkStageCallback b metadata preparedSuffixArgs
+                return makeCollectionListResult []
               let mapper <- LazyList.stageCallback b metadata preparedSuffixArgs
               pure (<- LazyList.mapItems (mapper, none) ctx env input.items, 1)
         | .orderBuiltin =>

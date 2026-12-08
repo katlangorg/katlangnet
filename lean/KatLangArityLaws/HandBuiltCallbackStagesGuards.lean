@@ -253,7 +253,8 @@ def historicalStage (b : Builtin) (v : Result) (f : Algorithm) : EvalM Result :=
     | (.ok v, s) => isDivByZero ((historicalStage b v f).runState s).1 && built ((stage b v f).runState s).1
     | _ => false
 
--- With a supplied callback cell the two evaluators agree (`historicalApply_eq_current`).
+-- With a supplied callback cell under the builtin's own metadata the two evaluators agree
+-- (`historicalApply_eq_checked`).
 #guard [(Builtin.mapBuiltin, reciprocal), (.filterBuiltin, positiveReciprocal)].all fun (b, f) =>
   let s : EvalState := { needs := #[{ suspension := .ready (ordinary, 1) },
     { suspension := .expression (.algorithmExpr f) EvalCtx.empty [] }] }

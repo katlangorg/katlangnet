@@ -1871,9 +1871,12 @@ public static partial class Evaluator
     ///   <item><c>take</c> validates its count before any position is looked for; a non-positive
     ///   count is the empty list and reads nothing; otherwise the result is a prefix sharing the
     ///   source's positions and its discovery state.</item>
-    ///   <item><c>map</c> and <c>filter</c> build their stage and evaluate nothing: no element is
-    ///   read and the callback is not projected. A source known to be empty is the empty
-    ///   list.</item>
+    ///   <item><c>map</c> and <c>filter</c> first check the STRUCTURE of their prepared controls
+    ///   (<see cref="CheckStageControls"/>): a missing, extra or wrongly typed control is the
+    ///   internal metadata error, returned here — over a source known to be empty too, and for a
+    ///   stage nobody reads. Then they build their stage and evaluate nothing: no position is
+    ///   found or read and the callback is not projected. A source known to be empty is the
+    ///   empty list.</item>
     /// </list>
     ///
     /// Lean: the position-reading arms of <c>applyBuiltinCountedSequence</c>.
@@ -1925,11 +1928,15 @@ public static partial class Evaluator
                 }
 
             case BuiltinId.@map:
+                if (CheckStageControls(builtin, metadata, controls) is { } malformedMapper)
+                    return malformedMapper;
                 return IsKnownEmpty(source)
                     ? MakeCollectionListResult(ctx, [])
                     : StageResult(new MappedList(source, metadata.SuffixArgs, controls, ctx, values), ctx);
 
             case BuiltinId.@filter:
+                if (CheckStageControls(builtin, metadata, controls) is { } malformedPredicate)
+                    return malformedPredicate;
                 return IsKnownEmpty(source)
                     ? MakeCollectionListResult(ctx, [])
                     : StageResult(new FilteredList(source, metadata.SuffixArgs, controls, ctx, values), ctx);
@@ -1937,6 +1944,61 @@ public static partial class Evaluator
             default:
                 throw new InvalidOperationException($"{BuiltinDisplayName(builtin)} does not read positions.");
         }
+    }
+
+    /// <summary>
+    /// THE STAGE CONTROL CHECK (owner decision 2026-12-08, option 1; ledger E-33): the structural
+    /// part of the callback read every step of a <c>map</c> or <c>filter</c> stage makes
+    /// (<see cref="ExpectPreparedAlgorithmSuffixArg"/>), performed when the stage is built. The
+    /// first descriptor must be the callback slot (<see cref="SequenceBuiltinSuffixArgKind.Algorithm"/>),
+    /// and each control must match its slot's prepared kind. An algorithm control carries a supplied
+    /// cell or a resolved algorithm. A mismatch is an internal metadata error
+    /// (<see cref="ExpectPreparedSequenceBuiltinSuffixArgAt{TArg}"/>). The check
+    /// reads nothing: no position is found or read, and the callback is neither projected,
+    /// resolved nor invoked, so a valid stage stays exactly as lazy as before. The binder
+    /// prepares well-formed controls for the registry's own metadata, so only hand-built
+    /// metadata or controls reach the error. Before the decision C# checked the callback slot
+    /// and control count at the first step. An empty source never reached that check.
+    /// Lean: <c>LazyList.checkStageCallback</c>.
+    /// </summary>
+    private static EvalError? CheckStageControls(
+        BuiltinId builtin,
+        SequenceBuiltinMetadata metadata,
+        IReadOnlyList<PreparedSequenceBuiltinSuffixArg> controls)
+    {
+        var descriptors = metadata.SuffixArgs;
+        var callback = ExpectPreparedSequenceBuiltinSuffixArgAt<PreparedSequenceBuiltinSuffixArg.AlgorithmArg>(
+            builtin, descriptors, controls, 0, SequenceBuiltinSuffixArgKind.Algorithm);
+        if (callback.IsError)
+            return callback.Error;
+        if (!HasCallbackPayload(callback.Value))
+            return KindMismatch(0, descriptors[0]);
+
+        for (var index = 1; index < descriptors.Count; index++)
+        {
+            var descriptor = descriptors[index];
+            var matches = (descriptor.Kind, descriptor.Deferred, controls[index]) switch
+            {
+                (SequenceBuiltinSuffixArgKind.Algorithm, _, PreparedSequenceBuiltinSuffixArg.AlgorithmArg algorithm) =>
+                    HasCallbackPayload(algorithm),
+                (SequenceBuiltinSuffixArgKind.WholeNumber, _, PreparedSequenceBuiltinSuffixArg.WholeNumberArg) => true,
+                (SequenceBuiltinSuffixArgKind.Value, false, PreparedSequenceBuiltinSuffixArg.ValueArg) => true,
+                (SequenceBuiltinSuffixArgKind.Value, true, PreparedSequenceBuiltinSuffixArg.DeferredArg) => true,
+                _ => false,
+            };
+            if (!matches)
+                return KindMismatch(index, descriptor);
+        }
+
+        return null;
+
+        static bool HasCallbackPayload(PreparedSequenceBuiltinSuffixArg.AlgorithmArg control)
+            => control.Cell is not null || control.AlgorithmValue is not null;
+
+        EvalError KindMismatch(int index, SequenceBuiltinSuffixArgDescriptor descriptor)
+            => InternalSequenceBuiltinSuffixArgMetadataError<CountedResult>(
+                builtin,
+                $"prepared suffix argument {index + 1} ({descriptor.Name}) did not match metadata kind {DescribeSequenceBuiltinSuffixArgKind(descriptor.Kind)}").Error;
     }
 
     private static bool IsKnownEmpty(LazyList source)

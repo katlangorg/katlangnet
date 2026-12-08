@@ -60,9 +60,10 @@ the current evaluator.
   `HeapInsertion.historicalShiftBound`, which keeps a pending list's candidates; the current table also shifts
   them, `HeapInsertionPendingCandidates.legacyShiftBound_current_candidates`). The current evaluator builds the
   lazy stage for a `map` or `filter` callback without a cell, where that evaluator took an eager fallback (owner
-  decision of 2026-12-05); it has the same step over every oracle whose binding answers take no such fallback
-  (`BoundCollectionAlternatives.productStep_eq_current`). The statements keep their names and meaning (ledger
-  § Retaining frozen proof layers).
+  decision of 2026-12-05), and it checks the structure of a `map` or `filter` stage's controls when it builds
+  the stage (owner decision of 2026-12-08); it has the same step over every oracle whose binding answers take no
+  such fallback and pass that check (`BoundCollectionAlternatives.productStep_eq_checked`). The statements keep
+  their names and meaning (ledger § Retaining frozen proof layers).
 
 The identification of the former step's unchanged bodies with revision `8b08b2ca` is source evidence: the
 change to `KatLang.lean` touches the record, its producer and its consumer only. Concrete runs are in
@@ -911,8 +912,8 @@ end Contracts
 Composed with the product layer's correspondence, the statements above relate the former representation to the
 sum type's evaluator as it stood until 2026-12-05 (`HandBuiltCallbackStages.lean`): a binding answer reaches the
 former consumer as the derived view of its product record (`withIteration ∘ toProduct`). The current evaluator
-has the same step over every oracle whose binding answers take no eager fallback
-(`BoundCollectionAlternatives.productStep_eq_current`). -/
+has the same step over every oracle whose binding answers take no eager fallback and pass the stage control
+check of 2026-12-08 (`BoundCollectionAlternatives.productStep_eq_checked`). -/
 
 /-- The former step over the translation of a current oracle is the translation of the sum type's step. -/
 theorem legacyStep_translate_current (rec : EvalRec) :

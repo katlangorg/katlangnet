@@ -1763,15 +1763,18 @@ theorem callbackCell_bsound {P : EvalState → Prop} (b : Builtin)
   | wholeNumber _ => exact BSound.error _
   | deferred _ => exact BSound.error _
 
-/-- The stage adapter: a supplied cell transfers, every other control list reads its callback cell. -/
+/-- The stage adapter: every control list reads its callback cell through the metadata check (owner decision
+    2026-12-08; until then a supplied cell transferred under any metadata). -/
 theorem stageCallback_bsound {P : EvalState → Prop} (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (controls : List PreparedSequenceBuiltinSuffixArg)
     (hreq : ∀ s, P s → AddressInvariant.SuffixLV s.needs controls ∧ bnd s.lexicalActivations.size controls) :
     BSound P (LazyList.stageCallback b metadata controls) (fun a s => a < s.needs.size) := by
-  unfold LazyList.stageCallback
-  split
-  · exact BSound.pure _ (fun s ps => (hreq s ps).1 _ List.mem_cons_self)
-  · exact callbackCell_bsound b _ _ 0 hreq
+  intro s hs hp
+  obtain ⟨o, ho⟩ := StageControlCheck.check_stateless b metadata controls
+  rw [LazyList.stageCallback, EvalM.bind_runState, ho]
+  cases o with
+  | error _ => exact ⟨hs, Grows.refl s, fun _ h => by cases h⟩
+  | ok _ => exact callbackCell_bsound b _ _ 0 hreq s hs hp
 
 /-! ### The binding cell of a runtime-target alias -/
 

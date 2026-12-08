@@ -50,10 +50,13 @@ as it stood until 2026-12-05, frozen verbatim from HEAD `ba7a8ffd` in `HandBuilt
 (`historicalApplyBuiltinCountedSequence`, and over it `historicalEvalStep`, `historicalEvalFuel` and
 `historicalOpenBreakAt`). The owner decision of 2026-12-05 (option 2) builds the lazy stage for a `map` or
 `filter` callback without a cell, where that consumer took an eager fallback. The statements keep their names and
-meaning (ledger § Retaining frozen proof layers). Over the CURRENT evaluator, the consumer and the step equal the
-frozen ones on every binding answer that takes no eager fallback (`HandBuiltCallbackStages.CellCallback`;
-`productApply_translate_current`, `productStep_eq_current`, `contradictoryOracle_step`), and a hand-built `map`
-separates the steps (`productStep_translate_differs`).
+meaning (ledger § Retaining frozen proof layers). On every binding answer that takes no eager fallback
+(`HandBuiltCallbackStages.CellCallback`) the consumer and the step equal the ones that stood until the owner
+decision of 2026-12-08 (option 1), frozen verbatim from `aa0d9b85` in `StageControlCheck.lean`
+(`productApply_translate_current`, `productStep_eq_current`, which keep their names and meaning). The CURRENT
+evaluator also makes the stage control check, and equals them where the binding answers also pass it
+(`StageControlCheck.CheckedCallback`; `productApply_translate_checked`, `productStep_eq_checked`,
+`contradictoryOracle_step`). A hand-built `map` separates the steps (`productStep_translate_differs`).
 
 The shared suffix accessor agrees with the former one on every heap using the original cell roles
 (`HandBuiltCallbackStages.historicalAccessor_on_original_heap`). Identification of the other shared bodies with revision `b0bf7b1d` is source evidence: the
@@ -655,16 +658,29 @@ theorem productApply_translate (rec : EvalRec) (b : Builtin) (metadata : Sequenc
       HandBuiltCallbackStages.historicalApplyBuiltinCountedSequence rec b metadata args ctx env :=
   productApply_eq rec (translateBind rec) (fun _ _ _ _ _ => (ofProduct_map_toProduct _).symm) b metadata args ctx env
 
-/-- The CURRENT consumer, on a translated binding answer, wherever the oracle's binding answers at this call take
-    no eager fallback of the frozen consumer (`HandBuiltCallbackStages.CellCallback`). -/
+/-- The consumer as it stood until the owner decision of 2026-12-08 (option 1), frozen verbatim from `aa0d9b85`
+    (`StageControlCheck.uncheckedApplyBuiltinCountedSequence`), on a translated binding answer, wherever the oracle's
+    binding answers at this call take no eager fallback of the frozen consumer
+    (`HandBuiltCallbackStages.CellCallback`). The current consumer is `productApply_translate_checked`. -/
 theorem productApply_translate_current (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
     (h : ∀ s bound s', (rec.bindSequenceBuiltinArguments b metadata args ctx env).runState s = (.ok bound, s') →
       HandBuiltCallbackStages.CellCallback b bound) :
     productApplyBuiltinCountedSequence rec (translateBind rec) b metadata args ctx env =
-      EvalBody.applyBuiltinCountedSequence rec b metadata args ctx env :=
+      StageControlCheck.uncheckedApplyBuiltinCountedSequence rec b metadata args ctx env :=
   (productApply_translate rec b metadata args ctx env).trans
     (HandBuiltCallbackStages.historicalApply_eq_current rec b metadata args ctx env h)
+
+/-- The CURRENT consumer, on a translated binding answer, wherever the oracle's binding answers at this call take no
+    eager fallback of the frozen consumer and pass the stage control check (`StageControlCheck.CheckedCallback`). -/
+theorem productApply_translate_checked (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
+    (h : ∀ s bound s', (rec.bindSequenceBuiltinArguments b metadata args ctx env).runState s = (.ok bound, s') →
+      HandBuiltCallbackStages.CellCallback b bound ∧ StageControlCheck.CheckedCallback b metadata bound) :
+    productApplyBuiltinCountedSequence rec (translateBind rec) b metadata args ctx env =
+      EvalBody.applyBuiltinCountedSequence rec b metadata args ctx env :=
+  (productApply_translate rec b metadata args ctx env).trans
+    (HandBuiltCallbackStages.historicalApply_eq_checked rec b metadata args ctx env h)
 
 /-! ## 5. The former step
 
@@ -728,11 +744,18 @@ theorem productStep_translate (rec : EvalRec) :
     productStep (translate rec) = translate (HandBuiltCallbackStages.historicalEvalStep rec) := by
   rw [productStep_eq, translate_erased]
 
-/-- THE CURRENT STEP, over every former oracle whose binding answers take no eager fallback of the frozen consumer
-    (`HandBuiltCallbackStages.CellCallbacks`). -/
+/-- The step over the consumer frozen from `aa0d9b85` (`StageControlCheck.uncheckedEvalStep`), over every former
+    oracle whose binding answers take no eager fallback of the frozen consumer
+    (`HandBuiltCallbackStages.CellCallbacks`). The current step is `productStep_eq_checked`. -/
 theorem productStep_eq_current (o : ProductOracle) (h : HandBuiltCallbackStages.CellCallbacks o.erased) :
-    productStep o = translate (evalStep o.erased) := by
+    productStep o = translate (StageControlCheck.uncheckedEvalStep o.erased) := by
   rw [productStep_eq, HandBuiltCallbackStages.historicalEvalStep_eq_current _ h]
+
+/-- THE CURRENT STEP, over every former oracle whose binding answers take no eager fallback of the frozen consumer
+    and pass the stage control check (`StageControlCheck.CheckedCallbacks`). -/
+theorem productStep_eq_checked (o : ProductOracle) (h : HandBuiltCallbackStages.CellCallbacks o.erased)
+    (hc : StageControlCheck.CheckedCallbacks o.erased) : productStep o = translate (evalStep o.erased) := by
+  rw [productStep_eq, HandBuiltCallbackStages.historicalEvalStep_eq_checked _ h hc]
 
 /-- Without that domain the current step is not the former one: a `map` callback without a cell
     (`HandBuiltCallbackStages.Witness`) separates them. -/
@@ -811,10 +834,22 @@ theorem contradictoryOracle_cellCallbacks (e : Error) :
   subst h1
   trivial
 
+/-- … nor any control the stage control check could refuse … -/
+theorem contradictoryOracle_checkedCallbacks (e : Error) :
+    StageControlCheck.CheckedCallbacks (contradictoryOracle e).erased := by
+  intro b metadata args ctx env s bound s' h
+  have h' : ((Except.ok (BoundSequenceBuiltinArguments.argumentView 0), s) :
+      Except Error BoundSequenceBuiltinArguments × EvalState) = (.ok bound, s') := h
+  injection h' with h1 _
+  injection h1 with h1
+  subst h1
+  intro _ controls hcs
+  cases hcs
+
 /-- … and still its former step is the translation of the current step over its precedence. -/
 theorem contradictoryOracle_step (e : Error) :
     productStep (contradictoryOracle e) = translate (evalStep (contradictoryOracle e).erased) :=
-  productStep_eq_current _ (contradictoryOracle_cellCallbacks e)
+  productStep_eq_checked _ (contradictoryOracle_cellCallbacks e) (contradictoryOracle_checkedCallbacks e)
 
 /-! ## 6. The former evaluator and its breakpoint replay -/
 

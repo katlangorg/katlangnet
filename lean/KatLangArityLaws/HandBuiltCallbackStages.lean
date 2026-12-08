@@ -1,4 +1,5 @@
 import KatLangArityLaws.BreakpointReplay
+import KatLangArityLaws.StageControlCheck
 
 open KatLang KatLang.EvaluatorCore
 
@@ -25,8 +26,13 @@ algorithm as a written block in the empty context — and the consumer builds th
 * § 2 WHERE THEY AGREE. Every request but the collection request is answered by the same body
   (`historicalEvalStep_other`). On a binding answer that takes no eager fallback (`CellCallback`: `map` and
   `filter` over a pending list, or over an ordinary collection with items, carry ONE supplied callback cell) the
-  two consumers are equal (`historicalApply_eq_current`), and over an oracle whose every binding answer is such
-  the two steps are (`historicalEvalStep_eq_current`).
+  `ba7a8ffd` consumer equals the consumer as it stood until the owner decision of 2026-12-08 (option 1), frozen
+  verbatim from `aa0d9b85` in `StageControlCheck.lean` (`historicalApply_eq_current`), and over an oracle whose
+  every binding answer is such the two steps are equal (`historicalEvalStep_eq_current`). Their names and meaning
+  are kept (ledger § Retaining frozen proof layers). The CURRENT consumer also makes the stage control check, so it
+  equals the frozen one on the answers whose controls pass that check as well (`StageControlCheck.CheckedCallback`:
+  `historicalApply_eq_checked`, `historicalEvalStep_eq_checked`); an empty collection whose answer carries no
+  control separates them (`checkWitness_cellCallback`, `checkWitness_consumers_differ`).
 * § 3 THE CALLBACK CELL. Under the builtin's own one-callback metadata a supplied cell is the stage's callback
   cell, allocating nothing (`callbackCell_needAlgorithm`), and a callback without a cell is given ONE fresh cell
   retaining its algorithm (`callbackCell_algorithm`). A step takes this resolved control without requesting
@@ -258,16 +264,18 @@ def CellCallbacks (rec : EvalRec) : Prop :=
     (rec.bindSequenceBuiltinArguments b metadata args ctx env).runState s = (.ok bound, s') → CellCallback b bound
 
 /-- **THE CONSUMERS AGREE** on every binding answer that takes no eager fallback: the same requests in the same
-    order, the same outcomes, errors and states. -/
+    order, the same outcomes, errors and states. The consumer this names is the one that stood until the owner
+    decision of 2026-12-08 (option 1), frozen verbatim from `aa0d9b85`
+    (`StageControlCheck.uncheckedApplyBuiltinCountedSequence`); the current one is `historicalApply_eq_checked`. -/
 theorem historicalApply_eq_current (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
     (h : ∀ s bound s', (rec.bindSequenceBuiltinArguments b metadata args ctx env).runState s = (.ok bound, s') →
       CellCallback b bound) :
     historicalApplyBuiltinCountedSequence rec b metadata args ctx env =
-      EvalBody.applyBuiltinCountedSequence rec b metadata args ctx env := by
+      StageControlCheck.uncheckedApplyBuiltinCountedSequence rec b metadata args ctx env := by
   apply EvalM.ext
   intro s
-  unfold historicalApplyBuiltinCountedSequence EvalBody.applyBuiltinCountedSequence
+  unfold historicalApplyBuiltinCountedSequence StageControlCheck.uncheckedApplyBuiltinCountedSequence
   rw [EvalM.bind_runState, EvalM.bind_runState]
   rcases hb : (rec.bindSequenceBuiltinArguments b metadata args ctx env).runState s with ⟨e | bound, s'⟩
   · rfl
@@ -279,10 +287,10 @@ theorem historicalApply_eq_current (rec : EvalRec) (b : Builtin) (metadata : Seq
       cases b
       case mapBuiltin =>
         obtain ⟨a, rfl⟩ := hc (.inl rfl)
-        first | rfl | simp [LazyList.stageCallback, EvalM.pure_bind]
+        first | rfl | simp [StageControlCheck.uncheckedStageCallback, EvalM.pure_bind]
       case filterBuiltin =>
         obtain ⟨a, rfl⟩ := hc (.inr rfl)
-        first | rfl | simp [LazyList.stageCallback, EvalM.pure_bind]
+        first | rfl | simp [StageControlCheck.uncheckedStageCallback, EvalM.pure_bind]
       all_goals rfl
     | ordinary input controls =>
       rcases input with ⟨items, numeric⟩
@@ -292,22 +300,62 @@ theorem historicalApply_eq_current (rec : EvalRec) (b : Builtin) (metadata : Seq
         | nil => rfl
         | cons x xs =>
           obtain ⟨a, rfl⟩ := hc (.inl rfl) (List.cons_ne_nil x xs)
-          first | rfl | simp [LazyList.stageCallback, EvalM.pure_bind]
+          first | rfl | simp [StageControlCheck.uncheckedStageCallback, EvalM.pure_bind]
       case filterBuiltin =>
         cases items with
         | nil => rfl
         | cons x xs =>
           obtain ⟨a, rfl⟩ := hc (.inr rfl) (List.cons_ne_nil x xs)
-          first | rfl | simp [LazyList.stageCallback, EvalM.pure_bind]
+          first | rfl | simp [StageControlCheck.uncheckedStageCallback, EvalM.pure_bind]
       all_goals rfl
 
-/-- **THE STEPS AGREE** over an oracle whose every binding answer takes no eager fallback. -/
-theorem historicalEvalStep_eq_current (rec : EvalRec) (h : CellCallbacks rec) : historicalEvalStep rec = evalStep rec := by
+/-- **THE STEPS AGREE** over an oracle whose every binding answer takes no eager fallback. The step this names is
+    the one over the consumer frozen from `aa0d9b85` (`StageControlCheck.uncheckedEvalStep`); the current one is
+    `historicalEvalStep_eq_checked`. -/
+theorem historicalEvalStep_eq_current (rec : EvalRec) (h : CellCallbacks rec) :
+    historicalEvalStep rec = StageControlCheck.uncheckedEvalStep rec := by
   funext c
   cases c
   case applyBuiltinCountedSequence b metadata args ctx env =>
     exact historicalApply_eq_current rec b metadata args ctx env (h b metadata args ctx env)
   all_goals rfl
+
+/-- **THE CURRENT CONSUMER** is the frozen one on every binding answer that takes no eager fallback and whose `map`
+    or `filter` controls pass the stage control check (`StageControlCheck.CheckedCallback`). -/
+theorem historicalApply_eq_checked (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
+    (h : ∀ s bound s', (rec.bindSequenceBuiltinArguments b metadata args ctx env).runState s = (.ok bound, s') →
+      CellCallback b bound ∧ StageControlCheck.CheckedCallback b metadata bound) :
+    historicalApplyBuiltinCountedSequence rec b metadata args ctx env =
+      EvalBody.applyBuiltinCountedSequence rec b metadata args ctx env :=
+  (historicalApply_eq_current rec b metadata args ctx env fun s bound s' hb => (h s bound s' hb).1).trans
+    (StageControlCheck.uncheckedApply_eq_current rec b metadata args ctx env fun s bound s' hb => (h s bound s' hb).2)
+
+/-- **THE CURRENT STEP** is the frozen one over an oracle whose every binding answer takes no eager fallback and
+    passes the stage control check. -/
+theorem historicalEvalStep_eq_checked (rec : EvalRec) (h : CellCallbacks rec)
+    (hc : StageControlCheck.CheckedCallbacks rec) : historicalEvalStep rec = evalStep rec :=
+  (historicalEvalStep_eq_current rec h).trans (StageControlCheck.uncheckedEvalStep_eq_current rec hc)
+
+/-- The stage control check's witness answer (an EMPTY collection, no control) takes no eager fallback … -/
+theorem checkWitness_cellCallback : CellCallback .mapBuiltin StageControlCheck.Witness.bound :=
+  fun _ hne => absurd rfl hne
+
+/-- … yet the frozen consumer returns `[]` on it and the current one refuses it: without the check's domain the
+    frozen and the current consumer differ on a `CellCallback` answer. -/
+theorem checkWitness_consumers_differ (e : Error) :
+    historicalApplyBuiltinCountedSequence (StageControlCheck.Witness.oracle e) .mapBuiltin
+        StageControlCheck.Witness.mapMetadata [] EvalCtx.empty [] ≠
+      EvalBody.applyBuiltinCountedSequence (StageControlCheck.Witness.oracle e) .mapBuiltin
+        StageControlCheck.Witness.mapMetadata [] EvalCtx.empty [] := by
+  rw [historicalApply_eq_current _ _ _ _ _ _ fun s bound s' h => by
+    have h' : ((Except.ok StageControlCheck.Witness.bound, s) : Except Error BoundSequenceBuiltinArguments × EvalState) =
+        (.ok bound, s') := h
+    injection h' with h1 _
+    injection h1 with h1
+    subst h1
+    exact checkWitness_cellCallback]
+  exact StageControlCheck.Witness.consumers_differ e
 
 /-! ## 3. The callback cell -/
 

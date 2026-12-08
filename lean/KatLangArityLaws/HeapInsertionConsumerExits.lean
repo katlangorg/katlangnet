@@ -39,7 +39,8 @@ of the four alternatives of its answer.
   - `argumentView`: the argument-view builtin, requested at the shifted plan cell;
   - `retainedSlice`: `count`, `first`, `last` and `take` over the shifted slice, and every other builtin's refusal;
   - `pendingCandidates`: the established `pendingStep_inserted` covers the lazy stages and the arity refusal;
-  - `ordinary`, every arm: lazy `filter` and `map` (an empty collection allocates nothing; the callback cell comes from
+  - `ordinary`, every arm: lazy `filter` and `map` (an empty collection allocates nothing once the stage control check
+    passes, the same check on the shifted controls, `sim_checkStage`; the callback cell comes from
     `LazyList.stageCallback`, a callback without a cell included, by `HeapInsertionPendingStages.stageCallback_inserted`),
     `order`, `orderDesc`, `min`, `max`, `sum`, `avg`, `count`, `contains`, `distinct`, `first`, `last`, `take`,
     `skip`, `reduce` (an empty collection, an initial control with a cell, one without), and every other builtin's
@@ -77,7 +78,8 @@ open KatLang.HeapInsertion
 open KatLang.PlanAlgorithmBridge (Simulates KeepsOn)
 open KatLang.PlanConservativity (Keeps PushClosed)
 open KatLang.HeapInsertionPendingStages (Allocates BodyInsertedAt allocates_pure allocates_bind allocates_readyNeed
-  allocates_allocateNeed allocates_mapM shiftPair stageCallback_inserted expectWholeNumber_shift expectWholeNumber_stateless
+  allocates_allocateNeed allocates_mapM shiftPair stageCallback_inserted checkStageCallback_shift expectWholeNumber_shift
+  expectWholeNumber_stateless
   PendingAt pendingExitAt_iff pendingExit_total pendingStep_inserted consumer_pending_bodyInsertedAt
   except_map_fuel_iff embed_size)
 open KatLang.HeapInsertionBinderExits (SimOn Sim Answers sim_pure sim_error sim_pure_eq
@@ -437,6 +439,14 @@ theorem sim_expectWholeNumber (b : Builtin) (ds : List SequenceBuiltinSuffixArgD
   rw [expectWholeNumber_shift]
   exact KatLang.HeapInsertionBinderExits.sim_stateFree ι (expectWholeNumber_stateless b ds args index)
 
+/-- The stage control check an empty `map` or `filter` makes (owner decision 2026-12-08), on the shifted controls: the
+    same check, touching no state. -/
+theorem sim_checkStage (b : Builtin) (metadata : SequenceBuiltinMetadata) (controls : List PreparedSequenceBuiltinSuffixArg) :
+    Sim P ι id (LazyList.checkStageCallback b metadata (controls.map (shiftSuffix ι.site)))
+      (LazyList.checkStageCallback b metadata controls) := by
+  rw [checkStageCallback_shift]
+  exact KatLang.HeapInsertionBinderExits.sim_stateFree ι (StageControlCheck.check_stateless b metadata controls)
+
 /-- `reduce`'s initial VALUE from its demanded call item: the shifted value, or the same report. -/
 theorem sim_demandedValue (b : Builtin) (d : SequenceBuiltinSuffixArgDescriptor) (item : CallableCallItem) :
     Sim P ι (shiftResult ι.site) (demandedSequenceBuiltinValue b d (shiftItem ι.site item))
@@ -646,7 +656,8 @@ private theorem sim_consumer_nonpending (hans : Answers Q P ι recp reco) (b : B
       by_cases he : input.items.isEmpty = true
       · have he' : (input.items.map (shiftResult ι.site)).isEmpty = true := by rw [List.isEmpty_map]; exact he
         rw [ite_eq_left he', ite_eq_left he]
-        exact simOn_pure_eq htop ι rfl
+        exact SimOn.bindTo htop (sim_checkStage ι .filterBuiltin metadata controls)
+          (fun _ => simOn_pure_eq htop ι rfl)
       · have he' : ¬ (input.items.map (shiftResult ι.site)).isEmpty = true := by rw [List.isEmpty_map]; exact he
         rw [ite_eq_right he', ite_eq_right he]
         exact simOn_of_allocates (allocates_bind (stageCallback_inserted ι hplan .filterBuiltin metadata controls)
@@ -657,7 +668,8 @@ private theorem sim_consumer_nonpending (hans : Answers Q P ι recp reco) (b : B
       by_cases he : input.items.isEmpty = true
       · have he' : (input.items.map (shiftResult ι.site)).isEmpty = true := by rw [List.isEmpty_map]; exact he
         rw [ite_eq_left he', ite_eq_left he]
-        exact simOn_pure_eq htop ι rfl
+        exact SimOn.bindTo htop (sim_checkStage ι .mapBuiltin metadata controls)
+          (fun _ => simOn_pure_eq htop ι rfl)
       · have he' : ¬ (input.items.map (shiftResult ι.site)).isEmpty = true := by rw [List.isEmpty_map]; exact he
         rw [ite_eq_right he', ite_eq_right he]
         exact simOn_of_allocates (allocates_bind (stageCallback_inserted ι hplan .mapBuiltin metadata controls)

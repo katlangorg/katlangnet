@@ -15,8 +15,9 @@ consumer of `BoundCollectionAlternatives.lean` beside the shared bodies). The gu
 outcome and final state, including cells and their order, and check the production outcome (`runResult`).
 `productFuel_eq` proves the former evaluator equal to the translation of the sum type's evaluator as it stood
 until 2026-12-05 (`HandBuiltCallbackStages.historicalEvalFuel`). The current one differs from that evaluator only
-where a `map` or `filter` binding takes no supplied callback cell, which no whole program produces: every argument
-the evaluator builds is a supplied cell (`HandBuiltCallbackStages.historicalEvalStep_eq_current`).
+where a `map` or `filter` binding takes no supplied callback cell or carries controls its metadata does not
+describe, which no whole program produces: every argument the evaluator builds is a supplied cell under the
+builtin's own metadata (`HandBuiltCallbackStages.historicalEvalStep_eq_checked`).
 
 The programs cover every alternative of a binding and its failures:
 * ORDINARY: `count`; `reduce` over an empty collection (its deferred start demanded once, its failure the

@@ -23,7 +23,8 @@ evaluator issues, and derives the step, replay and fuel forms of the agreement w
 * § 4 THE PROVED DOMAIN (`suppliedCallback`): a `map` or `filter` request whose metadata declares one callback and whose
   control arguments all supply cells; every other builtin's request. The builtins' own metadata meets the metadata
   half (`suppliedCallback_own`). On the domain every success of the binder is a `CellCallback` answer
-  (`cellCallback_of_controlsFrom`, `bind_cellCallback`).
+  (`cellCallback_of_controlsFrom`, `bind_cellCallback`) whose controls pass the stage control check
+  (`StageControlCheck.CheckedCallback`: `checkedCallback_of_controlsFrom`, `bind_checkedCallback`).
 * § 5 THE ORACLES (`BinderControls`): every step over every oracle, every fuel iterate and every breakpoint replay,
   current and historical, and production answer the binding request with the binder's controls.
 * § 6 THE CONSUMERS AND THE STEPS AGREE on the domain over every such oracle, from every entry state
@@ -454,6 +455,45 @@ theorem bind_cellCallback (rec : EvalRec) (b : Builtin) (metadata : SequenceBuil
     OkPost (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env) (CellCallback b) :=
   (bind_controlsFrom rec b metadata args ctx env).weaken fun _ h => cellCallback_of_controlsFrom hd h
 
+/-- **IN THE DOMAIN THE BINDER'S CONTROLS PASS THE STAGE CONTROL CHECK** (owner decision 2026-12-08, option 1): under
+    the domain's one callback slot a `map` or `filter` answer carries ONE supplied cell, which the check passes. -/
+theorem checkedCallback_of_controlsFrom {b : Builtin} {metadata : SequenceBuiltinMetadata}
+    {args : List ResolvedArgumentAlgorithm} {bound : BoundSequenceBuiltinArguments}
+    (hd : suppliedCallback b metadata args = true) (hc : ControlsFrom metadata.suffixArgs args.tail bound) :
+    StageControlCheck.CheckedCallback b metadata bound := by
+  have key : (b = .mapBuiltin ∨ b = .filterBuiltin) → ∀ cs, PreparedFrom metadata.suffixArgs args.tail cs →
+      StageControlCheck.StageControls metadata.suffixArgs cs := by
+    intro hb cs hp
+    have hd' : decide (metadata.suffixArgs.map (·.kind) = [.algorithm]) = true ∧
+        args.tail.all (fun arg => arg.need?.isSome) = true := by
+      rcases hb with rfl | rfl <;> simpa [suppliedCallback] using hd
+    obtain ⟨d, hds, hk⟩ := oneCallback (of_decide_eq_true hd'.1)
+    rw [hds] at hp ⊢
+    obtain ⟨arg, c, htail, rfl, hcf⟩ := PreparedFrom.single hp
+    have hcell : arg.need?.isSome = true :=
+      List.all_eq_true.mp hd'.2 arg (by rw [htail]; exact List.mem_singleton_self arg)
+    obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp hcell
+    rw [controlFrom_cell hcf hk ha]
+    exact StageControlCheck.stageControls_one hk _ rfl
+  intro hb controls hcs
+  cases bound with
+  | ordinary input cs =>
+    obtain rfl : cs = controls := Option.some.inj hcs
+    exact key hb _ hc
+  | pendingCandidates cands cs =>
+    obtain rfl : cs = controls := Option.some.inj hcs
+    exact key hb _ hc
+  | retainedSlice _ _ => cases hcs
+  | argumentView _ => cases hcs
+
+/-- The binder's every success on a request in the domain passes the stage control check, for every oracle and from
+    every entry state. -/
+theorem bind_checkedCallback (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
+    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (hd : suppliedCallback b metadata args = true) :
+    OkPost (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx env)
+      (StageControlCheck.CheckedCallback b metadata) :=
+  (bind_controlsFrom rec b metadata args ctx env).weaken fun _ h => checkedCallback_of_controlsFrom hd h
+
 /-! ## 5. Oracles whose binding answers are the binder's -/
 
 /-- An oracle whose every binding answer, from every entry state, carries the controls binding prepares. -/
@@ -540,8 +580,8 @@ theorem historicalApply_eq_current_of_binder (rec : EvalRec) (b : Builtin) (meta
     (hd : suppliedCallback b metadata args = true) :
     historicalApplyBuiltinCountedSequence rec b metadata args ctx env =
       EvalBody.applyBuiltinCountedSequence rec b metadata args ctx env :=
-  historicalApply_eq_current rec b metadata args ctx env fun s bound s' hb =>
-    cellCallback_of_controlsFrom hd (hbind s bound s' hb)
+  historicalApply_eq_checked rec b metadata args ctx env fun s bound s' hb =>
+    ⟨cellCallback_of_controlsFrom hd (hbind s bound s' hb), checkedCallback_of_controlsFrom hd (hbind s bound s' hb)⟩
 
 /-- The proved domain of a request: every request but a collection request outside `suppliedCallback`. -/
 def suppliedCallbackCall : EvalCall → Bool
@@ -1355,7 +1395,7 @@ These inputs supply a pending list with zero candidates. An ordinary empty colle
 construction. A filter over ordinary nonempty input returns one candidate per position. Pending map and filter
 preserve the number of candidates, as does a positive take (a non-positive take returns `[]`). Thus an empty
 pending input differs from a stage with candidates whose verdicts all reject. Over every oracle and from every
-entry state, after the binding answer:
+entry state, after the binding answer, under metadata whose suffix is the one callback slot (the builtins' own):
 
 * the outcome is the empty pending list, whatever the route;
 * the stage ALLOCATES: `map` over a supplied cell nothing, `filter` over a supplied cell its Ready source; a
@@ -1382,7 +1422,8 @@ def sourceCell : NeedCell := { suspension := .ready (.pendingList [], 1) }
 theorem callbackCell_unused (alg : Algorithm) :
     (callbackCellOf alg).state = .suspended ∧ (callbackCellOf alg).callable = .unprojected := ⟨rfl, rfl⟩
 
-theorem map_supplied (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm)
+theorem map_supplied (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (d : SequenceBuiltinSuffixArgDescriptor)
+    (hmd : metadata.suffixArgs = [d]) (hd : d.kind = .algorithm) (args : List ResolvedArgumentAlgorithm)
     (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState} {a : Nat}
     (hbind : (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx env).runState s₀ =
       (.ok (.pendingCandidates [] [.needAlgorithm a]), s₁)) :
@@ -1390,6 +1431,7 @@ theorem map_supplied (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (args 
       (.ok (.pendingList [], 1), s₁) := by
   show (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx env >>= _).runState s₀ = _
   rw [EvalM.bind_runState, hbind]
+  simp only [StageControlCheck.stageCallback_needAlgorithm .mapBuiltin metadata d hmd hd a]
   rfl
 
 theorem map_handBuilt (rec : EvalRec) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
@@ -1402,7 +1444,8 @@ theorem map_handBuilt (rec : EvalRec) (args : List ResolvedArgumentAlgorithm) (c
   rw [EvalM.bind_runState, hbind]
   rfl
 
-theorem filter_supplied (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm)
+theorem filter_supplied (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (d : SequenceBuiltinSuffixArgDescriptor)
+    (hmd : metadata.suffixArgs = [d]) (hd : d.kind = .algorithm) (args : List ResolvedArgumentAlgorithm)
     (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState} {a : Nat}
     (hbind : (rec.bindSequenceBuiltinArguments .filterBuiltin metadata args ctx env).runState s₀ =
       (.ok (.pendingCandidates [] [.needAlgorithm a]), s₁)) :
@@ -1410,6 +1453,7 @@ theorem filter_supplied (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (ar
       (.ok (.pendingList [], 1), { s₁ with needs := s₁.needs.push sourceCell }) := by
   show (rec.bindSequenceBuiltinArguments .filterBuiltin metadata args ctx env >>= _).runState s₀ = _
   rw [EvalM.bind_runState, hbind]
+  simp only [StageControlCheck.stageCallback_needAlgorithm .filterBuiltin metadata d hmd hd a]
   rfl
 
 theorem filter_handBuilt (rec : EvalRec) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
@@ -1422,7 +1466,8 @@ theorem filter_handBuilt (rec : EvalRec) (args : List ResolvedArgumentAlgorithm)
   rw [EvalM.bind_runState, hbind]
   rfl
 
-/-- The frozen consumer over a supplied cell: the current consumer's outcome and state (`map_supplied`). -/
+/-- The frozen consumer over a supplied cell, under any metadata: the current consumer's outcome and state under one
+    callback slot (`map_supplied`). -/
 theorem historical_map_supplied (rec : EvalRec) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState} {a : Nat}
     (hbind : (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx env).runState s₀ =

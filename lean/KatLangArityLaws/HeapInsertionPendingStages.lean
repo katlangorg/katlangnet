@@ -28,17 +28,18 @@ candidate an offset and a verdict cell. This module proves the allocation law th
   candidate's cells, the callback cell, an earlier fresh cell — is the plan side's image of production's.
 * § 4 THE CONTROLS. `take`'s COUNT CONTROL reads the same count from shifted controls, outcome and error alike
   (`expectWholeNumber_shift`), and touches no state (`expectWholeNumber_stateless`). The CALLBACK CELL of a `map` or
-  `filter` stage (`stageCallback`: ONE supplied callback cell as it is, every other control list through
-  `LazyList.callbackCell`, which gives a callback without a cell ONE fresh cell and refuses a control list the
-  metadata does not describe) is read from the shifted controls as production's: a supplied cell's address shifted,
-  the fresh cell allocated at the shifted address, a refusal with the same error and nothing allocated
-  (`callbackCell_inserted`, `stageCallback_inserted`).
+  `filter` stage (`stageCallback`: check the controls, then transfer a supplied callback cell or allocate ONE fresh
+  cell for a callback without one) is read from the shifted controls as production's: a supplied cell's address shifted, the fresh
+  cell allocated at the shifted address, a refusal with the same error and nothing allocated
+  (`callbackCell_inserted`, `stageCallback_inserted`). The STAGE CONTROL CHECK
+  (`LazyList.checkStageCallback`) is the same check on the shifted controls (`checkStageCallback_shift`).
 * § 5 THE EXITS. Every exit of the consumer at a pending binding is proved (`PendingExit`, `pendingExit_total`):
   `take` with every control list, `map` and `filter` with every control list, every other builtin's arity refusal.
   Until 2026-12-05 `map` and `filter` whose controls were not one callback cell took an EAGER FALLBACK, which this
   module did not cover; they now build the same stage over the cell `stageCallback` supplies
   (`HandBuiltCallbackStages.lean`). The arms are restated as run equations from the binder's answer
-  (`take_pending_run`; `map_pending_run` and `filter_pending_run` for one callback cell, `mapStage_pending_run` and
+  (`take_pending_run`; `map_pending_run` and `filter_pending_run` for one callback cell under one callback slot,
+  `mapStage_pending_run` and
   `filterStage_pending_run` for every control list; `other_pending_run`; each closed by unfolding the model, so a
   change of its arm breaks them). `pendingStep_inserted`: for EVERY pair of recursive answers, when production's
   binder request answers a pending binding and the plan side's request on the shifted call answers its current
@@ -60,7 +61,8 @@ candidate an offset and a verdict cell. This module proves the allocation law th
   `2 + 2n` for a positive count and none otherwise (`takeCandidates_appends`), `map` `n` (`mapCandidates_appends`),
   `filter` `1 + 2n` (`filterCandidates_appends`); at the step, a refused count fails with nothing allocated
   (`take_count_refused`), a non-positive count is `[]` at count one with nothing allocated (`take_count_nonpositive`),
-  and the step appends exactly the stage's cells (`take_count_appends`, `map_step_appends`, `filter_step_appends`).
+  and the step appends exactly the stage's cells (`take_count_appends`, `map_step_appends`, `filter_step_appends`,
+  over a supplied cell under one callback slot). A supplied cell adds nothing there (`stageCallback_cell_appends`).
   A callback without a cell adds its ONE cell under the builtin's own metadata (`stageCallback_handBuilt_appends`;
   `map` `1 + n`, `mapHandBuilt_step_appends`; `filter` `2 + 2n`, `filterHandBuilt_step_appends`), and a control list
   the metadata does not describe fails with nothing allocated (`stageCallback_refused`).
@@ -290,6 +292,37 @@ theorem expectWholeNumber_shift (σ : Site) (b : Builtin) (ds : List SequenceBui
     | nil => rfl
     | cons a as => cases a <;> rfl
 
+theorem stageControlMismatch_shift (σ : Site) (ds : List SequenceBuiltinSuffixArgDescriptor)
+    (cs : List PreparedSequenceBuiltinSuffixArg) (index : Nat) :
+    LazyList.stageControlMismatch? ds (cs.map (shiftSuffix σ)) index =
+      LazyList.stageControlMismatch? ds cs index := by
+  induction ds generalizing cs index with
+  | nil => cases cs <;> rfl
+  | cons d ds ih =>
+    cases cs with
+    | nil => rfl
+    | cons c cs =>
+      obtain ⟨name, kind, deferred⟩ := d
+      cases kind <;> cases deferred <;> cases c <;>
+        simp only [List.map_cons, shiftSuffix, LazyList.stageControlMismatch?, ih]
+
+/-- **The stage control check under the insertion** (owner decision 2026-12-08): it reads the descriptors and the
+    controls' count and kinds, which the shift keeps, and its refusals render no control, so on the shifted controls it
+    is the same check, outcome and error alike. -/
+theorem checkStageCallback_shift (σ : Site) (b : Builtin) (metadata : SequenceBuiltinMetadata)
+    (controls : List PreparedSequenceBuiltinSuffixArg) :
+    LazyList.checkStageCallback b metadata (controls.map (shiftSuffix σ)) =
+      LazyList.checkStageCallback b metadata controls := by
+  unfold LazyList.checkStageCallback expectPreparedSequenceBuiltinSuffixArgAt
+  rw [List.length_map, ← List.map_drop]
+  cases controls with
+  | nil => rfl
+  | cons c cs =>
+    cases metadata.suffixArgs with
+    | nil => rfl
+    | cons d ds =>
+      cases c <;> simp only [List.drop, List.map_cons, List.tail_cons, shiftSuffix, stageControlMismatch_shift]
+
 /-- The count read touches no state. -/
 theorem expectWholeNumber_stateless (b : Builtin) (ds : List SequenceBuiltinSuffixArgDescriptor)
     (args : List PreparedSequenceBuiltinSuffixArg) (index : Nat) :
@@ -386,24 +419,8 @@ theorem shift_not_oneCallback (σ : Site) {controls : List PreparedSequenceBuilt
     | deferred _ => simp [shiftSuffix] at heq
   · simp at heq
 
-/-- THE CALLBACK CELL a `map` or `filter` stage over a pending list is built over: ONE supplied callback cell as it
-    is, every other control list through `LazyList.callbackCell`. -/
+/-- A pending stage checks its controls before obtaining its callback cell. -/
 abbrev stageCallback := LazyList.stageCallback
-
-theorem stageCallback_of_not_one (b : Builtin) (metadata : SequenceBuiltinMetadata)
-    {controls : List PreparedSequenceBuiltinSuffixArg} (h : ∀ a, controls ≠ [.needAlgorithm a]) :
-    stageCallback b metadata controls = LazyList.callbackCell b metadata.suffixArgs controls 0 := by
-  rcases controls with _ | ⟨x, rest⟩
-  · rfl
-  · cases x with
-    | needAlgorithm a =>
-      cases rest with
-      | nil => exact absurd rfl (h a)
-      | cons y rest => rfl
-    | algorithm _ => rfl
-    | value _ => rfl
-    | wholeNumber _ => rfl
-    | deferred _ => rfl
 
 /-- **The stage's callback cell under the insertion**: for EVERY control list, read from the shifted controls, it is
     production's, shifted. -/
@@ -411,10 +428,10 @@ theorem stageCallback_inserted (ι : Insertion) (hplan : ι.plan < ι.base) (b :
     (metadata : SequenceBuiltinMetadata) (controls : List PreparedSequenceBuiltinSuffixArg) :
     Allocates ι ι.site.addr (stageCallback b metadata (controls.map (shiftSuffix ι.site)))
       (stageCallback b metadata controls) := by
-  rcases oneCallback_or controls with ⟨a, rfl⟩ | h
-  · exact allocates_pure ι ι.site.addr a
-  · rw [stageCallback_of_not_one b metadata h, stageCallback_of_not_one b metadata (shift_not_oneCallback ι.site h)]
-    exact callbackCell_inserted ι hplan b metadata.suffixArgs controls 0
+  unfold stageCallback LazyList.stageCallback
+  rw [checkStageCallback_shift]
+  exact allocates_bind (allocates_stateless ι _ (StageControlCheck.check_stateless b metadata controls))
+    fun _ => callbackCell_inserted ι hplan b metadata.suffixArgs controls 0
 
 /-! ## 5. The consumer's exits at a pending binding -/
 
@@ -449,18 +466,22 @@ theorem take_pending_run (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (a
   show (rec.bindSequenceBuiltinArguments .takeBuiltin metadata args ctx env >>= _).runState s₀ = _
   rw [EvalM.bind_runState, hbind] <;> rfl
 
-/-- The lazy `map` exit, with one callback cell. -/
-theorem map_pending_run (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm)
+/-- The lazy `map` exit, with one callback cell under one callback slot (the builtin's own metadata; any other
+    metadata is the stage control check's refusal, `stageCallback_refused`). -/
+theorem map_pending_run (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (d : SequenceBuiltinSuffixArgDescriptor)
+    (hmd : metadata.suffixArgs = [d]) (hd : d.kind = .algorithm) (args : List ResolvedArgumentAlgorithm)
     (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState} {cs : List (Nat × Nat)} {mapper : Nat}
     (hbind : (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx env).runState s₀ =
       (.ok (.pendingCandidates cs [.needAlgorithm mapper]), s₁)) :
     (evalStep rec (.applyBuiltinCountedSequence .mapBuiltin metadata args ctx env)).runState s₀ =
       ((LazyList.mapCandidates (mapper, none) ctx env cs >>= fun r => pure (r, 1)) : EvalM CountedResult).runState s₁ := by
   show (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx env >>= _).runState s₀ = _
-  rw [EvalM.bind_runState, hbind] <;> simp [LazyList.stageCallback, EvalM.pure_bind]
+  rw [EvalM.bind_runState, hbind]
+  simp [StageControlCheck.stageCallback_needAlgorithm .mapBuiltin metadata d hmd hd mapper, EvalM.pure_bind]
 
-/-- The lazy `filter` exit, with one callback cell. -/
-theorem filter_pending_run (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm)
+/-- The lazy `filter` exit, with one callback cell under one callback slot. -/
+theorem filter_pending_run (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (d : SequenceBuiltinSuffixArgDescriptor)
+    (hmd : metadata.suffixArgs = [d]) (hd : d.kind = .algorithm) (args : List ResolvedArgumentAlgorithm)
     (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState} {cs : List (Nat × Nat)} {predicate : Nat}
     (hbind : (rec.bindSequenceBuiltinArguments .filterBuiltin metadata args ctx env).runState s₀ =
       (.ok (.pendingCandidates cs [.needAlgorithm predicate]), s₁)) :
@@ -468,7 +489,8 @@ theorem filter_pending_run (rec : EvalRec) (metadata : SequenceBuiltinMetadata) 
       ((LazyList.filterCandidates (predicate, none) ctx env cs >>= fun r => pure (r, 1)) :
         EvalM CountedResult).runState s₁ := by
   show (rec.bindSequenceBuiltinArguments .filterBuiltin metadata args ctx env >>= _).runState s₀ = _
-  rw [EvalM.bind_runState, hbind] <;> simp [LazyList.stageCallback, EvalM.pure_bind]
+  rw [EvalM.bind_runState, hbind]
+  simp [StageControlCheck.stageCallback_needAlgorithm .filterBuiltin metadata d hmd hd predicate, EvalM.pure_bind]
 
 /-- The `map` exit with EVERY control list: the stage's callback cell (`stageCallback`), then the stage. -/
 theorem mapStage_pending_run (rec : EvalRec) (metadata : SequenceBuiltinMetadata)
@@ -811,7 +833,8 @@ theorem take_count_nonpositive (rec : EvalRec) (metadata : SequenceBuiltinMetada
   rfl
 
 /-- The lazy `map` step appends `n` cells. -/
-theorem map_step_appends (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm)
+theorem map_step_appends (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (d : SequenceBuiltinSuffixArgDescriptor)
+    (hmd : metadata.suffixArgs = [d]) (hd : d.kind = .algorithm) (args : List ResolvedArgumentAlgorithm)
     (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState} {cs : List (Nat × Nat)} {mapper : Nat}
     (hbind : (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx env).runState s₀ =
       (.ok (.pendingCandidates cs [.needAlgorithm mapper]), s₁)) :
@@ -820,11 +843,12 @@ theorem map_step_appends (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (a
         (.ok (v, 1), { s₁ with needs := s₁.needs ++ cells }) := by
   obtain ⟨v, cells, hsize, hrun⟩ := mapCandidates_appends (mapper, none) ctx env cs s₁
   refine ⟨v, cells, hsize, ?_⟩
-  rw [map_pending_run rec metadata args ctx env hbind, EvalM.bind_runState, hrun]
+  rw [map_pending_run rec metadata d hmd hd args ctx env hbind, EvalM.bind_runState, hrun]
   rfl
 
 /-- The lazy `filter` step appends `1 + 2n` cells. -/
 theorem filter_step_appends (rec : EvalRec) (metadata : SequenceBuiltinMetadata)
+    (d : SequenceBuiltinSuffixArgDescriptor) (hmd : metadata.suffixArgs = [d]) (hd : d.kind = .algorithm)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState}
     {cs : List (Nat × Nat)} {predicate : Nat}
     (hbind : (rec.bindSequenceBuiltinArguments .filterBuiltin metadata args ctx env).runState s₀ =
@@ -834,31 +858,38 @@ theorem filter_step_appends (rec : EvalRec) (metadata : SequenceBuiltinMetadata)
         (.ok (v, 1), { s₁ with needs := s₁.needs ++ cells }) := by
   obtain ⟨v, cells, hsize, hrun⟩ := filterCandidates_appends (predicate, none) ctx env cs s₁
   refine ⟨v, cells, hsize, ?_⟩
-  rw [filter_pending_run rec metadata args ctx env hbind, EvalM.bind_runState, hrun]
+  rw [filter_pending_run rec metadata d hmd hd args ctx env hbind, EvalM.bind_runState, hrun]
   rfl
 
-/-- A supplied callback cell is the stage's callback cell, appending nothing. -/
-theorem stageCallback_cell_appends (b : Builtin) (metadata : SequenceBuiltinMetadata) (a : Nat) :
-    Appends 0 (stageCallback b metadata [.needAlgorithm a]) :=
-  appends_pure a
+/-- Under one callback slot, a supplied callback cell is the stage's callback cell, appending nothing. -/
+theorem stageCallback_cell_appends (b : Builtin) (metadata : SequenceBuiltinMetadata)
+    (d : SequenceBuiltinSuffixArgDescriptor) (hmd : metadata.suffixArgs = [d]) (hd : d.kind = .algorithm) (a : Nat) :
+    Appends 0 (stageCallback b metadata [.needAlgorithm a]) := by
+  show Appends 0 (LazyList.stageCallback b metadata [.needAlgorithm a])
+  rw [StageControlCheck.stageCallback_needAlgorithm b metadata d hmd hd a]
+  exact appends_pure a
 
 /-- Under the builtin's own one-callback metadata, a callback without a cell appends its ONE cell. -/
 theorem stageCallback_handBuilt_appends (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (d : SequenceBuiltinSuffixArgDescriptor) (hmd : metadata.suffixArgs = [d]) (hd : d.kind = .algorithm)
     (alg : Algorithm) : Appends 1 (stageCallback b metadata [.algorithm alg]) := by
-  show Appends 1 (LazyList.callbackCell b metadata.suffixArgs [.algorithm alg] 0)
+  show Appends 1 (LazyList.stageCallback b metadata [.algorithm alg])
+  have hshape : StageControlCheck.StageControls metadata.suffixArgs [.algorithm alg] := by
+    rw [hmd]
+    exact StageControlCheck.stageControls_one hd _ rfl
+  rw [LazyList.stageCallback, StageControlCheck.check_ok b metadata _ hshape, EvalM.pure_bind]
   rw [hmd, HandBuiltCallbackStages.callbackCell_algorithm b d hd alg]
   exact appends_allocateAs .stageCallback _
 
 /-- A control list the metadata does not describe as one callback fails, with nothing allocated: here, a control
     list longer than the metadata's (the accessor's count check). -/
 theorem stageCallback_refused (b : Builtin) (metadata : SequenceBuiltinMetadata)
-    (controls : List PreparedSequenceBuiltinSuffixArg) (h : ∀ a, controls ≠ [.needAlgorithm a])
+    (controls : List PreparedSequenceBuiltinSuffixArg)
     (hlen : metadata.suffixArgs.length ≠ controls.length) (s : EvalState) :
     ∃ e, (stageCallback b metadata controls).runState s = (.error e, s) := by
-  rw [stageCallback_of_not_one b metadata h]
-  unfold LazyList.callbackCell expectPreparedSequenceBuiltinSuffixArgAt
-  rw [ite_eq_left (by simpa using hlen)]
+  have href : ¬ StageControlCheck.StageControls metadata.suffixArgs controls := fun h => hlen h.1
+  obtain ⟨e, _, he⟩ := StageControlCheck.check_refused b metadata controls href
+  rw [show stageCallback b metadata controls = EvalM.error e from he]
   exact ⟨_, rfl⟩
 
 /-- Under the builtin's own one-callback metadata, the `map` step over a callback without a cell appends `1 + n`

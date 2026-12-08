@@ -170,6 +170,7 @@ $claims = @(
         'productBoundV_iff_of_wellFormed', 'productCanon_iff_of_wellFormed', 'contradictory_boundV'
         'contradictory_canon', 'toProduct_shiftBound', 'shiftBound_ofProduct', 'productApply_translate_current'
         'productStep_eq_current', 'contradictoryOracle_cellCallbacks', 'productStep_translate_differs'
+        'productApply_translate_checked', 'productStep_eq_checked', 'contradictoryOracle_checkedCallbacks'
     )
     New-FrozenClaim 'E-33' 'BoundCollectionAlternativesContracts' 'KatLang.BoundCollectionAlternatives' @(
         'productApply_sound', 'productApply_canon', 'productApply_pres', 'productApply_disciplined'
@@ -186,6 +187,17 @@ $claims = @(
         'historicalApply_eq_current', 'historicalEvalStep_eq_current', 'historicalEvalStep_other'
         'Witness.consumers_differ', 'Witness.steps_differ', 'callbackCell_needAlgorithm'
         'callbackCell_algorithm', 'directCallback_read', 'historicalAccessor_on_original_heap'
+        'historicalApply_eq_checked', 'historicalEvalStep_eq_checked', 'checkWitness_consumers_differ'
+    )
+    New-FrozenClaim 'E-33' 'StageControlCheck' 'KatLang' @(
+        'StageControlCheck.uncheckedApplyBuiltinCountedSequence', 'StageControlCheck.uncheckedEvalStep'
+        'StageControlCheck.Witness.consumers_differ', 'StageControlCheck.Witness.steps_differ'
+        'StageControlCheck.Witness.adapters_differ'
+    )
+    New-FrozenClaim 'E-33' 'StageControlCheck' 'KatLang.StageControlCheck' @(
+        'uncheckedStageCallback', 'uncheckedApplyBuiltinCountedSequence', 'uncheckedEvalStep', 'StageControls'
+        'check_ok', 'check_refused', 'check_stateless', 'CheckedCallback', 'uncheckedApply_eq_current'
+        'uncheckedEvalStep_eq_current', 'current_refuses'
     )
     New-FrozenClaim 'E-33' 'HeapInsertionCalls' 'KatLang' @(
         'HeapInsertion.historicalShiftBound'
@@ -225,6 +237,7 @@ $claims = @(
         'contradictoryOracle_step', 'toProduct_shiftBound', 'shiftBound_ofProduct', 'productApply_eq'
         'productApply_translate', 'productFuel_eq', 'productFuel_other', 'productFuel_bind', 'productBreakAt_eq'
         'contradictoryOracle_cellCallbacks', 'productApply_translate_current', 'productStep_eq_current'
+        'productApply_translate_checked', 'productStep_eq_checked', 'contradictoryOracle_checkedCallbacks'
     )
     New-SectionClaim 'BoundCollectionAlternatives' 'KatLang' @(
         'BoundCollectionAlternatives.productStep_translate_differs'
@@ -259,7 +272,7 @@ $claims = @(
         'AdmissionViolation.internalMapElement', 'AdmissionViolation.internalFilterVerdict'
         'AdmissionViolation.internalTakeVerdict', 'internalStepViolation?'
         'checkProgramAdmission'
-        'checkAlgorithmAdmission', 'LazyList.callbackCell'
+        'checkAlgorithmAdmission', 'LazyList.callbackCell', 'LazyList.checkStageCallback', 'LazyList.stageCallback'
         'withAdmittedProgram', 'checkIncomingProgram', 'Expr.holdsActivatedHostLevel', 'memberDuplicate?'
     )
     New-SectionClaim 'PureAdmission' 'KatLang.PureAdmission' @(
@@ -274,18 +287,30 @@ $claims = @(
     )
     New-SectionClaim 'HandBuiltCallbackStages' 'KatLang' @(
         'HandBuiltCallbackStages.Witness.steps_differ', 'HandBuiltCallbackStages.CellCallback'
+        'HandBuiltCallbackStages.checkWitness_consumers_differ'
     )
     New-SectionClaim 'HandBuiltCallbackStages' 'KatLang.HandBuiltCallbackStages' @(
         'historicalApplyBuiltinCountedSequence', 'historicalEvalStep', 'historicalEvalFuel', 'historicalOpenBreakAt'
         'historicalAccessor_on_original_heap', 'historicalApply_eq_current', 'historicalEvalStep_eq_current'
+        'historicalApply_eq_checked', 'historicalEvalStep_eq_checked'
+    )
+    New-SectionClaim 'StageControlCheck' 'KatLang' @(
+        'StageControlCheck.Witness.consumers_differ', 'StageControlCheck.Witness.steps_differ'
+        'StageControlCheck.Witness.adapters_differ', 'StageControlCheck.CheckedCallback'
+    )
+    New-SectionClaim 'StageControlCheck' 'KatLang.StageControlCheck' @(
+        'uncheckedStageCallback', 'uncheckedApplyBuiltinCountedSequence', 'uncheckedEvalStep'
+        'uncheckedApply_eq_current', 'uncheckedEvalStep_eq_current', 'current_refuses'
     )
     New-SectionClaim 'HeapInsertionPendingStages' 'KatLang.HeapInsertionPendingStages' @(
-        'pendingExit_total', 'pendingExitAt_iff'
+        'pendingExit_total', 'pendingExitAt_iff', 'map_pending_run', 'filter_pending_run', 'map_step_appends'
+        'filter_step_appends', 'stageCallback_cell_appends'
     )
     New-SectionClaim 'SuppliedCallbackCells' 'KatLang.SuppliedCallbackCells' @(
         'bind_suppliedCell', 'suppliedCallback', 'historicalApply_eq_current_of_binder', 'historicalEvalStep_eq_on'
         'replay_eq_of', 'replay_eq', 'fuel_agree', 'fuel_agree_from', 'callbackSupplyDomain', 'evalStep_congr_source'
-        'sourceFuel_agree', 'sourceRoot_agree'
+        'sourceFuel_agree', 'sourceRoot_agree', 'checkedCallback_of_controlsFrom', 'bind_checkedCallback'
+        'EmptyPending.map_supplied', 'EmptyPending.filter_supplied'
     )
     New-SectionClaim 'MaterializerAdmission' 'KatLang' @(
         'MaterializerAdmission.Witness.checks_differ', 'MaterializerAdmission.newlyRefused'
@@ -378,7 +403,7 @@ $sectionProse = @(
 $frozenModules = @('IterationItemsErasure', 'IterationItemsErasureContracts',
                    'BoundCollectionAlternatives', 'BoundCollectionAlternativesContracts')
 $pinnedRows = @('E-32', 'E-33')
-$witnessModules = $frozenModules + @('HeapInsertionPendingCandidates', 'HandBuiltCallbackStages')
+$witnessModules = $frozenModules + @('HeapInsertionPendingCandidates', 'HandBuiltCallbackStages', 'StageControlCheck')
 $statementPins = @{
     BoundCollectionAlternatives = @'
 KatLang.BoundCollectionAlternatives.contradictory_boundV theorem 6ac7365185f4f0a9
@@ -388,6 +413,7 @@ KatLang.BoundCollectionAlternatives.contradictory_ofProduct theorem 66bf11d4aa84
 KatLang.BoundCollectionAlternatives.contradictory_roundTrip theorem 6f3a1494c2d452ec
 KatLang.BoundCollectionAlternatives.contradictoryOracle_bind theorem c6659070902e6d87
 KatLang.BoundCollectionAlternatives.contradictoryOracle_cellCallbacks theorem 5b74a69d2d85c829
+KatLang.BoundCollectionAlternatives.contradictoryOracle_checkedCallbacks theorem 9c2af4c01a9c6f92
 KatLang.BoundCollectionAlternatives.contradictoryOracle_not_wellFormed theorem 03f5d75bceea892b
 KatLang.BoundCollectionAlternatives.contradictoryOracle_step theorem b2d7a2abbf7b49e9
 KatLang.BoundCollectionAlternatives.contradictoryRecord def a4e47f87c68ae7fc
@@ -409,7 +435,8 @@ KatLang.BoundCollectionAlternatives.ordinary_eq theorem e233f3a50bb90834
 KatLang.BoundCollectionAlternatives.product_prepareControls_eq theorem 2709da1292a9dcf5
 KatLang.BoundCollectionAlternatives.productApply_eq theorem 462433ca76d2cd0b
 KatLang.BoundCollectionAlternatives.productApply_translate theorem 36c6d2acd296ba64
-KatLang.BoundCollectionAlternatives.productApply_translate_current theorem 3e87a928ceae537d
+KatLang.BoundCollectionAlternatives.productApply_translate_checked theorem 90682c286dffbb9f
+KatLang.BoundCollectionAlternatives.productApply_translate_current theorem f948f2d6621306ca
 KatLang.BoundCollectionAlternatives.productBind_eq theorem 2119567db8184769
 KatLang.BoundCollectionAlternatives.productBind_ofProduct theorem 241e591d6e77c88b
 KatLang.BoundCollectionAlternatives.productBind_wellFormed theorem 528cb6c2243b41fe
@@ -431,7 +458,8 @@ KatLang.BoundCollectionAlternatives.productFuel_other theorem 969a32d2ef469187
 KatLang.BoundCollectionAlternatives.ProductOracle.wellFormed_iff theorem 38b7b37e13659955
 KatLang.BoundCollectionAlternatives.productShiftBound_iterationItems theorem f4b80931b690c13e
 KatLang.BoundCollectionAlternatives.productStep_eq theorem 2dc7afda66ab4359
-KatLang.BoundCollectionAlternatives.productStep_eq_current theorem 982190e38e6496de
+KatLang.BoundCollectionAlternatives.productStep_eq_checked theorem 6448c79d2616be4d
+KatLang.BoundCollectionAlternatives.productStep_eq_current theorem 734b31d1a7455763
 KatLang.BoundCollectionAlternatives.productStep_translate theorem a81cafed88bd429d
 KatLang.BoundCollectionAlternatives.productStep_translate_differs theorem 51bc4fda2660f324
 KatLang.BoundCollectionAlternatives.shiftBound_ofProduct theorem 75f6ac23b00d70a1
@@ -471,17 +499,36 @@ KatLang.BoundCollectionAlternatives.productStep_sound theorem d85101dc7380d55b
 KatLang.HandBuiltCallbackStages.callbackCell_algorithm theorem b2d6c7b43fb854cf
 KatLang.HandBuiltCallbackStages.callbackCell_needAlgorithm theorem 25ae451de5811673
 KatLang.HandBuiltCallbackStages.CellCallback def d08552b6fc520116
+KatLang.HandBuiltCallbackStages.checkWitness_consumers_differ theorem da9e2731e0557742
 KatLang.HandBuiltCallbackStages.directCallback_read theorem fbf274f1300faa62
 KatLang.HandBuiltCallbackStages.historicalAccessor_on_original_heap theorem 360fed0d3b8773c2
-KatLang.HandBuiltCallbackStages.historicalApply_eq_current theorem 7661d0175ad5e5e4
+KatLang.HandBuiltCallbackStages.historicalApply_eq_checked theorem 63bbd74bcd166809
+KatLang.HandBuiltCallbackStages.historicalApply_eq_current theorem e7abd4793760f2e5
 KatLang.HandBuiltCallbackStages.historicalApplyBuiltinCountedSequence def a496f68d4fb1a79c
 KatLang.HandBuiltCallbackStages.historicalEvalFuel def 1f45f61817ecf7dd
 KatLang.HandBuiltCallbackStages.historicalEvalStep def 559db3c08c11ff80
-KatLang.HandBuiltCallbackStages.historicalEvalStep_eq_current theorem d0aa01f4458f4eee
+KatLang.HandBuiltCallbackStages.historicalEvalStep_eq_checked theorem 7a0df3973133f22d
+KatLang.HandBuiltCallbackStages.historicalEvalStep_eq_current theorem 2a5aee48396c7794
 KatLang.HandBuiltCallbackStages.historicalEvalStep_other theorem 6acdd55b92925adf
 KatLang.HandBuiltCallbackStages.historicalOpenBreakAt def bbefc3a03f79112c
 KatLang.HandBuiltCallbackStages.Witness.consumers_differ theorem 178e6f1d6c032788
 KatLang.HandBuiltCallbackStages.Witness.steps_differ theorem 2e909a974751ea53
+'@
+    StageControlCheck = @'
+KatLang.StageControlCheck.check_ok theorem 00e296df6859cfe1
+KatLang.StageControlCheck.check_refused theorem 1c6cd2700fba785c
+KatLang.StageControlCheck.check_stateless theorem 77e32d0db6f390e3
+KatLang.StageControlCheck.CheckedCallback def da17a561f969ef5a
+KatLang.StageControlCheck.current_refuses theorem 5fb44b7b0a84d96a
+KatLang.StageControlCheck.StageControls def 095e9f66ba494f4b
+KatLang.StageControlCheck.uncheckedApply_eq_current theorem 2ae64bd134fcd239
+KatLang.StageControlCheck.uncheckedApplyBuiltinCountedSequence def a496f68d4fb1a79c
+KatLang.StageControlCheck.uncheckedEvalStep def 559db3c08c11ff80
+KatLang.StageControlCheck.uncheckedEvalStep_eq_current theorem 9e51389aaa893eb6
+KatLang.StageControlCheck.uncheckedStageCallback def 53b80aed68515782
+KatLang.StageControlCheck.Witness.adapters_differ theorem 74b8eae7ece04d96
+KatLang.StageControlCheck.Witness.consumers_differ theorem 29604f311b7c82ad
+KatLang.StageControlCheck.Witness.steps_differ theorem 35efb35fdda6314f
 '@
     HeapInsertionCalls = @'
 KatLang.HeapInsertion.historicalShiftBound def ddcd87d81f8fa3fc

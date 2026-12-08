@@ -443,7 +443,9 @@ theorem applyMapSequence (L M X : Nat) (ctx : EvalCtx) (s t : EvalState)
     unfold EvalBody.applyBuiltinCountedSequence
     refine Ev.bind (h.ev j) ?_
     apply Ev.of_eq
-    simp [LazyList.stageCallback, LazyList.mapItems, LazyList.itemCell, LazyList.mappedCell, allocate_run, pushCell, mappedSusp, List.mapM, List.mapM.loop,
+    -- The supplied cell fills `map`'s own callback slot, so the stage control check passes and the cell transfers.
+    have hcb : LazyList.stageCallback .mapBuiltin mapMetadata [.needAlgorithm M] = pure M := rfl
+    simp [hcb, LazyList.mapItems, LazyList.itemCell, LazyList.mappedCell, allocate_run, pushCell, mappedSusp, List.mapM, List.mapM.loop,
       EvalM.bind_runState]
 
 theorem applyMap (L M : Nat) (ctx : EvalCtx) (s t : EvalState) (r : CountedResult)
