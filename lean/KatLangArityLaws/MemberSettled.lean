@@ -415,22 +415,24 @@ theorem headSettled_param (x : Ident) (ctx : EvalCtx) (s s' : EvalState) (owner 
     (fun rec => rec (.projectParameterCallable x ctx)) (fun _ => rfl) u hcb).trans hcall
 
 /-- **A MEMBER STEP over a settled receiver is a settled head**: nested member paths and
-    parameter-rooted paths, one declared, accessible member at a time. -/
+    parameter-rooted paths, one declared (once), accessible member at a time. -/
 theorem headSettled_member (o : Expr) (n : Ident) (fb : Expr) (ctx : EvalCtx) (a : Algorithm) (q : PropDef)
     (t : EvalState) (h : NavSettled o ctx a t) (hl : Algorithm.lookupPropDefAny? a n = some q)
+    (hunique : memberDuplicate? a n = none)
     (hacc : memberAccessible? ctx a q = true)
     (hq : ctx.inputRecord = none) :
     HeadSettled (.dotMember o n fb none) ctx (childOfInContext a q.alg ctx) t :=
-  fun u hu => member_projection_run o n fb ctx u u a q (h u hu) hl hacc hq
+  fun u hu => member_projection_run o n fb ctx u u a q (h u hu) hl hunique hacc hq
 
 /-- A member step over a settled receiver, with the member's structure settled. -/
 theorem navSettled_member (o : Expr) (n : Ident) (fb : Expr) (ctx : EvalCtx) (a : Algorithm) (q : PropDef)
     (owner : Algorithm) (t : EvalState) (h : NavSettled o ctx a t)
-    (hl : Algorithm.lookupPropDefAny? a n = some q) (hacc : memberAccessible? ctx a q = true)
+    (hl : Algorithm.lookupPropDefAny? a n = some q) (hunique : memberDuplicate? a n = none)
+    (hacc : memberAccessible? ctx a q = true)
     (hs : StructSettled (childOfInContext a q.alg ctx) ctx owner t)
     (hq : ctx.inputRecord = none) :
     NavSettled (.dotMember o n fb none) ctx owner t :=
-  navSettled_of (headSettled_member o n fb ctx a q t h hl hacc hq) hs
+  navSettled_of (headSettled_member o n fb ctx a q t h hl hunique hacc hq) hs
 
 /-! ## From the production probe -/
 

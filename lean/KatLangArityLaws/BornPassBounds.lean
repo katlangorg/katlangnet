@@ -214,10 +214,13 @@ theorem selectDotEdge_member {ctx : EvalCtx} {target : Expr} {name : Ident} {o :
     have ht : bnd n targetAlg := h targetAlg rfl
     split at e
     · rename_i p0 hp0
+      -- A member the receiver declares twice is refused (`memberDuplicate?`).
       split at e
       · cases e
-      · cases e
-        exact ⟨ht, HeapInsertionCellsBorn.bProp_of_alg (HeapInsertionProbeSettles.bnd_lookupPropDefAny ht hp0)⟩
+      · split at e
+        · cases e
+        · cases e
+          exact ⟨ht, HeapInsertionCellsBorn.bProp_of_alg (HeapInsertionProbeSettles.bnd_lookupPropDefAny ht hp0)⟩
     · split at e <;> cases e
 theorem selectDotEdge_alg {ctx : EvalCtx} {target : Expr} {name : Ident} {o : Option Algorithm}
     {a : Algorithm} {p : PropDef} {reads : List Nat}

@@ -43,8 +43,8 @@ observation (`HeldPlanEventTrace`); `!=` guards below pin one-step mutations of 
 LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
-- corpus cases: 392
-- comparable cases: 392
+- corpus cases: 409
+- comparable cases: 409
 - known divergences, pinned on both sides and excluded from comparison: 0
 
 Regenerate from the repo root with:
@@ -6607,6 +6607,164 @@ def hp_39c : Expr :=
 #guard cacheTotal hp_39c == some 1
 #guard heldPlanEvents hp_39c == some []
 
+-- HP-40a: member duplicate refusal, VALUE read: Mid = { D = 1 / D = 2 / 0 } / Mid.D refuses D (a first selection 1, a last 2)
+def hp_40a : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2])] [.num 0])] [(.dotCall (.resolve "Mid") "D" none)]))
+#guard obs hp_40a == "err duplicateProperty"
+#guard errorObs hp_40a == .matched (some { kind := "duplicateProperty", names := ["D"], counts := [] })
+#guard cacheEntries hp_40a "D" == some 0
+#guard cacheTotal hp_40a == some 0
+#guard heldPlanEvents hp_40a == some []
+
+-- HP-40b: member duplicate refusal in the other order: Mid = { D = 2 / D = 1 / 0 } / Mid.D refuses D
+def hp_40b : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 2]), privateProp "D" (alg [] [] [] [.num 1])] [.num 0])] [(.dotCall (.resolve "Mid") "D" none)]))
+#guard obs hp_40b == "err duplicateProperty"
+#guard errorObs hp_40b == .matched (some { kind := "duplicateProperty", names := ["D"], counts := [] })
+#guard cacheEntries hp_40b "D" == some 0
+#guard cacheTotal hp_40b == some 0
+#guard heldPlanEvents hp_40b == some []
+
+-- HP-40c: member duplicate refusal, member call: Mid = { D(x) = x + 10 / D(x) = x + 20 / 0 } / Mid.D(3) refuses D (13 or 23)
+def hp_40c : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 10))]), privateProp "D" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 20))])] [.num 0])] [(.dotCall (.resolve "Mid") "D" (some [.num 3]))]))
+#guard obs hp_40c == "err duplicateProperty"
+#guard errorObs hp_40c == .matched (some { kind := "duplicateProperty", names := ["D"], counts := [] })
+#guard cacheEntries hp_40c "D" == some 0
+#guard cacheTotal hp_40c == some 0
+#guard heldPlanEvents hp_40c == some []
+
+-- HP-40d: member duplicate refusal, callee: (Mid.D)(3) over two D(x) refuses D (13 or 23)
+def hp_40d : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 10))]), privateProp "D" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 20))])] [.num 0])] [(.call (.dotCall (.resolve "Mid") "D" none) [.num 3])]))
+#guard obs hp_40d == "err duplicateProperty"
+#guard errorObs hp_40d == .matched (some { kind := "duplicateProperty", names := ["D"], counts := [] })
+#guard cacheEntries hp_40d "D" == some 0
+#guard cacheTotal hp_40d == some 0
+#guard heldPlanEvents hp_40d == some []
+
+-- HP-40e: member duplicate refusal, a receiver navigated on: Mid = { D = { X = 1 } / D = { X = 2 } / 0 } / Mid.D.X refuses D
+def hp_40e : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [privateProp "X" (alg [] [] [] [.num 1])] [.num 0]), privateProp "D" (alg [] [] [privateProp "X" (alg [] [] [] [.num 2])] [.num 0])] [.num 0])] [(.dotCall (.dotCall (.resolve "Mid") "D" none) "X" none)]))
+#guard obs hp_40e == "err duplicateProperty"
+#guard errorObs hp_40e == .matched (some { kind := "duplicateProperty", names := ["D"], counts := [] })
+#guard cacheEntries hp_40e "D" == some 0
+#guard cacheEntries hp_40e "X" == some 0
+#guard cacheTotal hp_40e == some 0
+#guard heldPlanEvents hp_40e == some []
+
+-- HP-40f: member duplicate refusal under an alias receiver: A = Mid / A.D refuses D
+def hp_40f : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2])] [.num 0]), privateProp "A" (.alias none [] [] (.resolve "Mid"))] [(.dotCall (.resolve "A") "D" none)]))
+#guard obs hp_40f == "err duplicateProperty"
+#guard errorObs hp_40f == .matched (some { kind := "duplicateProperty", names := ["D"], counts := [] })
+#guard cacheEntries hp_40f "A" == some 0
+#guard cacheEntries hp_40f "D" == some 0
+#guard cacheTotal hp_40f == some 0
+#guard heldPlanEvents hp_40f == some []
+
+-- HP-40g: member duplicate refusal, an alias's target: A = Mid.D / A refuses D
+def hp_40g : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Mid") "D" none)))] [.resolve "A"]))
+#guard obs hp_40g == "err duplicateProperty"
+#guard errorObs hp_40g == .matched (some { kind := "duplicateProperty", names := ["D"], counts := [] })
+#guard cacheEntries hp_40g "A" == some 0
+#guard cacheEntries hp_40g "D" == some 0
+#guard cacheTotal hp_40g == some 0
+#guard heldPlanEvents hp_40g == some []
+
+-- HP-40h: member duplicate refusal under a parameter receiver: G(m) = m.D / G(Mid) refuses D
+def hp_40h : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2])] [.num 0]), privateProp "G" (alg ["m"] [] [] [(.dotCall (.param "m") "D" none)])] [(.call (.resolve "G") [.resolve "Mid"])]))
+#guard obs hp_40h == "err duplicateProperty"
+#guard errorObs hp_40h == .matched (some { kind := "duplicateProperty", names := ["D"], counts := [] })
+#guard cacheEntries hp_40h "D" == some 0
+#guard cacheTotal hp_40h == some 0
+#guard heldPlanEvents hp_40h == some []
+
+-- HP-40i: member duplicate refusal of a member spelled string: Mid = { string = 1 / string = 2 / 0 } / Mid.string refuses string
+def hp_40i : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "string" (alg [] [] [] [.num 1]), privateProp "string" (alg [] [] [] [.num 2])] [.num 0])] [(.dotCall (.resolve "Mid") "string" none)]))
+#guard obs hp_40i == "err duplicateProperty"
+#guard errorObs hp_40i == .matched (some { kind := "duplicateProperty", names := ["string"], counts := [] })
+#guard cacheEntries hp_40i "string" == some 0
+#guard cacheTotal hp_40i == some 0
+#guard heldPlanEvents hp_40i == some []
+
+-- HP-40j: member duplicate refusal of a member spelled Algorithm: Mid = { Algorithm = 1 / Algorithm = 2 / 0 } / Mid.Algorithm refuses Algorithm
+def hp_40j : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "Algorithm" (alg [] [] [] [.num 1]), privateProp "Algorithm" (alg [] [] [] [.num 2])] [.num 0])] [(.dotCall (.resolve "Mid") "Algorithm" none)]))
+#guard obs hp_40j == "err duplicateProperty"
+#guard errorObs hp_40j == .matched (some { kind := "duplicateProperty", names := ["Algorithm"], counts := [] })
+#guard cacheEntries hp_40j "Algorithm" == some 0
+#guard cacheTotal hp_40j == some 0
+#guard heldPlanEvents hp_40j == some []
+
+-- HP-40k: member duplicate refusal before either declaration runs: Mid = { D = 1 / 0 / D = Nope / 0 } / Mid.D refuses D (div0 or unknownName)
+def hp_40k : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "D" (alg [] [] [] [.resolve "Nope"])] [.num 0])] [(.dotCall (.resolve "Mid") "D" none)]))
+#guard obs hp_40k == "err duplicateProperty"
+#guard errorObs hp_40k == .matched (some { kind := "duplicateProperty", names := ["D"], counts := [] })
+#guard cacheEntries hp_40k "D" == some 0
+#guard cacheTotal hp_40k == some 0
+#guard heldPlanEvents hp_40k == some []
+
+-- HP-40l: member duplicate refusal before the extension fallback: D(r) = 999 beside Mid = { D = 1 / D = 2 / 0 } / Mid.D refuses D
+def hp_40l : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2])] [.num 0]), privateProp "D" (alg ["r"] [] [] [.num 999])] [(.dotCall (.resolve "Mid") "D" none)]))
+#guard obs hp_40l == "err duplicateProperty"
+#guard errorObs hp_40l == .matched (some { kind := "duplicateProperty", names := ["D"], counts := [] })
+#guard cacheEntries hp_40l "D" == some 0
+#guard cacheTotal hp_40l == some 0
+#guard heldPlanEvents hp_40l == some []
+
+-- HP-40m: member duplicate refusal control: one declaration, Mid = { D = 1 / 0 } / Mid.D selects it (1)
+def hp_40m : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1])] [.num 0])] [(.dotCall (.resolve "Mid") "D" none)]))
+#guard obs hp_40m == "ok raw=1 n=1"
+#guard structural hp_40m == some "kl-struct-v1:1:n3:1e0"
+#guard cacheEntries hp_40m "D" == some 1
+#guard cacheTotal hp_40m == some 1
+#guard heldPlanEvents hp_40m == some []
+
+-- HP-40n: member duplicate refusal control: a unique E beside two Ds, Mid = { D = 1 / D = 2 / E = 5 / 0 } / Mid.E (5)
+def hp_40n : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2]), privateProp "E" (alg [] [] [] [.num 5])] [.num 0])] [(.dotCall (.resolve "Mid") "E" none)]))
+#guard obs hp_40n == "ok raw=5 n=1"
+#guard structural hp_40n == some "kl-struct-v1:1:n3:5e0"
+#guard cacheEntries hp_40n "D" == some 0
+#guard cacheEntries hp_40n "E" == some 1
+#guard cacheTotal hp_40n == some 1
+#guard heldPlanEvents hp_40n == some []
+
+-- HP-40o: member duplicate refusal control: a unique D beside two Es, Mid = { E = 1 / E = 2 / D = 5 / 0 } / Mid.D (5); Mid's body is never entered
+def hp_40o : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "E" (alg [] [] [] [.num 1]), privateProp "E" (alg [] [] [] [.num 2]), privateProp "D" (alg [] [] [] [.num 5])] [.num 0])] [(.dotCall (.resolve "Mid") "D" none)]))
+#guard obs hp_40o == "ok raw=5 n=1"
+#guard structural hp_40o == some "kl-struct-v1:1:n3:5e0"
+#guard cacheEntries hp_40o "D" == some 1
+#guard cacheEntries hp_40o "E" == some 0
+#guard cacheTotal hp_40o == some 1
+#guard heldPlanEvents hp_40o == some []
+
+-- HP-40p: member duplicate refusal control: a miss beside two Es takes the extension D(r) = 999 (999)
+def hp_40p : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "E" (alg [] [] [] [.num 1]), privateProp "E" (alg [] [] [] [.num 2])] [.num 0]), privateProp "D" (alg ["r"] [] [] [.num 999])] [(.dotCall (.resolve "Mid") "D" none)]))
+#guard obs hp_40p == "ok raw=999 n=1"
+#guard structural hp_40p == some "kl-struct-v1:1:n5:999e0"
+#guard cacheEntries hp_40p "E" == some 0
+#guard cacheTotal hp_40p == some 0
+#guard heldPlanEvents hp_40p == some []
+
+-- HP-40q: member duplicate refusal control: F(a, b) = b / F(Mid.D, 5) never demands the selection (5)
+def hp_40q : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2])] [.num 0]), privateProp "F" (alg ["a", "b"] [] [] [.param "b"])] [(.call (.resolve "F") [(.dotCall (.resolve "Mid") "D" none), .num 5])]))
+#guard obs hp_40q == "ok raw=5 n=1"
+#guard structural hp_40q == some "kl-struct-v1:1:n3:5e0"
+#guard cacheEntries hp_40q "D" == some 0
+#guard cacheTotal hp_40q == some 0
+#guard heldPlanEvents hp_40q == some []
+
 -- KL-07 acceptance (HP-17a / HP-17b): both values have the neutral text ok raw=L['a', 'b'] n=1,
 -- pinned above, but different kl-struct-v1 identities: neither Lean value has the other's.
 #guard structural hp_17a != some "kl-struct-v1:2:t6:a', 'bl1:0,;"
@@ -7215,9 +7373,26 @@ def comparableCaseIds : List String := [
   "HP-38h",
   "HP-39a",
   "HP-39b",
-  "HP-39c"
+  "HP-39c",
+  "HP-40a",
+  "HP-40b",
+  "HP-40c",
+  "HP-40d",
+  "HP-40e",
+  "HP-40f",
+  "HP-40g",
+  "HP-40h",
+  "HP-40i",
+  "HP-40j",
+  "HP-40k",
+  "HP-40l",
+  "HP-40m",
+  "HP-40n",
+  "HP-40o",
+  "HP-40p",
+  "HP-40q"
 ]
-#guard comparableCaseIds.length == 392
+#guard comparableCaseIds.length == 409
 
 /--
 Machine-checked known-divergence partition count (each reviewed case pinned on both sides).
@@ -7227,5 +7402,5 @@ def divergentCaseIds : List String := [
 ]
 #guard divergentCaseIds.length == 0
 
--- 392 comparable cases, 0 known divergences.
+-- 409 comparable cases, 0 known divergences.
 end HostParentDifferential

@@ -1268,6 +1268,11 @@ private theorem navigate_bsound {rec : EvalRec} (hr : BoundedRec rec) (project :
         split <;> exact BSound.error _
       | some p =>
         dsimp only
+        -- A member the receiver declares twice is refused (`memberDuplicate?`).
+        cases memberDuplicate? receiver member with
+        | some duplicate => exact BSound.error _
+        | none =>
+        dsimp only
         cases admitMember? stepCtx receiver p with
         | none => exact BSound.error _
         | some reads =>
@@ -1603,6 +1608,11 @@ theorem projectNeedStructuralMember_keeps : bornContract.BodyAt (fun c =>
           · exact BSound.throw _
           · exact BSound.pure _ (fun _ _ _ he => nomatch he)
         | some p =>
+          dsimp only
+          -- A member the receiver declares twice is refused (`memberDuplicate?`).
+          cases memberDuplicate? a name with
+          | some duplicate => exact BSound.throw _
+          | none =>
           dsimp only
           cases admitMember? ctx a p with
           | none => exact BSound.throw _

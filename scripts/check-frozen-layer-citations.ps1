@@ -106,7 +106,7 @@ $claims = @(
         'lookupOpenProperties_eq_legacy', 'noteOpenAccess_eq_legacy', 'lookupLexicalPropertyNoted_eq_legacy'
         'aliasStepNavigateWith_eq_legacy', 'classifyPlanRouteWith_eq_legacy'
         'projectNeedStructuralMember_eq_legacy', 'resolveDotReceiver_eq_legacy'
-        'evalDotCallCounted_eq_legacy', 'step_eq_legacy', 'fuel_eq_legacy'
+        'evalDotCallCounted_eq_legacy', 'step_eq_legacy', 'fuel_eq_legacy', 'historicalSelectDotEdge_member_evidence'
     )
     New-FrozenClaim 'E-31' 'CellInputsErasure' 'KatLang.CellInputsErasure' @(
         'withLeast', 'consistent_iff_derived', 'note_consistent', 'admit_consistent'
@@ -186,6 +186,16 @@ $claims = @(
     New-FrozenClaim 'E-34' 'BodyAdmissionDecision' 'KatLang.BodyAdmissionDecision' @(
         'legacyCheck', 'legacyCheck_eq', 'legacyCheck_funext', 'legacyCheck_bind_runState'
     )
+    New-FrozenClaim 'E-39' 'DotMemberDuplicateRefusal' 'KatLang.DotMemberDuplicateRefusal' @(
+        'historicalSelectDotEdge', 'historicalAliasStepNavigateWith', 'historicalClassifyPlanRouteWith'
+        'historicalProjectNeedStructuralMember', 'historicalResolveDotReceiver?', 'historicalEvalDotCallCounted'
+        'historicalEvalStep', 'historicalEvalFuel', 'historicalEvalFuel_succ', 'selectDotEdge_refuses'
+        'historicalSelectDotEdge_error', 'selectDotEdge_eq_historical', 'aliasStepNavigateWith_eq_historical'
+        'classifyPlanRouteWith_eq_historical', 'projectNeedStructuralMember_eq_historical'
+        'resolveDotReceiver_eq_historical', 'evalDotCallCounted_eq_historical', 'historicalEvalStep_other'
+        'Witness.current_refuses', 'Witness.historical_selects', 'Witness.decisions_differ', 'Witness.walk_refuses'
+        'Witness.historical_walk_selects', 'Witness.walks_differ'
+    )
 
     # Every declaration the retention section names: the witnesses that separate a retained
     # statement from its successor, the restated statements, and the current forms they name.
@@ -235,7 +245,7 @@ $claims = @(
         'AdmissionViolation.propertyIdentityConflict', 'AdmissionViolation.ownerViewConflict', 'declarationIdentityViolation?'
         'checkProgramAdmission'
         'checkAlgorithmAdmission', 'LazyList.callbackCell'
-        'withAdmittedProgram', 'checkIncomingProgram', 'Expr.holdsActivatedHostLevel'
+        'withAdmittedProgram', 'checkIncomingProgram', 'Expr.holdsActivatedHostLevel', 'memberDuplicate?'
     )
     New-SectionClaim 'PureAdmission' 'KatLang.PureAdmission' @(
         'legacyBranchArities_eq', 'legacyAlgorithmTree_eq', 'legacyScopeTree_eq', 'legacyExprTree_eq'
@@ -309,6 +319,21 @@ $claims = @(
     )
     New-SectionClaim 'BodyAdmissionDecision' 'KatLang.BodyAdmissionDecision' @(
         'legacyCheck'
+    )
+    New-SectionClaim 'DotMemberDuplicateRefusal' 'KatLang' @(
+        'DotMemberDuplicateRefusal.Witness.decisions_differ', 'DotMemberDuplicateRefusal.Witness.walks_differ'
+    )
+    New-SectionClaim 'DotMemberDuplicateRefusal' 'KatLang.DotMemberDuplicateRefusal' @(
+        'historicalSelectDotEdge', 'historicalAliasStepNavigateWith', 'historicalClassifyPlanRouteWith'
+        'historicalProjectNeedStructuralMember', 'historicalResolveDotReceiver?', 'historicalEvalDotCallCounted'
+        'historicalEvalStep', 'historicalEvalFuel', 'selectDotEdge_eq_historical', 'aliasStepNavigateWith_eq_historical'
+        'classifyPlanRouteWith_eq_historical', 'projectNeedStructuralMember_eq_historical'
+        'resolveDotReceiver_eq_historical', 'evalDotCallCounted_eq_historical', 'historicalEvalStep_other'
+    )
+    New-SectionClaim 'MemberAdmissionSites' 'KatLang.MemberAdmissionSites' @(
+        'selectDotEdge_eq_legacy', 'aliasStepNavigateWith_eq_legacy', 'classifyPlanRouteWith_eq_legacy'
+        'projectNeedStructuralMember_eq_legacy', 'resolveDotReceiver_eq_legacy', 'evalDotCallCounted_eq_legacy'
+        'step_eq_legacy', 'fuel_eq_legacy', 'selectDotEdge_member_evidence', 'historicalSelectDotEdge_member_evidence'
     )
 )
 

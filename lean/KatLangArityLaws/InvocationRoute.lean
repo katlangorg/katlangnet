@@ -257,12 +257,13 @@ theorem algorithm_agrees (rec : EvalRec) (r : Expr) (fb : Expr)
 
 /-- **A declared member wins, whatever its spelling** (Q-17 S-C): an accessible declared member —
     one named `Algorithm`, `Invoke`, `string` or `Arguments` included — is selected before any
-    intrinsic or lexical fallback is considered. -/
+    intrinsic or lexical fallback is considered. The receiver declares it once: a member declared twice
+    is refused before its access is judged (`memberDuplicate?`; `DotMemberDuplicateRefusal.lean`). -/
 theorem declared_member_wins (ctx : EvalCtx) (r : Expr) (n : Ident) (targetAlg : Algorithm) (p : PropDef)
-    (hp : Algorithm.lookupPropDefAny? targetAlg n = some p) {reads : List Nat}
-    (ha : admitMember? ctx targetAlg p = some reads) :
+    (hp : Algorithm.lookupPropDefAny? targetAlg n = some p) (hunique : memberDuplicate? targetAlg n = none)
+    {reads : List Nat} (ha : admitMember? ctx targetAlg p = some reads) :
     selectDotEdge ctx r n (some targetAlg) = .ok (.member targetAlg p reads) := by
-  simp [selectDotEdge, hp, ha]
+  simp [selectDotEdge, hp, hunique, ha]
 
 /-- A branch-only member is the local-only error, never a miss (no lexical fallback). -/
 theorem branch_only_member_fails (ctx : EvalCtx) (r : Expr) (n : Ident) (targetAlg : Algorithm)

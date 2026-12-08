@@ -252,6 +252,11 @@ theorem agree_resolveDotReceiver_member (o : Expr) (n : Ident) (fallback : Expr)
       · exact hmissAgree t hit het
     | some p =>
       dsimp only
+      -- A member the receiver declares twice is refused on both sides (`memberDuplicate?`).
+      cases memberDuplicate? a n with
+      | some duplicate => exact Agree.error ho _
+      | none =>
+      dsimp only
       cases hadm : admitMember? ctx a p with
       | some reads =>
         dsimp only

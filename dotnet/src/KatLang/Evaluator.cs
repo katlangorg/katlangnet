@@ -612,6 +612,24 @@ public static partial class Evaluator
     private static Property? LookupPropBinding(Algorithm alg, string name, EvaluationBudget budget)
         => budget.PropertyBindings.Lookup(alg.Properties, name);
 
+    /// <summary>
+    /// THE MEMBER SELECTION of a dot edge on an algorithm receiver: the receiver's FIRST declaration of
+    /// <paramref name="name"/> (any visibility), exactly <see cref="LookupPropBinding"/>'s, and in
+    /// <paramref name="duplicated"/> whether the receiver declares that name MORE THAN ONCE (Lean
+    /// <c>memberDuplicate?</c>, over <c>declaresMoreThanOnce</c>). THE DUPLICATE REFUSAL OF A DIRECT MEMBER
+    /// SELECTION (owner decision 2026-12-07, option 2): the parser refuses a second declaration of a name in one
+    /// scope and the body admission refuses an entered body that holds one, but a dot edge selects a member of a
+    /// receiver whose body is never entered (a host-built tree), so every consumer refuses a duplicated hit with
+    /// <see cref="EvalError.DuplicateProperty"/> for the requested name, before the access check and before anything
+    /// is evaluated, instead of using the first declaration: the edge decision (<see cref="SelectDotEdge"/>), receiver
+    /// navigation (<see cref="ResolveDotReceiver"/>, which serves the callable projection), the static alias path walk
+    /// and the alias route's navigation (<see cref="AliasChaseMachine"/>). The verdict is local to the requested name:
+    /// a duplicate of another name refuses nothing. Selection only, as <see cref="LookupPropBinding"/>; it evaluates and
+    /// charges nothing (<see cref="PropertyBindingIndexCache.LookupNotingRepeat"/>).
+    /// </summary>
+    private static Property? LookupMemberNotingRepeat(Algorithm receiver, string name, EvaluationBudget budget, out bool duplicated)
+        => budget.PropertyBindings.LookupNotingRepeat(receiver.Properties, name, out duplicated);
+
     private static bool IsExported(Property property)
         => property.Exposure == PropertyExposure.Exported;
 

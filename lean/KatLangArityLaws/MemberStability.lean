@@ -182,15 +182,16 @@ theorem NavStable.of_inert {target : Expr} {ctx : EvalCtx} {owner : Algorithm}
     (h : NavInert target ctx owner) (t : EvalState) : NavStable target ctx owner t :=
   fun u _ => h u
 
-/-- One declared, accessible, structure-normal member step keeps the navigation stable. -/
+/-- One declared (once), accessible, structure-normal member step keeps the navigation stable. -/
 theorem navStable_member (o : Expr) (n : Ident) (fb : Expr) (ctx : EvalCtx) (a : Algorithm) (q : PropDef)
     (t : EvalState) (h : NavStable o ctx a t) (hl : Algorithm.lookupPropDefAny? a n = some q)
+    (hunique : memberDuplicate? a n = none)
     (hacc : memberAccessible? ctx a q = true)
     (hn : structureNormal (childOfInContext a q.alg ctx) = true)
     (hq : ctx.inputRecord = none) :
     NavStable (.dotMember o n fb none) ctx (childOfInContext a q.alg ctx) t := by
   intro u hu
-  have hstep := member_projection_run o n fb ctx u u a q (h u hu) hl hacc hq
+  have hstep := member_projection_run o n fb ctx u u a q (h u hu) hl hunique hacc hq
   unfold projectedStructure
   rw [bind_run, hstep]
   dsimp only

@@ -12,7 +12,8 @@ extension of its exit state. This module turns it into the premise of the member
 
 * `probe_member` — THE MEMBER-PATH PROBE DECOMPOSED. From the path's own successful, non-minting
   production probe `resolveDotReceiver? (o.n) ctx`: the receiver's probe and its exit state, the
-  DECLARED member `n` of the receiver's structure, its accessibility from the site, the member's own
+  DECLARED member `n` of the receiver's structure, declared once (a member declared twice is refused,
+  `memberDuplicate?`), its accessibility from the site, the member's own
   structure chase from that exit state, and the state relations (each step a navigation extension,
   none minting). The alternative — a dot RESULT carrier — is excluded by the no-mint premise, not
   assumed away: every such branch runs `identifyRuntimeAlgorithm` (`resolveAlg_dot_mints`).
@@ -95,7 +96,7 @@ theorem body_probe_member (rec : EvalRec) (o : Expr) (n : Ident) (fb : Expr) (ct
     (h : (EvalBody.resolveDotReceiver? rec (.dotMember o n fb none) ctx).runState s = (.ok (some member), t))
     (hq : ctx.inputRecord = none) :
     (∃ a p t₁, (rec (.resolveDotReceiver? o ctx)).runState s = (.ok (some a), t₁) ∧
-        Algorithm.lookupPropDefAny? a n = some p ∧ memberAccessible? ctx a p = true ∧
+        Algorithm.lookupPropDefAny? a n = some p ∧ memberDuplicate? a n = none ∧ memberAccessible? ctx a p = true ∧
         (rec (.resolveAliasStructure (childOfInContext a p.alg ctx) ctx)).runState t₁ = (.ok (some member), t)) ∨
     (∃ r t₁ t₂, (rec (.resolveDotReceiver? o ctx)).runState s = (.ok r, t₁) ∧
         (t₂ = t₁ ∨ ∃ g, (rec (.resolveAliasStructure g ctx)).runState t₁ = (.ok none, t₂)) ∧
@@ -133,6 +134,14 @@ theorem body_probe_member (rec : EvalRec) (o : Expr) (n : Ident) (fb : Expr) (ct
       | some p =>
         rw [hl] at h
         dsimp only at h
+        -- A member the receiver declares twice is refused (`memberDuplicate?`).
+        cases hdup : memberDuplicate? a n with
+        | some d =>
+          rw [hdup] at h
+          cases h
+        | none =>
+        rw [hdup] at h
+        dsimp only at h
         cases hadm : admitMember? ctx a p with
         | none =>
           rw [hadm] at h
@@ -155,7 +164,7 @@ theorem body_probe_member (rec : EvalRec) (o : Expr) (n : Ident) (fb : Expr) (ct
             | some m =>
               have h' : ((Except.ok (some m) : Except Error (Option Algorithm)), t₂) = (.ok (some member), t) := h
               cases h'
-              exact .inl ⟨a, p, t₁, hp, hl, memberAccessible?_of_admitMember? hadm, hs⟩
+              exact .inl ⟨a, p, t₁, hp, hl, hdup, memberAccessible?_of_admitMember? hadm, hs⟩
 
 /-- **`probe_member`: THE MEMBER-PATH PROBE DECOMPOSED (production).** From the path's own
     successful production probe that minted no runtime identity: the receiver's probe (its
@@ -167,7 +176,7 @@ theorem probe_member (o : Expr) (n : Ident) (fb : Expr) (ctx : EvalCtx) (s t : E
     (hprobe : (resolveDotReceiver? (.dotMember o n fb none) ctx).runState s = (.ok (some member), t))
     (hmint : t.nextRuntimeDeclaration = s.nextRuntimeDeclaration) (hq : ctx.inputRecord = none) :
     ∃ a p t₁, (resolveDotReceiver? o ctx).runState s = (.ok (some a), t₁) ∧
-      Algorithm.lookupPropDefAny? a n = some p ∧ memberAccessible? ctx a p = true ∧
+      Algorithm.lookupPropDefAny? a n = some p ∧ memberDuplicate? a n = none ∧ memberAccessible? ctx a p = true ∧
       (resolveAliasStructure (childOfInContext a p.alg ctx) ctx).runState t₁ = (.ok (some member), t) ∧
       t₁.nextRuntimeDeclaration = s.nextRuntimeDeclaration ∧ NavExt s t₁ ∧ NavExt t₁ t := by
   have hc : ProductionCompletes (resolveDotReceiver? (.dotMember o n fb none) ctx) s := by
@@ -175,7 +184,7 @@ theorem probe_member (o : Expr) (n : Ident) (fb : Expr) (ctx : EvalCtx) (s t : E
   have hbody : (EvalBody.resolveDotReceiver? evalUnbounded (.dotMember o n fb none) ctx).runState s =
       (.ok (some member), t) := (production_unfolds (.resolveDotReceiver? (.dotMember o n fb none) ctx) s hc).trans hprobe
   rcases body_probe_member evalUnbounded o n fb ctx s t member hbody hq with
-    ⟨a, p, t₁, hp, hl, hacc, hs⟩ | ⟨r, t₁, t₂, hp, hmid, halg⟩
+    ⟨a, p, t₁, hp, hl, hdup, hacc, hs⟩ | ⟨r, t₁, t₂, hp, hmid, halg⟩
   · have e1 : NavExt s t₁ := by
       have := production_navExt (.resolveDotReceiver? o ctx) s; rw [hp] at this; exact this
     have e2 : NavExt t₁ t := by
@@ -183,7 +192,7 @@ theorem probe_member (o : Expr) (n : Ident) (fb : Expr) (ctx : EvalCtx) (s t : E
       rw [hs] at this; exact this
     have h1 := e1.runtime_mono
     have h2 := e2.runtime_mono
-    exact ⟨a, p, t₁, hp, hl, hacc, hs, by omega, e1, e2⟩
+    exact ⟨a, p, t₁, hp, hl, hdup, hacc, hs, by omega, e1, e2⟩
   · exfalso
     have e1 : NavExt s t₁ := by
       have := production_navExt (.resolveDotReceiver? o ctx) s; rw [hp] at this; exact this
@@ -207,7 +216,7 @@ theorem navRuns_probe_member (o : Expr) (n : Ident) (fb : Expr) (ctx : EvalCtx) 
     (hnav : NavRuns (.resolveDotReceiver? (.dotMember o n fb none) ctx) s (.ok (some member), t))
     (hmint : t.nextRuntimeDeclaration = s.nextRuntimeDeclaration) :
     ∃ a p t₁, NavRuns (.resolveDotReceiver? o ctx) s (.ok (some a), t₁) ∧
-      Algorithm.lookupPropDefAny? a n = some p ∧ memberAccessible? ctx a p = true ∧
+      Algorithm.lookupPropDefAny? a n = some p ∧ memberDuplicate? a n = none ∧ memberAccessible? ctx a p = true ∧
       NavRuns (.resolveAliasStructure (childOfInContext a p.alg ctx) ctx) t₁ (.ok (some member), t) ∧
       t₁.nextRuntimeDeclaration = s.nextRuntimeDeclaration ∧ NavExt s t₁ ∧ NavExt t₁ t := by
   obtain ⟨m, hrun, hne⟩ := hnav
@@ -220,12 +229,12 @@ theorem navRuns_probe_member (o : Expr) (n : Ident) (fb : Expr) (ctx : EvalCtx) 
     have := navFuel_navExt k c v (by rw [hr]; nofun)
     rw [hr] at this; exact this
   rcases body_probe_member (navFuel k) o n fb ctx s t member hbody hq with
-    ⟨a, p, t₁, hp, hl, hacc, hs⟩ | ⟨r, t₁, t₂, hp, hmid, halg⟩
+    ⟨a, p, t₁, hp, hl, hdup, hacc, hs⟩ | ⟨r, t₁, t₂, hp, hmid, halg⟩
   · have e1 := hext _ s _ t₁ hp
     have e2 := hext _ t₁ _ t hs
     have h1 := e1.runtime_mono
     have h2 := e2.runtime_mono
-    exact ⟨a, p, t₁, ⟨k, hp, nofun⟩, hl, hacc, ⟨k, hs, nofun⟩, by omega, e1, e2⟩
+    exact ⟨a, p, t₁, ⟨k, hp, nofun⟩, hl, hdup, hacc, ⟨k, hs, nofun⟩, by omega, e1, e2⟩
   · exfalso
     have e1 := (hext _ s _ t₁ hp).runtime_mono
     have e2 : t₁.nextRuntimeDeclaration ≤ t₂.nextRuntimeDeclaration := by
@@ -316,9 +325,9 @@ theorem navSettled_of_navRuns : ∀ (target : Expr) (ctx : EvalCtx) (s t : EvalS
     exact (production_eq_of_step (.projectNeedStructuralMember (.param x) ctx)
       (fun rec => rec (.projectParameterCallable x ctx)) (fun _ => rfl) u hcb).trans hcu
   | .dotMember o n fb none, ctx, s, t, owner, hshape, hnav, hmint, hnorm, hq => by
-    obtain ⟨a, p, t₁, hp, hl, hacc, hs, hc1, _, e2⟩ := navRuns_probe_member o n fb ctx s t owner hnav hmint
+    obtain ⟨a, p, t₁, hp, hl, hdup, hacc, hs, hc1, _, e2⟩ := navRuns_probe_member o n fb ctx s t owner hnav hmint
     have ih := navSettled_of_navRuns o ctx s t₁ a hshape hp hc1 (fun x o' v hx => hnorm x o' v hx) hq
-    exact navSettled_member o n fb ctx a p owner t (ih.mono e2) hl hacc
+    exact navSettled_member o n fb ctx a p owner t (ih.mono e2) hl hdup hacc
       (structSettled_of_navRuns _ ctx t₁ t owner hs (by omega)) hq
   | .dotMember _ _ _ (some _), _, _, _, _, h, _, _, _, _ => by cases h
   | .num _, _, _, _, _, h, _, _, _, _ => by cases h

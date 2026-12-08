@@ -1,7 +1,11 @@
 import KatLangArityLaws.MemberAdmission
 import KatLangArityLaws.EvaluatorCore
+import KatLangArityLaws.DotMemberDuplicateRefusal
 
 open KatLang KatLang.EvaluatorCore KatLang.MemberAdmission
+open KatLang.DotMemberDuplicateRefusal (historicalSelectDotEdge historicalAliasStepNavigateWith
+  historicalClassifyPlanRouteWith historicalProjectNeedStructuralMember historicalResolveDotReceiver?
+  historicalEvalDotCallCounted historicalEvalStep historicalEvalFuel historicalEvalFuel_succ)
 
 /-!
 # THE member admission at its sites: every consumer is its former self
@@ -39,6 +43,18 @@ their text is HEAD's, and each changed definition is proven equal to its frozen 
 model with these equations, one definition at a time, gives HEAD's model. The route facts
 `EvalBody.algorithmIntrinsicRoute` and `aliasRouteIsIntrinsicWith` decide through `selectDotEdge` and
 record nothing for its selection, as before.
+
+Since the duplicate refusal of a direct member selection (owner decision 2026-12-07, option 2; ledger
+E-39) the dot decision, the static alias path walk, the plan route and the three evaluator bodies refuse a
+member their receiver declares twice. Their text as it stood until then (HEAD `625b8c8e`) is frozen in
+`DotMemberDuplicateRefusal.lean` (`historicalSelectDotEdge`, `historicalAliasStepNavigateWith`,
+`historicalClassifyPlanRouteWith`, `historicalProjectNeedStructuralMember`, `historicalResolveDotReceiver?`,
+`historicalEvalDotCallCounted`, and the step and the fuel evaluator over the three bodies, `historicalEvalStep`
+and `historicalEvalFuel`), and the equalities of those sites below are stated over the frozen text: each keeps
+its name and its claim, that the site as it stood before the refusal is the site as it was at HEAD
+`a21e4336`. Where no receiver declares a requested name twice the current sites are the frozen ones
+(`DotMemberDuplicateRefusal.lean` § 3). `selectDotEdge_member_evidence` holds of the current decision,
+`historicalSelectDotEdge_member_evidence` of the frozen one.
 -/
 
 namespace KatLang.MemberAdmissionSites
@@ -101,13 +117,14 @@ def legacySelectDotEdge (ctx : EvalCtx) (target : Expr) (name : Ident) : Option 
         .error (Error.localOnlyProperty (openExprName target) name .localConditional)
       else .ok (.miss (DotMiss.ofName name))
 
-/-- **The dot decision is the former one**, its member carrying the former evidence. -/
-theorem selectDotEdge_eq_legacy : selectDotEdge = legacySelectDotEdge := by
+/-- **The dot decision is the former one**, its member carrying the former evidence: the decision as it
+    stood until the duplicate refusal (`historicalSelectDotEdge`, ledger E-39). -/
+theorem selectDotEdge_eq_legacy : historicalSelectDotEdge = legacySelectDotEdge := by
   funext ctx target name t
   cases t with
   | none => rfl
   | some targetAlg =>
-    simp only [selectDotEdge, legacySelectDotEdge]
+    simp only [historicalSelectDotEdge, legacySelectDotEdge]
     cases Algorithm.lookupPropDefAny? targetAlg name with
     | none => rfl
     | some p =>
@@ -124,6 +141,32 @@ theorem selectDotEdge_member_evidence {ctx : EvalCtx} {target : Expr} {name : Id
   | none => cases h
   | some targetAlg =>
     simp only [selectDotEdge] at h
+    cases hl : Algorithm.lookupPropDefAny? targetAlg name with
+    | none =>
+      rw [hl] at h
+      dsimp only at h
+      split at h <;> cases h
+    | some q =>
+      rw [hl] at h
+      dsimp only at h
+      split at h
+      · cases h
+      · split at h
+        · cases h
+        · rename_i hadm
+          cases h
+          exact ⟨hadm, admitMember?_evidence hadm⟩
+
+/-- A member the decision selected as it stood until the duplicate refusal carries exactly the former
+    evidence of its admission. -/
+theorem historicalSelectDotEdge_member_evidence {ctx : EvalCtx} {target : Expr} {name : Ident}
+    {t : Option Algorithm} {a : Algorithm} {p : PropDef} {reads : List Nat}
+    (h : historicalSelectDotEdge ctx target name t = .ok (.member a p reads)) :
+    admitMember? ctx a p = some reads ∧ reads = legacyMemberAccessActivations ctx a p := by
+  cases t with
+  | none => cases h
+  | some targetAlg =>
+    simp only [historicalSelectDotEdge] at h
     cases hl : Algorithm.lookupPropDefAny? targetAlg name with
     | none =>
       rw [hl] at h
@@ -600,13 +643,14 @@ def legacyAliasStepNavigateWith (structureOf : Algorithm → EvalCtx → EvalM (
             .error notStatic
 
 
-/-- **The static alias path walk is the former one**, for every structure answer. -/
-theorem aliasStepNavigateWith_eq_legacy : aliasStepNavigateWith = legacyAliasStepNavigateWith := by
+/-- **The static alias path walk is the former one**, for every structure answer: the walk as it stood
+    until the duplicate refusal (`historicalAliasStepNavigateWith`, ledger E-39). -/
+theorem aliasStepNavigateWith_eq_legacy : historicalAliasStepNavigateWith = legacyAliasStepNavigateWith := by
   funext structureOf stepCtx notStatic value last receiverName members
   induction members generalizing value last receiverName with
   | nil => rfl
   | cons member rest ih =>
-    simp only [aliasStepNavigateWith, legacyAliasStepNavigateWith]
+    simp only [historicalAliasStepNavigateWith, legacyAliasStepNavigateWith]
     apply bind_congr
     intro found
     cases found with
@@ -645,23 +689,24 @@ def legacyClassifyPlanRouteWith (resolveReceiver? : Expr → EvalCtx → EvalM (
     | .ok (.miss kind) => pure kind.planRoute
 
 
-/-- **The plan route is the former one**, for every receiver probe and route fact. -/
-theorem classifyPlanRouteWith_eq_legacy : classifyPlanRouteWith = legacyClassifyPlanRouteWith := by
+/-- **The plan route is the former one**, for every receiver probe and route fact: the route as it stood
+    until the duplicate refusal (`historicalClassifyPlanRouteWith`, ledger E-39). -/
+theorem classifyPlanRouteWith_eq_legacy : historicalClassifyPlanRouteWith = legacyClassifyPlanRouteWith := by
   funext resolveReceiver? algorithmRoute shape
-  simp only [classifyPlanRouteWith, legacyClassifyPlanRouteWith, ← selectDotEdge_eq_legacy]
+  simp only [historicalClassifyPlanRouteWith, legacyClassifyPlanRouteWith, ← selectDotEdge_eq_legacy]
   cases shape.form with
   | call => rfl
   | dot receiver name fallback =>
     dsimp only
     apply bind_congr
     intro t
-    cases hsel : selectDotEdge shape.caller receiver name t with
+    cases hsel : historicalSelectDotEdge shape.caller receiver name t with
     | error e => rfl
     | ok sel =>
       cases sel with
       | miss kind => rfl
       | member a p reads =>
-        obtain ⟨-, rfl⟩ := selectDotEdge_member_evidence hsel
+        obtain ⟨-, rfl⟩ := historicalSelectDotEdge_member_evidence hsel
         rfl
 
 /-! ## 6. The three evaluator bodies, at every evaluator answer -/
@@ -902,10 +947,12 @@ def legacyEvalDotCallCounted (rec : EvalRec) (target : Expr) (name : Ident) (fal
       rec.callLexicalWithReceiverCounted name target fallback argsOpt ctx env
 
 
-/-- **The structural projection of a dot path is the former one**, for every evaluator answer `rec`. -/
+/-- **The structural projection of a dot path is the former one**, for every evaluator answer `rec`: the
+    projection as it stood until the duplicate refusal (`historicalProjectNeedStructuralMember`, ledger
+    E-39). -/
 theorem projectNeedStructuralMember_eq_legacy (rec : EvalRec) (source : Expr) (ctx : EvalCtx) :
-    EvalBody.projectNeedStructuralMember rec source ctx = legacyProjectNeedStructuralMember rec source ctx := by
-  unfold EvalBody.projectNeedStructuralMember legacyProjectNeedStructuralMember
+    historicalProjectNeedStructuralMember rec source ctx = legacyProjectNeedStructuralMember rec source ctx := by
+  unfold historicalProjectNeedStructuralMember legacyProjectNeedStructuralMember
   rw [← lookupLexicalPropertyNoted_eq_legacy]
   cases source with
   | dotMember receiver name fb args =>
@@ -933,10 +980,11 @@ theorem projectNeedStructuralMember_eq_legacy (rec : EvalRec) (source : Expr) (c
             cases legacyMemberAccessible? ctx algorithm property <;> rfl
   | _ => rfl
 
-/-- **The receiver probe is the former one**, for every evaluator answer `rec`. -/
+/-- **The receiver probe is the former one**, for every evaluator answer `rec`: the probe as it stood until
+    the duplicate refusal (`historicalResolveDotReceiver?`, ledger E-39). -/
 theorem resolveDotReceiver_eq_legacy (rec : EvalRec) (e : Expr) (ctx : EvalCtx) :
-    EvalBody.resolveDotReceiver? rec e ctx = legacyResolveDotReceiver? rec e ctx := by
-  unfold EvalBody.resolveDotReceiver? legacyResolveDotReceiver?
+    historicalResolveDotReceiver? rec e ctx = legacyResolveDotReceiver? rec e ctx := by
+  unfold historicalResolveDotReceiver? legacyResolveDotReceiver?
   rw [← lookupLexicalPropertyNoted_eq_legacy]
   cases e with
   | dotMember o n fb args =>
@@ -959,46 +1007,49 @@ theorem resolveDotReceiver_eq_legacy (rec : EvalRec) (e : Expr) (ctx : EvalCtx) 
   | _ => rfl
 
 /-- **The dot evaluation is the former one**, for every evaluator answer `rec`: the selected member's
-    evidence is the evidence the former evaluation resolved again. -/
+    evidence is the evidence the former evaluation resolved again. The evaluation as it stood until the
+    duplicate refusal (`historicalEvalDotCallCounted`, ledger E-39). -/
 theorem evalDotCallCounted_eq_legacy (rec : EvalRec) (target : Expr) (name : Ident) (fallback : Expr)
     (argsOpt : Option OutputBundle) (ctx : EvalCtx) (env : ValEnv) :
-    EvalBody.evalDotCallCounted rec target name fallback argsOpt ctx env =
+    historicalEvalDotCallCounted rec target name fallback argsOpt ctx env =
       legacyEvalDotCallCounted rec target name fallback argsOpt ctx env := by
-  unfold EvalBody.evalDotCallCounted legacyEvalDotCallCounted
+  unfold historicalEvalDotCallCounted legacyEvalDotCallCounted
   rw [← selectDotEdge_eq_legacy]
   apply bind_congr
   intro t
-  cases hsel : selectDotEdge ctx target name t with
+  cases hsel : historicalSelectDotEdge ctx target name t with
   | error e => rfl
   | ok sel =>
     cases sel with
     | miss kind => cases kind <;> rfl
     | member a p reads =>
-      obtain ⟨-, rfl⟩ := selectDotEdge_member_evidence hsel
+      obtain ⟨-, rfl⟩ := historicalSelectDotEdge_member_evidence hsel
       rfl
 
-/-- The three bodies at one evaluator step, for every evaluator answer `rec`. -/
+/-- The three bodies at one evaluator step, for every evaluator answer `rec`: the step as it stood until
+    the duplicate refusal (`historicalEvalStep`, ledger E-39). -/
 theorem step_eq_legacy (rec : EvalRec) :
-    (∀ source ctx, evalStep rec (.projectNeedStructuralMember source ctx) =
+    (∀ source ctx, historicalEvalStep rec (.projectNeedStructuralMember source ctx) =
       legacyProjectNeedStructuralMember rec source ctx) ∧
-    (∀ e ctx, evalStep rec (.resolveDotReceiver? e ctx) = legacyResolveDotReceiver? rec e ctx) ∧
+    (∀ e ctx, historicalEvalStep rec (.resolveDotReceiver? e ctx) = legacyResolveDotReceiver? rec e ctx) ∧
     (∀ target name fallback argsOpt ctx env,
-      evalStep rec (.evalDotCallCounted target name fallback argsOpt ctx env) =
+      historicalEvalStep rec (.evalDotCallCounted target name fallback argsOpt ctx env) =
         legacyEvalDotCallCounted rec target name fallback argsOpt ctx env) :=
   ⟨projectNeedStructuralMember_eq_legacy rec, resolveDotReceiver_eq_legacy rec,
    evalDotCallCounted_eq_legacy rec⟩
 
-/-- At EVERY fuel, each body is the former body over the children one fuel lower. -/
+/-- At EVERY fuel, each body is the former body over the children one fuel lower: the fuel evaluator as
+    it stood until the duplicate refusal (`historicalEvalFuel`, ledger E-39). -/
 theorem fuel_eq_legacy (n : Nat) :
-    (∀ source ctx, evalFuel (n + 1) (.projectNeedStructuralMember source ctx) =
-      (legacyProjectNeedStructuralMember (evalFuel n) source ctx).normalizeIncomplete) ∧
-    (∀ e ctx, evalFuel (n + 1) (.resolveDotReceiver? e ctx) =
-      (legacyResolveDotReceiver? (evalFuel n) e ctx).normalizeIncomplete) ∧
+    (∀ source ctx, historicalEvalFuel (n + 1) (.projectNeedStructuralMember source ctx) =
+      (legacyProjectNeedStructuralMember (historicalEvalFuel n) source ctx).normalizeIncomplete) ∧
+    (∀ e ctx, historicalEvalFuel (n + 1) (.resolveDotReceiver? e ctx) =
+      (legacyResolveDotReceiver? (historicalEvalFuel n) e ctx).normalizeIncomplete) ∧
     (∀ target name fallback argsOpt ctx env,
-      evalFuel (n + 1) (.evalDotCallCounted target name fallback argsOpt ctx env) =
-        (legacyEvalDotCallCounted (evalFuel n) target name fallback argsOpt ctx env).normalizeIncomplete) := by
-  obtain ⟨h1, h2, h3⟩ := step_eq_legacy (evalFuel n)
-  exact ⟨fun source ctx => by rw [evalFuel_succ, h1], fun e ctx => by rw [evalFuel_succ, h2],
-    fun target name fallback argsOpt ctx env => by rw [evalFuel_succ, h3]⟩
+      historicalEvalFuel (n + 1) (.evalDotCallCounted target name fallback argsOpt ctx env) =
+        (legacyEvalDotCallCounted (historicalEvalFuel n) target name fallback argsOpt ctx env).normalizeIncomplete) := by
+  obtain ⟨h1, h2, h3⟩ := step_eq_legacy (historicalEvalFuel n)
+  exact ⟨fun source ctx => by rw [historicalEvalFuel_succ, h1], fun e ctx => by rw [historicalEvalFuel_succ, h2],
+    fun target name fallback argsOpt ctx env => by rw [historicalEvalFuel_succ, h3]⟩
 
 end KatLang.MemberAdmissionSites

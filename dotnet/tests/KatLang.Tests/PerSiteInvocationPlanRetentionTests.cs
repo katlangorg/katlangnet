@@ -287,6 +287,58 @@ public class PerSiteInvocationPlanRetentionTests
         }
     }
 
+    /// <summary>
+    /// A DOT head is no resolved builtin head: B9 keeps its slot transport whatever the receiver declares. So with
+    /// <c>F(s) = Lib.count(s)</c> over a host-built <c>Lib</c> (never entered) that declares <c>count</c> as the value
+    /// builtin and as the loop builtin, <c>Step(0)</c> stays a plan in either order, exactly as under full retention, and
+    /// the member selection is refused with <see cref="EvalError.DuplicateProperty"/> before dispatch uses the slot (THE
+    /// DUPLICATE REFUSAL OF A DIRECT MEMBER SELECTION): no prediction can disagree with a dispatch. With one declaration
+    /// the dispatch is the declared builtin's, as under full retention.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DuplicatedDotHead_KeepsItsSlotTransport_AndIsRefusedBeforeDispatch(bool valueBuiltinFirst)
+    {
+        static Property Value() => new("count", new Algorithm.Builtin(BuiltinId.@count), IsPublic: true);
+        static Property Loop() => new("count", new Algorithm.Builtin(BuiltinId.@while), IsPublic: true);
+
+        // The root's F(s) = Lib.count(s) beside Lib = { members / 0 }.
+        static Func<HostOperations, Expr> Build(params Property[] members) => _ =>
+        {
+            var root = SourceProvenance.ParseValid(Step + "F(s) = s\nF(Step(0))").Root;
+            return new Expr.AlgorithmExpr(root with
+            {
+                Properties =
+                [
+                    .. root.Properties.Select(property => property.Name != "F" ? property : property with
+                    {
+                        Value = ((Algorithm.User)property.Value) with
+                        {
+                            Output = [new Expr.DotCall(new Expr.Resolve("Lib"), "count", [new Expr.Param("s")])],
+                        },
+                    }),
+                    new Property("Lib", new Algorithm.User(null, [], [], members, [new Expr.Num(0)])),
+                ],
+            });
+        };
+
+        foreach (var engine in Engines)
+        {
+            var (production, oracle) = await Compare(Build(valueBuiltinFirst ? [Value(), Loop()] : [Loop(), Value()]), engine);
+            Assert.StartsWith($"err {KatLangErrorCode.DuplicateProperty}: ", production.Value, StringComparison.Ordinal);
+            Assert.Contains("count", production.Value, StringComparison.Ordinal);
+            Assert.Equal(1, oracle.Plans);
+            Assert.Equal(1, production.Plans);
+
+            // One declaration. With only the value builtin no META builtin is reachable, so the run retains no plan (J7).
+            var (single, singleOracle) = await Compare(Build(valueBuiltinFirst ? Value() : Loop()), engine, expectPerSite: !valueBuiltinFirst);
+            Assert.Equal(valueBuiltinFirst ? "ok 2" : "ok 3", single.Value);
+            if (!valueBuiltinFirst)
+                Assert.Equal(singleOracle.Plans, single.Plans);
+        }
+    }
+
     [Fact]
     public async Task BuiltinSlotErrorsAndBudgetFailures_MatchFullRetention()
     {

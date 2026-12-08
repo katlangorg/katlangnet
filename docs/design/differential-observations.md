@@ -1821,6 +1821,39 @@ production forms zero plans. With the loop first it forms one. Full retention fo
 callee's own duplicate is refused at body entry, a pre-wired parent's at lookup. Both give `DuplicateProperty count`
 before the slot is used (`PerSiteInvocationPlanRetentionTests`, generic, optimized and async). Lean has no per-site planner.
 
+## Duplicate refusal of a direct member selection (HP-40, 2026-12-08)
+
+The owner decision of 2026-12-07 (option 2) refuses a dot edge `R.n` whose receiver declares `n` more than once:
+Lean `memberDuplicate?`, C# `Evaluator.LookupMemberNotingRepeat`'s `duplicated` verdict. A dot edge reads its
+receiver through its structure and never enters it, so only a host-built receiver can hold such a duplicate. Every
+case declares `Mid = { ... / 0 }` beside the root's other declarations. Both engines report `duplicateProperty` with
+the requested name as the structured payload, before the access check, before either declaration runs and before any
+miss route, and publish nothing. Until the rule both selected the first declaration.
+
+- HP-40a and HP-40b read `Mid.D` over `D = 1` then `D = 2`, and in the other order: a first selection would give 1
+  and 2, a last one 2 and 1.
+- HP-40c and HP-40d call `D` with 3 as a member call `Mid.D(3)` and as a callee `(Mid.D)(3)`, over `D(x) = x + 10`
+  and `D(x) = x + 20`.
+- HP-40e navigates on the selection: `Mid.D.X` over `D = { X = 1 / 0 }` and `D = { X = 2 / 0 }`.
+- HP-40f reads `A.D` through the alias receiver `A = Mid`, HP-40g reads the alias `A = Mid.D` (the static alias
+  path walk) and HP-40h calls `G(Mid)` with `G(m) = m.D` (a parameter receiver).
+- HP-40i and HP-40j refuse members spelled `string` and `Algorithm`: the receiver is neither converted nor
+  projected.
+- HP-40k refuses before either declaration runs: `D = 1 / 0` and `D = Nope` would each fail with their own error.
+- HP-40l refuses before the extension fallback: the lexical `D(r) = 999` beside `Mid` is not called.
+- The controls succeed: one declaration of `D` (HP-40m, 1), a unique `E` beside two `D`s (HP-40n, 5), a unique `D`
+  beside two `E`s (HP-40o, 5; `Mid`'s body is never entered, or its admission would refuse the duplicate `E`), a miss
+  beside two `E`s takes the extension (HP-40p, 999), and `F(Mid.D, 5)` with `F(a, b) = b` never demands the
+  selection (HP-40q, 5).
+
+`HostParentDifferentialTests.MemberDuplicateRefusalWitnesses_CSharpObservesTheReviewedOutcome` pins the C# observation
+of each by hand. `DotMemberDuplicateRefusalTests` runs every refused use in both orders and with only its first or
+only its second declaration, on the synchronous, generic, optimized and asynchronous routes, and checks the
+diagnostic with its site, the publications and when the selection is demanded. Lean's
+`DotMemberDuplicateRefusalGuards.lean` runs eleven of these uses on the production evaluator and on the dot bodies
+frozen as they stood (ledger E-39), where each gives what its first declaration alone gives. An `open` target's member
+steps keep their own walk and are not part of this family.
+
 ## The open walk's views of one admitted alias declaration (HP-38, 2026-12-07)
 
 FWD-03 admits two host views of ONE alias declaration in one declaring level when their written targets and

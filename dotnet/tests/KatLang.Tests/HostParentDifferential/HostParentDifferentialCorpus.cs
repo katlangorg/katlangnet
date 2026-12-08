@@ -64,7 +64,8 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// SYN witnesses and controls, HP-34, and the host-built runtime-row aliases whose `.Algorithm` route selects a declared
 /// member, HP-35, with two ordinary-source controls, the alias declaration rule's written-target comparison
 /// constructor by constructor, HP-36, its declaration fields (kind, opens, own declarations), HP-37, the open walk's
-/// views of one admitted alias declaration, HP-38, and Option K's worksheet with its two successful controls, HP-39)
+/// views of one admitted alias declaration, HP-38, Option K's worksheet with its two successful controls, HP-39,
+/// and the duplicate refusal of a direct member selection, HP-40)
 /// plus the discovered shapes (record-equal / shared / reused host objects,
 /// parent-replacing wiring routes, alias and family variants). Every program of HP-19 to HP-32, HP-35 and HP-39 that is the front end's
 /// own classification of ordinary source is also judged by Lean's exposure judgment
@@ -2029,6 +2030,64 @@ public static class HostParentDifferentialCorpus
                 "F.P");
             Judged("HP-39c", "Option K control: C = F(2).Algorithm and the row C(1) demand P inside F(2), which detaches no activation of F(1) (1)",
                 "C = F(2).Algorithm\nC(1)");
+        }
+
+        // HP-40: THE DUPLICATE REFUSAL OF A DIRECT MEMBER SELECTION (owner decision 2026-12-07, option 2; Lean
+        // `memberDuplicate?`, C# `Evaluator.LookupMemberNotingRepeat`). The parser refuses a second declaration of a name in one
+        // scope and the body admission refuses an entered body that holds one, but a dot edge selects a member of a receiver
+        // whose body is never entered: the host-built `Mid` of `Mid.D`, read through its structure. When `Mid` declares `D`
+        // twice, both engines refuse the selection with `duplicateProperty` for `D` in either declaration order (HP-40a,
+        // HP-40b), on every use: a member call (HP-40c), a callee (HP-40d), a receiver navigated on (HP-40e), under an alias
+        // receiver (HP-40f), as an alias's target (HP-40g), under a parameter receiver (HP-40h), spelled like an intrinsic
+        // (HP-40i `string`, HP-40j `Algorithm`), before either declaration runs (HP-40k: each would fail with its own error)
+        // and before a lexical extension `D(r)` beside `Mid` is called (HP-40l). Until the rule both selected the first
+        // declaration, and each refused case's second declaration gives another value. The controls select: one declaration
+        // of `D` (HP-40m), a unique `E` beside two `D`s (HP-40n), a unique `D` beside two `E`s (HP-40o), a miss beside two `E`s
+        // (the extension call, HP-40p), and a selection that is never demanded is never made (HP-40q).
+        {
+            static Property Const(string name, int value) => Prop(name, Body(N(value)));
+            static Property Inc(string name, int delta) => Prop(name, Fn(["x"], Add(X("x"), N(delta))));
+            static Property Holder(string name, int value) => Prop(name, BodyWith([Const("X", value)], N(0)));
+            static Expr MidD() => Dot(R("Mid"), "D");
+            static Expr MidWith(Property[] mid, Property[] more, params Expr[] rows)
+                => Program([], [Prop("Mid", BodyWith(mid, N(0))), .. more], rows);
+            Property[] twoDs = [Const("D", 1), Const("D", 2)];
+            var extension = Prop("D", Fn(["r"], N(999)));
+
+            Case("HP-40a", "member duplicate refusal, VALUE read: Mid = { D = 1 / D = 2 / 0 } / Mid.D refuses D (a first selection 1, a last 2)",
+                MidWith(twoDs, [], MidD()), "D");
+            Case("HP-40b", "member duplicate refusal in the other order: Mid = { D = 2 / D = 1 / 0 } / Mid.D refuses D",
+                MidWith([Const("D", 2), Const("D", 1)], [], MidD()), "D");
+            Case("HP-40c", "member duplicate refusal, member call: Mid = { D(x) = x + 10 / D(x) = x + 20 / 0 } / Mid.D(3) refuses D (13 or 23)",
+                MidWith([Inc("D", 10), Inc("D", 20)], [], new Expr.DotCall(R("Mid"), "D", new OutputBundle([N(3)]))), "D");
+            Case("HP-40d", "member duplicate refusal, callee: (Mid.D)(3) over two D(x) refuses D (13 or 23)",
+                MidWith([Inc("D", 10), Inc("D", 20)], [], Call(MidD(), N(3))), "D");
+            Case("HP-40e", "member duplicate refusal, a receiver navigated on: Mid = { D = { X = 1 } / D = { X = 2 } / 0 } / Mid.D.X refuses D",
+                MidWith([Holder("D", 1), Holder("D", 2)], [], Dot(MidD(), "X")), "D", "X");
+            Case("HP-40f", "member duplicate refusal under an alias receiver: A = Mid / A.D refuses D",
+                MidWith(twoDs, [Prop("A", new Algorithm.Alias(null, L<Expr>(), L<Property>(), R("Mid")))], Dot(R("A"), "D")), "A", "D");
+            Case("HP-40g", "member duplicate refusal, an alias's target: A = Mid.D / A refuses D",
+                MidWith(twoDs, [Prop("A", new Algorithm.Alias(null, L<Expr>(), L<Property>(), MidD()))], R("A")), "A", "D");
+            Case("HP-40h", "member duplicate refusal under a parameter receiver: G(m) = m.D / G(Mid) refuses D",
+                MidWith(twoDs, [Prop("G", Fn(["m"], Dot(X("m"), "D")))], Call("G", R("Mid"))), "D");
+            Case("HP-40i", "member duplicate refusal of a member spelled string: Mid = { string = 1 / string = 2 / 0 } / Mid.string refuses string",
+                MidWith([Const("string", 1), Const("string", 2)], [], Dot(R("Mid"), "string")), "string");
+            Case("HP-40j", "member duplicate refusal of a member spelled Algorithm: Mid = { Algorithm = 1 / Algorithm = 2 / 0 } / Mid.Algorithm refuses Algorithm",
+                MidWith([Const("Algorithm", 1), Const("Algorithm", 2)], [], Dot(R("Mid"), "Algorithm")), "Algorithm");
+            Case("HP-40k", "member duplicate refusal before either declaration runs: Mid = { D = 1 / 0 / D = Nope / 0 } / Mid.D refuses D (div0 or unknownName)",
+                MidWith([Prop("D", Body(Div(N(1), N(0)))), Prop("D", Body(R("Nope")))], [], MidD()), "D");
+            Case("HP-40l", "member duplicate refusal before the extension fallback: D(r) = 999 beside Mid = { D = 1 / D = 2 / 0 } / Mid.D refuses D",
+                MidWith(twoDs, [extension], MidD()), "D");
+            Case("HP-40m", "member duplicate refusal control: one declaration, Mid = { D = 1 / 0 } / Mid.D selects it (1)",
+                MidWith([Const("D", 1)], [], MidD()), "D");
+            Case("HP-40n", "member duplicate refusal control: a unique E beside two Ds, Mid = { D = 1 / D = 2 / E = 5 / 0 } / Mid.E (5)",
+                MidWith([.. twoDs, Const("E", 5)], [], Dot(R("Mid"), "E")), "D", "E");
+            Case("HP-40o", "member duplicate refusal control: a unique D beside two Es, Mid = { E = 1 / E = 2 / D = 5 / 0 } / Mid.D (5); Mid's body is never entered",
+                MidWith([Const("E", 1), Const("E", 2), Const("D", 5)], [], MidD()), "D", "E");
+            Case("HP-40p", "member duplicate refusal control: a miss beside two Es takes the extension D(r) = 999 (999)",
+                MidWith([Const("E", 1), Const("E", 2)], [extension], MidD()), "E");
+            Case("HP-40q", "member duplicate refusal control: F(a, b) = b / F(Mid.D, 5) never demands the selection (5)",
+                MidWith(twoDs, [Prop("F", Fn(["a", "b"], X("b")))], Call("F", MidD(), N(5))), "D");
         }
 
         return cases.AsReadOnly();

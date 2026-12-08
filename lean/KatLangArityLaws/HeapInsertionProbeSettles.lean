@@ -904,6 +904,11 @@ theorem okPost_aliasStepNavigate (structureOf : Algorithm → EvalCtx → EvalM 
       cases hp : Algorithm.lookupPropDefAny? receiver member with
       | some p =>
         dsimp only
+        -- A member the receiver declares twice is refused (`memberDuplicate?`).
+        cases memberDuplicate? receiver member with
+        | some duplicate => exact okPost_error _
+        | none =>
+        dsimp only
         cases admitMember? stepCtx receiver p with
         | none => exact okPost_error _
         | some reads =>
@@ -1260,10 +1265,13 @@ theorem keepsNF_aliasStepNavigate (structureOf : Algorithm → EvalCtx → EvalM
     | some receiver =>
       dsimp only
       split
-      · split
+      · -- A member the receiver declares twice is refused (`memberDuplicate?`).
+        split
         · exact keepsNF_error _
-        · exact keepsNF_bind (inert_noteMemberAccess _ _ _).keepsNF
-            (fun _ => keepsNF_aliasStepNavigate structureOf hs stepCtx notStatic rest _ _ _)
+        · split
+          · exact keepsNF_error _
+          · exact keepsNF_bind (inert_noteMemberAccess _ _ _).keepsNF
+              (fun _ => keepsNF_aliasStepNavigate structureOf hs stepCtx notStatic rest _ _ _)
       · split
         · exact keepsNF_error _
         · exact keepsNF_error _

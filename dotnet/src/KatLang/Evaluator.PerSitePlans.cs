@@ -332,6 +332,9 @@ public static partial class Evaluator
     // the slot (the callee's own level at body admission, a parent level at the lookup: DuplicateProperty), so
     // the first match is never contradicted by a dispatch that passes the cell on
     // (PerSiteInvocationPlanRetentionTests.DuplicatedBuiltinHead_IsRefusedBeforeItsSlotIsUsed_AsInFullRetention).
+    // A dot head never comes here: its slot stays transport, and a receiver that declares the head's member twice
+    // is refused before the call is dispatched (LookupMemberNotingRepeat;
+    // PerSiteInvocationPlanRetentionTests.DuplicatedDotHead_KeepsItsSlotTransport_AndIsRefusedBeforeDispatch).
     private static bool ResolvesStructurallyToValueBuiltin(Algorithm.User callee, string head, EvaluationBudget budget)
     {
         var work = budget.TransportAnalysisWork;

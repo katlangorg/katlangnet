@@ -133,8 +133,7 @@ public class NamelessHostPropertyPreflightTests
         [
             // In tree: the root declares the nameless row beside the alias and its target.
             await WithNamedControlAsync(n => Root(Padded(width, Constant(n, 99), new("F", Inc(1)), AliasOf("A", R("F"))), CallA())),
-            // In tree: a nameless pair in a receiver, which a member read never checks for duplicates, read through the
-            // alias path and directly.
+            // Both the alias path and the direct read select unique names beside the nameless pair.
             await WithNamedControlAsync(n => Root(
                 [new("R", Body(Padded(width, Constant(n, 99), Constant(n, 98), Constant("V", 4), new("F", Inc(1))))), AliasOf("A", Dot(R("R"), "F"))],
                 CallA(), Dot(R("R"), "V"))),
@@ -155,17 +154,23 @@ public class NamelessHostPropertyPreflightTests
 
     [Theory]
     [MemberData(nameof(AliasWidths))]
-    public async Task AnAliasTargetingTheNullName_SelectsTheFirstNamelessProperty_AndTheEmptyNameIsAnOrdinaryName(int width)
+    public async Task AnAliasTargetingTheNullName_SelectsAUniqueNamelessProperty_AndRefusesARepeatedOne(int width)
     {
-        // The static chase and the call select what the ordered scan selects: `Resolve(null)` the first nameless
-        // property, `Resolve("")` the property named "", in tree, through a receiver and through a prewired parent.
+        // A unique nameless binding and a binding named "" are distinct in each lookup.
         Assert.Equal("ok S[15, 105]", await OnEveryRouteAsync(Root(
             Padded(width, new("", Inc(100)), new(null!, Inc(10)), AliasOf("A", R(null!)), AliasOf("E", R(""))), CallA(), Call(R("E"), new Expr.Num(5)))));
         Assert.Equal("ok S[25, 205]", await OnEveryRouteAsync(Root(
-            [new("R", Body(Padded(width, new(null!, Inc(20)), new("", Inc(200)), new(null!, Inc(21))))),
+            [new("R", Body(Padded(width, new(null!, Inc(20)), new("", Inc(200))))),
              AliasOf("A", Dot(R("R"), null!)), AliasOf("E", Dot(R("R"), ""))],
             CallA(), Call(R("E"), new Expr.Num(5)))));
         Assert.Equal("ok 35", await OnEveryRouteAsync(OpenedThrough(Scope(Padded(width, new(null!, Inc(30)), AliasOf("A", R(null!)))), CallA())));
+
+        // A receiver declaring the null name twice refuses the step as it refuses any name it declares twice (the
+        // duplicate refusal of a direct member selection, owner decision 2026-12-07); the error names null.
+        var (repeated, repeatedNamed) = await WithNamedControlAsync(n => Root(
+            [new("R", Body(Padded(width, new(n, Inc(20)), new("", Inc(200)), new(n, Inc(21))))), AliasOf("A", Dot(R("R"), n))], CallA()));
+        Assert.StartsWith("err DuplicateProperty name=<null> @ ", repeated, StringComparison.Ordinal);
+        Assert.StartsWith("err DuplicateProperty name=\"N\" @ ", repeatedNamed, StringComparison.Ordinal);
 
         // Missing-name controls: with no such property the null target and the empty target are distinct unknown names.
         var missingNull = await OnEveryRouteAsync(Root(Padded(width, AliasOf("A", R(null!))), CallA()));

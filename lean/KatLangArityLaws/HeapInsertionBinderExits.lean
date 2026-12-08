@@ -553,6 +553,11 @@ theorem sim_aliasStepNavigate (sop soo : Algorithm → EvalCtx → EvalM (Option
         · exact sim_error ι id _
       | some p =>
         dsimp only
+        -- A member the receiver declares twice is refused on both sides (`memberDuplicate?`).
+        cases memberDuplicate? receiver member with
+        | some duplicate => exact sim_error ι id _
+        | none =>
+        dsimp only
         cases admitMember? stepCtx receiver p with
         | none => exact sim_error ι id _
         | some reads =>

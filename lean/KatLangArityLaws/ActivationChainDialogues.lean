@@ -1061,6 +1061,11 @@ theorem gPost_aliasStepNavigate [LevelNone c] (structureOf : Algorithm → EvalC
       cases hp : Algorithm.lookupPropDefAny? receiver member with
       | some p =>
         dsimp only
+        -- A member the receiver declares twice is refused (`memberDuplicate?`).
+        cases memberDuplicate? receiver member with
+        | some duplicate => exact okPost_error _
+        | none =>
+        dsimp only
         cases admitMember? stepCtx receiver p with
         | none => exact okPost_error _
         | some reads =>
@@ -1182,16 +1187,19 @@ theorem nav_dialogue_minted (resolve : EvalRec → Algorithm → EvalCtx → Eva
         · exact dm_const ht (by split <;> exact MSound.error _)
         · rename_i p
           have hprop : MAlg v p.alg := deep_lookupPropDefAny hrecv hp
-          dm_cases hadm
+          -- A member the receiver declares twice is refused (`memberDuplicate?`).
+          dm_cases hdup
+          · dm_cases hadm
+            · exact dm_const ht (MSound.error _)
+            · apply dm_bind (R := fun u _ => v = u)
+              · dm_norm
+                exact dm_const ht (inert_msound (inert_noteMemberAccess _ _ _) v)
+              · rintro u _ t' _ ht' rfl
+                dm_norm
+                have hw := childOfInContext_minted hrecv hprop (hc.mono hle)
+                exact nav_dialogue_minted resolve hr ctx err hres rest v _ _ _ t' (h0.trans hle) ht' hw (hc.mono hle)
+                  (fun x hx => by cases hx; exact ⟨hrecv, deepProp_of_alg hprop, hw⟩)
           · exact dm_const ht (MSound.error _)
-          · apply dm_bind (R := fun u _ => v = u)
-            · dm_norm
-              exact dm_const ht (inert_msound (inert_noteMemberAccess _ _ _) v)
-            · rintro u _ t' _ ht' rfl
-              dm_norm
-              have hw := childOfInContext_minted hrecv hprop (hc.mono hle)
-              exact nav_dialogue_minted resolve hr ctx err hres rest v _ _ _ t' (h0.trans hle) ht' hw (hc.mono hle)
-                (fun x hx => by cases hx; exact ⟨hrecv, deepProp_of_alg hprop, hw⟩)
 
 
 /-! ## 5. The alias chase body

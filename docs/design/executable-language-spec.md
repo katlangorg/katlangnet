@@ -207,8 +207,9 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   comparable (136 with pre-wired parents), 95 cases guard `exposureAgrees`, the 89 of them that carry a local-only member
   also guard the control, and the 696 named cache guards are 446 on the 214 successful cases and 250 on the 178 failing
   cases. Each successful case also has a structural guard, with two additional negative cross-checks for HP-17a/b.
-  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (392),
-  `MinimumComparableCasesWithPreWiredParents` (136) and `MinimumSuccessCacheGuards` (446).
+  HP-40 adds 17 host-built direct member selections and seven named cache guards on its five successful controls.
+  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (409),
+  `MinimumComparableCasesWithPreWiredParents` (136) and `MinimumSuccessCacheGuards` (453).
   Each coverage-drop control subtracts one from its measured metric and requires the reduced corpus to fall
   below the floor. When a metric grows, raise the corresponding floor in the same change.
   A future reviewed model divergence would be excluded from the

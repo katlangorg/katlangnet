@@ -4539,6 +4539,24 @@ def parentPropertyDuplicate? (sc : ScopeCtx) (name : Ident) : Option Error :=
       else none
   | none => none
 
+/-- THE DUPLICATE REFUSAL OF A DIRECT MEMBER SELECTION (owner decision 2026-12-07, option 2). A dot
+    edge `X.M` selects `M` by the receiver's own declarations (`Algorithm.lookupPropDefAny?`, the FIRST
+    of the name), and that route never enters `X`'s body, so neither the parser's refusal of a second
+    declaration in one scope nor the body admission (`ActivatedBody.admissionError?`) has judged a
+    receiver that declares `M` twice: a host-built tree. When the receiver does, every consumer of the
+    selection reports `duplicateProperty M` instead of using either declaration — before the selected
+    member's access is judged (`admitMember?`), before anything is evaluated or published and before a
+    miss route (an intrinsic or the extension fallback) is taken: the dot decision (`selectDotEdge`),
+    the receiver navigation (`EvalBody.resolveDotReceiver?`), the callable projection
+    (`EvalBody.projectNeedStructuralMember`) and the static alias path walk (`aliasStepNavigateWith`).
+    The judgment is local to the requested name: a duplicate of another name refuses nothing, and the
+    selection of a unique member is unchanged. An `open` target's member steps keep their own walk
+    (`openNavigateWith`, `resolveAlgForOpen`). A pure decision that evaluates nothing. Frozen layer:
+    `KatLangArityLaws/DotMemberDuplicateRefusal.lean`. C#: the `duplicated` verdict of
+    `Evaluator.LookupMemberNotingRepeat`. -/
+def memberDuplicate? (receiver : Algorithm) (name : Ident) : Option Error :=
+  if declaresMoreThanOnce (Algorithm.props receiver) name then some (Error.duplicateProperty name) else none
+
 --------------------------------------------------------------------------------
 -- Member accessibility (the local-only law)
 --------------------------------------------------------------------------------
@@ -8442,7 +8460,9 @@ theorem lookupLexicalPropertyNoted_unmarked (a : Algorithm) (name : Ident) (ctx 
 /-- The member steps of a static alias path (`resolveAliasStepWith`): each receiver read through
     `structureOf`, each declared member wired to it and admitted from the site (`admitMember?`), whose
     evidence the step's input read records (`noteMemberAccess`), the binding of the last member
-    selected (`last`). C#: the navigation loop of `Evaluator.ResolveAliasStep`. -/
+    selected (`last`). A member the receiver declares more than once is refused before its admission
+    (`memberDuplicate?`, THE DUPLICATE REFUSAL OF A DIRECT MEMBER SELECTION). C#: the navigation loop of
+    `Evaluator.ResolveAliasStep`. -/
 def aliasStepNavigateWith (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm))
     (stepCtx : EvalCtx) (notStatic : Error) :
     Algorithm → Option ResolvedProperty → String → List Ident → EvalM (Option ResolvedProperty)
@@ -8451,6 +8471,9 @@ def aliasStepNavigateWith (structureOf : Algorithm → EvalCtx → EvalM (Option
       let some receiver <- structureOf value stepCtx | .error notStatic
       match Algorithm.lookupPropDefAny? receiver member with
       | some p =>
+          match memberDuplicate? receiver member with
+          | some duplicate => .error duplicate
+          | none =>
           match admitMember? stepCtx receiver p with
           | none => .error (Error.localOnlyProperty receiverName member p.exposure)
           | some reads => do
@@ -11503,8 +11526,10 @@ def DotMiss.ofName (name : Ident) : DotMiss :=
   else .extension
 
 /-- META-S3-4: THE dot-edge route decision over the receiver's typed identity (`none` = a value
-    receiver): ONE structural lookup, member-first whatever the member's spelling (Q-17 S-C); the
-    member's accessibility from the site is judged after selection by THE member admission
+    receiver): ONE structural lookup, member-first whatever the member's spelling (Q-17 S-C); a member
+    the receiver declares more than once is refused with `duplicateProperty` for its name before
+    anything else (`memberDuplicate?`; never a miss); the selected member's accessibility from the site
+    is judged after selection by THE member admission
     (`admitMember?`), whose evidence a selected member carries (`member targetAlg p reads`) for the
     consumers that record the access; a branch-only member is the local-only error (never a miss);
     only a structural miss takes the miss route. Pure: it reads the already resolved identity and
@@ -11521,6 +11546,9 @@ def selectDotEdge (ctx : EvalCtx) (target : Expr) (name : Ident) : Option Algori
   | some targetAlg =>
     match Algorithm.lookupPropDefAny? targetAlg name with
     | some p =>
+      match memberDuplicate? targetAlg name with
+      | some duplicate => .error duplicate
+      | none =>
       match admitMember? ctx targetAlg p with
       | none => .error (Error.localOnlyProperty (openExprName target) name p.exposure)
       | some reads => .ok (.member targetAlg p reads)
@@ -12406,7 +12434,8 @@ def EvalBody.projectNeedWritten (rec : EvalRec) (source : Expr) (caller : EvalCt
     expression (DOT-09), shared by a supplied argument (`projectNeedCallable`, NEED-06)
     and a callee (`resolveCalleeAlg`, Q-18 C-B3). An argumentless path whose every edge
     selects a DECLARED member — a member named `string` included (Q-17 S-C) — is that
-    member (accessibility checked after selection); a computed dot result (an
+    member (accessibility checked after selection; a member its receiver declares more than once
+    is refused before, `memberDuplicate?`); a computed dot result (an
     argument-bearing edge, a structural miss) has no callable channel, and resolving a
     receiver must not mint a value-thunk identity. C#: `ProjectDotPathCallable`. -/
 def EvalBody.projectNeedStructuralMember (rec : EvalRec) (source : Expr) (ctx : EvalCtx) : EvalM (Option Algorithm) := do
@@ -12419,6 +12448,9 @@ def EvalBody.projectNeedStructuralMember (rec : EvalRec) (source : Expr) (ctx : 
       let some algorithm <- rec.resolveAliasStructure selected ctx | return none
       match Algorithm.lookupPropDefAny? algorithm name with
       | some property =>
+          match memberDuplicate? algorithm name with
+          | some duplicate => throw duplicate
+          | none =>
           match admitMember? ctx algorithm property with
           | none => throw (Error.localOnlyProperty (openExprName receiver) name property.exposure)
           | some reads =>
@@ -12469,9 +12501,10 @@ def EvalBody.expectPreparedSequenceBuiltinAlgorithmSuffixArg (rec : EvalRec) (b 
     before any lexical `Q(x)` is considered, exactly as `Lib.Q` reads `Lib`'s.
     A member named `string` is navigated like any member (Q-17 S-C:
     `Obj.string.Q` reads the declared `string`'s own `Q`). A declared `M` that
-    is inaccessible from the site (`memberAccessible?`), or one defined only
-    inside conditional branches, is the same structural error that evaluating
-    `X.M` itself reports — never a fallback. When `X` does not declare `M` (or
+    is inaccessible from the site (`memberAccessible?`), one defined only
+    inside conditional branches, or one that `X` declares more than once
+    (`memberDuplicate?`, asked before the access check), is the same structural
+    error that evaluating `X.M` itself reports — never a fallback. When `X` does not declare `M` (or
     is not an algorithm at all), the edge is an ordinary dot RESULT — its
     lexical fallback's value, or, for `string`, the intrinsic's text — and
     resolves to `resolveAlg`'s memberless wrapper, the internal carrier of that
@@ -12499,6 +12532,9 @@ def EvalBody.resolveDotReceiver? (rec : EvalRec) (e : Expr) (ctx : EvalCtx) : Ev
         | some a =>
             match Algorithm.lookupPropDefAny? a n with
             | some p =>
+                match memberDuplicate? a n with
+                | some duplicate => .error duplicate
+                | none =>
                 match admitMember? ctx a p with
                 | none => .error (Error.localOnlyProperty (openExprName o) n p.exposure)
                 | some reads => do

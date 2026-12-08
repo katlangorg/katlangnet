@@ -243,7 +243,8 @@ public static partial class Evaluator
     /// (<see cref="AliasChase.SupplyClassification"/>: nothing projected, an unsettled <c>.Algorithm</c>
     /// route decision that would have to project counts as reaching one). The projection of such a path
     /// performs runtime work, so its cell is a runtime projection from formation. Static work only; a
-    /// failure is no reach.
+    /// failure is no reach, a member the receiver declares more than once included (the projection refuses it,
+    /// <see cref="LookupMemberNotingRepeat"/>).
     /// </summary>
     private static bool DotPathReachesRuntimeAlias(Expr.DotCall edge, EvalCtx caller)
     {
@@ -292,7 +293,9 @@ public static partial class Evaluator
                 value = end.Value.Algorithm;
             }
 
-            if (LookupPropBinding(value, step.Name, caller.Budget) is not { } member)
+            // A missing member, or one the receiver declares twice (which the projection refuses), is a static
+            // failure: no reach.
+            if (LookupMemberNotingRepeat(value, step.Name, caller.Budget, out var duplicated) is not { } member || duplicated)
                 return false;
             value = ChildOfInContext(value, member.Value, caller);
         }
