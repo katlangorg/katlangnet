@@ -173,7 +173,7 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   VALUE reads of an `.Algorithm` alias over a dot-result receiver with their inert control (HP-30, Lean 18's SRC_STATE),
   and the activation experiment's nested activated levels and parked chases (HP-31). Their trees are the front end's
   own classification, so each also guards `exposureAgrees`, and `!exposureAgrees (eraseExposure …)` when it carries a
-  local-only member. HP-30's `nextRuntimeDeclaration` counters sit under LEAN ONLY comments and are not compared with C#.
+  local-only member.
   The `.Algorithm` route classification's source witnesses HP-32 (2026-12-05; ledger R-1, owner decision of 2026-12-04)
   brought it to 284 cases, 276 comparable (125 with pre-wired parents): a held `(Box.Algorithm)(5)` whose route is only
   classified before an exported reader reuses the retained cell (the argument count, the argument index, the zero-round
@@ -212,6 +212,13 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   `MinimumComparableCasesWithPreWiredParents` (136) and `MinimumSuccessCacheGuards` (453).
   Each coverage-drop control subtracts one from its measured metric and requires the reduced corpus to fall
   below the floor. When a metric grows, raise the corresponding floor in the same change.
+  The module's genuine Lean-only observations sit under `LEAN ONLY` comments and are not compared with C#:
+  `openPlanRouteStates`, the recorded route and VALUE state of each held plan in the early-route witnesses HP-25a…t
+  (C# keeps no such heap); `openPlainCallOrder` and `openPlainRouteOrder`, the allocation order in which the final heap
+  holds the plain supplied calls of HP-24f and HP-27a and the plain dotted plans of HP-26k and HP-27c, guarded for the
+  reviewed order and its difference from the demand order used in the cross-engine traces; and HP-30's `nextRuntimeDeclaration`
+  counters, which count the runtime declaration identities Lean assigned in each run. `HostParentDifferentialTests`
+  checks that this list names exactly the observations the module guards under those comments.
   A future reviewed model divergence would be excluded from the
   comparable partition by exact id and pinned on BOTH sides (the Lean value by
   a generated guard, the C# value by `HostParentDifferentialTests`). Regenerate with

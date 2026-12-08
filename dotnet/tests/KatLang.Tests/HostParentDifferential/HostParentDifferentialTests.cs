@@ -2415,6 +2415,181 @@ public class HostParentDifferentialTests
         Assert.Equal(["HP-30a", "HP-30b", "HP-30c"], RuntimeDeclarationWitnesses.Select(w => w.Id));
     }
 
+    private const string SpecGuideRelativePath = "docs/design/executable-language-spec.md";
+
+    /// <summary>
+    /// The clauses § 0 of the executable-specification guide must not restore. Until <c>7f96b79a</c> two of its clauses still
+    /// described the held member call's witnesses HP-25a…h as the reviewed divergences they were before the owner decision of
+    /// 2026-12-05 (ledger R-1): their OUTCOME pinned per engine by exact id, with only the remaining cases compared, and their
+    /// PUBLICATIONS checked against each engine's own expectations, with only every other host-parent case compared. Each row
+    /// holds the shape of one clause and the clause's former text, which the shape must match.
+    /// </summary>
+    public static TheoryData<string, string, string> StaleRulesInBriefClauses() => new()
+    {
+        {
+            "outcome",
+            @"\beach\s+engine['’]s\s+(?:own|reviewed)\s+observations?\b|\bremaining\s+cases\s+compare\s+the\s+two\s+engines\b",
+            "HP-25a…h pin each engine's reviewed observation by exact id and the remaining cases compare the two engines"
+        },
+        {
+            "publications",
+            @"\bagainst\s+each\s+engine['’]s\s+own\s+expectations?\b|\bcompared\s+on\s+every\s+other\s+host-parent\s+case\b",
+            "ZERO-ARGUMENT CACHE PUBLICATIONS (KL-06) are checked against each engine's own expectations on HP-25a…h and compared on every other host-parent case"
+        },
+    };
+
+    /// <summary>
+    /// THE GUIDE'S RULES IN BRIEF (<c>docs/design/executable-language-spec.md</c> § 0) never again describe HP-25a…h as
+    /// divergences (<see cref="StaleRulesInBriefClauses"/>). The check reads the live § 0 only: § 4's dated account of the
+    /// divergence, and its instructions for a future reviewed one, describe per-engine pins on purpose. That is why these
+    /// shapes are not rows of <c>MaintainedDocumentationConsistencyTests.StaleShapes</c>, which scans whole documents.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(StaleRulesInBriefClauses))]
+    public void SpecGuideRulesInBrief_NeverRestoreAStaleHeldMemberCallClause(string clause, string shape, string formerText)
+    {
+        var stale = new Regex(shape, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        Assert.True(stale.IsMatch(formerText), $"The {clause} shape no longer matches the former clause it guards against.");
+        var section = SpecGuideSection("## 0. The rules in brief");
+        Assert.Contains("`HostParentDifferentialCorpus`", section, StringComparison.Ordinal);
+        var match = stale.Match(section);
+        Assert.False(match.Success,
+            $"{SpecGuideRelativePath} § 0 restores the superseded {clause} clause on HP-25a…h (\"{match.Value}\"). Since the owner " +
+            "decision of 2026-12-05 every host-parent case is compared, HP-25a…h included.");
+    }
+
+    /// <summary>
+    /// What § 0 of the guide states instead holds in the committed module, which
+    /// <see cref="GeneratedLeanArtifact_MatchesCurrentCSharpObservations"/> pins to the generator: every current host-parent
+    /// case is comparable, so its divergent partition is empty, and HP-25a…h are among the comparable cases, each refused by
+    /// both engines with <c>localOnlyProperty</c> and the one structured payload of
+    /// <see cref="HeldMemberCallWitnesses_BothEnginesRefuseTheExecution_WithLeansPayloadAndPublications"/>. A future reviewed
+    /// divergence fails here until § 0 is revised with it.
+    /// </summary>
+    [Fact]
+    public void SpecGuideRulesInBrief_ComparisonClaimsHoldInTheCommittedModule()
+    {
+        Assert.Contains("HP-25a…h", SpecGuideSection("## 0. The rules in brief"), StringComparison.Ordinal);
+        var lines = ReadCommittedArtifactLines();
+        var corpus = ArtifactHeaderCount(lines, "- corpus cases: ");
+        var revise = $"; revise the comparison rule of {SpecGuideRelativePath} § 0 together with the partition.";
+        Assert.True(corpus == ArtifactHeaderCount(lines, "- comparable cases: "), "Not every host-parent case is comparable" + revise);
+        Assert.True(ArtifactHeaderCount(lines, "- known divergences, pinned on both sides and excluded from comparison: ") == 0,
+            "The host-parent module reports a known divergence" + revise);
+        Assert.Contains($"#guard comparableCaseIds.length == {corpus.ToString(CultureInfo.InvariantCulture)}", lines);
+        Assert.Contains("#guard divergentCaseIds.length == 0", lines);
+        var caseIds = HostParentDifferentialCorpus.AllCases().Select(hostCase => LeanAstEncoder.QuoteString(hostCase.Id)).ToArray();
+        Assert.Equal(corpus, caseIds.Length);
+        Assert.Equal(caseIds, ArtifactPartition(lines, "comparableCaseIds"));
+        Assert.Empty(ArtifactPartition(lines, "divergentCaseIds"));
+        Assert.Equal(8, HeldMemberCallWitnesses.Count);
+        foreach (var (id, refused) in HeldMemberCallWitnesses)
+        {
+            var lean = id.Replace("-", "_", StringComparison.Ordinal).ToLowerInvariant();
+            var payload = new SharedErrorPayload("localOnlyProperty", [refused, "captured"], []);
+            Assert.Contains($"#guard obs {lean} == \"err localOnlyProperty\"", lines);
+            Assert.Contains($"#guard errorObs {lean} == .matched {payload.Lean}", lines);
+        }
+    }
+
+    /// <summary>
+    /// THE GUIDE'S INVENTORY OF LEAN-ONLY OBSERVATIONS (§ 4, the entry of <c>lean/CoreTests/HostParentDifferential.lean</c>):
+    /// the sentence identifying the <c>LEAN ONLY</c> comments lists exactly the observations the committed module guards
+    /// under those comments — <c>openPlanRouteStates</c> (HP-25a…t),
+    /// <c>openPlainCallOrder</c> and <c>openPlainRouteOrder</c> (HP-24f, HP-27a; HP-26k, HP-27c) and HP-30's
+    /// <c>nextRuntimeDeclaration</c> when this was written. An observation is Lean-only in every guard or in none.
+    /// </summary>
+    [Fact]
+    public void SpecGuideLeanOnlyInventory_NamesExactlyTheModulesLeanOnlyObservations()
+    {
+        var lines = ReadCommittedArtifactLines();
+        var leanOnly = new SortedSet<string>(StringComparer.Ordinal);
+        var leanOnlyGuards = new HashSet<int>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (!lines[i].StartsWith("-- ", StringComparison.Ordinal) || !lines[i].Contains("LEAN ONLY", StringComparison.Ordinal))
+                continue;
+
+            // A LEAN ONLY comment (possibly continued on further comment lines) heads the guards that follow it.
+            var next = i + 1;
+            while (next < lines.Length && lines[next].StartsWith("--", StringComparison.Ordinal))
+                next++;
+            var first = next;
+            for (; next < lines.Length && GuardedObservation(lines[next]) is { } leanOnlyObservation; next++)
+            {
+                leanOnly.Add(leanOnlyObservation);
+                leanOnlyGuards.Add(next);
+            }
+
+            Assert.True(next > first, $"{ArtifactRelativePath}:{i + 1}: a LEAN ONLY comment heads no guard.");
+        }
+
+        Assert.NotEmpty(leanOnly);
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (GuardedObservation(lines[i]) is { } observation && leanOnly.Contains(observation))
+            {
+                Assert.True(leanOnlyGuards.Contains(i),
+                    $"{ArtifactRelativePath}:{i + 1}: a guard of the Lean-only observation {observation} is under no LEAN ONLY comment.");
+            }
+        }
+
+        var section = SpecGuideSection("## 4. What is generated (never edit by hand)");
+        var entryStart = section.IndexOf("\n- `" + ArtifactRelativePath + "`", StringComparison.Ordinal);
+        Assert.True(entryStart >= 0, $"{SpecGuideRelativePath} § 4 has no entry for {ArtifactRelativePath}.");
+        var entryEnd = section.IndexOf("\n- ", entryStart + 1, StringComparison.Ordinal);
+        var entry = entryEnd < 0 ? section[entryStart..] : section[entryStart..entryEnd];
+        var at = entry.IndexOf("LEAN ONLY", StringComparison.Ordinal);
+        Assert.True(at >= 0 && at == entry.LastIndexOf("LEAN ONLY", StringComparison.Ordinal),
+            $"{SpecGuideRelativePath} § 4 must name the module's LEAN ONLY comments in exactly one place, its inventory of Lean-only observations.");
+        var start = SentenceEnd.Matches(entry[..at]) is { Count: > 0 } before ? before[^1].Index + before[^1].Length : 0;
+        var end = SentenceEnd.Match(entry, at) is { Success: true } after ? after.Index + 1 : entry.Length;
+        var named = BacktickedSpan.Matches(entry[start..end])
+            .Select(span => span.Groups[1].Value)
+            .Where(name => name != "LEAN ONLY")
+            .ToArray();
+        Assert.True(named.Length == leanOnly.Count && leanOnly.SetEquals(named),
+            $"{SpecGuideRelativePath} § 4 names the Lean-only observations [{string.Join(", ", named.Order(StringComparer.Ordinal))}], " +
+            $"but {ArtifactRelativePath} guards [{string.Join(", ", leanOnly)}] under LEAN ONLY comments.");
+    }
+
+    private static readonly Regex SentenceEnd = new(@"\.(?=\s)", RegexOptions.CultureInvariant);
+    private static readonly Regex BacktickedSpan = new("`([^`]+)`", RegexOptions.CultureInvariant);
+    private static readonly Regex StateFieldGuard = new(
+        @"^#guard \(\(runCountedM \w+\)\.runState EvalState\.empty\)\.2\.(?<name>\w+) ", RegexOptions.CultureInvariant);
+    private static readonly Regex FunctionGuard = new(@"^#guard !?(?<name>[A-Za-z][\w.]*) ", RegexOptions.CultureInvariant);
+
+    /// <summary>The observation a module guard line reads: the final-state field of a counted run, or its applied function.</summary>
+    private static string? GuardedObservation(string line)
+        => StateFieldGuard.Match(line) is { Success: true } field ? field.Groups["name"].Value
+            : FunctionGuard.Match(line) is { Success: true } function ? function.Groups["name"].Value
+            : null;
+
+    private static string[] ReadCommittedArtifactLines()
+        => File.ReadAllLines(Path.Combine(RepoRoot.Find(), ArtifactRelativePath));
+
+    private static int ArtifactHeaderCount(string[] lines, string prefix)
+        => int.Parse(Assert.Single(lines, line => line.StartsWith(prefix, StringComparison.Ordinal))[prefix.Length..], CultureInfo.InvariantCulture);
+
+    private static IEnumerable<string> ArtifactPartition(string[] lines, string name)
+    {
+        var start = Array.IndexOf(lines, $"def {name} : List String := [");
+        Assert.True(start >= 0, $"{ArtifactRelativePath} has no {name} list.");
+        var end = Array.IndexOf(lines, "]", start + 1);
+        Assert.True(end >= 0, $"{ArtifactRelativePath}'s {name} list has no closing bracket.");
+        return lines[(start + 1)..end].Where(line => line.Length > 0).Select(line => line.Trim().TrimEnd(','));
+    }
+
+    /// <summary>The section of the executable-specification guide under <paramref name="heading"/>, up to the next <c>##</c> heading.</summary>
+    private static string SpecGuideSection(string heading)
+    {
+        var text = File.ReadAllText(Path.Combine(RepoRoot.Find(), SpecGuideRelativePath)).ReplaceLineEndings("\n");
+        var start = text.IndexOf("\n" + heading + "\n", StringComparison.Ordinal);
+        Assert.True(start >= 0, $"{SpecGuideRelativePath} has no section '{heading}'.");
+        var end = text.IndexOf("\n## ", start + 1, StringComparison.Ordinal);
+        return end < 0 ? text[(start + 1)..] : text[(start + 1)..end];
+    }
+
     /// <summary>
     /// The cache guards a generated artifact emits per Lean case name, read back from its TEXT so the
     /// ratchets pin what was generated. A <c>#guard cache…</c> line of any other shape fails loudly.
