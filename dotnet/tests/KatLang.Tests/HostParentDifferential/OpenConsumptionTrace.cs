@@ -70,10 +70,12 @@ namespace KatLang.Tests;
 /// sites is allocated by the channel that demands it, so the receivers' allocation order IS the order their selections
 /// were consumed, and so the order of their member routes' executions; the two plain sites are compared in the demand order,
 /// and the invoke site in the execution order, that Lean's breakpoint replays observe. A plain plan's member route consumes
-/// its head again at each execution (<see cref="Observation.PlainRouteRepeatNames"/>): recorded in execution order, counted
-/// and its evidence not compared here; each execution's DECISION — its attachment, verdict and publications, in order beside
-/// the route's classification and the callee cell's projection — is compared by <see cref="HeldPlanEventTrace"/>. Every other consuming site — a list element's
-/// call, an alias step — is counted (<see cref="Observation.OtherNames"/>) and not compared.</para>
+/// its head again at each execution (<see cref="Observation.PlainRouteRepeatNames"/>): recorded in execution order and counted
+/// here; each execution's DECISION — its attachment, verdict and publications, in order beside the route's classification and
+/// the callee cell's projection — and, since December 2026, the evidence each of those events consumed are compared by
+/// <see cref="HeldPlanEventTrace"/> (<c>heldPlanEvents</c>, <c>heldPlanConsumptions</c>). Every other consuming site — a
+/// list element's call, an alias step — is counted (<see cref="Observation.OtherNames"/>) and not compared; a held plan's
+/// callee projection, counted there too, is compared with its events.</para>
 /// <para><b>Independent checks.</b> Every observed consumption's production replay notes a prefix of its evidence, the
 /// whole of it on a run that succeeded, each receiver consumes in allocation order (a name may consume twice), each
 /// member route's execution consumes its head again only after its route consumed it, each plain plan's route and VALUE

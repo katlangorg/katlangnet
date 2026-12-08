@@ -154,6 +154,11 @@ alias.
 > The code, the position and the publications are unchanged; the text above
 > records the revision of 2026-12-02. The current record is item 15 of R-1 in
 > [decision-lineages.md](../../../constitution/decision-lineages.md).
+>
+> **Update (2026-12-08).** WC4 is tracked as the host-parent corpus case HP-25u,
+> compared with Lean on every run of the differential: both engines refuse with
+> `[A, exported, namedAliasReuse]` and publish nothing (item 16 of R-1 in
+> [decision-lineages.md](../../../constitution/decision-lineages.md)).
 
 The current records are row R-1 of the
 [formal correspondence ledger](../../formal-correspondence-ledger.md), "From

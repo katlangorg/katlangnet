@@ -125,9 +125,11 @@ public class HostParentDifferentialTests
     /// to 444. Option K's worksheet and its two successful controls HP-39 raised the comparable floor to 392 and, with the
     /// controls HP-39b/c, the success-cache-guard floor to 446. HP-40 adds 17 comparable direct member selections and seven named cache guards
     /// on its five successes HP-40m…q, bringing the floors to 409 and 453. Neither family has a pre-wired parent. The body admission
-    /// order HP-41 adds three comparable failures, raising the comparable floor to 412; it has no success and no pre-wired parent.)
+    /// order HP-41 adds three comparable failures, raising the comparable floor to 412; it has no success and no pre-wired parent.
+    /// The held member call's WC4 and its two plans of one path text HP-25u/v/w add three comparable failures, raising the
+    /// comparable floor to 415; none succeeds or has a pre-wired parent.)
     /// </summary>
-    private const int MinimumComparableCases = 412;
+    private const int MinimumComparableCases = 415;
     private const int MinimumComparableCasesWithPreWiredParents = 136;
     private const int MinimumSuccessCacheGuards = 453;
 
@@ -316,6 +318,9 @@ public class HostParentDifferentialTests
         // The same from ordinary source: W itself, its control without the early inspection (WC1), and the repeated
         // invocation, whose second execution is refused directly and through the opened path.
         ("HP-25o", ["P", "Q"]), ("HP-25p", ["P", "Q"]), ("HP-25r", ["P", "Q"]), ("HP-25t", ["P", "Q"]),
+        // WC4 tracked: A(1)'s attached selection of Mk is recorded on A's cell, so P's exported evaluation is refused the reuse of A
+        // before anything publishes; and the two held plans of identical text, the first's execution refused under Q.
+        ("HP-25u", ["P", "Q"]), ("HP-25v", ["P", "Q"]), ("HP-25w", ["P", "Q"]),
         // The early-route controls both engines refuse: no early route (the late classification is refused, at the open
         // step and at the member access), and a NAME receiver both engines read late. The further receiver shapes'
         // refused witnesses: a prefixed head, a dotted-call receiver and a name receiver's route.
@@ -740,12 +745,16 @@ public class HostParentDifferentialTests
     /// at <see cref="OpenSelectionSite.PlainRouteRepeat"/>. HP-25a…h and the source witnesses HP-25o…t joined the guarded cases
     /// (HP-25t adds one plain route head and two plain member-route executions), and with HP-25a…h came the four
     /// consumptions now left at another site: the callee cell's projection after an early <c>.Algorithm</c> or loop setup
-    /// (HP-25c…f), a site the comparison does not cover.
+    /// (HP-25c…f), a site the comparison does not cover. Since 2026-12-08 the held plan events compare those four and every
+    /// plain member-route execution with their own events (<c>heldPlanConsumptions</c>: 13 route heads, 12 executions and
+    /// four callee projections, each guarded on the cases with held plan events and required to account for every
+    /// <see cref="OpenSelectionSite.PlainRouteRepeat"/> and <see cref="OpenSelectionSite.Other"/> consumption). HP-25u/v/w
+    /// joined the guarded cases; HP-25w adds two plain route heads and two plain member-route executions, one per plan.
     /// </summary>
     [Fact]
     public void FidelityRatchet_EveryR1FamilyCaseGuardsItsOpenConsumptions()
     {
-        const int GuardedCases = 141;
+        const int GuardedCases = 144;
         const int ComparedConsumptions = 30;
         const int ComparedSteps = 41;
         const int ComparedReceiverConsumptions = 7;
@@ -756,14 +765,17 @@ public class HostParentDifferentialTests
         const int ComparedReceiverHeadSteps = 18;
         const int ComparedPlainCallConsumptions = 8;
         const int ComparedPlainCallSteps = 8;
-        const int ComparedPlainRouteConsumptions = 24;
-        const int ComparedPlainRouteSteps = 28;
+        const int ComparedPlainRouteConsumptions = 26;
+        const int ComparedPlainRouteSteps = 30;
         const int ComparedInvokeCalleeConsumptions = 13;
         const int ComparedInvokeCalleeSteps = 13;
         const int ComparedReceiverHeadRepeatConsumptions = 10;
         const int ComparedReceiverHeadRepeatSteps = 16;
         const int OtherSiteConsumptions = 4;
-        const int PlainRouteRepeatConsumptions = 10;
+        const int PlainRouteRepeatConsumptions = 12;
+        const int HeldRouteConsumptions = 13;
+        const int HeldExecutionConsumptions = 12;
+        const int HeldCalleeConsumptions = 4;
 
         var cases = HostParentDifferentialCorpus.AllCases();
         var lines = GenerateArtifact(cases).Split('\n');
@@ -785,10 +797,22 @@ public class HostParentDifferentialTests
         var guarded = 0;
         var others = 0;
         var plainRepeats = 0;
+        var held = new Dictionary<string, int>(StringComparer.Ordinal) { ["route"] = 0, ["exec"] = 0, ["callee"] = 0 };
+        var heldGuards = EqualityGuards("heldPlanConsumptions");
         var consumptions = new int[sites.Length];
         var steps = new int[sites.Length];
         foreach (var hostCase in cases.Where(c => c.Divergence is null))
         {
+            // The held plan events' admission evidence: guarded exactly when the case has held plan events.
+            var trace = HeldPlanEventTrace.ObserveTrace(hostCase);
+            var heldGuard = heldGuards.Where(line => line.StartsWith($"#guard heldPlanConsumptions {hostCase.LeanName} ", StringComparison.Ordinal)).ToList();
+            if (trace.Events.Count == 0)
+                Assert.Empty(heldGuard);
+            else
+                Assert.Equal(HeldPlanEventTrace.ConsumptionGuard(hostCase.LeanName, trace.Consumptions), Assert.Single(heldGuard));
+            foreach (var kind in held.Keys.ToList())
+                held[kind] += HeldConsumptionCount(trace, kind);
+
             var ofCase = guards.Select((siteGuards, index) => siteGuards
                 .Where(line => line.StartsWith($"#guard {sites[index].Function} {hostCase.LeanName} ", StringComparison.Ordinal)).ToList()).ToList();
             if (!HostParentDifferentialCorpus.ObservesOpenConsumptions(hostCase))
@@ -823,6 +847,10 @@ public class HostParentDifferentialTests
             (consumptions[4], steps[4], consumptions[5], steps[5], consumptions[6], steps[6]));
         Assert.Equal((ComparedReceiverHeadRepeatConsumptions, ComparedReceiverHeadRepeatSteps, PlainRouteRepeatConsumptions),
             (consumptions[7], steps[7], plainRepeats));
+        Assert.Equal((HeldRouteConsumptions, HeldExecutionConsumptions, HeldCalleeConsumptions), (held["route"], held["exec"], held["callee"]));
+        // Every plain member-route execution's consumption and every callee projection's consumption at another site is a
+        // held plan event's, compared by heldPlanConsumptions.
+        Assert.Equal((plainRepeats, others), (held["exec"], held["callee"]));
     }
 
     /// <summary>
@@ -1184,7 +1212,9 @@ public class HostParentDifferentialTests
     /// (<c>openPlanRouteStates</c>) record route <c>call</c> and a refused or unrun VALUE for the eight witnesses. From ordinary
     /// source (HP-25o…t) only the opened path is observable here: the repeated invocation reads <c>Box</c> at its route, again
     /// at its first execution (admitted, at <c>A(1)</c>) and again at its second (refused under <c>Q</c>) — one read per
-    /// execution, not per plan (HP-25t).
+    /// execution, not per plan (HP-25t). Two held plans of one path text in one context (HP-25w) read <c>Box</c> once per
+    /// route and once per execution, each execution under its own plan's plain ordinal; WC4 (HP-25u) and the two plans
+    /// through the member access (HP-25v) consume no <c>open</c> selection.
     /// </summary>
     [Theory]
     [InlineData("HP-25a", "PlainRouteHead:Box PlainRouteRepeat:Box!", false)]
@@ -1207,6 +1237,9 @@ public class HostParentDifferentialTests
     [InlineData("HP-25r", "", false)]
     [InlineData("HP-25s", "", true)]
     [InlineData("HP-25t", "PlainRouteHead:Box PlainRouteRepeat:Box PlainRouteRepeat:Box!", false)]
+    [InlineData("HP-25u", "", false)]
+    [InlineData("HP-25v", "", false)]
+    [InlineData("HP-25w", "PlainRouteHead:Box PlainRouteHead:Box PlainRouteRepeat:Box PlainRouteRepeat:Box!", false)]
     public void EarlyRoute_EachExecutionSelectsTheHeldMemberAgain(string id, string consumptions, bool succeeds)
     {
         var cases = HostParentDifferentialCorpus.AllCases();
@@ -1778,8 +1811,13 @@ public class HostParentDifferentialTests
     /// publications — the brief's table: W refused at the execution's selection of <c>Mk</c> (HP-25o), WC1 at the first
     /// selection (HP-25p), WC2 attached with five values (HP-25q), each publishing <c>P</c> once and <c>Q</c> never — and the
     /// repeated invocation of one held call: admitted at its first execution and refused at its second (HP-25r; at the open
-    /// step <c>Sub</c> through the opened path, HP-25t), both executions attached returning the value (HP-25s). Being
-    /// comparable, each case's generated guards require Lean to observe the same.
+    /// step <c>Sub</c> through the opened path, HP-25t), both executions attached returning the value (HP-25s). WC4 of the
+    /// tracked replay (HP-25u, December 2026): with <c>A(1)</c> before <c>B(1)</c>, <c>A(1)</c>'s attached selection of
+    /// <c>Mk</c> is recorded on <c>A</c>'s cell, so <c>P</c>'s exported evaluation is refused the reuse of the named alias
+    /// <c>A</c> (<c>[A, exported, namedAliasReuse]</c>) before anything publishes. Two held plans of one path text supplied
+    /// to one call (HP-25v; through the opened path, HP-25w): the second's execution admitted attached, the first's refused
+    /// under <c>Q</c> at <c>Mk</c> (at the open step <c>Sub</c>). Being comparable, each case's generated guards require Lean
+    /// to observe the same.
     /// </summary>
     [Fact]
     public void HeldMemberCallSourceWitnesses_BothEnginesObserveTheReviewedOutcomes()
@@ -1789,14 +1827,18 @@ public class HostParentDifferentialTests
         var cases = HostParentDifferentialCorpus.AllCases();
         var lines = GenerateArtifact(cases).Split('\n');
         var refusedAtMk = new SharedErrorPayload("localOnlyProperty", ["Mk", "captured"], []);
-        foreach (var (id, neutral, payload) in new (string, string, SharedErrorPayload?)[]
+        var refusedAtSub = new SharedErrorPayload("localOnlyProperty", ["Sub", "captured"], []);
+        foreach (var (id, neutral, payload, published) in new (string, string, SharedErrorPayload?, int)[]
         {
-            ("HP-25o", "err localOnlyProperty", refusedAtMk),
-            ("HP-25p", "err localOnlyProperty", refusedAtMk),
-            ("HP-25q", "ok raw=S[7, L[6], L[6], 1, 6] n=5", null),
-            ("HP-25r", "err localOnlyProperty", refusedAtMk),
-            ("HP-25s", "ok raw=S[7, L[6], L[6], 6, 6] n=5", null),
-            ("HP-25t", "err localOnlyProperty", new SharedErrorPayload("localOnlyProperty", ["Sub", "captured"], [])),
+            ("HP-25o", "err localOnlyProperty", refusedAtMk, 1),
+            ("HP-25p", "err localOnlyProperty", refusedAtMk, 1),
+            ("HP-25q", "ok raw=S[7, L[6], L[6], 1, 6] n=5", null, 1),
+            ("HP-25r", "err localOnlyProperty", refusedAtMk, 1),
+            ("HP-25s", "ok raw=S[7, L[6], L[6], 6, 6] n=5", null, 1),
+            ("HP-25t", "err localOnlyProperty", refusedAtSub, 1),
+            ("HP-25u", "err localOnlyProperty", new SharedErrorPayload("localOnlyProperty", ["A", "exported", "namedAliasReuse"], []), 0),
+            ("HP-25v", "err localOnlyProperty", refusedAtMk, 1),
+            ("HP-25w", "err localOnlyProperty", refusedAtSub, 1),
         })
         {
             var hostCase = cases.Single(c => c.Id == id);
@@ -1805,12 +1847,12 @@ public class HostParentDifferentialTests
             var observation = HostParentDifferentialHarness.Observe(hostCase);
             Assert.Equal(neutral, observation.Neutral);
             Assert.Equal(payload, observation.ErrorPayload);
-            Assert.Equal((1, 0, 1), (observation.Published("P"), observation.Published("Q"), observation.PublishedTotal));
+            Assert.Equal((published, 0, published), (observation.Published("P"), observation.Published("Q"), observation.PublishedTotal));
             var lean = hostCase.LeanName;
             Assert.Contains($"#guard obs {lean} == {LeanAstEncoder.QuoteString(neutral)}", lines);
             if (payload is not null)
                 Assert.Contains($"#guard errorObs {lean} == .matched {payload.Lean}", lines);
-            Assert.Contains($"#guard cacheEntries {lean} \"P\" == some 1", lines);
+            Assert.Contains($"#guard cacheEntries {lean} \"P\" == some {published}", lines);
             Assert.Contains($"#guard cacheEntries {lean} \"Q\" == some 0", lines);
         }
     }
@@ -2297,8 +2339,8 @@ public class HostParentDifferentialTests
     public void ExposureJudgment_IsGuardedOnExactlyTheSourceWitnesses()
     {
         var cases = HostParentDifferentialCorpus.AllCases();
-        Assert.Equal(95, ReviewedExposureJudged.Length);
-        Assert.Equal(89, ReviewedExposureLocalOnly.Length);
+        Assert.Equal(98, ReviewedExposureJudged.Length);
+        Assert.Equal(92, ReviewedExposureLocalOnly.Length);
         Assert.Empty(ExposureJudgmentCohortViolations(cases, ReviewedExposureJudged, ReviewedExposureLocalOnly));
 
         // Every provenance record is the front end's classification of its source: a fresh clean parse encodes alike.
@@ -2386,7 +2428,7 @@ public class HostParentDifferentialTests
             "HP-24o", "HP-24q", "HP-24r",
         ];
         string[] earlyRouteControls = ["HP-25i", "HP-25n"];
-        string[] heldMemberCall = ["HP-25o", "HP-25p", "HP-25q", "HP-25r", "HP-25s", "HP-25t"];
+        string[] heldMemberCall = ["HP-25o", "HP-25p", "HP-25q", "HP-25r", "HP-25s", "HP-25t", "HP-25u", "HP-25v", "HP-25w"];
         string[] furtherReceivers = ["HP-26a", "HP-26c", "HP-26d", "HP-26e", "HP-26g", "HP-26h", "HP-26i", "HP-26k", "HP-26l"];
         string[] plainSites = ["HP-27a", "HP-27c", "HP-27d"];
         string[] invokeSites = ["HP-28a", "HP-28b", "HP-28c", "HP-28d", "HP-28e", "HP-28g", "HP-28h"];
@@ -2776,9 +2818,14 @@ public class HostParentDifferentialTests
             HP-25a…h were divergent until the owner decision of 2026-12-05 and are comparable since).
             `openPlanRouteStates` pins each early-route witness's plan state (Lean only). Every comparable case
             also guards its `heldPlanEvents` (ledger R-1, the held member call): each held plan's route
-            classification, member-route executions and callee projection, in order, with the attachment,
-            the verdict and the publications at each, observed by breakpoint replays against the C#
-            observation (`HeldPlanEventTrace`); `!=` guards below pin one-step mutations of four witnesses. HP-30's
+            classification, member-route executions and callee projection, in order, with the plan's identity
+            (`<path>#<n>`, attributed by the cell the enclosing evaluator calls name, `heldBreakAt`), the
+            attachment, the verdict and the publications at each, observed by breakpoint replays against the C#
+            observation (`HeldPlanEventTrace`). A case with held plan events also guards their admission evidence
+            (`heldPlanConsumptions`): the open selection each route, execution and callee projection consumed. The
+            two witnesses whose plans share their path text in one context (HP-25v/w) also guard that the
+            attribution by context and path text alone is undetermined (`heldPlanEventsWith false`); `!=` guards
+            below pin one-step mutations of five witnesses' events and three witnesses' evidence. HP-30's
             LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
 
             Partition (machine-checked by the `*CaseIds.length` guards below):
@@ -2843,7 +2890,7 @@ public class HostParentDifferentialTests
         var comparableIds = new List<string>();
         var divergentIds = new List<string>();
         var comparableObservations = new Dictionary<string, (HostParentCase Case, HostParentObservation Observation)>(StringComparer.Ordinal);
-        var heldPlanEvents = new Dictionary<string, (string LeanName, IReadOnlyList<string> Events)>(StringComparer.Ordinal);
+        var heldPlanEvents = new Dictionary<string, (string LeanName, HeldPlanEventTrace.Trace Trace)>(StringComparer.Ordinal);
         foreach (var hostCase in cases)
         {
             var program = EncodeCase(hostCase);
@@ -2891,20 +2938,23 @@ public class HostParentDifferentialTests
             // R-1: the consumed open selections of the retained cells' computations, at a supplied name's projection,
             // a supplied link receiver's callee, a planned invocation's receiver, a dotted link receiver's head and again at
             // its member route's execution, a plain supplied call's callee, a plain supplied dotted plan's route head and each
-            // Invoke() execution's callee.
+            // Invoke() execution's callee. A held plan's executions and callee projection are compared with its events below.
+            var held = HeldPlanEventTrace.ObserveTrace(hostCase);
             if (observation.OpenConsumptions is { } consumptions)
             {
-                if (consumptions.OtherSites > 0)
+                var otherUncompared = consumptions.OtherSites - HeldConsumptionCount(held, "callee");
+                if (otherUncompared > 0)
                 {
-                    builder.Append($"-- C# also consumed {consumptions.OtherSites.ToString(CultureInfo.InvariantCulture)} open selection(s) " +
+                    builder.Append($"-- C# also consumed {otherUncompared.ToString(CultureInfo.InvariantCulture)} open selection(s) " +
                         "inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).\n");
                 }
 
-                if (consumptions.PlainRouteRepeats > 0)
+                var repeatsUncompared = consumptions.PlainRouteRepeats - HeldConsumptionCount(held, "exec");
+                if (repeatsUncompared > 0)
                 {
-                    builder.Append($"-- C# also consumed {consumptions.PlainRouteRepeats.ToString(CultureInfo.InvariantCulture)} open selection(s) " +
-                        "at a plain plan's member-route execution, whose evidence these guards do not compare (OpenConsumptionTrace); " +
-                        "heldPlanEvents compares each execution's decision.\n");
+                    builder.Append($"-- C# also consumed {repeatsUncompared.ToString(CultureInfo.InvariantCulture)} open selection(s) " +
+                        "at a plain plan's member-route execution outside the held plan events, whose evidence these guards do not " +
+                        "compare (OpenConsumptionTrace).\n");
                 }
 
                 builder.Append(OpenConsumptionTrace.Guard(hostCase.LeanName, consumptions.Entries)).Append('\n');
@@ -2923,10 +2973,16 @@ public class HostParentDifferentialTests
             }
 
             // R-1, the held member call: each held plan's route, executions and callee projection in order, with the
-            // attachment, the verdict and the publications at each (HeldPlanEventTrace).
-            var held = HeldPlanEventTrace.Observe(hostCase);
+            // plan's identity, the attachment, the verdict and the publications at each, and the open selection each
+            // consumed (HeldPlanEventTrace). A trace with no event has no consumption on either side, so the consumption
+            // guard is emitted for the cases with events; the witnesses whose plans share their path text in one context
+            // also guard that the attribution by context and path text alone is undetermined.
             heldPlanEvents.Add(hostCase.Id, (hostCase.LeanName, held));
-            builder.Append(HeldPlanEventTrace.Guard(hostCase.LeanName, held)).Append('\n');
+            builder.Append(HeldPlanEventTrace.Guard(hostCase.LeanName, held.Events)).Append('\n');
+            if (held.Events.Count > 0)
+                builder.Append(HeldPlanEventTrace.ConsumptionGuard(hostCase.LeanName, held.Consumptions)).Append('\n');
+            if (HeldPlanEventTrace.SharedTextWitnesses.Contains(hostCase.Id, StringComparer.Ordinal))
+                builder.Append(HeldPlanEventTrace.TextAttributionGuard(hostCase.LeanName)).Append('\n');
             AppendPlanRouteStateGuard(builder, hostCase);
             AppendRuntimeDeclarationGuard(builder, hostCase);
 
@@ -3132,6 +3188,10 @@ public class HostParentDifferentialTests
         ("HP-25r", ["Box.Mk route=call value=suspended"]),
         ("HP-25s", ["Box.Mk route=call value=suspended"]),
         ("HP-25t", ["Box.Mk route=call value=suspended"]),
+        // WC4 and the two plans of one path text (December 2026; reviewed against Lean's openPlanRouteStates).
+        ("HP-25u", ["Box.Mk route=call value=suspended"]),
+        ("HP-25v", ["Box.Mk route=call value=err localOnlyProperty", "Box.Mk route=call value=ok"]),
+        ("HP-25w", ["Box.Mk route=call value=err localOnlyProperty", "Box.Mk route=call value=ok"]),
     ];
 
     /// <summary>The <c>openPlanRouteStates</c> guard of <paramref name="hostCase"/>, when it is a reviewed witness.</summary>
@@ -3243,28 +3303,41 @@ public class HostParentDifferentialTests
     /// THE HELD PLAN EVENTS HAVE TEETH (ledger R-1, the held member call): for each witness of
     /// <see cref="HeldPlanEventTrace.Mutations"/> present, one <c>!=</c> guard per mutation of its C# trace — the late
     /// execution's attachment, verdict or publications changed, an execution dropped, the projection and the execution
-    /// swapped — so a Lean trace equal to the mutated list fails beside the case's own equality guard.
+    /// swapped, two plans of one path text merged or their executions attributed to each other's plans — and for each witness of
+    /// <see cref="HeldPlanEventTrace.ConsumptionMutations"/> present, one per mutation of its admission evidence, so a Lean
+    /// trace equal to the mutated list fails beside the case's own equality guard. Generation fails loudly when a mutation
+    /// leaves its list unchanged; <c>HeldPlanEventTraceTests</c> requires every witness to be a comparable case.
     /// </summary>
     private static void AppendHeldPlanEventMutationGuards(
-        StringBuilder builder, IReadOnlyDictionary<string, (string LeanName, IReadOnlyList<string> Events)> held)
+        StringBuilder builder, IReadOnlyDictionary<string, (string LeanName, HeldPlanEventTrace.Trace Trace)> held)
     {
-        var present = HeldPlanEventTrace.Mutations.Where(m => held.ContainsKey(m.Id)).ToList();
-        if (present.Count == 0)
+        var mutations = HeldPlanEventTrace.Mutations.Select(m => (m.Id, m.Mutation, m.Apply, Consumptions: false))
+            .Concat(HeldPlanEventTrace.ConsumptionMutations.Select(m => (m.Id, m.Mutation, m.Apply, Consumptions: true)))
+            .Where(m => held.ContainsKey(m.Id))
+            .ToList();
+        if (mutations.Count == 0)
             return;
-        builder.Append("-- R-1 held plan events: each list below differs from a witness's heldPlanEvents trace by one mutation,\n");
-        builder.Append("-- and Lean's trace is none of them.\n");
-        foreach (var (id, mutation, apply) in present)
+        builder.Append("-- R-1 held plan events: each list below differs from a witness's heldPlanEvents trace, or from its\n");
+        builder.Append("-- heldPlanConsumptions evidence, by one mutation, and Lean's list is none of them.\n");
+        foreach (var (id, mutation, apply, consumptions) in mutations)
         {
-            var (leanName, events) = held[id];
-            var mutated = apply(events);
-            if (mutated.SequenceEqual(events, StringComparer.Ordinal))
-                throw new InvalidOperationException($"Held plan event mutation '{mutation}' of {id} leaves its trace unchanged.");
+            var (leanName, trace) = held[id];
+            var original = consumptions ? trace.Consumptions : trace.Events;
+            var mutated = apply(original);
+            if (mutated.SequenceEqual(original, StringComparer.Ordinal))
+                throw new InvalidOperationException($"Held plan event mutation '{mutation}' of {id} leaves its list unchanged.");
             builder.Append($"-- {id}: {mutation}\n");
-            builder.Append(HeldPlanEventTrace.Guard(leanName, mutated, equal: false)).Append('\n');
+            builder.Append(consumptions
+                ? HeldPlanEventTrace.ConsumptionGuard(leanName, mutated, equal: false)
+                : HeldPlanEventTrace.Guard(leanName, mutated, equal: false)).Append('\n');
         }
 
         builder.Append('\n');
     }
+
+    /// <summary>How many of a held plan trace's admission-evidence entries are of events of <paramref name="kind"/>.</summary>
+    private static int HeldConsumptionCount(HeldPlanEventTrace.Trace trace, string kind)
+        => trace.Consumptions.Count(entry => entry[..entry.IndexOf('|', StringComparison.Ordinal)].EndsWith(" " + kind, StringComparison.Ordinal));
 
     private static void AppendOpenConsumptionMutationGuards(
         StringBuilder builder, IReadOnlyDictionary<string, (HostParentCase Case, HostParentObservation Observation)> comparable)

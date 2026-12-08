@@ -121,6 +121,42 @@ public static class HostParentDifferentialCorpus
 
         """;
 
+    /// <summary>
+    /// HP-25v's source (December 2026): TWO HELD PLANS OF IDENTICAL TEXT IN ONE CONTEXT. W with <c>Hold(v, w)</c> holding two
+    /// written <c>Box.Mk(5)</c> calls: two plan cells supplied in the same <c>Sel(0)</c> activation, with the same receiver path,
+    /// member and arguments, so a plan's context and path text cannot tell them apart. <c>A(1)</c> classifies the first's
+    /// route while <c>F(1)</c> is attached, the extra row <c>B(1)[1]</c> classifies and executes the second attached, and
+    /// <c>B(2)</c>'s exported <c>Q</c> executes the first while serving the detached <c>F(1)</c>, refused at <c>Mk</c> (ledger
+    /// R-1, the held member call). The held plan events attribute each decision to its own cell (<c>HeldPlanEventTrace</c>).
+    /// </summary>
+    internal const string TwoHeldPlansWitness = """
+        Cap(meta r) = r
+        Hold(v, w) = {
+          G(x) = if(x == 0, [v, w], Cap(v).Arguments.count)
+          Cap(G(0))
+        }
+        F(y) = {
+          Box = { public Mk(k) = if(true, k + 1, y + 0) }
+          P = A(0)
+          Q = P[0]
+          Sel(k) = if(k == 0, Hold(Box.Mk(5), Box.Mk(5)), if(k == 1, P, if(k == 2, Q, 7)))
+          Cap(Sel(0))
+        }
+        B = F(1).Algorithm
+        A = B(0).Algorithm
+        B(7), A(0), B(1), A(1), B(1)[1], B(2)
+
+        """;
+
+    /// <summary>The member line of <see cref="HeldMemberCallWitness"/> and <see cref="TwoHeldPlansWitness"/>.</summary>
+    internal const string HeldMemberLine = "  Box = { public Mk(k) = if(true, k + 1, y + 0) }\n";
+
+    /// <summary>
+    /// What replaces <see cref="HeldMemberLine"/> when the held call reaches <c>Box</c> through <c>open Lib.Sub</c>, whose
+    /// target step <c>Sub</c> reads <c>F</c>'s <c>y</c> (HP-25t, HP-25w).
+    /// </summary>
+    internal const string HeldOpenLines = "  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public Box = { public Mk(k) = k + 1 }\n      y\n    }\n    0\n  }\n";
+
     internal static string UnnamedAliasReaderFirst => UnnamedAliasReuse.Replace(
         "B(7), X.Algorithm(0), B(1)", "B(7), B(1), X.Algorithm(0)", StringComparison.Ordinal);
 
@@ -1413,9 +1449,29 @@ public static class HostParentDifferentialCorpus
             Judged("HP-25s", "R-1 held member call, repeated invocation control: both invocations attached return the value",
                 AttachedLast(Repeated(HeldMemberCallWitness)), "P", "Q");
             Judged("HP-25t", "R-1 held member call, repeated invocation through open Lib.Sub: each execution reads Box again, admitted at A(1), refused at Sub under Q",
-                Repeated(HeldMemberCallWitness).Replace("  Box = { public Mk(k) = if(true, k + 1, y + 0) }\n",
-                    "  open Lib.Sub\n  Lib = {\n    public Sub = {\n      public Box = { public Mk(k) = k + 1 }\n      y\n    }\n    0\n  }\n",
-                    StringComparison.Ordinal), "P", "Q");
+                Repeated(HeldMemberCallWitness).Replace(HeldMemberLine, HeldOpenLines, StringComparison.Ordinal), "P", "Q");
+
+            // HP-25u: THE REPLAY'S WC4, TRACKED (December 2026; docs/design/experiments/receiver-head/, Sources.cs
+            // EarlyBeforeAdmission): W with B(1) and A(1) exchanged. A(1) classifies the held DOT FORM Box.Mk(5) while F(1) is
+            // attached; its member route selects Mk, a consumption, and records Mk's read of F(1)'s y on A's retained cell
+            // (ledger R-1; unlike the argumentless `.Algorithm` route check, which records nothing: HP-32a and its portable
+            // case). B(1) then evaluates the exported P = A(0), which detaches that activation, so both engines refuse the reuse
+            // of A with the reason of a named alias, [A, exported, namedAliasReuse] (owner decision 2026-12-07), before P or Q
+            // publishes. The member-route counterpart of HP-32g's dot form (portable case
+            // algorithm-route-dot-form-refuses-binding-reuse).
+            Judged("HP-25u", "R-1 held member call WC4: A(1) selects Box.Mk attached before B(1); P's exported evaluation then reuses A's retained binding, which recorded Mk's read of F(1)'s y, and is refused [A, exported, namedAliasReuse] before any publication",
+                HeldMemberCallWitness.Replace("B(1), A(1)", "A(1), B(1)", StringComparison.Ordinal), "P", "Q");
+
+            // HP-25v/w: TWO HELD PLANS OF IDENTICAL TEXT IN ONE CONTEXT (December 2026; TwoHeldPlansWitness). Two written
+            // Box.Mk(5) calls supplied to one Hold(v, w) call: two cells, one context, one path text. Their decisions interleave —
+            // the first's route at A(1), the second's route and execution at B(1)[1], the first's execution under Q — so a held
+            // plan event is attributed to its cell, not to its context and path text (HeldPlanEventTrace: the enclosing
+            // evaluator call that names the cell). Through the member access the first's execution is refused at Mk (HP-25v);
+            // through open Lib.Sub at Sub, and each of the four decisions consumes Box's selection (HP-25w).
+            Judged("HP-25v", "R-1 two held plans of identical text in one context: the first's route at A(1), the second's route and execution attached at B(1)[1], the first's execution under Q refused at Mk",
+                TwoHeldPlansWitness, "P", "Q");
+            Judged("HP-25w", "R-1 two held plans of identical text in one context through open Lib.Sub: the same four decisions each consume Box's selection; the first's execution under Q is refused at Sub",
+                TwoHeldPlansWitness.Replace(HeldMemberLine, HeldOpenLines, StringComparison.Ordinal), "P", "Q");
 
             // HP-26: THE ADMISSION EVIDENCE AT THREE FURTHER RECEIVER SHAPES (ledger R-1; the openReceiverHeadConsumptions and
             // openInvocationReceiverConsumptions guards, December 2026). A supplied link's dotted receiver whose head is reached

@@ -37,14 +37,19 @@ Lean's own observation and that it is not C#'s; there is none (the R-1 head-repe
 HP-25a…h were divergent until the owner decision of 2026-12-05 and are comparable since).
 `openPlanRouteStates` pins each early-route witness's plan state (Lean only). Every comparable case
 also guards its `heldPlanEvents` (ledger R-1, the held member call): each held plan's route
-classification, member-route executions and callee projection, in order, with the attachment,
-the verdict and the publications at each, observed by breakpoint replays against the C#
-observation (`HeldPlanEventTrace`); `!=` guards below pin one-step mutations of four witnesses. HP-30's
+classification, member-route executions and callee projection, in order, with the plan's identity
+(`<path>#<n>`, attributed by the cell the enclosing evaluator calls name, `heldBreakAt`), the
+attachment, the verdict and the publications at each, observed by breakpoint replays against the C#
+observation (`HeldPlanEventTrace`). A case with held plan events also guards their admission evidence
+(`heldPlanConsumptions`): the open selection each route, execution and callee projection consumed. The
+two witnesses whose plans share their path text in one context (HP-25v/w) also guard that the
+attribution by context and path text alone is undetermined (`heldPlanEventsWith false`); `!=` guards
+below pin one-step mutations of five witnesses' events and three witnesses' evidence. HP-30's
 LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
-- corpus cases: 412
-- comparable cases: 412
+- corpus cases: 415
+- comparable cases: 415
 - known divergences, pinned on both sides and excluded from comparison: 0
 
 Regenerate from the repo root with:
@@ -1270,7 +1275,10 @@ def HeldPlan.receiver (p : HeldPlan) : Expr :=
   | .dot receiver _ _ => receiver
   | .call => p.shape.callee
 
-/-- Whether the call entered in state `s` is the plan's event of kind `k`. -/
+/-- Whether the call entered in state `s` COULD be the plan's event of kind `k`: the call the decision begins with, in
+    the plan's context (`heldPlanSameCtx`) over its path text, in the cell's route state; for `callee`, the projection of
+    the plan's own recorded callee cell. Two plans of one path text supplied in one context both match a `route` or
+    `exec` entry: which cell the entry belongs to is `heldPlanOwner?`'s. -/
 def HeldPlan.firesAt (p : HeldPlan) : HeldPlanEventKind → EvalCall → EvalState → Bool
   | .route, .resolveDotReceiver? r ctx, s =>
       heldPlanSameCtx ctx p.shape.caller && openExprName r == openExprName p.receiver &&
@@ -1284,6 +1292,100 @@ def HeldPlan.firesAt (p : HeldPlan) : HeldPlanEventKind → EvalCall → EvalSta
 
 /-- The monotone clock the events are ordered by (`openDemandOrder`'s). -/
 def heldPlanClock (s : EvalState) : Nat := s.needs.size + s.nextBindingContext
+
+/-- CELL IDENTITY AT A CALL ENTRY (December 2026): the need cell an evaluator call is ABOUT — the cell whose VALUE it
+    demands or computes (`demandNeedRecursive`, `evalSuppliedAt`), the plan whose argument view it reads
+    (`argumentViewCells`, `evalArgumentViewBuiltin`), the plan a call reference names when it is invoked
+    (`invokeCallReferenceValue`) or projected (`algorithmOfValue`), and the cell a projection, link or captured callee
+    read starts from. A held plan's route is classified by `NeedPlan.routeOf` and its member route executed by
+    `NeedPlan.execute` inside one of the first six over the plan's own address (`NeedDemand.suspendedValue`,
+    `NeedPlan.viewCells`, `NeedPlan.invoke`, `EvalBody.algorithmOfValue`), whose first recursive request is the event's
+    call. -/
+def heldCallAddress? : EvalCall → Option Nat
+  | .demandNeedRecursive a => some a
+  | .evalSuppliedAt a _ _ _ => some a
+  | .argumentViewCells a => some a
+  | .evalArgumentViewBuiltin _ a => some a
+  | .invokeCallReferenceValue (.callRef a) => some a
+  | .algorithmOfValue (.callRef a) _ _ _ => some a
+  | .projectNeedCallable a => some a
+  | .projectNeedWrittenAt a _ _ => some a
+  | .linkCallable a => some a
+  | .linkValue a => some a
+  | .capturedCallee a => some a
+  | _ => none
+
+/-- THE BREAKPOINT REPLAY WITH ENCLOSING CELLS: `openBreakAt`, except that the predicate also receives the cells the
+    ENCLOSING recursive calls name (`heldCallAddress?`), innermost first. The list is passed down with each request
+    and read by the predicate only, so the replay runs exactly what `openBreakAt` runs (`heldBreakAt_forget`), and like
+    it approximates the ordinary evaluator at the same fuel (`heldBreakAt_approx`). -/
+def heldBreakAt (stop : List Nat → EvalCall → EvalState → Bool) (enclosing : List Nat) : Nat → EvalRec
+  | 0 => fun _ => EvalM.incomplete
+  | Nat.succ fuel => fun call =>
+      (show EvalM call.Ret from do
+        if stop enclosing call (← get) then EvalM.incomplete
+        else evalStep (heldBreakAt stop ((heldCallAddress? call).toList ++ enclosing) fuel) call).normalizeIncomplete
+
+theorem heldBreakAt_succ_runState (stop : List Nat → EvalCall → EvalState → Bool) (enclosing : List Nat) (n : Nat)
+    (c : EvalCall) (s : EvalState) :
+    (heldBreakAt stop enclosing (n + 1) c).runState s =
+      if stop enclosing c s then ((.error .fuelExhausted, {}) : Except Error c.Ret × EvalState)
+      else ((evalStep (heldBreakAt stop ((heldCallAddress? c).toList ++ enclosing) n) c).normalizeIncomplete).runState s := by
+  show (EvalM.normalizeIncomplete ((get : EvalM EvalState) >>= fun st =>
+      if stop enclosing c st = true then (EvalM.incomplete : EvalM c.Ret)
+      else evalStep (heldBreakAt stop ((heldCallAddress? c).toList ++ enclosing) n) c)).runState s = _
+  rw [normalizeIncomplete_runState, EvalM.bind_runState, get_runState]
+  cases h : stop enclosing c s with
+  | true => dsimp only; rw [h]; rfl
+  | false => dsimp only; rw [h]; rfl
+
+/-- A predicate that ignores the enclosing cells makes the replay `openBreakAt`, whose kernel theorems
+    (`openBreakAt_prefix`, `openRunStops_firstStop`) then apply. -/
+theorem heldBreakAt_forget (stop : EvalCall → EvalState → Bool) :
+    ∀ n enclosing, heldBreakAt (fun _ => stop) enclosing n = openBreakAt stop n
+  | 0, _ => rfl
+  | Nat.succ n, enclosing => by
+    funext c
+    apply EvalM.ext
+    intro s
+    rw [heldBreakAt_succ_runState, openBreakAt_succ_runState, heldBreakAt_forget stop n]
+
+open Lean.Order in
+/-- OUTCOME APPROXIMATION, as `openBreakAt_approx`: every answer of the replay is the ordinary answer at the same fuel
+    (outcome and final state) or THE incomplete outcome. -/
+theorem heldBreakAt_approx (stop : List Nat → EvalCall → EvalState → Bool) :
+    ∀ n enclosing, heldBreakAt stop enclosing n ⊑ evalFuel n
+  | 0, _ => fun _ _ => .inl rfl
+  | Nat.succ n, enclosing => fun c s => by
+    unfold EvalM.IsIncompleteAt
+    rw [heldBreakAt_succ_runState]
+    cases h : stop enclosing c s with
+    | true => exact .inl rfl
+    | false =>
+      simp only [Bool.false_eq_true, ite_false]
+      exact KatLang.EvaluatorCore.normalize_mono
+        (KatLang.EvaluatorCore.evalStep_monotone _ _ (heldBreakAt_approx stop n _) c) s
+
+/-- ONE BIT: whether the replay of the public run of `root` with the breakpoint `stop` stops (`openReplayStops`'s). -/
+def heldReplayStops (root : Algorithm) (stop : List Nat → EvalCall → EvalState → Bool) : Bool :=
+  ((openNameRun (heldBreakAt stop [] initialFuel) root).runState EvalState.empty).1.isIncomplete
+
+/-- THE PLAN AN EVENT BELONGS TO: among the plans whose event of kind `k` the call could be (`HeldPlan.firesAt`), the
+    only one; or, with `identity`, the one whose cell the innermost enclosing call names (`heldCallAddress?`). Without
+    `identity` — the attribution by context and path text alone, used until December 2026 — two candidates are
+    undetermined, and so they are with it when no enclosing call names either. -/
+def heldPlanOwner? (identity : Bool) (plans : List HeldPlan) (k : HeldPlanEventKind) (enclosing : List Nat)
+    (call : EvalCall) (s : EvalState) : Option Nat :=
+  match plans.filter (fun p => p.firesAt k call s) with
+  | [] => none
+  | [p] => some p.address
+  | candidates => if identity then enclosing.find? (fun a => candidates.any (·.address == a)) else none
+
+/-- An entry that two plans could own and `heldPlanOwner?` cannot attribute. -/
+def heldPlanAmbiguous (identity : Bool) (plans : List HeldPlan) (enclosing : List Nat) (call : EvalCall) (s : EvalState) :
+    Bool :=
+  HeldPlanEventKind.all.any fun k =>
+    (plans.filter (fun p => p.firesAt k call s)).length ≥ 2 && (heldPlanOwner? identity plans k enclosing call s).isNone
 
 partial def heldPlanUnwrap : Error → Error
   | .withContext _ inner => heldPlanUnwrap inner
@@ -1308,11 +1410,11 @@ def HeldPlan.decision (p : HeldPlan) (k : HeldPlanEventKind) (c : EvalCall) (s :
     (heldPlanVerdictOf outcome, after)
 
 /-- The clock values in `[lo, hi]` at which some event fires, by bisection (one replay per interval). -/
-def heldPlanClocks (root : Algorithm) (fires : EvalCall → EvalState → Bool) : Nat → Nat → Nat → Option (List Nat)
+def heldPlanClocks (root : Algorithm) (fires : List Nat → EvalCall → EvalState → Bool) : Nat → Nat → Nat → Option (List Nat)
   | 0, _, _ => none
   | Nat.succ depth, lo, hi =>
     if hi < lo then some [] else
-    if !openReplayStops root (fun c s => fires c s && lo ≤ heldPlanClock s && heldPlanClock s ≤ hi) then some []
+    if !heldReplayStops root (fun e c s => lo ≤ heldPlanClock s && heldPlanClock s ≤ hi && fires e c s) then some []
     else if lo == hi then some [lo]
     else do
       let mid := (lo + hi) / 2
@@ -1321,23 +1423,31 @@ def heldPlanClocks (root : Algorithm) (fires : EvalCall → EvalState → Bool) 
 def heldPlanPublished (cache : ZeroArgPropertyCache) (name : String) : Nat :=
   (cache.filter (·.1.propertyName == name)).length
 
-/-- THE HELD PLAN EVENTS of one plain run, in order: `<path> <kind> <attached|served> <verdict> [<name>=<count>,…]`.
-    The attachment is read at the entry (`CellRecords.serving` empty; C# `EvaluationBudget.ServingDetached` null); the
-    verdict (`ok`, `refused <member>` for `localOnlyProperty`, otherwise `error <category>`) and the zero-argument
-    publications per property name (`zeroArgPropertyCache`) are those of the decision run from the entry state
-    (`HeldPlan.decision`), so C# reads them once the decision is made. Every value is found with one-bit replays
-    (`openReplayStops`) among the final run's candidates; a verdict outside them is `none`. Events are ordered by
-    `heldPlanClock`, its firing values found by bisection. One clock's events must be ONE plan's, its route first —
-    its executions and its callee projection need the recorded route (`NeedPlan.routeOf`) — and a clock with events of
-    two plans, or with both an execution and a callee projection, is undetermined (`none`). Two events of one kind and
-    plan at one clock would merge into one; C#'s trace then has one more, so such a case fails rather than passes. -/
-def heldPlanEvents (c : ProgramCase) : Option (List String) := do
+/-- One observed event: its plan, its kind, and `<kind> <attached|served> <verdict> [<name>=<count>,…]`. -/
+structure HeldPlanEvent where
+  plan : HeldPlan
+  kind : HeldPlanEventKind
+  text : String
+
+/-- THE HELD PLAN EVENTS of one plain run, in order, with the run's final state. The attachment is read at the entry
+    (`CellRecords.serving` empty; C# `EvaluationBudget.ServingDetached` null); the verdict (`ok`, `refused <member>` for
+    `localOnlyProperty`, otherwise `error <category>`) and the zero-argument publications per property name
+    (`zeroArgPropertyCache`) are those of the decision run from the entry state (`HeldPlan.decision`), so C# reads them
+    once the decision is made. Every value is found with one-bit replays (`heldReplayStops`) among the final run's
+    candidates; a verdict outside them is `none`. Each entry is attributed to ONE plan (`heldPlanOwner?`), and an entry
+    two plans could own that `identity` cannot attribute makes the trace undetermined (`none`). Events are ordered by
+    `heldPlanClock`, its firing values found by bisection. One clock's events must be ONE plan's, its route first — its
+    executions and its callee projection need the recorded route (`NeedPlan.routeOf`) — and a clock with events of two
+    plans, or with both an execution and a callee projection, is undetermined (`none`). Two events of one kind and plan
+    at one clock would merge into one; C#'s trace then has one more, so such a case fails rather than passes. -/
+def heldPlanTrace (identity : Bool) (c : ProgramCase) : Option (EvalState × List HeldPlanEvent) := do
   let (outcome, state) := (runResultM c.expr c.rootRows).runState EvalState.empty
   guard (state.needs.size ≤ 1024)
   let plans := heldPlans state
-  if plans.isEmpty then return []
+  if plans.isEmpty then return (state, [])
   let root ← openRunRoot? c.expr
-  let fires := fun call s => plans.any fun p => HeldPlanEventKind.all.any fun k => p.firesAt k call s
+  guard (!heldReplayStops root (heldPlanAmbiguous identity plans))
+  let fires := fun e call s => HeldPlanEventKind.all.any fun k => (heldPlanOwner? identity plans k e call s).isSome
   let clocks ← heldPlanClocks root fires 64 0 (heldPlanClock state)
   let names := (state.zeroArgPropertyCache.map (·.1.propertyName)).eraseDups.mergeSort (fun a b => decide (a ≤ b))
   let failure? : List String := match outcome with
@@ -1345,30 +1455,84 @@ def heldPlanEvents (c : ProgramCase) : Option (List String) := do
       | .localOnlyProperty owner name _ _ => ["refused " ++ name, "refused " ++ owner]
       | inner => ["error " ++ errCategory inner]
     | .ok _ => []
-  let mut out := #[]
+  let mut out : Array HeldPlanEvent := #[]
   for t in clocks do
     let mut found : List (Nat × HeldPlanEventKind) := []
     for p in plans do
       for k in HeldPlanEventKind.all do
-        let hit := fun call s => p.firesAt k call s && heldPlanClock s == t
-        if !openReplayStops root hit then continue
+        let hit := fun e call s =>
+          heldPlanClock s == t && p.firesAt k call s && heldPlanOwner? identity plans k e call s == some p.address
+        if !heldReplayStops root hit then continue
         found := found ++ [(p.address, k)]
         let attachment :=
-          if openReplayStops root (fun call s => hit call s && s.cellInputs.serving.isEmpty) then "attached" else "served"
+          if heldReplayStops root (fun e call s => hit e call s && s.cellInputs.serving.isEmpty) then "attached" else "served"
         let candidates := ["ok"] ++ failure? ++ (p.path.splitOn ".").map ("refused " ++ ·)
-        let some verdict := candidates.find? (fun v => openReplayStops root (fun call s => hit call s && (p.decision k call s).1 == v))
+        let some verdict := candidates.find? (fun v => heldReplayStops root (fun e call s => hit e call s && (p.decision k call s).1 == v))
           | failure
         let mut published := #[]
         for n in names do
           let mut count := 0
-          while openReplayStops root (fun call s => hit call s && heldPlanPublished (p.decision k call s).2.zeroArgPropertyCache n > count) do
+          while heldReplayStops root (fun e call s => hit e call s && heldPlanPublished (p.decision k call s).2.zeroArgPropertyCache n > count) do
             count := count + 1
           if count > 0 then published := published.push (n ++ "=" ++ toString count)
-        out := out.push (p.path ++ " " ++ k.text ++ " " ++ attachment ++ " " ++ verdict ++ " [" ++ String.intercalate "," published.toList ++ "]")
+        out := out.push { plan := p, kind := k,
+                          text := k.text ++ " " ++ attachment ++ " " ++ verdict ++ " [" ++ String.intercalate "," published.toList ++ "]" }
     guard (found.length ≥ 1)
     guard (found.all (·.1 == (found.head?.map (·.1)).getD 0))
     guard (!(found.any (·.2 == .exec) && found.any (·.2 == .callee)))
-  return out.toList
+  return (state, out.toList)
+
+/-- Each event with its plan's path and identity `<path>#<n>`: `n` is the plan's rank among the plans in the order of
+    their first events (C# numbers its plan objects so). -/
+def heldPlanLabels (events : List HeldPlanEvent) : List (HeldPlanEvent × String) :=
+  let order := (events.map (·.plan.address)).eraseDups
+  events.map fun e => (e, e.plan.path ++ "#" ++ toString ((order.takeWhile (· != e.plan.address)).length + 1))
+
+/-- The held plan events as `<path>#<n> <kind> <attached|served> <verdict> [<name>=<count>,…]`, attributed by cell
+    (`identity`) or by context and path text alone. -/
+def heldPlanEventsWith (identity : Bool) (c : ProgramCase) : Option (List String) := do
+  let (_, events) ← heldPlanTrace identity c
+  return (heldPlanLabels events).map fun (e, label) => label ++ " " ++ e.text
+
+/-- THE HELD PLAN EVENTS each comparable case guards: attributed by cell. -/
+def heldPlanEvents (c : ProgramCase) : Option (List String) := heldPlanEventsWith true c
+
+/-- The `open` selection an event consumed: its plan's head looked up in the plan's own context for `route` and `exec`
+    (the receiver resolution and the callee phase over the member path begin with it), and in the callee cell's own
+    recorded context for `callee` (its projection resolves the path from its head). The lookup is state-free
+    (`MemberSettled.lookup_admissions_everywhere`), so `openConsumptionOf?` recomputes from the final state exactly the
+    selection the event noted; `some none` for a structural selection, `none` (a failed guard) for an unreadable one. -/
+def heldPlanEvidence? (state : EvalState) (p : HeldPlan) (k : HeldPlanEventKind) :
+    Option (Option OpenConsumptionObservation) :=
+  let site : Option (Expr × EvalCtx) :=
+    match k with
+    | .callee =>
+      match p.callee.bind (fun c => state.needs[c]?) with
+      | some { suspension := .expression path caller _, .. } => some (path, caller)
+      | _ => none
+    | _ => some (p.receiver, p.shape.caller)
+  match site with
+  | none => none
+  | some (path, caller) =>
+    match openHeadName? path, caller.inputRecord, caller.callStack with
+    | some name, some record, owner :: _ => openConsumptionOf? state record owner name caller
+    | _, _, _ => none
+
+/-- THE ADMISSION EVIDENCE OF THE HELD PLAN EVENTS (December 2026), in event order: for each event whose head an
+    `open` provides, `<path>#<n> <kind>|` and its consumption as `openTrace` writes it — so the plain plans'
+    member-route executions and the callee cells' projections are compared at their own events. C#: the consumption
+    each event's own lookup recorded (`HeldPlanEventTrace`). -/
+def heldPlanConsumptions (c : ProgramCase) : Option (List String) := do
+  let (state, events) ← heldPlanTrace true c
+  let mut labels := #[]
+  let mut entries := #[]
+  for (e, label) in heldPlanLabels events do
+    match ← heldPlanEvidence? state e.plan e.kind with
+    | none => continue
+    | some entry =>
+      labels := labels.push (label ++ " " ++ e.kind.text)
+      entries := entries.push entry
+  return (labels.toList.zip (openTrace entries.toList)).map fun (l, t) => l ++ "|" ++ t
 
 -- Exporter cross-check (KL-07; StructuralIdentityExamples): every Lean-comparable example
 -- value was built by C# and is written here as a Lean literal; the expected text is the C#
@@ -3093,7 +3257,8 @@ def hp_19u : Expr :=
 #guard openPlainCallConsumptions hp_19u == some []
 #guard openPlainRouteConsumptions hp_19u == some []
 #guard openInvokeCalleeConsumptions hp_19u == some []
-#guard heldPlanEvents hp_19u == some ["Box.G route attached ok []", "Box.G callee attached ok []"]
+#guard heldPlanEvents hp_19u == some ["Box.G#1 route attached ok []", "Box.G#1 callee attached ok []"]
+#guard heldPlanConsumptions hp_19u == some []
 
 -- HP-19v: R-1: the same sibling establishing the cell is refused at the member access (the other row order)
 def hp_19v : Expr :=
@@ -3110,7 +3275,8 @@ def hp_19v : Expr :=
 #guard openPlainCallConsumptions hp_19v == some []
 #guard openPlainRouteConsumptions hp_19v == some []
 #guard openInvokeCalleeConsumptions hp_19v == some []
-#guard heldPlanEvents hp_19v == some ["Box.G route served refused G []"]
+#guard heldPlanEvents hp_19v == some ["Box.G#1 route served refused G []"]
+#guard heldPlanConsumptions hp_19v == some []
 
 -- HP-19w: R-1 control: the member witness correctly classified keeps S[6, 6]
 def hp_19w : Expr :=
@@ -3129,7 +3295,8 @@ def hp_19w : Expr :=
 #guard openPlainCallConsumptions hp_19w == some []
 #guard openPlainRouteConsumptions hp_19w == some []
 #guard openInvokeCalleeConsumptions hp_19w == some []
-#guard heldPlanEvents hp_19w == some ["Box.G route attached ok []", "Box.G callee attached ok []"]
+#guard heldPlanEvents hp_19w == some ["Box.G#1 route attached ok []", "Box.G#1 callee attached ok []"]
+#guard heldPlanConsumptions hp_19w == some []
 
 -- HP-19x: R-1: the same through a CALL of the local-only member as the cell's receiver
 def hp_19x : Expr :=
@@ -4436,7 +4603,6 @@ def hp_25a : Expr :=
 #guard cacheEntries hp_25a "P" == some 1
 #guard cacheEntries hp_25a "Q" == some 0
 #guard cacheTotal hp_25a == some 1
--- C# also consumed 1 open selection(s) at a plain plan's member-route execution, whose evidence these guards do not compare (OpenConsumptionTrace); heldPlanEvents compares each execution's decision.
 #guard openConsumptions hp_25a == some []
 #guard openReceiverConsumptions hp_25a == some []
 #guard openInvocationReceiverConsumptions hp_25a == some []
@@ -4445,7 +4611,8 @@ def hp_25a : Expr :=
 #guard openPlainCallConsumptions hp_25a == some []
 #guard openPlainRouteConsumptions hp_25a == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25a == some []
-#guard heldPlanEvents hp_25a == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec served refused Sub [P=1]"]
+#guard heldPlanEvents hp_25a == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 exec served refused Sub [P=1]"]
+#guard heldPlanConsumptions hp_25a == some ["Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 exec|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25a == some ["Box.Mk route=call value=err localOnlyProperty"]
 
@@ -4457,7 +4624,6 @@ def hp_25b : Expr :=
 #guard cacheEntries hp_25b "P" == some 1
 #guard cacheEntries hp_25b "Q" == some 0
 #guard cacheTotal hp_25b == some 1
--- C# also consumed 1 open selection(s) at a plain plan's member-route execution, whose evidence these guards do not compare (OpenConsumptionTrace); heldPlanEvents compares each execution's decision.
 #guard openConsumptions hp_25b == some []
 #guard openReceiverConsumptions hp_25b == some []
 #guard openInvocationReceiverConsumptions hp_25b == some []
@@ -4466,7 +4632,8 @@ def hp_25b : Expr :=
 #guard openPlainCallConsumptions hp_25b == some []
 #guard openPlainRouteConsumptions hp_25b == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25b == some []
-#guard heldPlanEvents hp_25b == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec served refused Sub [P=1]"]
+#guard heldPlanEvents hp_25b == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 exec served refused Sub [P=1]"]
+#guard heldPlanConsumptions hp_25b == some ["Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 exec|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25b == some ["Box.Mk route=call value=suspended"]
 
@@ -4478,8 +4645,6 @@ def hp_25c : Expr :=
 #guard cacheEntries hp_25c "P" == some 1
 #guard cacheEntries hp_25c "Q" == some 0
 #guard cacheTotal hp_25c == some 1
--- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
--- C# also consumed 1 open selection(s) at a plain plan's member-route execution, whose evidence these guards do not compare (OpenConsumptionTrace); heldPlanEvents compares each execution's decision.
 #guard openConsumptions hp_25c == some []
 #guard openReceiverConsumptions hp_25c == some []
 #guard openInvocationReceiverConsumptions hp_25c == some []
@@ -4488,7 +4653,8 @@ def hp_25c : Expr :=
 #guard openPlainCallConsumptions hp_25c == some []
 #guard openPlainRouteConsumptions hp_25c == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25c == some []
-#guard heldPlanEvents hp_25c == some ["Box.Mk route attached ok [P=1]", "Box.Mk callee attached ok [P=1]", "Box.Mk exec served refused Sub [P=1]"]
+#guard heldPlanEvents hp_25c == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 callee attached ok [P=1]", "Box.Mk#1 exec served refused Sub [P=1]"]
+#guard heldPlanConsumptions hp_25c == some ["Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 callee|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 exec|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25c == some ["Box.Mk route=call value=err localOnlyProperty"]
 
@@ -4500,8 +4666,6 @@ def hp_25d : Expr :=
 #guard cacheEntries hp_25d "P" == some 1
 #guard cacheEntries hp_25d "Q" == some 0
 #guard cacheTotal hp_25d == some 1
--- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
--- C# also consumed 1 open selection(s) at a plain plan's member-route execution, whose evidence these guards do not compare (OpenConsumptionTrace); heldPlanEvents compares each execution's decision.
 #guard openConsumptions hp_25d == some []
 #guard openReceiverConsumptions hp_25d == some []
 #guard openInvocationReceiverConsumptions hp_25d == some []
@@ -4510,7 +4674,8 @@ def hp_25d : Expr :=
 #guard openPlainCallConsumptions hp_25d == some []
 #guard openPlainRouteConsumptions hp_25d == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25d == some []
-#guard heldPlanEvents hp_25d == some ["Box.Mk route attached ok [P=1]", "Box.Mk callee attached ok [P=1]", "Box.Mk exec served refused Sub [P=1]"]
+#guard heldPlanEvents hp_25d == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 callee attached ok [P=1]", "Box.Mk#1 exec served refused Sub [P=1]"]
+#guard heldPlanConsumptions hp_25d == some ["Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 callee|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 exec|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25d == some ["Box.Mk route=call value=suspended"]
 
@@ -4522,8 +4687,6 @@ def hp_25e : Expr :=
 #guard cacheEntries hp_25e "P" == some 1
 #guard cacheEntries hp_25e "Q" == some 0
 #guard cacheTotal hp_25e == some 1
--- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
--- C# also consumed 1 open selection(s) at a plain plan's member-route execution, whose evidence these guards do not compare (OpenConsumptionTrace); heldPlanEvents compares each execution's decision.
 #guard openConsumptions hp_25e == some []
 #guard openReceiverConsumptions hp_25e == some []
 #guard openInvocationReceiverConsumptions hp_25e == some []
@@ -4532,7 +4695,8 @@ def hp_25e : Expr :=
 #guard openPlainCallConsumptions hp_25e == some []
 #guard openPlainRouteConsumptions hp_25e == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25e == some []
-#guard heldPlanEvents hp_25e == some ["Box.Mk route attached ok [P=1]", "Box.Mk callee attached ok [P=1]", "Box.Mk exec served refused Sub [P=1]"]
+#guard heldPlanEvents hp_25e == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 callee attached ok [P=1]", "Box.Mk#1 exec served refused Sub [P=1]"]
+#guard heldPlanConsumptions hp_25e == some ["Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 callee|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 exec|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25e == some ["Box.Mk route=call value=err localOnlyProperty"]
 
@@ -4544,8 +4708,6 @@ def hp_25f : Expr :=
 #guard cacheEntries hp_25f "P" == some 1
 #guard cacheEntries hp_25f "Q" == some 0
 #guard cacheTotal hp_25f == some 1
--- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
--- C# also consumed 1 open selection(s) at a plain plan's member-route execution, whose evidence these guards do not compare (OpenConsumptionTrace); heldPlanEvents compares each execution's decision.
 #guard openConsumptions hp_25f == some []
 #guard openReceiverConsumptions hp_25f == some []
 #guard openInvocationReceiverConsumptions hp_25f == some []
@@ -4554,7 +4716,8 @@ def hp_25f : Expr :=
 #guard openPlainCallConsumptions hp_25f == some []
 #guard openPlainRouteConsumptions hp_25f == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25f == some []
-#guard heldPlanEvents hp_25f == some ["Box.Mk route attached ok [P=1]", "Box.Mk callee attached ok [P=1]", "Box.Mk exec served refused Sub [P=1]"]
+#guard heldPlanEvents hp_25f == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 callee attached ok [P=1]", "Box.Mk#1 exec served refused Sub [P=1]"]
+#guard heldPlanConsumptions hp_25f == some ["Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 callee|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 exec|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25f == some ["Box.Mk route=call value=suspended"]
 
@@ -4574,7 +4737,8 @@ def hp_25g : Expr :=
 #guard openPlainCallConsumptions hp_25g == some []
 #guard openPlainRouteConsumptions hp_25g == some []
 #guard openInvokeCalleeConsumptions hp_25g == some []
-#guard heldPlanEvents hp_25g == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec served refused Mk [P=1]"]
+#guard heldPlanEvents hp_25g == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 exec served refused Mk [P=1]"]
+#guard heldPlanConsumptions hp_25g == some []
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25g == some ["Box.Mk route=call value=err localOnlyProperty"]
 
@@ -4594,7 +4758,8 @@ def hp_25h : Expr :=
 #guard openPlainCallConsumptions hp_25h == some []
 #guard openPlainRouteConsumptions hp_25h == some []
 #guard openInvokeCalleeConsumptions hp_25h == some []
-#guard heldPlanEvents hp_25h == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec served refused Mk [P=1]"]
+#guard heldPlanEvents hp_25h == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 exec served refused Mk [P=1]"]
+#guard heldPlanConsumptions hp_25h == some []
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25h == some ["Box.Mk route=call value=suspended"]
 
@@ -4608,7 +4773,6 @@ def hp_25i : Expr :=
 #guard cacheEntries hp_25i "P" == some 1
 #guard cacheEntries hp_25i "Q" == some 1
 #guard cacheTotal hp_25i == some 2
--- C# also consumed 1 open selection(s) at a plain plan's member-route execution, whose evidence these guards do not compare (OpenConsumptionTrace); heldPlanEvents compares each execution's decision.
 #guard openConsumptions hp_25i == some []
 #guard openReceiverConsumptions hp_25i == some []
 #guard openInvocationReceiverConsumptions hp_25i == some []
@@ -4617,7 +4781,8 @@ def hp_25i : Expr :=
 #guard openPlainCallConsumptions hp_25i == some []
 #guard openPlainRouteConsumptions hp_25i == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25i == some []
-#guard heldPlanEvents hp_25i == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec attached ok [P=1]"]
+#guard heldPlanEvents hp_25i == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 exec attached ok [P=1]"]
+#guard heldPlanConsumptions hp_25i == some ["Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 exec|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25i == some ["Box.Mk route=call value=ok"]
 
@@ -4637,7 +4802,8 @@ def hp_25j : Expr :=
 #guard openPlainCallConsumptions hp_25j == some []
 #guard openPlainRouteConsumptions hp_25j == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25j == some []
-#guard heldPlanEvents hp_25j == some ["Box.Mk route served refused Sub [P=1]"]
+#guard heldPlanEvents hp_25j == some ["Box.Mk#1 route served refused Sub [P=1]"]
+#guard heldPlanConsumptions hp_25j == some ["Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25j == some ["Box.Mk route=none value=err localOnlyProperty"]
 
@@ -4649,7 +4815,6 @@ def hp_25k : Expr :=
 #guard cacheEntries hp_25k "P" == some 1
 #guard cacheEntries hp_25k "Q" == some 0
 #guard cacheTotal hp_25k == some 1
--- C# also consumed 1 open selection(s) at a plain plan's member-route execution, whose evidence these guards do not compare (OpenConsumptionTrace); heldPlanEvents compares each execution's decision.
 #guard openConsumptions hp_25k == some []
 #guard openReceiverConsumptions hp_25k == some []
 #guard openInvocationReceiverConsumptions hp_25k == some []
@@ -4658,7 +4823,8 @@ def hp_25k : Expr :=
 #guard openPlainCallConsumptions hp_25k == some []
 #guard openPlainRouteConsumptions hp_25k == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25k == some []
-#guard heldPlanEvents hp_25k == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec attached ok [P=1]"]
+#guard heldPlanEvents hp_25k == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 exec attached ok [P=1]"]
+#guard heldPlanConsumptions hp_25k == some ["Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 exec|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25k == some ["Box.Mk route=call value=ok"]
 
@@ -4678,7 +4844,8 @@ def hp_25l : Expr :=
 #guard openPlainCallConsumptions hp_25l == some []
 #guard openPlainRouteConsumptions hp_25l == some []
 #guard openInvokeCalleeConsumptions hp_25l == some []
-#guard heldPlanEvents hp_25l == some ["Box.Mk route served refused Mk [P=1]"]
+#guard heldPlanEvents hp_25l == some ["Box.Mk#1 route served refused Mk [P=1]"]
+#guard heldPlanConsumptions hp_25l == some []
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25l == some ["Box.Mk route=none value=err localOnlyProperty"]
 
@@ -4743,7 +4910,8 @@ def hp_25o : Expr :=
 #guard openPlainCallConsumptions hp_25o == some []
 #guard openPlainRouteConsumptions hp_25o == some []
 #guard openInvokeCalleeConsumptions hp_25o == some []
-#guard heldPlanEvents hp_25o == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec served refused Mk [P=1]"]
+#guard heldPlanEvents hp_25o == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 exec served refused Mk [P=1]"]
+#guard heldPlanConsumptions hp_25o == some []
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25o == some ["Box.Mk route=call value=err localOnlyProperty"]
 
@@ -4765,7 +4933,8 @@ def hp_25p : Expr :=
 #guard openPlainCallConsumptions hp_25p == some []
 #guard openPlainRouteConsumptions hp_25p == some []
 #guard openInvokeCalleeConsumptions hp_25p == some []
-#guard heldPlanEvents hp_25p == some ["Box.Mk route served refused Mk [P=1]"]
+#guard heldPlanEvents hp_25p == some ["Box.Mk#1 route served refused Mk [P=1]"]
+#guard heldPlanConsumptions hp_25p == some []
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25p == some ["Box.Mk route=none value=err localOnlyProperty"]
 
@@ -4787,7 +4956,8 @@ def hp_25q : Expr :=
 #guard openPlainCallConsumptions hp_25q == some []
 #guard openPlainRouteConsumptions hp_25q == some []
 #guard openInvokeCalleeConsumptions hp_25q == some []
-#guard heldPlanEvents hp_25q == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec attached ok [P=1]"]
+#guard heldPlanEvents hp_25q == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 exec attached ok [P=1]"]
+#guard heldPlanConsumptions hp_25q == some []
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25q == some ["Box.Mk route=call value=ok"]
 
@@ -4809,7 +4979,8 @@ def hp_25r : Expr :=
 #guard openPlainCallConsumptions hp_25r == some []
 #guard openPlainRouteConsumptions hp_25r == some []
 #guard openInvokeCalleeConsumptions hp_25r == some []
-#guard heldPlanEvents hp_25r == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec attached ok [P=1]", "Box.Mk exec served refused Mk [P=1]"]
+#guard heldPlanEvents hp_25r == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 exec attached ok [P=1]", "Box.Mk#1 exec served refused Mk [P=1]"]
+#guard heldPlanConsumptions hp_25r == some []
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25r == some ["Box.Mk route=call value=suspended"]
 
@@ -4831,7 +5002,8 @@ def hp_25s : Expr :=
 #guard openPlainCallConsumptions hp_25s == some []
 #guard openPlainRouteConsumptions hp_25s == some []
 #guard openInvokeCalleeConsumptions hp_25s == some []
-#guard heldPlanEvents hp_25s == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec attached ok [P=1]", "Box.Mk exec attached ok [P=1]", "Box.Mk exec attached ok [P=1]"]
+#guard heldPlanEvents hp_25s == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 exec attached ok [P=1]", "Box.Mk#1 exec attached ok [P=1]", "Box.Mk#1 exec attached ok [P=1]"]
+#guard heldPlanConsumptions hp_25s == some []
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25s == some ["Box.Mk route=call value=suspended"]
 
@@ -4845,7 +5017,6 @@ def hp_25t : Expr :=
 #guard cacheEntries hp_25t "P" == some 1
 #guard cacheEntries hp_25t "Q" == some 0
 #guard cacheTotal hp_25t == some 1
--- C# also consumed 2 open selection(s) at a plain plan's member-route execution, whose evidence these guards do not compare (OpenConsumptionTrace); heldPlanEvents compares each execution's decision.
 #guard openConsumptions hp_25t == some []
 #guard openReceiverConsumptions hp_25t == some []
 #guard openInvocationReceiverConsumptions hp_25t == some []
@@ -4854,9 +5025,81 @@ def hp_25t : Expr :=
 #guard openPlainCallConsumptions hp_25t == some []
 #guard openPlainRouteConsumptions hp_25t == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_25t == some []
-#guard heldPlanEvents hp_25t == some ["Box.Mk route attached ok [P=1]", "Box.Mk exec attached ok [P=1]", "Box.Mk exec served refused Sub [P=1]"]
+#guard heldPlanEvents hp_25t == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 exec attached ok [P=1]", "Box.Mk#1 exec served refused Sub [P=1]"]
+#guard heldPlanConsumptions hp_25t == some ["Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 exec|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 exec|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25t == some ["Box.Mk route=call value=suspended"]
+
+-- HP-25u: R-1 held member call WC4: A(1) selects Box.Mk attached before B(1); P's exported evaluation then reuses A's retained binding, which recorded Mk's read of F(1)'s y, and is refused [A, exported, namedAliasReuse] before any publication
+def hp_25u : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "B") [.num 0]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.param "v"]), (.dotCall (.dotCall (.call (.resolve "Cap") [.param "v"]) "Arguments" none) "count" none)])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Mk" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Mk" (some [.num 5]))]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "A") [.num 0]), (.call (.resolve "A") [.num 1]), (.call (.resolve "B") [.num 1]), (.call (.resolve "B") [.num 2])]))
+#guard obs hp_25u == "err localOnlyProperty"
+#guard errorObs hp_25u == .matched (some { kind := "localOnlyProperty", names := ["A", "exported", "namedAliasReuse"], counts := [] })
+#guard exposureAgrees hp_25u
+#guard !exposureAgrees (eraseExposure hp_25u)
+#guard cacheEntries hp_25u "P" == some 0
+#guard cacheEntries hp_25u "Q" == some 0
+#guard cacheTotal hp_25u == some 0
+#guard openConsumptions hp_25u == some []
+#guard openReceiverConsumptions hp_25u == some []
+#guard openInvocationReceiverConsumptions hp_25u == some []
+#guard openReceiverHeadConsumptions hp_25u == some []
+#guard openReceiverHeadRepeats hp_25u == some []
+#guard openPlainCallConsumptions hp_25u == some []
+#guard openPlainRouteConsumptions hp_25u == some []
+#guard openInvokeCalleeConsumptions hp_25u == some []
+#guard heldPlanEvents hp_25u == some ["Box.Mk#1 route attached ok []"]
+#guard heldPlanConsumptions hp_25u == some []
+-- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
+#guard openPlanRouteStates hp_25u == some ["Box.Mk route=call value=suspended"]
+
+-- HP-25v: R-1 two held plans of identical text in one context: the first's route at A(1), the second's route and execution attached at B(1)[1], the first's execution under Q refused at Mk
+def hp_25v : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "B") [.num 0]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Hold" (alg ["v", "w"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v", "w"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.param "v", .param "w"]), (.dotCall (.dotCall (.call (.resolve "Cap") [.param "v"]) "Arguments" none) "count" none)])])) with requiredOwnerDepths := some [("v", some 0), ("w", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Mk" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Mk" (some [.num 5])), (.dotCall (.resolve "Box") "Mk" (some [.num 5]))]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "A") [.num 0]), (.call (.resolve "B") [.num 1]), (.call (.resolve "A") [.num 1]), (.index (.call (.resolve "B") [.num 1]) [.num 1]), (.call (.resolve "B") [.num 2])]))
+#guard obs hp_25v == "err localOnlyProperty"
+#guard errorObs hp_25v == .matched (some { kind := "localOnlyProperty", names := ["Mk", "captured"], counts := [] })
+#guard exposureAgrees hp_25v
+#guard !exposureAgrees (eraseExposure hp_25v)
+#guard cacheEntries hp_25v "P" == some 1
+#guard cacheEntries hp_25v "Q" == some 0
+#guard cacheTotal hp_25v == some 1
+#guard openConsumptions hp_25v == some []
+#guard openReceiverConsumptions hp_25v == some []
+#guard openInvocationReceiverConsumptions hp_25v == some []
+#guard openReceiverHeadConsumptions hp_25v == some []
+#guard openReceiverHeadRepeats hp_25v == some []
+#guard openPlainCallConsumptions hp_25v == some []
+#guard openPlainRouteConsumptions hp_25v == some []
+#guard openInvokeCalleeConsumptions hp_25v == some []
+#guard heldPlanEvents hp_25v == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#2 route attached ok [P=1]", "Box.Mk#2 exec attached ok [P=1]", "Box.Mk#1 exec served refused Mk [P=1]"]
+#guard heldPlanConsumptions hp_25v == some []
+#guard heldPlanEventsWith false hp_25v == none
+-- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
+#guard openPlanRouteStates hp_25v == some ["Box.Mk route=call value=err localOnlyProperty", "Box.Mk route=call value=ok"]
+
+-- HP-25w: R-1 two held plans of identical text in one context through open Lib.Sub: the same four decisions each consume Box's selection; the first's execution under Q is refused at Sub
+def hp_25w : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "B") [.num 0]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Hold" (alg ["v", "w"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v", "w"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.param "v", .param "w"]), (.dotCall (.dotCall (.call (.resolve "Cap") [.param "v"]) "Arguments" none) "count" none)])])) with requiredOwnerDepths := some [("v", some 0), ("w", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Mk" (some [.num 5])), (.dotCall (.resolve "Box") "Mk" (some [.num 5]))]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "A") [.num 0]), (.call (.resolve "B") [.num 1]), (.call (.resolve "A") [.num 1]), (.index (.call (.resolve "B") [.num 1]) [.num 1]), (.call (.resolve "B") [.num 2])]))
+#guard obs hp_25w == "err localOnlyProperty"
+#guard errorObs hp_25w == .matched (some { kind := "localOnlyProperty", names := ["Sub", "captured"], counts := [] })
+#guard exposureAgrees hp_25w
+#guard !exposureAgrees (eraseExposure hp_25w)
+#guard cacheEntries hp_25w "P" == some 1
+#guard cacheEntries hp_25w "Q" == some 0
+#guard cacheTotal hp_25w == some 1
+#guard openConsumptions hp_25w == some []
+#guard openReceiverConsumptions hp_25w == some []
+#guard openInvocationReceiverConsumptions hp_25w == some []
+#guard openReceiverHeadConsumptions hp_25w == some []
+#guard openReceiverHeadRepeats hp_25w == some []
+#guard openPlainCallConsumptions hp_25w == some []
+#guard openPlainRouteConsumptions hp_25w == some ["A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
+#guard openInvokeCalleeConsumptions hp_25w == some []
+#guard heldPlanEvents hp_25w == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#2 route attached ok [P=1]", "Box.Mk#2 exec attached ok [P=1]", "Box.Mk#1 exec served refused Sub [P=1]"]
+#guard heldPlanConsumptions hp_25w == some ["Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#2 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#2 exec|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 exec|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
+#guard heldPlanEventsWith false hp_25w == none
+-- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
+#guard openPlanRouteStates hp_25w == some ["Box.Mk route=call value=err localOnlyProperty", "Box.Mk route=call value=ok"]
 
 -- HP-26a: R-1 receiver head through a prefix: the route of Lib.Box.Mk(0) resolves the path from Lib through open Pkg.Sub, cold, with the step Sub
 def hp_26a : Expr :=
@@ -5042,7 +5285,8 @@ def hp_26j : Expr :=
 #guard openPlainCallConsumptions hp_26j == some []
 #guard openPlainRouteConsumptions hp_26j == some ["A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 #guard openInvokeCalleeConsumptions hp_26j == some []
-#guard heldPlanEvents hp_26j == some ["R.Algorithm route served refused Sub []"]
+#guard heldPlanEvents hp_26j == some ["R.Algorithm#1 route served refused Sub []"]
+#guard heldPlanConsumptions hp_26j == some ["R.Algorithm#1 route|A|R|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 
 -- HP-26k: R-1 name invocation receivers: Both(f, g) = g + f reads R2 (Sel's level) before R (Sel's level, then F's), each twice
 def hp_26k : Expr :=
@@ -5554,7 +5798,8 @@ def hp_32g : Expr :=
 #guard cacheEntries hp_32g "P" == some 0
 #guard cacheEntries hp_32g "Q" == some 0
 #guard cacheTotal hp_32g == some 0
-#guard heldPlanEvents hp_32g == some ["Box.Algorithm route attached ok []"]
+#guard heldPlanEvents hp_32g == some ["Box.Algorithm#1 route attached ok []"]
+#guard heldPlanConsumptions hp_32g == some []
 
 -- HP-32h: Example(y) control: the held (Box.Algorithm)(5) over k / y has one argument at Example(0)
 def hp_32h : Expr :=
@@ -6987,24 +7232,36 @@ def hp_41c : Expr :=
 #guard openPlainRouteOrder hp_27c == some ["R", "R2", "R"]
 #guard openPlainRouteOrder hp_27c != some ["R2", "R", "R"]
 
--- R-1 held plan events: each list below differs from a witness's heldPlanEvents trace by one mutation,
--- and Lean's trace is none of them.
+-- R-1 held plan events: each list below differs from a witness's heldPlanEvents trace, or from its
+-- heldPlanConsumptions evidence, by one mutation, and Lean's list is none of them.
 -- HP-25o: the late execution attached
-#guard heldPlanEvents hp_25o != some ["Box.Mk route attached ok [P=1]", "Box.Mk exec attached refused Mk [P=1]"]
+#guard heldPlanEvents hp_25o != some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 exec attached refused Mk [P=1]"]
 -- HP-25o: the late execution admitted (the route's admission reused)
-#guard heldPlanEvents hp_25o != some ["Box.Mk route attached ok [P=1]", "Box.Mk exec served ok [P=1]"]
+#guard heldPlanEvents hp_25o != some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 exec served ok [P=1]"]
 -- HP-25o: no execution selects the member again
-#guard heldPlanEvents hp_25o != some ["Box.Mk route attached ok [P=1]"]
+#guard heldPlanEvents hp_25o != some ["Box.Mk#1 route attached ok [P=1]"]
 -- HP-25o: P not yet published at the execution
-#guard heldPlanEvents hp_25o != some ["Box.Mk route attached ok [P=1]", "Box.Mk exec served refused Mk []"]
+#guard heldPlanEvents hp_25o != some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 exec served refused Mk []"]
 -- HP-25p: the first selection attached
-#guard heldPlanEvents hp_25p != some ["Box.Mk route attached refused Mk [P=1]"]
+#guard heldPlanEvents hp_25p != some ["Box.Mk#1 route attached refused Mk [P=1]"]
 -- HP-25c: the execution before the callee projection
-#guard heldPlanEvents hp_25c != some ["Box.Mk route attached ok [P=1]", "Box.Mk exec served refused Sub [P=1]", "Box.Mk callee attached ok [P=1]"]
+#guard heldPlanEvents hp_25c != some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 exec served refused Sub [P=1]", "Box.Mk#1 callee attached ok [P=1]"]
 -- HP-25t: one execution per plan, not per invocation
-#guard heldPlanEvents hp_25t != some ["Box.Mk route attached ok [P=1]", "Box.Mk exec served refused Sub [P=1]"]
+#guard heldPlanEvents hp_25t != some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 exec served refused Sub [P=1]"]
 -- HP-25t: the second execution refused at the member, not at the open's step
-#guard heldPlanEvents hp_25t != some ["Box.Mk route attached ok [P=1]", "Box.Mk exec attached ok [P=1]", "Box.Mk exec served refused Mk [P=1]"]
+#guard heldPlanEvents hp_25t != some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 exec attached ok [P=1]", "Box.Mk#1 exec served refused Mk [P=1]"]
+-- HP-25v: the two plans merged into one (attributed by path text)
+#guard heldPlanEvents hp_25v != some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 exec attached ok [P=1]", "Box.Mk#1 exec served refused Mk [P=1]"]
+-- HP-25v: the two executions attributed to each other's plans
+#guard heldPlanEvents hp_25v != some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#2 route attached ok [P=1]", "Box.Mk#1 exec attached ok [P=1]", "Box.Mk#2 exec served refused Mk [P=1]"]
+-- HP-25c: the callee projection's consumption left out
+#guard heldPlanConsumptions hp_25c != some ["Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 exec|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
+-- HP-25t: one consumption per plan, not per execution
+#guard heldPlanConsumptions hp_25t != some ["Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 exec|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
+-- HP-25w: the second plan's consumptions attributed to the first
+#guard heldPlanConsumptions hp_25w != some ["Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 exec|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#1 exec|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
+-- HP-25w: the executions' consumptions left out
+#guard heldPlanConsumptions hp_25w != some ["Box.Mk#1 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0", "Box.Mk#2 route|A|Box|Lib.Sub|exported@|Lib.Sub:Lib.Sub[captured(y)]@0"]
 
 /--
 Machine-checked comparable partition count: the id list is built by the loop that emits the guards
@@ -7259,6 +7516,9 @@ def comparableCaseIds : List String := [
   "HP-25r",
   "HP-25s",
   "HP-25t",
+  "HP-25u",
+  "HP-25v",
+  "HP-25w",
   "HP-26a",
   "HP-26b",
   "HP-26c",
@@ -7424,7 +7684,7 @@ def comparableCaseIds : List String := [
   "HP-41b",
   "HP-41c"
 ]
-#guard comparableCaseIds.length == 412
+#guard comparableCaseIds.length == 415
 
 /--
 Machine-checked known-divergence partition count (each reviewed case pinned on both sides).
@@ -7434,5 +7694,5 @@ def divergentCaseIds : List String := [
 ]
 #guard divergentCaseIds.length == 0
 
--- 412 comparable cases, 0 known divergences.
+-- 415 comparable cases, 0 known divergences.
 end HostParentDifferential

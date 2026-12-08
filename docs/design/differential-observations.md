@@ -736,7 +736,8 @@ callee-cell projection at `Other`. The C# traces also retain plain plans' member
 executions. Lean's plan-state guards distinguish a recorded route and a refused VALUE,
 but do not reconstruct the order of those plain-plan executions; since 2026-12-07 the
 held plan events order them, with the route's classification and the callee-cell projection
-of HP-25c…f, and compare each decision, not its open evidence (§ The held plan events below).
+of HP-25c…f, and compare each decision, and since 2026-12-08 each event's open evidence
+(`heldPlanConsumptions`; § Plan identity and the events' admission evidence below).
 
 **C#.** `EvaluationObservations.OpenSelections` (`OpenSelectionObservations`) is
 an opt-in, bounded, synchronized recorder that keeps strings, serials and receiver ordinals only.
@@ -1010,7 +1011,7 @@ refuse the schedules of HP-25a…h, which became comparable cases. The repeat of
 link's dotted receiver is compared (`openReceiverHeadRepeats`, every guarded case;
 `ReceiverHeads_EachMemberRouteExecutionConsumesItsHeadAgain_InBothEngines`), a plain plan's
 repeats are recorded in C# at `PlainRouteRepeat` (`EarlyRoute_EachExecutionSelectsTheHeldMemberAgain`;
-each execution's decision compared since 2026-12-07, § The held plan events),
+each execution's decision compared since 2026-12-07, § The held plan events, and its evidence since 2026-12-08),
 and the source witnesses W, WC1, WC2 and a repeated invocation are corpus cases HP-25o…t
 (`evaluator-and-hosting.md` § Detached evaluation of exported properties, "THE HELD MEMBER
 CALL"). The rest of this subsection is the evidence as it stood before the decision.
@@ -1151,6 +1152,8 @@ payload and position are unchanged (`RetainedCellReuseMessageTests`).
 `NamedAliasReuse`, so its payload is `[A, exported, namedAliasReuse]` and its message ends
 ``Cannot reuse the binding of exported alias 'A' here because it depends on an input from an enclosing call.``;
 WC1's access of `Mk` keeps the default reason. The table above records the 2026-12-02 re-run.)*
+*(2026-12-08: WC4 is tracked as the comparable host-parent case HP-25u, which pins that payload
+and no publication in both engines; § Plan identity and the events' admission evidence.)*
 
 *Static exposure and returned callables (owner decision recorded 2026-12-06, Option K).*
 Classify a property's exposure from the names, member paths and opens its declaration
@@ -1270,7 +1273,11 @@ are recorded and their evidence not compared (their decisions are, § The held p
 12 were: HP-24f's two plain supplied calls and the route classifications of HP-25i/j/k/m/n
 and HP-26i/j/k/l. Until the owner decision of 2026-12-05 the eight reviewed divergences
 HP-25a…h were outside the comparable partition and compared no trace; with the source
-witnesses HP-25o…t they added 14 guarded cases.
+witnesses HP-25o…t they added 14 guarded cases. *(2026-12-08: HP-25u/v/w bring the guarded cases to 144;
+HP-25w adds two plain route heads and two member-route executions, so the plain route-head site has 26
+consumptions and 30 steps and twelve executions are recorded. Those twelve and the four callee projections are
+now compared with their held plan events, `heldPlanConsumptions`, beside 13 route heads; the ratchet requires the
+held events to account for every `PlainRouteRepeat` and `Other` consumption.)*
 The supplied-name cases cover:
 - cold and memoized levels: HP-22b/c and HP-22e/f;
 - an unrelated target and a consulted level that does not decide: HP-22g/h/j;
@@ -1565,9 +1572,9 @@ orders by are covered by kernel theorems — a replay is the ordinary run at the
 until it stops, and it stops exactly when no ordinary derivation avoids its stop points
 (*The replay's prefix property* above) — and the order argument rests on those theorems,
 the traces' and the invoke site's pins, and the stated event positions; there is no theorem about the order itself.
-The comparison excludes the open evidence of plain plans' member-route executions (their decisions are
-compared as held plan events) and the other consuming sites — a list element's call, the head of a
-dotted plan's callee path projected after `.Algorithm` or a loop's setup, other callee and value lookups,
+The open evidence of held plans' member-route executions and callee projections is compared with their events
+(`heldPlanConsumptions`, since 2026-12-08). The comparison excludes the other consuming sites — a list element's
+call, other callee and value lookups,
 other receiver heads, `.string` receivers, alias steps and other route decisions — or on
 programs outside the corpus. It says nothing about whether the notes are ALL the input reads of
 a cell's computation (R-1 completeness stays unproved). Q-59 and the open half of E-22
@@ -1619,10 +1626,76 @@ and HP-25t: a changed attachment, verdict or publications, a dropped execution, 
 execution swapped. Without the new receiver-failure report, seven of the twelve `HeldPlanEventTraceTests` fail,
 because the refusals at `Sub` are receiver steps.
 
-Limits. Candidates are matched by context fingerprint and path text, not by identity. Two plans with the same
-receiver text in one context could share `route` or `exec` entries. Two events of one kind and plan at one clock
-would merge, which C#'s longer trace would expose. The open evidence of the executions is not compared. Like the
-other traces, the comparison is a finite differential over the corpus, not a theorem.
+Limits as of 2026-12-07. Candidates were matched by context fingerprint and path text, not by identity. Two plans
+with the same receiver text in one context could share `route` or `exec` entries. Two events of one kind and plan at
+one clock would merge, which C#'s longer trace would expose. The open evidence of the executions was not compared.
+Like the other traces, the comparison is a finite differential over the corpus, not a theorem. The first and third
+limits are closed below.
+
+### Plan identity and the events' admission evidence (2026-12-08)
+
+*Two cells of one text.* HP-25v (`TwoHeldPlansWitness`) supplies two written `Box.Mk(5)` to one call,
+`Hold(Box.Mk(5), Box.Mk(5))`, inside `F`'s held `Sel(0)`: two plan cells of one context fingerprint and one path
+text, so that once both record the member route each execution's entry matches both. Under the rows
+`B(7), A(0), B(1), A(1), B(1)[1], B(2)` C# classifies both plans attached, executes the plan classified second
+attached, and then executes the other while `Q` is served, refused at `Mk`. HP-25w is the same program through
+`open Lib.Sub`, refused at `Sub`. Both runs fail with `P` published once and `Q` never. The attribution of
+2026-12-07 cannot tell the two plans apart: with a context and a path text matching both, it was undetermined
+(`none`), so it could not compare these witnesses at all.
+
+*How each event is attributed.* C# attributes each callback by reference: one `Evaluator.InvocationPlan` per plan
+cell. Lean now attributes each entry to a CELL. The replay `heldBreakAt` is `openBreakAt` that also passes down
+the cells the enclosing recursive calls are about (`heldCallAddress?`: the cell whose VALUE is demanded or computed,
+whose argument view is read, or whose call reference is invoked or projected, and the start cell of a projection,
+link or captured callee). Its predicate reads that list and nothing else changes: `heldBreakAt_forget` proves that a
+predicate ignoring the list makes it `openBreakAt`, and `heldBreakAt_approx` that every answer is the ordinary
+answer at the same fuel or the incomplete outcome (both in the generated artifact, checked by the kernel, with the
+standard axioms only). An
+entry is the event of the ONLY plan whose context, path text and route state match it, or, when two match, of the
+one whose cell the innermost enclosing call names. A plan's route is classified and its member route executed
+inside one of `demandNeedRecursive`, `evalSuppliedAt`, `argumentViewCells`, `evalArgumentViewBuiltin`,
+`invokeCallReferenceValue` or `algorithmOfValue` over its own address, so its own cell is innermost among the
+candidates. An entry that two plans match and no enclosing call settles makes the trace `none`
+(`heldPlanAmbiguous`), so a misattribution cannot pass silently. Both engines label a plan `<path>#<n>`, `n` its
+rank in the order of the plans' first events, so the events compare as `Box.Mk#1 route …`. HP-25v's trace is
+`Box.Mk#1 route attached ok [P=1]`, `Box.Mk#2 route attached ok [P=1]`, `Box.Mk#2 exec attached ok [P=1]`,
+`Box.Mk#1 exec served refused Mk [P=1]`; HP-25w's ends `refused Sub`. The context-and-text attribution is kept as
+`heldPlanEventsWith false`, and the artifact guards that it is `none` on HP-25v/w. Those two are the reviewed
+`HeldPlanEventTrace.SharedTextWitnesses`, required to be exactly the comparable cases whose events name two plans
+of one path (`SharedTextWitnesses_AreTheCasesWithTwoPlansOfOnePath`). The mutation guards add the two plans
+merged into one (the attribution by text) and each execution attributed to the other plan with both route labels fixed.
+
+*Ordered admission evidence on both paths.* Every case with held plan events also guards `heldPlanConsumptions`:
+for each event whose head an `open` provides, `<path>#<n> <kind>|` and the consumption as `openTrace` writes it.
+C# joins each event to the consumption its own lookup recorded, the last one recorded since the previous
+observation callback, at `PlainRouteHead` (route), `PlainRouteRepeat` (exec) or `Other` (callee), of the plan's head
+name. The recorder refuses a run in which a plan's events disagree on consuming the head, or in which its route and
+executions consumed under different plain ordinals. Lean recomputes each event's selection from the final state,
+state-free (`openConsumptionOf?`; `MemberSettled.lookup_admissions_everywhere`): the plan's head in the plan's
+context for `route` and `exec`, and the callee cell's head in that cell's recorded context for `callee`. This
+compares, on the plain repeat path and on the callee projection path, the evidence the earlier traces only
+recorded: HP-25c…f (`route`, `callee`, `exec`), HP-25a/b/i/k (`route`, `exec`), HP-25j and HP-26j (`route` alone), HP-25t (one
+entry per execution) and HP-25w (two plans, each entry under its own plan); every refused execution's evidence includes its refused step
+`Lib.Sub:Lib.Sub[captured(y)]`. In the corpus every `PlainRouteRepeat` and every `Other` consumption is a held
+event's (`FidelityRatchet_EveryR1FamilyCaseGuardsItsOpenConsumptions`), so the generated comments no longer report
+them as uncompared. Four mutation guards pin HP-25c's projection dropped, HP-25t's one entry per plan, and HP-25w's
+second plan relabelled or its executions dropped.
+
+*WC4 in the corpus.* HP-25u is WC4 of the tracked replay (`witness.kat` with `B(1)` and `A(1)` exchanged): both
+engines refuse with `localOnlyProperty [A, exported, namedAliasReuse]` and publish nothing (`P` 0, `Q` 0, total 0;
+`HeldMemberCallSourceWitnesses_BothEnginesObserveTheReviewedOutcomes`). Its one held event is the held dot form's
+member-route selection at `A(1)`, `Box.Mk#1 route attached ok []`, and no execution follows. That selection is a
+consumption of `Mk`, recorded on `A`'s cell, which is why `P`'s reuse of `A` is refused. A mere classification is
+different: the argumentless `.Algorithm` route check records nothing. The portable controls of that rule draw the
+same line: `algorithm-route-argument-count-permits-binding-reuse` (HP-32a) only classifies and lets `P` reuse `A`,
+while `algorithm-route-value-use-refuses-binding-reuse` (HP-32f) and `algorithm-route-dot-form-refuses-binding-reuse`
+(HP-32g, the `.Algorithm` counterpart of WC4's dot form) consume the member and are refused with WC4's payload
+(`docs/constitution/decision-lineages.md`, R-1, *the `.Algorithm` route check records nothing*).
+
+Limits. Identity covers the entries the corpus exercises. An entry whose enclosing cells name neither candidate,
+for instance a classification decoded through a link, is still undetermined rather than attributed. The positions of
+the events remain stated, not proved, and two events of one kind and plan at one clock would still merge. The
+evidence comparison is finite, over the corpus.
 
 ## Alias-study source witnesses (HP-29…31, 2026-12-04)
 
