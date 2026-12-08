@@ -1523,6 +1523,7 @@ public static class KatLang.KatLangEngine
 
 public sealed class KatLang.KatLangError
   property public KatLang.KatLangErrorCode Code { get; }
+  property public KatLang.EvalError? InnermostEvalError { get; }
   property public bool IsResourceLimit { get; }
   property public string Message { get; }
   property public KatLang.EvalError? Source { get; }

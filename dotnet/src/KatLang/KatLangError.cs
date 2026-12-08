@@ -3,8 +3,8 @@ namespace KatLang;
 /// <summary>
 /// Unified public error type representing parse, evaluation, and display-rendering errors.
 /// <see cref="Message"/> is the human-readable rendering; the supported host
-/// classification channel is <see cref="Code"/> (with <see cref="Source"/> and
-/// <see cref="IsResourceLimit"/> for structured access), never message text.
+/// classification channel is <see cref="Code"/> (with <see cref="InnermostEvalError"/>,
+/// <see cref="Source"/> and <see cref="IsResourceLimit"/> for structured access), never message text.
 /// </summary>
 public sealed class KatLangError
 {
@@ -50,9 +50,43 @@ public sealed class KatLangError
     /// through <see cref="Code"/>. This preserves the pre-existing public error
     /// hierarchy exactly; it does not add a deep-immutability guarantee to
     /// caller-supplied <see cref="IReadOnlyList{T}"/> payloads or reconstruct
-    /// them with different backing identity.
+    /// them with different backing identity. <see cref="InnermostEvalError"/> is the
+    /// error beneath its <see cref="EvalError.WithContext"/> frames.
     /// </summary>
     public EvalError? Source { get; }
+
+    /// <summary>
+    /// The error beneath every <see cref="EvalError.WithContext"/> frame of <see cref="Source"/>: the
+    /// failure's own structured payload, such as the <see cref="EvalError.LocalOnlyProperty"/> of a
+    /// refused alias reuse with its <see cref="EvalError.LocalOnlyProperty.Reason"/>, without walking
+    /// <see cref="EvalError.WithContext.Inner"/>.
+    /// <list type="bullet">
+    /// <item>When <see cref="Source"/> is a context frame, this is the original instance its innermost
+    /// frame wraps (the same object a walk of <see cref="EvalError.WithContext.Inner"/> reaches, not a
+    /// copy), never a context frame.</item>
+    /// <item>When <see cref="Source"/> is not a context frame, this is <see cref="Source"/> itself. A
+    /// display-length failure (<see cref="DisplayRendering.LimitError"/>) is such an error: both members are its
+    /// <see cref="EvalError.DisplayLengthLimitExceeded"/>, whose <see cref="EvalError.DisplayLengthLimitExceeded.Limit"/>
+    /// is the limit the rendering enforced.</item>
+    /// <item><see langword="null"/> exactly when <see cref="Source"/> is <see langword="null"/>: an error projected
+    /// from a front-end <see cref="Diagnostic"/>, such as every error of a <see cref="RunResult.ParseFailure"/>,
+    /// has no evaluation payload. <see cref="Code"/> classifies it and <see cref="Span"/> locates it.</item>
+    /// </list>
+    /// <para>Use <see cref="Code"/> to classify; for an evaluation error it equals the
+    /// <see cref="EvalError.Code"/> of the error this property returns. Use this property for the payload of that
+    /// classification. Use <see cref="Source"/> for the complete error: the chain of context frames with their
+    /// contexts and spans, which <see cref="Message"/> renders, and the value to compare or rebuild. Use
+    /// <see cref="Span"/> for the location in the document. The innermost error's own <see cref="EvalError.Span"/>
+    /// positions the failing operation when it has one, can be absent, and can differ from <see cref="Span"/>,
+    /// which is <see cref="Source"/>'s span. The innermost error can be an instance of a variant internal to
+    /// KatLang, as <see cref="Source"/> can, so a switch over it keeps a catch-all arm.</para>
+    /// <para>It reads the error the outermost frame recorded when it was built, so every read takes constant
+    /// work and constant stack space at any nesting depth, allocates nothing and returns the same instance.
+    /// It changes nothing: <see cref="Source"/> keeps the original error with its complete context chain,
+    /// and <see cref="Code"/>, <see cref="Span"/>, <see cref="Message"/> and <see cref="IsResourceLimit"/>
+    /// are unchanged.</para>
+    /// </summary>
+    public EvalError? InnermostEvalError => Source?.UnwrapContext();
 
     private readonly Diagnostic? _diagnostic;
 

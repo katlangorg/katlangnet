@@ -7,15 +7,17 @@ namespace KatLang.Tests;
 /// semantic, API or equality change). Every <see cref="EvalError.WithContext"/> records the error below
 /// all of its frames from its inner error's own record, so <see cref="EvalError.UnwrapContext"/> — the
 /// one door of <see cref="EvalError.IsResourceLimit"/>, <see cref="EvalError.IsHostTermination"/>,
-/// <see cref="EvalError.IsTerminalForRun"/>, <see cref="EvalError.Code"/> and the evaluator's Q-36
-/// readers — answers in constant work. Those classifications are asked once per level a failure leaves,
-/// and walking the chain for each answer made unwinding a deep failure quadratic in its depth.
+/// <see cref="EvalError.IsTerminalForRun"/>, <see cref="EvalError.Code"/>, the evaluator's Q-36
+/// readers and the public <see cref="KatLangError.InnermostEvalError"/> — answers in constant work. Those
+/// classifications are asked once per level a failure leaves, and walking the chain for each answer made
+/// unwinding a deep failure quadratic in its depth.
 ///
 /// <para>Here: the record is the terminal the walk finds, for every frame of every host-built chain
 /// (both constructors, null inner errors and contexts included); every copy keeps or recomputes it
 /// (<c>with</c> copies of the span or a runtime slot, <see cref="EvalError.WithContext.WithInner"/>,
-/// the Q-36 rebuilds), never changing the source; and classifying a 200,000-frame chain reads none of
-/// its frames (<see cref="ContextChainReadTestSeam"/>), while the one nesting rebuild reads each frame once.
+/// the Q-36 rebuilds), never changing the source; classifying a 200,000-frame chain reads none of
+/// its frames (<see cref="ContextChainReadTestSeam"/>), while the one nesting rebuild reads each frame once;
+/// and the facade's innermost error is the recorded instance, read without a frame read at every depth.
 /// The record's place in record equality and hashing is pinned by
 /// <see cref="EvalErrorRecordEqualityTests"/>.</para>
 /// </summary>
@@ -202,6 +204,44 @@ public class ContextFrameTerminalRecordTests
         observation.Dispose();
         _ = WalkedTerminal(ordinary);
         Assert.Equal(depth, observation.Reads);
+    }
+
+    [Fact]
+    public void TheFacadesInnermostError_IsTheRecordedInstance_AndReadsNoFrame_AtAnyDepth()
+    {
+        // KatLangError.InnermostEvalError reads the outermost frame's record, so it returns the instance the walk
+        // finds without reading a frame, at every depth. Projecting a chain formats its message, which walks it,
+        // so the facades are built before the observation opens.
+        var refusal = new EvalError.LocalOnlyProperty("an enclosing call", "alias", PropertyExposure.LocalOnlyConditionalAlgorithm)
+        {
+            Reason = LocalOnlyPropertyReason.UnnamedAliasReuse,
+        };
+        int[] depths = [1, 1_000, 200_000];
+        var chains = depths.Select(depth => Chain(refusal, depth)).ToArray();
+        var facades = chains.Select(KatLangError.FromEvalError).ToArray();
+        var unwrapped = KatLangError.FromEvalError(refusal);
+        foreach (var chain in chains)
+            Assert.Same(refusal, WalkedTerminal(chain));
+
+        using (var reads = ContextChainReadTestSeam.Activate())
+        {
+            for (var index = 0; index < chains.Length; index++)
+            {
+                Assert.Same(refusal, facades[index].InnermostEvalError);
+                Assert.Same(refusal, facades[index].InnermostEvalError);
+                Assert.Same(chains[index], facades[index].Source);
+            }
+
+            Assert.Same(refusal, unwrapped.InnermostEvalError);
+            Assert.Same(unwrapped.Source, unwrapped.InnermostEvalError);
+            Assert.True(reads.Reads == 0, $"reading the innermost error of up to {depths[^1]} frames read {reads.Reads} frames");
+        }
+
+        // A frame around a null inner error records no terminal, and projecting it fails as before, so no facade is
+        // built over it: a facade whose Source is set always has an innermost error.
+        var nullInner = new EvalError.WithContext("empty", null!);
+        Assert.ThrowsAny<Exception>(() => KatLangError.FromEvalError(nullInner));
+        Assert.ThrowsAny<Exception>(() => KatLangError.FromEvalError(new EvalError.WithContext(new CallContext("over null"), nullInner)));
     }
 
     [Fact]

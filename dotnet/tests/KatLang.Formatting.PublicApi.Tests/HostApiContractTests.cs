@@ -587,6 +587,7 @@ public class HostApiContractTests
             "T:KatLang.KatLangError",
             "P:KatLang.KatLangError.Message",
             "P:KatLang.KatLangError.Code",
+            "P:KatLang.KatLangError.InnermostEvalError",
             "T:KatLang.KatLangException",
             "T:KatLang.DiagnosticSeverity",
             "T:KatLang.Parser",
