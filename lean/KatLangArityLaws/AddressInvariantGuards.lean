@@ -29,57 +29,87 @@ Two kinds of evidence, complementing (never replacing) the universal theorems of
   are FALSE over `StateValid`); on whole programs every final state passes `invOk`, the
   clause-by-clause executable reading of `Inv` (every address a cell, activation, cache entry or
   alias cell holds is below the heap size; collector members precede their collector).
-* **The reading is exact for results** (kernel theorem `resultOk_iff`): `resultOk n r` holds exactly
-  when every address `Mentions r` names is below `n` — call references, argument views, deferred list
-  positions and both cells of every pending candidate, at any depth of sequence and list values —
-  so the result clauses of `invOk` decide `RV`. Lazy-collection controls put in-range and
-  out-of-range positions and candidates, nested in lists and sequences, in every place an `Inv`
-  state stores a `Result` and in a real final state; whole runs that retain deferred positions and
-  pending lists pass. The negative controls (`readyDeferred_not_inv`,
-  `activationPendingPosition_not_inv`, `cachePendingVerdict_not_inv`) are states outside `Inv`
-  that the former catch-all `| _ => true` reading accepted.
+* **The reading is exact** (kernel theorems `resultOk_iff`, `invOk_iff`): `resultOk n r` holds
+  exactly when every address `Mentions r` names is below `n` — call references, argument views,
+  deferred list positions and both cells of every pending candidate, at any depth of sequence and
+  list values — and `invOk s` holds exactly when `Inv s` does, clause by clause, so every final
+  state that passes `invOk` is an `Inv` state (`invOk_sound`). `fullState_inv` and `fault_not_inv`
+  decide, in the kernel, a state that populates every clause with nested deferred positions or
+  pending candidates in each result-bearing field, and one single-address fault per clause.
+  Lazy-collection controls put in-range and out-of-range positions and candidates, nested in lists
+  and sequences, in every place an `Inv` state stores a `Result` and in a real final state; whole
+  runs that retain deferred positions and pending lists pass. The negative controls
+  (`readyDeferred_not_inv`, `activationPendingPosition_not_inv`, `cachePendingVerdict_not_inv`)
+  are states outside `Inv` that the former catch-all `| _ => true` reading of results accepted.
 -/
 
 namespace KatLang.AddressInvariantGuards
 
 /-! ## The executable reading of `Inv` -/
 
+mutual
 /-- `RV`: every need address the result carries (`Mentions`) is below `n` — a call reference, an
     argument view, a deferred list position and BOTH cells (position and verdict) of every pending
     candidate, at any depth of sequence and list values. One arm per `Result` constructor, no
-    catch-all: a new constructor must be classified here. `resultOk_iff` proves the reading exact. -/
+    catch-all: a new constructor must be classified here. Structurally recursive (through
+    `resultsOk`), so the kernel evaluates it (`decide`). `resultOk_iff` proves the reading exact. -/
 def resultOk (n : Nat) : Result → Bool
   | .callRef a => decide (a < n)
   | .argView a => decide (a < n)
   | .deferred a => decide (a < n)
   | .pendingList cs => cs.all fun c => decide (c.1 < n) && decide (c.2 < n)
-  | .sequenceValue xs => xs.attach.all fun ⟨x, _⟩ => resultOk n x
-  | .listValue xs => xs.attach.all fun ⟨x, _⟩ => resultOk n x
+  | .sequenceValue xs => resultsOk n xs
+  | .listValue xs => resultsOk n xs
   | .atom _ | .str _ | .bool _ => true
 
+/-- `resultOk` of every item of a sequence or list value (`resultsOk_eq_all`). -/
+def resultsOk (n : Nat) : List Result → Bool
+  | [] => true
+  | x :: xs => resultOk n x && resultsOk n xs
+end
+
+theorem resultsOk_eq_all (n : Nat) : (xs : List Result) → resultsOk n xs = xs.all (resultOk n)
+  | [] => rfl
+  | x :: xs => by rw [resultsOk, List.all_cons, resultsOk_eq_all n xs]
+
+/-- `OptAddr`: a recorded address, if any, is below `n`. -/
 def optOk (n : Nat) : Option Nat → Bool
   | some a => decide (a < n)
   | none => true
 
-/-- `CellV` at address `a` (plus the collector order of `ValidCollectorHeap`). -/
-def cellOk (n a : Nat) (c : NeedCell) : Bool :=
-  (match c.suspension with
-    | .expression _ caller values =>
-      caller.needEnv.all (fun p => decide (p.2 < n)) && values.all (fun p => resultOk n p.2)
-    | .collector slice => slice.all (fun b => decide (b < a))
-    | .applied _ cells caller values _ =>
-      cells.all (fun p => decide (p.1 < n)) && caller.needEnv.all (fun p => decide (p.2 < n)) &&
-        values.all (fun p => resultOk n p.2)
-    | .ready v => resultOk n v.1) &&
-  (match c.state with
-    | .completed (.ok r) => resultOk n r.1
-    | _ => true) &&
-  (match c.plan with
-    | .prepared (.ok cells) => cells.all (fun p => decide (p.1 < n))
-    | _ => true) &&
-  optOk n c.callee && optOk n c.receiver
+/-- `SuspV` of the suspension stored at address `a`, with the collector order of
+    `ValidCollectorHeap`: a collector's members precede it (and so lie below `n`, since `a < n`).
+    One arm per `NeedSuspension` constructor, no catch-all. -/
+def suspOk (n a : Nat) : NeedSuspension → Bool
+  | .expression _ caller values =>
+    caller.needEnv.all (fun p => decide (p.2 < n)) && values.all (fun p => resultOk n p.2)
+  | .collector slice => slice.all (fun b => decide (b < a))
+  | .applied _ cells caller values _ =>
+    cells.all (fun p => decide (p.1 < n)) && caller.needEnv.all (fun p => decide (p.2 < n)) &&
+      values.all (fun p => resultOk n p.2)
+  | .ready v => resultOk n v.1
 
-/-- Every clause of `Inv`. -/
+/-- `StateV`: a completed VALUE. One arm per state and outcome, no catch-all. -/
+def stateOk (n : Nat) : NeedState → Bool
+  | .completed (.ok r) => resultOk n r.1
+  | .completed (.error _) => true
+  | .suspended => true
+  | .evaluating => true
+
+/-- `PlanV`: a prepared plan supply. One arm per supply and outcome, no catch-all. -/
+def planOk (n : Nat) : NeedPlanSupply → Bool
+  | .prepared (.ok cells) => cells.all (fun p => decide (p.1 < n))
+  | .prepared (.error _) => true
+  | .unprepared => true
+  | .preparing => true
+
+/-- `CellV` at address `a` (plus the collector order of `ValidCollectorHeap`). The CALLABLE state,
+    the route and the invocation role hold no need address (`CellV`). -/
+def cellOk (n a : Nat) (c : NeedCell) : Bool :=
+  suspOk n a c.suspension && stateOk n c.state && planOk n c.plan && optOk n c.callee &&
+    optOk n c.receiver
+
+/-- Every clause of `Inv` (`invOk_iff`). -/
 def invOk (s : EvalState) : Bool :=
   let n := s.needs.size
   (List.range n).all (fun a => match s.needs[a]? with | some c => cellOk n a c | none => true) &&
@@ -108,13 +138,13 @@ theorem resultOk_iff (n : Nat) : (r : Result) → (resultOk n r = true ↔ ∀ a
     | pendingVerdict hc => exact (h _ hc).2
   | .sequenceValue xs => by
     have ih : ∀ x ∈ xs, (resultOk n x = true ↔ ∀ a, Mentions x a → a < n) := fun x _ => resultOk_iff n x
-    simp only [resultOk, List.all_eq_true, List.mem_attach, true_implies, Subtype.forall]
+    simp only [resultOk, resultsOk_eq_all, List.all_eq_true]
     refine ⟨fun h a m => ?_, fun h x hx => (ih x hx).2 fun a m => h a (.seq hx m)⟩
     cases m with
     | seq hx m => exact (ih _ hx).1 (h _ hx) a m
   | .listValue xs => by
     have ih : ∀ x ∈ xs, (resultOk n x = true ↔ ∀ a, Mentions x a → a < n) := fun x _ => resultOk_iff n x
-    simp only [resultOk, List.all_eq_true, List.mem_attach, true_implies, Subtype.forall]
+    simp only [resultOk, resultsOk_eq_all, List.all_eq_true]
     refine ⟨fun h a m => ?_, fun h x hx => (ih x hx).2 fun a m => h a (.list hx m)⟩
     cases m with
     | list hx m => exact (ih _ hx).1 (h _ hx) a m
@@ -127,6 +157,94 @@ theorem resultOk_iff (n : Nat) : (r : Result) → (resultOk n r = true ↔ ∀ a
     activation's values, a property-cache entry). -/
 theorem resultOk_iff_RV (h : Array NeedCell) (r : Result) : resultOk h.size r = true ↔ RV h r :=
   resultOk_iff h.size r
+
+/-! ## The whole reading is exact: `invOk s = true ↔ Inv s`
+
+Each clause of `invOk` decides one clause of `Inv`: `optOk`, `suspOk`, `stateOk` and `planOk` decide
+`OptAddr`, `SuspV` (with the collector order at the cell's own address), `StateV` and `PlanV`, and
+every result clause is `resultOk_iff_RV`. So `#guard invOk s` is evidence of `Inv s`,
+`#guard !invOk s` of `¬ Inv s`, and an `invOk s` the kernel decides proves either
+(`fullState_inv`, `fault_not_inv`). -/
+
+theorem optOk_iff (h : Array NeedCell) : (o : Option Nat) → (optOk h.size o = true ↔ OptAddr h o)
+  | some b => ⟨fun hb _ e => (by cases e; exact of_decide_eq_true hb), fun hv => decide_eq_true (hv b rfl)⟩
+  | none => ⟨fun _ _ e => (by cases e), fun _ => rfl⟩
+
+/-- At a cell's own address `a`, `suspOk` decides `SuspV` and the collector order. -/
+theorem suspOk_iff {h : Array NeedCell} {a : Nat} (ha : a < h.size) : (susp : NeedSuspension) →
+    (suspOk h.size a susp = true ↔
+      SuspV h susp ∧ ∀ slice, susp = .collector slice → ∀ b ∈ slice, b < a)
+  | .expression _ caller values => by
+    simp only [suspOk, SuspV, ValidCtx, ValidNeedEnv, VEV, Bool.and_eq_true, List.all_eq_true,
+      decide_eq_true_eq, resultOk_iff_RV]
+    exact ⟨fun hv => ⟨hv, fun _ e => by cases e⟩, fun hv => hv.1⟩
+  | .collector slice => by
+    simp only [suspOk, SuspV, ValidAddresses, List.all_eq_true, decide_eq_true_eq]
+    refine ⟨fun hs => ⟨fun b hb => Nat.lt_trans (hs b hb) ha, fun _ e => ?_⟩, fun hv => hv.2 slice rfl⟩
+    cases e
+    exact hs
+  | .applied _ cells caller values _ => by
+    simp only [suspOk, SuspV, ValidSourced, ValidCtx, ValidNeedEnv, VEV, Bool.and_eq_true,
+      List.all_eq_true, decide_eq_true_eq, resultOk_iff_RV]
+    exact ⟨fun hv => ⟨⟨hv.1.1, hv.1.2, hv.2⟩, fun _ e => by cases e⟩,
+      fun hv => ⟨⟨hv.1.1, hv.1.2.1⟩, hv.1.2.2⟩⟩
+  | .ready v => by
+    simp only [suspOk, SuspV, CRV, resultOk_iff_RV]
+    exact ⟨fun hv => ⟨hv, fun _ e => by cases e⟩, fun hv => hv.1⟩
+
+theorem stateOk_iff (h : Array NeedCell) : (st : NeedState) → (stateOk h.size st = true ↔ StateV h st)
+  | .completed (.ok r) => resultOk_iff_RV h r.1
+  | .completed (.error _) => ⟨fun _ => trivial, fun _ => rfl⟩
+  | .suspended => ⟨fun _ => trivial, fun _ => rfl⟩
+  | .evaluating => ⟨fun _ => trivial, fun _ => rfl⟩
+
+theorem planOk_iff (h : Array NeedCell) : (p : NeedPlanSupply) → (planOk h.size p = true ↔ PlanV h p)
+  | .prepared (.ok cells) => by
+    simp only [planOk, PlanV, ValidSourced, List.all_eq_true, decide_eq_true_eq]
+  | .prepared (.error _) => ⟨fun _ => trivial, fun _ => rfl⟩
+  | .unprepared => ⟨fun _ => trivial, fun _ => rfl⟩
+  | .preparing => ⟨fun _ => trivial, fun _ => rfl⟩
+
+/-- At a cell's own address `a`, `cellOk` decides `CellV` and the collector order. -/
+theorem cellOk_iff {h : Array NeedCell} {a : Nat} (ha : a < h.size) (c : NeedCell) :
+    cellOk h.size a c = true ↔
+      CellV h c ∧ ∀ slice, c.suspension = .collector slice → ∀ b ∈ slice, b < a := by
+  simp only [cellOk, Bool.and_eq_true, suspOk_iff ha, stateOk_iff, planOk_iff, optOk_iff]
+  exact ⟨fun ⟨⟨⟨⟨⟨hs, ho⟩, hst⟩, hp⟩, hce⟩, hre⟩ => ⟨⟨hs, hst, hp, hce, hre⟩, ho⟩,
+    fun ⟨⟨hs, hst, hp, hce, hre⟩, ho⟩ => ⟨⟨⟨⟨⟨hs, ho⟩, hst⟩, hp⟩, hce⟩, hre⟩⟩
+
+/-- **The executable reading of `Inv` is exact**: a state passes `invOk` exactly when it is an `Inv`
+    state — every stored cell (`CellV`) with the collector order (`ValidCollectorHeap`), every saved
+    activation (`ActV`), every property-cache value and every alias cell. -/
+theorem invOk_iff (s : EvalState) : invOk s = true ↔ Inv s := by
+  simp only [invOk, Bool.and_eq_true, List.all_eq_true, List.mem_range, decide_eq_true_eq,
+    resultOk_iff_RV]
+  constructor
+  · rintro ⟨⟨⟨hcells, hacts⟩, hcache⟩, halias⟩
+    have hcell : ∀ a c, s.needs[a]? = some c →
+        CellV s.needs c ∧ ∀ slice, c.suspension = .collector slice → ∀ b ∈ slice, b < a := by
+      intro a c hc
+      obtain ⟨ha, -⟩ := Array.getElem?_eq_some_iff.1 hc
+      have hok := hcells a ha
+      rw [hc] at hok
+      exact (cellOk_iff ha c).1 hok
+    exact
+      { collectors := fun a c hc => (hcell a c hc).2
+        cells := fun a c hc => (hcell a c hc).1
+        activations := fun i act hi =>
+          hacts act (Array.mem_toList_iff.2 (Array.mem_iff_getElem?.2 ⟨i, hi⟩))
+        cache := hcache
+        aliasCells := halias }
+  · intro hinv
+    refine ⟨⟨⟨fun a ha => ?_, fun act hm => ?_⟩, hinv.cache⟩, hinv.aliasCells⟩
+    · cases hc : s.needs[a]? with
+      | none => rfl
+      | some c => exact (cellOk_iff ha c).2 ⟨hinv.cells a c hc, hinv.collectors a c hc⟩
+    · obtain ⟨i, hi⟩ := Array.mem_iff_getElem?.1 (Array.mem_toList_iff.1 hm)
+      exact hinv.activations i act hi
+
+/-- The soundness half of `invOk_iff`: a state that passes `invOk` is an `Inv` state. -/
+theorem invOk_sound {s : EvalState} (h : invOk s = true) : Inv s := (invOk_iff s).1 h
 
 /-! ## The malformed `StateValid` state -/
 
@@ -358,13 +476,17 @@ open KatLang.CallReferenceGuards KatLang.ArgumentViewGuards
 
 /-! ### The stored payloads, supplies and links those runs leave (observed, then `invOk`) -/
 
-/-- The result carries a call reference or an argument view. -/
+/-- The result carries a call reference or an argument view, at any depth of sequence and list
+    values. Deferred positions and pending candidates are observed by the lazy-collection guards
+    below (`twoDeferred`, `threeCandidates`). One arm per `Result` constructor, no catch-all: a new
+    constructor must be classified here. -/
 def mentionsAny : Result → Bool
   | .callRef _ => true
   | .argView _ => true
   | .sequenceValue xs => xs.attach.any fun ⟨x, _⟩ => mentionsAny x
   | .listValue xs => xs.attach.any fun ⟨x, _⟩ => mentionsAny x
-  | _ => false
+  | .deferred _ | .pendingList _ => false
+  | .atom _ | .str _ | .bool _ => false
 
 def count (s : EvalState) (p : NeedCell → Bool) : Nat := (s.needs.toList.filter p).length
 
@@ -583,6 +705,83 @@ theorem cachePendingVerdict_not_inv : ¬ Inv (cacheHolding (nestedPending 1 2)) 
 #guard !invOk (activationHolding (nestedPending 2 0))
 #guard !invOk (cacheHolding (nestedPending 1 2))
 
+/-! ### One fault per clause: every clause of `invOk` and `Inv` is needed (kernel)
+
+`fullState none` gives every clause something to check: a Ready payload; an expression suspension
+with its caller tier and captured values, a completed VALUE, a prepared plan supply and both
+recorded links; a collector over earlier cells; a deferred application with its formed supply,
+caller tier and values; two saved activations, two property-cache entries and two alias cells.
+Every place that stores a `Result` holds deferred positions or pending candidates under list and
+sequence nesting. `fullState (some p)` changes the ONE address at place `p`: one past the heap
+(4), or, for the collector order, the collector's own address (in range, not earlier). The kernel
+decides each `invOk` (`resultOk` is structural), so through `invOk_iff` the well-formed state is
+an `Inv` state and every single fault is not: dropping the clause that reads `p`, from `invOk` or
+from `Inv`, would let a bad heap pass. The deferred application is the heap's LAST cell, and every
+list `invOk` walks itself — a need tier, a supply, a slice, a value environment, the activations,
+the cache entries, the alias cells — carries its fault in its LAST entry (the faulty activation
+value is a shadowed entry, which `VEV` bounds too), so a reading that stops early fails as well. -/
+
+/-- The places `invOk` reads an address (`fullState`). -/
+inductive Place where
+  | readyPosition | readyVerdict
+  | expressionTier | expressionValue
+  | completedValue | planCell | callee | receiver
+  | collectorOrder | collectorBound
+  | appliedCell | appliedTier | appliedValue
+  | activationNeed | activationValue
+  | cacheValue | aliasCell
+  deriving DecidableEq, Repr
+
+/-- The address at place `p`: `ok` in the well-formed state, `bad` when `p` is the fault. -/
+def addrAt (fault : Option Place) (p : Place) (ok bad : Nat) : Nat :=
+  if fault = some p then bad else ok
+
+def aliasKey : AliasBindingCellKey := .key { hostMarks := [], componentMarks := [], remainder := "A" }
+
+/-- Four cells (0 Ready, 1 expression, 2 collector, 3 deferred application). -/
+def fullState (fault : Option Place) : EvalState :=
+  let pick (p : Place) (ok : Nat) : Nat := addrAt fault p ok 4
+  { needs := #[
+      { suspension := .ready (.sequenceValue [.atom 1, .listValue [.deferred (pick .readyPosition 1),
+          .pendingList [(0, 1), (2, pick .readyVerdict 3)]]], 1) },
+      { suspension := .expression (.num 0) (ctxWith [("x", 0), ("y", pick .expressionTier 3)])
+          [("u", .atom 0), ("v", .listValue [.pendingList [(0, 3), (pick .expressionValue 2, 0)]])],
+        state := .completed (.ok (.sequenceValue [.deferred 0, .deferred (pick .completedValue 3)], 1)),
+        plan := .prepared (.ok [(0, none), (pick .planCell 3, none)]),
+        callee := some (pick .callee 3), receiver := some (pick .receiver 2) },
+      { suspension := .collector [0, addrAt fault .collectorOrder (pick .collectorBound 1) 2] },
+      { suspension := .applied (alg [] [] [] [.num 0]) [(1, none), (pick .appliedCell 3, none)]
+          (ctxWith [("x", 0), ("y", pick .appliedTier 2)])
+          [("u", .atom 0), ("v", .listValue [.pendingList [(1, 0), (1, pick .appliedValue 3)]])] "F" }],
+    lexicalActivations := #[{ values := [("w", .deferred 1)], needs := [("p", 0)] },
+      { values := [("w", .atom 0), ("w", .sequenceValue [.deferred (pick .activationValue 3)])],
+        needs := [("p", 1), ("q", pick .activationNeed 3)] }],
+    zeroArgPropertyCache := [(cacheKey, (.deferred 2, 1)),
+      ({ cacheKey with propertyName := "Q" }, (.listValue [.pendingList [(pick .cacheValue 3, 0)]], 1))],
+    aliasCells := [(aliasKey, 0), (aliasKey, pick .aliasCell 3)] }
+
+/-- The well-formed state populates every `Inv` clause and holds a deferred position or a pending
+    candidate in each result-bearing field. -/
+theorem fullState_inv : Inv (fullState none) := invOk_sound (by decide)
+
+/-- Every single fault breaks `Inv`: a deferred position, a pending candidate's position or verdict,
+    a need tier entry, a supply or plan cell, a recorded link, an alias cell one past the heap, or a
+    collector member that does not precede its collector. -/
+theorem fault_not_inv (p : Place) : ¬ Inv (fullState (some p)) := fun h => by
+  have hok := (invOk_iff _).2 h
+  cases p <;> exact absurd hok (by decide)
+
+/-- Every place, once. -/
+def Place.all : List Place :=
+  [.readyPosition, .readyVerdict, .expressionTier, .expressionValue, .completedValue, .planCell,
+    .callee, .receiver, .collectorOrder, .collectorBound, .appliedCell, .appliedTier, .appliedValue,
+    .activationNeed, .activationValue, .cacheValue, .aliasCell]
+
+theorem Place.mem_all (p : Place) : p ∈ Place.all := by cases p <;> decide
+
+-- The compiled reading agrees on the well-formed state and on every fault.
+#guard invOk (fullState none) && Place.all.all fun p => !invOk (fullState (some p))
+
 /-! ### Production: the lazy-collection addresses whole runs retain (executed) -/
 
 private def twoDeferred : Result → Bool
@@ -657,5 +856,14 @@ def keptCountWith (r : Nat → Result) : Option Bool :=
 
 /-- info: 'KatLang.AddressInvariantGuards.resultOk_iff' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.AddressInvariantGuards.resultOk_iff
+
+/-- info: 'KatLang.AddressInvariantGuards.invOk_iff' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms KatLang.AddressInvariantGuards.invOk_iff
+
+/-- info: 'KatLang.AddressInvariantGuards.fullState_inv' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms KatLang.AddressInvariantGuards.fullState_inv
+
+/-- info: 'KatLang.AddressInvariantGuards.fault_not_inv' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms KatLang.AddressInvariantGuards.fault_not_inv
 
 end KatLang.AddressInvariantGuards

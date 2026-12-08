@@ -15,14 +15,16 @@ outcomes, so a `StateValid` heap can make `evalSupplySpread` return a dangling `
 STRONGER invariant `Inv` that covers every place a need address is stored, and an
 invariant-indexed Hoare triple `SoundI`:
 
-* `Mentions r a` / `RV h r`: the need addresses a `Result` carries (`callRef`, `argView`, at any
-  depth of `sequenceValue` / `listValue`), all inside the heap; lifted to counted results, lists,
-  value environments and every address-bearing auxiliary type of the evaluator.
+* `Mentions r a` / `RV h r`: the need addresses a `Result` carries (`callRef`, `argView`, a
+  `deferred` list position and both cells — position and verdict — of every `pendingList`
+  candidate, at any depth of `sequenceValue` / `listValue`), all inside the heap; lifted to counted
+  results, lists, value environments and every address-bearing auxiliary type of the evaluator.
 * `Inv s`: the collector order; for every stored cell its suspension's references (an expression's
-  caller need tier and values, a collector's slice, a Ready payload), a completed VALUE, a prepared
-  plan supply and the recorded `callee` / `receiver` addresses; every saved
-  activation's needs and values; every stored property-cache value; every recorded alias cell.
-  `Inv.toStateValid`, `empty_inv`.
+  caller need tier and values, a collector's slice, a Ready payload, a deferred application's
+  formed supply, caller need tier and values), a completed VALUE, a prepared plan supply and the
+  recorded `callee` / `receiver` addresses; every saved activation's needs and values; every stored
+  property-cache value; every recorded alias cell. `Inv.toStateValid`, `empty_inv`; the executable
+  reading `AddressInvariantGuards.invOk` decides it (`invOk_iff`).
 * `SoundI P m Q`: from every `Inv` state satisfying the (monotone) heap predicate `P`, every
   outcome — success, ordinary error, `fuelExhausted` — ends in an `Inv` state with a heap no
   smaller, and a success satisfies `Q` in the final heap; combinators (`bind`, `pure`, `mapM`,
