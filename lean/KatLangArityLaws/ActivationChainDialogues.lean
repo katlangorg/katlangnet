@@ -3,7 +3,7 @@ import KatLangArityLaws.HeapInsertionProbeSettles
 open KatLang KatLang.EvaluatorCore KatLang.EvaluatorDialogue KatLang.ActivationChainMinting
 open KatLang.HeapInsertionProbeSettles (OkPost okPost_pure okPost_error okPost_throw okPost_bind okPost_bind_any
   okPost_withCtx okPost_mapM okPost_forIn deepProps_mem deepExprs_mem Inert inert_cellInputsStep
-  inert_noteMemberAccess inert_lookupLexicalPropertyNoted)
+  inert_noteMemberAccess inert_lookupLexicalPropertyNoted inert_stateFree okPost_attempt)
 
 /-!
 # Activation chains: the body dialogues of the alias chase (ledger E-37, December 2026)
@@ -18,20 +18,24 @@ identifies the separate endpoint and intermediate-request obligations for the ot
   transport along a discriminant equation.
 * § 2 states the read-only lookup and navigation contracts once, for every level condition that
   holds at unactivated levels (`LevelNone`). The bound of `HeapInsertionProbeSettles` and the
-  minted level of a world are instances. The bound also supplies navigation's recorded-chain
-  premise for parameter reads in a minted context.
+  minted level of a world are instances. The bound instance of the site-scope contract supplies
+  navigation's recorded-chain premise for parameter reads in a minted context.
 * § 3 uses `HeapInsertionProbeSettles.Inert` for operations that preserve both the
   activations and need cells, including retained-cell admission and access notes.
 * § 4 proves static member navigation (`aliasStepNavigateWith`) for every structure oracle whose
   dialogue satisfies its contract.
 * § 5 proves `resolveAliasChase` in every mode and the route probe `aliasStepIsRuntime`.
 * § 6 proves both lexical lookups, the counted and prepared body readers, cell projection,
-  the intrinsic route and planned-callee normalization.
+  the intrinsic route and planned-callee normalization. It also proves the bare alias read
+  (`aliasValue`) and the publication origin of an alias (`aliasOriginBinding?`), including the
+  decoded callee of a `.Algorithm` link.
 * § 7 reduces the public chase association and repeat decision to `DialogueBodyMintedRest`.
   The public endpoint follows from the weaker `BodyMintedRest`. Both obligations remain open.
+  `family_dispatch_requests` names the family-dispatch request behind a bare alias read.
 * § 8 checks ordinary entry, property reads and family dispatch against the actual installers.
   After branch selection the counted reader receives the wired body and context in the world
-  extended over the family's parent chain.
+  extended over the family's parent chain. Concrete controls pin the caller of a parameter row
+  and the clause activation, which minting alone does not detect.
 -/
 
 namespace KatLang.ActivationChainDialogues
@@ -1128,12 +1132,13 @@ theorem chainRecorded_of_bound {top : Nat} :
     exact ⟨h.2.2.2.2.2, chainRecorded_of_bound h.1⟩
 
 /-- The activation part of navigation admission follows from a minted site and the actual
-    state's activation count. No premise about parameter cells is used here. -/
+    state's activation count. The site scope is bounded by the `LevelNone` contract
+    `siteScope?_deep` at the bound instance. No premise about parameter cells is used here. -/
 theorem navigation_anchored {w : MintWorld} {s : EvalState} {ctx : EvalCtx} (hs : MInv w s)
     (hc : MCtx w ctx) (name : Ident) : NavigationReread.anchored name ctx s = true := by
   apply NavigationAdmission.anchored_of_chainRecorded
   rw [← hs.bound]
-  exact chainRecorded_of_bound (HeapInsertionProbeSettles.siteScope?_bnd (HeapInsertionProbeSettles.bCtx_of_minted hc))
+  exact chainRecorded_of_bound (siteScope?_deep (HeapInsertionProbeSettles.bCtx_of_minted hc))
 
 /-! ## 3. Steps that keep the world -/
 
@@ -1720,18 +1725,544 @@ theorem normalize_callee_dialogue_minted (a : Algorithm) (ctx : EvalCtx) {w : Mi
   cases a <;> dm_norm <;> (repeat dm_rec)
   all_goals first | exact dm_const hs (MSound.pure _ hc.1) | exact dm_ask hs hc (fun _ _ _ h => h)
 
+/-! ### Alias reads: the bare read and the publication origin
+
+`aliasValue` and `aliasOriginBinding?` read a runtime-target alias through its binding cell
+(`aliasBindingCell_msound`). The cell and plan steps below keep the world: appending a minted
+suspension, recording a receiver, route or callee, and supplying a callee. The dialogues of
+`cellCalleeBinding?` and `NeedLink.decodeCallee` are proved once each and reused at every exit. -/
+
+/-- Appending a minted cell keeps the world's description of the state. -/
+theorem minv_pushCell {w : MintWorld} {s : EvalState} (hs : MInv w s) {cell : NeedCell} (hc : minted w cell) :
+    MInv w { s with needs := s.needs.push cell } := by
+  refine ⟨hs.bound, fun i c h => ?_⟩
+  change (s.needs.push cell)[i]? = some c at h
+  rw [Array.getElem?_push] at h
+  split at h
+  · cases h; exact hc
+  · exact hs.cells i c h
+
+/-- A fresh cell of any invocation role over a minted suspension keeps the world. -/
+theorem allocateAs_msound {w : MintWorld} (role : NeedInvocationRole) {susp : NeedSuspension} (h : minted w susp) :
+    MSound w (allocateNeedAs role susp) (fun v _ => w = v) := by
+  intro s hs
+  exact ⟨w, .refl _, minv_pushCell hs ⟨h, trivial, trivial⟩, fun _ _ => rfl⟩
+
+/-- The one supplier keeps the world. A refused parameter changes nothing, a bound parameter
+    transports its existing cell, and every other source appends a minted suspension. -/
+theorem supplyNeed_msound {w : MintWorld} {source : Expr} {caller : EvalCtx} (values : ValEnv)
+    (hsrc : MExpr w source) (hc : MCtx w caller) :
+    MSound w (supplyNeed source caller values) (fun v _ => w = v) := by
+  intro s hs
+  by_cases hp : ∃ n, source = .param n
+  · obtain ⟨n, rfl⟩ := hp
+    rcases NeedControl.Allocation.captured_outcome n caller s with herr | ⟨act, t, hr, hframe, _⟩
+    · rw [NeedControl.Allocation.supply_param_refused _ _ _ _ _ herr]
+      exact ⟨w, .refl _, hs, fun _ _ => rfl⟩
+    · have hstate : MInv w t := by rw [hframe]; exact ⟨hs.bound, hs.cells⟩
+      cases hfind : lookupAssoc n (act.map ParameterActivation.needs |>.getD caller.needEnv) with
+      | some addr =>
+        rw [NeedControl.Allocation.supply_param_transports _ _ _ _ _ _ _ hr hfind]
+        exact ⟨w, .refl _, hstate, fun _ _ => rfl⟩
+      | none =>
+        rw [NeedControl.Allocation.supply_unbound_param _ _ _ _ _ _ hr hfind]
+        exact ⟨w, .refl _, minv_pushCell hstate ⟨⟨hsrc, hc⟩, trivial, trivial⟩, fun _ _ => rfl⟩
+  · rw [NeedControl.Allocation.supply_nonparameter _ _ _ _ (fun n h => hp ⟨n, h⟩)]
+    exact ⟨w, .refl _, minv_pushCell hs ⟨⟨hsrc, hc⟩, trivial, trivial⟩, fun _ _ => rfl⟩
+
+/-- Rewriting one stored cell keeps the world when the rewrite keeps every cell minted. -/
+theorem modifyCell_msound (w : MintWorld) (addr : Nat) (g : NeedCell → NeedCell)
+    (hg : ∀ c, minted w c → minted w (g c)) :
+    MSound w (modify fun s => { s with needs := s.needs.modify addr g }) (fun v _ => w = v) := by
+  intro s hs
+  rw [EvalM.modify_runState]
+  refine ⟨w, .refl _, ⟨hs.bound, ?_⟩, fun _ _ => rfl⟩
+  intro i cell hi
+  rcases CallPlan.bookkeeping_get _ _ _ _ _ hi with ⟨_, old, ho, rfl⟩ | ⟨_, ho⟩
+  · exact hg old (hs.cells i old ho)
+  · exact hs.cells i cell ho
+
+/-- The receiver and fallback of a `.Algorithm` link edge satisfy the edge's level condition. -/
+theorem linkEdge_deep {c : LevelCond} {e r f : Expr} (h : linkEdge? e = some (r, f)) (he : deepExpr c e) :
+    deepExpr c r ∧ deepExpr c f := by
+  unfold linkEdge? at h
+  split at h
+  · split at h
+    · cases h; exact ⟨he.1, he.2.1⟩
+    · cases h
+  · cases h
+
+/-- A link's receiver supply keeps the world under either receiver evaluator. -/
+theorem supplyReceiver_msound {w : MintWorld} (role : NeedInvocationRole) {source receiver : Expr} {caller : EvalCtx}
+    (values : ValEnv) (hs : MExpr w source) (hr : MExpr w receiver) (hc : MCtx w caller) :
+    MSound w (NeedLink.supplyReceiver role source receiver caller values) (fun v _ => w = v) := by
+  unfold NeedLink.supplyReceiver
+  split
+  · exact allocateAs_msound _ ⟨hs, hc⟩
+  · exact supplyNeed_msound _ hr hc
+
+/-- Establishing a link's receiver cell keeps the world: it reads the recorded receiver, or supplies
+    one from the link's minted suspension and records it. -/
+theorem receiverCell_msound (w : MintWorld) (a : Nat) :
+    MSound w (NeedLink.receiverCell a) (fun v _ => w = v) := by
+  intro s hs
+  unfold NeedLink.receiverCell
+  rw [HeapInsertionBinderExits.get_bind_run]
+  split
+  · rename_i cell hc
+    split
+    · exact (MSound.pure (Q := fun v _ => w = v) _ rfl) s hs
+    · split
+      · rename_i source caller values hsusp
+        split
+        · rename_i receiver fb hl
+          have hm := (hs.cells a cell hc).1
+          rw [hsusp] at hm
+          refine (MSound.bind (supplyReceiver_msound cell.invocation values hm.1 (linkEdge_deep hl hm.1).1 hm.2)
+            (fun w' r _ hw => ?_)) s hs
+          subst hw
+          exact MSound.bind (modifyCell_msound w a _ (fun c hc => hc)) (fun _ _ _ hw => by subst hw; exact MSound.pure _ rfl)
+        · exact (MSound.error _) s hs
+      · exact (MSound.error _) s hs
+  · exact (MSound.error _) s hs
+
+/-- Supplying a plan's effective callee keeps the world on every route. -/
+theorem supplyCallee_msound {w : MintWorld} {eff : NeedPlan.CallShape} (r : PlanRoute) (h1 : MExpr w eff.callee)
+    (h2 : MCtx w eff.caller) : MSound w (NeedPlan.supplyCallee eff r) (fun v _ => w = v) := by
+  unfold NeedPlan.supplyCallee
+  split
+  · exact allocateAs_msound _ ⟨h1, h2⟩
+  · exact supplyNeed_msound _ h1 h2
+
+/-- The scope-carrying parts of a written invocation's shape. -/
+def MShape (w : MintWorld) (shape : NeedPlan.CallShape) : Prop :=
+  MExpr w shape.callee ∧ MCtx w shape.caller ∧
+    ∀ receiver name fallback, shape.form = .dot receiver name fallback → MExpr w receiver ∧ MExpr w fallback
+
+/-- A minted shape stays minted in an extension. -/
+theorem MShape.mono {w w' : MintWorld} (h : w.Le w') {shape : NeedPlan.CallShape} (hs : MShape w shape) :
+    MShape w' shape :=
+  ⟨hs.1.mono h, hs.2.1.mono h, fun r n f hf => ⟨(hs.2.2 r n f hf).1.mono h, (hs.2.2 r n f hf).2.mono h⟩⟩
+
+/-- The shape of a minted written invocation is minted. -/
+theorem ofSuspension_minted {w : MintWorld} {susp : NeedSuspension} {shape : NeedPlan.CallShape}
+    (h : NeedPlan.ofSuspension? susp = some shape) (hs : minted w susp) : MShape w shape := by
+  cases susp with
+  | expression source caller values =>
+    obtain ⟨hsrc, hc⟩ := hs
+    simp only [NeedPlan.ofSuspension?, NeedPlan.callShape?] at h
+    split at h
+    · rename_i f args
+      split at h
+      all_goals first
+        | (cases h; exact ⟨hsrc.1, hc, fun _ _ _ hf => nomatch hf⟩)
+        | cases h
+    · rename_i receiver name fallback args
+      cases h
+      exact ⟨⟨hsrc.1, hsrc.2.1, trivial⟩, hc, fun r n f hf => by cases hf; exact ⟨hsrc.1, hsrc.2.1⟩⟩
+    · cases h
+  | collector => cases h
+  | ready => cases h
+  | applied => cases h
+
+/-- The effective callee of a minted shape and its caller are minted on every route. -/
+theorem effective_minted {w : MintWorld} {shape : NeedPlan.CallShape} (hs : MShape w shape) (r : PlanRoute) :
+    MExpr w (NeedPlan.effective shape r).callee ∧ MCtx w (NeedPlan.effective shape r).caller := by
+  unfold NeedPlan.effective
+  split
+  · split
+    · rename_i receiver name fallback hf
+      exact ⟨(hs.2.2 receiver name fallback hf).2, hs.2.1⟩
+    · exact ⟨hs.1, hs.2.1⟩
+  · exact ⟨hs.1, hs.2.1⟩
+
+/-- Decoding a call reference reads and writes no state. -/
+theorem decodeCallRef_msound (w : MintWorld) (val : Result) :
+    MSound w (decodeCallRef val) (fun v _ => w = v) := by
+  unfold decodeCallRef
+  split
+  · exact MSound.pure _ rfl
+  · exact MSound.error _
+
+/-- The dialogue of `NeedLink.decodeCallee` at the production plan route, named for reuse. -/
+noncomputable def decodeCalleeWitness (cell : Nat) :
+    Sequential (fun rec => NeedLink.decodeCallee rec.planRoute.classify rec.demandNeedRecursive cell) := by
+  dialogue
+
+set_option maxHeartbeats 4000000 in
+/-- **THE DECODED CALLEE.** Every request of `NeedLink.decodeCallee` at the production route meets
+    its contract. The receiver demand has no precondition. Route classification asks its receiver
+    probes with parts of the plan's shape, which is minted in the world of the plan's snapshot. The
+    receiver, route and callee records keep the world. -/
+theorem decode_callee_minted (cell : Nat) {v : MintWorld} {t : EvalState} (ht : MInv v t) :
+    DialogueMinted (fun _ _ => True) v ((decodeCalleeWitness cell) t).1 := by
+  dm_open
+  apply dm_bind (R := fun _ _ => True)
+  · dm_norm
+    exact dm_const ht (MSound.conseq (receiverCell_msound v cell) (fun _ _ _ _ => trivial))
+  intro v1 recv t1 hle1 ht1 _
+  dm_norm
+  apply dm_bind (R := fun _ _ => True)
+  · dm_norm
+    exact dm_ask ht1 trivial (fun _ _ _ _ => trivial)
+  intro v2 res t2 hle2 ht2 _
+  dm_norm
+  obtain ⟨value, count⟩ := res
+  dm_norm
+  apply dm_bind (R := fun _ _ => True)
+  · dm_norm
+    exact dm_const ht2 (MSound.conseq (decodeCallRef_msound v2 _) (fun _ _ _ _ => trivial))
+  intro v3 plan t3 hle3 ht3 _
+  dm_norm
+  apply dm_bind (R := fun v snap => MInv v snap)
+  · dm_norm
+    exact dm_const ht3 (fun u hu => ⟨v3, .refl _, hu, fun x hx => by cases hx; exact hu⟩)
+  intro v4 snap t4 hle4 ht4 hsnap
+  dm_norm
+  dm_cases hcell
+  · rw [mpr_val _ _ _ (by funext r; rw [hcell])]
+    exact dm_const ht4 (MSound.error _)
+  rename_i pc
+  dm_cases hcal
+  rotate_left
+  · exact dm_const ht4 (MSound.pure (Q := fun _ _ => True) _ trivial)
+  dm_cases hsh
+  · exact dm_const ht4 (MSound.error _)
+  rename_i shape
+  have hshape : MShape v4 shape := ofSuspension_minted hsh (hsnap.cells plan pc hcell).1
+  apply dm_bind (R := fun _ _ => True)
+  · dm_norm
+    apply dm_bind (R := fun _ _ => True)
+    · dm_norm
+      exact dm_const ht4 (fun u hu => ⟨v4, .refl _, hu, fun _ _ => trivial⟩)
+    intro v5 snap5 t5 hle5 ht5 _
+    dm_norm
+    dm_cases hc5
+    · rw [mpr_val _ _ _ (by funext r; rw [hc5])]
+      exact dm_const ht5 (MSound.error _)
+    rename_i c5
+    dm_cases hr5
+    rotate_left
+    · exact dm_const ht5 (MSound.pure (Q := fun _ _ => True) _ trivial)
+    have hs5 := hshape.mono hle5
+    apply dm_bind (R := fun _ _ => True)
+    · dm_norm
+      dm_cases hf
+      all_goals dm_norm
+      all_goals (repeat dm_rec)
+      · dm_cases hl
+        · exact dm_const ht5 (MSound.pure (Q := fun _ _ => True) _ trivial)
+        rename_i edge
+        obtain ⟨receiver, fb⟩ := edge
+        apply dm_bind (R := fun _ _ => True)
+        · dm_norm; exact dm_ask ht5 ⟨(linkEdge_deep hl hs5.1).1, hs5.2.1⟩ (fun _ _ _ _ => trivial)
+        intro v6 b t6 _ ht6 _
+        dm_norm
+        exact dm_const ht6 (by split <;> exact MSound.pure (Q := fun _ _ => True) _ trivial)
+      · rename_i receiver name fb
+        have hrv := hs5.2.2 receiver name fb hf
+        apply dm_bind (R := fun _ _ => True)
+        · dm_norm; exact dm_ask ht5 ⟨hrv.1, hs5.2.1⟩ (fun _ _ _ _ => trivial)
+        intro v6 o t6 _ ht6 _
+        dm_norm
+        refine dm_const ht6 ?_
+        split
+        · exact MSound.error _
+        · exact MSound.bind (inert_msound (inert_noteMemberAccess _ _ _) v6) (fun _ _ _ _ => MSound.pure (Q := fun _ _ => True) _ trivial)
+        · exact MSound.pure _ trivial
+    intro v6 r t6 _ ht6 _
+    refine dm_const ht6 (fun s hs => ?_)
+    rw [HeapInsertionBinderExits.get_bind_run]
+    split
+    · exact (MSound.pure (Q := fun _ _ => True) _ trivial) s hs
+    · exact (MSound.bind (modifyCell_msound v6 plan (fun cell => { cell with route := some r }) (fun c hc => hc)) (fun _ _ _ _ => MSound.pure (Q := fun _ _ => True) r trivial)) s hs
+  intro v7 r7 t7 hle7 ht7 _
+  have he := effective_minted (hshape.mono hle7) r7
+  refine dm_const ht7 ?_
+  dsimp only
+  split
+  · exact MSound.bind (Q := fun _ _ => False) (MSound.error _) (fun _ _ _ h => h.elim)
+  · exact MSound.bind (supplyCallee_msound r7 he.1 he.2) (fun w8 c _ hw => by
+      subst hw
+      exact MSound.bind (modifyCell_msound _ plan (fun cell => { cell with callee := some c }) (fun c hc => hc)) (fun _ _ _ _ => MSound.pure (Q := fun _ _ => True) c trivial))
+
+/-- An attempt of an inert step is inert. -/
+theorem inert_attempt {α : Type} {m : EvalM α} (h : Inert m) : Inert (evalAttempt m) := by
+  intro s
+  rw [HeapInsertionBinderExits.evalAttempt_run]
+  have hm := h s
+  split <;> exact hm
+
+/-- A stored suspension of a described state is minted. -/
+theorem susp_minted {w : MintWorld} {s : EvalState} (hs : MInv w s) {i : Nat} {susp : NeedSuspension}
+    (h : Option.map NeedCell.suspension s.needs[i]? = some susp) : minted w susp := by
+  cases hc : s.needs[i]? with
+  | none => rw [hc] at h; cases h
+  | some c => rw [hc] at h; cases h; exact (hs.cells i c hc).1
+
+/-- A constant `none` answer meets every postcondition that `none` meets. -/
+theorem dm_none {α : Type} {Q : MintWorld → Option α → Prop} {w : MintWorld} {s : EvalState} (hs : MInv w s)
+    (hq : Q w none) : DialogueMinted Q w ((seq_const (pure none)) s).1 := dm_const hs (MSound.pure _ hq)
+
+/-- The dialogue of `EvalBody.cellCalleeBinding?`, named for reuse by `aliasOriginBinding?`. -/
+noncomputable def cellCalleeWitness (addr : Nat) : Sequential (fun rec => EvalBody.cellCalleeBinding? rec addr) := by
+  dialogue
+
+set_option maxHeartbeats 4000000 in
+/-- **THE CELL'S WRITTEN CALLEE.** Reading the origin binding of a stored cell asks only about its
+    minted written source in its own minted caller context. A lexical callee uses the derived
+    `LevelNone` lookup contract at the minted level. -/
+theorem cell_callee_minted (addr : Nat) {v : MintWorld} {t : EvalState} (ht : MInv v t) :
+    DialogueMinted (fun u (x : Option (Algorithm × PropDef)) => minted u x) v ((cellCalleeWitness addr) t).1 := by
+  dm_open
+  apply dm_bind (R := fun v snap => MInv v snap)
+  · dm_norm
+    exact dm_const ht (fun u hu => ⟨v, .refl _, hu, fun x hx => by cases hx; exact hu⟩)
+  · intro v3 snap t3 hle3 ht3 hsnap
+    dm_norm
+    dm_cases hc
+    · rw [mpr_val _ _ _ (by funext r; rw [hc])]
+      exact dm_none ht3 (fun x hx => nomatch hx)
+    · rename_i susp
+      have hsusp : minted v3 susp := susp_minted hsnap hc
+      cases susp
+      all_goals dm_norm
+      all_goals (repeat dm_rec)
+      all_goals (try rw [mpr_val _ _ _ (by funext r; rw [hc])])
+      all_goals (first | exact dm_none ht3 (fun x hx => nomatch hx) | skip)
+      rename_i source caller values
+      obtain ⟨hsrc, hcaller⟩ := hsusp
+      cases source
+      all_goals dm_norm
+      all_goals (repeat dm_rec)
+      all_goals (first | exact dm_none ht3 (fun x hx => nomatch hx) | skip)
+      case resolve n =>
+        dm_cases hstk
+        · exact dm_none ht3 (fun x hx => nomatch hx)
+        · rename_i owner rest
+          have howner : MAlg v3 owner := hcaller.1 owner (by rw [hstk]; exact List.mem_cons_self)
+          apply dm_bind (R := fun u o => v3 = u ∧ ∀ r, o = .ok r → minted v3 r)
+          · dm_norm
+            exact dm_const ht3 (msound_keeps (inert_attempt (inert_stateFree (MemberSettled.sf_lookupLexicalPropertyRaw _ _ _)))
+              (okPost_attempt (dPost_lookupLexicalPropertyRaw (c := mintedLevel v3) howner hcaller)) v3)
+          · rintro u o t4 _ ht4 ⟨rfl, ho⟩
+            dm_norm
+            dm_cases hO
+            · exact dm_none ht4 (fun x hx => nomatch hx)
+            · rename_i resolved
+              have hr := ho resolved rfl
+              obtain ⟨owner', binding, alg, oa, oadm⟩ := resolved
+              cases alg
+              all_goals dm_norm
+              all_goals (repeat dm_rec)
+              case alias => exact dm_ask ht4 ⟨hr.2.2, hcaller⟩ (fun _ _ _ h => h)
+              all_goals exact dm_const ht4 (MSound.pure _ (fun x hx => by cases hx; exact ⟨hr.1, hr.2.1⟩))
+      case dotMember receiver name fb args =>
+        cases args
+        all_goals dm_norm
+        all_goals (repeat dm_rec)
+        all_goals (first | exact dm_none ht3 (fun x hx => nomatch hx) | skip)
+        apply dm_bind (R := fun v o => ∀ x, o = .ok x → minted v x)
+        · dm_norm
+          apply dm_attempt (R := fun v x => CallPostM v (.projectNeedStructuralMember receiver caller) x)
+          · dm_norm; exact dm_ask ht3 ⟨hsrc.1, hcaller⟩ (fun _ _ _ h => h)
+          · intro v o _ h x hx; exact h x hx
+        · intro v4 o t4 hle4 ht4 ho
+          dm_norm
+          dm_cases hO
+          · exact dm_none ht4 (fun x hx => nomatch hx)
+          · rename_i sel
+            have hsel := ho sel rfl
+            cases sel
+            all_goals dm_norm
+            all_goals (repeat dm_rec)
+            all_goals (first | exact dm_none ht4 (fun x hx => nomatch hx) | skip)
+            rename_i selected
+            have hselected : MAlg v4 selected := hsel selected rfl
+            apply dm_bind (R := fun v o => ∀ x, o = .ok x → minted v x)
+            · dm_norm
+              apply dm_attempt (R := fun v x => CallPostM v (.resolveAliasStructure selected caller) x)
+              · dm_norm; exact dm_ask ht4 ⟨hselected, hcaller.mono hle4⟩ (fun _ _ _ h => h)
+              · intro v o _ h x hx; exact h x hx
+            · intro v5 o t5 hle5 ht5 ho5
+              dm_norm
+              dm_cases hO5
+              · exact dm_none ht5 (fun x hx => nomatch hx)
+              · rename_i cont
+                have hcont := ho5 cont rfl
+                cases cont
+                all_goals dm_norm
+                all_goals (repeat dm_rec)
+                all_goals (first | exact dm_none ht5 (fun x hx => nomatch hx) | skip)
+                rename_i container
+                have hcontainer : MAlg v5 container := hcont container rfl
+                dm_cases hp
+                · exact dm_none ht5 (fun x hx => nomatch hx)
+                · rename_i property
+                  have hprop : MAlg v5 property.alg := deep_lookupPropDefAny hcontainer hp
+                  have hwm := childOfInContext_minted hcontainer hprop ((hcaller.mono hle4).mono hle5)
+                  dm_cases hw
+                  case alias => exact dm_ask ht5 ⟨hwm, (hcaller.mono hle4).mono hle5⟩ (fun _ _ _ h => h)
+                  all_goals rw [mpr_val _ _ _ (by funext r; rw [hw])]
+                  all_goals exact dm_const ht5 (MSound.pure _ (fun x hx => by cases hx; exact ⟨hcontainer, deepProp_of_alg hprop⟩))
+
+/-- **THE BARE ALIAS READ.** A parameter row asks for its parameter in the context with the alias
+    pushed on the caller. Any other runtime target establishes the binding cell, notes the
+    retained-cell admission and demands the cell. A non-alias algorithm issues one zero-argument
+    demand in the entry world and state. Family dispatch behind that request stays in
+    `DialogueBodyMintedRest`. -/
+theorem alias_value_dialogue_minted (wired : Algorithm) (ctx : EvalCtx) (env : ValEnv) {w : MintWorld}
+    {s : EvalState} (hs : MInv w s) (hc : CallPreM w (.aliasValue wired ctx env)) :
+    DialogueMinted (fun v x => CallPostM v (.aliasValue wired ctx env) x) w
+      (body (.aliasValue wired ctx env) s) := by
+  obtain ⟨ha, hctx⟩ := hc
+  cases wired
+  case alias p o ps t id ref =>
+    cases t
+    all_goals dm_norm
+    all_goals (repeat dm_rec)
+    case param x =>
+      exact dm_ask hs ⟨trivial, push_minted ha hctx⟩ (fun _ _ _ _ => ⟨trivial, trivial⟩)
+    all_goals
+      apply dm_bind (R := fun _ _ => True)
+      · dm_norm
+        exact dm_const hs (aliasBindingCell_msound ha ha.2.2.2 hctx)
+      · intro v cell s1 hle hs1 _
+        dm_norm
+        apply dm_bind (R := fun u _ => v = u)
+        · dm_norm
+          exact dm_const hs1 (inert_msound (inert_cellInputsStep _) v)
+        · rintro u _ s2 _ hs2 rfl
+          dm_norm
+          apply dm_bind (R := fun u _ => v = u)
+          · dm_norm
+            exact dm_const hs2 (inert_msound (fun _ => ⟨rfl, rfl⟩) v)
+          · rintro u entered s3 _ hs3 rfl
+            dm_norm
+            apply dm_bind (R := fun u _ => v = u)
+            · dm_norm
+              exact dm_const hs3 (inert_msound (inert_cellInputsStep _) v)
+            · rintro u _ s4 _ hs4 rfl
+              dm_norm
+              apply dm_bind (R := fun _ _ => True)
+              · dm_norm
+                apply dm_attempt (R := fun _ _ => True)
+                · dm_norm
+                  exact dm_ask hs4 trivial (fun _ _ _ _ => trivial)
+                · intros; trivial
+              · intro v5 outcome s5 _ hs5 _
+                dm_norm
+                refine dm_const hs5 (MSound.bind (inert_msound (inert_cellInputsStep _) v5) ?_)
+                rintro u _ - rfl
+                cases outcome with
+                | ok value => exact MSound.pure _ ⟨trivial, trivial⟩
+                | error e => exact MSound.error _
+  all_goals (dm_norm; exact dm_ask hs ⟨ha, hctx⟩ (fun _ _ _ _ => ⟨trivial, trivial⟩))
+
+set_option maxHeartbeats 4000000 in
+/-- **THE PUBLICATION ORIGIN OF AN ALIAS.** The value chase is one request. A runtime-target alias
+    establishes its binding cell and asks the intrinsic route of a `.Algorithm` link in the cell's
+    own caller context. It then reads the decoded plan's callee cell or the binding cell itself
+    through `cellCalleeBinding?`. -/
+theorem origin_binding_dialogue_minted (a : Algorithm) (ctx : EvalCtx) {w : MintWorld} {s : EvalState}
+    (hs : MInv w s) (hc : CallPreM w (.aliasOriginBinding? a ctx)) :
+    DialogueMinted (fun v x => CallPostM v (.aliasOriginBinding? a ctx) x) w
+      (body (.aliasOriginBinding? a ctx) s) := by
+  obtain ⟨ha, hctx⟩ := hc
+  dm_norm
+  apply dm_bind (R := fun v o => ∀ x, o = .ok x → minted v x)
+  · dm_norm
+    apply dm_attempt (R := fun v x => CallPostM v (.resolveAliasValueTarget a ctx) x)
+    · dm_norm; exact dm_ask hs ⟨ha, hctx⟩ (fun _ _ _ h => h)
+    · intro v o _ h x hx; exact h x hx
+  · intro v o t hle ht ho
+    dm_norm
+    dm_cases hO
+    · exact dm_none ht (fun x hx => nomatch hx)
+    rename_i term
+    have hterm := ho term rfl
+    cases term
+    all_goals dm_norm
+    all_goals (repeat dm_rec)
+    case plain => exact dm_none ht (fun x hx => nomatch hx)
+    case binding owner binding alg nested =>
+      exact dm_const ht (MSound.pure _ (fun x hx => by cases hx; exact ⟨hterm.1, hterm.2.1⟩))
+    rename_i alias nested
+    cases alias
+    all_goals dm_norm
+    all_goals (repeat dm_rec)
+    all_goals (first | exact dm_none ht (fun x hx => nomatch hx) | skip)
+    rename_i p o ps tgt id ref
+    have hal : MAlg v (.alias p o ps tgt id ref) := hterm
+    apply dm_bind (R := fun _ _ => True)
+    · dm_norm
+      exact dm_const ht (aliasBindingCell_msound hal hal.2.2.2 (hctx.mono hle))
+    · intro v1 cell t1 hle1 ht1 _
+      dm_norm
+      apply dm_bind (R := fun v snap => MInv v snap)
+      · dm_norm
+        exact dm_const ht1 (fun u hu => ⟨v1, .refl _, hu, fun x hx => by cases hx; exact hu⟩)
+      · intro v2 snap t2 hle2 ht2 hsnap
+        dm_norm
+        dm_cases hcell
+        · rw [mpr_val _ _ _ (by funext r; rw [hcell])]
+          change DialogueMinted _ v2 ((cellCalleeWitness cell) t2).1
+          exact cell_callee_minted cell ht2
+        rename_i susp
+        have hsusp : minted v2 susp := susp_minted hsnap hcell
+        cases susp
+        all_goals dm_norm
+        all_goals (repeat dm_rec)
+        all_goals (try rw [mpr_val _ _ _ (by funext r; rw [hcell])])
+        all_goals (first | (change DialogueMinted _ v2 ((cellCalleeWitness cell) t2).1; exact cell_callee_minted cell ht2) | skip)
+        rename_i source caller values
+        obtain ⟨hsrc, hcaller⟩ := hsusp
+        dm_cases hl
+        · change DialogueMinted _ v2 ((cellCalleeWitness cell) t2).1
+          exact cell_callee_minted cell ht2
+        rename_i edge
+        obtain ⟨receiver, fb⟩ := edge
+        have hrecv := (linkEdge_deep hl hsrc).1
+        apply dm_bind (R := fun _ _ => True)
+        · dm_norm
+          exact dm_ask ht2 ⟨hrecv, hcaller⟩ (fun _ _ _ _ => trivial)
+        · intro v3 b t3 hle3 ht3 _
+          dm_norm
+          apply dm_ite
+          · intro hb
+            dm_norm
+            apply dm_bind (R := fun _ _ => True)
+            · dm_norm
+              apply dm_attempt (R := fun _ _ => True)
+              · change DialogueMinted _ v3 ((decodeCalleeWitness cell) t3).1
+                exact decode_callee_minted cell ht3
+              · intros; trivial
+            intro v4 o t4 _ ht4 _
+            dm_norm
+            dm_cases hD
+            · exact dm_none ht4 (fun x hx => nomatch hx)
+            · change DialogueMinted _ v4 ((cellCalleeWitness _) t4).1
+              exact cell_callee_minted _ ht4
+          · intro hb
+            dm_norm
+            change DialogueMinted _ v3 ((cellCalleeWitness cell) t3).1
+            exact cell_callee_minted cell ht3
+
 /-! ## 7. The remaining obligation
 
 `dischargedCall` names the calls whose body dialogues are proved here or in
 `ActivationChainMinting` (§ 5 wrappers). The open obligation is the same statement over the other
-calls, and it implies the full `DialogueBodyMinted`. -/
+calls, and it implies the full `DialogueBodyMinted`. Family dispatch is part of it:
+`family_dispatch_requests` gives the exact request and entry state through which a bare alias read
+reaches it. -/
 
 /-- Production calls whose complete body dialogues preserve minting. -/
 def dischargedCall : EvalCall → Bool
   | .resolveAliasChase .. | .resolveAliasTarget .. | .resolveAliasStructure .. | .resolveAliasValueTarget ..
   | .aliasStepIsRuntime .. | .lookupLexicalProperty .. | .lookupLexicalValueProperty ..
   | .algorithmIntrinsicRoute .. | .needPlanNormalizeCallee .. | .projectNeedCallable ..
-  | .evalAlgOutputPreparedCore .. | .evalAlgOutputCountedCore .. => true
+  | .evalAlgOutputPreparedCore .. | .evalAlgOutputCountedCore ..
+  | .aliasValue .. | .aliasOriginBinding? .. => true
   | _ => false
 
 /-- The checked body dialogues. -/
@@ -1751,11 +2282,29 @@ theorem discharged_dialogue_minted (c : EvalCall) (w : MintWorld) (s : EvalState
   case projectNeedCallable addr => exact project_callable_dialogue_minted addr hs
   case evalAlgOutputPreparedCore a ctx env => exact prepared_dialogue_minted a ctx env hs hc
   case evalAlgOutputCountedCore a ctx env => exact counted_body_dialogue_minted a ctx env hs hc
+  case aliasValue wired ctx env => exact alias_value_dialogue_minted wired ctx env hs hc
+  case aliasOriginBinding? a ctx => exact origin_binding_dialogue_minted a ctx hs hc
 
 /-- **THE OPEN OBLIGATION.** `DialogueBodyMinted` for the calls outside `dischargedCall`. -/
 def DialogueBodyMintedRest : Prop :=
   ∀ c w s, dischargedCall c = false → MInv w s → CallPreM w c →
     DialogueMinted (fun v x => CallPostM v c x) w (body c s)
+
+/-- **THE FAMILY-DISPATCH PREMISE.** A bare read of a clause family `fam` from entry state `s` makes
+    one request: the zero-argument demand of `fam` in the same context, at `s`, with the inputs
+    `alias_value_dialogue_minted` checks in the entry world. That body asks the argumentless
+    conditional call at `s`, whose body asks `.evalNeedFamilySupply fam [] ctx env "conditional"`
+    at `s`. None of the three requested bodies is in `dischargedCall`. The last one runs the clause
+    binder and then the counted reader. `selected_branch_request` covers its activation step. -/
+theorem family_dispatch_requests (p : Option ScopeCtx) (o : List Expr) (bs : List CondBranch)
+    (id : Option PropertyIdentity) (ctx : EvalCtx) (env : ValEnv) (s : EvalState) :
+    body (.aliasValue (.conditional p o bs id) ctx env) s =
+      .ask (.evalZeroArgumentDemandOutputCounted (.conditional p o bs id) ctx env) s Dialogue.done ∧
+    body (.evalZeroArgumentDemandOutputCounted (.conditional p o bs id) ctx env) s =
+      .ask (.evalConditionalCallCounted (.conditional p o bs id) [] ctx env "conditional") s Dialogue.done ∧
+    body (.evalConditionalCallCounted (.conditional p o bs id) [] ctx env "conditional") s =
+      .ask (.evalNeedFamilySupply (.conditional p o bs id) [] ctx env "conditional") s Dialogue.done :=
+  ⟨rfl, rfl, rfl⟩
 
 theorem dialogueBodyMinted_of_rest (h : DialogueBodyMintedRest) : DialogueBodyMinted := by
   intro c w s hs hc
@@ -1941,5 +2490,42 @@ example : ((enterPropertyOwnerBody controlBlock { callStack := [], enteringInvoc
 example : ¬ MInv MintWorld.empty
     ((enterAlgorithmBody controlBlock { callStack := [], enteringInvocation := true } []).runState EvalState.empty).2 :=
   (enter_requires_mint minv_empty controlBlock _ [] rfl).1
+
+/-! Caller and clause-activation controls. Minting holds trivially at unactivated levels, so
+    minting alone does not detect a parameter row read without its caller or a selected clause
+    wired without its activation. The statements below pin both against the production
+    definitions. The family guard observes the request after binding, so it also catches dispatch
+    passing an unwired body or the wrong context to the reader. -/
+
+/-- **THE PARAMETER ROW KEEPS ITS CALLER.** A parameter-target alias is read by exactly one request:
+    the parameter, in the context with the alias pushed on the caller, at the entry state. -/
+theorem alias_param_request (p : Option ScopeCtx) (o : List Expr) (ps : List PropDef) (x : Ident)
+    (id : Option PropertyIdentity) (ref : Bool) (ctx : EvalCtx) (env : ValEnv) (s : EvalState) :
+    body (.aliasValue (.alias p o ps (.param x) id ref) ctx env) s =
+      .ask (.evalCounted (.param x) (ctx.push (.alias p o ps (.param x) id ref)) env) s Dialogue.done := rfl
+
+/-- One clause family over `controlBlock`, binding `x`. -/
+def controlFamily : Algorithm := .conditional none [] [⟨.bind "x", controlBlock⟩]
+
+/-- The production dispatch asks the counted reader with the family pushed onto the original
+    caller, `x` bound to cell 0, and the body wired to the one installed invocation activation. -/
+def family_reader_request : Bool :=
+  let probe : EvalRec := fun
+    | .evalAlgOutputCountedCore clause next _ => do
+      let s ← get
+      let keepsCaller := match next.callStack with
+        | [.conditional .., .builtin .ifBuiltin] => true
+        | _ => false
+      pure (.bool (keepsCaller && next.needEnv == [("x", 0)] &&
+        s.lexicalActivations.size == 1 && (s.lexicalActivations[0]?.map (·.ownsInvocation)) == some true &&
+        (clause.parent.bind ScopeCtx.activation) == some 0), 1)
+    | _ => throw (Error.illegalInEval "unexpected family dispatch request")
+  let entry := { EvalState.empty with needs := #[{ suspension := .ready (.bool true, 1) }] }
+  let call := EvalCall.evalNeedFamilySupply controlFamily [0] { callStack := [.builtin .ifBuiltin] } [] "conditional"
+  match ((evalStep probe call).runState entry).1 with
+  | .ok (.bool true, 1) => true
+  | _ => false
+
+#guard family_reader_request
 
 end KatLang.ActivationChainDialogues
