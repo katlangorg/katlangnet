@@ -9,8 +9,10 @@ open KatLang KatLang.CallPlan KatLang.EvaluatorCore KatLang.AlgorithmProjectionL
 
 `HeapInsertionCalleeRecords.lean` proves that every evaluator body keeps a heap relation `R` whenever its
 recursive answers do, given a permission `W` at EVERY address (`evalStep_disc`). The 68 record-free
-bodies need no permission. The 14 recording bodies reach `NeedPlan.calleeCell`, the only writer of a
-callee record, at addresses taken from two kinds of source:
+bodies need no permission. The 14 recording bodies reach `NeedPlan.calleeCell` — or, at a loop setup whose
+step's route waits for its first iteration (owner decision 2026-12-09), `NeedPlan.deferredCalleeCell`
+through `NeedPlan.loopCalleeCell` — the only writers of a callee record, at addresses taken from two kinds
+of source:
 
 * **the VALUE shell's own cell.** `NeedDemand.step` executes a SUSPENDED cell's plan (`suspendedValue`,
   `executeAlong`) and, on the `.algorithm` route, records that cell's callee. It writes `evaluating`
@@ -27,8 +29,8 @@ callee record, at addresses taken from two kinds of source:
     answer or, for a parameter receiver, the invocation receiver read;
   - `EvalBody.algorithmCalleeOf`: the invocation receiver read `invocationReceiverValue`, which is an
     `evalCounted` answer (`rec.eval`) or a `referenceReceiverValue` answer;
-  - `metaLoopCaptureSourced` (the `while`/`repeat` setup in `applyBuiltinCounted`): the adapter's
-    VALUE, read by `demandNeedRecursive`;
+  - `metaLoopCaptureSourced` (the `while`/`repeat` setup in `applyBuiltinCounted`, whose step is
+    `NeedPlan.loopCalleeCell`): the adapter's VALUE, read by `demandNeedRecursive`;
   - the ARGUMENT of `algorithmOfValue` and of `invokeCallReferenceValue` (`NeedPlan.invoke` executes
     the referenced plan and records at it on the `.algorithm` route, whatever its VALUE state).
 
@@ -236,7 +238,7 @@ theorem disc_metaLoopCaptureSourced_safe (classify : NeedPlan.CallShape → Eval
   refine Disc.bind_safe (hread adapter) (hsafe adapter) (fun x hx => ?_)
   rcases x with ⟨reference, n⟩
   exact disc_decodeCallRef_bind reference hx (fun p hp =>
-    Disc.bind (hview p) (fun _ => Disc.bind (disc_calleeCell classify hclassify p hp) (fun _ => disc_pure _)))
+    Disc.bind (hview p) (fun _ => Disc.bind (disc_loopCalleeCell classify hclassify p hp) (fun _ => disc_pure _)))
 
 /-! ## 3. The recording bodies, given safe answers -/
 
@@ -348,8 +350,8 @@ theorem EvalBody.invokeCallReferenceValue_safe (val : Result) (hval : Names W va
 
 set_option hygiene false in
 /-- `cr_tac` (`HeapInsertionCalleeRecords.lean`) with NO permission: the lemmas that record at a given or
-    decoded address (`disc_calleeCell`, `disc_step`, `disc_execute`, `disc_invoke`, `disc_decodeCallee`
-    and its two channels, `bindUserHead_disc`) are removed, and their safe forms take their place:
+    decoded address (`disc_calleeCell`, `disc_deferredCalleeCell`, `disc_step`, `disc_execute`, `disc_invoke`,
+    `disc_decodeCallee` and its two channels, `bindUserHead_disc`) are removed, and their safe forms take their place:
     the VALUE shell `disc_step_shell`, the decoder and loop setup over safe reads (whose `ValSafe`
     premises close from `hsd`), the planned callee read and the user head. An inline `calleeCell` that
     no safe form covers is left unsolved, so a body proved by this procedure records only where the

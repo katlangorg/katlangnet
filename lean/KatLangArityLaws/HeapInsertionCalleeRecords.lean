@@ -18,7 +18,9 @@ The evaluator's nine heap writes fall into seven groups. They are the allocation
 memo (`NeedProjection.step`, two writes); the plan record (`NeedPlan.setSupply`); the route
 (`NeedPlan.setRoute`); the receiver record (`NeedLink.setReceiver`); the VALUE state
 (`NeedDemand.step`, two writes); and the callee record (`NeedPlan.setCallee`), which only
-`NeedPlan.calleeCell` performs, on a cell it read as an unrecorded written invocation.
+`NeedPlan.calleeCell` and, for a loop step whose route waits for its first iteration (owner decision
+2026-12-09), `NeedPlan.deferredCalleeCell` perform, each on a cell it read as an unrecorded written
+invocation.
 The first six groups keep the suspensions and callee records of all existing cells.
 
 This module runs the per-body procedure of `EvaluatorMemoLinks.lean` and `PlanActiveCells.lean`
@@ -42,8 +44,9 @@ never returns to `suspended`).
 * A body proved WITHOUT a permission (`EvalBody.…_disc` with no `hW` premise) never uses `record`:
   its own code performs no callee-record write. It keeps every relation of the interface whenever
   its recursive answers do, for every `W`, the empty one included.
-* A body proved WITH `hW : ∀ a, W a` reaches `NeedPlan.calleeCell` in its own code. The lemmas of
-  the shared operations name the address: `disc_calleeCell`, `disc_execute`, `disc_step` and
+* A body proved WITH `hW : ∀ a, W a` reaches `NeedPlan.calleeCell` (or, in a loop's setup,
+  `NeedPlan.deferredCalleeCell`) in its own code. The lemmas of
+  the shared operations name the address: `disc_calleeCell`, `disc_deferredCalleeCell`, `disc_execute`, `disc_step` and
   `disc_invoke` record at the cell they are given; `disc_decodeCallee` records at the plan a
   receiver VALUE names, an address the proof cannot bound.
 * `evalStep_disc` covers every evaluator body given `hW`; `evalFuel_disc` and
@@ -414,6 +417,47 @@ theorem disc_calleeCell (classify : NeedPlan.CallShape → EvalM PlanRoute)
               with ⟨_ | x, u⟩ <;> rw [hsu] at k2
             · exact Records.trans k1 k2
             · exact Records.record a _ cell hc hcal (by rw [hshape]; rfl) hW (Records.trans k1 k2)
+
+/-- **THE OTHER WRITER OF A CALLEE RECORD: a loop step whose route waits for its first iteration**
+    (owner decisions 2026-12-09, Options 2 and 1). A recorded callee is returned with no write; an unrecorded
+    one is the `.Algorithm` route's callee, supplied without a route and recorded on the cell `a` that
+    was read as a written invocation with no callee record at the entry: `Records.record`, at the
+    permission `W a`, exactly as `disc_calleeCell`. -/
+theorem disc_deferredCalleeCell (a : Nat) (hW : W a) : Disc R (NeedPlan.deferredCalleeCell a) := by
+  intro s
+  cases hc : s.needs[a]? with
+  | none => rw [deferredCalleeCell_invalid a s hc]; exact Records.refl _
+  | some cell =>
+    cases hcal : cell.callee with
+    | some x => rw [deferredCalleeCell_recorded a x s cell hc hcal]; exact Records.refl _
+    | none =>
+      cases hshape : NeedPlan.ofSuspension? cell.suspension with
+      | none => rw [deferredCalleeCell_unshaped a s cell hc hcal hshape]; exact Records.refl _
+      | some shape =>
+        rw [deferredCalleeCell_unrecorded a s cell shape hc hcal hshape]
+        have k2 := disc_supplyCallee (R := R) (NeedPlan.effective shape .algorithm) .algorithm s
+        rcases hsu : (NeedPlan.supplyCallee (NeedPlan.effective shape .algorithm) .algorithm).runState s
+          with ⟨_ | x, u⟩ <;> rw [hsu] at k2
+        · exact k2
+        · exact Records.record a _ cell hc hcal (by rw [hshape]; rfl) hW k2
+
+/-- **The loop setup's step** (`NeedPlan.loopCalleeCell`): after the state read that decides it
+    (`NeedPlan.loopDefersRoute`, which writes nothing), `disc_deferredCalleeCell` when the route waits for
+    the first iteration and `disc_calleeCell` otherwise, both at the permission `W a`. -/
+theorem disc_loopCalleeCell (classify : NeedPlan.CallShape → EvalM PlanRoute)
+    (hclassify : ∀ shape, Disc R (classify shape)) (a : Nat) (hW : W a) :
+    Disc R (NeedPlan.loopCalleeCell classify a) := by
+  intro s
+  have hread : (NeedPlan.loopDefersRoute a).runState s = (.ok (NeedPlan.loopDefersRouteIn s a), s) := rfl
+  have h : (NeedPlan.loopCalleeCell classify a).runState s =
+      if NeedPlan.loopDefersRouteIn s a then (NeedPlan.deferredCalleeCell a).runState s
+      else (NeedPlan.calleeCell classify a).runState s := by
+    simp only [NeedPlan.loopCalleeCell, bind_run, hread]
+    cases NeedPlan.loopDefersRouteIn s a <;> rfl
+  rw [h]
+  cases NeedPlan.loopDefersRouteIn s a
+  · exact disc_calleeCell classify hclassify a hW s
+  · exact disc_deferredCalleeCell a hW s
 
 /-- **Receiver establishment is a frame**: the one supply between the read and the receiver record. -/
 theorem disc_receiverCell (a : Nat) : Disc R (NeedLink.receiverCell a) := by
@@ -846,6 +890,7 @@ macro "cr_tac_base" : tactic => `(tactic| without_info_trees ((try cr_unfold_rec
   | (with_reducible apply disc_prepare)
   | (with_reducible apply disc_routeOf)
   | (with_reducible apply disc_calleeCell)
+  | (with_reducible apply disc_deferredCalleeCell)
   | (with_reducible apply disc_projectionStep)
   | (with_reducible apply disc_receiverCell)
   | (with_reducible apply disc_linkCallable)
@@ -1200,6 +1245,7 @@ macro "cr_tac" : tactic => `(tactic| without_info_trees ((try cr_unfold_rec) <;>
   | (with_reducible apply disc_prepare)
   | (with_reducible apply disc_routeOf)
   | (with_reducible apply disc_calleeCell)
+  | (with_reducible apply disc_deferredCalleeCell)
   | (with_reducible apply disc_projectionStep)
   | (with_reducible apply disc_receiverCell)
   | (with_reducible apply disc_linkCallable)

@@ -688,8 +688,11 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
     // (2026-12-07) added theirs, 58 with the three `loop-step-runtime-alias-*` cases of Option S (2026-12-07), and 62
     // with Option S's four further sites (2026-12-08): `runtime-alias-map-callback-projects-when-applied`,
     // `runtime-alias-forwarded-callable-projects-when-called`, `loop-step-extension-runtime-alias-projects-when-the-step-runs`
-    // and `loop-step-inline-algorithm-route-projects-receiver-at-setup`.
-    private const int ExpectedCorpusMetaBinderGroups = 62;
+    // and the inline step's case (renamed `loop-step-inline-algorithm-setup-projects-nothing` by the owner decision of
+    // 2026-12-09), 64 with that decision's `loop-step-inline-algorithm-projects-when-the-step-runs` and
+    // `loop-step-inline-algorithm-failing-receiver-fails-at-the-first-iteration`, and 65 with the Option 1 witness
+    // `loop-step-algorithm-member-admission-waits-for-the-first-iteration` (2026-12-09), HP-32g's loop form.
+    private const int ExpectedCorpusMetaBinderGroups = 65;
 
     /// <summary>
     /// Coverage ratchet of the LanguageSpec groups: the counts may only be raised (or lowered in a reviewed diff that

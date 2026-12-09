@@ -10555,6 +10555,80 @@ def viewSupply (spread : NeedSupply.SpreadEval) (classify : CallShape → EvalM 
   let transported ← cells.mapM (fun (b, _) => do pure (b, ← needWrittenSource? b))
   pure (.cells transported)
 
+/-! #### A loop step's `.Algorithm` route waits for its first iteration (owner decisions 2026-12-09, Options 2 and 1)
+
+A loop setup (`metaLoopCaptureSourced`) establishes its captured plan's route (D-4) before the
+supply, except for an `.Algorithm` step `t.Algorithm(args)` / `(t.Algorithm)(args)`, WHATEVER ITS
+RECEIVER: its route waits for the iteration that first needs the step's callable. That step's bundle
+is `args` on either route the edge can take (a declared member `Algorithm` or the intrinsic; never an
+extension or a value intrinsic, so `effective` keeps the shape), and its callee is the edge itself,
+whose projection decides the route member-first (`EvalBody.projectNeedWrittenAt`): it reads the
+receiver, selects the member and checks the member's access there, after `repeat`'s count, and not
+at all when no iteration runs, as the alias `A = t.Algorithm` does. Every other step's route decides
+its bundle (an extension's is receiver-first), so the setup still establishes it: a member step's
+selection and an intrinsic step's refusal (D-1A) stay at the setup. C#:
+`Evaluator.PrepareLoopInitialState`, `Evaluator.EvalMetaLoop`. -/
+
+/-- Whether, in the state `st`, a loop setup leaves plan `a`'s ROUTE to the iteration that first needs
+    the step's callable: the route is not recorded yet, and the plan's written callee is a link edge
+    `t.Algorithm` (`linkEdge?`), whatever `t` is. A syntactic decision apart from the route record:
+    it resolves, selects and checks nothing. Every other plan's route is established by the setup
+    (D-4). C#: `Evaluator.LoopDefersRoute`. -/
+def loopDefersRouteIn (st : EvalState) (a : Nat) : Bool :=
+  match st.needs[a]? with
+  | some cell =>
+    if cell.route.isSome then false
+    else
+      match ofSuspension? cell.suspension with
+      | some shape =>
+        match linkEdge? shape.callee with
+        | some _ => true
+        | none => false
+      | none => false
+  | none => false
+
+/-- The loop setup's deferral decision (`loopDefersRouteIn` of the current state): a read that writes
+    nothing. C#: `Evaluator.LoopDefersRoute`. -/
+def loopDefersRoute (a : Nat) : EvalM Bool := do
+  pure (loopDefersRouteIn (← get) a)
+
+/-- The loop's initial state: the plan's view supply through `view` (production: the
+    `argumentViewCells` request, which is `viewCells`, the route first, D-4), or, when the route waits
+    for the first iteration (`loopDefersRoute`), the plan's ONE preparation over its written shape,
+    which is the shape of either route the edge can take. C#: `Evaluator.PrepareLoopInitialState`. -/
+def loopViewCells (spread : NeedSupply.SpreadEval) (view : Nat → EvalM (List NeedSupply.Sourced)) (a : Nat) :
+    EvalM (List NeedSupply.Sourced) := do
+  if ← loopDefersRoute a then
+    match shapeAt? (← get).needs a with
+    | some shape => prepare spread a shape
+    | none => throw metaRefusal
+  else view a
+
+/-- The canonical callee cell of plan `a` established WITHOUT its route (CR-13): a recorded callee is
+    returned; otherwise the link `t.Algorithm` is supplied as the `.Algorithm` route supplies it — an
+    invocation link (D-3), whose ONE receiver cell keeps the invocation receiver evaluator — and
+    recorded, so the plan's VALUE, `Invoke()` and `.Algorithm` share it. Establishing it demands,
+    prepares and projects nothing; projecting it decides the edge member-first
+    (`EvalBody.projectNeedWrittenAt`), and on a declared member reads the member, as the member route's
+    callee would. C#: `Evaluator.InvocationPlan.EstablishDeferredCalleeCell`. -/
+def deferredCalleeCell (a : Nat) : EvalM Nat := do
+  let some cell := (← get).needs[a]? | throw (Error.illegalInEval "invalid need address")
+  match cell.callee with
+  | some c => pure c
+  | none =>
+    match ofSuspension? cell.suspension with
+    | none => throw metaRefusal
+    | some shape =>
+      let c ← supplyCallee (effective shape .algorithm) .algorithm
+      setCallee a c
+      pure c
+
+/-- The loop's step: the plan's canonical callee cell after its route (`calleeCell`), or, when the
+    route waits for the first iteration, the callee cell established without it
+    (`deferredCalleeCell`). C#: `Evaluator.EvalMetaLoop`. -/
+def loopCalleeCell (classify : CallShape → EvalM PlanRoute) (a : Nat) : EvalM Nat := do
+  if ← loopDefersRoute a then deferredCalleeCell a else calleeCell classify a
+
 /-- The written name of plan `a`'s callee — its route's effective callee once the route is recorded
     (an extension names its fallback). This names a fresh invocation of the projected callee; a plan
     on the `.Algorithm` route has its own written link as that name, while executing that plan uses
@@ -10578,12 +10652,19 @@ def decodeCallRef (val : Result) : EvalM Nat :=
     `repeat` arms run after the builtin META binding: the Ready adapter cell bound to `meta step`
     read through `read` (production: the recursive VALUE driver; an adapter holds its reference, so
     reading it runs nothing) and decoded into its plan (`decodeCallRef`); then the plan's ONE sticky
-    supply through `view` (production: `argumentViewCells` = `NeedPlan.viewCells`: its recorded
-    preparation or exactly one formation, opening only the explicit spreads written inside the
-    captured call and demanding no argument VALUE) — the loop's initial state, the ORIGINAL argument
-    cells, never re-formed (an empty supply is the ordinary zero-slot state, OD-1); then the plan's
-    canonical callee cell (`NeedPlan.calleeCell`, CR-13, inert) — the step, projected only when an
-    iteration runs. The captured call itself is never dispatched.
+    supply through `view` (production: `NeedPlan.loopViewCells` over the `argumentViewCells` request,
+    which is `NeedPlan.viewCells` — the plan's route first, D-4, then its recorded preparation or
+    exactly one formation, opening only the explicit spreads written inside the captured call and
+    demanding no argument VALUE — unless the route waits for the first iteration) — the loop's
+    initial state, the ORIGINAL argument cells,
+    never re-formed (an empty supply is the ordinary zero-slot state, OD-1); then the plan's canonical
+    callee cell (`NeedPlan.loopCalleeCell`, CR-13, inert) — the step, projected only when an iteration
+    runs. The captured call itself is never dispatched. THE ROUTE OF AN `.Algorithm` STEP, WHATEVER
+    ITS RECEIVER (`NeedPlan.loopDefersRoute`), WAITS FOR THE FIRST ITERATION (owner decisions
+    2026-12-09, Options 2 and 1): the setup prepares that step's supply without it and establishes its
+    callee cell, the link `t.Algorithm`, without it (`NeedPlan.deferredCalleeCell`), so a loop that
+    runs no iteration never reads the receiver or checks its member, and a counted loop demands its
+    count first.
 
     The initial state is the plan's SOURCED supply, exactly as `view` returns it: each ORIGINAL
     cell with the slot written for it in the captured call (`NeedSupply.Sourced`). The loop arms
@@ -10599,7 +10680,7 @@ def metaLoopCaptureSourced (classify : NeedPlan.CallShape → EvalM PlanRoute)
   let (reference, _) ← read adapter
   let plan ← decodeCallRef reference
   let initialCells ← view plan
-  let stepCell ← NeedPlan.calleeCell classify plan
+  let stepCell ← NeedPlan.loopCalleeCell classify plan
   pure (stepCell, initialCells)
 
 /-- The captured step's loop setup as cell ADDRESSES: `metaLoopCaptureSourced` with the written
@@ -13994,18 +14075,21 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
           | none => throw (Error.illegalInEval s!"unbound builtin parameter {name}")
         -- The captured step's loop (D1, CR-9, CR-13): the reference bound to `meta step` (its
         -- Ready adapter, read without running anything) decoded into its plan; the plan's ONE
-        -- sticky supply (`argumentViewCells`: its recorded preparation or exactly one formation,
-        -- opening only the explicit spreads written inside the captured call and demanding no
-        -- argument VALUE) is the initial state -- the ORIGINAL argument cells, never re-formed;
-        -- an empty supply is the ordinary zero-slot state (OD-1) -- and the plan's canonical
-        -- callee cell (`NeedPlan.calleeCell`, inert) is the step, projected only when an
-        -- iteration runs. The captured call itself is never dispatched.
+        -- sticky supply (`NeedPlan.loopViewCells`: its recorded preparation or exactly one
+        -- formation, opening only the explicit spreads written inside the captured call and
+        -- demanding no argument VALUE) is the initial state -- the ORIGINAL argument cells, never
+        -- re-formed; an empty supply is the ordinary zero-slot state (OD-1) -- and the plan's
+        -- canonical callee cell (`NeedPlan.loopCalleeCell`, inert) is the step, projected only
+        -- when an iteration runs. The captured call itself is never dispatched. An `.Algorithm`
+        -- step, whatever its receiver, gets its route when an iteration first projects the step
+        -- (`NeedPlan.loopDefersRoute`, owner decisions 2026-12-09).
         -- The state is the plan's SOURCED supply (`metaLoopCaptureSourced`): the first round hands
         -- the step each ORIGINAL cell with its written slot, so a builtin step's failure there is
         -- the direct call's; every later round runs over Ready cells, which have none
         -- (`retainedSourced`).
         let capture : EvalM (ResolvedArgumentAlgorithm × List NeedSupply.Sourced) := do
-          let (stepCell, initialCells) <- metaLoopCaptureSourced rec.planRoute.classify rec.demandNeedRecursive rec.argumentViewCells (<- bound "step")
+          let (stepCell, initialCells) <- metaLoopCaptureSourced rec.planRoute.classify rec.demandNeedRecursive
+            (NeedPlan.loopViewCells rec.evalSupplySpread rec.argumentViewCells) (<- bound "step")
           pure ({ algorithm := Algorithm.ofExpr (.emptySequence 0), need? := some stepCell }, initialCells)
         match b, args with
         | .whileBuiltin, _ => do

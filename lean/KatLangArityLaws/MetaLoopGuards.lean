@@ -8,8 +8,9 @@ open KatLang
 Every guard runs a whole program through the authoritative `runResult` / `runResultWithState`:
 the builtin META binding step of `applyBuiltinCounted` (`builtinDeclaresMeta`, the arity gate,
 THE ONE binder `bindNeedPatterns` whose `.metaRef` arm is `NeedPlan.reference`), the captured
-plan's canonical callee cell (`NeedPlan.calleeCell`, CR-13) and ONE sticky supply
-(`argumentViewCells`, CR-9), and the unchanged loop kernels (`WhileRound.advance`,
+plan's canonical callee cell (`NeedPlan.loopCalleeCell`: `NeedPlan.calleeCell`, CR-13, or, when the
+step's route waits for its first iteration, `NeedPlan.deferredCalleeCell`) and ONE sticky supply
+(`NeedPlan.loopViewCells`, CR-9), and the unchanged loop kernels (`WhileRound.advance`,
 `runNeedWhileRound`, `runNeedStepSlots`, `loopResultCounted`). That the evaluator installs that
 sequence, in that order (RP-1), on the plain and the dot route is proved
 (`FiniteLoop.repeat_arm`, `while_arm`, `repeat_setup_stages`, `while_setup_stages`;
@@ -250,5 +251,39 @@ def aliasWrapper : List (Ident × Algorithm) :=
 -- `Invoke()` of a captured loop call runs the loop afresh.
 #guard valueIs (run [("R", alg [] [] [] [callN "Keep" [callN "while" [callN "Step" [.num 0]]]])]
     [dot (.resolve "R") "Invoke" (some [])]) (.atom 3)
+
+/-! ## What a loop setup still decides (owner decisions 2026-12-09, Options 2 and 1)
+
+The route of EVERY `.Algorithm` step waits for the first iteration, whatever its receiver
+(`NeedPlan.loopDefersRoute`), and with it the receiver's read and the member's selection and access
+check (whole-program witnesses in `SupplyTimeClassificationGuards.lean` and the generated
+`LanguageSpecCases`, `loop-step-algorithm-member-check-*`). The setup keeps the checks of a step's
+SHAPE that read no member and run nothing, such as an intrinsic-shaped step's refusal (D-1A), and
+the route of every other dotted member step, which decides that step's initial state
+(`loop-step-member-route-is-decided-at-the-setup`). -/
+
+/-- The `tick()` effects a whole program performs, a failed run's included. -/
+def ticksOf (extra : List (Ident × Algorithm)) (rows : List Expr) : Nat :=
+  ((runResultM (program extra rows)).runState EvalState.empty).2.tickCounter
+
+def tickCall : Expr := callN "tick" []
+
+-- An intrinsic-shaped step is refused at the setup (D-1A), before `repeat` demands its count, so
+-- neither `tick()` runs: `repeat(5.string(), tick()), tick()`.
+#guard isNotAnAlgorithm (run [] [callN "repeat" [dot (.num 5) "string" (some []), tickCall], tickCall])
+#guard ticksOf [] [callN "repeat" [dot (.num 5) "string" (some []), tickCall], tickCall] == 0
+-- The same refusal whatever the count: with zero iterations too.
+#guard isNotAnAlgorithm (run [] [callN "repeat" [dot (.num 5) "string" (some []), .num 0]])
+
+/-- `Obj = { Algorithm(z) = z * 10 }`: a STATIC receiver declaring a member `Algorithm`. -/
+def algorithmMember : List (Ident × Algorithm) :=
+  [("Obj", algPrivate [] [] [("Algorithm", alg ["z"] [] [] [.binary .mul (.param "z") (.num 10)])] [])]
+
+-- A static receiver's member `Algorithm` is the step (DOT-09, member first), in the grouped and the
+-- dot form, selected when an iteration first projects the step: with zero iterations it is never
+-- read, and the loop returns its initial state.
+#guard valueIs (run algorithmMember [callN "repeat" [.call (algorithmOf (.resolve "Obj")) [.num 1], .num 1]]) (.atom 10)
+#guard valueIs (run algorithmMember [callN "repeat" [dot (.resolve "Obj") "Algorithm" (some [.num 1]), .num 2]]) (.atom 100)
+#guard valueIs (run algorithmMember [callN "repeat" [dot (.resolve "Obj") "Algorithm" (some [.num 1]), .num 0]]) (.atom 1)
 
 end KatLang.MetaLoopGuards

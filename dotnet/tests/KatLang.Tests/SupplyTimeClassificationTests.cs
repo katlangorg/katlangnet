@@ -34,9 +34,29 @@ namespace KatLang.Tests;
 /// conformance cases <c>runtime-alias-map-callback-projects-when-applied</c>,
 /// <c>runtime-alias-forwarded-callable-projects-when-called</c> and
 /// <c>loop-step-extension-runtime-alias-projects-when-the-step-runs</c> pin the Lean results and publications, and the
-/// <c>X12*</c> rows the three engines. InlineStep (<c>loop-step-inline-algorithm-route-projects-receiver-at-setup</c>)
-/// is the edge: the loop setup establishes the route of an inline <c>(R.Algorithm)(1)</c> step (D-4), which resolves
-/// <c>y</c> in both engines, before and after the change.</para>
+/// <c>X12*</c> rows the three engines.</para>
+///
+/// <para><b>The inline step (owner decision 2026-12-09, Option 2).</b> InlineStep was the edge of Option S: the loop
+/// setup established the ROUTE of an inline <c>(R.Algorithm)(1)</c> step (D-4), and deciding it resolved the runtime
+/// receiver <c>y</c> in both engines, so an unused step ran <c>Mark</c>'s <c>tick()</c> (<c>S[1, 2]</c>) and a counted
+/// step ran it before <c>repeat</c> demanded its count (<c>S[3, 3]</c>, against <c>S[2, 3]</c> through the alias). Now
+/// the setup establishes such a step's callee cell and leaves its route to the first iteration
+/// (<c>Evaluator.LoopDefersRoute</c>, Lean <c>NeedPlan.loopDefersRoute</c>), exactly as the alias form: the conformance
+/// cases <c>loop-step-inline-algorithm-setup-projects-nothing</c>,
+/// <c>loop-step-inline-algorithm-projects-when-the-step-runs</c> and
+/// <c>loop-step-inline-algorithm-failing-receiver-fails-at-the-first-iteration</c> pin the Lean results, and the
+/// inline-step tests below every C# route.</para>
+///
+/// <para><b>Every spelling (owner decision 2026-12-09, Option 1).</b> The source task deferred only a step whose receiver
+/// it classified as runtime (a parameter head, or an alias reached by navigation), so <c>R = G</c> then
+/// <c>R.Algorithm(1).repeat(0)</c> gave <c>1</c> while <c>G.Algorithm(1).repeat(0)</c> was still refused at the setup
+/// (LocalOnlyProperty, Reviewer 1's witness): its claim that deferring a static receiver had no observable effect was
+/// wrong. Now EVERY <c>.Algorithm</c> step leaves its route, with the member's selection and access check, to the
+/// iteration that first needs the step, whatever its receiver
+/// (<see cref="AlgorithmStep_ChecksItsMember_WhenAnIterationFirstNeedsIt_ForEverySpelling"/>). The setup keeps the checks
+/// of the step's shape that read no member and run nothing (<see cref="SetupChecks_ThatReadNoMember_StayAtTheSetup"/>),
+/// and the route of every other dotted member step, which decides that step's initial state
+/// (<see cref="OtherMemberSteps_GetTheirRouteAtTheSetup"/>).</para>
 ///
 /// <para><b>What did not.</b> A route decision that needs no projection is made at supply time exactly as before
 /// (<c>S1</c> stays identity-only), cancellation and terminal results keep their rules, and a callee cell is still
@@ -318,9 +338,10 @@ public class SupplyTimeClassificationTests
         """;
 
     /// <summary>
-    /// InlineStep (<c>loop-step-inline-algorithm-route-projects-receiver-at-setup</c>, the edge of Option S): the written
-    /// step <c>(R.Algorithm)(1)</c> is an invocation whose route the loop setup establishes (D-4), and deciding it resolves
-    /// the runtime receiver <c>y</c>, so its <c>tick()</c> runs although no iteration does.
+    /// InlineStep (<c>loop-step-inline-algorithm-setup-projects-nothing</c>): the written step <c>(R.Algorithm)(1)</c> is
+    /// an invocation whose receiver <c>R</c> is the runtime value <c>y</c>, so the loop setup establishes its callee cell
+    /// and leaves its route to the first iteration (owner decision 2026-12-09). No iteration runs, so <c>Mark</c>'s
+    /// <c>tick()</c> never does (it did before the decision: <c>S[1, 2]</c>).
     /// </summary>
     private const string InlineStep = """
         Cap(meta r) = r
@@ -333,6 +354,42 @@ public class SupplyTimeClassificationTests
         }
         F(Mark(tick(), Cap(Ref())).Algorithm)
         """;
+
+    /// <summary>
+    /// The inline-step matrix (owner decision 2026-12-09): InlineStep's program whose row is
+    /// <c>repeat(STEP, COUNT), tick()</c>, the step written inline (<c>(R.Algorithm)(1)</c>), in the dot form
+    /// (<c>R.Algorithm(1)</c>), on the parameter itself (<c>(y.Algorithm)(1)</c>) or through the alias
+    /// <c>A = R.Algorithm</c> (<c>A(1)</c>), and <c>y</c>'s receiver <c>Mark(tick(), Cap(Ref()))</c> or the failing
+    /// <c>Boom(tick(), Cap(Ref()))</c>, whose <c>t / 0</c> fails after its <c>tick()</c>.
+    /// </summary>
+    private static string StepProgram(string form, string count, bool failing = false)
+    {
+        var step = form switch
+        {
+            "inline" => "(R.Algorithm)(1)",
+            "dot" => "R.Algorithm(1)",
+            "parameter" => "(y.Algorithm)(1)",
+            "alias" => "A(1)",
+            _ => throw new ArgumentOutOfRangeException(nameof(form), form, null),
+        };
+        var receiver = failing ? "Boom" : "Mark";
+        return $$"""
+            Cap(meta r) = r
+            Mark(t, v) = if(t >= 0, v, v)
+            Boom(t, v) = if(t / 0 >= 0, v, v)
+            K(x) = x + 1
+            Ref = Cap(K(1))
+            F(y) = {
+              R = y
+              A = R.Algorithm
+              repeat({{step}}, {{count}}), tick()
+            }
+            F({{receiver}}(tick(), Cap(Ref())).Algorithm)
+            """;
+    }
+
+    /// <summary>The four step forms of <see cref="StepProgram"/>.</summary>
+    private static readonly string[] StepForms = ["inline", "dot", "parameter", "alias"];
 
     /// <summary>R1 (the brief's source): <c>Pause</c> is a host operation.</summary>
     private const string R1 = """
@@ -390,6 +447,10 @@ public class SupplyTimeClassificationTests
         "Forwarded" => Forwarded,
         "ExtensionStep" => ExtensionStep,
         "InlineStep" => InlineStep,
+        "InlineRun" => StepProgram("inline", "1"),
+        "InlineCounted" => StepProgram("inline", "tick()"),
+        "DotRun" => StepProgram("dot", "1"),
+        "ParameterRun" => StepProgram("parameter", "1"),
         _ => throw new ArgumentOutOfRangeException(nameof(id), id, null),
     };
 
@@ -557,16 +618,367 @@ public class SupplyTimeClassificationTests
     public async Task UsedSite_ProjectsTheAlias_WhenItsCallableIsDemanded(string id, string expected, int ticks)
         => await AssertReceiverRunsOnce(id, expected, ticks);
 
+    // ── The inline .Algorithm step: its route waits for the first iteration (owner decision 2026-12-09) ──
+
     /// <summary>
-    /// The edge of Option S, unchanged by it: the written step <c>(R.Algorithm)(1)</c> is an invocation whose ROUTE the
-    /// loop setup establishes (CR-13, D-4), and deciding the route resolves <c>R</c>, the runtime receiver <c>y</c>. So
-    /// the receiver's <c>tick()</c> runs although the loop runs no iteration (<c>S[1, 2]</c>, as in Lean), and the
-    /// asynchronous routes await it there. Through the alias <c>A = R.Algorithm</c> the same unused step runs nothing
-    /// (L1i).
+    /// Zero, one and two iterations and a counted step, for the step written inline, in the dot form, on the parameter
+    /// and through the alias: every form gives the same value, the same <c>tick()</c> and step counts and the same
+    /// publications on the generic, optimized, suspending asynchronous and forced-twin routes, and its receiver runs
+    /// the same number of times (<see cref="AssertReceiverRuns"/>). With zero iterations the receiver never runs and
+    /// nothing is published; the first iteration projects it ONCE, reading <c>Ref</c> once, and the second iteration
+    /// reuses that callee; a counted step demands its count first (count 1, receiver 2, row 3). Before the decision the
+    /// three inline forms gave <c>S[1, 2]</c> for zero iterations and <c>S[3, 3]</c> for the counted step: the setup ran
+    /// the receiver before anything else.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(StepMatrixRows))]
+    public async Task InlineAndAliasSteps_ProjectTheReceiver_AtTheFirstIteration(
+        string form, string count, string expected, int ticks, int steps, int refPublications)
+    {
+        var source = StepProgram(form, count);
+        var routes = ZeroArgPublicationObserver.Observe("inline-step", $"{form} {count}", Parse(source));
+        foreach (var (route, result, budget) in new[]
+        {
+            ("generic", routes.Generic, routes.Budgets.Generic),
+            ("optimized", routes.Optimized, routes.Budgets.Optimized),
+            ("async", routes.Asynchronous, routes.AsynchronousBudget),
+        })
+        {
+            Assert.Equal($"ok {expected} n=1", Outcome(result));
+            Assert.True(ticks == budget.TickCount, $"{form} {count} {route}: {budget.TickCount} ticks");
+            Assert.True(steps == budget.ConsumedSteps, $"{form} {count} {route}: {budget.ConsumedSteps} steps");
+        }
+
+        Assert.Equal(refPublications, routes.Publications.Total);
+        Assert.Equal(refPublications, routes.Publications.Published("Ref"));
+        var (twin, twinBudget) = await RunTwin(Parse(source));
+        Assert.True(twinBudget.IsAsynchronousRun);
+        Assert.Equal($"ok {expected} n=1", Outcome(twin));
+        Assert.Equal(ticks, twinBudget.TickCount);
+        Assert.Equal(steps, twinBudget.ConsumedSteps);
+        await AssertReceiverRuns(source, expected, ticks, runs: count == "0" ? 0 : 1);
+    }
+
+    public static TheoryData<string, string, string, int, int, int> StepMatrixRows()
+    {
+        var rows = new TheoryData<string, string, string, int, int, int>();
+        foreach (var form in StepForms)
+        {
+            rows.Add(form, "0", "S[1, 1]", 1, 1, 0);
+            rows.Add(form, "1", "S[2, 2]", 2, 6, 1);
+            rows.Add(form, "2", "S[3, 2]", 2, 7, 1);
+            rows.Add(form, "tick()", "S[2, 3]", 3, 6, 1);
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// A FAILING receiver (<c>Boom</c>: its <c>tick()</c>, then <c>t / 0</c>) in every step form: with zero iterations
+    /// nothing projects it and the run succeeds (<c>S[1, 1]</c>); with one iteration the run fails with the receiver's
+    /// <c>DivisionByZero</c> at the first iteration, inside <c>repeat</c>; a counted step demands its count first, so its
+    /// receiver's <c>tick()</c> is the second. Before the decision the three inline forms failed at the setup in all three
+    /// programs, the counted one before its count.
+    /// </summary>
+    [Theory]
+    [InlineData("inline")]
+    [InlineData("dot")]
+    [InlineData("parameter")]
+    [InlineData("alias")]
+    public async Task FailingReceiver_FailsAtTheFirstIteration_AndNeverWithoutOne(string form)
+    {
+        await AssertEveryRoute(StepProgram(form, "0", failing: true), "Success S[1, 1]", "ok S[1, 1] n=1");
+        foreach (var (count, ticks) in new[] { ("1", 1), ("tick()", 2) })
+        {
+            var source = StepProgram(form, count, failing: true);
+            var failure = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(source));
+            var error = Assert.Single(failure.Errors);
+            Assert.Equal("DivisionByZero", error.Code.ToString());
+            Assert.Equal(FailingReceiverMessage, error.Message);
+            Assert.Equal(Public(failure), Public(await KatLangEngine.RunAsync(source)));
+
+            var program = Parse(source);
+            var (generic, genericBudget) = Evaluator.RunCountedObserved(program, enableOptimizations: false);
+            var (optimized, optimizedBudget) = Evaluator.RunCountedObserved(program);
+            var (twin, twinBudget) = await RunTwin(program);
+            Assert.True(twinBudget.IsAsynchronousRun);
+            foreach (var (result, budget) in new[] { (generic, genericBudget), (optimized, optimizedBudget), (twin, twinBudget) })
+            {
+                Assert.Equal(Outcome(generic), Outcome(result));
+                Assert.Equal(ticks, budget.TickCount);
+                Assert.Equal(2, budget.ConsumedSteps);
+            }
+        }
+    }
+
+    private const string FailingReceiverMessage =
+        "while evaluating call to F: while evaluating call to repeat: while evaluating call to Boom: while evaluating call to if: "
+        + "Division by zero";
+
+    // ── Option 1 (owner decision 2026-12-09): the member check of every `.Algorithm` spelling ─────────────────
+
+    /// <summary>
+    /// <c>G(x) = { public Algorithm = x; 0 }</c>: outside a call of <c>G</c> its member <c>Algorithm</c> cannot be read,
+    /// because it reads <c>G</c>'s parameter <c>x</c>. A loop checks its step's member when an iteration first needs the
+    /// step, for EVERY spelling of the step (owner decision 2026-12-09, Option 1): the dotted step on <c>G</c>, through
+    /// the alias <c>R = G</c> and through the parameter <c>o</c> supplied <c>G</c>, the grouped step on <c>G</c> and
+    /// through <c>R</c>, and the step through the callable alias <c>A = G.Algorithm</c>. With zero iterations every
+    /// spelling gives <c>1</c>; with one iteration every spelling is refused (LocalOnlyProperty) at the first iteration;
+    /// with a <c>tick()</c> count the count runs first (one tick) and then the member is refused. Every route agrees —
+    /// the public synchronous and asynchronous entry points, the generic and optimized evaluators and the forced
+    /// asynchronous twin — with the same <c>tick()</c> and step counts (the parameter spelling's call of <c>Use</c> is
+    /// its one step). Before the decision (4ed3d112) the three dotted spellings were refused while the loop was set up,
+    /// even with zero iterations and before a counted loop's <c>tick()</c>, and the Option 2 candidate deferred only
+    /// the alias and parameter spellings. Lean: the <c>loop-step-algorithm-member-check-*</c> conformance cases and the
+    /// tick guards of <c>SupplyTimeClassificationGuards.lean</c>.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(MemberCheckRows))]
+    public async Task AlgorithmStep_ChecksItsMember_WhenAnIterationFirstNeedsIt_ForEverySpelling(
+        string spelling, string count, string expected, int ticks, int steps)
+    {
+        var source = MemberCheckProgram(spelling, count);
+        var run = KatLangEngine.Run(source);
+        if (expected == "refused")
+        {
+            var failure = Assert.IsType<RunResult.EvalFailure>(run);
+            Assert.Equal("LocalOnlyProperty", Assert.Single(failure.Errors).Code.ToString());
+        }
+        else
+        {
+            Assert.Equal("Success " + expected, Public(run));
+        }
+
+        Assert.Equal(Public(run), Public(await KatLangEngine.RunAsync(source)));
+        var program = Parse(source);
+        var (generic, genericBudget) = Evaluator.RunCountedObserved(program, enableOptimizations: false);
+        var (optimized, optimizedBudget) = Evaluator.RunCountedObserved(program);
+        var (twin, twinBudget) = await RunTwin(program);
+        Assert.True(twinBudget.IsAsynchronousRun);
+        if (expected == "refused")
+        {
+            Assert.StartsWith("err LocalOnlyProperty: ", Outcome(generic));
+        }
+        else
+        {
+            Assert.Equal($"ok {expected} n=1", Outcome(generic));
+        }
+
+        foreach (var (route, result, budget) in new[]
+        {
+            ("generic", generic, genericBudget),
+            ("optimized", optimized, optimizedBudget),
+            ("twin", twin, twinBudget),
+        })
+        {
+            Assert.Equal(Outcome(generic), Outcome(result));
+            Assert.True(ticks == budget.TickCount, $"{spelling} {count} {route}: {budget.TickCount} ticks");
+            Assert.True(steps == budget.ConsumedSteps, $"{spelling} {count} {route}: {budget.ConsumedSteps} steps");
+        }
+    }
+
+    public static TheoryData<string, string, string, int, int> MemberCheckRows()
+    {
+        var rows = new TheoryData<string, string, string, int, int>();
+        foreach (var spelling in MemberCheckSpellingNames)
+        {
+            var steps = spelling == "dotted-through-parameter" ? 1 : 0;
+            rows.Add(spelling, "0", "1", 0, steps);
+            rows.Add(spelling, "1", "refused", 0, steps);
+            rows.Add(spelling, "tick()", "refused", 1, steps);
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// The counted loop with its count's <c>tick()</c> passed through <c>Pause</c>: synchronously, through the public
+    /// asynchronous entry point with a genuinely asynchronous host operation and on the forced twin, every spelling
+    /// demands its count ONCE, and only then is its member refused.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(MemberCheckSpellings))]
+    public async Task AlgorithmStep_CountedLoop_RunsItsCount_BeforeTheMemberIsRefused(string spelling)
+    {
+        var source = MemberCheckProgram(spelling, "Pause(tick())");
+
+        var synchronous = new PauseHost(asynchronous: false);
+        var syncRun = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(source, synchronous.Options()));
+        Assert.Equal("LocalOnlyProperty", Assert.Single(syncRun.Errors).Code.ToString());
+        Assert.Equal(1, synchronous.Pauses);
+
+        var host = new PauseHost();
+        var asyncRun = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(source, host.Options()));
+        Assert.Equal("LocalOnlyProperty", Assert.Single(asyncRun.Errors).Code.ToString());
+        Assert.Equal(1, host.Pauses);
+
+        var twin = new PauseHost();
+        var (result, budget) = await RunTwin(Parse(source, twin.Operations), twin.Operations);
+        Assert.True(budget.IsAsynchronousRun);
+        Assert.StartsWith("err LocalOnlyProperty: ", Outcome(result));
+        Assert.Equal(1, budget.TickCount);
+        Assert.Equal(1, twin.Pauses);
+    }
+
+    public static TheoryData<string> MemberCheckSpellings()
+    {
+        var rows = new TheoryData<string>();
+        foreach (var spelling in MemberCheckSpellingNames)
+        {
+            rows.Add(spelling);
+        }
+
+        return rows;
+    }
+
+    /// <summary>The six spellings of a loop step over <c>G</c>'s member <c>Algorithm</c>, with <c>count</c> iterations.</summary>
+    private static string MemberCheckProgram(string spelling, string count)
+    {
+        var rows = spelling switch
+        {
+            "dotted" => $"G.Algorithm(1).repeat({count})",
+            "dotted-through-alias" => $"R = G\nR.Algorithm(1).repeat({count})",
+            "dotted-through-parameter" => $"Use(o) = o.Algorithm(1).repeat({count})\nUse(G)",
+            "grouped" => $"repeat((G.Algorithm)(1), {count})",
+            "grouped-through-alias" => $"R = G\nrepeat((R.Algorithm)(1), {count})",
+            "callable-alias" => $"A = G.Algorithm\nA(1).repeat({count})",
+            _ => throw new ArgumentOutOfRangeException(nameof(spelling), spelling, null),
+        };
+        return "G(x) = {\n    public Algorithm = x\n    0\n}\n" + rows;
+    }
+
+    private static readonly string[] MemberCheckSpellingNames =
+        ["dotted", "dotted-through-alias", "dotted-through-parameter", "grouped", "grouped-through-alias", "callable-alias"];
+
+    /// <summary>
+    /// What still happens at the setup (owner decisions 2026-12-09): the checks of the step's SHAPE that read no member
+    /// and run nothing. An argument that is no supplied call computation is refused while META binds <c>step</c>
+    /// (<c>repeat(5, tick())</c>), and a step whose written form selects a value operation is refused before the count
+    /// is demanded (<c>NotAnAlgorithm</c>, D-1A). Neither runs the count's <c>tick()</c>, on any route.
     /// </summary>
     [Fact]
-    public async Task InlineAlgorithmStep_EstablishesItsRoute_AtTheLoopSetup()
-        => await AssertReceiverRunsOnce("InlineStep", "S[1, 2]", ticks: 2);
+    public async Task SetupChecks_ThatReadNoMember_StayAtTheSetup()
+    {
+        foreach (var source in new[] { "repeat(5, tick()), tick()", "5.string().repeat(tick()), tick()" })
+        {
+            var refused = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(source));
+            Assert.Equal("NotAnAlgorithm", Assert.Single(refused.Errors).Code.ToString());
+            Assert.Equal(Public(refused), Public(await KatLangEngine.RunAsync(source)));
+            var program = Parse(source);
+            var (generic, genericBudget) = Evaluator.RunCountedObserved(program, enableOptimizations: false);
+            var (twin, twinBudget) = await RunTwin(program);
+            Assert.True(twinBudget.IsAsynchronousRun);
+            Assert.Equal(Outcome(generic), Outcome(twin));
+            Assert.Equal(0, genericBudget.TickCount);
+            Assert.Equal(0, twinBudget.TickCount);
+        }
+    }
+
+    /// <summary>
+    /// An <c>.Algorithm</c> step over a STATIC receiver that declares <c>Algorithm</c> calls that member in every form,
+    /// as before, and gets its route at the first iteration like every other <c>.Algorithm</c> step (owner decision
+    /// 2026-12-09, Option 1). Only the setup's supply precedes that route: a failing explicit spread written in the
+    /// step's arguments (<c>G.Algorithm((1 / 0)*)</c>) is now reported before the member could be refused, as through
+    /// the callable alias <c>A((1 / 0)*)</c> (before the decision the dotted step reported LocalOnlyProperty there).
+    /// </summary>
+    [Fact]
+    public async Task AlgorithmStep_OverAStaticReceiver_GetsItsRouteAtTheFirstIteration()
+    {
+        const string Obj = "Obj = {\n  public Algorithm(z) = z * 10\n}\n";
+        await AssertEveryRoute(Obj + "repeat((Obj.Algorithm)(1), tick()), tick()", "Success S[10, 2]", "ok S[10, 2] n=2");
+        await AssertEveryRoute(Obj + "Obj.Algorithm(1).repeat(tick()), tick()", "Success S[10, 2]", "ok S[10, 2] n=2");
+        await AssertEveryRoute(Obj + "Obj.Algorithm(1).repeat(2)", "Success 100", "ok 100 n=1");
+        await AssertEveryRoute(Obj + "Obj.Algorithm(1).repeat(0)", "Success 1", "ok 1 n=1");
+
+        const string G = "G(x) = {\n    public Algorithm = x\n    0\n}\n";
+        foreach (var rows in new[] { "G.Algorithm((1 / 0)*).repeat(0)", "A = G.Algorithm\nA((1 / 0)*).repeat(0)" })
+        {
+            var source = G + rows;
+            var failure = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(source));
+            Assert.Equal("DivisionByZero", Assert.Single(failure.Errors).Code.ToString());
+            Assert.Equal(Public(failure), Public(await KatLangEngine.RunAsync(source)));
+            var program = Parse(source);
+            var generic = Outcome(Evaluator.RunCountedObserved(program, enableOptimizations: false).Result);
+            Assert.StartsWith("err DivisionByZero: ", generic);
+            Assert.Equal(generic, Outcome(Evaluator.RunCountedObserved(program).Result));
+            var (twin, budget) = await RunTwin(program);
+            Assert.True(budget.IsAsynchronousRun);
+            Assert.Equal(generic, Outcome(twin));
+        }
+    }
+
+    /// <summary>
+    /// The setup decision that REMAINS, unchanged, for every other member step: a dotted step <c>t.N(args)</c> whose
+    /// name is not <c>Algorithm</c> gets its route while the loop is set up, because that route decides the loop's
+    /// initial state (the member route starts from <c>args</c>, the extension route from the receiver followed by
+    /// <c>args</c>, and a value intrinsic is refused, D-1A). Choosing it selects the member and checks its access, so
+    /// <c>G2.F(1)</c> is refused before a counted loop's <c>tick()</c> and even with zero iterations, and a runtime
+    /// receiver runs while the loop is set up (<c>S[1, 2]</c>). The grouped step <c>(t.N)(args)</c> starts from
+    /// <c>args</c> on every route, so its member is read only at the first iteration, after the count, and an unused one
+    /// never runs its receiver (<c>S[1, 1]</c>). Lean: <c>loop-step-member-route-is-decided-at-the-setup</c>.
+    /// </summary>
+    [Fact]
+    public async Task OtherMemberSteps_GetTheirRouteAtTheSetup()
+    {
+        const string G2 = "G2(x) = {\n    public F = x\n    0\n}\n";
+        foreach (var (rows, ticks) in new[] { ("G2.F(1).repeat(tick())", 0), ("G2.F(1).repeat(0)", 0), ("repeat((G2.F)(1), tick())", 1) })
+        {
+            var source = G2 + rows;
+            var failure = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(source));
+            Assert.Equal("LocalOnlyProperty", Assert.Single(failure.Errors).Code.ToString());
+            Assert.Equal(Public(failure), Public(await KatLangEngine.RunAsync(source)));
+            var program = Parse(source);
+            var (generic, genericBudget) = Evaluator.RunCountedObserved(program, enableOptimizations: false);
+            var (twin, twinBudget) = await RunTwin(program);
+            Assert.True(twinBudget.IsAsynchronousRun);
+            Assert.Equal(Outcome(generic), Outcome(twin));
+            Assert.Equal(ticks, genericBudget.TickCount);
+            Assert.Equal(ticks, twinBudget.TickCount);
+        }
+
+        await AssertEveryRoute(G2 + "repeat((G2.F)(1), 0)", "Success 1", "ok 1 n=1");
+        await AssertEveryRoute(MemberStepProgram("R.Step(1)"), "Success S[1, 2]", "ok S[1, 2] n=1");
+        await AssertEveryRoute(MemberStepProgram("(R.Step)(1)"), "Success S[1, 1]", "ok S[1, 1] n=1");
+    }
+
+    /// <summary>A member step <c>STEP</c> over the runtime receiver <c>y</c>, with zero iterations.</summary>
+    private static string MemberStepProgram(string step)
+        => $$"""
+            Cap(meta r) = r
+            Mark(t, v) = if(t >= 0, v, v)
+            Box(k) = {
+                public Step(z) = z * 10
+                k
+            }
+            F(y) = {
+              R = y
+              repeat({{step}}, 0), tick()
+            }
+            F(Mark(tick(), Cap(Box(0))).Algorithm)
+            """;
+
+    // A step-matrix program with the receiver's tick() passed through Pause: synchronously, through the public asynchronous
+    // entry point and on the forced twin, each running the receiver `runs` times with the same value and tick() count.
+    private static async Task AssertReceiverRuns(string plain, string expected, int ticks, int runs)
+    {
+        var source = plain.Replace("Mark(tick(),", "Mark(Pause(tick()),", StringComparison.Ordinal);
+        Assert.NotEqual(plain, source);
+
+        var synchronous = new PauseHost(asynchronous: false);
+        Assert.Equal("Success " + expected, Public(KatLangEngine.Run(source, synchronous.Options())));
+        Assert.Equal(runs, synchronous.Pauses);
+
+        var host = new PauseHost();
+        Assert.Equal("Success " + expected, Public(await KatLangEngine.RunAsync(source, host.Options())));
+        Assert.Equal(runs, host.Pauses);
+
+        var twin = new PauseHost();
+        var (result, budget) = await RunTwin(Parse(source, twin.Operations), twin.Operations);
+        Assert.True(budget.IsAsynchronousRun);
+        Assert.Equal($"ok {expected} n=1", Outcome(result));
+        Assert.Equal(ticks, budget.TickCount);
+        Assert.Equal(runs, twin.Pauses);
+    }
 
     // The fixture on every route, then with the receiver's tick() passed through Pause: synchronously, through the public
     // asynchronous entry point and on the forced twin, each running the receiver exactly once.
@@ -688,7 +1100,8 @@ public class SupplyTimeClassificationTests
     /// <c>Stop</c> cancels the caller's own token when <c>y</c>'s receiver runs. An unused step never runs it, so the
     /// run succeeds with the token still live (before the change the synchronous run threw while setting the loop up,
     /// and the asynchronous one threw <see cref="System.Diagnostics.UnreachableException"/>); the plain step is the
-    /// control. The other unused sites (2026-12-08) never run it either.
+    /// control. The other unused sites (2026-12-08) never run it either, nor (2026-12-09) does the unused inline
+    /// <c>(R.Algorithm)(1)</c> step, whose setup cancelled the run before the owner decision.
     /// </summary>
     [Theory]
     [InlineData("L1i", "S[1, 1]")]
@@ -697,6 +1110,7 @@ public class SupplyTimeClassificationTests
     [InlineData("MapUnused", "S[L[], 2, 1]")]
     [InlineData("ForwardUnused", "S[0, 0, 1]")]
     [InlineData("ExtensionUnused", "S[5, 1]")]
+    [InlineData("InlineStep", "S[1, 1]")]
     public async Task UnusedStep_NeverRunsItsReceiver_SoItsCancellationNeverHappens(string id, string expected)
     {
         var source = Fixture(id).Replace("Mark(tick(),", "Mark(Stop(0),", StringComparison.Ordinal);
@@ -714,8 +1128,9 @@ public class SupplyTimeClassificationTests
     /// runs <c>Stop</c>. Every route ends with <see cref="OperationCanceledException"/> carrying the caller's token — the
     /// public synchronous and asynchronous entry points, the generic evaluator and the forced twin — with RS reaching
     /// the projection in the loop and RSSettled reaching it in the preceding <c>A(5)</c> call. The used sites reach it
-    /// when <c>map</c> applies the alias, when <c>Use</c> calls it and in the extension step's first iteration; the inline
-    /// step reaches it while the loop is set up.
+    /// when <c>map</c> applies the alias, when <c>Use</c> calls it and in the extension step's first iteration. The
+    /// inline steps (2026-12-09) reach it in the DEFERRED projection of their first iteration: written inline, in the
+    /// dot form and on the parameter, with one iteration and with a counted step (after the count).
     /// </summary>
     [Theory]
     [InlineData("RS")]
@@ -723,7 +1138,10 @@ public class SupplyTimeClassificationTests
     [InlineData("MapApplied")]
     [InlineData("Forwarded")]
     [InlineData("ExtensionStep")]
-    [InlineData("InlineStep")]
+    [InlineData("InlineRun")]
+    [InlineData("InlineCounted")]
+    [InlineData("DotRun")]
+    [InlineData("ParameterRun")]
     public async Task HostCancellation_DuringARequiredProjection_EndsTheRunWithTheCallersToken(string id)
     {
         var source = Fixture(id).Replace("Mark(tick(),", "Mark(Stop(0),", StringComparison.Ordinal);

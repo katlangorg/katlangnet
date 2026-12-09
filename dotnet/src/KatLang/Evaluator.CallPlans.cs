@@ -472,10 +472,17 @@ public static partial class Evaluator
             => !NeedsRoute ? PlanRoute.Call
                 : RouteState ?? EstablishedRoute(this);
 
-        /// <summary>The bundle the plan's ONE supply forms (route known): an extension's is receiver-first.</summary>
+        /// <summary>
+        /// The bundle the plan's ONE supply forms (route known): an extension's is receiver-first. An edge spelled
+        /// <c>Algorithm</c> takes a declared member or the <c>.Algorithm</c> intrinsic, never the extension
+        /// (<see cref="DotMissRoute"/>), so its bundle is its arguments whatever its route, and reading it needs no
+        /// route (a loop step whose route waits for its first iteration, <see cref="LoopDefersRoute"/>; Lean
+        /// <c>NeedPlan.effective</c>).
+        /// </summary>
         internal OutputBundle Args => Source switch
         {
             Expr.Call call => call.Args,
+            Expr.DotCall dot when dot.UsesDotAlgorithmIntrinsic() => dot.Args!,
             Expr.DotCall dot => Route.ExtensionArgs ?? dot.Args!,
             _ => throw new InvalidOperationException("Not a plannable invocation."),
         };
@@ -483,10 +490,12 @@ public static partial class Evaluator
         /// <summary>
         /// The written callee the plan's callee cell supplies (route known; CR-13): a call's callee, the
         /// argumentless member path or <c>.Algorithm</c> edge of a dot edge, or an extension's lexical fallback.
+        /// An edge spelled <c>Algorithm</c> supplies itself on either route it can take, so reading it needs no route.
         /// </summary>
         internal Expr CalleeExpression => Source switch
         {
             Expr.Call call => call.Function,
+            Expr.DotCall dot when dot.UsesDotAlgorithmIntrinsic() => dot.ArgumentlessEdge(),
             Expr.DotCall dot => Route.Kind == PlanRouteKind.Extension ? dot.EffectiveLexicalFallback : dot.ArgumentlessEdge(),
             _ => throw new InvalidOperationException("Not a plannable invocation."),
         };
@@ -552,6 +561,21 @@ public static partial class Evaluator
             var cell = CalleeCell;
             return cell.Refusal is { } refusal ? refusal : EvalResult<NeedCell>.Ok(cell);
         }
+
+        /// <summary>
+        /// The canonical callee cell established WITHOUT the route (a loop step whose route waits for its first
+        /// iteration, <see cref="LoopDefersRoute"/>; owner decisions 2026-12-09, Options 2 and 1): the published cell, or the
+        /// link <c>t.Algorithm</c> supplied as the <c>.Algorithm</c> route supplies it (<see cref="CalleeCellOf"/>: an
+        /// invocation link whose ONE receiver cell keeps the invocation receiver evaluator, D-3) and published, so the
+        /// plan's VALUE, <c>Invoke()</c> and <c>.Algorithm</c> share it. Establishing it demands, prepares and
+        /// projects nothing; projecting it decides the edge member-first (<see cref="ProjectLinkCallable"/>), and on a
+        /// declared member reads the member, as the member route's callee would. It is never refused: the link
+        /// transports no parameter. Lean: <c>NeedPlan.deferredCalleeCell</c>.
+        /// </summary>
+        internal NeedCell EstablishDeferredCalleeCell()
+            => EstablishedCalleeCell ?? PublishCalleeCell(new NeedCell(CalleeExpression,
+                new LinkSuspension(Caller, Values) { InvocationReceiver = true },
+                Caller.Budget, runtimeProjection: true, Caller.Budget.CancellationToken));
 
         // Test observation only: whether an observation moved the slot to its out-of-line holder.
         internal bool HasObservationHolder => Volatile.Read(ref _observation) is PlanObservation;
@@ -931,15 +955,21 @@ public static partial class Evaluator
     /// <c>Step(args)</c> gives it, so a failing VALUE demand there is the direct call's failure — the same
     /// error kind, subject and frames (ARGUMENT BLAME: the CURRENT written slot, never the transported cell's
     /// original <see cref="NeedCell.Source"/>). Nothing more is formed, demanded or resolved than the view
-    /// does, and a supply that already has its sources is returned without allocating.
-    /// Lean: <c>metaLoopCaptureSourced</c>.
+    /// does, and a supply that already has its sources is returned without allocating. THE ROUTE OF AN
+    /// <c>.Algorithm</c> STEP (<see cref="LoopDefersRoute"/>) WAITS FOR THE FIRST ITERATION (owner decisions
+    /// 2026-12-09, Options 2 and 1): its supply is prepared without the route — its bundle is its arguments on either
+    /// route (<see cref="InvocationPlan.Args"/>) — so a loop that runs no iteration never reads its receiver or checks
+    /// its member. Lean: <c>metaLoopCaptureSourced</c> over <c>NeedPlan.loopViewCells</c>.
     /// </summary>
     private static EvalResult<LoopInitialState> PrepareLoopInitialState(Result.CallReference reference, EvalCtx ctx)
     {
         if (CheckCallReferenceOwnership(reference, ctx) is { } rejected)
             return rejected;
-        var route = InvocationRouteOf(PlanRouteOf(reference.Plan), reference.Plan);
-        if (route.IsError) return route.Error;
+        if (!LoopDefersRoute(reference.Plan))
+        {
+            var route = InvocationRouteOf(PlanRouteOf(reference.Plan), reference.Plan);
+            if (route.IsError) return route.Error;
+        }
         var supply = PreparePlanSupplyCounted(reference.Plan, PlanSupplyShape.Sourced, byInvocation: true);
         if (supply.IsError) return supply.Error;
         if (CheckCallReferenceOwnership(reference, ctx) is { } terminal)
@@ -952,14 +982,40 @@ public static partial class Evaluator
     {
         if (CheckCallReferenceOwnership(reference, ctx) is { } rejected)
             return rejected;
-        var route = InvocationRouteOf(await PlanRouteOfAsync(reference.Plan).ConfigureAwait(FoldTrampoline.CaptureFoldContext), reference.Plan);
-        if (route.IsError) return route.Error;
+        if (!LoopDefersRoute(reference.Plan))
+        {
+            var route = InvocationRouteOf(await PlanRouteOfAsync(reference.Plan).ConfigureAwait(FoldTrampoline.CaptureFoldContext), reference.Plan);
+            if (route.IsError) return route.Error;
+        }
         var supply = await PreparePlanSupplyAsync(reference.Plan, PlanSupplyShape.Sourced, byInvocation: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
         if (supply.IsError) return supply.Error;
         if (CheckCallReferenceOwnership(reference, ctx) is { } terminal)
             return terminal;
         return EvalResult<LoopInitialState>.Ok(new LoopInitialState(PlanCells(supply.Value), PlanWrittenSources(supply.Value)));
     }
+
+    /// <summary>
+    /// Whether a loop setup leaves the captured plan's ROUTE to the iteration that first needs the step's callable
+    /// (owner decisions 2026-12-09, Options 2 and 1; Lean <c>NeedPlan.loopDefersRoute</c>, a read of
+    /// <c>NeedPlan.loopDefersRouteIn</c>): the route is not established yet and the plan is an <c>.Algorithm</c> step,
+    /// <c>(t.Algorithm)(args)</c> or <c>t.Algorithm(args)</c>, WHATEVER ITS RECEIVER: a parameter, an alias, a declared
+    /// property, a block or a value. Such an edge takes the declared member <c>Algorithm</c> or the <c>.Algorithm</c>
+    /// intrinsic, never the extension (<see cref="DotMissRoute"/>), and both routes supply exactly <c>args</c> and have
+    /// the same callee, the edge (<see cref="InvocationPlan.Args"/>, <see cref="InvocationPlan.CalleeExpression"/>), so
+    /// the setup needs no route: the receiver is read, its member selected and that member's access checked when an
+    /// iteration first projects the step, as for the alias <c>A = t.Algorithm</c>, and never with zero iterations. Every
+    /// other plan's route is established by the setup (D-4), because its bundle depends on it (an extension's is
+    /// receiver-first): an intrinsic step's refusal (D-1A, <c>5.string().repeat(1)</c>) and a member step's selection,
+    /// <c>t.N(args)</c>, stay there. Syntactic and state-free apart from the recorded route: nothing is resolved.
+    /// </summary>
+    private static bool LoopDefersRoute(InvocationPlan plan)
+        => plan.RouteState is null
+            && plan.Source switch
+            {
+                Expr.Call { Function: Expr.DotCall { Args: null } callee } => callee.UsesDotAlgorithmIntrinsic(),
+                Expr.DotCall dot => dot.UsesDotAlgorithmIntrinsic(),
+                _ => false,
+            };
 
     /// <summary>Whether <paramref name="value"/> is an argument view (CallReference S2).</summary>
     internal static bool IsArgumentView(Result value) => value is Result.CallReference { IsArgumentView: true };

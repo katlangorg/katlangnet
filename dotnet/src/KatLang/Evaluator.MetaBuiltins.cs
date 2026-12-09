@@ -73,8 +73,12 @@ public static partial class Evaluator
     /// (<see cref="InvocationPlan.CalleeCell"/>, inert) is the step, projected only when an iteration runs.
     /// The captured call itself is never dispatched. RP-1: <c>repeat</c> demands and validates its count, the
     /// outer call's own VALUE argument, once and only AFTER the captured supply is prepared, so a captured
-    /// spread's failure, effect or cancellation precedes the count's (LOOP-01/05).
-    /// Lean: <c>metaLoopCaptureSourced</c>, <c>metaRepeatSetup</c>.
+    /// spread's failure, effect or cancellation precedes the count's (LOOP-01/05). The route of an
+    /// <c>.Algorithm</c> step (<see cref="LoopDefersRoute"/>), whatever its receiver, waits for the first iteration
+    /// (owner decisions 2026-12-09, Options 2 and 1): the step is its callee link established without the route
+    /// (<see cref="InvocationPlan.EstablishDeferredCalleeCell"/>), whose first projection reads the receiver, selects
+    /// the member and checks its access, after the count. Lean: <c>metaLoopCaptureSourced</c>
+    /// (<c>NeedPlan.loopViewCells</c>, <c>NeedPlan.loopCalleeCell</c>), <c>metaRepeatSetup</c>.
     /// </summary>
     private static async ValueTask<EvalResult<CountedResult>> EvalMetaLoop(
         BuiltinId builtin, NeedEnv env, EvalCtx ctx, ValEnv values, bool asynchronous)
@@ -90,7 +94,9 @@ public static partial class Evaluator
         var plan = reference.Plan;
         // META-S3-4: the view established the plan's route (and refused an intrinsic route), so the step is
         // the route's canonical callee cell — a member path, the `.Algorithm` link or an extension's fallback.
-        var callee = plan.SupplyCalleeCell();
+        // An `.Algorithm` step, whose route waits for its first iteration (owner decisions 2026-12-09), gets that
+        // cell without the route: the link, whose first projection decides the edge (Lean `NeedPlan.loopCalleeCell`).
+        var callee = LoopDefersRoute(plan) ? EvalResult<NeedCell>.Ok(plan.EstablishDeferredCalleeCell()) : plan.SupplyCalleeCell();
         if (callee.IsError) return callee.Error;
         var step = new ResolvedArgumentAlgorithm(null) { Cell = callee.Value, Source = plan.CalleeExpression };
 

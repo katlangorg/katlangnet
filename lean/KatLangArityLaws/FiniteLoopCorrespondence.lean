@@ -1781,7 +1781,7 @@ def stepArgument (stepCell : Nat) : ResolvedArgumentAlgorithm :=
     the plan's sourced supply, the state the first round runs over. -/
 def loopCapture (rec : EvalRec) (bindings : NeedEnv) : EvalM (ResolvedArgumentAlgorithm × List NeedSupply.Sourced) := do
   let (stepCell, initialCells) <- metaLoopCaptureSourced rec.planRoute.classify rec.demandNeedRecursive
-    rec.argumentViewCells (<- boundCell bindings "step")
+    (NeedPlan.loopViewCells rec.evalSupplySpread rec.argumentViewCells) (<- boundCell bindings "step")
   pure (stepArgument stepCell, initialCells)
 
 /-- The `repeat` arm's count demand. -/
@@ -2228,11 +2228,13 @@ theorem adapter_read (s : EvalState) (plan : Nat) :
     (fun _ h => Result.noConfusion h)
 
 /-- The captured supply and canonical callee, as production runs from the state after the adapter
-    read. Establishing them may run the captured spreads; nothing else. -/
+    read. Establishing them may run the captured spreads; nothing else. The view is the
+    `argumentViewCells` request and the callee `NeedPlan.calleeCell` unless the step's route waits for
+    its first iteration (`NeedPlan.loopDefersRoute`, owner decision 2026-12-09). -/
 structure CaptureRun (plan : Nat) (s₁ s₂ s₃ : EvalState) (sourced : List NeedSupply.Sourced)
     (stepCell : Nat) : Prop where
-  view : (argumentViewCells plan).runState s₁ = (.ok sourced, s₂)
-  callee : (NeedPlan.calleeCell productionPlanRoute.classify plan).runState s₂ = (.ok stepCell, s₃)
+  view : (NeedPlan.loopViewCells evalSupplySpread argumentViewCells plan).runState s₁ = (.ok sourced, s₂)
+  callee : (NeedPlan.loopCalleeCell productionPlanRoute.classify plan).runState s₂ = (.ok stepCell, s₃)
 
 theorem boundCell_run (bindings : NeedEnv) (name : Ident) (a : Nat) (s : EvalState)
     (h : lookupAssoc name bindings = some a) : (boundCell bindings name).runState s = (.ok a, s) := by
@@ -2250,26 +2252,30 @@ theorem capture_run (bindings : NeedEnv) (s s₂ s₃ : EvalState) (plan stepCel
   rw [EvalM.bind_runState, boundCell_run bindings "step" s.needs.size _ hb]
   simp only [EvalM.bind_runState]
   have hm := KatLang.MetaLoopLaws.metaLoopCaptureSourced_run (EvalRec.planRoute evalUnbounded).classify
-    (EvalRec.demandNeedRecursive evalUnbounded) (EvalRec.argumentViewCells evalUnbounded) s.needs.size plan 1
-    sourced (adapterPushed s plan) (adapterRead s plan) s₂ (adapter_read s plan) hc.view
-  rw [hm, show (NeedPlan.calleeCell (EvalRec.planRoute evalUnbounded).classify plan).runState s₂ = _ from hc.callee]
+    (EvalRec.demandNeedRecursive evalUnbounded)
+    (NeedPlan.loopViewCells (EvalRec.evalSupplySpread evalUnbounded) (EvalRec.argumentViewCells evalUnbounded))
+    s.needs.size plan 1 sourced (adapterPushed s plan) (adapterRead s plan) s₂ (adapter_read s plan) hc.view
+  rw [hm, show (NeedPlan.loopCalleeCell (EvalRec.planRoute evalUnbounded).classify plan).runState s₂ = _ from hc.callee]
   rfl
 
 /-- A captured supply failure at the arms: it is the capture's failure, in its retained state. -/
 theorem capture_view_fails (bindings : NeedEnv) (s t : EvalState) (plan : Nat) (e : Error)
     (hb : lookupAssoc "step" bindings = some s.needs.size)
-    (hv : (argumentViewCells plan).runState (adapterRead s plan) = (.error e, t)) :
+    (hv : (NeedPlan.loopViewCells evalSupplySpread argumentViewCells plan).runState (adapterRead s plan) =
+      (.error e, t)) :
     (loopCapture evalUnbounded bindings).runState (adapterPushed s plan) = (.error e, t) := by
   unfold loopCapture
   rw [EvalM.bind_runState, boundCell_run bindings "step" s.needs.size _ hb]
   simp only [EvalM.bind_runState]
   have hm : (metaLoopCaptureSourced (EvalRec.planRoute evalUnbounded).classify (EvalRec.demandNeedRecursive evalUnbounded)
-      (EvalRec.argumentViewCells evalUnbounded) s.needs.size).runState (adapterPushed s plan) = (.error e, t) := by
+      (NeedPlan.loopViewCells (EvalRec.evalSupplySpread evalUnbounded) (EvalRec.argumentViewCells evalUnbounded))
+      s.needs.size).runState (adapterPushed s plan) = (.error e, t) := by
     simp only [metaLoopCaptureSourced, EvalM.bind_runState]
     rw [show (EvalRec.demandNeedRecursive evalUnbounded s.needs.size).runState (adapterPushed s plan) = _ from
       adapter_read s plan]
     simp only [decodeCallRef, pure_runState]
-    rw [show (EvalRec.argumentViewCells evalUnbounded plan).runState (adapterRead s plan) = _ from hv]
+    rw [show (NeedPlan.loopViewCells (EvalRec.evalSupplySpread evalUnbounded) (EvalRec.argumentViewCells evalUnbounded)
+      plan).runState (adapterRead s plan) = _ from hv]
   rw [hm]
 
 /-- The `repeat` arm's setup prefix at production, for cell-backed arguments of a captured call. -/
@@ -2309,7 +2315,8 @@ theorem repeat_tail_capture_fails (c : ResolvedArgumentAlgorithm) (bindings : Ne
 /-- The captured supply's failure precedes the count: nothing of the count is demanded. -/
 theorem repeat_capture_failure (a c : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (plan cnt : Nat)
     (s t : EvalState) (e : Error) (he : e ≠ .fuelExhausted) (h : RepeatPrefix a c ctx env plan cnt s)
-    (hv : (argumentViewCells plan).runState (adapterRead s plan) = (.error e, t)) :
+    (hv : (NeedPlan.loopViewCells evalSupplySpread argumentViewCells plan).runState (adapterRead s plan) =
+      (.error e, t)) :
     (applyBuiltinCounted .repeatBuiltin [a, c] ctx env).runState s = (.error e.nestMissingOutput, t) := by
   have hbody : (repeatBody evalUnbounded a c ctx env).runState s = (.error e, t) := by
     rw [repeat_body_prefix a c ctx env plan cnt s h]

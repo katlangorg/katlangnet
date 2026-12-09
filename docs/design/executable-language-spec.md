@@ -128,8 +128,11 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   entries (`runtime-alias-map-callback-projects-when-applied`,
   `runtime-alias-forwarded-callable-projects-when-called` and
   `loop-step-extension-runtime-alias-projects-when-the-step-runs`) and one more
-  success with an empty cache
-  (`loop-step-inline-algorithm-route-projects-receiver-at-setup`).
+  success with an empty cache (the unused inline step, now
+  `loop-step-inline-algorithm-setup-projects-nothing`), and, since the owner
+  decision of 2026-12-09, the running inline step
+  (`loop-step-inline-algorithm-projects-when-the-step-runs`), a further success
+  with entries.
   Every other case has no cache
   observation, which is not an empty cache. In this
   corpus the expectation is the hand-written `SpecCase.ExpectedCachePublications`

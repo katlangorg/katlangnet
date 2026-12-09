@@ -701,6 +701,14 @@ public class MaintainedDocumentationConsistencyTests
             @"(?<![\w.])`?(?:1`?\s+and\s+`?1\.0|-0`?\s+and\s+`?0|0`?\s+and\s+`?-0)`?\s+(?:are\s+)?one\s+(?:written\s+)?(?:alias\s+)?target\b",
             "two representations of one numeric value as one alias target (superseded by the owner decision of 2026-12-08: FWD-03 compares a number's stored Decimal128 representation, all 128 bits)"
         },
+        // A LOOP STEP'S `.Algorithm` ROUTE (owner decisions of 2026-12-09, Options 2 and 1): every `.Algorithm` step leaves
+        // its route, its receiver read and its member check to the first iteration, whatever its receiver. So no current
+        // text says that only a runtime receiver's step waits, or that a static receiver's route is still decided at the
+        // loop setup (the claim of Option 2's first build, refuted by `R = G` / `G.Algorithm(1).repeat(0)`).
+        {
+            @"(?:\binline\s+)?`?\.Algorithm`?\s+step\s+(?:over|with)\s+a\s+runtime\s+receiver\b|\bstatic\s+receiver's\s+route\s+(?:is\s+)?(?:still\s+)?decided\s+(?:at\s+the\s+setup|there)\b",
+            "a loop step's `.Algorithm` route deferred only over a runtime receiver, a static receiver's route decided at the setup (superseded by the owner decision of 2026-12-09, Option 1: every spelling checks the member at the first iteration)"
+        },
     };
 
     [Theory]

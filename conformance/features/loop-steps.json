@@ -336,7 +336,7 @@
         "expectedNeutral": "ok raw=1 n=1"
       }
     ],
-    "explanation": "A zero-iteration `repeat` returns its initial state without projecting, validating or evaluating its step."
+    "explanation": "A zero-iteration `repeat` returns its initial state without projecting, validating or evaluating its step. Only the loop's setup runs: it binds `meta step`, prepares the initial state and, for a dotted member step other than `.Algorithm`, decides the step's route (`loop-step-member-route-is-decided-at-the-setup`)."
   },
   {
     "id": "loop-step-runtime-alias-callee-setup-projects-nothing",
@@ -440,16 +440,16 @@
     "notes": "Lean/C# differential regression at an Option S site (2026-12-08). Before Option S (61e70712) C# projected `y` while it set up the first loop, so the second count was 2: the synchronous engines gave S[5, 7, 3] and the asynchronous ones threw UnreachableException (META-S3-0b). Lean gives S[5, 6, 3]. The probes: `[1, 2].map(A)`, a dot fallback that passes `A` to `map` (formerly S[L[2, 3], 2]), the direct call `5.A()`, which projects `y` before the row's `tick()` (unchanged), and the plain `K`, a control that always agreed."
   },
   {
-    "id": "loop-step-inline-algorithm-route-projects-receiver-at-setup",
+    "id": "loop-step-inline-algorithm-setup-projects-nothing",
     "category": "item-supply-vs-value",
     "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  repeat((R.Algorithm)(1), 0), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
     "outcome": "Evaluates",
     "displayChecks": [
       {
-        "text": "(1, 2)"
+        "text": "(1, 1)"
       }
     ],
-    "expectedRaw": "S[1, 2]",
+    "expectedRaw": "S[1, 1]",
     "expectedEmittedCount": 1,
     "expectedCachePublications": {
       "R": 0,
@@ -461,8 +461,12 @@
         "expectedNeutral": "ok raw=S[1, 1] n=1"
       },
       {
-        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  repeat((R.Algorithm)(1), tick()), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
-        "expectedNeutral": "ok raw=S[3, 3] n=1"
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  repeat(R.Algorithm(1), 0), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "ok raw=S[1, 1] n=1"
+      },
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  repeat((y.Algorithm)(1), 0), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "ok raw=S[1, 1] n=1"
       },
       {
         "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nG(f) = 0\nF(y) = {\n  R = y\n  G(R.Algorithm), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
@@ -470,11 +474,325 @@
       },
       {
         "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nBox(k) = {\n  public Algorithm(z) = z * 10\n  k\n}\nF(y) = {\n  R = y\n  repeat((R.Algorithm)(1), 0), tick()\n}\nF(Mark(tick(), Cap(Box(0))).Algorithm)",
-        "expectedNeutral": "ok raw=S[1, 2] n=1"
+        "expectedNeutral": "ok raw=S[1, 1] n=1"
       }
     ],
-    "explanation": "The written step `(R.Algorithm)(1)` is an invocation of its own. Setting up the loop establishes its route first: whether `R` declares a member `Algorithm` or the `.Algorithm` intrinsic applies. That decision resolves `R`, the runtime receiver `y`, so `Mark` runs its `tick()` (1) even though the loop runs no iteration, and the row's `tick()` is 2. The route needs only `y`'s identity, so `Ref` is not read. Through an alias `A = R.Algorithm` the step's callee is established without resolving it, and nothing runs (the first probe).",
-    "notes": "Lean/C# agreement at the edge of Option S (2026-12-08), unchanged by it in both engines: establishing a plan's route may demand a runtime-projection receiver (CR-13, D-4), while an alias's supply projects nothing. The probes: the alias form (S[1, 1]; before Option S C# gave S[1, 2] and threw UnreachableException on the asynchronous engines), a counted step whose route is established before `repeat` demands its count (S[3, 3], against S[2, 3] through the alias in `loop-step-runtime-alias-callee-projects-when-the-step-runs`), a supplied link that nothing calls (S[0, 1]) and a receiver that declares `Algorithm` (S[1, 2])."
+    "explanation": "The written step `(R.Algorithm)(1)` is an invocation of its own, and its receiver `R` is the runtime value `y`. Setting up the loop establishes the step's callee without deciding its route: whether `R` declares a member `Algorithm` or the `.Algorithm` intrinsic applies is decided when an iteration first needs the step, exactly as through an alias `A = R.Algorithm` (the first probe). With zero iterations nothing resolves `y`: the `tick()` inside `Mark` never runs, nothing is published, and the row's `tick()` is the first in the run.",
+    "notes": "Owner decision 2026-12-09 (Option 2). Before it, both engines decided the step's route while setting the loop up (CR-13, D-4) and so resolved `y`: S[1, 2], against S[1, 1] through the alias. The probes: the alias form (always S[1, 1]), the dot form `R.Algorithm(1)` and the parameter receiver `(y.Algorithm)(1)` (both formerly S[1, 2]), a supplied link that nothing calls (S[0, 1], unchanged) and a receiver that declares `Algorithm` (formerly S[1, 2])."
+  },
+  {
+    "id": "loop-step-inline-algorithm-projects-when-the-step-runs",
+    "category": "item-supply-vs-value",
+    "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  repeat((R.Algorithm)(1), tick()), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(2, 3)"
+      }
+    ],
+    "expectedRaw": "S[2, 3]",
+    "expectedEmittedCount": 1,
+    "expectedCachePublications": {
+      "R": 0,
+      "Ref": 1
+    },
+    "probes": [
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  repeat(R.Algorithm(1), tick()), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "ok raw=S[2, 3] n=1"
+      },
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  repeat((y.Algorithm)(1), tick()), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "ok raw=S[2, 3] n=1"
+      },
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  repeat((R.Algorithm)(1), 1), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "ok raw=S[2, 2] n=1"
+      },
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  repeat((R.Algorithm)(1), 2), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "ok raw=S[3, 2] n=1"
+      },
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nBox(k) = {\n  public Algorithm(z) = z * 10\n  k\n}\nF(y) = {\n  R = y\n  repeat((R.Algorithm)(1), 1), tick()\n}\nF(Mark(tick(), Cap(Box(0))).Algorithm)",
+        "expectedNeutral": "ok raw=S[10, 2] n=1"
+      }
+    ],
+    "explanation": "The step's route is decided when the first iteration projects the step, after `repeat` has demanded its count. The count's `tick()` returns 1, the projection resolves `y`, whose receiver runs `Mark`'s `tick()` (2), and the row's `tick()` returns 3. One iteration of `K` gives 2, and `Ref` is read once. Through an alias `A = R.Algorithm` the same step gives the same S[2, 3] (`loop-step-runtime-alias-callee-projects-when-the-step-runs`).",
+    "notes": "Owner decision 2026-12-09 (Option 2). Before it, both engines resolved `y` while setting the loop up, before the count, so the count was 2 and the result S[3, 3], against S[2, 3] through the alias. The probes: the dot form and the parameter receiver (both formerly S[3, 3]), one and two iterations (the second iteration reuses the step's callee, so `Mark`'s `tick()` runs once) and a receiver that declares `Algorithm`, whose member the step calls (S[10, 2]). That last step differs from its alias form, which is refused because a callable alias target `R.Algorithm` cannot select a declared member through a runtime receiver; the decision does not touch that rule."
+  },
+  {
+    "id": "loop-step-inline-algorithm-failing-receiver-fails-at-the-first-iteration",
+    "category": "item-supply-vs-value",
+    "source": "Cap(meta r) = r\nBoom(t, v) = if(t / 0 >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  repeat((R.Algorithm)(1), tick()), tick()\n}\nF(Boom(tick(), Cap(Ref())).Algorithm)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "div0",
+    "probes": [
+      {
+        "source": "Cap(meta r) = r\nBoom(t, v) = if(t / 0 >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  repeat((R.Algorithm)(1), 0), tick()\n}\nF(Boom(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "ok raw=S[1, 1] n=1"
+      },
+      {
+        "source": "Cap(meta r) = r\nBoom(t, v) = if(t / 0 >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  repeat((R.Algorithm)(1), 1), tick()\n}\nF(Boom(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Cap(meta r) = r\nBoom(t, v) = if(t / 0 >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(A(1), 0), tick()\n}\nF(Boom(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "ok raw=S[1, 1] n=1"
+      },
+      {
+        "source": "Cap(meta r) = r\nBoom(t, v) = if(t / 0 >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  repeat(A(1), tick()), tick()\n}\nF(Boom(tick(), Cap(Ref())).Algorithm)",
+        "expectedNeutral": "err div0"
+      }
+    ],
+    "explanation": "`Boom` runs its `tick()` and then divides by zero, so resolving `y` fails. The step's route waits for the first iteration: `repeat` demands its count first (`tick()` returns 1), and the first iteration's projection of the step runs `Boom`, whose `tick()` returns 2 before the division fails inside `repeat`. With zero iterations nothing resolves `y`, and the run succeeds (the first probe).",
+    "notes": "Owner decision 2026-12-09 (Option 2). Before it, both engines resolved `y` while setting the loop up, so the case failed before its count and the zero-iteration probe failed too. The probes: zero and one iterations, and the alias form, which always gave these results."
+  },
+  {
+    "id": "loop-step-algorithm-member-check-dotted-zero-iterations",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nG.Algorithm(1).repeat(0)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "1"
+      }
+    ],
+    "expectedRaw": "1",
+    "expectedEmittedCount": 1,
+    "explanation": "A loop checks its step's member when an iteration first needs the step, for every spelling of the step. With zero iterations `repeat` returns its initial state `1` without projecting the dotted step `G.Algorithm(1)`, so `G`'s member `Algorithm` is never read and nothing is refused, although that member reads `G`'s parameter `x` and so cannot be read outside a call of `G`.",
+    "notes": "Owner decision 2026-12-09 (Option 1). Before it (4ed3d112) the dotted spelling decided its route while setting the loop up and was refused there (LocalOnlyProperty), while the grouped and alias spellings gave 1."
+  },
+  {
+    "id": "loop-step-algorithm-member-check-dotted-one-iteration",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nG.Algorithm(1).repeat(1)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "localOnlyProperty",
+    "explanation": "The first iteration projects the dotted step `G.Algorithm(1)`, which selects `G`'s member `Algorithm`. That member reads `G`'s parameter `x`, so outside a call of `G` it cannot be read and the iteration is refused (LocalOnlyProperty).",
+    "notes": "Owner decision 2026-12-09 (Option 1): the same error, now at the first iteration. Before it (4ed3d112) the dotted spelling was refused while setting the loop up."
+  },
+  {
+    "id": "loop-step-algorithm-member-check-dotted-counted",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nG.Algorithm(1).repeat(tick())",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "localOnlyProperty",
+    "explanation": "`repeat` demands its count before the first iteration projects the dotted step `G.Algorithm(1)`, so the count's `tick()` runs (it returns 1) before `G`'s member `Algorithm` is refused (LocalOnlyProperty). `SupplyTimeClassificationGuards.lean` checks that one `tick()` ran.",
+    "notes": "Owner decision 2026-12-09 (Option 1): one `tick()` before the refusal, as through the grouped and alias spellings. Before it (4ed3d112) the dotted spelling was refused while setting the loop up, before the count, so no `tick()` ran. The Option 2 candidate kept that for the direct receiver only; an alias or a parameter receiver already ran the count first."
+  },
+  {
+    "id": "loop-step-algorithm-member-check-dotted-through-alias-zero-iterations",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nR = G\nR.Algorithm(1).repeat(0)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "1"
+      }
+    ],
+    "expectedRaw": "1",
+    "expectedEmittedCount": 1,
+    "explanation": "A loop checks its step's member when an iteration first needs the step, for every spelling of the step. With zero iterations `repeat` returns its initial state `1` without projecting the dotted step `R.Algorithm(1)` through the alias `R = G`, so `G`'s member `Algorithm` is never read and nothing is refused, although that member reads `G`'s parameter `x` and so cannot be read outside a call of `G`.",
+    "notes": "Owner decision 2026-12-09 (Option 1). Before it (4ed3d112) the dotted spelling decided its route while setting the loop up and was refused there (LocalOnlyProperty), while the grouped and alias spellings gave 1. The Option 2 candidate already gave 1 here, but only because it treated an alias or a parameter receiver as a runtime receiver, while the direct `G.Algorithm(1)` stayed refused (Reviewer 1's witness)."
+  },
+  {
+    "id": "loop-step-algorithm-member-check-dotted-through-alias-one-iteration",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nR = G\nR.Algorithm(1).repeat(1)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "localOnlyProperty",
+    "explanation": "The first iteration projects the dotted step `R.Algorithm(1)` through the alias `R = G`, which selects `G`'s member `Algorithm`. That member reads `G`'s parameter `x`, so outside a call of `G` it cannot be read and the iteration is refused (LocalOnlyProperty).",
+    "notes": "Owner decision 2026-12-09 (Option 1): the same error, now at the first iteration. Before it (4ed3d112) the dotted spelling was refused while setting the loop up."
+  },
+  {
+    "id": "loop-step-algorithm-member-check-dotted-through-alias-counted",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nR = G\nR.Algorithm(1).repeat(tick())",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "localOnlyProperty",
+    "explanation": "`repeat` demands its count before the first iteration projects the dotted step `R.Algorithm(1)` through the alias `R = G`, so the count's `tick()` runs (it returns 1) before `G`'s member `Algorithm` is refused (LocalOnlyProperty). `SupplyTimeClassificationGuards.lean` checks that one `tick()` ran.",
+    "notes": "Owner decision 2026-12-09 (Option 1): one `tick()` before the refusal, as through the grouped and alias spellings. Before it (4ed3d112) the dotted spelling was refused while setting the loop up, before the count, so no `tick()` ran."
+  },
+  {
+    "id": "loop-step-algorithm-member-check-dotted-through-parameter-zero-iterations",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nUse(o) = o.Algorithm(1).repeat(0)\nUse(G)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "1"
+      }
+    ],
+    "expectedRaw": "1",
+    "expectedEmittedCount": 1,
+    "explanation": "A loop checks its step's member when an iteration first needs the step, for every spelling of the step. With zero iterations `repeat` returns its initial state `1` without projecting the dotted step `o.Algorithm(1)` through the parameter `o`, supplied `G`, so `G`'s member `Algorithm` is never read and nothing is refused, although that member reads `G`'s parameter `x` and so cannot be read outside a call of `G`.",
+    "notes": "Owner decision 2026-12-09 (Option 1). Before it (4ed3d112) the dotted spelling decided its route while setting the loop up and was refused there (LocalOnlyProperty), while the grouped and alias spellings gave 1. The Option 2 candidate already gave 1 here, but only because it treated an alias or a parameter receiver as a runtime receiver, while the direct `G.Algorithm(1)` stayed refused (Reviewer 1's witness)."
+  },
+  {
+    "id": "loop-step-algorithm-member-check-dotted-through-parameter-one-iteration",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nUse(o) = o.Algorithm(1).repeat(1)\nUse(G)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "localOnlyProperty",
+    "explanation": "The first iteration projects the dotted step `o.Algorithm(1)` through the parameter `o`, supplied `G`, which selects `G`'s member `Algorithm`. That member reads `G`'s parameter `x`, so outside a call of `G` it cannot be read and the iteration is refused (LocalOnlyProperty).",
+    "notes": "Owner decision 2026-12-09 (Option 1): the same error, now at the first iteration. Before it (4ed3d112) the dotted spelling was refused while setting the loop up."
+  },
+  {
+    "id": "loop-step-algorithm-member-check-dotted-through-parameter-counted",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nUse(o) = o.Algorithm(1).repeat(tick())\nUse(G)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "localOnlyProperty",
+    "explanation": "`repeat` demands its count before the first iteration projects the dotted step `o.Algorithm(1)` through the parameter `o`, supplied `G`, so the count's `tick()` runs (it returns 1) before `G`'s member `Algorithm` is refused (LocalOnlyProperty). `SupplyTimeClassificationGuards.lean` checks that one `tick()` ran.",
+    "notes": "Owner decision 2026-12-09 (Option 1): one `tick()` before the refusal, as through the grouped and alias spellings. Before it (4ed3d112) the dotted spelling was refused while setting the loop up, before the count, so no `tick()` ran."
+  },
+  {
+    "id": "loop-step-algorithm-member-check-grouped-zero-iterations",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nrepeat((G.Algorithm)(1), 0)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "1"
+      }
+    ],
+    "expectedRaw": "1",
+    "expectedEmittedCount": 1,
+    "explanation": "A loop checks its step's member when an iteration first needs the step, for every spelling of the step. With zero iterations `repeat` returns its initial state `1` without projecting the grouped step `(G.Algorithm)(1)`, so `G`'s member `Algorithm` is never read and nothing is refused, although that member reads `G`'s parameter `x` and so cannot be read outside a call of `G`.",
+    "notes": "Unchanged by the owner decisions of 2026-12-09: this spelling never read the member while setting the loop up. The six spellings of this step now agree (Option 1)."
+  },
+  {
+    "id": "loop-step-algorithm-member-check-grouped-one-iteration",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nrepeat((G.Algorithm)(1), 1)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "localOnlyProperty",
+    "explanation": "The first iteration projects the grouped step `(G.Algorithm)(1)`, which selects `G`'s member `Algorithm`. That member reads `G`'s parameter `x`, so outside a call of `G` it cannot be read and the iteration is refused (LocalOnlyProperty)."
+  },
+  {
+    "id": "loop-step-algorithm-member-check-grouped-counted",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nrepeat((G.Algorithm)(1), tick())",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "localOnlyProperty",
+    "explanation": "`repeat` demands its count before the first iteration projects the grouped step `(G.Algorithm)(1)`, so the count's `tick()` runs (it returns 1) before `G`'s member `Algorithm` is refused (LocalOnlyProperty). `SupplyTimeClassificationGuards.lean` checks that one `tick()` ran.",
+    "notes": "Unchanged by the owner decisions of 2026-12-09: this spelling always ran the count first. The six spellings of this step now agree (Option 1)."
+  },
+  {
+    "id": "loop-step-algorithm-member-check-grouped-through-alias-zero-iterations",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nR = G\nrepeat((R.Algorithm)(1), 0)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "1"
+      }
+    ],
+    "expectedRaw": "1",
+    "expectedEmittedCount": 1,
+    "explanation": "A loop checks its step's member when an iteration first needs the step, for every spelling of the step. With zero iterations `repeat` returns its initial state `1` without projecting the grouped step `(R.Algorithm)(1)` through the alias `R = G`, so `G`'s member `Algorithm` is never read and nothing is refused, although that member reads `G`'s parameter `x` and so cannot be read outside a call of `G`.",
+    "notes": "Unchanged by the owner decisions of 2026-12-09: this spelling never read the member while setting the loop up. The six spellings of this step now agree (Option 1)."
+  },
+  {
+    "id": "loop-step-algorithm-member-check-grouped-through-alias-one-iteration",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nR = G\nrepeat((R.Algorithm)(1), 1)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "localOnlyProperty",
+    "explanation": "The first iteration projects the grouped step `(R.Algorithm)(1)` through the alias `R = G`, which selects `G`'s member `Algorithm`. That member reads `G`'s parameter `x`, so outside a call of `G` it cannot be read and the iteration is refused (LocalOnlyProperty)."
+  },
+  {
+    "id": "loop-step-algorithm-member-check-grouped-through-alias-counted",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nR = G\nrepeat((R.Algorithm)(1), tick())",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "localOnlyProperty",
+    "explanation": "`repeat` demands its count before the first iteration projects the grouped step `(R.Algorithm)(1)` through the alias `R = G`, so the count's `tick()` runs (it returns 1) before `G`'s member `Algorithm` is refused (LocalOnlyProperty). `SupplyTimeClassificationGuards.lean` checks that one `tick()` ran.",
+    "notes": "Unchanged by the owner decisions of 2026-12-09: this spelling always ran the count first. The six spellings of this step now agree (Option 1)."
+  },
+  {
+    "id": "loop-step-algorithm-member-check-callable-alias-zero-iterations",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nA = G.Algorithm\nA(1).repeat(0)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "1"
+      }
+    ],
+    "expectedRaw": "1",
+    "expectedEmittedCount": 1,
+    "explanation": "A loop checks its step's member when an iteration first needs the step, for every spelling of the step. With zero iterations `repeat` returns its initial state `1` without projecting the step `A(1)` through the callable alias `A = G.Algorithm`, so `G`'s member `Algorithm` is never read and nothing is refused, although that member reads `G`'s parameter `x` and so cannot be read outside a call of `G`.",
+    "notes": "Unchanged by the owner decisions of 2026-12-09: this spelling never read the member while setting the loop up. The six spellings of this step now agree (Option 1)."
+  },
+  {
+    "id": "loop-step-algorithm-member-check-callable-alias-one-iteration",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nA = G.Algorithm\nA(1).repeat(1)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "localOnlyProperty",
+    "explanation": "The first iteration projects the step `A(1)` through the callable alias `A = G.Algorithm`, which selects `G`'s member `Algorithm`. That member reads `G`'s parameter `x`, so outside a call of `G` it cannot be read and the iteration is refused (LocalOnlyProperty)."
+  },
+  {
+    "id": "loop-step-algorithm-member-check-callable-alias-counted",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nA = G.Algorithm\nA(1).repeat(tick())",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "localOnlyProperty",
+    "explanation": "`repeat` demands its count before the first iteration projects the step `A(1)` through the callable alias `A = G.Algorithm`, so the count's `tick()` runs (it returns 1) before `G`'s member `Algorithm` is refused (LocalOnlyProperty). `SupplyTimeClassificationGuards.lean` checks that one `tick()` ran.",
+    "notes": "Unchanged by the owner decisions of 2026-12-09: this spelling always ran the count first. The six spellings of this step now agree (Option 1)."
+  },
+  {
+    "id": "loop-step-algorithm-member-admission-waits-for-the-first-iteration",
+    "category": "access-boundaries",
+    "source": "Cap(meta r) = r\nHold(v) = {\n  G(x) = if(x == 0, [v], repeat(v, 0))\n  Cap(G(0))\n}\nF(y) = {\n  Box = { public Algorithm(k) = if(true, k + 1, y + 0) }\n  P = A(0)\n  Q = P[0]\n  Sel(k) = if(k == 0, Hold(Box.Algorithm(5)), if(k == 1, P, if(k == 2, Q, 7)))\n  Cap(Sel(0))\n}\nB = F(1).Algorithm\nA = B(0).Algorithm\nB(7), A(0), A(1), B(1)",
+    "outcome": "Evaluates",
+    "expectedRaw": "S[7, L[6], 5, L[6]]",
+    "expectedEmittedCount": 4,
+    "probes": [
+      {
+        "source": "Cap(meta r) = r\nHold(v) = {\n  G(x) = if(x == 0, [v], repeat(v, 0))\n  Cap(G(0))\n}\nF(y) = {\n  Box = { public Algorithm(k) = if(true, k + 1, y + 0) }\n  P = A(0)\n  Q = P[0]\n  Sel(k) = if(k == 0, Hold((Box.Algorithm)(5)), if(k == 1, P, if(k == 2, Q, 7)))\n  Cap(Sel(0))\n}\nB = F(1).Algorithm\nA = B(0).Algorithm\nB(7), A(0), A(1), B(1)",
+        "expectedNeutral": "ok raw=S[7, L[6], 5, L[6]] n=4"
+      },
+      {
+        "source": "Cap(meta r) = r\nHold(v) = {\n  G(x) = if(x == 0, [v], repeat(v, 1))\n  Cap(G(0))\n}\nF(y) = {\n  Box = { public Algorithm(k) = if(true, k + 1, y + 0) }\n  P = A(0)\n  Q = P[0]\n  Sel(k) = if(k == 0, Hold(Box.Algorithm(5)), if(k == 1, P, if(k == 2, Q, 7)))\n  Cap(Sel(0))\n}\nB = F(1).Algorithm\nA = B(0).Algorithm\nB(7), A(0), A(1), B(1)",
+        "expectedNeutral": "err localOnlyProperty"
+      },
+      {
+        "source": "Cap(meta r) = r\nHold(v) = {\n  G(x) = if(x == 0, [v], repeat(v, 1))\n  Cap(G(0))\n}\nF(y) = {\n  Box = { public Algorithm(k) = if(true, k + 1, y + 0) }\n  P = A(0)\n  Q = P[0]\n  Sel(k) = if(k == 0, Hold((Box.Algorithm)(5)), if(k == 1, P, if(k == 2, Q, 7)))\n  Cap(Sel(0))\n}\nB = F(1).Algorithm\nA = B(0).Algorithm\nB(7), A(0), A(1), B(1)",
+        "expectedNeutral": "err localOnlyProperty"
+      }
+    ],
+    "explanation": "`A(1)` runs `repeat(v, 0)` over the held dot call `Box.Algorithm(5)`. Selecting `Box`'s declared member `Algorithm`, whose unselected branch mentions `y`, records on the binding of `A` that the member requires the activation of `F(1)`, and a later detached reuse of `A` is then refused. A loop checks its step's member when an iteration first needs the step, so with zero iterations the member is never selected and nothing is recorded: `B(1)` reuses `A` for the exported `P`, and the run succeeds, as with the grouped step `(Box.Algorithm)(5)` (the first probe). With one iteration the first iteration selects the member, and `A`'s reuse is refused (LocalOnlyProperty) in both spellings (the other probes).",
+    "notes": "Owner decision 2026-12-09 (Option 1): the admission record moves with the member check. Before it (4ed3d112) the loop setup selected the dotted step's member route even with zero iterations and recorded the activation, so this program was refused with [A, exported, namedAliasReuse] like HP-32g (`algorithm-route-dot-form-refuses-binding-reuse`), while the grouped spelling always succeeded like HP-32a (`algorithm-route-argument-count-permits-binding-reuse`)."
+  },
+  {
+    "id": "loop-step-member-route-is-decided-at-the-setup",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    public F = x\n    0\n}\nG.F(1).repeat(0)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "localOnlyProperty",
+    "probes": [
+      {
+        "source": "G(x) = {\n    public F = x\n    0\n}\nrepeat((G.F)(1), 0)",
+        "expectedNeutral": "ok raw=1 n=1"
+      },
+      {
+        "source": "G(x) = {\n    public Algorithm = x\n    0\n}\nG.Algorithm(1).repeat(0)",
+        "expectedNeutral": "ok raw=1 n=1"
+      },
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nBox(k) = {\n    public Step(z) = z * 10\n    k\n}\nF(y) = {\n  R = y\n  repeat(R.Step(1), 0), tick()\n}\nF(Mark(tick(), Cap(Box(0))).Algorithm)",
+        "expectedNeutral": "ok raw=S[1, 2] n=1"
+      },
+      {
+        "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nBox(k) = {\n    public Step(z) = z * 10\n    k\n}\nF(y) = {\n  R = y\n  repeat((R.Step)(1), 0), tick()\n}\nF(Mark(tick(), Cap(Box(0))).Algorithm)",
+        "expectedNeutral": "ok raw=S[1, 1] n=1"
+      }
+    ],
+    "explanation": "A dotted step `t.N(args)` whose name is not `Algorithm` gets its route while the loop is set up, because the route decides the loop's initial state: on the member route it is `args`, on the extension route the receiver comes first (`5.Inc()` starts from 5), and a value intrinsic such as `5.string()` is refused (D-1A). Choosing the route selects `G`'s member `F` (members first) and checks its access with the selection, so `G.F(1).repeat(0)` is refused (LocalOnlyProperty) although no iteration runs, and a runtime receiver runs while the loop is set up (the third probe: S[1, 2]). A grouped step `(t.N)(args)` starts from `args` on every route, so its member is read only when an iteration projects the step (the first and fourth probes), as every spelling of an `.Algorithm` step is (the second probe).",
+    "notes": "Owner decisions 2026-12-09 (Options 2 and 1) move the route of `.Algorithm` steps only. This case pins the setup refusal that remains for other member steps, with its reason; it is unchanged since 4ed3d112."
   },
   {
     "id": "loop-step-family-no-match-is-ordinary",

@@ -471,13 +471,21 @@ pilot also guards four sites of Option S (§ Supply-time route classification,
 `runtime-alias-forwarded-callable-projects-when-called` and
 `loop-step-extension-runtime-alias-projects-when-the-step-runs` publish the
 receiver's callee `Ref` once, when the runtime alias `A = R.Algorithm` is first
-used, and neither alias owns an entry (OD-E). The fourth,
-`loop-step-inline-algorithm-route-projects-receiver-at-setup`, is `Ref=0 R=0`,
-a further success with an empty cache: the inline `(R.Algorithm)(1)` step
-establishes its route from its receiver's identity, and the step never runs.
-`Pilot.AdditionalCases` admits all four by id and class. Of the twelve
-programs the language specification's pilot guards, six complete with entries
-and six with an empty cache; five of the twelve fail.
+used, and neither alias owns an entry (OD-E). The fourth, the inline
+`(R.Algorithm)(1)` step that never runs, is `Ref=0 R=0`, a further success
+with an empty cache. It was `loop-step-inline-algorithm-route-projects-receiver-at-setup`,
+whose setup established the step's route from its receiver's identity; since
+the owner decision of 2026-12-09 (Option 2) the route waits for the first
+iteration, and the case is `loop-step-inline-algorithm-setup-projects-nothing`
+(same publications, `S[1, 1]` instead of `S[1, 2]`).
+
+**One more reviewed addition (2026-12-09).** The running inline step,
+`loop-step-inline-algorithm-projects-when-the-step-runs`, is `Ref=1 R=0`, a
+further success with entries: its first iteration publishes `Ref` once, as the
+alias form does. `Pilot.AdditionalCases` admits all five inline and Option S
+cases by id and class. Of the thirteen programs the language specification's
+pilot guards, seven complete with entries and six with an empty cache; five of
+the thirteen fail.
 
 **Census (2026-11-20, scratch run, not part of the suite).** Every
 Lean-comparable program of the three corpora was observed on the C# routes and by
@@ -2199,21 +2207,89 @@ the synchronous results from a scratch build that restored the supply-time class
 - extension fallback, `repeat(5.A(), 0), repeat(5.A(), tick()), tick()`: `S[5, 6, 3]` [`S[5, 7, 3]`]. `5` has no
   member `A`, so `5.A()` calls the alias. The unused first loop projects nothing; the second demands its count (1)
   before its first iteration projects `y` (2).
-- the inline route, `repeat((R.Algorithm)(1), 0), tick()`: `S[1, 2]` [the same]. Setting up the loop establishes the
-  written step's route, and that decision projects `y` although no iteration runs (CR-13, D-4). Through the alias
-  `A = R.Algorithm` the same loop gives `S[1, 1]`. A counted inline step, `repeat((R.Algorithm)(1), tick()), tick()`,
-  gives `S[3, 3]`, where the alias form gives RS's `S[2, 3]`.
+- the inline route, `repeat((R.Algorithm)(1), 0), tick()`: `S[1, 2]` [the same] until the owner decision of
+  2026-12-09, `S[1, 1]` since (next paragraph). Setting up the loop established the written step's route, and that
+  decision projected `y` although no iteration ran (CR-13, D-4). Through the alias `A = R.Algorithm` the same loop gives
+  `S[1, 1]`. A counted inline step, `repeat((R.Algorithm)(1), tick()), tick()`, gave `S[3, 3]`, where the alias form
+  gives RS's `S[2, 3]`.
 
 No alias owns a cache entry. The receiver's callee `Ref` is published once, when the alias is first used, and not at
-all in the inline case, whose route reads only `y`'s identity. The canonical cases
-`runtime-alias-map-callback-projects-when-applied` and `runtime-alias-forwarded-callable-projects-when-called`
-(`conformance/features/runtime-aliases.json`) and `loop-step-extension-runtime-alias-projects-when-the-step-runs` and
-`loop-step-inline-algorithm-route-projects-receiver-at-setup` (`loop-steps.json`) pin the results, their probes and the
-publications (§ Cache publications). The rows X12–X12k of `RuntimeCallableAliasCorpusTests` run the sites, with
+all in the unused inline case. The canonical cases `runtime-alias-map-callback-projects-when-applied` and
+`runtime-alias-forwarded-callable-projects-when-called` (`conformance/features/runtime-aliases.json`) and
+`loop-step-extension-runtime-alias-projects-when-the-step-runs` and the inline case (now
+`loop-step-inline-algorithm-setup-projects-nothing`, `loop-steps.json`) pin the results, their probes and the
+publications (§ Cache publications).
+
+**The inline step's route waits for its first iteration (owner decisions 2026-12-09, Options 2 and 1).** The inline
+route above was the one Option S site where the two step forms still differed. Now a loop setup whose step is an
+`.Algorithm` invocation — `(R.Algorithm)(1)`, `R.Algorithm(1)`, `(y.Algorithm)(1)` or `G.Algorithm(1)` —, whatever
+its receiver, leaves the route unset: it prepares the written supply (the `.Algorithm` and member
+routes' bundle alike) and establishes the callee link `R.Algorithm` without a route, and the first iteration's
+projection decides the edge member-first, as the alias does (`call-by-need.md` D-4; Lean `NeedPlan.loopDefersRoute`,
+C# `Evaluator.LoopDefersRoute`). In a scratch differential (2026-12-09) over the receiver `Mark(tick(), Cap(Ref()))`,
+the inline call form, the dot form, the parameter receiver and the alias `A(1)` gave the same value, `tick()` count,
+step count (C# `ConsumedSteps`) and publications on the generic, optimized, suspending asynchronous and forced-twin
+routes, and Lean the same values:
+
+| Row | Value | Ticks | Steps | Publications | Before (inline forms) |
+| --- | --- | --- | --- | --- | --- |
+| `repeat(STEP, 0), tick()` | `S[1, 1]` | 1 | 1 | none | `S[1, 2]` |
+| `repeat(STEP, 1), tick()` | `S[2, 2]` | 2 | 6 | `Ref=1` | `S[2, 2]` (receiver at the setup) |
+| `repeat(STEP, 2), tick()` | `S[3, 2]` | 2 | 7 | `Ref=1` | `S[3, 2]` (receiver at the setup) |
+| `repeat(STEP, tick()), tick()` | `S[2, 3]` | 3 | 6 | `Ref=1` | `S[3, 3]` |
+
+The receiver runs once, at the first iteration's projection, after the count; the second iteration reuses the callee.
+A failing receiver `Boom(tick(), Cap(Ref()))` (`t / 0`) gives `S[1, 1]` with zero iterations and the receiver's
+`DivisionByZero` inside `repeat` with one (1 tick) or a counted step (2 ticks, the count first) in every form; before,
+the inline forms failed at the setup in all three. Host cancellation inside the receiver (`Stop`) never happens with
+zero iterations and ends the one-iteration run with the caller's token on every C# route. What stays at the setup:
+a route already recorded, the checks of the step's shape (`5.string().repeat(tick())` is `NotAnAlgorithm` before the
+count) and the route of every other dotted member step (below). One difference between the forms remains and is not
+about timing: through an
+alias, a `.Algorithm` target whose RUNTIME receiver declares a member `Algorithm` is refused (`IllegalInEval` "callable
+alias target R.Algorithm is not a name or a declared member path", `NotAnAlgorithm` as a loop step), while the inline
+step calls that member (`S[10, 2]` with one iteration over `public Algorithm(z) = z * 10`); with a static receiver
+both forms call it. The spec cases `loop-step-inline-algorithm-setup-projects-nothing`,
+`loop-step-inline-algorithm-projects-when-the-step-runs` and
+`loop-step-inline-algorithm-failing-receiver-fails-at-the-first-iteration` pin the Lean side, with tick guards in
+`SupplyTimeClassificationGuards.lean`; `SupplyTimeClassificationTests` pins the matrix, the failing receiver and the
+cancellation on every C# route. The rows X12–X12k of `RuntimeCallableAliasCorpusTests` run the sites, with
 asynchronous receivers and step limits, on the generic, optimized and asynchronous engines.
 `SupplyTimeClassificationTests` runs them through the public synchronous and asynchronous entry points with a
 genuinely asynchronous host operation `Pause`: an unused site never runs the receiver, and a used one runs it exactly
 once.
+
+**Every spelling checks the member at the first iteration (owner decision 2026-12-09, Option 1).** Option 2 as first
+built deferred only a receiver it classified as runtime (a parameter head, or a path through an alias binding) and
+kept a static receiver's route at the setup, on the claim that this moved nothing observable. Reviewer 1 refuted it
+with `G(x) = { public Algorithm = x; 0 }`, whose member cannot be read outside a call of `G`. A scratch differential
+(2026-12-09) at `4ed3d112`, on the Option 2 build and on the final build, over the C# public synchronous and
+asynchronous entry points, the generic and optimized evaluators and the forced twin, and Lean (`runResultM`):
+
+| Step (zero / one / `tick()` iterations) | `4ed3d112` | Option 2 build | Final |
+| --- | --- | --- | --- |
+| `G.Algorithm(1).repeat(N)` | refused / refused / refused, 0 ticks | the same | `1` / refused / refused after 1 tick |
+| `R = G`, `R.Algorithm(1).repeat(N)` | refused / refused / refused, 0 ticks | `1` / refused / refused after 1 tick | the same as the Option 2 build |
+| `Use(o) = o.Algorithm(1).repeat(N)`, `Use(G)` | refused / refused / refused, 0 ticks | `1` / refused / refused after 1 tick | the same as the Option 2 build |
+| `repeat((G.Algorithm)(1), N)` | `1` / refused / refused after 1 tick | the same | the same |
+| `R = G`, `repeat((R.Algorithm)(1), N)` | `1` / refused / refused after 1 tick | the same | the same |
+| `A = G.Algorithm`, `A(1).repeat(N)` | `1` / refused / refused after 1 tick | the same | the same |
+
+Every refusal is LocalOnlyProperty, with 0 steps (1 for the parameter spelling's call of `Use`). Two further
+observations move with the check, both making the dotted spelling agree with the grouped and alias ones. The member's
+admission record (ledger R-1) is made at its selection: HP-32g's program (`algorithm-route-dot-form-refuses-binding-reuse`)
+with `repeat(v, 0)` in place of `Cap(v).Arguments.count` was refused with [A, exported, namedAliasReuse] in both
+engines and now gives `S[7, L[6], 5, L[6]]` with `P` published once, as its grouped twin always did
+(`loop-step-algorithm-member-admission-waits-for-the-first-iteration`). And an explicit spread among the step's
+arguments now runs before the check: `G.Algorithm((1 / 0)*).repeat(0)` was LocalOnlyProperty and is `DivisionByZero`,
+as `A((1 / 0)*).repeat(0)` always was. A static receiver that declares `Algorithm` still calls it in every form
+(`Obj.Algorithm(1).repeat(2)` is `100`). Unchanged at the setup, and so still differing between the dotted and grouped
+spellings, is the route of another dotted member step `t.N(args)`, which decides the step's bundle: with
+`G2(x) = { public F = x; 0 }`, `G2.F(1).repeat(0)` is refused (0 ticks with a `tick()` count) while
+`repeat((G2.F)(1), 0)` is `1`, and over the runtime receiver `y` above, `repeat(R.Step(1), 0), tick()` is `S[1, 2]`
+while `repeat((R.Step)(1), 0), tick()` is `S[1, 1]` (`loop-step-member-route-is-decided-at-the-setup`). The spec cases
+`loop-step-algorithm-member-check-*` pin the six spellings in Lean, with tick guards in
+`SupplyTimeClassificationGuards.lean`, and `SupplyTimeClassificationTests` on every C# route.
 
 HP-35's bare-first order is the host-parent pair HP-35m and HP-35n (§ Host-built `.Algorithm` member routes). A private
 declared `Algorithm` was probed the same way, host-built and as source: `A(5)` over `Algorithm(k) = k + 1`, and the

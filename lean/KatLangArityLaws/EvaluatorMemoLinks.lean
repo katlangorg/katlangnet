@@ -453,6 +453,30 @@ theorem linkDisc_calleeCell (classify : NeedPlan.CallShape → EvalM PlanRoute)
                 rw [hc] at h0; cases h0
                 exact ⟨kk.callable, kk.projecting, fun y h => (by rw [hcal] at h; cases h), kk.receiver⟩)
 
+/-- **Callee establishment without a route keeps entry facts** (a loop step whose route waits for its
+    first iteration, owner decision 2026-12-09): a recorded callee is returned with no write; an
+    unrecorded one is the `.Algorithm` route's callee, supplied and recorded on a cell that had no
+    callee at the entry. -/
+theorem linkDisc_deferredCalleeCell (a : Nat) : LinkDisc (NeedPlan.deferredCalleeCell a) := by
+  intro s
+  cases hc : s.needs[a]? with
+  | none => rw [deferredCalleeCell_invalid a s hc]; exact LinkHeapKept.refl _
+  | some cell =>
+    cases hcal : cell.callee with
+    | some x => rw [deferredCalleeCell_recorded a x s cell hc hcal]; exact LinkHeapKept.refl _
+    | none =>
+      cases hshape : NeedPlan.ofSuspension? cell.suspension with
+      | none => rw [deferredCalleeCell_unshaped a s cell hc hcal hshape]; exact LinkHeapKept.refl _
+      | some shape =>
+        rw [deferredCalleeCell_unrecorded a s cell shape hc hcal hshape]
+        have k2 := linkDisc_supplyCallee (NeedPlan.effective shape .algorithm) .algorithm s
+        rcases hsu : (NeedPlan.supplyCallee (NeedPlan.effective shape .algorithm) .algorithm).runState s
+          with ⟨_ | x, u⟩ <;> rw [hsu] at k2
+        · exact k2
+        · exact LinkHeapKept.modify_anchor k2 a _ (fun c0 c1 h0 kk => by
+            rw [hc] at h0; cases h0
+            exact ⟨kk.callable, kk.projecting, fun y h => (by rw [hcal] at h; cases h), kk.receiver⟩)
+
 /-- **Receiver establishment keeps entry facts**: the one supply between the read and the record. -/
 theorem linkDisc_receiverCell (a : Nat) : LinkDisc (NeedLink.receiverCell a) := by
   intro s
@@ -870,6 +894,7 @@ macro "link_tac_base" : tactic => `(tactic| without_info_trees ((try link_unfold
   | (with_reducible apply linkDisc_prepare)
   | (with_reducible apply linkDisc_routeOf)
   | (with_reducible apply linkDisc_calleeCell)
+  | (with_reducible apply linkDisc_deferredCalleeCell)
   | (with_reducible apply linkDisc_projectionStep)
   | (with_reducible apply linkDisc_receiverCell)
   | (with_reducible apply linkDisc_linkCallable)
@@ -1234,6 +1259,7 @@ macro "link_tac" : tactic => `(tactic| without_info_trees ((try link_unfold_rec)
   | (with_reducible apply linkDisc_prepare)
   | (with_reducible apply linkDisc_routeOf)
   | (with_reducible apply linkDisc_calleeCell)
+  | (with_reducible apply linkDisc_deferredCalleeCell)
   | (with_reducible apply linkDisc_projectionStep)
   | (with_reducible apply linkDisc_receiverCell)
   | (with_reducible apply linkDisc_linkCallable)

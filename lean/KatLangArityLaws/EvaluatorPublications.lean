@@ -509,6 +509,28 @@ theorem pubDisc_calleeCell (classify : NeedPlan.CallShape → EvalM PlanRoute)
             · exact k1.trans k2
             · exact PubHeapKept.modify_anchor (k1.trans k2) a _ (fun c1 _ => pubKept_of_callable _ _ rfl)
 
+/-- **Callee establishment without a route keeps entry facts** (a loop step whose route waits for its
+    first iteration, owner decision 2026-12-09): a recorded callee is returned with no write; an
+    unrecorded one is the `.Algorithm` route's callee, supplied and recorded on a cell that had no
+    callee at the entry. -/
+theorem pubDisc_deferredCalleeCell (a : Nat) : PubDisc (NeedPlan.deferredCalleeCell a) := by
+  intro s
+  cases hc : s.needs[a]? with
+  | none => rw [deferredCalleeCell_invalid a s hc]; exact PubHeapKept.refl _
+  | some cell =>
+    cases hcal : cell.callee with
+    | some x => rw [deferredCalleeCell_recorded a x s cell hc hcal]; exact PubHeapKept.refl _
+    | none =>
+      cases hshape : NeedPlan.ofSuspension? cell.suspension with
+      | none => rw [deferredCalleeCell_unshaped a s cell hc hcal hshape]; exact PubHeapKept.refl _
+      | some shape =>
+        rw [deferredCalleeCell_unrecorded a s cell shape hc hcal hshape]
+        have k2 := pubDisc_supplyCallee (NeedPlan.effective shape .algorithm) .algorithm s
+        rcases hsu : (NeedPlan.supplyCallee (NeedPlan.effective shape .algorithm) .algorithm).runState s
+          with ⟨_ | x, u⟩ <;> rw [hsu] at k2
+        · exact k2
+        · exact PubHeapKept.modify_anchor k2 a _ (fun c1 _ => pubKept_of_callable _ _ rfl)
+
 /-- **Receiver establishment keeps entry facts**: the one supply between the read and the record. -/
 theorem pubDisc_receiverCell (a : Nat) : PubDisc (NeedLink.receiverCell a) := by
   intro s
@@ -925,6 +947,7 @@ macro "pub_tac_base" : tactic => `(tactic| without_info_trees ((try pub_unfold_r
   | (with_reducible apply pubDisc_prepare)
   | (with_reducible apply pubDisc_routeOf)
   | (with_reducible apply pubDisc_calleeCell)
+  | (with_reducible apply pubDisc_deferredCalleeCell)
   | (with_reducible apply pubDisc_projectionStep)
   | (with_reducible apply pubDisc_receiverCell)
   | (with_reducible apply pubDisc_linkCallable)
@@ -1290,6 +1313,7 @@ macro "pub_tac" : tactic => `(tactic| without_info_trees ((try pub_unfold_rec) <
   | (with_reducible apply pubDisc_prepare)
   | (with_reducible apply pubDisc_routeOf)
   | (with_reducible apply pubDisc_calleeCell)
+  | (with_reducible apply pubDisc_deferredCalleeCell)
   | (with_reducible apply pubDisc_projectionStep)
   | (with_reducible apply pubDisc_receiverCell)
   | (with_reducible apply pubDisc_linkCallable)

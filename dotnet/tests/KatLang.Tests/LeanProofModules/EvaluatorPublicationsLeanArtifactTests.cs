@@ -109,9 +109,11 @@ public class EvaluatorPublicationsLeanArtifactTests
         first = LeanProofModuleArtifact.ReplaceExactly(first, Push, PushPublishingNothing, expectedCount: 2);
         second = LeanProofModuleArtifact.ReplaceExactly(second, Push, PushPublishingNothing, expectedCount: 1);
 
-        // The two anchored record writes (callee, receiver) keep the CALLABLE field of the cell they rewrite.
+        // The three anchored record writes (the routed callee, the deferred callee, the receiver) keep the CALLABLE
+        // field of the cell they rewrite.
         const string KeepsCallable = "(fun c1 _ => pubKept_of_callable _ _ rfl)";
         second = LeanProofModuleArtifact.ReplaceExactly(second, CalleeRecordWrite, KeepsCallable, expectedCount: 1);
+        second = LeanProofModuleArtifact.ReplaceExactly(second, DeferredCalleeRecordWrite, KeepsCallable, expectedCount: 1);
         second = LeanProofModuleArtifact.ReplaceExactly(second, ReceiverRecordWrite, KeepsCallable, expectedCount: 1);
 
         // Every body (and every local helper over `rec`) also carries the result contract of the projection
@@ -176,6 +178,16 @@ public class EvaluatorPublicationsLeanArtifactTests
         (fun c0 c1 h0 kk => by
                         rw [hc] at h0; cases h0
                         exact ⟨kk.callable, kk.projecting, fun y h => (by rw [hcal] at h; cases h), kk.receiver⟩)
+        """;
+
+    /// <summary>
+    /// The callee record write of a loop step whose route waits for its first iteration (owner decision
+    /// 2026-12-09) as the renamed source states it; closed like <see cref="CalleeRecordWrite"/>.
+    /// </summary>
+    private const string DeferredCalleeRecordWrite = """
+        (fun c0 c1 h0 kk => by
+                    rw [hc] at h0; cases h0
+                    exact ⟨kk.callable, kk.projecting, fun y h => (by rw [hcal] at h; cases h), kk.receiver⟩)
         """;
 
     /// <summary>The receiver record write as the renamed source states it; the publication relation closes it by <c>pubKept_of_callable</c>.</summary>
