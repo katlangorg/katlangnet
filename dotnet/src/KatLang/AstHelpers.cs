@@ -234,11 +234,14 @@ internal static class AstHelpers
 
     /// <summary>
     /// Rewrites each shared hoisted source once in its enclosing row context, in property order;
-    /// <paramref name="enterSource"/> observes each source just before its rows are rewritten.
+    /// <paramref name="enterSource"/> observes each source just before its rows are rewritten, and
+    /// <paramref name="identify"/> gives each rewritten source (its second argument, the rewrite of its
+    /// first) its declaration identity before it is published (<see cref="FrontEndElaborations"/>).
     /// </summary>
     internal static void RewriteDeconstructionSourceRows(
         Algorithm algorithm, List<Property> processedProperties, Func<Expr, Expr> rewriteRow,
-        Action<Algorithm.User, Algorithm.User>? publishSource = null, Action<Algorithm.User>? enterSource = null)
+        Action<Algorithm.User, Algorithm.User>? publishSource = null, Action<Algorithm.User>? enterSource = null,
+        Func<Algorithm.User, Algorithm.User, Algorithm.User>? identify = null)
     {
         Dictionary<Algorithm.User, Algorithm.User>? rewrittenSources = null;
         for (var index = 0; index < algorithm.Properties.Count; index++)
@@ -251,6 +254,8 @@ internal static class AstHelpers
             {
                 enterSource?.Invoke(source);
                 rewritten = source with { Output = source.Output.Select(rewriteRow).ToList() };
+                if (identify is not null)
+                    rewritten = identify(source, rewritten);
                 publishSource?.Invoke(source, rewritten);
                 rewrittenSources[source] = rewritten;
             }

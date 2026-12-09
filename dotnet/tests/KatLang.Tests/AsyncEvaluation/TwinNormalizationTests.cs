@@ -300,7 +300,7 @@ public class TwinNormalizationTests(ITestOutputHelper output)
         new("FrontEndPipeline.ProcessAsync(string, RunOptions?, PatternComparisonObservations?, FrontEndTraversalObservations?)",
             "FrontEndPipeline.Process(string, RunOptions?, PatternComparisonObservations?, FrontEndTraversalObservations?)", "f7a108499ab61e4d", ER,
             "the synchronous entry rejects a downloader; the asynchronous one elaborates modules with it"),
-        new("KatLangEngine.RunAsync", "KatLangEngine.Run", "927ead6219b240d0", ER,
+        new("KatLangEngine.RunAsync", "KatLangEngine.Run", "8ac701d46fdee082", ER,
             "the synchronous entry rejects asynchronous host operations; the asynchronous one decides the tree route once, observing the evaluation token as the synchronous route's guard does, and pairs the cache with it"),
         new("ModuleLoader.ProcessAlgorithmAsync", "ModuleLoader.ProcessAlgorithm", "980aaac8c5d757ee", DW,
             "the ordinary-body part of ProcessAlgorithm on the load-bearing async walk"),

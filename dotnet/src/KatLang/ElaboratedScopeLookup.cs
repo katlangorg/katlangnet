@@ -82,7 +82,7 @@ internal sealed class ElaboratedPropertyScope
         Root = parent is null ? this : parent.Root;
         MemberIndexes = memberIndexes ?? parent?.MemberIndexes;
         OwnerAlgorithm = owner;
-        OwnerDeclaration = ownerIdentity ?? owner?.Declaration ?? (object?)owner ?? new object();
+        OwnerDeclaration = ownerIdentity ?? owner?.Declaration?.Written ?? (object?)owner ?? new object();
         SourceBody = sourceBody ?? owner ?? new Algorithm.User(null, [], opens, properties.Select(hit => hit.Property).ToArray(), []);
         SourcePhase = sourcePhase ?? (owner?.CompletedStructure is not null ? StaticAstPhase.Resolved : parent?.SourcePhase);
         _standaloneAnalysis = standaloneAnalysis;
@@ -112,9 +112,10 @@ internal sealed class ElaboratedPropertyScope
 
     /// <summary>
     /// The declaration whose body this level is — the algorithm the level was created from
-    /// (its <see cref="Algorithm.Declaration"/>, so every <c>with</c> view of one written body is
-    /// one owner) — or, for a level built without an owner, the level itself. One element of a
-    /// provider's declaring-owner chain (<see cref="OpenProviderIdentity"/>).
+    /// (the WRITTEN declaration of its <see cref="Algorithm.Declaration"/>,
+    /// <see cref="DeclarationIdentity.Written"/>, so every <c>with</c> view and every front-end
+    /// elaboration of one written body is one owner) — or, for a level built without an owner, the
+    /// level itself. One element of a provider's declaring-owner chain (<see cref="OpenProviderIdentity"/>).
     /// </summary>
     internal object OwnerDeclaration { get; }
 
@@ -888,7 +889,12 @@ internal sealed class OpenProviderIdentity : IEquatable<OpenProviderIdentity>
     /// <summary>The root level's element of a declaring chain (see <see cref="DeclaringOwners.Root"/>).</summary>
     internal static object RootLevelDeclaration => RootLevel;
 
-    internal static object DeclarationOf(Algorithm algorithm) => algorithm.Declaration ?? (object)algorithm;
+    /// <summary>
+    /// The static declaration of <paramref name="algorithm"/>: its WRITTEN declaration (<see cref="DeclarationIdentity.Written"/>),
+    /// so the front end's elaborations of one written body (<see cref="FrontEndElaborations"/>) are one static declaration;
+    /// the algorithm itself for a builtin.
+    /// </summary>
+    internal static object DeclarationOf(Algorithm algorithm) => algorithm.Declaration?.Written ?? (object)algorithm;
 
     public bool Equals(OpenProviderIdentity? other)
     {
@@ -1794,7 +1800,7 @@ internal static class ElaboratedScopeLookup
                 ParameterPatterns = scope.Parameters.Select(name => (ParameterPattern)new CaptureParameterPattern(name)).ToArray() }
             : CreateSyntheticOwner(scope);
         return CreatePhysicalScope(source, scope.Owner, CreateParentScope(scope.Parent, memberIndexes, phase), null,
-            memberIndexes, null, null, null, phase, scope.Owner?.Declaration ?? (object?)scope.Owner ?? scope);
+            memberIndexes, null, null, null, phase, scope.Owner?.Declaration?.Written ?? (object?)scope.Owner ?? scope);
     }
 
     private static IReadOnlyList<PropertyLookupHit> CreatePropertyHits(Algorithm owner, IReadOnlyList<Property> properties)

@@ -10,10 +10,18 @@ internal static class StaticStructureAdmission
         SourceProcessingLimits? sourceProcessingLimits = null, StaticAstPhase phase = StaticAstPhase.RawSource, IReadOnlyList<Algorithm>? sourceAncestors = null, CancellationToken cancellationToken = default)
     {
         var prelude = hostOperations?.SemanticPreludeAlgorithm ?? BuiltinRegistry.SharedSemanticPreludeAlgorithm;
-        var measurement = Measure(root, prelude, sourceProcessingLimits, sourceAncestors, out var sharedNodes, observations: null, cancellationToken);
+        var measurement = Measure(root, prelude, sourceProcessingLimits, sourceAncestors, out var sharedNodes, out var repeats,
+            observations: null, cancellationToken);
         return (new(root, measurement.Limits, prelude, phase, cancellationToken)
         {
             SharedBodies = SharedBodyCensus.FromSharedNodes(sharedNodes),
+            RepeatsDeclarations = repeats.Declarations,
+            // A body of the program's own graph that more than one path reaches: one a pass elaborates once per binding
+            // region, or any body at all (a loaded module's root included) beside a host-supplied scope, which keeps
+            // as written whatever it holds.
+            SharesProgramBodies = SharedBodyCensus.FromSharedNodes(repeats.ProgramSharedNodes) is { } programBodies
+                && (programBodies.HoldsOrdinaryBody || repeats.HostScopes),
+            AdmittedRoot = root,
             AdmittedWithoutOpens = !measurement.HasOpens,
             AdmittedWithOutputSpreadMarkers = measurement.HasOutputSpreadMarkers,
         }, measurement);
@@ -21,15 +29,33 @@ internal static class StaticStructureAdmission
 
     internal static Measurement Measure(Algorithm root, Algorithm prelude, SourceProcessingLimits? sourceProcessingLimits = null,
         IReadOnlyList<Algorithm>? sourceAncestors = null, CancellationToken cancellationToken = default)
-        => Measure(root, prelude, sourceProcessingLimits, sourceAncestors, out _, observations: null, cancellationToken);
+        => Measure(root, prelude, sourceProcessingLimits, sourceAncestors, out _, out _, observations: null, cancellationToken);
+
+    /// <summary>
+    /// What the admission walk saw of declarations that a pass's output could hold twice
+    /// (<see cref="StaticStructureOperation.MayHoldOneDeclarationTwice"/>); it takes part in no measurement or limit.
+    /// <paramref name="Declarations"/>: two distinct standalone algorithms the walk reaches carry one declaration (a
+    /// host <c>with</c> copy). <paramref name="HostScopes"/>: the walk reaches a host-supplied scope (an algorithm's
+    /// parent), whose declarations no pass elaborates. <paramref name="ProgramSharedNodes"/>: the nodes that an edge of
+    /// the PROGRAM'S OWN graph reaches a second time, null when there is none; the prelude's own sharing, which every
+    /// program meets and no pass elaborates, is not among them.
+    /// </summary>
+    private readonly record struct RepeatFacts(bool Declarations, bool HostScopes, HashSet<object>? ProgramSharedNodes);
 
     // `observations` records the walk's edges for a deferred materialization's reference measure (MeasureLoadedBody); null
     // everywhere else, so no other measure is observed.
     private static Measurement Measure(Algorithm root, Algorithm prelude, SourceProcessingLimits? sourceProcessingLimits,
-        IReadOnlyList<Algorithm>? sourceAncestors, out HashSet<object>? sharedNodes, FrontEndTraversalObservations? observations,
-        CancellationToken cancellationToken)
+        IReadOnlyList<Algorithm>? sourceAncestors, out HashSet<object>? sharedNodes, out RepeatFacts repeats,
+        FrontEndTraversalObservations? observations, CancellationToken cancellationToken)
     {
         sharedNodes = null;
+        var repeatsDeclarations = false;
+        var holdsHostScopes = false;
+        // The root lies at the bottom of the stack, so it is expanded only after everything the prelude and the source
+        // ancestors reach: every node expanded from then on is the program's own.
+        var inProgram = false;
+        HashSet<object>? programSharedNodes = null;
+        HashSet<DeclarationIdentity>? declarations = null;
         cancellationToken.ThrowIfCancellationRequested();
         // Immutable explicit policy, never inferred from GC or machine memory. Preserve the
         // conservative 1 KiB/entry and 64-byte ledger slots as well as operation-scaled work.
@@ -56,6 +82,14 @@ internal static class StaticStructureAdmission
             cancellationToken.ThrowIfCancellationRequested();
             hasOpens |= node is Algorithm { Opens.Count: > 0 };
             hasOutputSpreadMarkers |= node is Algorithm { OutputSpread: not null };
+            inProgram |= ReferenceEquals(node, root);
+            holdsHostScopes |= node is ScopeCtx;
+            if (!repeatsDeclarations && node is Algorithm { DeferredRegion: null, Declaration: { } declaration } algorithm
+                && algorithm is Algorithm.User or Algorithm.Conditional && !(declarations ??= []).Add(declaration))
+            {
+                repeatsDeclarations = true;
+                declarations = null;
+            }
             for (var i = 0; AstStructuralPreflight.TryGetChild(node, i, out var child); i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -65,12 +99,14 @@ internal static class StaticStructureAdmission
                 if (seen.Contains(child))
                 {
                     (sharedNodes ??= new(ReferenceEqualityComparer.Instance)).Add(child);
+                    if (inProgram) (programSharedNodes ??= new(ReferenceEqualityComparer.Instance)).Add(child);
                     continue;
                 }
                 if (seen.Count >= maxSourceFacts) throw new StaticQueryLimitExceededException("Static source admission exceeded its memory envelope.");
                 seen.Add(child); pending.Push(child);
             }
         }
+        repeats = new(repeatsDeclarations, holdsHostScopes, programSharedNodes);
         return MeasurementOf(seen.Count, edges, graphBytes, hasOpens, hasOutputSpreadMarkers);
     }
 
@@ -107,7 +143,7 @@ internal static class StaticStructureAdmission
     {
         // The reference mode walks the ordinary way, its edges observed like the unit walk's.
         if (moduleViews is not { Shares: true })
-            return Measure(root, prelude, sourceProcessingLimits, sourceAncestors: null, out _, moduleViews?.Observations, cancellationToken);
+            return Measure(root, prelude, sourceProcessingLimits, sourceAncestors: null, out _, out _, moduleViews?.Observations, cancellationToken);
 
         var measurement = MeasureByUnits(root, prelude, sourceProcessingLimits, moduleViews, cancellationToken)
             // A total reached an envelope bound: the ordinary walk refuses exactly as before.

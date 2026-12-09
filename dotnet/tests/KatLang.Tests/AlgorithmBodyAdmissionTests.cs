@@ -319,11 +319,17 @@ public sealed class AlgorithmBodyAdmissionTests
 
     // ----- compiler output -----------------------------------------------------------------------
 
+    private const string ParametersMessage =
+        "algorithms that share one declaration identity differ in their parameters; one algorithm declaration must "
+        + "denote one written body: give the changed copy a fresh declaration identity (construct a new algorithm "
+        + "instead of copying one and changing its parameters)";
+
     /// <summary>
     /// One written body that two binding regions reach (SHARED-GRAPH-1): <c>S = F + 0</c> is shared by Left, where
-    /// <c>F(x) = x</c>, and Right, where <c>F(y, z) = y + z</c>, and the rows call S under each.
+    /// <c>F(x) = x</c>, and Right, where <c>F(y, z) = y + z</c>, and the rows call S under each. <paramref name="right"/>
+    /// gives Right its own S instead of the shared one.
     /// </summary>
-    private static Algorithm.User SharedBodyGraph()
+    private static Algorithm.User SharedBodyGraph(Func<Algorithm.User, Algorithm.User>? right = null)
     {
         static Algorithm.User Function(string[] names, Expr row)
             => new(null, Algorithm.NormalParameters(names), [], [], OutputBundle.From([row])) { HasExplicitParameterList = true };
@@ -332,69 +338,445 @@ public sealed class AlgorithmBodyAdmissionTests
         [
             new("Left", Level([new("F", Function(["x"], new Expr.Param("x")), IsPublic: true), new("S", shared, IsPublic: true)], Call("S", N(5))), IsPublic: true),
             new("Right", Level([new("F", Function(["y", "z"], new Expr.Binary(BinaryOp.Add, new Expr.Param("y"), new Expr.Param("z"))), IsPublic: true),
-                new("S", shared, IsPublic: true)], Call("S", N(5), N(6))), IsPublic: true),
+                new("S", right?.Invoke(shared) ?? shared, IsPublic: true)], Call("S", N(5), N(6))), IsPublic: true),
         ], R("Left"), R("Right"));
     }
 
     private static Algorithm.User Member(Algorithm owner, string name)
         => Assert.IsType<Algorithm.User>(owner.Properties.Single(p => p.Name == name).Value);
 
-    /// <summary>
-    /// One written body reached in two binding regions elaborates to <c>S(x)</c> and <c>S(y, z)</c> under one
-    /// declaration. The source engine's internal route accepts these generated differences. The public prebuilt-AST
-    /// route checks the submitted tree even when it carries the compiler publication.
-    /// </summary>
-    [Fact]
-    public async Task FrontEndElaboration_IsAdmitted_OnlyOnTheCompilerOutputRoute()
+    /// <summary>The front end's passes over <paramref name="root"/>, as the source engine runs them.</summary>
+    private static Algorithm.User Compile(Algorithm.User root)
     {
         var diagnostics = new DiagnosticBag();
-        var detected = ParameterDetector.DetectPrevalidated(SharedBodyGraph(), diagnostics: diagnostics);
+        var detected = ParameterDetector.DetectPrevalidated(root, diagnostics: diagnostics);
         var elaborated = PropertyExposureResolver.Resolve(ImplicitArgumentResolver.ResolvePrevalidated(detected, diagnostics: diagnostics));
         Assert.Equal(0, diagnostics.ReportedCount);
-        var (left, right) = (Member(Member(elaborated, "Left"), "S"), Member(Member(elaborated, "Right"), "S"));
-        Assert.Same(left.Declaration, right.Declaration);
-        Assert.Equal(AlgorithmBodyField.Parameters, AlgorithmDeclarationBodies.BodyDifference(left, right));
+        return Assert.IsType<Algorithm.User>(elaborated);
+    }
 
-        var program = new Expr.AlgorithmExpr(elaborated);
-        var result = Evaluator.RunCountedWithTopLevelProperties(program, [], new RunScopedZeroArgPropertyResultCache(),
-            compilerOutput: true);
-        var asyncResult = await Evaluator.RunCountedWithTopLevelPropertiesAsync(program, [], new RunScopedAsyncZeroArgPropertyResultCache(),
-            compilerOutput: true);
-        foreach (var run in new[] { result, asyncResult })
-        {
-            Assert.False(run.IsError, run.IsError ? run.Error.ToString() : null);
-            Assert.Equal([(Decimal128)5, (Decimal128)11], run.Value.Output.Value.ToHostAtoms());
-        }
+    private static void AssertHoldsTheBodyRule(Algorithm root)
+        => Assert.Null(AlgorithmDeclarationBodies.FindFirstConflict(new Expr.AlgorithmExpr(root), null));
 
-        foreach (var root in new[] { elaborated, ((Algorithm.User)elaborated) with { } })
-            Assert.StartsWith("algorithms that share one declaration identity differ in their parameters; ",
-                Assert.IsType<EvalError.IllegalInEval>(Evaluator.RunFlat(new Expr.AlgorithmExpr(root)).Error).Reason, StringComparison.Ordinal);
+    /// <summary>
+    /// The front end's passes over <paramref name="root"/>, as the source engine runs them, with the algorithm body rule
+    /// asserted of the program it receives and of what EVERY pass publishes: a program that holds the rule compiles to
+    /// one that holds it, whichever of its occurrences a pass elaborates.
+    /// </summary>
+    private static Algorithm.User CompileHoldingTheRule(Algorithm.User root)
+    {
+        AssertHoldsTheBodyRule(root);
+        var diagnostics = new DiagnosticBag();
+        var detected = ParameterDetector.DetectPrevalidated(root, diagnostics: diagnostics);
+        AssertHoldsTheBodyRule(detected.Root);
+        var resolved = ImplicitArgumentResolver.ResolvePrevalidated(detected, diagnostics: diagnostics);
+        AssertHoldsTheBodyRule(resolved);
+        var elaborated = Assert.IsType<Algorithm.User>(PropertyExposureResolver.Resolve(resolved));
+        AssertHoldsTheBodyRule(elaborated);
+        Assert.Equal(0, diagnostics.ReportedCount);
+        return elaborated;
     }
 
     /// <summary>
-    /// Compiler output is the root the front end COMPLETED, the one its completed lookup publication names as the unit's
-    /// entry (<see cref="ElaboratedPrograms"/>). Cancellation while exposure seals the publication makes it unusable.
+    /// <paramref name="root"/> on every public prebuilt-AST route, and on the source engine's own evaluation entries,
+    /// synchronous and asynchronous, as <see cref="KatLangEngine"/> calls them: the outcome of each.
+    /// </summary>
+    private static async Task<List<(string Entry, string Outcome)>> RunEverywhere(Algorithm.User root)
+    {
+        var program = new Expr.AlgorithmExpr(root);
+        var outcomes = new List<(string, string)>();
+        foreach (var route in AllRoutes)
+            outcomes.Add((route.ToString(), (await AliasDeclarationConflictAdmissionTests.Run(route, program)).Outcome));
+        var engineRuns = new (string Entry, EvalResult<Evaluator.CountedRootProgramResult> Run)[]
+        {
+            ("engine", Evaluator.RunCountedWithTopLevelProperties(program, [], new RunScopedZeroArgPropertyResultCache())),
+            ("engine async", await Evaluator.RunCountedWithTopLevelPropertiesAsync(program, [], new RunScopedAsyncZeroArgPropertyResultCache())),
+        };
+        foreach (var (entry, run) in engineRuns)
+            outcomes.Add((entry, run.IsError ? "error " + run.Error : "atoms " + string.Join(", ", run.Value.Output.Value.ToHostAtoms())));
+        return outcomes;
+    }
+
+    /// <summary>The program is admitted everywhere (<see cref="RunEverywhere"/>) and gives <paramref name="atoms"/>.</summary>
+    private static async Task AssertAdmittedEverywhere(string name, Algorithm.User root, string outcome, params int[] atoms)
+    {
+        foreach (var (entry, actual) in await RunEverywhere(root))
+        {
+            var expected = Enum.TryParse<Route>(entry, out var route)
+                ? AliasDeclarationConflictAdmissionTests.Expected(route, outcome)
+                : "atoms " + string.Join(", ", atoms.Select(atom => (Decimal128)atom));
+            Assert.True(expected == actual, $"{name} on {entry}: expected '{expected}', got '{actual}'");
+        }
+    }
+
+    /// <summary>
+    /// ONE DECLARATION, ONE WRITTEN BODY IN COMPILED PROGRAMS (owner decision of 2026-12-09, option 2): the shared body
+    /// elaborates to <c>S(x)</c> under Left and <c>S(y, z)</c> under Right. Detection leaves <c>F + 0</c> as written in
+    /// both regions, so both keep the written declaration there; implicit-argument resolution changes the body in each,
+    /// so each elaboration receives a declaration identity of its own, linked to the one written declaration
+    /// (<see cref="DeclarationIdentity.Written"/>), which the static structure reads, and every intermediate holds the
+    /// algorithm body rule.
     /// </summary>
     [Fact]
-    public void CompilerOutput_IsTheRootAUsableCompletedPublicationNames()
+    public void DifferingElaborations_OfASharedBody_HoldTheirOwnIdentities_OfOneWrittenDeclaration()
     {
+        var input = SharedBodyGraph();
+        var written = Member(Member(input, "Left"), "S").Declaration!;
+        Assert.False(written.IsElaboration);
         var diagnostics = new DiagnosticBag();
-        var detected = ParameterDetector.DetectPrevalidated(SharedBodyGraph(), diagnostics: diagnostics);
-        var resolved = ImplicitArgumentResolver.ResolvePrevalidated(detected, diagnostics: diagnostics);
-        Assert.Equal(0, diagnostics.ReportedCount);
-        Assert.Equal(AlgorithmBodyField.Parameters,
-            AlgorithmDeclarationBodies.BodyDifference(Member(Member(resolved, "Left"), "S"), Member(Member(resolved, "Right"), "S")));
-        Assert.True(ElaboratedPrograms.Holds(new Expr.AlgorithmExpr(resolved)));
-        Assert.False(ElaboratedPrograms.Holds(new Expr.AlgorithmExpr(((Algorithm.User)resolved) with { })));
+        var detected = ParameterDetector.DetectPrevalidated(input, diagnostics: diagnostics);
+        var (detectedLeft, detectedRight) = (Member(Member(detected.Root, "Left"), "S"), Member(Member(detected.Root, "Right"), "S"));
+        Assert.NotSame(detectedLeft, detectedRight);
+        Assert.Same(written, detectedLeft.Declaration);
+        Assert.Same(written, detectedRight.Declaration);
+        AssertHoldsTheBodyRule(detected.Root);
 
-        using var cancellation = new CancellationTokenSource();
-        var observer = new FrontEndTraversalObservations
+        var resolved = ImplicitArgumentResolver.ResolvePrevalidated(detected, diagnostics: diagnostics);
+        var elaborated = PropertyExposureResolver.Resolve(resolved);
+        Assert.Equal(0, diagnostics.ReportedCount);
+        foreach (var root in new[] { resolved, elaborated })
         {
-            StageObserver = (name, begin) => { if (name == "retarget-and-seal" && begin) cancellation.Cancel(); },
+            var (left, right) = (Member(Member(root, "Left"), "S"), Member(Member(root, "Right"), "S"));
+            Assert.Equal(AlgorithmBodyField.Parameters, AlgorithmDeclarationBodies.BodyDifference(left, right));
+            Assert.NotSame(left.Declaration, right.Declaration);
+            foreach (var elaboration in new[] { left, right })
+            {
+                Assert.True(elaboration.Declaration!.IsElaboration);
+                Assert.Same(written, elaboration.Declaration.Written);
+            }
+
+            Assert.Same(OpenProviderIdentity.DeclarationOf(left), OpenProviderIdentity.DeclarationOf(right));
+            AssertHoldsTheBodyRule(root);
+        }
+
+        // The input is the host's own and keeps its one written declaration.
+        Assert.Same(written, Member(Member(input, "Right"), "S").Declaration);
+        Assert.Same(written, Member(Member(input, "Left"), "S").Declaration);
+    }
+
+    /// <summary>
+    /// Elaborations whose written bodies agree share one identity: under two levels whose <c>F</c> takes one argument
+    /// <c>x</c>, the shared <c>S = F + 0</c> becomes <c>S(x) = F(x) + 0</c> in both, so the two elaborations, distinct
+    /// objects of distinct regions, hold ONE elaboration identity of the written declaration.
+    /// </summary>
+    [Fact]
+    public async Task AgreeingElaborations_OfASharedBody_ShareOneIdentity()
+    {
+        static Algorithm.User Unary(Expr row)
+            => new(null, Algorithm.NormalParameters(["x"]), [], [], OutputBundle.From([row])) { HasExplicitParameterList = true };
+        var shared = Body(new Expr.Binary(BinaryOp.Add, R("F"), N(0)));
+        var input = Level(
+        [
+            new("Left", Level([new("F", Unary(new Expr.Param("x")), IsPublic: true), new("S", shared, IsPublic: true)], Call("S", N(5))), IsPublic: true),
+            new("Right", Level([new("F", Unary(new Expr.Binary(BinaryOp.Mul, new Expr.Param("x"), N(2))), IsPublic: true),
+                new("S", shared, IsPublic: true)], Call("S", N(5))), IsPublic: true),
+        ], R("Left"), R("Right"));
+
+        var compiled = CompileHoldingTheRule(input);
+        var (left, right) = (Member(Member(compiled, "Left"), "S"), Member(Member(compiled, "Right"), "S"));
+        Assert.NotSame(left, right);
+        Assert.Null(AlgorithmDeclarationBodies.BodyDifference(left, right));
+        Assert.Same(left.Declaration, right.Declaration);
+        Assert.True(left.Declaration!.IsElaboration);
+        Assert.Same(shared.Declaration, left.Declaration.Written);
+        await AssertAdmittedEverywhere("agreeing", compiled, "ok S[5, 10]", 5, 10);
+    }
+
+    /// <summary>
+    /// What a pass does not elaborate stays as written beside its elaboration of the same algorithm. One body, the row
+    /// <c>x</c>, is the root's property <c>S</c> and a declaration of the root's host-supplied parent scope: the passes
+    /// elaborate the root's occurrence to <c>S(x) = x</c> and never the parent's. The elaboration changed its source's
+    /// written body, so it receives an identity of its own and the parent's occurrence keeps the written one. The root
+    /// returns 5, as it did before compiled programs were judged.
+    /// </summary>
+    [Fact]
+    public async Task BodyKeptAsWrittenByAHostParent_AndElaboratedUnderTheRoot_HoldsOneBodyPerIdentity()
+    {
+        var shared = Body(R("x"));
+        var parent = new ScopeCtx(null, [], [new Property("Original", shared)]);
+        var input = new Algorithm.User(parent, [], [], [new Property("S", shared)], OutputBundle.From([N(5)]));
+
+        var compiled = CompileHoldingTheRule(input);
+        var elaboration = Member(compiled, "S");
+        Assert.Same(shared, Assert.Single(compiled.Parent!.Properties).Value);
+        Assert.Equal(AlgorithmBodyField.Parameters, AlgorithmDeclarationBodies.BodyDifference(shared, elaboration));
+        Assert.False(shared.Declaration!.IsElaboration);
+        Assert.True(elaboration.Declaration!.IsElaboration);
+        Assert.Same(shared.Declaration, elaboration.Declaration.Written);
+        await AssertAdmittedEverywhere("host parent", compiled, "ok 5", 5);
+    }
+
+    /// <summary>
+    /// The root is identified like every other elaboration. The body <c>F + 0</c> is the root, whose <c>F</c> is 3, and,
+    /// as a <c>with</c> copy's source, the root's own property <c>S</c>, whose <c>F</c> takes one argument: the root keeps
+    /// its written body and its written identity, and <c>S</c>, which becomes <c>S(x) = F(x) + 0</c>, receives its own.
+    /// The root returns 3. In the mirrored program the ROOT is the occurrence whose body changes (its <c>F</c> takes an
+    /// argument, so its formula needs an input) and the copy below it keeps the written body: the root receives the
+    /// identity, and the run reports the root's missing input (Q-42), never a declaration conflict.
+    /// </summary>
+    [Fact]
+    public async Task RootHeldAgainBelowItself_IsIdentifiedLikeEveryOtherElaboration()
+    {
+        static Algorithm.User Unary()
+            => new(null, Algorithm.NormalParameters(["x"]), [], [], OutputBundle.From([new Expr.Param("x")])) { HasExplicitParameterList = true };
+        var body = new Algorithm.User(null, [], [], [new Property("F", Unary())], OutputBundle.From([new Expr.Binary(BinaryOp.Add, R("F"), N(0))]));
+
+        var input = body with { Properties = [new Property("F", Body(N(3))), new Property("S", body)] };
+        var compiled = CompileHoldingTheRule(input);
+        var nested = Member(compiled, "S");
+        Assert.Same(body.Declaration, compiled.Declaration);
+        Assert.Equal(AlgorithmBodyField.Parameters, AlgorithmDeclarationBodies.BodyDifference(compiled, nested));
+        Assert.True(nested.Declaration!.IsElaboration);
+        Assert.Same(body.Declaration, nested.Declaration.Written);
+        await AssertAdmittedEverywhere("root keeps its body", compiled, "ok 3", 3);
+
+        var mirrored = body with { Properties = [new Property("F", Unary()), new Property("S", body with { Properties = [new Property("F", Body(N(3)))] })] };
+        var compiledMirror = CompileHoldingTheRule(mirrored);
+        Assert.Equal(AlgorithmBodyField.Parameters, AlgorithmDeclarationBodies.BodyDifference(compiledMirror, Member(compiledMirror, "S")));
+        Assert.True(compiledMirror.Declaration!.IsElaboration);
+        Assert.Same(body.Declaration, compiledMirror.Declaration.Written);
+        Assert.Same(body.Declaration, Member(compiledMirror, "S").Declaration);
+        foreach (var (entry, outcome) in await RunEverywhere(compiledMirror))
+            Assert.True(outcome.Contains("unresolvedImplicitParams", StringComparison.OrdinalIgnoreCase), $"mirrored root on {entry}: {outcome}");
+    }
+
+    /// <summary>
+    /// The synthetic helpers of an assignment deconstruction are elaborations too. In <c>a, b = 1, 2</c> the target
+    /// <c>a</c> is a body whose one row calls a helper block, and detection rewrites the helper's output row. With the
+    /// raw body kept as written by a host parent beside its elaboration under the root, the helper receives an identity
+    /// of its own, and so does <c>a</c>, whose row now holds another block: a body that holds a block the pass gave
+    /// another identity is a changed body.
+    /// </summary>
+    [Fact]
+    public async Task DeconstructionHelpers_KeptAsWrittenByAHostParent_AreIdentifiedWhenElaborated()
+    {
+        static Algorithm.User Helper(Algorithm.User target)
+            => Assert.IsType<Algorithm.User>(Assert.IsType<Expr.AlgorithmExpr>(Assert.IsType<Expr.Call>(Assert.Single(target.Output)).Function).Algorithm);
+        var raw = Parser.ParseSyntax("a, b = 1, 2\na + b");
+        Assert.False(raw.HasErrors);
+        var shared = Assert.IsType<Algorithm.User>(raw.Root);
+        var (target, helper) = (Member(shared, "a"), Helper(Member(shared, "a")));
+        Assert.NotNull(helper.AssignmentDeconstructionTarget);
+        var parent = new ScopeCtx(null, [], [new Property("Original", shared)]);
+        var input = new Algorithm.User(parent, [], [], [new Property("S", shared)], OutputBundle.From([R("S")]));
+
+        var compiled = CompileHoldingTheRule(input);
+        var elaboratedTarget = Member(Member(compiled, "S"), "a");
+        var elaboratedHelper = Helper(elaboratedTarget);
+        Assert.Equal(AlgorithmBodyField.Output, AlgorithmDeclarationBodies.BodyDifference(helper, elaboratedHelper));
+        Assert.True(elaboratedHelper.Declaration!.IsElaboration);
+        Assert.Same(helper.Declaration, elaboratedHelper.Declaration.Written);
+        Assert.Equal(AlgorithmBodyField.Output, AlgorithmDeclarationBodies.BodyDifference(target, elaboratedTarget));
+        Assert.True(elaboratedTarget.Declaration!.IsElaboration);
+        Assert.Same(target.Declaration, elaboratedTarget.Declaration.Written);
+        await AssertAdmittedEverywhere("deconstruction helper", compiled, "ok 3", 3);
+    }
+
+    /// <summary>
+    /// A parsed program holds each declaration once and each pass elaborates it once, so the passes give no identity
+    /// and compare nothing, however much they change its bodies (inferred and lifted parameters, forwarding, an
+    /// assignment deconstruction, a clause family, an inline block) and whether or not it loads one module at two
+    /// sites: the module's root is then reached by two paths, and each pass still elaborates the module once.
+    /// </summary>
+    [Fact]
+    public async Task ParsedPrograms_ReceiveNoElaborationIdentity()
+    {
+        static void AssertWrittenIdentitiesOnly(string source, Algorithm.User root)
+        {
+            var seen = new HashSet<object>(ReferenceEqualityComparer.Instance) { root };
+            var pending = new Stack<object>([root]);
+            var algorithms = 0;
+            while (pending.TryPop(out var node))
+            {
+                if (node is Algorithm { Declaration: { } declaration })
+                {
+                    algorithms++;
+                    Assert.False(declaration.IsElaboration, source);
+                }
+
+                for (var index = 0; AstStructuralPreflight.TryGetChild(node, index, out var child); index++)
+                    if (seen.Add(child)) pending.Push(child);
+            }
+
+            Assert.True(algorithms > 0, source);
+            AssertHoldsTheBodyRule(root);
+        }
+
+        foreach (var source in new[]
+                 {
+                     "S = a + b\nS(1, 2)",
+                     "F(x) = x\nS = F + 0\nS(5)",
+                     "G(p, q) = p * q\nA(p, q) = G\nA(2, 3)",
+                     "a, *rest = 1, 2, 3\na + rest.count",
+                     "F(0) = 1\nF(n) = n * F(n - 1)\nF(5)",
+                     "Outer(v) = {\n    Inner = v + 1\n    Inner * 2\n}\nOuter(3)",
+                     "Twice(f, x) = f(f(x))\nTwice({ y + 1 }, 5)",
+                 })
+        {
+            var compiled = FrontEndPipeline.Process(source);
+            Assert.Empty(compiled.Diagnostics);
+            AssertWrittenIdentitiesOnly(source, compiled.ElaboratedRoot);
+        }
+
+        const string twice = "M1 = load('https://katlang.org/lib.kat')\nM2 = load('https://katlang.org/lib.kat')\nM1.Inc(1) + M2.Inc(2)";
+        var loaded = await FrontEndPipeline.ProcessAsync(twice, new RunOptions
+        {
+            DownloadCode = (_, _) => ValueTask.FromResult("public Inc(x) = x + Step\nStep = 1\n"),
+        });
+        Assert.Empty(loaded.Diagnostics);
+        AssertWrittenIdentitiesOnly(twice, loaded.ElaboratedRoot);
+    }
+
+    /// <summary>A list of comparison links that counts its position reads: the unit of a body comparison's work.</summary>
+    private sealed class CountedLinks(int width) : IReadOnlyList<ComparisonLink>
+    {
+        private readonly ComparisonLink _link = new(ComparisonOp.Eq, new Expr.Num(1));
+
+        public int Reads { get; private set; }
+        public int Count => width;
+        public ComparisonLink this[int index]
+        {
+            get
+            {
+                Reads++;
+                return _link;
+            }
+        }
+
+        public IEnumerator<ComparisonLink> GetEnumerator() => Enumerable.Repeat(_link, width).GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    /// <summary>
+    /// Identifying an elaboration costs work linear in its body, however the body shares its rows (the SHARED-DAG
+    /// guarantee): a shared body of N rows that are ONE row object, a comparison chain of N links, is elaborated under two
+    /// regions. Comparing the two bodies row by row would read the N links once per row, N * N reads per comparison; the
+    /// body is compared as one whole instead (<see cref="AlgorithmDeclarationBodies.BodyDifference"/>), by the front end
+    /// and by admission alike, so the reads of the whole detection, and of the admission scan of what it publishes, grow
+    /// by the same amount each time N doubles.
+    /// </summary>
+    [Fact]
+    public void IdentifyingElaborations_OfRowsThatShareOneComparison_IsLinearInTheBody()
+    {
+        static (int Detection, int Admission) Reads(int rows)
+        {
+            var links = new CountedLinks(rows);
+            var row = new Expr.Comparison(R("V"), links);
+            var shared = Body([.. Enumerable.Repeat<Expr>(row, rows)]);
+            Algorithm.User Holder(int value) => Level([new("V", Body(N(value))), new("S", shared)], N(0));
+            var root = Level([new("Left", Holder(1)), new("Right", Holder(2))], N(5));
+            var diagnostics = new DiagnosticBag();
+            var detected = ParameterDetector.DetectPrevalidated(root, diagnostics: diagnostics);
+            Assert.Equal(0, diagnostics.ReportedCount);
+            var detection = links.Reads;
+            // The two regions' elaborations are two algorithms of one declaration, which the admission scan compares.
+            Assert.NotSame(Member(Member(detected.Root, "Left"), "S"), Member(Member(detected.Root, "Right"), "S"));
+            AssertHoldsTheBodyRule(detected.Root);
+            return (detection, links.Reads - detection);
+        }
+
+        var (small, medium, large) = (Reads(8), Reads(16), Reads(32));
+        foreach (var (name, a, b, c) in new[]
+                 {
+                     ("detection", small.Detection, medium.Detection, large.Detection),
+                     ("admission", small.Admission, medium.Admission, large.Admission),
+                 })
+        {
+            Assert.True(b - a > 0, $"{name}: {a}, {b}, {c}");
+            Assert.True(c - b == 2 * (b - a), $"{name}: reads grow linearly with the rows: {a}, {b}, {c}");
+            Assert.True(c <= 16 * 32, $"{name}: at most a few reads per link: {c}");
+        }
+
+        // The comparison itself, two bodies of N rows over one N-link row each: each side reads its links for ONE row.
+        foreach (var rows in new[] { 8, 16, 32 })
+        {
+            var (one, other) = (new CountedLinks(rows), new CountedLinks(rows));
+            var source = Body([.. Enumerable.Repeat<Expr>(new Expr.Comparison(N(0), one), rows)]);
+            var copy = source with { Output = OutputBundle.From([.. Enumerable.Repeat<Expr>(new Expr.Comparison(N(0), other), rows)]) };
+            Assert.True(AlgorithmDeclarationBodies.SameWrittenBody(source, copy));
+            Assert.InRange(one.Reads + other.Reads, 2 * rows, 4 * rows);
+        }
+    }
+
+    [Theory]
+    [InlineData(8)]
+    [InlineData(32)]
+    public void DetectionComparesARebuiltRowOnceAcrossHostParentViews(int size)
+    {
+        var originalLinks = new CountedLinks(size);
+        var rebuiltLinks = new CountedLinks(size);
+        var original = Body(new Expr.Comparison(N(0), originalLinks));
+        var rebuilt = new Expr.Comparison(N(0), rebuiltLinks);
+        var members = new List<Property> { new("Original", original) };
+        for (var index = 0; index < size; index++)
+            members.Add(new($"View{index}", original with { Output = [rebuilt] }));
+        var root = Body(N(5)) with { Parent = new ScopeCtx(null, [], members) };
+
+        var diagnostics = new DiagnosticBag();
+        _ = ParameterDetector.DetectPrevalidated(root, diagnostics: diagnostics);
+        Assert.Equal(0, diagnostics.ReportedCount);
+        // Only two comparison nodes exist. Rechecking both nodes for each host view costs 4 * size² reads.
+        Assert.InRange(originalLinks.Reads + rebuiltLinks.Reads, 2 * size, 16 * size);
+    }
+
+    [Fact]
+    public void CollectingBodyConflictsChecksSharedUnequalRowsForEachDeclaration()
+    {
+        var firstRow = N(1);
+        var otherRow = N(2);
+        var a = Body(firstRow);
+        var b = Body(firstRow);
+        var root = Level([
+            new("A", a), new("ChangedA", a with { Output = [otherRow] }),
+            new("B", b), new("ChangedB", b with { Output = [otherRow] }),
+        ], N(5));
+
+        var conflicts = AlgorithmDeclarationBodies.ConflictingDeclarations(root);
+        Assert.NotNull(conflicts);
+        Assert.True(conflicts.SetEquals([a.Declaration!, b.Declaration!]));
+    }
+
+    /// <summary>
+    /// The compiled witness is admitted on every route and gives (5, 11): the source engine's evaluation entry
+    /// (<see cref="AliasDeclarationConflictAdmissionTests.Route.TopLevel"/>, the funnel <see cref="KatLangEngine.Run"/>
+    /// evaluates through) and every public prebuilt-AST route, synchronous and asynchronous. So are a copy of its root
+    /// and a re-rooted copy, a new host root that holds the compiled program as a declaration: admission reads the
+    /// identities the front end gave, never where a root came from.
+    /// </summary>
+    [Fact]
+    public async Task CompiledSharedBody_IsAdmittedOnEveryRoute_AsAreItsCopies()
+    {
+        var elaborated = CompileHoldingTheRule(SharedBodyGraph());
+        var programs = new (string Name, Algorithm.User Root)[]
+        {
+            ("compiled", elaborated),
+            ("copy", elaborated with { }),
+            ("re-rooted", Level([new("P", elaborated, IsPublic: true)], R("P"))),
         };
-        Assert.Throws<OperationCanceledException>(() => PropertyExposureResolver.Resolve(resolved, observer, cancellationToken: cancellation.Token));
-        Assert.True(resolved.CompletedStructure!.Facts.IsFailed);
-        Assert.False(ElaboratedPrograms.Holds(new Expr.AlgorithmExpr(resolved)));
+        foreach (var (name, root) in programs)
+            await AssertAdmittedEverywhere(name, root, "ok S[5, 11]", 5, 11);
+    }
+
+    /// <summary>
+    /// A host change of a written body is no elaboration. When Right holds a <c>with</c> copy of S that writes
+    /// <c>F + 1</c> under S's declaration, the front end keeps the one identity, and every route refuses the compiled
+    /// program as it refuses the input (HP-15). Its fresh-declaration twin, a newly constructed S, gives (5, 12).
+    /// </summary>
+    [Fact]
+    public async Task HostBodyChange_ThroughTheFrontEnd_IsStillRefused_AndItsFreshTwinIsAdmitted()
+    {
+        var plusOne = OutputBundle.From([new Expr.Binary(BinaryOp.Add, R("F"), N(1))]);
+        var copied = Compile(SharedBodyGraph(shared => shared with { Output = plusOne }));
+        var (left, right) = (Member(Member(copied, "Left"), "S"), Member(Member(copied, "Right"), "S"));
+        Assert.Same(left.Declaration, right.Declaration);
+        Assert.False(left.Declaration!.IsElaboration);
+        var fresh = Compile(SharedBodyGraph(_ => new Algorithm.User(null, [], [], [], plusOne)));
+        foreach (var route in AllRoutes)
+        {
+            Assert.Equal("illegal " + ParametersMessage, (await AliasDeclarationConflictAdmissionTests.Run(route, new Expr.AlgorithmExpr(copied))).Outcome);
+            Assert.Equal(AliasDeclarationConflictAdmissionTests.Expected(route, "ok S[5, 12]"),
+                (await AliasDeclarationConflictAdmissionTests.Run(route, new Expr.AlgorithmExpr(fresh))).Outcome);
+        }
     }
 
     [Fact]

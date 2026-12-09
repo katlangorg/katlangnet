@@ -72,20 +72,24 @@ internal static class AliasDeclarationTargets
     /// (<see cref="SameLiteralRepresentation"/>). Lean: <c>aliasTargetsAgree</c>, whose <c>Int</c>
     /// literal has one representation per value; the encoder prints a number in these positions
     /// only in the representation that its own digits parse to.
+    /// <para>The alias declaration rule compares one pair of targets per call, each pair of nodes once.
+    /// The algorithm body rule compares whole bodies (<see cref="AlgorithmDeclarationBodies.BodyDifference"/>) and passes
+    /// one <paramref name="agreement"/> for the whole comparison instead: what one row already took to agree is never
+    /// compared again by a later row. <paramref name="work"/> is the asker's cancellation countdown.</para>
     /// </summary>
-    internal static bool SameWrittenTarget(Expr left, Expr right, ValidationWork? work = null)
+    internal static bool SameWrittenTarget(Expr left, Expr right, ValidationWork? work = null, WrittenAgreement? agreement = null)
     {
         if (ReferenceEquals(left, right))
             return true;
 
         var pending = new Stack<(Expr Left, Expr Right)>();
-        var visited = new HashSet<RecordGraphEquality.ReferencePair>();
+        var visited = agreement is null ? new HashSet<RecordGraphEquality.ReferencePair>() : null;
         pending.Push((left, right));
         while (pending.TryPop(out var pair))
         {
             var (a, b) = pair;
             work?.Step();
-            if (ReferenceEquals(a, b) || !visited.Add(new(a, b)))
+            if (ReferenceEquals(a, b) || !(agreement?.Assume(a, b) ?? visited!.Add(new(a, b))))
                 continue;
 
             var same = a switch
@@ -158,7 +162,8 @@ internal static class AliasDeclarationTargets
     }
 
     // Lean: `aliasExprListsAgree`, position by position.
-    internal static bool SameWrittenTargets(IReadOnlyList<Expr> left, IReadOnlyList<Expr> right, ValidationWork? work)
+    internal static bool SameWrittenTargets(IReadOnlyList<Expr> left, IReadOnlyList<Expr> right, ValidationWork? work,
+        WrittenAgreement? agreement = null)
     {
         if (ReferenceEquals(left, right))
             return true;
@@ -167,7 +172,7 @@ internal static class AliasDeclarationTargets
         for (var index = 0; index < left.Count; index++)
         {
             work?.Step();
-            if (!SameWrittenTarget(left[index], right[index], work))
+            if (!SameWrittenTarget(left[index], right[index], work, agreement))
                 return false;
         }
         return true;

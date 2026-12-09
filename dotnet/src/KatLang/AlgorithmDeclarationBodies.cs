@@ -22,13 +22,15 @@ namespace KatLang;
 /// markers and completed lookup facts. Aliases are held to the alias declaration rule (FWD-03,
 /// <see cref="AliasDeclarationTargets"/>), and a deferred placeholder (<see cref="Algorithm.DeferredRegion"/>), whose
 /// body is unknown until it is materialized, contributes only its host parent.</para>
-/// <para><b>Compiler output.</b> The source engine receives a tree directly from its front end and preserves its
-/// rewrites: one written body that several binding regions reach (SHARED-GRAPH-1) is elaborated once per region,
-/// and those context-specific elaborations keep its one identity. All submissions to the public prebuilt-AST
-/// evaluator are compared, including trees the host obtained from the parser. Lean: <c>algorithmBodyViolation?</c>, the algorithm body half of
-/// <c>declarationStructureViolation?</c>, applied by <c>checkProgramAdmission</c> after the declaration identity
-/// rules and the internal step rule, which have no C# kind, and before the walk. Lean has no front end and judges
-/// every program it receives; no program of its corpora holds two bodies of one declaration.</para>
+/// <para><b>Compiler output.</b> The rule holds for compiled programs too, with no exemption: every program the
+/// evaluator receives is compared, the source engine's own compiler output included. The front end gives each
+/// elaboration that changed the written body of its source (a context-specific elaboration of a shared body,
+/// SHARED-GRAPH-1, among them) an identity of its own that keeps a link to the written declaration
+/// (<see cref="FrontEndElaborations"/>, owner decision of 2026-12-09, option 2), so a compiled program holds one written
+/// body per declaration identity like any program a host writes. Lean: <c>algorithmBodyViolation?</c>, the algorithm
+/// body half of <c>declarationStructureViolation?</c>, applied by <c>checkProgramAdmission</c> after the declaration
+/// identity rules and the internal step rule, which have no C# kind, and before the walk. Lean has no front end and
+/// judges every program it receives; no program of its corpora holds two bodies of one declaration.</para>
 /// </summary>
 internal static class AlgorithmDeclarationBodies
 {
@@ -36,13 +38,45 @@ internal static class AlgorithmDeclarationBodies
     /// The first algorithm, in input traversal order, whose written body differs from the first algorithm of the same
     /// declaration (<see cref="PreEvaluationAstViolation.AlgorithmBodyConflict"/>; Lean: <c>algorithmBodyConflictIn?</c>
     /// over <c>structureOccurrencesExpr</c>), or null. The walk visits each node once: a node reached again holds only
-    /// algorithms it already compared.
+    /// algorithms it already compared. Each algorithm is compared with the first one of its declaration as one whole
+    /// (<see cref="BodyDifference"/>), so the scan's work is near-linear in the distinct nodes and edges of the graph,
+    /// whatever its bodies share.
     /// </summary>
     internal static PreEvaluationAstViolation.AlgorithmBodyConflict? FindFirstConflict(
         Expr root, ValidationWork? work, int nodeCountHint = 0)
+        => Scan(root, work, nodeCountHint, conflicting: null);
+
+    /// <summary>
+    /// Every declaration of the graph under <paramref name="root"/> that the rule refuses: one held by an algorithm whose
+    /// written body differs from the first algorithm of that declaration, in the order and by the comparison of
+    /// <see cref="FindFirstConflict"/>; null when the graph holds the rule. The front end asks before it elaborates a
+    /// graph that repeats a declaration (<see cref="StaticStructureOperation.ConflictingDeclarations"/>): such a
+    /// declaration is the host's own change and keeps its one identity (<see cref="FrontEndElaborations"/>).
+    /// </summary>
+    internal static HashSet<DeclarationIdentity>? ConflictingDeclarations(Algorithm root, CancellationToken cancellationToken = default)
+    {
+        var conflicting = new HashSet<DeclarationIdentity>();
+        Scan(new Expr.AlgorithmExpr(root), CancellableWork(cancellationToken), nodeCountHint: 0, conflicting);
+        return conflicting.Count == 0 ? null : conflicting;
+    }
+
+    /// <summary>
+    /// The countdown under which the front end's own uses of the rule observe <paramref name="cancellationToken"/>
+    /// (<see cref="ConflictingDeclarations"/>, <see cref="FrontEndElaborations"/>): one check per block of comparison
+    /// work, as admission's (<see cref="ValidationWork"/>), recorded as no evaluator checkpoint. Null when the token
+    /// cannot be cancelled.
+    /// </summary>
+    internal static ValidationWork? CancellableWork(CancellationToken cancellationToken)
+        => cancellationToken.CanBeCanceled ? new ValidationWork(observations: null, cancellationToken) : null;
+
+    // THE ONE WALK of the rule. Without `conflicting` it returns the first conflict. With it, it records every conflicting
+    // declaration instead and returns null.
+    private static PreEvaluationAstViolation.AlgorithmBodyConflict? Scan(
+        Expr root, ValidationWork? work, int nodeCountHint, HashSet<DeclarationIdentity>? conflicting)
     {
         var visited = new HashSet<object>(nodeCountHint, ReferenceEqualityComparer.Instance);
         var first = new Dictionary<DeclarationIdentity, Algorithm>();
+        WrittenAgreement? agreement = null;
         var pending = new Stack<object>();
         pending.Push(root);
         while (pending.TryPop(out var node))
@@ -86,8 +120,16 @@ internal static class AlgorithmDeclarationBodies
                     {
                         if (!first.TryGetValue(declaration, out var earlier))
                             first.Add(declaration, algorithm);
-                        else if (!ReferenceEquals(earlier, algorithm) && BodyDifference(earlier, algorithm, work) is { } field)
-                            return new(field, earlier is Algorithm.Conditional);
+                        else if (!ReferenceEquals(earlier, algorithm) && conflicting?.Contains(declaration) != true
+                            && CompareBodies(earlier, algorithm, work, agreement ??= new()) is { } field)
+                        {
+                            if (conflicting is null)
+                                return new(field, earlier is Algorithm.Conditional);
+                            conflicting.Add(declaration);
+                            // A failed comparison may have joined unequal nodes before checking their children.
+                            // Start a fresh agreement before collecting conflicts in the remaining declarations.
+                            agreement = null;
+                        }
                     }
 
                     switch (algorithm)
@@ -118,34 +160,48 @@ internal static class AlgorithmDeclarationBodies
     /// The first part of the written body in which <paramref name="next"/> differs from <paramref name="first"/>, two
     /// standalone algorithms of one declaration, in the rule's order: the kind, the parameter patterns, the output
     /// rows, the branches; <c>null</c> when they agree. Lean: <c>algorithmBodyDifference?</c>.
+    /// <para>The two bodies are compared as ONE WHOLE, under one <see cref="WrittenAgreement"/>: a row, a pattern or a
+    /// subexpression that several rows or branches share is compared once for the whole body, never once per row, so
+    /// the work is near-linear in the distinct nodes and edges of the two bodies however they share (the SHARED-DAG
+    /// guarantee). Admission and the front end ask the same comparison; <paramref name="work"/> is the asker's
+    /// cancellation countdown.</para>
     /// </summary>
     internal static AlgorithmBodyField? BodyDifference(Algorithm first, Algorithm next, ValidationWork? work = null)
+        => CompareBodies(first, next, work, new WrittenAgreement());
+
+    // The scan retains successful unions across views, so an equal row shared by many bodies is compared once.
+    private static AlgorithmBodyField? CompareBodies(Algorithm first, Algorithm next, ValidationWork? work, WrittenAgreement agreement)
         => (first, next) switch
         {
-            (Algorithm.User a, Algorithm.User b) => !SameParameterPatterns(a.ParameterPatterns, b.ParameterPatterns, work)
+            (Algorithm.User a, Algorithm.User b) => !SameParameterPatterns(a.ParameterPatterns, b.ParameterPatterns, work, agreement)
                 ? AlgorithmBodyField.Parameters
-                : !AliasDeclarationTargets.SameWrittenTargets(a.Output, b.Output, work)
+                : !AliasDeclarationTargets.SameWrittenTargets(a.Output, b.Output, work, agreement)
                     ? AlgorithmBodyField.Output
                     : null,
-            (Algorithm.Conditional a, Algorithm.Conditional b) => SameBranches(a.Branches, b.Branches, work)
+            (Algorithm.Conditional a, Algorithm.Conditional b) => SameBranches(a.Branches, b.Branches, work, agreement)
                 ? null
                 : AlgorithmBodyField.Branches,
             (Algorithm.User or Algorithm.Conditional, Algorithm.User or Algorithm.Conditional) => AlgorithmBodyField.Kind,
             _ => null,
         };
 
+    /// <summary>
+    /// Whether two standalone algorithms hold ONE WRITTEN BODY: <see cref="BodyDifference"/> finds no difference.
+    /// </summary>
+    internal static bool SameWrittenBody(Algorithm first, Algorithm next, ValidationWork? work = null)
+        => ReferenceEquals(first, next) || BodyDifference(first, next, work) is null;
+
     // Lean: `reprStr` of the two parameter pattern lists: the same shapes, capture names and kinds, in order.
     private static bool SameParameterPatterns(IReadOnlyList<ParameterPattern> left, IReadOnlyList<ParameterPattern> right,
-        ValidationWork? work)
+        ValidationWork? work, WrittenAgreement agreement)
     {
         if (ReferenceEquals(left, right))
             return true;
         var pending = new Stack<(IReadOnlyList<ParameterPattern> Left, IReadOnlyList<ParameterPattern> Right)>();
-        var visited = new HashSet<RecordGraphEquality.ReferencePair>();
         pending.Push((left, right));
         while (pending.TryPop(out var lists))
         {
-            if (ReferenceEquals(lists.Left, lists.Right) || !visited.Add(new(lists.Left, lists.Right)))
+            if (ReferenceEquals(lists.Left, lists.Right) || !agreement.Assume(lists.Left, lists.Right))
                 continue;
             if (lists.Left.Count != lists.Right.Count)
                 return false;
@@ -171,7 +227,8 @@ internal static class AlgorithmDeclarationBodies
     }
 
     // Lean: each branch's pattern by `reprStr`, and its body like a block written in a target (its declaration).
-    private static bool SameBranches(IReadOnlyList<CondBranch> left, IReadOnlyList<CondBranch> right, ValidationWork? work)
+    private static bool SameBranches(IReadOnlyList<CondBranch> left, IReadOnlyList<CondBranch> right, ValidationWork? work,
+        WrittenAgreement agreement)
     {
         if (ReferenceEquals(left, right))
             return true;
@@ -183,23 +240,22 @@ internal static class AlgorithmDeclarationBodies
             var (a, b) = (left[index], right[index]);
             if (ReferenceEquals(a, b))
                 continue;
-            if (!AliasDeclarationTargets.SameBlock(a.Body, b.Body) || !SamePattern(a.Pattern, b.Pattern, work))
+            if (!AliasDeclarationTargets.SameBlock(a.Body, b.Body) || !SamePattern(a.Pattern, b.Pattern, work, agreement))
                 return false;
         }
         return true;
     }
 
     // A clause pattern as the Lean encoder writes it: its shape, binder names and kinds, and literal values.
-    private static bool SamePattern(Pattern left, Pattern right, ValidationWork? work)
+    private static bool SamePattern(Pattern left, Pattern right, ValidationWork? work, WrittenAgreement agreement)
     {
         var pending = new Stack<(Pattern Left, Pattern Right)>();
-        var visited = new HashSet<RecordGraphEquality.ReferencePair>();
         pending.Push((left, right));
         while (pending.TryPop(out var pair))
         {
             work?.Step();
             var (a, b) = pair;
-            if (ReferenceEquals(a, b) || !visited.Add(new(a, b)))
+            if (ReferenceEquals(a, b) || !agreement.Assume(a, b))
                 continue;
             var same = a switch
             {
@@ -263,19 +319,123 @@ internal static class AlgorithmDeclarationBodies
 }
 
 /// <summary>
-/// Confirms the source engine's compiler output against its lookup publication, which names the exact root as
-/// the unit's entry (<see cref="CompletedStructurePublication.MatchesEntry"/>). The source engine owns this
-/// tree from compilation to evaluation. Publication metadata alone does not establish that a tree received
-/// from a caller still matches the compiler output. A failed publication is unusable.
+/// <b>ONE DECLARATION, ONE WRITTEN BODY IN COMPILED PROGRAMS</b> (owner decision of 2026-12-09, option 2). A front-end
+/// pass rewrites bodies, and what it publishes can hold one declaration more than once: it elaborates a written body
+/// that several binding regions reach (SHARED-GRAPH-1) once per region, and two regions can elaborate it differently
+/// (<c>S = F + 0</c>, held by a level whose <c>F</c> takes one argument and by a level whose <c>F</c> takes two, becomes
+/// <c>S(x)</c> in one and <c>S(y, z)</c> in the other); and the program keeps, as written, whatever the pass does not
+/// elaborate, such as the declarations of a host-supplied parent scope, beside its elaboration of the same algorithm.
+/// So an identity names one written body in what a pass publishes, by ONE RULE applied to every elaboration, the
+/// root's included, before the pass publishes, memoizes or embeds it:
+/// <list type="bullet">
+/// <item>An elaboration whose written body (<see cref="AlgorithmDeclarationBodies.SameWrittenBody"/>) is its SOURCE's
+/// (what the pass elaborated) keeps its source's identity.</item>
+/// <item>An elaboration that changed its source's written body receives an ELABORATION IDENTITY of the same written
+/// declaration (<see cref="DeclarationIdentity.NewElaboration"/>, <see cref="Algorithm.WithElaborationIdentity"/>):
+/// the identity of the pass's first changed elaboration of that declaration when their bodies agree, otherwise a
+/// fresh one.</item>
+/// </list>
+/// The input's algorithms of one identity hold one body, so every algorithm the pass publishes under an identity of
+/// the input (kept as written, or elaborated unchanged) holds that body, and every algorithm under an identity the pass
+/// gave agrees with the first one that received it: the compiled program holds the algorithm body rule whenever the
+/// program the pass received does, whichever occurrences the pass elaborated, and the evaluator judges it with no
+/// exemption. A pass produces a body after the bodies written in it, so a block written in its rows already carries its
+/// own identity when the body is compared: a body that holds a block the pass gave another identity is a changed body.
+/// <para><b>The host's own change.</b> A declaration the program the front end received ALREADY holds with two written
+/// bodies (<see cref="StaticStructureOperation.ConflictingDeclarations"/>: a <c>with</c> copy that changed its body) is
+/// not elaborated into this: the passes give its elaborations no identity, so the compiled program is judged as the
+/// host wrote it and admission refuses it as it refuses that input.</para>
+/// <para><b>The written link.</b> The link to the written declaration (<see cref="DeclarationIdentity.Written"/>) is what
+/// the front end's static structure keys read (<see cref="OpenProviderIdentity.DeclarationOf"/>, a scope's
+/// <see cref="ElaboratedPropertyScope.OwnerDeclaration"/>), so every elaboration of one written body is one static
+/// declaration, and spans, diagnostics and provenance, which the copy keeps, point at the one written declaration however
+/// many identities its elaborations hold. Evaluation and admission read the identity itself.</para>
+/// <para><b>Work.</b> An elaboration is compared with its source and with at most one earlier elaboration, each as one
+/// whole (<see cref="AlgorithmDeclarationBodies.BodyDifference"/>), so the work is near-linear in what the pass
+/// produces, and it observes the operation's cancellation; two later elaborations that agree with each other but not
+/// with the first changed one therefore hold distinct identities, which the rule allows. A pass keeps this table only
+/// when its output can hold one declaration twice (<see cref="StaticStructureOperation.MayHoldOneDeclarationTwice"/>): a
+/// parsed program holds each declaration once and elaborates it once, so its passes give no identity and compare
+/// nothing.</para>
 /// </summary>
-internal static class ElaboratedPrograms
+internal sealed class FrontEndElaborations(IReadOnlySet<DeclarationIdentity>? conflicting, CancellationToken cancellationToken = default)
 {
-    /// <summary>Whether <paramref name="program"/> is a block whose algorithm is a root the front end completed.</summary>
-    internal static bool Holds(Expr program)
-        => program is Expr.AlgorithmExpr { Algorithm: var root }
-            && root.CompletedStructure is { Entry: not null } publication
-            && !publication.Facts.IsFailed
-            && publication.MatchesEntry(root);
+    // Per declaration the pass elaborated: its first elaboration that changed the written body, under the identity it received.
+    private readonly Dictionary<DeclarationIdentity, Algorithm> _changed = [];
+    private readonly ValidationWork? _work = AlgorithmDeclarationBodies.CancellableWork(cancellationToken);
+
+    /// <summary>
+    /// <paramref name="elaboration"/>, the pass's elaboration of <paramref name="source"/>, under its declaration identity:
+    /// unchanged when it holds its source's written body, or when the input already holds its declaration with two
+    /// bodies; otherwise a copy under the identity of the pass's first changed elaboration of that declaration when
+    /// their bodies agree, or under a fresh elaboration identity of the same written declaration. An alias, a builtin and
+    /// a deferred placeholder are returned unchanged: the body rule holds none of them.
+    /// </summary>
+    internal T Identify<T>(Algorithm source, T elaboration) where T : Algorithm
+    {
+        if (elaboration is not (Algorithm.User or Algorithm.Conditional) || elaboration.DeferredRegion is not null
+            || elaboration.Declaration is not { } declaration || !ReferenceEquals(declaration, source.Declaration))
+            return elaboration;
+        // The host's own change of a written body keeps its identity: admission refuses it, as it refuses the input.
+        if (conflicting?.Contains(declaration) == true || AlgorithmDeclarationBodies.SameWrittenBody(source, elaboration, _work))
+            return elaboration;
+        if (_changed.TryGetValue(declaration, out var first))
+        {
+            return (T)elaboration.WithElaborationIdentity(AlgorithmDeclarationBodies.SameWrittenBody(first, elaboration, _work)
+                ? first.Declaration!
+                : declaration.NewElaboration());
+        }
+
+        var identified = (T)elaboration.WithElaborationIdentity(declaration.NewElaboration());
+        _changed.Add(declaration, identified);
+        return identified;
+    }
+}
+
+/// <summary>
+/// What comparisons of written bodies have taken to agree so far
+/// (<see cref="AlgorithmDeclarationBodies.BodyDifference"/>): a union-find over the compared nodes (expressions,
+/// patterns and pattern lists, by reference). A pair is compared only when the two nodes are not yet in one class, and
+/// is then merged before its parts are compared, so a comparison merges at most once per distinct node and reads each
+/// merged node's parts once: near-linear in the nodes and edges of the two bodies, whatever they share and however
+/// differently the two sides share it (a set of visited PAIRS, which the comparison of one alias target keeps, can
+/// meet one node paired with many). The answer is the pairwise comparison's: every merged pair has had its own fields
+/// compared and its parts queued, so a comparison that finishes has shown the two unfoldings equal, and one that meets
+/// a difference stops at once. Successful comparisons can share the agreement during one scan of an immutable graph.
+/// After a difference the classes are unproven and the scan discards the agreement.
+/// </summary>
+internal sealed class WrittenAgreement
+{
+    private Dictionary<object, object>? _parent;
+
+    /// <summary>
+    /// Whether <paramref name="left"/> and <paramref name="right"/> must still be compared: false when they are already
+    /// taken to agree, otherwise they are merged and the caller compares their own fields and queues their parts.
+    /// </summary>
+    internal bool Assume(object left, object right)
+    {
+        _parent ??= new(ReferenceEqualityComparer.Instance);
+        var (a, b) = (Find(left), Find(right));
+        if (ReferenceEquals(a, b))
+            return false;
+        _parent[a] = b;
+        return true;
+    }
+
+    private object Find(object node)
+    {
+        var root = node;
+        while (_parent!.TryGetValue(root, out var next))
+            root = next;
+        // Path compression: every node on the way now names its class directly.
+        while (!ReferenceEquals(node, root))
+        {
+            var next = _parent[node];
+            _parent[node] = root;
+            node = next;
+        }
+        return root;
+    }
 }
 
 /// <summary>

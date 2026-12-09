@@ -254,6 +254,19 @@ internal static partial class ImplicitArgumentResolver
         /// </summary>
         public readonly StaticStructureOperation StructuralOperation = structuralOperation;
 
+        /// <summary>
+        /// The declaration identities of this run's elaborations (<see cref="FrontEndElaborations"/>); null when the
+        /// operation's graph holds every declaration once (<see cref="StaticStructureOperation.MayHoldOneDeclarationTwice"/>).
+        /// </summary>
+        private readonly FrontEndElaborations? _elaborations = structuralOperation.NewElaborations();
+
+        /// <summary>
+        /// <paramref name="elaboration"/>, this run's elaboration of <paramref name="source"/>, under its declaration
+        /// identity (see <see cref="FrontEndElaborations"/>).
+        /// </summary>
+        public T Identify<T>(Algorithm source, T elaboration) where T : Algorithm
+            => _elaborations is { } elaborations ? elaborations.Identify(source, elaboration) : elaboration;
+
         /// <summary>The analysis in progress (B3-5★): non-null only while <see cref="SelectSignatures"/> walks the input.</summary>
         public SignatureAnalysis? Analysis;
 
@@ -2067,10 +2080,13 @@ internal static partial class ImplicitArgumentResolver
         ConditionalBranchContext? branchContext,
         ResolutionRun run)
     {
-        // The root is processed exactly once and keeps its bare-root rule; nothing shares it.
+        // The root is processed exactly once and keeps its bare-root rule; nothing shares it. A host may still hold its
+        // declaration a second time (a `with` copy below it, or its own host parent), so it is identified like every
+        // other elaboration (FrontEndElaborations).
         if (isRoot)
         {
-            var root = ProcessUserAlgorithm(alg, parentParamMap, forwardable, isRoot: true, observations, diagnostics, branchContext: null, run, diagnosticTemplates: null);
+            var root = run.Identify(alg,
+                ProcessUserAlgorithm(alg, parentParamMap, forwardable, isRoot: true, observations, diagnostics, branchContext: null, run, diagnosticTemplates: null));
             PublishStructuralBody(alg, root, null, run);
             return root;
         }
@@ -2110,7 +2126,9 @@ internal static partial class ImplicitArgumentResolver
         var diagnosticTemplates = branchContext is not null && diagnostics is not null
             ? new List<BranchDiagnosticTemplate>()
             : null;
-        var rewritten = ProcessUserAlgorithm(alg, parentParamMap, forwardable, isRoot: false, observations, diagnostics, branchContext, run, diagnosticTemplates);
+        // One declaration, one written body (FrontEndElaborations): identified before it is published, memoized or embedded.
+        var rewritten = run.Identify(alg,
+            ProcessUserAlgorithm(alg, parentParamMap, forwardable, isRoot: false, observations, diagnostics, branchContext, run, diagnosticTemplates));
         var context = PublishStructuralBody(alg, rewritten, branchContext, run);
         // Admitted only after the whole body completed (acyclic by the structural preflight).
         regions[regionKey] = new AlgorithmRegion(rewritten, diagnosticTemplates, context);
@@ -2303,7 +2321,8 @@ internal static partial class ImplicitArgumentResolver
                     expr => SpreadIfMarked(
                         expr, RewriteImplicitCalls(expr, visibleParamMap, explicitContext, LiftingRole.Value, walkMemos), visibleParamMap, walkMemos),
                     (source, view) => run.StructuralOperation.Publish(
-                        run.StructuralOperation.ContextOf(level.StaticContext!.Key, source), StaticPublicationStage.Resolved, view));
+                        run.StructuralOperation.ContextOf(level.StaticContext!.Key, source), StaticPublicationStage.Resolved, view),
+                    identify: run.Identify);
             }
 
             return alg with
@@ -2376,7 +2395,8 @@ internal static partial class ImplicitArgumentResolver
                     expr, RewriteImplicitCalls(expr, visibleParamMap, liftedContext, LiftingRole.Value, walkMemos), visibleParamMap, walkMemos),
                 (source, view) => run.StructuralOperation.Publish(
                     run.StructuralOperation.ContextOf(level.StaticContext!.Key, source), StaticPublicationStage.Resolved, view),
-                source => lifts.EnterSource(source.AssignmentDeconstructionRowIndex!.Value));
+                source => lifts.EnterSource(source.AssignmentDeconstructionRowIndex!.Value),
+                identify: run.Identify);
         }
 
         lifts.EndSources();
@@ -2549,7 +2569,7 @@ internal static partial class ImplicitArgumentResolver
 
         }
         if (canonical is not null) return canonical;
-        var resolvedFamily = conditional with { Opens = newOpens, Branches = branches! };
+        var resolvedFamily = run.Identify(conditional, conditional with { Opens = newOpens, Branches = branches! });
         operation.Publish(publicationKey, StaticPublicationStage.Resolved, resolvedFamily);
         return resolvedFamily;
     }

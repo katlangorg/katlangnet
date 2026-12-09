@@ -4646,7 +4646,6 @@ public static partial class Evaluator
         HostOperations? hostOperations,
         long? randomSeed,
         TreeRouteFact? treeRequiresAsyncEvaluation,
-        bool compilerOutput,
         CancellationToken cancellationToken)
     {
         // Host cancellation preempts every pre-evaluation verdict: an already-cancelled
@@ -4672,7 +4671,6 @@ public static partial class Evaluator
             asynchronousRun: false,
             nodeCountHint,
             tables,
-            compilerOutput,
             cancellationToken);
     }
 
@@ -4704,7 +4702,6 @@ public static partial class Evaluator
         bool asynchronousRun,
         int nodeCountHint,
         PreEvaluationTables tables,
-        bool compilerOutput,
         CancellationToken cancellationToken)
     {
         // Creating the budget is field initialization plus the run's random-stream
@@ -4731,11 +4728,10 @@ public static partial class Evaluator
             return PreparedRun.Rejected(structuralError, budget);
         }
 
-        // Only a caller that owns the compilation may distinguish generated bodies from written input.
-        // An AST submitted to the public evaluator can carry stale publication metadata after a host edit.
-        var algorithmBodiesAgree = programFacts.AlgorithmBodiesAgree || (compilerOutput && ElaboratedPrograms.Holds(expr));
+        // Every program is judged alike, the source engine's compiler output included: the front end gives each
+        // elaboration that changes its source's written body its own declaration identity (FrontEndElaborations).
         if (PreEvaluationValidationError(expr, programFacts.NodeCount, programFacts.IsAliasFree,
-                programFacts.AliasDeclarationsAgree, algorithmBodiesAgree, tables, admissionObservations,
+                programFacts.AliasDeclarationsAgree, programFacts.AlgorithmBodiesAgree, tables, admissionObservations,
                 cancellationToken)
             is { } validationError)
         {
@@ -4794,7 +4790,6 @@ public static partial class Evaluator
             hostOperations,
             randomSeed,
             treeRequiresAsyncEvaluation,
-            compilerOutput: false,
             cancellationToken);
         if (preparation.Error is { } preparationError)
             return preparationError;
@@ -4880,7 +4875,6 @@ public static partial class Evaluator
         TreeRouteFact? treeRequiresAsyncEvaluation = null,
         RootOutputRowRecorder? rootOutputRows = null,
         bool? enableLoopOptimization = null,
-        bool compilerOutput = false,
         CancellationToken cancellationToken = default)
     {
         using var preparation = PrepareSynchronousRun(
@@ -4895,7 +4889,6 @@ public static partial class Evaluator
             hostOperations,
             randomSeed,
             treeRequiresAsyncEvaluation,
-            compilerOutput,
             cancellationToken);
         if (preparation.Error is { } preparationError)
             return (preparationError, preparation.Budget);
@@ -4939,7 +4932,6 @@ public static partial class Evaluator
             hostOperations,
             randomSeed,
             treeRequiresAsyncEvaluation,
-            compilerOutput: false,
             cancellationToken);
         if (preparation.Error is { } preparationError)
             return preparationError;
@@ -4970,7 +4962,6 @@ public static partial class Evaluator
         HostOperations? hostOperations = null,
         long? randomSeed = null,
         TreeRouteFact? treeRequiresAsyncEvaluation = null,
-        bool compilerOutput = false,
         CancellationToken cancellationToken = default)
     {
         using var preparation = PrepareSynchronousRun(
@@ -4985,7 +4976,6 @@ public static partial class Evaluator
             hostOperations,
             randomSeed,
             treeRequiresAsyncEvaluation,
-            compilerOutput,
             cancellationToken);
         if (preparation.Error is { } preparationError)
             return preparationError;

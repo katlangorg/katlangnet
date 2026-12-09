@@ -141,6 +141,68 @@ internal sealed partial class StaticStructureOperation
     /// <summary>The bodies of this admission more than one path reaches; null when none is, and for a deferred unit.</summary>
     internal SharedBodyCensus? SharedBodies { get; init; }
 
+    /// <summary>
+    /// Admission met two distinct standalone algorithms of one declaration (a host <c>with</c> copy). False for a deferred
+    /// unit, whose operation is not admitted this way.
+    /// </summary>
+    internal bool RepeatsDeclarations { get; init; }
+
+    /// <summary>
+    /// Admission met, in the program's own graph, a body that more than one path reaches and that a pass can publish
+    /// twice: an ordinary body, which a pass elaborates once per binding region (SHARED-GRAPH-1), or, where the program
+    /// holds a host-supplied scope (an algorithm's parent, whose declarations no pass elaborates and the compiled
+    /// program keeps as written), any body at all. The prelude's own sharing, which every program meets and no pass
+    /// elaborates, does not count, and neither does a loaded module's root that several load sites share: each pass
+    /// elaborates a module ONCE, rooted at the prelude, whatever reaches it (Q-31, Q-32). False for a deferred unit.
+    /// </summary>
+    internal bool SharesProgramBodies { get; init; }
+
+    /// <summary>The root admission walked; null for an operation that was not admitted by <see cref="StaticStructureAdmission.Create"/>.</summary>
+    internal Algorithm? AdmittedRoot { get; init; }
+
+    /// <summary>
+    /// Whether what a pass over this operation's tree publishes can hold one declaration more than once, so that the
+    /// passes give elaborations their declaration identities (<see cref="FrontEndElaborations"/>): two algorithms of
+    /// one declaration (<see cref="RepeatsDeclarations"/>) are elaborated once each; a body of the program that more
+    /// than one path reaches (<see cref="SharesProgramBodies"/>) is elaborated once per binding region, or is kept as
+    /// written by a host-supplied scope beside its elaboration. Otherwise the program is a tree of distinct
+    /// declarations and each has exactly one elaboration per pass: a parsed program, with or without a module loaded
+    /// twice, gives no identity and compares nothing.
+    /// </summary>
+    internal bool MayHoldOneDeclarationTwice => RepeatsDeclarations || SharesProgramBodies;
+
+    private bool _conflictingDeclarationsRead;
+    private HashSet<DeclarationIdentity>? _conflictingDeclarations;
+
+    /// <summary>
+    /// The declarations the admitted tree ALREADY holds with two written bodies
+    /// (<see cref="AlgorithmDeclarationBodies.ConflictingDeclarations"/>): the host's own change of a written body, which
+    /// the passes leave under its one identity so that admission refuses the compiled program as it refuses the input.
+    /// Null when there is none, which is every tree that does not repeat a declaration. Read once, when a pass first
+    /// asks; no other reader of an operation pays for it.
+    /// </summary>
+    internal IReadOnlySet<DeclarationIdentity>? ConflictingDeclarations
+    {
+        get
+        {
+            if (!_conflictingDeclarationsRead)
+            {
+                if (RepeatsDeclarations && AdmittedRoot is { } root)
+                    _conflictingDeclarations = AlgorithmDeclarationBodies.ConflictingDeclarations(root, Queries.OperationToken);
+                _conflictingDeclarationsRead = true;
+            }
+
+            return _conflictingDeclarations;
+        }
+    }
+
+    /// <summary>
+    /// The declaration identities of one pass's elaborations (<see cref="FrontEndElaborations"/>); null when the pass
+    /// needs none (<see cref="MayHoldOneDeclarationTwice"/>).
+    /// </summary>
+    internal FrontEndElaborations? NewElaborations()
+        => MayHoldOneDeclarationTwice ? new(ConflictingDeclarations, Queries.OperationToken) : null;
+
     /// <summary>Admission walked every reachable node of this operation's tree, its prelude included, and met no open list.</summary>
     internal bool AdmittedWithoutOpens { get; init; }
 

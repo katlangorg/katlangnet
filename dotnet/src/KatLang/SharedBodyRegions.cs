@@ -10,6 +10,31 @@ internal sealed class SharedBodyCensus
 {
     private readonly HashSet<Algorithm> _bodies = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<object, bool> _reachesDeferred = new(ReferenceEqualityComparer.Instance);
+    private bool? _holdsOrdinaryBody;
+
+    /// <summary>
+    /// Whether this census marks a body that a pass elaborates once per binding region: an algorithm with output rows
+    /// that is no loaded module's root, or a clause family. A pass elaborates a module root once for the whole
+    /// operation, whatever holds it, and never an alias or a builtin, so sharing one of those gives no declaration two
+    /// elaborations (<see cref="StaticStructureOperation.SharesProgramBodies"/>).
+    /// </summary>
+    internal bool HoldsOrdinaryBody
+    {
+        get
+        {
+            if (_holdsOrdinaryBody is { } known) return known;
+            var holds = false;
+            foreach (var body in _bodies)
+            {
+                if (body is not (Algorithm.User { IsModuleElaborated: false } or Algorithm.Conditional)) continue;
+                holds = true;
+                break;
+            }
+
+            _holdsOrdinaryBody = holds;
+            return holds;
+        }
+    }
 
     private SharedBodyCensus() { }
 

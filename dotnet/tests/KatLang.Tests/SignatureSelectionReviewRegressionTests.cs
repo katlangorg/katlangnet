@@ -415,8 +415,9 @@ public sealed class SignatureSelectionReviewRegressionTests(ITestOutputHelper ou
             }
         }
 
-        // The front end keeps both occurrence contexts. On public submission the two written bodies
-        // of a single declaration are refused even when the graph carries a compiler publication.
+        // The front end keeps both occurrence contexts. B is no elaboration of A but a host change of its written
+        // body (a `with` copy with other output rows), so the front end gives it no identity of its own (owner
+        // decision of 2026-12-09, option 2): public submission refuses the compiled graph, as it refuses the input.
         var value = Evaluator.RunFlat(new Expr.AlgorithmExpr(exposed));
         Assert.StartsWith("algorithms that share one declaration identity differ in their output rows; ",
             Assert.IsType<EvalError.IllegalInEval>(value.Error).Reason, StringComparison.Ordinal);

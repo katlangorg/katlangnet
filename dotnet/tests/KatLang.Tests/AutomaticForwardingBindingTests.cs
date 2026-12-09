@@ -647,8 +647,7 @@ public class AutomaticForwardingBindingTests
         Assert.Empty(gUnderF.Params);
         Assert.Equal(["y"], gUnderK.Params);
         Assert.Equal(["z", "y"], Property(exposed, "K").Params);
-        var result = Evaluator.RunCountedObserved(new Expr.AlgorithmExpr(exposed),
-            enableOptimizations: false, compilerOutput: true).Result;
+        var result = Evaluator.RunCountedObserved(new Expr.AlgorithmExpr(exposed), enableOptimizations: false).Result;
         Assert.False(result.IsError, result.IsError ? result.Error.ToString() : "");
         Assert.Equal("S[40, 61]", Neutral(result.Value.Value));
     }
@@ -691,8 +690,7 @@ public class AutomaticForwardingBindingTests
         Assert.NotSame(collectingCall.Args, fixedCall.Args);
 
         var exposed = PropertyExposureResolver.Resolve(resolved);
-        var result = Evaluator.RunCountedObserved(new Expr.AlgorithmExpr(exposed),
-            enableOptimizations: false, compilerOutput: true).Result;
+        var result = Evaluator.RunCountedObserved(new Expr.AlgorithmExpr(exposed), enableOptimizations: false).Result;
         Assert.False(result.IsError, result.IsError ? result.Error.ToString() : "");
         Assert.Equal("L[L[S[1, 2], L[3], S[]], L[L[S[1, 2], L[3], S[]]]]", Neutral(result.Value.Value));
     }

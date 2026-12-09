@@ -1,5 +1,4 @@
 using System.Numerics;
-using KatLang.Evaluation.Caching;
 
 namespace KatLang.Tests;
 
@@ -87,10 +86,9 @@ public sealed class SharedGraphExpansionTests
 
     private static Decimal128[] Evaluate(Algorithm exposed)
     {
-        var result = Evaluator.RunCountedWithTopLevelProperties(new Expr.AlgorithmExpr(exposed), [],
-            new RunScopedZeroArgPropertyResultCache(), compilerOutput: true);
+        var result = Evaluator.RunFlat(new Expr.AlgorithmExpr(exposed));
         Assert.False(result.IsError, result.IsError ? result.Error.ToString() : null);
-        return [.. result.Value.Output.Value.ToHostAtoms()];
+        return [.. result.Value];
     }
 
     private static Decimal128[] FullFrontEnd(Algorithm.User root, bool nameResolved) => Evaluate(Elaborate(root, nameResolved).Exposed);

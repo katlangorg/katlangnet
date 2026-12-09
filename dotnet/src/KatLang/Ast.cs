@@ -3689,6 +3689,10 @@ public sealed record Property(
 /// copies alike — and keeps the token through the record copy constructor, so no copy can
 /// become a new declaration by accident and no copy needs any registration step. Two
 /// declarations with identical bodies are distinct because they were constructed separately.
+/// The one exception is the front end's: an elaboration that changes the written body of its
+/// source (a context-specific elaboration of a body shared by two binding regions,
+/// SHARED-GRAPH-1, among them) receives its own ELABORATION IDENTITY, which keeps a link to the
+/// written declaration (<see cref="DeclarationIdentity.Written"/>, <see cref="FrontEndElaborations"/>).
 /// The private storage slot excludes the token from structural record equality and printing;
 /// equal algorithms still hash alike. The token itself has ordinary reference equality.</para>
 ///
@@ -3702,10 +3706,11 @@ public sealed record Property(
 /// parameters, output rows or branches and submits it beside another view of the declaration has
 /// the program refused before evaluation (<see cref="PreEvaluationAstViolation.AlgorithmBodyConflict"/>,
 /// naming the first differing part): to change a body, construct a new algorithm, which is a fresh
-/// declaration. The prebuilt-AST entry points compare the submitted tree, including trees the
-/// host obtained from <c>Parser.Parse</c>. The source engine evaluates the compiler output it
-/// receives directly from the front end, preserving context-specific rewrites. Aliases
-/// follow the alias declaration rules (FWD-03) (<see cref="AlgorithmDeclarationBodies"/>).</para>
+/// declaration. Every program the evaluator receives is compared, on every entry point: a tree the
+/// host built or obtained from <c>Parser.Parse</c>, and the source engine's own compiler output,
+/// which holds the rule because the front end gives each elaboration that changes a written
+/// body an identity of its own (owner decision of 2026-12-09, option 2). Aliases follow the alias
+/// declaration rules (FWD-03) (<see cref="AlgorithmDeclarationBodies"/>).</para>
 ///
 /// <para><b>Deferred-region state.</b> The one other equality-transparent fact an algorithm
 /// value carries is <see cref="DeferredRegion"/>: the deferred module-elaboration region a
@@ -3718,11 +3723,27 @@ public sealed record Property(
 /// </summary>
 public closed record Algorithm
 {
-    private readonly RuntimeStateSlot<DeclarationIdentity?> _declaration;
+    // Written only by the constructor and by WithElaborationIdentity on its own fresh copy.
+    private RuntimeStateSlot<DeclarationIdentity?> _declaration;
     private readonly RuntimeStateSlot<DeferredModuleRegion?> _deferredRegion;
     private Algorithm(DeclarationIdentity? declaration)
     {
         _declaration = new(declaration);
+    }
+
+    /// <summary>
+    /// A copy of this algorithm under <paramref name="elaboration"/>, an identity of the SAME written declaration
+    /// (<see cref="DeclarationIdentity.Written"/>): the one way a front-end pass gives an elaboration that changed its
+    /// source's written body its own declaration identity (<see cref="FrontEndElaborations"/>). Everything else is the
+    /// record copy's, so the copy keeps its spans, front-end marks and payload.
+    /// </summary>
+    internal Algorithm WithElaborationIdentity(DeclarationIdentity elaboration)
+    {
+        if (this is Builtin || Declaration is not { } declaration || !ReferenceEquals(declaration.Written, elaboration.Written))
+            throw new InvalidOperationException("An elaboration identity must belong to the algorithm's own written declaration.");
+        var copy = this with { };
+        copy._declaration = new(elaboration);
+        return copy;
     }
 
     /// <summary>
@@ -5076,9 +5097,10 @@ internal sealed class AssignmentDeconstructionGroup(IReadOnlyList<ParameterPatte
 /// <summary>
 /// The identity of ONE written declaration (<see cref="Algorithm.Declaration"/>): minted by
 /// the constructor of every <see cref="Algorithm.User"/> and <see cref="Algorithm.Conditional"/>
-/// and carried unchanged by every record copy. Within one submitted program it identifies ONE
-/// written body (<see cref="AlgorithmDeclarationBodies"/>, owner decision of 2026-12-08, option 4):
-/// a record copy given another body must be constructed anew instead. Ordinary equality and hashing
+/// and carried unchanged by every record copy, or of one front-end ELABORATION of a written declaration
+/// (<see cref="NewElaboration"/>, owner decision of 2026-12-09, option 2). Within one submitted program
+/// it identifies ONE written body (<see cref="AlgorithmDeclarationBodies"/>, owner decision of 2026-12-08,
+/// option 4): a record copy given another body must be constructed anew instead. Ordinary equality and hashing
 /// are REFERENCE identity, including in collections. Algorithm's private storage slot excludes the
 /// token from synthesized record equality; semantic consumers never see that slot. Lean:
 /// <c>PropertyIdentity</c> as an <c>Algorithm.declarationId</c>, where the C# object reference
@@ -5086,8 +5108,33 @@ internal sealed class AssignmentDeconstructionGroup(IReadOnlyList<ParameterPatte
 /// </summary>
 internal sealed class DeclarationIdentity
 {
+    /// <summary>A written declaration: its own <see cref="Written"/> declaration.</summary>
+    internal DeclarationIdentity() => Written = this;
+
+    private DeclarationIdentity(DeclarationIdentity written) => Written = written;
+
+    /// <summary>
+    /// The written declaration this identity came from: itself for a written declaration, and for an ELABORATION
+    /// IDENTITY (<see cref="NewElaboration"/>) the declaration whose written body the front end elaborated. The
+    /// front end's static structure (scope keys, provider identities, its publications) and the tooling that points
+    /// at source read this link; evaluation and admission read the identity itself.
+    /// </summary>
+    internal DeclarationIdentity Written { get; }
+
+    /// <summary>Whether this identity is a front-end elaboration of another written declaration.</summary>
+    internal bool IsElaboration => !ReferenceEquals(Written, this);
+
+    /// <summary>
+    /// A fresh declaration identity for an elaboration that changed the written body of this identity's declaration
+    /// (<see cref="FrontEndElaborations"/>): distinct from every other identity, with the same <see cref="Written"/>
+    /// declaration.
+    /// </summary>
+    internal DeclarationIdentity NewElaboration() => new(Written);
+
     public override string ToString()
-        => $"declaration#{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this):x8}";
+        => IsElaboration
+            ? $"declaration#{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this):x8}(of {Written})"
+            : $"declaration#{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this):x8}";
 }
 
 /// <summary>

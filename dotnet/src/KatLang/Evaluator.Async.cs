@@ -624,7 +624,6 @@ public static partial class Evaluator
         HostOperations? hostOperations,
         long? randomSeed,
         TreeRouteFact? treeRequiresAsyncEvaluation,
-        bool compilerOutput,
         CancellationToken cancellationToken)
     {
         ThrowIfAsyncHostOperationsWithoutAsyncCapableCache(expr, zeroArgPropertyResultCache, hostOperations, treeRequiresAsyncEvaluation);
@@ -648,7 +647,6 @@ public static partial class Evaluator
             // The hand-over between this run's admission passes: the preflight's table storage to
             // the validation walk (no entry guard set exists on this path).
             new PreEvaluationTables(),
-            compilerOutput,
             cancellationToken);
     }
 
@@ -702,7 +700,7 @@ public static partial class Evaluator
         // only the dispatch below is twin-specific.
         using var preparation = PrepareAsyncTwinRun(
             expr, zeroArgPropertyResultCache, loopDiagnostics, sequenceDiagnostics, limits, observations, hostOperations, randomSeed,
-            treeRequiresAsyncEvaluation, compilerOutput: false, cancellationToken);
+            treeRequiresAsyncEvaluation, cancellationToken);
         if (preparation.Error is { } preparationError)
             return preparationError;
 
@@ -764,7 +762,7 @@ public static partial class Evaluator
         // below is twin-specific.
         using var preparation = PrepareAsyncTwinRun(
             expr, zeroArgPropertyResultCache, loopDiagnostics: null, sequenceDiagnostics: null, limits, observations: null, hostOperations, randomSeed,
-            treeRequiresAsyncEvaluation, compilerOutput: false, cancellationToken);
+            treeRequiresAsyncEvaluation, cancellationToken);
         if (preparation.Error is { } preparationError)
             return preparationError;
 
@@ -808,7 +806,6 @@ public static partial class Evaluator
         HostOperations? hostOperations = null,
         long? randomSeed = null,
         TreeRouteFact? treeRequiresAsyncEvaluation = null,
-        bool compilerOutput = false,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(zeroArgPropertyResultCache);
@@ -818,14 +815,14 @@ public static partial class Evaluator
         {
             return RunCountedWithTopLevelProperties(
                 expr, topLevelPropertyNames, zeroArgPropertyResultCache, limits, hostOperations, randomSeed,
-                treeRequiresAsyncEvaluation, compilerOutput, cancellationToken);
+                treeRequiresAsyncEvaluation, cancellationToken);
         }
 
         // Twin path: the same shared preparation as RunCountedWithTopLevelProperties;
         // only the dispatch below is twin-specific.
         using var preparation = PrepareAsyncTwinRun(
             expr, zeroArgPropertyResultCache, loopDiagnostics: null, sequenceDiagnostics: null, limits, observations: null, hostOperations, randomSeed,
-            treeRequiresAsyncEvaluation, compilerOutput, cancellationToken);
+            treeRequiresAsyncEvaluation, cancellationToken);
         if (preparation.Error is { } preparationError)
             return preparationError;
 
@@ -878,7 +875,6 @@ public static partial class Evaluator
         HostOperations? hostOperations = null,
         long? randomSeed = null,
         RootOutputRowRecorder? rootOutputRows = null,
-        bool compilerOutput = false,
         CancellationToken cancellationToken = default)
     {
         // At most one deferred-region walk for this call: decided here when this entry builds
@@ -904,7 +900,6 @@ public static partial class Evaluator
                 randomSeed,
                 treeRequiresAsyncEvaluation,
                 rootOutputRows,
-                compilerOutput: compilerOutput,
                 cancellationToken: cancellationToken);
         }
 
@@ -912,7 +907,7 @@ public static partial class Evaluator
         // dispatch below is twin-specific.
         using var preparation = PrepareAsyncTwinRun(
             expr, cache, loopDiagnostics, sequenceDiagnostics, limits, observations, hostOperations, randomSeed,
-            treeRequiresAsyncEvaluation, compilerOutput, cancellationToken);
+            treeRequiresAsyncEvaluation, cancellationToken);
         if (preparation.Error is { } preparationError)
             return (preparationError, preparation.Budget);
 

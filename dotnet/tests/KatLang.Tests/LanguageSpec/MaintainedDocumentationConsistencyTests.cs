@@ -709,6 +709,15 @@ public class MaintainedDocumentationConsistencyTests
             @"(?:\binline\s+)?`?\.Algorithm`?\s+step\s+(?:over|with)\s+a\s+runtime\s+receiver\b|\bstatic\s+receiver's\s+route\s+(?:is\s+)?(?:still\s+)?decided\s+(?:at\s+the\s+setup|there)\b",
             "a loop step's `.Algorithm` route deferred only over a runtime receiver, a static receiver's route decided at the setup (superseded by the owner decision of 2026-12-09, Option 1: every spelling checks the member at the first iteration)"
         },
+        // ONE DECLARATION, ONE WRITTEN BODY IN COMPILED PROGRAMS (owner decision of 2026-12-09, option 2): the front end
+        // gives each elaboration that changes the written body of its source a declaration identity of its own, linked to
+        // the written one, and the evaluator judges compiled programs like any other. So no
+        // current text names the removed `ElaboratedPrograms` check or `compilerOutput` bypass, or says that the source
+        // engine preserves (or C# exempts) its compiler output or rewrites under the algorithm body rule.
+        {
+            @"\bElaboratedPrograms\b|\bcompilerOutput\b|\bpreserves?\s+(?:its\s+own\s+)?(?:context-specific\s+)?compiler\s+(?:output|rewrites)\b|\bexempts?\s+(?:its\s+own\s+)?(?:front-end|compiler)\s+output\b",
+            "the source engine's compiler output exempt from the algorithm body rule (superseded by the owner decision of 2026-12-09, option 2: each elaboration that changes a written body holds its own declaration identity, linked to the written declaration)"
+        },
     };
 
     [Theory]

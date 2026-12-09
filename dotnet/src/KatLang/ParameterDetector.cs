@@ -117,6 +117,7 @@ internal static class ParameterDetector
             new DetectionRun
             {
                 ProgramRoot = root, Diagnostics = diagnostics, Modules = modules, SharedBodies = structuralOperation.SharedBodies,
+                Elaborations = structuralOperation.NewElaborations(),
                 CancellationToken = structuralOperation.Queries.OperationToken,
             });
         // Leaf roots (notably builtins) have no recursive body publication, but still complete this stage.
@@ -147,7 +148,7 @@ internal static class ParameterDetector
             // deconstruction is O(N^2) across its N sibling helpers. This leaf path is O(1) in
             // the capture count and produces the identical elaborated helper.
             Algorithm.User { AssignmentDeconstructionTarget: not null } deconstructionHelper
-                => RewriteAssignmentDeconstructionHelperOutput(deconstructionHelper),
+                => run.Identify(deconstructionHelper, RewriteAssignmentDeconstructionHelperOutput(deconstructionHelper)),
 
             Algorithm.User { IsModuleElaborated: true } module => ProcessModuleRoot(module, parentScope, observations, run),
 
@@ -492,12 +493,14 @@ internal static class ParameterDetector
             AstHelpers.RewriteDeconstructionSourceRows(
                 alg, newProperties, expr => RewriteParams(expr, scope, bodyParameters, rewriteMemo),
                 (source, view) => scope.StaticContext!.Operation.Publish(
-                    scope.StaticContext.Operation.ContextOf(scope.StaticContext.Key, source), StaticPublicationStage.Detected, view));
+                    scope.StaticContext.Operation.ContextOf(scope.StaticContext.Key, source), StaticPublicationStage.Detected, view),
+                identify: run.Identify);
         }
 
         // Lean: withParams on the processed body — the merged pattern list keeps every written
         // or earlier-inferred pattern and appends a fresh capture per newly inferred name.
-        var detected = algWithProcessedOpens with
+        // One declaration, one written body (FrontEndElaborations): identified before it is published or embedded.
+        var detected = run.Identify(alg, algWithProcessedOpens with
         {
             // A closed list neither infers nor reorders inputs. Preserve its whole written
             // shape, including every shared occurrence, without flattening it to compare names.
@@ -506,7 +509,7 @@ internal static class ParameterDetector
                 : Algorithm.MergeParameterPatterns(alg.ParameterPatterns, paramOrder, provenanceRecorder?.Provenance),
             Properties = (IReadOnlyList<Property>?)newProperties ?? Array.Empty<Property>(),
             Output = rewrittenOutput,
-        };
+        });
         if (scope.StaticContext is { } completedContext)
             completedContext.Operation.Publish(completedContext.Key, StaticPublicationStage.Detected, detected);
         return detected;
@@ -625,7 +628,7 @@ internal static class ParameterDetector
         }
 
         if (canonical is not null) return canonical;
-        var detectedFamily = processedConditional with { Branches = processedBranches! };
+        var detectedFamily = run.Identify(condAlg, processedConditional with { Branches = processedBranches! });
         familyContext.Operation.Publish(publicationKey, StaticPublicationStage.Detected, detectedFamily);
         if (newOpens.Count > 0)
         {
@@ -870,6 +873,20 @@ internal static class ParameterDetector
 
         /// <summary>What this admission shares across paths; null when nothing is, and in a deferred unit's own run.</summary>
         public SharedBodyCensus? SharedBodies;
+
+        /// <summary>
+        /// The declaration identities of this run's elaborations (<see cref="FrontEndElaborations"/>); null when the
+        /// operation's graph holds every declaration once (<see cref="StaticStructureOperation.MayHoldOneDeclarationTwice"/>),
+        /// and in a deferred unit's own run.
+        /// </summary>
+        public FrontEndElaborations? Elaborations;
+
+        /// <summary>
+        /// <paramref name="elaboration"/>, this run's elaboration of <paramref name="source"/>, under its declaration
+        /// identity (see <see cref="Elaborations"/>).
+        /// </summary>
+        public T Identify<T>(Algorithm source, T elaboration) where T : Algorithm
+            => Elaborations is { } elaborations ? elaborations.Identify(source, elaboration) : elaboration;
 
         /// <summary>Shared bodies elaborated cleanly so far, across parents (see <see cref="ProcessSharedBody"/>).</summary>
         public Dictionary<SharedBodyRegionKey, SharedBodyRegion>? SharedBodyRegions;
@@ -1232,7 +1249,7 @@ internal static class ParameterDetector
     /// rewrite. Every output slot of such a helper is a bare reference to a bound capture by
     /// construction (see <c>Parser.AddDeconstructionProperties</c>), so the rewrite is unconditional.
     /// </summary>
-    private static Algorithm RewriteAssignmentDeconstructionHelperOutput(Algorithm.User helper)
+    private static Algorithm.User RewriteAssignmentDeconstructionHelperOutput(Algorithm.User helper)
     {
         var rewrittenOutput = new List<Expr>(helper.Output.Count);
         foreach (var expr in helper.Output)
@@ -1788,15 +1805,16 @@ internal static class ParameterDetector
             AstHelpers.RewriteDeconstructionSourceRows(
                 body, newProperties, expr => RewriteParams(expr, bodyScope, bodyParameters, rewriteMemo),
                 (source, view) => bodyScope.StaticContext!.Operation.Publish(
-                    bodyScope.StaticContext.Operation.ContextOf(bodyScope.StaticContext.Key, source), StaticPublicationStage.Detected, view));
+                    bodyScope.StaticContext.Operation.ContextOf(bodyScope.StaticContext.Key, source), StaticPublicationStage.Detected, view),
+                identify: run.Identify);
         }
 
-        var rewritten = body with
+        var rewritten = run.Identify(branchBody, body with
         {
             ParameterPatterns = [],  // No implicit params — bindings come from pattern matching
             Properties = (IReadOnlyList<Property>?)newProperties ?? Array.Empty<Property>(),
             Output = rewrittenOutput,
-        };
+        });
         if (bodyScope.StaticContext is { } context)
             context.Operation.Publish(context.Key, StaticPublicationStage.Detected, rewritten);
         // Admitted only after the whole body completed (the structural preflight guarantees
