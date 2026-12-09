@@ -165,7 +165,10 @@ These lemmas describe how selected helpers vary with monotone families of callba
 a partial order `γ`. They support the proofs for the production binder and family dispatcher
 (`monotone_bindNeedPatterns`, `monotone_selectNeedFamilyBranch`). The registered lemmas also
 let the `monotonicity` tactic cross helper calls in the loop activation proofs
-(`FiniteLoopCorrespondence.lean`).
+(`FiniteLoopCorrespondence.lean`). Five lemmas are not registered, because their only users name
+them: `monotone_projectionSuspended` and `monotone_projectionStep` (`bindingCaps_mono`),
+`monotone_demandMaterialize` (`monotone_suspendedValue`), `monotone_sourceAddress`
+(`monotone_binder`) and `monotone_checkAnchor` (`monotone_bindName`).
 
 The dialogue proof of `evalStep_monotone` compares the answers of a whole evaluator body as
 its recursive oracle varies. Monotonicity of a helper in arbitrary callbacks requires a
@@ -200,7 +203,7 @@ variable {γ : Type} [PartialOrder γ]
 
 /-! ### Need cells: projection, demand, supply and plans -/
 
-@[partial_fixpoint_monotone] theorem monotone_projectionSuspended
+theorem monotone_projectionSuspended
     (written : γ → Expr → EvalCtx → EvalM (Option Algorithm)) (h : monotone written) :
     monotone (fun x => NeedProjection.suspended (written x)) := by
   intro x y hxy s
@@ -216,7 +219,7 @@ variable {γ : Type} [PartialOrder γ]
     · exact Lean.Order.PartialOrder.rel_refl
     · exact h x y hxy source caller
 
-@[partial_fixpoint_monotone] theorem monotone_projectionStep
+theorem monotone_projectionStep
     (project : γ → NeedSuspension → EvalM (Option Algorithm)) (h : monotone project) (a : Nat) :
     monotone (fun x => NeedProjection.step (project x) a) := by
   unfold NeedProjection.step; mono_cb_tac
@@ -262,21 +265,7 @@ theorem monotone_planExecuteAlong (route : γ → NeedPlan.Route) (h : RouteMono
   have := monotone_planCalleeAlong route h a (NeedPlan.effective shape r) r
   unfold NeedPlan.executeAlong; dsimp only; mono_cb_tac
 
-theorem monotone_planExecute (route : γ → NeedPlan.Route) (h : RouteMono route) (a : Nat)
-    (shape : NeedPlan.CallShape) :
-    monotone (fun x => NeedPlan.execute (route x) a shape) := by
-  have := monotone_planRouteOf (fun x => (route x).classify) h.classify a shape
-  have := monotone_planExecuteAlong route h a shape
-  unfold NeedPlan.execute; mono_cb_tac
-
-theorem monotone_planInvoke (route : γ → NeedPlan.Route) (h : RouteMono route)
-    (r : NeedPlan.CallReference) :
-    monotone (fun x => NeedPlan.invoke (route x) r) := by
-  unfold NeedPlan.invoke
-  have := monotone_planExecute route h
-  mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_demandMaterialize
+theorem monotone_demandMaterialize
     (demand : γ → Nat → EvalM CountedResult) (h : monotone demand) (slice : List Nat) :
     monotone (fun x => NeedDemand.materialize (demand x) slice) := by
   unfold NeedDemand.materialize; mono_cb_tac
@@ -368,7 +357,7 @@ structure CapsMono (caps : γ → NeedCapabilities EvalM) : Prop where
     monotone (fun x => NeedBinder.cardinalityGate patterns count family (accepted x)) := by
   unfold NeedBinder.cardinalityGate; mono_cb_tac
 
-@[partial_fixpoint_monotone] theorem monotone_sourceAddress (allocate : γ → NeedSuspension → EvalM Nat) (h : monotone allocate)
+theorem monotone_sourceAddress (allocate : γ → NeedSuspension → EvalM Nat) (h : monotone allocate)
     (source : NeedSource Nat) :
     monotone (fun x => NeedBinder.sourceAddress (allocate x) source) := by
   unfold NeedBinder.sourceAddress; mono_cb_tac
@@ -385,7 +374,7 @@ structure CapsMono (caps : γ → NeedCapabilities EvalM) : Prop where
   · right; rw [hs]
 
 /-- NEED-04's data-anchor check is monotone in the WHOLE-VALUE capability it demands through. -/
-@[partial_fixpoint_monotone] theorem monotone_checkAnchor (caps : γ → NeedCapabilities EvalM)
+theorem monotone_checkAnchor (caps : γ → NeedCapabilities EvalM)
     (hv : monotone (fun x => (caps x).whole)) (name : Ident) (anchor : CountedResult) (family : Bool)
     (cells : List Nat) :
     monotone (fun x => NeedBinder.checkAnchor (caps x) name anchor family cells) := by

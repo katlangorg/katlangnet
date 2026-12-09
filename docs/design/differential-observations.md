@@ -1906,6 +1906,15 @@ An argumentless member edge resolves its receiver first in the same context. A d
 in the same declaring level, and the refusal short-circuits the path before even a builtin head can be rejected.
 C# uses this order in the name arm of `ResolveAlgForOpen`. HP-33b/e/f exercise that correspondence.
 
+A static reference's head inside `openStructure` is looked up from the reference's own level, not from the call
+stack. Lean walks twice there (`lookupLexicalDirect`, then `parentPropertyDuplicate?`); C#'s `LookupLexicalDirect`
+walks once and notes the duplicate, in `OpenStructure` and its name runs. The two head steps are one function, and
+`openStructure` equals the walk over C#'s head step for every fuel, context and algorithm (`openStructure_eq_noting`
+in `KatLangArityLaws/OpenStructureHeadCheck.lean`, which also states the boundary: the theorem compares two Lean
+computations, only the head is checked, and C#'s name-run memo and chase have no Lean counterpart). HP-33c and
+HP-33l…o exercise that correspondence; the module also runs them with the declarations in the other order and with
+each declaration alone.
+
 The C# per-site plan predictor also looks up a callee's head. For `F(s) = count(s)` called as `F(Step(0))`, give
 `count` two declarations, one the value builtin and one the loop builtin `while`. With the value builtin first,
 production forms zero plans. With the loop first it forms one. Full retention forms one in either order. The

@@ -299,4 +299,27 @@ def dupNoOutput : Algorithm := alg [] [] [privateProp "D" (one 1), privateProp "
 -- admission_block_row_duplicate_before_missing_output: { D = 1 / D = 2 } (host-built, no output) as the program's row
 #guard failsWith (duplicateFailure "D") (programOf [] [.algorithmExpr dupNoOutput])
 
+-- ---------------------------------------------------------------------------------------------
+-- The incoming check (added 2026-12-09). The public run checks a program AS RECEIVED, before
+-- identification gives every scope level no activation, and refuses a host level that carries an
+-- activation with the misplaced-token error (`checkIncomingProgram`). Only a host-built tree holds
+-- such a level, and the C# encoder emits none, so no corpus case can (gap G5).
+-- ---------------------------------------------------------------------------------------------
+
+def activatedHostLevel : ScopeCtx := .mk none [] [] [] [] [] (some 3) (some (.host 4))
+def blockUnder (level : ScopeCtx) : Expr := .algorithmExpr (.mk (some level) [] [] [] [.num 1])
+
+def misplacedFailure : Error → Bool
+  | .illegalInEval message => message == hostIdentityMisplacedMessage
+  | _ => false
+
+-- incoming_activated_host_level_refused: { 1 } under the host level of token 4 that carries the activation 3 (host-built)
+#guard failsWith misplacedFailure (blockUnder activatedHostLevel)
+
+-- incoming_check_before_identified_tree: open { 1 } under that level and { 1 } under two different host levels of token 0 / 7 (host-built)
+#guard failsWith misplacedFailure (.algorithmExpr (alg []
+    [blockUnder activatedHostLevel,
+     blockUnder (.mk none [] [] [privateProp "P" (one 1)] [] [] none (some (.host 0))),
+     blockUnder (.mk none [] [] [] [] [] none (some (.host 0)))] [] [.num 7]))
+
 end LeanMutationWitnesses

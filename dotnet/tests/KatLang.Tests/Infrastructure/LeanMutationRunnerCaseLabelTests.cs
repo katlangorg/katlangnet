@@ -8,13 +8,16 @@ namespace KatLang.Tests.Infrastructure;
 /// <summary>
 /// The case labels of the Lean-model mutation runner (<c>scripts/run-lean-model-mutants.ps1</c>): a guard belongs
 /// to the case of the program it observes, and a catalog entry's <c>RequiredKillers</c> may name only such a case
-/// (docs/design/lean-model-mutation-campaign-2026-12.md, sections 11 and 15).
+/// (docs/design/lean-model-mutation-campaign-2026-12.md, sections 11, 15 and 21). Also the runner's selection:
+/// named mutants take precedence over groups, and only the effective selection is checked against the catalog.
 ///
 /// <para>Each test runs the runner itself, copied byte for byte, the way the workflows do
 /// (<c>pwsh -NoProfile -File</c>), over a scratch repository root: a fixture model, a scratch catalog and one
-/// host-parent corpus, either the header forms of the generator (<see cref="RepresentativeCorpus"/>) or the
-/// committed <c>lean/CoreTests/HostParentDifferential.lean</c>. A named id is eligible for
-/// <c>RequiredKillers</c> when at least one guard carries it. Line-number fallbacks are ineligible.</para>
+/// host-parent corpus, either the header forms of the generator (<see cref="RepresentativeCorpus"/>), the
+/// committed <c>lean/CoreTests/HostParentDifferential.lean</c> or the label rules' fixture
+/// (<see cref="LabelRulesCorpus"/>). A named id is eligible for <c>RequiredKillers</c> when at least one guard
+/// carries it. Line-number fallbacks are ineligible. The label rules' tests load the copied runner's functions
+/// the way <c>-CheckCatalog</c> leaves them (a driver dot-sources the runner) and call them directly.</para>
 ///
 /// <para>The child's <c>PATH</c> is an empty directory, so no <c>lake</c> and no <c>git</c> can start: a catalog
 /// check and a refused run need neither, and a run that passes the check stops at its first tool.</para>
@@ -144,6 +147,99 @@ public class LeanMutationRunnerCaseLabelTests
     private static readonly string[] RepresentativeCases =
         ["HP-17a", "HP-17b", "HP-22t", "HP-22y", "HP-25a", "HP-25c", "zero", "long-string"];
 
+    private const string HostParentCorpusRelative = "CoreTests/HostParentDifferential.lean";
+    private const string UnknownGroup = "no-such-group";
+    private const string UnknownMutant = "no-such-mutant";
+
+    // The corpus of the selection tests: one case, HP-25a, with one guard.
+    private static readonly string SelectionCorpus = $$"""
+        {{DivergentHeader}}
+        def hp_25a := 0
+        #guard hp_25a == 0
+        """.ReplaceLineEndings("\n");
+
+    /// <summary>
+    /// The label rules' fixture, the one the hand-run <c>scripts/test-lean-model-mutant-labels.ps1</c> checked
+    /// until 2026-12-08: the header and guard layouts of the corpus generators, one guard per rule. Its seven
+    /// guards are, in order: HP-25a's under the three-line header of a known divergence; root__l12's under a
+    /// header whose colon is followed by a bracket; a member's under a header with its role; a guard under a
+    /// header-shaped note (<c>-- R-1</c>) whose trailing comment names <c>other</c>, a program defined after
+    /// <c>hp_25a</c>; a guard under a two-line evidence note whose string names <c>other</c> and which goes on
+    /// to a continuation line; a standalone guard under its own header; an unnamed guard.
+    /// </summary>
+    private static readonly string LabelRulesCorpus = """
+        -- Known divergences in the following group.
+        -- HP-25a [KNOWN DIVERGENCE]: held plan
+        -- Reason: two implementations observe different results
+        -- C# observes a value.
+        def hp_25a := 0
+        #guard hp_25a == 0
+        -- root__l12: [1, 2]
+        def other := 1
+        #guard other == 1
+        -- sem2b/v2/sys/meta/0 [alpha-rename]
+        def renamed := 2
+        #guard renamed == 2
+        -- R-1
+        #guard hp_25a == 0 -- other
+        -- Evidence: a later check on the earlier program
+        -- the note continues here.
+        #guard ("other", hp_25a) ==
+          ("other", 0)
+        -- exporter-example
+        #guard true
+
+        #guard true
+        """.ReplaceLineEndings("\n");
+
+    // Every named case of the label rules' fixture.
+    private static readonly string[] LabelRulesCases = ["HP-25a", "root__l12", "sem2b/v2/sys/meta/0 [alpha-rename]", "exporter-example"];
+
+    /// <summary>
+    /// The driver of the label rules' tests. It loads the copied runner's functions through the runner's own
+    /// catalog check over <see cref="NamedGroup"/>, which must pass, and prints every guard's label in source
+    /// order (<c>Get-GuardCases</c>). Given a Lean transcript, it replaces <c>Invoke-Lake</c> by one that
+    /// returns the transcript, lets <c>Invoke-Module</c> read the host-parent corpus's run from it and prints the
+    /// module's state, its failing cases and the <paramref name="required"/> ids that <c>Get-MissingCaseIds</c>
+    /// finds missing from them, as a finished run computes an entry's missing required killers.
+    /// </summary>
+    private static string LabelRulesDriver(IReadOnlyList<string> required) => $$"""
+        param(
+            [Parameter(Mandatory = $true)][string]$DriverRunner,
+            [Parameter(Mandatory = $true)][string]$DriverCatalog,
+            [Parameter(Mandatory = $true)][string]$DriverLean,
+            [Parameter(Mandatory = $true)][string]$DriverLog,
+            [Parameter(Mandatory = $true)][string]$DriverTranscript
+        )
+
+        . $DriverRunner -CheckCatalog -Catalog $DriverCatalog -Groups {{NamedGroup}}
+
+        $relative = '{{HostParentCorpusRelative}}'
+        $lines = [System.IO.File]::ReadAllText((Join-Path $DriverLean $relative)).Replace("`r`n", "`n").Split("`n")
+        $labels = Get-GuardCases -Lines $lines
+        foreach ($line in @($labels.Keys | Sort-Object)) { "label`t$line`t$($labels[$line])" }
+
+        $transcript = [System.IO.File]::ReadAllText($DriverTranscript)
+        if ($transcript.Length -gt 0) {
+            function Invoke-Lake {
+                param([string[]]$Arguments, [string]$WorkingDirectory, [string]$Log, [int]$TimeoutSeconds = 0)
+                [pscustomobject]@{ ExitCode = 1; TimedOut = $false; Seconds = 0; Output = $transcript }
+            }
+
+            $module = Invoke-Module -RelativePath $relative -WorkspaceDirectory $DriverLean -Log $DriverLog
+            "module`t$($module.State)`t$($module.FailingGuards)"
+            foreach ($case in @($module.FailingCases)) { "failing`t$case" }
+            $required = @({{string.Join(", ", required.Select(PowerShellQuote))}})
+            foreach ($id in @(Get-MissingCaseIds -Required $required -Observed $module.FailingCases)) { "missing`t$id" }
+        }
+        """;
+
+    // Lean's report of the failing guards at these lines of the host-parent corpus, in the form the runner reads.
+    private static string Transcript(IEnumerable<int> failing) => string.Concat(failing.Select(static line =>
+        $"{HostParentCorpusRelative}:{line.ToString(CultureInfo.InvariantCulture)}:0: error: Expression\n  guard\ndid not evaluate to `true`\n"));
+
+    private static string PowerShellQuote(string text) => "'" + text.Replace("'", "''", StringComparison.Ordinal) + "'";
+
     /// <summary>
     /// Every representative case is accepted, and nothing else a header or a note could be read as is: the
     /// word the retired rule took from the comment line above a guard, a later line of a three-line header,
@@ -239,6 +335,141 @@ public class LeanMutationRunnerCaseLabelTests
         var workspace = Assert.Single(Directory.EnumerateFileSystemEntries(sandbox.WorkspaceParent));
         Assert.StartsWith("katlang-mutants-", Path.GetFileName(workspace), StringComparison.Ordinal);
         Assert.Empty(Directory.EnumerateFileSystemEntries(workspace));
+    }
+
+    /// <summary>
+    /// Selector precedence: named mutants take precedence over groups. The scratch catalog has neither default
+    /// group (<c>hunt-gaps</c>, <c>extension</c>), so a named entry is checked and run without <c>-Groups</c>; a
+    /// <c>-Groups</c> passed beside the name, a valid group whose own entry is invalid or a group the catalog lacks,
+    /// neither adds entries nor is checked. The normal run, not only the catalog check, follows the named selection.
+    /// </summary>
+    [Fact]
+    public void NamedMutants_TakePrecedenceOverDefaultAndExplicitGroups()
+    {
+        using var sandbox = new Sandbox(SelectionCorpus);
+        var entries = sandbox.WriteCatalog(["HP-25a"], ["C#"]);
+        string[] accepted = [Verdict(NamedEntry, $"ok       {NamedGroup}  line {FixtureEditLine.ToString(CultureInfo.InvariantCulture)}")];
+
+        string[][] named =
+        [
+            ["-CheckCatalog", "-Mutants", NamedEntry],
+            ["-CheckCatalog", "-Mutants", NamedEntry, "-Groups", RefusedGroup],
+            ["-CheckCatalog", "-Mutants", NamedEntry, "-Groups", $"{RefusedGroup},{UnknownGroup}"],
+        ];
+        foreach (var arguments in named)
+        {
+            var check = sandbox.Run(arguments);
+            Assert.True(check.ExitCode == 0 && check.OutputLines.SequenceEqual(accepted), $"{string.Join(' ', arguments)}\n{check.Describe()}");
+        }
+
+        // The refused entry, named beside the valid group: only it is checked, and it is invalid.
+        var refused = sandbox.Run("-CheckCatalog", "-Mutants", entries[0], "-Groups", NamedGroup);
+        Assert.True(refused.ExitCode == 1, refused.Describe());
+        Assert.True(refused.OutputLines is [var only] && only == Verdict(entries[0], "INVALID  RequiredKillers names no case of the corpora: C#"), refused.Describe());
+
+        var run = sandbox.Run("-Mutants", NamedEntry, "-Workspace", sandbox.WorkspaceParent);
+        Assert.True(run.ExitCode != 0, run.Describe());
+        Assert.DoesNotContain("unknown group", run.StandardError, StringComparison.Ordinal);
+        Assert.Contains("git", run.StandardError, StringComparison.Ordinal);
+        var workspace = Assert.Single(Directory.EnumerateFileSystemEntries(sandbox.WorkspaceParent));
+        Assert.StartsWith("katlang-mutants-", Path.GetFileName(workspace), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The invalid inputs of each selection: an unknown mutant name is refused alone, beside a known name, in
+    /// another letter case and beside a valid group (the name still takes precedence: the group's entries do not
+    /// run instead); without a name the groups are checked, so the default groups a scratch catalog lacks and an
+    /// explicit unknown group are refused. Every refusal comes before the check prints a verdict or a run makes
+    /// its workspace.
+    /// </summary>
+    [Fact]
+    public void UnknownNamesAndGroups_AreRefused_ByTheSelectionThatUsesThem()
+    {
+        using var sandbox = new Sandbox(SelectionCorpus);
+        sandbox.WriteCatalog(["HP-25a"], ["C#"]);
+
+        (string[] Arguments, string Refusal)[] invalid =
+        [
+            (["-CheckCatalog", "-Mutants", UnknownMutant], $"unknown mutant '{UnknownMutant}'"),
+            (["-CheckCatalog", "-Mutants", $"{NamedEntry},{UnknownMutant}"], $"unknown mutant '{UnknownMutant}'"),
+            (["-CheckCatalog", "-Mutants", "Named-Cases"], "unknown mutant 'Named-Cases'"),
+            (["-CheckCatalog", "-Mutants", UnknownMutant, "-Groups", NamedGroup], $"unknown mutant '{UnknownMutant}'"),
+            (["-CheckCatalog"], "unknown group 'hunt-gaps'"),
+            (["-CheckCatalog", "-Groups", $"{NamedGroup},{UnknownGroup}"], $"unknown group '{UnknownGroup}'"),
+            (["-Mutants", UnknownMutant, "-Groups", NamedGroup, "-Workspace", sandbox.WorkspaceParent], $"unknown mutant '{UnknownMutant}'"),
+            (["-Workspace", sandbox.WorkspaceParent], "unknown group 'hunt-gaps'"),
+        ];
+        foreach (var (arguments, refusal) in invalid)
+        {
+            var result = sandbox.Run(arguments);
+            var context = $"{string.Join(' ', arguments)}\n{result.Describe()}";
+            Assert.True(result.ExitCode == 1 && result.OutputLines.Length == 0, context);
+            Assert.True(result.StandardError.Contains(refusal, StringComparison.Ordinal), context);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(sandbox.WorkspaceParent));
+        }
+    }
+
+    /// <summary>
+    /// The label rules, read off the runner's own <c>Get-GuardCases</c>: the exact label of every guard of
+    /// <see cref="LabelRulesCorpus"/>, in source order. A known divergence's three-line header names its case;
+    /// a bracket after a header's colon is source text, not a role (<c>root__l12</c>); a member's role is part
+    /// of its label (<c>sem2b/v2/sys/meta/0 [alpha-rename]</c>); a guard that refers to a program takes that
+    /// program's case, whatever header-shaped note stands above it (<c>-- R-1</c>, <c>-- Evidence: ...</c>), and
+    /// neither a trailing comment nor a string naming a later program changes that, also when the guard
+    /// continues on the next line; a standalone guard takes the header above it; an unnamed guard its line.
+    /// </summary>
+    [Fact]
+    public void GuardLabels_FollowTheCaseRules_InSourceOrder()
+    {
+        using var sandbox = new Sandbox(LabelRulesCorpus);
+        sandbox.WriteCatalog(LabelRulesCases, []);
+        var lines = LabelRulesCorpus.Split('\n');
+        var guards = Enumerable.Range(1, lines.Length).Where(line => lines[line - 1].StartsWith("#guard ", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(7, guards.Length);
+
+        var result = sandbox.RunDriver(LabelRulesDriver([]));
+        Assert.True(result.ExitCode == 0, result.Describe());
+        string[] expected =
+        [
+            .. new[] { "HP-25a", "root__l12", "sem2b/v2/sys/meta/0 [alpha-rename]", "HP-25a", "HP-25a", "exporter-example" }
+                .Select((label, index) => $"label\t{guards[index].ToString(CultureInfo.InvariantCulture)}\t{label}"),
+            $"label\t{guards[6].ToString(CultureInfo.InvariantCulture)}\t(line {guards[6].ToString(CultureInfo.InvariantCulture)})",
+        ];
+        Assert.Equal(expected, result.OutputLines.Where(static line => line.StartsWith("label\t", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// A required killer is met only by a case whose guards FAILED. HP-25a and root__l12 are both cases of the
+    /// corpus: the catalog check that loads the runner admits an entry requiring every case of
+    /// <see cref="LabelRulesCases"/>. A transcript in Lean's format then fails three guards, two of HP-25a and the
+    /// unnamed one, and the runner's own <c>Invoke-Module</c> reads it (the transcript stands in for Lean: the
+    /// test replaces only <c>Invoke-Lake</c>) and <c>Get-MissingCaseIds</c> compares the required ids with the
+    /// failing cases, as a finished run does. root__l12 and the other admitted cases are reported missing; so are
+    /// HP-25a in another letter case, prose words and the unnamed guard's line label, though that guard failed.
+    /// </summary>
+    [Fact]
+    public void RequiredKillers_AreMetOnlyByTheCasesWhoseGuardsFailed()
+    {
+        using var sandbox = new Sandbox(LabelRulesCorpus);
+        sandbox.WriteCatalog(LabelRulesCases, []);
+        var lines = LabelRulesCorpus.Split('\n');
+        var guards = Enumerable.Range(1, lines.Length).Where(line => lines[line - 1].StartsWith("#guard ", StringComparison.Ordinal)).ToArray();
+        int[] failing = [guards[3], guards[4], guards[6]];
+        var lineLabel = $"(line {guards[6].ToString(CultureInfo.InvariantCulture)})";
+        string[] notKilling = [.. LabelRulesCases.Where(static id => id != "HP-25a")];
+        string[] neverCases = ["hp-25a", "C#", "R-1", "Reason", "Evidence", lineLabel];
+        string[] required = ["HP-25a", .. notKilling, .. neverCases];
+
+        var result = sandbox.RunDriver(LabelRulesDriver(required), Transcript(failing));
+        Assert.True(result.ExitCode == 0, result.Describe());
+        Assert.Equal(
+            [Verdict(NamedEntry, $"ok       {NamedGroup}  line {FixtureEditLine.ToString(CultureInfo.InvariantCulture)}")],
+            result.OutputLines.Where(static line => line.StartsWith(NamedEntry, StringComparison.Ordinal)));
+        Assert.Equal(["module\tGuardsFailed\t3"], result.OutputLines.Where(static line => line.StartsWith("module\t", StringComparison.Ordinal)));
+        Assert.Equal(
+            [.. notKilling.Concat(neverCases).Select(static id => $"missing\t{id}")],
+            result.OutputLines.Where(static line => line.StartsWith("missing\t", StringComparison.Ordinal)));
+        Assert.Equal(["failing\tHP-25a", $"failing\t{lineLabel}"], result.OutputLines.Where(static line => line.StartsWith("failing\t", StringComparison.Ordinal)));
     }
 
     // The catalog check over one entry that requires every named id and one entry per refused id: the named
@@ -395,6 +626,26 @@ public class LeanMutationRunnerCaseLabelTests
 
         /// <summary>Runs the copied runner as a file, with the catalog last written, and waits for it.</summary>
         public RunnerRun Run(params string[] arguments)
+            => Start(["-NoProfile", "-NonInteractive", "-File", Path.GetFullPath(RunnerPath, _repository), "-Catalog", _catalog, .. arguments]);
+
+        /// <summary>
+        /// Runs <paramref name="driver"/> as a file beside the repository root and waits for it. It receives the
+        /// copied runner, the catalog last written, the root's <c>lean</c> directory, a log path and a file holding
+        /// <paramref name="transcript"/> (see <see cref="LabelRulesDriver"/>).
+        /// </summary>
+        public RunnerRun RunDriver(string driver, string transcript = "")
+        {
+            var driverPath = Path.Combine(_root, "label driver.ps1");
+            var transcriptPath = Path.Combine(_root, "lean transcript.txt");
+            File.WriteAllText(driverPath, driver.ReplaceLineEndings("\n"), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.WriteAllText(transcriptPath, transcript, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            return Start(["-NoProfile", "-NonInteractive", "-File", driverPath,
+                "-DriverRunner", Path.GetFullPath(RunnerPath, _repository), "-DriverCatalog", _catalog,
+                "-DriverLean", Path.Combine(_repository, "lean"), "-DriverLog", Path.Combine(_root, "module.log"),
+                "-DriverTranscript", transcriptPath]);
+        }
+
+        private RunnerRun Start(string[] command)
         {
             var start = new ProcessStartInfo(PowerShell.Value)
             {
@@ -404,7 +655,6 @@ public class LeanMutationRunnerCaseLabelTests
                 RedirectStandardError = true,
                 WorkingDirectory = _root,
             };
-            string[] command = ["-NoProfile", "-NonInteractive", "-File", Path.GetFullPath(RunnerPath, _repository), "-Catalog", _catalog, .. arguments];
             foreach (var argument in command)
                 start.ArgumentList.Add(argument);
 
@@ -442,12 +692,10 @@ public class LeanMutationRunnerCaseLabelTests
         {
             catalog.Append("        @{\n");
             catalog.Append($"            Name = '{name}'; Group = '{group}'; Expect = 'Killed'\n");
-            catalog.Append($"            RequiredKillers = @({string.Join(", ", requiredKillers.Select(Quote))})\n");
+            catalog.Append($"            RequiredKillers = @({string.Join(", ", requiredKillers.Select(PowerShellQuote))})\n");
             catalog.Append($"            Edits = @({FixtureEdit})\n");
             catalog.Append("        }\n");
         }
-
-        private static string Quote(string text) => "'" + text.Replace("'", "''", StringComparison.Ordinal) + "'";
 
         // The scripts of this repository run under PowerShell 7; without it this check cannot run at all.
         private static string FindPowerShell()

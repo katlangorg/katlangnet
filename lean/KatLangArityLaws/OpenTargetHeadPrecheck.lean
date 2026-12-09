@@ -43,7 +43,8 @@ when the pre-check finds nothing, the refusal itself when it refuses.
 
 The theorem compares two Lean computations. Source inspection places C#'s duplicate check in the same
 position within its name arm, and host-parent cases HP-33b, HP-33e and the dotted HP-33f exercise that
-order. The static reference head inside `openStructure` has its own lookup. HP-33c and the pre-wired
+order. The static reference head inside `openStructure` has its own lookup, judged from the reference's own level;
+its agreement with C#'s one-walk check is `openStructure_eq_noting` (`OpenStructureHeadCheck.lean`). HP-33c and the pre-wired
 host cases HP-33l, HP-33m and HP-33o compare that path across the engines.
 -/
 

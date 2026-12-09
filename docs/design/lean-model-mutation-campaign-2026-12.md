@@ -14,7 +14,9 @@ nearest-declaration specification case, the lexical order and the body admission
 2026-12-05: the catalog check in CI and the weekly campaign, section 15 the test of 2026-12-06
 that runs the case labels and the `RequiredKillers` check on every pull request, sections 16 and 17 the
 owner-parameter key fact and the `parent-lookup` rerun of 2026-12-07, section 18 the first weekly run on
-GitHub, of 2026-12-06, and section 19 the closure of gap G4 by host-parent cases on 2026-12-08. Where the two
+GitHub, of 2026-12-06, section 19 the closure of gap G4 by host-parent cases on 2026-12-08, section 20 the
+owner-parameter fact through the property access, and section 21 the runner's selector precedence and the
+retirement of the hand-run label check, both of 2026-12-08. Where the two
 disagree about the fixture, a catalog entry, a count or a duration, this note is the current one.
 
 ## 1. What had stopped working at `a345bc9a`
@@ -314,6 +316,10 @@ Until 2026-12-08 only these two witnesses detected the mutant. Since then the ho
 and HP-41b carry the same two programs through both engines, and the entry is `Killed` with them as its
 required killers (section 19).
 
+G5 (section 22) stays open, and is permanent while the C# encoder refuses activations: no corpus program can
+hold a host level that carries a runtime activation, so only the witness module detects
+`admission-incoming-check-omitted`.
+
 ## 6. Results at `a345bc9a`
 
 Measured 2026-12-03 on Windows 11, 16 logical processors, Lean 4.35.0, one run at a time, with the
@@ -605,9 +611,9 @@ label of a guard of one of the working tree's corpora (a `(line N)` label names 
 `sem2b/v2/sys/triple/meta+loop+async`, `sem2b/v2/sys/meta/0 [alpha-rename]` and `long-string`, and
 refused `C#`, `the`, `R-1`, `Every`, `root__lbt [true]`, `(line 239)`, `hp-25a`, an unknown id and a
 witness id. The stock `parent-lookup-owner-wrapper` entry now requires `HP-25a` alongside its
-original LanguageSpec killer. Run `pwsh -NoProfile -File ./scripts/test-lean-model-mutant-labels.ps1`
-for the catalog check and focused positive and negative matching checks. Section 15 describes the
-test that runs on every pull request.
+original LanguageSpec killer. The catalog check runs in CI (section 14); the label rules and the
+positive and negative matching checks run in the .NET phase, in `LeanMutationRunnerCaseLabelTests`
+(sections 15 and 21).
 
 **The same mutations.** Labels do not enter a verdict or a count. Relabelling the failing guards
 recorded by the five final runs of 2026-12-03 (`...T155854Z-22628`, `...T170149Z-27664` and the
@@ -1410,3 +1416,135 @@ and identity slot. The edit anchors, killers and witness are unchanged.
 copies, each with one guard or axiom pin inverted, failed at the edited line. The frozen-layer citation
 check, `-CheckCatalog` over every group, `MaintainedDocumentationConsistencyTests` and
 `ContinuousIntegrationPolicyTests` passed.
+
+## 21. Selector precedence and the retired label script (2026-12-08)
+
+**Selector precedence.** With a scratch catalog that lacks the default groups, a named mutant could not be
+checked or run without `-Groups`: the runner checked the default `-Groups` against the catalog before it
+selected the named entries, which ignore the groups. Reproduced at `96a7bdb8` through the normal entry
+point, with a one-entry catalog in group `scratch`: `-CheckCatalog -Mutants only-entry` and
+`-Mutants only-entry -Workspace <parent>` both ended with `unknown group 'hunt-gaps' (catalog: scratch)`.
+The rule is now the one the `-Mutants` parameter states:
+
+- Named mutants take precedence. When `-Mutants` names at least one mutant, exactly the named mutants
+  run (or are checked), an unknown name is refused, and `-Groups` takes no part: its default and a value
+  passed beside the names are neither applied nor checked.
+- Without a name, every mutant of the `-Groups` groups runs, and a group the catalog lacks is refused,
+  the default groups included.
+
+The workflows are unchanged. The weekly step passes either `-Mutants` or `-Groups`, never both, and the
+`validate.yml` check passes `-Groups`. With the stock catalog the default groups exist, so a run by name
+behaves as before.
+
+**Tests.** Two tests of `LeanMutationRunnerCaseLabelTests` run the runner over a scratch catalog with groups
+`named` and `refused`, neither of them a default group:
+
+- `NamedMutants_TakePrecedenceOverDefaultAndExplicitGroups`. `-CheckCatalog -Mutants named-cases` alone,
+  beside `-Groups refused` (a group whose entry is invalid) and beside `-Groups refused,no-such-group`
+  prints only the named entry's `ok` and exits 0. The refused entry named beside `-Groups named` is the
+  only one checked, and it is INVALID. A normal run of the named entry without `-Groups` reaches its
+  workspace and its first tool.
+- `UnknownNamesAndGroups_AreRefused_ByTheSelectionThatUsesThem`. These are refused with exit 1 before any
+  verdict or workspace: an unknown name alone, beside a known name, in another letter case (`Named-Cases`)
+  and beside a valid group, in the check and in a run; the default groups when no name is given; and an
+  explicit unknown group.
+
+**The label script retired.** `scripts/test-lean-model-mutant-labels.ps1` was run by hand. It is deleted,
+and its checks are now automated:
+
+| The script's check | Now |
+| --- | --- |
+| `-CheckCatalog` over every group of the committed catalog and corpora | the catalog check of the `validate.yml` Lean job (section 14) |
+| the exact label of each of seven guards in source order: HP-25a under a known divergence's header, `root__l12` (a bracket after the colon is source text), `sem2b/v2/sys/meta/0 [alpha-rename]` (a role suffix), a guard under the note `-- R-1` with a trailing comment naming a later program, a guard under an `-- Evidence:` note whose string names a later program and which continues on the next line, `exporter-example`, `(line 22)` | `GuardLabels_FollowTheCaseRules_InSourceOrder`, over the same fixture |
+| `Get-MissingCaseIds` over a failing subset: a valid case that did not fail, a case in another letter case, prose words and a failing guard's line label are all missing | `RequiredKillers_AreMetOnlyByTheCasesWhoseGuardsFailed` |
+| a program on a guard's continuation line, with a later program in a trailing comment | `RunWithAnInvalidRequiredKiller_IsRefusedBeforeTheWorkspaceANamedCaseReaches` (section 15), unchanged |
+
+Both new tests run a driver that dot-sources the copied runner with `-CheckCatalog -Groups named`, as the
+retired script did. The check must pass, and it leaves the runner's functions loaded. The label test prints
+`Get-GuardCases` for every guard of the fixture. The required-killer test makes the observed-failure
+distinction explicit. The catalog check first admits an entry that requires all four cases of the
+fixture, `HP-25a`, `root__l12`, `sem2b/v2/sys/meta/0 [alpha-rename]` and `exporter-example`, so all four
+are valid catalog cases. Next, a transcript in Lean's guard-failure format fails three guards: two of
+HP-25a and the unnamed one. The driver replaces only `Invoke-Lake`, so the runner's own `Invoke-Module`
+reads the transcript into the module's failing cases, `HP-25a` and `(line 22)`. `Get-MissingCaseIds` then
+compares the required ids with those failing cases, as a finished run does. It reports the three valid
+cases that did not fail as missing, and so it reports `hp-25a`, `C#`, `R-1`, `Reason`, `Evidence` and
+`(line 22)`.
+
+**Negative controls.** The test output was copied under a scratch root with `KatLang.ebnf` and the
+committed witness module and host-parent corpus, and the whole class was run once per runner variant.
+Each variant changes one line of the runner; HEAD's runner lacks only the precedence.
+
+| Runner | Failing tests |
+| --- | --- |
+| the candidate's runner, before and after the variants | none (7 of 7 pass) |
+| HEAD's runner (`96a7bdb8`) | `NamedMutants_TakePrecedenceOverDefaultAndExplicitGroups` |
+| `Invoke-Module` credits every case the module labels, not the failing ones | `RequiredKillers_AreMetOnlyByTheCasesWhoseGuardsFailed`: `root__l12` is no longer missing |
+| `Get-MissingCaseIds` matches in any letter case | the required-killer test and `RepresentativeHostParentHeaders_NameTheirCases_AndNoProseAboveAGuardNamesOne` |
+| `Get-MissingCaseIds` lets a line label satisfy a required id | the same two |
+| the trailing comment of a guard is read as code | `RunWithAnInvalidRequiredKiller_IsRefusedBeforeTheWorkspaceANamedCaseReaches`, the label test and the required-killer test |
+| a guard's continuation lines are not read | `RunWithAnInvalidRequiredKiller_IsRefusedBeforeTheWorkspaceANamedCaseReaches` |
+
+The last two rows confirm what section 15 relied on: the normal-run test is the one that pins a program
+named on a continuation line.
+
+**Limits.** The finished run's union of the failing cases of the corpora that failed guards, and the
+verdict built from it (`MeetsExpectation`, "killed, but not by ..."), still run only in a campaign. The
+transcript states Lean's guard-failure format as the runner reads it. The tests need `pwsh` on `PATH`, as
+section 15 notes.
+
+## 22. The incoming check: gap G5 (2026-12-09)
+
+**Why.** Since `99b3aa48` (owner decision of 2026-12-07, option 2) the public run checks the program as
+received, before identification: `withAdmittedProgram` runs `validateIncomingProgram`, the lift of
+`checkIncomingProgram`, which refuses a host level that carries a runtime activation with the misplaced-token
+error. Identification gives every scope level no activation, so the checks of the identified tree cannot see
+that defect. Before this change no catalog entry removed the incoming check, and neither the catalog nor the
+witness module named `checkIncomingProgram` or `validateIncomingProgram`.
+
+**The proof.** `lean/KatLangArityLaws/HostActivationRawCheck.lean` proves for every tree that the raw check
+`checkProgramAdmission` refuses a tree holding an activated host level with `hostMisplaced`, before any later
+rule (`checkProgramAdmission_of_holds`; `checkAlgorithmAdmission_of_holds` for the algorithm-level check), and
+that every refusal of the incoming check is the raw check's refusal of the same tree
+(`checkProgramAdmission_of_incoming`). The converse fails: a host token on an algorithm is misplaced with no
+activated host level. Its precedence fixture holds four defects in one tree. The raw check reports
+`hostMisplaced`, and removing the defects one at a time exposes `hostIncoherent 0`, the internal materializer
+and `explicitParamsRequireOutput`, in that order.
+
+**The entry.** `admission-incoming-check-omitted`, in group `body-admission`, deletes the line
+`validateIncomingProgram e` from `withAdmittedProgram`. Its two witnesses in `scripts/LeanMutationWitnesses.lean`
+build their host levels by hand:
+
+| Witness | Program (host-built) | Unmodified model | Without the incoming check |
+| --- | --- | --- | --- |
+| `incoming_activated_host_level_refused` | `{ 1 }` under the host level of token 4 that carries the activation 3 | the misplaced-token error | admitted, evaluates to `1` |
+| `incoming_check_before_identified_tree` | a root that opens `{ 1 }` under that level and `{ 1 }` under two different host levels of token 0, one of them declaring `P`, with output `7` | the misplaced-token error | `hostIncoherent 0` (token 0 marks two different levels), the identified tree's first violation |
+
+The last column was observed on the unmodified model by checking and running each program's identified tree,
+which is what the mutant's prefix does.
+
+**No corpus case.** Public C# hosts cannot set a scope's activation, whose setter is internal, and
+`LeanAstEncoder.EncodeScopeCore` refuses a scope that carries an owner or an activation before it assigns a
+host token. No generated corpus program can therefore hold an activated host level, and the source-language
+corpora have no host levels at all. The entry expects `Survives` and records gap G5, with both witnesses as its
+control. The gap stays open as long as the encoder refuses activations.
+
+**The measurement.** Run `lean-model-mutants-20261208T222645Z-40492` measured the entry from the catalog
+(`-Mutants admission-incoming-check-omitted`) over the working tree's corpora, with the witness module as the
+control. The baseline was clean in 740 s: model 42.2 s, specification 27.6 s, explorer 67.4 s, SEM-2C 32 s,
+host-parent imports 35.8 s and corpus 531.7 s, and witnesses 2.7 s. Other work ran on the machine at the same
+time, which accounts for the host-parent corpus's time against the 215 s of section 19. The entry
+**Survived** with 0 / 0 / 0 / 0 failing guards in 809 s. Both witnesses failed, and the entry met its
+expectation (`meets=True`). The run exited 0 with `Completed as expected.` and reported the repository and the
+copied inputs unchanged (model SHA-256 `9ACE575167DC429E0FFD80E362E4970FE61412C80809D636F0716E349B4AC6A1`, that of
+the working tree's `lean/KatLang.lean` during the run: `96a7bdb8` with this batch's edits to that point, which removed two
+theorems and changed no definition).
+
+**Catalog and cadence.** `-CheckCatalog` over the six groups accepts all 26 entries. `body-admission` stays
+out of the runner's default groups. The weekly workflow names every group, so it measures the entry from its
+next run, with its groups, schedule and budget unchanged; the first weekly run took 90.5 of the step's
+230 minutes for 25 entries (section 18).
+
+**Limits.** Only the model was mutated. No C# host can build the witnesses' programs, so the check has no
+cross-engine evidence, and C# has no activated host level to refuse. The theorem relates the raw check to the
+incoming check; it says nothing about the run that follows them.

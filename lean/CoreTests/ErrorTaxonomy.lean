@@ -45,29 +45,25 @@ partial def fine : Error -> String
   | .noMatchingBranch _ => "noMatchingBranch"
   | _ => "other"
 
-/-- Like the generated corpus runners, this runner uses `withAdmittedProgram` for the incoming check,
-    declaration identification and public admission before wiring the root. -/
-def runCountedM (e : Expr) : EvalM CountedResult :=
-  withAdmittedProgram e fun e => do
-    let ctx := { callStack := [preludeAlg] }
-    let counted <- match e with
-      | .algorithmExpr a =>
-          let wired := wireToCaller ctx a
-          if Algorithm.acceptsZeroSuppliedArguments wired then
-            evalZeroArgumentDemandOutputCounted wired ctx []
-          else
-            -- The ONE failing root step of `runResultM` (Q-42); these hand-built trees state no row facts.
-            missingRootInputs wired [] ctx
-      | _ => evalCounted e ctx []
-    -- A run value is materialized before it leaves the run (lazy collections, issue #204), exactly
-    -- as `runResultM` materializes it: a `map` / `filter` stage reads its callback only when a
-    -- position is read, so a slot without CALLABLE capability is `notAnAlgorithm` here.
-    let value <- materializeVia demandNeedRecursive counted.fst
-    pure (value, counted.snd)
+/-- One case's observation: the innermost constructor of the first error (with the `arityMismatch`
+    payload), or the root emitted count of a run that succeeds.
 
+    RUNNER BOUNDARY. Every case runs through `runCountedProgram` (`CoreTests/Common.lean`), the
+    counted public run, which takes the steps of the generated corpus runners:
+    1. the admission prefix `withAdmittedProgram`: the incoming check of the tree as received,
+       declaration identification, then the public admission check;
+    2. the root step `countedRootStep`, with no root-row facts, because a hand-built tree states none
+       (a root that still requires an input fails through `missingRootInputs`, Q-42);
+    3. materialization (lazy collections, issue #204): a `map` / `filter` stage reads its callback
+       only when a position is read, so a slot without CALLABLE capability is `notAnAlgorithm`;
+    4. the run result boundary `exportRunValue`.
+    This module keeps no export distinction: none of its programs returns a call reference, so the
+    boundary changes none of its observations. The raw runner `runRawCountedProgram`, which skips
+    steps 1 and 4, is for intermediate evaluator observations, and the public/raw contrasts are
+    pinned in `CoreTests/RootInputRows.lean` § 8. -/
 def obsFine (e : Expr) : String :=
-  match runCountedM e |>.run EvalState.empty with
-  | .ok ((_, n), _) => s!"ok n={n}"
+  match runCountedProgram e with
+  | .ok (_, n) => s!"ok n={n}"
   | .error err => s!"err {fine err}"
 
 def case_guard_callability__map_number : Expr :=

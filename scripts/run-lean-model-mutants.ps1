@@ -1,13 +1,18 @@
 [CmdletBinding()]
 param(
-    # Mutant names from the catalog. Empty: every mutant of the selected groups.
+    # Mutant names from the catalog. They take precedence over -Groups: when -Mutants names at least
+    # one mutant, exactly the named mutants run (an unknown name is an error), and -Groups, its
+    # default or a value passed beside them, is neither applied nor checked against the catalog.
+    # Empty: every mutant of the -Groups groups.
     [string[]]$Mutants = @(),
 
-    # Catalog groups to run when -Mutants is empty. "hunt-controls" (seven mutants the corpora
+    # Catalog groups to run when -Mutants names no mutant; a group the catalog lacks is then an
+    # error, the default groups included. "hunt-controls" (seven mutants the corpora
     # already killed during the 2026-11-20 hunt), "parent-lookup" (six mutants of the structural
     # parent declaration search), "lexical-order" (the order of the lexical chain's passes) and
-    # "body-admission" (the order of the body admission's refusals) are left out by default to keep
-    # the default run short; the weekly workflow names every group.
+    # "body-admission" (the order of the body admission's refusals, and the incoming check of a
+    # program as received) are left out by default to keep the default run short; the weekly
+    # workflow names every group.
     [string[]]$Groups = @("hunt-gaps", "extension"),
 
     # The mutant catalog (scripts/lean-model-mutants.psd1).
@@ -934,31 +939,34 @@ try {
         }
     }
 
-    # `pwsh -File` passes `a,b` as ONE string, so a comma-separated value is split here.
+    # The selection, and only the selection, is validated against the catalog. Named mutants take
+    # precedence: with at least one name, exactly those run, an unknown name is an error, and the
+    # groups (default or passed) take no part, so a scratch catalog without the default groups runs
+    # its named entries. Without a name, every mutant of the groups runs, and an unknown group is
+    # an error. `pwsh -File` passes `a,b` as ONE string, so a comma-separated value is split here.
     $requestedMutants = @($Mutants | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-    $requestedGroups = @($Groups | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-    foreach ($name in $requestedMutants) {
-        if ($names -cnotcontains $name) {
-            throw "unknown mutant '$name' (catalog: $($names -join ', '))"
+    if ($requestedMutants.Count -gt 0) {
+        foreach ($name in $requestedMutants) {
+            if ($names -cnotcontains $name) {
+                throw "unknown mutant '$name' (catalog: $($names -join ', '))"
+            }
         }
-    }
 
-    $knownGroups = @($all | ForEach-Object { [string]$_.Group } | Select-Object -Unique)
-    foreach ($group in $requestedGroups) {
-        if ($knownGroups -cnotcontains $group) {
-            throw "unknown group '$group' (catalog: $($knownGroups -join ', '))"
-        }
-    }
-
-    $selected = @(if ($requestedMutants.Count -gt 0) {
-        $all | Where-Object { $requestedMutants -ccontains [string]$_.Name }
+        $selected = @($all | Where-Object { $requestedMutants -ccontains [string]$_.Name })
     }
     else {
-        $all | Where-Object { $requestedGroups -ccontains [string]$_.Group }
-    })
+        $requestedGroups = @($Groups | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        $knownGroups = @($all | ForEach-Object { [string]$_.Group } | Select-Object -Unique)
+        foreach ($group in $requestedGroups) {
+            if ($knownGroups -cnotcontains $group) {
+                throw "unknown group '$group' (catalog: $($knownGroups -join ', '))"
+            }
+        }
 
-    if ($selected.Count -eq 0) {
-        throw "no mutant selected (groups: $($requestedGroups -join ', '))"
+        $selected = @($all | Where-Object { $requestedGroups -ccontains [string]$_.Group })
+        if ($selected.Count -eq 0) {
+            throw "no mutant selected (groups: $($requestedGroups -join ', '))"
+        }
     }
 
     $model = ConvertTo-Lf -Text ([System.IO.File]::ReadAllText((Join-Path $repoRoot "lean/$modelPath")))

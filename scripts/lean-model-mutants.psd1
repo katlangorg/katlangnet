@@ -16,7 +16,9 @@
 #                    lexical-order  the order of the passes of the ownership-first lexical chain
 #                                   (`lookupLexicalPropertyRaw`); opt-in like parent-lookup
 #                    body-admission the order of the refusals of the one body admission
-#                                   (`ActivatedBody.admissionError?`); opt-in like parent-lookup
+#                                   (`ActivatedBody.admissionError?`), and the incoming check that
+#                                   the public run makes before identification (`checkIncomingProgram`);
+#                                   opt-in like parent-lookup
 #                    "Opt-in" concerns the runner's default only. CI names every group: the Lean job of
 #                    .github/workflows/validate.yml runs -CheckCatalog over all of them, and
 #                    .github/workflows/lean-mutation-weekly.yml runs all of them weekly and offers each
@@ -684,6 +686,29 @@ def admissionError? (a : Algorithm) : Option Error :=
     match a.findDuplicatePropName with
     | some n => some (Error.duplicateProperty n)
     | none => conditionalValueAccessError? "conditional" a
+'@
+                }
+            )
+        }
+        @{
+            Name = 'admission-incoming-check-omitted'
+            Group = 'body-admission'
+            Rule = 'The public run checks a program AS RECEIVED, before identification gives every scope level no activation: a host level that carries a runtime activation is refused with `hostMisplaced` before the public admission check of the identified tree (`withAdmittedProgram`, `checkIncomingProgram`; owner decision of 2026-12-07, option 2; ledger E-6).'
+            Change = '`withAdmittedProgram` omits the incoming check, so the public admission check of the identified program alone admits or refuses the program.'
+            Note = 'Added 2026-12-09 (lean-model-mutation-campaign-2026-12.md, section 22). Only a host-built tree holds an activated host level. Public C# hosts cannot set an activation and `LeanAstEncoder` rejects a scope that carries one, so no corpus case can hold the witnesses'' programs and the gap is permanent. Under the mutant the first witness is admitted and returns `1`; the second also holds an incoherent host token and is refused for it, the first violation of its identified tree. `KatLangArityLaws/HostActivationRawCheck.lean` proves that the raw check refuses every tree that holds an activated host level with `hostMisplaced`.'
+            Expect = 'Survives'
+            Gap = 'G5 (lean-model-mutation-campaign-2026-12.md, section 22): no corpus program can hold a host level that carries an activation'
+            Witnesses = @('incoming_activated_host_level_refused', 'incoming_check_before_identified_tree')
+            Edits = @(
+                @{
+                    Find = @'
+def withAdmittedProgram {α : Type} (e : Expr) (run : Expr → EvalM α) : EvalM α := do
+  validateIncomingProgram e
+  let e := (identifyPropertyExpr e).run' 0
+'@
+                    Replace = @'
+def withAdmittedProgram {α : Type} (e : Expr) (run : Expr → EvalM α) : EvalM α := do
+  let e := (identifyPropertyExpr e).run' 0
 '@
                 }
             )

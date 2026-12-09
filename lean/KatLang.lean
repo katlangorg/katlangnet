@@ -8032,7 +8032,9 @@ def openNavigateWith (structureOf : Algorithm → EvalM (Algorithm × List OpenA
     `openNavigateWith`), in traversal order; a direct lookup and a non-alias admit nothing. A name head
     whose nearest declaring level declares it more than once is refused with `duplicateProperty`
     (`parentPropertyDuplicate?` over the walk `lookupLexicalDirect` is, from the reference's own level:
-    `lookupLexicalDirect_eq_walk`). C#: `Evaluator.OpenStructure`. -/
+    `lookupLexicalDirect_eq_walk`). C#: `Evaluator.OpenStructure`, whose `LookupLexicalDirect` walks once and
+    notes the duplicate; the two head checks are one function, and this walk equals the walk over C#'s
+    (`KatLangArityLaws/OpenStructureHeadCheck.lean`, `openStructure_eq_noting`, with its boundary). -/
 def openStructure : Nat → EvalCtx → Algorithm → EvalM (Algorithm × List OpenAdmission)
   | 0, _, a =>
       match a with
@@ -9102,7 +9104,8 @@ projection, and each whole-run law reaches it through the twin. The counted proj
 `vcOutput` premise is indexed by that call.
 Either kind of new accessor (`EvalRec.<name>`) also gets its registered monotonicity theorem
 `EvalRec.<name>_mono` (§ Monotonicity of the accessors) and its entries in
-`KatLangArityLaws/EvalRecAccessorMonotonicityGuards.lean`.
+`KatLangArityLaws/EvalRecAccessorMonotonicityGuards.lean`. Without them the `KatLangArityLaws`
+build fails in `KatLangArityLaws/EvalRecAccessorMonotonicityCoverage.lean`, naming the accessor.
 
 PLAIN/COUNTED OWNERSHIP: for every plain/counted evaluator pair the COUNTED
 implementation is canonical and the plain implementation is its value
@@ -11060,28 +11063,6 @@ theorem servingDetached_complete {α : Type} (owners : List Nat) (m : EvalM α) 
       · simp only [hi, Bool.false_eq_true, ↓reduceIte]
       · simp only [hi, Bool.false_eq_true, ↓reduceIte]
 
-/-- Serving a detached evaluation (ledger R-1) is monotone in the evaluation: only it depends on the
-    evaluator answer, and the two writes around it are steps of the input records. -/
-@[partial_fixpoint_monotone] theorem monotone_servingDetached {α γ : Type} [Lean.Order.PartialOrder γ]
-    (owners : List Nat) (f : γ → EvalM α) (h : Lean.Order.monotone f) :
-    Lean.Order.monotone (fun x => servingDetached owners (f x)) := by
-  unfold servingDetached
-  refine Lean.Order.monotone_bind EvalM (fun _ => get) _ (Lean.Order.monotone_const _) ?_
-  refine Lean.Order.monotone_of_monotone_apply _ (fun entered => ?_)
-  refine Lean.Order.monotone_bind EvalM _ _ (Lean.Order.monotone_const _) ?_
-  refine Lean.Order.monotone_of_monotone_apply _ (fun _ => ?_)
-  exact Lean.Order.monotone_bind EvalM (fun x => evalAttempt (f x)) _ (monotone_evalAttempt f h)
-    (Lean.Order.monotone_const _)
-
-/-- The reuse of a retained cell (ledger R-1) is monotone in its channel: only the channel depends on
-    the evaluator answer; the judgment before it is a step of the input records. -/
-@[partial_fixpoint_monotone] theorem monotone_reuseRetainedCell {α γ : Type} [Lean.Order.PartialOrder γ]
-    (cell : Nat) (ctx : EvalCtx) (f : γ → EvalM α) (h : Lean.Order.monotone f) :
-    Lean.Order.monotone (fun x => reuseRetainedCell cell ctx (f x)) := by
-  unfold reuseRetainedCell
-  refine Lean.Order.monotone_bind EvalM _ _ (Lean.Order.monotone_const _) ?_
-  exact Lean.Order.monotone_of_monotone_apply _ (fun _ => monotone_servingDetached ctx.servingOwners f h)
-
 @[partial_fixpoint_monotone] theorem monotone_normalizeIncomplete {α γ : Type} [Lean.Order.PartialOrder γ]
     (f : γ → EvalM α) (h : Lean.Order.monotone f) :
     Lean.Order.monotone (fun x => (f x).normalizeIncomplete) := by
@@ -11810,6 +11791,9 @@ def EvalRec.bindingChannels (rec : EvalRec) : NeedChannels :=
     A new public call accessor or derived answer needs its registered theorem here and
     both checks in `KatLangArityLaws/EvalRecAccessorMonotonicityGuards.lean`. That module
     imports only `KatLang` and checks tactic lookup and the type of each named theorem.
+    `KatLangArityLaws/EvalRecAccessorMonotonicityCoverage.lean` reads the accessors from the
+    declarations here and fails the `KatLangArityLaws` build, naming the accessor, when one
+    lacks its theorem, its registration or either check.
     The callback records above have separate laws in `KatLangArityLaws/EvaluatorCore.lean`:
     `planRoute_mono` covers the route and `bindingCaps_mono` covers the binding capabilities. -/
 
