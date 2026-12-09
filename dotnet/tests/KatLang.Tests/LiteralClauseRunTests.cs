@@ -875,44 +875,52 @@ public class LiteralClauseRunTests
     }
 
     [Fact]
-    public void ATableRead_AllocatesWhatTheOrderedRouteAllocates_AndItsIndexOnce()
+    public void ATableRead_AllocatesWhatTheOrderedRouteAllocates_AndItsIndexOnce_GcIsolatedChild()
     {
-        // The index is the only addition, built once per run; nothing is allocated per call. Its own allocation is
-        // measured by building it from the same heads, and the two runs may differ from that by the counter's
-        // allocation quantum (~8 KB under a background GC) in either direction, which the bounds allow three times
-        // over. (Twice over until November 2026: a run of this program allocates about 40% more since a mapped
-        // position is a cell read on demand, issue #204, and at exactly this call count the two windows then sit
-        // two quanta apart — measured: the index's 51,232 bytes at 512 and at 2,048 calls, 16,384 fewer at 1,024.)
+        if (!GcIsolatedAllocation.EnterChild())
+            return;
+
+        // Each pass reads every literal and the same number of misses. Write the keys into the program
+        // before measuring: materializing range() inside a window can refill shared ArrayPool buffers
+        // after a blocking GC, even in this child. The ordered and indexed routes run the same program.
         const int Size = 512;
-        var source = $"{Table("T", Size, Int, Int)}\nT(k) = -1\nrange(0, {2 * Size - 1}).map{{T(x)}}.sum";
-        var expr = Program(source, null);
-        long Best(Func<long> measure)
-        {
-            for (var i = 0; i < 3; i++) measure();
-            var best = long.MaxValue;
-            for (var i = 0; i < 5; i++) best = Math.Min(best, measure());
-            return best;
-        }
-        long Run(bool ordered)
+        var table = Table("T", Size, Int, Int) + "\nT(k) = -1";
+        var keys = string.Join(", ", Enumerable.Range(0, 2 * Size).Select(Int));
+        var heads = Heads(Enumerable.Range(0, Size).Select(static i => (Pattern)new Pattern.LitInt(i)).Append(new Pattern.Bind("k")));
+
+        static long Run(Expr read, bool ordered, int expectedSum)
         {
             using var seam = ordered ? OrderedClauseDispatchTestSeam.Activate() : null;
             var before = GC.GetAllocatedBytesForCurrentThread();
-            var (result, _) = Evaluator.RunCountedObserved(expr);
+            var (result, _) = Evaluator.RunCountedObserved(read);
             var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
             Assert.True(result.IsOk);
+            Assert.Equal((Decimal128)expectedSum, Assert.IsType<Result.Atom>(result.Value.Value).Value);
             return allocated;
         }
-        var heads = Heads(Enumerable.Range(0, Size).Select(static i => (Pattern)new Pattern.LitInt(i)).Append(new Pattern.Bind("k")));
-        var index = Best(() =>
+
+        for (var passes = 1; passes <= 2; passes++)
         {
+            var input = string.Join(", ", Enumerable.Repeat(keys, passes));
+            var read = Program($"{table}\n[{input}].map{{T(x)}}.sum", null);
+            var expectedSum = passes * (Size * (Size - 1) / 2 - Size);
+
+            // Exercise both paths (including the ordered seam and the index builder) before counting.
+            Run(read, ordered: true, expectedSum);
+            Run(read, ordered: false, expectedSum);
             var before = GC.GetAllocatedBytesForCurrentThread();
-            Assert.NotNull(Evaluator.PrepareLiteralClauseRuns(heads, CancellationToken.None));
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        });
-        var indexed = Best(() => Run(ordered: false));
-        var ordered = Best(() => Run(ordered: true));
-        Assert.InRange(index, Size * 24, Size * 200);
-        Assert.InRange(indexed - ordered - index, -24 * 1024, 24 * 1024);
+            var runs = Evaluator.PrepareLiteralClauseRuns(heads, CancellationToken.None);
+            var index = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.NotNull(runs);
+            Assert.InRange(index, Size * 24, Size * 200);
+
+            var ordered = Run(read, ordered: true, expectedSum);
+            var indexed = Run(read, ordered: false, expectedSum);
+            Assert.True(indexed - ordered == index,
+                $"{2 * Size * passes} table calls: indexed {indexed}, ordered {ordered}, addition {indexed - ordered}, expected one index of {index} bytes.");
+        }
+
+        GcIsolatedAllocation.Complete();
     }
 
     // ── 10. the programs the Lean model shares ───────────────────────────────────────────────────
