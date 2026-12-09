@@ -179,7 +179,7 @@ public class SuccessfulTransportPublicationTests
     private static string LoopSetup(string text) => text.Replace("[Cap(v).Algorithm(5)]", "[repeat(v, 1)]", StringComparison.Ordinal);
 
     // The served row B(2) under Sel and its ifs, then the exported Q whose detached evaluation refuses F(1)'s y (the property
-    // frame of a detached-input refusal, 2026-12-08: `Evaluator.FrameDetachedParameterRefusal`).
+    // frame of a detached-input refusal, 2026-12-08: `Evaluator.FrameDetachedInputRefusal`).
     private static readonly string[] Rows = ["call(B)", "call(if)", "call(if)", "call(if)", "property(Q)"];
 
     // ── Public outcomes and diagnostics: unchanged ─────────────────────────────────────────────────────

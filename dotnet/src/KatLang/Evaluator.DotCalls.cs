@@ -393,8 +393,8 @@ public static partial class Evaluator
             // SELECTION), before the access check.
             if (duplicated)
                 return new EvalError.DuplicateProperty(edge.Name) { Span = edge.Span };
-            if (!IsAccessibleFrom(member, receiver, ctx))
-                return LocalOnlyPropertyError(OpenExprName(edge.Target), member) with { Span = edge.Span };
+            if (!IsAccessibleFrom(member, receiver, ctx, out var detachedOwner))
+                return LocalOnlyPropertyError(OpenExprName(edge.Target), member, detachedOwnerSerial: detachedOwner) with { Span = edge.Span };
 
             var wired = ChildOfInContext(receiver, member.Value, ctx);
             if (wired is Algorithm.Alias)
@@ -561,8 +561,8 @@ public static partial class Evaluator
                     return new EvalError.DuplicateProperty(dotCall.Name);
                 // Selection is by declaration (structural access ignores `public`); the member's
                 // accessibility from THIS site is decided afterwards.
-                if (!IsAccessibleFrom(prop, receiver, ctx, noteAdmission))
-                    return LocalOnlyPropertyError(OpenExprName(dotCall.Target), prop);
+                if (!IsAccessibleFrom(prop, receiver, ctx, out var detachedOwner, noteAdmission))
+                    return LocalOnlyPropertyError(OpenExprName(dotCall.Target), prop, detachedOwnerSerial: detachedOwner);
                 member = prop;
                 return null;
             }

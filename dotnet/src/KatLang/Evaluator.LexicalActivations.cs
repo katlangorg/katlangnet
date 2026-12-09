@@ -894,7 +894,8 @@ public static partial class Evaluator
     /// by its declaration's path (<see cref="EnclosingCallDescription"/>; never the activation's runtime
     /// identity). The refusal also records that activation's serial on the terminal
     /// (<see cref="EvalError.UnknownName.DetachedOwnerSerial"/>), so the exported property whose evaluation
-    /// detached it can add its own name as the error leaves it (<see cref="FrameDetachedParameterRefusal"/>).
+    /// detached it — an exported property's read or an exported runtime alias's row — can add its own name as the
+    /// error leaves it (<see cref="FrameDetachedInputRefusal"/>).
     /// Kind, payload and span are those of the plain refusal. Decided again here, on the failure path
     /// only, from the same context the operation used (only its need tier was replaced, which the lookup
     /// does not read): the owner is the level the lookup found (<see cref="RequiredParameterOwner"/> from

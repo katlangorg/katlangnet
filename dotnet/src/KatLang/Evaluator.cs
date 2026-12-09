@@ -663,17 +663,25 @@ public static partial class Evaluator
     /// and so is an <c>open</c> target's path step, which the resolution reports with the activations it used
     /// (<see cref="AdmitsOpenTargetStep"/>, <see cref="OpenTargetAdmission"/>; ledger R-1, the <c>open</c>-target rule).
     /// Lean: <c>admitMember?</c> (verdict <c>memberAccessible?</c>; <c>noteMemberAccess</c> of its evidence at the noting callers).
+    /// <para>A REFUSED access reports the detached activation that refused it (<paramref name="detachedOwner"/>,
+    /// or 0 — also for every admitted access): the first required owner activation the site detaches
+    /// (<see cref="AccessOwnersUsable"/>), or the owner a served detached evaluation refuses to a retained cell
+    /// (<see cref="AliasCellInputs.AdmitMemberAccess"/>). Every site that builds the access refusal records it
+    /// (<see cref="LocalOnlyPropertyError"/>), so the exported property whose evaluation detached that activation
+    /// names itself (<see cref="FrameDetachedInputRefusal"/>). Diagnostic only, with no Lean counterpart: the
+    /// verdict is the law's, whatever is reported.</para>
     /// </summary>
-    internal static bool IsAccessibleFrom(Property member, Algorithm container, EvalCtx ctx, bool noteAdmission = true)
+    internal static bool IsAccessibleFrom(Property member, Algorithm container, EvalCtx ctx, out long detachedOwner, bool noteAdmission = true)
     {
+        detachedOwner = 0;
         if (IsExported(member))
             return true;
 
         // Record all owners only after every access check succeeds (Lean: the evidence of admitMember?).
         var record = noteAdmission ? ctx.InputRecord : null;
-        if (!AccessOwnersUsable(member, container, ctx, record is not null, out var used))
+        if (!AccessOwnersUsable(member, container, ctx, record is not null, out var used, out detachedOwner))
             return false;
-        return record is null || record.AdmitMemberAccess(used);
+        return record is null || record.AdmitMemberAccess(used, out detachedOwner);
     }
 
     /// <summary>
@@ -682,23 +690,31 @@ public static partial class Evaluator
     /// notes nothing, and for an admitted local-only step the owner activations the access used
     /// (<paramref name="used"/>; null for an access that used none — an exported step). The resolution keeps them
     /// with its result (<see cref="OpenStructureChase.Admit"/>); the evaluation that consumes a selection made
-    /// through the level notes them (<see cref="AdmitOpenAccess"/>).
+    /// through the level notes them (<see cref="AdmitOpenAccess"/>). A refused step reports the detached activation
+    /// that refused it (<paramref name="detachedOwner"/>, or 0), as <see cref="AccessOwnersUsable"/> does.
     /// </summary>
-    private static bool AdmitsOpenTargetStep(Property member, Algorithm container, EvalCtx ctx, out List<long>? used)
+    private static bool AdmitsOpenTargetStep(Property member, Algorithm container, EvalCtx ctx, out List<long>? used, out long detachedOwner)
     {
         used = null;
-        return IsExported(member) || AccessOwnersUsable(member, container, ctx, collect: true, out used);
+        detachedOwner = 0;
+        return IsExported(member) || AccessOwnersUsable(member, container, ctx, collect: true, out used, out detachedOwner);
     }
 
     /// <summary>
     /// THE OWNER WALK of the member-accessibility law for a non-exported member (<see cref="IsAccessibleFrom"/>):
     /// whether every owner the member's capture requirements name is the same declaration and a usable activation
     /// on the site's lexical chain, and, when <paramref name="collect"/>, the serials of those activations, in
-    /// requirement order (the evidence of Lean <c>admitMember?</c>; null when none was collected).
+    /// requirement order (the evidence of Lean <c>admitMember?</c>; null when none was collected). When the walk
+    /// refuses because the site DETACHES a required owner's activation, <paramref name="detachedOwner"/> is that
+    /// activation's serial — the first such owner in requirement order — and 0 for every other verdict (an owner
+    /// that is missing, has no activation, or is not on the site's lexical chain). Diagnostic only
+    /// (<see cref="EvalError.LocalOnlyProperty.DetachedOwnerSerial"/>): the checks and their order are unchanged.
     /// </summary>
-    private static bool AccessOwnersUsable(Property member, Algorithm container, EvalCtx ctx, bool collect, out List<long>? used)
+    private static bool AccessOwnersUsable(
+        Property member, Algorithm container, EvalCtx ctx, bool collect, out List<long>? used, out long detachedOwner)
     {
         used = null;
+        detachedOwner = 0;
         if (member.Exposure != PropertyExposure.LocalOnlyCapturedAncestorParameters || ctx.Head is null)
             return false;
 
@@ -712,9 +728,14 @@ public static partial class Evaluator
                     owner = owner.Parent;
                 if (requirement.OwnerDepth < 0 || owner is null
                     || !ScopeBindsParameter(owner, requirement.Name)
-                    || owner.Activation is not { } activation
-                    || IsDetached(activation, ctx)
-                    || !LexicalChainContains(ctx, owner))
+                    || owner.Activation is not { } activation)
+                    return false;
+                if (IsDetached(activation, ctx))
+                {
+                    detachedOwner = activation.Serial;
+                    return false;
+                }
+                if (!LexicalChainContains(ctx, owner))
                     return false;
                 if (collect)
                     (used ??= []).Add(activation.Serial);
@@ -724,9 +745,14 @@ public static partial class Evaluator
         foreach (var name in member.RequiredAncestorParameters)
         {
             if (RequiredParameterOwner(declaringScope, name) is not { } owner
-                || owner.Activation is not { } activation
-                || IsDetached(activation, ctx)
-                || !LexicalChainContains(ctx, owner))
+                || owner.Activation is not { } activation)
+                return false;
+            if (IsDetached(activation, ctx))
+            {
+                detachedOwner = activation.Serial;
+                return false;
+            }
+            if (!LexicalChainContains(ctx, owner))
                 return false;
             if (collect)
                 (used ??= []).Add(activation.Serial);
@@ -1892,8 +1918,8 @@ public static partial class Evaluator
                 if (repeated)
                     return new EvalError.DuplicateProperty(edge.Name) { Span = edge.Span };
 
-                if (!AdmitsOpenTargetStep(member, receiver, ctx, out var used))
-                    return LocalOnlyPropertyError(OpenExprName(edge.Target), member) with { Span = edge.Span };
+                if (!AdmitsOpenTargetStep(member, receiver, ctx, out var used, out var detachedOwner))
+                    return LocalOnlyPropertyError(OpenExprName(edge.Target), member, detachedOwnerSerial: detachedOwner) with { Span = edge.Span };
                 // An admitted step that used activations is an admission of the target (ledger R-1).
                 if (used is not null)
                     chase!.Admit(used, edge, member, site);
@@ -2113,9 +2139,10 @@ public static partial class Evaluator
 
         internal sealed record Step(List<long> Serials, Expr.DotCall Edge, Property Member, Expr Site) : OpenTargetAdmission(Site)
         {
-            internal EvalError Refusal(OpenTargetAdmission occurrence)
+            internal EvalError Refusal(OpenTargetAdmission occurrence, long detachedOwner)
             {
-                var step = LocalOnlyPropertyError(OpenExprName(Edge.Target), Member) with { Span = Edge.Span ?? occurrence.Site.Span };
+                var step = LocalOnlyPropertyError(OpenExprName(Edge.Target), Member, detachedOwnerSerial: detachedOwner)
+                    with { Span = Edge.Span ?? occurrence.Site.Span };
                 return new EvalError.WithContext(CtxOpen(occurrence.Open), step) { Span = step.Span };
             }
         }
@@ -3001,8 +3028,8 @@ public static partial class Evaluator
         if (second < 0)
         {
             var hit = level[first];
-            if (!IsAccessibleFrom(binding!, hit.Lib, ctx, noteAdmission: false))
-                return LocalOnlyPropertyError(hit.DisplayName, binding!);
+            if (!IsAccessibleFrom(binding!, hit.Lib, ctx, out var detachedOwner, noteAdmission: false))
+                return LocalOnlyPropertyError(hit.DisplayName, binding!, detachedOwnerSerial: detachedOwner);
 
             return EvalResult<ResolvedLexicalProperty?>.Ok(
                 new ResolvedLexicalProperty(
@@ -3022,10 +3049,21 @@ public static partial class Evaluator
     /// The ONE constructor of the captured-member refusal, carrying the required names for the report. Every
     /// access refusal has the default <paramref name="reason"/>; only the retained alias's reuse refusal
     /// (<see cref="AliasCellInputs.Refusal"/>) passes <see cref="LocalOnlyPropertyReason.NamedAliasReuse"/>.
+    /// A refusal a DETACHED activation caused passes that activation's serial
+    /// (<paramref name="detachedOwnerSerial"/>, <see cref="EvalError.LocalOnlyProperty.DetachedOwnerSerial"/>;
+    /// diagnostic only, never compared): a local-only READ keyed on it (<see cref="DetachedLocalOnlyRead"/>), an
+    /// ACCESS whose required owner it is (<see cref="IsAccessibleFrom"/>,
+    /// <see cref="AdmitsOpenTargetStep"/>) and a retained alias's REUSE by a reader that detaches it
+    /// (<see cref="AliasCellInputs.Refusal"/>). Every other refusal passes 0.
     /// </summary>
     private static EvalError.LocalOnlyProperty LocalOnlyPropertyError(string objectDesc, Property member,
-        LocalOnlyPropertyReason reason = LocalOnlyPropertyReason.Exposure)
-        => new(objectDesc, member.Name, member.Exposure) { RequiredParameters = member.RequiredAncestorParameters, Reason = reason };
+        LocalOnlyPropertyReason reason = LocalOnlyPropertyReason.Exposure, long detachedOwnerSerial = 0)
+        => new(objectDesc, member.Name, member.Exposure)
+        {
+            RequiredParameters = member.RequiredAncestorParameters,
+            Reason = reason,
+            DetachedOwnerSerial = detachedOwnerSerial,
+        };
 
     /// <summary>
     /// Lean: lookupInParentsStructuralProperty. The BINDING lookup of the parent chain, the half of
@@ -3249,9 +3287,9 @@ public static partial class Evaluator
         var open = resolved.Open!;
         if (open.HasTargetAdmissions && AdmitOpenTargetSteps(open, record, ctx, observed) is { } refusal)
             return refusal;
-        return IsAccessibleFrom(resolved.Binding, resolved.Owner.Algorithm!, ctx)
+        return IsAccessibleFrom(resolved.Binding, resolved.Owner.Algorithm!, ctx, out var detachedOwner)
             ? EvalResult<ResolvedLexicalProperty>.Ok(resolved)
-            : LocalOnlyPropertyError(open.Provider, resolved.Binding);
+            : LocalOnlyPropertyError(open.Provider, resolved.Binding, detachedOwnerSerial: detachedOwner);
     }
 
     /// <summary>
@@ -3303,10 +3341,10 @@ public static partial class Evaluator
             var step = (OpenTargetAdmission.Step)entry;
             ctx.Observations?.RecordOpenTargetAdmissionNote();
             observed?.RecordNote(step, occurrence ?? step);
-            if (!record.AdmitMemberAccess(step.Serials))
+            if (!record.AdmitMemberAccess(step.Serials, out var detachedOwner))
             {
                 observed?.RecordTargetRefusal();
-                return step.Refusal(occurrence ?? step);
+                return step.Refusal(occurrence ?? step, detachedOwner);
             }
         }
     }
@@ -3364,7 +3402,7 @@ public static partial class Evaluator
         OpenSelectionObservations.AttributedLookup? lookup)
     {
         var open = resolved.Open!;
-        AdmitsOpenTargetStep(resolved.Binding, resolved.Owner.Algorithm!, ctx, out var memberSerials);
+        AdmitsOpenTargetStep(resolved.Binding, resolved.Owner.Algorithm!, ctx, out var memberSerials, out _);
         var steps = new List<ObservedOpenTargetStep>();
         var max = observer.MaxStepsPerConsumption;
         var complete = ExpandOpenTargetAdmissions(open.Earlier, steps, max);
@@ -3993,8 +4031,8 @@ public static partial class Evaluator
             if (!prop.IsPublic)
                 return new EvalError.NotPublicProperty(OpenExprName(target), propName);
 
-            if (!AdmitsOpenTargetStep(prop, targetResult.Value, ctx, out var used))
-                return LocalOnlyPropertyError(OpenExprName(target), prop);
+            if (!AdmitsOpenTargetStep(prop, targetResult.Value, ctx, out var used, out var detachedOwner))
+                return LocalOnlyPropertyError(OpenExprName(target), prop, detachedOwnerSerial: detachedOwner);
             if (used is not null)
                 (chase ??= new OpenStructureChase()).Admit(used, step, prop, site);
 

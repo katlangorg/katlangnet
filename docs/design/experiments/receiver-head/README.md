@@ -193,7 +193,10 @@ forced calibration differed).
 Lean's diagnostic for W is `localOnlyProperty "Box" "Mk"
 (localCapturedAncestorParams ["y"])` under the frames `call to B`, three `call
 to if` and `dotCall .Mk of Box`. C# reports the same payload and frames and
-locates the call at 10:28–10:37. `HeldMemberCallExecutionTests` checks that span
+locates the call at 10:28–10:37. Since 2026-12-09 C# also adds a frame of its
+own, `property Q`, directly above the member access: the exported property whose
+detached evaluation is refused names itself (diagnostics only; Lean renders no
+such frame). `HeldMemberCallExecutionTests` checks that span
 and the order and outcome of the direct `Mk` reads for W, WC1 and WC2. A repeated invocation of
 one held call (`[v]` → `[Cap(v).Invoke()]`, `Cap(v).Arguments.count` →
 `Cap(v).Invoke()`) is admitted at its attached execution in `A(1)` and refused

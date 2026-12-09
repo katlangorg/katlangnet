@@ -2034,7 +2034,7 @@ public static partial class Evaluator
         try
         {
             var result = await EvaluateZeroArgPropertyResultAsync(resolvedAlgorithm, detached, values).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-            return result.IsError ? FrameDetachedParameterRefusal(result.Error, propertyName, resolvedAlgorithm) : result;
+            return result.IsError ? FrameDetachedInputRefusal(result.Error, propertyName, resolvedAlgorithm) : result;
         }
         finally { detached.Budget.ExitServing(); }
     }

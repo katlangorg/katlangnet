@@ -10,7 +10,9 @@ namespace KatLang.Tests;
 /// of that execution, and a refusal there ends the call before its arguments are prepared or the member is dispatched.
 /// The public entry points run without an observer. The host-parent differential checks the same programs (HP-25o…t)
 /// against Lean. <c>KatLangEngine.Run</c> and <c>KatLangEngine.RunAsync</c> must report the refusal
-/// with the structure, frames and location of Lean's <c>localOnlyProperty "Box" "Mk" (localCapturedAncestorParams ["y"])</c>.
+/// with the structure, frames and location of Lean's <c>localOnlyProperty "Box" "Mk" (localCapturedAncestorParams ["y"])</c>,
+/// and one frame more, which Lean's error does not carry: the exported <c>Q</c>, whose detached evaluation demanded
+/// the held call, names itself (<c>Evaluator.FrameDetachedInputRefusal</c>; C# diagnostics only, Option 1 of 2026-12-09).
 /// The programs are the tracked replay's witness W (<c>docs/design/experiments/receiver-head/witness.kat</c>) and its
 /// one-edit variants.
 /// </summary>
@@ -23,8 +25,16 @@ public class HeldMemberCallExecutionTests
         "while evaluating call to if", "while evaluating dotCall .Mk of Box",
     ];
 
+    // The C#-only frame of the exported property whose evaluation detached F(1): below the three `if` frames that
+    // selected Q, above everything Q's evaluation demanded.
+    private const string DetachedReaderFrame = "while evaluating property Q";
+
+    // The C# chain: Lean's frames with Q's frame where Q's evaluation starts.
+    private static readonly string[] ExpectedFrames = [.. LeanFrames[..4], DetachedReaderFrame, LeanFrames[4]];
+
     private const string MkRefusalMessage =
         "while evaluating call to B: while evaluating call to if: while evaluating call to if: while evaluating call to if: "
+        + DetachedReaderFrame + ": "
         + "Property 'Mk' on `Box` is local-only because it depends on parameter 'y', and a required owner activation is "
         + "unavailable in this lexical context.";
 
@@ -55,7 +65,7 @@ public class HeldMemberCallExecutionTests
     /// W: <c>A(1)</c> inspects the held <c>Box.Mk(5)</c>'s argument count while <c>F(1)</c> is attached, which selects
     /// <c>Mk</c>; <c>B(2)</c>'s exported <c>Q</c> then demands <c>P[0]</c>, whose VALUE executes the held call while the run
     /// serves the detached <c>F(1)</c>. That execution's own selection of <c>Mk</c> is refused, with Lean's payload, Lean's
-    /// frames and the held call's location — on the synchronous and the asynchronous entry alike.
+    /// frames around <c>Q</c>'s own and the held call's location — on the synchronous and the asynchronous entry alike.
     /// </summary>
     [Fact]
     public async Task Witness_IsRefusedAtTheExecutionsSelectionOfTheHeldMember()
@@ -66,7 +76,7 @@ public class HeldMemberCallExecutionTests
         var program = new Expr.AlgorithmExpr(SourceProvenance.ParseValid(W).Root);
         var suspended = await RunSuspending(program);
         Assert.True(suspended.IsError);
-        Assert.Equal(LeanFrames, Frames(suspended.Error));
+        Assert.Equal(ExpectedFrames, Frames(suspended.Error));
         var refusal = Assert.IsType<EvalError.LocalOnlyProperty>(suspended.Error.UnwrapContext());
         Assert.Equal(("Box", "Mk"), (refusal.ObjectDesc, refusal.PropertyName));
     }
@@ -149,7 +159,7 @@ public class HeldMemberCallExecutionTests
     /// <summary>
     /// ONE ACCESS CHECK PER EXECUTION, NOT PER PLAN. The repeated invocation runs the same held call twice through
     /// <c>Invoke()</c>: at <c>A(1)</c>, attached, it is admitted and returns 6; under <c>Q</c> its second execution selects
-    /// <c>Mk</c> again and is refused, inside the <c>Invoke</c> frame. Had the first execution's selection been kept for the
+    /// <c>Mk</c> again and is refused, inside the <c>Invoke</c> frame, which <c>Q</c>'s frame encloses. Had the first execution's selection been kept for the
     /// plan, the run would return <c>S[7, L[6], L[6], 6, 6]</c>, as it does when both executions are attached.
     /// </summary>
     [Fact]
@@ -162,7 +172,7 @@ public class HeldMemberCallExecutionTests
             Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
             Assert.Equal(HeldCall, error.Span);
             AssertMkPayload(error);
-            Assert.Equal([.. LeanFrames[..4], "while evaluating dotCall .Invoke of Cap(...)", LeanFrames[4]], Frames(error.Source!));
+            Assert.Equal([.. LeanFrames[..4], DetachedReaderFrame, "while evaluating dotCall .Invoke of Cap(...)", LeanFrames[4]], Frames(error.Source!));
         }
 
         var attached = AttachedLast(source);
@@ -239,7 +249,7 @@ public class HeldMemberCallExecutionTests
         Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
         Assert.Equal(HeldCall, error.Span);
         AssertMkPayload(error);
-        Assert.Equal(LeanFrames, Frames(error.Source!));
+        Assert.Equal(ExpectedFrames, Frames(error.Source!));
         Assert.Equal(MkRefusalMessage, error.Message);
     }
 

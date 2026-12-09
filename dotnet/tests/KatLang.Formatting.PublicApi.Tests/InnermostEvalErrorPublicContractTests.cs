@@ -33,8 +33,11 @@ public sealed class InnermostEvalErrorPublicContractTests
     private const string UnnamedAliasMessage =
         "Cannot reuse the binding of an unnamed alias here because it depends on an input from an enclosing call.";
 
+    // The frames, outermost first: the row's call, the two selections, and the exported property P of F, whose
+    // detached evaluation is the refused reader and names itself.
     private const string NestedAliasMessage =
-        "while evaluating call to B: while evaluating call to if: while evaluating call to if: " + UnnamedAliasMessage;
+        "while evaluating call to B: while evaluating call to if: while evaluating call to if: "
+        + "while evaluating property P: " + UnnamedAliasMessage;
 
     [Fact]
     public async Task NestedAliasRefusal_IsTheOriginalRefusalBeneathEveryFrame_OnBothEngineRoutes()

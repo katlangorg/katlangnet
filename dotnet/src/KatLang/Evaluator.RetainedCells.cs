@@ -88,13 +88,18 @@ public static partial class Evaluator
         /// <see cref="LocalOnlyPropertyReason.Exposure"/>.
         /// Built when it is reported, from the alias the cell's row was entered under (the head
         /// of the row's context), so the record keeps no reference of its own to it.
+        /// <paramref name="detachedOwner"/> is the detached activation the judgment found
+        /// (<see cref="Admit"/>; <see cref="EvalError.LocalOnlyProperty.DetachedOwnerSerial"/>, diagnostic only), so the
+        /// exported property whose evaluation detached it names itself (<see cref="FrameDetachedInputRefusal"/>);
+        /// 0 for a refusal that is only described, never reported.
         /// </summary>
-        internal EvalError Refusal()
+        internal EvalError Refusal(long detachedOwner = 0)
             => Cell?.Suspension?.Caller.Head is Algorithm.Alias alias && AliasOwnProperty(alias, _budget) is { } property
-                ? LocalOnlyPropertyError(DetachedReuseDescription, property, LocalOnlyPropertyReason.NamedAliasReuse)
+                ? LocalOnlyPropertyError(DetachedReuseDescription, property, LocalOnlyPropertyReason.NamedAliasReuse, detachedOwner)
                 : new EvalError.LocalOnlyProperty(DetachedReuseDescription, UnnamedAliasName, PropertyExposure.LocalOnlyConditionalAlgorithm)
                 {
                     Reason = LocalOnlyPropertyReason.UnnamedAliasReuse,
+                    DetachedOwnerSerial = detachedOwner,
                 };
 
         /// <summary>
@@ -111,11 +116,13 @@ public static partial class Evaluator
         }
 
         // Accessibility has already checked every requirement. Commit the reads as one operation,
-        // so a later owner's refusal cannot leave a prefix on the retained cell.
-        internal bool AdmitMemberAccess(List<long>? owners)
+        // so a later owner's refusal cannot leave a prefix on the retained cell. A refused access reports the
+        // owner that refused it (`refused`, else 0): the first one, in requirement order, that a served
+        // detached evaluation detaches.
+        internal bool AdmitMemberAccess(List<long>? owners, out long refused)
         {
             lock (_budget.RetainedCellGate)
-                return _inputs.TakeReads(owners, _budget.ServingDetached);
+                return _inputs.TakeReads(owners, _budget.ServingDetached, out refused);
         }
 
         /// <summary>
@@ -128,16 +135,18 @@ public static partial class Evaluator
         /// the reader's record, lands among the owners detached by a reader admitted there while that is served (then none is taken);
         /// else every recorded read becomes the reader's record's read and the reader is ADMITTED — its
         /// detached owners join the recorded reader owners, and subsequent reads propagate to the reader. One step
-        /// under the gate.
+        /// under the gate. A refusal records the detached activation it found (<see cref="Refusal"/>): the
+        /// recorded read the reader detaches, or the one refused in the reader's record — the innermost such
+        /// call when there are several, so the report does not depend on the order the reads were recorded in.
         /// </summary>
         internal EvalError? Admit(long detachedBefore, DetachedOwnerSet? owners, AliasCellInputs? reader)
         {
             lock (_budget.RetainedCellGate)
             {
-                if (_inputs.DependsFor(detachedBefore, owners))
-                    return Refusal();
-                if (reader is not null && !_inputs.ForwardReadsTo(reader._inputs, _budget.ServingDetached))
-                    return Refusal();
+                if (_inputs.DependsFor(detachedBefore, owners, out var detached))
+                    return Refusal(detached);
+                if (reader is not null && !_inputs.ForwardReadsTo(reader._inputs, _budget.ServingDetached, out detached))
+                    return Refusal(detached);
                 _inputs.Admit(DetachedOwnerSet.Union(null, owners, detachedBefore), reader?._inputs);
                 return null;
             }
@@ -166,32 +175,49 @@ public static partial class Evaluator
 
             // Lean `CellInputs.dependsFor`: a recorded read below the reader's watermark that is one of its
             // detached owners (its enclosing calls). No owner, or no read below the watermark: never (the judgment
-            // implies the observer, Lean `RetainedCellReuse.dependsFor_dependsBelow`).
-            internal bool DependsFor(long detachedBefore, DetachedOwnerSet? owners)
+            // implies the observer, Lean `RetainedCellReuse.dependsFor_dependsBelow`). `detached` is the read
+            // the refusal reports, the greatest such serial (the reader's innermost such call), else 0: a set
+            // has no order of its own to report by, and only a refusal pays for the whole scan.
+            internal bool DependsFor(long detachedBefore, DetachedOwnerSet? owners, out long detached)
             {
+                detached = 0;
                 if (owners is null || Least >= detachedBefore)
                     return false;
                 foreach (var serial in _reads!)
                 {
-                    if (serial < detachedBefore && owners.Contains(serial))
-                        return true;
+                    if (serial < detachedBefore && serial > detached && owners.Contains(serial))
+                        detached = serial;
                 }
-                return false;
+                return detached != 0;
             }
 
             // The catch-up of an admission (Lean: the `reads` fold of `CellRecords.admit`): every recorded read
             // becomes the reader's read, as far as it is an input there; false — and nothing recorded — when one
-            // of them would be refused there while `serving` is served.
-            internal bool ForwardReadsTo(InputDependencies reader, DetachedOwnerSet? serving)
-                => reader.TakeReads(_reads, serving);
-
-            internal bool TakeReads(IReadOnlyCollection<long>? reads, DetachedOwnerSet? serving)
+            // of them would be refused there while `serving` is served (`refused`: the greatest such read).
+            internal bool ForwardReadsTo(InputDependencies reader, DetachedOwnerSet? serving, out long refused)
             {
+                if (reader.TakeReads(_reads, serving, out refused))
+                    return true;
+                foreach (var serial in _reads!)
+                {
+                    if (serial > refused && reader.Refuses(serial, serving))
+                        refused = serial;
+                }
+                return false;
+            }
+
+            // `refused` is the first read, in the order given, that is refused (else 0).
+            internal bool TakeReads(IReadOnlyCollection<long>? reads, DetachedOwnerSet? serving, out long refused)
+            {
+                refused = 0;
                 if (reads is null) return true;
                 foreach (var serial in reads)
                 {
                     if (Refuses(serial, serving))
+                    {
+                        refused = serial;
                         return false;
+                    }
                 }
                 foreach (var serial in reads)
                     _ = Note(serial, serving: null);

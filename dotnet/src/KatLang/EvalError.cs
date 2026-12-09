@@ -248,9 +248,9 @@ public closed record EvalError
         /// Diagnostic-only: for the refusal of a captured parameter whose lexical owner's activation is
         /// DETACHED (EXPORTED-DETACHED; <c>Evaluator.UnboundParameter</c>), the serial of that activation —
         /// the enclosing call whose input the name is; zero for every other unknown name. The detached
-        /// evaluation of an exported property reads it on its failure path only, to name the property when
-        /// the refused activation is one of its own enclosing calls
-        /// (<c>Evaluator.FrameDetachedParameterRefusal</c>). Never rendered: a serial is a runtime identity,
+        /// evaluation of an exported property, or of an exported runtime alias's row, reads it on its failure
+        /// path only, to name the property when the refused activation is one of its own enclosing calls
+        /// (<c>Evaluator.FrameDetachedInputRefusal</c>). Never rendered: a serial is a runtime identity,
         /// and the report names the call by its declaration. C#-side metadata with no Lean counterpart —
         /// the structured kind and payload are unchanged — carried in an equality-transparent slot like the
         /// other diagnostic slots, so the span-attaching and context-wrapping copies keep it while record
@@ -300,6 +300,29 @@ public closed record EvalError
         /// Compared by content, so equal refusals of equal declarations are equal errors.
         /// </summary>
         public IReadOnlyList<string>? RequiredParameters { get; init; }
+
+        private readonly RuntimeStateSlot<long> _detachedOwnerSerial;
+
+        /// <summary>
+        /// Diagnostic-only, as <see cref="UnknownName.DetachedOwnerSerial"/>: for a refusal a DETACHED activation
+        /// caused (EXPORTED-DETACHED), the serial of that activation — the enclosing call whose input was refused:
+        /// the key of a refused local-only read (<c>Evaluator.DetachedLocalOnlyRead</c>, and the retained cell's
+        /// refused input read in <c>Evaluator.AnnotatedLocalOnlyRead</c>), the required owner of a refused member
+        /// access (<c>Evaluator.AccessOwnersUsable</c>, <c>AliasCellInputs.AdmitMemberAccess</c>) and the recorded
+        /// input a refused reuse of a retained alias's binding depends on (<c>AliasCellInputs.Admit</c>). Zero for
+        /// every other refusal: a member declared only in branches, and an access no detached activation refused.
+        /// The detached evaluation of an exported
+        /// property, or of an exported runtime alias's row, reads it on its failure path only, to name the property
+        /// when the refused activation is one of its own enclosing calls (<c>Evaluator.FrameDetachedInputRefusal</c>).
+        /// Never rendered and never compared: C#-side metadata with no Lean counterpart, carried in an
+        /// equality-transparent slot that the hand-written equality, hashing and text above leave out, while the
+        /// span-attaching and context-wrapping copies keep it.
+        /// </summary>
+        internal long DetachedOwnerSerial
+        {
+            get => _detachedOwnerSerial.Value;
+            init => _detachedOwnerSerial = new(value);
+        }
 
         /// <summary>Formats required names by content, independently of their collection representation.</summary>
         public override string ToString()

@@ -616,8 +616,8 @@ public static partial class Evaluator
                 if (duplicated)
                     return Select(frame, new EvalError.DuplicateProperty(edge.Name) { Span = edge.Span });
 
-                if (!IsAccessibleFrom(member, receiver, stepCtx))
-                    return Select(frame, LocalOnlyPropertyError(OpenExprName(edge.Target), member) with { Span = edge.Span });
+                if (!IsAccessibleFrom(member, receiver, stepCtx, out var detachedOwner))
+                    return Select(frame, LocalOnlyPropertyError(OpenExprName(edge.Target), member, detachedOwnerSerial: detachedOwner) with { Span = edge.Span });
 
                 frame.Value = ChildOfInContext(receiver, member.Value, stepCtx);
                 frame.Hop = new PropertyCallBinding(receiver, member);
@@ -808,8 +808,8 @@ public static partial class Evaluator
                     {
                         if (!IsExported(member))
                             _taints++; // accessibility read from the site's activation: never settled
-                        if (!IsAccessibleFrom(member, receiver, ctx))
-                            frame.Selected = LocalOnlyPropertyError(OpenExprName(edge.Target), member) with { Span = edge.Span };
+                        if (!IsAccessibleFrom(member, receiver, ctx, out var detachedOwner))
+                            frame.Selected = LocalOnlyPropertyError(OpenExprName(edge.Target), member, detachedOwnerSerial: detachedOwner) with { Span = edge.Span };
                         else
                         {
                             var wired = ChildOfInContext(receiver, member.Value, ctx);
@@ -1194,6 +1194,34 @@ public static partial class Evaluator
         return ctx.DetachedBefore != 0 && ctx.Budget.JudgesRetainedCellReuse && DeclaringActivation(wired.Parent) is { } declaring
             ? ctx.Reattach(declaring.Serial)
             : ctx;
+    }
+
+    /// <summary>
+    /// THE EXPORTED ALIAS OF A REFUSED ROW (diagnostic only; C# only, no Lean counterpart, as
+    /// <see cref="FrameDetachedInputRefusal"/>): <paramref name="error"/>, a failure of the computation
+    /// <paramref name="suspension"/> supplies, framed with the alias's own property name
+    /// (<see cref="PropertyEvaluationContext"/>, "while evaluating property A") exactly when that computation is
+    /// the ROW of the binding cell of a runtime-target alias whose own property is
+    /// <see cref="PropertyExposure.Exported"/> — a detached evaluation (<see cref="AliasCellContext"/>) — and the
+    /// failure refuses an input of one of the alias's own enclosing calls (<see cref="FrameDetachedInputRefusal"/>,
+    /// the property-style read's rule). The row is the cell its input record belongs to
+    /// (<see cref="RetainedCellRecord"/>), never a cell the row established, such as a link's receiver, so the
+    /// frame is added once. Both channels of the cell finish here — the VALUE (<see cref="FinishSuppliedValue"/>)
+    /// and the CALLABLE (<see cref="FinishSuppliedCallable"/>, which the asynchronous projection replays) — so the
+    /// cell publishes the framed failure, and every reader of it (a call of the alias, its bare read, the value
+    /// view, a chase's runtime step) reports the same chain below its own frames. A local-only alias's row is no
+    /// detached evaluation, and a parameter row is its parameter's own cell: neither is framed. The kind, payload
+    /// and span of the error are unchanged. Never inlined: only a failing row under an alias head comes here.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static EvalError FrameExportedAliasRowRefusal(ExpressionSuspension suspension, EvalError error)
+    {
+        var row = suspension.Caller;
+        return row.Head is Algorithm.Alias wired
+            && row.InputRecord is { Cell: { } cell } && ReferenceEquals(cell.Suspension, suspension)
+            && AliasOwnProperty(wired, row.Budget) is { Exposure: PropertyExposure.Exported } property
+                ? FrameDetachedInputRefusal(error, property.Name, wired)
+                : error;
     }
 
     /// <summary>

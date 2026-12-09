@@ -3405,16 +3405,42 @@ public class DetachedExportedEvaluationTests
         var watermark = root.Budget.ActivationWatermark;
         var record = new Evaluator.AliasCellInputs(watermark, root.Budget);
         var ctx = root.Push(container, inner).MarkInputRecord(record);
-        Assert.True(Evaluator.IsAccessibleFrom(member, container, ctx));
+        Assert.True(Evaluator.IsAccessibleFrom(member, container, ctx, out var admitted));
+        Assert.Equal(0, admitted);
+
+        // A site that detaches a required owner is refused through it and reports that owner: the first one in
+        // requirement order (x's, the outer call), and the only detached one when the first is usable.
+        var site = root.Push(container, inner);
+        Assert.False(Evaluator.IsAccessibleFrom(member, container, site.Detach(watermark, inner), out var first));
+        Assert.Equal(outer.Activation!.Serial, first);
+        var innerAlone = new ScopeCtx(null, [], [], ["y"]) { Activation = inner.Activation };
+        Assert.False(Evaluator.IsAccessibleFrom(member, container, site.Detach(watermark, innerAlone), out var only));
+        Assert.Equal(inner.Activation!.Serial, only);
+        // An owner that is merely absent from the site's chain refuses the access without a detached activation.
+        Assert.False(Evaluator.IsAccessibleFrom(member, container, root.Push(container, outer), out var absent));
+        Assert.Equal(0, absent);
+
+        // A refused reuse records the detached call it depends on; of several, the innermost (the greatest serial),
+        // whatever order the reads were recorded in.
         foreach (var owner in new[] { outer, inner })
-            Assert.IsType<EvalError.LocalOnlyProperty>(record.Admit(watermark, new(owner.Activation!.Serial), null));
+        {
+            var refused = Assert.IsType<EvalError.LocalOnlyProperty>(record.Admit(watermark, new(owner.Activation!.Serial), null));
+            Assert.Equal(owner.Activation!.Serial, refused.DetachedOwnerSerial);
+        }
+        var both = new Evaluator.DetachedOwnerSet(outer.Activation!.Serial, new(inner.Activation!.Serial));
+        Assert.Equal(inner.Activation!.Serial, Assert.IsType<EvalError.LocalOnlyProperty>(record.Admit(watermark, both, null)).DetachedOwnerSerial);
         Assert.Null(record.Admit(watermark, null, null));
 
         var cold = new Evaluator.AliasCellInputs(watermark, root.Budget);
         var newer = new Evaluator.DetachedOwnerSet(inner.Activation!.Serial);
         Assert.Null(cold.Admit(watermark, newer, null));
         root.Budget.EnterServing(newer);
-        try { Assert.False(Evaluator.IsAccessibleFrom(member, container, ctx.MarkInputRecord(cold))); }
+        try
+        {
+            // The served detached evaluation refuses the access through the owner it detaches, and reports that owner.
+            Assert.False(Evaluator.IsAccessibleFrom(member, container, ctx.MarkInputRecord(cold), out var late));
+            Assert.Equal(inner.Activation!.Serial, late);
+        }
         finally { root.Budget.ExitServing(); }
         Assert.Null(cold.Admit(watermark, new(outer.Activation!.Serial), null));
     }
@@ -3700,7 +3726,7 @@ public class DetachedExportedEvaluationTests
     /// path (<c>"F.P"</c>) to <see cref="PropertyExposure.Exported"/>. The front end's own verdict on it
     /// must be local-only: the test breaks a CORRECT classification, it does not rely on a wrong one.
     /// </summary>
-    private static Expr MisExposed(string source, params string[] paths)
+    internal static Expr MisExposed(string source, params string[] paths)
     {
         Algorithm root = SourceProvenance.ParseValid(source).Root;
         foreach (var path in paths)
@@ -3744,7 +3770,7 @@ public class DetachedExportedEvaluationTests
     private static Expr ExportedAlready(string source, params string[] paths)
         => ClassifiedWithExposure(source, PropertyExposure.Exported, paths);
 
-    private static Expr ClassifiedWithExposure(string source, PropertyExposure exposure, params string[] paths)
+    internal static Expr ClassifiedWithExposure(string source, PropertyExposure exposure, params string[] paths)
     {
         Algorithm root = SourceProvenance.ParseValid(source).Root;
         foreach (var path in paths)

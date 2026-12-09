@@ -460,7 +460,7 @@ public static partial class Evaluator
     /// DETACHED context (<see cref="DetachedEvaluation"/>, "exported means detached"). It serves the
     /// miss and a re-entrant calculation alike, since both run the read's one calculation. A failure
     /// that refuses an input of one of the binding's own enclosing calls leaves it framed with the
-    /// property's name (<see cref="FrameDetachedParameterRefusal"/>, diagnostic only). Inlined into the
+    /// property's name (<see cref="FrameDetachedInputRefusal"/>, diagnostic only). Inlined into the
     /// calculation's delegate, so an exported miss adds no frame. Lean: the exported arm of
     /// <c>EvalBody.evalZeroArgPropertyAccessCounted</c>.
     /// </summary>
@@ -478,29 +478,39 @@ public static partial class Evaluator
         try
         {
             var result = EvaluateZeroArgPropertyResult(resolvedAlgorithm, detached, values);
-            return result.IsError ? FrameDetachedParameterRefusal(result.Error, propertyName, resolvedAlgorithm) : result;
+            return result.IsError ? FrameDetachedInputRefusal(result.Error, propertyName, resolvedAlgorithm) : result;
         }
         finally { detached.Budget.ExitServing(); }
     }
 
     /// <summary>
     /// THE EXPORTED PROPERTY OF A DETACHED-INPUT REFUSAL (diagnostic only; no Lean counterpart, whose error
-    /// carries no such context): <paramref name="error"/>, the failure of the detached evaluation of the
-    /// exported binding wired as <paramref name="resolvedAlgorithm"/>, framed with the property's name
-    /// (<see cref="PropertyEvaluationContext"/>, "while evaluating property P") exactly when its terminal is
-    /// the refusal of a captured parameter whose owner's activation is detached
-    /// (<see cref="UnboundParameter"/>, <see cref="EvalError.UnknownName.DetachedOwnerSerial"/>) and that
-    /// activation is a level of the binding's own declaring chain — an input of an enclosing call this
-    /// evaluation detaches. Each such evaluation the error leaves adds its frame, the innermost first;
-    /// every other failure passes through unchanged. The frame keeps the refusal's span, and the terminal's
-    /// kind, payload and span are untouched, so the error's code, location and every comparison with
-    /// Lean are those of the plain refusal. The resolved binding supplies the name, and a synthetic
-    /// deconstruction frame stays transparent. Never inlined: only a failing exported evaluation comes here.
+    /// carries no such context): <paramref name="error"/>, the failure of a detached evaluation of the
+    /// exported binding wired as <paramref name="resolvedAlgorithm"/> — the property-style read of an exported
+    /// property (<see cref="EvaluateDetachedZeroArgPropertyResult"/>) or the row of a runtime-target alias whose
+    /// own property is exported (<see cref="FrameExportedAliasRowRefusal"/>) — framed with the property's name
+    /// (<see cref="PropertyEvaluationContext"/>, "while evaluating property P") exactly when its terminal is the
+    /// refusal of an input whose activation is detached and that activation is a level of the binding's own
+    /// declaring chain — an input of an enclosing call this evaluation detaches. Every refusal a detached
+    /// activation causes records that activation (<see cref="DetachedOwnerSerial"/>): a captured parameter's
+    /// (<see cref="UnboundParameter"/>); a local-only property read's (<see cref="DetachedLocalOnlyRead"/>, and
+    /// the retained cell's refused input read in <see cref="AnnotatedLocalOnlyRead"/>); the access refusal of a
+    /// local-only member whose required owner it is — a structural step, an <c>open</c>-provided name and an
+    /// <c>open</c> target's step (<see cref="IsAccessibleFrom"/>,
+    /// <see cref="AdmitsOpenTargetStep"/>, <see cref="OpenTargetAdmission.Step.Refusal"/>); and a retained alias's
+    /// reuse refusal to a reader that detaches it (<see cref="AliasCellInputs.Admit"/>). Each such evaluation the
+    /// error leaves adds its frame, the innermost first; every other failure passes through unchanged — a refusal
+    /// of another owner's activation, or one no detached activation caused (a required owner that is missing, has
+    /// no activation or is not on the site's lexical chain; a member declared only in branches), which records
+    /// none. The frame keeps the refusal's span, and the terminal's kind, payload and span are untouched, so the
+    /// error's code, location and every comparison with Lean are those of the plain refusal. The resolved binding
+    /// supplies the name, and a synthetic deconstruction frame stays transparent. Never inlined: only a failing
+    /// detached evaluation comes here.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static EvalError FrameDetachedParameterRefusal(EvalError error, string propertyName, Algorithm resolvedAlgorithm)
+    private static EvalError FrameDetachedInputRefusal(EvalError error, string propertyName, Algorithm resolvedAlgorithm)
     {
-        if (error.UnwrapContext() is not EvalError.UnknownName { DetachedOwnerSerial: var serial and not 0 }
+        if (DetachedOwnerSerial(error.UnwrapContext()) is not (var serial and not 0)
             || Algorithm.IsSyntheticDeconstructionFrame(resolvedAlgorithm)
             || resolvedAlgorithm.Parent is not { } declaringChain)
             return error;
@@ -514,6 +524,14 @@ public static partial class Evaluator
         return error;
     }
 
+    // The detached activation a refusal records (zero for every other terminal): the two kinds a detached input is refused with.
+    private static long DetachedOwnerSerial(EvalError? terminal) => terminal switch
+    {
+        EvalError.UnknownName unknown => unknown.DetachedOwnerSerial,
+        EvalError.LocalOnlyProperty refused => refused.DetachedOwnerSerial,
+        _ => 0,
+    };
+
     /// <summary>
     /// THE LOCAL-ONLY READ REFUSAL (EXPORTED-DETACHED, November 2026): a property-style read of a
     /// local-only <paramref name="binding"/> whose key names a DETACHED activation — the nearest
@@ -523,9 +541,11 @@ public static partial class Evaluator
     /// is a value of an enclosing call, which the exported evaluation must not depend on; the check
     /// runs BEFORE the cache is consulted, so a HIT is refused exactly like a miss, which no
     /// evaluation would expose. An exported binding is never refused, and neither is a local-only
-    /// one whose keying activation the exported evaluation itself recorded. Out of line: only a read
-    /// inside an exported evaluation comes here (<see cref="EvalCtx.DetachedBefore"/> is nonzero).
-    /// Lean: <c>localOnlyReadRefused</c>.
+    /// one whose keying activation the exported evaluation itself recorded. The refusal records that
+    /// activation (<see cref="EvalError.LocalOnlyProperty.DetachedOwnerSerial"/>), so the exported property
+    /// whose evaluation detached it can add its own name as the error leaves it
+    /// (<see cref="FrameDetachedInputRefusal"/>). Out of line: only a read inside an exported evaluation
+    /// comes here (<see cref="EvalCtx.DetachedBefore"/> is nonzero). Lean: <c>localOnlyReadRefused</c>.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static EvalError? DetachedLocalOnlyRead(
@@ -540,7 +560,7 @@ public static partial class Evaluator
         // The nearest activated level of the declaring chain: the very activation the key is keyed on
         // (DeclaringActivation reads the chain's memoized key facts, so the check costs the same at any depth).
         return DeclaringActivation(resolvedAlgorithm.Parent) is { } activation && IsDetached(activation, ctx)
-            ? LocalOnlyPropertyError(DeclaringOwnerDescription(owner), binding)
+            ? LocalOnlyPropertyError(DeclaringOwnerDescription(owner), binding, detachedOwnerSerial: activation.Serial)
             : null;
     }
 
@@ -550,7 +570,8 @@ public static partial class Evaluator
     /// otherwise, inside a retained runtime-alias cell's computation, an admitted LOCAL-only read is that
     /// cell's INPUT READ through the activation its key names, with the refusal a reader detaching it reports
     /// (ledger R-1; Lean <c>noteLocalOnlyRead</c>) — and that refusal when the read lands below a reader
-    /// already admitted to the cell. Out of line: an unannotated reader never comes here.
+    /// already admitted to the cell, recording the activation as <see cref="DetachedLocalOnlyRead"/> does.
+    /// Out of line: an unannotated reader never comes here.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static EvalError? AnnotatedLocalOnlyRead(
@@ -563,7 +584,7 @@ public static partial class Evaluator
             return refused;
         if (ctx.InputRecord is { } record && !IsExported(binding)
             && DeclaringActivation(resolvedAlgorithm.Parent) is { } activation && record.Note(activation.Serial))
-            return LocalOnlyPropertyError(DeclaringOwnerDescription(owner), binding);
+            return LocalOnlyPropertyError(DeclaringOwnerDescription(owner), binding, detachedOwnerSerial: activation.Serial);
         return null;
     }
 

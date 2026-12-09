@@ -141,6 +141,9 @@ public class KatLangErrorLegacyContextTests
 
     // ── One builder per shape: structured and legacy agree byte-for-byte ────
 
+    private static EvalError.LocalOnlyProperty LocalOnlyRefusal()
+        => new("F", "L", PropertyExposure.LocalOnlyCapturedAncestorParameters) { RequiredParameters = ["y"] };
+
     public static IEnumerable<object[]> ShapePairs()
     {
         var span = AnySpan();
@@ -170,6 +173,16 @@ public class KatLangErrorLegacyContextTests
             "property arity",
             new EvalError.WithContext(new PropertyEvaluationContext("P"), new EvalError.ArityMismatch(2, 1)),
             new EvalError.WithContext("while evaluating property P", new EvalError.ArityMismatch(2, 1)));
+        // The local-only message keeps a property frame directly around it, in either construction (the detached
+        // read's frame, Evaluator.FrameDetachedInputRefusal); every other frame there is absorbed.
+        yield return Pair(
+            "property local-only",
+            new EvalError.WithContext(new PropertyEvaluationContext("P"), LocalOnlyRefusal()),
+            new EvalError.WithContext("while evaluating property P", LocalOnlyRefusal()));
+        yield return Pair(
+            "call local-only",
+            new EvalError.WithContext(new CallContext("F"), LocalOnlyRefusal()),
+            new EvalError.WithContext("while evaluating call to F", LocalOnlyRefusal()));
         yield return Pair(
             "call arity (bare name)",
             new EvalError.WithContext(new CallContext("F"), new EvalError.ArityMismatch(2, 1)),

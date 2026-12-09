@@ -684,6 +684,11 @@ public sealed class KatLangError
         return false;
     }
 
+    // The tailored local-only message replaces the one frame directly around the refusal: a call, dot-call or
+    // text frame there describes the very access the message names. A PROPERTY frame (structured, or its legacy
+    // prose) is kept: it names the exported property whose detached evaluation the read was refused in
+    // (Evaluator.FrameDetachedInputRefusal), which the message does not, so the chain renders as
+    // "while evaluating property P: Property 'L' on ... is local-only ...".
     private static bool TryFormatLocalOnlyProperty(EvalError error, out string message)
     {
         message = string.Empty;
@@ -694,7 +699,7 @@ public sealed class KatLangError
             return true;
         }
 
-        if (error is EvalError.WithContext { Inner: EvalError.LocalOnlyProperty contextual })
+        if (error is EvalError.WithContext { Inner: EvalError.LocalOnlyProperty contextual } frame && !IsPropertyFrame(frame))
         {
             message = FormatLocalOnlyProperty(contextual);
             return true;
@@ -702,6 +707,10 @@ public sealed class KatLangError
 
         return false;
     }
+
+    private static bool IsPropertyFrame(EvalError.WithContext frame)
+        => frame.ErrorContext is PropertyEvaluationContext
+            || frame.ErrorContext is TextErrorContext(var text) && TryParsePropertyContext(text, out _);
 
     private static bool TryFormatDotCallUnknownName(EvalError error, out string message)
     {

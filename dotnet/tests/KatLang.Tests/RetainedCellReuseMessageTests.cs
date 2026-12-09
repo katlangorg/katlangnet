@@ -5,6 +5,10 @@ public class RetainedCellReuseMessageTests
     private const string SelectorFrames =
         "while evaluating call to B: while evaluating call to if: while evaluating call to if: ";
 
+    // The exported property of `F` whose detached evaluation is refused names itself above the refusal
+    // (Evaluator.FrameDetachedInputRefusal; C# diagnostics only, Option 1 of 2026-12-09): the reader `P` of a reuse.
+    private const string ReaderFrame = "while evaluating property P: ";
+
     // Both controls change just this pair of calls in the output of the published W fixture.
     private static string WitnessWithCalls(string calls)
     {
@@ -19,8 +23,10 @@ public class RetainedCellReuseMessageTests
     // `F(1)`'s `y` through the returned callable before `B(1)` demands the exported `P`, which reuses `A`.
     private static readonly SourceSpan ExportedAliasReuseSpan = new(8, 7, 8, 8);
 
-    private const string ExportedAliasReuseMessage = SelectorFrames
-        + "Cannot reuse the binding of exported alias 'A' here because it depends on an input from an enclosing call.";
+    private const string ExportedAliasReuseText =
+        "Cannot reuse the binding of exported alias 'A' here because it depends on an input from an enclosing call.";
+
+    private const string ExportedAliasReuseMessage = SelectorFrames + ReaderFrame + ExportedAliasReuseText;
 
     // The refusal names the alias's actual name and declared exposure, and its own reason says why the reuse is refused
     // (owner decision of 2026-12-07): the exported exposure does not.
@@ -69,7 +75,7 @@ public class RetainedCellReuseMessageTests
     public async Task LocalOnlyMemberRefusal_IsAnAccessRefusal_WithTheExposureReason()
     {
         // WC1: direct access to the local-only `Box.Mk` outside `F(1)`. It is no reuse of an alias's binding, so its
-        // exposure explains it.
+        // exposure explains it. The exported `Q`, whose detached evaluation demanded the access, names itself.
         var wc1 = WitnessWithCalls("B(1), A(0)");
         var runs = new[] { KatLangEngine.Run(wc1), await KatLangEngine.RunAsync(wc1) };
         foreach (var run in runs)
@@ -82,7 +88,7 @@ public class RetainedCellReuseMessageTests
                 (refusal.ObjectDesc, refusal.PropertyName, refusal.Exposure, refusal.Reason));
             Assert.Equal(new[] { "y" }, refusal.RequiredParameters!);
             Assert.Equal(
-                SelectorFrames + "while evaluating call to if: Property 'Mk' on `Box` is local-only because it depends on parameter 'y', "
+                SelectorFrames + "while evaluating call to if: while evaluating property Q: Property 'Mk' on `Box` is local-only because it depends on parameter 'y', "
                 + "and a required owner activation is unavailable in this lexical context.",
                 error.Message);
         }
@@ -129,7 +135,7 @@ public class RetainedCellReuseMessageTests
         // Wrapped in one more frame, the reason and the message are the refusal's.
         var wrapped = KatLangError.FromEvalError(new EvalError.WithContext("an outer frame", evaluated.Error));
         Assert.Equal(LocalOnlyPropertyReason.NamedAliasReuse, Assert.IsType<EvalError.LocalOnlyProperty>(wrapped.Source!.UnwrapContext()).Reason);
-        Assert.EndsWith(ExportedAliasReuseMessage[SelectorFrames.Length..], wrapped.Message, StringComparison.Ordinal);
+        Assert.EndsWith(ReaderFrame + ExportedAliasReuseText, wrapped.Message, StringComparison.Ordinal);
 
         var copy = refusal with { };
         Assert.Equal(refusal, copy);
@@ -171,7 +177,7 @@ public class RetainedCellReuseMessageTests
 
     private static readonly SourceSpan UnnamedAliasReuseSpan = new(4, 7, 4, 21);
 
-    private const string UnnamedAliasReuseMessage = SelectorFrames
+    private const string UnnamedAliasReuseMessage = SelectorFrames + ReaderFrame
         + "Cannot reuse the binding of an unnamed alias here because it depends on an input from an enclosing call.";
 
     // Lean's placeholders (`aliasReuseRefusal`): the alias has no name, exposure or required names to report. The
