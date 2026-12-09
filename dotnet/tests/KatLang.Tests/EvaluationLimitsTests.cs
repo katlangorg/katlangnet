@@ -171,12 +171,16 @@ public class EvaluationLimitsTests
     // ── Depth: recursion through builtin arguments ───────────────────────────
     //
     // A zero-parameter property that reaches itself through a builtin ARGUMENT or
-    // RECEIVER re-enters its body outside every call chokepoint. Before the
-    // depth-charged argument-evaluation chokepoint
-    // (EvaluationBudget.TryEnterArgumentEvaluation), the plain-call spellings below
-    // terminated the whole process with an uncatchable StackOverflowException — the
-    // one failure mode no in-process assertion can observe, which is why
-    // EvaluationLimitsProcessTests re-proves the worst spellings in a subprocess.
+    // RECEIVER re-enters its own body. Before the depth-charged argument-evaluation
+    // chokepoint (EvaluationBudget.TryEnterArgumentEvaluation) it re-entered outside
+    // every call chokepoint, and the plain-call spellings below terminated the whole
+    // process with an uncatchable StackOverflowException — the one failure mode no
+    // in-process assertion can observe, which is why EvaluationLimitsProcessTests
+    // re-proves the worst spellings in a subprocess. Since Model C a written builtin
+    // argument such as count(A) is a supplied cell that holds no argument level, and
+    // A's own property-access invocation (EvaluationBudget.TryEnterInvocation) bounds
+    // each round; BudgetConservationTests.DotStringReceiverSites names the sites that
+    // still enter the argument level.
 
     [Theory]
     [InlineData("A = count(A)\nA")]

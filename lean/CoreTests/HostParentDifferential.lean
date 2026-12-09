@@ -54,8 +54,8 @@ runtime-declaration counter (`nextRuntimeDeclaration`). The allocation-order gua
 reviewed order and its difference from the demand order used in the cross-engine traces.
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
-- corpus cases: 464
-- comparable cases: 464
+- corpus cases: 466
+- comparable cases: 466
 - known divergences, pinned on both sides and excluded from comparison: 0
 
 Regenerate from the repo root with:
@@ -5152,6 +5152,28 @@ def hp_25w : Expr :=
 -- R-1 early route, LEAN ONLY (openPlanRouteStates): each held plan's recorded route and VALUE state.
 #guard openPlanRouteStates hp_25w == some ["Box.Mk route=call value=err localOnlyProperty", "Box.Mk route=call value=ok"]
 
+-- HP-25x: R-1 held member call through F's own member Box beside an ordinary read of an opened Box in A's computation: the route, the callee projection and the execution under Q, refused at Mk, own no consumption
+def hp_25x : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "B") [.num 0]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Z" (alg ["t"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [])] [.num 0])] [.num 0])] [(.binary .sub (.binary .sub (.dotCall (.resolve "Box") "Mk" (some [.param "t"])) (.param "t")) (.num 1))]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.param "v"]), (.dotCall (.call (.resolve "Cap") [.param "v"]) "Algorithm" (some [.num 5]))])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Mk" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.call (.resolve "Z") [.num 0]) }]), (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Mk" (some [.num 5]))]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "A") [.num 0]), (.call (.resolve "B") [.num 1]), (.call (.resolve "A") [.num 1]), (.call (.resolve "B") [.num 2])]))
+#guard obs hp_25x == "err localOnlyProperty"
+#guard errorObs hp_25x == .matched (some { kind := "localOnlyProperty", names := ["Mk", "captured"], counts := [] })
+#guard exposureAgrees hp_25x
+#guard !exposureAgrees (eraseExposure hp_25x)
+#guard cacheEntries hp_25x "P" == some 1
+#guard cacheEntries hp_25x "Q" == some 0
+#guard cacheTotal hp_25x == some 1
+-- C# also consumed 1 open selection(s) inside a retained cell's computation at another site, which these guards do not compare (OpenConsumptionTrace).
+#guard openConsumptions hp_25x == some []
+#guard openReceiverConsumptions hp_25x == some []
+#guard openInvocationReceiverConsumptions hp_25x == some []
+#guard openReceiverHeadConsumptions hp_25x == some []
+#guard openReceiverHeadRepeats hp_25x == some []
+#guard openPlainCallConsumptions hp_25x == some []
+#guard openPlainRouteConsumptions hp_25x == some []
+#guard openInvokeCalleeConsumptions hp_25x == some []
+#guard heldPlanEvents hp_25x == some ["Box.Mk#1 route attached ok [P=1]", "Box.Mk#1 callee attached ok [P=1]", "Box.Mk#1 exec served refused Mk [P=1]"]
+#guard heldPlanConsumptions hp_25x == some []
+
 -- HP-26a: R-1 receiver head through a prefix: the route of Lib.Box.Mk(0) resolves the path from Lib through open Pkg.Sub, cold, with the step Sub
 def hp_26a : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [(.dotCall (.resolve "Pkg") "Sub" none)] [privateProp "Pkg" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Lib" (alg [] [] [publicProp "Box" (alg [] [] [publicProp "Mk" (alg ["k"] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.param "k"])])])] [])] [])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.dotCall (.dotCall (.resolve "Lib") "Box" none) "Mk" (some [.num 0])) "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "A") [.num 5]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "A") [.num 5]), .resolve "P"])] [(.call (.resolve "F") [.num 1])]))
@@ -7550,6 +7572,17 @@ def hp_43z : Expr :=
 #guard cacheTotal hp_43z == some 1
 #guard heldPlanEvents hp_43z == some []
 
+-- HP-43aa: open step duplicate refusal control: A = Mid.D / open A over two Es refuses the crossed missing D as illegalInEval
+def hp_43aa : Expr :=
+  (.algorithmExpr (alg [] [.resolve "A"] [privateProp "Mid" (alg [] [] [publicProp "E" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "E" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Mid") "D" none)))] [.resolve "P"]))
+#guard obs hp_43aa == "err illegalInEval"
+#guard cacheEntries hp_43aa "A" == some 0
+#guard cacheEntries hp_43aa "D" == some 0
+#guard cacheEntries hp_43aa "E" == some 0
+#guard cacheEntries hp_43aa "P" == some 0
+#guard cacheTotal hp_43aa == some 0
+#guard heldPlanEvents hp_43aa == some []
+
 -- KL-07 acceptance (HP-17a / HP-17b): both values have the neutral text ok raw=L['a', 'b'] n=1,
 -- pinned above, but different kl-struct-v1 identities: neither Lean value has the other's.
 #guard structural hp_17a != some "kl-struct-v1:2:t6:a', 'bl1:0,;"
@@ -8035,6 +8068,7 @@ def comparableCaseIds : List String := [
   "HP-25u",
   "HP-25v",
   "HP-25w",
+  "HP-25x",
   "HP-26a",
   "HP-26b",
   "HP-26c",
@@ -8242,9 +8276,10 @@ def comparableCaseIds : List String := [
   "HP-43w",
   "HP-43x",
   "HP-43y",
-  "HP-43z"
+  "HP-43z",
+  "HP-43aa"
 ]
-#guard comparableCaseIds.length == 464
+#guard comparableCaseIds.length == 466
 
 /--
 Machine-checked known-divergence partition count (each reviewed case pinned on both sides).
@@ -8254,5 +8289,5 @@ def divergentCaseIds : List String := [
 ]
 #guard divergentCaseIds.length == 0
 
--- 464 comparable cases, 0 known divergences.
+-- 466 comparable cases, 0 known divergences.
 end HostParentDifferential

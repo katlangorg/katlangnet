@@ -234,14 +234,9 @@ public sealed class LocalOnlyReasonPublicContractTests
         Assert.NotEqual(refusal, refusal with { Reason = LocalOnlyPropertyReason.UnnamedAliasReuse });
     }
 
-    // A host reads the payload through public members only: the context frames' Inner, down to the refusal.
+    // A host reads the payload through public members only: the error beneath the context frames, the refusal.
     private static EvalError.LocalOnlyProperty Innermost(KatLangError error)
-    {
-        var source = Assert.IsAssignableFrom<EvalError>(error.Source);
-        while (source is EvalError.WithContext context)
-            source = context.Inner;
-        return Assert.IsType<EvalError.LocalOnlyProperty>(source);
-    }
+        => Assert.IsType<EvalError.LocalOnlyProperty>(error.InnermostEvalError);
 
     // Rebuilds the public context frames of `chain` around `innermost`, outermost frame first.
     private static EvalError Rewrap(EvalError chain, EvalError innermost)

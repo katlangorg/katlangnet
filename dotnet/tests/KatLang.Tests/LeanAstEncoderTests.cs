@@ -648,6 +648,89 @@ public class LeanAstEncoderTests
     }
 
     [Theory]
+    [InlineData(LeanEncodingDomain.EvaluatorEvidence)]
+    [InlineData(LeanEncodingDomain.SyntaxOnly)]
+    public void CopiedDeclarationRows_RequireParsedLiteralRepresentations(LeanEncodingDomain domain)
+    {
+        static OutputBundle Rows(string literal) =>
+            [new Expr.Num(7), new Expr.ListLiteral([new Expr.Num(Decimal128.Parse(literal, CultureInfo.InvariantCulture))])];
+        static Algorithm.User Root(Algorithm.User first, Algorithm.User second) =>
+            new(null, [], [], [new Property("A", first), new Property("B", second)], [new Expr.Num(0)]);
+
+        var first = new Algorithm.User(null, [], [], [], Rows("1000"));
+        var different = first with { Output = Rows("1e3") };
+        var refusal = Assert.Throws<NotSupportedException>(() => LeanAstEncoder.EncodeProgram(Root(first, different), domain));
+        Assert.Contains("in a copied declaration's output row", refusal.Message, StringComparison.Ordinal);
+
+        Assert.Contains(".num 1000", LeanAstEncoder.EncodeProgram(Root(first, first with { Output = Rows("1.000e3") }), domain));
+        Assert.Contains(".num 1000", LeanAstEncoder.EncodeProgram(Root(different, different), domain));
+    }
+
+    // The algorithm body rule compares a clause family's branch patterns, and so their literal numbers, by stored Decimal128
+    // representation (owner decision of 2026-12-08, option 4); Lean compares the printed patterns, where an Int has one
+    // representation per value. In a branch pattern, at any depth, only the representation a number's digits parse to is
+    // encoded: another representation is refused, never normalized. The static pattern encoding, which prints a head
+    // outside any algorithm, keeps encoding it by value, and so does the exposure encoding.
+    [Fact]
+    public void ClauseLiteralPatterns_AreEncodedOnlyInTheRepresentationTheirDigitsParseTo()
+    {
+        static Decimal128 Literal(string text) => Decimal128.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
+        static string Bits(Decimal128 value)
+            => System.Runtime.CompilerServices.Unsafe.BitCast<Decimal128, UInt128>(value).ToString("X32", CultureInfo.InvariantCulture);
+        static Algorithm.User Row(Decimal128 value) => new(null, [], [], [], [new Expr.Num(value)]);
+        static Algorithm.User Level(Pattern pattern) => new(null, [], [],
+            [new Property("F", new Algorithm.Conditional(null, [], [new CondBranch(pattern, Row(1)), new CondBranch(new Pattern.Bind("n"), Row(0))]))],
+            [new Expr.Num(0)]);
+        // A literal head, and the same literal inside a sequence pattern and a list pattern.
+        static Pattern[] Positions(Decimal128 value) =>
+        [
+            new Pattern.LitInt(value),
+            new Pattern.SequenceValue([new Pattern.Bind("x"), new Pattern.LitInt(value)]),
+            new Pattern.ListValue([new Pattern.LitInt(value), new Pattern.Bind("y")]),
+        ];
+
+        // The accepted control: the representation the digits parse to, encoded by value in every position.
+        foreach (var (text, encoded) in new[] { ("1000", "1000"), ("-42", "(-42)"), ("0", "0"), ("0001", "1"), ("1.000e3", "1000") })
+        {
+            Assert.True(Bits(Literal(text)) == Bits(Literal(encoded.Trim('(', ')'))), text);
+            foreach (var pattern in Positions(Literal(text)))
+                Assert.Contains($".litInt {encoded}", LeanAstEncoder.EncodeAlgorithm(Level(pattern)), StringComparison.Ordinal);
+        }
+
+        // Another representation of an Int value: refused in each branch-pattern position in both domains, and still
+        // encoded by value by the static pattern encoding.
+        foreach (var (text, encoded) in new[]
+        {
+            ("1e3", "1000"), ("10e2", "1000"), ("0e5", "0"), ("-1e1", "(-10)"), ("1.0e34", "1" + new string('0', 34)),
+        })
+        {
+            var value = Literal(text);
+            Assert.Equal($".litInt {encoded}", LeanAstEncoder.EncodePattern(new Pattern.LitInt(value)));
+            foreach (var pattern in Positions(value))
+            {
+                foreach (var domain in new[] { LeanEncodingDomain.EvaluatorEvidence, LeanEncodingDomain.SyntaxOnly })
+                {
+                    var refusal = Assert.Throws<NotSupportedException>(() => LeanAstEncoder.EncodeAlgorithm(Level(pattern), domain));
+                    Assert.Contains($"stored as 0x{Bits(value)} in a clause family's literal pattern", refusal.Message, StringComparison.Ordinal);
+                    Assert.Contains("the algorithm body rule", refusal.Message, StringComparison.Ordinal);
+                }
+            }
+        }
+
+        // Outside the Lean Int model the ordinary refusal applies first.
+        foreach (var value in new[] { Literal("1.0"), Decimal128.NegativeZero, Literal("0.5") })
+        {
+            var refusal = Assert.Throws<NotSupportedException>(() => LeanAstEncoder.EncodeAlgorithm(Level(new Pattern.LitInt(value))));
+            Assert.DoesNotContain("algorithm body rule", refusal.Message, StringComparison.Ordinal);
+        }
+
+        // The exposure encoding prints all 128 bits, so it keeps the representations apart and refuses none of them.
+        var exposure = LeanAstEncoder.EncodeExposureAgreement(Level(new Pattern.LitInt(Literal("1e3"))), "[]");
+        Assert.Contains(System.Runtime.CompilerServices.Unsafe.BitCast<Decimal128, UInt128>(Literal("1e3")).ToString(CultureInfo.InvariantCulture),
+            exposure, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("fr-FR")]
     [InlineData("ar-SA")]
     public void NumericEncoding_IsInvariant_AndDoesNotRejectUnobservableSourceSpelling(string culture)

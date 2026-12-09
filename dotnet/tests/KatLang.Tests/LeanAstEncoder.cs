@@ -41,8 +41,10 @@ namespace KatLang.Tests;
 /// <c>1.0</c> is refused) and strings must be control-character-free; both are
 /// validated fail-loud. In an alias's written target and its own <c>open</c>
 /// targets a number must moreover be stored in the representation its digits
-/// parse to, because FWD-03 compares stored representations there (<c>1e3</c>
-/// is refused in those positions only; see <c>RequireParsedLiteralRepresentations</c>).
+/// parse to, because FWD-03 compares stored representations there, and so must
+/// a literal in a clause family's branch patterns or the output rows of distinct
+/// copies of one declaration. The algorithm body rule compares these by representation (see
+/// <c>RequireParsedLiteralRepresentations</c> and <c>RequireParsedPatternRepresentations</c>).
 /// </para>
 ///
 /// <para>
@@ -440,7 +442,7 @@ internal sealed class LeanAstEncoding
         public bool NeedsComponentProvenance => _hasOwnedVariants || _literalAliases.Any(Contains);
         public bool Contains(Property property) => _marker.Properties.Contains(property);
         public bool Contains(Algorithm algorithm) => _marker.Algorithms.Contains(algorithm)
-            || (algorithm.Declaration is { } declaration && _sharedDeclarations.Contains(declaration));
+            || HasDeclarationCopies(algorithm);
         protected override bool VisitsExplicitParameterDeclarations => false;
         public override void VisitAlgorithm(Algorithm algorithm)
         {
@@ -454,15 +456,17 @@ internal sealed class LeanAstEncoding
             // A host `with` copy is another object representing the SAME declaration.
             // Visit distinct object graphs normally (copies may have different children),
             // but give every view of a repeated declaration the same Lean shared id.
-            if (algorithm.Declaration is { } declaration && !_declarations.Add(declaration))
-                _sharedDeclarations.Add(declaration);
             if (_algorithms.Add(algorithm))
             {
+                if (algorithm.Declaration is { } declaration && !_declarations.Add(declaration))
+                    _sharedDeclarations.Add(declaration);
                 base.VisitAlgorithm(algorithm);
                 VisitScope(algorithm.Parent);
             }
             else _marker.VisitAlgorithm(algorithm);
         }
+        public bool HasDeclarationCopies(Algorithm algorithm)
+            => algorithm.Declaration is { } declaration && _sharedDeclarations.Contains(declaration);
         public override void VisitExpr(Expr expression)
         {
             if (expression is Expr.AlgorithmExpr { Algorithm: Algorithm.Alias literal }) _literalAliases.Add(literal);
@@ -784,6 +788,11 @@ internal sealed class LeanAstEncoding
             var branches = EncodeList(
                 conditional.Branches,
                 branch => $"⟨{EncodePattern(branch.Pattern, _exposureLiterals)}, {EncodeAlgorithm(branch.Body)}⟩");
+            if (!_exposureLiterals)
+            {
+                foreach (var branch in conditional.Branches)
+                    RequireParsedPatternRepresentations(branch.Pattern);
+            }
             return $"(.conditional none [{conditionalOpens}] [{branches}])";
         }
 
@@ -817,6 +826,11 @@ internal sealed class LeanAstEncoding
         var opens = EncodeOpens(user.Opens);
         var properties = EncodeList(user.Properties, property => EncodeProperty(property, user));
         var output = EncodeList(user.Output, EncodeExpr);
+        if (!_exposureLiterals && _sharing.HasDeclarationCopies(user))
+        {
+            foreach (var row in user.Output)
+                RequireParsedLiteralRepresentations(row, inOutputRow: true);
+        }
         var (constructor, parameters) = EncodeParameterChannel(user);
         return $"({constructor} [{parameters}] [{opens}] [{properties}] [{output}])";
     }
@@ -1013,9 +1027,12 @@ internal sealed class LeanAstEncoding
     /// Encoding by value is faithful where a number is evaluated. Where FWD-03
     /// compares it as written data — an alias's target and its own open targets —
     /// <see cref="RequireParsedLiteralRepresentations"/> also refuses a
-    /// representation other than the one its digits parse to. The algorithm body
-    /// rule (<c>AlgorithmDeclarationBodies</c>) compares output rows and clause
-    /// literals by representation too, but those positions are not checked here.
+    /// representation other than the one its digits parse to, and so does
+    /// <see cref="RequireParsedPatternRepresentations"/> in a clause family's
+    /// branch patterns, which the algorithm body rule (<c>AlgorithmDeclarationBodies</c>)
+    /// compares by representation. For output rows, that comparison arises only
+    /// between distinct algorithm objects with the same declaration identity.
+    /// A declaration without another copy keeps its ordinary integer encoding.
     /// </summary>
     private static string EncodeNumber(Decimal128 value)
     {
@@ -1063,10 +1080,11 @@ internal sealed class LeanAstEncoding
     /// (a fraction, a quantum, negative zero, a NaN or an infinity) is already refused by <see cref="EncodeNumber"/> when
     /// the target is encoded. A block written in a target is compared by its declaration
     /// (<c>Expr.writtenTargetView</c>), so its body is not visited here: the numbers in it keep the ordinary
-    /// encoding. The exposure-literal encoding prints all 128 bits and is not checked. C#-only coverage:
+    /// encoding unless its own declaration has copies. Output rows of a copied declaration
+    /// use the same written-target traversal under the algorithm body rule. The exposure-literal encoding prints all 128 bits and is not checked. C#-only coverage:
     /// <c>AliasDeclarationConflictAdmissionTests</c>.
     /// </summary>
-    private static void RequireParsedLiteralRepresentations(Expr written)
+    private static void RequireParsedLiteralRepresentations(Expr written, bool inOutputRow = false)
     {
         var pending = new Stack<Expr>();
         var visited = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
@@ -1077,7 +1095,12 @@ internal sealed class LeanAstEncoding
                 continue;
             if (expr is Expr.Num(var value))
             {
-                RequireParsedRepresentation(value);
+                if (inOutputRow)
+                    RequireParsedRepresentation(value, "in a copied declaration's output row", "the algorithm body rule",
+                        ".num", "C#-only behavior (AlgorithmDeclarationBodies)");
+                else
+                    RequireParsedRepresentation(value, "in an alias target or an alias's own open target", "FWD-03", ".num",
+                        "C#-only coverage (AliasDeclarationConflictAdmissionTests)");
                 continue;
             }
 
@@ -1103,7 +1126,42 @@ internal sealed class LeanAstEncoding
         }
     }
 
-    private static void RequireParsedRepresentation(Decimal128 value)
+    /// <summary>
+    /// The algorithm body rule (<see cref="AlgorithmDeclarationBodies"/>, owner decision of 2026-12-08, option 4) compares
+    /// a clause family's branch patterns, and so each literal number in them, by its stored Decimal128 representation
+    /// (<see cref="AliasDeclarationTargets.SameLiteralRepresentation"/>), while Lean's <c>algorithmBodyViolation?</c>
+    /// compares the printed patterns, in which an <c>Int</c> has one representation per value. So in a branch pattern, at
+    /// any depth of its sequence and list patterns, the encoder prints only the representation a number's own digits
+    /// parse to, as in an alias's target (<see cref="RequireParsedLiteralRepresentations"/>), and refuses any other, never
+    /// normalizing it. Every number outside the Lean Int model is already refused when the pattern is encoded. The
+    /// static pattern encoding (<see cref="EncodePattern"/>), which prints a head outside any algorithm, and the
+    /// exposure-literal encoding, which prints all 128 bits, are not checked.
+    /// </summary>
+    private static void RequireParsedPatternRepresentations(Pattern pattern)
+    {
+        var pending = new Stack<Pattern>();
+        pending.Push(pattern);
+        while (pending.TryPop(out var next))
+        {
+            switch (next)
+            {
+                case Pattern.LitInt(var value):
+                    RequireParsedRepresentation(value, "in a clause family's literal pattern", "the algorithm body rule",
+                        ".litInt", "C#-only behavior (AlgorithmDeclarationBodies)");
+                    break;
+                case Pattern.SequenceValue(var items):
+                    foreach (var item in items)
+                        pending.Push(item);
+                    break;
+                case Pattern.ListValue(var items):
+                    foreach (var item in items)
+                        pending.Push(item);
+                    break;
+            }
+        }
+    }
+
+    private static void RequireParsedRepresentation(Decimal128 value, string position, string rule, string leanLiteral, string elsewhere)
     {
         // The evaluator encoding's own refusals come first: this number is an Int Lean can print.
         EncodeNumber(value);
@@ -1114,10 +1172,10 @@ internal sealed class LeanAstEncoding
         static string Bits(Decimal128 number)
             => System.Runtime.CompilerServices.Unsafe.BitCast<Decimal128, UInt128>(number).ToString("X32", CultureInfo.InvariantCulture);
         throw new NotSupportedException(
-            $"{nameof(LeanAstEncoder)} cannot encode the number {digits} stored as 0x{Bits(value)} in an alias target or an " +
-            $"alias's own open target: FWD-03 compares a written literal by its stored Decimal128 representation, and the " +
-            $"Lean literal .num {digits} would also stand for 0x{Bits(parsed)}, the representation its digits parse to. " +
-            "Only that representation is encoded here; any other is C#-only coverage (AliasDeclarationConflictAdmissionTests).");
+            $"{nameof(LeanAstEncoder)} cannot encode the number {digits} stored as 0x{Bits(value)} {position}: " +
+            $"{rule} compares a written literal by its stored Decimal128 representation, and the " +
+            $"Lean literal {leanLiteral} {digits} would also stand for 0x{Bits(parsed)}, the representation its digits parse to. " +
+            $"Only that representation is encoded here; any other is {elsewhere}.");
     }
 
     private static string EncodeLiteralNumber(Decimal128 value, bool exposureLiterals)

@@ -91,7 +91,7 @@ public class DetachedInputDiagnosticContextTests
             Assert.Equal(WorksheetFrames, Frames(source));
             Assert.All(Chain(source), part => Assert.Equal(WrittenY, part.Span));
             // The terminal is the plain refusal: its kind, name and span, by record equality.
-            Assert.Equal(new EvalError.UnknownName("y") { Span = WrittenY }, Terminal(source));
+            Assert.Equal(new EvalError.UnknownName("y") { Span = WrittenY }, error.InnermostEvalError);
             Assert.Equal(new PropertyEvaluationContext("P"), Chain(source).OfType<EvalError.WithContext>().ElementAt(2).ErrorContext);
         }
     }
@@ -146,7 +146,7 @@ public class DetachedInputDiagnosticContextTests
         var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(run).Errors);
         Assert.Equal(["call(B)", "call(if)", "property(Q)", "property(P)", "call(B)", "call(if)", $"text({DetachedY})"],
             Frames(error.Source!));
-        Assert.Equal(new EvalError.UnknownName("y") { Span = WrittenY }, Terminal(error.Source!));
+        Assert.Equal(new EvalError.UnknownName("y") { Span = WrittenY }, error.InnermostEvalError);
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public class DetachedInputDiagnosticContextTests
             var structured = Assert.IsAssignableFrom<EvalError>(error.Source);
             Assert.Equal(["call(B)", "call(if)", "property(P)", "property(x)", "call(B)", "call(if)", $"text({DetachedY})"],
                 Frames(structured));
-            Assert.Equal(new EvalError.UnknownName("y") { Span = WrittenY }, Terminal(structured));
+            Assert.Equal(new EvalError.UnknownName("y") { Span = WrittenY }, error.InnermostEvalError);
             Assert.DoesNotContain("$deconstruct$", error.ToString(), StringComparison.Ordinal);
         }
     }

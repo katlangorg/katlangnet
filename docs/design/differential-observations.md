@@ -1700,10 +1700,15 @@ context for `route` and `exec`, and the callee cell's head in that cell's record
 compares, on the plain repeat path and on the callee projection path, the evidence the earlier traces only
 recorded: HP-25c…f (`route`, `callee`, `exec`), HP-25a/b/i/k (`route`, `exec`), HP-25j and HP-26j (`route` alone), HP-25t (one
 entry per execution) and HP-25w (two plans, each entry under its own plan); every refused execution's evidence includes its refused step
-`Lib.Sub:Lib.Sub[captured(y)]`. In the corpus every `PlainRouteRepeat` and every `Other` consumption is a held
-event's (`FidelityRatchet_EveryR1FamilyCaseGuardsItsOpenConsumptions`), so the generated comments no longer report
-them as uncompared. Four mutation guards pin HP-25c's projection dropped, HP-25t's one entry per plan, and HP-25w's
-second plan relabelled or its executions dropped.
+`Lib.Sub:Lib.Sub[captured(y)]`. In the corpus every `PlainRouteRepeat` consumption and every `Other` consumption
+but one is a held event's (`FidelityRatchet_EveryR1FamilyCaseGuardsItsOpenConsumptions`), so the generated comments
+report only that one as uncompared. Four mutation guards pin HP-25c's projection dropped, HP-25t's one entry per
+plan, and HP-25w's second plan relabelled or its executions dropped. *(2026-12-09: the exception is the join's window
+witness HP-25x (`HeldPlanWindowWitness`): an ordinary read of an opened `Box` inside `A`'s computation, beside a held
+plan whose head is `F`'s own member `Box`. That read is the last consumption in the route's window, at another site,
+and the last before the callee projection, one window earlier; no event owns it in either engine
+(`heldPlanConsumptions hp_25x == some []`). A join that never resets its window, or that ignores the site, gives it
+to the projection or to the route, and the recorder refuses the run.)*
 
 *WC4 in the corpus.* HP-25u is WC4 of the tracked replay (`witness.kat` with `B(1)` and `A(1)` exchanged): both
 engines refuse with `localOnlyProperty [A, exported, namedAliasReuse]` and publish nothing (`P` 0, `Q` 0, total 0;
@@ -2174,6 +2179,14 @@ project a runtime receiver leaves the route open, and the cell becomes a runtime
 through the synchronous or asynchronous path when it is demanded (`ProjectThroughAlias`, whose route decision still
 projects, as `throughAlias` does). D1 and D2 keep their demanded `IllegalInEval` result. In RS the change in effect
 order changes the iteration count and the result.
+
+**C#-only work at supply time.** Classifying a supplied reference whose head is an alias can add C#-only alias chase
+visits at supply time, before any demand; Lean's `supplyNeed` makes none and visits the alias only when a demand chases
+it. The supply-visit study of 2026-12-08 (`docs/design/experiments/alias-scope-identity/supply-visit/`,
+[README](experiments/alias-scope-identity/supply-visit/README.md)) traces this for the six consulted-level `row-alias`
+cases in which C# makes one such visit. A reused settled route decision that read projections also checks the run's
+continuation there (`SettledRoute`, through `EvaluationBudget.CheckContinuation`). That check is a C#-only supply-time
+checkpoint, and it does not fire in the six studied cases, whose classification reuses no route decision.
 
 The canonical cases `loop-step-runtime-alias-callee-setup-projects-nothing` (L1i; the plain-step and `Arguments`
 controls are its probes), `loop-step-runtime-alias-member-route-setup-projects-nothing` (L1m; its probe runs the step:

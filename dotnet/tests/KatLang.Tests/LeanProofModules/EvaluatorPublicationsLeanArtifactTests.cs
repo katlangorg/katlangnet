@@ -63,6 +63,49 @@ public class EvaluatorPublicationsLeanArtifactTests
         Assert.Contains("exact PubHeapKept.push _ _", refused.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Every anchored record write of the copied text is one the generator rewrites. A further write, such as a new
+    /// lemma's indented as no pinned text is, stops the generator in either copied range instead of reaching the
+    /// module with the link relation's proof; a pinned write indented differently is refused by its rewrite.
+    /// </summary>
+    [Fact]
+    public void AnAnchoredWriteTheGeneratorDoesNotRewrite_IsRefused()
+    {
+        var source = ReadSource().ReplaceLineEndings("\n");
+        const string ExtraLemma = """
+            theorem linkDisc_extraWrite : True := by
+              exact LinkHeapKept.modify_anchor k a _ (fun c0 c1 h0 kk => by
+                rw [hc] at h0; cases h0
+                exact ⟨kk.callable, kk.projecting, fun y h => (by rw [hcal] at h; cases h), kk.receiver⟩)
+
+
+            """;
+        var lemma = ExtraLemma.ReplaceLineEndings("\n");
+
+        var secondEnd = source.IndexOf("\n" + SecondRangeEnd, StringComparison.Ordinal);
+        Assert.True(secondEnd >= 0);
+        var inSecond = Assert.Throws<InvalidOperationException>(() => Generate(source.Insert(secondEnd + 1, lemma)));
+        Assert.Contains("second copied range", inSecond.Message, StringComparison.Ordinal);
+        Assert.Contains("has 4 anchored record write(s)", inSecond.Message, StringComparison.Ordinal);
+        Assert.Contains("the generator rewrites 3", inSecond.Message, StringComparison.Ordinal);
+
+        var firstEnd = source.IndexOf("\n" + FirstRangeEnd, StringComparison.Ordinal);
+        Assert.True(firstEnd >= 0);
+        var inFirst = Assert.Throws<InvalidOperationException>(() => Generate(source.Insert(firstEnd + 1, lemma)));
+        Assert.Contains("first copied range", inFirst.Message, StringComparison.Ordinal);
+        Assert.Contains("has 1 anchored record write(s)", inFirst.Message, StringComparison.Ordinal);
+        Assert.Contains("the generator rewrites 0", inFirst.Message, StringComparison.Ordinal);
+
+        // The deferred callee's write with its two proof lines indented two columns deeper.
+        var pinned = DeferredCalleeRecordWrite.ReplaceLineEndings("\n");
+        var write = source.IndexOf(pinned, StringComparison.Ordinal);
+        Assert.True(write >= 0);
+        Assert.Equal(-1, source.IndexOf(pinned, write + 1, StringComparison.Ordinal));
+        var indented = source.Remove(write, pinned.Length).Insert(write, pinned.Replace("\n", "\n  ", StringComparison.Ordinal));
+        var unmatched = Assert.Throws<InvalidOperationException>(() => Generate(indented));
+        Assert.Contains("Expected 1 occurrence(s) of the text below, found 0.", unmatched.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>The module's whole text, generated from the tracked source module.</summary>
     internal static string GenerateArtifact() => Generate(ReadSource());
 
@@ -110,11 +153,15 @@ public class EvaluatorPublicationsLeanArtifactTests
         second = LeanProofModuleArtifact.ReplaceExactly(second, Push, PushPublishingNothing, expectedCount: 1);
 
         // The three anchored record writes (the routed callee, the deferred callee, the receiver) keep the CALLABLE
-        // field of the cell they rewrite.
+        // field of the cell they rewrite. They are the only anchored writes of the copied text: one that no pinned
+        // text matches, such as a new lemma's indented differently, would reach the module with the link relation's
+        // proof, so each range's writes are counted against the rewrites applied to it.
         const string KeepsCallable = "(fun c1 _ => pubKept_of_callable _ _ rfl)";
-        second = LeanProofModuleArtifact.ReplaceExactly(second, CalleeRecordWrite, KeepsCallable, expectedCount: 1);
-        second = LeanProofModuleArtifact.ReplaceExactly(second, DeferredCalleeRecordWrite, KeepsCallable, expectedCount: 1);
-        second = LeanProofModuleArtifact.ReplaceExactly(second, ReceiverRecordWrite, KeepsCallable, expectedCount: 1);
+        string[] recordWrites = [CalleeRecordWrite, DeferredCalleeRecordWrite, ReceiverRecordWrite];
+        RequireAnchoredWrites(first, "first", rewrites: 0);
+        RequireAnchoredWrites(second, "second", rewrites: recordWrites.Length);
+        foreach (var write in recordWrites)
+            second = LeanProofModuleArtifact.ReplaceExactly(second, write, KeepsCallable, expectedCount: 1);
 
         // Every body (and every local helper over `rec`) also carries the result contract of the projection
         // callback, which the publishing writer needs.
@@ -144,6 +191,29 @@ public class EvaluatorPublicationsLeanArtifactTests
     private const string NotBeforeWord = @"(?![\p{L}\p{N}_])";
 
     private static readonly Regex LinkPrefix = new(NotAfterWord + "link_", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// An anchored record write: a call of <c>modify_anchor</c>, whose callback <c>(fun c0 c1 h0 kk => …)</c> the
+    /// publication relation closes otherwise than the link relation, on whatever lines and indentation it is written.
+    /// </summary>
+    private static readonly Regex AnchoredWrite = new(NotAfterWord + "modify_anchor" + NotBeforeWord, RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Stops the generator unless the renamed copied <paramref name="range"/> holds exactly <paramref name="rewrites"/>
+    /// anchored record writes, the number of pinned record-write rewrites applied to it.
+    /// </summary>
+    private static void RequireAnchoredWrites(string range, string rangeName, int rewrites)
+    {
+        var sites = AnchoredWrite.Count(range);
+        if (sites != rewrites)
+        {
+            throw new InvalidOperationException(
+                $"The {rangeName} copied range of {SourceRelativePath} has {sites} anchored record write(s) " +
+                $"(`modify_anchor … (fun c0 c1 h0 kk => …)`), and the generator rewrites {rewrites}: pin each further " +
+                "write's text, or a write no pinned text matches reaches the module unrewritten.");
+        }
+    }
+
     private static readonly Regex RecursiveApplication = new(NotAfterWord + "rec hrec" + NotBeforeWord, RegexOptions.CultureInvariant);
 
     /// <summary>The link relation's names to the publication relation's, most specific first (the order matters).</summary>

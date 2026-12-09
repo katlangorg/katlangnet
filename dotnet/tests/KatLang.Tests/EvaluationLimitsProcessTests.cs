@@ -12,7 +12,10 @@ namespace KatLang.Tests;
 /// reaching itself through a builtin argument (<c>A = count(A)</c>,
 /// <c>A = range(1, A)</c>, <c>A = if(true, A, 0)</c>, a loop's initial state or count)
 /// terminated the whole process with an uncatchable
-/// <see cref="StackOverflowException"/>. An in-process test cannot observe that
+/// <see cref="StackOverflowException"/>. Since Model C such an argument is a supplied
+/// cell that holds no argument level: the property's own access, a charged invocation
+/// (<c>EvaluationBudget.TryEnterInvocation</c>), bounds each round of those spellings.
+/// An in-process test cannot observe that
 /// failure mode safely, so a child process runs the worst spellings, asserts the
 /// structured resource error, writes a success marker, and exits normally.
 /// Follows the subprocess convention of <see cref="AstStructuralDepthProcessTests"/>.

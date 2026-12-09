@@ -86,8 +86,8 @@ Pop-Location
 
 Lean CoreTests use `#guard` for semantic assertions, so a failing assertion fails `lake build CoreTests`. Remaining `#eval` lines are demo/inspection output only.
 
-The Lean phase checks the historical names cited in E-6, E-27 through E-33, the `legacyCheck` family in E-34, and the
-declarations named in the ledger's retention section. For E-32 and E-33 it checks the pinned types of the retained public
+The Lean phase checks the historical names cited in E-6, E-27 through E-33, the `legacyCheck` family in E-34, E-39 and
+the declarations named in the ledger's retention section. For E-32 and E-33 it checks the pinned types of the retained public
 theorems, the other cited historical declarations and the named witnesses, and the pinned values of those that are
 definitions. Every definition of those layers' modules that a pinned type or value names must have such a pin too. A
 declaration Lean generates while elaborating another one, such as a matcher, is hashed by its content, so renumbering it

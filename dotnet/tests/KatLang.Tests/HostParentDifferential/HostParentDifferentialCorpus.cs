@@ -152,6 +152,45 @@ public static class HostParentDifferentialCorpus
 
         """;
 
+    /// <summary>
+    /// HP-25x's source (2026-12-09): THE WINDOWS OF THE HELD PLAN EVIDENCE JOIN. W whose held plan <c>Box.Mk(5)</c> reads
+    /// <c>Box</c> as <c>F</c>'s own member, with HP-25c's early <c>.Algorithm</c> (the route's classification, then the
+    /// callee cell's projection), and an ordinary read of ANOTHER <c>Box</c>, provided by <c>open Lib.Sub</c> in the root
+    /// function <c>Z</c>, in <c>Sel</c>'s test inside <c>A</c>'s computation. That read is the run's one consumption, at
+    /// another site: the last consumption before the route's classification, in the route's own window, and the last
+    /// before the callee cell's projection, one window earlier. <c>HeldPlanEventTrace</c> joins an event only to the last
+    /// consumption of its own window at its own site, so no event owns it, as Lean's state-free recomputation finds.
+    /// </summary>
+    internal const string HeldPlanWindowWitness = """
+        Cap(meta r) = r
+        Z(t) = {
+          open Lib.Sub
+          Lib = {
+            public Sub = {
+              public Box = { public Mk(k) = k + 1 }
+              0
+            }
+            0
+          }
+          Box.Mk(t) - t - 1
+        }
+        Hold(v) = {
+          G(x) = if(x == 0, [v], Cap(v).Algorithm(5))
+          Cap(G(0))
+        }
+        F(y) = {
+          Box = { public Mk(k) = if(true, k + 1, y + 0) }
+          P = A(0)
+          Q = P[0]
+          Sel(k) = if(k == Z(0), Hold(Box.Mk(5)), if(k == 1, P, if(k == 2, Q, 7)))
+          Cap(Sel(0))
+        }
+        B = F(1).Algorithm
+        A = B(0).Algorithm
+        B(7), A(0), B(1), A(1), B(2)
+
+        """;
+
     /// <summary>The member line of <see cref="HeldMemberCallWitness"/> and <see cref="TwoHeldPlansWitness"/>.</summary>
     internal const string HeldMemberLine = "  Box = { public Mk(k) = if(true, k + 1, y + 0) }\n";
 
@@ -1493,6 +1532,15 @@ public static class HostParentDifferentialCorpus
             Judged("HP-25w", "R-1 two held plans of identical text in one context through open Lib.Sub: the same four decisions each consume Box's selection; the first's execution under Q is refused at Sub",
                 TwoHeldPlansWitness.Replace(HeldMemberLine, HeldOpenLines, StringComparison.Ordinal), "P", "Q");
 
+            // HP-25x: THE WINDOWS OF THE EVIDENCE JOIN (2026-12-09; HeldPlanWindowWitness). The held plan reads Box as F's own
+            // member, so none of its decisions consumes a selection; an ordinary read of another Box, opened in the root
+            // function Z, is consumed inside A's computation, last before the route's classification and, one window earlier,
+            // last before the callee cell's projection. Each event owns only its own window's last consumption at its own site,
+            // so the held plan's evidence is empty in both engines; a join that never resets its window, or that ignores the
+            // site, gives that read to the projection or to the route.
+            Judged("HP-25x", "R-1 held member call through F's own member Box beside an ordinary read of an opened Box in A's computation: the route, the callee projection and the execution under Q, refused at Mk, own no consumption",
+                HeldPlanWindowWitness, "P", "Q");
+
             // HP-26: THE ADMISSION EVIDENCE AT THREE FURTHER RECEIVER SHAPES (ledger R-1; the openReceiverHeadConsumptions and
             // openInvocationReceiverConsumptions guards, December 2026). A supplied link's dotted receiver whose head is reached
             // through ARGUMENTLESS edges first (`Lib.Box.Mk(0)`: the route resolves the path from its head Lib through open
@@ -2376,6 +2424,8 @@ public static class HostParentDifferentialCorpus
                 Opening(MidPath("D"), twoDs, [], N(5)), "D", "P");
             Case("HP-43z", "open step duplicate refusal control: an own P = 7 is read before the opens (7)",
                 Opening(MidPath("D"), twoDs, [Prop("P", Body(N(7)))]), "D", "P");
+            Case("HP-43aa", "open step duplicate refusal control: A = Mid.D / open A over two Es refuses the crossed missing D as illegalInEval",
+                Crossed(twoEs), "A", "D", "E", "P");
         }
 
         return cases.AsReadOnly();

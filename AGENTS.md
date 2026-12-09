@@ -68,7 +68,7 @@ V3 is required for changes to parser or grammar behavior or AST structure, elabo
 pwsh -NoProfile -File ./scripts/validate-all.ps1 -Phase All
 ```
 
-`-Phase` is `All` (both phases), `DotNet` or `Lean`; the .NET phase builds the full solution, then runs its test tier (`-Tier Fast` by default). V3 is, in order and against the same unchanged candidate: `-Phase DotNet`; ONE `Tier=Slow` run filtered to the classes the slow-tier bullet below names for every touched area; `-Phase Lean` — so `-Phase All` alone is not V3. A phase already runs every focused suite of its tier: never add a filtered pass over tests the phase's tier already covers for the same candidate. Run the ordinary suite once per unchanged candidate — no second, forced invocation-plan run.
+`-Phase` is `All` (both phases), `DotNet` or `Lean`; the .NET phase builds the full solution, then runs its test tier (`-Tier Fast` by default). V3 is, in order and against the same unchanged candidate: `-Phase DotNet`; ONE `Tier=Slow` run filtered to the classes the slow-tier bullet below names for every touched area, which saves a per-test TRX record (`docs/testing-and-validation.md` § Test tiers); `-Phase Lean` — so `-Phase All` alone is not V3. A phase already runs every focused suite of its tier: never add a filtered pass over tests the phase's tier already covers for the same candidate. Run the ordinary suite once per unchanged candidate — no second, forced invocation-plan run.
 
 ### Test tiers
 

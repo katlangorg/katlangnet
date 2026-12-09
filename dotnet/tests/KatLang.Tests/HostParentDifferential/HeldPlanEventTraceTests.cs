@@ -15,8 +15,9 @@ public class HeldPlanEventTraceTests
     /// execution, each with its attachment, its verdict — the FIRST refusal included — and the publications made so far.
     /// A refused receiver step at the classification (HP-25j) is reported too. WC4 (HP-25u) classifies its plan and is refused
     /// the reuse of <c>A</c> before any execution. Two plans of one path text supplied to one call (HP-25v/w) keep their
-    /// identities, numbered in the order of their first events: the second plan's execution comes first. Each trace is the
-    /// case's artifact guard.
+    /// identities, numbered in the order of their first events: the second plan's execution comes first. A plan through
+    /// <c>F</c>'s own member beside an ordinary read of an opened <c>Box</c> (HP-25x) has HP-25c's three events. Each trace
+    /// is the case's artifact guard.
     /// </summary>
     [Theory]
     [InlineData("HP-25o", "Box.Mk#1 route attached ok [P=1]|Box.Mk#1 exec served refused Mk [P=1]")]
@@ -31,6 +32,7 @@ public class HeldPlanEventTraceTests
     [InlineData("HP-25u", "Box.Mk#1 route attached ok []")]
     [InlineData("HP-25v", "Box.Mk#1 route attached ok [P=1]|Box.Mk#2 route attached ok [P=1]|Box.Mk#2 exec attached ok [P=1]|Box.Mk#1 exec served refused Mk [P=1]")]
     [InlineData("HP-25w", "Box.Mk#1 route attached ok [P=1]|Box.Mk#2 route attached ok [P=1]|Box.Mk#2 exec attached ok [P=1]|Box.Mk#1 exec served refused Sub [P=1]")]
+    [InlineData("HP-25x", "Box.Mk#1 route attached ok [P=1]|Box.Mk#1 callee attached ok [P=1]|Box.Mk#1 exec served refused Mk [P=1]")]
     public void HeldPlanEvents_ClassifyOnceAndSelectAgainAtEveryExecution(string id, string expected)
     {
         var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id);
@@ -41,7 +43,7 @@ public class HeldPlanEventTraceTests
     }
 
     /// <summary>
-    /// The cases with held plan events are exactly these: the held member call's witnesses and controls (HP-25a…l, o…w), the
+    /// The cases with held plan events are exactly these: the held member call's witnesses and controls (HP-25a…l, o…x), the
     /// member witnesses of HP-19 (u, w with a projected callee; v refused at its classification), the refused name invocation
     /// receiver (HP-26j) and the direct <c>Box.Algorithm(5)</c> member route (HP-32g). Every other case's guard pins an empty trace.
     /// </summary>
@@ -55,7 +57,7 @@ public class HeldPlanEventTraceTests
         [
             "HP-19u", "HP-19v", "HP-19w",
             "HP-25a", "HP-25b", "HP-25c", "HP-25d", "HP-25e", "HP-25f", "HP-25g", "HP-25h", "HP-25i", "HP-25j", "HP-25k", "HP-25l",
-            "HP-25o", "HP-25p", "HP-25q", "HP-25r", "HP-25s", "HP-25t", "HP-25u", "HP-25v", "HP-25w",
+            "HP-25o", "HP-25p", "HP-25q", "HP-25r", "HP-25s", "HP-25t", "HP-25u", "HP-25v", "HP-25w", "HP-25x",
             "HP-26j", "HP-32g",
         ];
         Assert.Equal(expected, observed);
@@ -142,6 +144,32 @@ public class HeldPlanEventTraceTests
         Assert.Equal(expected.Split(" ¦ "), trace.Consumptions);
         var lines = HostParentDifferentialTests.GenerateArtifact([hostCase]).Split('\n');
         Assert.Contains(HeldPlanEventTrace.ConsumptionGuard(hostCase.LeanName, trace.Consumptions), lines);
+    }
+
+    /// <summary>
+    /// AN EVENT OWNS ONLY ITS OWN WINDOW'S LAST CONSUMPTION, AT ITS OWN SITE (2026-12-09). HP-25x's one consumption is an
+    /// ordinary read of an opened <c>Box</c> (<see cref="OpenSelectionSite.Other"/>) inside <c>A</c>'s computation: the last
+    /// consumption before the route's classification, in that event's window but at another site, and the last one before
+    /// the callee cell's projection, in an earlier window. Its held plan reads <c>Box</c> as <c>F</c>'s own member, so no
+    /// event owns the read and the evidence is empty, the artifact's guard of Lean's <c>heldPlanConsumptions</c>. A join that
+    /// never resets its window gives the read to the projection, and one that ignores the site gives it to the route; either
+    /// way the plan's events disagree on consuming its head's selection, which the recorder refuses.
+    /// </summary>
+    [Fact]
+    public void HeldPlanConsumptions_OwnOnlyTheirOwnWindowsLastConsumptionAtTheirOwnSite()
+    {
+        var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == "HP-25x");
+        var raw = HostParentDifferentialTests.ObserveRawOpenSelections(hostCase.Program);
+        Assert.False(raw.Overflowed);
+        var read = Assert.Single(raw.Consumptions);
+        Assert.Equal((OpenSelectionSite.Other, "Box", "A"), (read.Site, read.Name, read.Record));
+
+        var trace = HeldPlanEventTrace.ObserveTrace(hostCase);
+        string[] decisions = ["Box.Mk#1 route", "Box.Mk#1 callee", "Box.Mk#1 exec"];
+        Assert.Equal(decisions, trace.Events.Select(e => string.Join(' ', e.Split(' ')[..2])));
+        Assert.Empty(trace.Consumptions);
+        var lines = HostParentDifferentialTests.GenerateArtifact([hostCase]).Split('\n');
+        Assert.Contains(HeldPlanEventTrace.ConsumptionGuard(hostCase.LeanName, []), lines);
     }
 
     /// <summary>

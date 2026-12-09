@@ -1,7 +1,9 @@
+using System.Reflection;
 using KatLang.Evaluation;
 using KatLang.Evaluation.Caching;
 using KatLang.Optimizations.Loops;
 using KatLang.Optimizations.Sequences;
+using KatLang.Tests.AsyncEvaluation;
 
 namespace KatLang.Tests;
 
@@ -897,6 +899,229 @@ public class BudgetConservationTests
         Assert.Equal(cts.Token, thrown.CancellationToken);
         Assert.Equal(2, budget.PeakDepth);
         AssertConserved(budget, $"cancellation under the argument level of the {site} .string receiver");
+    }
+
+    // ── D2. The cell-less argument level of a hand-built plan ────────────────
+
+    /// <summary>
+    /// <c>Evaluator.ApplyBuiltinCountedResolved</c> and its asynchronous twin, applied to a HAND-BUILT plan: resolved
+    /// arguments that carry an algorithm and no supplied cell. Every production construction of
+    /// <see cref="Evaluator.ResolvedArgumentAlgorithm"/> supplies a cell (a call's supply, a builtin plan's arguments,
+    /// a loop's state and its step), so only such a plan reaches the depth-only argument level of
+    /// <c>EvalArgumentAlgOutputCounted</c> and <c>EvalArgumentAlgOutputCountedAsync</c>: from an <c>if</c> branch
+    /// (<c>EvalResolvedArgumentCounted</c>) or from a sequence builtin's collection
+    /// (<c>DemandSequenceBuiltinCallItemValue</c>).
+    /// </summary>
+    private delegate EvalResult<Evaluator.CountedResult> ApplyResolved(
+        BuiltinId builtin, IReadOnlyList<Evaluator.ResolvedArgumentAlgorithm> resolvedArgs, Evaluator.EvalCtx ctx,
+        IReadOnlyList<(string Name, Result Value)> valEnv);
+
+    private delegate ValueTask<EvalResult<Evaluator.CountedResult>> ApplyResolvedAsync(
+        BuiltinId builtin, IReadOnlyList<Evaluator.ResolvedArgumentAlgorithm> resolvedArgs, Evaluator.EvalCtx ctx,
+        IReadOnlyList<(string Name, Result Value)> valEnv);
+
+    private static readonly ApplyResolved ApplyHandBuiltPlan =
+        EvaluatorMethod("ApplyBuiltinCountedResolved").CreateDelegate<ApplyResolved>();
+
+    private static readonly ApplyResolvedAsync ApplyHandBuiltPlanAsync =
+        EvaluatorMethod("ApplyBuiltinCountedResolvedAsync").CreateDelegate<ApplyResolvedAsync>();
+
+    private static MethodInfo EvaluatorMethod(string name)
+        => typeof(Evaluator).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException($"Evaluator.{name} was not found.");
+
+    /// <summary>The two sites that demand a cell-less argument's value, on each twin.</summary>
+    public static TheoryData<string, bool> CelllessArgumentSites() => new()
+    {
+        { "if branch", false },
+        { "if branch", true },
+        { "count collection", false },
+        { "count collection", true },
+    };
+
+    /// <summary>A zero-parameter hand-built algorithm whose one output row is <paramref name="row"/>.</summary>
+    private static Algorithm HandBuiltArgument(Expr row, params Property[] properties)
+        => new Algorithm.User(Parent: null, ParameterPatterns: [], Opens: [], Properties: properties, Output: [row]);
+
+    /// <summary>
+    /// <c>{ P = 7 ⏎ P }</c>: its row reads its own property <c>P</c>, whose access, an invocation level inside the
+    /// argument level, is the fault-injection seam.
+    /// </summary>
+    private static Algorithm ReadsItsOwnProperty()
+        => HandBuiltArgument(new Expr.Resolve("P"), new Property("P", HandBuiltArgument(new Expr.Num(7))));
+
+    /// <summary>
+    /// <c>if(true, argument, 0)</c> or <c>count(argument)</c> over cell-less arguments, through the synchronous
+    /// application or its asynchronous twin, in a context with <paramref name="budget"/> and <paramref name="cache"/>.
+    /// </summary>
+    private static async Task<EvalResult<Evaluator.CountedResult>> ApplyCelllessArgument(
+        string site, bool asynchronous, Algorithm argument, EvaluationBudget budget, IZeroArgPropertyResultCache cache)
+    {
+        static Evaluator.ResolvedArgumentAlgorithm Cellless(Algorithm algorithm) => new(algorithm);
+        var (builtin, args) = site switch
+        {
+            "if branch" => (BuiltinId.@if, new[]
+            {
+                Cellless(HandBuiltArgument(new Expr.BoolLiteral(true))),
+                Cellless(argument),
+                Cellless(HandBuiltArgument(new Expr.Num(0))),
+            }),
+            "count collection" => (BuiltinId.count, new[] { Cellless(argument) }),
+            _ => throw new ArgumentOutOfRangeException(nameof(site), site, "no such cell-less argument site"),
+        };
+        Assert.All(args, static arg => Assert.Null(arg.Cell));
+
+        var ctx = Evaluator.EvalCtx.Empty with
+        {
+            Budget = budget,
+            Services = Evaluator.RunServices.Unconfigured with { ZeroArgPropertyResultCache = cache },
+        };
+        IReadOnlyList<(string Name, Result Value)> noValues = [];
+        return asynchronous
+            ? await ApplyHandBuiltPlanAsync(builtin, args, ctx, noValues)
+            : ApplyHandBuiltPlan(builtin, args, ctx, noValues);
+    }
+
+    /// <summary>
+    /// Applies a cell-less argument that reads its own property, whose one access throws <paramref name="fault"/> inside
+    /// the argument level and the property's invocation level, and returns the escaped exception with the budget.
+    /// </summary>
+    private static async Task<(TException Thrown, EvaluationBudget Budget)> ApplyCelllessArgumentFaulting<TException>(
+        string site, bool asynchronous, Exception fault)
+        where TException : Exception
+    {
+        var budget = EvaluationBudget.Create(new EvaluationLimits { MaxDepth = 12 });
+        var synchronousCache = new FaultingZeroArgPropertyResultCache(
+            new RunScopedZeroArgPropertyResultCache(), faultAtAccess: 1, () => fault, FaultSite.InsideCachedEvaluation);
+        var asynchronousCache = new ThrowingAsyncZeroArgPropertyResultCache(fault);
+        IZeroArgPropertyResultCache cache = asynchronous ? asynchronousCache : synchronousCache;
+
+        var thrown = await Assert.ThrowsAsync<TException>(
+            () => ApplyCelllessArgument(site, asynchronous, ReadsItsOwnProperty(), budget, cache));
+
+        Assert.Equal(1, asynchronous ? asynchronousCache.AsyncAccesses + asynchronousCache.SyncAccesses : synchronousCache.Accesses);
+        return (thrown, budget);
+    }
+
+    /// <summary>
+    /// The cell-less argument level on a structured-failure exit: the argument's row <c>1 / 0</c> fails while the level
+    /// is live, and the level unwinds. The peak of one shows that the level was held; the <c>if</c> condition's own
+    /// level was released before the branch's was entered.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(CelllessArgumentSites))]
+    public async Task CelllessArgumentLevel_IsReleasedOnStructuredFailure(string site, bool asynchronous)
+    {
+        var budget = EvaluationBudget.Create(new EvaluationLimits { MaxDepth = 12 });
+        IZeroArgPropertyResultCache cache = asynchronous
+            ? new PassThroughAsyncZeroArgPropertyResultCache()
+            : new RunScopedZeroArgPropertyResultCache();
+
+        var result = await ApplyCelllessArgument(
+            site, asynchronous, HandBuiltArgument(new Expr.Binary(BinaryOp.Div, new Expr.Num(1), new Expr.Num(0))), budget, cache);
+
+        Assert.True(result.IsError);
+        Assert.IsType<EvalError.DivByZero>(Innermost(result.Error));
+        Assert.Equal(1, budget.PeakDepth);
+        AssertConserved(budget, $"structured failure under the cell-less argument level of the {site} (asynchronous: {asynchronous})");
+    }
+
+    /// <summary>The exception case: the fault unwinds through the argument level and the property's access.</summary>
+    [Theory]
+    [MemberData(nameof(CelllessArgumentSites))]
+    public async Task CelllessArgumentLevel_IsReleasedOnException(string site, bool asynchronous)
+    {
+        var fault = new InvalidOperationException("fault-injection");
+        var (thrown, budget) = await ApplyCelllessArgumentFaulting<InvalidOperationException>(site, asynchronous, fault);
+
+        Assert.Same(fault, thrown);
+        Assert.Equal(2, budget.PeakDepth);
+        AssertConserved(budget, $"exception under the cell-less argument level of the {site} (asynchronous: {asynchronous})");
+    }
+
+    /// <summary>The cancellation case of <see cref="CelllessArgumentLevel_IsReleasedOnException"/>.</summary>
+    [Theory]
+    [MemberData(nameof(CelllessArgumentSites))]
+    public async Task CelllessArgumentLevel_IsReleasedOnCancellation(string site, bool asynchronous)
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        var (thrown, budget) = await ApplyCelllessArgumentFaulting<OperationCanceledException>(
+            site, asynchronous, new OperationCanceledException(cts.Token));
+
+        Assert.Equal(cts.Token, thrown.CancellationToken);
+        Assert.Equal(2, budget.PeakDepth);
+        AssertConserved(budget, $"cancellation under the cell-less argument level of the {site} (asynchronous: {asynchronous})");
+    }
+
+    // ── D3. The .string receivers' argument level on the asynchronous twin route ──
+    //
+    // The cases of B, C and D for the twins EvalDotStringLexicalPropertyReceiverAsync, EvalAliasDotStringLexicalReceiverAsync
+    // and EvalDotStringStructuralMemberReceiverAsync, which a run reaches with an asynchronous cache. Inside the twin
+    // route's host-termination boundary a host exception travels up as the run's marker, so each level is released on a
+    // failed return, and the entry rethrows the exception itself.
+
+    /// <summary>The twin route's case of <see cref="DotStringReceiverArgumentLevel_IsReleasedOnStructuredFailure"/>.</summary>
+    [Theory]
+    [MemberData(nameof(DotStringReceiverSites))]
+    public async Task DotStringReceiverArgumentLevel_OnTheTwinRoute_IsReleasedOnStructuredFailure(string site)
+    {
+        var cache = new PassThroughAsyncZeroArgPropertyResultCache();
+        var (result, budget) = await AsyncEvaluationHarness.Complete(Evaluator.RunCountedObservedAsync(
+            Ast(DotStringReceiverProgram(site, "1 / 0")), new EvaluationLimits { MaxDepth = 8 }, zeroArgPropertyResultCache: cache));
+
+        Assert.True(result.IsError);
+        Assert.IsType<EvalError.DivByZero>(Innermost(result.Error));
+        Assert.Equal((1, 0), (cache.AsyncAccesses, cache.SyncAccesses));
+        Assert.Equal(2, budget.PeakDepth);
+        AssertConserved(budget, $"structured failure under the argument level of the {site} .string receiver, twin route");
+    }
+
+    /// <summary>The twin route's case of <see cref="DotStringReceiverArgumentLevel_IsReleasedOnException"/>.</summary>
+    [Theory]
+    [MemberData(nameof(DotStringReceiverSites))]
+    public async Task DotStringReceiverArgumentLevel_OnTheTwinRoute_IsReleasedOnException(string site)
+    {
+        var fault = new InvalidOperationException("fault-injection");
+        var (thrown, budget) = await RunTwinRouteFaulting<InvalidOperationException>(site, fault);
+
+        Assert.Same(fault, thrown);
+        Assert.Equal(2, budget.PeakDepth);
+        AssertConserved(budget, $"exception under the argument level of the {site} .string receiver, twin route");
+    }
+
+    /// <summary>The twin route's case of <see cref="DotStringReceiverArgumentLevel_IsReleasedOnCancellation"/>.</summary>
+    [Theory]
+    [MemberData(nameof(DotStringReceiverSites))]
+    public async Task DotStringReceiverArgumentLevel_OnTheTwinRoute_IsReleasedOnCancellation(string site)
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        var (thrown, budget) = await RunTwinRouteFaulting<OperationCanceledException>(site, new OperationCanceledException(cts.Token));
+
+        Assert.Equal(cts.Token, thrown.CancellationToken);
+        Assert.Equal(2, budget.PeakDepth);
+        AssertConserved(budget, $"cancellation under the argument level of the {site} .string receiver, twin route");
+    }
+
+    /// <summary>
+    /// Runs the <paramref name="site"/> receiver's program on the twin route with a cache whose one access, A's, throws
+    /// <paramref name="fault"/>, and returns the exception the entry rethrows with the run's budget.
+    /// </summary>
+    private static async Task<(TException Thrown, EvaluationBudget Budget)> RunTwinRouteFaulting<TException>(
+        string site, Exception fault)
+        where TException : Exception
+    {
+        var cache = new ThrowingAsyncZeroArgPropertyResultCache(fault);
+        var thrown = await Assert.ThrowsAsync<TException>(async () => await AsyncEvaluationHarness.Complete(
+            Evaluator.RunCountedObservedAsync(
+                Ast(DotStringReceiverProgram(site, "7")), new EvaluationLimits { MaxDepth = 12 }, zeroArgPropertyResultCache: cache)));
+
+        Assert.Equal((1, 0), (cache.AsyncAccesses, cache.SyncAccesses));
+        Assert.NotNull(cache.ObservedBudget);
+        return (thrown, cache.ObservedBudget!);
     }
 
     // A fault inside a fused pipeline's predicate, and inside a fused range bound, is a row of the

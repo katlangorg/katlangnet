@@ -69,7 +69,7 @@ public class HostParentDifferentialTests
     public void CorpusIds_AreStableUnique_AndCoverTheWholeMatrix()
     {
         var cases = HostParentDifferentialCorpus.AllCases();
-        Assert.All(cases, c => Assert.Matches("^HP-[0-9]{2}[a-z]$", c.Id));
+        Assert.All(cases, c => Assert.Matches("^HP-[0-9]{2}[a-z]+$", c.Id));
         Assert.Equal(cases.Count, cases.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(cases.Count, cases.Select(c => c.LeanName).Distinct(StringComparer.Ordinal).Count());
         var families = cases.Select(c => c.Id[..5]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
@@ -142,9 +142,10 @@ public class HostParentDifferentialTests
     /// on each of its successes HP-38i/j/l, the success-cache-guard floor to 487; none has a pre-wired parent. The
     /// duplicate refusal of an `open` target's member step HP-43 (owner decision of 2026-12-09, option 1) raises the comparable
     /// floor to 464, the pre-wired floor to 139 (HP-43q/r) and, with the sixteen guards of its six successes HP-43s…v/y/z, the
-    /// success-cache-guard floor to 503.)
+    /// success-cache-guard floor to 503. The held plan evidence join's window witness HP-25x (2026-12-09), a comparable
+    /// failure, and the crossed member miss HP-43aa raise the comparable floor to 466. Neither has a pre-wired parent.)
     /// </summary>
-    private const int MinimumComparableCases = 464;
+    private const int MinimumComparableCases = 466;
     private const int MinimumComparableCasesWithPreWiredParents = 139;
     private const int MinimumSuccessCacheGuards = 503;
 
@@ -337,8 +338,9 @@ public class HostParentDifferentialTests
         // invocation, whose second execution is refused directly and through the opened path.
         ("HP-25o", ["P", "Q"]), ("HP-25p", ["P", "Q"]), ("HP-25r", ["P", "Q"]), ("HP-25t", ["P", "Q"]),
         // WC4 tracked: A(1)'s attached selection of Mk is recorded on A's cell, so P's exported evaluation is refused the reuse of A
-        // before anything publishes; and the two held plans of identical text, the first's execution refused under Q.
-        ("HP-25u", ["P", "Q"]), ("HP-25v", ["P", "Q"]), ("HP-25w", ["P", "Q"]),
+        // before anything publishes; the two held plans of identical text, the first's execution refused under Q; and the
+        // evidence join's window witness, its execution refused at Mk under Q.
+        ("HP-25u", ["P", "Q"]), ("HP-25v", ["P", "Q"]), ("HP-25w", ["P", "Q"]), ("HP-25x", ["P", "Q"]),
         // The early-route controls both engines refuse: no early route (the late classification is refused, at the open
         // step and at the member access), and a NAME receiver both engines read late. The further receiver shapes'
         // refused witnesses: a prefixed head, a dotted-call receiver and a name receiver's route.
@@ -410,7 +412,7 @@ public class HostParentDifferentialTests
         ("HP-43f", ["D", "P"]), ("HP-43g", ["A", "D", "P"]), ("HP-43h", ["A", "D", "P"]), ("HP-43i", ["A", "D", "P"]),
         ("HP-43j", ["A", "B", "D", "P"]), ("HP-43k", ["A", "D", "P"]), ("HP-43l", ["A", "Algorithm", "P"]), ("HP-43m", ["A", "D", "P"]),
         ("HP-43n", ["D", "P"]), ("HP-43o", ["D", "P"]), ("HP-43p", ["D", "P"]), ("HP-43q", ["Mid", "P"]), ("HP-43r", ["Mid", "P"]),
-        ("HP-43w", ["D", "E", "P"]), ("HP-43x", ["A", "P"]),
+        ("HP-43w", ["D", "E", "P"]), ("HP-43x", ["A", "P"]), ("HP-43aa", ["A", "D", "E", "P"]),
     ];
 
     /// <summary>
@@ -785,11 +787,14 @@ public class HostParentDifferentialTests
     /// four callee projections, each guarded on the cases with held plan events and required to account for every
     /// <see cref="OpenSelectionSite.PlainRouteRepeat"/> and <see cref="OpenSelectionSite.Other"/> consumption). HP-25u/v/w
     /// joined the guarded cases; HP-25w adds two plain route heads and two plain member-route executions, one per plan.
+    /// HP-25x (2026-12-09), the evidence join's window witness, adds the one consumption at another site that no held plan
+    /// event owns: an ordinary read of an opened <c>Box</c> beside a held plan whose head is <c>F</c>'s own member <c>Box</c>.
+    /// Its <c>heldPlanConsumptions</c> guard compares exactly that: no event of the plan owns a consumption.
     /// </summary>
     [Fact]
     public void FidelityRatchet_EveryR1FamilyCaseGuardsItsOpenConsumptions()
     {
-        const int GuardedCases = 144;
+        const int GuardedCases = 145;
         const int ComparedConsumptions = 30;
         const int ComparedSteps = 41;
         const int ComparedReceiverConsumptions = 7;
@@ -806,11 +811,13 @@ public class HostParentDifferentialTests
         const int ComparedInvokeCalleeSteps = 13;
         const int ComparedReceiverHeadRepeatConsumptions = 10;
         const int ComparedReceiverHeadRepeatSteps = 16;
-        const int OtherSiteConsumptions = 4;
+        const int OtherSiteConsumptions = 5;
         const int PlainRouteRepeatConsumptions = 12;
         const int HeldRouteConsumptions = 13;
         const int HeldExecutionConsumptions = 12;
         const int HeldCalleeConsumptions = 4;
+        // HP-25x's ordinary read of an opened Box, which no held plan event owns.
+        const int UnownedOtherSiteConsumptions = 1;
 
         var cases = HostParentDifferentialCorpus.AllCases();
         var lines = GenerateArtifact(cases).Split('\n');
@@ -884,8 +891,9 @@ public class HostParentDifferentialTests
             (consumptions[7], steps[7], plainRepeats));
         Assert.Equal((HeldRouteConsumptions, HeldExecutionConsumptions, HeldCalleeConsumptions), (held["route"], held["exec"], held["callee"]));
         // Every plain member-route execution's consumption and every callee projection's consumption at another site is a
-        // held plan event's, compared by heldPlanConsumptions.
-        Assert.Equal((plainRepeats, others), (held["exec"], held["callee"]));
+        // held plan event's, compared by heldPlanConsumptions; the one other consumption at another site is HP-25x's ordinary
+        // read, whose heldPlanConsumptions guard requires that no event owns it.
+        Assert.Equal((plainRepeats, others), (held["exec"], held["callee"] + UnownedOtherSiteConsumptions));
     }
 
     /// <summary>
@@ -2333,6 +2341,7 @@ public class HostParentDifferentialTests
     [InlineData("HP-43x", "err unknownName", null)]
     [InlineData("HP-43y", "ok raw=5 n=1", null)]
     [InlineData("HP-43z", "ok raw=7 n=1", null)]
+    [InlineData("HP-43aa", "err illegalInEval", null)]
     public void OpenStepDuplicateRefusalWitnesses_CSharpObservesTheReviewedOutcome(string id, string neutral, string? duplicate)
     {
         var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id);
@@ -2432,8 +2441,8 @@ public class HostParentDifferentialTests
     public void ExposureJudgment_IsGuardedOnExactlyTheSourceWitnesses()
     {
         var cases = HostParentDifferentialCorpus.AllCases();
-        Assert.Equal(99, ReviewedExposureJudged.Length);
-        Assert.Equal(92, ReviewedExposureLocalOnly.Length);
+        Assert.Equal(100, ReviewedExposureJudged.Length);
+        Assert.Equal(93, ReviewedExposureLocalOnly.Length);
         Assert.Empty(ExposureJudgmentCohortViolations(cases, ReviewedExposureJudged, ReviewedExposureLocalOnly));
 
         // Every provenance record is the front end's classification of its source: a fresh clean parse encodes alike.
@@ -2521,7 +2530,7 @@ public class HostParentDifferentialTests
             "HP-24o", "HP-24q", "HP-24r",
         ];
         string[] earlyRouteControls = ["HP-25i", "HP-25n"];
-        string[] heldMemberCall = ["HP-25o", "HP-25p", "HP-25q", "HP-25r", "HP-25s", "HP-25t", "HP-25u", "HP-25v", "HP-25w"];
+        string[] heldMemberCall = ["HP-25o", "HP-25p", "HP-25q", "HP-25r", "HP-25s", "HP-25t", "HP-25u", "HP-25v", "HP-25w", "HP-25x"];
         string[] furtherReceivers = ["HP-26a", "HP-26c", "HP-26d", "HP-26e", "HP-26g", "HP-26h", "HP-26i", "HP-26k", "HP-26l"];
         string[] plainSites = ["HP-27a", "HP-27c", "HP-27d"];
         string[] invokeSites = ["HP-28a", "HP-28b", "HP-28c", "HP-28d", "HP-28e", "HP-28g", "HP-28h"];
@@ -2841,9 +2850,9 @@ public class HostParentDifferentialTests
     private sealed class EmittedCacheGuards
     {
         private static readonly Regex EntriesLine = new(
-            @"^#guard cacheEntries (?<case>hp_[0-9]{2}[a-z]) ""(?<name>[^""]+)"" == some (?<count>[0-9]+)$", RegexOptions.CultureInvariant);
+            @"^#guard cacheEntries (?<case>hp_[0-9]{2}[a-z]+) ""(?<name>[^""]+)"" == some (?<count>[0-9]+)$", RegexOptions.CultureInvariant);
         private static readonly Regex TotalLine = new(
-            @"^#guard cacheTotal (?<case>hp_[0-9]{2}[a-z]) == some (?<count>[0-9]+)$", RegexOptions.CultureInvariant);
+            @"^#guard cacheTotal (?<case>hp_[0-9]{2}[a-z]+) == some (?<count>[0-9]+)$", RegexOptions.CultureInvariant);
 
         private readonly Dictionary<string, List<(string Name, int Count)>> _names = new(StringComparer.Ordinal);
         private readonly Dictionary<string, List<int>> _totals = new(StringComparer.Ordinal);

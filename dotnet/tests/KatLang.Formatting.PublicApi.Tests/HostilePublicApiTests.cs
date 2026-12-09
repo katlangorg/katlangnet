@@ -308,7 +308,7 @@ public class HostilePublicApiTests
         Assert.False(run.TryGetHostAtoms(out var atoms, out var refusal));
         Assert.Null(atoms);
         Assert.Equal(KatLangErrorCode.CollectionSizeLimitExceeded, refusal!.Code);
-        var limit = Assert.IsType<EvalError.CollectionSizeLimitExceeded>(Assert.IsType<EvalError.WithContext>(refusal.Source).Inner);
+        var limit = Assert.IsType<EvalError.CollectionSizeLimitExceeded>(refusal.InnermostEvalError);
         Assert.Equal((128, 129L), (limit.Limit, limit.Requested));
         var thrown = Assert.Throws<KatLangException>(() => KatLangEngine.EvaluateToAtoms(source.ToString(), options));
         Assert.Equal(KatLangErrorCode.CollectionSizeLimitExceeded, Assert.Single(thrown.Errors).Code);
