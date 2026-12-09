@@ -30,7 +30,11 @@ public sealed record HostParentCase(
     /// <summary>The Lean definition name of the case (<c>HP-01a</c> → <c>hp_01a</c>).</summary>
     public string LeanName => Id.Replace("-", "_", StringComparison.Ordinal).ToLowerInvariant();
 
-    /// <summary>The expected number of executed ticks when the case also pins effects.</summary>
+    /// <summary>
+    /// The reviewed number of executed ticks when the case also pins effects. The generator requires it of C#'s generic,
+    /// optimized and suspending async routes before it guards the final <c>tickCounter</c> of Lean's counted run at it
+    /// (<c>HostParentDifferentialTests.RequireReviewedTicks</c>).
+    /// </summary>
     public int? ExpectedTickCount { get; init; }
 
     /// <summary>

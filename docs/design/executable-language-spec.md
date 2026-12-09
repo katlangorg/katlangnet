@@ -150,7 +150,15 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   final state (KL-06, HP-16a–c). On every successful case a `structural`
   guard also pins the C# `kl-struct-v1` identity of the value against the
   test-side Lean exporter `lean/CoreTests/StructuralIdentity.lean` (KL-07
-  pilot, HP-17a/b; `docs/design/differential-observations.md`). HP-18
+  pilot, HP-17a/b; `docs/design/differential-observations.md`). A case with a
+  reviewed `tick()` count (`HostParentCase.ExpectedTickCount`) also guards the
+  final `tickCounter` of Lean's counted run at that count. Since 2026-12-09 the
+  generator first requires the same count of C#'s generic, optimized and
+  suspending async routes (the plain and counted routes report none;
+  `HostParentDifferentialTests.RequireReviewedTicks`), so these guards compare
+  the two engines, and
+  `TickGuards_CSharpCountsEveryReviewedTickCount_OnTheSyncAndAsyncRoutes` pins
+  the list of those cases. HP-18
   (EXPORTED-DETACHED, November 2026) holds MIS-EXPOSED trees, a property declared
   exported that reads an input of the call around it: both evaluators refuse them
   (`unknownName` at the parameter's value read, where it is invoked and where it is
@@ -229,7 +237,7 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   Each coverage-drop control subtracts one from its measured metric and requires the reduced corpus to fall
   below the floor. When a metric grows, raise the corresponding floor in the same change.
   The module's genuine Lean-only observations sit under `LEAN ONLY` comments and are not compared with C#:
-  `openPlanRouteStates`, the recorded route and VALUE state of each held plan in the early-route witnesses HP-25a…t
+  `openPlanRouteStates`, the recorded route and VALUE state of each held plan in the early-route witnesses HP-25a…w
   (C# keeps no such heap); `openPlainCallOrder` and `openPlainRouteOrder`, the allocation order in which the final heap
   holds the plain supplied calls of HP-24f and HP-27a and the plain dotted plans of HP-26k and HP-27c, guarded for the
   reviewed order and its difference from the demand order used in the cross-engine traces; and HP-30's `nextRuntimeDeclaration`

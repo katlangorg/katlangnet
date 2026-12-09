@@ -1,3 +1,4 @@
+using System.Globalization;
 using KatLang.Evaluation;
 using KatLang.ParserFuzz;
 
@@ -19,6 +20,9 @@ namespace KatLang.Tests;
 /// generated <c>openConsumptions</c>, <c>openReceiverConsumptions</c>, <c>openInvocationReceiverConsumptions</c>,
 /// <c>openReceiverHeadConsumptions</c>, <c>openReceiverHeadRepeats</c>, <c>openPlainCallConsumptions</c>,
 /// <c>openPlainRouteConsumptions</c> and <c>openInvokeCalleeConsumptions</c> guards compare with Lean's.
+/// Every observation also carries the run's <c>tick()</c> count on each route that hands back its budget
+/// (<see cref="Ticks"/>), which the generator requires to be a case's reviewed tick count before it emits that
+/// case's <c>tickCounter</c> guard.
 /// </summary>
 public sealed record HostParentObservation(
     string Neutral,
@@ -31,6 +35,28 @@ public sealed record HostParentObservation(
     public IReadOnlyDictionary<string, int> PublishedByName => Publications.ByName;
     public int PublishedTotal => Publications.Total;
     public int Published(string name) => Publications.Published(name);
+
+    /// <summary>
+    /// The number of <c>tick()</c> executions (<see cref="EvaluationBudget.TickCount"/>) on the three routes whose
+    /// budget the harness reads: the observed counted runs with the generic strategies and with the optimizers
+    /// enabled, and the suspending async twin (<see cref="ZeroArgPublicationObserver.Routes"/>). The plain and counted
+    /// routes hand back no budget. Lean's counterpart is the final <c>EvalState.tickCounter</c> of the counted run.
+    /// </summary>
+    public required HostParentTickCounts Ticks { get; init; }
+}
+
+/// <summary>
+/// The <c>tick()</c> count of one host-parent run on each route that hands back its budget: synchronous with the
+/// generic strategies, synchronous with the optimizers enabled, and the suspending async twin.
+/// </summary>
+public sealed record HostParentTickCounts(long Generic, long Optimized, long Asynchronous)
+{
+    /// <summary>Whether every route counted exactly <paramref name="ticks"/>.</summary>
+    public bool AllAre(long ticks) => Generic == ticks && Optimized == ticks && Asynchronous == ticks;
+
+    public override string ToString()
+        => $"generic {Generic.ToString(CultureInfo.InvariantCulture)}, optimized {Optimized.ToString(CultureInfo.InvariantCulture)}, " +
+            $"suspending async {Asynchronous.ToString(CultureInfo.InvariantCulture)}";
 }
 
 /// <summary>
@@ -44,7 +70,9 @@ public sealed record HostParentObservation(
 /// computations consume (<see cref="OpenConsumptionTrace.Normalize"/>, which checks each route's record against its own
 /// production replay), and the three must observe the same.
 /// The harness reports one observation only after these checks. A disagreement throws, naming the case: the corpus can never
-/// pin one route's behaviour as "the C# observation".
+/// pin one route's behaviour as "the C# observation". The three routes' <c>tick()</c> counts are reported side by side
+/// (<see cref="HostParentObservation.Ticks"/>); the generator requires EACH of them to be the reviewed count of a case
+/// that has one (<see cref="HostParentCase.ExpectedTickCount"/>).
 /// </summary>
 public static class HostParentDifferentialHarness
 {
@@ -84,16 +112,18 @@ public static class HostParentDifferentialHarness
         }
 
         var openConsumptions = observesOpenConsumptions ? ObserveOpenConsumptions(id, observed, !plain.IsError) : null;
+        var ticks = new HostParentTickCounts(
+            observed.Budgets.Generic.TickCount, observed.Budgets.Optimized.TickCount, observed.AsynchronousBudget.TickCount);
         if (plain.IsError)
         {
             var failure = DifferentialErrors.Observe(plain.Error);
-            return new($"err {failure.Category}", failure.Payload, publications, StructuralIdentity: null, openConsumptions);
+            return new($"err {failure.Category}", failure.Payload, publications, StructuralIdentity: null, openConsumptions) { Ticks = ticks };
         }
 
         // KL-07: the identity of the TYPED value, encoded directly. Rebuilding it from the neutral
         // text would lose exactly the distinction it exists for (strings between unescaped quotes).
         return new($"ok raw={SemanticExplorerHarness.Neutral(counted.Value.Value)} n={counted.Value.EmittedCount}",
-            null, publications, MetamorphicStructuralIdentity.Encode(counted.Value.Value), openConsumptions);
+            null, publications, MetamorphicStructuralIdentity.Encode(counted.Value.Value), openConsumptions) { Ticks = ticks };
     }
 
     /// <summary>

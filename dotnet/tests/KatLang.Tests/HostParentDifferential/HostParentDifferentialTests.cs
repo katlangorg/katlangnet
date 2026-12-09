@@ -14,7 +14,9 @@ namespace KatLang.Tests;
 /// by <see cref="LeanAstEncoder"/>; the artifact guards Lean's neutral observation and published
 /// zero-argument cache entries against the recorded C# ones, on success and on failure alike
 /// (KL-06), and, on success, the Lean exporter's <c>kl-struct-v1</c> text of the value against the C#
-/// encoder's text of the C# value (KL-07 pilot, <see cref="StructuralIdentityExamples"/>), and, for a case of an R-1
+/// encoder's text of the C# value (KL-07 pilot, <see cref="StructuralIdentityExamples"/>), and, for a case with a reviewed
+/// <c>tick()</c> count, the final tick counter against that count, which C# must reach on every route that reports one
+/// (<see cref="RequireReviewedTicks"/>), and, for a case of an R-1
 /// family, the consumed <c>open</c> selections of its retained cells' computations with their ordered target admissions
 /// (<see cref="OpenConsumptionTrace"/>, the eight site-specific consumption guards); <c>lake build CoreTests</c>
 /// compiles it (it is imported by <c>lean/CoreTests.lean</c>). The divergent partition is empty: HP-14b is comparable
@@ -2528,6 +2530,49 @@ public class HostParentDifferentialTests
         Assert.InRange(twinBudget.AliasChaseVisits, 1, freshChaseWork - 1);
     }
 
+    /// <summary>
+    /// The cases with a reviewed <c>tick()</c> count (<see cref="HostParentCase.ExpectedTickCount"/>), in corpus order. Each
+    /// has a <see cref="TickGuard"/> compared with C#; removing a case's count would remove its guard without a trace, so the
+    /// list is pinned.
+    /// </summary>
+    private static readonly string[] ReviewedTickCases =
+    [
+        "HP-20f", "HP-21a", "HP-23m", "HP-24e", "HP-24m", "HP-28a", "HP-28b", "HP-28c", "HP-28d", "HP-28e", "HP-28f",
+        "HP-28g", "HP-28h", "HP-34m", "HP-34n", "HP-34v", "HP-35c", "HP-35d", "HP-35l", "HP-35m", "HP-35n", "HP-37q",
+    ];
+
+    /// <summary>
+    /// EVERY TICK GUARD IS COMPARED WITH C# (2026-12-09). Each case with a reviewed <see cref="HostParentCase.ExpectedTickCount"/>
+    /// counts exactly that many <c>tick()</c> executions on C#'s generic and optimized observed counted runs and on the
+    /// suspending async twin (<see cref="HostParentObservation.Ticks"/>), and the committed module guards the final
+    /// <c>tickCounter</c> of Lean's counted run at that count: one <see cref="TickGuard"/> per such case, in corpus order, and
+    /// none for any other case. Before this check C# compared its count with the reviewed one for HP-24m and HP-28a…h only
+    /// (and <c>AlgorithmMemberAliasRouteTests</c> asserts HP-35c/d/l/m/n's counts as literals), so the guards of HP-20f,
+    /// HP-21a, HP-23m, HP-24e, HP-34m/n/v and HP-37q held Lean alone to a hand-written number under no <c>LEAN ONLY</c>
+    /// label. The generator makes the same requirement (<see cref="RequireReviewedTicks"/>); this test reports every
+    /// disagreeing case at once.
+    /// </summary>
+    [Fact]
+    public void TickGuards_CSharpCountsEveryReviewedTickCount_OnTheSyncAndAsyncRoutes()
+    {
+        var reviewed = HostParentDifferentialCorpus.AllCases().Where(c => c.ExpectedTickCount is not null).ToList();
+        Assert.Equal(ReviewedTickCases, reviewed.Select(c => c.Id));
+        var disagreements = new List<string>();
+        foreach (var hostCase in reviewed)
+        {
+            var expected = hostCase.ExpectedTickCount!.Value;
+            var observed = HostParentDifferentialHarness.Observe(hostCase).Ticks;
+            if (!observed.AllAre(expected))
+                disagreements.Add($"{hostCase.Id} ({hostCase.Description}): C# counts {observed}; the reviewed count is {expected}");
+        }
+
+        Assert.True(disagreements.Count == 0,
+            "C# does not count the reviewed tick() count that the module's tickCounter guard requires of Lean:\n" +
+            string.Join("\n", disagreements));
+        Assert.Equal(reviewed.Select(c => TickGuard(c.LeanName, c.ExpectedTickCount!.Value)),
+            ReadCommittedArtifactLines().Where(line => GuardedObservation(line) == "tickCounter"));
+    }
+
     /// <summary>Lean only. Guard the full-run runtime-declaration counts for the three HP-30 programs.</summary>
     [Fact]
     public void DotResultValueRead_RuntimeDeclarationCountsAreLeanOnly()
@@ -2624,7 +2669,7 @@ public class HostParentDifferentialTests
     /// <summary>
     /// THE GUIDE'S INVENTORY OF LEAN-ONLY OBSERVATIONS (§ 4, the entry of <c>lean/CoreTests/HostParentDifferential.lean</c>):
     /// the sentence identifying the <c>LEAN ONLY</c> comments lists exactly the observations the committed module guards
-    /// under those comments — <c>openPlanRouteStates</c> (HP-25a…t),
+    /// under those comments — <c>openPlanRouteStates</c> (HP-25a…w),
     /// <c>openPlainCallOrder</c> and <c>openPlainRouteOrder</c> (HP-24f, HP-27a; HP-26k, HP-27c) and HP-30's
     /// <c>nextRuntimeDeclaration</c> when this was written. An observation is Lean-only in every guard or in none.
     /// </summary>
@@ -2814,9 +2859,12 @@ public class HostParentDifferentialTests
             `#guard` pins the C# neutral observation and the C# published zero-argument cache entries
             (per property name, and in total), on success and on failure alike (KL-06). A successful
             case's `structural` guard also pins the C# `kl-struct-v1` identity of its value against the
-            Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). Every case of HP-19
-            to HP-32, HP-35 and HP-39 whose tree is the front end's own classification of ordinary source also guards Lean's
-            exposure judgment on that matched input (`exposureAgrees`, Q-59, with its `eraseExposure` control
+            Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). A case with a reviewed
+            `tick()` count (`ExpectedTickCount`) guards the final `tickCounter` of its counted run at that
+            count, which the generator first requires of C#'s generic, optimized and suspending async routes.
+            Every case of HP-19 to HP-32, HP-35 and HP-39 whose tree is the front end's own classification of
+            ordinary source also guards Lean's exposure judgment on that matched input (`exposureAgrees`, Q-59,
+            with its `eraseExposure` control
             when the tree carries a local-only member). A case of an R-1
             family (HP-19 to HP-29) also guards its `openConsumptions`, `openReceiverConsumptions`,
             `openInvocationReceiverConsumptions`, `openReceiverHeadConsumptions`,
@@ -2836,8 +2884,7 @@ public class HostParentDifferentialTests
             A missing trace also fails the guard, including a suspended open-provided head with no recorded route.
             A reviewed divergence would be excluded from the comparable partition, its guards pinning
             Lean's own observation and that it is not C#'s; there is none (the R-1 head-repeat witnesses
-            HP-25a…h were divergent until the owner decision of 2026-12-05 and are comparable since).
-            `openPlanRouteStates` pins each early-route witness's plan state (Lean only). Every comparable case
+            HP-25a…h were divergent until the owner decision of 2026-12-05 and are comparable since). Every comparable case
             also guards its `heldPlanEvents` (ledger R-1, the held member call): each held plan's route
             classification, member-route executions and callee projection, in order, with the plan's identity
             (`<path>#<n>`, attributed by the cell the enclosing evaluator calls name, `heldBreakAt`), the
@@ -2846,8 +2893,12 @@ public class HostParentDifferentialTests
             (`heldPlanConsumptions`): the open selection each route, execution and callee projection consumed. The
             two witnesses whose plans share their path text in one context (HP-25v/w) also guard that the
             attribution by context and path text alone is undetermined (`heldPlanEventsWith false`); `!=` guards
-            below pin one-step mutations of five witnesses' events and three witnesses' evidence. HP-30's
-            LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
+            below pin one-step mutations of five witnesses' events and three witnesses' evidence.
+            The LEAN ONLY guards record the plan route and VALUE state (`openPlanRouteStates`, HP-25a…w),
+            the final heap's allocation order for plain supplied calls (`openPlainCallOrder`, HP-24f and HP-27a)
+            and plain dotted plans (`openPlainRouteOrder`, HP-26k and HP-27c), and HP-30's final
+            runtime-declaration counter (`nextRuntimeDeclaration`). The allocation-order guards pin the
+            reviewed order and its difference from the demand order used in the cross-engine traces.
 
             Partition (machine-checked by the `*CaseIds.length` guards below):
             - corpus cases: {cases.Count}
@@ -2950,8 +3001,9 @@ public class HostParentDifferentialTests
             }
 
             LeanObsTemplate.AppendErrorGuard(builder, hostCase.LeanName, observation.ErrorPayload);
+            // A reviewed tick() count is compared, never only written: every C# route must count it first.
             if (hostCase.ExpectedTickCount is { } ticks)
-                builder.Append($"#guard ((runCountedM {hostCase.LeanName}).runState EvalState.empty).2.tickCounter == {ticks.ToString(CultureInfo.InvariantCulture)}\n");
+                builder.Append(TickGuard(hostCase.LeanName, RequireReviewedTicks(hostCase, observation.Ticks, ticks))).Append('\n');
             AppendExposureJudgmentGuards(builder, hostCase, program);
             // KL-06: publications are compared on success AND failure; a failed run keeps what its
             // successful owners published, and a watched name with no entry is guarded at zero.
@@ -3255,6 +3307,25 @@ public class HostParentDifferentialTests
     /// <summary>The <c>#guard</c> that the counted run of <paramref name="leanName"/> ends with <paramref name="count"/> runtime declarations.</summary>
     internal static string RuntimeDeclarationGuard(string leanName, int count)
         => $"#guard ((runCountedM {leanName}).runState EvalState.empty).2.nextRuntimeDeclaration == {count.ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>
+    /// THE TICK GUARD COMPARES THE TWO ENGINES (2026-12-09): a case's reviewed <see cref="HostParentCase.ExpectedTickCount"/>
+    /// is required of C#'s <c>tick()</c> count on every route whose budget the harness reads
+    /// (<see cref="HostParentObservation.Ticks"/>: the generic and the optimized observed counted runs and the suspending
+    /// async twin) before the generator writes it into the case's Lean <see cref="TickGuard"/>. A route that counts otherwise
+    /// stops the generation, naming the case and every route's count: a tick guard never holds Lean alone to a hand-written
+    /// number.
+    /// </summary>
+    internal static int RequireReviewedTicks(HostParentCase hostCase, HostParentTickCounts observed, int reviewed)
+        => observed.AllAre(reviewed)
+            ? reviewed
+            : throw new InvalidOperationException(
+                $"{hostCase.Id} ({hostCase.Description}): C# counts {observed} tick(s), not the reviewed ExpectedTickCount " +
+                $"{reviewed.ToString(CultureInfo.InvariantCulture)}. No tickCounter guard is emitted from a count C# does not meet.");
+
+    /// <summary>The <c>#guard</c> that the counted run of <paramref name="leanName"/> ends with <paramref name="ticks"/> as its <c>tick()</c> counter.</summary>
+    internal static string TickGuard(string leanName, int ticks)
+        => $"#guard ((runCountedM {leanName}).runState EvalState.empty).2.tickCounter == {ticks.ToString(CultureInfo.InvariantCulture)}";
 
     /// <summary>
     /// Q-59 on a source witness (<see cref="HostParentCase.JudgesExposure"/>): the classification its tree carries — the one

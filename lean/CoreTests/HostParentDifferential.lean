@@ -12,9 +12,12 @@ evaluator ran on every route (plain, counted, generic, optimized, suspending asy
 `#guard` pins the C# neutral observation and the C# published zero-argument cache entries
 (per property name, and in total), on success and on failure alike (KL-06). A successful
 case's `structural` guard also pins the C# `kl-struct-v1` identity of its value against the
-Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). Every case of HP-19
-to HP-32, HP-35 and HP-39 whose tree is the front end's own classification of ordinary source also guards Lean's
-exposure judgment on that matched input (`exposureAgrees`, Q-59, with its `eraseExposure` control
+Lean exporter's text (KL-07 pilot; `CoreTests/StructuralIdentity.lean`). A case with a reviewed
+`tick()` count (`ExpectedTickCount`) guards the final `tickCounter` of its counted run at that
+count, which the generator first requires of C#'s generic, optimized and suspending async routes.
+Every case of HP-19 to HP-32, HP-35 and HP-39 whose tree is the front end's own classification of
+ordinary source also guards Lean's exposure judgment on that matched input (`exposureAgrees`, Q-59,
+with its `eraseExposure` control
 when the tree carries a local-only member). A case of an R-1
 family (HP-19 to HP-29) also guards its `openConsumptions`, `openReceiverConsumptions`,
 `openInvocationReceiverConsumptions`, `openReceiverHeadConsumptions`,
@@ -34,8 +37,7 @@ invoke site the execution order, that breakpoint replays of the Lean run observe
 A missing trace also fails the guard, including a suspended open-provided head with no recorded route.
 A reviewed divergence would be excluded from the comparable partition, its guards pinning
 Lean's own observation and that it is not C#'s; there is none (the R-1 head-repeat witnesses
-HP-25a…h were divergent until the owner decision of 2026-12-05 and are comparable since).
-`openPlanRouteStates` pins each early-route witness's plan state (Lean only). Every comparable case
+HP-25a…h were divergent until the owner decision of 2026-12-05 and are comparable since). Every comparable case
 also guards its `heldPlanEvents` (ledger R-1, the held member call): each held plan's route
 classification, member-route executions and callee projection, in order, with the plan's identity
 (`<path>#<n>`, attributed by the cell the enclosing evaluator calls name, `heldBreakAt`), the
@@ -44,8 +46,12 @@ observation (`HeldPlanEventTrace`). A case with held plan events also guards the
 (`heldPlanConsumptions`): the open selection each route, execution and callee projection consumed. The
 two witnesses whose plans share their path text in one context (HP-25v/w) also guard that the
 attribution by context and path text alone is undetermined (`heldPlanEventsWith false`); `!=` guards
-below pin one-step mutations of five witnesses' events and three witnesses' evidence. HP-30's
-LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
+below pin one-step mutations of five witnesses' events and three witnesses' evidence.
+The LEAN ONLY guards record the plan route and VALUE state (`openPlanRouteStates`, HP-25a…w),
+the final heap's allocation order for plain supplied calls (`openPlainCallOrder`, HP-24f and HP-27a)
+and plain dotted plans (`openPlainRouteOrder`, HP-26k and HP-27c), and HP-30's final
+runtime-declaration counter (`nextRuntimeDeclaration`). The allocation-order guards pin the
+reviewed order and its difference from the demand order used in the cross-engine traces.
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
 - corpus cases: 438
