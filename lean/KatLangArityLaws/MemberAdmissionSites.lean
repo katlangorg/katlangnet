@@ -1,11 +1,13 @@
 import KatLangArityLaws.MemberAdmission
 import KatLangArityLaws.EvaluatorCore
 import KatLangArityLaws.DotMemberDuplicateRefusal
+import KatLangArityLaws.OpenStepDuplicateRefusal
 
 open KatLang KatLang.EvaluatorCore KatLang.MemberAdmission
 open KatLang.DotMemberDuplicateRefusal (historicalSelectDotEdge historicalAliasStepNavigateWith
   historicalClassifyPlanRouteWith historicalProjectNeedStructuralMember historicalResolveDotReceiver?
   historicalEvalDotCallCounted historicalEvalStep historicalEvalFuel historicalEvalFuel_succ)
+open KatLang.OpenStepDuplicateRefusal (historicalOpenNavigateWith historicalResolveAlgForOpen)
 
 /-!
 # THE member admission at its sites: every consumer is its former self
@@ -55,6 +57,15 @@ its name and its claim, that the site as it stood before the refusal is the site
 `a21e4336`. Where no receiver declares a requested name twice the current sites are the frozen ones
 (`DotMemberDuplicateRefusal.lean` § 3). `selectDotEdge_member_evidence` holds of the current decision,
 `historicalSelectDotEdge_member_evidence` of the frozen one.
+
+Since the duplicate refusal of an `open` target's member steps (owner decision 2026-12-09, option 1; ledger E-39)
+the `open` target's walk `openNavigateWith` and resolution `resolveAlgForOpen` refuse a member their receiver
+declares twice too. Their text as it stood until then (HEAD `f0255b1f`) is frozen in `OpenStepDuplicateRefusal.lean`
+(`historicalOpenNavigateWith`, `historicalResolveAlgForOpen`), and their two equalities below are stated over the
+frozen text, each keeping its name and its claim. Where no receiver declares a requested name twice the current walk
+is the frozen one (`OpenStepDuplicateRefusal.openNavigateWith_eq_historical`), and from every state the current walk
+and resolution run as the frozen ones or report a duplicate refusal (`OpenStepDuplicateRefusal.openNavigateWith_run`,
+`OpenStepDuplicateRefusal.resolveAlgForOpen_run`).
 -/
 
 namespace KatLang.MemberAdmissionSites
@@ -206,13 +217,14 @@ def legacyOpenNavigateWith (structureOf : Algorithm → EvalM (Algorithm × List
             .error (Error.localOnlyProperty receiverName member .localConditional)
           else .error notStatic
 
-/-- **The `open` target's member walk is the former one**, for every structure answer. -/
-theorem openNavigateWith_eq_legacy : openNavigateWith = legacyOpenNavigateWith := by
+/-- **The `open` target's member walk is the former one**, for every structure answer: the walk as it stood
+    until its step's duplicate refusal (`historicalOpenNavigateWith`, ledger E-39). -/
+theorem openNavigateWith_eq_legacy : historicalOpenNavigateWith = legacyOpenNavigateWith := by
   funext structureOf ctx notStatic value receiverName members
   induction members generalizing value receiverName with
   | nil => rfl
   | cons member rest ih =>
-    simp only [openNavigateWith, legacyOpenNavigateWith]
+    simp only [historicalOpenNavigateWith, legacyOpenNavigateWith]
     apply bind_congr
     rintro ⟨receiver, walked⟩
     dsimp only
@@ -288,16 +300,17 @@ def legacyResolveAlgForOpen (e : Expr) (ctx : EvalCtx) : EvalM (Algorithm × Lis
 
 
 /-- **The resolution of an `open` target is the former one**: outcome, error payload, exit state and
-    the reported target admissions, for every target expression and context. -/
+    the reported target admissions, for every target expression and context, of
+    the resolution as it stood until its dotted step's duplicate refusal (`historicalResolveAlgForOpen`, ledger E-39). -/
 theorem resolveAlgForOpen_eq_legacy (e : Expr) (ctx : EvalCtx) :
-    resolveAlgForOpen e ctx = legacyResolveAlgForOpen e ctx := by
+    historicalResolveAlgForOpen e ctx = legacyResolveAlgForOpen e ctx := by
   cases e with
   | dotMember o n fb args =>
     cases args with
     | some args => rfl
     | none =>
       have ih := resolveAlgForOpen_eq_legacy o ctx
-      simp only [resolveAlgForOpen, legacyResolveAlgForOpen]
+      simp only [historicalResolveAlgForOpen, legacyResolveAlgForOpen]
       rw [ih]
       apply bind_congr
       rintro ⟨receiver, path⟩

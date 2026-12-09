@@ -4621,11 +4621,14 @@ def parentPropertyDuplicate? (sc : ScopeCtx) (name : Ident) : Option Error :=
     miss route (an intrinsic or the extension fallback) is taken: the dot decision (`selectDotEdge`),
     the receiver navigation (`EvalBody.resolveDotReceiver?`), the callable projection
     (`EvalBody.projectNeedStructuralMember`) and the static alias path walk (`aliasStepNavigateWith`).
-    The judgment is local to the requested name: a duplicate of another name refuses nothing, and the
-    selection of a unique member is unchanged. An `open` target's member steps keep their own walk
-    (`openNavigateWith`, `resolveAlgForOpen`). A pure decision that evaluates nothing. Frozen layer:
-    `KatLangArityLaws/DotMemberDuplicateRefusal.lean`. C#: the `duplicated` verdict of
-    `Evaluator.LookupMemberNotingRepeat`. -/
+    An `open` target's member steps ask it too (owner decision 2026-12-09, option 1): a dotted step of
+    the target (`resolveAlgForOpen`) before its builtin, visibility and access checks, and a step of a
+    crossed reference's static path (`openNavigateWith`) before its access check, so no `.Algorithm`
+    runtime link is taken for a duplicated name. The judgment is local to the requested name: a
+    duplicate of another name refuses nothing, and the selection of a unique member is unchanged. A
+    pure decision that evaluates nothing. Frozen layers: `KatLangArityLaws/DotMemberDuplicateRefusal.lean`
+    (the dot route) and `KatLangArityLaws/OpenStepDuplicateRefusal.lean` (the `open` target's steps).
+    C#: the `duplicated` verdict of `Evaluator.LookupMemberNotingRepeat`. -/
 def memberDuplicate? (receiver : Algorithm) (name : Ident) : Option Error :=
   if declaresMoreThanOnce (Algorithm.props receiver) name then some (Error.duplicateProperty name) else none
 
@@ -7994,8 +7997,11 @@ def openStructureFuel (a : Algorithm) : Nat :=
     `A = G.Sub` reports what `open G.Sub` reports. With the endpoint it returns the walk's ADMISSIONS
     (ledger R-1, the `open`-target rule): each receiver's own, then the step's (`openAdmissionOf` over
     the evidence of the step's admission, `admitMember?`), then the rest of the path's — the order the
-    walk makes its checks in; a prefix checked before an `.Algorithm` end still counts. C#: the
-    navigation loop of `Evaluator.OpenStructure`. (A block head is spelled by each engine's renderer —
+    walk makes its checks in; a prefix checked before an `.Algorithm` end still counts. A member the
+    receiver declares more than once is refused before its admission (`memberDuplicate?`, the duplicate
+    refusal of a direct member selection, which the owner decision of 2026-12-09, option 1, extends to an
+    `open` target's steps), so it never ends the walk as an `.Algorithm` runtime link. C#: the navigation
+    loop of `Evaluator.OpenStructure`. (A block head is spelled by each engine's renderer —
     `(inline library)` here, `{...}` in C# — at every navigation site; the object description is a
     rendered description, `docs/design/differential-observations.md`.) -/
 def openNavigateWith (structureOf : Algorithm → EvalM (Algorithm × List OpenAdmission)) (ctx : EvalCtx)
@@ -8005,6 +8011,9 @@ def openNavigateWith (structureOf : Algorithm → EvalM (Algorithm × List OpenA
       let (receiver, walked) <- structureOf value
       match Algorithm.lookupPropDefAny? receiver member with
       | some prop =>
+          match memberDuplicate? receiver member with
+          | some duplicate => .error duplicate
+          | none =>
           match admitMember? ctx receiver prop with
           | none => .error (Error.localOnlyProperty receiverName member prop.exposure)
           | some reads => do
@@ -8032,9 +8041,11 @@ def openNavigateWith (structureOf : Algorithm → EvalM (Algorithm × List OpenA
     `openNavigateWith`), in traversal order; a direct lookup and a non-alias admit nothing. A name head
     whose nearest declaring level declares it more than once is refused with `duplicateProperty`
     (`parentPropertyDuplicate?` over the walk `lookupLexicalDirect` is, from the reference's own level:
-    `lookupLexicalDirect_eq_walk`). C#: `Evaluator.OpenStructure`, whose `LookupLexicalDirect` walks once and
-    notes the duplicate; the two head checks are one function, and this walk equals the walk over C#'s
-    (`KatLangArityLaws/OpenStructureHeadCheck.lean`, `openStructure_eq_noting`, with its boundary). -/
+    `lookupLexicalDirect_eq_walk`), and so is a member step whose receiver declares the member more than
+    once (`openNavigateWith`, `memberDuplicate?`). C#: `Evaluator.OpenStructure`, whose
+    `LookupLexicalDirect` walks once and notes the duplicate; the two head checks are one function, and
+    this walk equals the walk over C#'s (`KatLangArityLaws/OpenStructureHeadCheck.lean`,
+    `openStructure_eq_noting`, with its boundary). -/
 def openStructure : Nat → EvalCtx → Algorithm → EvalM (Algorithm × List OpenAdmission)
   | 0, _, a =>
       match a with
@@ -8107,7 +8118,13 @@ def openStructure : Nat → EvalCtx → Algorithm → EvalM (Algorithm × List O
     With the target it returns the path's ADMISSIONS (ledger R-1, the `open`-target rule): the
     receiver path's, the crossed references' (`openStructure`), then the step's own
     (`openAdmissionOf` over the evidence of its admission, `admitMember?`), in traversal order. A head
-    admits nothing. -/
+    admits nothing.
+
+    A dotted step whose receiver declares the member more than once is refused with
+    `duplicateProperty` for the member (`memberDuplicate?`, owner decision 2026-12-09, option 1), as a
+    direct dot selection of it is, before the builtin, visibility and access checks: neither
+    declaration is selected. Frozen layer: `KatLangArityLaws/OpenStepDuplicateRefusal.lean`. C#:
+    `Evaluator.ResolveOpenPropAccess`. -/
 def resolveAlgForOpen (e : Expr) (ctx : EvalCtx) : EvalM (Algorithm × List OpenAdmission) := do
   -- This match mirrors `Expr.openForm?` case-for-case (algorithmExpr /
   -- resolve / no-arg dotCall / reject-the-rest) but matches the
@@ -8140,6 +8157,10 @@ def resolveAlgForOpen (e : Expr) (ctx : EvalCtx) : EvalM (Algorithm × List Open
     -- First check if property exists at all so ownership still wins over opens.
     match Algorithm.lookupPropDefAny? a n with
     | some p =>
+        -- A receiver that declares the member twice selects neither (`memberDuplicate?`).
+        match memberDuplicate? a n with
+        | some duplicate => .error duplicate
+        | none =>
         if p.alg.isBuiltin then
           .error (Error.illegalInOpen s!"builtin not allowed in open: {openExprName o}.{n}")
         else if !p.isPublic then
@@ -8192,8 +8213,9 @@ def Expr.openTargetHead : Expr → Expr
     with `duplicateProperty` (`parentPropertyDuplicate?`). `resolveOpen` asks it before the path: the
     head is the first step `resolveAlgForOpen` takes, through argumentless member steps only
     (`Expr.openTargetHead`), so the refusal is the one that step would report, before anything else is
-    resolved. It is asked here because `resolveAlgForOpen` is the frozen E-30 layer's subject
-    (`resolveAlgForOpen_eq_legacy`). C#: the `.Resolve` arm of `Evaluator.ResolveAlgForOpen`. -/
+    resolved. It was placed here while `resolveAlgForOpen` was the frozen E-30 layer's subject; that layer
+    is now stated over the frozen copy `historicalResolveAlgForOpen` (`OpenStepDuplicateRefusal.lean`), and
+    the `.resolve` arm is unchanged. C#: the `.Resolve` arm of `Evaluator.ResolveAlgForOpen`. -/
 def openTargetHeadDuplicate? (e : Expr) (ctx : EvalCtx) : Option Error :=
   match e.openTargetHead, ctx.callStack with
   | .resolve n, a :: _ => parentPropertyDuplicate? (scopeInContext a ctx) n

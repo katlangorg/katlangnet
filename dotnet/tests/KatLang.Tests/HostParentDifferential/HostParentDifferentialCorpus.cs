@@ -70,7 +70,7 @@ public sealed record HostParentDivergence(string Reason, string CSharpNeutral, s
 /// constructor by constructor, HP-36, its declaration fields (kind, opens, own declarations), HP-37, the open walk's
 /// views of one admitted alias declaration, HP-38, Option K's worksheet with its two successful controls, HP-39,
 /// the duplicate refusal of a direct member selection, HP-40, the body admission's duplicate before a missing output,
-/// HP-41, and the declaration structure rules, HP-42)
+/// HP-41, the declaration structure rules, HP-42, and the duplicate refusal of an `open` target's member step, HP-43)
 /// plus the discovered shapes (record-equal / shared / reused host objects,
 /// parent-replacing wiring routes, alias and family variants). Every program of HP-19 to HP-32, HP-35 and HP-39 that is the front end's
 /// own classification of ordinary source is also judged by Lean's exposure judgment
@@ -2283,6 +2283,99 @@ public static class HostParentDifferentialCorpus
             Case("HP-42i", "control: one body object S = V declared under two owners with V = 10 and V = 20 is one declaration and one body: (10, 20)",
                 Program([], [Prop("A", BodyWith([Prop("V", Body(N(10))), Prop("S", shared)], R("S"))),
                              Prop("B", BodyWith([Prop("V", Body(N(20))), Prop("S", shared)], R("S")))], R("A"), R("B")), "A", "B", "S");
+        }
+
+        // HP-43: THE DUPLICATE REFUSAL OF AN `open` TARGET'S MEMBER STEP (owner decision 2026-12-09, option 1; Lean
+        // `memberDuplicate?` in `resolveAlgForOpen` and `openNavigateWith`, C# `Evaluator.LookupMemberNotingRepeat` in
+        // `ResolveOpenPropAccess` and `OpenStructure`). HP-40's `Mid.D` is refused when `Mid` declares `D` twice, and so is an
+        // `open` target that steps through the same `D`, in either declaration order: a written dotted step (HP-43a, HP-43b),
+        // an inner step (HP-43c), a step below a unique one (HP-43d), a member spelled `Algorithm` (HP-43e) and a private first
+        // declaration, refused before the visibility check (HP-43f); a member step of a crossed reference `A = Mid.D` (HP-43g,
+        // HP-43h), an inner step (HP-43i), a reference reached by a name run (HP-43j), a reference crossed by a written step's
+        // receiver (HP-43k), a member spelled `Algorithm`, never the runtime link a miss is (HP-43l), and a local-only first
+        // declaration, refused before the access check (HP-43m). The refused target ends the lookup: neither a sibling target
+        // of the same `open` list (HP-43n) nor a farther level's `open` (HP-43o) provides the name instead, and neither
+        // declaration's members run (HP-43p: each would fail with its own error). A head the nearest pre-wired level declares twice is refused first, for a written target and a
+        // reference's head alike (HP-43q, HP-43r). Until the rule both engines opened the first declaration, and each refused
+        // case's second declaration gives another outcome. The controls: one declaration, written and crossed (HP-43s,
+        // HP-43t), a unique name beside a duplicate of another (HP-43u, HP-43v), a written miss beside two `E`s (HP-43w), a
+        // crossed `.Algorithm` miss, the runtime link, which provides no `P` (HP-43x), an `open` list that no lookup consults
+        // (HP-43y) and an own declaration of the name, read before the opens (HP-43z).
+        {
+            static Algorithm.User Provides(int value) => BodyWith([Public("P", Body(N(value)))], N(0));
+            static Property Provider(string name, int value) => Public(name, Provides(value));
+            static Property Holder(string name, int value) => Public(name, BodyWith([Provider("Q", value)], N(0)));
+            static Algorithm.Alias Reference(Expr target) => new(null, L<Expr>(), L<Property>(), target);
+            static Expr MidPath(params string[] steps) => steps.Aggregate(R("Mid"), Dot);
+            static Expr Opening(Expr target, Property[] mid, Property[] more, params Expr[] rows)
+                => Program([target], [Prop("Mid", BodyWith(mid, N(0))), .. more], rows.Length == 0 ? [R("P")] : rows);
+            static Expr Written(Property[] mid) => Opening(MidPath("D"), mid, []);
+            static Expr Crossed(Property[] mid) => Opening(R("A"), mid, [Prop("A", Reference(MidPath("D")))]);
+            Property[] twoDs = [Provider("D", 1), Provider("D", 2)];
+            Property[] twoEs = [Provider("E", 1), Provider("E", 2)];
+            static Property MidTwice() => Prop("Mid", BodyWith([Provider("D", 1), Provider("D", 2)], N(0)));
+            static Expr OpenedUnder(ScopeCtx scope, Expr target)
+                => Program([OpenBlock(scope, [target], Public("Run", Body(R("P"))))], [], R("Run"));
+
+            Case("HP-43a", "open step duplicate refusal, written: open Mid.D over Mid = { public D = { public P = 1 } / public D = { public P = 2 } / 0 } / P refuses D (1 or 2)",
+                Written(twoDs), "D", "P");
+            Case("HP-43b", "open step duplicate refusal, written, the other order: open Mid.D over D = { P = 2 } then D = { P = 1 } refuses D",
+                Written([Provider("D", 2), Provider("D", 1)]), "D", "P");
+            Case("HP-43c", "open step duplicate refusal, a written inner step: open Mid.D.Q over two D = { public Q = { public P } } refuses D",
+                Opening(MidPath("D", "Q"), [Holder("D", 1), Holder("D", 2)], []), "D", "P");
+            Case("HP-43d", "open step duplicate refusal, a written step below a unique one: open Mid.U.D with U declaring D twice refuses D",
+                Opening(MidPath("U", "D"), [Public("U", BodyWith(twoDs, N(0)))], []), "D", "P");
+            Case("HP-43e", "open step duplicate refusal, a written member spelled Algorithm: open Mid.Algorithm over two Algorithm members refuses Algorithm",
+                Opening(MidPath("Algorithm"), [Provider("Algorithm", 1), Provider("Algorithm", 2)], []), "Algorithm", "P");
+            Case("HP-43f", "open step duplicate refusal before the visibility check: a private first D (notPublicProperty alone) and a public second refuse D",
+                Written([Prop("D", Provides(1)), Provider("D", 2)]), "D", "P");
+            Case("HP-43g", "open step duplicate refusal, crossed reference: A = Mid.D / open A over two D refuses D (1 or 2)",
+                Crossed(twoDs), "A", "D", "P");
+            Case("HP-43h", "open step duplicate refusal, crossed reference, the other order: A = Mid.D / open A refuses D",
+                Crossed([Provider("D", 2), Provider("D", 1)]), "A", "D", "P");
+            Case("HP-43i", "open step duplicate refusal, a crossed inner step: A = Mid.D.Q / open A over two holders refuses D",
+                Opening(R("A"), [Holder("D", 1), Holder("D", 2)], [Prop("A", Reference(MidPath("D", "Q")))]), "A", "D", "P");
+            Case("HP-43j", "open step duplicate refusal after a name run: B = A / A = Mid.D / open B refuses D",
+                Opening(R("B"), twoDs, [Prop("A", Reference(MidPath("D"))), Prop("B", Reference(R("A")))]), "A", "B", "D", "P");
+            Case("HP-43k", "open step duplicate refusal, a reference crossed by a written step's receiver: A = Mid.D / open A.Q refuses D",
+                Opening(Dot(R("A"), "Q"), [Holder("D", 1), Holder("D", 2)], [Prop("A", Reference(MidPath("D")))]), "A", "D", "P");
+            Case("HP-43l", "open step duplicate refusal, a crossed member spelled Algorithm: A = Mid.Algorithm over two Algorithm members refuses Algorithm, not the runtime link",
+                Opening(R("A"), [Provider("Algorithm", 1), Provider("Algorithm", 2)], [Prop("A", Reference(MidPath("Algorithm")))]), "A", "Algorithm", "P");
+            Case("HP-43m", "open step duplicate refusal before the access check: a local-only first D (localOnlyProperty alone) and a second D under A = Mid.D refuse D",
+                Crossed([new Property("D", Provides(1), IsPublic: true, PropertyExposure.LocalOnlyConditionalAlgorithm), Provider("D", 2)]),
+                "A", "D", "P");
+            Case("HP-43n", "open step duplicate refusal, no sibling provider: open Other, Mid.D with Other = { public P = 999 }, a first D providing P = 1 and a second providing only Z refuses D (ambiguousOpen or 999)",
+                Program([R("Other"), MidPath("D")],
+                    [Prop("Mid", BodyWith([Provider("D", 1), Public("D", BodyWith([Public("Z", Body(N(2)))], N(0)))], N(0))),
+                     Prop("Other", Provides(999))],
+                    R("P")), "D", "P");
+            Case("HP-43o", "open step duplicate refusal, no farther provider: Inner = { open A / P } with A = Mid.D under a root opening Other = { public P = 999 } refuses D",
+                Program([R("Other")], [Prop("Mid", BodyWith(twoDs, N(0))), Prop("Other", Provides(999)), Prop("A", Reference(MidPath("D"))),
+                    Prop("Inner", new Algorithm.User(null, L<ParameterPattern>(), L(R("A")), L<Property>(), new OutputBundle([R("P")])))],
+                    R("Inner")), "D", "P");
+            Case("HP-43p", "open step duplicate refusal before either declaration's members run: D = { P = 1 / 0 } and D = { P = Nope } refuse D (div0 or unknownName)",
+                Written([Public("D", BodyWith([Public("P", Body(Div(N(1), N(0))))], N(0))), Public("D", BodyWith([Public("P", Body(R("Nope")))], N(0)))]),
+                "D", "P");
+            Case("HP-43q", "open step duplicate refusal, the head first: open Mid.D under a pre-wired level declaring Mid twice, each with two Ds, refuses Mid",
+                OpenedUnder(Scope(null, MidTwice(), MidTwice()), MidPath("D")), "Mid", "P");
+            Case("HP-43r", "open step duplicate refusal, a reference's head first: R = Mid.D over a pre-wired level declaring Mid twice, each with two Ds; open R refuses Mid",
+                OpenedUnder(Scope(Scope(null, MidTwice(), MidTwice()), Prop("R", Reference(MidPath("D")))), R("R")), "Mid", "P");
+            Case("HP-43s", "open step duplicate refusal control: one declaration, open Mid.D / P (1)",
+                Written([Provider("D", 1)]), "D", "P");
+            Case("HP-43t", "open step duplicate refusal control: one declaration, A = Mid.D / open A / P (1)",
+                Crossed([Provider("D", 1)]), "A", "D", "P");
+            Case("HP-43u", "open step duplicate refusal control: a unique E beside two Ds, open Mid.E / P (5)",
+                Opening(MidPath("E"), [.. twoDs, Provider("E", 5)], []), "D", "E", "P");
+            Case("HP-43v", "open step duplicate refusal control: a unique D beside two Es, A = Mid.D / open A / P (5); Mid's body is never entered",
+                Crossed([.. twoEs, Provider("D", 5)]), "A", "D", "E", "P");
+            Case("HP-43w", "open step duplicate refusal control: a written miss beside two Es, open Mid.D, is the unknown property D",
+                Written(twoEs), "D", "E", "P");
+            Case("HP-43x", "open step duplicate refusal control: a crossed .Algorithm miss beside two Es is the runtime link, which provides no P",
+                Opening(R("A"), twoEs, [Prop("A", Reference(MidPath("Algorithm")))]), "A", "P");
+            Case("HP-43y", "open step duplicate refusal control: open Mid.D over two Ds that no lookup consults (5)",
+                Opening(MidPath("D"), twoDs, [], N(5)), "D", "P");
+            Case("HP-43z", "open step duplicate refusal control: an own P = 7 is read before the opens (7)",
+                Opening(MidPath("D"), twoDs, [Prop("P", Body(N(7)))]), "D", "P");
         }
 
         return cases.AsReadOnly();

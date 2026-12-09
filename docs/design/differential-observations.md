@@ -1952,7 +1952,7 @@ only its second declaration, on the synchronous, generic, optimized and asynchro
 diagnostic with its site, the publications and when the selection is demanded. Lean's
 `DotMemberDuplicateRefusalGuards.lean` runs eleven of these uses on the production evaluator and on the dot bodies
 frozen as they stood (ledger E-39), where each gives what its first declaration alone gives. An `open` target's member
-steps keep their own walk and are not part of this family.
+steps are HP-43's.
 
 ## Body admission order: a duplicate before a missing output (HP-41, 2026-12-08)
 
@@ -1976,6 +1976,48 @@ HP-41c passes (`docs/design/lean-model-mutation-campaign-2026-12.md`, section 19
 `HostParentDifferentialTests.BodyAdmissionOrderWitnesses_CSharpObservesTheReviewedOutcome` pins the C# observation of
 each by hand, and `BodyAdmissionOrderWitnesses_ReachOneMalformedBody_ThroughTheirThreeReaders` checks the shared body
 and the three readers. `BodyReaderAdmissionTests` runs the admission's order through the C# readers themselves.
+
+## Duplicate refusal of an `open` target's member step (HP-43, 2026-12-09)
+
+The owner decision of 2026-12-09 (option 1) extends HP-40's refusal to an `open` target's member steps: a dotted step
+of the target (Lean `resolveAlgForOpen`, C# `ResolveOpenPropAccess`) and a member step of a crossed reference's static
+path (Lean `openNavigateWith`, C# the member step of `OpenStructure`) ask the same verdict (Lean `memberDuplicate?`, C#
+`Evaluator.LookupMemberNotingRepeat`). Except where noted, each case declares `Mid = { … / 0 }` at the root and reads
+`P`, which only the opened member provides, so the lookup consults the `open` list. Both engines report
+`duplicateProperty` with the stepped member as the structured payload and publish nothing. Until the rule both opened
+the first declaration's namespace.
+
+- HP-43a and HP-43b open `Mid.D` over `D = { public P = 1 / 0 }` then `D = { public P = 2 / 0 }`, and in the other
+  order: a first selection would give 1 and 2.
+- HP-43c opens the inner step `Mid.D.Q`, HP-43d the step `Mid.U.D` below a unique `U`, HP-43e a member spelled
+  `Algorithm`, and HP-43f a private first `D`, which alone is `notPublicProperty`: the refusal comes before the
+  visibility check.
+- HP-43g and HP-43h open the reference `A = Mid.D` in both orders; HP-43i walks the inner step `A = Mid.D.Q`, HP-43j
+  reaches `A` by the name run `B = A`, HP-43k crosses `A` as the receiver of the written step `open A.Q`, HP-43l walks a
+  member spelled `Algorithm` (refused, never the runtime link a miss on that name is), and HP-43m a local-only first
+  `D`, which alone is `localOnlyProperty`: the refusal comes before the access check.
+- No fallback: the refused target ends the lookup. With `open Other, Mid.D`, where `Other = { public P = 999 }`, the
+  first `D` provides `P = 1` and the second only `Z`, the sibling `Other` does not provide `P` instead (HP-43n; alone,
+  the first `D` is `ambiguousOpen` and the second gives 999), and with `Inner = { open A / P }`, where `A = Mid.D`, under
+  a root opening `Other`, the farther level's `Other` does not either (HP-43o). A declaration of `P` anywhere on the
+  owner walk would be read before any `open` list is consulted (HP-43z).
+- HP-43p refuses before either declaration's members run: `P = 1 / 0` and `P = Nope` would each fail with their own
+  error.
+- The head comes first: under a pre-wired level declaring `Mid` twice, each declaring `D` twice, `open Mid.D` (HP-43q)
+  and `open R` with `R = Mid.D` (HP-43r) are refused naming `Mid` (HP-33's refusal).
+- The controls: one declaration, written and crossed (HP-43s, HP-43t, 1), a unique `E` beside two `D`s (HP-43u, 5), a
+  unique `D` beside two `E`s through `A = Mid.D` (HP-43v, 5; `Mid`'s body is never entered), a written miss beside two
+  `E`s (HP-43w, `unknownProperty`), a crossed `.Algorithm` miss, the runtime link, which provides no `P` (HP-43x,
+  `unknownName`), an `open` list that no lookup consults (HP-43y, 5) and an own `P = 7`, read before the opens
+  (HP-43z, 7).
+
+`HostParentDifferentialTests.OpenStepDuplicateRefusalWitnesses_CSharpObservesTheReviewedOutcome` pins the C#
+observation of each by hand. `OpenTargetStepDuplicateRefusalTests` runs every refused target in both orders and with
+only its first or only its second declaration, on the synchronous, generic, optimized and asynchronous routes and both
+twin caches, and checks the diagnostic with its site, the publications and when the opens are consulted. Lean's
+`OpenStepDuplicateRefusalGuards.lean` runs the matched programs on the production evaluator. For `Mid.D`, the frozen
+resolution and the frozen reference walk each select the first declaration of `D` in either order (ledger E-39).
+For `open A.Q` with `A = Mid.D`, the frozen resolution uses the current reference walk, which refuses the duplicated `D`.
 
 ## The open walk's views of one admitted alias declaration (HP-38, 2026-12-07)
 

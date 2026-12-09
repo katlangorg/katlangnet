@@ -563,6 +563,11 @@ theorem okPost_openNavigateWith (structureOf : Algorithm → EvalM (Algorithm ×
     cases hp : Algorithm.lookupPropDefAny? receiver member with
     | some prop =>
       dsimp only
+      -- A member the receiver declares twice is refused (`memberDuplicate?`).
+      cases memberDuplicate? receiver member with
+      | some duplicate => exact okPost_error _
+      | none =>
+      dsimp only
       cases admitMember? ctx receiver prop with
       | none => exact okPost_error _
       | some reads =>
@@ -660,6 +665,11 @@ theorem okPost_resolveAlgForOpen {ctx : EvalCtx} (hc : BCtx top ctx) :
     dsimp only at hr' ⊢
     cases hp : Algorithm.lookupPropDefAny? a n with
     | some p =>
+      dsimp only
+      -- A member the receiver declares twice is refused (`memberDuplicate?`).
+      cases memberDuplicate? a n with
+      | some duplicate => exact okPost_error _
+      | none =>
       dsimp only
       split
       · exact okPost_error _

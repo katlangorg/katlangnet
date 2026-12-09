@@ -10,8 +10,9 @@ The duplicate refusal of the structural parent search (`parentPropertyDuplicate?
 more than once. The two engines ask it in different places:
 
 * Lean asks it BEFORE the target's path: `resolveOpen` first matches `openTargetHeadDuplicate? e ctx`,
-  and only on `none` runs `resolveAlgForOpen e ctx`. It is asked there because `resolveAlgForOpen` is
-  the frozen E-30 layer's subject (`resolveAlgForOpen_eq_legacy`, `MemberAdmissionSites.lean`).
+  and only on `none` runs `resolveAlgForOpen e ctx`. It was placed there while `resolveAlgForOpen` was
+  the frozen E-30 layer's subject (`resolveAlgForOpen_eq_legacy`, `MemberAdmissionSites.lean`, now stated over
+  the frozen copy `historicalResolveAlgForOpen` of `OpenStepDuplicateRefusal.lean`); the `.resolve` arm is unchanged.
 * C# asks it INSIDE the `.Resolve` arm of `Evaluator.ResolveAlgForOpen`: after the direct lookup
   found the head (`LookupInParentsDirect`, whose `duplicated` verdict it reads) and before the
   builtin refusal.
@@ -74,6 +75,9 @@ def resolveAlgForOpenArmChecked (e : Expr) (ctx : EvalCtx) : EvalM (Algorithm ×
     let (a, crossed) <- openStructure (openStructureFuel receiver) ctx receiver
     match Algorithm.lookupPropDefAny? a n with
     | some p =>
+        match memberDuplicate? a n with
+        | some duplicate => .error duplicate
+        | none =>
         if p.alg.isBuiltin then
           .error (Error.illegalInOpen s!"builtin not allowed in open: {openExprName o}.{n}")
         else if !p.isPublic then

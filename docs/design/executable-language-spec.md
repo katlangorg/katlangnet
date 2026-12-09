@@ -231,9 +231,11 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   corpus to 433 cases, all comparable. The replay of the admitted alias views HP-38i…m (2026-12-09; owner decision
   on list storage, option A: each rebuilt-list view read alone, the algorithm body refusal, its fresh-declaration
   control and the alias field refusal) brings it to 438, all comparable, with nine named cache guards on the three
-  successes and four on the two refusals.
-  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (438),
-  `MinimumComparableCasesWithPreWiredParents` (137) and `MinimumSuccessCacheGuards` (487).
+  successes and four on the two refusals. The duplicate refusal of an `open` target's member step HP-43
+  (2026-12-09; owner decision, option 1) adds 26 host-built cases, all comparable, two of them under a pre-wired host
+  level (HP-43q/r), with sixteen named cache guards on its six successful controls and 49 on its twenty failing cases.
+  The three lower bounds in `HostParentDifferentialTests` are `MinimumComparableCases` (464),
+  `MinimumComparableCasesWithPreWiredParents` (139) and `MinimumSuccessCacheGuards` (503).
   Each coverage-drop control subtracts one from its measured metric and requires the reduced corpus to fall
   below the floor. When a metric grows, raise the corresponding floor in the same change.
   The module's genuine Lean-only observations sit under `LEAN ONLY` comments and are not compared with C#:

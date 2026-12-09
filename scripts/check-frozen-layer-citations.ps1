@@ -236,6 +236,15 @@ $claims = @(
         'Witness.current_refuses', 'Witness.historical_selects', 'Witness.decisions_differ', 'Witness.walk_refuses'
         'Witness.historical_walk_selects', 'Witness.walks_differ'
     )
+    New-FrozenClaim 'E-39' 'OpenStepDuplicateRefusal' 'KatLang.OpenStepDuplicateRefusal' @(
+        'historicalOpenNavigateWith', 'historicalResolveAlgForOpen', 'openNavigateWith_refuses', 'resolveAlgForOpen_refuses'
+        'openNavigateWith_eq_historical', 'openNavigateWith_run', 'resolveAlgForOpen_run'
+    )
+    New-FrozenClaim 'E-39' 'OpenStepDuplicateRefusal' 'KatLang' @(
+        'OpenStepDuplicateRefusal.Witness.walk_refuses', 'OpenStepDuplicateRefusal.Witness.historical_walk_selects'
+        'OpenStepDuplicateRefusal.Witness.walks_differ', 'OpenStepDuplicateRefusal.Witness.resolution_refuses'
+        'OpenStepDuplicateRefusal.Witness.historical_resolution_selects', 'OpenStepDuplicateRefusal.Witness.resolutions_differ'
+    )
 
     # Every declaration the retention section names: the witnesses that separate a retained
     # statement from its successor, the restated statements, and the current forms they name.
@@ -290,6 +299,7 @@ $claims = @(
         'declarationStructureViolation?', 'checkProgramAdmission'
         'checkAlgorithmAdmission', 'LazyList.callbackCell', 'LazyList.checkStageCallback', 'LazyList.stageCallback'
         'withAdmittedProgram', 'checkIncomingProgram', 'Expr.holdsActivatedHostLevel', 'memberDuplicate?'
+        'resolveAlgForOpen', 'openNavigateWith', 'openStructure'
     )
     New-SectionClaim 'PureAdmission' 'KatLang.PureAdmission' @(
         'legacyBranchArities_eq', 'legacyAlgorithmTree_eq', 'legacyScopeTree_eq', 'legacyExprTree_eq'
@@ -419,6 +429,18 @@ $claims = @(
         'selectDotEdge_eq_legacy', 'aliasStepNavigateWith_eq_legacy', 'classifyPlanRouteWith_eq_legacy'
         'projectNeedStructuralMember_eq_legacy', 'resolveDotReceiver_eq_legacy', 'evalDotCallCounted_eq_legacy'
         'step_eq_legacy', 'fuel_eq_legacy', 'selectDotEdge_member_evidence', 'historicalSelectDotEdge_member_evidence'
+        'openNavigateWith_eq_legacy', 'resolveAlgForOpen_eq_legacy'
+    )
+    New-SectionClaim 'OpenStepDuplicateRefusal' 'KatLang' @(
+        'OpenStepDuplicateRefusal.Witness.walks_differ', 'OpenStepDuplicateRefusal.Witness.resolutions_differ'
+        'OpenStepDuplicateRefusal.openNavigateWith_eq_historical', 'OpenStepDuplicateRefusal.openNavigateWith_run'
+        'OpenStepDuplicateRefusal.resolveAlgForOpen_run'
+    )
+    New-SectionClaim 'OpenStepDuplicateRefusal' 'KatLang.OpenStepDuplicateRefusal' @(
+        'historicalOpenNavigateWith', 'historicalResolveAlgForOpen'
+    )
+    New-SectionClaim 'OpenTargetHeadPrecheck' 'KatLang' @(
+        'OpenTargetHeadPrecheck.resolveAlgForOpenArmChecked', 'OpenTargetHeadPrecheck.resolveOpen_eq_armChecked'
     )
 )
 
@@ -426,7 +448,7 @@ $claims = @(
 # section may cite a listed module, with or without `.lean`, and a commit, which is not checked here.
 $sectionProse = @(
     'Except Error Unit', 'untyped', 'untyped*_eq', 'map', 'filter', 'List.map', 'M([tick()], [3])', 'propext'
-    'Classical.choice', 'Quot.sound', 'G'
+    'Classical.choice', 'Quot.sound', 'G', 'open'
 )
 
 # The owner retained the E-32 and E-33 layers, including public theorems the ledger describes

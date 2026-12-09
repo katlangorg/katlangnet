@@ -623,7 +623,11 @@ public static partial class Evaluator
     /// <see cref="EvalError.DuplicateProperty"/> for the requested name, before the access check and before anything
     /// is evaluated, instead of using the first declaration: the edge decision (<see cref="SelectDotEdge"/>), receiver
     /// navigation (<see cref="ResolveDotReceiver"/>, which serves the callable projection), the static alias path walk
-    /// and the alias route's navigation (<see cref="AliasChaseMachine"/>). The verdict is local to the requested name:
+    /// and the alias route's navigation (<see cref="AliasChaseMachine"/>). An <c>open</c> target's member steps refuse it too (owner
+    /// decision 2026-12-09, option 1; Lean <c>resolveAlgForOpen</c> and <c>openNavigateWith</c>): a dotted step of the
+    /// target (<see cref="ResolveOpenPropAccess"/>) before its builtin, visibility and access checks, and a member step
+    /// of a crossed reference's static path (<see cref="OpenStructure"/>) before its access check, so no
+    /// <c>.Algorithm</c> runtime link is taken for a duplicated name. The verdict is local to the requested name:
     /// a duplicate of another name refuses nothing. Selection only, as <see cref="LookupPropBinding"/>; it evaluates and
     /// charges nothing (<see cref="PropertyBindingIndexCache.LookupNotingRepeat"/>).
     /// </summary>
@@ -1759,7 +1763,8 @@ public static partial class Evaluator
     /// REFERENCE opens its target's namespace, resolved WITHOUT any <c>open</c> — the reference's static
     /// target is looked up DIRECTLY in the reference's own declarations and its declaring chain
     /// (<see cref="LookupLexicalDirect"/>, never an open, never the evaluation of anything), and its member
-    /// steps navigate DECLARED members, each receiver read through this same structure — so resolving an
+    /// steps navigate DECLARED members, each receiver read through this same structure (a member its receiver declares
+    /// twice is refused, <see cref="LookupMemberNotingRepeat"/>) — so resolving an
     /// open target never depends on an open: a target only an open provides is unresolved
     /// (<see cref="EvalError.UnknownName"/>). A structural CARRIER is its own namespace (its own public
     /// declarations; its output is never evaluated), and so is a RUNTIME reference — a parameter row, a
@@ -1865,7 +1870,7 @@ public static partial class Evaluator
                 var step = waiting.Pop();
                 var receiver = current;
                 var edge = step.Edges[step.Edge];
-                var member = LookupPropBinding(receiver, edge.Name, ctx.Budget);
+                var member = LookupMemberNotingRepeat(receiver, edge.Name, ctx.Budget, out var repeated);
                 if (member is null)
                 {
                     // `X.Algorithm` on a structural miss is the intrinsic: a runtime link, its own namespace, so the
@@ -1880,6 +1885,12 @@ public static partial class Evaluator
                         ? new EvalError.LocalOnlyProperty(OpenExprName(edge.Target), edge.Name, PropertyExposure.LocalOnlyConditionalAlgorithm) { Span = edge.Span }
                         : new EvalError.IllegalInEval(AliasTargetNotStaticPathMessage(step.Reference.Target)) { Span = step.Reference.Target.Span };
                 }
+
+                // A receiver that declares the member twice selects neither (THE DUPLICATE REFUSAL OF AN OPEN TARGET'S MEMBER
+                // STEP; Lean `openNavigateWith`'s `memberDuplicate?`), before the access check: the walk ends nowhere, at no
+                // `.Algorithm` link either.
+                if (repeated)
+                    return new EvalError.DuplicateProperty(edge.Name) { Span = edge.Span };
 
                 if (!AdmitsOpenTargetStep(member, receiver, ctx, out var used))
                     return LocalOnlyPropertyError(OpenExprName(edge.Target), member) with { Span = edge.Span };
@@ -3942,6 +3953,10 @@ public static partial class Evaluator
     /// crosses, in the open list's resolution state (<see cref="OpenStructureChase.Admit"/>), with the written step
     /// <paramref name="step"/>, whose span the step's refusal carries (<see cref="ResolveAlgForOpen"/>'s
     /// <see cref="WithSpan{T}"/>). Nothing is noted here.</para>
+    /// <para>A receiver that declares the member more than once refuses the step with
+    /// <see cref="EvalError.DuplicateProperty"/> for the member (<see cref="LookupMemberNotingRepeat"/>; owner decision
+    /// 2026-12-09, option 1), after the receiver's path and structure and before the builtin, visibility and access
+    /// checks, at the step's span. Lean: the <c>.dotMember</c> arm of <c>resolveAlgForOpen</c>.</para>
     /// </summary>
     private static EvalResult<Algorithm> ResolveOpenPropAccess(
         Expr.DotCall step, Expr site, EvalCtx ctx, ref OpenStructureChase? chase)
@@ -3960,9 +3975,15 @@ public static partial class Evaluator
         // First check if property exists at all so ownership still wins over opens.
         var target = step.Target;
         var propName = step.Name;
-        var prop = LookupPropBinding(targetResult.Value, propName, ctx.Budget);
+        var prop = LookupMemberNotingRepeat(targetResult.Value, propName, ctx.Budget, out var duplicated);
         if (prop is not null)
         {
+            // A receiver that declares the member twice selects neither (THE DUPLICATE REFUSAL OF AN OPEN TARGET'S
+            // MEMBER STEP; Lean `resolveAlgForOpen`'s `memberDuplicate?`), before the builtin, visibility and access
+            // checks. Positioned at the step by ResolveAlgForOpen.
+            if (duplicated)
+                return new EvalError.DuplicateProperty(propName);
+
             if (prop.Value is Algorithm.Builtin)
                 return new EvalError.IllegalInOpen(
                     $"builtin not allowed in open: {OpenExprName(target)}.{propName}");
