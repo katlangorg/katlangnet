@@ -135,11 +135,13 @@ public class HostParentDifferentialTests
     /// source control HP-35n (2026-12-08) raise the comparable floor to 431 and, with their two successes, the
     /// success-cache-guard floor to 475; neither has a pre-wired parent. The written-target comparison's numbers in a static
     /// target HP-36u/v (owner decision of 2026-12-08, option 2) raise the comparable floor to 433 and, with HP-36u's three
-    /// guards, the success-cache-guard floor to 478; neither has a pre-wired parent.)
+    /// guards, the success-cache-guard floor to 478; neither has a pre-wired parent. The admitted views' replay HP-38i…m
+    /// (owner decision of 2026-12-09 on list storage, option A) raises the comparable floor to 438 and, with three guards
+    /// on each of its successes HP-38i/j/l, the success-cache-guard floor to 487; none has a pre-wired parent.)
     /// </summary>
-    private const int MinimumComparableCases = 433;
+    private const int MinimumComparableCases = 438;
     private const int MinimumComparableCasesWithPreWiredParents = 137;
-    private const int MinimumSuccessCacheGuards = 478;
+    private const int MinimumSuccessCacheGuards = 487;
 
     private const string ComparableMetric = "comparable";
     private const string PreWiredMetric = "pre-wired";
@@ -379,8 +381,11 @@ public class HostParentDifferentialTests
         ("HP-37a", ["A", "B"]), ("HP-37b", ["A", "B"]), ("HP-37c", ["A", "B", "X"]), ("HP-37f", ["A", "B"]), ("HP-37i", ["A", "B"]),
         ("HP-37j", ["A", "B"]), ("HP-37o", ["A", "B"]), ("HP-37p", ["A", "B"]), ("HP-37q", ["A", "B"]),
         // The open walk's views of one admitted alias declaration: two views that open different providers make the open
-        // of both ambiguous, before anything is published.
+        // of both ambiguous, before anything is published. A copy of the target block that adds an output row under its
+        // declaration (the algorithm body rule) and a rebuilt member list holding another declaration (FWD-03's own
+        // declarations) are refused before evaluation.
         ("HP-38a", ["A", "B"]), ("HP-38b", ["A", "B"]), ("HP-38c", ["A", "B"]), ("HP-38d", ["A", "B"]),
+        ("HP-38k", ["Ra", "Rb"]), ("HP-38m", ["A", "B"]),
         // Option K's worksheet: B(1) refuses y inside F(1) during P's detached evaluation, before P publishes.
         ("HP-39a", ["P"]),
         // The duplicate refusal of a direct member selection: every use of Mid.D over two declarations of D, in both orders,
@@ -484,8 +489,9 @@ public class HostParentDifferentialTests
         // HP-37d/e/g/h/k/l/m/n, the five successful controls HP-33n and HP-38e…h, Option K's two successful controls HP-39b/c,
         // the member duplicate refusal's five controls HP-40m…q, the bare-first order HP-35m and its source control HP-35n, and
         // the algorithm body rule's constructed-anew twins HP-15f…j and successful declaration structure cases HP-42a/e/f/g/h/i
-        // (that rule made DECON-CACHE-2's HP-15a…e refusals, so the count rose by six; the floor trailed at 221 until 2026-12-08).
-        const int MinimumStructuralGuards = 228;
+        // (that rule made DECON-CACHE-2's HP-15a…e refusals, so the count rose by six; the floor trailed at 221 until 2026-12-08),
+        // and the admitted views' controls HP-38i/j/l (2026-12-09).
+        const int MinimumStructuralGuards = 231;
 
         var cases = HostParentDifferentialCorpus.AllCases();
         var lines = GenerateArtifact(cases).Split('\n');

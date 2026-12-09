@@ -2059,6 +2059,15 @@ public static class HostParentDifferentialCorpus
         // encoder's `sharedView` tokens). The controls: each view of HP-38a opened alone gives its own provider (HP-38e), one
         // view object under two names is one provider (HP-38f), and copies whose rebuilt target (HP-38g) or opens list with no
         // own declaration (HP-38h) changes no declaring level open one provider.
+        // The owner decision of 2026-12-09 on list storage (option A) keeps that comparison by written contents: rebuilding an
+        // equivalent list is no conflict, and two providers stay two however alike their member lists or values. Each view of
+        // HP-38c (HP-38i) and of HP-38d (HP-38j) opened alone reads X = 1. The algorithm body rule (owner decision of
+        // 2026-12-08 on declaration structure, option 4) admits HP-38a/b/e, whose copies of U change only its own
+        // declarations, a view component. A copy of U that also writes an output row passes FWD-03, which compares the
+        // target block by its declaration, and the body rule refuses it before the walk (HP-38k). A genuinely distinct
+        // body needs a fresh declaration of the block AND of the alias (HP-38l: 1, 2), since an alias copy whose block or
+        // member is another declaration is an FWD-03 conflict: HP-38m rebuilds HP-38c's list around H = a holder
+        // constructed anew, the same contents under another declaration, and is refused for its own declarations.
         {
             static Algorithm.User Lib(int value) => Namespace(Public("X", Body(N(value))));
             static Algorithm.User Holder(int value) => Namespace(Public("N", Lib(value)));
@@ -2079,12 +2088,14 @@ public static class HostParentDifferentialCorpus
 
             var shared = Holder(1);
             var listed = new Algorithm.Alias(null, L<Expr>(), L(Prop("H", shared)), Dot(R("H"), "N"));
+            var listedCopy = listed with { Properties = L(Prop("H", shared)) };
             Case("HP-38c", "A = H.N with its own H = U and its copy B with a rebuilt list holding the same U: open A, B is ambiguous",
-                OpensBoth(listed, listed with { Properties = L(Prop("H", shared)) }), "A", "B");
+                OpensBoth(listed, listedCopy), "A", "B");
 
             var opening = new Algorithm.Alias(null, L(R("Lib")), L(Prop("H", Holder(1))), Dot(R("H"), "N"));
+            var openingCopy = opening with { Opens = L(R("Lib")) };
             Case("HP-38d", "A = H.N with its own H = U and its own open Lib, its copy B with the opens list rebuilt alike: open A, B is ambiguous",
-                OpensBoth(opening, opening with { Opens = L(R("Lib")) }, Prop("Lib", Lib(9))), "A", "B");
+                OpensBoth(opening, openingCopy, Prop("Lib", Lib(9))), "A", "B");
 
             static Algorithm.User OpensAndReads(string opened) => new(null, L<ParameterPattern>(), L(R(opened)), L<Property>(), new OutputBundle([R("X")]));
             Case("HP-38e", "control: each view of HP-38a opened alone gives its own provider (1, 2)",
@@ -2102,6 +2113,23 @@ public static class HostParentDifferentialCorpus
             var plain = new Algorithm.Alias(null, L(R("Lib")), L<Property>(), R("Lib"));
             Case("HP-38h", "control: A = Lib opening Lib, no own declarations, and its copy B with the opens list rebuilt alike are one provider (7)",
                 OpensBoth(plain, plain with { Opens = L(R("Lib")) }, Prop("Lib", Lib(7))), "A", "B");
+
+            // Each view opened alone by its own reader Ra or Rb, the shape of HP-38e.
+            static Expr ReadsEachAlone(Algorithm a, Algorithm b, params Property[] more)
+                => Program([], [Prop("A", a), Prop("B", b), .. more, Prop("Ra", OpensAndReads("A")), Prop("Rb", OpensAndReads("B"))],
+                    R("Ra"), R("Rb"));
+            Case("HP-38i", "control: each view of HP-38c opened alone reads X = 1, two providers with equal values (1, 1)",
+                ReadsEachAlone(listed, listedCopy), "Ra", "Rb");
+            Case("HP-38j", "control: each view of HP-38d opened alone reads X = 1, two providers with equal values (1, 1)",
+                ReadsEachAlone(opening, openingCopy, Prop("Lib", Lib(9))), "Ra", "Rb");
+            var rowAdded = inTarget with { Target = Dot(Block(BodyCopy(u, 2) with { Output = new OutputBundle([N(0)]) }), "N") };
+            Case("HP-38k", "algorithm body: HP-38e with U' also writing the row 0 under U's declaration is refused before evaluation",
+                ReadsEachAlone(inTarget, rowAdded), "Ra", "Rb");
+            var freshBody = new Algorithm.User(null, L<ParameterPattern>(), L<Expr>(), L(Public("N", Lib(2))), new OutputBundle([N(0)]));
+            Case("HP-38l", "control: HP-38k's block and alias constructed anew are fresh declarations with distinct bodies (1, 2)",
+                ReadsEachAlone(inTarget, new Algorithm.Alias(null, L<Expr>(), L<Property>(), Dot(Block(freshBody), "N"))), "Ra", "Rb");
+            Case("HP-38m", "alias field: HP-38c's copy with its list rebuilt around H = a holder constructed anew is refused before evaluation",
+                OpensBoth(listed, listed with { Properties = L(Prop("H", Holder(1))) }), "A", "B");
         }
 
         // HP-39: OPTION K'S WORKSHEET AND ITS TWO SUCCESSFUL CONTROLS (owner decision recorded 2026-12-06: static exposure does

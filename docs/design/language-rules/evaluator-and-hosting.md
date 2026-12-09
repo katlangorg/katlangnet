@@ -440,7 +440,10 @@ parameters, output rows or branches and is submitted beside another occurrence o
 formerly ran under the shared identity and is now refused. DECON-CACHE-2's record copies HP-15a–e
 (formerly `S[7, 1]`, `S[1, 7]`, `S[1, L[1]]`, `S[L[1], 1]` and `S[1, 7]`) are such copies; their
 constructed-anew twins HP-15f–j keep those values. HP-38 is unchanged: its copies change only view
-components, which the encoder gives distinct view tokens. HP-42 and
+components, which the encoder gives distinct view tokens (replayed on 2026-12-09 with both rules in
+place: HP-38a/b/e are admitted, a copy of the target block that also writes an output row under its
+declaration is refused by the body rule, HP-38k, and constructed anew with a fresh alias it returns
+(1, 2), HP-38l). HP-42 and
 `CoreTests/DeclarationStructure.lean` pin both rules across the engines (two views that resolve `X`
 through `L` and `R` return (10, 20), and one view token for both is refused before lookup; a copy
 returning 20 under the declaration of an algorithm returning 10 is refused, and constructed anew it

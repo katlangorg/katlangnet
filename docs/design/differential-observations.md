@@ -2000,6 +2000,35 @@ Measured on scratch mutants of that key (2026-12-07): without the target HP-38a'
 declarations HP-38b and HP-38c give 1, and without the opens HP-38d gives 1; `OpenStructureChainTests` pins the
 same four witnesses on both evaluators.
 
+**Replay after the algorithm body rule (2026-12-09).** The owner decision of 2026-12-09 on list storage (option A)
+keeps FWD-03's comparison of an alias's own lists by their written contents: rebuilding an equivalent ordered list
+while copying an alias is no conflict, and two providers stay two however alike their member lists or values. The
+replay ran HP-38a…h at `2cc6ca04`, after the prerequisite `1bb43f81` (coherent owner opens and standalone algorithm
+bodies, owner decision of 2026-12-08 on declaration structure, option 4), with the C# trees and their
+`LeanAstEncoder` encodings. The outcomes and generated definitions for HP-38a…h stayed the same. Five cases joined the family:
+
+| Case | Written change | Deciding rule | First diagnostic or value |
+|---|---|---|---|
+| HP-38a, HP-38b | the copy `U'` of `U` changes its own declarations, a view component | admitted: `U'` keeps `U`'s parameters and rows, one body | `ambiguousOpen` for `X` from `A`, `B` |
+| HP-38c, HP-38d | the own-declaration or opens list rebuilt alike | admitted by the field rule, by written contents | `ambiguousOpen` for `X` from `A`, `B` |
+| HP-38e | HP-38a's views, each opened alone | admitted, as HP-38a | 1, 2 |
+| HP-38f, HP-38g, HP-38h | one view object; a rebuilt target; a rebuilt opens list with no own declarations | admitted, one provider | 1; 7; 7 |
+| HP-38i, HP-38j | HP-38c's and HP-38d's views, each opened alone | admitted, two providers | 1, 1 |
+| HP-38k | HP-38e with `U''`, a copy of `U` that also writes the row `0` | the algorithm body rule (output rows); FWD-03 admits the block by its declaration | refused before evaluation |
+| HP-38l | HP-38k's block and alias constructed anew | admitted: fresh declarations, distinct bodies | 1, 2 |
+| HP-38m | HP-38c's list rebuilt around `H` = a holder constructed anew | FWD-03, own declarations (the member is another declaration); the body rule admits it | refused before evaluation |
+
+Observable behavior and raw graph differ in both directions. HP-38h's rebuilt opens list is a second view, with its
+own encoder view token, but both views reach `X` declared in the root's `Lib`: one provider. HP-38c's two views hold
+the same `U` and each reads 1 alone, yet `U` is declared in two scopes, so opening both reports two providers. The
+encoder numbers `U`'s owned slots in each view's context (`shared 0`, `shared 1` under `A`; `shared 2`, `shared 3`
+under `B`; in HP-38d the one `H` slot is `shared 0` and `shared 3`), and no admission rule compares slot identities
+across those contexts: FWD-03 has no property-slot requirement. The owner view rule (Lean-only, option D) refuses
+HP-38b only when `U'` carries `U`'s view token (`ownerViewConflict "sharedView 2 2"`), an encoding no C# graph has.
+`AdmittedAliasViewReplayTests` pins the outcomes on the applicable prebuilt-AST routes and checks the providers
+and deciding rules. `CoreTests/AliasDeclarationIdentity.lean` § 5 checks the encoder's trees rule by rule and pins
+the exact `ambiguousOpen` diagnostic for HP-38a…d.
+
 For a selected deferred clause, the region compiles the recorded body. In
 `OpenStructureChainTests.SelectedDeferredBranch_OpensTheMaterializedAliasTarget`, the provisional and compiled
 views of `A` have the same declaration and point to opposite providers. The branch's `open A` reads 1 when the

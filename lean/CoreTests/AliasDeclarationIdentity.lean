@@ -17,7 +17,9 @@ admits it. The executable C# correspondence is HP-34 and HP-36 in the generated
 `CoreTests/HostParentDifferential.lean`; the C# tests are `AliasDeclarationConflictAdmissionTests`;
 the laws are § 5 of `KatLangArityLaws/AdmittedSet.lean` and, for the converse,
 `KatLangArityLaws/AliasDeclarationConverse.lean`. § 4 covers the declaration fields the owner decision
-of 2026-12-07 (option 2) adds: kind, own `open` targets and own declarations.
+of 2026-12-07 (option 2) adds: kind, own `open` targets and own declarations. § 5 replays the
+admitted views of one alias declaration HP-38 (owner decision of 2026-12-09 on list storage, option
+A): the field rule compares written contents, and rebuilding a nonempty list creates another view.
 -/
 
 namespace KatLangTests.AliasDeclarationIdentity
@@ -311,5 +313,153 @@ def memberX (m v : Nat) (isPublic : Bool := true) : PropDef :=
 #guard refusedWith (.algorithmExpr (alg [] [] [privateProp "G" (gWith 1), privateProp "H" (gWith 2),
   privateProp "A" (aliasG 20), privateProp "B" (.alias none [] [] (resolve "H") (some (.shared 20)) false)] readsX))
   (aliasDeclarationConflictMessage "G" "H")
+
+/-! ## 5. Admitted views of one alias declaration (HP-38; owner decision of 2026-12-09 on list storage, option A)
+
+The field rule compares an alias's own `open` targets and own declarations by their WRITTEN CONTENTS:
+a C# host may rebuild an equivalent ordered list while copying an alias, and allocating a list is no
+alias declaration conflict. A rebuilt nonempty list creates another view. C# compares nonempty
+lists by reference (`Evaluator.IsSameDeclaringLevel`) and the encoder distinguishes those views
+with distinct tokens. If the views reach providers in distinct declaring scopes
+(`sameDeclaringScope`, `resolveAllOpens`), opening both makes the shared name ambiguous even when
+their values agree. Both views in HP-38h reach the same provider. The encoder numbers an owned slot
+in its declaring context, and the field rule compares no slot identity. The fixtures are the
+encoder's output for C# host graphs HP-38a through HP-38e, h, k and m
+(`CoreTests/HostParentDifferential.lean`), and
+`AdmittedAliasViewReplayTests` checks that each is that generated text; HP-38b takes the view token
+of its copy `U'` as a parameter. The generated module pins each view of HP-38c and HP-38d read alone
+(HP-38i, HP-38j: 1, 1) and the fresh declarations of HP-38l (1, 2). -/
+
+/-- The program the public run judges, identified as `withAdmittedProgram` identifies it. -/
+def identified (e : Expr) : Expr := (identifyPropertyExpr e).run' 0
+
+/-- The public admission verdict of a program, without a run. -/
+def verdict (e : Expr) : Option AdmissionViolation :=
+  match checkProgramAdmission (identified e) with
+  | .error v => some v
+  | .ok _ => none
+
+/-- The root level's property `name`. -/
+def rootProperty? (e : Expr) (name : Ident) : Option PropDef :=
+  match e with
+  | .algorithmExpr (.mk _ _ _ props _ _) => props.find? (·.name == name)
+  | _ => none
+
+/-- The declaration identity, with its view token, of the root level's property `name`. -/
+def declarationOf (e : Expr) (name : Ident) : Option PropertyIdentity :=
+  (rootProperty? e name).bind (·.alg.declarationId)
+
+/-- The own declarations of the root level's alias `name`. -/
+def ownDeclarationsOf (e : Expr) (name : Ident) : List PropDef :=
+  match rootProperty? e name with
+  | some p => match p.alg with
+    | .alias _ _ members _ _ _ => members
+    | _ => []
+  | none => []
+
+/-- Whether the innermost error is `ambiguousOpen` for `name` from `providers`, in order. -/
+def innermostIsAmbiguousOpen (name : Ident) (providers : List String) : Error → Bool
+  | .withContext _ inner => innermostIsAmbiguousOpen name providers inner
+  | .ambiguousOpen n ps => n == name && ps == providers
+  | _ => false
+
+/-- HP-38a: the root opens two aliases whose target blocks share one written body. -/
+def targetBlockCopyViews : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 6 5)) (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] []))] []))) "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 2 4)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 5 3)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [.num 2]))] []))] []))) "N" none))))] [.resolve "X"])))
+
+#guard algorithmBodyViolation? (identified targetBlockCopyViews) == none
+#guard verdict targetBlockCopyViews == none
+#guard fails targetBlockCopyViews (innermostIsAmbiguousOpen "X" ["A", "B"])
+
+/-- HP-38e: two readers open the target-block views separately. -/
+def targetBlockCopyViewsReadAlone : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 8 7)) (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] []))] []))) "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 2 4)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 5 3)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [.num 2]))] []))] []))) "N" none)))), privateProp "Ra" (Algorithm.withDeclarationId (some (.sharedView 6 5)) (alg [] [.resolve "A"] [] [.resolve "X"])), privateProp "Rb" (Algorithm.withDeclarationId (some (.sharedView 7 6)) (alg [] [.resolve "B"] [] [.resolve "X"]))] [.resolve "Ra", .resolve "Rb"])))
+
+#guard algorithmBodyViolation? (identified targetBlockCopyViewsReadAlone) == none
+#guard verdict targetBlockCopyViewsReadAlone == none
+#guard returns targetBlockCopyViewsReadAlone (.sequenceValue [.atom 1, .atom 2])
+
+
+/-- HP-38c: `A = H.N` with its own `H = U`, and its copy `B` whose own-declaration list is rebuilt
+    around the same `U`; the root opens `A` and `B` and reads `X`. -/
+def rebuiltMemberList : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 4 5)) (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 3)) (.alias none [] [privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [{ (publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [{ (publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))) with identity := some (.shared 1) }] []))) with identity := some (.shared 0) }] []))] ((.dotCall (.resolve "H") "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 4)) (.alias none [] [privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [{ (publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [{ (publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))) with identity := some (.shared 3) }] []))) with identity := some (.shared 2) }] []))] ((.dotCall (.resolve "H") "N" none))))] [.resolve "X"])))
+
+-- Admitted through the field rule, and by every later rule.
+#guard aliasDeclarationFieldViolation? (identified rebuiltMemberList) == none
+#guard verdict rebuiltMemberList == none
+-- The raw graphs differ: two view tokens, and `U`'s slots numbered in each view's context (`shared 0`
+-- and `shared 1` under `A`, `shared 2` and `shared 3` under `B`). The written contents agree.
+#guard declarationOf rebuiltMemberList "A" == some (.sharedView 3 3)
+#guard declarationOf rebuiltMemberList "B" == some (.sharedView 3 4)
+#guard reprStr (ownDeclarationsOf rebuiltMemberList "A") != reprStr (ownDeclarationsOf rebuiltMemberList "B")
+#guard aliasMemberListsAgree (ownDeclarationsOf rebuiltMemberList "A") (ownDeclarationsOf rebuiltMemberList "B")
+-- `U` is declared in two scopes, so `X` has two providers.
+#guard fails rebuiltMemberList (innermostIsAmbiguousOpen "X" ["A", "B"])
+
+/-- HP-38d: `A = H.N` with its own `H = U` and its own `open Lib`, and its copy `B` whose opens list
+    is rebuilt alike; the root holds `Lib = { public X = 9 }`, opens `A` and `B` and reads `X`. -/
+def rebuiltOpenList : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 6 6)) (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 3)) (.alias none [.resolve "Lib"] [{ (privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [{ (publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [{ (publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))) with identity := some (.shared 2) }] []))) with identity := some (.shared 1) }] []))) with identity := some (.shared 0) }] ((.dotCall (.resolve "H") "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 4)) (.alias none [.resolve "Lib"] [{ (privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [{ (publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [{ (publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))) with identity := some (.shared 5) }] []))) with identity := some (.shared 4) }] []))) with identity := some (.shared 3) }] ((.dotCall (.resolve "H") "N" none)))), privateProp "Lib" (Algorithm.withDeclarationId (some (.sharedView 5 5)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [.num 9]))] []))] [.resolve "X"])))
+
+#guard aliasDeclarationFieldViolation? (identified rebuiltOpenList) == none
+#guard verdict rebuiltOpenList == none
+-- `H` is one property object, and the encoder marks its slot in each view's context. The field rule
+-- compares no slot identity.
+#guard (ownDeclarationsOf rebuiltOpenList "A").map (·.identity) == [some (.shared 0)]
+#guard (ownDeclarationsOf rebuiltOpenList "B").map (·.identity) == [some (.shared 3)]
+#guard aliasMemberListsAgree (ownDeclarationsOf rebuiltOpenList "A") (ownDeclarationsOf rebuiltOpenList "B")
+#guard fails rebuiltOpenList (innermostIsAmbiguousOpen "X" ["A", "B"])
+
+/-- HP-38h: `A = Lib` opening `Lib`, with no own declarations, and its copy `B` whose opens list is
+    rebuilt alike; the root holds `Lib = { public X = 7 }`. -/
+def rebuiltOpensNoMembers : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 3 4)) (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 0 1)) (.alias none [.resolve "Lib"] [] (.resolve "Lib"))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 0 2)) (.alias none [.resolve "Lib"] [] (.resolve "Lib"))), privateProp "Lib" (Algorithm.withDeclarationId (some (.sharedView 2 3)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 1 0)) (alg [] [] [] [.num 7]))] []))] [.resolve "X"])))
+
+-- Two raw views, one observable provider: through either view `X` is the member of the root's `Lib`.
+#guard declarationOf rebuiltOpensNoMembers "A" == some (.sharedView 0 1)
+#guard declarationOf rebuiltOpensNoMembers "B" == some (.sharedView 0 2)
+#guard verdict rebuiltOpensNoMembers == none
+#guard returns rebuiltOpensNoMembers (.atom 7)
+
+/-- HP-38b: `A = H.N` with its own `H = U`, and its copy `B` with its own `H = U'`, a copy of `U` (its
+    declaration) with another member `N`. The encoder writes `.sharedView 2 5` for `U'`. -/
+def bodyCopyViews (u : PropertyIdentity) : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 6 7)) (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 3)) (.alias none [] [privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] []))] []))] ((.dotCall (.resolve "H") "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 6)) (.alias none [] [privateProp "H" (Algorithm.withDeclarationId (some u) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 5 4)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [.num 2]))] []))] []))] ((.dotCall (.resolve "H") "N" none))))] [.resolve "X"])))
+
+-- The encoder's distinct views: admitted, and two providers.
+#guard algorithmBodyViolation? (identified (bodyCopyViews (.sharedView 2 5))) == none
+#guard verdict (bodyCopyViews (.sharedView 2 5)) == none
+#guard fails (bodyCopyViews (.sharedView 2 5)) (innermostIsAmbiguousOpen "X" ["A", "B"])
+-- Lean-only: `U'` under `U`'s view token presents a second property list for one view. The field rule
+-- compares the members' algorithms by declaration and the body rule finds one body, so both admit it;
+-- the owner view rule refuses it. No C# graph encodes this way.
+#guard aliasDeclarationFieldViolation? (identified (bodyCopyViews (.sharedView 2 2))) == none
+#guard algorithmBodyViolation? (identified (bodyCopyViews (.sharedView 2 2))) == none
+#guard verdict (bodyCopyViews (.sharedView 2 2)) == some (.ownerViewConflict "sharedView 2 2")
+
+/-- HP-38k: HP-38e's views with `U''`, a copy of `U` (its declaration) that also writes the row `0`;
+    `Ra` and `Rb` each open one view and read `X`. -/
+def rowAddedCopy : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 8 7)) (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] []))] []))) "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 2 4)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 5 3)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [.num 2]))] []))] [.num 0]))) "N" none)))), privateProp "Ra" (Algorithm.withDeclarationId (some (.sharedView 6 5)) (alg [] [.resolve "A"] [] [.resolve "X"])), privateProp "Rb" (Algorithm.withDeclarationId (some (.sharedView 7 6)) (alg [] [.resolve "B"] [] [.resolve "X"]))] [.resolve "Ra", .resolve "Rb"])))
+
+-- The written target compares `U''` by its declaration, so FWD-03 admits it, and so do the
+-- declaration identity rules; the algorithm body rule refuses it for its output rows. Constructing
+-- the block and the alias anew gives (1, 2) (HP-38l).
+#guard hostProvenanceViolation? (identified rowAddedCopy) == none
+#guard aliasDeclarationFieldViolation? (identified rowAddedCopy) == none
+#guard declarationIdentityViolation? (identified rowAddedCopy) == none
+#guard verdict rowAddedCopy == some (.algorithmBodyConflict .output)
+
+/-- HP-38m: HP-38c's copy with its own-declaration list rebuilt around `H` = a holder constructed
+    anew: the same contents under another declaration. -/
+def freshMemberCopy : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 7 7)) (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 3)) (.alias none [] [privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] []))] []))] ((.dotCall (.resolve "H") "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 6)) (.alias none [] [privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 6 5)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 5 4)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [.num 1]))] []))] []))] ((.dotCall (.resolve "H") "N" none))))] [.resolve "X"])))
+
+-- An alias field conflict, not a body conflict: each holder is one body, and the members differ by
+-- declaration.
+#guard algorithmBodyViolation? (identified freshMemberCopy) == none
+#guard declarationIdentityViolation? (identified freshMemberCopy) == none
+#guard verdict freshMemberCopy == some (.aliasDeclarationFieldConflict "H.N" .declarations)
 
 end KatLangTests.AliasDeclarationIdentity

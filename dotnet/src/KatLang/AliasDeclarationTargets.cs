@@ -29,6 +29,15 @@ namespace KatLang;
 /// metadata and the declared algorithm's declaration (<see cref="SameMember"/>), never by a property's own
 /// sharing identity or its source spans. Lean: <c>aliasDeclarationFieldViolation?</c>, applied by
 /// <c>checkProgramAdmission</c> right after the host provenance check.</para>
+/// <para><b>List storage</b> (owner decision of 2026-12-09, option A). The field comparison reads a list's WRITTEN
+/// CONTENTS, never its storage: a host may rebuild an equivalent ordered open or declaration list while copying an
+/// alias, and allocating a list is no conflict (the reference test of <see cref="AliasDeclarationGate"/> only lets an
+/// unchanged list skip the comparison). Rebuilding a nonempty list creates another view
+/// (<c>Evaluator.IsSameDeclaringLevel</c> compares nonempty lists by reference; Lean <c>sameDeclaringScope</c> uses the
+/// encoder's view tokens). Opening both views can be ambiguous if they reach providers in distinct declaring scopes
+/// (HP-38c/d, HP-38i/j). Both views in HP-38h reach the same provider. The rule adds no property-slot identity requirement and merges no
+/// providers; a changed written body under one declaration is the algorithm body rule's
+/// (<see cref="AlgorithmDeclarationBodies"/>, HP-38k).</para>
 /// <para><b>Numeric literals</b> (owner decision of 2026-12-08, option 2). A number written in a target or in an own
 /// <c>open</c> target, at any depth of its expression outside a written block (a block is its declaration), is compared
 /// by its stored Decimal128 representation, all 128 bits

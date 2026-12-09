@@ -48,8 +48,8 @@ below pin one-step mutations of five witnesses' events and three witnesses' evid
 LEAN ONLY guards record the final runtime-declaration counter (`nextRuntimeDeclaration`).
 
 Partition (machine-checked by the `*CaseIds.length` guards below):
-- corpus cases: 433
-- comparable cases: 433
+- corpus cases: 438
+- comparable cases: 438
 - known divergences, pinned on both sides and excluded from comparison: 0
 
 Regenerate from the repo root with:
@@ -6907,6 +6907,57 @@ def hp_38h : Expr :=
 #guard cacheTotal hp_38h == some 1
 #guard heldPlanEvents hp_38h == some []
 
+-- HP-38i: control: each view of HP-38c opened alone reads X = 1, two providers with equal values (1, 1)
+def hp_38i : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 6 7)) (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 3)) (.alias none [] [privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [{ (publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [{ (publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))) with identity := some (.shared 1) }] []))) with identity := some (.shared 0) }] []))] ((.dotCall (.resolve "H") "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 4)) (.alias none [] [privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [{ (publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [{ (publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))) with identity := some (.shared 3) }] []))) with identity := some (.shared 2) }] []))] ((.dotCall (.resolve "H") "N" none)))), privateProp "Ra" (Algorithm.withDeclarationId (some (.sharedView 4 5)) (alg [] [.resolve "A"] [] [.resolve "X"])), privateProp "Rb" (Algorithm.withDeclarationId (some (.sharedView 5 6)) (alg [] [.resolve "B"] [] [.resolve "X"]))] [.resolve "Ra", .resolve "Rb"])))
+#guard obs hp_38i == "ok raw=S[1, 1] n=2"
+#guard structural hp_38i == some "kl-struct-v1:2:n3:1e0s2:0,0,;"
+#guard cacheEntries hp_38i "Ra" == some 1
+#guard cacheEntries hp_38i "Rb" == some 1
+#guard cacheEntries hp_38i "X" == some 2
+#guard cacheTotal hp_38i == some 4
+#guard heldPlanEvents hp_38i == some []
+
+-- HP-38j: control: each view of HP-38d opened alone reads X = 1, two providers with equal values (1, 1)
+def hp_38j : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 8 8)) (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 3)) (.alias none [.resolve "Lib"] [{ (privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [{ (publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [{ (publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))) with identity := some (.shared 2) }] []))) with identity := some (.shared 1) }] []))) with identity := some (.shared 0) }] ((.dotCall (.resolve "H") "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 4)) (.alias none [.resolve "Lib"] [{ (privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [{ (publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [{ (publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))) with identity := some (.shared 5) }] []))) with identity := some (.shared 4) }] []))) with identity := some (.shared 3) }] ((.dotCall (.resolve "H") "N" none)))), privateProp "Lib" (Algorithm.withDeclarationId (some (.sharedView 5 5)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [.num 9]))] [])), privateProp "Ra" (Algorithm.withDeclarationId (some (.sharedView 6 6)) (alg [] [.resolve "A"] [] [.resolve "X"])), privateProp "Rb" (Algorithm.withDeclarationId (some (.sharedView 7 7)) (alg [] [.resolve "B"] [] [.resolve "X"]))] [.resolve "Ra", .resolve "Rb"])))
+#guard obs hp_38j == "ok raw=S[1, 1] n=2"
+#guard structural hp_38j == some "kl-struct-v1:2:n3:1e0s2:0,0,;"
+#guard cacheEntries hp_38j "Ra" == some 1
+#guard cacheEntries hp_38j "Rb" == some 1
+#guard cacheEntries hp_38j "X" == some 2
+#guard cacheTotal hp_38j == some 4
+#guard heldPlanEvents hp_38j == some []
+
+-- HP-38k: algorithm body: HP-38e with U' also writing the row 0 under U's declaration is refused before evaluation
+def hp_38k : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 8 7)) (alg [] [] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] []))] []))) "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 0)) (.alias none [] [] ((.dotCall (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 2 4)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 5 3)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [.num 2]))] []))] [.num 0]))) "N" none)))), privateProp "Ra" (Algorithm.withDeclarationId (some (.sharedView 6 5)) (alg [] [.resolve "A"] [] [.resolve "X"])), privateProp "Rb" (Algorithm.withDeclarationId (some (.sharedView 7 6)) (alg [] [.resolve "B"] [] [.resolve "X"]))] [.resolve "Ra", .resolve "Rb"])))
+#guard obs hp_38k == "err illegalInEval"
+#guard cacheEntries hp_38k "Ra" == some 0
+#guard cacheEntries hp_38k "Rb" == some 0
+#guard cacheTotal hp_38k == some 0
+#guard heldPlanEvents hp_38k == some []
+
+-- HP-38l: control: HP-38k's block and alias constructed anew are fresh declarations with distinct bodies (1, 2)
+def hp_38l : Expr :=
+  (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [publicProp "N" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [])] [])) "N" none))), privateProp "B" (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [publicProp "N" (alg [] [] [publicProp "X" (alg [] [] [] [.num 2])] [])] [.num 0])) "N" none))), privateProp "Ra" (alg [] [.resolve "A"] [] [.resolve "X"]), privateProp "Rb" (alg [] [.resolve "B"] [] [.resolve "X"])] [.resolve "Ra", .resolve "Rb"]))
+#guard obs hp_38l == "ok raw=S[1, 2] n=2"
+#guard structural hp_38l == some "kl-struct-v1:3:n3:1e0n3:2e0s2:0,1,;"
+#guard cacheEntries hp_38l "Ra" == some 1
+#guard cacheEntries hp_38l "Rb" == some 1
+#guard cacheEntries hp_38l "X" == some 2
+#guard cacheTotal hp_38l == some 4
+#guard heldPlanEvents hp_38l == some []
+
+-- HP-38m: alias field: HP-38c's copy with its list rebuilt around H = a holder constructed anew is refused before evaluation
+def hp_38m : Expr :=
+  (.algorithmExpr (Algorithm.withDeclarationId (some (.sharedView 7 7)) (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (Algorithm.withDeclarationId (some (.sharedView 3 3)) (.alias none [] [privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 2 2)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 1 1)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 0 0)) (alg [] [] [] [.num 1]))] []))] []))] ((.dotCall (.resolve "H") "N" none)))), privateProp "B" (Algorithm.withDeclarationId (some (.sharedView 3 6)) (.alias none [] [privateProp "H" (Algorithm.withDeclarationId (some (.sharedView 6 5)) (alg [] [] [publicProp "N" (Algorithm.withDeclarationId (some (.sharedView 5 4)) (alg [] [] [publicProp "X" (Algorithm.withDeclarationId (some (.sharedView 4 0)) (alg [] [] [] [.num 1]))] []))] []))] ((.dotCall (.resolve "H") "N" none))))] [.resolve "X"])))
+#guard obs hp_38m == "err illegalInEval"
+#guard cacheEntries hp_38m "A" == some 0
+#guard cacheEntries hp_38m "B" == some 0
+#guard cacheTotal hp_38m == some 0
+#guard heldPlanEvents hp_38m == some []
+
 -- HP-39a: Option K worksheet B(1): P detaches F(1), and its B(0) reads y in F(1), refused with unknownName before P publishes
 def hp_39a : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [] [privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "B") [.num 0]) (.num 0))]), { (privateLocalProp "G" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), .param "y", .resolve "P"])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [(.call (.resolve "B") [.num 1])]))
@@ -7850,6 +7901,11 @@ def comparableCaseIds : List String := [
   "HP-38f",
   "HP-38g",
   "HP-38h",
+  "HP-38i",
+  "HP-38j",
+  "HP-38k",
+  "HP-38l",
+  "HP-38m",
   "HP-39a",
   "HP-39b",
   "HP-39c",
@@ -7883,7 +7939,7 @@ def comparableCaseIds : List String := [
   "HP-42h",
   "HP-42i"
 ]
-#guard comparableCaseIds.length == 433
+#guard comparableCaseIds.length == 438
 
 /--
 Machine-checked known-divergence partition count (each reviewed case pinned on both sides).
@@ -7893,5 +7949,5 @@ def divergentCaseIds : List String := [
 ]
 #guard divergentCaseIds.length == 0
 
--- 433 comparable cases, 0 known divergences.
+-- 438 comparable cases, 0 known divergences.
 end HostParentDifferential
