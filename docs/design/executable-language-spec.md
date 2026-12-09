@@ -161,7 +161,9 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   `HostParentDifferentialTests.RequireReviewedTicks`), so these guards compare
   the two engines, and
   `TickGuards_CSharpCountsEveryReviewedTickCount_OnTheSyncAndAsyncRoutes` pins
-  the list of those cases. HP-18
+  the list of those cases. The harness also requires those three routes to end
+  with one count on every case, reviewed or not
+  (`HostParentDifferentialHarness.RequireTickAgreement`). HP-18
   (EXPORTED-DETACHED, November 2026) holds MIS-EXPOSED trees, a property declared
   exported that reads an input of the call around it: both evaluators refuse them
   (`unknownName` at the parameter's value read, where it is invoked and where it is

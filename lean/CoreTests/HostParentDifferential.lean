@@ -1620,6 +1620,7 @@ def hp_01c : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "P" (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])])] [] [] none (some (.host 0)))) (alg [] [] [publicProp "Run" (alg [] [] [] [(.call (.resolve "G") [.num 1]), (.call (.resolve "G") [.num 2])]), publicProp "G" (alg ["x"] [] [] [.resolve "P"])] [])))] [] [.resolve "Run"]))
 #guard obs hp_01c == "ok raw=S[1, 1] n=1"
 #guard structural hp_01c == some "kl-struct-v1:2:n3:1e0s2:0,0,;"
+#guard ((runCountedM hp_01c).runState EvalState.empty).2.tickCounter == 1
 #guard cacheEntries hp_01c "P" == some 1
 #guard cacheEntries hp_01c "Run" == some 1
 #guard cacheTotal hp_01c == some 2
@@ -1777,6 +1778,7 @@ def hp_05a : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none ["x"] [] [privateLocalProp "P" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])])] [] [] none (some (.host 0)))) (alg [] [] [publicProp "Run" (alg [] [] [] [(.call (.resolve "G") [.num 1]), (.call (.resolve "G") [.num 2])]), publicProp "G" (alg ["x"] [] [] [.resolve "P"])] [])))] [] [.resolve "Run"]))
 #guard obs hp_05a == "ok raw=S[1, 2] n=1"
 #guard structural hp_05a == some "kl-struct-v1:3:n3:1e0n3:2e0s2:0,1,;"
+#guard ((runCountedM hp_05a).runState EvalState.empty).2.tickCounter == 2
 #guard cacheEntries hp_05a "P" == some 2
 #guard cacheEntries hp_05a "Run" == some 1
 #guard cacheTotal hp_05a == some 3
@@ -1787,6 +1789,7 @@ def hp_05b : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none ["x"] [] [privateLocalProp "P" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])])] [] [] none (some (.host 0)))) (alg [] [] [publicProp "Run" (alg [] [] [] [(.call (.resolve "G2") [.num 3])]), publicProp "G2" (alg ["x"] [] [] [(.binary .add (.resolve "P") (.resolve "P"))])] [])))] [] [.resolve "Run"]))
 #guard obs hp_05b == "ok raw=2 n=1"
 #guard structural hp_05b == some "kl-struct-v1:1:n3:2e0"
+#guard ((runCountedM hp_05b).runState EvalState.empty).2.tickCounter == 1
 #guard cacheEntries hp_05b "P" == some 1
 #guard cacheEntries hp_05b "Run" == some 1
 #guard cacheTotal hp_05b == some 2
@@ -1870,6 +1873,7 @@ def hp_06a : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "P" (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])])] [] [] none (some (.host 0)))) (alg [] [] [publicProp "Run" (alg [] [] [] [(.call (.resolve "H") [.num 1]), (.call (.resolve "G") [.num 2])]), publicProp "H" (alg ["x"] [] [] [(.call (.resolve "P") [])]), publicProp "G" (alg ["x"] [] [] [.resolve "P"])] [])))] [] [.resolve "Run"]))
 #guard obs hp_06a == "ok raw=S[1, 1] n=1"
 #guard structural hp_06a == some "kl-struct-v1:2:n3:1e0s2:0,0,;"
+#guard ((runCountedM hp_06a).runState EvalState.empty).2.tickCounter == 1
 #guard cacheEntries hp_06a "P" == some 1
 #guard cacheEntries hp_06a "Run" == some 1
 #guard cacheTotal hp_06a == some 2
@@ -1880,6 +1884,7 @@ def hp_06b : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "P" (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])])] [] [] none (some (.host 0)))) (alg [] [] [publicProp "Run" (alg [] [] [] [(.call (.resolve "G") [.num 1]), (.call (.resolve "H") [.num 2]), (.call (.resolve "G") [.num 3])]), publicProp "H" (alg ["x"] [] [] [(.call (.resolve "P") [])]), publicProp "G" (alg ["x"] [] [] [.resolve "P"])] [])))] [] [.resolve "Run"]))
 #guard obs hp_06b == "ok raw=S[1, 2, 1] n=1"
 #guard structural hp_06b == some "kl-struct-v1:3:n3:1e0n3:2e0s3:0,1,0,;"
+#guard ((runCountedM hp_06b).runState EvalState.empty).2.tickCounter == 2
 #guard cacheEntries hp_06b "P" == some 1
 #guard cacheEntries hp_06b "Run" == some 1
 #guard cacheTotal hp_06b == some 2
@@ -1890,6 +1895,7 @@ def hp_06c : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "P" (alg [] [] [] [(.call (.resolve "K") [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])])]), privateProp "K" (.conditional none [] [⟨.litInt 1, (alg [] [] [] [(.binary .add (.call (.resolve "G") [.num 0]) (.num 100))])⟩, ⟨.bind "n", (alg [] [] [] [.num 1])⟩]), publicProp "G" (alg ["x"] [] [] [.resolve "P"])] [] [] none (some (.host 0)))) (alg [] [] [publicProp "Run" (alg [] [] [] [(.call (.resolve "G") [.num 1]), (.call (.resolve "G") [.num 5])])] [])))] [] [.resolve "Run"]))
 #guard obs hp_06c == "ok raw=S[101, 101] n=1"
 #guard structural hp_06c == some "kl-struct-v1:2:n5:101e0s2:0,0,;"
+#guard ((runCountedM hp_06c).runState EvalState.empty).2.tickCounter == 2
 #guard cacheEntries hp_06c "P" == some 1
 #guard cacheEntries hp_06c "Run" == some 1
 #guard cacheTotal hp_06c == some 2
@@ -1900,6 +1906,7 @@ def hp_06d : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "P" (alg [] [] [] [(.call (.resolve "K") [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])])]), privateProp "K" (.conditional none [] [⟨.litInt 1, (alg [] [] [] [(.binary .add (.call (.resolve "G") [.num 0]) (.num 100))])⟩, ⟨.bind "n", (alg [] [] [] [.num 1])⟩]), publicProp "G" (alg ["x"] [] [] [.resolve "P"])] [] [] none (some (.host 0)))) (alg [] [] [publicProp "Run" (alg [] [] [] [(.call (.resolve "H") [.num 1]), (.call (.resolve "G") [.num 5])]), publicProp "H" (alg ["x"] [] [] [(.call (.resolve "P") [])])] [])))] [] [.resolve "Run"]))
 #guard obs hp_06d == "ok raw=S[101, 101] n=1"
 #guard structural hp_06d == some "kl-struct-v1:2:n5:101e0s2:0,0,;"
+#guard ((runCountedM hp_06d).runState EvalState.empty).2.tickCounter == 2
 #guard cacheEntries hp_06d "P" == some 1
 #guard cacheEntries hp_06d "Run" == some 1
 #guard cacheTotal hp_06d == some 2
@@ -1932,6 +1939,7 @@ def hp_08a : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "P" (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])])] [] [] none (some (.host 0)))) (alg [] [] [publicProp "RunA" (alg [] [] [] [(.call (.resolve "G") [.num 1])]), publicProp "G" (alg ["x"] [] [] [.resolve "P"])] []))), (.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "P" (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])])] [] [] none (some (.host 1)))) (alg [] [] [publicProp "RunB" (alg [] [] [] [(.call (.resolve "G") [.num 2])]), publicProp "G" (alg ["x"] [] [] [.resolve "P"])] [])))] [] [.resolve "RunA", .resolve "RunB"]))
 #guard obs hp_08a == "ok raw=S[1, 2] n=2"
 #guard structural hp_08a == some "kl-struct-v1:3:n3:1e0n3:2e0s2:0,1,;"
+#guard ((runCountedM hp_08a).runState EvalState.empty).2.tickCounter == 2
 #guard cacheEntries hp_08a "P" == some 2
 #guard cacheEntries hp_08a "RunA" == some 1
 #guard cacheEntries hp_08a "RunB" == some 1
@@ -1943,6 +1951,7 @@ def hp_08b : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "P" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 0) }] [] [] none (some (.host 0)))) (alg [] [] [publicProp "RunA" (alg [] [] [] [(.call (.resolve "G") [.num 1])]), publicProp "G" (alg ["x"] [] [] [.resolve "P"])] []))), (.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "P" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 0) }] [] [] none (some (.host 1)))) (alg [] [] [publicProp "RunB" (alg [] [] [] [(.call (.resolve "G") [.num 2])]), publicProp "G" (alg ["x"] [] [] [.resolve "P"])] [])))] [] [.resolve "RunA", .resolve "RunB"]))
 #guard obs hp_08b == "ok raw=S[1, 2] n=2"
 #guard structural hp_08b == some "kl-struct-v1:3:n3:1e0n3:2e0s2:0,1,;"
+#guard ((runCountedM hp_08b).runState EvalState.empty).2.tickCounter == 2
 #guard cacheEntries hp_08b "P" == some 2
 #guard cacheEntries hp_08b "RunA" == some 1
 #guard cacheEntries hp_08b "RunB" == some 1
@@ -1954,6 +1963,7 @@ def hp_08c : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "P" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 0) }] [] [] none (some (.host 0)))) (alg [] [] [publicProp "RunA" (alg [] [] [] [(.call (.resolve "G") [.num 1])]), publicProp "G" (alg ["x"] [] [] [.resolve "P"])] []))), (.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "P" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 0) }] [] [] none (some (.host 1)))) (alg [] [] [publicProp "RunB" (alg [] [] [] [(.call (.resolve "G") [.num 2])]), publicProp "G" (alg ["x"] [] [] [.resolve "P"])] [])))] [] [.resolve "RunA", .resolve "RunB"]))
 #guard obs hp_08c == "ok raw=S[1, 2] n=2"
 #guard structural hp_08c == some "kl-struct-v1:3:n3:1e0n3:2e0s2:0,1,;"
+#guard ((runCountedM hp_08c).runState EvalState.empty).2.tickCounter == 2
 #guard cacheEntries hp_08c "P" == some 2
 #guard cacheEntries hp_08c "RunA" == some 1
 #guard cacheEntries hp_08c "RunB" == some 1
@@ -1965,6 +1975,7 @@ def hp_08d : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "P" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 0) }] [] [] none (some (.host 0)))) (alg [] [] [publicProp "RunA" (alg [] [] [] [(.call (.resolve "G") [.num 1])]), publicProp "G" (alg ["x"] [] [] [.resolve "P"])] []))), (.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "P" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 0) }] [] [] none (some (.host 1)))) (alg [] [] [publicProp "RunB" (alg [] [] [] [(.call (.resolve "G") [.num 2])]), publicProp "G" (alg ["x"] [] [] [.resolve "P"])] [])))] [] [.resolve "RunA", .resolve "RunB"]))
 #guard obs hp_08d == "ok raw=S[1, 2] n=2"
 #guard structural hp_08d == some "kl-struct-v1:3:n3:1e0n3:2e0s2:0,1,;"
+#guard ((runCountedM hp_08d).runState EvalState.empty).2.tickCounter == 2
 #guard cacheEntries hp_08d "P" == some 2
 #guard cacheEntries hp_08d "RunA" == some 1
 #guard cacheEntries hp_08d "RunB" == some 1
@@ -1976,6 +1987,7 @@ def hp_08e : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk (some (ScopeCtx.mk none [] [] [{ (privateProp "P" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 0) }] [] [] none (some (.host 0)))) [] [] [] [] [] none (some (.host 1)))) (alg [] [] [publicProp "RunA" (alg [] [] [] [(.call (.resolve "G") [.num 1])]), publicProp "G" (alg ["x"] [] [] [.resolve "P"])] []))), (.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk (some (ScopeCtx.mk none [] [] [{ (privateProp "P" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 0) }] [] [] none (some (.host 2)))) [] [] [] [] [] none (some (.host 3)))) (alg [] [] [publicProp "RunB" (alg [] [] [] [(.call (.resolve "G") [.num 2])]), publicProp "G" (alg ["x"] [] [] [.resolve "P"])] [])))] [] [.resolve "RunA", .resolve "RunB"]))
 #guard obs hp_08e == "ok raw=S[1, 2] n=2"
 #guard structural hp_08e == some "kl-struct-v1:3:n3:1e0n3:2e0s2:0,1,;"
+#guard ((runCountedM hp_08e).runState EvalState.empty).2.tickCounter == 2
 #guard cacheEntries hp_08e "P" == some 2
 #guard cacheEntries hp_08e "RunA" == some 1
 #guard cacheEntries hp_08e "RunB" == some 1
@@ -2026,6 +2038,7 @@ def hp_08k : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "P" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 0) }, { (publicProp "G" (Algorithm.withDeclarationId (some (.shared 1)) (alg ["x"] [] [] [.resolve "P"]))) with identity := some (.shared 1) }] [] [] none (some (.host 0)))) (alg [] [] [publicProp "RunA" (alg [] [] [] [(.call (.resolve "G") [.num 1])])] []))), (.algorithmExpr (alg [] [] [{ (privateProp "P" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 2) }, { (publicProp "G" (Algorithm.withDeclarationId (some (.shared 1)) (alg ["x"] [] [] [.resolve "P"]))) with identity := some (.shared 3) }] []))] [] [.resolve "RunA", (.call (.resolve "G") [.num 2])]))
 #guard obs hp_08k == "ok raw=S[1, 2] n=2"
 #guard structural hp_08k == some "kl-struct-v1:3:n3:1e0n3:2e0s2:0,1,;"
+#guard ((runCountedM hp_08k).runState EvalState.empty).2.tickCounter == 2
 #guard cacheEntries hp_08k "P" == some 2
 #guard cacheEntries hp_08k "RunA" == some 1
 #guard cacheTotal hp_08k == some 3
@@ -2036,6 +2049,7 @@ def hp_09a : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "P" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 0) }] [] [] none (some (.host 0)))) (alg [] [] [publicProp "RunA" (alg [] [] [] [(.call (.resolve "G") [.num 1])]), publicProp "G" (alg ["x"] [] [] [.resolve "P"])] []))), (.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "P" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 0) }] [] [] none (some (.host 0)))) (alg [] [] [publicProp "RunB" (alg [] [] [] [(.call (.resolve "G") [.num 2])]), publicProp "G" (alg ["x"] [] [] [.resolve "P"])] [])))] [] [.resolve "RunA", .resolve "RunB"]))
 #guard obs hp_09a == "ok raw=S[1, 1] n=2"
 #guard structural hp_09a == some "kl-struct-v1:2:n3:1e0s2:0,0,;"
+#guard ((runCountedM hp_09a).runState EvalState.empty).2.tickCounter == 1
 #guard cacheEntries hp_09a "P" == some 1
 #guard cacheEntries hp_09a "RunA" == some 1
 #guard cacheEntries hp_09a "RunB" == some 1
@@ -2047,6 +2061,7 @@ def hp_09b : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk (some (ScopeCtx.mk none [] [] [{ (privateProp "P" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 0) }] [] [] none (some (.host 0)))) [] [] [privateProp "W" (alg [] [] [] [.num 1])] [] [] none (some (.host 1)))) (alg [] [] [publicProp "RunA" (alg [] [] [] [(.call (.resolve "G") [.num 1])]), publicProp "G" (alg ["x"] [] [] [.resolve "P"])] []))), (.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk (some (ScopeCtx.mk none [] [] [{ (privateProp "P" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 0) }] [] [] none (some (.host 0)))) [] [] [privateProp "W" (alg [] [] [] [.num 2])] [] [] none (some (.host 2)))) (alg [] [] [publicProp "RunB" (alg [] [] [] [(.call (.resolve "G") [.num 2])]), publicProp "G" (alg ["x"] [] [] [.resolve "P"])] [])))] [] [.resolve "RunA", .resolve "RunB"]))
 #guard obs hp_09b == "ok raw=S[1, 1] n=2"
 #guard structural hp_09b == some "kl-struct-v1:2:n3:1e0s2:0,0,;"
+#guard ((runCountedM hp_09b).runState EvalState.empty).2.tickCounter == 1
 #guard cacheEntries hp_09b "P" == some 1
 #guard cacheEntries hp_09b "RunA" == some 1
 #guard cacheEntries hp_09b "RunB" == some 1
@@ -2058,6 +2073,7 @@ def hp_09c : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.shared 3)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "P" (Algorithm.withDeclarationId (some (.shared 2)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 2) }] [] [] none (some (.host 0)))) (alg [] [] [{ (publicProp "Run" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.resolve "G") [.num 1]), (.call (.resolve "G") [.num 2])]))) with identity := some (.shared 0) }, { (publicProp "G" (Algorithm.withDeclarationId (some (.shared 1)) (alg ["x"] [] [] [.resolve "P"]))) with identity := some (.shared 1) }] [])))), (.algorithmExpr (Algorithm.withDeclarationId (some (.shared 3)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "P" (Algorithm.withDeclarationId (some (.shared 2)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 2) }] [] [] none (some (.host 0)))) (alg [] [] [{ (publicProp "Run" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.resolve "G") [.num 1]), (.call (.resolve "G") [.num 2])]))) with identity := some (.shared 0) }, { (publicProp "G" (Algorithm.withDeclarationId (some (.shared 1)) (alg ["x"] [] [] [.resolve "P"]))) with identity := some (.shared 1) }] []))))] [] [.resolve "Run"]))
 #guard obs hp_09c == "ok raw=S[1, 1] n=1"
 #guard structural hp_09c == some "kl-struct-v1:2:n3:1e0s2:0,0,;"
+#guard ((runCountedM hp_09c).runState EvalState.empty).2.tickCounter == 1
 #guard cacheEntries hp_09c "P" == some 1
 #guard cacheEntries hp_09c "Run" == some 1
 #guard cacheTotal hp_09c == some 2
@@ -2140,6 +2156,7 @@ def hp_10g : Expr :=
   (let hd0 : Expr := .resolve "G"; let hd1 : Expr := .num 1; let hd2 : Expr := (.call (hd0) [hd1]); let hd3 : Algorithm := (alg [] [] [] [hd2]); let hd4 : Expr := .resolve "P"; let hd5 : Algorithm := (alg ["x"] [] [] [hd4]); let hd6 : Expr := (.algorithmExpr (Algorithm.builtin .tickBuiltin)); let hd7 : Expr := (.call (hd6) []); let hd8 : Algorithm := (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [hd7])); let hd9 : Expr := .num 1; let hd10 : Expr := (.binary .add (hd9) (hd9)); let hd11 : Expr := (.binary .add (hd10) (hd10)); let hd12 : Expr := (.binary .add (hd11) (hd11)); let hd13 : Expr := (.binary .add (hd12) (hd12)); let hd14 : Expr := (.binary .add (hd13) (hd13)); let hd15 : Expr := (.binary .add (hd14) (hd14)); let hd16 : Expr := (.binary .add (hd15) (hd15)); let hd17 : Expr := (.binary .add (hd16) (hd16)); let hd18 : Expr := (.binary .add (hd17) (hd17)); let hd19 : Expr := (.binary .add (hd18) (hd18)); let hd20 : Expr := (.binary .add (hd19) (hd19)); let hd21 : Expr := (.binary .add (hd20) (hd20)); let hd22 : Algorithm := (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [] [hd21])); let hd23 : ScopeCtx := (ScopeCtx.mk none [] [] [{ (privateProp "P" hd8) with identity := some (.shared 0) }, { (privateProp "Large" hd22) with identity := some (.shared 1) }] [] [] none (some (.host 0))); let hd24 : Algorithm := (Algorithm.withParent (some hd23) (alg [] [] [publicProp "RunA" hd3, publicProp "G" hd5] [])); let hd25 : Expr := (.algorithmExpr hd24); let hd26 : Expr := .resolve "G"; let hd27 : Expr := .num 2; let hd28 : Expr := (.call (hd26) [hd27]); let hd29 : Algorithm := (alg [] [] [] [hd28]); let hd30 : Expr := .resolve "P"; let hd31 : Algorithm := (alg ["x"] [] [] [hd30]); let hd32 : Expr := (.algorithmExpr (Algorithm.builtin .tickBuiltin)); let hd33 : Expr := (.call (hd32) []); let hd34 : Algorithm := (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [hd33])); let hd35 : Expr := .num 1; let hd36 : Expr := (.binary .add (hd35) (hd35)); let hd37 : Expr := (.binary .add (hd36) (hd36)); let hd38 : Expr := (.binary .add (hd37) (hd37)); let hd39 : Expr := (.binary .add (hd38) (hd38)); let hd40 : Expr := (.binary .add (hd39) (hd39)); let hd41 : Expr := (.binary .add (hd40) (hd40)); let hd42 : Expr := (.binary .add (hd41) (hd41)); let hd43 : Expr := (.binary .add (hd42) (hd42)); let hd44 : Expr := (.binary .add (hd43) (hd43)); let hd45 : Expr := (.binary .add (hd44) (hd44)); let hd46 : Expr := (.binary .add (hd45) (hd45)); let hd47 : Expr := (.binary .add (hd46) (hd46)); let hd48 : Algorithm := (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [] [hd47])); let hd49 : ScopeCtx := (ScopeCtx.mk none [] [] [{ (privateProp "P" hd34) with identity := some (.shared 0) }, { (privateProp "Large" hd48) with identity := some (.shared 1) }] [] [] none (some (.host 1))); let hd50 : Algorithm := (Algorithm.withParent (some hd49) (alg [] [] [publicProp "RunB" hd29, publicProp "G" hd31] [])); let hd51 : Expr := (.algorithmExpr hd50); let hd52 : Expr := .resolve "RunA"; let hd53 : Expr := .resolve "RunB"; let hd54 : Algorithm := (alg [] [hd25, hd51] [] [hd52, hd53]); let hd55 : Expr := (.algorithmExpr hd54); hd55)
 #guard obs hp_10g == "ok raw=S[1, 2] n=2"
 #guard structural hp_10g == some "kl-struct-v1:3:n3:1e0n3:2e0s2:0,1,;"
+#guard ((runCountedM hp_10g).runState EvalState.empty).2.tickCounter == 2
 #guard cacheEntries hp_10g "Large" == some 0
 #guard cacheEntries hp_10g "P" == some 2
 #guard cacheEntries hp_10g "RunA" == some 1
@@ -2405,6 +2422,7 @@ def hp_14c : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "S" (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]), privateProp "P" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "S"])] [])] [] [] none (some (.host 0)))) (alg [] [] [publicProp "RunA" (alg [] [] [] [(.call (.resolve "G") [.num 1])]), publicProp "G" (alg ["x"] [] [] [.resolve "S", (.dotCall (.resolve "P") "Q" none)])] []))), (.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "S" (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]), privateProp "P" (alg [] [] [publicProp "Q" (alg [] [] [] [.resolve "S"])] [])] [] [] none (some (.host 1)))) (alg [] [] [publicProp "RunB" (alg [] [] [] [(.call (.resolve "G") [.num 2])]), publicProp "G" (alg ["x"] [] [] [.resolve "S", (.dotCall (.resolve "P") "Q" none)])] [])))] [] [.resolve "RunA", .resolve "RunB"]))
 #guard obs hp_14c == "ok raw=S[S[1, 1], S[2, 2]] n=2"
 #guard structural hp_14c == some "kl-struct-v1:5:n3:1e0s2:0,0,;n3:2e0s2:2,2,;s2:1,3,;"
+#guard ((runCountedM hp_14c).runState EvalState.empty).2.tickCounter == 2
 #guard cacheEntries hp_14c "Q" == some 2
 #guard cacheEntries hp_14c "RunA" == some 1
 #guard cacheEntries hp_14c "RunB" == some 1
@@ -2417,6 +2435,7 @@ def hp_14d : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "S" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 0) }, { (privateProp "P" (Algorithm.withDeclarationId (some (.shared 2)) (alg [] [] [{ (publicProp "Q" (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [] [.resolve "S"]))) with identity := some (.shared 2) }] []))) with identity := some (.shared 1) }] [] [] none (some (.host 0)))) (alg [] [] [publicProp "RunA" (alg [] [] [] [(.call (.resolve "G") [.num 1])]), publicProp "G" (alg ["x"] [] [] [.resolve "S", (.dotCall (.resolve "P") "Q" none)])] []))), (.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "S" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 0) }, { (privateProp "P" (Algorithm.withDeclarationId (some (.shared 2)) (alg [] [] [{ (publicProp "Q" (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [] [.resolve "S"]))) with identity := some (.shared 3) }] []))) with identity := some (.shared 1) }] [] [] none (some (.host 1)))) (alg [] [] [publicProp "RunB" (alg [] [] [] [(.call (.resolve "G") [.num 2])]), publicProp "G" (alg ["x"] [] [] [.resolve "S", (.dotCall (.resolve "P") "Q" none)])] [])))] [] [.resolve "RunA", .resolve "RunB"]))
 #guard obs hp_14d == "ok raw=S[S[1, 1], S[2, 2]] n=2"
 #guard structural hp_14d == some "kl-struct-v1:5:n3:1e0s2:0,0,;n3:2e0s2:2,2,;s2:1,3,;"
+#guard ((runCountedM hp_14d).runState EvalState.empty).2.tickCounter == 2
 #guard cacheEntries hp_14d "Q" == some 2
 #guard cacheEntries hp_14d "RunA" == some 1
 #guard cacheEntries hp_14d "RunB" == some 1
@@ -2429,6 +2448,7 @@ def hp_14e : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.shared 2)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [] [] [] none (some (.host 0)))) (alg [] [] [{ (privateProp "P" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 0) }, { (publicProp "G" (Algorithm.withDeclarationId (some (.shared 1)) (alg ["x"] [] [] [.resolve "P"]))) with identity := some (.shared 1) }] []))))] [publicProp "RunA" (alg [] [] [] [(.call (.resolve "G") [.num 1])])] [])), (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.shared 2)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [] [] [] none (some (.host 1)))) (alg [] [] [{ (privateProp "P" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 2) }, { (publicProp "G" (Algorithm.withDeclarationId (some (.shared 1)) (alg ["x"] [] [] [.resolve "P"]))) with identity := some (.shared 3) }] []))))] [publicProp "RunB" (alg [] [] [] [(.call (.resolve "G") [.num 2])])] []))] [] [.resolve "RunA", .resolve "RunB"]))
 #guard obs hp_14e == "ok raw=S[1, 2] n=2"
 #guard structural hp_14e == some "kl-struct-v1:3:n3:1e0n3:2e0s2:0,1,;"
+#guard ((runCountedM hp_14e).runState EvalState.empty).2.tickCounter == 2
 #guard cacheEntries hp_14e "P" == some 2
 #guard cacheEntries hp_14e "RunA" == some 1
 #guard cacheEntries hp_14e "RunB" == some 1
@@ -2440,6 +2460,7 @@ def hp_14f : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.shared 2)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [] [] [] none (some (.host 0)))) (alg [] [] [{ (privateProp "P" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 0) }, { (publicProp "G" (Algorithm.withDeclarationId (some (.shared 1)) (alg ["x"] [] [] [.resolve "P"]))) with identity := some (.shared 1) }] []))))] [publicProp "RunA" (alg [] [] [] [(.call (.resolve "G") [.num 1])])] [])), (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.shared 2)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [] [] [] none (some (.host 0)))) (alg [] [] [{ (privateProp "P" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])]))) with identity := some (.shared 0) }, { (publicProp "G" (Algorithm.withDeclarationId (some (.shared 1)) (alg ["x"] [] [] [.resolve "P"]))) with identity := some (.shared 1) }] []))))] [publicProp "RunB" (alg [] [] [] [(.call (.resolve "G") [.num 2])])] []))] [] [.resolve "RunA", .resolve "RunB"]))
 #guard obs hp_14f == "ok raw=S[1, 1] n=2"
 #guard structural hp_14f == some "kl-struct-v1:2:n3:1e0s2:0,0,;"
+#guard ((runCountedM hp_14f).runState EvalState.empty).2.tickCounter == 1
 #guard cacheEntries hp_14f "P" == some 1
 #guard cacheEntries hp_14f "RunA" == some 1
 #guard cacheEntries hp_14f "RunB" == some 1
@@ -2827,6 +2848,7 @@ def hp_18k : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [publicProp "F" (alg ["y"] [] [privateProp "T" (alg [] [] [] [(.call (.algorithmExpr (Algorithm.builtin .tickBuiltin)) [])])] [(.binary .add (.resolve "T") (.param "y"))])] [] [] none (some (.host 0)))) (alg [] [] [publicProp "Run" (alg [] [] [] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2])])] [])))] [] [.resolve "Run"]))
 #guard obs hp_18k == "ok raw=S[2, 4] n=1"
 #guard structural hp_18k == some "kl-struct-v1:3:n3:2e0n3:4e0s2:0,1,;"
+#guard ((runCountedM hp_18k).runState EvalState.empty).2.tickCounter == 2
 #guard cacheEntries hp_18k "Run" == some 1
 #guard cacheEntries hp_18k "T" == some 2
 #guard cacheTotal hp_18k == some 3

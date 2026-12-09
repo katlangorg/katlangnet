@@ -1152,13 +1152,12 @@ public class HostParentDifferentialTests
         var once = Assert.Single(ObserveRawOpenSelections(sharedCase.Program).Consumptions);
         Assert.Equal((OpenSelectionSite.InvocationReceiver, "Mk"), (once.Site, once.Name));
         Assert.Equal(once.Steps, once.Noted);
-        Assert.Equal(Observed("HP-24g").InvocationReceiverEntries, Observed("HP-24m").InvocationReceiverEntries);
-        // Mk's body ticks once per evaluation: the receiver ran once (C# here, Lean by the artifact's tick guard).
-        var (sharedResult, sharedBudget) = Evaluator.RunCountedObserved(sharedCase.Program);
-        Assert.True(sharedResult.IsOk);
-        Assert.Equal(1, sharedBudget.TickCount);
+        var shared = HostParentDifferentialHarness.Observe(sharedCase);
+        Assert.True(shared.IsSuccess);
+        var sharedTrace = Assert.IsType<OpenConsumptionTrace.Observation>(shared.OpenConsumptions);
+        Assert.Equal(Observed("HP-24g").InvocationReceiverEntries, sharedTrace.InvocationReceiverEntries);
+        // Mk ticks once per evaluation. RequireReviewedTicks checks this count before emitting the Lean guard.
         Assert.Equal(1, sharedCase.ExpectedTickCount);
-        Assert.Contains("#guard ((runCountedM hp_24m).runState EvalState.empty).2.tickCounter == 1", lines);
     }
 
     /// <summary>
@@ -1634,8 +1633,9 @@ public class HostParentDifferentialTests
     /// executions and although the projected callee is called twice (HP-28d); the extension route's classification reads its
     /// head <c>V</c> once, before the first execution reads <c>Ext</c> (HP-28e); a refused first execution ends the run at its
     /// first step (HP-28f); an <c>.Algorithm</c>-route plan's executions read nothing afresh — its route reads <c>R</c> once and
-    /// its one retained receiver reads <c>R</c> twice (HP-28g). Every compared callee ticks once per run of its body, and C#'s
-    /// tick counts equal the reviewed counts the artifact's tick guards require of Lean. The artifact also guards that Lean's
+    /// its one retained receiver reads <c>R</c> twice (HP-28g). Every compared callee ticks once per run of its body, and every
+    /// HP-28 case carries a reviewed tick count, which the corpus-wide comparison requires of C#'s routes and of Lean's tick
+    /// guard (<see cref="RequireReviewedTicks"/>). The artifact also guards that Lean's
     /// invoke trace is none of the mutated lists of <see cref="OpenReceiverSiteMutations"/>: a dropped or collapsed execution,
     /// an execution counted twice, the executions grouped by plan.
     /// </summary>
@@ -1679,14 +1679,10 @@ public class HostParentDifferentialTests
         Assert.Single(Observed("HP-28e").PlainRouteEntries);
         Assert.Equal((1, 2), (Observed("HP-28g").PlainRouteEntries.Count, Observed("HP-28g").InvocationReceiverEntries.Count));
 
-        // Every compared callee ticks once per run of its body: C# ran exactly the reviewed executions.
-        foreach (var hostCase in cases.Where(c => c.Id.StartsWith("HP-28", StringComparison.Ordinal)))
-        {
-            var (_, budget) = Evaluator.RunCountedObserved(hostCase.Program);
-            Assert.Equal(hostCase.ExpectedTickCount, (int)budget.TickCount);
-            Assert.Contains($"#guard ((runCountedM {hostCase.LeanName}).runState EvalState.empty).2.tickCounter == " +
-                budget.TickCount.ToString(CultureInfo.InvariantCulture), lines);
-        }
+        // Every compared callee ticks once per run of its body, so each witness's tick count is the number of callee runs.
+        // Every HP-28 case carries a reviewed count, which the corpus-wide comparison requires of C#'s routes and of Lean's
+        // tick guard (RequireReviewedTicks).
+        Assert.All(cases.Where(c => c.Id.StartsWith("HP-28", StringComparison.Ordinal)), c => Assert.NotNull(c.ExpectedTickCount));
 
         var invokeMutations = OpenReceiverSiteMutations.Where(m => m.Site == OpenSelectionSite.InvokeCallee).ToList();
         Assert.Equal(5, invokeMutations.Count);
@@ -2616,6 +2612,8 @@ public class HostParentDifferentialTests
     /// </summary>
     private static readonly string[] ReviewedTickCases =
     [
+        "HP-01c", "HP-05a", "HP-05b", "HP-06a", "HP-06b", "HP-06c", "HP-06d", "HP-08a", "HP-08b", "HP-08c", "HP-08d",
+        "HP-08e", "HP-08k", "HP-09a", "HP-09b", "HP-09c", "HP-10g", "HP-14c", "HP-14d", "HP-14e", "HP-14f", "HP-18k",
         "HP-20f", "HP-21a", "HP-23m", "HP-24e", "HP-24m", "HP-28a", "HP-28b", "HP-28c", "HP-28d", "HP-28e", "HP-28f",
         "HP-28g", "HP-28h", "HP-34m", "HP-34n", "HP-34v", "HP-35c", "HP-35d", "HP-35l", "HP-35m", "HP-35n", "HP-37q",
     ];
@@ -2625,11 +2623,11 @@ public class HostParentDifferentialTests
     /// counts exactly that many <c>tick()</c> executions on C#'s generic and optimized observed counted runs and on the
     /// suspending async twin (<see cref="HostParentObservation.Ticks"/>), and the committed module guards the final
     /// <c>tickCounter</c> of Lean's counted run at that count: one <see cref="TickGuard"/> per such case, in corpus order, and
-    /// none for any other case. Before this check C# compared its count with the reviewed one for HP-24m and HP-28a…h only
-    /// (and <c>AlgorithmMemberAliasRouteTests</c> asserts HP-35c/d/l/m/n's counts as literals), so the guards of HP-20f,
-    /// HP-21a, HP-23m, HP-24e, HP-34m/n/v and HP-37q held Lean alone to a hand-written number under no <c>LEAN ONLY</c>
-    /// label. The generator makes the same requirement (<see cref="RequireReviewedTicks"/>); this test reports every
-    /// disagreeing case at once.
+    /// none for any other case. The generator makes the same requirement (<see cref="RequireReviewedTicks"/>), so a tick
+    /// guard never holds Lean alone to a hand-written number; this test reports every disagreeing case at once. At the
+    /// review of 2026-12-09 (466 cases) the list held every case whose run executes <c>tick()</c> in either engine; nothing
+    /// requires that of a later case. The harness compares the three C# routes' counts with each other on every case,
+    /// listed here or not (<see cref="HostParentDifferentialHarness.RequireTickAgreement"/>).
     /// </summary>
     [Fact]
     public void TickGuards_CSharpCountsEveryReviewedTickCount_OnTheSyncAndAsyncRoutes()
@@ -2650,6 +2648,40 @@ public class HostParentDifferentialTests
             string.Join("\n", disagreements));
         Assert.Equal(reviewed.Select(c => TickGuard(c.LeanName, c.ExpectedTickCount!.Value)),
             ReadCommittedArtifactLines().Where(line => GuardedObservation(line) == "tickCounter"));
+    }
+
+    /// <summary>
+    /// THE THREE ROUTES END WITH ONE <c>tick()</c> COUNT ON EVERY CASE (2026-12-09). The harness requires the generic and the
+    /// optimized observed counted runs and the suspending async twin to count the same number of <c>tick()</c> executions,
+    /// as it requires one value, emitted count and payload of them, whether or not the case has a reviewed count
+    /// (<see cref="HostParentDifferentialHarness.RequireTickAgreement"/>, called by <see cref="HostParentDifferentialHarness.Observe"/>
+    /// for every case the generator and these tests observe). A count that differs on any one route is a route disagreement
+    /// naming the case and the three counts, a case that executes no <c>tick()</c> on two routes included; equal counts pass,
+    /// zero included.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 2, 2)]
+    [InlineData(2, 1, 2)]
+    [InlineData(2, 2, 1)]
+    [InlineData(0, 0, 1)]
+    [InlineData(0, 1, 0)]
+    [InlineData(1, 0, 0)]
+    public void RouteTickCounts_ThatDifferOnOneRoute_AreARouteDisagreement(long generic, long optimized, long asynchronous)
+    {
+        var counts = new HostParentTickCounts(generic, optimized, asynchronous);
+        Assert.False(counts.Agree);
+        var refused = Assert.Throws<InvalidOperationException>(() => HostParentDifferentialHarness.RequireTickAgreement("HP-00x", counts));
+        Assert.Equal(
+            "Host-parent differential route disagreement for 'HP-00x': the routes ended with different tick() counts: " +
+            $"generic {generic}, optimized {optimized}, suspending async {asynchronous}.",
+            refused.Message);
+
+        foreach (var agreed in new[] { generic, optimized, asynchronous })
+        {
+            var equal = new HostParentTickCounts(agreed, agreed, agreed);
+            Assert.True(equal.Agree);
+            HostParentDifferentialHarness.RequireTickAgreement("HP-00x", equal);
+        }
     }
 
     /// <summary>Lean only. Guard the full-run runtime-declaration counts for the three HP-30 programs.</summary>

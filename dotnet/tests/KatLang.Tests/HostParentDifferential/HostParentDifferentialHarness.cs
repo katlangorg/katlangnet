@@ -21,8 +21,8 @@ namespace KatLang.Tests;
 /// <c>openReceiverHeadConsumptions</c>, <c>openReceiverHeadRepeats</c>, <c>openPlainCallConsumptions</c>,
 /// <c>openPlainRouteConsumptions</c> and <c>openInvokeCalleeConsumptions</c> guards compare with Lean's.
 /// Every observation also carries the run's <c>tick()</c> count on each route that hands back its budget
-/// (<see cref="Ticks"/>), which the generator requires to be a case's reviewed tick count before it emits that
-/// case's <c>tickCounter</c> guard.
+/// (<see cref="Ticks"/>): the harness has already required the three counts to be equal, and the generator requires
+/// them to be a case's reviewed tick count before it emits that case's <c>tickCounter</c> guard.
 /// </summary>
 public sealed record HostParentObservation(
     string Neutral,
@@ -40,7 +40,9 @@ public sealed record HostParentObservation(
     /// The number of <c>tick()</c> executions (<see cref="EvaluationBudget.TickCount"/>) on the three routes whose
     /// budget the harness reads: the observed counted runs with the generic strategies and with the optimizers
     /// enabled, and the suspending async twin (<see cref="ZeroArgPublicationObserver.Routes"/>). The plain and counted
-    /// routes hand back no budget. Lean's counterpart is the final <c>EvalState.tickCounter</c> of the counted run.
+    /// routes hand back no budget. The three counts are equal on every observation the harness reports
+    /// (<see cref="HostParentDifferentialHarness.RequireTickAgreement"/>). Lean's counterpart is the final
+    /// <c>EvalState.tickCounter</c> of the counted run.
     /// </summary>
     public required HostParentTickCounts Ticks { get; init; }
 }
@@ -51,6 +53,9 @@ public sealed record HostParentObservation(
 /// </summary>
 public sealed record HostParentTickCounts(long Generic, long Optimized, long Asynchronous)
 {
+    /// <summary>Whether the three routes ended with one count, whatever it is.</summary>
+    public bool Agree => Generic == Optimized && Generic == Asynchronous;
+
     /// <summary>Whether every route counted exactly <paramref name="ticks"/>.</summary>
     public bool AllAre(long ticks) => Generic == ticks && Optimized == ticks && Asynchronous == ticks;
 
@@ -66,12 +71,15 @@ public sealed record HostParentTickCounts(long Generic, long Optimized, long Asy
 /// exactly on value, emitted count and error category/payload. Sync routes also compare published
 /// entries per name; the async route compares the published total and rejects synchronous access
 /// (<see cref="ZeroArgPublicationObserver"/>, the cache-recording routes shared with the other corpora).
+/// The three routes that hand back their budget — generic, optimized and suspending async — must also end with ONE
+/// <c>tick()</c> count on every case, on success and on failure alike and whether or not the case has a reviewed count
+/// (<see cref="RequireTickAgreement"/>).
 /// A case of an R-1 family also observes, on those three routes, the <c>open</c> selections its retained cells'
 /// computations consume (<see cref="OpenConsumptionTrace.Normalize"/>, which checks each route's record against its own
 /// production replay), and the three must observe the same.
 /// The harness reports one observation only after these checks. A disagreement throws, naming the case: the corpus can never
-/// pin one route's behaviour as "the C# observation". The three routes' <c>tick()</c> counts are reported side by side
-/// (<see cref="HostParentObservation.Ticks"/>); the generator requires EACH of them to be the reviewed count of a case
+/// pin one route's behaviour as "the C# observation". The three routes' agreed <c>tick()</c> counts are reported side
+/// by side (<see cref="HostParentObservation.Ticks"/>); the generator requires them to be the reviewed count of a case
 /// that has one (<see cref="HostParentCase.ExpectedTickCount"/>).
 /// </summary>
 public static class HostParentDifferentialHarness
@@ -111,9 +119,12 @@ public static class HostParentDifferentialHarness
             }
         }
 
-        var openConsumptions = observesOpenConsumptions ? ObserveOpenConsumptions(id, observed, !plain.IsError) : null;
+        // The final tick() count is compared like the value: on every case, with or without a reviewed count.
         var ticks = new HostParentTickCounts(
             observed.Budgets.Generic.TickCount, observed.Budgets.Optimized.TickCount, observed.AsynchronousBudget.TickCount);
+        RequireTickAgreement(id, ticks);
+
+        var openConsumptions = observesOpenConsumptions ? ObserveOpenConsumptions(id, observed, !plain.IsError) : null;
         if (plain.IsError)
         {
             var failure = DifferentialErrors.Observe(plain.Error);
@@ -125,6 +136,16 @@ public static class HostParentDifferentialHarness
         return new($"ok raw={SemanticExplorerHarness.Neutral(counted.Value.Value)} n={counted.Value.EmittedCount}",
             null, publications, MetamorphicStructuralIdentity.Encode(counted.Value.Value), openConsumptions) { Ticks = ticks };
     }
+
+    /// <summary>
+    /// THE ROUTES END WITH ONE <c>tick()</c> COUNT: the generic and the optimized observed counted runs and the suspending
+    /// async twin of one case must count the same number of <c>tick()</c> executions, as they must agree on value, emitted
+    /// count and error payload. The requirement is independent of <see cref="HostParentCase.ExpectedTickCount"/>: it holds
+    /// for a case with no reviewed count, a case that executes no <c>tick()</c> and a failed run alike. A disagreement
+    /// throws, naming the case and every route's count.
+    /// </summary>
+    internal static void RequireTickAgreement(string caseId, HostParentTickCounts ticks)
+        => Require(caseId, ticks.Agree, $"the routes ended with different tick() counts: {ticks}");
 
     /// <summary>
     /// The consumed <c>open</c> selections the three observed routes recorded (<see cref="OpenConsumptionTrace.Normalize"/>,

@@ -480,11 +480,20 @@ public static class HostParentDifferentialCorpus
         // Case adds to the comparable partition.
         void Case(string id, string description, Expr program, params string[] watched)
             => cases.Add(new(id, description, program, L(watched)));
+        // A comparable case whose run executes tick(), with its REVIEWED count (HostParentCase.ExpectedTickCount). The count
+        // is derived from the case's program and the rules, never read off an engine: one tick per evaluation of a ticking
+        // body, and the zero-argument property cache decides how many evaluations a run has (language-rules/
+        // evaluator-and-hosting.md § Zero-argument property cache; § The `tick()` diagnostic counter). The comment at each
+        // case gives its derivation.
+        void Ticking(int ticks, string id, string description, Expr program, params string[] watched)
+            => cases.Add(new(id, description, program, L(watched)) { ExpectedTickCount = ticks });
 
         // HP-01: a host parent's property read through an opened inline block — one declaring binding.
         Case("HP-01a", "host parent property read through an opened block", OpenedThrough(Scope(null, Prop("P", Body(N(7)))), [R("P")]), "P");
         Case("HP-01b", "three reads of one host property share ONE entry", OpenedThrough(Scope(null, Prop("P", Body(N(7)))), [Add(Add(R("P"), R("P")), R("P"))]), "P");
-        Case("HP-01c", "an exported host property is evaluated once per run (both readers get the first evaluation)",
+        // One tick: no call owns the host level's P, so it is the one run-scoped binding of that scope object. G(1)'s
+        // read evaluates it and G(2)'s read reuses the entry.
+        Ticking(1, "HP-01c", "an exported host property is evaluated once per run (both readers get the first evaluation)",
             OpenedThrough(Scope(null, PDyn()), [Call("G", N(1)), Call("G", N(2))], GReader()), "P");
         Case("HP-01d", "a public host property is read by the block like a private one",
             OpenedThrough(Scope(null, Public("P", Body(N(3)))), [Mul(R("P"), N(2))]), "P");
@@ -535,9 +544,11 @@ public static class HostParentDifferentialCorpus
         // HP-05: ScopeCtx.Parameters and a local-only captured member.
         {
             ScopeCtx Captured() => new(null, L<Expr>(), L(Local("P", Body(Tick()), "x")), L("x"));
-            Case("HP-05a", "an unactivated local-only host property keys on the ACCESS context: one entry per G call",
+            // A local-only host property has no declaring activation and keys on the access binding context. Two ticks:
+            // G(1) and G(2) are two contexts, each evaluating P. One tick: both reads of P are in the one call G2(3).
+            Ticking(2, "HP-05a", "an unactivated local-only host property keys on the ACCESS context: one entry per G call",
                 OpenedThrough(Captured(), [Call("G", N(1)), Call("G", N(2))], GReader()), "P");
-            Case("HP-05b", "two reads within ONE access context share the local-only entry",
+            Ticking(1, "HP-05b", "two reads within ONE access context share the local-only entry",
                 OpenedThrough(Captured(), [Call("G2", N(3))], Public("G2", Fn(["x"], Add(R("P"), R("P"))))), "P");
             Case("HP-05c", "a host level's Parameters take no part in property lookup (the name stays unknown)",
                 OpenedThrough(new ScopeCtx(null, L<Expr>(), L<Property>(), L("x")), [R("x")]));
@@ -582,20 +593,24 @@ public static class HostParentDifferentialCorpus
 
         // HP-06: repeated reads, P() then P — Q-37 / CACHE-PUB-1 key agreement.
         {
-            Case("HP-06a", "CACHE-PUB-1: H(x) = P() establishes the empty entry; the later read reuses it",
+            // One tick: H(1)'s P() is the one evaluation; it finds the entry empty and establishes it, and G(2) reuses it.
+            Ticking(1, "HP-06a", "CACHE-PUB-1: H(x) = P() establishes the empty entry; the later read reuses it",
                 OpenedThrough(Scope(null, PDyn()), [Call("H", N(1)), Call("G", N(2))], Public("H", Fn(["x"], Call("P"))), GReader()), "P");
-            Case("HP-06b", "an established entry is never replaced by a later fresh P()",
+            // Two ticks: G(1)'s read evaluates P and publishes it, H(2)'s P() is a fresh evaluation that replaces
+            // nothing, and G(3) reuses the entry.
+            Ticking(2, "HP-06b", "an established entry is never replaced by a later fresh P()",
                 OpenedThrough(Scope(null, PDyn()), [Call("G", N(1)), Call("H", N(2)), Call("G", N(3))], Public("H", Fn(["x"], Call("P"))), GReader()), "P");
             // Q-37 through a host binding: P = K(tick()); K(1) = G(0) + 100; K(n) = 1; G(x) = P. G(1)'s
             // read owns P's key (tick 1), the nested G(0) read is re-entrant (tick 2: 1, unpublished),
-            // the owner publishes 101, which G(5) reuses.
+            // the owner publishes 101, which G(5) reuses. Two ticks: the owner's evaluation and the re-entrant one, each
+            // demanding its tick() argument once. HP-06d's owner is H(1)'s explicit P() instead: the same two evaluations.
             var family = new Algorithm.Conditional(null, L<Expr>(), L(
                 new CondBranch(new Pattern.LitInt(1), Body(Add(Call("G", N(0)), N(100)))),
                 new CondBranch(new Pattern.Bind("n"), Body(N(1)))));
             ScopeCtx Recursive() => Scope(null, Prop("P", Body(Call("K", Tick()))), Prop("K", family), GReader());
-            Case("HP-06c", "Q-37: the outermost read owns the entry, the re-entrant read publishes nothing",
+            Ticking(2, "HP-06c", "Q-37: the outermost read owns the entry, the re-entrant read publishes nothing",
                 OpenedThrough(Recursive(), [Call("G", N(1)), Call("G", N(5))]), "P");
-            Case("HP-06d", "Q-37 with the owning access an explicit P() (CACHE-PUB-1)",
+            Ticking(2, "HP-06d", "Q-37 with the owning access an explicit P() (CACHE-PUB-1)",
                 OpenedThrough(Recursive(), [Call("H", N(1)), Call("G", N(5))], Public("H", Fn(["x"], Call("P")))), "P");
         }
 
@@ -611,19 +626,21 @@ public static class HostParentDifferentialCorpus
 
         // HP-08: separately created host levels never alias, however their content is shared.
         {
-            Case("HP-08a", "two fresh equal host levels, each with its own P: two owners",
+            // Two ticks in each of HP-08a…e: a host level is an owner only by being the same object, so RunA's G(1) and
+            // RunB's G(2) read P under two owners, and each owner evaluates its P once.
+            Ticking(2, "HP-08a", "two fresh equal host levels, each with its own P: two owners",
                 OpenedTwo(Scope(null, PDyn()), Call("G", N(1)), Scope(null, PDyn()), Call("G", N(2))), "P");
             var shared = PDyn();
-            Case("HP-08b", "ONE Property object declared by two distinct host levels: two owners (former 5b shape)",
+            Ticking(2, "HP-08b", "ONE Property object declared by two distinct host levels: two owners (former 5b shape)",
                 OpenedTwo(Scope(null, shared), Call("G", N(1)), Scope(null, shared), Call("G", N(2))), "P");
             var list = L(PDyn());
-            Case("HP-08c", "two distinct host levels sharing ONE property list: two owners",
+            Ticking(2, "HP-08c", "two distinct host levels sharing ONE property list: two owners",
                 OpenedTwo(new ScopeCtx(null, L<Expr>(), list), Call("G", N(1)), new ScopeCtx(null, L<Expr>(), list), Call("G", N(2))), "P");
             var original = Scope(null, PDyn());
-            Case("HP-08d", "a record `with` copy of a host level is another owner",
+            Ticking(2, "HP-08d", "a record `with` copy of a host level is another owner",
                 OpenedTwo(original, Call("G", N(1)), original with { }, Call("G", N(2))), "P");
             var grand = Scope(null, PDyn());
-            Case("HP-08e", "distinct parent objects over record-equal grandparents (copies) keep two owners",
+            Ticking(2, "HP-08e", "distinct parent objects over record-equal grandparents (copies) keep two owners",
                 OpenedTwo(Scope(grand), Call("G", N(1)), Scope(grand with { }), Call("G", N(2))), "P");
             Case("HP-08f", "two distinct host levels with distinct declarations of different values",
                 OpenedTwo(Scope(null, Prop("P", Body(N(10)))), Call("G", N(1)), Scope(null, Prop("P", Body(N(20)))), Call("G", N(2))), "P");
@@ -642,9 +659,9 @@ public static class HostParentDifferentialCorpus
 
             // O6-10: ONE property list declared by an ownerless host level AND by an evaluator-owned
             // open block. RunA reads G (and so P) through the host level; the root's G(2) reaches the
-            // owned block's G. Two declaring owners, two entries.
+            // owned block's G. Two declaring owners, two entries. Two ticks: each owner evaluates its P once.
             var both = L(PDyn(), GReader());
-            Case("HP-08k", "a host level and an evaluator-owned block declaring ONE property list are two owners",
+            Ticking(2, "HP-08k", "a host level and an evaluator-owned block declaring ONE property list are two owners",
                 Program([OpenBlock(new ScopeCtx(null, L<Expr>(), both), [], Public("RunA", Body(Call("G", N(1))))),
                          Block(new Algorithm.User(null, L<ParameterPattern>(), L<Expr>(), both, OutputBundle.Empty))],
                     [], R("RunA"), Call("G", N(2))), "P");
@@ -652,14 +669,16 @@ public static class HostParentDifferentialCorpus
 
         // HP-09: the SAME host level object opened from two places is one owner.
         {
+            // One tick in each of HP-09a…c: both G calls read P under the one host object that declares it, so the
+            // first read evaluates P and the second reuses the entry.
             var same = Scope(null, PDyn());
-            Case("HP-09a", "one host level object opened by two blocks: one owner, one entry",
+            Ticking(1, "HP-09a", "one host level object opened by two blocks: one owner, one entry",
                 OpenedTwo(same, Call("G", N(1)), same, Call("G", N(2))), "P");
             var grand = Scope(null, PDyn());
-            Case("HP-09b", "one grandparent object reached through two distinct children: one owner",
+            Ticking(1, "HP-09b", "one grandparent object reached through two distinct children: one owner",
                 OpenedTwo(Scope(grand, Prop("W", Body(N(1)))), Call("G", N(1)), Scope(grand, Prop("W", Body(N(2)))), Call("G", N(2))), "P");
             var block = OpenBlock(Scope(null, PDyn()), [], Public("Run", Body(Call("G", N(1)), Call("G", N(2)))), GReader());
-            Case("HP-09c", "one opened block object listed twice in one open list is one provider",
+            Ticking(1, "HP-09c", "one opened block object listed twice in one open list is one provider",
                 Program([block, block], [], R("Run")), "P");
             var one = Scope(null, FCollecting());
             Case("HP-09d", "NEED-04: F reached through ONE host level object twice is one callable", Need04(one, one));
@@ -685,10 +704,11 @@ public static class HostParentDifferentialCorpus
             Case("HP-10f", "a shared expression diamond in a host parent uses compact Lean let terms",
                 OpenedThrough(Scope(null, Prop("P", Body(diamond))), [R("P")]), "P");
             // The large shared body activates compact printing. The SAME witness P body in two
-            // scopes must still resolve/cache under each context; term sharing cannot merge owners.
+            // scopes must still resolve/cache under each context; term sharing cannot merge owners. Two ticks: the two
+            // host levels are two owners of P, each evaluating it once; Large is never read.
             var dynamic = PDyn();
             var unused = Prop("Large", Body(diamond));
-            Case("HP-10g", "compact terms keep the declaring contexts of shared host properties distinct",
+            Ticking(2, "HP-10g", "compact terms keep the declaring contexts of shared host properties distinct",
                 OpenedTwo(Scope(null, dynamic, unused), Call("G", N(1)),
                     Scope(null, dynamic, unused), Call("G", N(2))), "P", "Large");
             Expr spreadSpine = N(1);
@@ -794,15 +814,17 @@ public static class HostParentDifferentialCorpus
                 Program([Block(provider with { Parent = Scope(null) }), Block(provider with { Parent = Scope(null) })], [], R("F")), "F");
 
             // O6-11x: an evaluator-owned Q nested under two record-equal host levels sharing ONE list.
+            // Two ticks in HP-14c and HP-14d: only S ticks, each host level object is an owner of its S and evaluates it
+            // once (G's row S), and that level's P.Q reads the same entry.
             static Property[] Nested() => [Prop("S", Body(Tick())), Prop("P", Namespace(Public("Q", Body(R("S")))))];
             static Property[] Reader() => [Public("G", Fn(["x"], R("S"), Dot(R("P"), "Q")))];
-            Case("HP-14c", "control: fresh host levels with their own nested declarations keep (S, P.Q) per level",
+            Ticking(2, "HP-14c", "control: fresh host levels with their own nested declarations keep (S, P.Q) per level",
                 OpenedTwo(Scope(null, Nested()), Call("G", N(1)), Scope(null, Nested()), Call("G", N(2)), Reader), "S", "Q");
             // HOST-NESTED-1: C# formerly keyed this passed-through host level structurally and observed
             // S[S[1, 1], S[2, 1]]; with every host ancestor keyed by reference it agrees with the
             // per-object encoding.
             var sharedList = L(Nested());
-            Case("HP-14d", "an owned Q nested under two record-equal host levels that share ONE property list keeps (S, P.Q) per level",
+            Ticking(2, "HP-14d", "an owned Q nested under two record-equal host levels that share ONE property list keeps (S, P.Q) per level",
                 OpenedTwo(new ScopeCtx(null, L<Expr>(), sharedList), Call("G", N(1)), new ScopeCtx(null, L<Expr>(), sharedList), Call("G", N(2)), Reader),
                 "S", "Q");
 
@@ -818,10 +840,12 @@ public static class HostParentDifferentialCorpus
             Expr Cache(ScopeCtx first, ScopeCtx second)
                 => Program([Wrapper(dynamicBlock, first, Public("RunA", Body(Call("G", N(1))))),
                             Wrapper(dynamicBlock, second, Public("RunB", Body(Call("G", N(2)))))], [], R("RunA"), R("RunB"));
-            Case("HP-14e", "an owned P under two DISTINCT empty host ancestors is two cache owners (one evaluation per owner)",
+            // Every host ancestor counts by its object. Two ticks: P under two empty host levels is two owners, each
+            // evaluating it once. One tick: under the one empty host level it is one owner, and RunB's G(2) reuses the entry.
+            Ticking(2, "HP-14e", "an owned P under two DISTINCT empty host ancestors is two cache owners (one evaluation per owner)",
                 Cache(Scope(null), Scope(null)), "P");
             var oneEmpty = Scope(null);
-            Case("HP-14f", "control: the owned P under ONE empty host ancestor object reached twice is one cache owner",
+            Ticking(1, "HP-14f", "control: the owned P under ONE empty host ancestor object reached twice is one cache owner",
                 Cache(oneEmpty, oneEmpty), "P");
 
             var callableBlock = Namespace(FCollecting() with { IsPublic = true });
@@ -1046,7 +1070,9 @@ public static class HostParentDifferentialCorpus
             // The correctly classified twins: detachment changes nothing.
             Case("HP-18j", "control: the same P declared local-only keeps one value per call",
                 OpenedThrough(Owner([Local("P", Body(Mul(X("y"), N(10))), "y")], R("P")), [Call("F", N(1)), Call("F", N(2))]), "P");
-            Case("HP-18k", "control: a self-contained exported member of a called owner is evaluated once in each call of the owner",
+            // Two ticks: every actual call of F has fresh bindings for the properties declared under it, so F(1) and
+            // F(2) each evaluate T once.
+            Ticking(2, "HP-18k", "control: a self-contained exported member of a called owner is evaluated once in each call of the owner",
                 OpenedThrough(Owner([Prop("T", Body(Tick()))], Add(R("T"), X("y"))), [Call("F", N(1)), Call("F", N(2))]), "T");
 
             // (l)–(q) THE OTHER EXECUTED OPERATIONS on an unavailable parameter. The VALUE read is not

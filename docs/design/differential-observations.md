@@ -983,9 +983,15 @@ each event relative to its lookup.
   reads its head first, at the plain route-head site) and enters its callee phase, whose
   first consuming step is the callee's noted lookup (pinned). Assumed: each compared callee
   ticks once after a successful lookup and before the next compared
-  `Invoke()`; the HP-28 callees do (`G(x) = x + tick()`), and each case's tick count is
-  pinned in Lean by its tick guard and in C# by
-  `InvokeSite_ReadsTheCalleeAtEveryExecution_AndEverythingElseOnce`. An execution that
+  `Invoke()`; the HP-28 callees do (`G(x) = x + tick()`), and each case's reviewed tick
+  count (`HostParentCase.ExpectedTickCount`) is compared across the engines by the
+  corpus-wide comparison: the generator requires it of C#'s generic, optimized and
+  suspending async routes before it writes the case's Lean tick guard
+  (`HostParentDifferentialTests.RequireReviewedTicks`), as it does for every host-parent
+  case with a reviewed count, and the harness requires those three routes to agree on the
+  final count of every case (`HostParentDifferentialHarness.RequireTickAgreement`).
+  `InvokeSite_ReadsTheCalleeAtEveryExecution_AndEverythingElseOnce` requires a reviewed
+  count of every HP-28 case. An execution that
   failed before ticking and was followed by another `Invoke()` of the same plan would merge
   with it. HP-28f has one refused read and ends before a tick. The HP-28 guards also compare
   the tick counter at each C# invoke-callee lookup with the Lean replay's counter at entry.
@@ -1494,8 +1500,9 @@ through `open Box.Sub` (step `Sub`, captured `y`) and ticks once per execution:
   route and twice by the one retained receiver; HP-24m likewise).
 C#'s traces are written by hand (`OpenInvokeCalleeConsumptions_CSharpObservesTheReviewedTraces`).
 `InvokeSite_ReadsTheCalleeAtEveryExecution_AndEverythingElseOnce` pins the raw record with
-sites and ordinals, the refusal and its payload, the single reads at the other sites, and C#'s
-tick counts against the reviewed counts the Lean tick guards require;
+sites and ordinals, the refusal and its payload and the single reads at the other sites, and
+requires a reviewed tick count of every HP-28 case; C#'s tick counts are held to the reviewed
+counts the Lean tick guards require by the corpus-wide comparison (`RequireReviewedTicks`);
 `DetachedExportedEvaluationTests.R1_InvocationReceiversAndReceiverHeads_CarryTheirEvidenceInTheReceiversOrder_OnEveryRoute`
 runs HP-28a/b/c/e on every route, the suspending async twin included. The generator guards that
 Lean's invoke traces are none of five mutations: HP-28a's two executions collapsed into one and
