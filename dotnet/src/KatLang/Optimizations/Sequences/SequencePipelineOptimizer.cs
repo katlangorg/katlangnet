@@ -92,8 +92,7 @@ internal static class SequencePipelineOptimizer
                         : CreateDiagnosticPlan(
                             syntax.Form,
                             syntax.Source,
-                            predicateExpr: null,
-                            predicateAlg: null),
+                            predicateExpr: null),
                     syntaxFallbackReason);
             }
 
@@ -109,8 +108,7 @@ internal static class SequencePipelineOptimizer
                     : CreateDiagnosticPlan(
                         syntax.Form,
                         syntax.Source,
-                        TryGetPredicateExpression(syntax),
-                        predicateAlg: null),
+                        TryGetPredicateExpression(syntax)),
                 "sequence pipeline optimization disabled");
             return false;
         }
@@ -211,7 +209,7 @@ internal static class SequencePipelineOptimizer
         var predicateExpr = TryGetPredicateExpression(syntax);
         var diagnosticPlan = diagnostics is null
             ? null
-            : CreateDiagnosticPlan(syntax.Form, syntax.Source, predicateExpr, predicateAlg: null);
+            : CreateDiagnosticPlan(syntax.Form, syntax.Source, predicateExpr);
 
         if (!CountResolvesToBuiltin(invocation, services))
         {
@@ -681,7 +679,6 @@ internal static class SequencePipelineOptimizer
                     preparation.Syntax.Form,
                     preparation.Syntax.Source,
                     preparation.PredicateExpression,
-                    preparation.Predicate.Algorithm,
                     sourceKind));
         return FilterCountRecognitionStatus.Recognized;
     }
@@ -735,7 +732,7 @@ internal static class SequencePipelineOptimizer
         Algorithm? predicate = null;
         if (!emptySource)
         {
-            var projected = Evaluator.PrepareFilterPredicateArgument(plan.Predicate, ctx, valEnv);
+            var projected = Evaluator.PrepareFilterPredicateArgument(plan.Predicate, ctx);
             if (projected.IsError) return projected.Error;
             predicate = projected.Value;
         }
@@ -791,7 +788,7 @@ internal static class SequencePipelineOptimizer
 
             if (predicate is null)
             {
-                var projected = Evaluator.PrepareFilterPredicateArgument(plan.Predicate, ctx, valEnv);
+                var projected = Evaluator.PrepareFilterPredicateArgument(plan.Predicate, ctx);
                 if (projected.IsError)
                 {
                     failure = projected.Error;
@@ -1074,11 +1071,10 @@ internal static class SequencePipelineOptimizer
         FilterCountPipelineForm form,
         Expr source,
         Expr? predicateExpr,
-        Algorithm? predicateAlg,
         string sourceKind = GenericSourceKind)
     {
         var sourceSummary = SequencePipelineSourceSummary(source);
-        var predicateSummary = SequencePipelinePredicateSummary(predicateExpr, predicateAlg);
+        var predicateSummary = SequencePipelinePredicateSummary(predicateExpr);
         var formSummary = FormName(form);
         return new SequencePipelinePlan(
             Identity: $"filter-count:{formSummary}:{sourceSummary}:{predicateSummary}",
@@ -1102,16 +1098,6 @@ internal static class SequencePipelineOptimizer
             ? $"{name}(...)"
             : Evaluator.OpenExprName(source);
 
-    private static string SequencePipelinePredicateSummary(
-        Expr? predicateExpr,
-        Algorithm? predicateAlg)
-    {
-        if (predicateAlg is not null && Evaluator.TryGetAlgorithmPath(predicateAlg) is { } path)
-            return path;
-
-        if (predicateExpr is not null)
-            return Evaluator.OpenExprName(predicateExpr);
-
-        return "(unknown)";
-    }
+    private static string SequencePipelinePredicateSummary(Expr? predicateExpr)
+        => predicateExpr is not null ? Evaluator.OpenExprName(predicateExpr) : "(unknown)";
 }

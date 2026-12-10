@@ -18,9 +18,10 @@ namespace KatLang;
 /// level through one of the two <c>TryEnter…</c> helpers below and releases it by disposing
 /// the returned <see cref="BudgetLevel"/> from a <c>using</c>: the charge, the non-mutating
 /// rejection, the limit-error span stamping, and the exactly-once release are defined once
-/// and cannot drift apart. (A builtin argument level — <see cref="EvalArgumentAlgOutputCounted"/>
-/// — is entered by the value-demand funnels that still re-enter an algorithm body; a
-/// Model-C supply cell, such as a planned or generic <c>if</c> argument, adds none.) Every
+/// and cannot drift apart. (The depth-only argument level is entered by the <c>.string</c>
+/// receiver reads, the value-demand funnels that re-enter an algorithm body outside a dynamic
+/// invocation; a builtin argument is a Model-C supply cell, such as a planned or generic
+/// <c>if</c> argument, and adds none.) Every
 /// budget is charged identically on every strategy — no strategy is ever selected to protect
 /// a budget's verdict (Q-09b; <c>Evaluator.CreateRootCtx</c>, <c>BudgetCrossTalkMatrixTests</c>).</para>
 ///
@@ -61,7 +62,7 @@ public static partial class Evaluator
     /// Enters ONE depth-only argument-evaluation level
     /// (<see cref="EvaluationBudget.TryEnterArgumentEvaluation"/>): the protocol of every
     /// value-demand funnel that re-enters an algorithm body outside a dynamic invocation
-    /// (<see cref="EvalArgumentAlgOutputCounted"/>, the <c>.string</c> receiver reads).
+    /// (the <c>.string</c> receiver reads).
     /// Returns the structured limit error — UNSPANNED, with nothing mutated and
     /// <paramref name="level"/> empty — when the level is refused; otherwise <c>null</c>
     /// and the admitted level, which the caller MUST dispose from a <c>using</c>.

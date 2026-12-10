@@ -1514,7 +1514,8 @@ public static partial class Evaluator
     /// BEFORE an algorithm's body is entered wherever a resolved algorithm is
     /// demanded for its VALUE with zero explicit arguments: the value-position
     /// <c>Resolve</c>/<c>AlgorithmExpr</c> arms (both dispatch twins),
-    /// every lazy builtin VALUE slot (<see cref="EvalResolvedArgumentCounted"/>: the
+    /// every lazy builtin VALUE slot, whose supplied cell evaluates the written argument
+    /// through those arms (<see cref="EvalResolvedArgumentCounted"/>: the
     /// <c>if</c> condition and branches, <c>while</c>/<c>repeat</c> initial state,
     /// the <c>repeat</c> count, <c>atoms</c>, <c>range</c>), and the ordinary-dot
     /// <c>string</c> intrinsic's receiver (<see cref="EvalDotStringReceiverAlgOutput"/>).
@@ -3665,19 +3666,17 @@ public static partial class Evaluator
     /// drift between execution paths.
     /// </summary>
     private static EvalResult<InclusiveRange> EvalBuiltinRangeArguments(
-        IReadOnlyList<ResolvedArgumentAlgorithm> args,
-        EvalCtx ctx,
-        ValEnv valEnv)
+        IReadOnlyList<ResolvedArgumentAlgorithm> args)
     {
         if (args.Count != 2)
             return WrongBuiltinArity(BuiltinId.@range, args.Count);
 
-        var startR = EvalResolvedArgument(args[0], ctx, valEnv);
+        var startR = EvalResolvedArgument(args[0]);
         if (startR.IsError) return startR.Error;
         var startIntR = ValidateRangeBound(startR.Value, "range start");
         if (startIntR.IsError) return startIntR.Error;
 
-        var stopR = EvalResolvedArgument(args[1], ctx, valEnv);
+        var stopR = EvalResolvedArgument(args[1]);
         if (stopR.IsError) return stopR.Error;
         var stopIntR = ValidateRangeBound(stopR.Value, "range stop");
         if (stopIntR.IsError) return stopIntR.Error;

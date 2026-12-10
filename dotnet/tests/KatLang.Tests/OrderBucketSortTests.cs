@@ -145,7 +145,7 @@ public class OrderBucketSortTests
             {
                 var ctx = Evaluator.EvalCtx.Empty;
                 var collection = new Result.ListValue(items);
-                var result = Apply(builtin, [new(null) { Cell = NeedCell.Ready(new(collection, 1)) }], ctx, []);
+                var result = Apply(builtin, [new(NeedCell.Ready(new(collection, 1)))], ctx, []);
                 Assert.True(result.IsOk, $"{name}, {builtin}: {(result.IsError ? result.Error.ToString() : null)}");
                 var sorted = Assert.IsType<Result.ListValue>(result.Value.Value).Items;
 

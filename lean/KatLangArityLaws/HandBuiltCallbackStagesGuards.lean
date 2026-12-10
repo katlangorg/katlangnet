@@ -6,7 +6,9 @@ open KatLang KatLang.EvaluatorCore
 /-!
 # Guards: a `map` or `filter` callback without a cell builds the lazy stage (ledger E-33)
 
-The rows of `dotnet/tests/KatLang.Tests/HandBuiltCallbackStageTests.cs`, run on the compiled production evaluator.
+The C# counterpart, `dotnet/tests/KatLang.Tests/HandBuiltCallbackStageTests.cs`, supplies each callback in a cell.
+For a value-only target its forwarding block reaches the same arity error as the hand-built alias here.
+Its supplied transparent reference has no callable projection and reports `NotAnAlgorithm` on first demand.
 A callback WITHOUT a cell (`handBuilt f`: `need? := none`, the hand-built fixture seam) is given to `map` or `filter`
 over the ordinary list `[1, 2]`, and over a PENDING list with the same items (`filter([1, 2], keepAll)`, itself a stage
 over a callback without a cell). The callbacks fail at the second item (`reciprocal`, `positiveReciprocal`) or at

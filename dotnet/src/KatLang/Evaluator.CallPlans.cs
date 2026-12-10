@@ -598,7 +598,7 @@ public static partial class Evaluator
         internal IReadOnlyList<NeedCell>? PreparedCells => Volatile.Read(ref Supply) switch
         {
             IReadOnlyList<NeedCell> cells => cells,
-            ResolvedArgumentAlgorithm[] arguments => Array.ConvertAll(arguments, static argument => argument.Cell!),
+            ResolvedArgumentAlgorithm[] arguments => Array.ConvertAll(arguments, static argument => argument.Cell),
             SourcedPlanSupply sourced => sourced.Cells,
             _ => null,
         };
@@ -1778,7 +1778,7 @@ public static partial class Evaluator
     {
         var arguments = new ResolvedArgumentAlgorithm[cells.Count];
         for (var i = 0; i < arguments.Length; i++)
-            arguments[i] = new ResolvedArgumentAlgorithm(null) { Cell = cells[i], Source = sources[i] };
+            arguments[i] = new ResolvedArgumentAlgorithm(cells[i]) { Source = sources[i] };
         return arguments;
     }
 
@@ -1789,7 +1789,7 @@ public static partial class Evaluator
     {
         IReadOnlyList<NeedCell> cells => cells,
         SourcedPlanSupply sourced => sourced.Cells,
-        ResolvedArgumentAlgorithm[] arguments => Array.ConvertAll(arguments, static argument => argument.Cell!),
+        ResolvedArgumentAlgorithm[] arguments => Array.ConvertAll(arguments, static argument => argument.Cell),
         _ => throw new InvalidOperationException($"Unexpected prepared plan supply '{prepared.GetType().Name}'."),
     };
 
@@ -1824,7 +1824,7 @@ public static partial class Evaluator
     {
         ResolvedArgumentAlgorithm[] arguments => arguments,
         SourcedPlanSupply sourced => BuiltinPlanArguments(sourced.Cells, sourced.Sources),
-        IReadOnlyList<NeedCell> cells => cells.Select(static cell => new ResolvedArgumentAlgorithm(null) { Cell = cell }).ToArray(),
+        IReadOnlyList<NeedCell> cells => cells.Select(static cell => new ResolvedArgumentAlgorithm(cell)).ToArray(),
         _ => throw new InvalidOperationException($"Unexpected prepared plan supply '{prepared.GetType().Name}'."),
     };
 

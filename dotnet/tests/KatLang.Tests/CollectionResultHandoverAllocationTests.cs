@@ -49,8 +49,7 @@ public class CollectionResultHandoverAllocationTests
     private static Result Permuted(int n)
         => ListOf(Enumerable.Range(0, n).Select(i => (int)((i * 7919L) % n) + 1));
 
-    private static Evaluator.ResolvedArgumentAlgorithm Supplied(Result value)
-        => new(null) { Cell = NeedCell.Ready(new(value, value.ValueCount())) };
+    private static Evaluator.ResolvedArgumentAlgorithm Supplied(Result value) => SuppliedArguments.Value(value);
 
     private static Evaluator.ResolvedArgumentAlgorithm[] Args(Result collection, int? control = null)
         => control is { } count ? [Supplied(collection), Supplied(new Result.Atom(count))] : [Supplied(collection)];
@@ -328,7 +327,7 @@ public class CollectionResultHandoverAllocationTests
             static () => throw new InvalidOperationException("take must not demand the collector's whole value"),
             slice: cells);
         Evaluator.ResolvedArgumentAlgorithm[] Prefix(int count)
-            => [new(null) { Cell = collector }, Supplied(new Result.Atom(count))];
+            => [new(collector), Supplied(new Result.Atom(count))];
 
         Assert.Equal(
             ResultArrayDelta(Small, 2 * Small),

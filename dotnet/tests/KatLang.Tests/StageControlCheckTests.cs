@@ -1,13 +1,14 @@
 using System.Reflection;
 using KatLang.Evaluation;
+using KatLang.TestInfrastructure;
 
 namespace KatLang.Tests;
 
 /// <summary>
 /// THE STAGE CONTROL CHECK (owner decision 2026-12-08, option 1; ledger E-33). Building a <c>map</c> or <c>filter</c>
 /// stage first checks the STRUCTURE of its prepared controls: as many controls as the metadata declares descriptors,
-/// the first descriptor the callback slot (<c>Algorithm</c>), and its control a callback control (a supplied cell or a
-/// resolved algorithm), with any further control matching its descriptor. A missing, extra or wrongly typed control
+/// the first descriptor the callback slot (<c>Algorithm</c>), and its control a callback control (a supplied cell),
+/// with any further control matching its descriptor. A missing, extra or wrongly typed control
 /// is the internal metadata diagnostic, returned BY THE
 /// CONSTRUCTION — over a known-empty input too, for a stage that is never read, before any input position is found or
 /// read and before the callback is projected, resolved or invoked. The former accessor checked the count and the
@@ -16,14 +17,14 @@ namespace KatLang.Tests;
 /// <para>Two hand-built seams reach the check, since the binder prepares well-formed controls for the builtins' own
 /// metadata. HAND-BUILT METADATA goes through the binder (<c>ApplyBuiltinCountedSequence</c> and its asynchronous
 /// twin), which prepares the controls that metadata declares: no callback slot, or a value or whole-number slot.
-/// The binder can also prepare an algorithm control from a hand-built argument with neither a cell nor an algorithm.
 /// HAND-BUILT CONTROLS go straight to the positional consumer (<c>EvalPositionalBuiltin</c>): a missing, an extra
 /// or a value control, or a further declared slot with a mismatched control. Every malformed row runs on both routes
 /// over ordinary and pending lists (a <c>filter</c> stage's result), including known-empty inputs.</para>
-/// <para>A VALID control keeps every lazy behaviour (contrast rows here; the cell-less rows are
+/// <para>A VALID control keeps every lazy behaviour (contrast rows here; the rows over a supplied written block are
 /// <see cref="HandBuiltCallbackStageTests"/>): the construction projects nothing, the first item stays readable when
 /// the callback fails on the second, and an empty input never uses the callback. Lean runs corresponding rows in
-/// <c>lean/KatLangArityLaws/StageControlCheckGuards.lean</c>.</para>
+/// <c>lean/KatLangArityLaws/StageControlCheckGuards.lean</c>, and rows of its own for a callback without a cell, a
+/// form C# does not have.</para>
 /// </summary>
 public sealed class StageControlCheckTests
 {
@@ -139,10 +140,7 @@ public sealed class StageControlCheckTests
     /// <summary>The callback that fails at the second item: <c>F</c> for <c>map</c>, <c>P</c> for <c>filter</c>.</summary>
     private static Algorithm FailsAtTheSecondItem(BuiltinId builtin) => builtin == BuiltinId.map ? Reciprocal() : PositiveReciprocal();
 
-    private static Evaluator.ResolvedArgumentAlgorithm Supplied(Result value)
-        => new(null) { Cell = NeedCell.Ready(new(value, value.ValueCount())) };
-
-    private static Evaluator.ResolvedArgumentAlgorithm HandBuilt(Algorithm callback) => new(callback);
+    private static Evaluator.ResolvedArgumentAlgorithm Supplied(Result value) => SuppliedArguments.Value(value);
 
     /// <summary>
     /// A supplied callback cell that COUNTS: its VALUE is never demanded by a collection builtin (an invoking slot reads
@@ -176,7 +174,7 @@ public sealed class StageControlCheckTests
                 budget: ctx.Budget);
         }
 
-        public Evaluator.ResolvedArgumentAlgorithm Argument => new(null) { Cell = Cell };
+        public Evaluator.ResolvedArgumentAlgorithm Argument => new(Cell);
     }
 
     private static SequenceBuiltinMetadata OwnMetadata(BuiltinId builtin)
@@ -188,12 +186,8 @@ public sealed class StageControlCheckTests
     private static SequenceBuiltinMetadata Declaring(params SequenceBuiltinSuffixArgDescriptor[] descriptors)
         => new(descriptors, SequenceBuiltinEmptyPolicy.AllowEmpty, SequenceBuiltinItemShapeConstraint.Any);
 
-    private static object CallbackControl(NeedCell? cell)
-    {
-        var control = Activator.CreateInstance(ControlType.GetNestedType("AlgorithmArg")!, [null])!;
-        control.GetType().GetProperty("Cell", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(control, cell);
-        return control;
-    }
+    private static object CallbackControl(NeedCell cell)
+        => Activator.CreateInstance(ControlType.GetNestedType("AlgorithmArg")!, [cell])!;
 
     private static object ValueControl(Result value) => Activator.CreateInstance(ControlType.GetNestedType("ValueArg")!, [value])!;
 
@@ -228,17 +222,11 @@ public sealed class StageControlCheckTests
         /// <summary>The builtin's own metadata with a VALUE control in the callback slot.</summary>
         ValueControl,
 
-        /// <summary>A callback argument with neither a supplied cell nor a resolved algorithm.</summary>
-        MissingCallbackPayload,
-
         /// <summary>A valid callback followed by a VALUE control for a declared whole-number slot.</summary>
         WrongFurtherControl,
 
         /// <summary>A valid callback followed by an eager VALUE control for a declared deferred slot.</summary>
         EagerFurtherControl,
-
-        /// <summary>A valid callback followed by an algorithm control with neither payload.</summary>
-        MissingFurtherCallbackPayload,
     }
 
     /// <summary>
@@ -255,10 +243,9 @@ public sealed class StageControlCheckTests
             Shape.ValueSlot => $"expected suffix argument 1 ({Slot(builtin)}) to have metadata kind algorithm, but found value",
             Shape.WholeNumberSlot => $"expected suffix argument 1 ({Slot(builtin)}) to have metadata kind algorithm, but found whole-number value",
             Shape.MissingControl or Shape.ExtraControl => "mismatched suffix arguments",
-            Shape.ValueControl or Shape.MissingCallbackPayload => $"prepared suffix argument 1 ({Slot(builtin)}) did not match metadata kind algorithm",
+            Shape.ValueControl => $"prepared suffix argument 1 ({Slot(builtin)}) did not match metadata kind algorithm",
             Shape.WrongFurtherControl => "prepared suffix argument 2 (further) did not match metadata kind whole-number value",
             Shape.EagerFurtherControl => "prepared suffix argument 2 (further) did not match metadata kind value",
-            Shape.MissingFurtherCallbackPayload => "prepared suffix argument 2 (further) did not match metadata kind algorithm",
             _ => throw new ArgumentOutOfRangeException(nameof(shape)),
         };
         return new EvalError.WithContext($"internal sequence metadata for {name} {detail}", new EvalError.BadArity());
@@ -280,17 +267,12 @@ public sealed class StageControlCheckTests
             Shape.MissingControl => run.BuildOver(builtin, Controls(), collection),
             Shape.ExtraControl => run.BuildOver(builtin, Controls(CallbackControl(callback.Cell), CallbackControl(callback.Cell)), collection),
             Shape.ValueControl => run.BuildOver(builtin, Controls(ValueControl(new Result.Atom(7))), collection),
-            Shape.MissingCallbackPayload => run.ApplyWith(
-                builtin, OwnMetadata(builtin), Supplied(collection), new Evaluator.ResolvedArgumentAlgorithm(null)),
             Shape.WrongFurtherControl => run.BuildOver(
                 builtin, Controls(CallbackControl(callback.Cell), ValueControl(new Result.Atom(7))), collection,
                 Declaring(new(Slot(builtin)), new("further", SequenceBuiltinSuffixArgKind.WholeNumber))),
             Shape.EagerFurtherControl => run.BuildOver(
                 builtin, Controls(CallbackControl(callback.Cell), ValueControl(new Result.Atom(7))), collection,
                 Declaring(new(Slot(builtin)), new("further", SequenceBuiltinSuffixArgKind.Value, Deferred: true))),
-            Shape.MissingFurtherCallbackPayload => run.BuildOver(
-                builtin, Controls(CallbackControl(callback.Cell), CallbackControl(null)), collection,
-                Declaring(new(Slot(builtin)), new("further"))),
             _ => throw new ArgumentOutOfRangeException(nameof(shape)),
         };
 
@@ -328,10 +310,10 @@ public sealed class StageControlCheckTests
             case Source.OrdinaryEmpty:
                 return new Result.ListValue([]);
             case Source.Pending:
-                return await run.Stage(BuiltinId.filter, ordinary, HandBuilt(KeepAll()));
+                return await run.Stage(BuiltinId.filter, ordinary, SuppliedArguments.Block(KeepAll(), run.Ctx));
             case Source.PendingEmpty:
                 {
-                    var none = await run.Stage(BuiltinId.filter, ordinary, HandBuilt(RejectAll()));
+                    var none = await run.Stage(BuiltinId.filter, ordinary, SuppliedArguments.Block(RejectAll(), run.Ctx));
                     var counted = await run.Read(BuiltinId.count, none);
                     Assert.True(counted.IsOk);
                     Assert.Equal(0m, Assert.IsType<Result.Atom>(counted.Value.Value).Value);
@@ -441,7 +423,8 @@ public sealed class StageControlCheckTests
 
                 // With a VALID control the same input builds the stage, and the first item's failure arrives at the
                 // FIRST DEMAND.
-                var valid = await run.Stage(builtin, input, HandBuilt(builtin == BuiltinId.map ? Callback(new Expr.Num(7)) : KeepAll()));
+                var valid = await run.Stage(
+                    builtin, input, SuppliedArguments.Block(builtin == BuiltinId.map ? Callback(new Expr.Num(7)) : KeepAll(), run.Ctx));
                 Assert.Equal(0, inputCallback.Projections);
                 AssertDivByZero(await run.Read(BuiltinId.first, valid));
                 Assert.Equal(1, inputCallback.Projections);
@@ -518,10 +501,11 @@ public sealed class StageControlCheckTests
                 Assert.Empty(Assert.IsType<Result.ListValue>(supplied.Value.Value).Items);
                 Assert.Equal(0, callback.Projections);
 
-                // A callback without a cell, likewise: it would fail on any item.
-                var handBuilt = await run.ApplyWith(builtin, OwnMetadata(builtin), Supplied(input), HandBuilt(AlwaysFails()));
-                Assert.True(handBuilt.IsOk, handBuilt.IsError ? handBuilt.Error.ToString() : null);
-                Assert.Empty(Assert.IsType<Result.ListValue>(handBuilt.Value.Value).Items);
+                // A written block supplied as a cell, likewise: it would fail on any item.
+                var written = await run.ApplyWith(
+                    builtin, OwnMetadata(builtin), Supplied(input), SuppliedArguments.Block(AlwaysFails(), run.Ctx));
+                Assert.True(written.IsOk, written.IsError ? written.Error.ToString() : null);
+                Assert.Empty(Assert.IsType<Result.ListValue>(written.Value.Value).Items);
             }
         }
     }

@@ -23,7 +23,7 @@ public partial class LoopStepCallableDispatchTests
         // META-S3-3: the native loop entry takes its logical components — the step argument (a captured
         // plan's callee cell), the validated remaining count, the initial state cells and the slots
         // written for them in the captured call (none here: the state is a Ready cell).
-        var stepArgument = new Evaluator.ResolvedArgumentAlgorithm(null) { Cell = step };
+        var stepArgument = new Evaluator.ResolvedArgumentAlgorithm(step);
         IReadOnlyList<NeedCell> state = [NeedCell.Ready(new(new Result.Atom(7), 1))];
         var method = typeof(Evaluator).GetMethod("EvalNeedLoop", BindingFlags.Static | BindingFlags.NonPublic)!;
         var invocation = (ValueTask<EvalResult<Evaluator.CountedResult>>)method.Invoke(null,

@@ -2,6 +2,7 @@ using System.Text;
 using KatLang.Evaluation;
 using KatLang.Evaluation.Caching;
 using KatLang.Optimizations.Sequences;
+using KatLang.TestInfrastructure;
 using static KatLang.Tests.LoopDiagnosticParityAssertions;
 
 namespace KatLang.Tests;
@@ -1397,6 +1398,8 @@ public class BudgetCrossTalkMatrixTests
         var sourceEvaluated = false;
         var predicate = new Algorithm.User(
             null, [new CaptureParameterPattern("x")], [], [], [new Expr.Num(1)]);
+        var budget = EvaluationBudget.Create(new EvaluationLimits { MaxDepth = 1 });
+        var ctx = Evaluator.EvalCtx.Empty with { Budget = budget };
         var services = new SequencePipelineEvaluationServices(
             GetDotCallLexicalBuiltinFallbackReason: (_, _) => null,
             EvaluateDotReceiverIterationItems: _ =>
@@ -1405,7 +1408,7 @@ public class BudgetCrossTalkMatrixTests
                 return EvalResult<IReadOnlyList<Evaluator.CountedResult>>.Ok([]);
             },
             ResolveArgumentAlgorithms: _ => EvalResult<IReadOnlyList<Evaluator.ResolvedArgumentAlgorithm>>.Ok(
-                [new Evaluator.ResolvedArgumentAlgorithm(predicate)]),
+                [SuppliedArguments.Block(predicate, ctx)]),
             ResolveAlgorithm: _ => EvalResult<Algorithm>.Ok(new Algorithm.Builtin(BuiltinId.@range)),
             EvaluateRangeCallArguments: (_, _, _) =>
             {
@@ -1413,8 +1416,6 @@ public class BudgetCrossTalkMatrixTests
                 return EvalResult<Evaluator.InclusiveRange>.Ok(new Evaluator.InclusiveRange(1, 3));
             });
 
-        var budget = EvaluationBudget.Create(new EvaluationLimits { MaxDepth = 1 });
-        var ctx = Evaluator.EvalCtx.Empty with { Budget = budget };
         Assert.Null(budget.TryEnterInvocation());
         var terminal = Assert.IsType<EvalError.EvaluationDepthExceeded>(budget.TryEnterInvocation());
 
@@ -1448,17 +1449,17 @@ public class BudgetCrossTalkMatrixTests
         var invocation = SequencePipelineInvocation.DotCall(new Expr.DotCall(filter, "count"));
         var predicate = new Algorithm.User(
             null, [new CaptureParameterPattern("x")], [], [], [new Expr.Num(1)]);
+        var budget = EvaluationBudget.Create(new EvaluationLimits { MaxDepth = 2 });
+        var ctx = Evaluator.EvalCtx.Empty with { Budget = budget };
         var services = new SequencePipelineEvaluationServices(
             GetDotCallLexicalBuiltinFallbackReason: (_, _) => null,
             EvaluateDotReceiverIterationItems: _ =>
                 throw new Xunit.Sdk.XunitException("generic source evaluation must not run for a direct range"),
             ResolveArgumentAlgorithms: _ => EvalResult<IReadOnlyList<Evaluator.ResolvedArgumentAlgorithm>>.Ok(
-                [new Evaluator.ResolvedArgumentAlgorithm(predicate)]),
+                [SuppliedArguments.Block(predicate, ctx)]),
             ResolveAlgorithm: _ => EvalResult<Algorithm>.Ok(new Algorithm.Builtin(BuiltinId.@range)),
             EvaluateRangeCallArguments: (_, _, _) => new EvalError.DivByZero());
 
-        var budget = EvaluationBudget.Create(new EvaluationLimits { MaxDepth = 2 });
-        var ctx = Evaluator.EvalCtx.Empty with { Budget = budget };
         var handled = SequencePipelineOptimizer.TryExecute(
             invocation,
             services,

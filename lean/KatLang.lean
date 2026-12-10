@@ -6329,7 +6329,7 @@ def Builtin.readsArgumentView : Builtin -> Bool
     WITHOUT a cell is the direct-invocation seam that hand-built fixtures use
     (`CoreTests/ParityGuards.lean`, the slot-role laws): a VALUE slot then demands
     `algorithm` through the zero-argument law, and an invoking slot calls it.
-    C#: `Evaluator.ResolvedArgumentAlgorithm`. -/
+    C#'s `Evaluator.ResolvedArgumentAlgorithm` represents the supplied-cell case. -/
 structure ResolvedArgumentAlgorithm where
   need? : Option Nat := none
   algorithm : Algorithm
@@ -13336,7 +13336,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       `unknownName x` from inside `Inc`), while a callable that CAN (a property, a
       written value, a collecting-only signature) evaluates through the shared demand
       funnel. Laziness is untouched: a slot is demanded only when the builtin selects
-      it. C#: `EvalResolvedArgumentCounted`. -/
+      it. C#'s `EvalResolvedArgumentCounted` handles the supplied-cell case. -/
   def EvalBody.evalArgumentValueCounted (rec : EvalRec) (arg : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult := do
     if let some address := arg.need? then return <- rec.demandNeedRecursive address
     match zeroArgumentDemandError? arg.source? arg.algorithm with
@@ -13578,7 +13578,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       (`acceptsZeroArgumentValueDemand` — a collecting-only signature such as `Only`
       alongside every zero-parameter property); every other such item is returned
       untouched for `sequenceBuiltinValueDemandError?` to report.
-      C#: `DemandSequenceBuiltinCallItemValue` → `FinishNeedCallItemDemand`. -/
+      C# handles supplied cells in `DemandSequenceBuiltinCallItemValue` and `FinishNeedCallItemDemand`. -/
   def EvalBody.demandSequenceBuiltinCallItemValue (rec : EvalRec) (item : CallableCallItem) (ctx : EvalCtx) (env : ValEnv) : EvalM CallableCallItem := do
     if let some address := item.need? then
       if item.value?.isSome || item.error?.isSome then return item

@@ -1951,8 +1951,7 @@ public static partial class Evaluator
     /// part of the callback read every step of a <c>map</c> or <c>filter</c> stage makes
     /// (<see cref="ExpectPreparedAlgorithmSuffixArg"/>), performed when the stage is built. The
     /// first descriptor must be the callback slot (<see cref="SequenceBuiltinSuffixArgKind.Algorithm"/>),
-    /// and each control must match its slot's prepared kind. An algorithm control carries a supplied
-    /// cell or a resolved algorithm. A mismatch is an internal metadata error
+    /// and each control must match its slot's prepared kind. A mismatch is an internal metadata error
     /// (<see cref="ExpectPreparedSequenceBuiltinSuffixArgAt{TArg}"/>). The check
     /// reads nothing: no position is found or read, and the callback is neither projected,
     /// resolved nor invoked, so a valid stage stays exactly as lazy as before. The binder
@@ -1971,16 +1970,13 @@ public static partial class Evaluator
             builtin, descriptors, controls, 0, SequenceBuiltinSuffixArgKind.Algorithm);
         if (callback.IsError)
             return callback.Error;
-        if (!HasCallbackPayload(callback.Value))
-            return KindMismatch(0, descriptors[0]);
 
         for (var index = 1; index < descriptors.Count; index++)
         {
             var descriptor = descriptors[index];
             var matches = (descriptor.Kind, descriptor.Deferred, controls[index]) switch
             {
-                (SequenceBuiltinSuffixArgKind.Algorithm, _, PreparedSequenceBuiltinSuffixArg.AlgorithmArg algorithm) =>
-                    HasCallbackPayload(algorithm),
+                (SequenceBuiltinSuffixArgKind.Algorithm, _, PreparedSequenceBuiltinSuffixArg.AlgorithmArg) => true,
                 (SequenceBuiltinSuffixArgKind.WholeNumber, _, PreparedSequenceBuiltinSuffixArg.WholeNumberArg) => true,
                 (SequenceBuiltinSuffixArgKind.Value, false, PreparedSequenceBuiltinSuffixArg.ValueArg) => true,
                 (SequenceBuiltinSuffixArgKind.Value, true, PreparedSequenceBuiltinSuffixArg.DeferredArg) => true,
@@ -1991,9 +1987,6 @@ public static partial class Evaluator
         }
 
         return null;
-
-        static bool HasCallbackPayload(PreparedSequenceBuiltinSuffixArg.AlgorithmArg control)
-            => control.Cell is not null || control.AlgorithmValue is not null;
 
         EvalError KindMismatch(int index, SequenceBuiltinSuffixArgDescriptor descriptor)
             => InternalSequenceBuiltinSuffixArgMetadataError<CountedResult>(

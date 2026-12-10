@@ -31,8 +31,7 @@ public static partial class Evaluator
     /// run whose J7 gate disabled plans fails loudly) — and its native arm runs over the bound environment.
     /// Every route to a builtin reaches it through <see cref="ApplyBuiltinCountedResolved"/> or its async
     /// twin (a direct or dot-fallback call, planned dispatch, an alias, a higher-order parameter, a loop
-    /// step, a callback, <c>Invoke()</c>), whose arguments are supplied cells; an argument without a cell
-    /// (the hand-built test-plan seam) gets a non-plan cell, which META refuses.
+    /// step, a callback, <c>Invoke()</c>), whose arguments are supplied cells.
     /// Lean: the <c>builtinDeclaresMeta</c> branch of <c>applyBuiltinCounted</c>.
     /// </summary>
     private static async ValueTask<EvalResult<CountedResult>> ApplyMetaBuiltinCounted(
@@ -47,7 +46,7 @@ public static partial class Evaluator
         var occurrences = new Expr?[arguments.Count];
         for (var i = 0; i < supplied.Length; i++)
         {
-            supplied[i] = ExistingArgumentCell(arguments[i], ctx, values);
+            supplied[i] = arguments[i].Cell;
             occurrences[i] = arguments[i].Source;
         }
         var bound = await BindAcceptedNeedPatterns(MetaBuiltinPatterns[descriptor.Id], supplied, ctx, asynchronous, family: false, occurrences).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
@@ -98,7 +97,7 @@ public static partial class Evaluator
         // cell without the route: the link, whose first projection decides the edge (Lean `NeedPlan.loopCalleeCell`).
         var callee = LoopDefersRoute(plan) ? EvalResult<NeedCell>.Ok(plan.EstablishDeferredCalleeCell()) : plan.SupplyCalleeCell();
         if (callee.IsError) return callee.Error;
-        var step = new ResolvedArgumentAlgorithm(null) { Cell = callee.Value, Source = plan.CalleeExpression };
+        var step = new ResolvedArgumentAlgorithm(callee.Value) { Source = plan.CalleeExpression };
 
         var remaining = long.MaxValue;
         if (builtin == BuiltinId.@repeat)

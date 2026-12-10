@@ -3,6 +3,7 @@ using System.Numerics;
 using KatLang.Evaluation.Caching;
 using KatLang.Optimizations.Loops;
 using KatLang.Optimizations.Sequences;
+using KatLang.TestInfrastructure;
 using static KatLang.Tests.EvaluatorTestSupport;
 
 namespace KatLang.Tests;
@@ -508,14 +509,15 @@ public class EvaluatorSequencePipelineTests
             countArgs,
             new Algorithm.Builtin(BuiltinId.@count));
 
+        var ctx = Evaluator.EvalCtx.Empty;
         var services = new SequencePipelineEvaluationServices(
             GetDotCallLexicalBuiltinFallbackReason: (_, _) => null,
             EvaluateDotReceiverIterationItems: _ =>
                 throw new Xunit.Sdk.XunitException("dot-receiver evaluation must not run for a plain call"),
             ResolveArgumentAlgorithms: _ => EvalResult<IReadOnlyList<Evaluator.ResolvedArgumentAlgorithm>>.Ok(
                 [
-                    new Evaluator.ResolvedArgumentAlgorithm(new Algorithm.User(null, [], [], [], [])),
-                    new Evaluator.ResolvedArgumentAlgorithm(new Algorithm.User(null, [], [], [], [])),
+                    SuppliedArguments.Block(new Algorithm.User(null, [], [], [], []), ctx),
+                    SuppliedArguments.Block(new Algorithm.User(null, [], [], [], []), ctx),
                 ]),
             ResolveAlgorithm: _ => EvalResult<Algorithm>.Ok(new Algorithm.Builtin(BuiltinId.@filter)),
             EvaluateRangeCallArguments: (_, _, _) =>
@@ -525,7 +527,7 @@ public class EvaluatorSequencePipelineTests
         var handled = SequencePipelineOptimizer.TryExecute(
             invocation,
             services,
-            Evaluator.EvalCtx.Empty,
+            ctx,
             [],
             diagnostics,
             out _);

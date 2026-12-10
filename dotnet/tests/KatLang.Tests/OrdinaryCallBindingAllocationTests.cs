@@ -443,7 +443,7 @@ public class OrdinaryCallBindingAllocationTests
         var warm = CompleteSynchronously(callback(callee, arguments, ctx, values, "range", false));
         Assert.True(warm.IsOk, warm.IsError ? warm.Error.ToString() : null);
         Assert.Equal(6, Assert.IsType<Result.ListValue>(warm.Value.Value).Items.Count);
-        var prepared = arguments.Select(static argument => new Evaluator.ResolvedArgumentAlgorithm(null) { Cell = NeedCell.Ready(argument) }).ToArray();
+        var prepared = arguments.Select(static argument => new Evaluator.ResolvedArgumentAlgorithm(NeedCell.Ready(argument))).ToArray();
         _ = apply(BuiltinId.range, prepared, ctx, values);
 
         var cells = Bytes(() =>

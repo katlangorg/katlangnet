@@ -166,7 +166,7 @@ public class TwinNormalizationTests(ITestOutputHelper output)
     }
 
     /// <summary>The allowlist size; it may only go DOWN (see the class documentation).</summary>
-    internal const int AllowlistCeiling = 65;
+    internal const int AllowlistCeiling = 64;
 
     /// <summary>The owner-accepted number of entries with a class beyond <see cref="AuditClasses"/>; it may only go DOWN.</summary>
     internal const int AcceptedBeyondAuditCeiling = 32;
@@ -243,14 +243,13 @@ public class TwinNormalizationTests(ITestOutputHelper output)
             "ResolveArgAlgsWithSequenceSpread is the flag body ResolveNeedSupply(asynchronous: true)"),
         new("Evaluator.EvalUserCallCountedAsync", "Evaluator.EvalUserCallCounted", "0b0e833d5882c87d", SH, HopReason),
         new("Evaluator.EvalConditionalCallCountedAsync", "Evaluator.EvalConditionalCallCounted", "0b0e833d5882c87d", SH, HopReason),
-        new("Evaluator.EvalResolvedArgumentValueAsync", "Evaluator.EvalResolvedArgument", "6c99463f11b8d9c4", IH,
+        new("Evaluator.EvalResolvedArgumentValueAsync", "Evaluator.EvalResolvedArgument", "0047c372e57008e3", IH,
             "ProjectCountedValue(...) is applied inline to the awaited counted result"),
-        new("Evaluator.EvalArgumentAlgOutputCountedAsync", "Evaluator.EvalArgumentAlgOutputCounted", "bc79101f8c8e0ddd", SH, HopReason),
-        new("Evaluator.BindSequenceBuiltinArgumentsAsync", "Evaluator.BindSequenceBuiltinArguments", "f7376381710cb5f4", IH | RA,
+        new("Evaluator.BindSequenceBuiltinArgumentsAsync", "Evaluator.BindSequenceBuiltinArguments", "01ed037c383da6ac", IH | RA,
             "BindSequenceBuiltinCollectionValue's body (demand, then SequenceBuiltinValueDemandError ?? BadArity) is inline; the retained collector's slice is read through RetainedCellSliceAsync(cell, ctx), the ResolveAsync adapter of RetainedCellSlice"),
-        new("Evaluator.PrepareSequenceBuiltinControlsAsync", "Evaluator.PrepareSequenceBuiltinControls", "01ebd0bb09207b20", RA,
+        new("Evaluator.PrepareSequenceBuiltinControlsAsync", "Evaluator.PrepareSequenceBuiltinControls", "662d6b36c9c28dce", RA,
             "a VALUE control that binding demands is demanded asynchronously before the shared synchronous preparer reads it (a deferred control, reduce's initial, is demanded by neither side: the shared preparer retains it)"),
-        new("Evaluator.ApplyBuiltinCountedSequenceAsync", "Evaluator.ApplyBuiltinCountedSequence", "c45a46d5fa5fb5cf", RA,
+        new("Evaluator.ApplyBuiltinCountedSequenceAsync", "Evaluator.ApplyBuiltinCountedSequence", "b2d3f5edde2ce6fe", RA,
             "algorithm controls are projected through ExpectPreparedAlgorithmSuffixArgAsync(..., ctx)"),
         new("Evaluator.EvalResolvedCallbackCallCountedAsync", "Evaluator.EvalResolvedCallbackCallCounted", "380c1a7f233a624c", SH, HopReason),
         new("Evaluator.EvalFilterPredicateTruthAsync", "Evaluator.EvalFilterPredicateTruth", "2e702caf4ca5d95a", CO,
@@ -363,10 +362,9 @@ public class TwinNormalizationTests(ITestOutputHelper output)
         new("Evaluator.EvalNeedLoop", 2, "83cadc7942d61e81", AC, "the alias step's target"),
         new("Evaluator.EvalNeedLoop", 3, "70563d5fe6206b30", OP, "only the synchronous run attempts the loop optimizer (and asserts the planner took a user step); its handover continues, synchronously, in the one round kernel"),
         new("Evaluator.EvalNeedLoop", 4, "c3141958221e536e", OP, "the loop diagnostics report the pinned strategy for the asynchronous run"),
-        new("Evaluator.EvalReduceCounted", 0, "3e74ef431c3c8c07", AC, "the start of a fold whose initial argument has no cell (a hand-built plan): demanded before the fold"),
         new("Evaluator.ReduceFold.Last", 0, "93cb46627813128f", AC, "the last step: the plain synchronous step (no state machine stays on the host stack while it is suspended) or its twin"),
         new("Evaluator.ReduceFold.StepStackHop", 0, "880b599e7e11d7fb", SH, "the awaiter the twin takes in its step before charging the invocation; the synchronous run never hops"),
-        new("Evaluator.ReduceFold.Evaluate", 0, "44913f0c39a63a2a", AC, "the deferred initial accumulator's value demand"),
+        new("Evaluator.ReduceFold.Evaluate", 0, "6e19cb9fc00500b2", AC, "the deferred initial accumulator's value demand"),
         new("Evaluator.ReduceFold.Evaluate", 1, "9a301850168d6c9b", AC, "the preceding step, within the accumulator demand's host context boundary"),
         new("Evaluator.MappedList.Evaluate", 0, "7981bb5f399044bc", SH, "the twin-only stack hop before a mapped position's step (it reads the position below it, then invokes the mapper); the synchronous run never hops"),
         new("Evaluator.MappedList.Evaluate", 1, "7eac9c5da48f2140", RA, "the asynchronous mapper projection takes ctx for its adapter"),

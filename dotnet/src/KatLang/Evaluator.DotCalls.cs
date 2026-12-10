@@ -192,7 +192,7 @@ public static partial class Evaluator
         if (items.Count != 1)
             return new EvalError.ArityMismatch(1, items.Count);
 
-        var collectionValueR = BindSequenceBuiltinCollectionValue(items[0], ctx, valEnv);
+        var collectionValueR = BindSequenceBuiltinCollectionValue(items[0], ctx);
         if (collectionValueR.IsError)
             return collectionValueR.Error;
         if (IsArgumentView(collectionValueR.Value))
@@ -242,7 +242,7 @@ public static partial class Evaluator
         var argAlgsR = ResolveArgAlgsWithSequenceSpread(args, ctx, valEnv, RangeCallee);
         if (argAlgsR.IsError) return argAlgsR.Error;
 
-        return EvalBuiltinRangeArguments(argAlgsR.Value, ctx, valEnv);
+        return EvalBuiltinRangeArguments(argAlgsR.Value);
     }
 
     /// <summary>

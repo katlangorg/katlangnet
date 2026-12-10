@@ -867,7 +867,7 @@ public static partial class Evaluator
     {
         var resolved = new ResolvedArgumentAlgorithm[cells.Count];
         for (var i = 0; i < resolved.Length; i++)
-            resolved[i] = new ResolvedArgumentAlgorithm(null) { Cell = cells[i], Source = sources?[i] };
+            resolved[i] = new ResolvedArgumentAlgorithm(cells[i]) { Source = sources?[i] };
         return resolved;
     }
 
@@ -1616,7 +1616,7 @@ public static partial class Evaluator
                 // Indexed, without LINQ (PERF-ORD-1).
                 var supplied = new ResolvedArgumentAlgorithm[state.Count];
                 for (var i = 0; i < supplied.Length; i++)
-                    supplied[i] = new ResolvedArgumentAlgorithm(null) { Cell = state[i], Source = stateSources?[i] };
+                    supplied[i] = new ResolvedArgumentAlgorithm(state[i]) { Source = stateSources?[i] };
                 var result = NestMissingOutput(asynchronous
                     ? await ApplyBuiltinCountedResolvedAsync(builtin, supplied, ctx, values).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
                     : ApplyBuiltinCountedResolved(builtin, supplied, ctx, values));
@@ -1694,7 +1694,7 @@ public static partial class Evaluator
     /// names its callee; a cell with no written source (a spread item) is the loop's step. Lean: <c>loopStepName</c>.
     /// </summary>
     private static CallDiagnosticName StepDiagnosticName(ResolvedArgumentAlgorithm step, string loopName)
-        => (step.Cell is { } cell ? cell.Source : step.Source) is { } source
+        => step.Cell.Source is { } source
             ? CallDiagnosticName.FromExpression(source)
             : CallDiagnosticName.FromKnown(loopName + " step");
 
@@ -2165,12 +2165,6 @@ public static partial class Evaluator
         ObserveFamilyUnmatched(ctx);
         return new EvalError.NoMatchingBranch(name.Render(ctx));
     }
-
-    private static NeedCell ExistingArgumentCell(ResolvedArgumentAlgorithm argument, EvalCtx ctx, ValEnv values)
-        => argument.Cell ?? new NeedCell(() => EvalResolvedArgumentCounted(argument, ctx, values),
-            () => EvalResolvedArgumentCountedAsync(argument, ctx, values),
-            () => EvalResult<Algorithm?>.Ok(argument.Algorithm),
-            argument.Source?.Span, source: argument.Source, budget: ctx.Budget, token: ctx.Budget.CancellationToken);
 
     /// <summary>
     /// THE NATIVE LOOP ENTRY of <c>while</c>/<c>repeat</c> over its logical components (META-S3-3): the

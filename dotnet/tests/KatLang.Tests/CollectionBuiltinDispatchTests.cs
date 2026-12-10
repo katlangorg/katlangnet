@@ -118,9 +118,8 @@ public class CollectionBuiltinDispatchTests
 
     private static Evaluator.ResolvedArgumentAlgorithm[] Arguments(int count)
         => Enumerable.Range(0, count)
-            .Select(static i => new Evaluator.ResolvedArgumentAlgorithm(null)
+            .Select(static i => new Evaluator.ResolvedArgumentAlgorithm(NeedCell.Ready(new(new Result.Atom(i), 1)))
             {
-                Cell = NeedCell.Ready(new(new Result.Atom(i), 1)),
                 Source = new Expr.Num(i),
             })
             .ToArray();
@@ -144,7 +143,6 @@ public class CollectionBuiltinDispatchTests
             // Nothing is evaluated or projected while the items are built (CALL-03).
             Assert.Null(Read(items[i], "Value"));
             Assert.Null(Read(items[i], "ValueError"));
-            Assert.Null(Read(items[i], "Algorithm"));
             Assert.Null(Read(items[i], "Callable"));
         }
     }
@@ -380,8 +378,7 @@ public class CollectionBuiltinDispatchTests
         return Bytes(() => _ = Array.CreateInstanceFromArrayType(arrayType, length));
     }
 
-    private static Evaluator.ResolvedArgumentAlgorithm Supplied(Result value)
-        => new(null) { Cell = NeedCell.Ready(new(value, value.ValueCount())) };
+    private static Evaluator.ResolvedArgumentAlgorithm Supplied(Result value) => SuppliedArguments.Value(value);
 
     [Fact]
     public void CallItems_AllocateExactlyTheirItemArray_GcIsolatedChild()
@@ -437,7 +434,7 @@ public class CollectionBuiltinDispatchTests
         Evaluator.ResolvedArgumentAlgorithm[] args =
         [
             Supplied(new Result.ListValue([])),
-            new(new Algorithm.Builtin(BuiltinId.sum)),
+            SuppliedArguments.Block(new Algorithm.Builtin(BuiltinId.sum), ctx),
             Supplied(new Result.Atom(0)),
         ];
         var warm = Apply(BuiltinId.reduce, args, ctx, values);

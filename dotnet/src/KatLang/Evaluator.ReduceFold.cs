@@ -31,9 +31,8 @@ public static partial class Evaluator
     private static EvalResult<CountedResult> EvalReduceInitial(
         VariadicCallItem initial,
         SequenceBuiltinSuffixArgDescriptor descriptor,
-        EvalCtx ctx,
-        ValEnv valEnv)
-        => ReduceInitialValue(descriptor, DemandSequenceBuiltinCallItemValue(initial, ctx, valEnv));
+        EvalCtx ctx)
+        => ReduceInitialValue(descriptor, DemandSequenceBuiltinCallItemValue(initial, ctx));
 
     // The demanded initial's value in ONE accumulator slot, or its report through reduce's own
     // initial-accumulator rule. Shared by EvalReduceInitial and its asynchronous twin.
@@ -74,20 +73,8 @@ public static partial class Evaluator
         bool asynchronous)
     {
         FoldTrampoline.ForkHostScope();
-        // The fold defers the ORIGINAL supplied cell with its written slot. An argument WITHOUT a
-        // cell (a hand-built plan) has no computation to retain: it is demanded here, once, and
-        // its value supplied as produced data.
-        NeedCell? start = null;
-        if (initial.Cell is null)
-        {
-            var startR = asynchronous
-                ? await EvalReduceInitialAsync(initial, initialDescriptor, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
-                : EvalReduceInitial(initial, initialDescriptor, ctx, valEnv);
-            if (startR.IsError) return startR.Error;
-            start = NeedCell.Ready(startR.Value);
-        }
-
-        var fold = new ReduceFold(items, stepAlg, initial, initialDescriptor, start, ctx, valEnv);
+        // The fold defers the ORIGINAL supplied cell with its written slot.
+        var fold = new ReduceFold(items, stepAlg, initial, initialDescriptor, ctx, valEnv);
         return WithCtx(ReduceStepContext, await fold.Last(asynchronous).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
     }
 
@@ -155,7 +142,6 @@ public static partial class Evaluator
         Algorithm step,
         VariadicCallItem initial,
         SequenceBuiltinSuffixArgDescriptor initialDescriptor,
-        NeedCell? start,
         EvalCtx ctx,
         ValEnv values)
     {
@@ -367,7 +353,6 @@ public static partial class Evaluator
         // computation object (no closure, no delegates).
         private NeedCell Accumulator(int count)
         {
-            if (count == 0 && start is not null) return start;
             var budget = ctx.Budget;
             return new NeedCell(new AccumulatorComputation(this, count), budget, budget.CancellationToken);
         }
@@ -429,8 +414,8 @@ public static partial class Evaluator
                 if (count == 0)
                 {
                     result = asynchronous
-                        ? await EvalReduceInitialAsync(initial, initialDescriptor, ctx, values).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
-                        : EvalReduceInitial(initial, initialDescriptor, ctx, values);
+                        ? await EvalReduceInitialAsync(initial, initialDescriptor, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
+                        : EvalReduceInitial(initial, initialDescriptor, ctx);
                 }
                 else
                 {

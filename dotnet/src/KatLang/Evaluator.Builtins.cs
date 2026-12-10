@@ -1477,18 +1477,13 @@ public static partial class Evaluator
             || (ReadsPositions(builtin) && collection is Result.ListValue { Lazy: not null });
 
     /// <summary>
-    /// The call item of an argument that assembly does not evaluate: its supplied cell, its
-    /// written source, and (for an argument without a cell) its algorithm. A CALLBACK
-    /// position always receives this item (CALL-03 — supplying a callback evaluates
-    /// nothing); a VALUE item starts from it before its one demand.
+    /// The call item of an argument that assembly does not evaluate: its supplied cell and
+    /// its written source. A CALLBACK position always receives this item (CALL-03 —
+    /// supplying a callback evaluates nothing); a VALUE item starts from it before its one
+    /// demand.
     /// </summary>
     private static VariadicCallItem UnevaluatedCallItem(ResolvedArgumentAlgorithm resolvedArg)
-        => new(
-            Value: null,
-            resolvedArg.Algorithm,
-            ValueError: null,
-            resolvedArg.Source,
-            Cell: resolvedArg.Cell);
+        => new(resolvedArg.Cell, resolvedArg.Source);
 
     /// <summary>
     /// Prepares a filter predicate exactly as the generic filter binds its CALLBACK slot:
@@ -1503,11 +1498,10 @@ public static partial class Evaluator
     /// </summary>
     internal static EvalResult<Algorithm> PrepareFilterPredicateArgument(
         ResolvedArgumentAlgorithm predicate,
-        EvalCtx ctx,
-        ValEnv valEnv)
+        EvalCtx ctx)
     {
         var descriptor = BuiltinRegistry.GetBuiltin(BuiltinId.@filter).SequenceMetadata!.Value.SuffixArgs[0];
-        var preparedR = PrepareSequenceBuiltinSuffixArg(BuiltinId.@filter, descriptor, UnevaluatedCallItem(predicate), ctx, valEnv);
+        var preparedR = PrepareSequenceBuiltinSuffixArg(BuiltinId.@filter, descriptor, UnevaluatedCallItem(predicate), ctx);
         if (preparedR.IsError) return preparedR.Error;
         return preparedR.Value is PreparedSequenceBuiltinSuffixArg.AlgorithmArg callback
             ? ResolvePreparedCallback(BuiltinId.@filter, callback)
@@ -1537,8 +1531,7 @@ public static partial class Evaluator
     /// Call-item assembly preserves callable arguments without entering their bodies.
     /// Once binding selects a VALUE position, report its zero-argument demand using
     /// the original source — judging the callable the item NAMES
-    /// (<see cref="VariadicCallItem.NamedAlgorithm"/>: a failed cell's CALLABLE projection,
-    /// or a hand-built item's algorithm) — or
+    /// (<see cref="VariadicCallItem.Callable"/>: a failed cell's CALLABLE projection) — or
     /// preserve the failure of a valid value's body. Callback positions never call this
     /// helper. A resource limit the item's own demand reached is authoritative: it is the
     /// demand's failure, never replaced by a classification of the callable channel
@@ -1553,7 +1546,7 @@ public static partial class Evaluator
     private static EvalError? SequenceBuiltinValueDemandError(VariadicCallItem item, bool reduceInitial = false)
         => (item.Source is Expr.Param ? item.ValueError : null)
             ?? (item.ValueError is { } failure && !IsDeferrableEvaluationFailure(failure) ? failure : null)
-            ?? (item.NamedAlgorithm is { } algorithm
+            ?? (item.Callable is { } algorithm
                 ? reduceInitial
                     ? ReduceInitialRejection(algorithm, ZeroArgumentValueDemandError(item.Source, algorithm))
                     : ZeroArgumentValueDemandError(item.Source, algorithm)
@@ -1591,7 +1584,7 @@ public static partial class Evaluator
 
     /// <summary>
     /// The outcome of demanding a slot's supplied <paramref name="cell"/>: its value, or — on an ordinary failure —
-    /// the failure with the callable the slot NAMES (<see cref="VariadicCallItem.NamedAlgorithm"/>), read from the
+    /// the failure with the callable the slot NAMES (<see cref="VariadicCallItem.Callable"/>), read from the
     /// cell's CALLABLE projection WITHOUT initiating it (META-S3-0b: a runtime projection not yet completed names
     /// nothing), a carrier naming its VALUE terminal (<see cref="NameCarrierValueTerminal"/>). A parameter slot reports
     /// its parameter's own failure, and a resource limit names nothing. Never inlined: the demand that precedes it is
@@ -1616,41 +1609,24 @@ public static partial class Evaluator
     /// value — a CALLBACK item is never demanded (a CALLBACK slot receives the callable,
     /// never a value; eagerly evaluating a collecting-only callback such as
     /// <c>map(xs, Only)</c> would run its body an extra time). An item that was already
-    /// evaluated, or whose evaluation already failed, is never re-entered. A supplied cell
-    /// — every item the evaluator builds — is demanded once; on an ordinary failure this
-    /// records the cell's CALLABLE projection as the callable the slot NAMES
-    /// (<see cref="VariadicCallItem.NamedAlgorithm"/>; a carrier names its VALUE terminal,
+    /// evaluated, or whose evaluation already failed, is never re-entered. The item's
+    /// supplied cell is demanded once; on an ordinary failure this records the cell's
+    /// CALLABLE projection as the callable the slot NAMES
+    /// (<see cref="VariadicCallItem.Callable"/>; a carrier names its VALUE terminal,
     /// <see cref="NameCarrierValueTerminal"/>), unless the written slot is a parameter, so the
-    /// slot's rejection report judges it (<see cref="SequenceBuiltinValueDemandError"/>). An
-    /// item WITHOUT a cell (a hand-built plan) is evaluated through the shared demand funnel
-    /// only when the ONE law accepts its callable (<see cref="AcceptsZeroArgumentValueDemand"/>
-    /// — a collecting-only signature alongside every zero-parameter property); every other
-    /// such item is returned untouched for <see cref="SequenceBuiltinValueDemandError"/> to
-    /// report. Lean: <c>demandSequenceBuiltinCallItemValue</c>.
+    /// slot's rejection report judges it (<see cref="SequenceBuiltinValueDemandError"/>).
+    /// Lean: <c>demandSequenceBuiltinCallItemValue</c>.
     /// </summary>
     private static VariadicCallItem DemandSequenceBuiltinCallItemValue(
         VariadicCallItem item,
-        EvalCtx ctx,
-        ValEnv valEnv)
+        EvalCtx ctx)
     {
-        if (item.Cell is { } cell && item.Value is null && item.ValueError is null)
-        {
-            var result = cell.Demand();
-            return FinishNeedCallItemDemand(item, cell, result, ctx);
-        }
-
-        if (item.Value is not null
-            || item.ValueError is not null
-            || item.Algorithm is not { } algorithm
-            || !AcceptsZeroArgumentValueDemand(item.Callable ?? algorithm))
-        {
+        if (item.Value is not null || item.ValueError is not null)
             return item;
-        }
 
-        var demandedR = EvalArgumentAlgOutputCounted(algorithm, ctx, valEnv);
-        return demandedR.IsError
-            ? item with { ValueError = BlameDemandedArgumentForMissingOutput(item.Source, demandedR).Error }
-            : item with { Value = demandedR.Value.Value };
+        var cell = item.Cell;
+        var result = cell.Demand();
+        return FinishNeedCallItemDemand(item, cell, result, ctx);
     }
 
     /// <summary>
@@ -1678,8 +1654,7 @@ public static partial class Evaluator
         BuiltinId builtin,
         SequenceBuiltinSuffixArgDescriptor descriptor,
         VariadicCallItem item,
-        EvalCtx ctx,
-        ValEnv valEnv)
+        EvalCtx ctx)
     {
         // A DEFERRED value control (reduce's initial) is retained undemanded: the builtin
         // demands it through the same law when its execution needs the value.
@@ -1689,17 +1664,14 @@ public static partial class Evaluator
         // A Value / WholeNumber control is a VALUE position, so it is demanded through
         // the ONE law; an Algorithm control is a CALLBACK slot and is never demanded.
         if (descriptor.Kind != SequenceBuiltinSuffixArgKind.Algorithm)
-            item = DemandSequenceBuiltinCallItemValue(item, ctx, valEnv);
+            item = DemandSequenceBuiltinCallItemValue(item, ctx);
 
         switch (descriptor.Kind)
         {
             case SequenceBuiltinSuffixArgKind.Algorithm:
                 {
-                    if (item.Cell is { } cell)
-                        return EvalResult<PreparedSequenceBuiltinSuffixArg>.Ok(
-                            new PreparedSequenceBuiltinSuffixArg.AlgorithmArg(null) { Cell = cell, WrittenSource = item.Source });
                     return EvalResult<PreparedSequenceBuiltinSuffixArg>.Ok(
-                        new PreparedSequenceBuiltinSuffixArg.AlgorithmArg(item.Algorithm) { WrittenSource = item.Source });
+                        new PreparedSequenceBuiltinSuffixArg.AlgorithmArg(item.Cell) { WrittenSource = item.Source });
                 }
 
             case SequenceBuiltinSuffixArgKind.Value:
@@ -1947,12 +1919,11 @@ public static partial class Evaluator
     /// <summary>The demanded VALUE of a collection builtin's <c>collection</c> argument, before any view.</summary>
     private static EvalResult<Result> BindSequenceBuiltinCollectionValue(
         VariadicCallItem collectionItem,
-        EvalCtx ctx,
-        ValEnv valEnv)
+        EvalCtx ctx)
     {
         // The `collection` parameter is a VALUE position, so demand the bound item
         // through the ONE zero-argument value-demand law before reading its value.
-        collectionItem = DemandSequenceBuiltinCallItemValue(collectionItem, ctx, valEnv);
+        collectionItem = DemandSequenceBuiltinCallItemValue(collectionItem, ctx);
 
         if (collectionItem.Value is null)
             return SequenceBuiltinValueDemandError(collectionItem) ?? new EvalError.BadArity();
@@ -1964,8 +1935,7 @@ public static partial class Evaluator
         BuiltinId builtin,
         SequenceBuiltinMetadata metadata,
         IReadOnlyList<ResolvedArgumentAlgorithm> args,
-        EvalCtx ctx,
-        ValEnv valEnv)
+        EvalCtx ctx)
     {
         var descriptor = BuiltinRegistry.GetBuiltin(builtin);
         var signature = descriptor.PlainSignature;
@@ -1993,15 +1963,15 @@ public static partial class Evaluator
         // is obtained without a VALUE demand, and the controls are demanded and validated BEFORE any
         // element (EvalRetainedCollectorBuiltin then reads the cells). Selected by the resolved builtin's
         // identity, never its spelling; every other builtin consumes the ordinary whole VALUE.
-        if (ReadsRetainedCollector(builtin) && items[0].Cell is { } collectionCell && RetainedCellSlice(collectionCell) is { } retained)
+        if (ReadsRetainedCollector(builtin) && RetainedCellSlice(items[0].Cell) is { } retained)
         {
-            var retainedControls = PrepareSequenceBuiltinControls(builtin, metadata, items, ctx, valEnv);
+            var retainedControls = PrepareSequenceBuiltinControls(builtin, metadata, items, ctx);
             return retainedControls.IsError
                 ? retainedControls.Error
                 : EvalResult<BoundSequenceBuiltinArguments>.Ok(BoundSequenceBuiltinArguments.RetainedSlice(retained, retainedControls.Value));
         }
 
-        var collectionValueR = BindSequenceBuiltinCollectionValue(items[0], ctx, valEnv);
+        var collectionValueR = BindSequenceBuiltinCollectionValue(items[0], ctx);
         if (collectionValueR.IsError) return collectionValueR.Error;
         // An argument view bound as the whole collection (CallReference S2): count/first/last read
         // its cells; every other builtin refuses it before any control argument is demanded.
@@ -2015,7 +1985,7 @@ public static partial class Evaluator
         var collectionValue = collectionValueR.Value;
         if (BindsPositions(builtin, collectionValue))
         {
-            var positionalControls = PrepareSequenceBuiltinControls(builtin, metadata, items, ctx, valEnv);
+            var positionalControls = PrepareSequenceBuiltinControls(builtin, metadata, items, ctx);
             return positionalControls.IsError
                 ? positionalControls.Error
                 : EvalResult<BoundSequenceBuiltinArguments>.Ok(
@@ -2035,7 +2005,7 @@ public static partial class Evaluator
         var preparedInputR = PrepareSequenceBuiltinInput(builtin, metadata, collected);
         if (preparedInputR.IsError) return preparedInputR.Error;
 
-        var suffixArgsR = PrepareSequenceBuiltinControls(builtin, metadata, items, ctx, valEnv);
+        var suffixArgsR = PrepareSequenceBuiltinControls(builtin, metadata, items, ctx);
         if (suffixArgsR.IsError) return suffixArgsR.Error;
 
         return EvalResult<BoundSequenceBuiltinArguments>.Ok(
@@ -2053,8 +2023,7 @@ public static partial class Evaluator
         BuiltinId builtin,
         SequenceBuiltinMetadata metadata,
         IReadOnlyList<VariadicCallItem> items,
-        EvalCtx ctx,
-        ValEnv valEnv)
+        EvalCtx ctx)
     {
         var suffixArgs = metadata.SuffixArgs.Count == 0 ? [] : new PreparedSequenceBuiltinSuffixArg[metadata.SuffixArgs.Count];
         for (var index = 0; index < suffixArgs.Length; index++)
@@ -2063,8 +2032,7 @@ public static partial class Evaluator
                 builtin,
                 metadata.SuffixArgs[index],
                 items[1 + index],
-                ctx,
-                valEnv);
+                ctx);
             if (preparedArgR.IsError) return preparedArgR.Error;
 
             suffixArgs[index] = preparedArgR.Value;
@@ -2178,14 +2146,13 @@ public static partial class Evaluator
     /// <summary>
     /// The CALLBACK a sequence builtin invokes from an algorithm suffix slot (the
     /// <c>filter</c> predicate, the <c>map</c> mapper, the <c>reduce</c> reducer): the
-    /// argument's supplied cell's CALLABLE projection (or, for an argument without a cell,
-    /// its <see cref="PreparedSequenceBuiltinSuffixArg.AlgorithmArg.AlgorithmValue"/>),
-    /// through the ONE invoking-slot rule (<see cref="ProjectInvokingSlot"/>) only once the
-    /// builtin is about to invoke it (a non-empty collection).
+    /// argument's supplied cell's CALLABLE projection, through the ONE invoking-slot rule
+    /// (<see cref="ProjectInvokingSlot"/>) only once the builtin is about to invoke it (a
+    /// non-empty collection).
     /// Lean: <c>expectPreparedSequenceBuiltinAlgorithmSuffixArg</c>.
     /// </summary>
     private static EvalResult<Algorithm> ResolvePreparedCallback(BuiltinId builtin, PreparedSequenceBuiltinSuffixArg.AlgorithmArg arg)
-        => ProjectInvokingSlot(arg.Cell, arg.AlgorithmValue, InvokingSlotRoles.Of(builtin), arg.WrittenSource?.Span);
+        => ProjectInvokingSlot(arg.Cell, InvokingSlotRoles.Of(builtin), arg.WrittenSource?.Span);
 
     /// <summary>
     /// The ROLE of every invoking (CALLABLE) builtin slot: the description of its missing-callability
@@ -2240,13 +2207,13 @@ public static partial class Evaluator
     /// identity keeps every ordinary binder verdict when it is invoked (a zero-parameter
     /// callable given an item is <c>ArityMismatch</c>). Lean: <c>projectInvokingSlot</c>.
     /// </summary>
-    private static EvalResult<Algorithm> ProjectInvokingSlot(NeedCell? cell, Algorithm? invoked, string role, SourceSpan? span)
+    private static EvalResult<Algorithm> ProjectInvokingSlot(NeedCell cell, string role, SourceSpan? span)
     {
-        var projected = cell is not null ? cell.ProjectCallable() : EvalResult<Algorithm?>.Ok(invoked);
+        var projected = cell.ProjectCallable();
         if (projected.IsError) return projected.Error;
         return projected.Value is { } callable
             ? EvalResult<Algorithm>.Ok(callable)
-            : new EvalError.NotAnAlgorithm(role) { Span = span ?? cell?.Span };
+            : new EvalError.NotAnAlgorithm(role) { Span = span ?? cell.Span };
     }
 
     private static EvalResult<Algorithm> ExpectPreparedAlgorithmSuffixArg(
@@ -3033,7 +3000,7 @@ public static partial class Evaluator
         EvalCtx ctx,
         ValEnv valEnv)
     {
-        var boundR = BindSequenceBuiltinArguments(builtin, metadata, args, ctx, valEnv);
+        var boundR = BindSequenceBuiltinArguments(builtin, metadata, args, ctx);
         if (boundR.IsError) return boundR.Error;
 
         // ONE match over the binding's alternative (Lean `applyBuiltinCountedSequence`, ledger E-33): an
@@ -3086,7 +3053,7 @@ public static partial class Evaluator
                     // An empty collection demands the start once and returns its value; the fold
                     // finishes without projecting the reducer.
                     if (collectionItems.Count == 0)
-                        return EvalReduceInitial(initialR.Value, metadata.SuffixArgs[1], ctx, valEnv);
+                        return EvalReduceInitial(initialR.Value, metadata.SuffixArgs[1], ctx);
 
                     var stepR = ExpectPreparedAlgorithmSuffixArg(builtin, metadata.SuffixArgs, suffixArgs, 0);
                     if (stepR.IsError) return stepR.Error;
@@ -3215,39 +3182,11 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// Evaluate a builtin argument's algorithm body through the depth-charged
-    /// chokepoint (<see cref="EvaluationBudget.TryEnterArgumentEvaluation"/>). Only an
-    /// argument WITHOUT a supplied cell reaches it — the direct-invocation seam of hand-built
-    /// plans (<see cref="ResolvedArgumentAlgorithm"/>). This level charges the body entry,
-    /// which takes place outside the dynamic-invocation protocol. A Model-C supply cell is
-    /// demanded directly, including by both generic and planned <c>if</c>, so
-    /// <c>A = count(A)</c>, <c>A = if(true, A, 0)</c>, <c>A = range(1, A)</c> and a loop's
-    /// initial state or count reach A through A's own property access, whose dynamic
-    /// invocation bounds the recursion. It charges no STEP, preserving the frozen step
-    /// accounting (steps count dynamic invocations and loop iterations only) and the
-    /// plain/dot work-parity pins. The level is entered through the shared
-    /// <see cref="TryEnterArgumentEvaluationLevel"/> helper and released by its
-    /// <see cref="BudgetLevel"/> (see <c>Evaluator.BudgetScopes.cs</c>).
-    /// </summary>
-    private static EvalResult<CountedResult> EvalArgumentAlgOutputCounted(
-        Algorithm algorithm,
-        EvalCtx ctx,
-        ValEnv valEnv)
-    {
-        if (TryEnterArgumentEvaluationLevel(ctx, out var level) is { } limitError)
-            return limitError;
-
-        using (level)
-        {
-            return EvalZeroArgumentDemandOutputCounted(algorithm, ctx, valEnv);
-        }
-    }
-
-    /// <summary>
     /// Evaluate an algorithm body demanded for its VALUE outside the dynamic-invocation
     /// chokepoints — the ordinary-dot <c>string</c> intrinsic's structurally resolved
-    /// receiver fallback. It re-enters an algorithm body, so it uses the same depth-only
-    /// charge as builtin argument evaluation; left uncharged, a demand-time re-entry would
+    /// receiver fallback. It re-enters an algorithm body, so it holds one depth-only
+    /// argument level (<see cref="TryEnterArgumentEvaluationLevel"/>), as the other
+    /// <c>.string</c> receiver reads do; left uncharged, a demand-time re-entry would
     /// recurse outside every budget chokepoint. A PARAMETER's value is never demanded
     /// through this funnel: its value outcome is established once, by its supplied cell's
     /// first VALUE demand, and every read reuses it (AT-MOST-ONCE ARGUMENT VALUE EVALUATION,
@@ -3435,95 +3374,39 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// Demand a builtin argument slot for its VALUE with zero explicit arguments. A slot
-    /// with a supplied cell is that cell's demand (its completed outcome is reused).
-    /// Otherwise the ONE zero-argument value-demand law (<see cref="ZeroArgumentValueDemandError"/>)
-    /// decides from the resolved algorithm's effective signature BEFORE any body is
-    /// entered — and before the depth-only argument level is entered, exactly as the
-    /// value-position arms reject before their invocation chokepoint — so a selected
-    /// <c>if</c> branch, a loop's initial state, the <c>repeat</c> count, and the
-    /// <c>atoms</c>/<c>range</c> arguments reject a parameterized algorithm exactly like
-    /// value-position access does (<c>if(true, Inc, 0)</c> with <c>Inc(x)</c> is the
-    /// property arity error, never <c>Unknown name: x</c> from inside <c>Inc</c>), while
-    /// a zero-parameter algorithm evaluates its output through the charged funnel as
-    /// before. Laziness is untouched: a slot is demanded only when the builtin selects
-    /// it, so an unselected parameterized branch is never even signature-checked.
-    /// Lean: <c>evalArgumentValueCounted</c>.
+    /// Demand a builtin argument slot for its VALUE: the demand of its supplied cell, whose
+    /// completed outcome is reused. The cell's own computation judges and reports the
+    /// written argument, so a selected <c>if</c> branch, a loop's initial state, the
+    /// <c>repeat</c> count, and the <c>atoms</c>/<c>range</c> arguments reject a
+    /// parameterized algorithm exactly like value-position access does
+    /// (<c>if(true, Inc, 0)</c> with <c>Inc(x)</c> is the property arity error, never
+    /// <c>Unknown name: x</c> from inside <c>Inc</c>). The slot holds no argument level:
+    /// <c>A = count(A)</c>, <c>A = if(true, A, 0)</c>, <c>A = range(1, A)</c> and a loop's
+    /// initial state or count reach A through A's own property access, whose dynamic
+    /// invocation bounds the recursion. Laziness is untouched: a slot is demanded only when
+    /// the builtin selects it, so an unselected parameterized branch is never even
+    /// signature-checked. Lean: <c>evalArgumentValueCounted</c> over <c>need?</c>.
     /// </summary>
-    private static EvalResult<CountedResult> EvalResolvedArgumentCounted(
-        ResolvedArgumentAlgorithm arg,
-        EvalCtx ctx,
-        ValEnv valEnv)
+    private static EvalResult<CountedResult> EvalResolvedArgumentCounted(ResolvedArgumentAlgorithm arg)
     {
-        if (arg.Cell is { } cell)
-        {
-            var result = cell.Demand();
-            return arg.Source is Expr.Param(var name) ? DemandParameter(cell, result, name, arg.Source.Span) : result;
-        }
-        if (arg.Algorithm is not { } algorithm)
-            return new EvalError.BadArity();
-        // An argument without a cell (a hand-built plan): the ONE law judges its algorithm
-        // before any body is entered, and the accepted demand evaluates it.
-        if (ZeroArgumentValueDemandError(arg.Source, algorithm) is { } rejection)
-            return rejection;
-
-        return BlameDemandedArgumentForMissingOutput(arg.Source, EvalArgumentAlgOutputCounted(algorithm, ctx, valEnv));
-    }
-
-    /// <summary>
-    /// A demanded VALUE argument with no defined output is the argument's failure, not the
-    /// callee's: a NAMED argument (`sum(L)`, `if(true, L, 0)`) is reported through the same
-    /// property context a value-position read of `L` attaches
-    /// (<see cref="WithPropertyContextOnMissingOutput{T}"/>), so the enclosing call context
-    /// renders "Property 'L' has no defined output" instead of blaming the callee, and
-    /// every OTHER written shape is blamed as the written argument it is
-    /// (<see cref="BlameWrittenArgumentForMissingOutput"/>).
-    /// </summary>
-    private static EvalResult<CountedResult> BlameDemandedArgumentForMissingOutput(
-        Expr? source,
-        EvalResult<CountedResult> result)
-    {
-        if (!result.IsError || result.Error is not EvalError.MissingOutput || source is null)
-            return result;
-
-        return source switch
-        {
-            // A BUILTIN argument slot is always a written argument, so the resolved
-            // algorithm is never deconstruction plumbing: the parser emits
-            // `Resolve($deconstruct$N)` only as the single argument of that
-            // deconstruction's own target helper, which is an Algorithm.User call.
-            Expr.Resolve(var name) => WithPropertyContextOnMissingOutput(name, source.Span, resolvedAlgorithm: null, result),
-            // A PARAMETER read in the slot (`F(a) = sum(a)` with an output-less argument):
-            // the parameter's failure, exactly as a value-position read reports it — so only
-            // when it is the argument's own (IsOwnForBlame); a nested one keeps the span only.
-            Expr.Param(var name) => result.Error is EvalError.MissingOutput missing && IsOwnForBlame(missing)
-                ? WithSpan<CountedResult>(source.Span, new EvalError.WithContext(new ParameterEvaluationContext(name), result.Error))
-                : WithSpan(source.Span, result),
-            // F5: a written block, capture, call, selection, or operator expression has no
-            // name to report. Blaming the written argument is what keeps `count({ })` from
-            // reading as though `count` itself had no output — or as though the source had
-            // been the argumentless `count()`.
-            _ => BlameWrittenArgumentForMissingOutput(source, result.Error),
-        };
+        var cell = arg.Cell;
+        var result = cell.Demand();
+        return arg.Source is Expr.Param(var name) ? DemandParameter(cell, result, name, arg.Source.Span) : result;
     }
 
     /// <summary>
     /// The algorithm a <c>while</c>/<c>repeat</c> step INVOKES: the step argument's supplied
-    /// cell's CALLABLE projection (or, for an argument without a cell, its
-    /// <see cref="ResolvedArgumentAlgorithm.Algorithm"/>), so a step forwarded through a
+    /// cell's CALLABLE projection, so a step forwarded through a
     /// parameter is the callable itself, never its demanded value — projected through the ONE
     /// invoking-slot rule (<see cref="ProjectInvokingSlot"/>) only when an iteration needs it,
     /// and positioned at the step argument. Lean: <c>projectInvokingSlot</c> over
     /// <c>invokeNeed step</c>.
     /// </summary>
     private static EvalResult<Algorithm> ProjectLoopStep(ResolvedArgumentAlgorithm step, BuiltinId loop)
-        => ProjectInvokingSlot(step.Cell, step.Algorithm, InvokingSlotRoles.Of(loop), step.Source?.Span);
+        => ProjectInvokingSlot(step.Cell, InvokingSlotRoles.Of(loop), step.Source?.Span);
 
-    private static EvalResult<Result> EvalResolvedArgument(
-        ResolvedArgumentAlgorithm arg,
-        EvalCtx ctx,
-        ValEnv valEnv)
-        => ProjectCountedValue(EvalResolvedArgumentCounted(arg, ctx, valEnv));
+    private static EvalResult<Result> EvalResolvedArgument(ResolvedArgumentAlgorithm arg)
+        => ProjectCountedValue(EvalResolvedArgumentCounted(arg));
 
     // A builtin always has output, so a missing output escaping an application is an argument's, a
     // callback's or a step's: EVERY caller nests it (`NestMissingOutput`, Q-36; Lean: inside
@@ -3555,7 +3438,7 @@ public static partial class Evaluator
 
             case (BuiltinId.@if, 3):
                 {
-                    var condR = EvalResolvedArgument(args[0], ctx, valEnv);
+                    var condR = EvalResolvedArgument(args[0]);
                     if (condR.IsError) return condR.Error;
                     // The condition must be a Boolean value: `if(1, a, b)` is a
                     // value-kind error, not a truth test. Lean: the `.ifBuiltin` arm.
@@ -3572,8 +3455,8 @@ public static partial class Evaluator
                     // `if` re-counts the chosen branch value here, exactly as a completed
                     // `while`/`repeat` re-counts its final state (MakeCheckedLoopStateResult).
                     var branchR = truth.Value
-                        ? EvalResolvedArgumentCounted(args[1], ctx, valEnv)
-                        : EvalResolvedArgumentCounted(args[2], ctx, valEnv);
+                        ? EvalResolvedArgumentCounted(args[1])
+                        : EvalResolvedArgumentCounted(args[2]);
                     if (branchR.IsError) return branchR.Error;
                     return EvalResult<CountedResult>.Ok(
                         new CountedResult(branchR.Value.Value, branchR.Value.Value.ValueCount()));
@@ -3581,7 +3464,7 @@ public static partial class Evaluator
 
             case (BuiltinId.@atoms, 1):
                 {
-                    var atomsR = EvalResolvedArgument(args[0], ctx, valEnv);
+                    var atomsR = EvalResolvedArgument(args[0]);
                     if (atomsR.IsError) return atomsR.Error;
                     // `atoms` reads the WHOLE value (issue #204): every position of every list it
                     // holds is read first, left to right and depth first.
@@ -3595,7 +3478,7 @@ public static partial class Evaluator
 
             case (BuiltinId.@range, 2):
                 {
-                    var rangeR = EvalBuiltinRangeArguments(args, ctx, valEnv);
+                    var rangeR = EvalBuiltinRangeArguments(args);
                     if (rangeR.IsError) return rangeR.Error;
 
                     // A list value is always one visible value, including `[]`.

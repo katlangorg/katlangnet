@@ -1,23 +1,22 @@
 using System.Reflection;
 using KatLang.Evaluation;
+using KatLang.TestInfrastructure;
 
 namespace KatLang.Tests;
 
 /// <summary>
-/// A HAND-BUILT <c>map</c> OR <c>filter</c> CALLBACK — an argument without a cell, the direct-invocation seam of
-/// hand-built plans (<see cref="Evaluator.ResolvedArgumentAlgorithm"/>) — gets the lazy stage a supplied callback
-/// gets (issue #204, ledger E-33). Consumer demand decides when positions are read, when the callback is used and
+/// A <c>map</c> OR <c>filter</c> CALLBACK OF A HAND-BUILT CALL — the builtin entry
+/// (<c>Evaluator.ApplyBuiltinCountedResolved</c> and its twin) applied directly to a written block supplied as a cell
+/// (<see cref="SuppliedArguments.Block"/>; <see cref="Evaluator.ResolvedArgumentAlgorithm"/>) — gets the lazy stage
+/// of issue #204 (ledger E-33). Consumer demand decides when positions are read, when the callback is used and
 /// which of its failures are observed. BUILDING the stage reads no element and uses no callback, so a callback that
 /// fails on every item still builds it, and an empty collection never uses the callback. The FIRST demand reads
 /// only the first position, and only a LATER demand exposes a later item's failure. The first position remains readable
 /// after the later failure.
-/// <para>These rows pin the C# behaviour that Lean's consumer was changed to match on 2026-12-05: Lean gives such
-/// a callback ONE cell (<c>LazyList.callbackCell</c>) and builds the same stage over it
-/// (<c>lean/KatLangArityLaws/HandBuiltCallbackStagesGuards.lean</c> runs the same rows). Before, Lean's consumer
-/// evaluated such a call EAGERLY: building it read every item and invoked the callback on each, so the second
-/// item's failure surfaced at once. Every row runs on the synchronous consumer and on its asynchronous twin, over
-/// an ordinary list and over a PENDING one (a <c>filter</c> stage's result, whose positions are found by judging
-/// candidates).</para>
+/// <para><c>lean/KatLangArityLaws/HandBuiltCallbackStagesGuards.lean</c> checks the corresponding stages for
+/// Lean's hand-built callbacks. The alias rows below exercise the CALLABLE projection of a supplied block.
+/// Every row runs on the synchronous consumer and its asynchronous twin, over an ordinary list and over a PENDING one (a <c>filter</c>
+/// stage's result, whose positions are found by judging candidates).</para>
 /// </summary>
 public sealed class HandBuiltCallbackStageTests
 {
@@ -50,10 +49,13 @@ public sealed class HandBuiltCallbackStageTests
                 : ApplySynchronous(builtin, args, _ctx, values);
         }
 
-        /// <summary>Builds <paramref name="builtin"/>'s stage over <paramref name="collection"/> with a callback without a cell.</summary>
+        /// <summary>
+        /// Builds <paramref name="builtin"/>'s stage over <paramref name="collection"/> with the written block
+        /// <paramref name="callback"/>, supplied in the row's context.
+        /// </summary>
         public async Task<Result> Stage(BuiltinId builtin, Result collection, Algorithm callback)
         {
-            var built = await Apply(builtin, Supplied(collection), HandBuilt(callback));
+            var built = await Apply(builtin, Supplied(collection), SuppliedArguments.Block(callback, _ctx));
             Assert.True(built.IsOk, built.IsError ? built.Error.ToString() : null);
             return built.Value.Value;
         }
@@ -63,7 +65,7 @@ public sealed class HandBuiltCallbackStageTests
 
         /// <summary>
         /// The source a row maps or filters: the ordinary list <c>[1, 2]</c>, or a PENDING list with the same
-        /// items — <c>filter([1, 2], KeepAll)</c>, itself a stage with a callback without a cell.
+        /// items — <c>filter([1, 2], KeepAll)</c>, itself a stage over a supplied block.
         /// </summary>
         public async Task<Result> Source(bool pending)
         {
@@ -107,11 +109,7 @@ public sealed class HandBuiltCallbackStageTests
 
     private static Algorithm RejectAll() => Callback(new Expr.BoolLiteral(false));
 
-    private static Evaluator.ResolvedArgumentAlgorithm Supplied(Result value)
-        => new(null) { Cell = NeedCell.Ready(new(value, value.ValueCount())) };
-
-    /// <summary>A callback WITHOUT a cell: the direct-invocation seam.</summary>
-    private static Evaluator.ResolvedArgumentAlgorithm HandBuilt(Algorithm callback) => new(callback);
+    private static Evaluator.ResolvedArgumentAlgorithm Supplied(Result value) => SuppliedArguments.Value(value);
 
     private static EvalError Innermost(EvalError error)
     {
@@ -226,14 +224,21 @@ public sealed class HandBuiltCallbackStageTests
         var ctx = Evaluator.EvalCtx.Empty.WithNeedEnv([("fn", NeedCell.Ready(new(new Result.Atom(7), 1)))]);
         var run = new Run(asynchronous, ctx);
         var source = await run.Source(pending);
-        var callback = new Algorithm.Alias(null, [], [], new Expr.Param("fn"));
+        var reference = new Algorithm.Alias(null, [], [], new Expr.Param("fn"));
+        // A written forwarding block has its own callable identity and forwards the item to fn.
+        var carrier = new Algorithm.Alias(null, [], [], new Expr.Param("fn")) { IsReference = false };
         foreach (var builtin in new[] { BuiltinId.map, BuiltinId.filter })
         {
-            var stage = await run.Stage(builtin, source, callback);
+            var stage = await run.Stage(builtin, source, carrier);
             var first = await run.Read(BuiltinId.first, stage);
             Assert.True(first.IsError);
             var arity = Assert.IsType<EvalError.ArityMismatch>(Innermost(first.Error));
             Assert.Equal((0, 1), (arity.Expected, arity.Actual));
+
+            var referenceStage = await run.Stage(builtin, source, reference);
+            var referenceFirst = await run.Read(BuiltinId.first, referenceStage);
+            Assert.True(referenceFirst.IsError);
+            Assert.IsType<EvalError.NotAnAlgorithm>(Innermost(referenceFirst.Error));
         }
     }
 

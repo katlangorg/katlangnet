@@ -20,38 +20,31 @@ public static partial class Evaluator
 {
     // ── Bind parameters ─────────────────────────────────────────────────────
 
+    /// <summary>
+    /// One call item of a collection builtin: the argument's supplied <see cref="Cell"/> and
+    /// written <see cref="Source"/>, the <see cref="Value"/> or <see cref="ValueError"/> its one
+    /// VALUE demand established, and <see cref="Callable"/>, the callable the slot NAMES after
+    /// a failed demand — the cell's CALLABLE projection, the identity the zero-argument
+    /// value-demand law judges (<see cref="FinishNeedCallItemDemand"/>).
+    /// Lean: <c>CallableCallItem</c> (<c>named?</c>).
+    /// </summary>
     private readonly record struct VariadicCallItem(
-        Result? Value,
-        Algorithm? Algorithm,
-        EvalError? ValueError,
+        NeedCell Cell,
         Expr? Source = null,
-        Algorithm? Callable = null,
-        NeedCell? Cell = null)
-    {
-        /// <summary>
-        /// The algorithm this item NAMES: the identity the zero-argument value-demand law
-        /// judges — the projected <see cref="Callable"/> when the item has one (a supplied
-        /// cell whose VALUE demand failed, <see cref="FinishNeedCallItemDemand"/>), otherwise
-        /// the value-side <see cref="Algorithm"/>, which a VALUE demand evaluates.
-        /// Lean: <c>CallableCallItem.named?</c>.
-        /// </summary>
-        public Algorithm? NamedAlgorithm => Callable ?? Algorithm;
-    }
+        Result? Value = null,
+        EvalError? ValueError = null,
+        Algorithm? Callable = null);
 
     /// <summary>
-    /// One argument a builtin receives. Every argument the evaluator builds is a SUPPLIED
-    /// CELL (<see cref="Cell"/>): a builtin call passes its supply
-    /// (<see cref="ResolveNeedSupply"/>, explicit spreads already opened), a builtin loop step
-    /// its state cells and a builtin callback its element cells; a VALUE slot demands the cell
-    /// and an invoking slot projects it, while <see cref="Algorithm"/> is <c>null</c>. An
-    /// argument WITHOUT a cell is the direct-invocation seam that hand-built test plans use: a
-    /// VALUE slot then demands <see cref="Algorithm"/> through the zero-argument law, and an
-    /// invoking slot calls it. Lean: <c>ResolvedArgumentAlgorithm</c>.
+    /// One argument a builtin receives: a SUPPLIED CELL (<see cref="Cell"/>). A builtin call
+    /// passes its supply (<see cref="ResolveNeedSupply"/>, explicit spreads already opened), a
+    /// builtin loop step its state cells and a builtin callback its element cells; a VALUE
+    /// slot demands the cell and an invoking slot projects it. This corresponds to Lean's
+    /// <c>ResolvedArgumentAlgorithm</c> with <c>need?</c> set. Lean's fixtures and proof
+    /// layers also use the case with <c>need? := none</c>.
     /// </summary>
-    internal readonly record struct ResolvedArgumentAlgorithm(Algorithm? Algorithm)
+    internal readonly record struct ResolvedArgumentAlgorithm(NeedCell Cell)
     {
-        internal NeedCell? Cell { get; init; }
-
         /// <summary>
         /// The argument's WRITTEN slot at this call, recorded from the supply formation
         /// (<see cref="ResolveNeedSupply"/> — the slot as written; for a transported collector

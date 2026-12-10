@@ -143,7 +143,7 @@ public class DistinctSetSizingTests
         Assert.True(referenceBudget.ConsumedStructuralWorkUnits > 0);
 
         var ctx = Evaluator.EvalCtx.Empty;
-        var result = Apply(BuiltinId.distinct, [new(null) { Cell = NeedCell.Ready(new(collection, 1)) }], ctx, []);
+        var result = Apply(BuiltinId.distinct, [new(NeedCell.Ready(new(collection, 1)))], ctx, []);
         Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : null);
         var kept = Assert.IsType<Result.ListValue>(result.Value.Value).Items;
         Assert.Equal(expected.Count, kept.Count);

@@ -1,5 +1,6 @@
 using KatLang.Evaluation;
 using KatLang.Optimizations.Sequences;
+using KatLang.TestInfrastructure;
 
 namespace KatLang.Tests;
 
@@ -439,7 +440,7 @@ public class SequencePipelineDispatchTests
             {
                 callbacks.Add($"resolve-args@{budget.CurrentDepth}");
                 return EvalResult<IReadOnlyList<Evaluator.ResolvedArgumentAlgorithm>>.Ok(
-                    [new Evaluator.ResolvedArgumentAlgorithm(predicate)]);
+                    [SuppliedArguments.Block(predicate, ctx)]);
             },
             ResolveAlgorithm: _ =>
             {
