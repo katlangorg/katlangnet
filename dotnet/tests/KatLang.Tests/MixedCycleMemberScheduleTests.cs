@@ -516,19 +516,21 @@ public sealed class MixedCycleMemberScheduleTests(ITestOutputHelper output)
 
     /// <summary>
     /// Each schedule admits at its exact operation charge and refuses one unit below. The closed chain keeps its charge.
-    /// In the small cycles, reference order changes settlement by two fewer frames or four more.
+    /// In the small cycles, reference order changes settlement by two fewer frames or six more. Until 2026-12-10 the
+    /// second cycle took four more: the walk that keyed every reference by its content and walked every direct term
+    /// once per vertex (<see cref="ExposureQualifiedRouteTests.FormerWalk{T}"/>) still does, with the same metadata.
     /// </summary>
     [Theory]
-    [InlineData(0)]
-    [InlineData(-2)]
-    [InlineData(4)]
-    public void EachSchedule_AdmitsAtItsOwnCharge_AndRefusesOneUnitBelow(int frameDelta)
+    [InlineData(0, 0)]
+    [InlineData(-2, -2)]
+    [InlineData(6, 4)]
+    public void EachSchedule_AdmitsAtItsOwnCharge_AndRefusesOneUnitBelow(int frameDelta, int formerFrameDelta)
     {
         var source = frameDelta switch
         {
             0 => ClosedChain(48),
             -2 => "F(p) = {\n A = C\n B = p + F.B + A\n C = F.A + B\n B\n}\nF(1)",
-            4 => "F(p) = {\n D = C + p\n C = F.B + B\n B = F.D + C + B + F.B\n D\n}\nF(1)",
+            6 => "F(p) = {\n D = C + p\n C = F.B + B\n B = F.D + C + B + F.B\n D\n}\nF(1)",
             _ => throw new ArgumentOutOfRangeException(nameof(frameDelta)),
         };
         var ranked = Parse(source);
@@ -537,6 +539,12 @@ public sealed class MixedCycleMemberScheduleTests(ITestOutputHelper output)
         Assert.Equal(ranked.Diagnostics, discovered.Diagnostics);
         Assert.Equal(discovered.Metadata, ranked.Metadata);
         Assert.Equal(discovered.Observations.RequiredAncestorSettlementFrames + frameDelta, ranked.Observations.RequiredAncestorSettlementFrames);
+        var (formerRanked, formerDiscovered) = ExposureQualifiedRouteTests.FormerWalk(() => (Parse(source), Discovery(() => Parse(source))));
+        Assert.Equal(ranked.Metadata, formerRanked.Metadata);
+        Assert.Equal(ranked.Metadata, formerDiscovered.Metadata);
+        Assert.Equal(formerDiscovered.Observations.RequiredAncestorSettlementFrames + formerFrameDelta, formerRanked.Observations.RequiredAncestorSettlementFrames);
+        output.WriteLine($"frames: ranked {ranked.Observations.RequiredAncestorSettlementFrames}, discovery order {discovered.Observations.RequiredAncestorSettlementFrames}; "
+            + $"former walk {formerRanked.Observations.RequiredAncestorSettlementFrames} and {formerDiscovered.Observations.RequiredAncestorSettlementFrames}");
 
         long Run(long? limit)
         {

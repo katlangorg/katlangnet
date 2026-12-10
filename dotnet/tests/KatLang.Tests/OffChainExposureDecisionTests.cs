@@ -272,12 +272,13 @@ public sealed class OffChainExposureDecisionTests
     /// read declared before an all-to-all component took the component from 184 / 692 / 1,520 frames (4 / 8 / 12
     /// libraries) to 831 / 29,091 / 229,287. It now costs the two frames it costs when declared after the component, and
     /// the component is completed by its equations in both orders. The metadata of the libraries is the same in all three
-    /// programs.
+    /// programs. (Since 2026-12-10 the component itself takes 180 / 680 / 1,500 frames, 4 / 12 / 20 fewer: the writes
+    /// of one reference share one settlement key.)
     /// </summary>
     [Theory]
-    [InlineData(4, 184, 186, 6)]
-    [InlineData(8, 692, 694, 14)]
-    [InlineData(12, 1_520, 1_522, 22)]
+    [InlineData(4, 180, 182, 6)]
+    [InlineData(8, 680, 682, 14)]
+    [InlineData(12, 1_500, 1_502, 22)]
     public void AnUnrelatedOffChainRead_CostsItsOwnFrames_WhereverItIsDeclared(int libraries, long none, long withRead, long completions)
     {
         var plain = Parse(ComponentWithUnrelatedOffChainRead(libraries, "none"));

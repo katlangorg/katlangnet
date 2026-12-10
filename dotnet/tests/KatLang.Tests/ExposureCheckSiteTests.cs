@@ -389,7 +389,6 @@ public sealed class ExposureCheckSiteTests(ITestOutputHelper output)
         var expected = OffChainExposureDecisionTests.AssertEveryModeAgrees(source);
         var production = OffChainExposureDecisionTests.Parse(source).Observations;
         Assert.True(production.SettlementAbsenceTests > 0 || shape == "component-after-read");
-        var refused = 0;
         foreach (var (name, seam) in new (string, AsyncLocal<bool>)[]
         {
             ("components per path", PropertyExposureResolver.ComponentSettlementsPerPathForTesting),
@@ -397,25 +396,30 @@ public sealed class ExposureCheckSiteTests(ITestOutputHelper output)
             ("seed parts folded", PropertyExposureResolver.SeedPartsFoldedForTesting),
             ("live settlements per run", PropertyExposureResolver.LiveSettlementsPerRunForTesting),
             ("open walks per reader", PropertyExposureResolver.OpenWalksPerReaderForTesting),
+            ("reference keys by content", PropertyExposureResolver.ReferenceKeysByContentForTesting),
+            ("twin writes cut at once", PropertyExposureResolver.TwinWritesCutAtOnceForTesting),
+            ("second writes nested", PropertyExposureResolver.SecondWritesNestedForTesting),
+            ("site settlements per run", PropertyExposureResolver.SiteSettlementsPerRunForTesting),
+            ("component terms per vertex", PropertyExposureResolver.ComponentTermsPerVertexForTesting),
         })
         {
             var observations = new FrontEndTraversalObservations();
             var parsed = With(seam, () => Parser.ParseObserved(source, options: null, observations));
-            if (parsed.Diagnostics.Any(diagnostic => diagnostic.Code == DiagnosticCode.StaticStructureLimitExceeded))
-            {
-                // The former walk does not fit the work bound here: a resource refusal, no completed metadata to compare.
-                Assert.Equal("components per path", name);
-                refused++;
-                output.WriteLine($"{shape}, {name}: refused by the work bound (production {production.RequiredAncestorSettlementFrames} frames)");
-                continue;
-            }
-
             Assert.Empty(parsed.Diagnostics);
             Assert.True(expected == ExposureSettlementFrameChargeTests.Metadata(parsed.Root), $"{shape}, {name}: the metadata differs from production's");
             output.WriteLine($"{shape}, {name}: frames {observations.RequiredAncestorSettlementFrames} (production {production.RequiredAncestorSettlementFrames})");
         }
 
-        Assert.Equal(shape == "component-after-read" ? 1 : 0, refused);
+        if (shape == "component-after-read")
+        {
+            // The per-path walk as it was until 2026-12-10, every write of a reference a settlement key of its own, does
+            // not fit the work bound here: a resource refusal, no completed metadata to compare. Under one key per
+            // resolution (QUALIFIED ROUTES) it fits, and is compared above like every other.
+            var former = ExposureQualifiedRouteTests.FormerWalk(() => With(PropertyExposureResolver.ComponentSettlementsPerPathForTesting,
+                () => Parser.ParseObserved(source, options: null, new FrontEndTraversalObservations())));
+            Assert.Contains(former.Diagnostics, diagnostic => diagnostic.Code == DiagnosticCode.StaticStructureLimitExceeded);
+        }
+
         switch (shape)
         {
             case "component-after-read" or "component-with-read":

@@ -91,6 +91,42 @@ internal static class PropertyExposureResolver
     /// </summary>
     internal static readonly AsyncLocal<bool> PathPartsFoldedForTesting = new();
 
+    /// <summary>
+    /// TEST SEAM (<c>ExposureQualifiedRouteTests</c>): while set on the calling flow, a reference's settlement is keyed by
+    /// its CONTENT, its own bound owners included, as it was until December 2026 (<c>PendingResolution</c>, ONE KEY PER
+    /// RESOLUTION): two writes of one reference that bind different owners are settled apart even under the same bound
+    /// owners, the former walk every resolution-keyed settlement must equal. Never set by production code.
+    /// </summary>
+    internal static readonly AsyncLocal<bool> ReferenceKeysByContentForTesting = new();
+
+    /// <summary>
+    /// TEST SEAM (<c>ExposureQualifiedRouteTests</c>): while set on the calling flow, another write of a reference whose
+    /// settlement is in progress is a cycle cut at once (<c>PendingResolution</c>, THE SECOND WRITE): the one walk such a
+    /// write is given is not taken, the control that shows what that walk keeps whole. Never set by production code.
+    /// </summary>
+    internal static readonly AsyncLocal<bool> TwinWritesCutAtOnceForTesting = new();
+
+    /// <summary>
+    /// TEST SEAM (<c>ExposureQualifiedRouteTests</c>): while set on the calling flow, a second write is walked also while
+    /// another reference's second write is being walked (<c>PendingResolution</c>, THE SECOND WRITE), one per reference
+    /// in progress: the control that shows what the walks cost inside one another. Never set by production code.
+    /// </summary>
+    internal static readonly AsyncLocal<bool> SecondWritesNestedForTesting = new();
+
+    /// <summary>
+    /// TEST SEAM (<c>ExposureQualifiedRouteTests</c>): while set on the calling flow, no SITE SETTLEMENT is kept
+    /// (<c>PendingResolution</c>): a whole reference settlement that depends on its site is reused only inside its own Run,
+    /// the former walk every kept site settlement must equal. Never set by production code.
+    /// </summary>
+    internal static readonly AsyncLocal<bool> SiteSettlementsPerRunForTesting = new();
+
+    /// <summary>
+    /// TEST SEAM (<c>ExposureQualifiedRouteTests</c>): while set on the calling flow, a component's equation discovery
+    /// keeps no DIRECT TERM (<c>PendingResolution.ComponentEquations</c>): every vertex walks each reference it holds
+    /// again, the former discovery every kept direct term must equal. Never set by production code.
+    /// </summary>
+    internal static readonly AsyncLocal<bool> ComponentTermsPerVertexForTesting = new();
+
     // Exercises saturation of the new reuse tables on small programs.
     internal static readonly AsyncLocal<int?> ResidualCacheCapacityForTesting = new();
 
@@ -2287,6 +2323,82 @@ internal static class PropertyExposureResolver
             internal long RetainedWeight(Settled settled) => SettlementShare.RetainedWeight(SeedKey, settled);
         }
 
+        /// <summary>
+        /// The site settlements this resolution keeps (<see cref="SiteSettlementTable"/>); a component discovery reads its
+        /// resolution's (<c>PendingResolution.SolveComponent</c>).
+        /// </summary>
+        internal SiteSettlementTable Sites { get; init; } = new();
+
+        /// <summary>
+        /// A site settlement's key: the reference's key text by content (its resolution key, <c>PendingResolution</c>,
+        /// ONE KEY PER RESOLUTION), both scopes by reference, the bound owners by content.
+        /// </summary>
+        internal readonly record struct SiteKey(string Reference, SummaryScope Level, SummaryScope Site, BoundOwnerSet? Bound);
+
+        /// <summary>
+        /// SITE SETTLEMENTS (December 2026, approved by the owner on December 10 2026; implementation only, no classification,
+        /// requirement, diagnostic or Lean rule):
+        /// the whole settlement of a REFERENCE at a level, from an EXACT site, under exact bound owners, with the record of
+        /// what it read (<see cref="Settled"/>), where the share keeps none of it: a settlement that depends on its site
+        /// (a lookup landed below its level) has no entry there, because the share's key names no site. Kept for the
+        /// resolution only when it read no summary of a level in progress and saw no view at two versions; served while
+        /// its views stand. The key names the site, as a path part's does (<see cref="PathParts"/>), so what the settlement
+        /// found absent from that site's chain, and where its lookups landed, is the same for every asker of the key: the
+        /// record is kept and weighed with it, and refuses nothing here. An entry's weight is what the share charges a
+        /// settlement of the reference that computed it (<see cref="RetainedWeight"/>, the key text at that reference's
+        /// <see cref="SummaryReference.StableContentKeyLength"/>, never less than the text this key retains); the table
+        /// stops keeping at the capacity its caller gives, and what it then does not keep is settled again, as before.
+        /// </summary>
+        internal sealed class SiteSettlementTable
+        {
+            private Dictionary<SiteKey, (Settled Settled, long Weight)>? _kept;
+
+            /// <summary>The combined weight of the kept settlements.</summary>
+            internal long Retained { get; private set; }
+
+            /// <summary>The kept settlements.</summary>
+            internal int Count => _kept?.Count ?? 0;
+
+            /// <summary>
+            /// The settlement kept for <paramref name="key"/> while every view it consulted stands; one whose view has
+            /// changed is dropped (<paramref name="stale"/>), and the key is then settled again.
+            /// </summary>
+            internal bool TryGet(SiteKey key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Settled? settled, out bool stale)
+            {
+                settled = null;
+                stale = false;
+                if (_kept is null || !_kept.TryGetValue(key, out var kept))
+                    return false;
+                if (!kept.Settled.ViewsStand())
+                {
+                    _kept.Remove(key);
+                    Retained -= kept.Weight;
+                    stale = true;
+                    return false;
+                }
+
+                settled = kept.Settled;
+                return true;
+            }
+
+            /// <summary>
+            /// Keeps <paramref name="settled"/> for <paramref name="key"/>, whose key text weighs
+            /// <paramref name="referenceLength"/>, unless the key is kept already or the table would pass
+            /// <paramref name="capacity"/>.
+            /// </summary>
+            internal bool Keep(SiteKey key, Settled settled, long referenceLength, long capacity)
+            {
+                if (settled.ReadLive || settled.InconsistentViews)
+                    throw new InvalidOperationException("Only a settlement that read no live summary and saw each view at one version is kept for its site.");
+                var weight = RetainedWeight(new Key(key.Reference, key.Level, key.Bound, referenceLength), settled);
+                if (Retained + weight > capacity || _kept?.ContainsKey(key) == true)
+                    return false;
+                (_kept ??= []).Add(key, (settled, weight));
+                Retained += weight;
+                return true;
+            }
+        }
+
         private Dictionary<PropertyDependencyGraphBuilder.SummarySeed, bool>? _unboundReferenceParts;
         private Dictionary<PropertyDependencyGraphBuilder.SummarySeed, bool>? _referenceFreeParts;
         private Dictionary<PropertyDependencyGraphBuilder.SummarySeed, bool>? _expansionStableParts;
@@ -2536,7 +2648,13 @@ internal static class PropertyExposureResolver
 
         // The settlements in progress, each with its frame: a reference met again while its own settlement runs is a
         // cycle cut, and the frame says how far out the cut reaches (Frame.OutermostCut).
-        private readonly Dictionary<SettlementKey, Frame> _inProgress = [];
+        private readonly Dictionary<SettlementKey, InProgress> _inProgress = [];
+
+        /// <summary>
+        /// A reference settlement in progress: its frame, the write being settled, and whether it is the one walk given
+        /// to another write of a reference already in progress (THE SECOND WRITE).
+        /// </summary>
+        private readonly record struct InProgress(Frame Frame, PendingReference Write, bool SecondWrite);
         private readonly record struct SeedSite(PropertyDependencyGraphBuilder.SummarySeed Seed, SummaryScope Level, SummaryScope Site);
         private readonly Dictionary<SeedSite, Frame> _firstSeed = [];
         private bool _triedEquations;
@@ -2554,31 +2672,107 @@ internal static class PropertyExposureResolver
         // selects every edge. A discarded result, a live read or a changing view disqualifies the graph. At an
         // edge the child's union is a variable, initially empty. A vertex names its exact site, so what a direct
         // term found absent from that site's chain is part of the union's record and disqualifies nothing.
+        //
+        // DIRECT TERMS (December 2026; implementation only). A reference's direct settlement that read a seed is kept in
+        // no table of the discovery's Runs (ResolveReference: a cached result would hide its edges), so every vertex that
+        // holds the reference walked it again: the members of a qualified route that each write the route walked the whole
+        // route once per member, the square of its length per discovery. The discovery now keeps such a settlement for
+        // its exact key (reference, level, site, bound owners) as a TERM: a node of the graph of its own, read by the
+        // vertex or the enclosing term that computed it and by each one that asks the key again, and reading the seeds
+        // and terms its own walk met. A later frame of the key takes the term's result and record and adds ONE reader;
+        // it counts as an edge where it is taken (Edges), so a C1 trial or an enclosing direct result that holds it is
+        // treated exactly as if it had walked those edges again. The vertices that reach the entry are the same: a path
+        // through a term stands for the edges the walk would have recorded for each of its readers. Every vertex of one
+        // discovery is settled inside one synchronous Run of the resolution, under the same summaries, views and kept
+        // settlements, so the key's direct settlement is the same computation for each of them; a reference met while
+        // its own settlement runs disqualifies the graph before any term of that cycle is kept.
+        // ComponentTermsPerVertexForTesting is the former discovery.
         private sealed class ComponentEquations
         {
             public readonly List<SeedSite> Vertices = [];
-            private readonly Dictionary<SeedSite, List<SeedSite>> _readers = [];
+            // The nodes of the graph, each with the nodes that read it: a vertex (its seed site) or a term (no site).
+            private readonly List<List<int>> _readers = [];
+            private readonly List<SeedSite?> _sites = [];
+            private readonly Dictionary<SeedSite, int> _vertices = [];
+            private Dictionary<SettlementKey, (SettlementShare.Settled Settled, int Node)>? _terms;
+            // The direct reference settlements in progress, innermost last: -1 until one reads a seed or a term.
+            private readonly List<int> _recording = [];
+            private int _current;
             private readonly HashSet<BoundOwnerSet> _extensions = new(ReferenceEqualityComparer.Instance);
-            public SeedSite Current;
             public int Edges;
             public bool Disqualified;
 
-            public List<SeedSite> Add(SeedSite site)
+            /// <summary>The node of <paramref name="site"/>, a vertex the discovery explores once.</summary>
+            public int Add(SeedSite site)
             {
-                if (_readers.TryGetValue(site, out var readers))
-                    return readers;
-                readers = [];
-                _readers.Add(site, readers);
+                if (_vertices.TryGetValue(site, out var node))
+                    return node;
+                node = Node(site);
+                _vertices.Add(site, node);
                 Vertices.Add(site);
-                return readers;
+                return node;
+            }
+
+            private int Node(SeedSite? site)
+            {
+                _readers.Add([]);
+                _sites.Add(site);
+                return _readers.Count - 1;
+            }
+
+            /// <summary>The edges recorded from here on are <paramref name="site"/>'s own, until a term begins.</summary>
+            public void Explore(SeedSite site) => _current = _vertices[site];
+
+            // Whoever reads what is met now: the innermost direct settlement in progress, made a node when it first
+            // reads, or else the vertex being explored.
+            private int Reader()
+            {
+                if (_recording.Count == 0)
+                    return _current;
+                var term = _recording[^1];
+                if (term < 0)
+                    _recording[^1] = term = Node(null);
+                return term;
             }
 
             public void Edge(SeedSite site, BoundOwnerSet? added)
             {
                 Edges++;
-                Add(site).Add(Current);
+                _readers[Add(site)].Add(Reader());
                 if (added is not null)
                     _extensions.Add(added);
+            }
+
+            /// <summary>A direct reference settlement begins: what it meets is recorded as its own (<see cref="EndTerm"/>).</summary>
+            public void BeginTerm() => _recording.Add(-1);
+
+            /// <summary>
+            /// The innermost direct reference settlement ends: its node when it read a seed or a term, which whoever ran
+            /// it then reads, or -1 when it read none (it is then an ordinary result of its Run).
+            /// </summary>
+            public int EndTerm()
+            {
+                var term = _recording[^1];
+                _recording.RemoveAt(_recording.Count - 1);
+                if (term >= 0)
+                    _readers[term].Add(Reader());
+                return term;
+            }
+
+            /// <summary>Keeps the completed direct settlement of <paramref name="key"/> with the node that holds what it read.</summary>
+            public void KeepTerm(SettlementKey key, SettlementShare.Settled settled, int node)
+                => (_terms ??= []).TryAdd(key, (settled, node));
+
+            /// <summary>The kept direct settlement of <paramref name="key"/>, read from here on by whoever asks: one edge.</summary>
+            public bool TryTerm(SettlementKey key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SettlementShare.Settled? settled)
+            {
+                settled = null;
+                if (_terms is null || !_terms.TryGetValue(key, out var term))
+                    return false;
+                Edges++;
+                _readers[term.Node].Add(Reader());
+                settled = term.Settled;
+                return true;
             }
 
             public SolvedComponent? Complete(SeedSite root, SettlementShare.Settled union, CancellationToken cancellationToken)
@@ -2594,15 +2788,23 @@ internal static class PropertyExposureResolver
 
                 // Every vertex is reachable from root. Exactly those which also reach root have
                 // its entire reachable union. The remaining vertices contribute only as dependencies.
-                var stack = new Stack<SeedSite>();
+                // A term on the way is no member: it stands for the edges of the vertices that read it.
+                var stack = new Stack<int>();
+                var reached = new bool[_readers.Count];
                 var members = new HashSet<SeedSite> { root };
-                stack.Push(root);
+                var rootNode = _vertices[root];
+                reached[rootNode] = true;
+                stack.Push(rootNode);
                 while (stack.TryPop(out var next))
                     foreach (var reader in _readers[next])
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        if (members.Add(reader))
-                            stack.Push(reader);
+                        if (reached[reader])
+                            continue;
+                        reached[reader] = true;
+                        if (_sites[reader] is { } site)
+                            members.Add(site);
+                        stack.Push(reader);
                     }
                 return new(members, union);
             }
@@ -2618,18 +2820,22 @@ internal static class PropertyExposureResolver
         // (CheckSite), and the union's record holds what every direct term found absent from its own site's
         // chain. A member's frame takes that record with its own site, so the share answers it elsewhere only
         // where the whole record holds (SettlementShare, THE ABSENCE RECORD). The discovery keeps nothing of
-        // its own (a share of capacity 0); it reads the resolution's check-site indexes.
+        // its own beyond its terms (a share of capacity 0); it reads the resolution's check-site indexes and its
+        // site settlements (SITE SETTLEMENTS): a kept whole settlement of a reference's exact key is the least
+        // solution of everything that reference reaches, so it is a direct term with no edge, and the seeds
+        // below it are not explored again.
         private SolvedComponent? SolveComponent(SeedSite entry, BoundOwnerSet? bound)
         {
             var equations = new ComponentEquations();
-            var directShare = new SettlementShare(null, capacity: 0) { CheckSites = shared.CheckSites };
+            var directShare = new SettlementShare(null, capacity: 0) { CheckSites = shared.CheckSites, Sites = shared.Sites };
             var direct = new PendingResolution(memos, sets, levelInProgress, directShare,
                 ledger, cancellationToken) { _collecting = equations };
             var record = new Frame(memos.Observations);
             equations.Add(entry);
             for (var i = 0; i < equations.Vertices.Count; i++)
             {
-                var site = equations.Current = equations.Vertices[i];
+                var site = equations.Vertices[i];
+                equations.Explore(site);
                 direct.ChargeFrame();
                 memos.Observations?.RecordRequiredAncestorSettlementFrame(site.Seed);
                 var frame = new Frame(memos.Observations) { Site = site.Site };
@@ -2645,9 +2851,11 @@ internal static class PropertyExposureResolver
             return !union.InconsistentViews && union.ViewsStand() ? equations.Complete(entry, union, cancellationToken) : null;
         }
 
-        // Unlike anchoring, settlement reads live equations. A complete result that read one, or that depends
-        // on its site, is reused only inside ONE synchronous Run; the run's share keeps the others, and
-        // _liveOpenWalks the level's own open walks.
+        // Unlike anchoring, settlement reads live equations. These caches answer every complete result inside ONE
+        // synchronous Run under its exact key, site included. Beyond the Run the share keeps a result that read no
+        // live equation and answers every site; _liveOpenWalks and the live settlements keep the level's live ones
+        // for its solve; and the site table (SITE SETTLEMENTS) and the path parts keep a whole result that depends
+        // on its site, for that site only (owner decision of December 10 2026 for reference settlements).
         private readonly Dictionary<SettlementKey, SettlementShare.Settled> _completed = [];
         private readonly Dictionary<SeedSettlementKey, SettlementShare.Settled> _completedSeeds = [];
 
@@ -2695,6 +2903,13 @@ internal static class PropertyExposureResolver
         private readonly bool _liveSettlements = !LiveSettlementsPerRunForTesting.Value;
         private readonly bool _seedParts = !SeedPartsFoldedForTesting.Value;
         private readonly bool _pathParts = !PathPartsFoldedForTesting.Value && shared.KeepsSettlements;
+        private readonly bool _resolutionKeys = !ReferenceKeysByContentForTesting.Value;
+        private readonly bool _walkSecondWrite = !ReferenceKeysByContentForTesting.Value && !TwinWritesCutAtOnceForTesting.Value;
+        private readonly bool _nestSecondWrites = SecondWritesNestedForTesting.Value;
+        // The second-write walks in progress in the Run (THE SECOND WRITE): one at most, unless the seam nests them.
+        private int _secondWrites;
+        private readonly bool _siteSettlements = !SiteSettlementsPerRunForTesting.Value && shared.KeepsSettlements;
+        private readonly bool _componentTerms = !ComponentTermsPerVertexForTesting.Value;
         private readonly long _residualCapacity = ResidualCacheCapacityForTesting.Value ?? SettlementShare.DefaultCapacity;
         // The next discovery index of the Run in progress (Frame.Index).
         private int _nextIndex;
@@ -3714,6 +3929,8 @@ internal static class PropertyExposureResolver
                             else if (!frame.RunsUnbound && frame.ShareKey is { } liveKey && settled.ReadLive && settled.LiveReadsKnown
                                 && !settled.OwnerOffChain && settled.AnswersEverySite(liveKey.Level))
                                 KeepLiveSettlement(liveKey, settled);
+                            else if (frame.CacheKey is { } siteKey && frame.ShareKey is { } weighed)
+                                KeepSiteSettlement(siteKey, settled, weighed.ContentLength);
                         }
 
                         if (frames.TryPeek(out var enclosing))
@@ -4038,26 +4255,63 @@ internal static class PropertyExposureResolver
                 boundOwners = BoundOwnerSet.With(boundOwners, pending.BoundOwners, memos.Observations);
                 self.OwnOwners = pending.BoundOwners;
             }
-            var key = new SettlementKey(pending.ContentKey, level, site, boundOwners);
+            // ONE KEY PER RESOLUTION (December 2026; implementation only). Within a resolution the reference is named by its
+            // RESOLUTION key — origin, open-path flag, selection, head and members — and no longer by its content, which
+            // adds the owners it binds itself. Those owners are already part of `boundOwners`, the bound part of the key,
+            // and nothing below reads them apart from that set: two WRITES of one reference that bind different owners
+            // and arrive under the same bound owners are one computation, with one result and one record (the footprint a
+            // frame hands its reader is translated by the reader's frame, from that frame's own OwnOwners). Until then
+            // they were settled apart: a member of a qualified route that writes the route again binds one owner fewer
+            // than the member around it, so a route of k members was walked once per member in every settlement, and a
+            // write met while another write's settlement of the same route ran was no cycle cut, however many writes
+            // were in progress already. Now a completed settlement answers every write of its key, and a write met while
+            // another write's settlement of the key runs is walked once more at most (THE SECOND WRITE, below). The
+            // share's key is unchanged (the content key, SettlementShare.Key): it answers across bound owners by
+            // footprint, which is recorded per content. ReferenceKeysByContentForTesting is the former walk.
+            var key = new SettlementKey(_resolutionKeys ? pending.ResolutionKey : pending.ContentKey, level, site, boundOwners);
             var shareKey = new SettlementShare.Key(pending, level, boundOwners);
             if (shared.TryGet(shareKey, out var settled, site) || _completed.TryGetValue(key, out settled)
+                || TryKeptSiteSettlement(key, out settled)
                 || (self.RunsUnbound ? TryLiveOpenWalks(key, out settled) : TryLiveSettlement(shareKey, out settled)))
             {
                 self.Reuse(settled, this);
                 yield break;
             }
+            var secondWrite = false;
             if (_inProgress.TryGetValue(key, out var inProgress))
             {
-                if (_collecting is not null)
-                    _collecting.Disqualified = true;
-                self.OutermostCut = Math.Min(self.OutermostCut, inProgress.Index);
-                self.Result = default;
-                yield break;
+                // The key's settlement is in progress. The SAME write met again is a cycle cut, as it always was.
+                // THE SECOND WRITE: another write of the reference (other own owners, the same bound owners) is walked
+                // ONCE more, as every write was until December 2026, and is in progress in its turn; any write of the key
+                // met while it runs is cut at it. ONE AT A TIME: while a second write is being walked in this Run, the
+                // second write of any other reference is cut at its first. Walk or cut, the settlement is the same: a
+                // walk is what every write had, and a cut names the settlement in progress of the very key. They differ
+                // in what stays whole and in what is walked twice.
+                // A cut reaches out to the frame it names: every settlement between the two writes is partial until the
+                // FIRST completes, where the second write's own walk usually closes its cycle at a frame in between and
+                // leaves that frame whole, kept for the top-level settlements that follow (TwinWritesCutAtOnceForTesting
+                // cuts every second write: 1,065 of 29,250 corpus programs then took more frames than the former walk, by
+                // up to 93%). A walk repeats what its reference reaches, and walks inside one another repeat it once per
+                // reference around them (SecondWritesNestedForTesting walks them all: 267 programs took more frames, the
+                // largest 134,145 more over 1,171,545). One walk at a time: 179 programs, the largest 67,766 more over
+                // 1,047,098 and no other more than 2,042. One walk is enough to bound a route: its k writes were k
+                // nested walks.
+                secondWrite = _walkSecondWrite && !inProgress.SecondWrite && (_secondWrites == 0 || _nestSecondWrites)
+                    && !ReferenceEquals(inProgress.Write, pending)
+                    && !string.Equals(inProgress.Write.ContentKey, pending.ContentKey, StringComparison.Ordinal);
+                if (!secondWrite)
+                {
+                    if (_collecting is not null)
+                        _collecting.Disqualified = true;
+                    self.OutermostCut = Math.Min(self.OutermostCut, inProgress.Frame.Index);
+                    self.Result = default;
+                    yield break;
+                }
             }
 
             // The key's settlement completed PARTIAL earlier in this Run and its component is still being settled: it is
             // taken as it is, and this meeting is cut where it was cut (COMPONENT SETTLEMENTS). The key is exact, as in
-            // progress: the same content, level, site and bound owners.
+            // progress: the same reference, level, site and bound owners.
             // A kept settlement whose result an enclosing settlement discarded answers only the unbound open walks
             // (C1): this meeting is partial, so C1 does not take it and discards its result as well.
             if (_partial.TryGetValue(key, out var partial) && (!partial.Discarded || self.RunsUnbound))
@@ -4066,11 +4320,23 @@ internal static class PropertyExposureResolver
                 yield break;
             }
 
-            _inProgress.Add(key, self);
+            // A discovery's kept direct settlement of this exact key, with the seeds it reads (DIRECT TERMS).
+            if (Terms is { } kept && kept.TryTerm(key, out var term))
+            {
+                memos.Observations?.RecordSettlementComponentTermReuse();
+                self.Reuse(term, this);
+                yield break;
+            }
+
+            _inProgress[key] = new(self, pending, secondWrite);
+            if (secondWrite)
+                _secondWrites++;
             self.CacheKey = key;
             self.ShareKey = shareKey;
             self.Bound = boundOwners;
             var edgesAtEntry = _collecting?.Edges;
+            var completed = false;
+            Terms?.BeginTerm();
 
             try
             {
@@ -4092,6 +4358,7 @@ internal static class PropertyExposureResolver
                     if (unbound.IsWhole && unbound.AnswersEverySite(opening))
                     {
                         self.Result = unbound.Result;
+                        completed = true;
                         yield break;
                     }
 
@@ -4103,18 +4370,72 @@ internal static class PropertyExposureResolver
                 published.Body = ResolvePublishedReference(published, pending, level, site, boundOwners);
                 yield return published;
                 self.Result = published.Result;
+                completed = true;
             }
             finally
             {
-                _inProgress.Remove(key);
+                if (secondWrite)
+                {
+                    _secondWrites--;
+                    _inProgress[key] = inProgress;
+                }
+                else
+                    _inProgress.Remove(key);
                 // During discovery an edge represents another seed's unknown union. A cached direct
-                // result containing such a term would hide the edge if a later C1 trial read it.
+                // result containing such a term would hide the edge if a later C1 trial read it: the
+                // discovery keeps it as a term instead, which is an edge wherever it is taken (DIRECT TERMS).
+                // Every frame this one ran has completed and been absorbed, so its record is final here.
+                var node = Terms?.EndTerm() ?? -1;
                 if (_collecting is { } collecting && collecting.Edges != edgesAtEntry)
                 {
                     self.CacheKey = null;
                     self.ShareKey = null;
+                    if (node >= 0 && completed && !collecting.Disqualified && self.IsWhole && !self.ReadLive)
+                        collecting.KeepTerm(key, self.Complete(), node);
                 }
             }
+        }
+
+        // The discovery this resolution collects equations for, when it keeps direct terms (DIRECT TERMS).
+        private ComponentEquations? Terms => _componentTerms ? _collecting : null;
+
+        /// <summary>
+        /// SITE SETTLEMENTS: the settlement kept for <paramref name="key"/>'s exact reference, level, site and bound owners
+        /// (<see cref="SettlementShare.SiteSettlementTable"/>), while its views stand. It completed whole, read no summary
+        /// of a level in progress and saw each view at one version: computed again, here or in a later top-level
+        /// settlement of the resolution, the key reads the same static facts, completed summaries and whole settlements
+        /// from the same site under the same bound owners, and so has the same result and record. The frame that takes it
+        /// is charged like every frame; it settles nothing below itself.
+        /// </summary>
+        private bool TryKeptSiteSettlement(SettlementKey key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SettlementShare.Settled? settled)
+        {
+            settled = null;
+            if (!_siteSettlements)
+                return false;
+            var found = shared.Sites.TryGet(new(key.Key, key.Level, key.Site, key.Bound), out settled, out var stale);
+            if (stale)
+                memos.Observations?.RecordSettlementSiteStaleView();
+            if (found)
+                memos.Observations?.RecordSettlementSiteReuse();
+            return found;
+        }
+
+        /// <summary>
+        /// SITE SETTLEMENTS: keeps a reference's whole settlement that the share, the level's open walks and its live
+        /// settlements did not take, under its exact key, when it read no summary of a level in progress and its views are
+        /// consistent and stand — a settlement that depends on its site, which the share's key does not name. Until
+        /// December 2026 such a settlement was reused only inside its Run, so every later top-level settlement that
+        /// reached the key walked everything below it again: a qualified route's member, anchored at its declaring level
+        /// and checked from the body below, is such a key, and each of the route's levels settled every member above it
+        /// again. Never during a component's equation discovery, which keeps nothing of its own; within the residual
+        /// capacity. <see cref="SiteSettlementsPerRunForTesting"/> is the former walk.
+        /// </summary>
+        private void KeepSiteSettlement(SettlementKey key, SettlementShare.Settled settled, long keyLength)
+        {
+            if (!_siteSettlements || _collecting is not null || settled.ReadLive || settled.InconsistentViews || !settled.ViewsStand())
+                return;
+            if (shared.Sites.Keep(new(key.Key, key.Level, key.Site, key.Bound), settled, keyLength, _residualCapacity))
+                memos.Observations?.RecordSettlementSiteKept(shared.Sites.Retained);
         }
 
         /// <summary>

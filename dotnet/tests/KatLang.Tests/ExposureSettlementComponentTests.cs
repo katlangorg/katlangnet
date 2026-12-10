@@ -15,7 +15,9 @@ using Mode = PropertyExposureResolver.SettlementShareMode;
 /// be settled by its component's verified union equations. Nothing partial is ever published.
 ///
 /// <para>The oracles are deterministic work (<see cref="FrontEndTraversalObservations"/>), exact published metadata
-/// against the former per-path walk (<see cref="PropertyExposureResolver.ComponentSettlementsPerPathForTesting"/>) at
+/// against the former per-path walk (<see cref="PropertyExposureResolver.ComponentSettlementsPerPathForTesting"/>,
+/// with every reference keyed by its content as that walk keyed it:
+/// <see cref="PropertyExposureResolver.ReferenceKeysByContentForTesting"/>) at
 /// every size that walk completes, an oracle written without any of the analysis (a member requires an enclosing
 /// input exactly when a member it reaches reads it), and evaluation: two activations of an owner in ONE run must give
 /// the values of two separate runs, which direct recursion computes. The independent classification
@@ -31,13 +33,20 @@ public sealed class ExposureSettlementComponentTests
 
     private sealed record Parsed(string Diagnostics, string Metadata, FrontEndTraversalObservations Observations, Algorithm Root);
 
-    /// <summary>The eager parse of <paramref name="source"/>: per path (the former walk) or with component settlements.</summary>
-    private static Parsed Parse(string source, bool perPath = false, Mode mode = Mode.Footprint)
+    /// <summary>
+    /// The eager parse of <paramref name="source"/>: per path or with component settlements. The per-path walk is the
+    /// FORMER walk, the oracle this class was written against: no component settlement, and every reference keyed by
+    /// its content, as a settlement keyed it until 2026-12-10 (<paramref name="byContent"/>, which follows
+    /// <paramref name="perPath"/> unless given). The per-path walk under one key per resolution is asked for by name.
+    /// </summary>
+    private static Parsed Parse(string source, bool perPath = false, Mode mode = Mode.Footprint, bool? byContent = null)
     {
         var observations = new FrontEndTraversalObservations();
         var previousPath = PropertyExposureResolver.ComponentSettlementsPerPathForTesting.Value;
+        var previousKeys = PropertyExposureResolver.ReferenceKeysByContentForTesting.Value;
         var previousMode = PropertyExposureResolver.SettlementShareModeForTesting.Value;
         PropertyExposureResolver.ComponentSettlementsPerPathForTesting.Value = perPath;
+        PropertyExposureResolver.ReferenceKeysByContentForTesting.Value = byContent ?? (perPath || previousKeys);
         PropertyExposureResolver.SettlementShareModeForTesting.Value = mode;
         try
         {
@@ -48,6 +57,7 @@ public sealed class ExposureSettlementComponentTests
         finally
         {
             PropertyExposureResolver.ComponentSettlementsPerPathForTesting.Value = previousPath;
+            PropertyExposureResolver.ReferenceKeysByContentForTesting.Value = previousKeys;
             PropertyExposureResolver.SettlementShareModeForTesting.Value = previousMode;
         }
     }
@@ -287,13 +297,29 @@ public sealed class ExposureSettlementComponentTests
         }
     }
 
+    /// <summary>
+    /// K values of one library, each reading every other: 2K² + 7K − 3 frames. Until 2026-12-10 the discovery walked
+    /// a member's dotted path once per vertex that read it, 3K² + 5K − 3 frames (65 / 229 / 845 / 3,229), which
+    /// <see cref="PropertyExposureResolver.ComponentTermsPerVertexForTesting"/> still takes.
+    /// </summary>
     [Theory]
-    [InlineData(4, 65)]
-    [InlineData(8, 229)]
-    [InlineData(16, 845)]
-    [InlineData(32, 3229)]
-    public void DenseLibraryOfValues_CountsEverySettlementFrame(int size, long expected)
-        => Assert.Equal(expected, Clean(CompleteValues(size, opened: false)).Observations.RequiredAncestorSettlementFrames);
+    [InlineData(4, 57, 65)]
+    [InlineData(8, 181, 229)]
+    [InlineData(16, 621, 845)]
+    [InlineData(32, 2269, 3229)]
+    public void DenseLibraryOfValues_CountsEverySettlementFrame(int size, long expected, long perVertex)
+    {
+        var source = CompleteValues(size, opened: false);
+        Assert.Equal(2L * size * size + 7 * size - 3, expected);
+        Assert.Equal(3L * size * size + 5 * size - 3, perVertex);
+        var parsed = Clean(source);
+        Assert.Equal(expected, parsed.Observations.RequiredAncestorSettlementFrames);
+        Assert.Equal((long)size * (size - 2), parsed.Observations.SettlementComponentTermReuses);
+        var former = ExposureQualifiedRouteTests.With(PropertyExposureResolver.ComponentTermsPerVertexForTesting, () => Clean(source));
+        Assert.Equal(perVertex, former.Observations.RequiredAncestorSettlementFrames);
+        Assert.Equal(0, former.Observations.SettlementComponentTermReuses);
+        Assert.Equal(parsed.Metadata, former.Metadata);
+    }
 
     /// <summary>The audit's dense functions write K(K−1) calls. Doubling K roughly quadruples the
     /// calls. A repeated full walk per additional bound owner would grow faster than these bounds.</summary>
@@ -319,22 +345,32 @@ public sealed class ExposureSettlementComponentTests
     /// <summary>
     /// The measured counts of the families above, pinned exactly at one size each so that a change of the rule shows:
     /// frames, meetings answered by a kept partial settlement, and requested seeds answered from the component equations.
+    /// The last column is the count until 2026-12-10, which the walk with every reference keyed by its content and
+    /// every direct term walked per vertex still takes (the two repairs of that day, each switched off by its seam).
     /// </summary>
     [Theory]
-    [InlineData("ring2", 16, 240, 14, 1)]
-    [InlineData("open2", 16, 290, 0, 17)]
-    [InlineData("fn2", 16, 256, 0, 2)]
-    [InlineData("fnopen2", 16, 352, 0, 17)]
-    [InlineData("twolib-open", 8, 432, 0, 6)]
-    [InlineData("values-complete-open", 8, 644, 0, 14)]
-    [InlineData("functions-complete-open", 4, 184, 0, 6)]
-    [InlineData("functions-complete", 8, 278, 0, 7)]
-    public void MeasuredWork_IsExact(string family, int size, long frames, long reuses, long completions)
+    [InlineData("ring2", 16, 224, 14, 1, 240)]
+    [InlineData("open2", 16, 274, 0, 17, 290)]
+    [InlineData("fn2", 16, 239, 0, 2, 256)]
+    [InlineData("fnopen2", 16, 336, 0, 17, 352)]
+    [InlineData("twolib-open", 8, 416, 0, 6, 432)]
+    [InlineData("values-complete-open", 8, 548, 0, 14, 644)]
+    [InlineData("functions-complete-open", 4, 180, 0, 6, 184)]
+    [InlineData("functions-complete", 8, 266, 0, 7, 278)]
+    public void MeasuredWork_IsExact(string family, int size, long frames, long reuses, long completions, long formerFrames)
     {
-        var observations = Clean(Family(family, size)).Observations;
+        var source = Family(family, size);
+        var parsed = Clean(source);
+        var observations = parsed.Observations;
         Assert.Equal(frames, observations.RequiredAncestorSettlementFrames);
         Assert.Equal(reuses, observations.SettlementComponentReuses);
         Assert.Equal(completions, observations.SettlementComponentCompletions);
+
+        var former = ExposureQualifiedRouteTests.FormerWalk(() => Clean(source));
+        Assert.Equal(formerFrames, former.Observations.RequiredAncestorSettlementFrames);
+        Assert.Equal(reuses, former.Observations.SettlementComponentReuses);
+        Assert.Equal(completions, former.Observations.SettlementComponentCompletions);
+        Assert.Equal(parsed.Metadata, former.Metadata);
     }
 
     [Fact]
@@ -416,7 +452,8 @@ public sealed class ExposureSettlementComponentTests
         Assert.Equal(377, Encoding.UTF8.GetByteCount(source) + 1);
         Assert.Equal(source, CompleteFunctions(4, opened: true));
         var parsed = Clean(source);
-        Assert.Equal(184, parsed.Observations.RequiredAncestorSettlementFrames);
+        // 184 until 2026-12-10, when every write of a reference was a settlement key of its own.
+        Assert.Equal(180, parsed.Observations.RequiredAncestorSettlementFrames);
         for (var i = 0; i < 4; i++)
             ExposureOpenChainComplexityTests.AssertRequires(ExposureOpenChainComplexityTests.Member(parsed.Root, $"L{i}", $"F{i}"));
         Assert.Equal("0", Display(source));
@@ -491,23 +528,38 @@ public sealed class ExposureSettlementComponentTests
 
     /// <summary>
     /// The seam is the former walk: the plain ring's frames grow by the golden ratio squared per two libraries, and
-    /// the all-to-all functions by far more, while component settlements take the linear counts.
+    /// the all-to-all functions by far more, while component settlements take the linear counts. Since 2026-12-10 a
+    /// reference is keyed by its resolution, so the writes of one reference share a key: the per-path walk of the
+    /// all-to-all functions under that key is pinned beside the former one, which settled every write apart.
     /// </summary>
     [Fact]
     public void PerPathWalk_TakesTheFormerFrames()
     {
-        (int Size, long PerPath, long Component)[] ring = [(4, 65, 60), (8, 399, 120), (12, 2533, 180)];
+        (int Size, long PerPath, long Component)[] ring = [(4, 65, 56), (8, 399, 112), (12, 2533, 168)];
         foreach (var (size, perPath, component) in ring)
         {
             var source = ValueRing(size, 2, opened: false);
             Assert.Equal(perPath, Parse(source, perPath: true).Observations.RequiredAncestorSettlementFrames);
+            Assert.Equal(perPath, Parse(source, perPath: true, byContent: false).Observations.RequiredAncestorSettlementFrames);
             Assert.Equal(component, Parse(source).Observations.RequiredAncestorSettlementFrames);
         }
 
-        Assert.Equal(519, Parse(CompleteFunctions(3, opened: true), perPath: true).Observations.RequiredAncestorSettlementFrames);
-        Assert.Equal(107, Parse(CompleteFunctions(3, opened: true)).Observations.RequiredAncestorSettlementFrames);
-        Assert.Equal(10910, Parse(CompleteFunctions(4, opened: false), perPath: true).Observations.RequiredAncestorSettlementFrames);
-        Assert.Equal(74, Parse(CompleteFunctions(4, opened: false)).Observations.RequiredAncestorSettlementFrames);
+        (string Source, long Former, long PerPath, long Component)[] functions =
+        [
+            (CompleteFunctions(3, opened: true), 519, 287, 105),
+            (CompleteFunctions(4, opened: false), 10910, 235, 70),
+        ];
+        foreach (var (source, former, perPath, component) in functions)
+        {
+            var formerWalk = Parse(source, perPath: true);
+            var perPathWalk = Parse(source, perPath: true, byContent: false);
+            var production = Parse(source);
+            Assert.Equal(former, formerWalk.Observations.RequiredAncestorSettlementFrames);
+            Assert.Equal(perPath, perPathWalk.Observations.RequiredAncestorSettlementFrames);
+            Assert.Equal(component, production.Observations.RequiredAncestorSettlementFrames);
+            Assert.Equal(formerWalk.Metadata, perPathWalk.Metadata);
+            Assert.Equal(formerWalk.Metadata, production.Metadata);
+        }
     }
 
     /// <summary>

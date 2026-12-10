@@ -1482,6 +1482,47 @@ internal sealed class FrontEndTraversalObservations
     }
 
     /// <summary>
+    /// SITE SETTLEMENTS (<c>PropertyExposureResolver.PendingResolution</c>): settlement frames answered by the kept
+    /// settlement of their exact key — reference, level, site and bound owners — from an earlier top-level settlement.
+    /// Each is one of <see cref="RequiredAncestorSettlementFrames"/> and settles nothing below itself: with a qualified
+    /// route whose members write the route again, one per member and level where every level walked every member's
+    /// route again.
+    /// </summary>
+    public long SettlementSiteReuses { get; private set; }
+
+    internal void RecordSettlementSiteReuse()
+        => SettlementSiteReuses = checked(SettlementSiteReuses + 1);
+
+    /// <summary>SITE SETTLEMENTS: reference settlements kept for the resolution under their exact key.</summary>
+    public long SettlementSitesKept { get; private set; }
+
+    /// <summary>SITE SETTLEMENTS: the largest combined weight of the retained keys, fact views, footprint memberships and absence records.</summary>
+    public long SettlementSitePeakWeight { get; private set; }
+
+    internal void RecordSettlementSiteKept(long weight)
+    {
+        SettlementSitesKept = checked(SettlementSitesKept + 1);
+        SettlementSitePeakWeight = Math.Max(SettlementSitePeakWeight, weight);
+    }
+
+    /// <summary>SITE SETTLEMENTS: kept settlements dropped at a lookup because a fact view they consulted has changed since.</summary>
+    public long SettlementSiteStaleViews { get; private set; }
+
+    internal void RecordSettlementSiteStaleView()
+        => SettlementSiteStaleViews = checked(SettlementSiteStaleViews + 1);
+
+    /// <summary>
+    /// DIRECT TERMS (<c>PropertyExposureResolver.PendingResolution.ComponentEquations</c>): frames of a component's
+    /// equation discovery answered by the direct settlement an earlier frame of the same discovery made of their exact key,
+    /// with the seeds it reads. Each is one of <see cref="RequiredAncestorSettlementFrames"/> and of
+    /// <see cref="SettlementComponentDiscoveryFrames"/>, and walks nothing below itself.
+    /// </summary>
+    public long SettlementComponentTermReuses { get; private set; }
+
+    internal void RecordSettlementComponentTermReuse()
+        => SettlementComponentTermReuses = checked(SettlementComponentTermReuses + 1);
+
+    /// <summary>
     /// Bound-owner work for settlement keys (<c>BoundOwnerSet</c>): one per owner offered to a set and the
     /// set's count when distinct sets with the same count and fingerprint reach the membership comparison.
     /// </summary>

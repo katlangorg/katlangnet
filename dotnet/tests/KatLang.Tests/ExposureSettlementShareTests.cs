@@ -253,6 +253,56 @@ public sealed class ExposureSettlementShareTests
     }
 
     /// <summary>
+    /// SITE SETTLEMENTS (QUALIFIED ROUTES; owner decision of December 10 2026): a reference settlement that depends on its
+    /// site — here a lookup landed below its level, so the share refuses it — is kept for the resolution under its exact
+    /// reference, level, site and bound owners, and answers that key only: never another site at the same depth, never
+    /// other bound owners. It weighs what the share charges a settlement of the reference and answers while every view it
+    /// consulted stands; a changed view drops it and releases its weight, and it does not return with the version. A
+    /// settlement that read a live summary or saw a view at two versions is never kept, a kept key keeps its first entry,
+    /// and the table stops at its capacity.
+    /// </summary>
+    [Fact]
+    public void SiteSettlement_AnswersItsExactKeyOnly_AndIsDroppedWhenAViewItConsultedChanges()
+    {
+        var level = LevelAt(1);
+        var site = new SummaryScope(level, propertyScope: null!, NoSummaries);
+        var sibling = new SummaryScope(level, propertyScope: null!, NoSummaries);
+        var facts = new VersionedFacts();
+        var landed = Settled(siteDepth: 2, views: [(facts, facts.ViewVersion)]);
+        Assert.False(landed.StandsFromEverySite(level));
+
+        var table = new SettlementShare.SiteSettlementTable();
+        var key = new SettlementShare.SiteKey("reference", level, site, Bound: null);
+        var length = "reference".Length;
+        var weight = SettlementShare.RetainedWeight(SettlementShareTestKeys.TextKey("reference", level, bound: null), landed);
+        Assert.True(table.Keep(key, landed, length, capacity: weight));
+        Assert.Equal(weight, table.Retained);
+        Assert.False(table.Keep(key, Settled(siteDepth: 2), length, capacity: long.MaxValue));
+
+        Assert.True(table.TryGet(key, out var kept, out var stale));
+        Assert.Same(landed, kept);
+        Assert.False(stale);
+        Assert.False(table.TryGet(key with { Site = sibling }, out _, out stale));
+        Assert.False(stale);
+        Assert.False(table.TryGet(key with { Bound = Owners(Owner()) }, out _, out stale));
+        Assert.False(stale);
+
+        facts.Version++;
+        Assert.False(table.TryGet(key, out _, out stale));
+        Assert.True(stale);
+        Assert.Equal(0, table.Count);
+        Assert.Equal(0, table.Retained);
+        facts.Version--;
+        Assert.False(table.TryGet(key, out _, out stale));
+        Assert.False(stale);
+
+        Assert.Throws<InvalidOperationException>(() => table.Keep(key, Settled(siteDepth: 2, readLive: true), length, long.MaxValue));
+        Assert.Throws<InvalidOperationException>(() => table.Keep(key, Settled(siteDepth: 2, inconsistentViews: true), length, long.MaxValue));
+        Assert.False(table.Keep(key, landed, length, capacity: weight - 1));
+        Assert.Equal(0, table.Count);
+    }
+
+    /// <summary>
     /// What may be kept: a result that read no live summary, saw every view at one version, and whose site
     /// lookups all landed at or above its level. A landing below the level, or an owner the site's chain does
     /// not hold (<see cref="int.MaxValue"/>), depends on the site and is refused.
