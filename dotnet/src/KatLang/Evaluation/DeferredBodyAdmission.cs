@@ -3,8 +3,9 @@ using System.Runtime.ExceptionServices;
 namespace KatLang.Evaluation;
 
 /// <summary>
-/// [HOST] B2c — the evaluator's STRUCTURAL ADMISSION of materialized deferred module bodies, owned
-/// by one run (<see cref="EvaluationBudget.AdmitDeferredBody"/>).
+/// [HOST] B2c — the evaluator's ADMISSION of materialized deferred module bodies, owned
+/// by one run (<see cref="EvaluationBudget.AdmitDeferredBody"/>): the structural admission, then THE DUPLICATE
+/// NAME RULE.
 ///
 /// <para><b>Why.</b> A run admits its program with the evaluator-weighted preflight
 /// (<see cref="AstConsumerProfile.EvaluatorIterativeJoinSpines"/> at the run's effective
@@ -29,6 +30,19 @@ namespace KatLang.Evaluation;
 /// at the deeper prefix on its next consumption; no path can consume a region before every body
 /// enclosing that path has been admitted, because the evaluator descends into a body only through
 /// this gate.</para>
+///
+/// <para><b>The duplicate name rule.</b> A run refuses, at admission, a program in which any level declares a name
+/// twice (<see cref="DuplicatePropertyNames"/>), but a deferred body does not exist then: the placeholder contributes
+/// only its parent scope. So a materialized body is held to the rule here, by the run that consumes it, before the
+/// evaluator enters it: the structural check asks every level it visits for a repeated name through the run's
+/// per-list verdict table (<see cref="PropertyBindings"/>), and a body admitted structurally while some visited level
+/// holds one is traversed in input order for the verdict — <see cref="EvalError.DuplicateProperty"/> for the first
+/// repeated name, at its second declaration, otherwise at the region's import site. That traversal reads the
+/// verdicts the checks stored and decides no list again. The refusal is terminal like
+/// the structural one, and it is the boundary at which the body's other diagnostics are reported. A level in a
+/// subtree an earlier check completed was asked by that check, so a body that holds the rule costs no walk of its
+/// own. The names the checks read count towards the next reading of the run's token
+/// (<see cref="DuplicateScanWork"/>).</para>
 ///
 /// <para><b>Ownership and caching.</b> Everything here belongs to ONE run: the materialization cache on
 /// the region stays the shared, run-independent fact it was, and an admission (or a rejection) never
@@ -74,12 +88,19 @@ internal sealed class DeferredBodyAdmission(
     private ExceptionDispatchInfo? _cancellation;
 
     /// <summary>
+    /// The per-list duplicate verdict table the admission asks (<see cref="PropertyBindingIndexCache.FirstDuplicate(IReadOnlyList{Property}, ref DuplicateScanWork)"/>):
+    /// the run's, so a list the run's admission or an earlier body already decided is not decided again.
+    /// </summary>
+    internal PropertyBindingIndexCache PropertyBindings { get; init; } = new();
+
+    /// <summary>
     /// Null when <paramref name="body"/> — the materialization of <paramref name="region"/> — is
-    /// structurally safe at every position the run can consume it from; otherwise the structured
-    /// rejection (<see cref="EvalError.AstDepthLimitExceeded"/> citing the run's effective limit, or
-    /// <see cref="EvalError.AstCycleDetected"/>), positioned like ordinary admission: the crossing
+    /// structurally safe at every position the run can consume it from and declares each name once per level;
+    /// otherwise the structured rejection: <see cref="EvalError.AstDepthLimitExceeded"/> citing the run's effective
+    /// limit, or <see cref="EvalError.AstCycleDetected"/>, positioned like ordinary admission (the crossing
     /// node's span or its nearest positioned ancestor within the body, otherwise the region's
-    /// import site in the current document.
+    /// import site in the current document), or <see cref="EvalError.DuplicateProperty"/> for the first repeated
+    /// name, at its second declaration, otherwise at the region's import site.
     /// </summary>
     /// <exception cref="OperationCanceledException">
     /// The run's token was cancelled while this call walked, or an earlier call of this admission was cancelled; the
@@ -105,7 +126,7 @@ internal sealed class DeferredBodyAdmission(
 
     private EvalError? AdmitCore(DeferredModuleRegion region, Algorithm body)
     {
-        var memo = _memo ??= new();
+        var memo = _memo ??= new() { PropertyBindings = PropertyBindings };
         if (_prefixes is null)
         {
             // Published only once the walk completes: a cancelled walk leaves no prefix table behind.
@@ -149,6 +170,17 @@ internal sealed class DeferredBodyAdmission(
             return AstStructuralPreflight.ToEvalError(
                 rejection.Span is null ? rejection with { Span = region.ImportSite } : rejection,
                 maxAstDepth);
+        }
+
+        // THE DUPLICATE NAME RULE: the structural check asked every level it visited. Only when one of them (in this
+        // body, or in a subtree an earlier check completed) declares a name twice is the body traversed, in input
+        // order, for the verdict: every level it can reach was asked by a check of this memo or by the run's
+        // admission, so the traversal reads the stored verdicts.
+        if (memo.MayHoldDuplicate
+            && DuplicatePropertyNames.FindFirst(structuralBody, AlgorithmDeclarationBodies.CancellableWork(cancellationToken),
+                bindings: PropertyBindings, levelsDecided: true) is { } duplicate)
+        {
+            return new EvalError.DuplicateProperty(duplicate.Name) { Span = duplicate.Span ?? region.ImportSite };
         }
 
         // In place: a cancellation here leaves partial prefixes and arrivals, which Admit abandons.

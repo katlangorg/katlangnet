@@ -609,30 +609,15 @@ public static partial class Evaluator
             Parent: sc, ParameterPatterns: [], Opens: sc.Opens,
             Properties: [], Output: []);
 
+    /// <summary>
+    /// THE MEMBER SELECTION of a level: <paramref name="alg"/>'s declaration of <paramref name="name"/> (any
+    /// visibility), or null (Lean <c>Algorithm.lookupPropDefAny?</c>). A level of an admitted program declares a name
+    /// once (THE DUPLICATE NAME RULE, <see cref="DuplicatePropertyNames"/>: admission refuses a program in which any
+    /// level declares a name twice), so no lookup judges duplicates; Lean keeps the unreachable verdict
+    /// <c>memberDuplicate?</c>. Selection only: it evaluates and charges nothing.
+    /// </summary>
     private static Property? LookupPropBinding(Algorithm alg, string name, EvaluationBudget budget)
         => budget.PropertyBindings.Lookup(alg.Properties, name);
-
-    /// <summary>
-    /// THE MEMBER SELECTION of a dot edge on an algorithm receiver: the receiver's FIRST declaration of
-    /// <paramref name="name"/> (any visibility), exactly <see cref="LookupPropBinding"/>'s, and in
-    /// <paramref name="duplicated"/> whether the receiver declares that name MORE THAN ONCE (Lean
-    /// <c>memberDuplicate?</c>, over <c>declaresMoreThanOnce</c>). THE DUPLICATE REFUSAL OF A DIRECT MEMBER
-    /// SELECTION (owner decision 2026-12-07, option 2): the parser refuses a second declaration of a name in one
-    /// scope and the body admission refuses an entered body that holds one, but a dot edge selects a member of a
-    /// receiver whose body is never entered (a host-built tree), so every consumer refuses a duplicated hit with
-    /// <see cref="EvalError.DuplicateProperty"/> for the requested name, before the access check and before anything
-    /// is evaluated, instead of using the first declaration: the edge decision (<see cref="SelectDotEdge"/>), receiver
-    /// navigation (<see cref="ResolveDotReceiver"/>, which serves the callable projection), the static alias path walk
-    /// and the alias route's navigation (<see cref="AliasChaseMachine"/>). An <c>open</c> target's member steps refuse it too (owner
-    /// decision 2026-12-09, option 1; Lean <c>resolveAlgForOpen</c> and <c>openNavigateWith</c>): a dotted step of the
-    /// target (<see cref="ResolveOpenPropAccess"/>) before its builtin, visibility and access checks, and a member step
-    /// of a crossed reference's static path (<see cref="OpenStructure"/>) before its access check, so no
-    /// <c>.Algorithm</c> runtime link is taken for a duplicated name. The verdict is local to the requested name:
-    /// a duplicate of another name refuses nothing. Selection only, as <see cref="LookupPropBinding"/>; it evaluates and
-    /// charges nothing (<see cref="PropertyBindingIndexCache.LookupNotingRepeat"/>).
-    /// </summary>
-    private static Property? LookupMemberNotingRepeat(Algorithm receiver, string name, EvaluationBudget budget, out bool duplicated)
-        => budget.PropertyBindings.LookupNotingRepeat(receiver.Properties, name, out duplicated);
 
     private static bool IsExported(Property property)
         => property.Exposure == PropertyExposure.Exported;
@@ -1687,18 +1672,14 @@ public static partial class Evaluator
     /// THE STRUCTURAL PARENT DECLARATION SEARCH (Lean <c>parentProperty?</c>, ledger E-29): the nearest
     /// level of the chain <paramref name="sc"/> — <paramref name="sc"/> itself first, then outward through
     /// its parents — whose properties declare <paramref name="name"/> (any visibility), with that level's
-    /// FIRST property of the name, read through the run's property index
-    /// (<see cref="PropertyBindingIndexCache.LookupNotingRepeat"/>). The level is handed out AS FOUND: the
+    /// property of the name, read through the run's property index
+    /// (<see cref="PropertyBindingIndexCache.Lookup"/>). The level is handed out AS FOUND: the
     /// original scope object, never rebuilt, wired or wrapped, so each lookup derives its own result from it —
     /// <see cref="LookupInParentsDirect"/> the member wired under it, <see cref="LookupInParentsDirectBinding"/>
-    /// also its declaring owner and binding. <paramref name="duplicated"/> is the search's DUPLICATE REFUSAL
-    /// (Lean <c>parentPropertyDuplicate?</c>; owner decision 2026-12-05, option 2 of the mutation campaign's
-    /// gap G3): true exactly when the declaring level declares the name more than once — a level whose body is
-    /// never entered, so neither the parser nor the body admission refused it, as in a host-built tree. Every
-    /// consumer then reports <see cref="EvalError.DuplicateProperty"/> for the name instead of the selection,
-    /// which stays the level's first declaration, unchanged. The verdict is local to the name and the declaring
-    /// level: a unique declaration in a nearer level shadows every farther one, duplicates included, and the
-    /// level's duplicate of another name changes nothing. It consults no <c>open</c>, parameter, exposure or
+    /// also its declaring owner and binding. A declaration in a nearer level shadows every farther one. A level
+    /// declares a name once: admission refuses a program in which any level, searched or not, declares a name
+    /// twice (THE DUPLICATE NAME RULE, <see cref="DuplicatePropertyNames"/>), so the search judges no duplicate;
+    /// Lean keeps the unreachable verdict <c>parentPropertyDuplicate?</c>. It consults no <c>open</c>, parameter, exposure or
     /// alias, evaluates nothing, charges nothing and allocates nothing of its own (the run's index builds a
     /// wide list's entry once per run). Iterative over the parent chain: scope chains grow with structural
     /// nesting, and resolving a name from the deepest evaluation frame must not add another O(chain)
@@ -1708,12 +1689,11 @@ public static partial class Evaluator
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static bool TryFindParentProperty(ScopeCtx sc, string name, EvaluationBudget budget,
         [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ScopeCtx? level,
-        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Property? property,
-        out bool duplicated)
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Property? property)
     {
         for (ScopeCtx? current = sc; current is not null; current = current.Parent)
         {
-            if (budget.PropertyBindings.LookupNotingRepeat(current.Properties, name, out duplicated) is { } found)
+            if (budget.PropertyBindings.Lookup(current.Properties, name) is { } found)
             {
                 level = current;
                 property = found;
@@ -1723,38 +1703,34 @@ public static partial class Evaluator
 
         level = null;
         property = null;
-        duplicated = false;
         return false;
     }
 
     /// <summary>
     /// Lean: lookupInParentsDirect (Option). The ALGORITHM-only lookup: the member
     /// <see cref="TryFindParentProperty"/> selects, wired under the level that declares it
-    /// (<see cref="WithParent"/>: a loaded module under that chain's root level), with the search's duplicate
-    /// refusal in <paramref name="duplicated"/>, which its consumer reports. It builds no owner
+    /// (<see cref="WithParent"/>: a loaded module under that chain's root level). It builds no owner
     /// or binding metadata: its consumers (<see cref="LookupLexicalDirect"/> and the head of an
     /// <c>open</c> target, <see cref="ResolveAlgForOpen"/>) read only the algorithm.
     /// </summary>
-    private static Algorithm? LookupInParentsDirect(ScopeCtx sc, string name, EvaluationBudget budget, out bool duplicated)
-        => TryFindParentProperty(sc, name, budget, out var level, out var property, out duplicated)
+    private static Algorithm? LookupInParentsDirect(ScopeCtx sc, string name, EvaluationBudget budget)
+        => TryFindParentProperty(sc, name, budget, out var level, out var property)
             ? WithParent(property.Value, level)
             : null;
 
     /// <summary>
     /// Direct lexical lookup: local properties + parent chain only (no opens).
     /// Lean: lookupLexicalDirect (Option), which is the structural parent search started at the algorithm's own
-    /// level (<c>lookupLexicalDirect_eq_walk</c>); <paramref name="duplicated"/> is that search's duplicate
-    /// refusal (Lean <c>parentPropertyDuplicate? a.asScopeCtx</c>, asked by <c>openStructure</c>), so the
-    /// algorithm's own level is judged like every parent level.
+    /// level (<c>lookupLexicalDirect_eq_walk</c>).
     /// </summary>
-    private static Algorithm? LookupLexicalDirect(Algorithm alg, string name, EvaluationBudget budget, out bool duplicated)
+    private static Algorithm? LookupLexicalDirect(Algorithm alg, string name, EvaluationBudget budget)
     {
-        var local = budget.PropertyBindings.LookupNotingRepeat(alg.Properties, name, out duplicated);
+        var local = LookupPropBinding(alg, name, budget);
         if (local is not null)
             return ChildOf(alg, local.Value);
 
         if (alg.Parent is { } sc)
-            return LookupInParentsDirect(sc, name, budget, out duplicated);
+            return LookupInParentsDirect(sc, name, budget);
         return null;
     }
 
@@ -1790,8 +1766,7 @@ public static partial class Evaluator
     /// REFERENCE opens its target's namespace, resolved WITHOUT any <c>open</c> — the reference's static
     /// target is looked up DIRECTLY in the reference's own declarations and its declaring chain
     /// (<see cref="LookupLexicalDirect"/>, never an open, never the evaluation of anything), and its member
-    /// steps navigate DECLARED members, each receiver read through this same structure (a member its receiver declares
-    /// twice is refused, <see cref="LookupMemberNotingRepeat"/>) — so resolving an
+    /// steps navigate DECLARED members, each receiver read through this same structure — so resolving an
     /// open target never depends on an open: a target only an open provides is unresolved
     /// (<see cref="EvalError.UnknownName"/>). A structural CARRIER is its own namespace (its own public
     /// declarations; its output is never evaluated), and so is a RUNTIME reference — a parameter row, a
@@ -1861,12 +1836,8 @@ public static partial class Evaluator
                 switch (head)
                 {
                     case Expr.Resolve(var name):
-                        if (LookupLexicalDirect(reference, name, ctx.Budget, out var duplicated) is not { } found)
+                        if (LookupLexicalDirect(reference, name, ctx.Budget) is not { } found)
                             return new EvalError.UnknownName(name) { Span = head.Span };
-                        // The nearest declaring level declares the name twice (Lean `openStructure`'s
-                        // `parentPropertyDuplicate?`): neither declaration is selected.
-                        if (duplicated)
-                            return new EvalError.DuplicateProperty(name) { Span = head.Span };
                         value = found;
                         break;
                     case Expr.AlgorithmExpr(var block):
@@ -1897,7 +1868,7 @@ public static partial class Evaluator
                 var step = waiting.Pop();
                 var receiver = current;
                 var edge = step.Edges[step.Edge];
-                var member = LookupMemberNotingRepeat(receiver, edge.Name, ctx.Budget, out var repeated);
+                var member = LookupPropBinding(receiver, edge.Name, ctx.Budget);
                 if (member is null)
                 {
                     // `X.Algorithm` on a structural miss is the intrinsic: a runtime link, its own namespace, so the
@@ -1912,12 +1883,6 @@ public static partial class Evaluator
                         ? new EvalError.LocalOnlyProperty(OpenExprName(edge.Target), edge.Name, PropertyExposure.LocalOnlyConditionalAlgorithm) { Span = edge.Span }
                         : new EvalError.IllegalInEval(AliasTargetNotStaticPathMessage(step.Reference.Target)) { Span = step.Reference.Target.Span };
                 }
-
-                // A receiver that declares the member twice selects neither (THE DUPLICATE REFUSAL OF AN OPEN TARGET'S MEMBER
-                // STEP; Lean `openNavigateWith`'s `memberDuplicate?`), before the access check: the walk ends nowhere, at no
-                // `.Algorithm` link either.
-                if (repeated)
-                    return new EvalError.DuplicateProperty(edge.Name) { Span = edge.Span };
 
                 if (!AdmitsOpenTargetStep(member, receiver, ctx, out var used, out var detachedOwner))
                     return LocalOnlyPropertyError(OpenExprName(edge.Target), member, detachedOwnerSerial: detachedOwner) with { Span = edge.Span };
@@ -1979,11 +1944,8 @@ public static partial class Evaluator
             if (!(chase ??= new OpenStructureChase()).Visit(reference))
                 return new EvalError.IllegalInEval(AliasCycleMessage);
             ctx.Observations?.RecordOpenStructureStep();
-            if (LookupLexicalDirect(reference, name, ctx.Budget, out var duplicated) is not { } found)
+            if (LookupLexicalDirect(reference, name, ctx.Budget) is not { } found)
                 return new EvalError.UnknownName(name) { Span = reference.Target.Span };
-            // A run that meets a duplicated name is refused like any failed run, and remembers nothing.
-            if (duplicated)
-                return new EvalError.DuplicateProperty(name) { Span = reference.Target.Span };
             current = found;
         }
 
@@ -3070,12 +3032,10 @@ public static partial class Evaluator
     /// Lean: lookupInParentsStructuralProperty. The BINDING lookup of the parent chain, the half of
     /// <see cref="LookupLexicalStructural"/> after the head's own level: the declaration
     /// <see cref="TryFindParentProperty"/> selects, with its declaring owner and its member wired exactly as
-    /// <see cref="LookupInParentsDirect"/> wires it (the same <see cref="WithParent"/> under the same level), and
-    /// the search's duplicate refusal in <paramref name="duplicated"/>, which its consumer reports.
+    /// <see cref="LookupInParentsDirect"/> wires it (the same <see cref="WithParent"/> under the same level).
     /// </summary>
-    private static ResolvedLexicalProperty? LookupInParentsDirectBinding(ScopeCtx sc, string name, EvaluationBudget budget,
-        out bool duplicated)
-        => TryFindParentProperty(sc, name, budget, out var level, out var property, out duplicated)
+    private static ResolvedLexicalProperty? LookupInParentsDirectBinding(ScopeCtx sc, string name, EvaluationBudget budget)
+        => TryFindParentProperty(sc, name, budget, out var level, out var property)
             // An ownerless host level is itself the declaring owner (CACHE-OWNER-D3),
             // including when WithParent wires a module under the chain root.
             ? new ResolvedLexicalProperty(
@@ -3460,13 +3420,9 @@ public static partial class Evaluator
     private static EvalResult<ResolvedLexicalProperty> LookupLexicalRaw(
         Algorithm alg, string name, EvalCtx ctx)
     {
-        // 1.-2. The structural owner walk (local properties, then the parent chain). A parent-chain selection
-        // whose declaring level declares the name twice is refused before any open is consulted (Lean
-        // `lookupLexicalPropertyRaw`'s `parentPropertyDuplicate?`).
-        if (LookupLexicalStructural(alg, name, ctx, out var duplicated) is { } structural)
-            return duplicated
-                ? new EvalError.DuplicateProperty(name)
-                : EvalResult<ResolvedLexicalProperty>.Ok(structural);
+        // 1.-2. The structural owner walk (local properties, then the parent chain).
+        if (LookupLexicalStructural(alg, name, ctx) is { } structural)
+            return EvalResult<ResolvedLexicalProperty>.Ok(structural);
 
         // 3. Opens fallback across the entire chain (public only)
         var opensResult = LookupOpensInChain(alg, name, ctx);
@@ -3481,23 +3437,17 @@ public static partial class Evaluator
     /// The STRUCTURAL half of <see cref="LookupLexicalRaw"/>, before any open is consulted:
     /// 1. local properties (owned by this algorithm — any visibility), then 2. the parent chain's
     /// structural properties (owned by ancestors — any visibility). <c>null</c> when neither declares
-    /// the name, i.e. when only the opens fallback could select it. <paramref name="duplicated"/> is the
-    /// parent chain's duplicate refusal (<see cref="TryFindParentProperty"/>): the selection is then the
-    /// declaring level's first declaration, which no consumer may use. Evaluates nothing and charges
+    /// the name, i.e. when only the opens fallback could select it. Evaluates nothing and charges
     /// nothing.
     /// </summary>
-    private static ResolvedLexicalProperty? LookupLexicalStructural(Algorithm alg, string name, EvalCtx ctx, out bool duplicated)
+    private static ResolvedLexicalProperty? LookupLexicalStructural(Algorithm alg, string name, EvalCtx ctx)
     {
         var local = LookupPropBinding(alg, name, ctx.Budget);
         if (local is not null)
-        {
-            duplicated = false;
             return new ResolvedLexicalProperty(alg, local, ChildOfInContext(alg, local.Value, ctx));
-        }
 
         if (alg.Parent is { } sc)
-            return LookupInParentsDirectBinding(sc, name, ctx.Budget, out duplicated);
-        duplicated = false;
+            return LookupInParentsDirectBinding(sc, name, ctx.Budget);
         return null;
     }
 
@@ -3948,14 +3898,9 @@ public static partial class Evaluator
                     // `.resolve` arm, `lookupInParentsDirect (scopeInContext a ctx) n`).
                     if (ctx.Head is { } head)
                     {
-                        var found = LookupInParentsDirect(ScopeInContext(head, ctx), name, ctx.Budget, out var duplicated);
+                        var found = LookupInParentsDirect(ScopeInContext(head, ctx), name, ctx.Budget);
                         if (found is not null)
                         {
-                            // The nearest declaring level declares the head twice: neither declaration is opened
-                            // (Lean `openTargetHeadDuplicate?`, which `resolveOpen` asks before the path because the
-                            // head is the path's first step; the same refusal, before anything else is resolved).
-                            if (duplicated)
-                                return new EvalError.DuplicateProperty(name) { Span = expr.Span };
                             if (found is Algorithm.Builtin)
                                 return new EvalError.IllegalInOpen($"builtin '{name}'") { Span = expr.Span };
                             return EvalResult<Algorithm>.Ok(found);
@@ -3990,10 +3935,7 @@ public static partial class Evaluator
     /// crosses, in the open list's resolution state (<see cref="OpenStructureChase.Admit"/>), with the written step
     /// <paramref name="step"/>, whose span the step's refusal carries (<see cref="ResolveAlgForOpen"/>'s
     /// <see cref="WithSpan{T}"/>). Nothing is noted here.</para>
-    /// <para>A receiver that declares the member more than once refuses the step with
-    /// <see cref="EvalError.DuplicateProperty"/> for the member (<see cref="LookupMemberNotingRepeat"/>; owner decision
-    /// 2026-12-09, option 1), after the receiver's path and structure and before the builtin, visibility and access
-    /// checks, at the step's span. Lean: the <c>.dotMember</c> arm of <c>resolveAlgForOpen</c>.</para>
+    /// <para>Lean: the <c>.dotMember</c> arm of <c>resolveAlgForOpen</c>.</para>
     /// </summary>
     private static EvalResult<Algorithm> ResolveOpenPropAccess(
         Expr.DotCall step, Expr site, EvalCtx ctx, ref OpenStructureChase? chase)
@@ -4012,15 +3954,9 @@ public static partial class Evaluator
         // First check if property exists at all so ownership still wins over opens.
         var target = step.Target;
         var propName = step.Name;
-        var prop = LookupMemberNotingRepeat(targetResult.Value, propName, ctx.Budget, out var duplicated);
+        var prop = LookupPropBinding(targetResult.Value, propName, ctx.Budget);
         if (prop is not null)
         {
-            // A receiver that declares the member twice selects neither (THE DUPLICATE REFUSAL OF AN OPEN TARGET'S
-            // MEMBER STEP; Lean `resolveAlgForOpen`'s `memberDuplicate?`), before the builtin, visibility and access
-            // checks. Positioned at the step by ResolveAlgForOpen.
-            if (duplicated)
-                return new EvalError.DuplicateProperty(propName);
-
             if (prop.Value is Algorithm.Builtin)
                 return new EvalError.IllegalInOpen(
                     $"builtin not allowed in open: {OpenExprName(target)}.{propName}");
@@ -4428,7 +4364,9 @@ public static partial class Evaluator
     /// decides the run's program facts (<paramref name="facts"/>): its J7 plan-retention fact
     /// (<see cref="AstStructuralPreflight.MayCaptureCalls"/>), its runtime-alias reach
     /// (<see cref="AstStructuralPreflight.MayReachRuntimeAlias"/>) and whether the graph is alias-free
-    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.IsAliasFree"/>). An accepted walk hands its
+    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.IsAliasFree"/>), and it asks every level it visits for
+    /// a repeated name through the run's <paramref name="propertyBindings"/>
+    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.DeclaresEachNameOnce"/>). An accepted walk hands its
     /// table over to <paramref name="tables"/> for the validation walk. The walk observes the run's
     /// <paramref name="cancellationToken"/> before its first edge and in blocks of
     /// <see cref="AstStructuralPreflight.CancellationCheckpointEdges"/> edges, so a run over a large program is
@@ -4440,13 +4378,14 @@ public static partial class Evaluator
         int nodeCountHint,
         PreEvaluationTables tables,
         FrontEndTraversalObservations? observations,
+        PropertyBindingIndexCache propertyBindings,
         out AstStructuralPreflight.AdmittedProgramFacts facts,
         CancellationToken cancellationToken)
     {
         var effectiveLimit = (limits ?? EvaluationLimits.Default).EffectiveMaxAstDepth;
         return AstStructuralPreflight.CheckAdmittedProgram(
                 expr, effectiveLimit, AstConsumerProfile.EvaluatorIterativeJoinSpines, out facts, nodeCountHint, tables, observations,
-                cancellationToken)
+                propertyBindings, cancellationToken)
                 is { } rejection
             ? AstStructuralPreflight.ToEvalError(rejection, effectiveLimit)
             : null;
@@ -4554,7 +4493,15 @@ public static partial class Evaluator
     /// Then the algorithm body rule (owner decision of 2026-12-08, option 4; Lean: <c>algorithmBodyViolation?</c>) refuses
     /// two standalone algorithms of one declaration with different written bodies; it is skipped when the preflight
     /// proved every two of them share their body lists
-    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.AlgorithmBodiesAgree"/>).</para>
+    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.AlgorithmBodiesAgree"/>).
+    /// Then THE DUPLICATE NAME RULE (owner decision of 2026-12-10, option A-1; Lean: <c>duplicateNameViolation?</c>)
+    /// refuses a program in which any level — an algorithm's declarations or a host-supplied parent scope's, read or
+    /// not — declares a name twice, with <see cref="EvalError.DuplicateProperty"/> for the first repeated name at its
+    /// second declaration; it is skipped when the preflight asked every level and found none
+    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.DeclaresEachNameOnce"/>), and when the preflight found
+    /// one it reads the verdicts the preflight stored and decides no list again
+    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.RepeatedNamesDecided"/>). It precedes the walk, so it
+    /// wins against every violation the walk reports, and every row, so it wins against every run-time error.</para>
     /// </summary>
     private static EvalError? PreEvaluationValidationError(
         Expr expr,
@@ -4562,6 +4509,9 @@ public static partial class Evaluator
         bool graphIsAliasFree,
         bool aliasDeclarationsAgree,
         bool algorithmBodiesAgree,
+        bool declaresEachNameOnce,
+        bool repeatedNamesDecided,
+        PropertyBindingIndexCache propertyBindings,
         PreEvaluationTables tables,
         FrontEndTraversalObservations? observations,
         CancellationToken cancellationToken)
@@ -4571,7 +4521,7 @@ public static partial class Evaluator
         {
             violation = AlgorithmValidation.FindFirstPreEvaluationViolation(
                 expr, observations, nodeCountHint, tables, graphIsAliasFree, aliasDeclarationsAgree, algorithmBodiesAgree,
-                cancellationToken);
+                declaresEachNameOnce, repeatedNamesDecided, propertyBindings, cancellationToken);
         }
         catch (FrontEndStackExhaustedException)
         {
@@ -4613,6 +4563,8 @@ public static partial class Evaluator
                 },
             PreEvaluationAstViolation.AlgorithmBodyConflict v =>
                 new EvalError.IllegalInEval(AlgorithmBodyConflictMessage(v.Field, v.FirstIsFamily)),
+            PreEvaluationAstViolation.DuplicateProperty v =>
+                new EvalError.DuplicateProperty(v.Name) { Span = v.Span },
         };
     }
 
@@ -4758,7 +4710,8 @@ public static partial class Evaluator
         // whether the graph is alias-free, which spares the validation walk an alias-reach table that
         // could only answer `false`.
         var admissionObservations = observations?.PreEvaluationTraversal;
-        if (StructuralPreflight(expr, limits, nodeCountHint, tables, admissionObservations, out var programFacts, cancellationToken)
+        if (StructuralPreflight(expr, limits, nodeCountHint, tables, admissionObservations, budget.PropertyBindings,
+                out var programFacts, cancellationToken)
             is { } structuralError)
         {
             budget.ObserveCancellation();
@@ -4768,8 +4721,8 @@ public static partial class Evaluator
         // Every program is judged alike, the source engine's compiler output included: the front end gives each
         // elaboration that changes its source's written body its own declaration identity (FrontEndElaborations).
         if (PreEvaluationValidationError(expr, programFacts.NodeCount, programFacts.IsAliasFree,
-                programFacts.AliasDeclarationsAgree, programFacts.AlgorithmBodiesAgree, tables, admissionObservations,
-                cancellationToken)
+                programFacts.AliasDeclarationsAgree, programFacts.AlgorithmBodiesAgree, programFacts.DeclaresEachNameOnce,
+                programFacts.RepeatedNamesDecided, budget.PropertyBindings, tables, admissionObservations, cancellationToken)
             is { } validationError)
         {
             budget.ObserveCancellation();

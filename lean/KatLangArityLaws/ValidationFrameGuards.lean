@@ -34,14 +34,15 @@ reads the materializer first, then the map element, filter verdict and take verd
 declarations named `M`, `map`, `mapped`, `kept`, `taken` or `materialized` are admitted, and so are the
 public `map`, `filter` and `take` calls, whose runs still allocate and apply all four steps. Literal
 expectations pin the arity payload, the host-token messages, the alias declaration message, the four
-field messages, the two declaration identity messages, the four internal step messages and the two
-declaration structure messages.
+field messages, the two declaration identity messages, the four internal step messages, the two
+declaration structure messages and the duplicate name error.
 The differential guards compare the former `Except Error Unit` check (`TypedAdmission`) with the typed
 check before the materializer refusal (`MaterializerAdmission`), that check with the check before the
 field rule (`AliasFieldAdmission`), that check with the check before the declaration identity rules
 (`IdentityCoherenceAdmission`), that check with the check before the internal step rule
 (`InternalStepAdmission`), that check with the check before the declaration structure rules
-(`DeclarationStructureAdmission`), and that check with the current one, on every fixture, raw and identified,
+(`DeclarationStructureAdmission`), that check with the check before the duplicate name rule
+(`DuplicateNameAdmission`), and that check with the current one, on every fixture, raw and identified,
 and the wrappers from two entry states. The incoming-check guards (owner decision of 2026-12-07,
 option 2) pin the regression `hostWithActivation` — a block whose body is `1` under the host level of
 token `4` carrying the activation `3`, refused by the raw check and, since this decision, by the
@@ -54,9 +55,10 @@ public run's error with or without root-row facts. An admitted fixture starts th
 identified program from the entry state. They compare the prefix before the declaration identity rules with the one
 before the incoming check (`HostActivationAdmission`), the prefix before the internal step rule with the
 one before the declaration identity rules (`IdentityCoherenceAdmission`), the prefix before the
-declaration structure rules with the one before the internal step rule (`InternalStepAdmission`), and
-the current prefix with the one before the declaration structure rules (`DeclarationStructureAdmission`),
-on every fixture.
+declaration structure rules with the one before the internal step rule (`InternalStepAdmission`), the
+prefix before the duplicate name rule with the one before the declaration structure rules
+(`DeclarationStructureAdmission`), and the current prefix with the one before the duplicate name rule
+(`DuplicateNameAdmission`), on every fixture.
 -/
 
 namespace KatLang.ValidationFrameGuards
@@ -1133,41 +1135,86 @@ def structureTrustingAlgorithmOverStepAdmitting (e : Expr) : Bool :=
         reprStr (old.runState busy) == reprStr (new.runState busy)
   | _ => true
 
-open KatLang.DeclarationStructureAdmission in
-/-- Compare the current check with the one before the declaration structure rules (the owner decision of
+open KatLang.DeclarationStructureAdmission KatLang.DuplicateNameAdmission in
+/-- Compare the check after the declaration structure rules and before the duplicate name rule
+    (`DuplicateNameAdmission`) with the one before the declaration structure rules (the owner decision of
     2026-12-08 on declaration structure, option 4): the outcome and the two stateful entries. When the
-    new diagnostic applies (`structureRefusal?`), the current check and entry refuse with it, and the
+    new diagnostic applies (`structureRefusal?`), the later check and entry refuse with it, and the
     former check admitted the tree or refused it for a walk violation. -/
-def currentOverStructureTrusting (e : Expr) : Bool :=
+def duplicateAdmittingOverStructureTrusting (e : Expr) : Bool :=
   let old := structureTrustingValidateExplicitParamOutputInvariantExpr e
-  let new := validateExplicitParamOutputInvariantExpr e
+  let new := duplicateAdmittingValidateExplicitParamOutputInvariantExpr e
   match structureRefusal? e with
   | some v =>
-    checkRefuses e v && refuses e v.toError &&
-      reprStr (structureTrustingCheckProgramAdmission e) != reprStr (checkProgramAdmission e)
+    reprStr (duplicateAdmittingCheckProgramAdmission e) == reprStr (Except.error v : Except AdmissionViolation Unit) &&
+      reprStr (new.runState EvalState.empty) ==
+        reprStr ((Except.error v.toError : Except Error Unit), EvalState.empty) &&
+      reprStr (new.runState busy) == reprStr ((Except.error v.toError : Except Error Unit), busy) &&
+      reprStr (structureTrustingCheckProgramAdmission e) != reprStr (duplicateAdmittingCheckProgramAdmission e)
   | none =>
-    reprStr (structureTrustingCheckProgramAdmission e) == reprStr (checkProgramAdmission e) &&
+    reprStr (structureTrustingCheckProgramAdmission e) == reprStr (duplicateAdmittingCheckProgramAdmission e) &&
       reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
       reprStr (old.runState busy) == reprStr (new.runState busy)
 
-open KatLang.DeclarationStructureAdmission in
+open KatLang.DeclarationStructureAdmission KatLang.DuplicateNameAdmission in
 /-- The same comparison for the algorithm-level check of a root algorithm, under the label `G`, and its
     entry from two entry states. The former check refused no declaration structure, so where the new
     diagnostic applies the two outcomes differ. -/
-def currentAlgorithmOverStructureTrusting (e : Expr) : Bool :=
+def duplicateAdmittingAlgorithmOverStructureTrusting (e : Expr) : Bool :=
   match e with
   | .algorithmExpr a =>
     let old := structureTrustingValidateAlgorithm a "G"
-    let new := validateExplicitParamOutputInvariant a "G"
+    let new := duplicateAdmittingValidateAlgorithm a "G"
     match structureRefusal? e with
+    | some v =>
+      (match duplicateAdmittingCheckAlgorithmAdmission a "G" with
+       | .error w => w == v
+       | .ok _ => false) &&
+        reprStr (new.runState busy) == reprStr ((Except.error v.toError : Except Error Unit), busy) &&
+        reprStr (structureTrustingCheckAlgorithmAdmission a "G") !=
+          reprStr (duplicateAdmittingCheckAlgorithmAdmission a "G")
+    | none =>
+      reprStr (structureTrustingCheckAlgorithmAdmission a "G") ==
+          reprStr (duplicateAdmittingCheckAlgorithmAdmission a "G") &&
+        reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
+        reprStr (old.runState busy) == reprStr (new.runState busy)
+  | _ => true
+
+open KatLang.DuplicateNameAdmission in
+/-- Compare the current check with the one before the duplicate name rule (owner decision of 2026-12-10,
+    option A-1): the outcome and the two stateful entries. When the new diagnostic applies
+    (`duplicateRefusal?`), the current check and entry refuse with it, and the former check admitted the
+    tree or refused it for a walk violation. -/
+def currentOverDuplicateAdmitting (e : Expr) : Bool :=
+  let old := duplicateAdmittingValidateExplicitParamOutputInvariantExpr e
+  let new := validateExplicitParamOutputInvariantExpr e
+  match duplicateRefusal? e with
+  | some v =>
+    checkRefuses e v && refuses e v.toError &&
+      reprStr (duplicateAdmittingCheckProgramAdmission e) != reprStr (checkProgramAdmission e)
+  | none =>
+    reprStr (duplicateAdmittingCheckProgramAdmission e) == reprStr (checkProgramAdmission e) &&
+      reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
+      reprStr (old.runState busy) == reprStr (new.runState busy)
+
+open KatLang.DuplicateNameAdmission in
+/-- The same comparison for the algorithm-level check of a root algorithm, under the label `G`, and its
+    entry from two entry states. The former check refused no duplicate name, so where the new diagnostic
+    applies the two outcomes differ. -/
+def currentAlgorithmOverDuplicateAdmitting (e : Expr) : Bool :=
+  match e with
+  | .algorithmExpr a =>
+    let old := duplicateAdmittingValidateAlgorithm a "G"
+    let new := validateExplicitParamOutputInvariant a "G"
+    match duplicateRefusal? e with
     | some v =>
       (match checkAlgorithmAdmission a "G" with
        | .error w => w == v
        | .ok _ => false) &&
         reprStr (new.runState busy) == reprStr ((Except.error v.toError : Except Error Unit), busy) &&
-        reprStr (structureTrustingCheckAlgorithmAdmission a "G") != reprStr (checkAlgorithmAdmission a "G")
+        reprStr (duplicateAdmittingCheckAlgorithmAdmission a "G") != reprStr (checkAlgorithmAdmission a "G")
     | none =>
-      reprStr (structureTrustingCheckAlgorithmAdmission a "G") == reprStr (checkAlgorithmAdmission a "G") &&
+      reprStr (duplicateAdmittingCheckAlgorithmAdmission a "G") == reprStr (checkAlgorithmAdmission a "G") &&
         reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
         reprStr (old.runState busy) == reprStr (new.runState busy)
   | _ => true
@@ -1235,13 +1282,21 @@ open KatLang.IdentityCoherenceAdmission in
 #guard fixtures.all structureTrustingAlgorithmOverStepAdmitting
 #guard fixtures.all fun e => structureTrustingAlgorithmOverStepAdmitting ((identifyPropertyExpr e).run' 0)
 -- Raw and identified, every fixture: the declaration structure rules (`DeclarationStructureAdmission`)
--- apply to none of them, so the current checks and entries are the ones before those rules.
-#guard fixtures.all fun e => currentOverStructureTrusting e && currentAlgorithmOverStructureTrusting e
+-- apply to none of them, so the checks and entries after those rules are the ones before them.
+#guard fixtures.all fun e => duplicateAdmittingOverStructureTrusting e && duplicateAdmittingAlgorithmOverStructureTrusting e
 #guard fixtures.all fun e =>
   let i := (identifyPropertyExpr e).run' 0
-  currentOverStructureTrusting i && currentAlgorithmOverStructureTrusting i
+  duplicateAdmittingOverStructureTrusting i && duplicateAdmittingAlgorithmOverStructureTrusting i
 open KatLang.DeclarationStructureAdmission in
 #guard fixtures.all fun e => (structureRefusal? e).isNone && (structureRefusal? ((identifyPropertyExpr e).run' 0)).isNone
+-- Raw and identified, every fixture: the duplicate name rule (`DuplicateNameAdmission`) applies to none
+-- of them either, so the current checks and entries are the ones before it.
+#guard fixtures.all fun e => currentOverDuplicateAdmitting e && currentAlgorithmOverDuplicateAdmitting e
+#guard fixtures.all fun e =>
+  let i := (identifyPropertyExpr e).run' 0
+  currentOverDuplicateAdmitting i && currentAlgorithmOverDuplicateAdmitting i
+open KatLang.DuplicateNameAdmission in
+#guard fixtures.all fun e => (duplicateRefusal? e).isNone && (duplicateRefusal? ((identifyPropertyExpr e).run' 0)).isNone
 open KatLang.InternalStepAdmission in
 #guard (fixtures.filter fun e => (stepRefusal? e).isSome).map reprStr ==
     [materializerHeld, materializerCalled, materializerInHostScope, otherInternalSteps,
@@ -1281,14 +1336,22 @@ def stepFixtures : List Expr :=
 #guard stepFixtures.all fun e =>
   let i := (identifyPropertyExpr e).run' 0
   structureTrustingOverStepAdmitting i && structureTrustingAlgorithmOverStepAdmitting i
--- The declaration structure rules apply to no step fixture either.
-#guard stepFixtures.all fun e => currentOverStructureTrusting e && currentAlgorithmOverStructureTrusting e
+-- The declaration structure rules apply to no step fixture either, and neither does the duplicate name
+-- rule.
+#guard stepFixtures.all fun e => duplicateAdmittingOverStructureTrusting e && duplicateAdmittingAlgorithmOverStructureTrusting e
 #guard stepFixtures.all fun e =>
   let i := (identifyPropertyExpr e).run' 0
-  currentOverStructureTrusting i && currentAlgorithmOverStructureTrusting i
+  duplicateAdmittingOverStructureTrusting i && duplicateAdmittingAlgorithmOverStructureTrusting i
 open KatLang.DeclarationStructureAdmission in
 #guard stepFixtures.all fun e =>
   (structureRefusal? e).isNone && (structureRefusal? ((identifyPropertyExpr e).run' 0)).isNone
+#guard stepFixtures.all fun e => currentOverDuplicateAdmitting e && currentAlgorithmOverDuplicateAdmitting e
+#guard stepFixtures.all fun e =>
+  let i := (identifyPropertyExpr e).run' 0
+  currentOverDuplicateAdmitting i && currentAlgorithmOverDuplicateAdmitting i
+open KatLang.DuplicateNameAdmission in
+#guard stepFixtures.all fun e =>
+  (duplicateRefusal? e).isNone && (duplicateRefusal? ((identifyPropertyExpr e).run' 0)).isNone
 open KatLang.InternalStepAdmission in
 #guard (stepFixtures.filter fun e => (stepRefusal? e).isSome).length == 53 &&
   (stepFixtures.filter fun e => (stepRefusal? ((identifyPropertyExpr e).run' 0)).isSome).length == 53 &&
@@ -1366,10 +1429,19 @@ def structureFixtures : List Expr := structureCases.map Prod.fst
 -- unmarked owner or a mixed one for two open lists, one declaration for two bodies (view tokens do not
 -- separate bodies), the open rule before the body rule, and the body rule before the walk on either side
 -- of it. The former check admitted the witnesses and reported the walk violation of the last two.
-#guard structureFixtures.all fun e => currentOverStructureTrusting e && currentAlgorithmOverStructureTrusting e
+#guard structureFixtures.all fun e =>
+  duplicateAdmittingOverStructureTrusting e && duplicateAdmittingAlgorithmOverStructureTrusting e
 #guard structureFixtures.all fun e =>
   let i := (identifyPropertyExpr e).run' 0
-  currentOverStructureTrusting i && currentAlgorithmOverStructureTrusting i
+  duplicateAdmittingOverStructureTrusting i && duplicateAdmittingAlgorithmOverStructureTrusting i
+-- The duplicate name rule applies to none of them: the current checks and entries are the ones before it.
+#guard structureFixtures.all fun e => currentOverDuplicateAdmitting e && currentAlgorithmOverDuplicateAdmitting e
+#guard structureFixtures.all fun e =>
+  let i := (identifyPropertyExpr e).run' 0
+  currentOverDuplicateAdmitting i && currentAlgorithmOverDuplicateAdmitting i
+open KatLang.DuplicateNameAdmission in
+#guard structureFixtures.all fun e =>
+  (duplicateRefusal? e).isNone && (duplicateRefusal? ((identifyPropertyExpr e).run' 0)).isNone
 open KatLang.DeclarationStructureAdmission in
 #guard structureCases.all fun (e, expected) =>
   let structural := match expected with
@@ -1382,6 +1454,94 @@ open KatLang.DeclarationStructureAdmission in
   (structureTrustingCheckProgramAdmission opensShared).toBool &&
   (structureTrustingCheckProgramAdmission bodyCopied).toBool &&
   reprStr (structureTrustingCheckProgramAdmission (.listLiteral [noOutput, bodyCopied])) ==
+    reprStr (Except.error .explicitParamsRequireOutput : Except AdmissionViolation Unit)
+
+/-! ## The duplicate name rule
+
+The owner decision of 2026-12-10 (option A-1): a tree in which any declaration level declares a name more
+than once is refused before evaluation (`duplicateNameViolation?`). The fixtures are the witnesses of
+`DuplicateNameAdmission`, their controls, and one unread duplicate beside each earlier violation and
+beside a walk violation. -/
+
+open KatLang.DuplicateNameAdmission.Witness in
+/-- The fixtures of the duplicate name rule, with the violation each is refused with, if any. Every
+    earlier rule outranks it, and it outranks every walk violation, wherever it is written. -/
+def duplicateCases : List (Expr × Option AdmissionViolation) :=
+  [(unread true true, some (.duplicateProperty "D")),
+   (unread true false, some (.duplicateProperty "D")),
+   (unread false true, some (.duplicateProperty "D")),
+   (unread false false, some (.duplicateProperty "D")),
+   (failingRowFirst, some (.duplicateProperty "D")),
+   (hostLevel, some (.duplicateProperty "W")),
+   (shadowedHostLevel, some (.duplicateProperty "V")),
+   (family 0, some (.duplicateProperty "D")),
+   (family 7, some (.duplicateProperty "D")),
+   (aliasOwn true, some (.duplicateProperty "X")),
+   (aliasOwn false, some (.duplicateProperty "X")),
+   (openedProvider [decl "D" 1, decl "D" 2], some (.duplicateProperty "D")),
+   (openedProvider [decl "D" 1 false, decl "D" 2], some (.duplicateProperty "D")),
+   (firstRepeated, some (.duplicateProperty "B")),
+   (firstLevel, some (.duplicateProperty "X")),
+   (declaredBeforeParent, some (.duplicateProperty "D")),
+   (oneNameTwoLevels, none),
+   (clauseGroup 0, none),
+   (openedProvider [decl "D" 1], none),
+   (.listLiteral [hostReused17, unread true true], some (.hostIncoherent 17)),
+   (.listLiteral [aliasCopied, unread true true], some (.aliasDeclarationConflict "F" "G")),
+   (.listLiteral [kindCopied, unread true true], some (.aliasDeclarationFieldConflict "G" (.kind true))),
+   (.listLiteral [identityReused, unread true true], some (.propertyIdentityConflict 970 "P" "P")),
+   (.listLiteral [stepHeld .keptBuiltin, unread true true], some .internalFilterVerdict),
+   (.listLiteral [bodyCopied, unread true true], some (.algorithmBodyConflict .output)),
+   (.listLiteral [unread true true, bodyCopied], some (.algorithmBodyConflict .output)),
+   (.listLiteral [noOutput, unread true true], some (.duplicateProperty "D")),
+   (.listLiteral [unread true true, noOutput], some (.duplicateProperty "D"))]
+
+def duplicateFixtures : List Expr := duplicateCases.map Prod.fst
+
+-- Raw and identified, every fixture: the current check refuses with exactly its violation or admits it,
+-- and so do the entry from two entry states and the public run.
+#guard duplicateCases.all fun (e, expected) =>
+  [e, (identifyPropertyExpr e).run' 0].all fun t =>
+    match expected with
+    | some v => checkRefuses t v && refuses t v.toError
+    | none => checkAccepts t && accepts t
+#guard duplicateCases.all fun (e, expected) =>
+  match expected with
+  | some v => runRefuses e v.toError
+  | none => true
+-- Raw and identified, every fixture: the earlier comparisons hold on them as well.
+#guard duplicateFixtures.all fun e =>
+  agreesWithFormer e && materializerOverFormer e && currentOverTargetOnly e && stepAdmittingOverIdentityTrusting e &&
+    structureTrustingOverStepAdmitting e && structureTrustingAlgorithmOverStepAdmitting e &&
+    duplicateAdmittingOverStructureTrusting e && duplicateAdmittingAlgorithmOverStructureTrusting e
+#guard duplicateFixtures.all fun e =>
+  let i := (identifyPropertyExpr e).run' 0
+  agreesWithFormer i && materializerOverFormer i && currentOverTargetOnly i && stepAdmittingOverIdentityTrusting i &&
+    structureTrustingOverStepAdmitting i && structureTrustingAlgorithmOverStepAdmitting i &&
+    duplicateAdmittingOverStructureTrusting i && duplicateAdmittingAlgorithmOverStructureTrusting i
+-- Raw and identified, every fixture: the duplicate name rule is the only difference from the check
+-- before it, for the program check and the algorithm-level check with their entries. It applies exactly
+-- where the fixture's violation is a duplicate name: an unread level in every visibility of its two
+-- declarations, a level a failing row precedes, a host-supplied level (shadowed or not), a clause body
+-- (selected or not), an alias's own declarations, an opened provider, the first repeated name of the
+-- first level, and the rule before the walk on either side of it. The former check admitted the
+-- witnesses and reported the walk violation of the last two.
+#guard duplicateFixtures.all fun e => currentOverDuplicateAdmitting e && currentAlgorithmOverDuplicateAdmitting e
+#guard duplicateFixtures.all fun e =>
+  let i := (identifyPropertyExpr e).run' 0
+  currentOverDuplicateAdmitting i && currentAlgorithmOverDuplicateAdmitting i
+open KatLang.DuplicateNameAdmission in
+#guard duplicateCases.all fun (e, expected) =>
+  let duplicate := match expected with
+    | some (.duplicateProperty _) => expected
+    | _ => none
+  reprStr (duplicateRefusal? e) == reprStr duplicate &&
+    reprStr (duplicateRefusal? ((identifyPropertyExpr e).run' 0)) == reprStr duplicate
+open KatLang.DuplicateNameAdmission KatLang.DuplicateNameAdmission.Witness in
+#guard (duplicateFixtures.filter fun e => (duplicateRefusal? e).isSome).length == 18 &&
+  (duplicateAdmittingCheckProgramAdmission (unread true true)).toBool &&
+  (duplicateAdmittingCheckProgramAdmission hostLevel).toBool &&
+  reprStr (duplicateAdmittingCheckProgramAdmission (.listLiteral [noOutput, unread true true])) ==
     reprStr (Except.error .explicitParamsRequireOutput : Except AdmissionViolation Unit)
 
 /-! ## Admission in `runResultM` and the corpus `runCountedM` definitions
@@ -1437,22 +1597,24 @@ def incomingFixtures : List Expr :=
     mixedDefects.map Prod.fst
 
 /-- Every fixture of this module. -/
-def allFixtures : List Expr := fixtures ++ stepFixtures ++ structureFixtures ++ incomingFixtures
+def allFixtures : List Expr := fixtures ++ stepFixtures ++ structureFixtures ++ duplicateFixtures ++ incomingFixtures
 
 -- Every fixture, malformed host-built trees included: the prefix decides it as the pure admission of
 -- the RECEIVED program decides it (the incoming check, then the check of the identified tree),
 -- refusing with the public run's error before its run starts.
 #guard allFixtures.all fun e => if admitsReceived e then prefixAdmits e && prefixRunsIdentified e else prefixRefuses e
--- Both outcomes occur: seventeen fixtures are admitted (among them `ownM`, the alias declaration field
+-- Both outcomes occur: twenty fixtures are admitted (among them `ownM`, the alias declaration field
 -- rule's two controls, a fresh identity and an unchanged copy whose own member carries one property
 -- identity, the declaration identity rules' three controls, the incoming check's three controls, the
 -- unchanged copy whose own member carries no identity, the internal step rule's three controls:
 -- `similarNames`, `incrementWorksheet` and `publicPipeline`; `otherInternalSteps` is no longer among
--- them; and the declaration structure rules' three controls: distinct view tokens, fresh declarations
--- and one body repeated under one declaration); ten hold an activated host level, and of those the four without another defect have an
+-- them; the declaration structure rules' three controls: distinct view tokens, fresh declarations
+-- and one body repeated under one declaration; and the duplicate name rule's three controls: one name in
+-- two levels, a clause group and a provider that declares the opened name once); ten hold an activated
+-- host level, and of those the four without another defect have an
 -- identified tree the public admission check accepts: the former public run evaluated them, and the
 -- current one refuses them.
-#guard (allFixtures.filter admitsReceived).length == 17
+#guard (allFixtures.filter admitsReceived).length == 20
 #guard (allFixtures.filter (·.holdsActivatedHostLevel)).length == 10
 #guard (allFixtures.filter fun e => e.holdsActivatedHostLevel && admitsIdentified e).map reprStr ==
   [hostWithActivation, activatedGrandparent, activatedInProperty, activatedInOpen].map reprStr
@@ -1568,14 +1730,15 @@ open KatLang.InternalStepAdmission in
     | (.ok 42, t) => t.tickCounter == 105
     | _ => false
 #guard prefixRefuses otherInternalSteps
-open KatLang.DeclarationStructureAdmission in
-/-- Compare the current prefix with the one before the declaration structure rules (the owner decision
-    of 2026-12-08 on declaration structure, option 4), from two entry states: a received program whose
-    new diagnostic applies (`receivedStructureRefusal?`) is refused with its error and the entry state, and
+open KatLang.DeclarationStructureAdmission KatLang.DuplicateNameAdmission in
+/-- Compare the prefix after the declaration structure rules (the owner decision of 2026-12-08 on
+    declaration structure, option 4) and before the duplicate name rule (`DuplicateNameAdmission`) with the
+    one before the declaration structure rules, from two entry states: a received program whose new
+    diagnostic applies (`receivedStructureRefusal?`) is refused with its error and the entry state, and
     every other program has the former outcome and final state. -/
-def currentOverStructureTrustingPrefix (e : Expr) : Bool :=
+def duplicateAdmittingOverStructureTrustingPrefix (e : Expr) : Bool :=
   let old := structureTrustingWithAdmittedProgram e probeRun
-  let new := withAdmittedProgram e probeRun
+  let new := duplicateAdmittingWithAdmittedProgram e probeRun
   match receivedStructureRefusal? e with
   | some v =>
     reprStr (new.runState EvalState.empty) ==
@@ -1586,13 +1749,40 @@ def currentOverStructureTrustingPrefix (e : Expr) : Bool :=
       reprStr (old.runState busy) == reprStr (new.runState busy)
 
 -- Every fixture: the declaration structure rules are the only difference from the prefix before them.
-#guard allFixtures.all currentOverStructureTrustingPrefix
+#guard allFixtures.all duplicateAdmittingOverStructureTrustingPrefix
 open KatLang.DeclarationStructureAdmission in
 -- The former prefix reached the run with one view token, an unmarked owner and a mixed one for two open
 -- lists and with one declaration for two bodies; the current one refuses them before the run starts.
 #guard [opensShared, opensFixture (.shared 990) (.shared 990), opensFixture (.sharedView 990 1) (.shared 990),
     bodyCopied, bodyFixture 10 20 (.sharedView 991 1) (.sharedView 991 2)].all fun e =>
   (match (structureTrustingWithAdmittedProgram e probeRun).runState busy with
+   | (.ok 42, t) => t.tickCounter == 105
+   | _ => false) && prefixRefuses e
+open KatLang.DuplicateNameAdmission in
+/-- Compare the current prefix with the one before the duplicate name rule (owner decision of 2026-12-10,
+    option A-1), from two entry states: a received program whose new diagnostic applies
+    (`receivedDuplicateRefusal?`) is refused with its error and the entry state, and every other program
+    has the former outcome and final state. -/
+def currentOverDuplicateAdmittingPrefix (e : Expr) : Bool :=
+  let old := duplicateAdmittingWithAdmittedProgram e probeRun
+  let new := withAdmittedProgram e probeRun
+  match receivedDuplicateRefusal? e with
+  | some v =>
+    reprStr (new.runState EvalState.empty) ==
+        reprStr ((Except.error v.toError : Except Error Nat), EvalState.empty) &&
+      reprStr (new.runState busy) == reprStr ((Except.error v.toError : Except Error Nat), busy)
+  | none =>
+    reprStr (old.runState EvalState.empty) == reprStr (new.runState EvalState.empty) &&
+      reprStr (old.runState busy) == reprStr (new.runState busy)
+
+-- Every fixture: the duplicate name rule is the only difference from the prefix before it.
+#guard allFixtures.all currentOverDuplicateAdmittingPrefix
+open KatLang.DuplicateNameAdmission KatLang.DuplicateNameAdmission.Witness in
+-- The former prefix reached the run with a level that declares a name twice, read or not; the current
+-- one refuses each before the run starts.
+#guard [unread true true, unread true false, failingRowFirst, hostLevel, shadowedHostLevel, family 0, aliasOwn true,
+    openedProvider [decl "D" 1, decl "D" 2], firstRepeated].all fun e =>
+  (match (duplicateAdmittingWithAdmittedProgram e probeRun).runState busy with
    | (.ok 42, t) => t.tickCounter == 105
    | _ => false) && prefixRefuses e
 open KatLang.HostActivationAdmission in
@@ -1654,12 +1844,14 @@ example (e : Expr) : Passes (validateExplicitParamOutputInvariantExpr e) ↔ Adm
 
 -- The current admitted set requires clean host provenance, agreeing alias declaration fields, coherent
 -- declaration identities, the absence of every internal pipeline step (owner decision of 2026-12-08,
--- option 4; formerly only of the materializer) and a declaration structure that agrees with the
--- declaration identities (the owner decision of 2026-12-08 on declaration structure, option 4).
+-- option 4; formerly only of the materializer), a declaration structure that agrees with the
+-- declaration identities (the owner decision of 2026-12-08 on declaration structure, option 4) and
+-- declaration levels that each declare a name once (owner decision of 2026-12-10, option A-1).
 example (e : Expr) :
     (TypedAdmission.untypedHostProvenanceViolation? e = none ∧ aliasDeclarationFieldViolation? e = none ∧
       declarationIdentityViolation? e = none ∧ internalStepViolation? e = none ∧
-      declarationStructureViolation? e = none ∧ AdmittedExpr e [] e.aliasCount) ↔ Admitted e := by
+      declarationStructureViolation? e = none ∧ duplicateNameViolation? e = none ∧
+      AdmittedExpr e [] e.aliasCount) ↔ Admitted e := by
   unfold Admitted
   have h := TypedAdmission.untypedHostProvenanceViolation_eq e
   cases h₁ : TypedAdmission.untypedHostProvenanceViolation? e <;>

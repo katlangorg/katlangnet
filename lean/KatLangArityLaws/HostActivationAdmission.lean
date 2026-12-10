@@ -60,10 +60,13 @@ before the internal step rule over those copies for every program
 (`withAdmittedProgram_runState_identityTrusting`, `runResultM_runState_identityTrusting`), and
 `InternalStepAdmission` states the prefix and run before the declaration structure rules over those
 (the internal step rule: `withAdmittedProgram_runState_stepAdmitting`, `runResultM_runState_stepAdmitting`),
-and `DeclarationStructureAdmission` states the current prefix and run over those (the declaration
-structure rules: `withAdmittedProgram_runState_structureTrusting`, `runResultM_runState_structureTrusting`);
-both rules are owner decisions of 2026-12-08 (each its option 4). The refusal of the witness (§ 3) is
-stated over the current public run.
+and `DeclarationStructureAdmission` states the prefix and run before the duplicate name rule over those
+(the declaration structure rules: `withAdmittedProgram_runState_structureTrusting`,
+`runResultM_runState_structureTrusting`); both rules are owner decisions of 2026-12-08 (each its option
+4). `DuplicateNameAdmission` states the current prefix and run over its own copies (the duplicate name
+rule, owner decision of 2026-12-10, option A-1: `withAdmittedProgram_runState_duplicateAdmitting`,
+`runResultM_runState_duplicateAdmitting`). The refusal of the witness (§ 3) is stated over the current
+public run.
 -/
 
 namespace KatLang.HostActivationAdmission
@@ -179,6 +182,9 @@ theorem holds : program.holdsActivatedHostLevel = true ∧ hostOnly.holdsActivat
     misplaced-token error and returns that state, for every root-row input. -/
 theorem refused (rootRows : RootRowInputs) (s : EvalState) :
     (runResultM program rootRows).runState s = (.error (.illegalInEval hostIdentityMisplacedMessage), s) := by
+  have hn : DuplicateNameAdmission.receivedDuplicateRefusal? program = none := by
+    unfold DuplicateNameAdmission.receivedDuplicateRefusal?
+    rw [holds.1]
   have hd : DeclarationStructureAdmission.receivedStructureRefusal? program = none := by
     unfold DeclarationStructureAdmission.receivedStructureRefusal?
     rw [holds.1]
@@ -188,6 +194,8 @@ theorem refused (rootRows : RootRowInputs) (s : EvalState) :
   have h : receivedIdentityRefusal? program = none := by
     unfold receivedIdentityRefusal?
     rw [holds.1]
+  rw [DuplicateNameAdmission.runResultM_runState_duplicateAdmitting, hn]
+  show (DuplicateNameAdmission.duplicateAdmittingRunResultM program rootRows).runState s = _
   rw [DeclarationStructureAdmission.runResultM_runState_structureTrusting, hd]
   show (DeclarationStructureAdmission.structureTrustingRunResultM program rootRows).runState s = _
   rw [InternalStepAdmission.runResultM_runState_stepAdmitting, hs]

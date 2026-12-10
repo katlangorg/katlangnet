@@ -183,8 +183,9 @@ public class OpenLevelResolutionReuseTests
 
     /// <summary>
     /// A host-built root opening <paramref name="width"/> inline blocks (<c>(inline#i)</c>): block 2 and
-    /// block 7 publicly offer <c>Z</c>, block 5 offers a PRIVATE <c>Z</c> before two public ones and two
-    /// public <c>Y</c>s, and every block offers its own <c>Wi</c>.
+    /// block 7 publicly offer <c>Z</c>, block 5 holds a PRIVATE <c>Veiled</c> before its public <c>Z</c>,
+    /// <c>Q</c>, <c>Y</c> and <c>R</c>, and every block offers its own <c>Wi</c>. Every block declares each
+    /// name once: a level that repeats one is refused at admission (the duplicate name rule).
     /// </summary>
     private static Expr ManyBlocks(int width, params Expr[] rows)
     {
@@ -194,7 +195,7 @@ public class OpenLevelResolutionReuseTests
             List<Property> members = i switch
             {
                 2 or 7 => [Member("Z", i)],
-                5 => [Member("Z", 50, isPublic: false), Member("Z", 5), Member("Z", 55), Member("Y", 1), Member("Y", 2)],
+                5 => [Member("Veiled", 50, isPublic: false), Member("Z", 5), Member("Q", 55), Member("Y", 1), Member("R", 2)],
                 _ => [],
             };
             members.Add(Member($"W{i}", i));
@@ -209,8 +210,8 @@ public class OpenLevelResolutionReuseTests
     public async Task TheMemberIndexOfAWideLevel_SelectsExactlyWhatTheScanSelects(int width)
     {
         // 8 providers scan on every read; 12 index their public members once, on the second read, visiting
-        // all 19 members of the 12 blocks. Either way a provider offers its FIRST public member of a name,
-        // and an ambiguity names every offering provider in written order.
+        // all 19 members of the 12 blocks. Either way a provider offers its public member of a name, and an
+        // ambiguity names every offering provider in written order.
         var last = width - 1;
         var indexWork = width > Evaluator.OpenProviderLinearIndexLimit ? new OpenProviderIndexing.MemberIndexWork(1, 19, 0) : OpenProviderIndexing.MemberIndexWork.None;
         var (reads, readsIndex) = await OpenProviderIndexing.OnBothRoutesWithIndexWorkAsync(
@@ -720,7 +721,7 @@ public class OpenLevelResolutionReuseTests
     }
 
     // ── Large providers (November 2026 follow-up) ─────────────────────────────────────────────────
-    // A narrow level asks each provider for its first public member of the name. A provider of P members
+    // A narrow level asks each provider for its public member of the name. A provider of P members
     // was scanned on every read (R reads cost R·P); a member list of at least
     // `PropertyBindingIndexCache.MinimumIndexedPublicPropertyCount` is now indexed once per run
     // (PropertyBindingIndexTests pins the member reads), and every selection stays the scan's.
@@ -735,7 +736,7 @@ public class OpenLevelResolutionReuseTests
             members.AddRange(i switch
             {
                 2 or 7 => [Member("Z", i)],
-                5 => [Member("Z", 50, isPublic: false), Member("Z", 5), Member("Z", 55), Member("Y", 1), Member("Y", 2), Member("Hidden", 9, isPublic: false)],
+                5 => [Member("Veiled", 50, isPublic: false), Member("Z", 5), Member("Q", 55), Member("Y", 1), Member("R", 2), Member("Hidden", 9, isPublic: false)],
                 _ => [],
             });
             members.Add(Member($"W{i}", i));
@@ -751,9 +752,9 @@ public class OpenLevelResolutionReuseTests
     public async Task ALargeProvidersIndex_SelectsExactlyWhatTheScanSelects(int width)
     {
         // The same reads over unpadded providers (each scanned) and providers padded past the index threshold
-        // (each indexed): the same values, the same first public member (a private `Z` never selected, the
-        // first of two public ones kept), the same ambiguity naming the offering providers in written order,
-        // and the same miss for a name only a private member carries.
+        // (each indexed): the same values, the same public member behind a private one, the same ambiguity
+        // naming the offering providers in written order, and the same miss for a name only a private
+        // member carries.
         var padding = Evaluation.PropertyBindingIndexCache.MinimumIndexedPublicPropertyCount;
         var last = width - 1;
         Expr[] reads = width > 5

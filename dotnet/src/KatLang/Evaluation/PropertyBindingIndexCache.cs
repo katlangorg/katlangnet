@@ -13,11 +13,10 @@ internal sealed class PropertyBindingIndexCache
 
     // Key the actual list, not an algorithm's record equality or declaration token:
     // wired views share their list, while a with-copy can replace it independently.
-    // Name -> the FIRST property of that name, per list, and apart the list's first nameless property; beside
-    // them the names the list declares more than once (null while every name is unique, as in every list a
-    // front end builds) and whether it holds a second nameless property (LookupNotingRepeat).
-    private Dictionary<IReadOnlyList<Property>, (Dictionary<string, Property> Named, Property? Unnamed,
-        HashSet<string>? Repeated, bool UnnamedRepeated)>? _indexes;
+    // Name -> the FIRST property of that name, per list, and apart the list's first nameless property. An admitted
+    // program's lists declare each name once (THE DUPLICATE NAME RULE, DuplicatePropertyNames), so the first is the
+    // only one.
+    private Dictionary<IReadOnlyList<Property>, (Dictionary<string, Property> Named, Property? Unnamed)>? _indexes;
 
     /// <summary>
     /// The first property of <paramref name="properties"/>, of any visibility, named <paramref name="name"/>, or
@@ -48,82 +47,22 @@ internal sealed class PropertyBindingIndexCache
         return name is null ? index.Unnamed : index.Named.GetValueOrDefault(name);
     }
 
-    /// <summary>
-    /// <see cref="Lookup"/> with the duplicate verdict of the structural parent search
-    /// (<c>Evaluator.TryFindParentProperty</c>; Lean <c>declaresMoreThanOnce</c> of the declaring level):
-    /// the first property of <paramref name="properties"/> named <paramref name="name"/>, or null, and in
-    /// <paramref name="repeated"/> whether the list declares that name MORE THAN ONCE. A scanned list is read on
-    /// past its first match to its end, so a hit costs a whole scan of a list below
-    /// <see cref="MinimumIndexedPropertyCount"/>; an indexed list answers from the names its one index build found
-    /// repeated (a null name like any other, as in <see cref="Lookup"/>). The selection is exactly
-    /// <see cref="Lookup"/>'s, so <paramref name="repeated"/> only ever adds a refusal to a hit.
-    /// </summary>
-    internal Property? LookupNotingRepeat(IReadOnlyList<Property> properties, string name, out bool repeated)
-    {
-        var count = properties.Count;
-        if (count < MinimumIndexedPropertyCount)
-        {
-            // Indexed, not `foreach`: no boxed enumerator per lookup (PERF-ORD-1).
-            for (var i = 0; i < count; i++)
-            {
-                var property = properties[i];
-                if (property.Name != name)
-                    continue;
-                repeated = false;
-                for (var later = i + 1; later < count; later++)
-                {
-                    if (properties[later].Name == name)
-                    {
-                        repeated = true;
-                        break;
-                    }
-                }
-                return property;
-            }
-            repeated = false;
-            return null;
-        }
-
-        var index = NameIndex(properties, transportWork: null);
-        if (name is null)
-        {
-            repeated = index.UnnamedRepeated;
-            return index.Unnamed;
-        }
-
-        if (index.Named.TryGetValue(name, out var found))
-        {
-            repeated = index.Repeated?.Contains(name) == true;
-            return found;
-        }
-
-        repeated = false;
-        return null;
-    }
-
     // The name index of a wide list, built on the list's first indexed read of the run.
-    private (Dictionary<string, Property> Named, Property? Unnamed, HashSet<string>? Repeated, bool UnnamedRepeated) NameIndex(
+    private (Dictionary<string, Property> Named, Property? Unnamed) NameIndex(
         IReadOnlyList<Property> properties, Evaluator.TransportAnalysisWork? transportWork)
     {
         _indexes ??= new(ReferenceEqualityComparer.Instance);
         if (!_indexes.TryGetValue(properties, out var index))
         {
-            index = (new(properties.Count, StringComparer.Ordinal), null, null, false);
+            index = (new(properties.Count, StringComparer.Ordinal), null);
             foreach (var property in properties)
             {
                 transportWork?.Step();
                 // Host-built lists can contain a null name. The ordered scan compares it like any other name.
                 if (property.Name is null)
-                {
-                    if (index.Unnamed is null)
-                        index.Unnamed = property;
-                    else
-                        index.UnnamedRepeated = true;
-                }
-                else if (!index.Named.TryAdd(property.Name, property))
-                {
-                    (index.Repeated ??= new(StringComparer.Ordinal)).Add(property.Name);
-                }
+                    index.Unnamed ??= property;
+                else
+                    index.Named.TryAdd(property.Name, property);
             }
             _indexes.Add(properties, index);
         }
@@ -245,75 +184,109 @@ internal sealed class PropertyBindingIndexCache
         }
     }
 
-    // The duplicate-name verdicts of this run's WIDE property lists (FirstDuplicate), keyed by the list
-    // itself like every index above, in ONE table created by the first wide list, so a run without one pays a
-    // single null field. Guarded by the declaration indexes' gate: unlike the sequential name lookups, the
-    // table must stay sound if two flows of one run ever meet in it. The verdict served last is read outside it.
-    private DuplicateVerdictTable? _duplicateVerdicts;
+    // The duplicate-name verdicts of this run's property lists (FirstDuplicate), keyed by the list itself like
+    // every index above: every WIDE list the run decided, with its verdict (null: it repeats no name), and every
+    // shorter list found to repeat one. ONE table, created by the first list that needs an entry, so a run without
+    // one pays a single null field. Guarded by the declaration indexes' gate: unlike the sequential name lookups,
+    // the table must stay sound if two flows of one run ever meet in it. The wide list last found free of repeats
+    // is read outside it.
+    private Dictionary<IReadOnlyList<Property>, Property?>? _duplicateVerdicts;
 
-    private sealed record DuplicateVerdict(IReadOnlyList<Property> Properties, Property? FirstDuplicate);
+    // Views that share one wide list and are asked one after another find it here without the lock.
+    private IReadOnlyList<Property>? _lastDistinctWideList;
 
-    private sealed class DuplicateVerdictTable() : Dictionary<IReadOnlyList<Property>, DuplicateVerdict>(ReferenceEqualityComparer.Instance)
+    /// <summary>
+    /// The duplicate verdict of one level's declarations (Lean <c>Algorithm.findDuplicatePropName</c>): the first
+    /// property of <paramref name="properties"/>, in declaration order, whose name an earlier property already
+    /// has, or null — decided by THE duplicate name scan (<see cref="DuplicateNameScan"/>), a second nameless
+    /// property of a host-built list included. Admission asks it of every level of the submitted program
+    /// (THE DUPLICATE NAME RULE, <see cref="DuplicatePropertyNames"/>), and of every level of a deferred body when
+    /// it is materialized, so the verdict of a list longer than
+    /// <see cref="AlgorithmAccessors.LinearDuplicatePropertyScanLimit"/> is retained once per run per list and
+    /// reused by every other view of that list: a wide list that K levels share is scanned once, never K times. A
+    /// shorter list is scanned each time it is asked, and only one that repeats a name stores its verdict,
+    /// for the ordered scan that reports it (<see cref="DecidedFirstDuplicate"/>). Like every index of this
+    /// run-local cache, the verdict is keyed by the list REFERENCE, never by an algorithm's record equality: wired
+    /// views share their list, while a <c>with</c> copy that replaces it gets its own verdict; host-owned lists are
+    /// stable during a run, and a new run decides again, so an edit between runs is observed. The verdict is a pure
+    /// function of the list, computed outside the lock: a racing reader computes the same value, and the first
+    /// stored one is served. <paramref name="work"/> is the asker's cancellation countdown over the names read.
+    /// </summary>
+    internal Property? FirstDuplicate(IReadOnlyList<Property> properties, ref DuplicateScanWork work)
     {
-        // The verdict served last: a body evaluated again and again over one list (a call in a loop, recursion)
-        // finds it without the lock. Verdicts are immutable, so a racing reader sees a complete one.
-        internal DuplicateVerdict? Last;
+        if (properties.Count > AlgorithmAccessors.LinearDuplicatePropertyScanLimit)
+            return WideFirstDuplicate(properties, ref work);
+
+        var repeated = DuplicateNameScan.FirstDuplicate(properties, ref work);
+        return repeated is null ? null : Store(properties, repeated);
+    }
+
+    /// <summary><see cref="FirstDuplicate(IReadOnlyList{Property}, ref DuplicateScanWork)"/> for an asker without a cancellable run.</summary>
+    internal Property? FirstDuplicate(IReadOnlyList<Property> properties)
+    {
+        var work = default(DuplicateScanWork);
+        return FirstDuplicate(properties, ref work);
     }
 
     /// <summary>
-    /// The runtime duplicate-property check of a body (Lean <c>Algorithm.findDuplicatePropName</c>): the first
-    /// property of <paramref name="properties"/>, in declaration order, whose name an earlier property already
-    /// has, or null — exactly <see cref="AlgorithmAccessors.FirstDuplicateProperty"/>, which decides it, a second
-    /// nameless property of a host-built list included. The evaluator asks on every evaluation of a body, so the
-    /// verdict of a list longer than
-    /// <see cref="AlgorithmAccessors.LinearDuplicatePropertyScanLimit"/> — the one that builds a name set — is
-    /// retained once per run per list and reused by later evaluations of a body over that list (2026-11-22,
-    /// finding <c>evaluator-runtime-duplicate-check-hashset-per-body-evaluation</c>: a wide body evaluated K
-    /// times built K sets). A shorter list keeps the allocation-free pairwise scan on every evaluation. Like
-    /// every index of this run-local cache, the verdict is keyed by the list REFERENCE, never by an algorithm's
-    /// record equality: wired views share their list, while a <c>with</c> copy that replaces it gets its own
-    /// verdict; host-owned lists are stable during a run, and a new run decides again, so an edit between runs
-    /// is observed. The verdict is a pure function of the list, computed outside the lock: a racing reader
-    /// computes the same value, and the first stored one is served.
+    /// The verdict <see cref="FirstDuplicate(IReadOnlyList{Property}, ref DuplicateScanWork)"/> already gave for
+    /// <paramref name="properties"/> in this run, read without deciding anything: the stored verdict, and null for a
+    /// list with none — a list that repeats no name, since every list found to repeat one is stored. Only for an
+    /// asker that knows the run asked the list before: the ordered scan that reports a refusal after the admission
+    /// walk asked every level (<see cref="DuplicatePropertyNames.FindFirst"/>), so no list is decided twice.
     /// </summary>
-    internal Property? FirstDuplicate(IReadOnlyList<Property> properties)
+    internal Property? DecidedFirstDuplicate(IReadOnlyList<Property> properties)
     {
-        if (properties.Count <= AlgorithmAccessors.LinearDuplicatePropertyScanLimit)
-            return AlgorithmAccessors.FirstDuplicateProperty(properties);
-        return WideFirstDuplicate(properties);
+        if (Volatile.Read(ref _duplicateVerdicts) is not { } table)
+            return null;
+        lock (_declarationIndexGate)
+            return table.GetValueOrDefault(properties);
     }
 
-    // The memo path of FirstDuplicate, out of line: a wide list's first evaluation in the run decides it.
-    private Property? WideFirstDuplicate(IReadOnlyList<Property> properties)
+    // The memo path of FirstDuplicate, out of line: the first level of the run that holds a wide list decides it.
+    private Property? WideFirstDuplicate(IReadOnlyList<Property> properties, ref DuplicateScanWork work)
     {
-        var table = Volatile.Read(ref _duplicateVerdicts);
-        if (table is not null && Volatile.Read(ref table.Last) is { } last && ReferenceEquals(last.Properties, properties))
-            return last.FirstDuplicate;
+        if (ReferenceEquals(Volatile.Read(ref _lastDistinctWideList), properties))
+            return null;
 
-        DuplicateVerdict? verdict = null;
-        if (table is not null)
+        Property? verdict;
+        if (Volatile.Read(ref _duplicateVerdicts) is { } table)
         {
+            bool known;
             lock (_declarationIndexGate)
-                table.TryGetValue(properties, out verdict);
+                known = table.TryGetValue(properties, out verdict);
+            if (!known)
+                verdict = Store(properties, DuplicateNameScan.FirstDuplicate(properties, ref work));
+        }
+        else
+        {
+            verdict = Store(properties, DuplicateNameScan.FirstDuplicate(properties, ref work));
         }
 
         if (verdict is null)
-        {
-            var decided = new DuplicateVerdict(properties, AlgorithmAccessors.FirstDuplicateProperty(properties));
-            lock (_declarationIndexGate)
-            {
-                if ((table = _duplicateVerdicts) is null)
-                    Volatile.Write(ref _duplicateVerdicts, table = new DuplicateVerdictTable());
-                if (!table.TryGetValue(properties, out verdict))
-                    table.Add(properties, verdict = decided);
-            }
-        }
-
-        Volatile.Write(ref table!.Last, verdict);
-        return verdict.FirstDuplicate;
+            Volatile.Write(ref _lastDistinctWideList, properties);
+        return verdict;
     }
 
-    /// <summary>The number of wide property lists with a stored duplicate verdict in this run (<see cref="FirstDuplicate"/>); a test observation.</summary>
+    // The first verdict stored for a list is the one served.
+    private Property? Store(IReadOnlyList<Property> properties, Property? decided)
+    {
+        lock (_declarationIndexGate)
+        {
+            var table = _duplicateVerdicts;
+            if (table is null)
+                Volatile.Write(ref _duplicateVerdicts, table = new(ReferenceEqualityComparer.Instance));
+            if (!table.TryGetValue(properties, out var stored))
+                table.Add(properties, stored = decided);
+            return stored;
+        }
+    }
+
+    /// <summary>
+    /// The number of property lists with a stored duplicate verdict in this run
+    /// (<see cref="FirstDuplicate(IReadOnlyList{Property}, ref DuplicateScanWork)"/>): every wide list it decided, and
+    /// every shorter list it found to repeat a name; a test observation.
+    /// </summary>
     internal int DuplicateVerdictCount
     {
         get

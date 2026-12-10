@@ -362,7 +362,9 @@ internal static class AstStructuralPreflight
     /// count over this graph, or 0); capacity only. An ACCEPTED walk hands that table over to
     /// <paramref name="tables"/> as its last act, for the run's validation walk to reuse the storage
     /// (<see cref="PreEvaluationTables"/>); a rejecting walk hands nothing over. <paramref name="observations"/>
-    /// records the walk passively, as for <see cref="Check"/>.
+    /// records the walk passively, as for <see cref="Check"/>. <paramref name="propertyBindings"/> is the run's
+    /// per-list duplicate verdict table: with it, the walk also asks every level it visits for a repeated name
+    /// (<see cref="AdmittedProgramFacts.DeclaresEachNameOnce"/>); without it that fact stays unproved.
     /// </summary>
     internal static AstStructuralRejection? CheckAdmittedProgram(
         object root,
@@ -372,9 +374,10 @@ internal static class AstStructuralPreflight
         int nodeCountHint = 0,
         PreEvaluationTables? tables = null,
         FrontEndTraversalObservations? observations = null,
+        Evaluation.PropertyBindingIndexCache? propertyBindings = null,
         CancellationToken cancellationToken = default)
         => CheckCore(root, maxDepth, profile, observations, detectCallCapture: true, deferredMemo: null, out facts, out _,
-            nodeCountHint, tables, cancellationToken: cancellationToken);
+            nodeCountHint, tables, propertyBindings: propertyBindings, cancellationToken: cancellationToken);
 
     /// <summary>
     /// How many edges the admission walk follows between two observations of a cancellable run's token
@@ -382,6 +385,10 @@ internal static class AstStructuralPreflight
     /// first edge). The walk costs O(nodes + edges) of the admitted graph — shared nodes are visited once —
     /// so the bound is on the work a cancelled run can still spend here, never on what the walk admits:
     /// a run that is not cancelled reaches exactly the verdict, the program facts and the table it reached before.
+    /// The duplicate name check the walk makes at every level reads the level's names on the same countdown
+    /// (<see cref="DuplicateScanWork"/>): at most this many reads, edges and names together, between two readings of
+    /// the token, however long a list is. The names bring a plain reading forward; the observed checkpoints stay one
+    /// every this many edges.
     /// </summary>
     internal const int CancellationCheckpointEdges = 1024;
 
@@ -393,6 +400,20 @@ internal static class AstStructuralPreflight
     internal sealed class DeferredAdmissionMemo
     {
         internal readonly Dictionary<object, DeferredNodeFacts> Completed = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>
+        /// The run's per-list duplicate verdict table when this memo's checks also ask every level they visit for a
+        /// repeated name (THE DUPLICATE NAME RULE, <see cref="DuplicatePropertyNames"/>); null: not asked.
+        /// </summary>
+        internal Evaluation.PropertyBindingIndexCache? PropertyBindings { get; init; }
+
+        /// <summary>
+        /// Whether some level a check of this memo visited declares a name twice. It is set the moment the level is
+        /// visited, so it also covers a completed subtree that later checks skip. A body checked while it is set
+        /// requires the ordered scan (<see cref="DuplicatePropertyNames.FindFirst"/>) for its verdict, which reads
+        /// the verdicts these checks stored in <see cref="PropertyBindings"/> and decides no list again.
+        /// </summary>
+        internal bool MayHoldDuplicate { get; set; }
     }
 
     internal readonly record struct DeferredNodeFacts(int Height, bool HasDeferredRegion);
@@ -460,11 +481,19 @@ internal static class AstStructuralPreflight
     /// branch list) (<see cref="AlgorithmBodyGate"/>): the algorithm body rule (owner decision of 2026-12-08, option 4,
     /// <see cref="AlgorithmDeclarationBodies"/>) can then refuse nothing, so the validation skips its scan. <c>false</c>
     /// (also the <c>default</c>) is the conservative answer: the scan runs.</para>
+    /// <para><see cref="DeclaresEachNameOnce"/> is <c>true</c> only when this complete walk asked every level it
+    /// visited — each algorithm that is no deferred placeholder and each host-supplied parent scope — and none declares
+    /// a name twice (<see cref="DuplicatePropertyNames.LevelHoldsDuplicate"/>): the duplicate name rule (owner decision
+    /// of 2026-12-10, option A-1, <see cref="DuplicatePropertyNames"/>) can then refuse nothing, so the validation
+    /// skips its scan. <see cref="RepeatedNamesDecided"/> is <c>true</c> only when such a walk found a level that
+    /// does: it asked every level, so the run's verdict table holds the verdict of every list that repeats a name, and
+    /// the validation's ordered scan reads those verdicts instead of deciding any list again. Both <c>false</c> (also
+    /// the <c>default</c>) is the conservative answer: the scan runs and decides every list it visits.</para>
     /// </summary>
     internal readonly record struct AdmittedProgramFacts(
         bool MayCaptureCalls, bool MayReachRuntimeAlias, bool HasDeferredModuleRegion, bool HasMetaBinder = false,
         int TreeNodeCount = 0, int NodeCount = 0, bool IsAliasFree = false, bool AliasDeclarationsAgree = false,
-        bool AlgorithmBodiesAgree = false)
+        bool AlgorithmBodiesAgree = false, bool DeclaresEachNameOnce = false, bool RepeatedNamesDecided = false)
     {
         /// <summary>The J7 gate fired only through the builtin loops: no user META binder, no deferred region.</summary>
         internal bool IsLoopOnly => MayCaptureCalls && !HasMetaBinder && !HasDeferredModuleRegion;
@@ -529,6 +558,7 @@ internal static class AstStructuralPreflight
         CompletedModuleViews.Attempt? moduleViews = null,
         bool locatePropertyImports = false,
         FrontEndCancellationCheckpoint checkpoint = FrontEndCancellationCheckpoint.EvaluatorPreflight,
+        Evaluation.PropertyBindingIndexCache? propertyBindings = null,
         CancellationToken cancellationToken = default)
     {
         // Module-view heights are facts of the fully recursive profile (CheckComposedModuleBody, its one caller).
@@ -539,7 +569,6 @@ internal static class AstStructuralPreflight
         var observesCancellation = cancellationToken.CanBeCanceled;
         if (observesCancellation)
             FrontEndTraversalObservations.ObserveCancellation(observations, checkpoint, cancellationToken);
-        var edgesBeforeCheckpoint = CancellationCheckpointEdges;
         var mayCaptureCalls = false;
         var mayReachRuntimeAlias = false;
         var hasDeferredRegion = false;
@@ -551,6 +580,14 @@ internal static class AstStructuralPreflight
         // Whether two standalone algorithms of one declaration with different written bodies may exist
         // (AlgorithmBodiesAgree).
         var algorithmBodies = default(AlgorithmBodyGate);
+        // THE DUPLICATE NAME RULE: whether some level this walk visited declares a name twice (DeclaresEachNameOnce;
+        // a deferred-body check records it in its memo, which outlives the walk). Every level is asked, also after
+        // one answered yes, so the ordered scan that reports the refusal decides no list again
+        // (RepeatedNamesDecided).
+        var duplicateBindings = propertyBindings ?? deferredMemo?.PropertyBindings;
+        // The countdown to the next reading of the token: this walk's edges and the names the check reads.
+        var reads = new DuplicateScanWork(cancellationToken);
+        var mayHoldDuplicate = false;
         // Whether some node was reached through a second edge (shared, or a cycle): the graph is no tree.
         var reachedTwice = false;
         facts = default;
@@ -616,6 +653,11 @@ internal static class AstStructuralPreflight
             aliasDeclarations.Note(root);
             algorithmBodies.Note(root);
         }
+        if (duplicateBindings is not null && DuplicatePropertyNames.LevelHoldsDuplicate(root, duplicateBindings, ref reads))
+        {
+            mayHoldDuplicate = true;
+            deferredMemo?.MayHoldDuplicate = true;
+        }
 
         while (frameCount > 0)
         {
@@ -652,11 +694,8 @@ internal static class AstStructuralPreflight
             frame.NextChildIndex++;
             observations?.RecordStructuralPreflightEdge();
             moduleViews?.Observations?.RecordDeferredCompositionGateEdge();
-            if (observesCancellation && --edgesBeforeCheckpoint == 0)
-            {
-                edgesBeforeCheckpoint = CancellationCheckpointEdges;
+            if (observesCancellation && reads.AfterEdge())
                 FrontEndTraversalObservations.ObserveCancellation(observations, checkpoint, cancellationToken);
-            }
 
             var transitionWeight = TransitionWeight(frame.Node, child, profile);
 
@@ -728,6 +767,11 @@ internal static class AstStructuralPreflight
                 aliasDeclarations.Note(child);
                 algorithmBodies.Note(child);
             }
+            if (duplicateBindings is not null && DuplicatePropertyNames.LevelHoldsDuplicate(child, duplicateBindings, ref reads))
+            {
+                mayHoldDuplicate = true;
+                deferredMemo?.MayHoldDuplicate = true;
+            }
             if (frameCount == frames.Length)
             {
                 Array.Resize(ref frames, frames.Length * 2);
@@ -746,7 +790,10 @@ internal static class AstStructuralPreflight
             // Only the admission walk tests the predicate, and only a memo-free walk visits every node.
             IsAliasFree: detectCallCapture && deferredMemo is null && !hasValidationAlias,
             AliasDeclarationsAgree: detectCallCapture && deferredMemo is null && moduleViews is null && !aliasDeclarations.MayConflict,
-            AlgorithmBodiesAgree: detectCallCapture && deferredMemo is null && moduleViews is null && !algorithmBodies.MayConflict);
+            AlgorithmBodiesAgree: detectCallCapture && deferredMemo is null && moduleViews is null && !algorithmBodies.MayConflict,
+            // Only a walk that asked every level proves either: one with the run's verdict table that skipped no subtree.
+            DeclaresEachNameOnce: propertyBindings is not null && deferredMemo is null && moduleViews is null && !mayHoldDuplicate,
+            RepeatedNamesDecided: propertyBindings is not null && deferredMemo is null && moduleViews is null && mayHoldDuplicate);
         // The table's last use: its storage moves on to the run's validation walk, which clears it.
         tables?.HandOver(heights);
         return null;

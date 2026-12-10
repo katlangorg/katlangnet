@@ -1,6 +1,6 @@
-import KatLangArityLaws.ValidationFrame
+import KatLangArityLaws.DuplicateNameAdmission
 
-open KatLang KatLang.ValidationFrame
+open KatLang KatLang.ValidationFrame KatLang.DuplicateNameAdmission
 
 /-!
 # E-6: the public admission check applies the declaration structure rules
@@ -56,6 +56,22 @@ This module is the FROZEN LAYER of that change:
 `InternalStepAdmission`, the frozen layer of the change before this one, states its check, entry,
 prefix and run theorems over the definitions of § 1. The kernel checks the equalities; that the frozen
 copies are the `a2bd9e1c` source text is a source comparison.
+
+The owner decision of 2026-12-10 (option A-1) then added the duplicate name rule to both admission
+checks, after these rules (`DuplicateNameAdmission`). The nine theorems of §§ 2–3 that related the
+copies of § 1 to the current checks, entries, prefix and run are stated over that module's frozen
+copies, with the same meaning as before: `checkProgramAdmission_eq_structureTrusting`,
+`structureTrustingCheckProgramAdmission_eq`, `checkAlgorithmAdmission_eq_structureTrusting`,
+`validateAlgorithm_runState_structureTrusting`, `structureTrustingValidate_eq`,
+`withAdmittedProgram_runState_structureTrusting`, `structureTrustingWithAdmittedProgram_eq`,
+`structureTrustingRunResultM_eq` and `runResultM_runState_structureTrusting` name
+`duplicateAdmittingCheckProgramAdmission`, `duplicateAdmittingCheckAlgorithmAdmission`,
+`duplicateAdmittingValidateAlgorithm`, `duplicateAdmittingValidateExplicitParamOutputInvariantExpr`,
+`duplicateAdmittingWithAdmittedProgram` and `duplicateAdmittingRunResultM`. That module states the
+current checks, entries, prefix and run over those copies for every program and algorithm. The exact
+refusals `checkProgramAdmission_declarationStructure` and `checkAlgorithmAdmission_declarationStructure`,
+which the duplicate name rule leaves true, and the witnesses (§ 4), whose trees declare each name once
+per level, are stated over the current definitions.
 -/
 
 namespace KatLang.DeclarationStructureAdmission
@@ -185,21 +201,21 @@ theorem structureRefusal?_some {e : Expr} {v : AdmissionViolation} (h : structur
           simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at h
           exact ⟨rfl, rfl, rfl, rfl, h⟩
 
-/-- For every program, the current check returns the declaration structure violation when it takes
-    precedence and the former outcome otherwise. -/
+/-- For every program, the check before the duplicate name rule (`DuplicateNameAdmission`) returns the
+    declaration structure violation when it takes precedence and the former outcome otherwise. -/
 theorem checkProgramAdmission_eq_structureTrusting (e : Expr) :
-    checkProgramAdmission e =
+    duplicateAdmittingCheckProgramAdmission e =
       match structureRefusal? e with
       | some v => .error v
       | none => structureTrustingCheckProgramAdmission e := by
-  unfold checkProgramAdmission structureTrustingCheckProgramAdmission structureRefusal?
+  unfold duplicateAdmittingCheckProgramAdmission structureTrustingCheckProgramAdmission structureRefusal?
   cases hostProvenanceViolation? e <;> cases aliasDeclarationFieldViolation? e <;>
     cases declarationIdentityViolation? e <;> cases internalStepViolation? e <;>
     cases declarationStructureViolation? e <;> rfl
 
 /-- Outside the declaration structure rules' domain the two program checks have the same outcome. -/
 theorem structureTrustingCheckProgramAdmission_eq {e : Expr} (h : structureRefusal? e = none) :
-    structureTrustingCheckProgramAdmission e = checkProgramAdmission e := by
+    structureTrustingCheckProgramAdmission e = duplicateAdmittingCheckProgramAdmission e := by
   rw [checkProgramAdmission_eq_structureTrusting, h]
 
 /-- **THE EXACT REFUSAL.** With a clean host provenance check, a clean alias declaration field rule,
@@ -213,13 +229,13 @@ theorem checkProgramAdmission_declarationStructure {e : Expr} {v : AdmissionViol
   unfold checkProgramAdmission
   rw [hv, hf, hd, hs, h]; rfl
 
-/-- The algorithm-level check adds the same refusal. -/
+/-- The algorithm-level check before the duplicate name rule adds the same refusal. -/
 theorem checkAlgorithmAdmission_eq_structureTrusting (a : Algorithm) (name : Ident) :
-    checkAlgorithmAdmission a name =
+    duplicateAdmittingCheckAlgorithmAdmission a name =
       match structureRefusal? (.algorithmExpr a) with
       | some v => .error v
       | none => structureTrustingCheckAlgorithmAdmission a name := by
-  unfold checkAlgorithmAdmission structureTrustingCheckAlgorithmAdmission structureRefusal?
+  unfold duplicateAdmittingCheckAlgorithmAdmission structureTrustingCheckAlgorithmAdmission structureRefusal?
   cases hostProvenanceViolation? (.algorithmExpr a) <;> cases aliasDeclarationFieldViolation? (.algorithmExpr a) <;>
     cases declarationIdentityViolation? (.algorithmExpr a) <;> cases internalStepViolation? (.algorithmExpr a) <;>
     cases declarationStructureViolation? (.algorithmExpr a) <;> rfl
@@ -242,13 +258,14 @@ theorem structureTrustingValidateAlgorithm_runState (a : Algorithm) (name : Iden
       ((structureTrustingCheckAlgorithmAdmission a name).mapError AdmissionViolation.toError, s) :=
   lift_runState _ _
 
-/-- The algorithm entry returns exactly the translated check and the original state. -/
+/-- The algorithm entry before the duplicate name rule returns exactly the translated check and the
+    original state. -/
 theorem validateAlgorithm_runState_structureTrusting (a : Algorithm) (name : Ident) (s : EvalState) :
-    (validateExplicitParamOutputInvariant a name).runState s =
+    (duplicateAdmittingValidateAlgorithm a name).runState s =
       match structureRefusal? (.algorithmExpr a) with
       | some v => (.error v.toError, s)
       | none => (structureTrustingValidateAlgorithm a name).runState s := by
-  rw [validateAlgorithm_runState, checkAlgorithmAdmission_eq_structureTrusting]
+  rw [duplicateAdmittingValidateAlgorithm_runState, checkAlgorithmAdmission_eq_structureTrusting]
   cases structureRefusal? (.algorithmExpr a) with
   | none => exact (lift_runState _ _).symm
   | some _ => rfl
@@ -263,8 +280,9 @@ theorem structureTrustingValidate_runState (e : Expr) (s : EvalState) :
 
 /-- Outside the declaration structure rules' domain the two entries are equal. -/
 theorem structureTrustingValidate_eq {e : Expr} (h : structureRefusal? e = none) :
-    structureTrustingValidateExplicitParamOutputInvariantExpr e = validateExplicitParamOutputInvariantExpr e := by
-  unfold structureTrustingValidateExplicitParamOutputInvariantExpr validateExplicitParamOutputInvariantExpr
+    structureTrustingValidateExplicitParamOutputInvariantExpr e =
+      duplicateAdmittingValidateExplicitParamOutputInvariantExpr e := by
+  unfold structureTrustingValidateExplicitParamOutputInvariantExpr duplicateAdmittingValidateExplicitParamOutputInvariantExpr
   rw [structureTrustingCheckProgramAdmission_eq h]
 
 /-- The former admission of a received program: the incoming check of the tree as received, then the
@@ -323,17 +341,17 @@ def receivedStructureRefusal? (e : Expr) : Option AdmissionViolation :=
     prefixes agree. -/
 theorem withAdmittedProgram_runState_structureTrusting {α : Type} (e : Expr) (run : Expr → EvalM α)
     (s : EvalState) :
-    (withAdmittedProgram e run).runState s =
+    (duplicateAdmittingWithAdmittedProgram e run).runState s =
       match receivedStructureRefusal? e with
       | some v => (.error v.toError, s)
       | none => (structureTrustingWithAdmittedProgram e run).runState s := by
-  rw [withAdmittedProgram_runState, structureTrustingWithAdmittedProgram_runState]
+  rw [duplicateAdmittingWithAdmittedProgram_runState, structureTrustingWithAdmittedProgram_runState]
   unfold receivedStructureRefusal?
   cases h : e.holdsActivatedHostLevel with
   | true =>
-    rw [admitReceived_of_activated h, structureTrustingAdmitReceived_of_activated h]
+    rw [duplicateAdmittingAdmitReceived_of_activated h, structureTrustingAdmitReceived_of_activated h]
   | false =>
-    rw [admitReceived_of_clean h, structureTrustingAdmitReceived_of_clean h,
+    rw [duplicateAdmittingAdmitReceived_of_clean h, structureTrustingAdmitReceived_of_clean h,
       checkProgramAdmission_eq_structureTrusting]
     cases structureRefusal? ((identifyPropertyExpr e).run' 0) <;> rfl
 
@@ -341,15 +359,15 @@ theorem withAdmittedProgram_runState_structureTrusting {α : Type} (e : Expr) (r
     program. -/
 theorem structureTrustingWithAdmittedProgram_eq {α : Type} (e : Expr) (run : Expr → EvalM α)
     (h : receivedStructureRefusal? e = none) :
-    structureTrustingWithAdmittedProgram e run = withAdmittedProgram e run :=
+    structureTrustingWithAdmittedProgram e run = duplicateAdmittingWithAdmittedProgram e run :=
   EvalM.ext fun s => by rw [withAdmittedProgram_runState_structureTrusting, h]
 
 /-- For every root-row input the two public runs are equal computations outside the declaration
     structure rules' domain on the received program. -/
 theorem structureTrustingRunResultM_eq (e : Expr) (rootRows : RootRowInputs)
     (h : receivedStructureRefusal? e = none) :
-    structureTrustingRunResultM e rootRows = runResultM e rootRows := by
-  unfold structureTrustingRunResultM runResultM
+    structureTrustingRunResultM e rootRows = duplicateAdmittingRunResultM e rootRows := by
+  unfold structureTrustingRunResultM duplicateAdmittingRunResultM
   rw [structureTrustingWithAdmittedProgram_eq _ _ h]
   -- The two runs now differ only in their `match` auxiliaries, one per definition.
   rfl
@@ -358,14 +376,14 @@ theorem structureTrustingRunResultM_eq (e : Expr) (rootRows : RootRowInputs)
     program with no activated host level yields its error and the entry state. In every other case the
     public runs agree. -/
 theorem runResultM_runState_structureTrusting (e : Expr) (rootRows : RootRowInputs) (s : EvalState) :
-    (runResultM e rootRows).runState s =
+    (duplicateAdmittingRunResultM e rootRows).runState s =
       match receivedStructureRefusal? e with
       | some v => (.error v.toError, s)
       | none => (structureTrustingRunResultM e rootRows).runState s := by
   cases h : receivedStructureRefusal? e with
   | none => rw [structureTrustingRunResultM_eq e rootRows h]
   | some v =>
-    unfold runResultM
+    unfold duplicateAdmittingRunResultM
     rw [withAdmittedProgram_runState_structureTrusting, h]
 
 /-! ## 4. The witnesses -/

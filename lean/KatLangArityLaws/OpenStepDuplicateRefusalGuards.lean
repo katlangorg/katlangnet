@@ -5,42 +5,52 @@ import KatLangArityLaws.OpenTargetHeadPrecheck
 open KatLang KatLang.EvaluatorCore
 
 /-!
-# Guards: an `open` target's step through a member its receiver declares twice is refused (ledger E-39)
+# Guards: an `open` target's step through a member its receiver declares twice (ledger E-39)
 
-The host-built programs of `dotnet/tests/KatLang.Tests/OpenTargetStepDuplicateRefusalTests.cs`, run on the compiled
-production evaluator (`runResult`) and on the production fuel evaluator (`DotMemberDuplicateRefusalGuards.runVia`
-over `evalFuel`). `Mid = { members / 0 }` is a property of the root beside the program's other declarations; an `open`
-target reads `Mid` through its structure and never enters its body. The program's row `P` is a name only the opened
-member provides, so the lookup consults the root's `open` list.
+Host-built programs whose `Mid` declares a member twice under an `open` target. `Mid = { members / 0 }` is a property
+of the root beside the program's other declarations; an `open` target reads `Mid` through its structure and never
+enters its body. The program's row `P` is a name only the opened member provides, so the lookup consults the root's
+`open` list. Each program runs on the compiled production evaluator (`runResult`), on the production fuel evaluator
+(`DotMemberDuplicateRefusalGuards.runVia` over `evalFuel`) and, behind the admission as it stood before the duplicate
+name rule, on the production fuel evaluator again (`DotMemberDuplicateRefusalGuards.runViaFormer`).
 
-* THE REFUSAL. Where `Mid` declares the stepped member twice, the target is refused with `duplicateProperty` naming the
-  member, in either declaration order: a written dotted step (`open Mid.D`, an inner step `open Mid.D.Q`, a step below
-  a unique one `open Mid.U.D`, a member spelled `Algorithm`, before the builtin and the visibility check) and a member
-  step of a crossed reference's static path (`A = Mid.D` with `open A`, an inner step, a reference reached by a name
-  run, a reference crossed by a written step's receiver, a member spelled `Algorithm`, before the access check). The
-  refused target ends the lookup: neither a sibling target of the same `open` list nor a farther level's `open` provides
-  the name instead, and two declarations that would each fail are refused before either runs. Each refused program's
-  first declaration alone and second declaration alone give different outcomes.
+* THE RULE (owner decision 2026-12-10, option A-1). Admission refuses every program whose `Mid` declares a name twice
+  with `duplicateProperty` naming it, before any row runs: every target below, in either order, and the controls,
+  which all hold a duplicate.
+* THE STEP'S OWN VERDICT (`memberDuplicate?` in `resolveAlgForOpen` and `openNavigateWith`), which no admitted program
+  is expected to reach. Behind the former admission, where `Mid` declares the stepped member twice, the target is refused with
+  `duplicateProperty` naming the member, in either declaration order: a written dotted step (`open Mid.D`, an inner
+  step `open Mid.D.Q`, a step below a unique one `open Mid.U.D`, a member spelled `Algorithm`, before the builtin and
+  the visibility check) and a member step of a crossed reference's static path (`A = Mid.D` with `open A`, an inner
+  step, a reference reached by a name run, a reference crossed by a written step's receiver, a member spelled
+  `Algorithm`, before the access check). The refused target ends the lookup: neither a sibling target of the same
+  `open` list nor a farther level's `open` provides the name instead, and two declarations that would each fail are
+  refused before either runs. Each refused program's first declaration alone and second declaration alone give
+  different outcomes.
 * THE FROZEN STEPS selected the FIRST declaration: the frozen resolution (`historicalResolveAlgForOpen`) and walk
   (`historicalOpenNavigateWith`) select it in either order where the current ones refuse. The frozen resolution walks a
   crossed reference through the current structure `openStructure`, so it refuses a step below `A = Mid.D` too.
 * THE HEAD comes first: a target whose head the nearest declaring level declares twice is refused for the head even
   when the stepped member is declared twice too (`openTargetHeadDuplicate?`), and the arm-checked placement of
   `OpenTargetHeadPrecheck.lean` refuses the duplicated step as `resolveOpen` does.
-* THE CONTROLS give one outcome in both orders: a unique `E` beside two `D`s, a unique `D` beside two `E`s, a miss
-  beside two `E`s on a written step and on a crossed one, an `.Algorithm` miss (the runtime link, which provides no
-  `P`), an `open` list that is never consulted and an own declaration of the name.
+* THE CONTROLS give one outcome in both orders behind the former admission: a unique `E` beside two `D`s, a unique `D`
+  beside two `E`s, a miss beside two `E`s on a written step and on a crossed one, an `.Algorithm` miss (the runtime
+  link, which provides no `P`), an `open` list that is never consulted and an own declaration of the name. The rule
+  refuses each for the name `Mid` declares twice.
 -/
 
 namespace KatLang.OpenStepDuplicateRefusalGuards
 
-open KatLang.DotMemberDuplicateRefusalGuards (runVia fuel innermost)
+open KatLang.DotMemberDuplicateRefusalGuards (runVia runViaFormer fuel innermost)
 open KatLang.OpenStepDuplicateRefusal (historicalOpenNavigateWith historicalResolveAlgForOpen)
 
 /-! ## The runs -/
 
 /-- The production fuel evaluator's run. -/
 def fueled (e : Expr) : Except Error Result := runVia (evalFuel fuel) e
+
+/-- The production fuel evaluator's run behind the former admission: the `open` steps' own verdict. -/
+def formerFueled (e : Expr) : Except Error Result := runViaFormer (evalFuel fuel) e
 
 /-- An outcome, by its value or its innermost error. -/
 def describe : Except Error Result → String
@@ -176,12 +186,17 @@ def refused : List Refused := [
 
 /-! ## The refusal -/
 
--- Both orders are refused, naming the member, on both evaluators.
+-- Both orders are refused at admission, naming the member, on both evaluators.
 #guard refused.all fun r =>
   describe (runResult r.both) == s!"duplicate {r.name}" &&
   describe (runResult r.reversed) == s!"duplicate {r.name}" &&
   describe (fueled r.both) == s!"duplicate {r.name}" &&
   describe (fueled r.reversed) == s!"duplicate {r.name}"
+
+-- Behind the former admission the `open` step refuses both orders itself, naming the member.
+#guard refused.all fun r =>
+  describe (formerFueled r.both) == s!"duplicate {r.name}" &&
+  describe (formerFueled r.reversed) == s!"duplicate {r.name}"
 
 -- Each declaration alone gives its own outcome, and the two differ: the refusal is neither selection.
 #guard refused.all fun r =>
@@ -253,15 +268,16 @@ def underHost (twice : Bool) : EvalCtx := EvalCtx.empty.push (Algorithm.mk (some
 
 #guard describeTarget (runEvalM (resolveOpen (path ["D"]) (underHost true))) == "duplicate Mid"
 #guard describeTarget (runEvalM (resolveOpen (path ["D"]) (underHost false))) == "duplicate D"
--- The arm-checked placement (C#'s) refuses the head and the step as `resolveOpen` does.
+-- The arm-checked placement (C#'s until the duplicate name rule) refuses the head and the step as `resolveOpen` does.
 #guard describeTarget (runEvalM (OpenTargetHeadPrecheck.resolveOpenArmChecked (path ["D"]) (underHost true))) ==
   "duplicate Mid"
 #guard describeTarget (runEvalM (OpenTargetHeadPrecheck.resolveOpenArmChecked (path ["D"]) (underHost false))) ==
   "duplicate D"
 
-/-! ## The controls: one outcome in both orders -/
+/-! ## The controls: one outcome in both orders behind the former admission -/
 
-/-- A control: the program over a placement of two declarations, and its outcome. -/
+/-- A control: the program over a placement of two declarations of one name, and its outcome behind the former
+    admission. -/
 def controls : List ((List PropDef → Expr) × PropDef × PropDef × String) := [
   (fun mid => program [path ["E"]] (mid ++ [provider "E" 5]) [] (.resolve "P"), provider "D" 1, provider "D" 2, "ok 5"),
   (fun mid => program [.resolve "A"] (mid ++ [provider "E" 5]) [aliasOf "A" (path ["E"])] (.resolve "P"),
@@ -279,8 +295,15 @@ def controls : List ((List PropDef → Expr) × PropDef × PropDef × String) :=
 ]
 
 #guard controls.all fun (build, first, second, expected) =>
-  describe (runResult (build [first, second])) == expected && describe (runResult (build [second, first])) == expected &&
-  describe (fueled (build [first, second])) == expected && describe (fueled (build [second, first])) == expected
+  describe (formerFueled (build [first, second])) == expected && describe (formerFueled (build [second, first])) == expected
+
+-- The rule refuses each control, in both orders, for the name its `Mid` declares twice.
+#guard controls.all fun (build, first, second, _) =>
+  first.name == second.name &&
+  describe (runResult (build [first, second])) == s!"duplicate {first.name}" &&
+  describe (runResult (build [second, first])) == s!"duplicate {first.name}" &&
+  describe (fueled (build [first, second])) == s!"duplicate {first.name}" &&
+  describe (fueled (build [second, first])) == s!"duplicate {first.name}"
 
 /-! ## The theorems' axioms -/
 

@@ -1,30 +1,38 @@
 import KatLangArityLaws.ParentPropertyLookup
+import KatLangArityLaws.DuplicateNameAdmission
 
 open KatLang
 
 /-!
-# A static reference's head in `openStructure` is checked as C# checks it (December 2026)
+# A static reference's head in `openStructure`: one walk gives its selection and its verdict (December 2026)
 
-The duplicate refusal of the structural parent search (`parentPropertyDuplicate?`, owner decision
-2026-12-05) also applies while `openStructure` reads an `open` target's structure. A transparent reference
-whose static target path starts with a name, `R = M` or `R = M.N`, reports `duplicateProperty M` when the
-nearest level that declares `M` declares it more than once. The two engines ask the question differently:
+While `openStructure` reads an `open` target's structure it asks the duplicate verdict of the structural
+parent search (`parentPropertyDuplicate?`). A transparent reference whose static target path starts with a
+name, `R = M` or `R = M.N`, reports `duplicateProperty M` when the nearest level that declares `M` declares
+it more than once. The duplicate name rule (owner decision 2026-12-10, option A-1) refuses at admission
+every program in which a level declares a name twice, so no admitted program is expected to meet this verdict;
+the walk keeps it, and this module states it. The question can be asked in two ways:
 
-* Lean walks TWICE in `openStructure`'s `.resolve` head arm. `lookupLexicalDirect a name` selects the head,
+* TWICE, as `openStructure`'s `.resolve` head arm asks it. `lookupLexicalDirect a name` selects the head,
   then `parentPropertyDuplicate? a.asScopeCtx name` judges the nearest declaring level. Both read the walk
   `parentProperty?` from the reference's own level (`lookupLexicalDirect_eq_walk`).
-* C# walks ONCE. `Evaluator.LookupLexicalDirect(reference, name, budget, out duplicated)` reads the
-  reference's own declarations, then its declaring chain (`TryFindParentProperty`), and notes whether the
-  level it selects from declares the name more than once. `OpenStructure` (for a member path's head) and
-  `FollowOpenNameRun` (for a run of bare-name references) report `UnknownName` when nothing is found, then
-  `DuplicateProperty` when the noted level declares the name twice, and otherwise walk on from the
-  selection.
+* ONCE (`lookupLexicalDirectNoting`): one lookup reads the reference's own declarations, then its declaring
+  chain, and notes whether the level it selects from declares the name more than once. The head step over
+  it (`notingHead`) reports `unknownName` when nothing is found, then `duplicateProperty` when the noted
+  level declares the name twice, and otherwise walks on from the selection.
 
-`lookupLexicalDirectNoting` below is C#'s lookup, line for line, and `notingHead` is C#'s head step.
 `openStructureWith head` is `openStructure` with its head step as a parameter; every other step is verbatim.
 RESULT: the two head steps are one function (`leanHead_eq_notingHead`), so `openStructure` is the walk over
-C#'s head step (`openStructure_eq_noting`). They agree on outcome, error payload, selected provider, exit
-state and admissions, for every fuel, context and algorithm.
+the noting head step (`openStructure_eq_noting`). They agree on outcome, error payload, selected provider,
+exit state and admissions, for every fuel, context and algorithm.
+
+C# SELECTS AND ASKS NO VERDICT. `Evaluator.LookupLexicalDirect(reference, name, budget)` reads the
+reference's own declarations, then its declaring chain (`TryFindParentProperty`), and returns the nearest
+declaring level's first declaration of the name; `OpenStructure` (for a member path's head) and
+`FollowOpenNameRun` (for a run of bare-name references) report `UnknownName` when nothing is found and
+otherwise walk on from the selection. That is `notingHead` wherever the nearest declaring level declares
+the name once (`notingHead_of_unique`) or no level declares it (`notingHead_of_none`); admission leaves no
+other case in an admitted program's own levels.
 
 THE HEAD'S CONTEXT AND DOMAIN. The head step runs on a transparent reference (`.alias _ _ _ target _ true`)
 whose target is a static path (`Expr.staticAliasPath?`) with a name head: the bare name of `R = M` or the
@@ -45,14 +53,15 @@ A refused head is the walk's first refusal. No member step, later reference or a
 
 THE BOUNDARY.
 
-* The theorem compares two Lean computations. That C# computes `notingHead` in `OpenStructure` and its name
-  runs is a source reading. HP-33c and the pre-wired host cases HP-33l, HP-33m and HP-33o (refused) and
-  HP-33n (selected) compare the path across the engines; the guards below run them in Lean with both
-  declaration orders and with each declaration alone.
-* Only the head is checked. A member step of the path (`openNavigateWith`) selects the receiver's first
-  declaration of the member (`Algorithm.lookupPropDefAny?`, C# `LookupPropBinding`) and refuses no
-  duplicate. The duplicate refusal of a direct member selection (`memberDuplicate?`, owner decision
-  2026-12-07) belongs to the dot route and is not asked there.
+* The theorem compares two Lean computations. That C# computes `notingHead`'s selection in `OpenStructure`
+  and its name runs is a source reading. HP-33c and the pre-wired host cases HP-33l…o hold a level that
+  declares the head twice, so both engines refuse them at admission, where the differential corpus compares
+  them. The guards below run them in Lean under the rule and, behind the admission as it stood before the
+  rule (`DuplicateNameAdmission.duplicateAdmittingRunResultM`), on the walk itself, which refuses HP-33c,
+  HP-33l, HP-33m and HP-33o and selects in HP-33n; with both declaration orders and with each declaration
+  alone.
+* Only the head is compared here. A member step of the path (`openNavigateWith`) asks its receiver's own
+  verdict (`memberDuplicate?`, ledger E-39), which `KatLangArityLaws/OpenStepDuplicateRefusal.lean` states.
 * C#'s name-run memo (`ReadOpenNameRunEnd`), its chase (`OpenStructureChase`, which detects a cycle by the
   references it visits) and its budget checks have no counterpart here. Lean bounds the walk by fuel
   (`openStructureFuel`) instead. In C# a refused run remembers nothing, so the memo cannot replay a
@@ -73,11 +82,12 @@ def leanHead (a : Algorithm) (name : Ident) : EvalM Algorithm :=
       | none => pure found
   | none => .error (Error.unknownName name)
 
-/-- C#'s `LookupLexicalDirect(alg, name, budget, out duplicated)`, line for line. First the reference's own
-    declarations (`LookupNotingRepeat(alg.Properties, ...)`: the first declaration of the name, and whether
-    there is another), wired under the reference (`ChildOf`). Otherwise its declaring chain
-    (`LookupInParentsDirect` over `TryFindParentProperty`): the nearest level that declares the name, its
-    first declaration there wired under that level, and whether that level declares the name again. -/
+/-- The direct lookup that also notes a repeat. First the reference's own declarations: the first
+    declaration of the name, and whether there is another, wired under the reference (`childOf`). Otherwise
+    its declaring chain: the nearest level that declares the name, its first declaration there wired under
+    that level, and whether that level declares the name again. Its first component is C#'s
+    `LookupLexicalDirect(alg, name, budget)` (`LookupPropBinding` over the reference's own declarations,
+    then `LookupInParentsDirect` over `TryFindParentProperty`). -/
 def lookupLexicalDirectNoting (a : Algorithm) (name : Ident) : Option (Algorithm × Bool) :=
   match Algorithm.lookupProp a name with
   | some child => some (Algorithm.childOf a child, declaresMoreThanOnce (Algorithm.props a) name)
@@ -87,14 +97,15 @@ def lookupLexicalDirectNoting (a : Algorithm) (name : Ident) : Option (Algorithm
         (Algorithm.withParent (some level) prop.alg, declaresMoreThanOnce (ScopeCtx.props level) name)
     | none => none
 
-/-- C#'s head step (`OpenStructure`'s name arm, `FollowOpenNameRun`): an unknown name, then the duplicate
-    refusal noted by the same walk, then the selection. -/
+/-- The head step over the noting lookup: an unknown name, then the duplicate refusal noted by the same
+    walk, then the selection (C# `OpenStructure`'s name arm and `FollowOpenNameRun`, which make the first
+    and the last of the three). -/
 def notingHead (a : Algorithm) (name : Ident) : EvalM Algorithm :=
   match lookupLexicalDirectNoting a name with
   | none => .error (Error.unknownName name)
   | some (found, duplicated) => if duplicated then .error (Error.duplicateProperty name) else pure found
 
-/-- C#'s lookup is the walk from the reference's own level: its own declarations are the walk's first
+/-- The noting lookup is the walk from the reference's own level: its own declarations are the walk's first
     level (`Algorithm.childOf` wires under `asScopeCtx`), and its declaring chain is the rest. -/
 theorem lookupLexicalDirectNoting_eq_walk (a : Algorithm) (name : Ident) :
     lookupLexicalDirectNoting a name = (parentProperty? a.asScopeCtx name).map fun (level, prop) =>
@@ -211,9 +222,9 @@ theorem openStructure_eq_with (fuel : Nat) :
           | _ => rfl
     | _ => rfl
 
-/-- **THE AGREEMENT.** `openStructure` is the walk whose static reference heads are checked as C# checks
-    them: for every fuel, context and algorithm, the same outcome, error payload, selected provider, exit
-    state and admissions. -/
+/-- **THE AGREEMENT.** `openStructure` is the walk whose static reference heads are checked by the one
+    noting lookup: for every fuel, context and algorithm, the same outcome, error payload, selected
+    provider, exit state and admissions. -/
 theorem openStructure_eq_noting (fuel : Nat) (ctx : EvalCtx) (a : Algorithm) :
     openStructure fuel ctx a = openStructureWith notingHead fuel ctx a := by
   have h : leanHead = notingHead := funext fun a => funext fun name => leanHead_eq_notingHead a name
@@ -353,7 +364,8 @@ def hp_33l : Expr :=
 def hp_33m : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk (some (ScopeCtx.mk none [] [] [privateProp "M" (alg [] [] [publicProp "N" (alg [] [] [publicProp "K" (alg [] [] [] [.num 4])] [])] []), privateProp "M" (alg [] [] [publicProp "N" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] [])] [])] [] [] none (some (.host 0)))) [] [] [privateProp "R" (.alias none [] [] ((.dotCall (.resolve "M") "N" none)))] [] [] none (some (.host 1)))) (alg [] [.resolve "R"] [publicProp "Run" (alg [] [] [] [.resolve "K"])] [])))] [] [.resolve "Run"]))
 
-/-- HP-33n, verbatim: a unique `M` declared beside `R = M` shadows the farther duplicate (3). -/
+/-- HP-33n, verbatim: an `M` declared beside `R = M` answers its head, over a farther level declaring `M`
+    twice (the walk selects it, 3; admission refuses the farther level). -/
 def hp_33n : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk (some (ScopeCtx.mk none [] [] [privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 1])] []), privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 2])] [])] [] [] none (some (.host 0)))) [] [] [privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 3])] []), privateProp "R" (.alias none [] [] (.resolve "M"))] [] [] none (some (.host 1)))) (alg [] [.resolve "R"] [publicProp "Run" (alg [] [] [] [.resolve "A"])] [])))] [] [.resolve "Run"]))
 
@@ -392,18 +404,36 @@ def midLeaf (libs : List PropDef) : Expr :=
 #guard reprStr (openR [mA 1, mA 2] [mA 3]) == reprStr hp_33n
 #guard reprStr (openRDotted [mN 4, mN 5]) == reprStr hp_33o
 
-/- The corpus cases: the exact refusal, and HP-33n's selection. -/
+/-- The public run behind the admission as it stood before the duplicate name rule: the walk's own outcome. -/
+def formerRunResult (e : Expr) : Except Error Result :=
+  match (DuplicateNameAdmission.duplicateAdmittingRunResultM e).run EvalState.empty with
+  | .ok (r, _) => .ok r
+  | .error err => .error err
+
+/- The corpus cases under the rule: admission refuses each, naming the name its level declares twice. -/
 #guard refusesDuplicate "Lib" (runResult hp_33c)
 #guard refusesDuplicate "M" (runResult hp_33l)
 #guard refusesDuplicate "M" (runResult hp_33m)
-#guard returns 3 (runResult hp_33n)
+#guard refusesDuplicate "M" (runResult hp_33n)
 #guard refusesDuplicate "M" (runResult hp_33o)
-/- The other declaration order is refused the same way, and HP-33n's selection is unchanged. -/
+/- The other declaration order is refused the same way. -/
 #guard refusesDuplicate "Lib" (runResult (midLeaf [libP 2, libP 1]))
 #guard refusesDuplicate "M" (runResult (openR [mA 2, mA 1] []))
 #guard refusesDuplicate "M" (runResult (openRPath [mN 5, mN 4]))
-#guard returns 3 (runResult (openR [mA 2, mA 1] [mA 3]))
+#guard refusesDuplicate "M" (runResult (openR [mA 2, mA 1] [mA 3]))
 #guard refusesDuplicate "M" (runResult (openRDotted [mN 5, mN 4]))
+/- Behind the former admission the WALK decides: the exact refusal at the head, and HP-33n's selection. -/
+#guard refusesDuplicate "Lib" (formerRunResult hp_33c)
+#guard refusesDuplicate "M" (formerRunResult hp_33l)
+#guard refusesDuplicate "M" (formerRunResult hp_33m)
+#guard returns 3 (formerRunResult hp_33n)
+#guard refusesDuplicate "M" (formerRunResult hp_33o)
+/- The other declaration order is refused the same way by the walk, and HP-33n's selection is unchanged. -/
+#guard refusesDuplicate "Lib" (formerRunResult (midLeaf [libP 2, libP 1]))
+#guard refusesDuplicate "M" (formerRunResult (openR [mA 2, mA 1] []))
+#guard refusesDuplicate "M" (formerRunResult (openRPath [mN 5, mN 4]))
+#guard returns 3 (formerRunResult (openR [mA 2, mA 1] [mA 3]))
+#guard refusesDuplicate "M" (formerRunResult (openRDotted [mN 5, mN 4]))
 /- Each declaration alone is selected: 1 / 2 and 4 / 5. -/
 #guard returns 1 (runResult (midLeaf [libP 1])) && returns 2 (runResult (midLeaf [libP 2]))
 #guard returns 1 (runResult (openR [mA 1] [])) && returns 2 (runResult (openR [mA 2] []))

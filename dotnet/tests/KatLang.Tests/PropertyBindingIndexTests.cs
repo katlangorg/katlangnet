@@ -44,71 +44,6 @@ public class PropertyBindingIndexTests
             Assert.Same(Linear(properties, name), lookup.Lookup(properties, name));
     }
 
-    /// <summary>
-    /// The structural parent search's lookup (<see cref="PropertyBindingIndexCache.LookupNotingRepeat"/>, owner decision
-    /// 2026-12-05): exactly <see cref="PropertyBindingIndexCache.Lookup"/>'s selection, and a repeat verdict that is the
-    /// ordered count of the name over the whole list, below the threshold (the scan reads past its first match) and from
-    /// it on (the index records the repeated names, a nameless pair included), for hits, misses and the null query.
-    /// </summary>
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(31)]
-    [InlineData(32)]
-    [InlineData(33)]
-    [InlineData(128)]
-    public void RepeatVerdict_IsTheOrderedCount_AndTheSelectionIsLookups(int width)
-    {
-        var random = new Random(4211 + width);
-        string?[] names = ["A", "a", "", "B", "count", null, "Once"];
-        var properties = Enumerable.Range(0, width).Select(i => Constant(
-            i == width / 2 ? "Once" : names[random.Next(names.Length - 1)]!, i, i % 2 == 0)).ToList();
-        if (width > 3)
-        {
-            // A nameless member, once or twice, and a name only at the very end of the list.
-            properties[1] = Constant(null!, 900);
-            if (width > 10)
-                properties[width - 2] = Constant(null!, 901);
-            properties[width - 1] = Constant("Last", 902);
-        }
-
-        var lookup = new PropertyBindingIndexCache();
-        foreach (var name in names.Append("Last").Append("missing").Concat(names.Reverse()))
-        {
-            var expectedRepeat = properties.Count(property => property.Name == name) > 1;
-            var selected = lookup.LookupNotingRepeat(properties, name!, out var repeated);
-            Assert.Same(Linear(properties, name!), selected);
-            Assert.Same(lookup.Lookup(properties, name!), selected);
-            Assert.Equal(selected is not null && expectedRepeat, repeated);
-        }
-    }
-
-    [Fact]
-    public void RepeatVerdict_OfAScannedList_ReadsPastTheFirstMatch_AndAnIndexedListOnce()
-    {
-        // Below the threshold a hit is followed by a scan to the end; a miss reads every member once, as Lookup's does.
-        var narrow = new ObservedProperties([Constant("X", 1), Constant("Y", 2), Constant("Z", 3), Constant("Y", 4)]);
-        var lookup = new PropertyBindingIndexCache();
-        Assert.Same(narrow.Items[0], lookup.LookupNotingRepeat(narrow, "X", out var xRepeated));
-        Assert.False(xRepeated);
-        Assert.Equal(4, narrow.Reads);
-        Assert.Same(narrow.Items[1], lookup.LookupNotingRepeat(narrow, "Y", out var yRepeated));
-        Assert.True(yRepeated);
-        Assert.Equal(4 + 4, narrow.Reads);
-
-        // From the threshold on, the one index build answers every later query, Lookup's included.
-        var wide = new ObservedProperties([.. Enumerable.Range(0, 40).Select(i => Constant(i is 7 or 30 ? "W" : $"P{i}", i))]);
-        Assert.Same(wide.Items[7], lookup.LookupNotingRepeat(wide, "W", out var wRepeated));
-        Assert.True(wRepeated);
-        Assert.Equal(40, wide.Reads);
-        Assert.Same(wide.Items[3], lookup.LookupNotingRepeat(wide, "P3", out var pRepeated));
-        Assert.False(pRepeated);
-        Assert.Same(wide.Items[7], lookup.Lookup(wide, "W"));
-        Assert.Null(lookup.LookupNotingRepeat(wide, "missing", out var missingRepeated));
-        Assert.False(missingRepeated);
-        Assert.Equal(40, wide.Reads);
-    }
-
     [Fact]
     public void LargeList_IsReadOnce_ForHitsAndMissesAcrossWiredViews()
     {
@@ -179,9 +114,28 @@ public class PropertyBindingIndexTests
 
     private static readonly int IndexedWidth = PropertyBindingIndexCache.MinimumIndexedPropertyCount;
 
-    // The receiver of the nameless-member tests, padded to `width` members: two nameless members, a
-    // repeated name, the empty name, a member calling the host, and a local-only member requiring an
-    // ancestor parameter `p` that no reading site binds.
+    // The receiver a run reads, padded to `width` members: ONE nameless member, the empty name, a member calling
+    // the host, and a local-only member requiring an ancestor parameter `p` that no reading site binds. It declares
+    // each name once, as admission requires of every level (the duplicate name rule, `DuplicateNameAdmissionTests`).
+    private static List<Property> AdmittedNamelessFixture(int width)
+    {
+        List<Property> members =
+        [
+            Constant(null!, 99, isPublic: true),
+            Constant("D", 1),
+            Constant("Valid", 4),
+            Constant("", 5),
+            new("T", Body([], new Expr.NativeCall("host:tock", []))),
+            Constant("Hidden", 6, exposure: PropertyExposure.LocalOnlyCapturedAncestorParameters) with { RequiredAncestorParameters = ["p"] },
+        ];
+        members.AddRange(Enumerable.Range(0, width - members.Count).Select(i => Constant($"Pad{i}", i)));
+        return members;
+    }
+
+    // The list the index itself is asked about, padded to `width` members: two nameless members, a repeated name,
+    // the empty name, a member calling the host, and a local-only member. No run reads it — admission refuses a
+    // level that declares a name twice, the null name included — but the index still selects from it exactly as the
+    // ordered scan does.
     private static List<Property> NamelessFixture(int width)
     {
         List<Property> members =
@@ -276,20 +230,14 @@ public class PropertyBindingIndexTests
     {
         // The same receiver one member below the threshold (the ordered scan, the authority) and at it (the
         // index), read on every host route: a named hit, the empty name and a host-calling member as one run; a
-        // repeated name, a miss, a local-only member and the null read as runs of their own, and the null read
-        // again once the receiver's second nameless member has a name. Selection only: the miss still falls back
-        // to the lexical extension call, the access check still refuses `Hidden`, and a name the receiver declares
-        // twice, the null name included, is refused before either declaration runs (the duplicate refusal of a
-        // direct member selection, owner decision 2026-12-07).
-        (string?[] Names, bool OneNameless)[] reads =
-            [(["Valid", "", "T"], false), (["D"], false), (["Absent"], false), (["Hidden"], false), ([null], false), ([null], true)];
+        // miss, a local-only member and the null read as runs of their own. Selection only: the miss still falls
+        // back to the lexical extension call, and the access check still refuses `Hidden`.
+        string?[][] reads = [["Valid", "", "T"], ["D"], ["Absent"], ["Hidden"], [null]];
         var scanned = new List<string>();
         var indexed = new List<string>();
-        foreach (var (names, oneNameless) in reads)
+        foreach (var names in reads)
         {
-            var members = NamelessFixture(IndexedWidth - 1);
-            if (oneNameless)
-                members[3] = Constant("Named3", 98);
+            var members = AdmittedNamelessFixture(IndexedWidth - 1);
             var program = ReadsOfReceiver(members, names);
             scanned.Add(await OnEveryHostRouteAsync(program));
             members.Add(Constant("PaddingAtThreshold", 0));
@@ -298,31 +246,34 @@ public class PropertyBindingIndexTests
 
         Assert.Equal(scanned, indexed);
         Assert.Equal("ok S[4, 5, 7]", scanned[0]);
-        Assert.StartsWith("err ", scanned[1], StringComparison.Ordinal);
-        Assert.Contains(RefusedAsRepeated("D"), scanned[1], StringComparison.Ordinal);
+        Assert.Equal("ok 1", scanned[1]);
         Assert.StartsWith("err ", scanned[2], StringComparison.Ordinal);
         Assert.Contains("| UnknownName: Property 'Absent' was not found on `R`", scanned[2], StringComparison.Ordinal);
         Assert.StartsWith("err ", scanned[3], StringComparison.Ordinal);
         Assert.Contains("| LocalOnlyProperty: ", scanned[3], StringComparison.Ordinal);
-        Assert.StartsWith("err ", scanned[4], StringComparison.Ordinal);
-        Assert.Contains(RefusedAsRepeated(null), scanned[4], StringComparison.Ordinal);
-        Assert.Equal("ok 99", scanned[5]);
+        Assert.Equal("ok 99", scanned[4]);
 
-        // The refused null read names the null name, which the rendered text cannot tell from the empty one.
+        // A receiver that declares a name twice is refused at admission on both sides of the threshold, whatever the
+        // run reads: the null name first (the error names null, which the rendered text cannot tell from the empty
+        // name), and the repeated `D` once the second nameless member has a name.
         foreach (var width in new[] { IndexedWidth - 1, IndexedWidth })
         {
-            var refused = Evaluator.Run(ReadsOfReceiver(NamelessFixture(width), [null]));
-            Assert.True(refused.IsError);
-            var inner = refused.Error;
-            while (inner is EvalError.WithContext frame)
-                inner = frame.Inner;
-            Assert.Null(Assert.IsType<EvalError.DuplicateProperty>(inner).Name);
+            var members = NamelessFixture(width);
+            var program = ReadsOfReceiver(members, "Valid");
+            Assert.Equal(RefusedAtAdmission(null), await OnEveryHostRouteAsync(program));
+            Assert.Null(Assert.IsType<EvalError.DuplicateProperty>(Evaluator.Run(program).Error).Name);
+            members[3] = Constant("Named3", 98);
+            Assert.Equal(RefusedAtAdmission("D"), await OnEveryHostRouteAsync(program));
         }
     }
 
-    // The rendered report of a dot selection of `name` from `R` that `R` declares twice (`OpenProviderIndexing.Describe`).
-    private static string RefusedAsRepeated(string? name)
-        => $"| DuplicateProperty: while evaluating dotCall .{name} of R: Property '{name}' is already defined";
+    // The rendered refusal of a program one of whose levels declares `name` twice (`OpenProviderIndexing.Describe`):
+    // the admission's own error, with no evaluation frame and, in a host-built tree, no location.
+    private static string RefusedAtAdmission(string? name)
+    {
+        var refusal = new EvalError.DuplicateProperty(name!);
+        return $"err {refusal} @  | DuplicateProperty: Property '{name}' is already defined. @ ";
+    }
 
     [Theory]
     [InlineData(31)]
@@ -330,10 +281,8 @@ public class PropertyBindingIndexTests
     public void TheRunsSelectionsOfANamelessReceiver_AreTheListsOwnMembers(int width)
     {
         // From the threshold on, the run's index is the list's: selections after the run read no member of it,
-        // and each is the very member the ordered scan selects, the null query's and the repeated `D`'s included.
-        // (The run itself reads unique names: its dot selection refuses `D` and the null name, which the list
-        // declares twice.)
-        var members = NamelessFixture(width);
+        // and each is the very member the ordered scan selects, the null query's included.
+        var members = AdmittedNamelessFixture(width);
         var observed = new ObservedProperties([.. members]);
         var (result, budget) = Evaluator.RunCountedObserved(ReadsOfReceiver(observed, "Valid", "", "Valid"));
         Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
@@ -341,8 +290,8 @@ public class PropertyBindingIndexTests
         var reads = observed.Reads;
         foreach (var name in new[] { "Valid", "D", "", "Absent", null })
             Assert.Same(Linear(members, name!), budget.PropertyBindings.Lookup(observed, name!));
-        // Below the threshold each selection scans up to its member: 3, 2, 6, every member for the miss, and 1.
-        Assert.Equal(width >= IndexedWidth ? reads : reads + 3 + 2 + 6 + width + 1, observed.Reads);
+        // Below the threshold each selection scans up to its member: 3, 2, 4, every member for the miss, and 1.
+        Assert.Equal(width >= IndexedWidth ? reads : reads + 3 + 2 + 4 + width + 1, observed.Reads);
     }
 
     [Theory]
@@ -368,27 +317,31 @@ public class PropertyBindingIndexTests
     [Fact]
     public async Task HostEditsAroundNamelessMembers_BetweenRuns_AreObservedOnBothSidesOfTheThreshold()
     {
-        // One host-built program per width, its receiver's list edited between runs: each run selects from the list
-        // it reads, so a named member made nameless, a nameless one given a name, and a list grown by one member
-        // (past the threshold, from below it) all show through the same tree, and so does each edit that makes a
-        // read name repeat or unique again: a name the receiver declares twice is refused (owner decision 2026-12-07).
+        // One host-built program per width, its receiver's list edited between runs: each run judges and selects from
+        // the list it reads, so a named member made nameless, a nameless one given a name, and a list grown by one
+        // member (past the threshold, from below it) all show through the same tree, and so does each edit that makes
+        // a name repeat or unique again: a level that declares a name twice is refused at admission.
         foreach (var width in new[] { IndexedWidth - 1, IndexedWidth })
         {
-            var members = NamelessFixture(width);
+            var members = AdmittedNamelessFixture(width);
             var program = ReadsOfReceiver(members, "Valid", "D");
             Task<string> Read() => OnEveryHostRouteAsync(program);
 
-            Assert.Contains(RefusedAsRepeated("D"), await Read(), StringComparison.Ordinal); // The fixture declares `D` twice.
-            members[1] = Constant(null!, 96); // Same count: the first `D` loses its name, so the second one is selected.
-            Assert.Equal("ok S[4, 2]", await Read());
-            members[0] = Constant("Valid", 3); // Same count: the first nameless member is now a second `Valid`.
-            Assert.Contains(RefusedAsRepeated("Valid"), await Read(), StringComparison.Ordinal);
+            Assert.Equal("ok S[4, 1]", await Read());
+            members[0] = Constant("D", 8); // Same count: the nameless member is now an earlier `D`.
+            Assert.Equal(RefusedAtAdmission("D"), await Read());
+            members[1] = Constant(null!, 96); // Same count: the second `D` loses its name, so the first one is selected.
+            Assert.Equal("ok S[4, 8]", await Read());
+            members[1] = Constant("Valid", 3); // Same count: the nameless member is now an earlier `Valid`.
+            Assert.Equal(RefusedAtAdmission("Valid"), await Read());
             members[2] = Constant(null!, 95); // Same count: the former `Valid` loses its name, so the new one is selected.
-            Assert.Equal("ok S[3, 2]", await Read());
-            members.Insert(0, Constant("D", 8)); // One member more: `D` is declared twice again.
-            Assert.Contains(RefusedAsRepeated("D"), await Read(), StringComparison.Ordinal);
-            members[5] = Constant("E", 2); // Same count: the second `D` is renamed, so the inserted one is selected.
             Assert.Equal("ok S[3, 8]", await Read());
+            members.Insert(0, Constant("D", 9)); // One member more: `D` is declared twice again.
+            Assert.Equal(RefusedAtAdmission("D"), await Read());
+            members[1] = Constant("E", 2); // Same count: the second `D` is renamed, so the inserted one is selected.
+            Assert.Equal("ok S[3, 9]", await Read());
+            members.Add(Constant(null!, 94)); // One member more: a second nameless member is a duplicate of the null name.
+            Assert.Equal(RefusedAtAdmission(null), await Read());
         }
     }
 
@@ -580,8 +533,10 @@ public class PropertyBindingIndexTests
         Assert.Same(firstPublic, cache.LookupPublic(members, null!));
         Assert.Null(cache.LookupPublic(members, "absent"));
 
+        // A run reads a provider that declares each name once: one nameless public member beside the named one.
+        Property[] admitted = [firstPublic, valid, .. Enumerable.Range(0, 16).Select(i => Constant($"Pad{i}", i))];
         var program = new Expr.AlgorithmExpr(new Algorithm.User(null, [], [new Expr.Resolve("M")],
-            [new Property("M", Body(members))], [new Expr.Resolve("Valid"), new Expr.Resolve("Valid")]));
+            [new Property("M", Body(admitted))], [new Expr.Resolve("Valid"), new Expr.Resolve("Valid")]));
         Assert.Equal("ok S[4, 4]", (await OpenProviderIndexing.OnBothRoutesAsync(program)).Outcome);
     }
 
@@ -643,8 +598,9 @@ public class PropertyBindingIndexTests
     [Fact]
     public async Task HostProviderEdits_BetweenRuns_AreObservedByOpenSelection()
     {
-        // One host-built provider list above the threshold, edited between runs: each run indexes the list it
-        // reads, so a replaced member, a member made private and an earlier public member all show.
+        // One host-built provider list above the threshold, edited between runs: each run judges and indexes the list
+        // it reads, so a replaced member, a member made private, an earlier public member and a second declaration of
+        // the name all show.
         var members = Enumerable.Range(0, 32).Select(i => Constant($"Pad{i}", i, isPublic: true)).ToList();
         members.Add(Constant("X", 1, isPublic: true));
         var expr = new Expr.AlgorithmExpr(new Algorithm.User(null, [], [new Expr.Resolve("M")],
@@ -656,8 +612,12 @@ public class PropertyBindingIndexTests
         Assert.Equal("ok 2", await Read());
         members[32] = Constant("X", 3);
         Assert.Contains("UnknownName", await Read(), StringComparison.Ordinal);
+        members[32] = Constant("Y", 3);
         members.Insert(0, Constant("X", 4, isPublic: true));
         Assert.Equal("ok 4", await Read());
+        // A private second declaration of X: no lookup would select it, and admission refuses the level.
+        members.Add(Constant("X", 5));
+        Assert.Contains("| DuplicateProperty: Property 'X' is already defined.", await Read(), StringComparison.Ordinal);
     }
 
     private sealed class ObservedProperties(Property[] items) : IReadOnlyList<Property>

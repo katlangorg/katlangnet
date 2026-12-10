@@ -27,7 +27,9 @@ not depend on the entry state. This module states WHICH trees it accepts.
   `public_refused_internalStep`), then the declaration structure rules (`declarationStructureViolation?`,
   the owner decision of 2026-12-08 on declaration structure, its option 4: an owner view presents one
   ordered list of written `open` targets, and a standalone algorithm declaration one written body;
-  `public_refused_declarationStructure`, `public_refused_ownerOpens`, `public_refused_algorithmBody`).
+  `public_refused_declarationStructure`, `public_refused_ownerOpens`, `public_refused_algorithmBody`),
+  then the duplicate name rule (`duplicateNameViolation?`, owner decision of 2026-12-10, option A-1: no
+  declaration level of the tree declares a name more than once; `public_refused_duplicateName`).
   `AdmittedRoot` adds the same conditions to an algorithm tree.
 * **The characterization** (§ 3): `validate_ok_iff` — the validation of `e` returns `ok` (from
   ANY entry state) exactly when `Admitted e`; `validate_error_iff` — it fails, with a validator
@@ -246,21 +248,25 @@ end
     owner decision of 2026-12-07, option D), that holds no internal pipeline step (`internalStepViolation?`,
     owner decision of 2026-12-08, option 4: no materializer, map element, filter verdict or take
     verdict step), whose declaration structure agrees with its declaration identities
-    (`declarationStructureViolation?`, the owner decision of 2026-12-08 on declaration structure, option 4)
+    (`declarationStructureViolation?`, the owner decision of 2026-12-08 on declaration structure, option 4),
+    in which no declaration level declares a name more than once (`duplicateNameViolation?`, owner
+    decision of 2026-12-10, option A-1)
     and that is admitted at the root, with the empty static chain and the tree's own alias count. The
     conjuncts follow the order of the check (`checkProgramAdmission`). -/
 def Admitted (e : Expr) : Prop :=
   hostProvenanceViolation? e = none ∧ aliasDeclarationFieldViolation? e = none ∧
     declarationIdentityViolation? e = none ∧ internalStepViolation? e = none ∧
-    declarationStructureViolation? e = none ∧ AdmittedExpr e [] e.aliasCount
+    declarationStructureViolation? e = none ∧ duplicateNameViolation? e = none ∧
+    AdmittedExpr e [] e.aliasCount
 
 /-- The admitted set of one algorithm tree (`validateExplicitParamOutputInvariant`): the conditions of
-    `Admitted` in the order of its check (`checkAlgorithmAdmission`), the internal step rule and the
-    declaration structure rules included, over the algorithm's own walk. -/
+    `Admitted` in the order of its check (`checkAlgorithmAdmission`), the internal step rule, the
+    declaration structure rules and the duplicate name rule included, over the algorithm's own walk. -/
 def AdmittedRoot (a : Algorithm) (name : Ident) : Prop :=
   hostProvenanceViolation? (.algorithmExpr a) = none ∧ aliasDeclarationFieldViolation? (.algorithmExpr a) = none ∧
     declarationIdentityViolation? (.algorithmExpr a) = none ∧ internalStepViolation? (.algorithmExpr a) = none ∧
-    declarationStructureViolation? (.algorithmExpr a) = none ∧ AdmittedAlgorithm a name [] a.aliasCount
+    declarationStructureViolation? (.algorithmExpr a) = none ∧ duplicateNameViolation? (.algorithmExpr a) = none ∧
+    AdmittedAlgorithm a name [] a.aliasCount
 
 /-! ## 3. The characterization -/
 
@@ -368,8 +374,14 @@ theorem checkProgramAdmission_ok_iff (e : Expr) : checkProgramAdmission e = .ok 
             simp only [ok_error_bind, reduceCtorEq, false_and, and_false]
           | none =>
             dsimp only
-            simp only [true_and]
-            exact validateExprTree_passes e [] e.aliasCount
+            cases hduplicate : duplicateNameViolation? e with
+            | some violation =>
+              dsimp only
+              simp only [ok_error_bind, reduceCtorEq, false_and, and_false]
+            | none =>
+              dsimp only
+              simp only [true_and]
+              exact validateExprTree_passes e [] e.aliasCount
 
 /-- The admission check of one algorithm tree succeeds exactly on `AdmittedRoot`. -/
 theorem checkAlgorithmAdmission_ok_iff (a : Algorithm) (name : Ident) :
@@ -377,7 +389,7 @@ theorem checkAlgorithmAdmission_ok_iff (a : Algorithm) (name : Ident) :
   unfold checkAlgorithmAdmission AdmittedRoot
   cases hostProvenanceViolation? (.algorithmExpr a) <;> cases aliasDeclarationFieldViolation? (.algorithmExpr a) <;>
     cases declarationIdentityViolation? (.algorithmExpr a) <;> cases internalStepViolation? (.algorithmExpr a) <;>
-    cases declarationStructureViolation? (.algorithmExpr a) <;>
+    cases declarationStructureViolation? (.algorithmExpr a) <;> cases duplicateNameViolation? (.algorithmExpr a) <;>
     simp [ok_error_bind, validateAlgorithmTree_passes]
 
 /-- **THE ADMITTED-SET THEOREM.** From any entry state, the pre-evaluation validation of `e`
@@ -704,6 +716,28 @@ theorem public_refused_algorithmBody (e : Expr) (rootRows : RootRowInputs) (s : 
     (h : algorithmBodyViolation? (identified e) = some v) :
     (runResultM e rootRows).runState s = (.error v.toError, s) :=
   public_refused_declarationStructure e rootRows s incoming hv hf hd hs (by unfold declarationStructureViolation?; rw [ho, h])
+
+/-- **A NAME DECLARED TWICE IS REFUSED** (owner decision of 2026-12-10, option A-1). For a received
+    program with no activated host level whose identified tree passes the host provenance check, the
+    alias declaration field rule, the declaration identity rules, the internal step rule and the
+    declaration structure rules, a duplicate name violation of that tree (`duplicateNameViolation?`: a
+    declaration level, read or not, that declares a name more than once) is refused at admission, before
+    the walk, with the violation's error and the entry state, for every root-row input: nothing is
+    looked up, evaluated or published. -/
+theorem public_refused_duplicateName (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
+    {v : AdmissionViolation}
+    (incoming : e.holdsActivatedHostLevel = false)
+    (hv : hostProvenanceViolation? (identified e) = none)
+    (hf : aliasDeclarationFieldViolation? (identified e) = none)
+    (hd : declarationIdentityViolation? (identified e) = none)
+    (hs : internalStepViolation? (identified e) = none)
+    (ht : declarationStructureViolation? (identified e) = none)
+    (h : duplicateNameViolation? (identified e) = some v) :
+    (runResultM e rootRows).runState s = (.error v.toError, s) := by
+  rw [public_split_clean e rootRows s incoming]
+  unfold checkProgramAdmission
+  rw [hv, hf, hd, hs, ht, h]
+  rfl
 
 /-! ### The alias declaration field rule (FWD-03, owner decision of 2026-12-07, option 2)
 

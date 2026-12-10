@@ -660,14 +660,15 @@ public class KatLangErrorCodeTests
                 $"{type.Name} renders as its record ToString(): {message}");
         }
 
+        // The parser's message for the same refusal, final period included (THE DUPLICATE NAME RULE).
         Assert.Equal(
-            "Property 'A' is already defined",
+            "Property 'A' is already defined.",
             KatLangError.FromEvalError(new EvalError.DuplicateProperty("A")).Message);
         Assert.Equal(
             "Duplicate branch pattern",
             KatLangError.FromEvalError(new EvalError.DuplicateBranchPattern()).Message);
         Assert.Equal(
-            "in F: Property 'A' is already defined",
+            "in F: Property 'A' is already defined.",
             KatLangError.FromEvalError(new EvalError.WithContext("in F", new EvalError.DuplicateProperty("A"))).Message);
     }
 }

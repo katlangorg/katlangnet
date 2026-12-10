@@ -64,9 +64,11 @@ before: `checkProgramAdmission_eq_identityTrusting`, `identityTrustingCheckProgr
 `stepAdmittingRunResultM`. That module states the checks, entries, prefix and run after it over those
 copies for every program and algorithm: since the declaration structure rules (the owner decision of
 2026-12-08 on declaration structure, option 4) those of `DeclarationStructureAdmission`, which states
-the current ones over its own copies. The exact refusal `checkProgramAdmission_declarationIdentity`,
-which the internal step rule and the declaration structure rules leave true, and the witness (§ 4) are
-stated over the current definitions.
+the ones before the duplicate name rule (owner decision of 2026-12-10, option A-1) over its own copies;
+`DuplicateNameAdmission` states the current ones over its own. The exact refusal
+`checkProgramAdmission_declarationIdentity`, which the internal step rule, the declaration structure
+rules and the duplicate name rule leave true, and the witness (§ 4) are stated over the current
+definitions.
 -/
 
 namespace KatLang.IdentityCoherenceAdmission

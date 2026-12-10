@@ -488,8 +488,7 @@ public static partial class Evaluator
     {
         if (args.Count != 1 || args[0] is not Expr.Resolve(var sourceName) || ctx.CallStack.Count == 0)
             return null;
-        // A source the read refuses as a duplicate is left to the ordinary bind, whose read reports it.
-        if (LookupLexicalStructural(ctx.CallStack[0], sourceName, ctx, out var duplicated) is not { } structural || duplicated)
+        if (LookupLexicalStructural(ctx.CallStack[0], sourceName, ctx) is not { } structural)
             return null;
         var sourceR = NormalizeValueBinding(EvalResult<ResolvedLexicalProperty>.Ok(structural), ctx);
         if (sourceR.IsError)

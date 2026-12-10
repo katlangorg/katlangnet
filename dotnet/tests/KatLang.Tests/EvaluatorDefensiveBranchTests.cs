@@ -175,8 +175,9 @@ public class EvaluatorDefensiveBranchTests
     }
 
     /// <summary>
-    /// Runtime duplicate-property validation. The parser reports "Property 'X'
-    /// is already defined", so this check is pure host-AST defense.
+    /// The admission's duplicate name rule. The parser reports "Property 'X'
+    /// is already defined.", so only a prebuilt AST reaches the evaluator with a
+    /// level that declares a name twice (<see cref="DuplicateNameAdmissionTests"/>).
     /// </summary>
     [Fact]
     public void DuplicateProperty_IsRejected_OnlyFromAPrebuiltAst()

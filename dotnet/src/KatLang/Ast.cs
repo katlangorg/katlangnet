@@ -4328,12 +4328,12 @@ public closed record Algorithm
         /// Returns the first duplicate name found, or null if all names are unique.
         /// Lean: Algorithm.findDuplicatePropName (the <c>.mk</c> case; the other
         /// constructors have no properties). Allocation-free for a short property list
-        /// (<see cref="AlgorithmAccessors.FirstDuplicatePropertyName"/>). The evaluator asks on
-        /// every body evaluation through its run-local verdict of a long list
-        /// (<see cref="Evaluator.FirstDuplicateProperty"/>), whose property this names. A host-built
+        /// (<see cref="AlgorithmAccessors.FirstDuplicatePropertyName"/>). The evaluator's admission asks
+        /// the same verdict of every level of a submitted program (THE DUPLICATE NAME RULE,
+        /// <see cref="DuplicatePropertyNames"/>), whose property this names. A host-built
         /// list can hold a property whose name is null: when the first duplicate is such a nameless
-        /// property, the duplicated name is itself null, so this also returns null, while the
-        /// evaluator refuses the body (<see cref="EvalError.DuplicateProperty"/> with a null name).
+        /// property, the duplicated name is itself null, so this also returns null, while
+        /// admission refuses the program (<see cref="EvalError.DuplicateProperty"/> with a null name).
         /// </summary>
         public string? FindDuplicatePropName()
             => AlgorithmAccessors.FirstDuplicatePropertyName(Properties);
@@ -5170,8 +5170,9 @@ internal sealed record ExplicitParameterOutputViolation(SourceSpan? Span);
 /// and the C# encoder derives the Lean identities from object references, which satisfy the three rules by
 /// construction. The algorithm body rule of the same decision is a kind here
 /// (<see cref="PreEvaluationAstViolation.AlgorithmBodyConflict"/>, Lean <c>algorithmBodyConflict</c>): a C#
-/// <c>with</c> copy keeps its declaration whatever body it is given. <see cref="PreEvaluationAstViolation.MetaClauseBinder"/>
-/// has no Lean case.
+/// <c>with</c> copy keeps its declaration whatever body it is given. The duplicate name rule (owner decision of
+/// 2026-12-10, option A-1) is a kind here too (<see cref="PreEvaluationAstViolation.DuplicateProperty"/>, Lean
+/// <c>duplicateProperty</c>). <see cref="PreEvaluationAstViolation.MetaClauseBinder"/> has no Lean case.
 /// A C# <c>closed</c> record: its sealed nested records are its only kinds, so the
 /// evaluator's translation to <see cref="EvalError"/> names each one with no catch-all arm.
 /// </summary>
@@ -5303,6 +5304,18 @@ internal closed record PreEvaluationAstViolation
     /// Lean: <c>Error.illegalInEval (algorithmBodyConflictMessage …)</c>.
     /// </summary>
     internal sealed record AlgorithmBodyConflict(AlgorithmBodyField Field, bool FirstIsFamily) : PreEvaluationAstViolation;
+
+    /// <summary>
+    /// A level of the program — the declarations of an algorithm or of a host-supplied parent scope — that declares
+    /// ONE NAME TWICE (THE DUPLICATE NAME RULE, owner decision of 2026-12-10, option A-1,
+    /// <see cref="DuplicatePropertyNames"/>). <see cref="Name"/> is the repeated name: the name of the level's first
+    /// declaration, in declaration order, that an earlier declaration of the level already has (null for a second
+    /// nameless property of a host-built list), and <see cref="Span"/> is where that declaration was written, when the
+    /// tree records it. Only a host-built tree reaches this: the parser refuses a second declaration of a name in one
+    /// scope. Found after the algorithm body scan and before the validation walk, whether or not anything reads the
+    /// level. Lean: <c>AdmissionViolation.duplicateProperty</c>, translated to <c>Error.duplicateProperty</c>.
+    /// </summary>
+    internal sealed record DuplicateProperty(string Name, SourceSpan? Span) : PreEvaluationAstViolation;
 }
 
 /// <summary>
@@ -5654,6 +5667,8 @@ internal static class AlgorithmValidation
     /// reported only when no written-target conflict exists; Lean: <c>aliasDeclarationFieldViolation?</c>),
     /// then the algorithm body rule (owner decision of 2026-12-08, option 4,
     /// <see cref="AlgorithmDeclarationBodies.FindFirstConflict"/>; Lean: <c>algorithmBodyViolation?</c>),
+    /// then the duplicate name rule (owner decision of 2026-12-10, option A-1,
+    /// <see cref="DuplicatePropertyNames.FindFirst"/>; Lean: <c>duplicateNameViolation?</c>),
     /// then one depth-first walk in Lean's traversal order that checks, at each node and in Lean's precedence,
     /// the explicit-parameters-require-output invariant and the uniform conditional
     /// branch input/output arity invariants. The walk covers the whole tree, every
@@ -5685,6 +5700,16 @@ internal static class AlgorithmValidation
     /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.AlgorithmBodiesAgree"/>): the algorithm body scan could
     /// then find nothing, so it is skipped. <c>false</c> is always safe: the scan runs, after the alias scan and
     /// before the walk.
+    /// <paramref name="declaresEachNameOnce"/> is the run's admission proof that no level of this graph declares a
+    /// name twice (<see cref="AstStructuralPreflight.AdmittedProgramFacts.DeclaresEachNameOnce"/>): the duplicate
+    /// name scan could then find nothing, so it is skipped. <c>false</c> is always safe: the levels are then asked
+    /// over <paramref name="propertyBindings"/>, the run's per-list verdict table (a private one when the caller has
+    /// no run) — by the algorithm body scan when it runs, which visits the same levels, and the ordered scan for the
+    /// verdict follows only when a level repeats a name, after the body scan and before the walk.
+    /// <paramref name="repeatedNamesDecided"/> is the run's
+    /// admission fact that the walk asked every level and stored the verdict of each list that repeats a name
+    /// (<see cref="AstStructuralPreflight.AdmittedProgramFacts.RepeatedNamesDecided"/>): the scan then reads those
+    /// verdicts and decides no list again. <c>false</c> is always safe: the levels are asked as described.
     /// <paramref name="cancellationToken"/> is the evaluator run's token, observed at every algorithm the walk
     /// expands (<see cref="FrontEndCancellationCheckpoint.WalkerAlgorithm"/>) and once per
     /// <see cref="AstStructuralPreflight.CancellationCheckpointEdges"/> units of work below them
@@ -5695,7 +5720,8 @@ internal static class AlgorithmValidation
     internal static PreEvaluationAstViolation? FindFirstPreEvaluationViolation(
         Expr expr, FrontEndTraversalObservations? observations, int nodeCountHint = 0,
         PreEvaluationTables? tables = null, bool graphIsAliasFree = false, bool aliasDeclarationsAgree = false,
-        bool algorithmBodiesAgree = false, CancellationToken cancellationToken = default)
+        bool algorithmBodiesAgree = false, bool declaresEachNameOnce = false, bool repeatedNamesDecided = false,
+        Evaluation.PropertyBindingIndexCache? propertyBindings = null, CancellationToken cancellationToken = default)
     {
         var work = cancellationToken.CanBeCanceled ? new ValidationWork(observations, cancellationToken) : null;
         // An alias-free graph holds no two aliases either.
@@ -5706,9 +5732,31 @@ internal static class AlgorithmValidation
         // The algorithm body rule (owner decision of 2026-12-08, option 4; Lean: `algorithmBodyViolation?`, after the
         // declaration identity rules and the internal step rule, which have no C# kind): one standalone algorithm
         // declaration, one written body.
-        if (!algorithmBodiesAgree
-            && AlgorithmDeclarationBodies.FindFirstConflict(expr, work, nodeCountHint) is { } algorithmBodyConflict)
-            return algorithmBodyConflict;
+        if (!algorithmBodiesAgree)
+        {
+            if (declaresEachNameOnce || repeatedNamesDecided)
+            {
+                if (AlgorithmDeclarationBodies.FindFirstConflict(expr, work, nodeCountHint) is { } algorithmBodyConflict)
+                    return algorithmBodyConflict;
+            }
+            else
+            {
+                // No admission walk answered the duplicate name rule: the body scan visits the levels that rule
+                // judges and asks each, so a graph that holds both rules is traversed once for the two.
+                propertyBindings ??= new Evaluation.PropertyBindingIndexCache();
+                if (AlgorithmDeclarationBodies.FindFirstConflictAskingLevels(expr, work, nodeCountHint, propertyBindings, out var someLevelRepeatsName)
+                    is { } algorithmBodyConflict)
+                    return algorithmBodyConflict;
+                declaresEachNameOnce = !someLevelRepeatsName;
+                repeatedNamesDecided = someLevelRepeatsName;
+            }
+        }
+
+        // THE DUPLICATE NAME RULE (owner decision of 2026-12-10, option A-1; Lean: `duplicateNameViolation?`, after the
+        // declaration structure rule and before the walk): every level declares a name once, read or not.
+        if (!declaresEachNameOnce
+            && DuplicatePropertyNames.FindFirst(expr, work, nodeCountHint, propertyBindings, repeatedNamesDecided) is { } duplicateProperty)
+            return duplicateProperty;
 
         var walker = new PreEvaluationValidationWalker(
             stopAfterFirst: true, checkConditionalBranchArities: true, nodeCountHint, tables, graphIsAliasFree, observations, work)

@@ -1894,150 +1894,85 @@ elaborated tree to encode to the host-parent case's Lean term, and each set of h
 case's reviewed observation. HP-32a, f and g stay as the host-parent cross-checks; HP-32b…e, h and i remain host-parent
 cases only.
 
-## Duplicate refusal of the structural parent search (HP-33, 2026-12-05)
+## A level that declares a name twice (HP-33, HP-40, HP-41, HP-43; 2026-12-10)
 
-The owner decision of 2026-12-05 (option 2 of the Lean mutation campaign's gap G3) refuses a lookup whose nearest
-declaring level declares the requested name more than once: Lean `parentPropertyDuplicate?`, C#
-`Evaluator.TryFindParentProperty`'s `duplicated` verdict. Only a level whose body is never entered can hold such a
-duplicate, so every case is host-built. Both engines report `duplicateProperty` with the requested name as the
-structured payload, and publish nothing.
+The duplicate name rule (owner decision 2026-12-10, option A-1; `language-rules/evaluator-and-hosting.md`
+§ Zero-argument property cache) refuses, at admission, a submitted program in which any level declares a name more
+than once: Lean `duplicateNameViolation?`, C# `DuplicatePropertyNames`. The parser refuses such a source, so every
+case is host-built. Both engines report `duplicateProperty` with the first repeated name of the first such level as
+the structured payload, before any row runs, and publish nothing. No lookup takes part: the four families hold the
+levels that no body entry reaches, grouped by the route that reads them.
 
-- HP-33a reads `Mid = { D = 1 / D = 2 / Leaf = D / 0 }` / `Mid.Leaf` (the mutation witnesses' program): the value
-  read refuses `D`. A silent first selection would give 1, a last one 2.
-- HP-33b and HP-33c refuse `Lib` at an `open` target's head and at a static reference's head (`A = Lib`) in an open
-  target's structure, under the same never-entered `Mid`.
-- HP-33d–f refuse `V`, `M` and the dotted target `M.N`'s head `M` declared twice in a pre-wired host level.
-- HP-33l, HP-33m and HP-33o (2026-12-07) refuse `M` at a static reference's head through a pre-wired host level: the
-  reference `R = M` or `R = M.N` is declared in a host level whose parent declares `M` twice, and the block opens `R`
-  (HP-33l, HP-33m) or the dotted target `R.N`, whose receiver walk reaches `M` (HP-33o).
-- The controls succeed: a nearer unique declaration shadows a farther duplicate (HP-33g, HP-33i, HP-33j, and
-  HP-33n's `M` declared beside `R`, each 3), and a duplicate of another name in the declaring level refuses nothing
-  (HP-33h, HP-33k, each 5). HP-33k also shows that `Mid`'s body is never entered: its admission would refuse the
-  duplicate `E`.
+- THE STRUCTURAL PARENT SEARCH (HP-33). `Mid = { D = 1 / D = 2 / Leaf = D / 0 }` / `Mid.Leaf` reads `D` through
+  `Mid`'s structure (HP-33a). HP-33b and HP-33c reach a `Lib` declared twice as an `open` target's head and as a
+  static reference's head (`A = Lib`) under the same `Mid`. HP-33d–f hold `V`, `M` and the dotted target `M.N`'s
+  head `M` twice in a pre-wired host level. HP-33l, HP-33m and HP-33o reach an `M` declared twice through a
+  reference `R = M` or `R = M.N` declared in a host level whose parent declares `M` twice; the block opens `R`
+  (HP-33l, HP-33m) or the dotted target `R.N` (HP-33o). Each is refused naming the repeated name. So is a program
+  whose read never needs the duplicate: one that a nearer declaration of the name answers (HP-33g, HP-33i, HP-33j
+  and HP-33n's `M` declared beside `R`; each returned 3 until the rule) and one that reads another name of the
+  level (HP-33h, HP-33k; each returned 5 until the rule).
+- A DIRECT MEMBER SELECTION (HP-40). Every case declares `Mid = { ... / 0 }` beside the root's other declarations,
+  and `Mid` declares a name twice. The program reads `Mid.D` over `D = 1` then `D = 2` and in the other order
+  (HP-40a, HP-40b), calls `D` with 3 as a member call `Mid.D(3)` and as a callee `(Mid.D)(3)` (HP-40c, HP-40d),
+  navigates on the selection, `Mid.D.X` (HP-40e), reads `A.D` through the alias receiver `A = Mid`, the alias
+  `A = Mid.D` and `G(Mid)` with `G(m) = m.D` (HP-40f, HP-40g, HP-40h), spells the member `string` or `Algorithm`
+  (HP-40i, HP-40j), declares it by `D = 1 / 0` and `D = Nope`, which would each fail (HP-40k), or beside the lexical
+  extension `D(r) = 999` (HP-40l). Each is refused naming the member. So are a read of a unique `E` beside two `D`s
+  (HP-40n), a read of a unique `D` beside two `E`s (HP-40o), a miss beside two `E`s that the extension would answer
+  (HP-40p) and `F(Mid.D, 5)` with `F(a, b) = b`, which never demands the selection (HP-40q); until the rule these
+  four returned 5, 5, 999 and 5. The control declares `D` once (HP-40m, 1).
+- A BODY WITHOUT WRITTEN OUTPUT (HP-41). ONE body object, `{ D = 1 / D = 2 }` with no written output, is read as the
+  property `Mid` (HP-41a), evaluated as the program's anonymous row (HP-41b) and called as `Mid()` (HP-41c). All
+  three are refused naming `D`: admission comes before every reader of the body and before the call's own check of
+  its callee's written output (Lean `EvalBody.evalNeedUserSupplyOutput`, C# `Evaluator.EvalNeedUserSupplyCounted`),
+  which reported `missingOutput` for HP-41c until the rule.
+- AN `open` TARGET'S MEMBER STEP (HP-43). Except where noted, each case declares `Mid = { … / 0 }` at the root and
+  reads `P`, which only the opened member provides. `Mid` declares the stepped member twice under a written dotted
+  step (`open Mid.D` in both orders, HP-43a and HP-43b; the inner step `Mid.D.Q`, HP-43c; the step `Mid.U.D` below a
+  unique `U`, HP-43d; a member spelled `Algorithm`, HP-43e; a private first `D`, HP-43f), under a crossed reference
+  (`A = Mid.D` in both orders, HP-43g and HP-43h; the inner step `A = Mid.D.Q`, HP-43i; the name run `B = A`, HP-43j;
+  the receiver of the written step `open A.Q`, HP-43k; a member spelled `Algorithm`, HP-43l; a local-only first `D`,
+  HP-43m), beside a sibling target `Other = { public P = 999 }` or a farther level's `open` that provides `P`
+  (HP-43n, HP-43o), and with declarations whose members `P = 1 / 0` and `P = Nope` would each fail (HP-43p). Each is
+  refused naming the member. Under a pre-wired level that declares `Mid` twice, each declaring `D` twice,
+  `open Mid.D` (HP-43q) and `open R` with `R = Mid.D` (HP-43r) are refused naming `Mid`: the pre-wired level comes
+  before its declarations in traversal order. So is a program whose lookup never needs the duplicate: a unique `E`
+  beside two `D`s (HP-43u), a unique `D` beside two `E`s through `A = Mid.D` (HP-43v), a written miss beside two `E`s
+  (HP-43w), a crossed `.Algorithm` miss beside two `E`s (HP-43x), an `open` list that no lookup consults (HP-43y), an
+  own `P = 7` read before the opens (HP-43z) and a crossed miss, `A = Mid.D` over two `E`s (HP-43aa). Until the rule
+  these seven gave 5, 5, `unknownProperty`, `unknownName`, 5, 7 and `illegalInEval`. The controls open one
+  declaration, written and crossed (HP-43s, HP-43t, 1).
 
-`HostParentDifferentialTests.DuplicateRefusalWitnesses_CSharpObservesTheReviewedOutcome` pins the C# observation
-of each by hand. Under the catalog's `parent-lookup-duplicate-selects-first` and
-`parent-lookup-duplicate-selects-last`, which drop the refusal, the refused cases fail
-(`docs/design/lean-model-mutation-campaign-2026-12.md`, section 13).
+`HostParentDifferentialTests` pins the C# observation of each case by hand, family by family
+(`ParentSearchDuplicateWitnesses_CSharpObservesTheReviewedOutcome`,
+`MemberDuplicateWitnesses_CSharpObservesTheReviewedOutcome`,
+`DuplicateBeforeMissingOutputWitnesses_CSharpObservesTheReviewedOutcome` and
+`OpenTargetDuplicateWitnesses_CSharpObservesTheReviewedOutcome`), and
+`DuplicateBeforeMissingOutputWitnesses_ReachOneMalformedBody_ThroughTheirThreeReaders` checks HP-41's shared body and
+its three readers. `DuplicateNameAdmissionTests` runs the rule's own table through every public entry, synchronous and
+asynchronous.
 
-Lean checks the open head before the path. Moving that check inside the first name lookup in Lean gives the same
-computation for every expression and context (`resolveOpen_eq_armChecked` in `KatLangArityLaws/OpenTargetHeadPrecheck.lean`).
-An argumentless member edge resolves its receiver first in the same context. A duplicate implies a successful lookup
-in the same declaring level, and the refusal short-circuits the path before even a builtin head can be rejected.
-C# uses this order in the name arm of `ResolveAlgForOpen`. HP-33b/e/f exercise that correspondence.
+Lean keeps the duplicate verdicts of its lookups (`parentPropertyDuplicate?`, `openTargetHeadDuplicate?`,
+`memberDuplicate?`, `ActivatedBody.admissionError?`) as arms no admitted program is expected to reach, with the
+equalities proved about them: the open head's two placements (`resolveOpen_eq_armChecked` in
+`KatLangArityLaws/OpenTargetHeadPrecheck.lean`), the one walk that notes a static reference's duplicated head
+(`openStructure_eq_noting` in `KatLangArityLaws/OpenStructureHeadCheck.lean`) and the routes frozen as they stood
+before a member selection and an `open` target's member step refused (ledger E-39). Their guard modules
+(`OpenStructureHeadCheck.lean`, `DotMemberDuplicateRefusalGuards.lean`, `OpenStepDuplicateRefusalGuards.lean`) run
+these families' programs twice: on the public run, which refuses at admission, and behind the admission as it stood
+before the rule (`KatLangArityLaws/DuplicateNameAdmission.lean`), where the lookup's own verdict and the frozen
+route's first selection are still observed. C# has no counterpart of those arms. The catalog's mutants of them
+(`parent-lookup-duplicate-selects-first`, `parent-lookup-duplicate-selects-last`, `admission-missing-output-first`)
+therefore change no corpus observation: the mutation witness module tells them apart by direct requests and by a run
+without the admission. The catalog's mutant of the rule itself, `admission-duplicate-name-rule-omitted`, fails
+exactly the eighteen cases of these families whose expectation the rule changed
+(`docs/design/lean-model-mutation-campaign-2026-12.md`, section 23).
 
-A static reference's head inside `openStructure` is looked up from the reference's own level, not from the call
-stack. Lean walks twice there (`lookupLexicalDirect`, then `parentPropertyDuplicate?`); C#'s `LookupLexicalDirect`
-walks once and notes the duplicate, in `OpenStructure` and its name runs. The two head steps are one function, and
-`openStructure` equals the walk over C#'s head step for every fuel, context and algorithm (`openStructure_eq_noting`
-in `KatLangArityLaws/OpenStructureHeadCheck.lean`, which also states the boundary: the theorem compares two Lean
-computations, only the head is checked, and C#'s name-run memo and chase have no Lean counterpart). HP-33c and
-HP-33l…o exercise that correspondence; the module also runs them with the declarations in the other order and with
-each declaration alone.
-
-The C# per-site plan predictor also looks up a callee's head. For `F(s) = count(s)` called as `F(Step(0))`, give
-`count` two declarations, one the value builtin and one the loop builtin `while`. With the value builtin first,
-production forms zero plans. With the loop first it forms one. Full retention forms one in either order. The
-callee's own duplicate is refused at body entry, a pre-wired parent's at lookup. Both give `DuplicateProperty count`
-before the slot is used (`PerSiteInvocationPlanRetentionTests`, generic, optimized and async). Lean has no per-site planner.
-
-## Duplicate refusal of a direct member selection (HP-40, 2026-12-08)
-
-The owner decision of 2026-12-07 (option 2) refuses a dot edge `R.n` whose receiver declares `n` more than once:
-Lean `memberDuplicate?`, C# `Evaluator.LookupMemberNotingRepeat`'s `duplicated` verdict. A dot edge reads its
-receiver through its structure and never enters it, so only a host-built receiver can hold such a duplicate. Every
-case declares `Mid = { ... / 0 }` beside the root's other declarations. Both engines report `duplicateProperty` with
-the requested name as the structured payload, before the access check, before either declaration runs and before any
-miss route, and publish nothing. Until the rule both selected the first declaration.
-
-- HP-40a and HP-40b read `Mid.D` over `D = 1` then `D = 2`, and in the other order: a first selection would give 1
-  and 2, a last one 2 and 1.
-- HP-40c and HP-40d call `D` with 3 as a member call `Mid.D(3)` and as a callee `(Mid.D)(3)`, over `D(x) = x + 10`
-  and `D(x) = x + 20`.
-- HP-40e navigates on the selection: `Mid.D.X` over `D = { X = 1 / 0 }` and `D = { X = 2 / 0 }`.
-- HP-40f reads `A.D` through the alias receiver `A = Mid`, HP-40g reads the alias `A = Mid.D` (the static alias
-  path walk) and HP-40h calls `G(Mid)` with `G(m) = m.D` (a parameter receiver).
-- HP-40i and HP-40j refuse members spelled `string` and `Algorithm`: the receiver is neither converted nor
-  projected.
-- HP-40k refuses before either declaration runs: `D = 1 / 0` and `D = Nope` would each fail with their own error.
-- HP-40l refuses before the extension fallback: the lexical `D(r) = 999` beside `Mid` is not called.
-- The controls succeed: one declaration of `D` (HP-40m, 1), a unique `E` beside two `D`s (HP-40n, 5), a unique `D`
-  beside two `E`s (HP-40o, 5; `Mid`'s body is never entered, or its admission would refuse the duplicate `E`), a miss
-  beside two `E`s takes the extension (HP-40p, 999), and `F(Mid.D, 5)` with `F(a, b) = b` never demands the
-  selection (HP-40q, 5).
-
-`HostParentDifferentialTests.MemberDuplicateRefusalWitnesses_CSharpObservesTheReviewedOutcome` pins the C# observation
-of each by hand. `DotMemberDuplicateRefusalTests` runs every refused use in both orders and with only its first or
-only its second declaration, on the synchronous, generic, optimized and asynchronous routes, and checks the
-diagnostic with its site, the publications and when the selection is demanded. Lean's
-`DotMemberDuplicateRefusalGuards.lean` runs eleven of these uses on the production evaluator and on the dot bodies
-frozen as they stood (ledger E-39), where each gives what its first declaration alone gives. An `open` target's member
-steps are HP-43's.
-
-## Body admission order: a duplicate before a missing output (HP-41, 2026-12-08)
-
-The one body admission (Lean `ActivatedBody.admissionError?`, C# `Evaluator.OutputRowsAccessError`) refuses a
-duplicate property, then a clause family read as a value, then a user body without written output. Only the first and
-the last can apply to one body, and only a host-built body holds both, since the parser refuses a second declaration
-of a name in one scope. Option 2 of the Lean mutation campaign's gap G4, approved by the owner and recorded 2026-12-08,
-makes their order a cross-engine guarantee: every case reads ONE body object, `{ D = 1 / D = 2 }` with no written
-output, and both engines report the same structured error and publish nothing.
-
-- HP-41a reads the property `Mid` whose body it is: refused with `duplicateProperty` for `D`.
-- HP-41b evaluates the same body as the program's anonymous row: refused with `duplicateProperty` for `D`.
-- HP-41c, the control, calls `Mid()`: `missingOutput`, because the user-call driver checks the callee's written output
-  before the admission (Lean `EvalBody.evalNeedUserSupplyOutput`, C# `Evaluator.EvalNeedUserSupplyCounted`).
-
-HP-41a and HP-41b are the programs of the mutation witnesses `admission_read_duplicate_before_missing_output` and
-`admission_block_row_duplicate_before_missing_output`. With the order reversed (the catalog's
-`admission-missing-output-first`), both report `missingOutput`, and their `obs` and `errorObs` guards fail, while
-HP-41c passes (`docs/design/lean-model-mutation-campaign-2026-12.md`, section 19). No case looks a name up through
-`Mid` (HP-33) or selects a member of it (HP-40).
-`HostParentDifferentialTests.BodyAdmissionOrderWitnesses_CSharpObservesTheReviewedOutcome` pins the C# observation of
-each by hand, and `BodyAdmissionOrderWitnesses_ReachOneMalformedBody_ThroughTheirThreeReaders` checks the shared body
-and the three readers. `BodyReaderAdmissionTests` runs the admission's order through the C# readers themselves.
-
-## Duplicate refusal of an `open` target's member step (HP-43, 2026-12-09)
-
-The owner decision of 2026-12-09 (option 1) extends HP-40's refusal to an `open` target's member steps: a dotted step
-of the target (Lean `resolveAlgForOpen`, C# `ResolveOpenPropAccess`) and a member step of a crossed reference's static
-path (Lean `openNavigateWith`, C# the member step of `OpenStructure`) ask the same verdict (Lean `memberDuplicate?`, C#
-`Evaluator.LookupMemberNotingRepeat`). Except where noted, each case declares `Mid = { … / 0 }` at the root and reads
-`P`, which only the opened member provides, so the lookup consults the `open` list. Both engines report
-`duplicateProperty` with the stepped member as the structured payload and publish nothing. Until the rule both opened
-the first declaration's namespace.
-
-- HP-43a and HP-43b open `Mid.D` over `D = { public P = 1 / 0 }` then `D = { public P = 2 / 0 }`, and in the other
-  order: a first selection would give 1 and 2.
-- HP-43c opens the inner step `Mid.D.Q`, HP-43d the step `Mid.U.D` below a unique `U`, HP-43e a member spelled
-  `Algorithm`, and HP-43f a private first `D`, which alone is `notPublicProperty`: the refusal comes before the
-  visibility check.
-- HP-43g and HP-43h open the reference `A = Mid.D` in both orders; HP-43i walks the inner step `A = Mid.D.Q`, HP-43j
-  reaches `A` by the name run `B = A`, HP-43k crosses `A` as the receiver of the written step `open A.Q`, HP-43l walks a
-  member spelled `Algorithm` (refused, never the runtime link a miss on that name is), and HP-43m a local-only first
-  `D`, which alone is `localOnlyProperty`: the refusal comes before the access check.
-- No fallback: the refused target ends the lookup. With `open Other, Mid.D`, where `Other = { public P = 999 }`, the
-  first `D` provides `P = 1` and the second only `Z`, the sibling `Other` does not provide `P` instead (HP-43n; alone,
-  the first `D` is `ambiguousOpen` and the second gives 999), and with `Inner = { open A / P }`, where `A = Mid.D`, under
-  a root opening `Other`, the farther level's `Other` does not either (HP-43o). A declaration of `P` anywhere on the
-  owner walk would be read before any `open` list is consulted (HP-43z).
-- HP-43p refuses before either declaration's members run: `P = 1 / 0` and `P = Nope` would each fail with their own
-  error.
-- The head comes first: under a pre-wired level declaring `Mid` twice, each declaring `D` twice, `open Mid.D` (HP-43q)
-  and `open R` with `R = Mid.D` (HP-43r) are refused naming `Mid` (HP-33's refusal).
-- The controls: one declaration, written and crossed (HP-43s, HP-43t, 1), a unique `E` beside two `D`s (HP-43u, 5), a
-  unique `D` beside two `E`s through `A = Mid.D` (HP-43v, 5; `Mid`'s body is never entered), a written miss beside two
-  `E`s (HP-43w, `unknownProperty`), a crossed `.Algorithm` miss, the runtime link, which provides no `P` (HP-43x,
-  `unknownName`), an `open` list that no lookup consults (HP-43y, 5) and an own `P = 7`, read before the opens
-  (HP-43z, 7).
-
-`HostParentDifferentialTests.OpenStepDuplicateRefusalWitnesses_CSharpObservesTheReviewedOutcome` pins the C#
-observation of each by hand. `OpenTargetStepDuplicateRefusalTests` runs every refused target in both orders and with
-only its first or only its second declaration, on the synchronous, generic, optimized and asynchronous routes and both
-twin caches, and checks the diagnostic with its site, the publications and when the opens are consulted. Lean's
-`OpenStepDuplicateRefusalGuards.lean` runs the matched programs on the production evaluator. For `Mid.D`, the frozen
-resolution and the frozen reference walk each select the first declaration of `D` in either order (ledger E-39).
-For `open A.Q` with `A = Mid.D`, the frozen resolution uses the current reference walk, which refuses the duplicated `D`.
+The C# per-site plan predictor also looks up a callee's head. For `F(s) = count(s)` called as `F(Step(0))`, a level
+that declares `count` twice, in the callee or in a pre-wired parent, refuses the program at admission, before any plan
+is formed, in production and under full plan retention alike (`PerSiteInvocationPlanRetentionTests`, generic,
+optimized and async). Lean has no per-site planner.
 
 ## The open walk's views of one admitted alias declaration (HP-38, 2026-12-07)
 

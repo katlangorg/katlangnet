@@ -111,6 +111,21 @@ $claims = @(
         'structureTrustingWithAdmittedProgram_eq', 'structureTrustingRunResultM_eq', 'runResultM_runState_structureTrusting'
         'Witness.opensProgram', 'Witness.bodyProgram'
     )
+    New-FrozenClaim 'E-6' 'DuplicateNameAdmission' 'KatLang.DuplicateNameAdmission' @(
+        'duplicateAdmittingCheckProgramAdmission', 'duplicateAdmittingCheckAlgorithmAdmission'
+        'duplicateAdmittingValidateExplicitParamOutputInvariantExpr', 'duplicateAdmittingValidateAlgorithm'
+        'duplicateAdmittingWithAdmittedProgram', 'duplicateAdmittingRunResultM', 'duplicateRefusal?'
+        'checkProgramAdmission_eq_duplicateAdmitting', 'duplicateAdmittingCheckProgramAdmission_eq'
+        'checkProgramAdmission_duplicateName', 'duplicateRefusal?_eq_none', 'duplicateRefusal?_some'
+        'duplicateNameViolation?_some', 'duplicateNameViolation?_eq_none_iff', 'duplicateNameViolation?_of_admitted'
+        'checkAlgorithmAdmission_eq_duplicateAdmitting', 'checkAlgorithmAdmission_duplicateName'
+        'validateAlgorithm_runState_duplicateAdmitting', 'receivedDuplicateRefusal?'
+        'duplicateAdmittingValidate_runState', 'duplicateAdmittingValidate_eq'
+        'duplicateAdmittingWithAdmittedProgram_runState', 'withAdmittedProgram_runState_duplicateAdmitting'
+        'duplicateAdmittingWithAdmittedProgram_eq', 'duplicateAdmittingRunResultM_eq'
+        'runResultM_runState_duplicateAdmitting', 'Witness.unread', 'Witness.failingRowFirst', 'Witness.hostLevel'
+        'Witness.shadowedHostLevel', 'Witness.family', 'Witness.aliasOwn', 'Witness.openedProvider'
+    )
     New-FrozenClaim 'E-27' 'BodyAdmission' 'KatLang.BodyAdmission' @(
         'legacyReadRows_eq', 'legacyPreparedCore_eq', 'legacyExplicitItems_eq', 'step_eq_legacy'
         'fuel_eq_legacy'
@@ -296,7 +311,8 @@ $claims = @(
         'AdmissionViolation.internalMapElement', 'AdmissionViolation.internalFilterVerdict'
         'AdmissionViolation.internalTakeVerdict', 'internalStepViolation?'
         'AdmissionViolation.ownerOpensConflict', 'AdmissionViolation.algorithmBodyConflict'
-        'declarationStructureViolation?', 'checkProgramAdmission'
+        'declarationStructureViolation?', 'AdmissionViolation.duplicateProperty', 'duplicateNameViolation?'
+        'checkProgramAdmission'
         'checkAlgorithmAdmission', 'LazyList.callbackCell', 'LazyList.checkStageCallback', 'LazyList.stageCallback'
         'withAdmittedProgram', 'checkIncomingProgram', 'Expr.holdsActivatedHostLevel', 'memberDuplicate?'
         'resolveAlgForOpen', 'openNavigateWith', 'openStructure'
@@ -396,6 +412,8 @@ $claims = @(
     New-SectionClaim 'DeclarationStructureAdmission' 'KatLang' @(
         'DeclarationStructureAdmission.Witness.opensProgram', 'DeclarationStructureAdmission.structureRefusal?'
         'DeclarationStructureAdmission.receivedStructureRefusal?'
+        'DeclarationStructureAdmission.checkProgramAdmission_declarationStructure'
+        'DeclarationStructureAdmission.checkAlgorithmAdmission_declarationStructure'
     )
     New-SectionClaim 'DeclarationStructureAdmission' 'KatLang.DeclarationStructureAdmission' @(
         'structureTrustingCheckProgramAdmission', 'structureTrustingCheckAlgorithmAdmission'
@@ -406,11 +424,24 @@ $claims = @(
         'validateAlgorithm_runState_structureTrusting', 'withAdmittedProgram_runState_structureTrusting'
         'runResultM_runState_structureTrusting'
     )
+    New-SectionClaim 'DuplicateNameAdmission' 'KatLang' @(
+        'DuplicateNameAdmission.Witness.unread', 'DuplicateNameAdmission.duplicateRefusal?'
+        'DuplicateNameAdmission.receivedDuplicateRefusal?'
+    )
+    New-SectionClaim 'DuplicateNameAdmission' 'KatLang.DuplicateNameAdmission' @(
+        'duplicateAdmittingCheckProgramAdmission', 'duplicateAdmittingCheckAlgorithmAdmission'
+        'duplicateAdmittingValidateAlgorithm', 'duplicateAdmittingValidateExplicitParamOutputInvariantExpr'
+        'duplicateAdmittingWithAdmittedProgram', 'duplicateAdmittingRunResultM', 'duplicateAdmittingCheckProgramAdmission_eq'
+        'duplicateAdmittingValidate_eq', 'duplicateAdmittingWithAdmittedProgram_eq', 'duplicateAdmittingRunResultM_eq'
+        'checkProgramAdmission_eq_duplicateAdmitting', 'checkAlgorithmAdmission_eq_duplicateAdmitting'
+        'validateAlgorithm_runState_duplicateAdmitting', 'withAdmittedProgram_runState_duplicateAdmitting'
+        'runResultM_runState_duplicateAdmitting'
+    )
     New-SectionClaim 'AdmittedSet' 'KatLang' @(
         'AdmittedSet.Admitted', 'AdmittedSet.AdmittedReceived', 'AdmittedSet.AdmittedRoot'
         'AdmittedSet.public_refused_internalMaterializer', 'AdmittedSet.public_refused_internalStep'
         'AdmittedSet.public_refused_declarationStructure', 'AdmittedSet.public_refused_ownerOpens'
-        'AdmittedSet.public_refused_algorithmBody'
+        'AdmittedSet.public_refused_algorithmBody', 'AdmittedSet.public_refused_duplicateName'
     )
     New-SectionClaim 'BodyAdmissionDecision' 'KatLang.BodyAdmissionDecision' @(
         'legacyCheck'

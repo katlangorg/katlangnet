@@ -571,9 +571,7 @@ public static partial class Evaluator
         /// The member steps of a static path (Lean <c>aliasStepNavigateWith</c>): each DECLARED member of the
         /// previous receiver read through its STATIC structure (a transparent reference is its target's, a carrier
         /// its own, a runtime reference has none — nothing is projected), wired to it and checked for
-        /// accessibility from the site; a member the receiver declares more than once is refused
-        /// (<see cref="LookupMemberNotingRepeat"/>, before the access check), a member declared only in branches is the
-        /// local-only error, and a missing
+        /// accessibility from the site; a member declared only in branches is the local-only error, and a missing
         /// member or a receiver without static structure has no callable: the path is not a static alias target.
         /// An ALIAS receiver is a nested static-structure chase under the binding that selected it — the head's
         /// binding, or the previous edge's member — so its static end is read from, and published to, that
@@ -603,7 +601,7 @@ public static partial class Evaluator
                     return Select(frame, NotAStaticAliasTarget(frame.Written!));
 
                 var receiver = structure.Value.Algorithm;
-                var member = LookupMemberNotingRepeat(receiver, edge.Name, stepCtx.Budget, out var duplicated);
+                var member = LookupPropBinding(receiver, edge.Name, stepCtx.Budget);
                 if (member is null)
                 {
                     return Select(frame, receiver.DefinesConditionalBranchProperty(edge.Name)
@@ -611,10 +609,6 @@ public static partial class Evaluator
                         { Span = edge.Span }
                         : NotAStaticAliasTarget(frame.Written!));
                 }
-
-                // A receiver that declares the member twice selects neither (LookupMemberNotingRepeat).
-                if (duplicated)
-                    return Select(frame, new EvalError.DuplicateProperty(edge.Name) { Span = edge.Span });
 
                 if (!IsAccessibleFrom(member, receiver, stepCtx, out var detachedOwner))
                     return Select(frame, LocalOnlyPropertyError(OpenExprName(edge.Target), member, detachedOwnerSerial: detachedOwner) with { Span = edge.Span });
@@ -797,14 +791,8 @@ public static partial class Evaluator
                 else
                 {
                     var receiver = frame.Selected.Value;
-                    var member = LookupMemberNotingRepeat(receiver, edge.Name, ctx.Budget, out var duplicated);
-                    if (member is not null && duplicated)
-                    {
-                        // A receiver that declares the member twice selects neither, as ResolveDotReceiver refuses it:
-                        // a static verdict over the receiver's own declarations, read before any accessibility.
-                        frame.Selected = new EvalError.DuplicateProperty(edge.Name) { Span = edge.Span };
-                    }
-                    else if (member is not null)
+                    var member = LookupPropBinding(receiver, edge.Name, ctx.Budget);
+                    if (member is not null)
                     {
                         if (!IsExported(member))
                             _taints++; // accessibility read from the site's activation: never settled

@@ -64,7 +64,7 @@ public class HostParentDifferentialTests
         Assert.Contains("\nimport CoreTests.HostParentDifferential\n", root, StringComparison.Ordinal);
     }
 
-    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the held member call HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27, the Invoke() executions' callees HP-28, and the source witnesses of three alias studies: the retained alias with no property of its own HP-29 (R-1), the VALUE terminal's second chase over a dot-result receiver HP-30 and the alias chases under nested activations HP-31, the source witnesses of the `.Algorithm` route classification HP-32, the duplicate refusal of the structural parent search HP-33, the alias declaration rule HP-34, the host-built runtime-row aliases whose `.Algorithm` route selects a declared member HP-35, the alias declaration rule's written-target comparison constructor by constructor HP-36, its declaration fields HP-37, the open walk's views of one admitted alias declaration HP-38, Option K's worksheet with its two successful controls HP-39, the duplicate refusal of a direct member selection HP-40, the body admission's duplicate before a missing output HP-41, the declaration structure rules HP-42, and the duplicate refusal of an `open` target's member step HP-43.</summary>
+    /// <summary>Stable, unique ids; every HP-01..HP-14 family of the HOST-DIFF-1 matrix is present, plus DECON-CACHE-2's HP-15, KL-06's HP-16, KL-07's HP-17, EXPORTED-DETACHED's HP-18, R-1's HP-19, its open route HP-20 (with the open-target rule's HP-20h/i), its escaped projection HP-21, the open-target rule's witnesses HP-22, the returned callables across detached reads HP-23, the receivers' evidence HP-24 (link receivers' callees, planned invocations' receivers, dotted receivers' heads), the early-route witnesses of the held member call HP-25, the further receiver shapes HP-26 (prefixed heads, dotted-call and name receivers), the plain sites' demand order HP-27, the Invoke() executions' callees HP-28, and the source witnesses of three alias studies: the retained alias with no property of its own HP-29 (R-1), the VALUE terminal's second chase over a dot-result receiver HP-30 and the alias chases under nested activations HP-31, the source witnesses of the `.Algorithm` route classification HP-32, the duplicate name rule over the structural parent search's programs HP-33, the alias declaration rule HP-34, the host-built runtime-row aliases whose `.Algorithm` route selects a declared member HP-35, the alias declaration rule's written-target comparison constructor by constructor HP-36, its declaration fields HP-37, the open walk's views of one admitted alias declaration HP-38, Option K's worksheet with its two successful controls HP-39, the duplicate name rule over the direct member selection's programs HP-40, a duplicate name before a missing output HP-41, the declaration structure rules HP-42, and the duplicate name rule over the `open` target's programs HP-43.</summary>
     [Fact]
     public void CorpusIds_AreStableUnique_AndCoverTheWholeMatrix()
     {
@@ -143,11 +143,15 @@ public class HostParentDifferentialTests
     /// duplicate refusal of an `open` target's member step HP-43 (owner decision of 2026-12-09, option 1) raises the comparable
     /// floor to 464, the pre-wired floor to 139 (HP-43q/r) and, with the sixteen guards of its six successes HP-43s…v/y/z, the
     /// success-cache-guard floor to 503. The held plan evidence join's window witness HP-25x (2026-12-09), a comparable
-    /// failure, and the crossed member miss HP-43aa raise the comparable floor to 466. Neither has a pre-wired parent.)
+    /// failure, and the crossed member miss HP-43aa raise the comparable floor to 466. Neither has a pre-wired parent. The
+    /// duplicate name rule (owner decision of 2026-12-10, option A-1) refuses at admission the fourteen controls that
+    /// returned a value beside or below a level declaring a name twice — HP-33g/h/i/j/k/n, HP-40n/o/p/q and HP-43u/v/y/z,
+    /// thirty success guards — so the success-cache-guard floor fell to 473; the comparable and pre-wired floors are
+    /// unchanged, and <see cref="ExpectedFailureCacheGuardNames"/> pins the fourteen as failures.)
     /// </summary>
     private const int MinimumComparableCases = 466;
     private const int MinimumComparableCasesWithPreWiredParents = 139;
-    private const int MinimumSuccessCacheGuards = 503;
+    private const int MinimumSuccessCacheGuards = 473;
 
     private const string ComparableMetric = "comparable";
     private const string PreWiredMetric = "pre-wired";
@@ -360,13 +364,16 @@ public class HostParentDifferentialTests
         // published (HP-32b), the two controls that record the access before the judgment (nothing published), and the
         // Example(y) control's division by zero after Held was published.
         ("HP-32b", ["P", "Q"]), ("HP-32f", ["P", "Q"]), ("HP-32g", ["P", "Q"]), ("HP-32i", ["Held"]),
-        // The duplicate refusal of the structural parent search: the value read, the open target's head (plain and dotted)
-        // and a static reference's head in an open target's structure, each refused before anything is published.
+        // The duplicate name rule over the structural parent search's programs: a level a child looks a name up through
+        // declares a name twice — read as a value, as an open target's head (plain and dotted) or as a static reference's
+        // head, shadowed by a nearer declaration (HP-33g/i/j/n) or beside the name that is read (HP-33h/k) — and the program
+        // is refused at admission, before anything is published.
         ("HP-33a", ["D", "Leaf"]), ("HP-33b", ["Lib", "P"]), ("HP-33c", ["Lib", "P"]), ("HP-33d", ["V"]), ("HP-33e", ["A"]),
-        ("HP-33f", ["K"]),
-        // The same refusal at a static reference's head through a pre-wired host level: the name run, the member path and
-        // the dotted target's receiver walk.
-        ("HP-33l", ["A"]), ("HP-33m", ["K"]), ("HP-33o", ["K"]),
+        ("HP-33f", ["K"]), ("HP-33g", ["V"]), ("HP-33h", ["V", "W"]), ("HP-33i", ["A"]), ("HP-33j", ["D", "Leaf"]),
+        ("HP-33k", ["D", "Leaf"]),
+        // The same through a pre-wired host level under a static reference: the name run, the member path, the dotted
+        // target's receiver walk, and a nearer declaration that shadows the duplicate (HP-33n).
+        ("HP-33l", ["A"]), ("HP-33m", ["K"]), ("HP-33n", ["A"]), ("HP-33o", ["K"]),
         // The alias declaration rule (FWD-03): every SYN_W variant and the level-kind witnesses are refused at admission
         // (nothing published); with a fresh R the carrier variants fail with the carrier's missing output.
         ("HP-34a", ["A", "R", "C"]), ("HP-34c", ["A", "R", "C"]), ("HP-34e", ["A", "R", "C"]), ("HP-34g", ["A", "R", "C"]),
@@ -395,24 +402,27 @@ public class HostParentDifferentialTests
         ("HP-38k", ["Ra", "Rb"]), ("HP-38m", ["A", "B"]),
         // Option K's worksheet: B(1) refuses y inside F(1) during P's detached evaluation, before P publishes.
         ("HP-39a", ["P"]),
-        // The duplicate refusal of a direct member selection: every use of Mid.D over two declarations of D, in both orders,
-        // and the members spelled like an intrinsic, each refused before anything is published.
+        // The duplicate name rule over the direct member selection's programs: Mid declares a name twice, in both orders and
+        // spelled like an intrinsic, whatever the program does with Mid — select the name, select another (HP-40n/o), miss
+        // (HP-40p) or never demand the selection (HP-40q) — each refused at admission, before anything is published.
         ("HP-40a", ["D"]), ("HP-40b", ["D"]), ("HP-40c", ["D"]), ("HP-40d", ["D"]), ("HP-40e", ["D", "X"]), ("HP-40f", ["A", "D"]),
         ("HP-40g", ["A", "D"]), ("HP-40h", ["D"]), ("HP-40i", ["string"]), ("HP-40j", ["Algorithm"]), ("HP-40k", ["D"]),
-        ("HP-40l", ["D"]),
-        // The body admission order: the property read and the anonymous row refuse D before the missing output, and the
-        // explicit call reports the missing output before the admission, each before anything is published.
+        ("HP-40l", ["D"]), ("HP-40n", ["D", "E"]), ("HP-40o", ["D", "E"]), ("HP-40p", ["E"]), ("HP-40q", ["D"]),
+        // A duplicate name before a missing output: the property read, the anonymous row and the explicit call of one body
+        // that has both are refused for D at admission, before anything is published.
         ("HP-41a", ["D", "Mid"]), ("HP-41b", ["D"]), ("HP-41c", ["D", "Mid"]),
         // The algorithm body rule's refusals: an output row, a parameter list and a branch list changed in a record copy.
         ("HP-42b", ["A", "B"]), ("HP-42c", ["F", "G"]), ("HP-42d", ["F", "G"]),
-        // The duplicate refusal of an `open` target's member step: every target that steps through a member Mid declares twice,
-        // written or crossed, in both orders, and the heads a pre-wired level declares twice, each refused before anything is
-        // published; the written miss and the crossed `.Algorithm` miss beside two Es fail as before.
+        // The duplicate name rule over the `open` target's programs: Mid, or a pre-wired level, declares a name twice, in
+        // both orders, whatever the `open` target does — step through the name, written or crossed, step through another
+        // (HP-43u/v), miss (HP-43w/x/aa), or go unconsulted (HP-43y/z) — each refused at admission, before anything is
+        // published.
         ("HP-43a", ["D", "P"]), ("HP-43b", ["D", "P"]), ("HP-43c", ["D", "P"]), ("HP-43d", ["D", "P"]), ("HP-43e", ["Algorithm", "P"]),
         ("HP-43f", ["D", "P"]), ("HP-43g", ["A", "D", "P"]), ("HP-43h", ["A", "D", "P"]), ("HP-43i", ["A", "D", "P"]),
         ("HP-43j", ["A", "B", "D", "P"]), ("HP-43k", ["A", "D", "P"]), ("HP-43l", ["A", "Algorithm", "P"]), ("HP-43m", ["A", "D", "P"]),
         ("HP-43n", ["D", "P"]), ("HP-43o", ["D", "P"]), ("HP-43p", ["D", "P"]), ("HP-43q", ["Mid", "P"]), ("HP-43r", ["Mid", "P"]),
-        ("HP-43w", ["D", "E", "P"]), ("HP-43x", ["A", "P"]), ("HP-43aa", ["A", "D", "E", "P"]),
+        ("HP-43u", ["D", "E", "P"]), ("HP-43v", ["A", "D", "E", "P"]), ("HP-43w", ["D", "E", "P"]), ("HP-43x", ["A", "P"]),
+        ("HP-43y", ["D", "P"]), ("HP-43z", ["D", "P"]), ("HP-43aa", ["A", "D", "E", "P"]),
     ];
 
     /// <summary>
@@ -506,8 +516,9 @@ public class HostParentDifferentialTests
         // the algorithm body rule's constructed-anew twins HP-15f…j and successful declaration structure cases HP-42a/e/f/g/h/i
         // (that rule made DECON-CACHE-2's HP-15a…e refusals, so the count rose by six; the floor trailed at 221 until 2026-12-08),
         // and the admitted views' controls HP-38i/j/l (2026-12-09), and the `open` step refusal's six controls HP-43s…v/y/z
-        // (2026-12-09).
-        const int MinimumStructuralGuards = 237;
+        // (2026-12-09). The duplicate name rule (owner decision of 2026-12-10, option A-1) made fourteen of these controls
+        // refusals — HP-33g/h/i/j/k/n, HP-40n/o/p/q and HP-43u/v/y/z — so the count fell by fourteen.
+        const int MinimumStructuralGuards = 223;
 
         var cases = HostParentDifferentialCorpus.AllCases();
         var lines = GenerateArtifact(cases).Split('\n');
@@ -2219,53 +2230,53 @@ public class HostParentDifferentialTests
     }
 
     /// <summary>
-    /// THE DUPLICATE REFUSAL OF THE STRUCTURAL PARENT SEARCH HP-33, C# half (owner decision 2026-12-05, option 2 of the Lean
-    /// mutation campaign's gap G3): the reviewed C# observation of each, written by hand, not from a run; the generated guards
-    /// then require Lean's to be the same. The refused cases name the requested name on each consumer of the walk — the value
-    /// read (HP-33a, HP-33d), an <c>open</c> target's head (HP-33b, HP-33e, and HP-33f's dotted <c>M.N</c>) and a static
-    /// reference's head in an open target's structure (HP-33c, and through a pre-wired host level HP-33l's name run, HP-33m's
-    /// member path and HP-33o's dotted target's receiver) — where a silent first or last selection would give a value
-    /// (HP-33a: 1 or 2). The controls read the nearer unique declaration (HP-33g, HP-33i, HP-33j, HP-33n: 3) and a unique name
-    /// beside a duplicate of another (HP-33h, HP-33k: 5). Every case is comparable; none judges exposure.
+    /// THE DUPLICATE NAME RULE OVER THE STRUCTURAL PARENT SEARCH'S PROGRAMS HP-33, C# half (owner decision 2026-12-10, option
+    /// A-1): the reviewed C# observation of each, written by hand, not from a run; the generated guards then require Lean's to
+    /// be the same. Each program holds a level that declares a name twice, and a child looks a name up through that level's
+    /// structure. Every one is refused at admission naming the repeated name, with nothing published, whatever the lookup
+    /// is: the value read (HP-33a, HP-33d), an <c>open</c> target's head (HP-33b, HP-33e, and HP-33f's dotted <c>M.N</c>), a
+    /// static reference's head in an open target's structure (HP-33c, and through a pre-wired host level HP-33l's name run,
+    /// HP-33m's member path and HP-33o's dotted target's receiver), a read that a nearer declaration of the name answers
+    /// (HP-33g, HP-33i, HP-33j, HP-33n) and a read of another name the level declares once (HP-33h, HP-33k). Every case is
+    /// comparable; none judges exposure.
     /// </summary>
     [Theory]
-    [InlineData("HP-33a", "err duplicateProperty", "D")]
-    [InlineData("HP-33b", "err duplicateProperty", "Lib")]
-    [InlineData("HP-33c", "err duplicateProperty", "Lib")]
-    [InlineData("HP-33d", "err duplicateProperty", "V")]
-    [InlineData("HP-33e", "err duplicateProperty", "M")]
-    [InlineData("HP-33f", "err duplicateProperty", "M")]
-    [InlineData("HP-33g", "ok raw=3 n=1", null)]
-    [InlineData("HP-33h", "ok raw=5 n=1", null)]
-    [InlineData("HP-33i", "ok raw=3 n=1", null)]
-    [InlineData("HP-33j", "ok raw=3 n=1", null)]
-    [InlineData("HP-33k", "ok raw=5 n=1", null)]
-    [InlineData("HP-33l", "err duplicateProperty", "M")]
-    [InlineData("HP-33m", "err duplicateProperty", "M")]
-    [InlineData("HP-33n", "ok raw=3 n=1", null)]
-    [InlineData("HP-33o", "err duplicateProperty", "M")]
-    public void DuplicateRefusalWitnesses_CSharpObservesTheReviewedOutcome(string id, string neutral, string? duplicate)
+    [InlineData("HP-33a", "D")]
+    [InlineData("HP-33b", "Lib")]
+    [InlineData("HP-33c", "Lib")]
+    [InlineData("HP-33d", "V")]
+    [InlineData("HP-33e", "M")]
+    [InlineData("HP-33f", "M")]
+    [InlineData("HP-33g", "V")]
+    [InlineData("HP-33h", "W")]
+    [InlineData("HP-33i", "M")]
+    [InlineData("HP-33j", "D")]
+    [InlineData("HP-33k", "E")]
+    [InlineData("HP-33l", "M")]
+    [InlineData("HP-33m", "M")]
+    [InlineData("HP-33n", "M")]
+    [InlineData("HP-33o", "M")]
+    public void ParentSearchDuplicateWitnesses_CSharpObservesTheReviewedOutcome(string id, string duplicate)
     {
         var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id);
         Assert.Null(hostCase.Divergence);
         Assert.False(hostCase.JudgesExposure, id);
         var observation = HostParentDifferentialHarness.Observe(hostCase);
-        Assert.Equal(neutral, observation.Neutral);
-        Assert.Equal(duplicate is null ? null : new SharedErrorPayload("duplicateProperty", [duplicate], []), observation.ErrorPayload);
-        if (duplicate is not null)
-            Assert.Equal(0, observation.PublishedTotal);
+        Assert.Equal("err duplicateProperty", observation.Neutral);
+        Assert.Equal(new SharedErrorPayload("duplicateProperty", [duplicate], []), observation.ErrorPayload);
+        Assert.Equal(0, observation.PublishedTotal);
     }
 
     /// <summary>
-    /// THE DUPLICATE REFUSAL OF A DIRECT MEMBER SELECTION HP-40, C# half (owner decision 2026-12-07, option 2): the reviewed C#
-    /// observation of each, written by hand, not from a run; the generated guards then require Lean's to be the same. Every
-    /// use of <c>Mid.D</c> over two declarations of <c>D</c> is refused naming the member, in either order, with nothing
-    /// published: a value read (HP-40a, HP-40b), a member call (HP-40c), a callee (HP-40d), a receiver navigated on
-    /// (HP-40e), under an alias receiver (HP-40f), as an alias's target (HP-40g), under a parameter receiver (HP-40h), spelled
-    /// like an intrinsic (HP-40i, HP-40j), before either declaration runs (HP-40k) and before the lexical extension (HP-40l).
-    /// The controls select one declaration (HP-40m: 1), a unique name beside a duplicate of another (HP-40n, HP-40o: 5), take
-    /// the extension on a miss (HP-40p: 999) and never make an undemanded selection (HP-40q: 5). Every case is comparable;
-    /// none judges exposure. <see cref="DotMemberDuplicateRefusalTests"/> runs the same uses on every route.
+    /// THE DUPLICATE NAME RULE OVER THE DIRECT MEMBER SELECTION'S PROGRAMS HP-40, C# half (owner decision 2026-12-10, option
+    /// A-1): the reviewed C# observation of each, written by hand, not from a run; the generated guards then require Lean's to
+    /// be the same. <c>Mid</c> declares a name twice, in either order, and the program is refused at admission naming it,
+    /// with nothing published, whatever it does with <c>Mid</c>: a value read of the name (HP-40a, HP-40b), a member call
+    /// (HP-40c), a callee (HP-40d), a receiver navigated on (HP-40e), under an alias receiver (HP-40f), as an alias's target
+    /// (HP-40g), under a parameter receiver (HP-40h), spelled like an intrinsic (HP-40i, HP-40j), with declarations that
+    /// would each fail (HP-40k), beside a lexical extension (HP-40l), a read of another member (HP-40n, HP-40o), a miss that
+    /// the extension would answer (HP-40p) and a selection that is never demanded (HP-40q). The control declares the name
+    /// once and selects it (HP-40m: 1). Every case is comparable; none judges exposure.
     /// </summary>
     [Theory]
     [InlineData("HP-40a", "err duplicateProperty", "D")]
@@ -2281,11 +2292,11 @@ public class HostParentDifferentialTests
     [InlineData("HP-40k", "err duplicateProperty", "D")]
     [InlineData("HP-40l", "err duplicateProperty", "D")]
     [InlineData("HP-40m", "ok raw=1 n=1", null)]
-    [InlineData("HP-40n", "ok raw=5 n=1", null)]
-    [InlineData("HP-40o", "ok raw=5 n=1", null)]
-    [InlineData("HP-40p", "ok raw=999 n=1", null)]
-    [InlineData("HP-40q", "ok raw=5 n=1", null)]
-    public void MemberDuplicateRefusalWitnesses_CSharpObservesTheReviewedOutcome(string id, string neutral, string? duplicate)
+    [InlineData("HP-40n", "err duplicateProperty", "D")]
+    [InlineData("HP-40o", "err duplicateProperty", "E")]
+    [InlineData("HP-40p", "err duplicateProperty", "E")]
+    [InlineData("HP-40q", "err duplicateProperty", "D")]
+    public void MemberDuplicateWitnesses_CSharpObservesTheReviewedOutcome(string id, string neutral, string? duplicate)
     {
         var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id);
         Assert.Null(hostCase.Divergence);
@@ -2298,17 +2309,16 @@ public class HostParentDifferentialTests
     }
 
     /// <summary>
-    /// THE DUPLICATE REFUSAL OF AN <c>open</c> TARGET'S MEMBER STEP HP-43, C# half (owner decision 2026-12-09, option 1): the
-    /// reviewed C# observation of each, written by hand, not from a run; the generated guards then require Lean's to be the
-    /// same. Every <c>open</c> target that steps through a member <c>Mid</c> declares twice is refused naming the member, in
-    /// either order, with nothing published: written (HP-43a…f) and crossed through a reference (HP-43g…m), with no sibling
-    /// target's or farther level's provider taken (HP-43n, HP-43o) and before either declaration's members run (HP-43p).
-    /// A head a pre-wired level declares twice is refused first, naming the head (HP-43q, HP-43r). The controls open one
-    /// declaration (HP-43s, HP-43t: 1) or a unique name beside a duplicate of another (HP-43u, HP-43v: 5), fail on a written
-    /// miss as the unknown property (HP-43w) and on the crossed <c>.Algorithm</c> miss as the unknown <c>P</c> (HP-43x), and
-    /// never consult an <c>open</c> list no lookup reaches (HP-43y: 5) or one an own declaration shadows (HP-43z: 7). Every
-    /// case is comparable; none judges exposure. <see cref="OpenTargetStepDuplicateRefusalTests"/> runs the same targets on
-    /// every route.
+    /// THE DUPLICATE NAME RULE OVER THE <c>open</c> TARGET'S PROGRAMS HP-43, C# half (owner decision 2026-12-10, option A-1):
+    /// the reviewed C# observation of each, written by hand, not from a run; the generated guards then require Lean's to be
+    /// the same. <c>Mid</c> declares a name twice, in either order, and the program is refused at admission naming it, with
+    /// nothing published, whatever its <c>open</c> target does: step through the name, written (HP-43a…f) or crossed through
+    /// a reference (HP-43g…m), beside a sibling target or a farther level that provides the name read (HP-43n, HP-43o), with
+    /// declarations whose members would each fail (HP-43p), step through another member (HP-43u, HP-43v), miss (HP-43w,
+    /// HP-43aa, and HP-43x's crossed <c>.Algorithm</c>), go unconsulted (HP-43y) or stand behind an own declaration of the
+    /// name read (HP-43z). A pre-wired level that declares the head twice is named first, before the head's own duplicate
+    /// (HP-43q, HP-43r). The controls open one declaration (HP-43s, HP-43t: 1). Every case is comparable; none judges
+    /// exposure.
     /// </summary>
     [Theory]
     [InlineData("HP-43a", "err duplicateProperty", "D")]
@@ -2331,54 +2341,47 @@ public class HostParentDifferentialTests
     [InlineData("HP-43r", "err duplicateProperty", "Mid")]
     [InlineData("HP-43s", "ok raw=1 n=1", null)]
     [InlineData("HP-43t", "ok raw=1 n=1", null)]
-    [InlineData("HP-43u", "ok raw=5 n=1", null)]
-    [InlineData("HP-43v", "ok raw=5 n=1", null)]
-    [InlineData("HP-43w", "err unknownProperty", null)]
-    [InlineData("HP-43x", "err unknownName", null)]
-    [InlineData("HP-43y", "ok raw=5 n=1", null)]
-    [InlineData("HP-43z", "ok raw=7 n=1", null)]
-    [InlineData("HP-43aa", "err illegalInEval", null)]
-    public void OpenStepDuplicateRefusalWitnesses_CSharpObservesTheReviewedOutcome(string id, string neutral, string? duplicate)
+    [InlineData("HP-43u", "err duplicateProperty", "D")]
+    [InlineData("HP-43v", "err duplicateProperty", "E")]
+    [InlineData("HP-43w", "err duplicateProperty", "E")]
+    [InlineData("HP-43x", "err duplicateProperty", "E")]
+    [InlineData("HP-43y", "err duplicateProperty", "D")]
+    [InlineData("HP-43z", "err duplicateProperty", "D")]
+    [InlineData("HP-43aa", "err duplicateProperty", "E")]
+    public void OpenTargetDuplicateWitnesses_CSharpObservesTheReviewedOutcome(string id, string neutral, string? duplicate)
     {
         var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id);
         Assert.Null(hostCase.Divergence);
         Assert.False(hostCase.JudgesExposure, id);
         var observation = HostParentDifferentialHarness.Observe(hostCase);
         Assert.Equal(neutral, observation.Neutral);
+        Assert.Equal(duplicate is null ? null : new SharedErrorPayload("duplicateProperty", [duplicate], []), observation.ErrorPayload);
         if (duplicate is not null)
-        {
-            Assert.Equal(new SharedErrorPayload("duplicateProperty", [duplicate], []), observation.ErrorPayload);
             Assert.Equal(0, observation.PublishedTotal);
-        }
-        else if (neutral.StartsWith("ok ", StringComparison.Ordinal))
-        {
-            Assert.Null(observation.ErrorPayload);
-        }
     }
 
     /// <summary>
-    /// THE BODY ADMISSION ORDER HP-41, C# half (option 2 of the Lean mutation campaign's gap G4, recorded 2026-12-08): the
-    /// reviewed C# observation of each, written by hand, not from a run; the generated guards then require Lean's to be the
-    /// same. The admission (<c>Evaluator.OutputRowsAccessError</c>, Lean <c>ActivatedBody.admissionError?</c>) refuses a
-    /// duplicate property before a missing output, so the body <c>{ D = 1 / D = 2 }</c> with no written output is refused
-    /// naming <c>D</c> when it is read as the property <c>Mid</c> (HP-41a) and as the program's anonymous row (HP-41b); the
-    /// reversed order would report <c>missingOutput</c> for both. The explicit call <c>Mid()</c> (HP-41c) reports the
-    /// missing output on every route: the user-call driver checks the callee's written output before the admission. Each
-    /// observation is the innermost structured error with its payload, the same on every C# route (the harness requires
-    /// it), and nothing is published. Every case is comparable; none judges exposure.
+    /// A DUPLICATE NAME BEFORE A MISSING OUTPUT HP-41, C# half (owner decision 2026-12-10, option A-1): the reviewed C#
+    /// observation of each, written by hand, not from a run; the generated guards then require Lean's to be the same. The
+    /// body <c>{ D = 1 / D = 2 }</c> with no written output breaks two rules, and the duplicate name is admission's, checked
+    /// before any reader enters the body: the program is refused naming <c>D</c> when the body is read as the property
+    /// <c>Mid</c> (HP-41a), evaluated as the program's anonymous row (HP-41b) and called as <c>Mid()</c> (HP-41c), where the
+    /// missing output is a reader's or the call's own, later, error. Each observation is the structured error with its
+    /// payload, the same on every C# route (the harness requires it), and nothing is published. Every case is comparable;
+    /// none judges exposure.
     /// </summary>
     [Theory]
-    [InlineData("HP-41a", "err duplicateProperty", "duplicateProperty", "D")]
-    [InlineData("HP-41b", "err duplicateProperty", "duplicateProperty", "D")]
-    [InlineData("HP-41c", "err missingOutput", "missingOutput", null)]
-    public void BodyAdmissionOrderWitnesses_CSharpObservesTheReviewedOutcome(string id, string neutral, string kind, string? duplicate)
+    [InlineData("HP-41a")]
+    [InlineData("HP-41b")]
+    [InlineData("HP-41c")]
+    public void DuplicateBeforeMissingOutputWitnesses_CSharpObservesTheReviewedOutcome(string id)
     {
         var hostCase = HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id);
         Assert.Null(hostCase.Divergence);
         Assert.False(hostCase.JudgesExposure, id);
         var observation = HostParentDifferentialHarness.Observe(hostCase);
-        Assert.Equal(neutral, observation.Neutral);
-        Assert.Equal(new SharedErrorPayload(kind, duplicate is null ? [] : [duplicate], []), observation.ErrorPayload);
+        Assert.Equal("err duplicateProperty", observation.Neutral);
+        Assert.Equal(new SharedErrorPayload("duplicateProperty", ["D"], []), observation.ErrorPayload);
         Assert.Equal(0, observation.PublishedTotal);
     }
 
@@ -2386,11 +2389,10 @@ public class HostParentDifferentialTests
     /// HP-41's three programs hold ONE body object, <c>{ D = 1 / D = 2 }</c> with no written output, parameter, open or
     /// wired parent, and reach it through exactly the three readers they name: the property read <c>Mid</c> (HP-41a), the
     /// program's anonymous row (HP-41b) and the explicit zero-argument call <c>Mid()</c> (HP-41c). None selects a member of
-    /// the body or looks a name up through it, so each observation is the body entry's, not the parent search's (HP-33) or
-    /// the member selection's (HP-40).
+    /// the body or looks a name up through it.
     /// </summary>
     [Fact]
-    public void BodyAdmissionOrderWitnesses_ReachOneMalformedBody_ThroughTheirThreeReaders()
+    public void DuplicateBeforeMissingOutputWitnesses_ReachOneMalformedBody_ThroughTheirThreeReaders()
     {
         static Algorithm.User Root(string id) => Assert.IsType<Algorithm.User>(Assert.IsType<Expr.AlgorithmExpr>(
             HostParentDifferentialCorpus.AllCases().Single(c => c.Id == id).Program).Algorithm);

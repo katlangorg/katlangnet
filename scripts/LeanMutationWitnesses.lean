@@ -221,48 +221,87 @@ def duplicateFailure (name : Ident) : Error → Bool
   | .duplicateProperty n => n == name
   | _ => false
 
+/-- The evaluator's run of the identified program WITHOUT the public admission check. The duplicate name
+    rule (owner decision of 2026-12-10, option A-1) refuses at admission every tree in which a level
+    declares a name twice, so only this run reaches what a lookup decides over such a level. -/
+def unadmitted (program : Expr) : Except Error Result :=
+  let identified := (identifyPropertyExpr program).run' 0
+  let run : EvalM Result := do exportRunValue (<- evalRunValue identified { callStack := [preludeAlg] } [])
+  match run.run EvalState.empty with
+  | .ok (value, _) => .ok value
+  | .error err => .error err
+
+def unadmittedGives (program : Expr) (expected : Result) : Bool :=
+  match unadmitted program with
+  | .ok value => value == expected
+  | .error _ => false
+
+def unadmittedFailsWith (p : Error → Bool) (program : Expr) : Bool :=
+  match unadmitted program with
+  | .error err => p err
+  | .ok _ => false
+
 -- parent_program_nearest_declaration: P = 1 / Mid = { P = 2 / Leaf = P / Leaf } / Mid
 #guard gives (programOf
     [privateProp "P" (one 1),
      privateProp "Mid" (alg [] [] [privateProp "P" (one 2), privateProp "Leaf" (reads "P")] [.resolve "Leaf"])]
     [.resolve "Mid"]) (.atom 2)
 
--- Host-built trees: `Mid`'s body is never entered (the dot route reads it through its structure), so no
--- body admission refuses its duplicate; the structural parent search does (`parentPropertyDuplicate?`,
--- owner decision 2026-12-05). A silent FIRST selection gives 1, a silent LAST one 2.
--- parent_program_duplicate_refused: Mid = { D = 1 / D = 2 / Leaf = D / 0 } / Mid.Leaf
-#guard failsWith (duplicateFailure "D") (programOf
+-- Host-built trees whose level `Mid` declares a name twice. The public run refuses each at admission
+-- with the first repeated name of that level (the duplicate name rule), whatever a row reads, so the
+-- first half of each guard passes under every mutant of a lookup. The second half runs the evaluator
+-- without the admission (`unadmitted`): `Mid`'s body is never entered (the dot route reads it through
+-- its structure), so no body admission meets its duplicate, and the structural parent search refuses
+-- it (`parentPropertyDuplicate?`, owner decision 2026-12-05). There a silent FIRST selection gives 1
+-- and a silent LAST one 2.
+def duplicateRead : Expr := programOf
     [privateProp "Mid" (alg [] [] [privateProp "D" (one 1), privateProp "D" (one 2), privateProp "Leaf" (reads "D")]
       [.num 0])]
-    [.dotCall (.resolve "Mid") "Leaf" none])
+    [.dotCall (.resolve "Mid") "Leaf" none]
+
+-- parent_program_duplicate_refused: Mid = { D = 1 / D = 2 / Leaf = D / 0 } / Mid.Leaf
+#guard failsWith (duplicateFailure "D") duplicateRead && unadmittedFailsWith (duplicateFailure "D") duplicateRead
 
 def libOf (n : Int) : Algorithm := alg [] [] [publicProp "P" (one n)] []
 def opensReading (target : Expr) (name : Ident) : Algorithm := alg [] [target] [] [.resolve name]
 
--- parent_program_open_head_duplicate_refused: Mid = { Lib = { public P = 1 } / Lib = { public P = 2 } / Leaf = { open Lib / P } / 0 } / Mid.Leaf
-#guard failsWith (duplicateFailure "Lib") (programOf
+def duplicateOpenHead : Expr := programOf
     [privateProp "Mid" (alg [] [] [privateProp "Lib" (libOf 1), privateProp "Lib" (libOf 2),
       privateProp "Leaf" (opensReading (.resolve "Lib") "P")] [.num 0])]
-    [.dotCall (.resolve "Mid") "Leaf" none])
+    [.dotCall (.resolve "Mid") "Leaf" none]
 
--- parent_program_reference_head_duplicate_refused: Mid = { Lib = { public P = 1 } / Lib = { public P = 2 } / A = Lib / Leaf = { open A / P } / 0 } / Mid.Leaf
-#guard failsWith (duplicateFailure "Lib") (programOf
+-- parent_program_open_head_duplicate_refused: Mid = { Lib = { public P = 1 } / Lib = { public P = 2 } / Leaf = { open Lib / P } / 0 } / Mid.Leaf
+#guard failsWith (duplicateFailure "Lib") duplicateOpenHead &&
+  unadmittedFailsWith (duplicateFailure "Lib") duplicateOpenHead
+
+def duplicateReferenceHead : Expr := programOf
     [privateProp "Mid" (alg [] [] [privateProp "Lib" (libOf 1), privateProp "Lib" (libOf 2),
       privateProp "A" (.alias none [] [] (.resolve "Lib") none true),
       privateProp "Leaf" (opensReading (.resolve "A") "P")] [.num 0])]
-    [.dotCall (.resolve "Mid") "Leaf" none])
+    [.dotCall (.resolve "Mid") "Leaf" none]
 
--- parent_program_unique_nearer_shadows_duplicate: Mid = { D = 1 / D = 2 / Inner = { D = 3 / Leaf = D / 0 } / 0 } / Mid.Inner.Leaf
-#guard gives (programOf
+-- parent_program_reference_head_duplicate_refused: Mid = { Lib = { public P = 1 } / Lib = { public P = 2 } / A = Lib / Leaf = { open A / P } / 0 } / Mid.Leaf
+#guard failsWith (duplicateFailure "Lib") duplicateReferenceHead &&
+  unadmittedFailsWith (duplicateFailure "Lib") duplicateReferenceHead
+
+-- The reach of the parent search's verdict, which the admission no longer shows: the public run refuses
+-- both trees for the level's duplicate, and without the admission a nearer unique declaration shadows
+-- the duplicate and a duplicate of another name refuses nothing.
+def shadowedDuplicate : Expr := programOf
     [privateProp "Mid" (alg [] [] [privateProp "D" (one 1), privateProp "D" (one 2),
       privateProp "Inner" (alg [] [] [privateProp "D" (one 3), privateProp "Leaf" (reads "D")] [.num 0])] [.num 0])]
-    [.dotCall (.dotCall (.resolve "Mid") "Inner" none) "Leaf" none]) (.atom 3)
+    [.dotCall (.dotCall (.resolve "Mid") "Inner" none) "Leaf" none]
 
--- parent_program_unrelated_duplicate_selects: Mid = { E = 1 / E = 2 / D = 5 / Leaf = D / 0 } / Mid.Leaf
-#guard gives (programOf
+-- parent_program_unique_nearer_shadows_duplicate: Mid = { D = 1 / D = 2 / Inner = { D = 3 / Leaf = D / 0 } / 0 } / Mid.Inner.Leaf
+#guard failsWith (duplicateFailure "D") shadowedDuplicate && unadmittedGives shadowedDuplicate (.atom 3)
+
+def unrelatedDuplicate : Expr := programOf
     [privateProp "Mid" (alg [] [] [privateProp "E" (one 1), privateProp "E" (one 2), privateProp "D" (one 5),
       privateProp "Leaf" (reads "D")] [.num 0])]
-    [.dotCall (.resolve "Mid") "Leaf" none]) (.atom 5)
+    [.dotCall (.resolve "Mid") "Leaf" none]
+
+-- parent_program_unrelated_duplicate_selects: Mid = { E = 1 / E = 2 / D = 5 / Leaf = D / 0 } / Mid.Leaf
+#guard failsWith (duplicateFailure "E") unrelatedDuplicate && unadmittedGives unrelatedDuplicate (.atom 5)
 
 -- parent_program_member_in_declaring_level: X = 1 / Q = X / Mid = { X = 2 / Leaf = Q / Leaf } / Mid
 #guard gives (programOf
@@ -285,19 +324,50 @@ def opensReading (target : Expr) (name : Ident) : Algorithm := alg [] [target] [
 
 -- ---------------------------------------------------------------------------------------------
 -- Body admission order (added 2026-12-04). The parser refuses a duplicate declaration, so only a
--- host-built body declares a name twice. When such a body also has no written output, its one
--- admission (`ActivatedBody.admissionError?`) names the duplicate before the missing output, for
--- every reader that enters the body through it. A call `Mid()` is no witness: the user-call driver
--- checks the callee's own output first, in either order.
+-- host-built body declares a name twice, and since the duplicate name rule (2026-12-10) the public
+-- run refuses such a tree at admission, before any body is entered: the first half of each guard.
+-- Without the admission (`unadmitted`, above), a body that also has no written output is refused by
+-- its one body admission (`ActivatedBody.admissionError?`), which names the duplicate before the
+-- missing output for every reader that enters the body through it: the second half. A call `Mid()`
+-- is no witness of that order: the user-call driver checks the callee's own output first.
 -- ---------------------------------------------------------------------------------------------
 
 def dupNoOutput : Algorithm := alg [] [] [privateProp "D" (one 1), privateProp "D" (one 2)] []
+def readsDupNoOutput : Expr := programOf [privateProp "Mid" dupNoOutput] [.resolve "Mid"]
+def blockRowDupNoOutput : Expr := programOf [] [.algorithmExpr dupNoOutput]
+
+-- admission_decision_duplicate_before_missing_output: the body admission's own decision for { D = 1 / D = 2 } with no output
+#guard refuses "D" (ActivatedBody.admissionError? dupNoOutput)
 
 -- admission_read_duplicate_before_missing_output: Mid = { D = 1 / D = 2 } (host-built, no output) / Mid
-#guard failsWith (duplicateFailure "D") (programOf [privateProp "Mid" dupNoOutput] [.resolve "Mid"])
+#guard failsWith (duplicateFailure "D") readsDupNoOutput && unadmittedFailsWith (duplicateFailure "D") readsDupNoOutput
 
 -- admission_block_row_duplicate_before_missing_output: { D = 1 / D = 2 } (host-built, no output) as the program's row
-#guard failsWith (duplicateFailure "D") (programOf [] [.algorithmExpr dupNoOutput])
+#guard failsWith (duplicateFailure "D") blockRowDupNoOutput &&
+  unadmittedFailsWith (duplicateFailure "D") blockRowDupNoOutput
+
+-- ---------------------------------------------------------------------------------------------
+-- The duplicate name rule (added 2026-12-10; owner decision of 2026-12-10, option A-1). The public
+-- admission check refuses a tree in which any level declares a name twice, read or not, before any
+-- row runs (`duplicateNameViolation?` in `checkProgramAdmission`). Only a host-built tree holds such
+-- a level. Without the rule the first program gives 5, the second fails in its first row, and the
+-- third and fourth give the values their lookups select.
+-- ---------------------------------------------------------------------------------------------
+
+def unreadDuplicate (rows : List Expr) : Expr :=
+  programOf [privateProp "Mid" (alg [] [] [privateProp "D" (one 1), privateProp "D" (one 2)] [.num 0])] rows
+
+def divisionFailure : Error → Bool
+  | .withContext _ inner => divisionFailure inner
+  | .divByZero => true
+  | _ => false
+
+-- admission_unread_duplicate_refused: Mid = { D = 1 / D = 2 / 0 } (host-built) / 5
+#guard failsWith (duplicateFailure "D") (unreadDuplicate [.num 5]) && unadmittedGives (unreadDuplicate [.num 5]) (.atom 5)
+
+-- admission_duplicate_before_earlier_row_error: Mid = { D = 1 / D = 2 / 0 } (host-built) / 1 / 0, Mid.D
+#guard failsWith (duplicateFailure "D") (unreadDuplicate [divZero, .dotCall (.resolve "Mid") "D" none]) &&
+  unadmittedFailsWith divisionFailure (unreadDuplicate [divZero, .dotCall (.resolve "Mid") "D" none])
 
 -- ---------------------------------------------------------------------------------------------
 -- The incoming check (added 2026-12-09). The public run checks a program AS RECEIVED, before

@@ -18,7 +18,9 @@ namespace KatLang.Tests;
 /// null, which also means "no duplicate": <c>[null, null, D, D]</c> was evaluated as if every name were unique.
 /// Since this change the alias validator selects as the ordered scan does, and the verdict is the duplicating
 /// property, so a nameless pair is a duplicate like any other name, refused in declaration order with
-/// <see cref="EvalError.DuplicateProperty"/> whose name is null.</para>
+/// <see cref="EvalError.DuplicateProperty"/> whose name is null. The refusal is admission's (the duplicate name
+/// rule, <see cref="DuplicateNameAdmissionTests"/>): it is made for every level of the submitted program, read or
+/// not, before any row runs.</para>
 /// <para>Every program runs on the public synchronous entry point, the public asynchronous one (without host
 /// operations, and with an asynchronous host operation, which takes the async twin), the generic and optimized
 /// evaluators and the forced async twin, which must agree. Each nameless case is compared with a NAMED control:
@@ -127,29 +129,43 @@ public class NamelessHostPropertyPreflightTests
     [MemberData(nameof(AliasWidths))]
     public async Task AnAliasBesideNamelessRows_IsValidatedAndCalled_InTreeAndThroughAPrewiredParent(int width)
     {
-        // Each program held one nameless row (or a pair, where no body evaluation checks duplicates) and a callable
-        // alias, and threw ArgumentNullException before this change. Each now runs as its named control does.
+        // Each program holds one nameless row and a callable alias, and threw ArgumentNullException before
+        // 2026-11-23. Each runs as its named control does.
         (string, string)[] observed =
         [
             // In tree: the root declares the nameless row beside the alias and its target.
             await WithNamedControlAsync(n => Root(Padded(width, Constant(n, 99), new("F", Inc(1)), AliasOf("A", R("F"))), CallA())),
-            // Both the alias path and the direct read select unique names beside the nameless pair.
+            // Both the alias path and the direct read select names beside the receiver's nameless row.
             await WithNamedControlAsync(n => Root(
-                [new("R", Body(Padded(width, Constant(n, 99), Constant(n, 98), Constant("V", 4), new("F", Inc(1))))), AliasOf("A", Dot(R("R"), "F"))],
+                [new("R", Body(Padded(width, Constant(n, 99), Constant("V", 4), new("F", Inc(1))))), AliasOf("A", Dot(R("R"), "F"))],
                 CallA(), Dot(R("R"), "V"))),
             // In tree: the alias's own declarations hold the nameless row.
             await WithNamedControlAsync(n => Root(
                 Padded(width, new("F", Inc(1)), new("A", new Algorithm.Alias(null, [], [Constant(n, 7)], R("F")))), CallA())),
-            // Prewired parent: one nameless row, and a pair (a scope is no body evaluation), beside the alias.
+            // Prewired parent: one nameless row beside the alias.
             await WithNamedControlAsync(n => OpenedThrough(Scope(Padded(width, Constant(n, 99), new("F", Inc(1)), AliasOf("A", R("F")))), CallA())),
-            await WithNamedControlAsync(n => OpenedThrough(Scope(Padded(width, Constant(n, 99), Constant(n, 98), new("F", Inc(1)), AliasOf("A", R("F")))), CallA())),
             // Prewired parent whose own parent declares the alias.
             await WithNamedControlAsync(n => OpenedThrough(
                 new ScopeCtx(Scope([new("F", Inc(1)), AliasOf("A", R("F"))]), [], Padded(width, Constant(n, 99), Constant("V", 4))), CallA(), R("V"))),
         ];
 
-        Assert.Equal(["ok 6", "ok S[6, 4]", "ok 6", "ok 6", "ok 6", "ok S[6, 4]"], observed.Select(static pair => pair.Item1));
+        Assert.Equal(["ok 6", "ok S[6, 4]", "ok 6", "ok 6", "ok S[6, 4]"], observed.Select(static pair => pair.Item1));
         Assert.All(observed, static pair => Assert.Equal(pair.Item2, pair.Item1));
+
+        // A nameless PAIR is a level that declares a name twice: admission refuses the program before the alias is
+        // validated or called, in a receiver nothing reads by that name and in a prewired parent alike.
+        (string, string)[] refused =
+        [
+            await WithNamedControlAsync(n => Root(
+                [new("R", Body(Padded(width, Constant(n, 99), Constant(n, 98), Constant("V", 4), new("F", Inc(1))))), AliasOf("A", Dot(R("R"), "F"))],
+                CallA(), Dot(R("R"), "V"))),
+            await WithNamedControlAsync(n => OpenedThrough(Scope(Padded(width, Constant(n, 99), Constant(n, 98), new("F", Inc(1)), AliasOf("A", R("F")))), CallA())),
+        ];
+        Assert.All(refused, static pair =>
+        {
+            Assert.Equal("err DuplicateProperty name=<null> @  | Property '' is already defined.", pair.Item1);
+            Assert.Equal("err DuplicateProperty name=\"N\" @  | Property 'N' is already defined.", pair.Item2);
+        });
     }
 
     [Theory]
@@ -165,8 +181,8 @@ public class NamelessHostPropertyPreflightTests
             CallA(), Call(R("E"), new Expr.Num(5)))));
         Assert.Equal("ok 35", await OnEveryRouteAsync(OpenedThrough(Scope(Padded(width, new(null!, Inc(30)), AliasOf("A", R(null!)))), CallA())));
 
-        // A receiver declaring the null name twice refuses the step as it refuses any name it declares twice (the
-        // duplicate refusal of a direct member selection, owner decision 2026-12-07); the error names null.
+        // A receiver declaring the null name twice is refused at admission as one declaring any name twice; the error
+        // names null.
         var (repeated, repeatedNamed) = await WithNamedControlAsync(n => Root(
             [new("R", Body(Padded(width, new(n, Inc(20)), new("", Inc(200)), new(n, Inc(21))))), AliasOf("A", Dot(R("R"), n))], CallA()));
         Assert.StartsWith("err DuplicateProperty name=<null> @ ", repeated, StringComparison.Ordinal);
@@ -252,8 +268,10 @@ public class NamelessHostPropertyPreflightTests
     [MemberData(nameof(AliasWidths))]
     public async Task AliasLookupOfANamelessMember_PreservesOpenVisibilityAndLocalOnlyAccess(int width)
     {
-        Expr Opened(string head) => new Expr.AlgorithmExpr(new Algorithm.User(null, [], [R("M")],
-            [new("M", Body(Padded(width, new(head, Inc(100)), new Property(head, Inc(10), IsPublic: true)))),
+        // Two opened providers declare the head: the first privately, which an open lookup does not see.
+        Expr Opened(string head) => new Expr.AlgorithmExpr(new Algorithm.User(null, [], [R("Hidden"), R("M")],
+            [new("Hidden", Body(Padded(width, new Property(head, Inc(100))))),
+                new("M", Body(Padded(width, new Property(head, Inc(10), IsPublic: true)))),
                 AliasOf("A", R(head))], new OutputBundle([CallA()])));
         var opened = await WithNamedControlAsync(Opened);
         Assert.Equal(("ok 15", "ok 15"), opened);
@@ -290,29 +308,30 @@ public class NamelessHostPropertyPreflightTests
             return outcome;
         }
 
-        const string namelessDuplicate = "err DuplicateProperty name=<null> @  | Property '' is already defined";
+        const string namelessDuplicate = "err DuplicateProperty name=<null> @  | Property '' is already defined.";
         Assert.Equal(namelessDuplicate, await Check(null, null, "D", "D"));
         Assert.Equal(namelessDuplicate, await Check(null, "D", null, "D"));
         Assert.Equal(namelessDuplicate, await Check(null, null));
-        Assert.Equal("err DuplicateProperty name=\"D\" @  | Property 'D' is already defined", await Check(null, "D", "D", null));
-        Assert.Equal("err DuplicateProperty name=\"D\" @  | Property 'D' is already defined", await Check(null, "D", "D"));
-        Assert.Equal("err DuplicateProperty name=\"D\" @  | Property 'D' is already defined", await Check("D", "D"));
+        Assert.Equal("err DuplicateProperty name=\"D\" @  | Property 'D' is already defined.", await Check(null, "D", "D", null));
+        Assert.Equal("err DuplicateProperty name=\"D\" @  | Property 'D' is already defined.", await Check(null, "D", "D"));
+        Assert.Equal("err DuplicateProperty name=\"D\" @  | Property 'D' is already defined.", await Check("D", "D"));
         // The empty name is an ordinary name, distinct from null: its duplicate names "", and one of each is unique.
-        Assert.Equal("err DuplicateProperty name=\"\" @  | Property '' is already defined", await Check("", ""));
+        Assert.Equal("err DuplicateProperty name=\"\" @  | Property '' is already defined.", await Check("", ""));
         Assert.Equal("ok 1", await Check(null, ""));
         Assert.Equal("ok 1", await Check([null]));
 
         // The public name-valued accessor is unchanged: a nameless first duplicate's name is null, as is "none".
         var refused = Body(Padded(width, Constant(null!, 1), Constant(null!, 2), Constant("D", 3), Constant("D", 4)));
         Assert.Null(refused.FindDuplicatePropName());
-        Assert.Same(refused.Properties[1], Evaluator.FirstDuplicateProperty(refused, Evaluator.EvalCtx.Empty.Budget));
+        Assert.Same(refused.Properties[1], AlgorithmAccessors.FirstDuplicateProperty(refused.Properties));
     }
 
     [Theory]
     [MemberData(nameof(DuplicateWidths))]
-    public async Task ANamelessDuplicate_IsRefusedWhereverABodyIsEntered(int width)
+    public async Task ANamelessDuplicate_IsRefusedInACalledBodyAndInALoopStep(int width)
     {
-        // A called body, and the step of each loop builtin (a raw builtin block: a host chain has no prelude).
+        // A called body, and the step of each loop builtin (a raw builtin block: a host chain has no prelude):
+        // admission refuses each before the body is entered.
         Algorithm.User Step(string nameless, bool isWhile)
             => new(null, [new CaptureParameterPattern("s")], [], Padded(width, Constant(nameless, 1), Constant(nameless, 2)),
                 new OutputBundle(isWhile
@@ -335,33 +354,5 @@ public class NamelessHostPropertyPreflightTests
         Assert.Equal("ok 3", await OnEveryRouteAsync(Root([new("Step", new Algorithm.User(null, [new CaptureParameterPattern("s")], [],
             Padded(width, Constant(null!, 1)), new OutputBundle([new Expr.Binary(BinaryOp.Add, new Expr.Param("s"), new Expr.Num(1))])))],
             Call(new Expr.AlgorithmExpr(new Algorithm.Builtin(BuiltinId.@repeat)), Call(R("Step"), new Expr.Num(0)), new Expr.Num(3)))));
-    }
-
-    [Theory]
-    [InlineData(1, false)]
-    [InlineData(2, true)]
-    public void TheLoopPlanner_RefusesAStepWithANamelessPair_AsAStepWithANamedPair(int namelessRows, bool refused)
-    {
-        // The planner binds a step only if its body has no duplicate property; it asks the evaluator's verdict, so a
-        // nameless pair falls back to the generic loop, which refuses it, exactly like a named pair.
-        foreach (var name in new[] { null!, "N" })
-        {
-            var properties = Enumerable.Range(0, namelessRows).Select(i => Constant(name, i)).ToArray();
-            var step = new Algorithm.User(null, [new CaptureParameterPattern("s")], [], properties, OutputBundle.From([new Expr.Num(0)]));
-            var diagnostics = new LoopOptimizationDiagnostics();
-            var ctx = Evaluator.EvalCtx.Empty with
-            {
-                Budget = EvaluationBudget.Create(null),
-                Services = Evaluator.RunServices.Unconfigured with { LoopDiagnostics = diagnostics },
-            };
-            var planned = LoopOptimizer.TryEvaluateRepeat(step, count: 2, [new Result.Atom(0)], ctx, [],
-                (_, _, _) => throw new Xunit.Sdk.XunitException("no generic continuation is expected"), out var result);
-
-            Assert.Equal(!refused, planned);
-            if (refused)
-                Assert.Equal(1, Assert.Contains("loop plan parameter/property shape mismatch", diagnostics.FallbackReasons));
-            else
-                Assert.False(result.IsError, result.IsError ? result.Error.ToString() : null);
-        }
     }
 }

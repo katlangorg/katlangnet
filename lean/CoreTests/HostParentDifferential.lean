@@ -5918,7 +5918,7 @@ def hp_32i : Expr :=
 #guard cacheTotal hp_32i == some 1
 #guard heldPlanEvents hp_32i == some []
 
--- HP-33a: duplicate refusal, VALUE read: Mid = { D = 1 / D = 2 / Leaf = D / 0 } / Mid.Leaf refuses D (a first selection 1, a last 2)
+-- HP-33a: duplicate name, VALUE read through the level: Mid = { D = 1 / D = 2 / Leaf = D / 0 } / Mid.Leaf refuses D (a first selection 1, a last 2)
 def hp_33a : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2]), privateProp "Leaf" (alg [] [] [] [.resolve "D"])] [.num 0])] [(.dotCall (.resolve "Mid") "Leaf" none)]))
 #guard obs hp_33a == "err duplicateProperty"
@@ -5928,7 +5928,7 @@ def hp_33a : Expr :=
 #guard cacheTotal hp_33a == some 0
 #guard heldPlanEvents hp_33a == some []
 
--- HP-33b: duplicate refusal, open target head: Mid = { Lib = { public P = 1 } / Lib = { public P = 2 } / Leaf = { open Lib / P } / 0 } / Mid.Leaf refuses Lib
+-- HP-33b: duplicate name, an open target's head: Mid = { Lib = { public P = 1 } / Lib = { public P = 2 } / Leaf = { open Lib / P } / 0 } / Mid.Leaf refuses Lib
 def hp_33b : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] []), privateProp "Lib" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] []), privateProp "Leaf" (alg [] [.resolve "Lib"] [] [.resolve "P"])] [.num 0])] [(.dotCall (.resolve "Mid") "Leaf" none)]))
 #guard obs hp_33b == "err duplicateProperty"
@@ -5938,7 +5938,7 @@ def hp_33b : Expr :=
 #guard cacheTotal hp_33b == some 0
 #guard heldPlanEvents hp_33b == some []
 
--- HP-33c: duplicate refusal, a static reference's head in an open target's structure: Mid = { Lib / Lib / A = Lib / Leaf = { open A / P } / 0 } / Mid.Leaf refuses Lib
+-- HP-33c: duplicate name, a static reference's head in an open target's structure: Mid = { Lib / Lib / A = Lib / Leaf = { open A / P } / 0 } / Mid.Leaf refuses Lib
 def hp_33c : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] []), privateProp "Lib" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] []), privateProp "A" (.alias none [] [] (.resolve "Lib")), privateProp "Leaf" (alg [] [.resolve "A"] [] [.resolve "P"])] [.num 0])] [(.dotCall (.resolve "Mid") "Leaf" none)]))
 #guard obs hp_33c == "err duplicateProperty"
@@ -5948,7 +5948,7 @@ def hp_33c : Expr :=
 #guard cacheTotal hp_33c == some 0
 #guard heldPlanEvents hp_33c == some []
 
--- HP-33d: duplicate refusal, VALUE read through a pre-wired host level declaring V twice
+-- HP-33d: duplicate name, VALUE read through a pre-wired host level declaring V twice refuses V
 def hp_33d : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "V" (alg [] [] [] [.num 1]), privateProp "V" (alg [] [] [] [.num 2])] [] [] none (some (.host 0)))) (alg [] [] [publicProp "Run" (alg [] [] [] [.resolve "V"])] [])))] [] [.resolve "Run"]))
 #guard obs hp_33d == "err duplicateProperty"
@@ -5957,7 +5957,7 @@ def hp_33d : Expr :=
 #guard cacheTotal hp_33d == some 0
 #guard heldPlanEvents hp_33d == some []
 
--- HP-33e: duplicate refusal, open target head M declared twice in a pre-wired host level
+-- HP-33e: duplicate name, an open target's head M declared twice in a pre-wired host level refuses M
 def hp_33e : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 1])] []), privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 2])] [])] [] [] none (some (.host 0)))) (alg [] [.resolve "M"] [publicProp "Run" (alg [] [] [] [.resolve "A"])] [])))] [] [.resolve "Run"]))
 #guard obs hp_33e == "err duplicateProperty"
@@ -5966,7 +5966,7 @@ def hp_33e : Expr :=
 #guard cacheTotal hp_33e == some 0
 #guard heldPlanEvents hp_33e == some []
 
--- HP-33f: duplicate refusal, the head M of the dotted open target M.N declared twice in a pre-wired host level
+-- HP-33f: duplicate name, the head M of the dotted open target M.N declared twice in a pre-wired host level refuses M
 def hp_33f : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "M" (alg [] [] [publicProp "N" (alg [] [] [publicProp "K" (alg [] [] [] [.num 4])] [])] []), privateProp "M" (alg [] [] [publicProp "N" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] [])] [])] [] [] none (some (.host 0)))) (alg [] [(.dotCall (.resolve "M") "N" none)] [publicProp "Run" (alg [] [] [] [.resolve "K"])] [])))] [] [.resolve "Run"]))
 #guard obs hp_33f == "err duplicateProperty"
@@ -5975,58 +5975,55 @@ def hp_33f : Expr :=
 #guard cacheTotal hp_33f == some 0
 #guard heldPlanEvents hp_33f == some []
 
--- HP-33g: duplicate refusal control: a nearer unique V shadows the farther level's duplicate V (3)
+-- HP-33g: duplicate name, shadowed: a nearer V answers the read, and the farther level's two Vs refuse V (formerly 3)
 def hp_33g : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk (some (ScopeCtx.mk none [] [] [privateProp "V" (alg [] [] [] [.num 1]), privateProp "V" (alg [] [] [] [.num 2])] [] [] none (some (.host 0)))) [] [] [privateProp "V" (alg [] [] [] [.num 3])] [] [] none (some (.host 1)))) (alg [] [] [publicProp "Run" (alg [] [] [] [.resolve "V"])] [])))] [] [.resolve "Run"]))
-#guard obs hp_33g == "ok raw=3 n=1"
-#guard structural hp_33g == some "kl-struct-v1:1:n3:3e0"
-#guard cacheEntries hp_33g "Run" == some 1
-#guard cacheEntries hp_33g "V" == some 1
-#guard cacheTotal hp_33g == some 2
+#guard obs hp_33g == "err duplicateProperty"
+#guard errorObs hp_33g == .matched (some { kind := "duplicateProperty", names := ["V"], counts := [] })
+#guard cacheEntries hp_33g "V" == some 0
+#guard cacheTotal hp_33g == some 0
 #guard heldPlanEvents hp_33g == some []
 
--- HP-33h: duplicate refusal control: the declaring level's duplicate W refuses nothing for its unique V (5)
+-- HP-33h: duplicate name beside the name read: the level declares V once and W twice, and reading V refuses W (formerly 5)
 def hp_33h : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "W" (alg [] [] [] [.num 1]), privateProp "V" (alg [] [] [] [.num 5]), privateProp "W" (alg [] [] [] [.num 2])] [] [] none (some (.host 0)))) (alg [] [] [publicProp "Run" (alg [] [] [] [.resolve "V"])] [])))] [] [.resolve "Run"]))
-#guard obs hp_33h == "ok raw=5 n=1"
-#guard structural hp_33h == some "kl-struct-v1:1:n3:5e0"
-#guard cacheEntries hp_33h "Run" == some 1
-#guard cacheEntries hp_33h "V" == some 1
+#guard obs hp_33h == "err duplicateProperty"
+#guard errorObs hp_33h == .matched (some { kind := "duplicateProperty", names := ["W"], counts := [] })
+#guard cacheEntries hp_33h "V" == some 0
 #guard cacheEntries hp_33h "W" == some 0
-#guard cacheTotal hp_33h == some 2
+#guard cacheTotal hp_33h == some 0
 #guard heldPlanEvents hp_33h == some []
 
--- HP-33i: duplicate refusal control: an open target head M declared once in a nearer level shadows the farther duplicate M (3)
+-- HP-33i: duplicate name, shadowed: a nearer M answers the open target's head, and the farther level's two Ms refuse M (formerly 3)
 def hp_33i : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk (some (ScopeCtx.mk none [] [] [privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 1])] []), privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 2])] [])] [] [] none (some (.host 0)))) [] [] [privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 3])] [])] [] [] none (some (.host 1)))) (alg [] [.resolve "M"] [publicProp "Run" (alg [] [] [] [.resolve "A"])] [])))] [] [.resolve "Run"]))
-#guard obs hp_33i == "ok raw=3 n=1"
-#guard structural hp_33i == some "kl-struct-v1:1:n3:3e0"
-#guard cacheEntries hp_33i "A" == some 1
-#guard cacheEntries hp_33i "Run" == some 1
-#guard cacheTotal hp_33i == some 2
+#guard obs hp_33i == "err duplicateProperty"
+#guard errorObs hp_33i == .matched (some { kind := "duplicateProperty", names := ["M"], counts := [] })
+#guard cacheEntries hp_33i "A" == some 0
+#guard cacheTotal hp_33i == some 0
 #guard heldPlanEvents hp_33i == some []
 
--- HP-33j: duplicate refusal control: Mid = { D = 1 / D = 2 / Inner = { D = 3 / Leaf = D / 0 } / 0 } / Mid.Inner.Leaf reads the nearer unique D (3)
+-- HP-33j: duplicate name, shadowed: Mid = { D = 1 / D = 2 / Inner = { D = 3 / Leaf = D / 0 } / 0 } / Mid.Inner.Leaf refuses Mid's D (formerly the nearer D, 3)
 def hp_33j : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2]), privateProp "Inner" (alg [] [] [privateProp "D" (alg [] [] [] [.num 3]), privateProp "Leaf" (alg [] [] [] [.resolve "D"])] [.num 0])] [.num 0])] [(.dotCall (.dotCall (.resolve "Mid") "Inner" none) "Leaf" none)]))
-#guard obs hp_33j == "ok raw=3 n=1"
-#guard structural hp_33j == some "kl-struct-v1:1:n3:3e0"
-#guard cacheEntries hp_33j "D" == some 1
-#guard cacheEntries hp_33j "Leaf" == some 1
-#guard cacheTotal hp_33j == some 2
+#guard obs hp_33j == "err duplicateProperty"
+#guard errorObs hp_33j == .matched (some { kind := "duplicateProperty", names := ["D"], counts := [] })
+#guard cacheEntries hp_33j "D" == some 0
+#guard cacheEntries hp_33j "Leaf" == some 0
+#guard cacheTotal hp_33j == some 0
 #guard heldPlanEvents hp_33j == some []
 
--- HP-33k: duplicate refusal control: Mid = { E = 1 / E = 2 / D = 5 / Leaf = D / 0 } / Mid.Leaf reads the unique D (5); Mid's body is never entered
+-- HP-33k: duplicate name beside the name read: Mid = { E = 1 / E = 2 / D = 5 / Leaf = D / 0 } / Mid.Leaf refuses E (formerly D, 5); Mid's body is never entered
 def hp_33k : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "E" (alg [] [] [] [.num 1]), privateProp "E" (alg [] [] [] [.num 2]), privateProp "D" (alg [] [] [] [.num 5]), privateProp "Leaf" (alg [] [] [] [.resolve "D"])] [.num 0])] [(.dotCall (.resolve "Mid") "Leaf" none)]))
-#guard obs hp_33k == "ok raw=5 n=1"
-#guard structural hp_33k == some "kl-struct-v1:1:n3:5e0"
-#guard cacheEntries hp_33k "D" == some 1
-#guard cacheEntries hp_33k "Leaf" == some 1
-#guard cacheTotal hp_33k == some 2
+#guard obs hp_33k == "err duplicateProperty"
+#guard errorObs hp_33k == .matched (some { kind := "duplicateProperty", names := ["E"], counts := [] })
+#guard cacheEntries hp_33k "D" == some 0
+#guard cacheEntries hp_33k "Leaf" == some 0
+#guard cacheTotal hp_33k == some 0
 #guard heldPlanEvents hp_33k == some []
 
--- HP-33l: duplicate refusal, a static reference's head through a pre-wired host level: R = M over a level declaring M twice; open R refuses M
+-- HP-33l: duplicate name, a static reference's head through a pre-wired host level: R = M over a level declaring M twice; open R refuses M
 def hp_33l : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk (some (ScopeCtx.mk none [] [] [privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 1])] []), privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 2])] [])] [] [] none (some (.host 0)))) [] [] [privateProp "R" (.alias none [] [] (.resolve "M"))] [] [] none (some (.host 1)))) (alg [] [.resolve "R"] [publicProp "Run" (alg [] [] [] [.resolve "A"])] [])))] [] [.resolve "Run"]))
 #guard obs hp_33l == "err duplicateProperty"
@@ -6035,7 +6032,7 @@ def hp_33l : Expr :=
 #guard cacheTotal hp_33l == some 0
 #guard heldPlanEvents hp_33l == some []
 
--- HP-33m: duplicate refusal, the head M of the member-path reference R = M.N through a pre-wired host level declaring M twice
+-- HP-33m: duplicate name, the head M of the member-path reference R = M.N through a pre-wired host level declaring M twice refuses M
 def hp_33m : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk (some (ScopeCtx.mk none [] [] [privateProp "M" (alg [] [] [publicProp "N" (alg [] [] [publicProp "K" (alg [] [] [] [.num 4])] [])] []), privateProp "M" (alg [] [] [publicProp "N" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] [])] [])] [] [] none (some (.host 0)))) [] [] [privateProp "R" (.alias none [] [] ((.dotCall (.resolve "M") "N" none)))] [] [] none (some (.host 1)))) (alg [] [.resolve "R"] [publicProp "Run" (alg [] [] [] [.resolve "K"])] [])))] [] [.resolve "Run"]))
 #guard obs hp_33m == "err duplicateProperty"
@@ -6044,17 +6041,16 @@ def hp_33m : Expr :=
 #guard cacheTotal hp_33m == some 0
 #guard heldPlanEvents hp_33m == some []
 
--- HP-33n: duplicate refusal control: a unique M declared beside the reference R = M shadows the farther duplicate M (3)
+-- HP-33n: duplicate name, shadowed: an M declared beside the reference R = M answers its head, and the farther level's two Ms refuse M (formerly 3)
 def hp_33n : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk (some (ScopeCtx.mk none [] [] [privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 1])] []), privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 2])] [])] [] [] none (some (.host 0)))) [] [] [privateProp "M" (alg [] [] [publicProp "A" (alg [] [] [] [.num 3])] []), privateProp "R" (.alias none [] [] (.resolve "M"))] [] [] none (some (.host 1)))) (alg [] [.resolve "R"] [publicProp "Run" (alg [] [] [] [.resolve "A"])] [])))] [] [.resolve "Run"]))
-#guard obs hp_33n == "ok raw=3 n=1"
-#guard structural hp_33n == some "kl-struct-v1:1:n3:3e0"
-#guard cacheEntries hp_33n "A" == some 1
-#guard cacheEntries hp_33n "Run" == some 1
-#guard cacheTotal hp_33n == some 2
+#guard obs hp_33n == "err duplicateProperty"
+#guard errorObs hp_33n == .matched (some { kind := "duplicateProperty", names := ["M"], counts := [] })
+#guard cacheEntries hp_33n "A" == some 0
+#guard cacheTotal hp_33n == some 0
 #guard heldPlanEvents hp_33n == some []
 
--- HP-33o: duplicate refusal, the dotted open target R.N whose receiver R = M walks on to M declared twice in a pre-wired host level
+-- HP-33o: duplicate name, the dotted open target R.N whose receiver R = M walks on to M declared twice in a pre-wired host level refuses M
 def hp_33o : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk (some (ScopeCtx.mk none [] [] [privateProp "M" (alg [] [] [publicProp "N" (alg [] [] [publicProp "K" (alg [] [] [] [.num 4])] [])] []), privateProp "M" (alg [] [] [publicProp "N" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] [])] [])] [] [] none (some (.host 0)))) [] [] [privateProp "R" (.alias none [] [] (.resolve "M"))] [] [] none (some (.host 1)))) (alg [] [(.dotCall (.resolve "R") "N" none)] [publicProp "Run" (alg [] [] [] [.resolve "K"])] [])))] [] [.resolve "Run"]))
 #guard obs hp_33o == "err duplicateProperty"
@@ -7041,7 +7037,7 @@ def hp_39c : Expr :=
 #guard cacheTotal hp_39c == some 1
 #guard heldPlanEvents hp_39c == some []
 
--- HP-40a: member duplicate refusal, VALUE read: Mid = { D = 1 / D = 2 / 0 } / Mid.D refuses D (a first selection 1, a last 2)
+-- HP-40a: duplicate member name, VALUE read: Mid = { D = 1 / D = 2 / 0 } / Mid.D refuses D (a first selection 1, a last 2)
 def hp_40a : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2])] [.num 0])] [(.dotCall (.resolve "Mid") "D" none)]))
 #guard obs hp_40a == "err duplicateProperty"
@@ -7050,7 +7046,7 @@ def hp_40a : Expr :=
 #guard cacheTotal hp_40a == some 0
 #guard heldPlanEvents hp_40a == some []
 
--- HP-40b: member duplicate refusal in the other order: Mid = { D = 2 / D = 1 / 0 } / Mid.D refuses D
+-- HP-40b: duplicate member name in the other order: Mid = { D = 2 / D = 1 / 0 } / Mid.D refuses D
 def hp_40b : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 2]), privateProp "D" (alg [] [] [] [.num 1])] [.num 0])] [(.dotCall (.resolve "Mid") "D" none)]))
 #guard obs hp_40b == "err duplicateProperty"
@@ -7059,7 +7055,7 @@ def hp_40b : Expr :=
 #guard cacheTotal hp_40b == some 0
 #guard heldPlanEvents hp_40b == some []
 
--- HP-40c: member duplicate refusal, member call: Mid = { D(x) = x + 10 / D(x) = x + 20 / 0 } / Mid.D(3) refuses D (13 or 23)
+-- HP-40c: duplicate member name, member call: Mid = { D(x) = x + 10 / D(x) = x + 20 / 0 } / Mid.D(3) refuses D (13 or 23)
 def hp_40c : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 10))]), privateProp "D" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 20))])] [.num 0])] [(.dotCall (.resolve "Mid") "D" (some [.num 3]))]))
 #guard obs hp_40c == "err duplicateProperty"
@@ -7068,7 +7064,7 @@ def hp_40c : Expr :=
 #guard cacheTotal hp_40c == some 0
 #guard heldPlanEvents hp_40c == some []
 
--- HP-40d: member duplicate refusal, callee: (Mid.D)(3) over two D(x) refuses D (13 or 23)
+-- HP-40d: duplicate member name, callee: (Mid.D)(3) over two D(x) refuses D (13 or 23)
 def hp_40d : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 10))]), privateProp "D" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 20))])] [.num 0])] [(.call (.dotCall (.resolve "Mid") "D" none) [.num 3])]))
 #guard obs hp_40d == "err duplicateProperty"
@@ -7077,7 +7073,7 @@ def hp_40d : Expr :=
 #guard cacheTotal hp_40d == some 0
 #guard heldPlanEvents hp_40d == some []
 
--- HP-40e: member duplicate refusal, a receiver navigated on: Mid = { D = { X = 1 } / D = { X = 2 } / 0 } / Mid.D.X refuses D
+-- HP-40e: duplicate member name, a receiver navigated on: Mid = { D = { X = 1 } / D = { X = 2 } / 0 } / Mid.D.X refuses D
 def hp_40e : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [privateProp "X" (alg [] [] [] [.num 1])] [.num 0]), privateProp "D" (alg [] [] [privateProp "X" (alg [] [] [] [.num 2])] [.num 0])] [.num 0])] [(.dotCall (.dotCall (.resolve "Mid") "D" none) "X" none)]))
 #guard obs hp_40e == "err duplicateProperty"
@@ -7087,7 +7083,7 @@ def hp_40e : Expr :=
 #guard cacheTotal hp_40e == some 0
 #guard heldPlanEvents hp_40e == some []
 
--- HP-40f: member duplicate refusal under an alias receiver: A = Mid / A.D refuses D
+-- HP-40f: duplicate member name under an alias receiver: A = Mid / A.D refuses D
 def hp_40f : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2])] [.num 0]), privateProp "A" (.alias none [] [] (.resolve "Mid"))] [(.dotCall (.resolve "A") "D" none)]))
 #guard obs hp_40f == "err duplicateProperty"
@@ -7097,7 +7093,7 @@ def hp_40f : Expr :=
 #guard cacheTotal hp_40f == some 0
 #guard heldPlanEvents hp_40f == some []
 
--- HP-40g: member duplicate refusal, an alias's target: A = Mid.D / A refuses D
+-- HP-40g: duplicate member name, an alias's target: A = Mid.D / A refuses D
 def hp_40g : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Mid") "D" none)))] [.resolve "A"]))
 #guard obs hp_40g == "err duplicateProperty"
@@ -7107,7 +7103,7 @@ def hp_40g : Expr :=
 #guard cacheTotal hp_40g == some 0
 #guard heldPlanEvents hp_40g == some []
 
--- HP-40h: member duplicate refusal under a parameter receiver: G(m) = m.D / G(Mid) refuses D
+-- HP-40h: duplicate member name under a parameter receiver: G(m) = m.D / G(Mid) refuses D
 def hp_40h : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2])] [.num 0]), privateProp "G" (alg ["m"] [] [] [(.dotCall (.param "m") "D" none)])] [(.call (.resolve "G") [.resolve "Mid"])]))
 #guard obs hp_40h == "err duplicateProperty"
@@ -7116,7 +7112,7 @@ def hp_40h : Expr :=
 #guard cacheTotal hp_40h == some 0
 #guard heldPlanEvents hp_40h == some []
 
--- HP-40i: member duplicate refusal of a member spelled string: Mid = { string = 1 / string = 2 / 0 } / Mid.string refuses string
+-- HP-40i: duplicate member name spelled string: Mid = { string = 1 / string = 2 / 0 } / Mid.string refuses string
 def hp_40i : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "string" (alg [] [] [] [.num 1]), privateProp "string" (alg [] [] [] [.num 2])] [.num 0])] [(.dotCall (.resolve "Mid") "string" none)]))
 #guard obs hp_40i == "err duplicateProperty"
@@ -7125,7 +7121,7 @@ def hp_40i : Expr :=
 #guard cacheTotal hp_40i == some 0
 #guard heldPlanEvents hp_40i == some []
 
--- HP-40j: member duplicate refusal of a member spelled Algorithm: Mid = { Algorithm = 1 / Algorithm = 2 / 0 } / Mid.Algorithm refuses Algorithm
+-- HP-40j: duplicate member name spelled Algorithm: Mid = { Algorithm = 1 / Algorithm = 2 / 0 } / Mid.Algorithm refuses Algorithm
 def hp_40j : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "Algorithm" (alg [] [] [] [.num 1]), privateProp "Algorithm" (alg [] [] [] [.num 2])] [.num 0])] [(.dotCall (.resolve "Mid") "Algorithm" none)]))
 #guard obs hp_40j == "err duplicateProperty"
@@ -7134,7 +7130,7 @@ def hp_40j : Expr :=
 #guard cacheTotal hp_40j == some 0
 #guard heldPlanEvents hp_40j == some []
 
--- HP-40k: member duplicate refusal before either declaration runs: Mid = { D = 1 / 0 / D = Nope / 0 } / Mid.D refuses D (div0 or unknownName)
+-- HP-40k: duplicate member name, neither declaration runs: Mid = { D = 1 / 0 / D = Nope / 0 } / Mid.D refuses D (div0 or unknownName)
 def hp_40k : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "D" (alg [] [] [] [.resolve "Nope"])] [.num 0])] [(.dotCall (.resolve "Mid") "D" none)]))
 #guard obs hp_40k == "err duplicateProperty"
@@ -7143,7 +7139,7 @@ def hp_40k : Expr :=
 #guard cacheTotal hp_40k == some 0
 #guard heldPlanEvents hp_40k == some []
 
--- HP-40l: member duplicate refusal before the extension fallback: D(r) = 999 beside Mid = { D = 1 / D = 2 / 0 } / Mid.D refuses D
+-- HP-40l: duplicate member name beside an extension: D(r) = 999 beside Mid = { D = 1 / D = 2 / 0 } / Mid.D refuses D
 def hp_40l : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2])] [.num 0]), privateProp "D" (alg ["r"] [] [] [.num 999])] [(.dotCall (.resolve "Mid") "D" none)]))
 #guard obs hp_40l == "err duplicateProperty"
@@ -7152,7 +7148,7 @@ def hp_40l : Expr :=
 #guard cacheTotal hp_40l == some 0
 #guard heldPlanEvents hp_40l == some []
 
--- HP-40m: member duplicate refusal control: one declaration, Mid = { D = 1 / 0 } / Mid.D selects it (1)
+-- HP-40m: duplicate member name control: one declaration, Mid = { D = 1 / 0 } / Mid.D selects it (1)
 def hp_40m : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1])] [.num 0])] [(.dotCall (.resolve "Mid") "D" none)]))
 #guard obs hp_40m == "ok raw=1 n=1"
@@ -7161,45 +7157,45 @@ def hp_40m : Expr :=
 #guard cacheTotal hp_40m == some 1
 #guard heldPlanEvents hp_40m == some []
 
--- HP-40n: member duplicate refusal control: a unique E beside two Ds, Mid = { D = 1 / D = 2 / E = 5 / 0 } / Mid.E (5)
+-- HP-40n: duplicate member name beside the member read: a unique E beside two Ds, Mid = { D = 1 / D = 2 / E = 5 / 0 } / Mid.E refuses D (formerly 5)
 def hp_40n : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2]), privateProp "E" (alg [] [] [] [.num 5])] [.num 0])] [(.dotCall (.resolve "Mid") "E" none)]))
-#guard obs hp_40n == "ok raw=5 n=1"
-#guard structural hp_40n == some "kl-struct-v1:1:n3:5e0"
+#guard obs hp_40n == "err duplicateProperty"
+#guard errorObs hp_40n == .matched (some { kind := "duplicateProperty", names := ["D"], counts := [] })
 #guard cacheEntries hp_40n "D" == some 0
-#guard cacheEntries hp_40n "E" == some 1
-#guard cacheTotal hp_40n == some 1
+#guard cacheEntries hp_40n "E" == some 0
+#guard cacheTotal hp_40n == some 0
 #guard heldPlanEvents hp_40n == some []
 
--- HP-40o: member duplicate refusal control: a unique D beside two Es, Mid = { E = 1 / E = 2 / D = 5 / 0 } / Mid.D (5); Mid's body is never entered
+-- HP-40o: duplicate member name beside the member read: a unique D beside two Es, Mid = { E = 1 / E = 2 / D = 5 / 0 } / Mid.D refuses E (formerly 5); Mid's body is never entered
 def hp_40o : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "E" (alg [] [] [] [.num 1]), privateProp "E" (alg [] [] [] [.num 2]), privateProp "D" (alg [] [] [] [.num 5])] [.num 0])] [(.dotCall (.resolve "Mid") "D" none)]))
-#guard obs hp_40o == "ok raw=5 n=1"
-#guard structural hp_40o == some "kl-struct-v1:1:n3:5e0"
-#guard cacheEntries hp_40o "D" == some 1
+#guard obs hp_40o == "err duplicateProperty"
+#guard errorObs hp_40o == .matched (some { kind := "duplicateProperty", names := ["E"], counts := [] })
+#guard cacheEntries hp_40o "D" == some 0
 #guard cacheEntries hp_40o "E" == some 0
-#guard cacheTotal hp_40o == some 1
+#guard cacheTotal hp_40o == some 0
 #guard heldPlanEvents hp_40o == some []
 
--- HP-40p: member duplicate refusal control: a miss beside two Es takes the extension D(r) = 999 (999)
+-- HP-40p: duplicate member name beside a miss: Mid.D over two Es, with the extension D(r) = 999, refuses E (formerly 999)
 def hp_40p : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "E" (alg [] [] [] [.num 1]), privateProp "E" (alg [] [] [] [.num 2])] [.num 0]), privateProp "D" (alg ["r"] [] [] [.num 999])] [(.dotCall (.resolve "Mid") "D" none)]))
-#guard obs hp_40p == "ok raw=999 n=1"
-#guard structural hp_40p == some "kl-struct-v1:1:n5:999e0"
+#guard obs hp_40p == "err duplicateProperty"
+#guard errorObs hp_40p == .matched (some { kind := "duplicateProperty", names := ["E"], counts := [] })
 #guard cacheEntries hp_40p "E" == some 0
 #guard cacheTotal hp_40p == some 0
 #guard heldPlanEvents hp_40p == some []
 
--- HP-40q: member duplicate refusal control: F(a, b) = b / F(Mid.D, 5) never demands the selection (5)
+-- HP-40q: duplicate member name, never demanded: F(a, b) = b / F(Mid.D, 5) over two Ds refuses D (formerly 5)
 def hp_40q : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2])] [.num 0]), privateProp "F" (alg ["a", "b"] [] [] [.param "b"])] [(.call (.resolve "F") [(.dotCall (.resolve "Mid") "D" none), .num 5])]))
-#guard obs hp_40q == "ok raw=5 n=1"
-#guard structural hp_40q == some "kl-struct-v1:1:n3:5e0"
+#guard obs hp_40q == "err duplicateProperty"
+#guard errorObs hp_40q == .matched (some { kind := "duplicateProperty", names := ["D"], counts := [] })
 #guard cacheEntries hp_40q "D" == some 0
 #guard cacheTotal hp_40q == some 0
 #guard heldPlanEvents hp_40q == some []
 
--- HP-41a: body admission order, property read: Mid = { D = 1 / D = 2 } with no output / Mid refuses D before the missing output
+-- HP-41a: duplicate name before a missing output, property read: Mid = { D = 1 / D = 2 } with no output / Mid refuses D
 def hp_41a : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2])] [])] [.resolve "Mid"]))
 #guard obs hp_41a == "err duplicateProperty"
@@ -7209,7 +7205,7 @@ def hp_41a : Expr :=
 #guard cacheTotal hp_41a == some 0
 #guard heldPlanEvents hp_41a == some []
 
--- HP-41b: body admission order, anonymous row: the same body { D = 1 / D = 2 } with no output as the program's row refuses D before the missing output
+-- HP-41b: duplicate name before a missing output, anonymous row: the same body { D = 1 / D = 2 } with no output as the program's row refuses D
 def hp_41b : Expr :=
   (.algorithmExpr (alg [] [] [] [(.algorithmExpr (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2])] []))]))
 #guard obs hp_41b == "err duplicateProperty"
@@ -7218,11 +7214,11 @@ def hp_41b : Expr :=
 #guard cacheTotal hp_41b == some 0
 #guard heldPlanEvents hp_41b == some []
 
--- HP-41c: body admission order control, explicit call: Mid() over the same body reports the missing output, checked before the admission
+-- HP-41c: duplicate name before a missing output, explicit call: Mid() over the same body refuses D (formerly missingOutput)
 def hp_41c : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [] [.num 1]), privateProp "D" (alg [] [] [] [.num 2])] [])] [(.call (.resolve "Mid") [])]))
-#guard obs hp_41c == "err missingOutput"
-#guard errorObs hp_41c == .matched (some { kind := "missingOutput", names := [], counts := [] })
+#guard obs hp_41c == "err duplicateProperty"
+#guard errorObs hp_41c == .matched (some { kind := "duplicateProperty", names := ["D"], counts := [] })
 #guard cacheEntries hp_41c "D" == some 0
 #guard cacheEntries hp_41c "Mid" == some 0
 #guard cacheTotal hp_41c == some 0
@@ -7321,7 +7317,7 @@ def hp_42i : Expr :=
 #guard cacheTotal hp_42i == some 6
 #guard heldPlanEvents hp_42i == some []
 
--- HP-43a: open step duplicate refusal, written: open Mid.D over Mid = { public D = { public P = 1 } / public D = { public P = 2 } / 0 } / P refuses D (1 or 2)
+-- HP-43a: duplicate name under an open target, written: open Mid.D over Mid = { public D = { public P = 1 } / public D = { public P = 2 } / 0 } / P refuses D (1 or 2)
 def hp_43a : Expr :=
   (.algorithmExpr (alg [] [(.dotCall (.resolve "Mid") "D" none)] [privateProp "Mid" (alg [] [] [publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0])] [.resolve "P"]))
 #guard obs hp_43a == "err duplicateProperty"
@@ -7331,7 +7327,7 @@ def hp_43a : Expr :=
 #guard cacheTotal hp_43a == some 0
 #guard heldPlanEvents hp_43a == some []
 
--- HP-43b: open step duplicate refusal, written, the other order: open Mid.D over D = { P = 2 } then D = { P = 1 } refuses D
+-- HP-43b: duplicate name under an open target, written, the other order: open Mid.D over D = { P = 2 } then D = { P = 1 } refuses D
 def hp_43b : Expr :=
   (.algorithmExpr (alg [] [(.dotCall (.resolve "Mid") "D" none)] [privateProp "Mid" (alg [] [] [publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0]), publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0])] [.num 0])] [.resolve "P"]))
 #guard obs hp_43b == "err duplicateProperty"
@@ -7341,7 +7337,7 @@ def hp_43b : Expr :=
 #guard cacheTotal hp_43b == some 0
 #guard heldPlanEvents hp_43b == some []
 
--- HP-43c: open step duplicate refusal, a written inner step: open Mid.D.Q over two D = { public Q = { public P } } refuses D
+-- HP-43c: duplicate name under an open target, a written inner step: open Mid.D.Q over two D = { public Q = { public P } } refuses D
 def hp_43c : Expr :=
   (.algorithmExpr (alg [] [(.dotCall (.dotCall (.resolve "Mid") "D" none) "Q" none)] [privateProp "Mid" (alg [] [] [publicProp "D" (alg [] [] [publicProp "Q" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0])] [.num 0]), publicProp "D" (alg [] [] [publicProp "Q" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0])] [.num 0])] [.resolve "P"]))
 #guard obs hp_43c == "err duplicateProperty"
@@ -7351,7 +7347,7 @@ def hp_43c : Expr :=
 #guard cacheTotal hp_43c == some 0
 #guard heldPlanEvents hp_43c == some []
 
--- HP-43d: open step duplicate refusal, a written step below a unique one: open Mid.U.D with U declaring D twice refuses D
+-- HP-43d: duplicate name under an open target, a written step below a unique one: open Mid.U.D with U declaring D twice refuses D
 def hp_43d : Expr :=
   (.algorithmExpr (alg [] [(.dotCall (.dotCall (.resolve "Mid") "U" none) "D" none)] [privateProp "Mid" (alg [] [] [publicProp "U" (alg [] [] [publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0])] [.num 0])] [.resolve "P"]))
 #guard obs hp_43d == "err duplicateProperty"
@@ -7361,7 +7357,7 @@ def hp_43d : Expr :=
 #guard cacheTotal hp_43d == some 0
 #guard heldPlanEvents hp_43d == some []
 
--- HP-43e: open step duplicate refusal, a written member spelled Algorithm: open Mid.Algorithm over two Algorithm members refuses Algorithm
+-- HP-43e: duplicate name under an open target, a written member spelled Algorithm: open Mid.Algorithm over two Algorithm members refuses Algorithm
 def hp_43e : Expr :=
   (.algorithmExpr (alg [] [(.dotCall (.resolve "Mid") "Algorithm" none)] [privateProp "Mid" (alg [] [] [publicProp "Algorithm" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "Algorithm" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0])] [.resolve "P"]))
 #guard obs hp_43e == "err duplicateProperty"
@@ -7371,7 +7367,7 @@ def hp_43e : Expr :=
 #guard cacheTotal hp_43e == some 0
 #guard heldPlanEvents hp_43e == some []
 
--- HP-43f: open step duplicate refusal before the visibility check: a private first D (notPublicProperty alone) and a public second refuse D
+-- HP-43f: duplicate name under an open target, visibility takes no part: a private first D (notPublicProperty alone) and a public second refuse D
 def hp_43f : Expr :=
   (.algorithmExpr (alg [] [(.dotCall (.resolve "Mid") "D" none)] [privateProp "Mid" (alg [] [] [privateProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0])] [.resolve "P"]))
 #guard obs hp_43f == "err duplicateProperty"
@@ -7381,7 +7377,7 @@ def hp_43f : Expr :=
 #guard cacheTotal hp_43f == some 0
 #guard heldPlanEvents hp_43f == some []
 
--- HP-43g: open step duplicate refusal, crossed reference: A = Mid.D / open A over two D refuses D (1 or 2)
+-- HP-43g: duplicate name under an open target, crossed reference: A = Mid.D / open A over two D refuses D (1 or 2)
 def hp_43g : Expr :=
   (.algorithmExpr (alg [] [.resolve "A"] [privateProp "Mid" (alg [] [] [publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Mid") "D" none)))] [.resolve "P"]))
 #guard obs hp_43g == "err duplicateProperty"
@@ -7392,7 +7388,7 @@ def hp_43g : Expr :=
 #guard cacheTotal hp_43g == some 0
 #guard heldPlanEvents hp_43g == some []
 
--- HP-43h: open step duplicate refusal, crossed reference, the other order: A = Mid.D / open A refuses D
+-- HP-43h: duplicate name under an open target, crossed reference, the other order: A = Mid.D / open A refuses D
 def hp_43h : Expr :=
   (.algorithmExpr (alg [] [.resolve "A"] [privateProp "Mid" (alg [] [] [publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0]), publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Mid") "D" none)))] [.resolve "P"]))
 #guard obs hp_43h == "err duplicateProperty"
@@ -7403,7 +7399,7 @@ def hp_43h : Expr :=
 #guard cacheTotal hp_43h == some 0
 #guard heldPlanEvents hp_43h == some []
 
--- HP-43i: open step duplicate refusal, a crossed inner step: A = Mid.D.Q / open A over two holders refuses D
+-- HP-43i: duplicate name under an open target, a crossed inner step: A = Mid.D.Q / open A over two holders refuses D
 def hp_43i : Expr :=
   (.algorithmExpr (alg [] [.resolve "A"] [privateProp "Mid" (alg [] [] [publicProp "D" (alg [] [] [publicProp "Q" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0])] [.num 0]), publicProp "D" (alg [] [] [publicProp "Q" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.dotCall (.resolve "Mid") "D" none) "Q" none)))] [.resolve "P"]))
 #guard obs hp_43i == "err duplicateProperty"
@@ -7414,7 +7410,7 @@ def hp_43i : Expr :=
 #guard cacheTotal hp_43i == some 0
 #guard heldPlanEvents hp_43i == some []
 
--- HP-43j: open step duplicate refusal after a name run: B = A / A = Mid.D / open B refuses D
+-- HP-43j: duplicate name under an open target, after a name run: B = A / A = Mid.D / open B refuses D
 def hp_43j : Expr :=
   (.algorithmExpr (alg [] [.resolve "B"] [privateProp "Mid" (alg [] [] [publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Mid") "D" none))), privateProp "B" (.alias none [] [] (.resolve "A"))] [.resolve "P"]))
 #guard obs hp_43j == "err duplicateProperty"
@@ -7426,7 +7422,7 @@ def hp_43j : Expr :=
 #guard cacheTotal hp_43j == some 0
 #guard heldPlanEvents hp_43j == some []
 
--- HP-43k: open step duplicate refusal, a reference crossed by a written step's receiver: A = Mid.D / open A.Q refuses D
+-- HP-43k: duplicate name under an open target, a reference crossed by a written step's receiver: A = Mid.D / open A.Q refuses D
 def hp_43k : Expr :=
   (.algorithmExpr (alg [] [(.dotCall (.resolve "A") "Q" none)] [privateProp "Mid" (alg [] [] [publicProp "D" (alg [] [] [publicProp "Q" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0])] [.num 0]), publicProp "D" (alg [] [] [publicProp "Q" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Mid") "D" none)))] [.resolve "P"]))
 #guard obs hp_43k == "err duplicateProperty"
@@ -7437,7 +7433,7 @@ def hp_43k : Expr :=
 #guard cacheTotal hp_43k == some 0
 #guard heldPlanEvents hp_43k == some []
 
--- HP-43l: open step duplicate refusal, a crossed member spelled Algorithm: A = Mid.Algorithm over two Algorithm members refuses Algorithm, not the runtime link
+-- HP-43l: duplicate name under an open target, a crossed member spelled Algorithm: A = Mid.Algorithm over two Algorithm members refuses Algorithm, not the runtime link
 def hp_43l : Expr :=
   (.algorithmExpr (alg [] [.resolve "A"] [privateProp "Mid" (alg [] [] [publicProp "Algorithm" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "Algorithm" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Mid") "Algorithm" none)))] [.resolve "P"]))
 #guard obs hp_43l == "err duplicateProperty"
@@ -7448,7 +7444,7 @@ def hp_43l : Expr :=
 #guard cacheTotal hp_43l == some 0
 #guard heldPlanEvents hp_43l == some []
 
--- HP-43m: open step duplicate refusal before the access check: a local-only first D (localOnlyProperty alone) and a second D under A = Mid.D refuse D
+-- HP-43m: duplicate name under an open target, exposure takes no part: a local-only first D (localOnlyProperty alone) and a second D under A = Mid.D refuse D
 def hp_43m : Expr :=
   (.algorithmExpr (alg [] [.resolve "A"] [privateProp "Mid" (alg [] [] [publicLocalProp "D" .localConditional (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Mid") "D" none)))] [.resolve "P"]))
 #guard obs hp_43m == "err duplicateProperty"
@@ -7459,7 +7455,7 @@ def hp_43m : Expr :=
 #guard cacheTotal hp_43m == some 0
 #guard heldPlanEvents hp_43m == some []
 
--- HP-43n: open step duplicate refusal, no sibling provider: open Other, Mid.D with Other = { public P = 999 }, a first D providing P = 1 and a second providing only Z refuses D (ambiguousOpen or 999)
+-- HP-43n: duplicate name under an open target, no sibling provider: open Other, Mid.D with Other = { public P = 999 }, a first D providing P = 1 and a second providing only Z refuses D (ambiguousOpen or 999)
 def hp_43n : Expr :=
   (.algorithmExpr (alg [] [.resolve "Other", (.dotCall (.resolve "Mid") "D" none)] [privateProp "Mid" (alg [] [] [publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "D" (alg [] [] [publicProp "Z" (alg [] [] [] [.num 2])] [.num 0])] [.num 0]), privateProp "Other" (alg [] [] [publicProp "P" (alg [] [] [] [.num 999])] [.num 0])] [.resolve "P"]))
 #guard obs hp_43n == "err duplicateProperty"
@@ -7469,7 +7465,7 @@ def hp_43n : Expr :=
 #guard cacheTotal hp_43n == some 0
 #guard heldPlanEvents hp_43n == some []
 
--- HP-43o: open step duplicate refusal, no farther provider: Inner = { open A / P } with A = Mid.D under a root opening Other = { public P = 999 } refuses D
+-- HP-43o: duplicate name under an open target, no farther provider: Inner = { open A / P } with A = Mid.D under a root opening Other = { public P = 999 } refuses D
 def hp_43o : Expr :=
   (.algorithmExpr (alg [] [.resolve "Other"] [privateProp "Mid" (alg [] [] [publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0]), privateProp "Other" (alg [] [] [publicProp "P" (alg [] [] [] [.num 999])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Mid") "D" none))), privateProp "Inner" (alg [] [.resolve "A"] [] [.resolve "P"])] [.resolve "Inner"]))
 #guard obs hp_43o == "err duplicateProperty"
@@ -7479,7 +7475,7 @@ def hp_43o : Expr :=
 #guard cacheTotal hp_43o == some 0
 #guard heldPlanEvents hp_43o == some []
 
--- HP-43p: open step duplicate refusal before either declaration's members run: D = { P = 1 / 0 } and D = { P = Nope } refuse D (div0 or unknownName)
+-- HP-43p: duplicate name under an open target, neither declaration's members run: D = { P = 1 / 0 } and D = { P = Nope } refuse D (div0 or unknownName)
 def hp_43p : Expr :=
   (.algorithmExpr (alg [] [(.dotCall (.resolve "Mid") "D" none)] [privateProp "Mid" (alg [] [] [publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [(.binary .div (.num 1) (.num 0))])] [.num 0]), publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.resolve "Nope"])] [.num 0])] [.num 0])] [.resolve "P"]))
 #guard obs hp_43p == "err duplicateProperty"
@@ -7489,7 +7485,7 @@ def hp_43p : Expr :=
 #guard cacheTotal hp_43p == some 0
 #guard heldPlanEvents hp_43p == some []
 
--- HP-43q: open step duplicate refusal, the head first: open Mid.D under a pre-wired level declaring Mid twice, each with two Ds, refuses Mid
+-- HP-43q: duplicate name under an open target, the head's level first: open Mid.D under a pre-wired level declaring Mid twice, each with two Ds, refuses Mid
 def hp_43q : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "Mid" (alg [] [] [publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0]), privateProp "Mid" (alg [] [] [publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0])] [] [] none (some (.host 0)))) (alg [] [(.dotCall (.resolve "Mid") "D" none)] [publicProp "Run" (alg [] [] [] [.resolve "P"])] [])))] [] [.resolve "Run"]))
 #guard obs hp_43q == "err duplicateProperty"
@@ -7499,7 +7495,7 @@ def hp_43q : Expr :=
 #guard cacheTotal hp_43q == some 0
 #guard heldPlanEvents hp_43q == some []
 
--- HP-43r: open step duplicate refusal, a reference's head first: R = Mid.D over a pre-wired level declaring Mid twice, each with two Ds; open R refuses Mid
+-- HP-43r: duplicate name under an open target, a reference's head's level first: R = Mid.D over a pre-wired level declaring Mid twice, each with two Ds; open R refuses Mid
 def hp_43r : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk (some (ScopeCtx.mk none [] [] [privateProp "Mid" (alg [] [] [publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0]), privateProp "Mid" (alg [] [] [publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0])] [] [] none (some (.host 0)))) [] [] [privateProp "R" (.alias none [] [] ((.dotCall (.resolve "Mid") "D" none)))] [] [] none (some (.host 1)))) (alg [] [.resolve "R"] [publicProp "Run" (alg [] [] [] [.resolve "P"])] [])))] [] [.resolve "Run"]))
 #guard obs hp_43r == "err duplicateProperty"
@@ -7509,7 +7505,7 @@ def hp_43r : Expr :=
 #guard cacheTotal hp_43r == some 0
 #guard heldPlanEvents hp_43r == some []
 
--- HP-43s: open step duplicate refusal control: one declaration, open Mid.D / P (1)
+-- HP-43s: duplicate name under an open target, control: one declaration, open Mid.D / P (1)
 def hp_43s : Expr :=
   (.algorithmExpr (alg [] [(.dotCall (.resolve "Mid") "D" none)] [privateProp "Mid" (alg [] [] [publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0])] [.num 0])] [.resolve "P"]))
 #guard obs hp_43s == "ok raw=1 n=1"
@@ -7519,7 +7515,7 @@ def hp_43s : Expr :=
 #guard cacheTotal hp_43s == some 1
 #guard heldPlanEvents hp_43s == some []
 
--- HP-43t: open step duplicate refusal control: one declaration, A = Mid.D / open A / P (1)
+-- HP-43t: duplicate name under an open target, control: one declaration, A = Mid.D / open A / P (1)
 def hp_43t : Expr :=
   (.algorithmExpr (alg [] [.resolve "A"] [privateProp "Mid" (alg [] [] [publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Mid") "D" none)))] [.resolve "P"]))
 #guard obs hp_43t == "ok raw=1 n=1"
@@ -7530,74 +7526,75 @@ def hp_43t : Expr :=
 #guard cacheTotal hp_43t == some 1
 #guard heldPlanEvents hp_43t == some []
 
--- HP-43u: open step duplicate refusal control: a unique E beside two Ds, open Mid.E / P (5)
+-- HP-43u: duplicate name beside the step: a unique E beside two Ds, open Mid.E / P refuses D (formerly 5)
 def hp_43u : Expr :=
   (.algorithmExpr (alg [] [(.dotCall (.resolve "Mid") "E" none)] [privateProp "Mid" (alg [] [] [publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0]), publicProp "E" (alg [] [] [publicProp "P" (alg [] [] [] [.num 5])] [.num 0])] [.num 0])] [.resolve "P"]))
-#guard obs hp_43u == "ok raw=5 n=1"
-#guard structural hp_43u == some "kl-struct-v1:1:n3:5e0"
+#guard obs hp_43u == "err duplicateProperty"
+#guard errorObs hp_43u == .matched (some { kind := "duplicateProperty", names := ["D"], counts := [] })
 #guard cacheEntries hp_43u "D" == some 0
 #guard cacheEntries hp_43u "E" == some 0
-#guard cacheEntries hp_43u "P" == some 1
-#guard cacheTotal hp_43u == some 1
+#guard cacheEntries hp_43u "P" == some 0
+#guard cacheTotal hp_43u == some 0
 #guard heldPlanEvents hp_43u == some []
 
--- HP-43v: open step duplicate refusal control: a unique D beside two Es, A = Mid.D / open A / P (5); Mid's body is never entered
+-- HP-43v: duplicate name beside the step: a unique D beside two Es, A = Mid.D / open A / P refuses E (formerly 5); Mid's body is never entered
 def hp_43v : Expr :=
   (.algorithmExpr (alg [] [.resolve "A"] [privateProp "Mid" (alg [] [] [publicProp "E" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "E" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0]), publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 5])] [.num 0])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Mid") "D" none)))] [.resolve "P"]))
-#guard obs hp_43v == "ok raw=5 n=1"
-#guard structural hp_43v == some "kl-struct-v1:1:n3:5e0"
+#guard obs hp_43v == "err duplicateProperty"
+#guard errorObs hp_43v == .matched (some { kind := "duplicateProperty", names := ["E"], counts := [] })
 #guard cacheEntries hp_43v "A" == some 0
 #guard cacheEntries hp_43v "D" == some 0
 #guard cacheEntries hp_43v "E" == some 0
-#guard cacheEntries hp_43v "P" == some 1
-#guard cacheTotal hp_43v == some 1
+#guard cacheEntries hp_43v "P" == some 0
+#guard cacheTotal hp_43v == some 0
 #guard heldPlanEvents hp_43v == some []
 
--- HP-43w: open step duplicate refusal control: a written miss beside two Es, open Mid.D, is the unknown property D
+-- HP-43w: duplicate name beside a miss: a written miss beside two Es, open Mid.D, refuses E (formerly the unknown property D)
 def hp_43w : Expr :=
   (.algorithmExpr (alg [] [(.dotCall (.resolve "Mid") "D" none)] [privateProp "Mid" (alg [] [] [publicProp "E" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "E" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0])] [.resolve "P"]))
-#guard obs hp_43w == "err unknownProperty"
-#guard errorObs hp_43w == .matched (some { kind := "unknownProperty", names := ["D"], counts := [] })
+#guard obs hp_43w == "err duplicateProperty"
+#guard errorObs hp_43w == .matched (some { kind := "duplicateProperty", names := ["E"], counts := [] })
 #guard cacheEntries hp_43w "D" == some 0
 #guard cacheEntries hp_43w "E" == some 0
 #guard cacheEntries hp_43w "P" == some 0
 #guard cacheTotal hp_43w == some 0
 #guard heldPlanEvents hp_43w == some []
 
--- HP-43x: open step duplicate refusal control: a crossed .Algorithm miss beside two Es is the runtime link, which provides no P
+-- HP-43x: duplicate name beside a miss: a crossed .Algorithm miss beside two Es refuses E (formerly the runtime link, which provides no P: unknownName)
 def hp_43x : Expr :=
   (.algorithmExpr (alg [] [.resolve "A"] [privateProp "Mid" (alg [] [] [publicProp "E" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "E" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Mid") "Algorithm" none)))] [.resolve "P"]))
-#guard obs hp_43x == "err unknownName"
-#guard errorObs hp_43x == .matched (some { kind := "unknownName", names := ["P"], counts := [] })
+#guard obs hp_43x == "err duplicateProperty"
+#guard errorObs hp_43x == .matched (some { kind := "duplicateProperty", names := ["E"], counts := [] })
 #guard cacheEntries hp_43x "A" == some 0
 #guard cacheEntries hp_43x "P" == some 0
 #guard cacheTotal hp_43x == some 0
 #guard heldPlanEvents hp_43x == some []
 
--- HP-43y: open step duplicate refusal control: open Mid.D over two Ds that no lookup consults (5)
+-- HP-43y: duplicate name under an open target no lookup consults: open Mid.D over two Ds refuses D (formerly 5)
 def hp_43y : Expr :=
   (.algorithmExpr (alg [] [(.dotCall (.resolve "Mid") "D" none)] [privateProp "Mid" (alg [] [] [publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0])] [.num 5]))
-#guard obs hp_43y == "ok raw=5 n=1"
-#guard structural hp_43y == some "kl-struct-v1:1:n3:5e0"
+#guard obs hp_43y == "err duplicateProperty"
+#guard errorObs hp_43y == .matched (some { kind := "duplicateProperty", names := ["D"], counts := [] })
 #guard cacheEntries hp_43y "D" == some 0
 #guard cacheEntries hp_43y "P" == some 0
 #guard cacheTotal hp_43y == some 0
 #guard heldPlanEvents hp_43y == some []
 
--- HP-43z: open step duplicate refusal control: an own P = 7 is read before the opens (7)
+-- HP-43z: duplicate name under an open target behind an own declaration: an own P = 7 is read before the opens, and the two Ds refuse D (formerly 7)
 def hp_43z : Expr :=
   (.algorithmExpr (alg [] [(.dotCall (.resolve "Mid") "D" none)] [privateProp "Mid" (alg [] [] [publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "D" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0]), privateProp "P" (alg [] [] [] [.num 7])] [.resolve "P"]))
-#guard obs hp_43z == "ok raw=7 n=1"
-#guard structural hp_43z == some "kl-struct-v1:1:n3:7e0"
+#guard obs hp_43z == "err duplicateProperty"
+#guard errorObs hp_43z == .matched (some { kind := "duplicateProperty", names := ["D"], counts := [] })
 #guard cacheEntries hp_43z "D" == some 0
-#guard cacheEntries hp_43z "P" == some 1
-#guard cacheTotal hp_43z == some 1
+#guard cacheEntries hp_43z "P" == some 0
+#guard cacheTotal hp_43z == some 0
 #guard heldPlanEvents hp_43z == some []
 
--- HP-43aa: open step duplicate refusal control: A = Mid.D / open A over two Es refuses the crossed missing D as illegalInEval
+-- HP-43aa: duplicate name beside a miss: A = Mid.D / open A over two Es refuses E (formerly the crossed missing D, illegalInEval)
 def hp_43aa : Expr :=
   (.algorithmExpr (alg [] [.resolve "A"] [privateProp "Mid" (alg [] [] [publicProp "E" (alg [] [] [publicProp "P" (alg [] [] [] [.num 1])] [.num 0]), publicProp "E" (alg [] [] [publicProp "P" (alg [] [] [] [.num 2])] [.num 0])] [.num 0]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Mid") "D" none)))] [.resolve "P"]))
-#guard obs hp_43aa == "err illegalInEval"
+#guard obs hp_43aa == "err duplicateProperty"
+#guard errorObs hp_43aa == .matched (some { kind := "duplicateProperty", names := ["E"], counts := [] })
 #guard cacheEntries hp_43aa "A" == some 0
 #guard cacheEntries hp_43aa "D" == some 0
 #guard cacheEntries hp_43aa "E" == some 0

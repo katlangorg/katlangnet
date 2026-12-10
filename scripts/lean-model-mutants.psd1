@@ -16,9 +16,10 @@
 #                    lexical-order  the order of the passes of the ownership-first lexical chain
 #                                   (`lookupLexicalPropertyRaw`); opt-in like parent-lookup
 #                    body-admission the order of the refusals of the one body admission
-#                                   (`ActivatedBody.admissionError?`), and the incoming check that
-#                                   the public run makes before identification (`checkIncomingProgram`);
-#                                   opt-in like parent-lookup
+#                                   (`ActivatedBody.admissionError?`), the incoming check that the
+#                                   public run makes before identification (`checkIncomingProgram`)
+#                                   and the duplicate name rule of the public admission check
+#                                   (`duplicateNameViolation?`); opt-in like parent-lookup
 #                    "Opt-in" concerns the runner's default only. CI names every group: the Lean job of
 #                    .github/workflows/validate.yml runs -CheckCatalog over all of them, and
 #                    .github/workflows/lean-mutation-weekly.yml runs all of them weekly and offers each
@@ -493,11 +494,11 @@
         @{
             Name = 'parent-lookup-duplicate-selects-first'
             Group = 'parent-lookup'
-            Rule = 'When the nearest declaring level declares the requested name more than once, every consumer of the structural parent search refuses the lookup with `duplicateProperty` for that name instead of selecting either declaration: the value read (`lookupLexicalPropertyRaw`), an `open` target''s head (`openTargetHeadDuplicate?` in `resolveOpen`) and a static reference''s head in an open target''s structure (`openStructure`), through `parentPropertyDuplicate?` (owner decision 2026-12-05, option 2 of gap G3).'
-            Change = 'The refusal is dropped: the declaring level''s FIRST declaration is selected silently, the behaviour before the decision.'
-            Note = 'Replaces `parent-lookup-last-duplicate` (Survives, gap G3), retired 2026-12-05: under the refusal a level that declares the name twice selects nothing, so which declaration the walk would pick is observable only by the direct guard `parent_lookup_first_duplicate` and the theorems of `ParentPropertyLookup.lean` (lean-model-mutation-campaign-2026-12.md, section 13). Only a level whose body is never entered holds such a duplicate: the parser rejects the source (`DuplicateProperty`) and the body admission refuses an entered body (`ActivatedBody.check`). The host-parent family HP-33 builds such levels.'
-            Expect = 'Killed'
-            RequiredKillers = @('HP-33a', 'HP-33b', 'HP-33c')
+            Rule = 'When the nearest declaring level declares the requested name more than once, every consumer of the structural parent search refuses the lookup with `duplicateProperty` for that name instead of selecting either declaration: the value read (`lookupLexicalPropertyRaw`), an `open` target''s head (`openTargetHeadDuplicate?` in `resolveOpen`) and a static reference''s head in an open target''s structure (`openStructure`), through `parentPropertyDuplicate?` (owner decision 2026-12-05, option 2 of gap G3). Since the duplicate name rule (owner decision 2026-12-10, option A-1) the public admission check refuses every tree that holds such a level first, and the lookup keeps this verdict as an arm no admitted program is expected to reach.'
+            Change = 'The refusal is dropped: the declaring level''s FIRST declaration is selected silently, the behaviour before the decision of 2026-12-05.'
+            Note = 'Replaces `parent-lookup-last-duplicate` (Survives, gap G3), retired 2026-12-05: under the refusal a level that declares the name twice selects nothing, so which declaration the walk would pick is observable only by the direct guard `parent_lookup_first_duplicate` and the theorems of `ParentPropertyLookup.lean` (lean-model-mutation-campaign-2026-12.md, section 13). Only a level whose body is never entered holds such a duplicate: the parser rejects the source (`DuplicateProperty`) and the body admission refuses an entered body (`ActivatedBody.check`). The host-parent cases HP-33a, b and c killed this mutant until 2026-12-10. Since the duplicate name rule they are refused at admission under the mutant too (gap G6, section 23), and the witnesses reach the verdict directly and through a run without the admission (`unadmitted` in the witness module).'
+            Expect = 'Survives'
+            Gap = 'G6 (lean-model-mutation-campaign-2026-12.md, section 23): the duplicate name rule refuses at admission every tree in which a level declares a name twice, so no corpus program reaches a lookup''s duplicate verdict'
             Witnesses = @('parent_lookup_duplicate_refused', 'parent_program_duplicate_refused', 'parent_program_open_head_duplicate_refused', 'parent_program_reference_head_duplicate_refused')
             Edits = @(
                 @{
@@ -515,11 +516,11 @@
         @{
             Name = 'parent-lookup-duplicate-selects-last'
             Group = 'parent-lookup'
-            Rule = 'When the nearest declaring level declares the requested name more than once, every consumer of the structural parent search refuses the lookup with `duplicateProperty` for that name instead of selecting either declaration: the value read (`lookupLexicalPropertyRaw`), an `open` target''s head (`openTargetHeadDuplicate?` in `resolveOpen`) and a static reference''s head in an open target''s structure (`openStructure`), through `parentPropertyDuplicate?` (owner decision 2026-12-05, option 2 of gap G3).'
+            Rule = 'When the nearest declaring level declares the requested name more than once, every consumer of the structural parent search refuses the lookup with `duplicateProperty` for that name instead of selecting either declaration: the value read (`lookupLexicalPropertyRaw`), an `open` target''s head (`openTargetHeadDuplicate?` in `resolveOpen`) and a static reference''s head in an open target''s structure (`openStructure`), through `parentPropertyDuplicate?` (owner decision 2026-12-05, option 2 of gap G3). Since the duplicate name rule (owner decision 2026-12-10, option A-1) the public admission check refuses every tree that holds such a level first, and the lookup keeps this verdict as an arm no admitted program is expected to reach.'
             Change = 'The refusal is dropped and the walk selects the declaring level''s LAST declaration of the name: the retired `parent-lookup-last-duplicate` without the refusal that now hides its choice.'
-            Note = 'With the refusal in place, reversing the level''s declarations alone changes no program''s outcome (section 13), so this entry drops the refusal too; the direct guard `parent_lookup_first_duplicate` is its one witness that `parent-lookup-duplicate-selects-first` does not share.'
-            Expect = 'Killed'
-            RequiredKillers = @('HP-33a', 'HP-33b', 'HP-33c')
+            Note = 'With the refusal in place, reversing the level''s declarations alone changes no program''s outcome (section 13), so this entry drops the refusal too; the direct guard `parent_lookup_first_duplicate` is its one witness that `parent-lookup-duplicate-selects-first` does not share. Killed by HP-33a, b and c until 2026-12-10; a survivor since the duplicate name rule, like that entry (gap G6, section 23).'
+            Expect = 'Survives'
+            Gap = 'G6 (lean-model-mutation-campaign-2026-12.md, section 23): the duplicate name rule refuses at admission every tree in which a level declares a name twice, so no corpus program reaches a lookup''s duplicate verdict'
             Witnesses = @('parent_lookup_first_duplicate', 'parent_lookup_duplicate_refused', 'parent_program_duplicate_refused', 'parent_program_open_head_duplicate_refused', 'parent_program_reference_head_duplicate_refused')
             Edits = @(
                 @{
@@ -658,12 +659,12 @@
         @{
             Name = 'admission-missing-output-first'
             Group = 'body-admission'
-            Rule = 'The body admission refuses a duplicate property BEFORE a missing output: a body that declares a name twice and has no written output is refused with `duplicateProperty` (`ActivatedBody.admissionError?`, ledger E-27; C#: `Evaluator.OutputRowsAccessError`).'
+            Rule = 'The body admission refuses a duplicate property BEFORE a missing output: a body that declares a name twice and has no written output is refused with `duplicateProperty` (`ActivatedBody.admissionError?`, ledger E-27). Since the duplicate name rule (owner decision 2026-12-10, option A-1) the public admission check refuses every tree that holds such a body first, and the body admission keeps this order as an arm no admitted program is expected to reach; C# holds no duplicate arm there.'
             Change = 'A user body without written output is refused with `missingOutput` first; the duplicate and clause-family refusals follow for every other body.'
-            Note = 'Only a host-built body can hold both: the parser rejects a second declaration of a name in one scope (`DuplicateProperty`). An explicit call `Mid()` checks its own written output before the admission (`EvalBody.evalNeedUserSupplyOutput`), so only a read through the admission shows the order. Gap G4 is closed since 2026-12-08 (lean-model-mutation-campaign-2026-12.md, section 19): the host-parent cases HP-41a (the property read `Mid`) and HP-41b (the program''s anonymous row) put the witnesses'' body `{ D = 1 / D = 2 }` with no output through both engines, and their `obs` and `errorObs` guards fail under this mutant; the explicit-call control HP-41c reports `missingOutput` in either order and passes. Moving the clause-family refusal first or last is not catalogued: `conditionalFirst_eq` and `conditionalLast_eq` (`KatLangArityLaws/BodyAdmissionDecision.lean`) prove both decide every body as the model does, and both survived all four corpora on 2026-12-04.'
-            Expect = 'Killed'
-            RequiredKillers = @('HP-41a', 'HP-41b')
-            Witnesses = @('admission_read_duplicate_before_missing_output', 'admission_block_row_duplicate_before_missing_output')
+            Note = 'Only a host-built body can hold both: the parser rejects a second declaration of a name in one scope (`DuplicateProperty`). An explicit call `Mid()` checks its own written output before the admission (`EvalBody.evalNeedUserSupplyOutput`), so only a read through the admission shows the order. Gap G4 was closed from 2026-12-08 (lean-model-mutation-campaign-2026-12.md, section 19) to 2026-12-10: the host-parent cases HP-41a (the property read `Mid`) and HP-41b (the program''s anonymous row) put the witnesses'' body `{ D = 1 / D = 2 }` with no output through both engines and failed under this mutant. Since the duplicate name rule all three HP-41 cases are refused at admission under the mutant too (gap G6, section 23); the witnesses reach the order by the body admission''s own decision and through a run without the admission (`unadmitted` in the witness module). Moving the clause-family refusal first or last is not catalogued: `conditionalFirst_eq` and `conditionalLast_eq` (`KatLangArityLaws/BodyAdmissionDecision.lean`) prove both decide every body as the model does, and both survived all four corpora on 2026-12-04.'
+            Expect = 'Survives'
+            Gap = 'G6 (lean-model-mutation-campaign-2026-12.md, section 23): the duplicate name rule refuses at admission every tree in which a level declares a name twice, so no corpus program reaches a lookup''s duplicate verdict'
+            Witnesses = @('admission_decision_duplicate_before_missing_output', 'admission_read_duplicate_before_missing_output', 'admission_block_row_duplicate_before_missing_output')
             Edits = @(
                 @{
                     Find = @'
@@ -686,6 +687,30 @@ def admissionError? (a : Algorithm) : Option Error :=
     match a.findDuplicatePropName with
     | some n => some (Error.duplicateProperty n)
     | none => conditionalValueAccessError? "conditional" a
+'@
+                }
+            )
+        }
+        @{
+            Name = 'admission-duplicate-name-rule-omitted'
+            Group = 'body-admission'
+            Rule = 'The public admission check refuses a program in which any declaration level declares a name more than once, read or not, with `duplicateProperty` for the first repeated name of the first such level, before any row runs (`duplicateNameViolation?` in `checkProgramAdmission`; owner decision of 2026-12-10, option A-1; ledger E-6; C#: `DuplicatePropertyNames`).'
+            Change = '`checkProgramAdmission` omits the duplicate name rule, so a duplicate is refused only where a lookup or a body admission of the evaluator meets it, as before the decision.'
+            Note = 'Added 2026-12-10 (lean-model-mutation-campaign-2026-12.md, section 23). Only a host-built tree holds such a level: the parser rejects a second declaration of a name in one scope (`DuplicateProperty`). Under the mutant the host-parent controls that the decision turned into refusals give their former outcomes again: the unread level beside a nearer declaration (HP-33g), the unique member beside a duplicate of another name (HP-40n), the `open` target no lookup consults (HP-43y) and the explicit call of a body with a duplicate and no output, which reports the missing output (HP-41c). `checkAlgorithmAdmission` keeps the rule under this mutant.'
+            Expect = 'Killed'
+            RequiredKillers = @('HP-33g', 'HP-40n', 'HP-41c', 'HP-43y')
+            Witnesses = @('admission_unread_duplicate_refused', 'admission_duplicate_before_earlier_row_error', 'parent_program_unique_nearer_shadows_duplicate', 'parent_program_unrelated_duplicate_selects')
+            Edits = @(
+                @{
+                    Find = @'
+  if let some violation := duplicateNameViolation? e then
+    .error violation
+  validateExprTree e [] e.aliasCount
+'@
+                    Replace = @'
+  if let some violation := (duplicateNameViolation? e).filter (fun _ => false) then
+    .error violation
+  validateExprTree e [] e.aliasCount
 '@
                 }
             )

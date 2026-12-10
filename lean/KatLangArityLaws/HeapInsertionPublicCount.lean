@@ -282,7 +282,8 @@ theorem public_count_literal (value : Int) (rows : RootRowInputs) :
       ownerViewConflictIn?.go, ownerViewOccurrencesExpr, internalStepViolation?, Expr.holdsInternalMaterializer,
       Expr.holdsBuiltin, declarationStructureViolation?, ownerOpensViolation?, ownerOpensConflictIn?,
       ownerOpensConflictIn?.go, algorithmBodyViolation?, algorithmBodyConflictIn?, algorithmBodyConflictIn?.go,
-      structureOccurrencesExpr, validateExprTree, List.attach_cons]
+      structureOccurrencesExpr, duplicateNameViolation?, Algorithm.findDuplicatePropName.firstDuplicateName,
+      validateExprTree, List.attach_cons]
     rfl
   have h := public_count_written (.num value) rows (by simp [Expr.holdsActivatedHostLevel])
     (by rw [identified]; exact admit)

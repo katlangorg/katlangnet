@@ -15,8 +15,9 @@ nearest-declaration specification case, the lexical order and the body admission
 that runs the case labels and the `RequiredKillers` check on every pull request, sections 16 and 17 the
 owner-parameter key fact and the `parent-lookup` rerun of 2026-12-07, section 18 the first weekly run on
 GitHub, of 2026-12-06, section 19 the closure of gap G4 by host-parent cases on 2026-12-08, section 20 the
-owner-parameter fact through the property access, and section 21 the runner's selector precedence and the
-retirement of the hand-run label check, both of 2026-12-08. Where the two
+owner-parameter fact through the property access, section 21 the runner's selector precedence and the
+retirement of the hand-run label check, both of 2026-12-08, section 22 the incoming check of 2026-12-09, and
+section 23 the duplicate name rule of 2026-12-10, under which three entries lose their corpus killers. Where the two
 disagree about the fixture, a catalog entry, a count or a duration, this note is the current one.
 
 ## 1. What had stopped working at `a345bc9a`
@@ -246,7 +247,9 @@ the ownership-first chain `lookupLexicalPropertyRaw` consumes the latter. Its ru
 level, that level's FIRST declaration of the name, and the declaring level returned as found (the
 member wired under it, the owner rebuilt from it). Since 2026-12-05 every consumer of the walk refuses
 a selection whose declaring level declares the name twice (`parentPropertyDuplicate?`, section 13), so
-the second decision is no longer observable through a program.
+the second decision is no longer observable through a program. Since 2026-12-10 the public admission
+check refuses every tree that holds such a level before any lookup runs (section 23), so that refusal
+is not observable through a program either.
 
 The existing guards of those decisions are `lean/KatLangArityLaws/ParentPropertyLookupGuards.lean`.
 Run as a control, that module cannot observe a mutant of the walk, because it imports the theorems
@@ -319,6 +322,13 @@ required killers (section 19).
 G5 (section 22) stays open, and is permanent while the C# encoder refuses activations: no corpus program can
 hold a host level that carries a runtime activation, so only the witness module detects
 `admission-incoming-check-omitted`.
+
+G6 (section 23) is open since the duplicate name rule of 2026-12-10, and is permanent while the lookups keep
+their duplicate verdicts: the public admission check refuses every tree in which a level declares a name twice,
+so no corpus program reaches the verdict of the parent search or the order of the body admission. The cases that
+closed G3 and G4 (HP-33a, b and c; HP-41a and b) are refused at admission under the three mutants too, and only
+the witness module detects `parent-lookup-duplicate-selects-first`, `parent-lookup-duplicate-selects-last` and
+`admission-missing-output-first`.
 
 ## 6. Results at `a345bc9a`
 
@@ -1548,3 +1558,96 @@ next run, with its groups, schedule and budget unchanged; the first weekly run t
 **Limits.** Only the model was mutated. No C# host can build the witnesses' programs, so the check has no
 cross-engine evidence, and C# has no activated host level to refuse. The theorem relates the raw check to the
 incoming check; it says nothing about the run that follows them.
+
+## 23. The duplicate name rule: gap G6 and the rule's own entry (2026-12-10)
+
+**Why.** The owner decision of 2026-12-10 (option A-1) adds the duplicate name rule to the public admission
+check: `checkProgramAdmission` and `checkAlgorithmAdmission` refuse a tree in which any declaration level
+declares a name more than once, read or not, before any row runs (`duplicateNameViolation?`; ledger E-6). The
+evaluator's lookups keep the duplicate verdicts of the earlier route rules, because frozen proof layers state
+them: the parent search's (`parentPropertyDuplicate?`, section 13), a member selection's (`memberDuplicate?`),
+an `open` target's head (`openTargetHeadDuplicate?`) and the duplicate arm of the body admission
+(`ActivatedBody.admissionError?`, sections 12 and 19). The public run now refuses every tree that would reach
+one. Three catalog entries mutate such an arm.
+
+**What stopped working.** Two things, both found before any run:
+
+- The witness module failed on the unmodified model. Its two controls of the parent search's reach are trees
+  whose level `Mid` declares a name twice: `parent_program_unique_nearer_shadows_duplicate` expected `3` and
+  `parent_program_unrelated_duplicate_selects` expected `5`, and both are refused at admission.
+- The required killers of the three entries no longer tell the mutants apart. HP-33a, b and c
+  (`parent-lookup-duplicate-selects-first`, `parent-lookup-duplicate-selects-last`) and HP-41a and b
+  (`admission-missing-output-first`) are refused at admission for the level's first repeated name, which is the
+  name their lookups refused, so their guards pass on the unmodified model and under each mutant. The program
+  witnesses of the three entries pass under them for the same reason.
+
+**The witness module.** `unadmitted` runs the evaluator on the identified program without the public admission
+check: identification, then the root evaluation and export that the public run makes after admission. Each
+program witness of the three entries now has two halves. The first is the public run, which refuses the tree at
+admission and passes under every mutant of a lookup. The second is the `unadmitted` run, which reaches the
+lookup's own verdict:
+
+| Witness | Public run | Without the admission |
+| --- | --- | --- |
+| `parent_program_duplicate_refused` | `duplicateProperty "D"` | `duplicateProperty "D"`, from the parent search |
+| `parent_program_open_head_duplicate_refused` | `duplicateProperty "Lib"` | `duplicateProperty "Lib"`, from the `open` target's head |
+| `parent_program_reference_head_duplicate_refused` | `duplicateProperty "Lib"` | `duplicateProperty "Lib"`, from the reference's head |
+| `parent_program_unique_nearer_shadows_duplicate` | `duplicateProperty "D"` | `3`: the nearer unique declaration shadows the duplicate |
+| `parent_program_unrelated_duplicate_selects` | `duplicateProperty "E"` | `5`: a duplicate of another name refuses nothing |
+| `admission_read_duplicate_before_missing_output` | `duplicateProperty "D"` | `duplicateProperty "D"`, from the body admission |
+| `admission_block_row_duplicate_before_missing_output` | `duplicateProperty "D"` | `duplicateProperty "D"`, from the body admission |
+
+The direct guards are unchanged (`parent_lookup_first_duplicate`, `parent_lookup_duplicate_refused`), and
+`admission_decision_duplicate_before_missing_output` is new: it asks `ActivatedBody.admissionError?` of the body
+`{ D = 1 / D = 2 }` with no output. Two witnesses of the rule itself are new:
+`admission_unread_duplicate_refused` (`Mid = { D = 1 / D = 2 / 0 }` / `5`: refused, and `5` without the admission)
+and `admission_duplicate_before_earlier_row_error` (the rows `1 / 0, Mid.D` over the same `Mid`: refused for `D`,
+and the division's failure without the admission).
+
+**The three entries.** `parent-lookup-duplicate-selects-first`, `parent-lookup-duplicate-selects-last` and
+`admission-missing-output-first` expect `Survives` and record gap G6: the duplicate name rule refuses at
+admission every tree in which a level declares a name twice, so no corpus program reaches a lookup's duplicate
+verdict. Their `RequiredKillers` are removed, and their witnesses are the guards above, which fail through
+the direct request or the `unadmitted` half. G3 (section 13) and G4 (section 19) were closed by host-parent
+cases that reached those arms through the public run; G6 replaces both. It stays open while the lookups keep
+the verdicts. Proving that no admitted program reaches them needs the invariant that every level a run reaches
+is a level of the admitted tree or of the prelude (ledger E-6); with that theorem the arms and the three
+entries could be retired together.
+
+**The new entry.** `admission-duplicate-name-rule-omitted`, in group `body-admission`, makes
+`checkProgramAdmission` skip the duplicate name step; `checkAlgorithmAdmission` keeps it. A duplicate is then
+refused only where a lookup or a body admission meets it, as before the decision. It expects `Killed` with
+the required killers HP-33g, HP-40n, HP-41c and HP-43y, and its witnesses are the two new ones and the two
+controls of the parent search's reach, whose public halves fail.
+
+**The measurement.** Run `lean-model-mutants-20261210T025147Z-7444` measured the four entries from the catalog
+(`-Mutants` naming them) over the working tree's corpora, with the witness module as the control. The baseline
+was clean in 374 s: model 24.7 s, specification 19.1 s, explorer 43.7 s, SEM-2C 20.7 s, host-parent imports
+20.5 s and corpus 243.3 s, and witnesses 1.9 s. Failing guards are LanguageSpec / SemanticExplorer / SEM-2C /
+HostParent:
+
+| Entry | Verdict | Failing guards | Failing witnesses | Seconds |
+| --- | --- | --- | --- | --- |
+| `parent-lookup-duplicate-selects-first` | **Survived** (expected, G6) | 0 / 0 / 0 / 0 | 4 of 4 | 372 |
+| `parent-lookup-duplicate-selects-last` | **Survived** (expected, G6) | 0 / 0 / 0 / 0 | 5 of 5 | 370 |
+| `admission-missing-output-first` | **Survived** (expected, G6) | 0 / 0 / 0 / 0 | 3 of 3 | 369 |
+| `admission-duplicate-name-rule-omitted` | Killed | 0 / 0 / 0 / 60 | 4 of 4 | 372 |
+
+The 60 failing guards of the new entry belong to eighteen cases, which are exactly the cases whose
+expectation the decision changed: HP-33g, h, i, j, k and n, HP-40n, o, p and q, HP-41c and HP-43u, v, w, x, y,
+z and aa. Every entry met its expectation (`meets=True`). The run exited 0 with `Completed as expected.` and
+reported the repository and the copied inputs unchanged (model SHA-256
+`DB5FD7ADC9E901014C27A8EED0E26EFEAB03FD6FFAEAF9FA6565428F8DF6B3B3`, that of the working tree's `lean/KatLang.lean`
+during the run: `cae2d26c` with this change's edits to that point; the edits made to the model after the run
+reword doc comments only).
+
+**Catalog and cadence.** `-CheckCatalog` over the six groups accepts all 27 entries. The weekly workflow
+names every group, so it measures the new entry from its next run with its groups, schedule and budget
+unchanged: one more step of about six minutes on this machine, against the 139 minutes the first weekly run
+left of its limit (section 18).
+
+**Limits.** Only the model was mutated. `unadmitted` is a run that no public entry makes: it shows what the
+retained arms decide, not what a program can observe. The three surviving entries therefore check that the
+arms still agree with the proof layers that state them, and nothing about a run of an admitted program. C# has
+no counterpart of those arms; its admission check is covered by `DuplicateNameAdmissionTests`, whose table
+fails with the check disabled.

@@ -68,10 +68,12 @@ stated over that module's frozen copies, with the same meaning as before:
 `runResultM_runState_stepAdmitting` name `structureTrustingCheckProgramAdmission`,
 `structureTrustingCheckAlgorithmAdmission`, `structureTrustingValidateAlgorithm`,
 `structureTrustingValidateExplicitParamOutputInvariantExpr`, `structureTrustingWithAdmittedProgram` and
-`structureTrustingRunResultM`. That module states the current checks, entries, prefix and run over those
-copies for every program and algorithm. The exact refusals `checkProgramAdmission_internalStep` and
-`checkAlgorithmAdmission_internalStep`, which the declaration structure rules leave true, and the
-witnesses (§ 4) are stated over the current definitions.
+`structureTrustingRunResultM`. That module states the checks, entries, prefix and run before the
+duplicate name rule (owner decision of 2026-12-10, option A-1) over those copies for every program and
+algorithm, and `DuplicateNameAdmission` states the current ones over its own copies. The exact refusals
+`checkProgramAdmission_internalStep` and `checkAlgorithmAdmission_internalStep`, which the declaration
+structure rules and the duplicate name rule leave true, and the witnesses (§ 4) are stated over the
+current definitions.
 -/
 
 namespace KatLang.InternalStepAdmission
@@ -463,16 +465,25 @@ theorem refused (rootRows : RootRowInputs) (s : EvalState) :
   have mapped : receivedStepRefusal? (program .mappedBuiltin) = some .internalMapElement := by decide +kernel
   have kept : receivedStepRefusal? (program .keptBuiltin) = some .internalFilterVerdict := by decide +kernel
   have taken : receivedStepRefusal? (program .takenBuiltin) = some .internalTakeVerdict := by decide +kernel
-  -- The declaration structure rules come after the internal step rule, so they leave each witness to it.
+  -- The declaration structure rules and the duplicate name rule come after the internal step rule, so
+  -- they leave each witness to it.
   have later (b : Builtin) (hb : internalStepViolation? ((identifyPropertyExpr (program b)).run' 0) ≠ none) :
       (runResultM (program b) rootRows).runState s = (structureTrustingRunResultM (program b) rootRows).runState s := by
+    obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.mp hb
+    have hn : DuplicateNameAdmission.receivedDuplicateRefusal? (program b) = none := by
+      unfold DuplicateNameAdmission.receivedDuplicateRefusal?
+      split
+      · rfl
+      · unfold DuplicateNameAdmission.duplicateRefusal?
+        simp only [hv, Option.isSome_some, ↓reduceIte, ite_self]
     have hs : receivedStructureRefusal? (program b) = none := by
       unfold receivedStructureRefusal?
       split
       · rfl
-      · obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.mp hb
-        unfold structureRefusal?
+      · unfold structureRefusal?
         simp only [hv, Option.isSome_some, ↓reduceIte, ite_self]
+    rw [DuplicateNameAdmission.runResultM_runState_duplicateAdmitting, hn]
+    show (DuplicateNameAdmission.duplicateAdmittingRunResultM (program b) rootRows).runState s = _
     rw [runResultM_runState_structureTrusting, hs]
   refine ⟨?_, ?_, ?_⟩
   · rw [later _ (by decide +kernel), runResultM_runState_stepAdmitting, mapped]; rfl

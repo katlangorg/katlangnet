@@ -7,29 +7,35 @@ namespace KatLang.Tests;
 /// <summary>
 /// THE BODY ADMISSION (<c>Evaluator.OutputRowsAccessError</c>; Lean <c>ActivatedBody.admissionError?</c>, asked through
 /// <c>ActivatedBody.check</c>; ledger E-27 and E-34). Before it enters a non-builtin body or forms one of its rows, every body
-/// reader refuses, in this order, a duplicate property, a clause family read as a value and a user body without written
-/// output. The three body readers and their async twins ask that one helper, so they refuse and admit alike.
-/// <para>The fixtures tell the order and the arms apart, as <c>lean/KatLangArityLaws/BodyAdmissionGuards.lean</c> does: a body
-/// with BOTH a duplicate property and no output (an admission that checked the missing output first would report it), a
-/// duplicate beside rows that would otherwise succeed and tick, an output-less body, a family read as a value through each arm
-/// of the conditional refusal (a literal clause, a flat multi-binder clause), and an ordinary body that every reader admits,
-/// each reader returning its own output shape.</para>
+/// reader refuses, in this order, a clause family read as a value and a user body without written output. The three body
+/// readers and their async twins ask that one helper, so they refuse and admit alike.
+/// <para><b>A duplicate is not the readers' to judge.</b> A program in which any level declares a name twice is refused at
+/// admission, before any body is read (THE DUPLICATE NAME RULE, <see cref="DuplicateNameAdmissionTests"/>): the refusal carries
+/// no caller's frame, whatever route would have read the body, and it comes before the missing output of the same body, on a
+/// read and on a call alike. So no reader is handed a body that declares a name twice, and the C# admission holds no duplicate
+/// arm (Lean keeps one in <c>ActivatedBody.admissionError?</c>, which no admitted program is expected to reach).</para>
+/// <para>The fixtures tell the arms apart, as <c>lean/KatLangArityLaws/BodyAdmissionGuards.lean</c> does: a body with BOTH a
+/// duplicate property and no output and a duplicate beside rows that would otherwise succeed and tick (both refused at
+/// admission), an output-less body, a family read as a value through each arm of the conditional refusal (a literal clause,
+/// a flat multi-binder clause), and an ordinary body that every reader admits, each reader returning its own output
+/// shape.</para>
 /// <para><b>Routes.</b> Host-built trees reach the output reader (<c>EvalAlgOutputPreparedCore</c> and its twin) through a
 /// root block row and through a family call whose clause body is the fixture. Only the call reaches the reader's conditional
 /// arm here: a block read of a family is refused earlier, with the same error, by the zero-argument demand law. A
 /// <c>repeat</c> and a <c>while</c> step over that family reach the loop row readers. The direct calls at the end, made for
-/// all six readers, isolate each reader's admission from the frames its callers add. An ordinary user call is not one of these
-/// readers: it checks its callee's output before the bound body's admission, a different order pinned separately.</para>
+/// all six readers with every body an admitted program can hand them, isolate each reader's admission from the frames its
+/// callers add. An ordinary user call is not one of these readers: it checks its callee's output before the bound body's
+/// admission, an order pinned separately.</para>
 /// </summary>
 public class BodyReaderAdmissionTests
 {
     /// <summary>A body that every body reader reads the same way.</summary>
     public enum Fixture
     {
-        /// <summary>Two properties named <c>P</c> and no written output: the duplicate is reported.</summary>
+        /// <summary>Two properties named <c>P</c> and no written output: the program is refused for the duplicate.</summary>
         DuplicateWithoutOutput,
 
-        /// <summary>Two properties named <c>P</c> beside the rows of <see cref="OrdinaryBody"/>: no row is formed.</summary>
+        /// <summary>Two properties named <c>P</c> beside the rows of <see cref="OrdinaryBody"/>: the program is refused, no row is formed.</summary>
         DuplicateBesideRows,
 
         /// <summary>One property and no written output.</summary>
@@ -69,9 +75,13 @@ public class BodyReaderAdmissionTests
 
     private static bool IsFamily(Fixture fixture) => fixture is Fixture.LiteralFamily or Fixture.FlatBinderFamily;
 
+    /// <summary>A body that declares a name twice: the program holding it is refused at admission, before any reader.</summary>
+    private static bool IsDuplicate(Fixture fixture) => fixture is Fixture.DuplicateWithoutOutput or Fixture.DuplicateBesideRows;
+
     /// <summary>
-    /// The refusal the admission returns for <paramref name="fixture"/>, or null when it admits the body. A missing output is the
-    /// reader's own; the row loop of a program nests it (Q-36).
+    /// The refusal of a program that reads <paramref name="fixture"/>, or null when the body is admitted and read: the
+    /// program's admission refuses a duplicate, the body admission the rest. A missing output is the reader's own; the row
+    /// loop of a program nests it (Q-36).
     /// </summary>
     private static string? Refusal(Fixture fixture, bool nested) => fixture switch
     {
@@ -111,16 +121,16 @@ public class BodyReaderAdmissionTests
 
     /// <summary>
     /// Each host-built read of a fixture, on every route, either refuses with exactly the admission's error under the caller's
-    /// frames alone, forming no row and counting no tick, or reads the admitted body. The admitted body ticks once where its rows
-    /// are formed. A <c>while</c> round reads its <c>false</c> flag first, so it forms no earlier row and returns the incoming
-    /// state.
+    /// frames alone, forming no row and counting no tick, or reads the admitted body. A body that declares a name twice is
+    /// refused with the program, before any caller's frame exists. The admitted body ticks once where its rows are formed. A
+    /// <c>while</c> round reads its <c>false</c> flag first, so it forms no earlier row and returns the incoming state.
     /// </summary>
     [Theory]
     [MemberData(nameof(HostCases))]
     public async Task AHostBuiltRead_IsAdmittedOrRefused_AsTheAdmissionDecides_OnEveryRoute(Fixture fixture, Shape shape)
     {
         var program = HostProgram(Body(fixture), shape);
-        string[] frames = shape switch
+        string[] frames = IsDuplicate(fixture) ? [] : shape switch
         {
             Shape.RootRow => [],
             Shape.FamilyCall => ["while evaluating call to F"],
@@ -155,13 +165,13 @@ public class BodyReaderAdmissionTests
     /// <summary>
     /// NOT the admission's order: an ordinary call of a user algorithm checks its callee's written output itself, after binding
     /// the supply and before the bound body's admission (Lean <c>evalNeedUserSupplyOutput</c>; C# <c>EvalNeedUserSupplyCounted</c>
-    /// and its twin), so that check stays the call's own. A parameterless property <c>F</c> holding the fixture shows both
-    /// orders: the read <c>F</c> goes through the admission and reports a duplicate first, while the call <c>F()</c> reports
-    /// the missing output first. A callee with output still meets its duplicate in the bound body's admission
-    /// (<c>EvalBoundUserBodyCounted</c>). Frames: a read names the property only for its missing output.
+    /// and its twin), so that check stays the call's own. A parameterless property <c>F</c> holding the fixture shows the read
+    /// <c>F</c> and the call <c>F()</c>: both report a missing output under their own frame, and a body that declares a name
+    /// twice is refused with the program, before either, whether or not it writes output. Frames: a read names the property
+    /// only for its missing output, and the program's refusal carries none.
     /// </summary>
     [Theory]
-    [InlineData(Fixture.DuplicateWithoutOutput, "DuplicateProperty P", "MissingOutput nested")]
+    [InlineData(Fixture.DuplicateWithoutOutput, "DuplicateProperty P", "DuplicateProperty P")]
     [InlineData(Fixture.DuplicateBesideRows, "DuplicateProperty P", "DuplicateProperty P")]
     [InlineData(Fixture.WithoutOutput, "MissingOutput nested", "MissingOutput nested")]
     [InlineData(Fixture.OrdinaryBody, null, null)]
@@ -170,8 +180,8 @@ public class BodyReaderAdmissionTests
         foreach (var call in new[] { false, true })
         {
             var refusal = call ? callRefusal : readRefusal;
-            string[] frames = call
-                ? ["while evaluating call to F"]
+            string[] frames = IsDuplicate(fixture) ? []
+                : call ? ["while evaluating call to F"]
                 : refusal is "MissingOutput nested" ? ["while evaluating property F"] : [];
             var program = Root(call ? Call("F") : new Expr.Resolve("F"), new Property("F", Body(fixture), false));
             foreach (var route in HostRoutes)
@@ -204,7 +214,8 @@ public class BodyReaderAdmissionTests
         var data = new TheoryData<string, Fixture>();
         foreach (var reader in BareBuiltinRefusalTests.Readers())
         {
-            foreach (var fixture in Enum.GetValues<Fixture>())
+            // A reader is handed bodies of an admitted program only: none declares a name twice.
+            foreach (var fixture in Enum.GetValues<Fixture>().Where(static fixture => !IsDuplicate(fixture)))
                 data.Add(reader, fixture);
         }
 
@@ -212,11 +223,11 @@ public class BodyReaderAdmissionTests
     }
 
     /// <summary>
-    /// DIRECT INTERNAL EVIDENCE. Each of the six readers is called directly with each fixture. A refused body returns exactly
-    /// the admission's error, unframed and unpositioned, before any row (no tick), and an async twin completes synchronously. The
-    /// admitted body is entered once, and each reader returns its own shape: the output reader the combined value with its
-    /// emitted count and output slots, the supply reader the slots, and the <c>while</c> round the stop of its <c>false</c>
-    /// flag, read before any earlier row.
+    /// DIRECT INTERNAL EVIDENCE. Each of the six readers is called directly with each fixture an admitted program can hold. A
+    /// refused body returns exactly the admission's error, unframed and unpositioned, before any row (no tick), and an async
+    /// twin completes synchronously. The admitted body is entered once, and each reader returns its own shape: the output
+    /// reader the combined value with its emitted count and output slots, the supply reader the slots, and the <c>while</c>
+    /// round the stop of its <c>false</c> flag, read before any earlier row.
     /// </summary>
     [Theory]
     [MemberData(nameof(DirectCases))]

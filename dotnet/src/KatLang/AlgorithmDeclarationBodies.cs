@@ -44,7 +44,23 @@ internal static class AlgorithmDeclarationBodies
     /// </summary>
     internal static PreEvaluationAstViolation.AlgorithmBodyConflict? FindFirstConflict(
         Expr root, ValidationWork? work, int nodeCountHint = 0)
-        => Scan(root, work, nodeCountHint, conflicting: null);
+        => Scan(root, work, nodeCountHint, conflicting: null, levelNames: null, out _);
+
+    /// <summary>
+    /// <see cref="FindFirstConflict"/> for a caller that also owes THE DUPLICATE NAME
+    /// RULE (<see cref="DuplicatePropertyNames"/>) and has no admission walk's answer to it. The levels that rule
+    /// judges are exactly the algorithms and parent scopes this scan visits, so the scan asks each of them through
+    /// <paramref name="levelNames"/>, the caller's per-list verdict table
+    /// (<see cref="DuplicatePropertyNames.ListHoldsDuplicate"/>). When it returns no conflict it visited every
+    /// level, and <paramref name="someLevelRepeatsName"/> is the complete answer: <c>false</c> proves the graph
+    /// declares each name once, and <c>true</c> leaves the verdict to the ordered scan
+    /// (<see cref="DuplicatePropertyNames.FindFirst"/>), which reads what this scan stored. A returned conflict
+    /// precedes every duplicate, and the answer is then partial.
+    /// </summary>
+    internal static PreEvaluationAstViolation.AlgorithmBodyConflict? FindFirstConflictAskingLevels(
+        Expr root, ValidationWork? work, int nodeCountHint, Evaluation.PropertyBindingIndexCache levelNames,
+        out bool someLevelRepeatsName)
+        => Scan(root, work, nodeCountHint, conflicting: null, levelNames, out someLevelRepeatsName);
 
     /// <summary>
     /// Every declaration of the graph under <paramref name="root"/> that the rule refuses: one held by an algorithm whose
@@ -56,7 +72,7 @@ internal static class AlgorithmDeclarationBodies
     internal static HashSet<DeclarationIdentity>? ConflictingDeclarations(Algorithm root, CancellationToken cancellationToken = default)
     {
         var conflicting = new HashSet<DeclarationIdentity>();
-        Scan(new Expr.AlgorithmExpr(root), CancellableWork(cancellationToken), nodeCountHint: 0, conflicting);
+        Scan(new Expr.AlgorithmExpr(root), CancellableWork(cancellationToken), nodeCountHint: 0, conflicting, levelNames: null, out _);
         return conflicting.Count == 0 ? null : conflicting;
     }
 
@@ -70,10 +86,13 @@ internal static class AlgorithmDeclarationBodies
         => cancellationToken.CanBeCanceled ? new ValidationWork(observations: null, cancellationToken) : null;
 
     // THE ONE WALK of the rule. Without `conflicting` it returns the first conflict. With it, it records every conflicting
-    // declaration instead and returns null.
+    // declaration instead and returns null. With `levelNames` it also asks every level it visits whether it repeats a name.
     private static PreEvaluationAstViolation.AlgorithmBodyConflict? Scan(
-        Expr root, ValidationWork? work, int nodeCountHint, HashSet<DeclarationIdentity>? conflicting)
+        Expr root, ValidationWork? work, int nodeCountHint, HashSet<DeclarationIdentity>? conflicting,
+        Evaluation.PropertyBindingIndexCache? levelNames, out bool someLevelRepeatsName)
     {
+        someLevelRepeatsName = false;
+        var nameWork = new DuplicateScanWork(work?.CancellationToken ?? default);
         var visited = new HashSet<object>(nodeCountHint, ReferenceEqualityComparer.Instance);
         var first = new Dictionary<DeclarationIdentity, Algorithm>();
         WrittenAgreement? agreement = null;
@@ -106,6 +125,8 @@ internal static class AlgorithmDeclarationBodies
                     break;
                 case ScopeCtx scope:
                     // Lean `structureOccurrencesScope`: its opens, its declarations, then its parent.
+                    if (levelNames is not null && DuplicatePropertyNames.ListHoldsDuplicate(scope.Properties, levelNames, ref nameWork))
+                        someLevelRepeatsName = true;
                     PushParent(pending, scope.Parent);
                     PushProperties(pending, scope.Properties, work);
                     PushExpressions(pending, scope.Opens, work);
@@ -116,6 +137,8 @@ internal static class AlgorithmDeclarationBodies
                     PushParent(pending, algorithm.Parent);
                     if (algorithm.DeferredRegion is not null)
                         break;
+                    if (levelNames is not null && DuplicatePropertyNames.ListHoldsDuplicate(algorithm.Properties, levelNames, ref nameWork))
+                        someLevelRepeatsName = true;
                     if (algorithm is Algorithm.User or Algorithm.Conditional && algorithm.Declaration is { } declaration)
                     {
                         if (!first.TryGetValue(declaration, out var earlier))

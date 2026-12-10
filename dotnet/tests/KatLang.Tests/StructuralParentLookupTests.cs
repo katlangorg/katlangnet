@@ -22,64 +22,53 @@ namespace KatLang.Tests;
 /// ownership-first lexical chain.</item>
 /// </list>
 /// Each case compares the walk and both lookups with hand-written expectations and with an independent
-/// ordered scan (the specification <c>parentProperty?_eq_some_iff</c>): ordinary shadowing, duplicate names in
-/// a scanned and in an indexed wide list, negative lookups (an absent name, a name only a level's parameters or
+/// ordered scan (the specification <c>parentProperty?_eq_some_iff</c>): ordinary shadowing, a scanned and an
+/// indexed wide list, negative lookups (an absent name, a name only a level's parameters or
 /// opens supply, a different case, a nameless host property), private and local-only declarations,
 /// evaluator-owned and ownerless host levels, and the result wiring (a loaded module under the chain's root
 /// level, a builtin unwired, an alias wired with its own open scope). Opens, parameter ownership and the
 /// general lexical resolver stay separate walks; the open- and parameter-only cases show this walk never
 /// consults them.
-/// <para>THE DUPLICATE REFUSAL (owner decision 2026-12-05, option 2 of the mutation campaign's gap G3; Lean
-/// <c>parentPropertyDuplicate?</c>): the walk also reports whether the declaring level declares the name more than
-/// once, and every consumer then refuses with <see cref="EvalError.DuplicateProperty"/> for that name instead of
-/// using the selection. Each case states that verdict and the specification recomputes it by counting; the
-/// verdict is local to the name and the nearest declaring level (a nearer unique declaration shadows a farther
-/// duplicate, and a level's duplicate of another name refuses nothing). End to end, a host-built chain's
-/// duplicate is refused on the value route, on an <c>open</c> target's head and on a static reference's head in
-/// an open target's structure, synchronously and asynchronously, where a first or a last selection would each
-/// give a different value; the shadowed and unrelated-duplicate controls still select.</para>
+/// <para>A level declares a name once: admission refuses a program in which any level, searched or not, declares a
+/// name twice (THE DUPLICATE NAME RULE, <see cref="DuplicateNameAdmissionTests"/>), so the walk judges no duplicate.
+/// End to end, each route that reads a host-built chain through the walk — the value route, an <c>open</c> target's
+/// head and a static reference's head in an open target's structure — selects the one declaration its nearest
+/// declaring level holds, synchronously and asynchronously; the same programs with a second declaration of the name
+/// are rows of the admission table (<see cref="DuplicatedScenarios"/>).</para>
 /// </summary>
 public class StructuralParentLookupTests
 {
     private delegate bool FindParentProperty(ScopeCtx sc, string name, EvaluationBudget budget,
-        [NotNullWhen(true)] out ScopeCtx? level, [NotNullWhen(true)] out Property? property, out bool duplicated);
+        [NotNullWhen(true)] out ScopeCtx? level, [NotNullWhen(true)] out Property? property);
 
-    private delegate Algorithm? DirectLookup(ScopeCtx sc, string name, EvaluationBudget budget, out bool duplicated);
+    private delegate Algorithm? DirectLookup(ScopeCtx sc, string name, EvaluationBudget budget);
 
     private static T Private<T>(string name) where T : Delegate
         => typeof(Evaluator).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)!.CreateDelegate<T>();
 
     private static readonly FindParentProperty Find = Private<FindParentProperty>("TryFindParentProperty");
 
-    private static readonly DirectLookup DirectWithVerdict = Private<DirectLookup>("LookupInParentsDirect");
-
-    private static Algorithm? Direct(ScopeCtx sc, string name, EvaluationBudget budget)
-        => DirectWithVerdict(sc, name, budget, out _);
+    private static readonly DirectLookup Direct = Private<DirectLookup>("LookupInParentsDirect");
 
     // Its result is a private record struct, so it is read through reflection (behavior only, never allocation).
     private static readonly MethodInfo BindingLookup =
         typeof(Evaluator).GetMethod("LookupInParentsDirectBinding", BindingFlags.NonPublic | BindingFlags.Static)!;
 
-    /// <summary>The binding lookup's result as observable data, with the search's duplicate refusal.</summary>
+    /// <summary>The binding lookup's result as observable data.</summary>
     private sealed record BindingView(
-        PropertyDeclaringOwner Owner, Property Binding, Algorithm ResolvedAlgorithm, bool CrossesCarrier, object? Open,
-        bool Duplicated);
+        PropertyDeclaringOwner Owner, Property Binding, Algorithm ResolvedAlgorithm, bool CrossesCarrier, object? Open);
 
     private static BindingView? Binding(ScopeCtx sc, string name, EvaluationBudget budget)
     {
-        object?[] arguments = [sc, name, budget, null];
-        var boxed = BindingLookup.Invoke(null, arguments);
+        var boxed = BindingLookup.Invoke(null, [sc, name, budget]);
         if (boxed is null)
-        {
-            Assert.False((bool)arguments[3]!);
             return null;
-        }
         object? Read(string member)
             => boxed.GetType().GetProperty(member, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
                 .GetValue(boxed);
         return new BindingView(
             (PropertyDeclaringOwner)Read("Owner")!, (Property)Read("Binding")!, (Algorithm)Read("ResolvedAlgorithm")!,
-            (bool)Read("CrossesCarrier")!, Read("Open"), (bool)arguments[3]!);
+            (bool)Read("CrossesCarrier")!, Read("Open"));
     }
 
     // ── Fixtures ─────────────────────────────────────────────────────────────────────────────
@@ -125,18 +114,17 @@ public class StructuralParentLookupTests
 
     /// <summary>
     /// The specification (Lean <c>parentProperty?_eq_some_iff</c>): the ancestor at the least depth whose
-    /// properties declare the name, with the first declaration there — an ordered scan that never reads the run's
-    /// property index — and the duplicate refusal (Lean <c>parentPropertyDuplicate?</c>): whether that level
-    /// declares the name more than once, counted over the whole level.
+    /// properties declare the name, with its declaration there — an ordered scan that never reads the run's
+    /// property index.
     /// </summary>
-    private static (ScopeCtx Level, Property Property, bool Duplicated)? Specification(ScopeCtx start, string name)
+    private static (ScopeCtx Level, Property Property)? Specification(ScopeCtx start, string name)
     {
         for (ScopeCtx? level = start; level is not null; level = level.Parent)
         {
             for (var i = 0; i < level.Properties.Count; i++)
             {
                 if (level.Properties[i].Name == name)
-                    return (level, level.Properties[i], level.Properties.Count(property => property.Name == name) > 1);
+                    return (level, level.Properties[i]);
             }
         }
         return null;
@@ -146,8 +134,7 @@ public class StructuralParentLookupTests
     /// <param name="Name">The name looked up.</param>
     /// <param name="Depth">Parent steps from <paramref name="Start"/> to the declaring level, or null for no declaration.</param>
     /// <param name="Index">The selected declaration's index in that level's properties.</param>
-    /// <param name="Duplicated">Whether the declaring level declares the name more than once: every consumer refuses.</param>
-    private sealed record Case(ScopeCtx Start, string Name, int? Depth, int Index = 0, bool Duplicated = false);
+    private sealed record Case(ScopeCtx Start, string Name, int? Depth, int Index = 0);
 
     private static readonly Algorithm.User OwnerAlgorithm = Namespace(Prop("X", 50));
 
@@ -160,25 +147,11 @@ public class StructuralParentLookupTests
         ["prelude-builtin-shadowed"] = () => new(Level(Level(Prelude(), new Property("count", Body(N(9))))), "count", 1),
         ["deep-chain"] = () => new(Enumerable.Range(0, 2000).Aggregate(Level(null, Prop("X", 1)), (outer, _) => Level(outer)), "X", 2000),
 
-        // ── Duplicate names: the nearest declaring level's FIRST declaration is the selection, refused. ──
-        ["duplicate-scanned"] = () => new(Level(Level(Prelude(), Prop("Y", 0), Prop("X", 1), Prop("Z", 2), Prop("X", 3))), "X", 1, 1, Duplicated: true),
-        ["duplicate-adjacent-last"] = () => new(Level(Level(Prelude(), Prop("Y", 0), Prop("X", 1), Prop("X", 2))), "X", 1, 1, Duplicated: true),
-        ["duplicate-own-level"] = () => new(Level(Level(Prelude(), Prop("X", 9)), Prop("X", 1), Prop("X", 2)), "X", 0, 0, Duplicated: true),
-        ["duplicate-wide-indexed"] = () => new(Level(Level(Prelude(), Wide(40, (5, Prop("X", 1)), (30, Prop("X", 2)))), Prop("Y", 0)), "X", 1, 5, Duplicated: true),
-        ["duplicate-wide-last-two"] = () => new(Level(Level(Prelude(), Wide(40, (38, Prop("X", 1)), (39, Prop("X", 2)))), Prop("Y", 0)), "X", 1, 38, Duplicated: true),
-        ["duplicate-outer-behind-unique-nearer"] = () => new(Level(Level(Level(Prelude(), Prop("X", 1), Prop("X", 2)), Prop("X", 3))), "X", 1),
-        ["duplicate-wide-outer-behind-unique-nearer"] = () => new(Level(Level(Level(Prelude(), Wide(40, (3, Prop("X", 1)), (35, Prop("X", 2)))), Prop("X", 3))), "X", 1),
-        ["unrelated-duplicate-in-declaring-level"] = () => new(Level(Level(Prelude(), Prop("Y", 0), Prop("X", 1), Prop("Y", 2))), "X", 1, 1),
-        ["unrelated-wide-duplicate-in-declaring-level"] = () => new(Level(Level(Prelude(), Wide(40, (2, Prop("Y", 0)), (20, Prop("X", 1)), (37, Prop("Y", 2))))), "X", 1, 20),
-        ["duplicate-only-in-a-nearer-level-of-another-name"] = () => new(Level(Level(Level(Prelude(), Prop("X", 1)), Prop("Y", 2), Prop("Y", 3))), "X", 2),
+        // ── A scanned and an indexed wide level. ───────────────────────────────────────────────
         ["wide-shadowed-by-narrow"] = () => new(Level(Level(Prelude(), Wide(40, (33, Prop("X", 1)))), Prop("X", 2)), "X", 0),
         ["wide-miss-then-outer"] = () => new(Level(Level(Level(Prelude(), Prop("X", 1)), Wide(40))), "X", 2),
         ["nameless-host-property-skipped"] = () => new(Level(Level(Prelude(), new Property(null!, Body(N(0))), Prop("X", 1))), "X", 1, 1),
-        ["two-nameless-host-properties-no-duplicate-of-the-name"] = () => new(Level(Level(Prelude(),
-            new Property(null!, Body(N(0))), Prop("X", 1), new Property(null!, Body(N(0))))), "X", 1, 1),
         ["nameless-wide-skipped"] = () => new(Level(Level(Prelude(), Wide(40, (0, new Property(null!, Body(N(0)))), (39, Prop("X", 1)))), Prop("Y", 0)), "X", 1, 39),
-        ["two-nameless-wide-no-duplicate-of-the-name"] = () => new(Level(Level(Prelude(), Wide(40,
-            (0, new Property(null!, Body(N(0)))), (10, Prop("X", 1)), (11, new Property(null!, Body(N(0))))))), "X", 1, 10),
 
         // ── Any visibility: no exposure or access law at selection. ──────────────────────────
         ["private-local-only-selected"] = () => new(Level(Level(Prelude(),
@@ -210,7 +183,7 @@ public class StructuralParentLookupTests
     {
         var c = Cases[id]();
         var budget = EvaluationBudget.Create(null);
-        var found = Find(c.Start, c.Name, budget, out var level, out var property, out var duplicated);
+        var found = Find(c.Start, c.Name, budget, out var level, out var property);
         var specification = Specification(c.Start, c.Name);
 
         if (c.Depth is not { } depth)
@@ -219,7 +192,6 @@ public class StructuralParentLookupTests
             Assert.False(found);
             Assert.Null(level);
             Assert.Null(property);
-            Assert.False(duplicated);
             return;
         }
 
@@ -230,9 +202,9 @@ public class StructuralParentLookupTests
         Assert.Same(declaring.Properties[c.Index], property);
         Assert.Same(specification!.Value.Level, level);
         Assert.Same(specification.Value.Property, property);
-        // The duplicate refusal: the hand-written verdict, and the specification's count over the declaring level.
-        Assert.Equal(c.Duplicated, duplicated);
-        Assert.Equal(specification.Value.Duplicated, duplicated);
+        // Every level of a case declares each name once, as every level of an admitted program does.
+        for (ScopeCtx? scope = c.Start; scope is not null; scope = scope.Parent)
+            Assert.Null(AlgorithmAccessors.FirstDuplicateProperty(scope.Properties));
     }
 
     [Theory]
@@ -241,24 +213,18 @@ public class StructuralParentLookupTests
     {
         var c = Cases[id]();
         var budget = EvaluationBudget.Create(null);
-        var direct = DirectWithVerdict(c.Start, c.Name, budget, out var directDuplicated);
+        var direct = Direct(c.Start, c.Name, budget);
         var binding = Binding(c.Start, c.Name, budget);
 
-        if (!Find(c.Start, c.Name, budget, out var level, out var property, out var duplicated))
+        if (!Find(c.Start, c.Name, budget, out var level, out var property))
         {
             Assert.Null(direct);
             Assert.Null(binding);
-            Assert.False(directDuplicated);
             return;
         }
 
         Assert.NotNull(direct);
         Assert.NotNull(binding);
-
-        // Both lookups carry the walk's duplicate refusal for their consumers, the case's verdict.
-        Assert.Equal(c.Duplicated, duplicated);
-        Assert.Equal(duplicated, directDuplicated);
-        Assert.Equal(duplicated, binding.Duplicated);
 
         // The binding lookup: the very declaration, its declaring owner, a structural selection (no open, no carrier).
         Assert.Same(property, binding.Binding);
@@ -357,24 +323,20 @@ public class StructuralParentLookupTests
     [Fact]
     public void BothLookups_ReadAWideLevelThroughTheRunsOneIndex()
     {
-        var properties = new CountingProperties(Wide(40, (7, Prop("X", 1)), (20, Prop("X", 2)), (31, Prop("Y", 3))));
+        var properties = new CountingProperties(Wide(40, (7, Prop("X", 1)), (31, Prop("Y", 3))));
         var start = Level(Level(Prelude(), Prop("Z", 0)), Prop("W", 0));
         start = Level(new ScopeCtx(start, [], properties));
 
         var budget = EvaluationBudget.Create(null);
         var x = Binding(start, "X", budget)!;
         Assert.Same(properties.Items[7], x.Binding);
-        Assert.True(x.Duplicated);
         Assert.Equal(properties.Count, properties.Reads);
-        Assert.NotNull(DirectWithVerdict(start, "Y", budget, out var yDuplicated));
-        Assert.False(yDuplicated);
+        Assert.NotNull(Direct(start, "Y", budget));
         Assert.Same(properties.Items[31], Binding(start, "Y", budget)!.Binding);
-        Assert.NotNull(DirectWithVerdict(start, "X", budget, out var xDuplicated));
-        Assert.True(xDuplicated);
+        Assert.NotNull(Direct(start, "X", budget));
         Assert.Null(Direct(start, "missing", budget));
         Assert.Null(Binding(start, "missing", budget));
-        Assert.True(Find(start, "Z", budget, out _, out _, out var zDuplicated));
-        Assert.False(zDuplicated);
+        Assert.True(Find(start, "Z", budget, out _, out _));
         Assert.Equal(properties.Count, properties.Reads);
         Assert.Equal(0, budget.ConsumedSteps);
         Assert.Equal(0, budget.ConsumedStructuralWorkUnits);
@@ -384,7 +346,7 @@ public class StructuralParentLookupTests
         Assert.Equal(2 * properties.Count, properties.Reads);
     }
 
-    // ── End to end: the refusal on every consumer, synchronously and asynchronously ─────────────
+    // ── End to end: the selection on every consumer, synchronously and asynchronously ───────────
 
     private static Property Lib(int value, string name = "Lib") => new(name, Namespace(Prop("Lp", value, isPublic: true)));
 
@@ -419,21 +381,20 @@ public class StructuralParentLookupTests
     /// <summary>How a scenario places its two declarations of one name in one level.</summary>
     private delegate Property[] Placement(Property first, Property second);
 
-    /// <summary>Both declarations, in order: the duplicate.</summary>
+    /// <summary>Both declarations, in order: a level that declares the name twice, which admission refuses.</summary>
     private static readonly Placement Both = (first, second) => [first, second];
 
-    /// <summary>The first declaration alone: what a silent FIRST selection would read.</summary>
+    /// <summary>The first declaration alone.</summary>
     private static readonly Placement FirstOnly = (first, _) => [first];
 
-    /// <summary>The second declaration alone: what a silent LAST selection would read.</summary>
+    /// <summary>The second declaration alone.</summary>
     private static readonly Placement LastOnly = (_, second) => [second];
 
     /// <param name="Build">The host-built program over a placement of the scenario's two declarations of one name.</param>
-    /// <param name="Value">The value of <see cref="Both"/> when the scenario is a control.</param>
-    /// <param name="Duplicate">The name the refusal of <see cref="Both"/> names when it is refused.</param>
-    /// <param name="First">The value of <see cref="FirstOnly"/>: a silent first selection.</param>
-    /// <param name="Last">The value of <see cref="LastOnly"/>: a silent last selection.</param>
-    private sealed record Scenario(Func<Placement, Expr> Build, int? Value = null, string? Duplicate = null, int? First = null, int? Last = null);
+    /// <param name="Duplicate">The name both declarations of <see cref="Both"/> have: the name admission's refusal names.</param>
+    /// <param name="First">The value of <see cref="FirstOnly"/>.</param>
+    /// <param name="Last">The value of <see cref="LastOnly"/>.</param>
+    private sealed record Scenario(Func<Placement, Expr> Build, string Duplicate, int First, int Last);
 
     private static readonly Dictionary<string, Func<Scenario>> Scenarios = new()
     {
@@ -441,21 +402,21 @@ public class StructuralParentLookupTests
         ["value-duplicate"] = () => new(place => OpenedRun(Level(Level(Prelude(), place(Prop("X", 1), Prop("X", 2))), Prop("Y", 100)), [],
             Add(R("X"), R("Y"))), Duplicate: "X", First: 101, Last: 102),
         ["value-nearer-unique-shadows-duplicate"] = () => new(place => OpenedRun(Level(Level(Prelude(), place(Prop("X", 1), Prop("X", 2))),
-            Prop("Y", 100), Prop("X", 5)), [], Add(R("X"), R("Y"))), Value: 105),
+            Prop("Y", 100), Prop("X", 5)), [], Add(R("X"), R("Y"))), Duplicate: "X", First: 105, Last: 105),
         ["value-unrelated-duplicate"] = () => new(place => OpenedRun(Level(Level(Prelude(), [Prop("X", 1), .. place(Prop("W", 7), Prop("W", 8))]),
-            Prop("Y", 100)), [], Add(R("X"), R("Y"))), Value: 101),
+            Prop("Y", 100)), [], Add(R("X"), R("Y"))), Duplicate: "W", First: 101, Last: 101),
         ["value-mid-leaf-duplicate"] = () => new(place => MidLeaf([.. place(Prop("D", 1), Prop("D", 2)), new Property("Leaf", Body(R("D")))]),
             Duplicate: "D", First: 1, Last: 2),
         ["value-mid-leaf-unrelated-duplicate"] = () => new(place => MidLeaf([.. place(Prop("E", 1), Prop("E", 2)), Prop("D", 5),
-            new Property("Leaf", Body(R("D")))]), Value: 5),
+            new Property("Leaf", Body(R("D")))]), Duplicate: "E", First: 5, Last: 5),
 
         // An open target's head (ResolveAlgForOpen's name arm, Lean `openTargetHeadDuplicate?` in `resolveOpen`).
         ["open-head-duplicate"] = () => new(place => OpenedRun(Level(Level(Prelude(), place(Lib(10), Lib(20))), Prop("Y", 100)), [R("Lib")],
             Add(R("Lp"), R("Y"))), Duplicate: "Lib", First: 110, Last: 120),
         ["open-head-nearer-unique-shadows-duplicate"] = () => new(place => OpenedRun(Level(Level(Prelude(), place(Lib(10), Lib(20))),
-            Prop("Y", 100), Lib(1000)), [R("Lib")], Add(R("Lp"), R("Y"))), Value: 1100),
+            Prop("Y", 100), Lib(1000)), [R("Lib")], Add(R("Lp"), R("Y"))), Duplicate: "Lib", First: 1100, Last: 1100),
         ["open-head-unrelated-duplicate"] = () => new(place => OpenedRun(Level(Level(Prelude(), [Lib(10), .. place(Prop("W", 7), Prop("W", 8))]),
-            Prop("Y", 100)), [R("Lib")], Add(R("Lp"), R("Y"))), Value: 110),
+            Prop("Y", 100)), [R("Lib")], Add(R("Lp"), R("Y"))), Duplicate: "W", First: 110, Last: 110),
         ["open-dotted-head-duplicate"] = () => new(place => OpenedRun(Level(Level(Prelude(), place(LibSub(10), LibSub(20))), Prop("Y", 100)),
             [new Expr.DotCall(R("Lib"), "Sub", null)], Add(R("Lp"), R("Y"))), Duplicate: "Lib", First: 110, Last: 120),
         ["open-head-mid-leaf-duplicate"] = () => new(place => MidLeaf([.. place(Lib(1), Lib(2)),
@@ -469,7 +430,7 @@ public class StructuralParentLookupTests
             Prop("Y", 100), Reference("A", new Expr.DotCall(R("Lib"), "Sub", null))), [R("A")],
             Add(R("Lp"), R("Y"))), Duplicate: "Lib", First: 110, Last: 120),
         ["open-reference-head-unrelated-duplicate"] = () => new(place => OpenedRun(Level(Level(Prelude(), [Lib(10), .. place(Prop("W", 7), Prop("W", 8))]),
-            Prop("Y", 100), Reference("A", R("Lib"))), [R("A")], Add(R("Lp"), R("Y"))), Value: 110),
+            Prop("Y", 100), Reference("A", R("Lib"))), [R("A")], Add(R("Lp"), R("Y"))), Duplicate: "W", First: 110, Last: 110),
         ["open-reference-chain-head-duplicate"] = () => new(place => OpenedRun(Level(Level(Prelude(), place(Lib(10), Lib(20))), Prop("Y", 100),
             Reference("A", R("B")), Reference("B", R("Lib"))), [R("A")], Add(R("Lp"), R("Y"))), Duplicate: "Lib", First: 110, Last: 120),
     };
@@ -486,15 +447,21 @@ public class StructuralParentLookupTests
     }
 
     /// <summary>
-    /// A host-built chain's duplicate is refused with <see cref="EvalError.DuplicateProperty"/> naming the requested
-    /// name on every consumer of the walk, by the synchronous and the asynchronous evaluator alike, and a nearer unique
-    /// declaration or a duplicate of another name still selects. Each refused scenario also runs with only its first and
-    /// only its last declaration, the two values a silent selection would give, which differ: the refusal is told apart
-    /// from both.
+    /// The scenarios with both declarations of their name in one level, for the admission table
+    /// (<see cref="DuplicateNameAdmissionTests"/>): each is refused at admission, naming that name, whichever lookup
+    /// would have read the level and whether a nearer declaration shadows it or not.
+    /// </summary>
+    internal static IEnumerable<(string Id, Func<Expr> Build, string Name)> DuplicatedScenarios()
+        => Scenarios.Select(entry => (entry.Key, (Func<Expr>)(() => entry.Value().Build(Both)), entry.Value().Duplicate));
+
+    /// <summary>
+    /// Every consumer of the walk selects the ONE declaration the nearest declaring level of a host-built chain holds,
+    /// on the synchronous and the asynchronous evaluator alike: each scenario runs with only its first and with only
+    /// its last declaration of the name.
     /// </summary>
     [Theory]
     [MemberData(nameof(ScenarioRoutes))]
-    public async Task HostChain_DuplicateInTheNearestDeclaringLevel_IsRefusedOnEveryRoute(string id, bool asyncTwin)
+    public async Task HostChain_TheNearestDeclaringLevelsDeclaration_IsSelectedOnEveryRoute(string id, bool asyncTwin)
     {
         // The async cache selects the twin for a host-built tree with no deferred modules.
         ValueTask<EvalResult<Result>> Run(Expr program) => asyncTwin
@@ -503,35 +470,17 @@ public class StructuralParentLookupTests
 
         var route = asyncTwin ? "async" : "sync";
         var scenario = Scenarios[id]();
-        if (scenario.Duplicate is not { } name)
-        {
-            var control = scenario.Build(Both);
-            AssertValue(scenario.Value!.Value, await Run(control), route);
-            return;
-        }
-
-        Assert.NotEqual(scenario.First!.Value, scenario.Last!.Value);
-        foreach (var (placement, expected) in new[] { (FirstOnly, scenario.First.Value), (LastOnly, scenario.Last.Value) })
+        foreach (var (placement, expected) in new[] { (FirstOnly, scenario.First), (LastOnly, scenario.Last) })
         {
             var selected = scenario.Build(placement);
             AssertValue(expected, await Run(selected), route);
         }
-
-        var duplicated = scenario.Build(Both);
-        AssertRefused(name, await Run(duplicated), route);
     }
 
     private static void AssertValue(int expected, EvalResult<Result> result, string route)
     {
         Assert.False(result.IsError, result.IsError ? $"{route}: {result.Error}" : null);
         Assert.Equal(new Result.Atom(expected), result.Value);
-    }
-
-    private static void AssertRefused(string name, EvalResult<Result> result, string route)
-    {
-        Assert.True(result.IsError, $"{route}: expected the duplicate refusal of '{name}', got {(result.IsError ? null : result.Value)}");
-        var refusal = Assert.IsType<EvalError.DuplicateProperty>(result.Error.UnwrapContext());
-        Assert.Equal(name, refusal.Name);
     }
 
     /// <summary>A property list that counts element reads, so an index build is observable.</summary>

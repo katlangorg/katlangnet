@@ -160,10 +160,12 @@ public static partial class Evaluator
 
     /// <summary>
     /// THE BODY ADMISSION: the refusals every reader of a non-builtin body makes before entering it,
-    /// in this order — a duplicate property (<see cref="FirstDuplicateProperty"/>), a clause family
-    /// read as a value without call arguments (<see cref="ConditionalValueAccessError"/>), and a user
-    /// algorithm without written output; <c>null</c> admits the body. A pure decision on the body that
-    /// moves no budget counter (a wide property list's verdict is only memoized per run). Each reader
+    /// in this order — a clause family read as a value without call arguments
+    /// (<see cref="ConditionalValueAccessError"/>), and a user algorithm without written output;
+    /// <c>null</c> admits the body. A pure decision on the body that moves no budget counter. It judges
+    /// no duplicate declaration: admission refuses a program in which any level declares a name twice
+    /// before any body is entered, and a body materialized later is checked where it is produced (THE
+    /// DUPLICATE NAME RULE, <see cref="DuplicatePropertyNames"/>). Each reader
     /// asks it before its one body entry: the output reader (<see cref="EvalAlgOutputPreparedCore"/>,
     /// after deferred materialization) and both row readers (<see cref="EvalAlgOutputSlots"/>,
     /// <see cref="EvalWhileVerdictSlots"/>), each after its bare builtin refusal; the bound user-body
@@ -172,40 +174,16 @@ public static partial class Evaluator
     /// after it binds the empty supply). Every async mirror asks it at the same point. An ordinary
     /// user call adds its own check first: it refuses a callee without written output before the
     /// bound body's admission (<see cref="EvalNeedUserSupplyCounted"/>, Lean
-    /// <c>evalNeedUserSupplyOutput</c>), so a callee with a duplicate property and no output reports
-    /// the missing output there. Lean:
-    /// <c>ActivatedBody.admissionError?</c>, asked through <c>ActivatedBody.check</c>. The context is
-    /// passed by reference, so the body-entry frames that ask (recursion spines) hold no copy of its
-    /// budget.
+    /// <c>evalNeedUserSupplyOutput</c>). Lean:
+    /// <c>ActivatedBody.admissionError?</c>, asked through <c>ActivatedBody.check</c>, whose duplicate
+    /// arm no admitted program reaches. The context is passed by reference, as the body-entry frames
+    /// that ask (recursion spines) hand theirs on.
     /// </summary>
     private static EvalError? OutputRowsAccessError(Algorithm alg, in EvalCtx ctx)
     {
-        if (FirstDuplicateProperty(alg, ctx.Budget) is { } duplicate)
-            return new EvalError.DuplicateProperty(duplicate.Name);
         if (ConditionalValueAccessError("conditional", alg) is { } conditionalError)
             return conditionalError;
         return alg is Algorithm.User { Output.Count: 0 } ? new EvalError.MissingOutput() : null;
-    }
-
-    /// <summary>
-    /// The runtime duplicate-property check of a body evaluation (Lean <c>Algorithm.findDuplicatePropName</c>,
-    /// total: <c>none</c> for a builtin or a family, whose property list is empty): host-API defense, since the
-    /// front end rejects a duplicate property before evaluation. Every evaluator site that enters a body asks
-    /// it here and refuses a body with a verdict as <see cref="EvalError.DuplicateProperty"/> of the verdict's
-    /// name. The verdict is the duplicating PROPERTY, never its name: a host-built list can hold nameless
-    /// properties, and a second one is a duplicate whose name is null, which a name-valued verdict could not
-    /// tell from "no duplicate" (<see cref="AlgorithmAccessors.FirstDuplicateProperty"/>). A short list keeps
-    /// the allocation-free pairwise scan; a wide one is decided once per run per list
-    /// (<see cref="PropertyBindingIndexCache.FirstDuplicate"/>), so repeated evaluation of a wide body builds no
-    /// name set per evaluation. Out of line, so the body-entry frames that ask it keep no scan state.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static Property? FirstDuplicateProperty(Algorithm alg, EvaluationBudget budget)
-    {
-        var properties = alg.Properties;
-        return properties.Count <= AlgorithmAccessors.LinearDuplicatePropertyScanLimit
-            ? AlgorithmAccessors.FirstDuplicateProperty(properties)
-            : budget.PropertyBindings.FirstDuplicate(properties);
     }
 
     /// <summary>

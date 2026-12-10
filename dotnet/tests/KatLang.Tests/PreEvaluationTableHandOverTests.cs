@@ -566,8 +566,11 @@ public class PreEvaluationTableHandOverTests(ITestOutputHelper output)
         // taking the guard's set and building no alias-reach table removes both. A coarse ratio.
         var source = "Inc(v) = v + 1\n" + string.Join(" + ", Enumerable.Repeat("Inc(0)", 201)) + "\n";
         Expr program = new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
-        Assert.Null(AstStructuralPreflight.CheckAdmittedProgram(program, Limit, Profile, out var facts));
+        // As a run's admission walks it: with the run's per-list verdict table, so the walk proves the duplicate name rule.
+        Assert.Null(AstStructuralPreflight.CheckAdmittedProgram(program, Limit, Profile, out var facts,
+            propertyBindings: new KatLang.Evaluation.PropertyBindingIndexCache()));
         Assert.True(facts.IsAliasFree);
+        Assert.True(facts.DeclaresEachNameOnce);
         var nodes = facts.NodeCount;
         Assert.False(DeferredModuleRegion.RequiresAsyncEvaluationCounting(program, out _, new PreEvaluationTables()));
         var guardSet = new HashSet<object>(GraphNodes(program), ReferenceEqualityComparer.Instance);
@@ -577,7 +580,8 @@ public class PreEvaluationTableHandOverTests(ITestOutputHelper output)
         {
             var tables = new PreEvaluationTables();
             tables.HandOver(guardSet);
-            _ = AlgorithmValidation.FindFirstPreEvaluationViolation(program, observations: null, nodes, tables, facts.IsAliasFree);
+            _ = AlgorithmValidation.FindFirstPreEvaluationViolation(program, observations: null, nodes, tables, facts.IsAliasFree,
+                declaresEachNameOnce: facts.DeclaresEachNameOnce);
         });
         output.WriteLine($"nodes={nodes} validation walk sized {sized} -> handed over, alias-free {handedOver}");
         Assert.True(handedOver * 3 < sized, $"validation walk {sized} -> {handedOver}");

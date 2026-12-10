@@ -327,14 +327,9 @@ public static partial class Evaluator
     }
 
     // The structural half of the head's lexical lookup from the callee's activation (LookupLexicalStructural):
-    // the callee's own properties, then each parent level's, through the run's property index. A level that
-    // declares the head twice gives its first declaration here, but the call refuses that head before it uses
-    // the slot (the callee's own level at body admission, a parent level at the lookup: DuplicateProperty), so
-    // the first match is never contradicted by a dispatch that passes the cell on
-    // (PerSiteInvocationPlanRetentionTests.DuplicatedBuiltinHead_IsRefusedBeforeItsSlotIsUsed_AsInFullRetention).
-    // A dot head never comes here: its slot stays transport, and a receiver that declares the head's member twice
-    // is refused before the call is dispatched (LookupMemberNotingRepeat;
-    // PerSiteInvocationPlanRetentionTests.DuplicatedDotHead_KeepsItsSlotTransport_AndIsRefusedBeforeDispatch).
+    // the callee's own properties, then each parent level's, through the run's property index. Each level
+    // declares a name once (THE DUPLICATE NAME RULE: admission refuses any other program), so the match is the
+    // declaration the call's own lookup selects. A dot head never comes here: its slot stays transport.
     private static bool ResolvesStructurallyToValueBuiltin(Algorithm.User callee, string head, EvaluationBudget budget)
     {
         var work = budget.TransportAnalysisWork;

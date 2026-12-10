@@ -604,9 +604,9 @@ public sealed class KatLangError
                 Text($"All branches of conditional algorithm '{e.AlgorithmName}' must have the same top-level output arity. " +
                 $"Expected {e.Expected} (from first branch), but a branch has output arity {e.Actual}"),
             // Both are ordinarily caught by the front end (DiagnosticCode.DuplicateProperty /
-            // DuplicateBranchPattern) and reach the evaluator only from host-built trees; the
-            // former catch-all rendered them as the record's ToString().
-            EvalError.DuplicateProperty e => Text($"Property '{e.Name}' is already defined"),
+            // DuplicateBranchPattern) and reach the evaluator only from host-built trees. A duplicate
+            // property is refused at admission with the parser's own message.
+            EvalError.DuplicateProperty e => Text($"Property '{e.Name}' is already defined."),
             EvalError.DuplicateBranchPattern => "Duplicate branch pattern",
             EvalError.ExplicitParametersRequireOutput => AlgorithmValidation.ExplicitParametersRequireOutputMessage,
             EvalError.MissingOutput => FormatGenericMissingOutput(renderFragment),

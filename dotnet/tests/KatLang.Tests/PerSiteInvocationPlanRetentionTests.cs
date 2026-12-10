@@ -233,15 +233,15 @@ public class PerSiteInvocationPlanRetentionTests
     }
 
     /// <summary>
-    /// With two declarations of <c>count</c>, B9's prediction follows the first. The value builtin leaves
-    /// <c>Step(0)</c> an ordinary cell and the loop builtin retains its plan. Either order gives
-    /// <see cref="EvalError.DuplicateProperty"/> before dispatch uses the cell. An entered callee refuses
-    /// its own duplicate on entry and a pre-wired parent's duplicate at lookup.
+    /// With two declarations of <c>count</c> in one level, the value builtin and the loop builtin, B9 would have to
+    /// predict the head from one of them. No prediction is made: admission refuses the program with
+    /// <see cref="EvalError.DuplicateProperty"/> (the duplicate name rule) before the run chooses its retention or builds
+    /// a plan, in either order, for the callee's own level and for a pre-wired parent's alike.
     /// </summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task DuplicatedBuiltinHead_IsRefusedBeforeItsSlotIsUsed_AsInFullRetention(bool valueBuiltinFirst)
+    public async Task DuplicatedBuiltinHead_IsRefusedAtAdmission_BeforeAnyPlanIsBuilt(bool valueBuiltinFirst)
     {
         Property[] Twice()
         {
@@ -279,26 +279,26 @@ public class PerSiteInvocationPlanRetentionTests
         foreach (var build in new Func<HostOperations, Expr>[] { OwnLevel, HostLevel })
         foreach (var engine in Engines)
         {
-            var (production, oracle) = await Compare(build, engine);
+            var (production, oracle) = await Compare(build, engine, expectPerSite: false);
             Assert.StartsWith($"err {KatLangErrorCode.DuplicateProperty}: ", production.Value, StringComparison.Ordinal);
             Assert.Contains("count", production.Value, StringComparison.Ordinal);
-            Assert.Equal(1, oracle.Plans);
-            Assert.Equal(production.PerSite && valueBuiltinFirst ? 0 : 1, production.Plans);
+            Assert.Equal(0, oracle.Plans);
+            Assert.Equal(0, production.Plans);
         }
     }
 
     /// <summary>
-    /// A DOT head is no resolved builtin head: B9 keeps its slot transport whatever the receiver declares. So with
-    /// <c>F(s) = Lib.count(s)</c> over a host-built <c>Lib</c> (never entered) that declares <c>count</c> as the value
-    /// builtin and as the loop builtin, <c>Step(0)</c> stays a plan in either order, exactly as under full retention, and
-    /// the member selection is refused with <see cref="EvalError.DuplicateProperty"/> before dispatch uses the slot (THE
-    /// DUPLICATE REFUSAL OF A DIRECT MEMBER SELECTION): no prediction can disagree with a dispatch. With one declaration
-    /// the dispatch is the declared builtin's, as under full retention.
+    /// A DOT head is no resolved builtin head: B9 keeps its slot transport whatever the receiver declares. With
+    /// <c>F(s) = Lib.count(s)</c> over a host-built <c>Lib</c> (never entered) that declares <c>count</c> once, the
+    /// dispatch is the declared builtin's, as under full retention. A <c>Lib</c> that declares <c>count</c> as the value
+    /// builtin and as the loop builtin never reaches a dispatch: admission refuses the program with
+    /// <see cref="EvalError.DuplicateProperty"/> (the duplicate name rule) before any plan is built, in either order, so
+    /// no prediction can disagree with a dispatch.
     /// </summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task DuplicatedDotHead_KeepsItsSlotTransport_AndIsRefusedBeforeDispatch(bool valueBuiltinFirst)
+    public async Task DuplicatedDotHead_IsRefusedAtAdmission_AndASingleHeadKeepsItsSlotTransport(bool valueBuiltinFirst)
     {
         static Property Value() => new("count", new Algorithm.Builtin(BuiltinId.@count), IsPublic: true);
         static Property Loop() => new("count", new Algorithm.Builtin(BuiltinId.@while), IsPublic: true);
@@ -325,11 +325,11 @@ public class PerSiteInvocationPlanRetentionTests
 
         foreach (var engine in Engines)
         {
-            var (production, oracle) = await Compare(Build(valueBuiltinFirst ? [Value(), Loop()] : [Loop(), Value()]), engine);
+            var (production, oracle) = await Compare(Build(valueBuiltinFirst ? [Value(), Loop()] : [Loop(), Value()]), engine, expectPerSite: false);
             Assert.StartsWith($"err {KatLangErrorCode.DuplicateProperty}: ", production.Value, StringComparison.Ordinal);
             Assert.Contains("count", production.Value, StringComparison.Ordinal);
-            Assert.Equal(1, oracle.Plans);
-            Assert.Equal(1, production.Plans);
+            Assert.Equal(0, oracle.Plans);
+            Assert.Equal(0, production.Plans);
 
             // One declaration. With only the value builtin no META builtin is reachable, so the run retains no plan (J7).
             var (single, singleOracle) = await Compare(Build(valueBuiltinFirst ? Value() : Loop()), engine, expectPerSite: !valueBuiltinFirst);

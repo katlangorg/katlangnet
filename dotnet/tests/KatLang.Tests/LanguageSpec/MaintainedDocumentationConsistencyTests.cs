@@ -718,6 +718,16 @@ public class MaintainedDocumentationConsistencyTests
             @"\bElaboratedPrograms\b|\bcompilerOutput\b|\bpreserves?\s+(?:its\s+own\s+)?(?:context-specific\s+)?compiler\s+(?:output|rewrites)\b|\bexempts?\s+(?:its\s+own\s+)?(?:front-end|compiler)\s+output\b",
             "the source engine's compiler output exempt from the algorithm body rule (superseded by the owner decision of 2026-12-09, option 2: each elaboration that changes a written body holds its own declaration identity, linked to the written declaration)"
         },
+        // THE DUPLICATE NAME RULE (owner decision of 2026-12-10, option A-1): admission refuses a submitted program in
+        // which any level declares a name twice, and no lookup judges a duplicate or chooses between two declarations of
+        // a name. So no current text names the removed C# repeat-noting lookups or the parent search's `duplicated`
+        // verdict, says that a child or a dot edge reports the duplicate at its lookup, or that both evaluators refuse a
+        // lookup or a selection for it. Lean keeps its lookups' verdicts as arms no admitted program is expected to
+        // reach, and the Lean texts that describe those arms are not these shapes.
+        {
+            @"\bLookup(?:Member)?NotingRepeat\b|\bduplicated`?\s+verdict\s+of\b|\ba\s+child\s+reports\s+`?DuplicateProperty\b|\brefuses\s+a\s+name\s+its\s+nearest\s+declaring\s+level\s+declares\s+twice\b|\bboth\s+evaluators\s+refuse\s+(?:that\s+lookup|the\s+selection)\b|\bC#'s\s+one\s+walk\s+that\s+notes\s+the\s+duplicate\b",
+            "a duplicate refused by a lookup (the parent search, a dot edge or an `open` target's step) in C# or in both evaluators (superseded by the owner decision of 2026-12-10, option A-1: admission refuses a program in which any level declares a name twice, and no C# lookup judges a duplicate)"
+        },
     };
 
     [Theory]

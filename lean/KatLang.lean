@@ -3518,6 +3518,194 @@ namespace Algorithm
             else go rest (n :: seen)
       go names []
 
+  /-- The order `namesAreDistinct` sorts names by. -/
+  def duplicateNameOrder (a b : Ident) : Bool := decide (a ≤ b)
+
+  /-- Whether no two neighbours of a list of names are equal. -/
+  def adjacentNamesDiffer : List Ident -> Bool
+    | a :: b :: rest => a != b && adjacentNamesDiffer (b :: rest)
+    | _ => true
+
+  /-- Whether no name occurs twice in the list, decided over a sorted copy: about `n * log n`
+      comparisons for `n` names. -/
+  def namesAreDistinct (names : List Ident) : Bool :=
+    adjacentNamesDiffer (names.mergeSort duplicateNameOrder)
+
+  /-- A length between `lo` and `hi`, found by halving. When the first `lo` names are pairwise
+      different and the first `hi` are not, the first `j` names of the answer `j` are pairwise
+      different and the first `j + 1` are not, so the name at position `j` is the list's first
+      repeated one. Nothing is proved about the search: `firstDuplicateNameAt` checks what it
+      finds. -/
+  def distinctPrefixLength (names : List Ident) : Nat -> Nat -> Nat -> Nat
+    | 0, lo, _ => lo
+    | fuel + 1, lo, hi =>
+        if hi ≤ lo + 1 then lo
+        else
+          let mid := (lo + hi) / 2
+          if namesAreDistinct (names.take mid) then distinctPrefixLength names fuel mid hi
+          else distinctPrefixLength names fuel lo mid
+
+  /-- The first repeated name of `names`, given the position where it is expected: the name there
+      when the names before it are pairwise different and hold it, and the ordered scan's answer
+      otherwise. Equal to `firstDuplicateName names` at every position
+      (`firstDuplicateNameAt_eq`). -/
+  def firstDuplicateNameAt (names : List Ident) (position : Nat) : Option Ident :=
+    match names.drop position with
+    | name :: _ =>
+        if namesAreDistinct (names.take position) && (names.take position).elem name then some name
+        else findDuplicatePropName.firstDuplicateName names
+    | [] => findDuplicatePropName.firstDuplicateName names
+
+  /-- `findDuplicatePropName.firstDuplicateName` as compiled code runs it
+      (`firstDuplicateName_eq_sorted`): about `n * log n` name comparisons for a list that repeats
+      no name (`namesAreDistinct`), and that many once for every halving of the search for the first
+      repeated name of a list that repeats one. The scan of `firstDuplicateName` compares every
+      name with all the names before it, which is quadratic work, and THE DUPLICATE NAME RULE asks
+      every level of a submitted tree, read by the run or not (`duplicateNameViolation?`). An
+      optimization only: the model's definition is `firstDuplicateName`, every theorem is about it,
+      and no answer changes. C#: `DuplicateNameScan`, linear over a table of name keys. -/
+  def firstDuplicateNameSorted (names : List Ident) : Option Ident :=
+    if namesAreDistinct names then none
+    else firstDuplicateNameAt names (distinctPrefixLength names names.length 0 names.length)
+
+  theorem duplicateNameOrder_trans (a b c : Ident)
+      (hab : duplicateNameOrder a b = true) (hbc : duplicateNameOrder b c = true) :
+      duplicateNameOrder a c = true := by
+    unfold duplicateNameOrder at *
+    exact decide_eq_true (String.le_trans (of_decide_eq_true hab) (of_decide_eq_true hbc))
+
+  theorem duplicateNameOrder_total (a b : Ident) :
+      (duplicateNameOrder a b || duplicateNameOrder b a) = true := by
+    unfold duplicateNameOrder
+    cases String.le_total a b with
+    | inl h => rw [decide_eq_true h]; rfl
+    | inr h => rw [decide_eq_true h, Bool.or_true]
+
+  /-- The ordered scan finds nothing in names that are pairwise different and not yet seen. -/
+  theorem firstDuplicateName_go_of_nodup : ∀ (rest seen : List Ident),
+      rest.Nodup → (∀ x, x ∈ rest → x ∉ seen) →
+      findDuplicatePropName.firstDuplicateName.go rest seen = none
+    | [], _, _, _ => rfl
+    | n :: rest, seen, hnodup, hfresh => by
+      have hn : seen.elem n = false := by
+        cases h : seen.elem n with
+        | false => rfl
+        | true => exact absurd (List.elem_iff.mp h) (hfresh n List.mem_cons_self)
+      unfold findDuplicatePropName.firstDuplicateName.go
+      rw [hn]
+      have hsplit := List.nodup_cons.mp hnodup
+      apply firstDuplicateName_go_of_nodup rest (n :: seen) hsplit.2
+      intro x hx hmem
+      cases List.mem_cons.mp hmem with
+      | inl heq => exact hsplit.1 (heq ▸ hx)
+      | inr hseen => exact hfresh x (List.mem_cons_of_mem _ hx) hseen
+
+  /-- A sorted list whose neighbours differ holds no name twice. -/
+  theorem nodup_of_adjacentNamesDiffer : ∀ (l : List Ident),
+      l.Pairwise (fun a b => duplicateNameOrder a b = true) → adjacentNamesDiffer l = true → l.Nodup
+    | [], _, _ => List.nodup_nil
+    | [_], _, _ => List.nodup_cons.mpr ⟨List.not_mem_nil, List.nodup_nil⟩
+    | a :: b :: rest, hsorted, hadjacent => by
+      have hsplit := List.pairwise_cons.mp hsorted
+      simp only [adjacentNamesDiffer, Bool.and_eq_true, bne_iff_ne, ne_eq] at hadjacent
+      have htail : (b :: rest).Nodup :=
+        nodup_of_adjacentNamesDiffer (b :: rest) hsplit.2 hadjacent.2
+      have hle : a ≤ b :=
+        of_decide_eq_true (hsplit.1 b List.mem_cons_self : decide (a ≤ b) = true)
+      apply List.nodup_cons.mpr
+      refine ⟨?_, htail⟩
+      intro hmem
+      cases List.mem_cons.mp hmem with
+      | inl heq => exact hadjacent.1 heq
+      | inr hrest =>
+        have hba : b ≤ a :=
+          of_decide_eq_true ((List.pairwise_cons.mp hsplit.2).1 a hrest : decide (b ≤ a) = true)
+        exact hadjacent.1 (String.le_antisymm hle hba)
+
+  /-- `namesAreDistinct` is sound: a list it accepts holds no name twice. -/
+  theorem nodup_of_namesAreDistinct (names : List Ident) (h : namesAreDistinct names = true) :
+      names.Nodup :=
+    (List.mergeSort_perm names duplicateNameOrder).nodup_iff.mp
+      (nodup_of_adjacentNamesDiffer _
+        (List.pairwise_mergeSort (le := duplicateNameOrder)
+          duplicateNameOrder_trans duplicateNameOrder_total names) h)
+
+  /-- The ordered scan finds no repeated name in a list `namesAreDistinct` accepts. -/
+  theorem firstDuplicateName_of_namesAreDistinct (names : List Ident)
+      (h : namesAreDistinct names = true) :
+      findDuplicatePropName.firstDuplicateName names = none :=
+    firstDuplicateName_go_of_nodup names [] (nodup_of_namesAreDistinct names h)
+      (fun _ _ hseen => nomatch hseen)
+
+  /-- The ordered scan answers the first name that follows pairwise different, unseen names and is
+      one of them or already seen. -/
+  theorem firstDuplicateName_go_append : ∀ (pre seen : List Ident) (name : Ident) (post : List Ident),
+      pre.Nodup → (∀ x, x ∈ pre → x ∉ seen) → (name ∈ pre ∨ name ∈ seen) →
+      findDuplicatePropName.firstDuplicateName.go (pre ++ name :: post) seen = some name
+    | [], seen, name, post, _, _, hname => by
+      have hseen : seen.elem name = true := by
+        cases hname with
+        | inl h => exact nomatch h
+        | inr h => exact List.elem_iff.mpr h
+      show findDuplicatePropName.firstDuplicateName.go (name :: post) seen = some name
+      unfold findDuplicatePropName.firstDuplicateName.go
+      rw [hseen]
+      all_goals rfl
+    | n :: pre, seen, name, post, hnodup, hfresh, hname => by
+      have hn : seen.elem n = false := by
+        cases h : seen.elem n with
+        | false => rfl
+        | true => exact absurd (List.elem_iff.mp h) (hfresh n List.mem_cons_self)
+      show findDuplicatePropName.firstDuplicateName.go (n :: (pre ++ name :: post)) seen = some name
+      unfold findDuplicatePropName.firstDuplicateName.go
+      rw [hn]
+      have hsplit := List.nodup_cons.mp hnodup
+      apply firstDuplicateName_go_append pre (n :: seen) name post hsplit.2
+      · intro x hx hmem
+        cases List.mem_cons.mp hmem with
+        | inl heq => exact hsplit.1 (heq ▸ hx)
+        | inr hseen => exact hfresh x (List.mem_cons_of_mem _ hx) hseen
+      · cases hname with
+        | inl h =>
+          cases List.mem_cons.mp h with
+          | inl heq => exact Or.inr (heq ▸ List.mem_cons_self)
+          | inr hpre => exact Or.inl hpre
+        | inr h => exact Or.inr (List.mem_cons_of_mem _ h)
+
+  /-- Whatever position it is given, `firstDuplicateNameAt` answers what the ordered scan answers:
+      it trusts the position only after checking it. -/
+  theorem firstDuplicateNameAt_eq (names : List Ident) (position : Nat) :
+      firstDuplicateNameAt names position = findDuplicatePropName.firstDuplicateName names := by
+    unfold firstDuplicateNameAt
+    cases hdrop : names.drop position with
+    | nil => rfl
+    | cons name post =>
+      show (if (namesAreDistinct (names.take position) && (names.take position).elem name) = true
+          then some name else findDuplicatePropName.firstDuplicateName names)
+        = findDuplicatePropName.firstDuplicateName names
+      cases hcheck : (namesAreDistinct (names.take position) && (names.take position).elem name) with
+      | false => rfl
+      | true =>
+        have hboth := Bool.and_eq_true_iff.mp hcheck
+        have hfound := firstDuplicateName_go_append (names.take position) [] name post
+          (nodup_of_namesAreDistinct _ hboth.1) (fun _ _ hseen => nomatch hseen)
+          (Or.inl (List.elem_iff.mp hboth.2))
+        have hsplit : names.take position ++ name :: post = names := by
+          rw [← hdrop]
+          exact List.take_append_drop position names
+        rw [hsplit] at hfound
+        exact hfound.symm
+
+  /-- Compiled code decides a level's repeated name through the sorted test. The two functions are
+      equal, so this changes work only. -/
+  @[csimp] theorem firstDuplicateName_eq_sorted :
+      @findDuplicatePropName.firstDuplicateName = @firstDuplicateNameSorted := by
+    funext names
+    unfold firstDuplicateNameSorted
+    cases h : namesAreDistinct names with
+    | true => exact firstDuplicateName_of_namesAreDistinct names h
+    | false => exact (firstDuplicateNameAt_eq names _).symm
+
   /-- Check whether the branch list of an Algorithm.conditional contains
       match-equivalent patterns.  Returns `true` if a duplicate is found.
       This enforces the unique branch pattern invariant. -/
@@ -3573,7 +3761,7 @@ inductive AlgorithmBodyField where
     differing field of an alias declaration field conflict, the shared property identity and the
     two property names of a property identity conflict, the owner declaration of an owner view
     conflict or an owner view open conflict (`PropertyIdentity.label`), the differing part of an
-    algorithm body conflict, the label and the two
+    algorithm body conflict, the repeated name of a duplicate property, the label and the two
     counts of a clause-family arity mismatch, and the written name of an alias target
     (`openExprName`).
 
@@ -3590,6 +3778,9 @@ inductive AlgorithmBodyField where
     open lists. The algorithm body case of that decision, `algorithmBodyConflict`, is not Lean-only:
     a C# record copy keeps its declaration whatever body it is given, so C# refuses it too
     (`AlgorithmBodyConflict`, `AlgorithmDeclarationBodies`).
+    The duplicate name case, `duplicateProperty` (owner decision of 2026-12-10, option A-1), refuses a
+    tree in which any declaration level declares a name twice (`duplicateNameViolation?`); C# refuses
+    it too (`PreEvaluationAstViolation.DuplicateProperty`, `DuplicatePropertyNames`).
     The four internal step cases refuse a tree that holds an internal pipeline step
     (`internalStepViolation?`, `Expr.holdsBuiltin`): `internalMaterializer` the materializer
     (`Builtin.materializedBuiltin`), `internalMapElement` the map element step (`mappedBuiltin`),
@@ -3630,6 +3821,9 @@ inductive AdmissionViolation where
   /-- Two standalone algorithms of one declaration identity whose written bodies differ (owner decision
       of 2026-12-08, option 4): the first part that differs. C#: `AlgorithmBodyConflict`. -/
   | algorithmBodyConflict (field : AlgorithmBodyField)
+  /-- A declaration level that declares one name more than once (owner decision of 2026-12-10, option
+      A-1): the first repeated name of the first such level. C#: `DuplicateProperty`. -/
+  | duplicateProperty (name : Ident)
   /-- A program that holds the internal materializer `materializedBuiltin` anywhere (Lean-only). -/
   | internalMaterializer
   /-- A tree that holds the internal map element step `mappedBuiltin` anywhere (Lean-only). -/
@@ -4589,21 +4783,22 @@ def declaresMoreThanOnce (ps : List PropDef) (k : Ident) : Bool :=
   | _ :: _ :: _ => true
   | _ => false
 
-/-- THE DUPLICATE REFUSAL OF THE STRUCTURAL PARENT SEARCH (owner decision 2026-12-05, option 2 of
-    the mutation campaign's gap G3). The parser refuses a second declaration of a name in one scope
-    (`DuplicateProperty`) and the body admission refuses a body that declares a name twice when the
-    body is entered (`ActivatedBody.admissionError?`), but a child can look a name up through a level
-    whose body is never entered: a host-built tree read through a route that does not enter it. When
-    the NEAREST level of the chain `sc` that declares `name` (`parentProperty?`) declares it more than
-    once, a lookup that consumes the walk's selection reports `duplicateProperty name` instead of
-    selecting either declaration, since selecting one would make the other unreachable on that route.
-    The judgment is local to the requested name and that level: a unique declaration in a nearer level
+/-- THE DUPLICATE VERDICT OF THE STRUCTURAL PARENT SEARCH. When the NEAREST level of the chain `sc`
+    that declares `name` (`parentProperty?`) declares it more than once, a lookup that consumes the
+    walk's selection reports `duplicateProperty name` instead of selecting either declaration. The
+    judgment is local to the requested name and that level: a unique declaration in a nearer level
     still shadows every farther one, duplicates included, and a duplicate of another name in the
     declaring level refuses nothing. The walk, its selection and the level it returns for a
     successful lookup are unchanged. A pure decision that evaluates nothing. Asked by the value read's
     parent half (`lookupLexicalPropertyRaw`), by an `open` target's head (`openTargetHeadDuplicate?`,
     in `resolveOpen`) and by a static reference's head in an open target's structure
-    (`openStructure`). C#: the `duplicated` verdict of `Evaluator.TryFindParentProperty`. -/
+    (`openStructure`).
+
+    NO ADMITTED PROGRAM IS EXPECTED TO MEET IT (owner decision of 2026-12-10, option A-1): the public
+    admission check refuses every tree in which a level declares a name twice
+    (`duplicateNameViolation?`), so a run should reach these lookups over duplicate-free levels only;
+    that is not proved (ledger E-6). The verdict remains because the proof layer of ledger row E-29
+    states it (`KatLangArityLaws/ParentPropertyLookup.lean`). C# has no counterpart. -/
 def parentPropertyDuplicate? (sc : ScopeCtx) (name : Ident) : Option Error :=
   match parentProperty? sc name with
   | some (level, _) =>
@@ -4611,24 +4806,26 @@ def parentPropertyDuplicate? (sc : ScopeCtx) (name : Ident) : Option Error :=
       else none
   | none => none
 
-/-- THE DUPLICATE REFUSAL OF A DIRECT MEMBER SELECTION (owner decision 2026-12-07, option 2). A dot
-    edge `X.M` selects `M` by the receiver's own declarations (`Algorithm.lookupPropDefAny?`, the FIRST
-    of the name), and that route never enters `X`'s body, so neither the parser's refusal of a second
-    declaration in one scope nor the body admission (`ActivatedBody.admissionError?`) has judged a
-    receiver that declares `M` twice: a host-built tree. When the receiver does, every consumer of the
-    selection reports `duplicateProperty M` instead of using either declaration — before the selected
-    member's access is judged (`admitMember?`), before anything is evaluated or published and before a
-    miss route (an intrinsic or the extension fallback) is taken: the dot decision (`selectDotEdge`),
-    the receiver navigation (`EvalBody.resolveDotReceiver?`), the callable projection
-    (`EvalBody.projectNeedStructuralMember`) and the static alias path walk (`aliasStepNavigateWith`).
-    An `open` target's member steps ask it too (owner decision 2026-12-09, option 1): a dotted step of
-    the target (`resolveAlgForOpen`) before its builtin, visibility and access checks, and a step of a
-    crossed reference's static path (`openNavigateWith`) before its access check, so no `.Algorithm`
-    runtime link is taken for a duplicated name. The judgment is local to the requested name: a
-    duplicate of another name refuses nothing, and the selection of a unique member is unchanged. A
-    pure decision that evaluates nothing. Frozen layers: `KatLangArityLaws/DotMemberDuplicateRefusal.lean`
-    (the dot route) and `KatLangArityLaws/OpenStepDuplicateRefusal.lean` (the `open` target's steps).
-    C#: the `duplicated` verdict of `Evaluator.LookupMemberNotingRepeat`. -/
+/-- THE DUPLICATE VERDICT OF A DIRECT MEMBER SELECTION. A dot edge `X.M` selects `M` by the receiver's
+    own declarations (`Algorithm.lookupPropDefAny?`, the FIRST of the name). When the receiver declares
+    `M` more than once, every consumer of the selection reports `duplicateProperty M` instead of using
+    either declaration — before the selected member's access is judged (`admitMember?`), before
+    anything is evaluated or published and before a miss route (an intrinsic or the extension fallback)
+    is taken: the dot decision (`selectDotEdge`), the receiver navigation
+    (`EvalBody.resolveDotReceiver?`), the callable projection (`EvalBody.projectNeedStructuralMember`)
+    and the static alias path walk (`aliasStepNavigateWith`). An `open` target's member steps ask it
+    too: a dotted step of the target (`resolveAlgForOpen`) before its builtin, visibility and access
+    checks, and a step of a crossed reference's static path (`openNavigateWith`) before its access
+    check, so no `.Algorithm` runtime link is taken for a duplicated name. The judgment is local to the
+    requested name: a duplicate of another name refuses nothing, and the selection of a unique member
+    is unchanged. A pure decision that evaluates nothing.
+
+    NO ADMITTED PROGRAM IS EXPECTED TO MEET IT (owner decision of 2026-12-10, option A-1): the public
+    admission check refuses every tree in which a level declares a name twice
+    (`duplicateNameViolation?`); that no run reaches it is not proved (ledger E-6). The verdict
+    remains because the frozen layers `KatLangArityLaws/DotMemberDuplicateRefusal.lean` (the dot
+    route) and `KatLangArityLaws/OpenStepDuplicateRefusal.lean` (the `open` target's steps) state it
+    (ledger row E-39). C# has no counterpart. -/
 def memberDuplicate? (receiver : Algorithm) (name : Ident) : Option Error :=
   if declaresMoreThanOnce (Algorithm.props receiver) name then some (Error.duplicateProperty name) else none
 
@@ -7311,7 +7508,11 @@ namespace ActivatedBody
     (`duplicateProperty`), a clause family read as a value (`conditionalValueAccessError?`), a user
     body without written output (`missingOutput`); `none` admits the body. A PURE function of the
     body: it reads and writes no evaluator state, so its answer never depends on the state in which
-    a reader asks. C#: `Evaluator.OutputRowsAccessError`. -/
+    a reader asks. No body of an admitted program is expected to take the duplicate arm (owner
+    decision of 2026-12-10, option A-1: the public admission check refuses the tree first,
+    `duplicateNameViolation?`; not proved, ledger E-6); it remains because the proof layers of ledger
+    rows E-27 and E-34 state it (`KatLangArityLaws/BodyAdmissionDecision.lean`). C#:
+    `Evaluator.OutputRowsAccessError`, which makes the other two checks. -/
 def admissionError? (a : Algorithm) : Option Error :=
   match a.findDuplicatePropName with
   | some n => some (Error.duplicateProperty n)
@@ -7998,10 +8199,9 @@ def openStructureFuel (a : Algorithm) : Nat :=
     (ledger R-1, the `open`-target rule): each receiver's own, then the step's (`openAdmissionOf` over
     the evidence of the step's admission, `admitMember?`), then the rest of the path's — the order the
     walk makes its checks in; a prefix checked before an `.Algorithm` end still counts. A member the
-    receiver declares more than once is refused before its admission (`memberDuplicate?`, the duplicate
-    refusal of a direct member selection, which the owner decision of 2026-12-09, option 1, extends to an
-    `open` target's steps), so it never ends the walk as an `.Algorithm` runtime link. C#: the navigation
-    loop of `Evaluator.OpenStructure`. (A block head is spelled by each engine's renderer —
+    receiver declares more than once is refused before its admission (`memberDuplicate?`, a verdict no
+    admitted program meets), so it never ends the walk as an `.Algorithm` runtime link. C#: the
+    navigation loop of `Evaluator.OpenStructure`. (A block head is spelled by each engine's renderer —
     `(inline library)` here, `{...}` in C# — at every navigation site; the object description is a
     rendered description, `docs/design/differential-observations.md`.) -/
 def openNavigateWith (structureOf : Algorithm → EvalM (Algorithm × List OpenAdmission)) (ctx : EvalCtx)
@@ -8042,10 +8242,11 @@ def openNavigateWith (structureOf : Algorithm → EvalM (Algorithm × List OpenA
     whose nearest declaring level declares it more than once is refused with `duplicateProperty`
     (`parentPropertyDuplicate?` over the walk `lookupLexicalDirect` is, from the reference's own level:
     `lookupLexicalDirect_eq_walk`), and so is a member step whose receiver declares the member more than
-    once (`openNavigateWith`, `memberDuplicate?`). C#: `Evaluator.OpenStructure`, whose
-    `LookupLexicalDirect` walks once and notes the duplicate; the two head checks are one function, and
-    this walk equals the walk over C#'s (`KatLangArityLaws/OpenStructureHeadCheck.lean`,
-    `openStructure_eq_noting`, with its boundary). -/
+    once (`openNavigateWith`, `memberDuplicate?`). No admitted program is expected to meet either
+    refusal (`duplicateNameViolation?`). C#: `Evaluator.OpenStructure`, whose `LookupLexicalDirect` walks once
+    and carries no duplicate verdict. `KatLangArityLaws/OpenStructureHeadCheck.lean` states this walk
+    over a head step that notes the duplicate while it walks (`openStructure_eq_noting`, with its
+    boundary). -/
 def openStructure : Nat → EvalCtx → Algorithm → EvalM (Algorithm × List OpenAdmission)
   | 0, _, a =>
       match a with
@@ -8121,7 +8322,7 @@ def openStructure : Nat → EvalCtx → Algorithm → EvalM (Algorithm × List O
     admits nothing.
 
     A dotted step whose receiver declares the member more than once is refused with
-    `duplicateProperty` for the member (`memberDuplicate?`, owner decision 2026-12-09, option 1), as a
+    `duplicateProperty` for the member (`memberDuplicate?`, a verdict no admitted program is expected to meet), as a
     direct dot selection of it is, before the builtin, visibility and access checks: neither
     declaration is selected. Frozen layer: `KatLangArityLaws/OpenStepDuplicateRefusal.lean`. C#:
     `Evaluator.ResolveOpenPropAccess`. -/
@@ -8206,7 +8407,7 @@ def Expr.openTargetHead : Expr → Expr
   | .dotMember receiver _ _ none => receiver.openTargetHead
   | e => e
 
-/-- THE DUPLICATE REFUSAL AT AN `open` TARGET'S HEAD (owner decision 2026-12-05): a name head
+/-- THE DUPLICATE VERDICT AT AN `open` TARGET'S HEAD: a name head
     resolves through the structural parent search from the current head's scope in context, as
     `resolveAlgForOpen`'s `.resolve` arm resolves it (`lookupInParentsDirect (scopeInContext a ctx) n`),
     and when the nearest declaring level declares that name more than once the target is refused
@@ -8215,7 +8416,10 @@ def Expr.openTargetHead : Expr → Expr
     (`Expr.openTargetHead`), so the refusal is the one that step would report, before anything else is
     resolved. It was placed here while `resolveAlgForOpen` was the frozen E-30 layer's subject; that layer
     is now stated over the frozen copy `historicalResolveAlgForOpen` (`OpenStepDuplicateRefusal.lean`), and
-    the `.resolve` arm is unchanged. C#: the `.Resolve` arm of `Evaluator.ResolveAlgForOpen`. -/
+    the `.resolve` arm is unchanged. No admitted program is expected to meet this verdict (owner
+    decision of 2026-12-10, option A-1; `duplicateNameViolation?`; not proved, ledger E-6); it remains
+    because the proof layers of ledger row E-29 state it (`KatLangArityLaws/OpenTargetHeadPrecheck.lean`,
+    `KatLangArityLaws/OpenStructureHeadCheck.lean`). C# has no counterpart. -/
 def openTargetHeadDuplicate? (e : Expr) (ctx : EvalCtx) : Option Error :=
   match e.openTargetHead, ctx.callStack with
   | .resolve n, a :: _ => parentPropertyDuplicate? (scopeInContext a ctx) n
@@ -8448,8 +8652,8 @@ def lookupOpenPropertiesInChain (a : Algorithm) (name : Ident)
     admissions (`ResolvedProperty.openAdmissions`) and the provided member's (ledger R-1);
     this lookup itself reads and writes no state (`MemberSettled.sf_lookupLexicalPropertyRaw`).
     A parent-chain selection whose declaring level declares the name more than once is refused
-    with `duplicateProperty` (`parentPropertyDuplicate?`), before any open is consulted.
-    C#: `Evaluator.LookupLexicalRaw`. -/
+    with `duplicateProperty` (`parentPropertyDuplicate?`, a verdict no admitted program is expected to meet), before
+    any open is consulted. C#: `Evaluator.LookupLexicalRaw`. -/
 def lookupLexicalPropertyRaw (a : Algorithm) (name : Ident) (ctx : EvalCtx)
     : EvalM ResolvedProperty := do
   match Algorithm.lookupPropDefAny? a name with
@@ -8558,7 +8762,7 @@ theorem lookupLexicalPropertyNoted_unmarked (a : Algorithm) (name : Ident) (ctx 
     `structureOf`, each declared member wired to it and admitted from the site (`admitMember?`), whose
     evidence the step's input read records (`noteMemberAccess`), the binding of the last member
     selected (`last`). A member the receiver declares more than once is refused before its admission
-    (`memberDuplicate?`, THE DUPLICATE REFUSAL OF A DIRECT MEMBER SELECTION). C#: the navigation loop of
+    (`memberDuplicate?`, a verdict no admitted program is expected to meet). C#: the navigation loop of
     `Evaluator.ResolveAliasStep`. -/
 def aliasStepNavigateWith (structureOf : Algorithm → EvalCtx → EvalM (Option Algorithm))
     (stepCtx : EvalCtx) (notStatic : Error) :
@@ -11727,8 +11931,8 @@ def DotMiss.ofName (name : Ident) : DotMiss :=
 /-- META-S3-4: THE dot-edge route decision over the receiver's typed identity (`none` = a value
     receiver): ONE structural lookup, member-first whatever the member's spelling (Q-17 S-C); a member
     the receiver declares more than once is refused with `duplicateProperty` for its name before
-    anything else (`memberDuplicate?`; never a miss); the selected member's accessibility from the site
-    is judged after selection by THE member admission
+    anything else (`memberDuplicate?`; never a miss, and never met by an admitted program); the
+    selected member's accessibility from the site is judged after selection by THE member admission
     (`admitMember?`), whose evidence a selected member carries (`member targetAlg p reads`) for the
     consumers that record the access; a branch-only member is the local-only error (never a miss);
     only a structural miss takes the miss route. Pure: it reads the already resolved identity and
@@ -17680,6 +17884,47 @@ def declarationStructureViolation? (e : Expr) : Option AdmissionViolation :=
   | some violation => some violation
   | none => algorithmBodyViolation? e
 
+/-! ### One name, one declaration per level (owner decision of 2026-12-10, option A-1)
+
+A source scope declares a name once: the parser refuses a second definition of a name in any
+algorithm, entered or not (`DuplicateProperty`, PROP-01). THE DUPLICATE NAME RULE holds every
+submitted tree to the same law before evaluation: a tree in which any declaration level declares a
+name more than once is refused with `duplicateProperty` for the first repeated name of the first such
+level. The levels are every algorithm and every host-supplied parent scope of the tree, whether or
+not a run would read them (`ownerViewOccurrencesExpr`, the traversal of the owner view rule): an
+unentered body, an unselected clause body, an alias's own declarations, an opened provider, a scope
+level. Visibility takes no part: a public and a private declaration of one name are a duplicate, as in
+source. The first repeated name of a level is the name of its first declaration that an earlier
+declaration of the level already has (`Algorithm.findDuplicatePropName.firstDuplicateName`). The rule
+compares names and evaluates nothing.
+
+The check is defined by that ordered scan, which compares every name with all the names before it.
+Compiled code runs an equal function instead (`Algorithm.firstDuplicateName_eq_sorted`): a level is
+decided over a sorted copy of its names, in about `n * log n` comparisons for `n` names, so a wide level
+that no run reads is not quadratic work. The theorem changes the work only; the definition and every
+proof keep the ordered scan.
+
+The public admission check applies it after the declaration structure rules and before the walk, so in
+a tree that breaks both an earlier rule and this one the earlier rule is reported, and a duplicate is
+reported before every violation of the walk. Every evaluator lookup therefore meets duplicate-free
+levels only: the evaluator builds no declaration list of its own (a wired level keeps its algorithm's
+list), and the prelude declares each name once. The refusals the lookups themselves still state
+(`ActivatedBody.admissionError?`, `parentPropertyDuplicate?`, `memberDuplicate?`,
+`openTargetHeadDuplicate?`) are unreachable from an admitted program; they remain because the proof
+layers of ledger rows E-27, E-29, E-34 and E-39 state them. C#: `DuplicatePropertyNames.FindFirst`,
+after the algorithm body scan and before the validation walk; the C# lookups carry no duplicate
+refusal. -/
+
+/-- THE DUPLICATE NAME RULE (owner decision of 2026-12-10, option A-1): report the first declaration
+    level, in the order of the owner view rule's traversal (`ownerViewOccurrencesExpr`: a level, its
+    opens, its declarations, its rows, then its parent scope), that declares a name more than once, as
+    the violation `duplicateProperty` with the level's first repeated name. C#:
+    `DuplicatePropertyNames.FindFirst`. -/
+def duplicateNameViolation? (e : Expr) : Option AdmissionViolation :=
+  (ownerViewOccurrencesExpr e none).findSome? fun level =>
+    (Algorithm.findDuplicatePropName.firstDuplicateName (level.props.map (·.name))).map
+      AdmissionViolation.duplicateProperty
+
 /-- THE HOST PROVENANCE CHECK (HOST-LEAN-O6) of a prepared program: the enforceable part of the
     host input contract on identities. First the host-token contract (`PropertyIdentity.host`): a
     host token may mark only an ownerless host level's identity slot (no activation, owner body or
@@ -17706,9 +17951,9 @@ def hostProvenanceViolation? (e : Expr) : Option AdmissionViolation :=
     becomes an `Error` (its kind, payload and message). The admission boundary applies it to the
     first violation of its check (`validateExplicitParamOutputInvariant`,
     `validateExplicitParamOutputInvariantExpr`). Every violation is `illegalInEval` with its fixed
-    message, except the structured `explicitParamsRequireOutput`, `branchArityMismatch` and
-    `branchOutputArityMismatch`. No translation adds context, and none is the incomplete outcome
-    (`KatLangArityLaws/ValidationFrame`: `AdmissionViolation.validatorError`).
+    message, except the structured `duplicateProperty`, `explicitParamsRequireOutput`,
+    `branchArityMismatch` and `branchOutputArityMismatch`. No translation adds context, and none is
+    the incomplete outcome (`KatLangArityLaws/ValidationFrame`: `AdmissionViolation.validatorError`).
     C#: `Evaluator.PreEvaluationValidationError`. -/
 def AdmissionViolation.toError : AdmissionViolation → Error
   | .hostMisplaced => .illegalInEval hostIdentityMisplacedMessage
@@ -17720,6 +17965,7 @@ def AdmissionViolation.toError : AdmissionViolation → Error
   | .ownerViewConflict owner => .illegalInEval (ownerViewConflictMessage owner)
   | .ownerOpensConflict owner => .illegalInEval (ownerOpensConflictMessage owner)
   | .algorithmBodyConflict field => .illegalInEval (algorithmBodyConflictMessage field)
+  | .duplicateProperty name => .duplicateProperty name
   | .internalMaterializer => .illegalInEval internalMaterializerMessage
   | .internalMapElement => .illegalInEval internalMapElementMessage
   | .internalFilterVerdict => .illegalInEval internalFilterVerdictMessage
@@ -17739,7 +17985,8 @@ def AdmissionViolation.toError : AdmissionViolation → Error
     (`hostProvenanceViolation?`), the alias declaration field rule, the declaration identity rules
     (`declarationIdentityViolation?`), the internal step rule (`internalStepViolation?`, owner decision
     of 2026-12-08, option 4), the declaration structure rules (`declarationStructureViolation?`, owner
-    decision of 2026-12-08, option 4: the owner view open rule, then the algorithm body rule), then
+    decision of 2026-12-08, option 4: the owner view open rule, then the algorithm body rule), the
+    duplicate name rule (`duplicateNameViolation?`, owner decision of 2026-12-10, option A-1), then
     `validateAlgorithmTree` over the whole tree, its alias count read once. Its result is the first violation in that order, or success. The order is that of the
     public admission check of a program (`checkProgramAdmission`); no runner calls this check. -/
 def checkAlgorithmAdmission (a : Algorithm) (name : Ident := "conditional") : Except AdmissionViolation Unit := do
@@ -17752,6 +17999,8 @@ def checkAlgorithmAdmission (a : Algorithm) (name : Ident := "conditional") : Ex
   if let some violation := internalStepViolation? (.algorithmExpr a) then
     .error violation
   if let some violation := declarationStructureViolation? (.algorithmExpr a) then
+    .error violation
+  if let some violation := duplicateNameViolation? (.algorithmExpr a) then
     .error violation
   validateAlgorithmTree a name [] a.aliasCount
 
@@ -17769,12 +18018,15 @@ def validateExplicitParamOutputInvariant (a : Algorithm) (name : Ident := "condi
     first, `AdmissionViolation.internalMaterializer`, then the map element, filter verdict and take
     verdict steps), then the declaration structure rules (`declarationStructureViolation?`, owner
     decision of 2026-12-08, option 4: the owner view open rule, then the algorithm body rule), then
+    the duplicate name rule (`duplicateNameViolation?`, owner decision of 2026-12-10, option A-1: a
+    level that declares a name twice, read or not), then
     `validateExprTree` over the whole tree, its alias count read once. Its result
     is the first violation in that order, or success. `withAdmittedProgram` applies it to the
     identified program through `validateExplicitParamOutputInvariantExpr` before the public and corpus
     runners take their root step, after the incoming check of the program as received
     (`checkIncomingProgram`). The separate algorithm-level check applies the same host, alias,
-    declaration identity, internal step and declaration structure rules in the same order. -/
+    declaration identity, internal step, declaration structure and duplicate name rules in the same
+    order. -/
 def checkProgramAdmission (e : Expr) : Except AdmissionViolation Unit := do
   if let some violation := hostProvenanceViolation? e then
     .error violation
@@ -17785,6 +18037,8 @@ def checkProgramAdmission (e : Expr) : Except AdmissionViolation Unit := do
   if let some violation := internalStepViolation? e then
     .error violation
   if let some violation := declarationStructureViolation? e then
+    .error violation
+  if let some violation := duplicateNameViolation? e then
     .error violation
   validateExprTree e [] e.aliasCount
 

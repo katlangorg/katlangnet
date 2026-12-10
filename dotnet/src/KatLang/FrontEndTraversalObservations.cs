@@ -2224,6 +2224,9 @@ internal sealed class ValidationWork(FrontEndTraversalObservations? observations
 {
     private int _remaining = AstStructuralPreflight.CancellationCheckpointEdges;
 
+    /// <summary>The run's token, for a loop of the walk that counts its work in a unit of its own (<see cref="DuplicateScanWork"/>).</summary>
+    internal CancellationToken CancellationToken => cancellationToken;
+
     internal void Step()
     {
         if (--_remaining == 0)

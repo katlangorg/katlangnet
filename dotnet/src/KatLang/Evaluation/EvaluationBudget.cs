@@ -900,21 +900,24 @@ internal sealed class EvaluationBudget
         => (_readListGeneration, _readEntrySteps) = suspended;
 
     /// <summary>
-    /// [HOST] B2c: the run's structural admission of materialized deferred bodies
-    /// (<see cref="DeferredBodyAdmission"/>), recorded by run preparation only for a program whose
-    /// admitted graph holds a deferred region, so no other run carries any of its state.
+    /// [HOST] B2c: the run's admission of materialized deferred bodies
+    /// (<see cref="DeferredBodyAdmission"/>: structure, then the duplicate name rule), recorded by run preparation
+    /// only for a program whose admitted graph holds a deferred region, so no other run carries any of its state.
     /// </summary>
     private DeferredBodyAdmission? _deferredBodyAdmission;
 
     internal void RecordDeferredBodyAdmission(
         object admittedRoot, int effectiveMaxAstDepth, FrontEndTraversalObservations? observations = null)
-        => _deferredBodyAdmission = new DeferredBodyAdmission(admittedRoot, effectiveMaxAstDepth, observations, _cancellationToken);
+        => _deferredBodyAdmission = new DeferredBodyAdmission(admittedRoot, effectiveMaxAstDepth, observations, _cancellationToken)
+        {
+            PropertyBindings = PropertyBindings,
+        };
 
     /// <summary>
     /// Admits <paramref name="body"/>, the materialization of <paramref name="region"/>, for evaluation
     /// in this run (see <see cref="DeferredBodyAdmission"/>). A rejection is the evaluator's structured
-    /// structural error and is TERMINAL for the run, like the run's own admission: nothing the evaluator
-    /// does afterwards may absorb it and continue.
+    /// admission error (structural, or a duplicate name) and is TERMINAL for the run, like the run's own
+    /// admission: nothing the evaluator does afterwards may absorb it and continue.
     /// <para>The admission's walks observe the run's token in bounded blocks. A cancellation they observe is the
     /// run's ordinary cancellation: it throws <see cref="OperationCanceledException"/> carrying the token, and inside an
     /// asynchronous twin run's boundary (<see cref="CarriesHostTermination"/>) it is retained once and the run's marker

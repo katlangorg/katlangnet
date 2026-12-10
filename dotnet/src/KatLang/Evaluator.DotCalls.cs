@@ -333,10 +333,8 @@ public static partial class Evaluator
     /// A member named <c>string</c> is navigated like any member (Q-17 S-C:
     /// <c>Obj.string.Q</c> reads the declared <c>string</c>'s own <c>Q</c>).
     /// A declared <c>M</c> that is inaccessible from the site (a local-only
-    /// member outside its owner's activation), one defined only inside
-    /// conditional branches, or one that <c>X</c> declares MORE THAN ONCE
-    /// (<see cref="LookupMemberNotingRepeat"/>: <see cref="EvalError.DuplicateProperty"/>,
-    /// asked before the access check), is the same structural error that evaluating
+    /// member outside its owner's activation), or one defined only inside
+    /// conditional branches, is the same structural error that evaluating
     /// <c>X.M</c> itself reports — never a fallback. When <c>X</c> does not
     /// declare <c>M</c> (or is not an algorithm at all), the edge is an ordinary
     /// dot RESULT — its lexical fallback's value, or, for <c>string</c>, the
@@ -386,13 +384,9 @@ public static partial class Evaluator
         }
 
         var receiver = receiverResult.Value;
-        var member = LookupMemberNotingRepeat(receiver, edge.Name, ctx.Budget, out var duplicated);
+        var member = LookupPropBinding(receiver, edge.Name, ctx.Budget);
         if (member is not null)
         {
-            // A receiver that declares the member twice selects neither (THE DUPLICATE REFUSAL OF A DIRECT MEMBER
-            // SELECTION), before the access check.
-            if (duplicated)
-                return new EvalError.DuplicateProperty(edge.Name) { Span = edge.Span };
             if (!IsAccessibleFrom(member, receiver, ctx, out var detachedOwner))
                 return LocalOnlyPropertyError(OpenExprName(edge.Target), member, detachedOwnerSerial: detachedOwner) with { Span = edge.Span };
 
@@ -528,9 +522,7 @@ public static partial class Evaluator
     /// <summary>
     /// THE dot-edge route decision (META-S3-4; Lean: <c>selectDotEdge</c>), over the receiver's already
     /// resolved typed identity (<paramref name="receiver"/> <c>null</c> = a value receiver): ONE structural
-    /// lookup, member-first whatever the member's spelling (Q-17 S-C); a member the receiver declares MORE THAN
-    /// ONCE is refused with <see cref="EvalError.DuplicateProperty"/> for its name before anything else
-    /// (<see cref="LookupMemberNotingRepeat"/>; never a miss); the selected member's accessibility
+    /// lookup, member-first whatever the member's spelling (Q-17 S-C); the selected member's accessibility
     /// from the site is judged AFTER selection (K1-08); a member declared only in conditional branches is
     /// the local-only error, never a miss; only a structural miss takes the miss route, decided by
     /// spelling. It evaluates nothing and allocates nothing on a successful selection. Ordinary dot
@@ -551,14 +543,10 @@ public static partial class Evaluator
         member = null;
         if (receiver is not null)
         {
-            var prop = LookupMemberNotingRepeat(receiver, dotCall.Name, ctx.Budget, out var duplicated);
+            var prop = LookupPropBinding(receiver, dotCall.Name, ctx.Budget);
             if (prop is not null)
             {
                 route = DotEdgeRoute.Member;
-                // A receiver that declares the member twice selects neither (THE DUPLICATE REFUSAL OF A DIRECT
-                // MEMBER SELECTION): no access is checked or noted, and no miss route is taken.
-                if (duplicated)
-                    return new EvalError.DuplicateProperty(dotCall.Name);
                 // Selection is by declaration (structural access ignores `public`); the member's
                 // accessibility from THIS site is decided afterwards.
                 if (!IsAccessibleFrom(prop, receiver, ctx, out var detachedOwner, noteAdmission))
