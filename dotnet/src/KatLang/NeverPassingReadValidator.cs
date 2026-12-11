@@ -22,10 +22,20 @@ namespace KatLang;
 /// names a parameter or clause binder whose owner is not lexically around the check's site: the level that binds it
 /// lies on the member's declaring chain below the first level that chain shares with the site's, so no activation of
 /// the owner can be on the site's lexical chain (the check <see cref="PropertyExposureResolver"/> charges nothing for,
-/// owner decision Q1). Owners are compared by declaration (<see cref="ElaboratedPropertyScope.OwnerDeclaration"/>). A
-/// requirement whose name is bound both below and above that first shared level (a shadowed binding) is decided by its
-/// owner depth only where the declaring chain's levels are the evaluator's (no clause body between); otherwise it is
-/// left to the evaluator, which refuses it when it runs — this judgment never refuses a read that could pass.</para>
+/// owner decision Q1). Owners are compared by declaration (<see cref="ElaboratedPropertyScope.OwnerDeclaration"/>).
+/// Every requirement names its owner BY ITS DEPTH, as Lean's <c>Located.impossibleRequirement?</c> and the evaluator's
+/// access check read it, and never by its name, which a nearer level may bind too (a shadowing binding): the depth
+/// counts the evaluator's levels, which this walk's chain stands for level for level except at a clause branch body,
+/// one level here (it carries the branch pattern) and two for the evaluator (the body and its binder level).</para>
+/// <para>EVERY FINDING IS REPORTED: at the read's written span, else at the NEAREST ENCLOSING POSITION the walk holds —
+/// the alias row, the innermost enclosing written declaration (including the selected clause of a family), or the
+/// import site of the module content the read lies in (<see cref="ImportSite"/>: module content carries no
+/// locations). A deferred region retains its enclosing position until its body is judged. A read
+/// none of them locates is reported without a position, never dropped. A read without a span of its own reaches this
+/// walk only as module content or as host content in a deferred region's raw body (a host edits the tree a front-end
+/// entry returned before the region is selected): the public front-end entries take source text, a host-built tree
+/// evaluated through <see cref="Evaluator"/> is never judged here (it is the evaluator's), and elaboration synthesizes no
+/// such read (a deconstruction helper's names are owned by their level, a synthesized <c>load</c> is a builtin).</para>
 /// <para>WHAT STAYS AT RUN TIME: a receiver known only when the program runs (a parameter, a call result, a value
 /// <c>.Algorithm</c>, <c>Cap</c> or another operation produces), a dot edge that selects no declared member (its miss
 /// route), the lexical fallback of an edge (taken only on a miss), a host-built tree, a detached exported evaluation
@@ -51,26 +61,33 @@ internal sealed class NeverPassingReadValidator : AstWalker
     private readonly Dictionary<ElaboratedPropertyScope, HashSet<object>> _visited = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<StaticScopeKey, HashSet<object>> _completedVisited = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<(SourceSpan, string)> _reported = [];
-    // Imported reads have no written span. Their common import site locates the diagnostics in this document.
-    private readonly HashSet<Expr> _reportedImportedReads = new(ReferenceEqualityComparer.Instance);
+    // A read without a span of its own (module or host content) is reported once per node, at the nearest enclosing
+    // position, which several such reads may share.
+    private readonly HashSet<Expr> _reportedPositionlessReads = new(ReferenceEqualityComparer.Instance);
     private ElaboratedPropertyScope _scope;
     private Pattern? _branchPattern;
     private CompletedStructureContext? _enteringCompleted;
     private Pattern? _enteringPattern;
-    private SourceSpan? _importSite;
+    // The nearest enclosing position of a read without a span of its own (see the class remarks): the innermost written
+    // declaration or import site the walk is inside, or the import site a deferred region's body was reached under.
+    private SourceSpan? _position;
+    private Property? _enclosingProperty;
     private ModuleUnitRegistry? _completedModules;
     // Whether the walk judges a materialized deferred region's body (MaterializedStructure).
     private bool _inRegion;
 
-    /// <summary>Why one check can never pass: the requirement's parameter and the level of its owner.</summary>
-    private readonly record struct Failure(string Parameter, ElaboratedPropertyScope Owner);
+    /// <summary>
+    /// Why one check can never pass: the requirement's parameter and the level of its owner, and whether that owner is a
+    /// clause branch's body level rather than its binder level (both are one level of this walk).
+    /// </summary>
+    private readonly record struct Failure(string Parameter, ElaboratedPropertyScope Owner, bool OwnerIsBranchBody);
 
-    private NeverPassingReadValidator(DiagnosticBag diagnostics, ElaboratedPropertyScope parentScope, SourceSpan? importSite,
+    private NeverPassingReadValidator(DiagnosticBag diagnostics, ElaboratedPropertyScope parentScope, SourceSpan? position,
         CancellationToken cancellationToken)
     {
         _diagnostics = diagnostics;
         _scope = parentScope;
-        _importSite = importSite;
+        _position = position;
         CancellationToken = cancellationToken;
     }
 
@@ -80,32 +97,33 @@ internal sealed class NeverPassingReadValidator : AstWalker
     public override void VisitPattern(Pattern pattern) { }
 
     /// <summary>
-    /// Judges every read of a completed, classified program tree against the prelude-rooted chain. A tree no member of
-    /// which is local-only on a parameter or binder has no read that can never pass, and is not walked.
+    /// Judges every read of a completed, classified program tree against the prelude-rooted chain and records the
+    /// enclosing positions of deferred branches, whose loaded bodies may later introduce local-only members.
     /// </summary>
     internal static void Validate(Algorithm root, DiagnosticBag diagnostics, HostOperations? hostOperations,
         CancellationToken cancellationToken = default)
     {
-        if (!LocalOnlyPresence.Holds(root, cancellationToken)) return;
+        if (!RequiresWalk.Holds(root, cancellationToken)) return;
         var completed = AnalyzedStaticStructures.ForBoundAst(root, hostOperations, cancellationToken: cancellationToken).Facts;
         var prelude = completed?.Prelude ?? hostOperations?.SemanticPreludeAlgorithm ?? BuiltinRegistry.SharedSemanticPreludeAlgorithm;
         var validator = new NeverPassingReadValidator(diagnostics,
             ElaboratedScopeLookup.CreateScope(prelude, memberIndexes: new OpenMemberIndexCache(observations: null),
                 completedContext: completed?.Context(completed.PreludeKey)),
-            importSite: null, cancellationToken);
+            position: null, cancellationToken);
         validator.VisitAlgorithm(root);
     }
 
     /// <summary>
     /// Judges a materialized deferred branch body under the chain recorded at its branch, from the import site the
-    /// region recorded for the body. A module an earlier operation completed is not judged again. The body is always
-    /// walked: the local-only members it reads may be declared on the recorded chain, outside the body, where a scan of
-    /// the body alone would not find them.
+    /// region recorded for the body or its enclosing declaration in the current document. A module an earlier operation
+    /// completed is not judged again. The body is always walked: the local-only members it reads may be declared on the
+    /// recorded chain, outside the body, where a scan of the body alone would not find them.
     /// </summary>
     internal static void Validate(Algorithm root, DiagnosticBag diagnostics, ElaboratedPropertyScope parentScope,
-        SourceSpan? importSite, ModuleUnitRegistry? completedModules, CancellationToken cancellationToken = default)
+        SourceSpan? enclosingPosition, ModuleUnitRegistry? completedModules,
+        CancellationToken cancellationToken = default)
     {
-        var validator = new NeverPassingReadValidator(diagnostics, parentScope, importSite, cancellationToken)
+        var validator = new NeverPassingReadValidator(diagnostics, parentScope, enclosingPosition, cancellationToken)
         {
             _completedModules = completedModules,
             _inRegion = true,
@@ -125,7 +143,11 @@ internal sealed class NeverPassingReadValidator : AstWalker
         FrontEndStack.Ensure();
         CancellationToken.ThrowIfCancellationRequested();
         // A deferred region's provisional body is judged when it materializes, under the chain recorded at its branch.
-        if (algorithm.DeferredRegion is not null) return;
+        if (algorithm.DeferredRegion is { } region)
+        {
+            region.RecordNeverPassingReadPosition(_position);
+            return;
+        }
 
         // ONE MODULE DECLARATION, JUDGED ONCE PER PROGRAM (Q-32 I-U), as OpenProviderValidator: a module an earlier
         // error-free operation completed was judged there, in its own prelude-rooted region. This walk runs after
@@ -202,15 +224,17 @@ internal sealed class NeverPassingReadValidator : AstWalker
     protected override void VisitAliasAlgorithm(Algorithm.Alias algorithm)
     {
         var saved = _scope;
+        var savedPosition = _position;
         _scope = ElaboratedScopeLookup.CreateScope(algorithm, saved, completedContext: _enteringCompleted, branchPattern: TakeEnteringPattern());
         try
         {
             JudgeOpenTargets(algorithm.Opens);
             foreach (var open in algorithm.Opens) VisitOpenExpression(open);
             foreach (var property in algorithm.Properties) VisitProperty(property);
+            _position = algorithm.Target.Span ?? _position;
             VisitExpr(algorithm.Target);
         }
-        finally { _scope = saved; }
+        finally { _scope = saved; _position = savedPosition; }
     }
 
     protected override void VisitConditionalAlgorithm(Algorithm.Conditional algorithm)
@@ -224,18 +248,30 @@ internal sealed class NeverPassingReadValidator : AstWalker
             foreach (var open in algorithm.Opens) VisitOpenExpression(open);
         }
 
+        var savedPosition = _position;
+        var declarations = _enclosingProperty is { } property && ReferenceEquals(property.Value, algorithm)
+            ? property.DeclarationSpans
+            : null;
         try
         {
-            foreach (var branch in algorithm.Branches) VisitConditionalBranch(branch);
+            for (var index = 0; index < algorithm.Branches.Count; index++)
+            {
+                _position = declarations is not null && index < declarations.Count ? declarations[index] : savedPosition;
+                VisitConditionalBranch(algorithm.Branches[index]);
+            }
         }
-        finally { _scope = saved; }
+        finally { _scope = saved; _position = savedPosition; }
     }
 
     protected override void VisitProperty(Property property)
     {
-        var saved = _importSite;
-        if (ImportSite.OfProperty(property) is { } site)
-            _importSite = site;
+        var saved = _position;
+        var savedProperty = _enclosingProperty;
+        _enclosingProperty = property;
+        // A written declaration is the nearest enclosing position of what it holds: its first declaration span, which is
+        // also the import site of a module it holds as its value (ImportSite.OfProperty). Module content has none.
+        if (property.FirstDeclarationSpan is { } declared)
+            _position = declared;
         try
         {
             // The hoisted right-hand side is evaluated and elaborated as rows of its written owner: its storage helper
@@ -244,7 +280,7 @@ internal sealed class NeverPassingReadValidator : AstWalker
                 foreach (var row in source.Output) VisitExpr(row);
             else VisitAlgorithm(property.Value);
         }
-        finally { _importSite = saved; }
+        finally { _position = saved; _enclosingProperty = savedProperty; }
     }
 
     /// <summary>
@@ -274,11 +310,11 @@ internal sealed class NeverPassingReadValidator : AstWalker
                 return;
             case Expr.AlgorithmExpr block:
             {
-                var saved = _importSite;
+                var saved = _position;
                 if (ImportSite.OfBlock(block) is { } site)
-                    _importSite = site;
+                    _position = site;
                 try { VisitAlgorithm(block.Algorithm); }
-                finally { _importSite = saved; }
+                finally { _position = saved; }
                 return;
             }
             default:
@@ -515,64 +551,69 @@ internal sealed class NeverPassingReadValidator : AstWalker
 
     /// <summary>
     /// Why the access check of <paramref name="member"/>, declared at <paramref name="memberLevel"/>, can never pass
-    /// from <paramref name="site"/>; null when it can (or the judgment cannot tell). The member's declaring chain is
-    /// split at the first level it shares with the site's chain (by declaration): every requirement whose owner lies
-    /// below that level — its name bound there and nowhere above, or, for a shadowed name, its owner depth below the
-    /// split where the chain's levels are the evaluator's — names an owner no call of which can be active at the site.
+    /// from <paramref name="site"/>; null when it can. THE RULE (Lean <c>Located.impossibleRequirement?</c>): the first
+    /// requirement, in their order, whose owner is not on the site's chain. A requirement's owner is the level its depth
+    /// names — the number of the evaluator's levels from the member's declaring level to the one that binds it
+    /// (<see cref="CapturedParameterRequirement.OwnerDepth"/>), the position the evaluator's access check walks — and
+    /// never the nearest level binding its name, which may shadow it. The member's declaring chain is split at the first
+    /// level it shares with the site's chain (by declaration, <see cref="OnChain"/>); the owner of a depth among the
+    /// evaluator's levels below that split can never be active at the site, and one at or above it can.
     /// </summary>
     private static Failure? NeverPassing(Property member, ElaboratedPropertyScope memberLevel, ElaboratedPropertyScope site)
     {
         if (member.Exposure != PropertyExposure.LocalOnlyCapturedAncestorParameters) return null;
-        List<ElaboratedPropertyScope>? below = null;
-        ElaboratedPropertyScope? shared = null;
-        for (var level = memberLevel; level is not null; level = level.Parent)
+        // The evaluator's levels below the split, innermost first, each with the level of this walk that stands for it.
+        // A clause branch body is ONE level here, carrying the branch pattern, and TWO for the evaluator: the body, then
+        // its binder level (Lean `familyLevel`), which the body's binders are bound on. A family's own level directly
+        // above one of its bodies (the level of the family's open list) is that binder level, counted with the body;
+        // above a body judged without its pattern (a deferred region's, under its recorded family level) it is counted
+        // itself. A hoisted deconstruction source's storage level, the evaluator's only other level this walk has no
+        // level for, lies between a block written in the source and the source's written owner, which is on the chain
+        // of every site that can select a member of that block: it is never below the split.
+        List<(ElaboratedPropertyScope Level, bool BranchBody)>? below = null;
+        ElaboratedPropertyScope? inner = null;
+        for (var level = memberLevel; level is not null && !OnChain(level, site); inner = level, level = level.Parent)
         {
-            if (OnChain(level, site))
+            below ??= [];
+            if (level.BranchPattern is not null)
             {
-                shared = level;
-                break;
+                below.Add((level, true));
+                below.Add((level, false));
             }
-
-            (below ??= []).Add(level);
+            else if (level.OwnerAlgorithm is not Algorithm.Conditional || inner?.BranchPattern is null)
+                below.Add((level, false));
         }
 
         if (below is null) return null;
-        var aligned = below.TrueForAll(static level => level.BranchPattern is null);
         if (member.CaptureRequirements is { } requirements)
         {
             foreach (var requirement in requirements)
             {
-                if (Owner(requirement.Name, requirement.OwnerDepth, below, shared, aligned) is { } owner)
-                    return new Failure(requirement.Name, owner);
+                // A negative depth is an owner off the declaring chain: no position, no requirement (Lean `declared`).
+                if (requirement.OwnerDepth >= 0 && requirement.OwnerDepth < below.Count)
+                {
+                    var (owner, branchBody) = below[requirement.OwnerDepth];
+                    return new Failure(requirement.Name, owner, branchBody);
+                }
             }
 
             return null;
         }
 
+        // A member no exposure resolution classified (a host-built declaration) has no positions: each owner is the
+        // nearest level binding the name (Lean `declared` by `ownerIndex?`; the evaluator's RequiredParameterOwner).
         foreach (var name in member.RequiredAncestorParameters)
         {
-            if (Owner(name, depth: -1, below, shared, aligned) is { } owner)
-                return new Failure(name, owner);
+            for (var level = memberLevel; level is not null; level = level.Parent)
+            {
+                if (!level.BindsParameter(name)) continue;
+                if (below.Exists(entry => ReferenceEquals(entry.Level, level)))
+                    return new Failure(name, level, OwnerIsBranchBody: false);
+                break;
+            }
         }
 
         return null;
-    }
-
-    /// <summary>The level below the split that owns the requirement, when it certainly lies there; otherwise null.</summary>
-    private static ElaboratedPropertyScope? Owner(string name, int depth, List<ElaboratedPropertyScope> below,
-        ElaboratedPropertyScope? shared, bool aligned)
-    {
-        var binder = below.Find(level => level.BindsParameter(name));
-        if (binder is null) return null;
-        var boundAbove = false;
-        for (var level = shared; level is not null; level = level.Parent)
-        {
-            if (level.BindsParameter(name)) { boundAbove = true; break; }
-        }
-
-        if (!boundAbove) return binder;
-        // A shadowed name: its owner depth decides, where the declaring chain's levels are the evaluator's.
-        return aligned && depth >= 0 && depth < below.Count && below[depth].BindsParameter(name) ? below[depth] : null;
     }
 
     /// <summary>Whether <paramref name="level"/> is a level of <paramref name="site"/>'s chain: the same level or the same declaration.</summary>
@@ -587,13 +628,18 @@ internal sealed class NeverPassingReadValidator : AstWalker
         return false;
     }
 
+    /// <summary>
+    /// Reports a read that can never pass — never dropped: at its written span (once per member, however many scope
+    /// regions reach a shared node), else once per node at the nearest enclosing position (see the class remarks), else
+    /// without a position.
+    /// </summary>
     private void Report(Expr read, string receiver, Property member, Failure failure)
     {
-        if ((read.Span ?? _importSite) is not { } span)
+        if (!(read.Span is { } written ? _reported.Add((written, member.Name)) : _reportedPositionlessReads.Add(read)))
             return;
-        if (!(read.Span.HasValue ? _reported.Add((span, member.Name)) : _reportedImportedReads.Add(read)))
-            return;
-        var owner = OwnerName(failure.Owner);
+        var span = read.Span ?? _position;
+        // Lean names the owner by the property whose body the owner level is: a clause branch's body level has none.
+        var owner = failure.OwnerIsBranchBody ? null : OwnerName(failure.Owner);
         _diagnostics.Add(new Diagnostic(Message(member.Name, receiver, failure.Parameter, owner), DiagnosticSeverity.Error, span)
         {
             Code = DiagnosticCode.LocalOnlyProperty,
@@ -652,11 +698,9 @@ internal sealed class NeverPassingReadValidator : AstWalker
                 : null;
 
     /// <summary>
-    /// Whether a tree holds a member that is local-only on a parameter or binder at all: only such a member can be the
-    /// subject of a read that can never pass. A DAG-safe scan (one visit per node) of an eagerly elaborated tree, whose
-    /// operation completes every module it holds.
+    /// A DAG-safe scan for a local-only member or a deferred body whose enclosing position must survive materialization.
     /// </summary>
-    private sealed class LocalOnlyPresence : AstWalker
+    private sealed class RequiresWalk : AstWalker
     {
         private readonly HashSet<object> _seen = new(ReferenceEqualityComparer.Instance);
         private bool _found;
@@ -666,7 +710,7 @@ internal sealed class NeverPassingReadValidator : AstWalker
 
         internal static bool Holds(Algorithm root, CancellationToken cancellationToken)
         {
-            var scan = new LocalOnlyPresence { CancellationToken = cancellationToken };
+            var scan = new RequiresWalk { CancellationToken = cancellationToken };
             scan.VisitAlgorithm(root);
             return scan._found;
         }
@@ -675,7 +719,8 @@ internal sealed class NeverPassingReadValidator : AstWalker
         {
             FrontEndStack.Ensure();
             if (_found || !_seen.Add(algorithm)) return;
-            base.VisitAlgorithm(algorithm);
+            if (algorithm.DeferredRegion is not null) _found = true;
+            else base.VisitAlgorithm(algorithm);
         }
 
         protected override void VisitProperty(Property property)

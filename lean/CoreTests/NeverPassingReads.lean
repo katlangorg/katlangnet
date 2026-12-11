@@ -125,6 +125,60 @@ def shadowedOwner : Expr :=
 #guard reads shadowedOwner == some [("X", some "Mid", "n", NeverPassingSite.path)]
 #guard atomOf (runResult shadowedOwner) == some 10
 
+/-! ## Owners past a nearer binder
+
+A requirement names its owner by its POSITION, the number of levels from the member's declaring level, never by
+its name. In `ownerPastNearerBinder` the member `K` of `Mid(n)` reads `A`, and `A` reads `Outer`'s `n`: `K`
+requires `Outer`'s `n` at depth 1, although `Mid`'s own `n`, nearer, has the same name. `Outer.Mid.K` written at
+the root is refused naming `Outer`. The same shape under a clause body, where the clause's binder `n` is on the
+read's chain (`ownerPastNearerBinderInClause`), and in a hoisted deconstruction source, whose storage level is a
+level of its own between a block written there and the source's owner (`ownerPastNearerBinderInHoistedSource`,
+the owner `Box`), is refused the same way. Each is a program the evaluator alone runs: the read is never taken.
+The controls read the same member where the owner its position names is on the chain: inside `Outer`
+(`ownerPastNearerBinderInsideOwner`); inside the clause whose binder `A` reads, which `K` requires at depth 2,
+past the clause body's level to its binder level (`ownerPastNearerBinderIsClauseBinder`); and in a hoisted source
+of the owner `A` reads, which `K` requires at depth 3, past the block and the source's storage level
+(`ownerPastNearerBinderIsHoistedOwner`). -/
+
+def ownerPastNearerBinder : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["n"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 0)] }, privateProp "Mid" (alg ["n"] [] [{ (publicLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.resolve "A"))) with requiredOwnerDepths := some [("n", some 1)] }] [.num 0])] [.num 0])] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.dotCall (.resolve "Outer") "Mid" none) "K" none), .num 1])])
+def ownerPastNearerBinderInClause : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [privateProp "Outer" (alg ["n"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 0)] }, privateProp "Mid" (alg ["n"] [] [{ (publicLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.resolve "A"))) with requiredOwnerDepths := some [("n", some 1)] }] [.num 0])] [.num 0])] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.dotCall (.resolve "Outer") "Mid" none) "K" none), .num 1])])⟩])] [(.call (.resolve "F") [.num 1])])
+def ownerPastNearerBinderInHoistedSource : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.dotCall (.dotCall (.algorithmExpr (alg [] [] [privateProp "Box" (alg ["n"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 0)] }, privateProp "Mid" (alg ["n"] [] [{ (publicLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.resolve "A"))) with requiredOwnerDepths := some [("n", some 1)] }] [.num 0])] [.num 0])] [.num 0])) "Box" none) "Mid" none) "K" none), .num 1]), .num 2]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])] [.resolve "a"])
+def ownerPastNearerBinderInsideOwner : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["n"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 0)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["n"]) (alg [] [] [] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.resolve "Mid") "K" none), .num 1])])) with requiredOwnerDepths := some [("n", some 0)] }, privateProp "Mid" (alg ["n"] [] [{ (publicLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.resolve "A"))) with requiredOwnerDepths := some [("n", some 1)] }] [.num 0])] [.resolve "P"])] [(.call (.resolve "Outer") [.num 5])])
+def ownerPastNearerBinderIsClauseBinder : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 1)] }, { (privateLocalProp "P" (.localCapturedAncestorParams ["n"]) (alg [] [] [] [(.call (.resolve "if") [.boolLiteral false, (.dotCall (.resolve "Mid") "K" none), .num 1])])) with requiredOwnerDepths := some [("n", some 1)] }, privateProp "Mid" (alg ["n"] [] [{ (publicLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.resolve "A"))) with requiredOwnerDepths := some [("n", some 2)] }] [.num 0])] [.resolve "P"])⟩])] [(.call (.resolve "F") [.num 1])])
+def ownerPastNearerBinderIsHoistedOwner : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Outer" (alg ["n"] [] [{ (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["n"]) (alg [] [] [] [(.dotCall (.dotCall (.algorithmExpr (alg [] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 2)] }, privateProp "Mid" (alg ["n"] [] [{ (publicLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.resolve "A"))) with requiredOwnerDepths := some [("n", some 3)] }] [.num 0])] [.num 0])) "Mid" none) "K" none), .num 2])) with requiredOwnerDepths := some [("n", some 0)] }, { (privateLocalProp "a" (.localCapturedAncestorParams ["n"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("n", some 0)] }, { (privateLocalProp "b" (.localCapturedAncestorParams ["n"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("n", some 0)] }] [.resolve "a"])] [(.call (.resolve "Outer") [.num 5])])
+
+#guard reads ownerPastNearerBinder == some [("K", some "Outer", "n", NeverPassingSite.path)]
+#guard reads ownerPastNearerBinderInClause == some [("K", some "Outer", "n", NeverPassingSite.path)]
+#guard reads ownerPastNearerBinderInHoistedSource == some [("K", some "Box", "n", NeverPassingSite.path)]
+#guard reads ownerPastNearerBinderInsideOwner == some []
+#guard reads ownerPastNearerBinderIsClauseBinder == some []
+#guard reads ownerPastNearerBinderIsHoistedOwner == some []
+-- The evaluator alone: no refused read runs, and each control's read passes where it is made.
+#guard atomOf (runResult ownerPastNearerBinder) == some 1
+#guard atomOf (runResult ownerPastNearerBinderInClause) == some 1
+#guard atomOf (runResult ownerPastNearerBinderInHoistedSource) == some 1
+#guard atomOf (runResult ownerPastNearerBinderInsideOwner) == some 1
+#guard atomOf (runResult ownerPastNearerBinderIsClauseBinder) == some 1
+#guard atomOf (runResult ownerPastNearerBinderIsHoistedOwner) == some 5
+
+/-! The two shadowing sites in isolation. Each read is taken. In the clause, the active binder belongs to `F`; in the hoisted source, the active parameter belongs to `F`. Both reads need a call of `M`. -/
+
+def shadowInClause : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [privateProp "M" (alg ["n"] [] [{ (privateLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 0)] }] [.num 0])] [(.dotCall (.resolve "M") "K" none)])⟩])] [(.call (.resolve "F") [.num 1])])
+#guard reads shadowInClause == some [("K", some "M", "n", NeverPassingSite.path)]
+#guard refusedMember (runResult shadowInClause) == some "K"
+
+def shadowInHoistedSource : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["n"] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.dotCall (.algorithmExpr (alg [] [] [privateProp "M" (alg ["n"] [] [{ (privateLocalProp "K" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 0)] }] [.num 0])] [.num 0])) "M" none) "K" none), .num 2]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])] [.resolve "a"])] [(.call (.resolve "F") [.num 1])])
+#guard reads shadowInHoistedSource == some [("K", some "M", "n", NeverPassingSite.path)]
+#guard refusedMember (runResult shadowInHoistedSource) == some "K"
+
 /-! ## Alias rows, judged where they are written (owner decision of 2026-12-10)
 
 A transparent reference's own row is a written path like any other: `A = G.F` written where no call of `G`
@@ -219,6 +273,9 @@ def aliasRowInsideOwner : Expr :=
     openedName, shadowedOwner, memberWithoutParameter, readInsideOwner, openTargetStepInsideOwner,
     openedNameInsideOwner, runtimeReceiver, clauseBinderInsideBranch, branchMemberOutside,
     aliasRowInsideOwner, openCrossedReference, openAtOwnerLevel, siblingClauseAlias,
-    siblingClauseAliasRenamed, siblingClauseReads, openThroughValidReference].all (exposureAgrees · csharpPrelude)
+    siblingClauseAliasRenamed, siblingClauseReads, openThroughValidReference, ownerPastNearerBinder,
+    ownerPastNearerBinderInClause, ownerPastNearerBinderInHoistedSource, ownerPastNearerBinderInsideOwner,
+    ownerPastNearerBinderIsClauseBinder, ownerPastNearerBinderIsHoistedOwner, shadowInClause,
+    shadowInHoistedSource].all (exposureAgrees · csharpPrelude)
 
 end NeverPassingReadGuards

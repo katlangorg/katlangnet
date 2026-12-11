@@ -94,6 +94,7 @@ internal sealed class DeferredModuleRegion
     // context, innermost first (see HeldGateTurn).
     private static readonly AsyncLocal<HeldGateTurn?> s_heldGateTurns = new();
     private ParameterPropertyCollisionValidator.ParameterBindings? _validation;
+    private SourceSpan? _neverPassingReadPosition;
 
     internal DeferredModuleRegion(
         ModuleLoader loader,
@@ -130,6 +131,7 @@ internal sealed class DeferredModuleRegion
         ImportSite = source.ImportSite;
         ImportChain = source.ImportChain;
         _validation = source._validation;
+        _neverPassingReadPosition = source._neverPassingReadPosition;
         Exposure = source.Exposure;
         Structure = source.Structure;
     }
@@ -220,6 +222,10 @@ internal sealed class DeferredModuleRegion
     /// </summary>
     internal void RecordValidation(ParameterPropertyCollisionValidator.ParameterBindings validation)
         => _validation = validation;
+
+    /// <summary>The enclosing declaration or alias row where this placeholder was reached before publication.</summary>
+    internal void RecordNeverPassingReadPosition(SourceSpan? position)
+        => _neverPassingReadPosition ??= position;
 
     /// <summary>Completed materializations plus failed attempts; test-observable, never a decision input.</summary>
     internal int MaterializationAttempts => Volatile.Read(ref _materializationAttempts);
@@ -866,8 +872,10 @@ internal sealed class DeferredModuleRegion
             }
             // THE NEVER-PASSING READ (owner decision of 2026-12-09, Option B), judged as the eager pipeline judges it
             // after exposure, over the classified body under the chain recorded at the branch: a read of the body that
-            // can never pass its owner's access check refuses the load before any of the body runs.
-            NeverPassingReadValidator.Validate(exposed, diagnostics, Exposure!.Scope.PropertyScope, ImportSite,
+            // can never pass its owner's access check refuses the load before any of the body runs. A read without a span
+            // of its own (module content, or host content the raw body holds) is reported at the nearest enclosing
+            // position within the body, its enclosing written clause, or the import site for a family declared in a module.
+            NeverPassingReadValidator.Validate(exposed, diagnostics, Exposure!.Scope.PropertyScope, ImportSite ?? _neverPassingReadPosition,
                 completedModules: Loader.ModuleUnits, cancellationToken);
             if (diagnostics.HasReportedErrors) return null;
             // The passes that look names up under the recorded chain have all run (exposure was the last), and
